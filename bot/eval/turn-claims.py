@@ -103,7 +103,7 @@ for (pot, line), flops in sorted(views.items()):
         if len(gaps) < 8: continue
         m = sum(gaps) / len(gaps)
         same = sum(g * m > 0 for g in gaps)
-        star = abs(m) >= least and same >= (0.9 if len(gaps) < 20 else 0.8) * len(gaps) and (m > 0 or " over " not in what)
+        star = abs(m) >= least and (same >= 0.9 * len(gaps) if len(gaps) < 20 else same > 0.8 * len(gaps)) and (m > 0 or " over " not in what)
         marks += star
         print(f"  {'*' if star else ' '} {what:18} {100 * m:+6.1f} points, same way on {same} of {len(gaps)}")
 print(marks, "marked")

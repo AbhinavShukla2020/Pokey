@@ -117,7 +117,7 @@ export const linesOf = (f, match) => {
 /* ---------- averages ---------- */
 
 const mean = (l, f, w) => { const all = sum(l.map(w)); return all ? sum(l.map((x) => w(x) * f(x))) / all : null; };
-/** The cards of one flop together, or null: {n, w, bet, mix, lead, up (equity won or lost by the card), size}. */
+/** The cards of one flop together, or null: {n, w, wk (their share of all turns, and that of those where the big blind checks at all), bet, mix, lead, up (equity won or lost by the card), size}. */
 export function cardsOf(r, fits = () => true) {
   const all = r.list.filter(fits);
   const l = all.filter((x) => x.known);
@@ -127,7 +127,7 @@ export function cardsOf(r, fits = () => true) {
   const after = (x) => x.w * (1 - x.lead);
   const mix = [0, 1, 2, 3].map((i) => mean(l, (x) => x.mix[i], after));
   const bet = 1 - mix[0];
-  return { r, n: sum(all.map((x) => x.times)), w: sum(all.map(w)) / sum(r.list.map(w)), bet, mix, lead: mean(all, (x) => x.lead, w), up: mean(all, (x) => x.eq, w) - r.eq, size: bet >= RARE ? sum(SIZES.map((s, i) => s * mix[i + 1])) / bet : null, list: l };
+  return { r, n: sum(all.map((x) => x.times)), w: sum(all.map(w)) / sum(r.list.map(w)), wk: sum(l.map(w)) / sum(r.list.map(w)), bet, mix, lead: mean(all, (x) => x.lead, w), up: mean(all, (x) => x.eq, w) - r.eq, size: bet >= RARE ? sum(SIZES.map((s, i) => s * mix[i + 1])) / bet : null, list: l };
 }
 /** Over several flops: {flops, cards, bet, mix, lead, up, ans: [{f, c, r, n} or null], hands: [{id, name, w, a, n}]}; each flop, and each card on it, as often as it is dealt. */
 export function average(flops, fits = () => true, least = FEW.kind) {
@@ -135,6 +135,7 @@ export function average(flops, fits = () => true, least = FEW.kind) {
   if (l.length < least) return null;
   const w = (o) => o.r.w * o.w;
   const m = (f) => mean(l, f, w);
+  const after = (f) => mean(l, f, (o) => o.r.w * o.wk);
   const share = (o, x) => o.r.w * (x.w / sum(o.r.list.map((y) => y.w))) * (1 - x.lead);
   const every = l.flatMap((o) => o.list.map((x) => ({ x, o, w: share(o, x) })));
   const ans = SIZES.map((_, i) => {
@@ -147,7 +148,7 @@ export function average(flops, fits = () => true, least = FEW.kind) {
     const n = new Set(k.map(({ o }) => o)).size;
     return n < FEW.kind ? { id, name, n: 0, few: n } : { id, name, n, w: sum(k.map((y) => y.w * y.x.hands[id].w)) / sum(every.map((y) => y.w)), a: mean(k, ({ x }) => x.hands[id].a, (y) => y.w * y.x.hands[id].w) };
   }).filter((k) => k.n || k.few);
-  return { flops: l.length, cards: sum(l.map((o) => o.n)), bet: m((o) => o.bet), mix: [0, 1, 2, 3].map((i) => m((o) => o.mix[i])), lead: m((o) => o.lead), up: m((o) => o.up), ans, hands };
+  return { flops: l.length, cards: sum(l.map((o) => o.n)), bet: after((o) => o.bet), mix: [0, 1, 2, 3].map((i) => after((o) => o.mix[i])), lead: m((o) => o.lead), up: m((o) => o.up), ans, hands };
 }
 export const isKind = (id) => (x) => x.kind === id;
 
@@ -155,16 +156,16 @@ export const isKind = (id) => (x) => x.kind === id;
 
 /**
  * A kind of card is compared with the other cards of the same flop, so that a difference between flops can never look like one between cards. It is told only when it is this large on average
- * and goes the same way on nearly all flops: with eight flops on all of them, with twelve on eleven, from twenty flops on in four of five. The sentence says on how many.
+ * and goes the same way on nearly all flops: with eight flops on all of them, with twelve on eleven, from twenty flops on in more than four of five. The sentence says on how many.
  */
 export const GAP = { bet: 0.08, up: 0.02, lead: 0.08 };
-export const nearly = (n) => (n < 20 ? 0.9 : 0.8) * n;
+export const nearly = (n) => (n < 20 ? 0.9 * n : Math.floor(0.8 * n) + 1);
 export function against(flops, id, key) {
   const l = flops.map((r) => [cardsOf(r, (x) => x.kind === id), cardsOf(r, (x) => x.kind !== id)]).filter(([a, b]) => a && b);
   if (l.length < FEW.all) return null;
   const gap = mean(l, ([a, b]) => a[key] - b[key], ([a]) => a.r.w);
   const same = l.filter(([a, b]) => (a[key] - b[key]) * gap > 0).length;
-  return Math.abs(gap) >= GAP[key] && same >= nearly(l.length) ? { more: gap > 0, gap, same, n: l.length } : null;
+  return Math.abs(gap) >= GAP[key] && same >= nearly(l.length) ? { more: gap > 0, gap, same, n: l.length, at: mean(l, ([a]) => a[key], ([a]) => a.r.w) } : null;
 }
 const MADE = ["big", "set", "two"], MIDDLE = ["mid", "low"], DRAWS = ["flush", "straight", "gut"], EMPTY = ["high", "air"];
 /** Do hands of the kinds `a` bet more than those of `b` on nearly every flop, and by so much on average? */
@@ -193,7 +194,7 @@ export function sentences(l, { who, foe, again }) {
   return l.map((x) => {
     const [head, text] = {
       bet: () => [x.more ? `Bet more on ${named(x.id)}` : `Slow down on ${named(x.id)}`, `${who} ${bets} ${x.more ? "more" : "less"} often there than on the other cards of the same flop, ${on(x)}.${x.up === x.more ? ` The card ${x.more ? "helps" : "hurts"} ${who}: its equity goes ${x.more ? "up" : "down"} against the other cards.` : ""}`],
-      lead: () => [x.more ? `${foe} may bet first on ${named(x.id)}` : `${foe} hardly bets first on ${named(x.id)}`, `${foe} bets into ${who} ${x.more ? "more" : "less"} often there than on the other cards of the same flop, ${on(x)}.${x.up === !x.more ? ` The card ${x.more ? "helps" : "hurts"} ${foe}.` : ""}`],
+      lead: () => [x.more ? `${foe} may bet first on ${named(x.id)}` : x.at < RARE ? `${foe} hardly bets first on ${named(x.id)}` : `${foe} bets first less on ${named(x.id)}`, `${foe} bets into ${who} ${x.more ? "more" : "less"} often there than on the other cards of the same flop, ${on(x)}.${x.up === !x.more ? ` The card ${x.more ? "helps" : "hurts"} ${foe}.` : ""}`],
       made: () => [again ? "Keep betting your best hands" : "Bet your best hands", `Two pair or better bets much more often than middle and low pairs, ${on(x)}. Worse hands can still pay now, and only one more card comes.`],
       middle: () => ["Let the middle of your range check", `Middle and low pairs bet less than better hands, and also less than hands with nothing, ${on(x)}. They can win without a bet, and a bet mostly gets better hands to call.`],
       draws: () => ["Prefer a draw when you bluff", `Without a pair, hands with a draw bet more often than hands without one, ${on(x)}. When ${foe} calls, they can still get there on the river.`],

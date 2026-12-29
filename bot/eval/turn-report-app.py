@@ -50,7 +50,11 @@ def used():
     """Dollars so far, from the notes the containers leave: from first start to end, or to now but at least what is expected."""
     all_ = 0.0
     for f in (STORE / "used").glob("*.json"):
-        x = json.loads(f.read_text())
+        try:
+            x = json.loads(f.read_text())
+        except ValueError:  # another container is writing it: counted as a whole hour
+            all_ += RATE
+            continue
         s = x["end"] - x["start"] if x.get("end") else min(max(time.time() - x["start"], x["expect"]), STARTS * SECONDS)
         all_ += (s + 30) / 3600 * x["rate"]
     return all_
@@ -68,14 +72,19 @@ def begin(tag, expect, limit, rate=RATE):
         return f"the limit of ${limit:.2f} leaves no room: ${used():.2f}"
     x["starts"] += 1
     x.pop("end", None)
-    f.write_text(json.dumps(x))
+    note(f, x)
+
+
+def note(f, x):
+    new = f.with_suffix(".new")
+    new.write_text(json.dumps(x))
+    os.replace(new, f)
     store.commit()
 
 
 def end(tag):
     f = STORE / "used" / f"{tag}.json"
-    f.write_text(json.dumps({**json.loads(f.read_text()), "end": time.time()}))
-    store.commit()
+    note(f, {**json.loads(f.read_text()), "end": time.time()})
 
 
 def program(source):

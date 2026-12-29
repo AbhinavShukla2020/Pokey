@@ -20,6 +20,7 @@ export async function figures(folder) {
   const { record, markOf } = await import("./web/js/turns.js");
   const { parse, name } = await import("./web/js/cards.js");
   const { equity } = await import("./web/js/engine.js");
+  const { RARE } = await import("./web/js/model.js");
   const own = fileURLToPath(new URL("./web/data/flops/", import.meta.url));
   const list = new Map((await libraryIndex()).map((x) => [x.id, x]));
   const pots = {};
@@ -50,6 +51,9 @@ export async function figures(folder) {
     const out = {};
     for (const [key, cards] of Object.entries(lines)) {
       const steps = key.split(".").map(Number);
+      // The solver reads the shares rounded in the file; the app's list is what the app goes by (one flop at 4.9 or 5.0%).
+      const x = list.get(h.id);
+      if (steps.length > 1 && !(x.root.mix[0] >= RARE && x.reply.mix[steps[1]] >= RARE && (steps.length < 3 || x.face[`0.${steps[1]}`][1] >= RARE))) continue;
       if (cards.reduce((s, c) => s + h.like[c], 0) !== 49) say(`cards are missing after ${key}`);
       const last = await t.node(steps.slice(0, -1));
       const before = { reach: last.reachAfter(steps.at(-1)) };
