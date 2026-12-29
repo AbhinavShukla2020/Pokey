@@ -97,6 +97,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     await p.waitForFunction(() => document.querySelector(".os-table tbody").rows.length === 2);
     ok(/Here the seat matters/.test(await text(".hr-says")), at("two seats on more flops, king-high"));
     await tap('.os button:has-text("Ask the tutor")');
+    await p.waitForFunction(() => /needs a connection/.test(document.querySelector(".tutor")?.innerText || ""));
     await p.waitForFunction(() => /UTG's raise means better hands/.test(document.querySelector(".tutor .say:not(.you), .tutor")?.innerText || ""));
     ok(/needs a connection/.test(await text(".tutor")) && /On [2-9JQKA10]/.test(await text(".tutor")), at("without Claude the app's own words answer"));
     await p.evaluate(() => document.querySelector(".tutor button[aria-label*=lose]")?.click());
@@ -122,6 +123,29 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     ok(/Too few to average/.test(await text(".report")), at("a kind with few flops gets no average"));
     ok(await fits(), at("by texture fits the screen"));
     await shot("texture");
+    // With Claude: what is sent is what the page shows.
+    const p3 = await ctx.newPage();
+    await p3.addInitScript(() => {
+      window.sent = [];
+      const sample = async (o) => (window.sent.push(JSON.stringify(o.messages ?? o)), { text: "Fine.", truncated: false, modelApplied: o.model });
+      sample.limits = async () => ({ tools: { maxCount: 16 } });
+      window.claude = { use: (n) => Promise.resolve(n === "sample" ? sample : null) };
+    });
+    await p3.goto(url + "#study");
+    await p3.waitForSelector(".study .grid13");
+    for (const [o, want] of [[{ hands: true, match: "btn-bb", job: "r33" }, [/answers a raise of the 33% bet/, /Low pairs: fold \d+%, go on \d+%/, /nearest 5%/, /not graded/]], [{ seats: true, match: "btn-bb" }, [/50 flops, the same for every seat/, /UTG: strong \d+%, BB strong \d+%/, /good top pair or better/]]]) {
+      await p3.evaluate((x) => import("/js/app.js").then((m) => m.go("study", { mode: "flops", ...x })), o);
+      await p3.waitForSelector(o.hands ? ".hr-kinds" : ".os-one");
+      const n = await p3.evaluate(() => window.sent.length);
+      const q = '.hr button:has-text("Ask the tutor")';
+      await (phone ? p3.tap(q) : p3.click(q));
+      const quiet = await p3.locator(".tutor .say").count();
+      await (phone ? p3.tap(".tutor .chip-btn >> nth=0") : p3.click(".tutor .chip-btn >> nth=0"));
+      const got = await p3.waitForFunction((n) => window.sent[n], n).then((x) => x.jsonValue());
+      ok(!quiet && want.every((re) => re.test(got)), at(`Claude is told what the page shows, ${o.hands ? "by hand" : "by seat"}`));
+      if (light && !phone && o.seats) console.log("     sent: " + got.slice(got.indexOf("Facts about"), got.indexOf("Facts about") + 900));
+      await p3.evaluate(() => document.querySelector(".tutor button[aria-label*=lose]")?.click());
+    }
     // Without its file the report says so, and tries again.
     const p2 = await ctx.newPage();
     await p2.route("**/flop-hands.json", (r) => r.abort());

@@ -90,7 +90,7 @@ export function findings(rows, part = false) {
 }
 /** [{kind, head, text}]. `a` raised earlier than `z`. */
 export function sentences(l, a, z, all) {
-  const ahead = (x) => `There ${a} is clearly further ahead than ${z} would be. ${x.bets ? `${a} also bets more often: as ${z}, do not copy that.` : "How much more it bets changes from flop to flop."}`;
+  const ahead = (x) => `${x.kind === "here" ? "On these flops" : "There"} ${a} is clearly further ahead than ${z} would be. ${x.bets ? `${a} also bets more often: as ${z}, do not copy that.` : "How much more it bets changes from flop to flop."}`;
   const of = {
     strong: (x) => [`${a}'s raise means better hands`, `${a} opens fewer hands than ${z}, and more of them hit hard: ${a} has a good top pair or better more often on ${x.n === all ? "every one" : `${x.n}`} of these ${all} flops.`],
     both: () => ["But the big blind is stronger too", `Against ${a} BB holds a good top pair or better more often than against ${z}, too. So ${a} is not as far ahead as the strong hands alone would make you think.`],
