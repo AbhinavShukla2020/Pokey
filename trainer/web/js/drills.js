@@ -989,7 +989,8 @@ async function studyDeal(d, { seats }, from, opt) {
   const { kindOn } = await import("./range-score.js");
   for (let go = 0; ; go++) {
     const { kind, cells, other } = from.next();
-    const at = new Map(cells.map((c) => [c.x.id, c.steps]));
+    // Where a flop asks the question against several sizes, each of them has the same chance.
+    const at = new Map(cells.map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map(([, c]) => [c.x.id, c.steps]));
     const sides = sidesNow(d, opt).filter((x) => at.has(flopName(x.entry)));
     const what = { ...d, sides, clear: true, steps: (e) => at.get(flopName(e)), hands: (c, b) => kindOn(c, b) === kind, ...(other && { ok: (x) => settled(x, other) }) };
     try {
