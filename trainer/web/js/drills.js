@@ -129,7 +129,7 @@ function clearer(w, gaps, plays, names) {
 /** Deal more hands where a habit (say, folding too much) would be the wrong answer. */
 const against = (tend, acts, freq) => (!tend || !acts.some((a) => KIND(a) === tend) ? 1 : 0.5 + 2 * (1 - sum(acts.map((a, i) => (KIND(a) === tend ? freq[i] : 0)))));
 
-/** How much a hand is wanted, for who asks by the answer it would leave behind (`opt.tells`, see retest.js). */
+/** How much a hand is wanted, for who asks by the answer it would leave behind (`opt.tells`, see retest.js). `x.place`: {entry, p, view}, after the flop, for who has to grade it (skill-deal.js). */
 const wanted = (tells, x, h) => (tells ? tells({ ...x, c: [...h.cards], x: x.acts, f: h.freq.map((q) => 100 * q), e: h.ev, hd: h.hard }) : 1);
 
 const cardsText = (cs) => [...cs].sort((a, b) => b - a).map(name).join("");
@@ -619,7 +619,7 @@ async function postflopDeal(what, opt) {
         continue;
       }
       const hard = list.map(([, h]) => postHardness(h, v.acts, v.pot));
-      const at = { s: v.street, k: entry.id, n: titleOf(entry, p), p: seatName(entry, p), b: v.board, acts: v.acts, pot: v.pot, ac: margin({ street: v.street, view: v }), tc: Math.min(v.toCall || 0, v.stacks?.[p] ?? Infinity) };
+      const at = { s: v.street, k: entry.id, n: titleOf(entry, p), p: seatName(entry, p), b: v.board, acts: v.acts, pot: v.pot, ac: margin({ street: v.street, view: v }), tc: Math.min(v.toCall || 0, v.stacks?.[p] ?? Infinity), place: { entry, p, view: v } };
       const w = list.map(([c, h], x) => reach[c] * (hands ? 1 : lv[hard[x]]) * against(opt.tend, v.acts, h.freq) * wanted(opt.tells, at, { cards: COMBOS[c], freq: h.freq, ev: h.ev }));
       if (!sum(w)) continue;
       const near = clear && list.map(([, h]) => leadOf({ acts: v.acts, freq: h.freq, ev: h.ev, pot: v.pot }) >= Math.max(clear.lead, 2 * at.ac));

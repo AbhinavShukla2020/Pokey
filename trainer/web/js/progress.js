@@ -17,6 +17,7 @@ import { GRADES, STREETS, kindOf, mainOf, tooFine } from "./model.js";
 import { guessedIn, noLonger } from "./guessed-answers.js";
 import { crowdView, date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
 import { whenLine, wonLine, worksView } from "./retest-view.js";
+import { skillRow, tests } from "./skill-card.js";
 import { STEP_DO, goal as goalDoc, nextUp } from "./next.js";
 import { topicOfSituation } from "./tutor-topics.js";
 import { aiReady, ask } from "./ai.js";
@@ -622,7 +623,7 @@ export async function show(el) {
     skills = skillMap(all);
     if (job?.live) seen.coach = true; // something is being written there
     if (!a.hands) {
-      fill(body, starting ? h("div.load", { role: "status" }, h("p", "Opening your results.")) : [ownRow, empty()]);
+      fill(body, starting ? h("div.load", { role: "status" }, h("p", "Opening your results.")) : [ownRow, tests().done.length > 0 && skillRow(), empty()]);
       own();
       return;
     }
@@ -640,6 +641,7 @@ export async function show(el) {
         !ROOM() && [fold("week", week, "Your week", weekSay(act)), week],
         !ROOM() && a.hands >= ENOUGH && crowdRow(),
         ownRow,
+        skillRow(),
         fold("nums", numbers, "All the numbers", "Every situation, your habits, missed hands and drills"), numbers,
         fold("coach", deep, "Coach report", latest() ? `Written ${ago(latest().start)}` : "Claude reads your results and makes a plan and drills"), deep),
       habit(act));
