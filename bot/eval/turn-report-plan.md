@@ -11,17 +11,19 @@
 
 | | checked through | 33% called | 75% called | 130% called |
 |---|---|---|---|---|
-| BTN, 92 flops | 91 | 69 | 52 | 17 |
+| BTN, 582 flops | 576 | 367 | 417 | 139 |
 | CO, 50 | 47 | 40 | 31 | 3 |
 | HJ, 83 | 73 | 75 | 46 | 6 |
 | UTG, 118 | 97 | 99 | 60 | 6 |
 
-- App data: `trainer/web/data/turns/`, five files, 3.8 MB (1.4 MB packed for sending), one pot at a time and only when the page is opened.
-- The page says 48 things over 13 views. `turn-claims.py` works them out again from the solver's files without any code of the app: all 48 are found there too. With the figures dealt out at random: none.
+- App data: `trainer/web/data/turns/`, 8 files. A pot opens on its averages, lessons and list of flops; the 49 cards of a flop are in the same file, for BTN in three more that come one at a time. Every figure is in `trainer/turns-full/`, for the tests only.
+- **490 more flops of BTN** (29 December, after `btn-library`): 52,244 turns, $4.75; all of the turn report $6.66 of $10 by Modal's report. BTN now: 576 flops checked through, 367 with 33% called, 417 with 75%, 139 with 130%.
+  All 15 things the page said from the 92 flops are still said from the 582, and 3 more. Two flops lost their machine twice and were solved on the Mac. Opening BTN takes about 200 kB packed.
+- The page says 51 things over 13 views. `turn-claims.py` works them out again from the solver's files without any code of the app: all 51 are found there too. With the figures dealt out at random: none.
   A first rule (four flops of five) let through one that the second reckoning did not find; now it takes more than four of five.
 - New flops later: solve only what is new, then make the data again. The money limit is for everything ever done with the Volume, so it has to stand above what is used.
 
-      python bot/eval/turn-report-app.py WORK solve trainer/web/data/flops btn-bb --limit 4 --again --go
+      python bot/eval/turn-report-app.py WORK solve trainer/web/data/flops btn-bb --limit 9 --again --go
       node trainer/turns.mjs WORK/turns
 
   WORK is `bot/data/deep-runs/turn-report-all-2026-12-28`, or a copy: it knows what is solved. Its `pack` must stay as it is, else everything counts as new.
