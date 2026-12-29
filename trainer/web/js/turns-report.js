@@ -81,7 +81,7 @@ export async function show(el, opt, ctx, ix) {
       opt.flop = at.r.board;
       // The first ones and the one that is open; the rest on demand.
       const some = opt.every || l.length <= SHOWN + 3 ? l : l.filter((x, i) => i < SHOWN || x === at);
-      const list = h("div.report.tr-list", h("table", h("thead", h("tr", h("th", { scope: "col" }, "Flop"), h("th", { scope: "col", "aria-label": "Mix" }), h("th", { scope: "col" }, "Bets"), h("th", { scope: "col" }, "Cards"))),
+      const list = h(`div.report.tr-list${some.length > SHOWN + 3 ? ".tr-long" : ""}`, h("table", h("thead", h("tr", h("th", { scope: "col" }, "Flop"), h("th", { scope: "col", "aria-label": "Mix" }), h("th", { scope: "col" }, "Bets"), h("th", { scope: "col" }, "Cards"))),
         h("tbody", some.map(({ r, o }) => h("tr", { "aria-selected": String(r === at.r), onclick: () => ((opt.flop = r.board), draw(`[data-flop="${r.board}"]`)) },
           h("td", h("button.rowlink", { type: "button", "data-flop": r.board, "aria-pressed": String(r === at.r), "aria-label": `Turn cards on ${prettyAll(r.cards)}`, onclick: (e) => (e.stopPropagation(), (opt.flop = r.board), draw(`[data-flop="${r.board}"]`)) }, cardRow(r.cards, { small: true }))),
           h("td", stack(o.mix, BETS, words(o.mix))), h("td", about(o.bet)), h("td", String(o.n)))))),
@@ -111,9 +111,11 @@ export async function show(el, opt, ctx, ix) {
       ...[["", "All turn cards", all], ...rows.map((k) => [k.id, k.name, k.o])].filter(([, , o]) => o).map(([, n, o]) => `${n}: ${words(o.mix)}; ${who}'s equity ${points(o.up)} points; ${foe} bets first ${about(o.lead)}. ${o.ans.map((a, i) => a && `Against ${NAMES[i + 1]} ${foe} folds ${about(a.f)}, calls ${about(a.c)}, raises ${about(a.r)}.`).filter(Boolean).join(" ")}`),
       ...said.map((s) => `${s.head}: ${s.text}`)] }, said);
 
+    const down = box.querySelector(".tr-list")?.scrollTop;
     fill(box, bar, h("p.fr-say", say), !enough ? h("div.load", h("h3", "Too few flops for this"), h("p", `Only ${flopsSay(line.flops.length)} of the ${line.of} with solved turns ${line.flops.length === 1 ? "goes" : "go"} this way often enough. An average needs ${FEW.all}.`))
       : [h("div.hr-top", h("div", key, kinds), h("div.hr-says", h("h3", "What the pattern teaches"), said.length ? h("ul", said.map((s) => h("li", h("h4", s.head), h("p", s.text)))) : h("p", "No kind of card stands out clearly here. Do not learn a rule by card from this: ask what your hand wants to do."), h("p.soft.small", basis))), part()],
       enough && h("div.wrap", tutorLink(facts)));
+    if (down && look?.startsWith("[data-flop")) box.querySelector(".tr-list").scrollTop = down;
     if (look) box.querySelector(look)?.focus({ preventScroll: true });
   }
   draw();

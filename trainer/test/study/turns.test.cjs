@@ -41,6 +41,13 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     const n = +(await every.innerText()).match(/\d+/)[0];
     await (phone ? every.tap() : every.click());
     ok(rows < 15 && n > 80 && (await p.locator(".tr-list tbody tr").count()) === n && !(await every.count()), at(`ten flops first, all ${n} on demand`));
+    // A flop far down the list: its cards are in sight below it, and the list stays where it was.
+    const far = p.locator(".tr-list .rowlink").nth(n - 5);
+    await far.scrollIntoViewIfNeeded();
+    const flop = await far.getAttribute("data-flop");
+    await (phone ? far.tap() : far.click());
+    await p.waitForSelector(".tr-grid .run");
+    ok(await p.evaluate((f) => { const a = document.querySelector(`[data-flop="${f}"]`), l = document.querySelector(".tr-list").getBoundingClientRect(), r = a.getBoundingClientRect(); return a.getAttribute("aria-pressed") === "true" && r.top >= l.top - 1 && r.bottom <= l.bottom + 1 && l.height < 600; }, flop), at("a flop far down the list stays in sight, its cards right below"));
     ok((await p.locator(".tr-hands small").allInnerTexts()).every((t) => /, \d+ flops$/.test(t)) && /\d+ flops/.test(await text(".fr-top .report:not(.tr-list)")), at("every average says on how many flops it rests"));
     ok(await fits(), at("the page fits the screen"));
     if (phone) ok(await p.evaluate(() => [...document.querySelectorAll(".tr button.hr-row, .tr .seg button, .tr .rowlink, .tr .run")].every((e) => e.getBoundingClientRect().height >= 40)), at("everything to tap is tall enough"));
@@ -93,11 +100,11 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     await p2.unroute("**/data/turns/utg-bb.json");
     await (phone ? p2.tap('button:has-text("Try again")') : p2.click('button:has-text("Try again")'));
     ok(await p2.waitForSelector(".tr-row").then(() => true, () => false), at("and comes when asked again"));
-    await p2.route("**/data/turns/hj-bb-cards-*.json", (r) => r.abort());
-    await open2("hj-bb");
+    await p2.route("**/data/turns/btn-bb-cards-*.json", (r) => r.abort());
+    await open2("btn-bb");
     await p2.waitForSelector('.tr-grid button:has-text("Try again")');
     ok((await p2.locator(".tr-row").count()) === 6 && /cards did not arrive/.test(await p2.locator(".tr-grid").innerText()), at("without the cards of a flop the rest still stands"));
-    await p2.unroute("**/data/turns/hj-bb-cards-*.json");
+    await p2.unroute("**/data/turns/btn-bb-cards-*.json");
     await (phone ? p2.tap(".tr-grid button") : p2.click(".tr-grid button"));
     ok(await p2.waitForSelector(".tr-grid .run").then(() => true, () => false), at("and they come when asked again"));
     await open2("co-bb");

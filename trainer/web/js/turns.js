@@ -152,8 +152,8 @@ export const isKind = (id) => (x) => x.kind === id;
 
 /* ---------- ready for the page ---------- */
 
-/** So many flops share a file of turn cards. */
-export const PART = 150;
+/** So many flops share a file of turn cards. A pot with no more has them in its own file (`cards`), since the page needs some at once: the hosted copy may have 512 files. */
+export const PART = 200;
 const short = (x) => JSON.parse(JSON.stringify(x), (_, y) => (typeof y === "number" ? Math.round(y * 1e4) / 1e4 : y));
 /** {seal, boards, lines: [{key, bet, of, all, kinds: {id: average}, lessons, flops: [[number in `boards`, a row for all cards and one for each of CARDS]]}]}; a row: [cards, bets of 50, 100, 150% in thousandths] or 0. */
 export function digest(f, match) {
@@ -176,11 +176,11 @@ export async function load(match, list) {
   const now = new Map(list.filter((x) => x.root && x.reply).map((x) => [x.id, markOf(x)]));
   if (seal(d.boards, (b) => now.get(`${match}-${b}`)) !== d.seal) return null;
   const row = (r) => (r ? { n: r[0], bet: (r[1] + r[2] + r[3]) / 1000, mix: [1000 - r[1] - r[2] - r[3], r[1], r[2], r[3]].map((x) => x / 1000) } : null);
-  return { match, boards: d.boards, lines: d.lines.map((l) => ({ ...l, steps: l.key.split(".").map(Number), flops: l.flops.map(([i, all, ...rest]) => ({ board: d.boards[i], id: `${match}-${d.boards[i]}`, cards: parse(d.boards[i]), rows: { "": row(all), ...Object.fromEntries(CARDS.map(([id], k) => [id, row(rest[k])])) } })) })) };
+  return { match, boards: d.boards, cards: d.cards, lines: d.lines.map((l) => ({ ...l, steps: l.key.split(".").map(Number), flops: l.flops.map(([i, all, ...rest]) => ({ board: d.boards[i], id: `${match}-${d.boards[i]}`, cards: parse(d.boards[i]), rows: { "": row(all), ...Object.fromEntries(CARDS.map(([id], k) => [id, row(rest[k])])) } })) })) };
 }
 /** {key: [{c, kind, known, mix}]} */
 export async function cardsFor(d, board) {
-  const f = await get(`${d.match}-cards-${Math.floor(d.boards.indexOf(board) / PART) + 1}`);
+  const f = d.cards || await get(`${d.match}-cards-${Math.floor(d.boards.indexOf(board) / PART) + 1}`);
   const on = parse(board);
   return Object.fromEntries(Object.entries(f[board]).map(([k, l]) => [k, Object.entries(l).map(([name, [x, y, z, lead]]) => { const [c] = parse(name); return { c, kind: cardKind(c, on), known: 1 - lead / 1000 >= RARE, mix: [1000 - x - y - z, x, y, z].map((v) => v / 1000) }; })]));
 }

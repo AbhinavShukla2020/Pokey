@@ -74,8 +74,8 @@ test("the page gets what the figures say, and nothing once a flop has been solve
   const had = globalThis.fetch;
   const asked = [];
   globalThis.fetch = async (u) => { asked.push(path.basename(String(u))); return { ok: fs.existsSync(u), json: async () => JSON.parse(fs.readFileSync(u)) }; };
-  // Each share is rounded to a thousandth, and checking is what the three bets leave.
-  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.0021, `${what}: ${a} ${b}`);
+  // Each share is rounded to a thousandth, so the four of a card add up to 0.998 to 1.002, and here checking is what the three bets leave. The page shows steps of 0.05.
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.0035, `${what}: ${a} ${b}`);
   try {
     for (const m of pots) {
       const now = list.filter((x) => x.match === m);

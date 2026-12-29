@@ -169,6 +169,11 @@ def solve(job):
 
 
 # ---------- on this computer ----------
+# The network is gone for a moment: ask again. The containers go on.
+LOST = (OSError, modal.exception.ConnectionError)
+if LOCAL:
+    import grpclib.exceptions
+    LOST += (grpclib.exceptions.StreamTerminatedError,)
 TOOL = str(pathlib.Path(sys.executable).parent / "modal")
 opt = lambda k, d=None: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
 clock = lambda: time.strftime("%H:%M:%S")
@@ -260,21 +265,7 @@ def main():
         if n:
             flops.append({"name": f.name, "key": key, "data": b, "n": n, "s": n * pace * (1 if f.name.startswith("btn") else 0.5)})
     # A core is a core: two solvers on one took 27.7 s for what one after the other took 26.6 (28 December), so one flop a container.
-    flops.sort(key=lambda x: -x["s"])
-    many = int(opt("--together", 1))
-    jobs = [flops[i : i + many] for i in range(0, len(flops), many)]
-    jobs = [{"tag": "-".join(x["key"][:8] for x in g), "source": source, "limit": limit, "expect": sum(x["s"] for x in g), "flops": [{k: x[k] for k in ("name", "key", "data")} for x in g]} for g in jobs]
-    likely = sum(j["expect"] + 30 for j in jobs) / 3600 * RATE
-    print(f"{len(flops)} flops, {sum(x['n'] for x in flops)} turns, {len(jobs)} containers, ${likely:.2f} expected, stop at ${limit:.2f} for everything ever done with this Volume", flush=True)
-    if any(j["expect"] > SECONDS * 0.7 for j in jobs):
-        sys.exit("A container could run out of time. Nothing was started.")
-    if likely > limit or "--go" not in sys.argv or not jobs:
-        sys.exit("Nothing was started.")
-    if (WORK / "app.txt").exists() and "--again" not in sys.argv:
-        sys.exit("An app was started from here before. See that it has ended (modal app list), then add --again.")
     names_of = {f["key"]: f["name"] for f in flops}
-    failed = collections.Counter()
-
     def fetch():
         there = {pathlib.PurePath(e.path).name[:-4] for e in store.listdir("/turns")} if any(e.path.strip("/") == "turns" for e in store.listdir("/")) else set()
         for k in there & set(names_of):
@@ -288,6 +279,22 @@ def main():
             keys[names_of[k]] = k
             (WORK / "keys.json").write_text(json.dumps(keys, indent=0))
 
+    # What a run left in the Volume after this computer lost it is fetched, not solved again.
+    fetch()
+    flops = [f for f in flops if keys.get(f["name"]) != f["key"]]
+    flops.sort(key=lambda x: -x["s"])
+    many = int(opt("--together", 1))
+    jobs = [flops[i : i + many] for i in range(0, len(flops), many)]
+    jobs = [{"tag": "-".join(x["key"][:8] for x in g), "source": source, "limit": limit, "expect": sum(x["s"] for x in g), "flops": [{k: x[k] for k in ("name", "key", "data")} for x in g]} for g in jobs]
+    likely = sum(j["expect"] + 30 for j in jobs) / 3600 * RATE
+    print(f"{len(flops)} flops, {sum(x['n'] for x in flops)} turns, {len(jobs)} containers, ${likely:.2f} expected, stop at ${limit:.2f} for everything ever done with this Volume", flush=True)
+    if any(j["expect"] > SECONDS * 0.7 for j in jobs):
+        sys.exit("A container could run out of time. Nothing was started.")
+    if likely > limit or "--go" not in sys.argv or not jobs:
+        sys.exit("Nothing was started.")
+    if (WORK / "app.txt").exists() and "--again" not in sys.argv:
+        sys.exit("An app was started from here before. See that it has ended (modal app list), then add --again.")
+    failed = collections.Counter()
     with app.run(detach=True):
         (WORK / "app.txt").write_text(app.app_id)
         calls = {j["tag"]: solve.spawn(j) for j in jobs}
@@ -301,7 +308,7 @@ def main():
                     if not isinstance(e, modal.exception.FunctionTimeoutError):
                         continue
                     r = {"tag": tag, "error": "out of time"}
-                except (OSError, modal.exception.ConnectionError):
+                except LOST:
                     continue
                 except Exception as e:
                     r = {"tag": tag, "error": repr(e)[:300]}
@@ -314,7 +321,7 @@ def main():
                 try:
                     fetch()
                     a = account()
-                except (OSError, modal.exception.Error) as e:
+                except (*LOST, modal.exception.Error):
                     a = None
                 print(clock(), "account", a, len(list((WORK / "turns").glob("*.bin"))), "files here", flush=True)
                 if a and enough(a):
