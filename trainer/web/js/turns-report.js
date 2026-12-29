@@ -10,12 +10,13 @@ import { potsOf } from "./range-spots.js";
 import { styles } from "./range-style.js";
 import { POTS } from "./hands.js";
 import { about, asked } from "./hands-report.js";
-import { CARDS, average, cardsOf, current, isKind, lessons, linesOf, load, sentences } from "./turns.js";
+import { CARDS, average, cardsOf, current, isKind, lessons, linesOf, listed, load, sentences } from "./turns.js";
 
 const BETS = [{ t: "x" }, { t: "b", to: 1 }, { t: "b", to: 2 }, { t: "b", to: 3 }];
 const NAMES = ["Check", "50%", "100%", "150%"];
 const ANSWER = [{ t: "f" }, { t: "c" }, { t: "r" }];
 const points = (x) => { const n = Math.round(x * 100); return n ? `${n > 0 ? "+" : "\u2212"}${Math.abs(n)}` : "0"; };
+const SHOWN = 10;
 const flopsSay = (n) => `${n} flop${n === 1 ? "" : "s"}`;
 
 /** opt: {turns: true, match, line, kind, flop}. `ix`: every flop on hand. */
@@ -23,23 +24,24 @@ export async function show(el, opt, ctx, ix) {
   await styles();
   ctx.head({ title: "Turn cards", back: "Solved flops", onBack: () => ctx.open("flops", { match: opt.match }), tools: null });
   const sorry = (t, p, ...more) => (fill(el, h("div.load", h("h2", t), h("p", p), ...more)), null);
-  let file;
+  const pots = potsOf(ix.filter((x) => !x.live && POTS.includes(x.match)));
+  let have, pot, file;
   try {
-    file = current(await load(), ix.filter((x) => !x.live));
+    have = (await listed()).pots;
+    pot = pots.find((p) => p.match === opt.match) || pots.find((p) => have[p.match]);
+    if (!pot) return sorry("No solved turns yet", "This report needs solved flops with every turn card.");
+    file = current(await load(pot.match), pot.flops);
   } catch {
     return sorry("The figures did not arrive", "Check your connection and try again.", h("button.btn", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again"));
   }
-  const pots = potsOf(ix.filter((x) => !x.live && POTS.includes(x.match)));
-  const pot = pots.find((p) => p.match === opt.match) || pots.find((p) => file.pots[p.match]);
-  if (!pot) return sorry("No solved turns yet", "This report needs solved flops with every turn card.");
   opt.match = pot.match;
   const lines = linesOf(file, pot.match);
-  const pick = h("select.match-pick.fr-pot", { "aria-label": "Which pot" }, pots.map((p) => h("option", { value: p.match, selected: p === pot }, `${p.who}, ${p.pot_type}${file.pots[p.match] ? "" : " (no turns yet)"}`)));
+  const pick = h("select.match-pick.fr-pot", { "aria-label": "Which pot" }, pots.map((p) => h("option", { value: p.match, selected: p === pot }, `${p.who}, ${p.pot_type}${have[p.match] ? "" : " (no turns yet)"}`)));
   pick.addEventListener("change", () => ctx.open("flops", { turns: true, match: pick.value, line: opt.line }));
   const box = h("div");
   fill(el, h("div.fr.hr.tr", pick, box));
   if (!lines.length) {
-    const other = pots.find((p) => file.pots[p.match]);
+    const other = pots.find((p) => p !== pot && have[p.match]);
     fill(box, h("div.load", h("h2", "No turns solved for this pot yet"), h("p", `Its flops are solved, but not all turn cards behind them. Rather than guess from another pot, this page stays empty.`), other && h("button.btn", { type: "button", onclick: () => ctx.open("flops", { turns: true, match: other.match }) }, `See ${other.who}`)));
     return null;
   }
@@ -67,21 +69,24 @@ export async function show(el, opt, ctx, ix) {
       : h("button.hr-row.tr-row", { type: "button", disabled: true }, h("b", name), h("small", n ? `Only on ${flopsSay(n)}: too few for an average` : "Not on these flops")));
     const kinds = h("div.hr-kinds", { role: "group", "aria-label": "Kinds of turn cards" }, row("", "All turn cards", all), rows.map((k) => row(k.id, k.name, k.o, k.n)));
     const left = line.of - line.flops.length;
-    const basis = `${line.flops.length} flops, each with all 49 turn cards solved. Flops and cards count as often as they are dealt.${left ? ` On ${left === 1 ? "one other flop" : `${left} other flops`} of the ${line.of} this way to the turn is too rare.` : ""}${line.flops.length < 12 || line.of <= 12 ? " So few flops are a rough guide to the others." : ""} Not every flop has every kind of card, so do not hold two rows against each other: the sentences compare cards of the same flop. Shares are to the nearest 5%; one card alone can be off by more, and which size a hand takes is the least certain. Equity is how many points the card moves ${who}'s average share, against both ranges at the end of the flop. A straight card is one that opens at least two ways to a straight; the first kind that fits a card counts.`;
+    const basis = `${line.flops.length} flops, each with all 49 turn cards solved. Flops and cards count as often as they are dealt.${left ? ` On ${left === 1 ? "one other flop" : `${left} other flops`} of the ${line.of} this way to the turn is too rare.` : ""}${line.flops.length < 12 ? " So few flops are a rough guide to the others." : ""} Not every flop has every kind of card, so do not hold two rows against each other: the sentences compare cards of the same flop. Shares are to the nearest 5%; one card alone can be off by more, and which size a hand takes is the least certain. Equity is how many points the card moves ${who}'s average share, against both ranges at the end of the flop. A straight card is one that opens at least two ways to a straight; the first kind that fits a card counts.`;
 
     const part = () => {
       const title = kind ? CARDS.find(([k]) => k === kind)[1] : "All turn cards";
       const sizes = h("div.report", h("table", h("thead", h("tr", h("th", { scope: "col" }, "Bet"), h("th", { scope: "col" }, `${who} takes it`), h("th", { scope: "col", "aria-label": "Answer" }), h("th", { scope: "col" }, "Fold"), h("th", { scope: "col" }, "Call"), h("th", { scope: "col" }, "Raise"))),
-        h("tbody", now.ans.map((a, i) => h("tr.still", h("td", h("b", NAMES[i + 1])), h("td", about(now.mix[i + 1])), a ? [h("td", stack([a.f, a.c, a.r], ANSWER, `Fold ${about(a.f)}, call ${about(a.c)}, raise ${about(a.r)}`)), h("td", about(a.f)), h("td", about(a.c)), h("td", about(a.r))] : h("td.soft", { colspan: 4 }, "Bet on too few flops to say"))))));
+        h("tbody", now.ans.map((a, i) => h("tr.still", h("td", h("b", NAMES[i + 1]), a && h("small", flopsSay(a.n))), h("td", about(now.mix[i + 1])), a ? [h("td", stack([a.f, a.c, a.r], ANSWER, `Fold ${about(a.f)}, call ${about(a.c)}, raise ${about(a.r)}`)), h("td", about(a.f)), h("td", about(a.c)), h("td", about(a.r))] : h("td.soft", { colspan: 4 }, "Bet on too few flops to say"))))));
       const known = now.hands.filter((k) => k.n && k.w >= 0.005);
-      const hands = h("div.tr-hands", known.map((k) => h("div.hr-row", h("b", k.name), h("small", `${pct(k.w)} of ${who}'s hands`), stack([1 - k.a, k.a], [{ t: "x" }, { t: "b" }], `Bet ${about(k.a)}`), h("span.num", `bets ${about(k.a)}`))));
+      const hands = h("div.tr-hands", known.map((k) => h("div.hr-row", h("b", k.name), h("small", `${pct(k.w)} of ${who}'s hands, ${flopsSay(k.n)}`), stack([1 - k.a, k.a], [{ t: "x" }, { t: "b" }], `Bet ${about(k.a)}`), h("span.num", `bets ${about(k.a)}`))));
       const l = line.flops.map((r) => ({ r, o: cardsOf(r, fits) })).filter((x) => x.o).sort((a, b) => b.o.bet - a.o.bet);
       const at = l.find((x) => x.r.board === opt.flop) || l[0];
       opt.flop = at.r.board;
+      // The first ones and the one that is open; the rest on demand.
+      const some = opt.every || l.length <= SHOWN + 3 ? l : l.filter((x, i) => i < SHOWN || x === at);
       const list = h("div.report.tr-list", h("table", h("thead", h("tr", h("th", { scope: "col" }, "Flop"), h("th", { scope: "col", "aria-label": "Mix" }), h("th", { scope: "col" }, "Bets"), h("th", { scope: "col" }, "Cards"))),
-        h("tbody", l.map(({ r, o }) => h("tr", { "aria-selected": String(r === at.r), onclick: () => ((opt.flop = r.board), draw(`[data-flop="${r.board}"]`)) },
+        h("tbody", some.map(({ r, o }) => h("tr", { "aria-selected": String(r === at.r), onclick: () => ((opt.flop = r.board), draw(`[data-flop="${r.board}"]`)) },
           h("td", h("button.rowlink", { type: "button", "data-flop": r.board, "aria-pressed": String(r === at.r), "aria-label": `Turn cards on ${prettyAll(r.cards)}`, onclick: (e) => (e.stopPropagation(), (opt.flop = r.board), draw(`[data-flop="${r.board}"]`)) }, cardRow(r.cards, { small: true }))),
-          h("td", stack(o.mix, BETS, words(o.mix))), h("td", about(o.bet)), h("td", String(o.n)))))));
+          h("td", stack(o.mix, BETS, words(o.mix))), h("td", about(o.bet)), h("td", String(o.n)))))),
+        some.length < l.length && h("button.btn.tr-every", { type: "button", onclick: () => ((opt.every = true), draw(`[data-flop="${l[SHOWN].r.board}"]`)) }, `Show all ${l.length} flops`));
       return [h("h3", title), h("div.fr-top", h("div", h("h4", `What ${foe} answers`), sizes, now.lead >= 0.025 && h("p.soft.small", `Before that ${foe} bets first ${about(now.lead)} of the time, instead of checking.`), h("h4", `Which hands ${again ? "bet again" : "bet"}`), hands),
         h("div", h("h4", "Flop by flop"), list, grid(at.r, line)))];
     };

@@ -3,7 +3,7 @@
 
     python turn-report-app.py WORK build --limit 0.30 --go                      packs the source into WORK/pack and compiles it there (once)
     python turn-report-app.py WORK trial FLOPS a.bin b.bin --limit .. --go      one process or two on a core: seconds for the same four cards
-    python turn-report-app.py WORK solve FLOPS [names or pots] --limit 8 [--seconds 6] [--go]
+    python turn-report-app.py WORK solve FLOPS [names or pots] --limit 8 [--seconds 5] [--go]
 
 FLOPS is a folder of stored flops, usually trainer/web/data/flops. New flops later: the same line again, only what is new is solved. A result belongs to the
 checksum of its flop file, so a flop that was solved again gets new turns and nothing else is paid for twice. Without --go nothing starts.
@@ -239,7 +239,7 @@ def main():
     pots = [x for x in sys.argv[4:] if re.fullmatch(r"[a-z]+-bb", x)]
     (WORK / "turns").mkdir(exist_ok=True)
     keys = json.loads((WORK / "keys.json").read_text()) if (WORK / "keys.json").exists() else {}
-    pace, flops = float(opt("--seconds", 6)), []
+    pace, flops = float(opt("--seconds", 5)), []
     for f in sorted(folder.glob("*-bb-*.bin")):
         if names and f.name not in names or pots and f.name.rsplit("-", 1)[0] not in pots or not names and not pots:
             continue
@@ -249,12 +249,12 @@ def main():
             continue
         n = turns_of(head(b))
         if n:
-            flops.append({"name": f.name, "key": key, "data": b, "n": n, "s": n * pace * (1 if f.name.startswith("btn") else 0.62)})
-    # Two of about the same length share a core.
+            flops.append({"name": f.name, "key": key, "data": b, "n": n, "s": n * pace * (1 if f.name.startswith("btn") else 0.5)})
+    # A core is a core: two solvers on one took 27.7 s for what one after the other took 26.6 (28 December), so one flop a container.
     flops.sort(key=lambda x: -x["s"])
-    many = int(opt("--together", 2))
+    many = int(opt("--together", 1))
     jobs = [flops[i : i + many] for i in range(0, len(flops), many)]
-    jobs = [{"tag": "-".join(x["key"][:8] for x in g), "source": source, "limit": limit, "expect": max(x["s"] for x in g), "flops": [{k: x[k] for k in ("name", "key", "data")} for x in g]} for g in jobs]
+    jobs = [{"tag": "-".join(x["key"][:8] for x in g), "source": source, "limit": limit, "expect": sum(x["s"] for x in g), "flops": [{k: x[k] for k in ("name", "key", "data")} for x in g]} for g in jobs]
     likely = sum(j["expect"] + 30 for j in jobs) / 3600 * RATE
     print(f"{len(flops)} flops, {sum(x['n'] for x in flops)} turns, {len(jobs)} containers, ${likely:.2f} expected, stop at ${limit:.2f} for everything ever done with this Volume", flush=True)
     if any(j["expect"] > SECONDS * 0.7 for j in jobs):

@@ -14,7 +14,9 @@ const { figures } = await import("../../turns.mjs");
 const { weigh } = await import("../../flop-set.mjs");
 const { stopWorkers } = await import("../core/shim.mjs");
 after(stopWorkers);
-const file = JSON.parse(fs.readFileSync(new URL("../../web/data/turns.json", import.meta.url)));
+const read = (f) => JSON.parse(fs.readFileSync(new URL(`../../web/data/turns/${f}.json`, import.meta.url)));
+const index = read("index");
+const file = { lines: index.lines, pots: Object.fromEntries(Object.keys(index.pots).map((m) => [m, read(m)])) };
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 const pots = Object.keys(file.pots);
 const views = pots.flatMap((m) => T.linesOf(file, m).map((l) => ({ m, l })));
@@ -39,6 +41,7 @@ test("what a turn card does to a flop", () => {
 
 test("only flops the app has, with all 49 cards, a line only where it is really taken, and honest weights", () => {
   assert.ok(pots.length);
+  assert.deepEqual(index.pots, Object.fromEntries(pots.map((m) => [m, Object.keys(file.pots[m]).length])));
   for (const m of pots) {
     assert.deepEqual(Object.values(file.pots[m]).map((x) => x.w), weigh(Object.keys(file.pots[m])).map((w) => Math.round(w * 1e4) / 1e4));
     for (const [flop, x] of Object.entries(file.pots[m])) {
@@ -125,13 +128,13 @@ test("every sentence is true flop by flop", () => {
         const both = flops.filter(({ a, b }) => a.length && b.length);
         const same = (key, more) => both.filter(({ a, b }) => plain(a, key) > plain(b, key) === more).length;
         // Plain averages here, without what the big blind does before: one flop may fall the other way for that.
-        assert.ok(both.length >= 8 && same(x.kind, x.more) >= 0.9 * both.length - 1, `${m} ${l.key} ${x.kind} ${x.id}`);
-        if (x.up !== null) assert.ok(same("up", x.up) >= 0.9 * both.length - 1, `${m} ${l.key} ${x.id} equity`);
+        assert.ok(both.length >= 8 && same(x.kind, x.more) >= T.nearly(both.length) - Math.max(1, 0.05 * both.length), `${m} ${l.key} ${x.kind} ${x.id}`);
+        if (x.up !== null) assert.ok(same("up", x.up) >= T.nearly(both.length) - 1, `${m} ${l.key} ${x.id} equity`);
       } else {
         const over = (f, ids) => { const k = f.list.filter((y) => y.known).flatMap((y) => ids.filter((i) => y.hands[i]).map((i) => [y.w * y.hands[i].w, y.hands[i].a])); return k.length ? sum(k.map(([w, a]) => w * a)) / sum(k.map(([w]) => w)) : null; };
         const [hi, lo] = { made: [["big", "set", "two"], ["mid", "low"]], middle: [["high", "air"], ["mid", "low"]], draws: [["flush", "straight", "gut"], ["high", "air"]] }[x.kind];
         const k = l.flops.map((f) => [over(f, hi), over(f, lo)]).filter(([a, b]) => a !== null && b !== null);
-        assert.ok(k.filter(([a, b]) => a > b).length >= 0.9 * k.length - 1, `${m} ${l.key} ${x.kind}`);
+        assert.ok(k.filter(([a, b]) => a > b).length >= T.nearly(k.length) - Math.max(1, 0.05 * k.length) && x.n === k.length, `${m} ${l.key} ${x.kind}`);
       }
     }
   }
@@ -147,8 +150,19 @@ test("with the cards dealt out at random hardly anything is said", () => {
     const flops = l.flops.map((f) => { const k = f.list.map((x) => x.kind); for (let i = k.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [k[i], k[j]] = [k[j], k[i]]; } return { ...f, list: f.list.map((x, i) => ({ ...x, kind: k[i] })) }; });
     n += T.lessons(flops).filter((x) => x.id).length;
   }
-  console.log(`${(n / TIMES).toFixed(2)} sentences by chance over all ${views.length} views`);
-  assert.ok(n / TIMES < 0.5);
+  // The same for the kinds of hands: on every card each kind bets as often as some other kind does.
+  let k = 0;
+  for (let t = 0; t < TIMES; t++) for (const { l } of views) {
+    const flops = l.flops.map((f) => ({ ...f, list: f.list.map((x) => {
+      const ids = Object.keys(x.hands), a = ids.map((i) => x.hands[i].a);
+      for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+      return { ...x, hands: Object.fromEntries(ids.map((i, j) => [i, { ...x.hands[i], a: a[j] }])) };
+    }) }));
+    k += T.lessons(flops).filter((x) => !x.id).length;
+  }
+  const real = sum(views.map(({ l }) => T.lessons(l.flops).length));
+  console.log(`sentences over all ${views.length} views: ${real}; by chance ${(n / TIMES).toFixed(2)} about cards and ${(k / TIMES).toFixed(2)} about hands`);
+  assert.ok(n / TIMES < 0.5 && k / TIMES < 0.5);
 });
 
 test("a folder without solved turns is refused", async () => {

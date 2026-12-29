@@ -1,8 +1,8 @@
 // The turn over the solved flops of a pot: on which cards the raiser bets again, how often, with which sizes and hands, and what the big blind answers. No page.
 //
 //   cardKind(c, board)         "flush", "pair", "straight", "over" or "blank": what the turn card does to the flop, see CARDS
-//   record(tree, line, card)   what trainer/turns.mjs writes for one card into data/turns.json; unpack() turns it back
-//   load()                     data/turns.json, fetched once
+//   record(tree, line, card)   what trainer/turns.mjs writes for one card into data/turns/; unpack() turns it back
+//   listed()                   data/turns/index.json: {lines, pots: {match: how many flops}}; load(match) that with the flops of one pot: {lines, pots: {[match]: ..}}
 //   current(file, list)        the file without flops that have been solved again since
 //   linesOf(file, match)       [{key, bet, flops: [{id, board, cards, w, eq, list: [one record a card]}]}]: the ways to the turn there are figures for
 //   average(flops, fits)       every card as often as it is dealt; null where too few flops have such cards
@@ -83,8 +83,17 @@ export function unpack(card, l, board) {
     hands: Object.fromEntries(KINDS.map(([k], i) => [k, { w: t(l[HANDS + 2 * i]), a: l[HANDS + 1 + 2 * i] / 100 }]).filter(([, o]) => o.w >= 0.002)) };
 }
 
-let file;
-export const load = () => (file ??= fetch(new URL("../data/turns.json", import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).catch((e) => ((file = undefined), Promise.reject(e))));
+const had = new Map();
+/** A file of data/turns/, fetched once. One that did not arrive is asked for again the next time. */
+function get(name) {
+  if (!had.has(name)) had.set(name, fetch(new URL(`../data/turns/${name}.json`, import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).catch((e) => (had.delete(name), Promise.reject(e))));
+  return had.get(name);
+}
+export const listed = () => get("index");
+export async function load(match) {
+  const ix = await listed();
+  return { lines: ix.lines, pots: ix.pots[match] ? { [match]: await get(match) } : {} };
+}
 
 /** What tells one solution of a flop from another in the list of flops: with new charts or bets a flop keeps its name, and turns solved from the old one are of no use any more. */
 export const markOf = (x) => [x.root.ev, x.reply.ev, ...x.root.mix, ...x.reply.mix].join();
@@ -146,32 +155,34 @@ export const isKind = (id) => (x) => x.kind === id;
 
 /**
  * A kind of card is compared with the other cards of the same flop, so that a difference between flops can never look like one between cards. It is told only when it is this large on average
- * and goes the same way on nearly all flops: with eight flops on all of them, with twelve on eleven.
+ * and goes the same way on nearly all flops: with eight flops on all of them, with twelve on eleven, from twenty flops on in four of five. The sentence says on how many.
  */
 export const GAP = { bet: 0.08, up: 0.02, lead: 0.08 };
-const NEARLY = 0.9;
+export const nearly = (n) => (n < 20 ? 0.9 : 0.8) * n;
 export function against(flops, id, key) {
   const l = flops.map((r) => [cardsOf(r, (x) => x.kind === id), cardsOf(r, (x) => x.kind !== id)]).filter(([a, b]) => a && b);
   if (l.length < FEW.all) return null;
   const gap = mean(l, ([a, b]) => a[key] - b[key], ([a]) => a.r.w);
   const same = l.filter(([a, b]) => (a[key] - b[key]) * gap > 0).length;
-  return Math.abs(gap) >= GAP[key] && same >= NEARLY * l.length ? { more: gap > 0, gap, same, n: l.length } : null;
+  return Math.abs(gap) >= GAP[key] && same >= nearly(l.length) ? { more: gap > 0, gap, same, n: l.length } : null;
 }
 const MADE = ["big", "set", "two"], MIDDLE = ["mid", "low"], DRAWS = ["flush", "straight", "gut"], EMPTY = ["high", "air"];
 /** Do hands of the kinds `a` bet more than those of `b` on nearly every flop, and by so much on average? */
 function ahead(flops, a, b, gap = 0.1) {
   const of = (o, ids) => { const k = o.list.flatMap((x) => ids.filter((i) => x.hands[i]).map((i) => ({ w: x.w * (1 - x.lead) * x.hands[i].w, a: x.hands[i].a }))); return k.length ? mean(k, (y) => y.a, (y) => y.w) : null; };
   const l = flops.map((r) => cardsOf(r)).filter(Boolean).map((o) => [of(o, a), of(o, b), o.r.w]).filter(([x, y]) => x !== null && y !== null);
-  return l.length >= FEW.all && mean(l, ([x, y]) => x - y, ([, , w]) => w) >= gap && l.filter(([x, y]) => x > y).length >= NEARLY * l.length;
+  const same = l.filter(([x, y]) => x > y).length;
+  return l.length >= FEW.all && mean(l, ([x, y]) => x - y, ([, , w]) => w) >= gap && same >= nearly(l.length) ? { same, n: l.length } : null;
 }
-/** [{kind: "bet" | "lead", id, more, up}] and [{kind: "made" | "draws" | "middle"}], the clearest first. `up`: true, false or null: does the card clearly help the raiser, hurt it, or neither? */
+/** [{kind: "bet" | "lead", id, more, up}] and [{kind: "made" | "draws" | "middle", same, n}], the clearest first. `up`: true, false or null: does the card clearly help the raiser, hurt it, or neither? */
 export function lessons(flops) {
   if (flops.length < FEW.all) return [];
   const out = ["bet", "lead"].flatMap((kind) => CARDS.map(([id]) => ({ id, g: against(flops, id, kind) })).filter((x) => x.g).sort((a, b) => Math.abs(b.g.gap) - Math.abs(a.g.gap))
     .map(({ id, g }) => ({ kind, id, ...g, up: against(flops, id, "up")?.more ?? null })));
-  if (ahead(flops, MADE, MIDDLE)) out.push({ kind: "made" });
-  if (ahead(flops, EMPTY, MIDDLE) && ahead(flops, MADE, MIDDLE)) out.push({ kind: "middle" });
-  if (ahead(flops, DRAWS, EMPTY)) out.push({ kind: "draws" });
+  const [made, empty, draws] = [ahead(flops, MADE, MIDDLE), ahead(flops, EMPTY, MIDDLE), ahead(flops, DRAWS, EMPTY)];
+  if (made) out.push({ kind: "made", ...made });
+  if (made && empty) out.push({ kind: "middle", ...empty });
+  if (draws) out.push({ kind: "draws", ...draws });
   return out;
 }
 /** [{kind, head, text}]. A reason stands there only where the figures of the same cards show it. `again`: the raiser has bet the flop. */
@@ -183,9 +194,9 @@ export function sentences(l, { who, foe, again }) {
     const [head, text] = {
       bet: () => [x.more ? `Bet more on ${named(x.id)}` : `Slow down on ${named(x.id)}`, `${who} ${bets} ${x.more ? "more" : "less"} often there than on the other cards of the same flop, ${on(x)}.${x.up === x.more ? ` The card ${x.more ? "helps" : "hurts"} ${who}: its equity goes ${x.more ? "up" : "down"} against the other cards.` : ""}`],
       lead: () => [x.more ? `${foe} may bet first on ${named(x.id)}` : `${foe} hardly bets first on ${named(x.id)}`, `${foe} bets into ${who} ${x.more ? "more" : "less"} often there than on the other cards of the same flop, ${on(x)}.${x.up === !x.more ? ` The card ${x.more ? "helps" : "hurts"} ${foe}.` : ""}`],
-      made: () => [again ? "Keep betting your best hands" : "Bet your best hands", `Two pair or better bets much more often than middle and low pairs. Worse hands can still pay now, and only one more card comes.`],
-      middle: () => ["Let the middle of your range check", `Middle and low pairs bet less than better hands, and also less than hands with nothing. They can win without a bet, and a bet mostly gets better hands to call.`],
-      draws: () => ["Prefer a draw when you bluff", `Without a pair, hands with a draw bet more often than hands without one. When ${foe} calls, they can still get there on the river.`],
+      made: () => [again ? "Keep betting your best hands" : "Bet your best hands", `Two pair or better bets much more often than middle and low pairs, ${on(x)}. Worse hands can still pay now, and only one more card comes.`],
+      middle: () => ["Let the middle of your range check", `Middle and low pairs bet less than better hands, and also less than hands with nothing, ${on(x)}. They can win without a bet, and a bet mostly gets better hands to call.`],
+      draws: () => ["Prefer a draw when you bluff", `Without a pair, hands with a draw bet more often than hands without one, ${on(x)}. When ${foe} calls, they can still get there on the river.`],
     }[x.kind]();
     return { ...x, head, text };
   });
