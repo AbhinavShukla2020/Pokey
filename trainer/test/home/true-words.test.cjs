@@ -65,6 +65,10 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
   await p.waitForSelector(".pr-fb .co-lead", { timeout: 30000 });
   const words = await p.innerText(".pr-fb");
   ok(/^\s*Uncertain/.test(words) && (words.match(/solver (seldom|hardly ever)/g) || []).length === 1 && /does not count/.test(words), "an answer in doubt is called so once: " + words.replace(/\s+/g, " ").slice(0, 400));
+  // Fives under the gun: the chart folds and raises them about equally, so a limp is wrong and both of the others are better.
+  await go("practice", { attempt: { t: 1, k: "pf|", d: "play", s: 0, c: [12, 15], b: [], p: "UTG", a: 1, acts: ["f", "c", "r2.5"], f: [51, 0, 49], g: "mistake", l: null, pot: 1.5, n: "UTG before the flop" } });
+  await p.waitForSelector(".pr-grade");
+  ok(/Better: fold or raise to/.test(await p.innerText(".pr-grade")), "both good plays are named beside a wrong one: " + (await p.innerText(".pr-grade")).replace(/\s+/g, " "));
   ok(!errs.length, "no errors: " + errs.join("; "));
   await b.close();
   console.log(`${passed} passed, ${failed} failed`);

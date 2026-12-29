@@ -231,3 +231,13 @@ test("the margin after the flop goes with how far the app solves each street", a
 test("a label reads right after \"to\"", () => {
   assert.deepEqual([{ t: "f" }, { t: "r", to: 2.5 }, { t: "r", to: 100, allin: true }].map((a) => M.toDo(M.actLabel(a))), ["fold", "raise to 2.5", "go all-in 100"]);
 });
+
+test("beside a wrong answer every play is named that would have been right", () => {
+  const acts = [{ t: "f" }, { t: "c", to: 1 }, { t: "r", to: 2.5 }];
+  const at = (freq, i, more = {}) => M.betterThan({ acts, freq, ev: null, pot: 1.5, street: 0, ...more }, i);
+  assert.deepEqual(at([0.51, 0, 0.49], 1), [0, 2], "fifty-fives under the gun: fold or raise, only the limp is wrong");
+  assert.deepEqual(at([0.95, 0, 0.05], 1), [0]);
+  const bets = { acts: [{ t: "x" }, { t: "b", to: 3 }, { t: "b", to: 7 }, { t: "b", to: 13 }], pot: 10, street: 1 };
+  assert.deepEqual(at([0.6, 0.4, 0, 0], 3, { ...bets, ev: [5, 5, 4.5, 3] }), [0, 1], "another size of the same play");
+  assert.deepEqual(M.betterThan({ ...bets, freq: [0.6, 0.4, 0, 0], ev: [5, 5, 4.5, 3] }, 3, { simple: true }), [0], "without sizes a bet is not better than a bet");
+});
