@@ -41,8 +41,12 @@ export function betting(x, p) {
   return { freq, checks, size: freq > 0.005 ? sum(bets.map(([a, m]) => (a.to / x.pot) * m)) / tot / freq : null, acts: n.acts, mix: n.mix, ev: n.ev };
 }
 
+/** Rows shown before all are asked for: a pot may have many hundreds of flops, too much for a phone to draw at once. */
+const FIRST = 60;
+/** Flops the tutor is told of at most. */
+const TOLD = 120;
 const equityOf = new Map();
-/** Equity of the player out of position on a flop, both with the ranges they bring from before it. */
+/** Equity of the player out of position on a flop, both with the ranges they bring from before it. The list says it for the library's flops (index.mjs). */
 function flopEquity(x) {
   if (!equityOf.has(x.id)) {
     const p = preflop(x.line, { players: x.players || 6, stack: depthOf(x) }).then((pf) => {
@@ -136,13 +140,14 @@ function library(el, opt, ctx, ix) {
   opt.sort ??= "freq";
   const p = opt.side;
   const again = (x) => library(el, Object.assign(opt, x), ctx, ix);
-  const change = (m) => again({ match: m, report: undefined, side: undefined, tex: [] });
+  const change = (m) => again({ match: m, report: undefined, side: undefined, tex: [], every: false });
   const go = (x) => ctx.open("flops", { id: x.id, steps: p === 0 ? [] : [0] });
+  const eqOf = (x) => (Number.isFinite(x.eq) ? { eq: p ? 1 - x.eq : x.eq } : null);
   const rows = all.map((x) => {
     const b = betting(x, p);
     const sizes = {};
     b?.acts.forEach((a, i) => a.t === "b" && (sizes[sizeName(a, x)] = (sizes[sizeName(a, x)] || 0) + b.mix[i]));
-    return { x, b, by: sizes };
+    return { x, b, by: sizes, ...eqOf(x) };
   });
   const known = rows.filter((r) => r.b);
 
@@ -159,7 +164,7 @@ function library(el, opt, ctx, ix) {
     } }, s, h("small.num", ` ${n}`)))))));
 
   // Equity is worked out here, all flops together, a moment after the page is drawn. Until then its columns say so, and without it they go.
-  let priced = "wait";
+  let priced = rows.every((r) => r.eq) ? "done" : "wait";
   const eqCell = (r, f) => (r.eq ? pct(f(r)) : priced === "wait" ? h("span.soft", { "aria-label": "being worked out" }, "\u2026") : "");
   const list = h("div");
   const value = (k) => ({ board: (r) => height(r.x), freq: (r) => r.b?.freq ?? -1, size: (r) => r.b?.size ?? -1, ev: (r) => r.b?.ev ?? -99, eq: (r) => r.eq ?? -1, eqr: (r) => (r.eq && r.b ? r.b.ev / (r.eq * r.x.pot) : -1), check: (r) => r.b?.checks ?? -1 }[k] || ((r) => r.by[k.slice(1)] || 0));
@@ -200,9 +205,9 @@ function library(el, opt, ctx, ix) {
     const th = (k, t, cls = "") => h("th", { class: cls, scope: "col", "aria-sort": opt.sort === k ? (opt.down === false ? "ascending" : "descending") : undefined }, h("button.sort", { type: "button", "data-on": opt.sort === k, onclick: () => { opt.down = opt.sort === k ? opt.down === false : true; opt.sort = k; draw(); } }, t, opt.sort === k ? (opt.down === false ? " ↑" : " ↓") : ""));
     return h("div.report", h("table",
       h("thead", h("tr", th("board", "Flop"), h("th", ""), th("freq", "Bets"), sizes.map((s) => th("s" + s, s, "wideonly")), th("size", "Size", "wideonly"), priced && th("eq", "Equity"), th("ev", "EV"), priced && th("eqr", "Realised", "wideonly"))),
-      h("tbody", l.map((r) => h("tr", { onclick: () => go(r.x) },
+      h("tbody", (opt.every ? l : l.slice(0, FIRST)).map((r) => h("tr", { onclick: () => go(r.x) },
         h("td", h("button.rowlink", { type: "button", "aria-label": `Open ${prettyAll(r.x.cards)}`, onclick: (e) => { e.stopPropagation(); go(r.x); } }, cardRow(r.x.cards, { small: true }), h("span.soft.small.wideonly", flopLabel(r.x.cards)))),
-        h("td", stack(r.b.mix, r.b.acts)), h("td", share(r.b.freq)), sizes.map((s) => h("td.wideonly", share(r.by[s] || 0))), h("td.wideonly", r.b.size === null ? "" : pct(r.b.size)), priced && h("td", eqCell(r, (y) => y.eq)), h("td", ev2(r.b.ev)), priced && h("td.wideonly", eqCell(r, value("eqr"))))))), REAL());
+        h("td", stack(r.b.mix, r.b.acts)), h("td", share(r.b.freq)), sizes.map((s) => h("td.wideonly", share(r.by[s] || 0))), h("td.wideonly", r.b.size === null ? "" : pct(r.b.size)), priced && h("td", eqCell(r, (y) => y.eq)), h("td", ev2(r.b.ev)), priced && h("td.wideonly", eqCell(r, value("eqr"))))))), !opt.every && l.length > FIRST && h("button.btn.small", { type: "button", "data-every": "", onclick: () => ((opt.every = true), draw()) }, `Show all ${l.length} flops`), REAL());
   }
   /** One row per kind of flop, sorted under what they are kinds of. */
   function grouped(l) {
@@ -235,12 +240,12 @@ function library(el, opt, ctx, ix) {
     return h("section.stackv", h("h3", "Does more equity mean more betting?"), svg, read);
   }
   draw();
-  Promise.allSettled(rows.map((r) => flopEquity(r.x).then((e) => (r.eq = p ? 1 - e : e)))).then(() => {
+  if (priced === "wait") Promise.allSettled(rows.filter((r) => !r.eq).map((r) => flopEquity(r.x).then((e) => (r.eq = p ? 1 - e : e)))).then(() => {
     priced = rows.some((r) => r.eq) ? "done" : "";
     if (el.isConnected !== false) draw();
   });
 
-  const facts = () => ({ kind: "topic", title: `How ${names[p]} bets flops: ${title}`, facts: [`6-max no-limit hold'em, ${depthOf(all[0])} bb. ${title}, pot ${bb(all[0].pot)}. ${names[p]} ${p ? "acts after a check" : "acts first"}.`, ...known.map((r) => `${prettyAll(r.x.cards)} (${texture(r.x.cards).join(", ")}): ${r.b.acts.map((a, i) => `${bareLabel(a, { pot: r.x.pot })} ${pct(r.b.mix[i], 1)}`).join(", ")}; EV ${r.b.ev.toFixed(2)}.`)], opener: "What pattern should I learn from these flops?" });
+  const facts = () => ({ kind: "topic", title: `How ${names[p]} bets flops: ${title}`, facts: [`6-max no-limit hold'em, ${depthOf(all[0])} bb. ${title}, pot ${bb(all[0].pot)}. ${names[p]} ${p ? "acts after a check" : "acts first"}.`, ...(known.length > TOLD ? [`These are ${TOLD} of the ${known.length} solved flops, spread over all of them.`] : []), ...known.filter((_, i) => known.length <= TOLD || Math.floor((i * TOLD) / known.length) > Math.floor(((i - 1) * TOLD) / known.length)).map((r) => `${prettyAll(r.x.cards)} (${texture(r.x.cards).join(", ")}): ${r.b.acts.map((a, i) => `${bareLabel(a, { pot: r.x.pot })} ${pct(r.b.mix[i], 1)}`).join(", ")}; EV ${r.b.ev.toFixed(2)}.`)], opener: "What pattern should I learn from these flops?" });
   fill(el, h("div.lib", { class: by.size > 1 ? "" : "one" }, matches, h("div.lib-main", choose,
     h("div.wk-say", h("h2", title), h("span.soft.num", `Pot ${num(all[0].pot)}, ${num(all[0].stack)} behind`)),
     h("div.lib-bar", seg([[0, `${names[0]} first to act`], [1, `${names[1]} after a check`]], p, (v) => again({ side: v }), "Whose bets"),
@@ -265,8 +270,9 @@ async function flop(el, opt, ctx, x) {
   const conf = { players: x.players || 6, stack: depth };
   const custom = () => ctx.open("solver", { board: "", pot: x.pot, stacks: [x.stack, x.stack], ranges: tree.start.reach, names: seats(x), title, line: x.line, conf });
   const onBoard = () => {
+    const flopsOf = (l) => h("div.flops", l.map((y) => h("button.flop-btn", { type: "button", "aria-label": prettyAll(parse(y.board)), "aria-pressed": String(y.id === (x.base || x.id)), onclick: () => { dlg.close(); if (y.id !== (x.base || x.id)) ctx.open("flops", { id: y.id, lens: opt.lens }); } }, h("span.baize", cardRow(parse(y.board))))));
     const dlg = sheet("Board", h("div.stackv", h("p.soft", all.length > 1 ? `Solved flops for ${title}. ${OTHER}` : `This is the only solved flop for this line so far. ${OTHER}`),
-      h("div.flops", all.map((y) => h("button.flop-btn", { type: "button", "aria-label": prettyAll(parse(y.board)), "aria-pressed": String(y.id === (x.base || x.id)), onclick: () => { dlg.close(); if (y.id !== (x.base || x.id)) ctx.open("flops", { id: y.id, lens: opt.lens }); } }, h("span.baize", cardRow(parse(y.board)))))),
+      flopsOf(all.slice(0, FIRST)), all.length > FIRST && h("button.btn.small", { type: "button", onclick: (e) => e.currentTarget.replaceWith(flopsOf(all.slice(FIRST))) }, `Show all ${all.length} flops`),
       h("div.wrap", h("button.btn.main", { type: "button", onclick: () => (dlg.close(), custom()) }, "Another board"))));
   };
   const doubt = await sizeNote(x.line, conf).catch(() => "");

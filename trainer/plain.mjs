@@ -103,8 +103,8 @@ export function packText(list) {
 /* ----- the list of the flops ----- */
 
 const LIST = "The solved flops, by kind of pot. What all flops of a pot have in common is under same, the rest has one line a flop, in the order of own. "
-  + "file is a place in files. root is the first decision, reply the one after a check: acts what can be done, mix how often the whole range does it, ev its average in big blinds. face: after each bet on the flop, by the places of the actions that lead to it, how often the other player folds, calls and raises. "
-  + "exploit: how far from perfect play, as a share of the pot. w: how much a flop counts in an average over all flops. kb: its size.";
+  + "file is a place in files. root is the first decision, reply the one after a check: acts what can be done, mix how often the whole range does it, ev its average in big blinds. face: after each bet on the flop, by the places of the actions that lead to it, how often the other player folds, calls and raises, null where there is no such bet. The id of a flop that has none here is its match, a hyphen and its board. "
+  + "exploit: how far from perfect play, as a share of the pot. w: how much a flop counts in an average over all flops. kb: its size. eq: the share of the pot that the first player's hands would win if the rest were dealt out.";
 /** The list of js/tree.js with nothing said twice; `entries` in js/stored.js turns it back. Our own copy has it in this form too (index.mjs), with no `file`. */
 export function listText(list) {
   const files = [...new Set(list.flatMap((x) => x.file || []))];
@@ -116,10 +116,18 @@ export function listText(list) {
     if (last?.of === x.match && String(last.keys) === String(keys)) last.list.push(x);
     else pots.push({ of: x.match, keys, list: [x] });
   }
+  // The answers to each bet in columns of their own; null where a flop has no such bet.
+  for (const p of pots) {
+    const ways = [...new Set(p.list.flatMap((x) => Object.keys(x.face || {})))].sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+    if (!ways.length || p.list.some((x) => !Object.keys(x.face || {}).length)) continue;
+    p.keys = p.keys.flatMap((k) => (k === "face" ? ways.map((w) => `face.${w}`) : [k]));
+    for (const x of p.list) for (const w of ways) x[`face.${w}`] = x.face[w] ?? null;
+  }
   const J = JSON.stringify;
   return `{"about":${J(LIST)},\n"files":[\n${files.map((f) => J(f)).join(",\n")}\n],\n"pots":[\n${pots.map(({ keys, list: l }) => {
-    const own = keys.filter((k) => k === "file" || l.some((x) => J(x[k]) !== J(l[0][k])));
-    const same = Object.fromEntries(keys.filter((k) => !own.includes(k)).map((k) => [k, l[0][k]]));
+    const told = l.every((x) => x.id === `${x.match}-${x.board}`); // then the id need not be written
+    const own = keys.filter((k) => k === "file" || (!(told && k === "id") && l.some((x) => J(x[k]) !== J(l[0][k]))));
+    const same = Object.fromEntries(keys.filter((k) => !own.includes(k) && !(told && k === "id")).map((k) => [k, l[0][k]]));
     return `{"keys":${J(keys)},"same":${J(same)},"own":${J(own)},"flops":[\n${l.map((x) => J(own.map((k) => (k === "file" ? files.indexOf(x.file) : x[k])))).join(",\n")}\n]}`;
   }).join(",\n")}\n]}\n`;
 }
