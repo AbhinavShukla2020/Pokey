@@ -48,7 +48,7 @@ const look = () => {
     if (w > 2 && h > 2) out.push(`${a.what} on ${b.what} (${w.toFixed(0)}x${h.toFixed(0)})`);
   }));
   // A seat's own cards and button may touch its plate, not the writing on it.
-  felt.querySelectorAll(".seat").forEach((s) => s.querySelectorAll(".plate b, .plate span:not(.did)").forEach((t) => {
+  felt.querySelectorAll(".seat").forEach((s) => s.querySelectorAll(".plate b, .plate span:not(.did, .pr-did)").forEach((t) => {
     if (!shown(t)) return;
     const g = document.createRange();
     g.selectNodeContents(t);
