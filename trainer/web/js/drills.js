@@ -146,10 +146,11 @@ function aimOf(opt, street = 0) {
   const x = Math.random();
   return x < a.hard ? "hard" : x < a.hard + a.twin ? "twin" : Math.random() < a.dull ? null : "live";
 }
-/** Which of these hands of one spot fit: `looks` from lookOf(), null for a hand that is out. A twin needs a hard hand beside it that looks the same. */
-function fitting(aim, looks) {
+/** Which of these hands of one spot fit: `looks` from lookOf(), null for a hand that is out. A twin needs a hard hand beside it that looks the same;
+ * `loose`: where no place has one (flop bets seldom do), a hand that only some of the simple players get wrong and the basic rules get right. */
+function fitting(aim, looks, loose) {
   const lures = aim === "twin" && new Set(looks.filter((l) => l?.hard).map((l) => l.look));
-  return looks.map((l) => !!l && (aim === "hard" ? l.hard : aim === "twin" ? l.plain && !l.hard && lures.has(l.look) : !l.trivial));
+  return looks.map((l) => !!l && (aim === "hard" ? l.hard : aim === "twin" ? l.plain && !l.hard && (loose ? !l.trivial : lures.has(l.look)) : !l.trivial));
 }
 const fitsAim = (aim, l) => (aim === "hard" ? l.hard : aim === "twin" ? l.plain && !l.hard : !l.trivial);
 /** How often each kind of play is the answer among hard hands, so that it cannot be guessed by what hard hands mostly want: about as in all others, with fewer raises over a bet. */
@@ -682,7 +683,8 @@ async function postflopDeal(what, opt) {
   // A few close spots on purpose, the rest clear ones. Who asks for certain answers (`opt.tells`) or for spots like one (`sides`) chooses by that, unless it wants them `clear` all the same.
   let aim = opt.tells || what.sides ? null : aimOf(opt, Math.min(...plan.street));
   const want = opt.tells || (what.sides && !what.clear) ? null : aim === "hard" || aim === "twin" || opt.hard || Math.random() >= closeShare(opt);
-  let barren = 0;
+  let [barren, lone] = [0, 0]; // places without any such hand, as shares of how many it takes to give up: a flop costs little to look at, a turn a solve
+  let loose = false;
   const wish = answerFor(aim, 12);
   let sighted = 0; // places without a hand of the kind that is wanted
   let looked = 0;
@@ -714,7 +716,7 @@ async function postflopDeal(what, opt) {
           const top = Math.max(...x.n.reach[p]);
           const l = [...x.n.hands].filter(([c]) => x.n.reach[p][c] > top * 0.06 && (!hands || hands(COMBOS[c], x.n.board)) && !opt.avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])));
           const looks = looksAt(entry, x.n, l);
-          const fit = fitting(aim, looks);
+          const fit = fitting(aim, looks, loose);
           x.any = fit.some(Boolean);
           const ok = wish(fit, looks.map((y) => y.best), x.n.acts) || [];
           x.shares = asDealt(l.map(([c]) => x.n.reach[p][c]), looks.map((y) => y.best));
@@ -728,8 +730,10 @@ async function postflopDeal(what, opt) {
         }
         if (!sum(w)) {
           sighted++;
-          if (opt.hard && ++barren >= (street === 1 ? 160 : 5)) throw spent();
-          if (aim === "twin" && barren > (street === 1 ? 20 : 2)) [aim, barren] = ["hard", 0]; // no look-alikes left: rather that than nothing, and never "no more hard hands"
+          barren += street === 1 ? 1 / 160 : 1 / 5;
+          lone += street === 1 ? 1 / 20 : 1 / 2.5;
+          if (opt.hard && barren >= 0.999) throw spent();
+          if (aim === "twin" && lone > 1) [aim, loose, barren, lone] = loose ? ["hard", false, 0, 0] : ["twin", true, 0, 0]; // no look-alikes left: rather that than nothing, and never "no more hard hands"
           go--;
           continue;
         }

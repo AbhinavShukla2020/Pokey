@@ -78,6 +78,12 @@ test("no blind habit does well on Hard, and neither does the opposite of the pla
   assert.ok(against < 0.72, `opposite: ${against}`);
 });
 
+test("flop bets have look-alikes too, or the opposite of what a hand looks like would always be right", async () => {
+  const l = await dealt("cbet-ip", 60, { hard: true });
+  assert.ok(l.length > 40 && share(l, (d) => d.look.twin) > 0.25, `${share(l, (d) => d.look.twin)} of ${l.length}`);
+  assert.ok(l.filter((d) => d.look.twin).every((d) => !d.look.hard && d.look.plain));
+});
+
 test("the reason is given for hard hands only, and says what is true of the hand", async () => {
   const l = [...(await dealt("vs-cbet", 60, { hard: true })), ...(await dealt("open", 30, { hard: true }))];
   for (const d of l) {
