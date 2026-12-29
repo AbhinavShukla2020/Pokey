@@ -587,7 +587,7 @@ async function inStudy(d) {
   else toast("This spot cannot be opened in Study.");
 }
 /** Everything about one answer. The solver's shares are on the action tiles (`told`); under the verdict is room for words. `more` holds the buttons that only make sense while practising. */
-function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
+function feedback(e, { onSimilar, onMatch, onStar, brief, lead } = {}) {
   const { d, i, g } = e;
   const opt = settings();
   const simple = e.a.sm;
@@ -645,6 +645,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
       e.since ? h("span.num", "This is the grade from when you played it. ", counts(e.since) ? `${d.freq.words ? `Since then ${byCheck(d).replace("By ", "")} found the ${kindOf(d.acts[top])} better` : `The solver's numbers have changed since: today ${word(mine)} is its play ${pct(share(mine))} of the time`}, and the grade would be ${GRADES[e.since.grade].label}.`
         : e.since.tied === "rough" ? "Since then we found that this hand is not measured well enough to call that wrong, so it would not be graded now." : e.since.tied ? "Since then this hand was measured to be close, so it would not be graded now." : "The solver's answer for this hand looks uncertain today, so it would not be graded now.")
         : h("span.num", g.score < 100 && best !== mine && !d.marks && ["Better: ", h("b", [best, ...betterThan(d, i, { simple: kinds }).map((j) => groups.find((x) => x.all.includes(j)))].filter((x, k, l) => x !== mine && l.indexOf(x) === k && (k === 0 || kindOf(d.acts[x.i]) !== kindOf(d.acts[top]))).map(word).join(" or ")), ". "], cost1)),
+    lead,
     planned,
     thinking?.el,
     sizes && h("p.pr-better", sizes),
@@ -654,7 +655,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     // Without a grade the line above and the reason below say the same already: once is enough.
     d.rough && !d.marks && !d.proxy && (counts(g) || !offLine(d)) && h("p.soft", ...(counts(g) ? ["The solver seldom takes this line, so this answer"] : [RARE_SAYS, " It"]), " does not count towards your progress."),
     d.doubt && h("p.soft", d.doubt),
-    d.twice && h("p.soft", "You had just seen this hand, so it does not count towards your progress."),
+    d.twice && h("p.soft.pr-twice", "You had just seen this hand, so it does not count towards your progress."),
     d.note && h("p.soft", unit().text(d.note)),
     coach.el, rest, tools,
     fresh ? h("details.pr-deep", { ontoggle: (ev) => ev.target.open && !body.firstChild && ranges.firstChild.click() }, h("summary", "Look deeper"), ranges, body) : [ranges, body],
@@ -1149,7 +1150,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       onSimilar: !good && counts(e.g) && mode !== "hand" && !test ? () => like(e) : null,
       onMatch: mode !== "hand" && !test ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
-    }), d.soon && h("p.soft", `The same idea as ${plural(count - d.soon.asked, "hand")} ago${counts(e.g) ? (good ? ", and this time you had it" : ", and missed again") : ""}.`), e.memory === "missed" && saved, e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."), !up && stand);
+      lead: d.soon && h("p.pr-soon", `The same idea as ${plural(count - d.soon.asked, "hand")} ago${counts(e.g) ? (good ? ", and this time you had it" : ", and missed again") : ""}.`),
+    }), e.memory === "missed" && saved, e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."), !up && stand);
     if (!later) note(d, counts(e.g) ? good : null); // an uncertain one is done with, but neither right nor wrong
     keep(null);
     if (inHand(d)) goAhead(i);
@@ -1166,7 +1168,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     if (settings().autoNext && good && !last && !hand && !said) auto = setTimeout(onward, 1100);
   }
   const playsOn = () => settings().playOn ?? !narrow(); // a new player gets one decision at a time
-  const canGoOn = (d, i) => !test && d.street === 1 && !!d.entry && !d.proxy && !d.rough && !!d.view?.next && !["fold", "show"].includes(d.view.next(i));
+  const canGoOn = (d, i) => !test && !d.twice && d.street === 1 && !!d.entry && !d.proxy && !d.rough && !!d.view?.next && !["fold", "show"].includes(d.view.next(i));
   /** Where the hand will be played on, begin with the next street now: for the solver's own play, which is the likeliest answer. Another answer is worked out when it is given. */
   function lookAhead(d) {
     if (hand || mode === "daily" || !playsOn() || d.kind === "question" || !canGoOn(d, d.freq.indexOf(Math.max(...d.freq)))) return;
@@ -1448,7 +1450,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       unsure > 0 && h("p.soft", `${plural(unsure, "more answer")} ${unsure === 1 ? "is" : "are"} not graded and not counted: ${why}.`),
       run.all.some((e) => e.d.marks) && h("p.soft", `Three-way flops are not in the score, because only big mistakes are marked there. You made ${plural(run.all.filter((e) => e.d.marks && counts(e.g)).length, "marked mistake")} in ${plural(run.all.filter((e) => e.d.marks).length, "spot")}.`),
       !narrow && byDrill);
-    lookBack = mode === "daily" ? null : sessionPanel(fresh(), { nameOf, onDrill: (id) => drill(id) && go("practice", { drill: id }) });
+    lookBack = mode === "daily" || chosen?.again ? null : sessionPanel(fresh(), { nameOf, onDrill: (id) => drill(id) && go("practice", { drill: id }) });
     // One verdict is enough when the session above already says that nothing stood out.
     const quiet = mode === "daily" && !wrong.length && length && count >= length;
     fill(fb, reasonsPanel(run.all, (es) => list(es)), lookBack?.el, !quiet && h("div.stackv", h("h2", wrong.length ? "Worth another look" : !graded ? "Nothing was graded" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : "Nothing to fix"),

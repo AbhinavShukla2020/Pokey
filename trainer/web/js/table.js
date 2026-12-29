@@ -90,6 +90,9 @@ export function settle(el, tight = false) {
     if (lack > Math.max(0, up) + 1 && !tight) return el.classList.remove("still"), settle(el, true);
   }
   parts().forEach((r) => taken.push({ r }));
+  // The pot gets longer with the next call, and a sum right beside it reads as part of it: room on both sides, where there is any.
+  const pot = el.matches(".places") && el.querySelector(".pot");
+  if (pot) taken.push({ r: ((r, by) => ({ left: r.left - by, right: r.right + by, top: r.top, bottom: r.bottom, width: r.width }))(box(pot), all.height < 240 ? 2 : 20) });
   // What nobody touched since the table before stays where it was, if there is still room: `kept` holds the middles from then, for a table of that size.
   const kept = el.kept?.size === `${Math.round(all.width)}x${Math.round(all.height)}` ? el.kept.at : {};
   const keyOf = (e) => (e.matches(".button") ? "D" : `${e.dataset.seat} ${e.textContent}`);

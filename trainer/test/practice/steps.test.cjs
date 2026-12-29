@@ -21,9 +21,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { drill: "open" })).then(() => 0));
     await p.waitForSelector(".pr .act", { timeout: 60000 });
     // On a phone the table takes what the words leave: as low as on a river, as on a flop, and as high as here.
-    for (const felt of felts) for (const money of [false, true]) {
+    for (const low of felts) for (const money of [false, true]) {
       await p.evaluate(([m]) => import("/js/settings.js").then((s) => (s.setSetting("money", m), s.setSetting("stakes", m ? "live $1/$2" : "NL10"))), [money]);
       for (const n of (process.env.SEATS || "6,7,8").split(",").map(Number)) {
+        const felt = low === 224 && n === 6 ? 259 : low; // six seats never get a table that low
         const { bad, seen } = await p.evaluate(walk, [all.filter((d) => d.seats.length === n), look.toString(), felt]);
         const kinds = new Map();
         for (const [at, what, name] of bad) kinds.set(what, [...(kinds.get(what) || []), `${at} in ${name}`]);
