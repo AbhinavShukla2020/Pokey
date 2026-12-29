@@ -87,7 +87,7 @@ export function own(d) {
   if (/^pocket/.test(r.text)) return [`your ${r.text.split(",")[0]}${plus}`, true];
   if (r.cat === "top pair") return [`your top pair${plus || (/weak kicker/.test(r.text) ? " with a weak kicker" : "")}`, false];
   if (r.cat === "low pair") return [`your ${r.text === "bottom pair" ? "bottom pair" : "low pair"}${plus}`, false];
-  return [`your ${{ "second pair": "second pair", overpair: "overpair", "two pair": "two pair", trips: "trips", set: "set", straight: "straight", flush: "flush", "full house": "full house" }[r.cat] || "hand"}${plus}`, r.cat === "trips"];
+  return [`your ${{ "second pair": "second pair", overpair: "overpair", "two pair": "two pair", trips: "trips", set: "set", straight: "straight", flush: "flush", "full house": "full house", quads: "four of a kind", "straight flush": "straight flush" }[r.cat] || "hand"}${plus}`, r.cat === "trips"];
 }
 export const verb = ([, many], one, more) => (many ? more : one);
 

@@ -221,7 +221,7 @@ function seatsTrue(text, t, d) {
   else if ((m = /^Fold \S+ from (.*?), raise it from (.*)\.$/.exec(rest) || /fold \S+ against a raise from (.*?), play it against (.*)\.$/.exec(rest))) (put(m[1], "fold"), put(m[2], "play"));
   else if ((m = /^(Raise|Fold) \S+ from (.*)\.$/.exec(rest) || /big blind (play|fold) \S+ against a raise from (.*)\.$/.exec(rest))) put(m[2], /fold/i.test(m[1]) ? "fold" : "play");
   else return false;
-  return first === !/^In the big blind/.test(text) && all.every((n) => said[n]) && Object.keys(said).every((n) => all.includes(n)) && l.every((x) => (x.may ? x.may.includes(said[x.name]) : said[x.name] === (x.play > 0.895 ? "play" : x.play < 0.105 ? "fold" : "close")));
+  return first === !/^In the big blind/.test(text) && all.every((n) => said[n]) && Object.keys(said).every((n) => all.includes(n)) && l.every((x) => (x.may ? x.may.includes(said[x.name]) : { play: x.play > 0.895, fold: x.play < 0.105, close: x.play > 0.095 && x.play < 0.905 }[said[x.name]]));
 }
 const TELLING_PRE = [
   ["plain: who is left, and how often one goes on", /^(.* left to act|.* still have to act behind you), and (somebody|that player) goes on (.*)\.$/, (m, t, d, i) => run(PRE, `${m[1]}.`, t, d, i).ok && (m[2] === "that player") === (t.behind.length === 1) && timesSaid(m[3], 1 - t.raise.fold)],

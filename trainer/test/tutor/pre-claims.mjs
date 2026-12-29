@@ -149,7 +149,7 @@ export async function preTruth(d) {
 const marks = JSON.parse(fs.readFileSync(new URL("../../web/data/close-opens.json", import.meta.url), "utf8")).marks;
 /** What may be said of a measured hand: its mark, or for a close one "close" or the side of its value. Nothing where the error is too big. */
 function may([mark, value, error, , , c, r, note], up) {
-  if (up === "call" && r > 50) return ["play"]; // a 3-bet of the chart's own, which was not measured
+  if (up === "call" && r > 50) return null; // a 3-bet of the chart's own, which was not measured
   if (note === "either") return ["close"];
   if (mark !== "close") return [mark === up ? "play" : "fold"];
   return error > (up === "call" ? 0.2 : 0.05) ? [] : Math.abs(value) < 0.02 ? ["close"] : ["close", value > 0 ? "play" : "fold"];

@@ -181,6 +181,7 @@ function kindsHold(text, list, board) {
  * Kinds of claims: [kind, pattern, (match, truth, decision, bet) -> true, false, "trivial" or null when there is nothing to check].
  * The first match counts. A figure may be off by a point and a quarter.
  */
+const DEEP_SAID = ["a deep all-in, not settled", /^The solver (?:goes all-in here too|often goes all-in here|hardly ever makes this all-in, though it comes out about as good as its own play)[,.]/, (m, t, d) => { const deep = model.deepOnes(d); const x = sum(deep.map((j) => d.freq[j])); return say(deep.length > 0 && (/often goes/.test(m[0]) ? x > 0.145 : /hardly ever/.test(m[0]) ? x < 0.055 : x > 0.045)); }];
 export const REASONS = [
   ["value", /^A (bet|raise) here is for value: (\d+)% of the hands that stay in/, (m, t, d, b) => say(value(b) && near(pc(m[2]), b.beatsStay) && real(t) && kindsHold(m.input, b.worseStay, d.board))],
   ["everything folds", /^.* folds almost every time/, (m, t, d, b) => say(b.fold > 0.95 && real(t))],
@@ -218,7 +219,7 @@ export const REASONS = [
     const [most, rest] = m[1] ? [G[m[1].toLowerCase()], G[m[3]]] : [G[m[4]], G[m[5]]];
     return say(most === t.does && rest !== most && d.acts.some((a) => kind(a) === rest) && (t.gap > 0) === !!m[1] && (!m[1] || m[8] === m[3]) && near(Math.abs(t.gap) * t.pot, +(m[2] ?? m[6]), 0.011) && Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (m[7] ? t.gap >= OFF(d) - 1e-6 && t.gap < (d.view.wrong || 0) + 1e-6 : Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
-  ["a deep all-in, not settled", /^The solver (?:goes all-in here too|often goes all-in here|hardly ever makes this all-in, though it comes out about as good as its own play)[,.]/, (m, t, d) => { const deep = model.deepOnes(d); const x = sum(deep.map((j) => d.freq[j])); return say(deep.length > 0 && (/often goes/.test(m[0]) ? x > 0.145 : /hardly ever/.test(m[0]) ? x < 0.055 : x > 0.045)); }],
+  DEEP_SAID,
   ["uncertain answer", /most often, yet .* ahead in the same solution/, (m, t, d, b) => {
     const l = figs(m.input);
     return say(t.gap < -t.noise && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
@@ -251,6 +252,7 @@ export const REASONS = [
   ["only choice", /^There is no other choice/, () => T],
 ];
 export const LINES = [
+  DEEP_SAID,
   // More equity than the price asks for, and folding is still normal: it has to say what a call gets back.
   ["equity is not all won", /^(?:Why fold, then\?|Folding is still normal, (\d+)% of the time:|More equity than the price asks for does not settle it:) [Ee]quity is not all won\. (You act first and more|More) bets can follow: with those counted, a call gets back about (\d+)% of the pot, and it needs (\d+)%\.$/, (m, t, d) => {
     const f = d.acts.findIndex((a) => a.t === "f");
