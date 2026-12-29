@@ -104,7 +104,7 @@ test("by seat: the big blind, every seat about as often, the same flops, and no 
     assert.ok(Math.min(...Object.values(by)) >= (0.5 * 80) / pots.length, JSON.stringify(by));
     const boards = new Map();
     for (const d of l) { const r = rows.find((q) => q.seats.some((s) => s.x.id === d.flop)); boards.set(r.board, new Set([...(boards.get(r.board) || []), d.entry.match])); }
-    assert.ok([...boards.values()].filter((s) => s.size > 1).length >= 10, "too few flops came back with another seat");
+    assert.ok([...boards.values()].filter((s) => s.size > 1).length >= (pots.length > 2 ? 10 : 5), "too few flops came back with another seat"); // two seats share 112 flops: over ten seeds 7 to 15 of them come back in 80 hands
     const [f, g] = always(l);
     assert.ok(f >= 0.25 && g >= 0.25, `fold ${f}, go on ${g}`);
   }

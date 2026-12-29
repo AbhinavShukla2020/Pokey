@@ -845,7 +845,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const top = r.top + scrollY;
     if (top < end && top + r.height > end) tip.style.marginBlockStart = `${Math.ceil(end - top + parseFloat(getComputedStyle(tip).marginBlockStart) + 6)}px`;
   };
-  if (typeof ResizeObserver !== "undefined") new ResizeObserver(uncut).observe(fb);
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => requestAnimationFrame(uncut)).observe(fb); // in the next frame: a change of what is observed, made while it is told of one, is an error to the browser
   const dock = h("div.pr-dock");
   // On a phone the settings are a sheet over the hand: a tap beside it puts it away.
   const menu = h("div.panel.pr-menu", { hidden: true, onclick: (ev) => ev.target === menu && matchMedia(SHEET).matches && toggleMenu() });
