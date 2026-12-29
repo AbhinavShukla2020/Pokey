@@ -135,14 +135,18 @@ function clearer(w, gaps, plays, names) {
  * too: there most hands that are not trivial are hard ones. Too few twins and the opposite wins: with a third of them it was right on 67% of the flops and rivers and on 80% of the turns to bet.
  */
 const AIMS = {
-  1: { hard: 0.1, twin: 0, dull: 1 }, 2: { hard: 0.35, twin: 0, dull: 0.12, flop: { hard: 0.4, twin: 0.2 }, late: { hard: 0.25, twin: 0.35 } }, 3: { hard: 0.55, twin: 0, dull: 0.04, flop: { hard: 0.55, twin: 0.25 }, late: { hard: 0.35, twin: 0.35 } },
+  1: { hard: 0.1, twin: 0, dull: 1 }, 2: { hard: 0.35, twin: 0, dull: 0.12, flop: { hard: 0.4, twin: 0.2 }, late: { hard: 0.25, twin: 0.35 } }, 3: { hard: 0.55, twin: 0, dull: 0.04, flop: { hard: 0.55, twin: 0.25 }, late: { hard: 0.4, twin: 0.33 } },
   hard: { hard: 0.5, twin: 0.5, dull: 0 },
 };
+/** Drills where nearly every hand that is not trivial is a hard one: so many more of the look-alikes there, and fewer hard hands. */
+const LURING = { draws: 0.12, "vs-raise": 0.1 };
 /** What the next deal looks for: "hard", "twin", "live" (not one that every habit gets right) or null, as it comes. */
-function aimOf(opt, street = 0) {
+function aimOf(opt, street = 0, id = "") {
   if (opt.clear || isBeginner()) return null;
   const at = AIMS[opt.hard ? "hard" : clamp(Math.round(opt.level || 2), 1, 3)];
   const a = { ...at, ...(street > 1 ? at.late : street > 0 && at.flop) };
+  const more = opt.hard ? 0 : Math.min(a.hard, LURING[id] || 0);
+  [a.hard, a.twin] = [a.hard - more, a.twin + more];
   const x = Math.random();
   return x < a.hard ? "hard" : x < a.hard + a.twin ? "twin" : Math.random() < a.dull ? null : "live";
 }
@@ -302,7 +306,7 @@ async function preflopDeal(what, opt) {
   const { clear } = opt;
   // Before the flop the hard hands are nearly all ones to play: the good-looking folds are too close to grade. So more of their look-alikes go with them.
   let aim = opt.tells ? null : opt.hard ? "hard" : aimOf(opt);
-  if (aim === "hard" && Math.random() < (opt.hard ? 0.5 : 0.3)) aim = "twin";
+  if (aim === "hard" && Math.random() < (opt.hard ? 0.5 : 0.24)) aim = "twin";
   const last = clear ? 60 : opt.hard ? 80 : aim ? 40 : 20;
   const wish = answerFor(aim, 14);
   for (let go = 0; go < last; go++) {
@@ -681,8 +685,10 @@ async function postflopDeal(what, opt) {
   const to = what.sides ? 0 : await liveTo(what);
   const last = hands ? 30 : 18;
   // A few close spots on purpose, the rest clear ones. Who asks for certain answers (`opt.tells`) or for spots like one (`sides`) chooses by that, unless it wants them `clear` all the same.
-  let aim = opt.tells || what.sides ? null : aimOf(opt, Math.min(...plan.street));
-  const want = opt.tells || (what.sides && !what.clear) ? null : aim === "hard" || aim === "twin" || opt.hard || Math.random() >= closeShare(opt);
+  let aim = opt.tells || what.sides ? null : aimOf(opt, Math.min(...plan.street), id);
+  // A few close ones belong to every level, and are drawn before what a hand looks like: the search for hard hands and look-alikes finds none.
+  const want = opt.tells || (what.sides && !what.clear) ? null : opt.hard || Math.random() >= (aim ? Math.min(closeShare(opt), opt.level > 2.5 ? 0.1 : 0.15) : closeShare(opt));
+  if (aim && !want) aim = "live";
   let [barren, lone] = [0, 0]; // places without any such hand, as shares of how many it takes to give up: a flop costs little to look at, a turn a solve
   let loose = false;
   const plainToo = opt.hard || Math.random() < 0.4; // may the look-alike be one that no simple player gets wrong? Not too often: these are the hands that Adapts has few of
