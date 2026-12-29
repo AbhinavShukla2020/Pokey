@@ -5,6 +5,7 @@
 //          ticked: {stepId: time}, note, past: [{title, made, done, of}], words}
 import { sum } from "./util.js";
 import { flatten } from "./leaks.js";
+import { leanSay } from "./lean.js";
 import { compareSets, gainOf } from "./patterns.js";
 import { dueFor, overcome, resultsOf } from "./retest.js";
 import { LESSONS, lesson } from "./lessons.js";
@@ -76,6 +77,7 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
     // What practice holds back for now cannot be the week's work, but it is there, and saying that nothing is would be wrong.
     const held = a.leaks.find((l) => about(l) && !about(l).drills.some(can));
     why = held ? `Your results point to ${held.title[0].toLowerCase()}${held.title.slice(1)}. Practice leaves those spots out for now, because the answers there are rougher, so this week goes on with the course. To work on it anyway, set the spots in Practice to All.`
+      : a.lean ? `${leanSay(a.lean).count} Single answers hardly show that, so watch it while this week goes on with the course.`
       : all.length < 30 ? `You have ${many(all.length, "answer")} so far, too few to show a habit. This week follows the course, and the plan changes once your results say more.` : all.length < 250 ? `No habit stands out in ${many(all.length, "answer")} so far. This week goes on with the course, and the plan changes once your results say more.` : "No habit stands out in your results: your mistakes are spread evenly. So this week goes on with the course.";
   }
   const lead = wished ? same : pick;
