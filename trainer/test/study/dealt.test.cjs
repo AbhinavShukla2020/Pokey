@@ -40,7 +40,11 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     // The button under an answer, and the way back to the practice that was left.
     await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { drill: "vs-cbet" })));
     await p.waitForSelector(".pr-acts button, .acts button");
-    await p.locator(".pr-acts button, .acts button").first().click();
+    // Practice takes no answer in the first moment, so that nobody answers a hand they have not seen.
+    for (let go = 0; go < 20 && !(await p.locator(".pr-study").count()); go++) {
+      await p.waitForTimeout(700);
+      if (!(await p.locator(".pr-fb").count())) await p.locator(".act").first().click({ timeout: 5000 }).catch(() => {});
+    }
     await p.waitForSelector(".pr-study");
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `the button fits, ${seats} seats`);
     await p.click(".pr-study");

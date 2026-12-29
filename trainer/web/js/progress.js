@@ -11,6 +11,7 @@ import * as store from "./store.js";
 import { go, icon } from "./app.js";
 import { SURE, onlySure } from "./trust.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, suggestDrills } from "./leaks.js";
+import { leanOf, leanSay, leanWord } from "./lean.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
 import { crowdSay } from "./crowd.js";
 import { GRADES, STREETS, kindOf, mainOf, tooFine } from "./model.js";
@@ -225,13 +226,14 @@ export async function show(el) {
     const early = a.hands < d.need; // direction() says how many it takes
     const score = a.hands >= ENOUGH ? ` So far you score ${a.score} of 100${a.tough ? ", hard spots aside" : ""}. 100 is playing every spot the way the solver does.` : "";
     const tough = a.tough?.n >= 20 ? ` On your last ${a.tough.n} hard spots, which simple rules get wrong, you score ${a.tough.score}. Lower there is normal.` : "";
+    const but = a.lean ? ` But a score does not show how often you bet. ${leanSay(a.lean).count}` : "";
     const say = d.say === "few" ? (a.hands < ENOUGH ? "Just getting started" : "Too early to say if you are improving")
       : { up: "You are getting better", down: "Lately it has been harder going", same: "Holding steady" }[d.say];
     const [now, was] = [Math.round(d.now), Math.round(d.before)];
     const more = d.say === "few" ? (early ? `You have ${count(a.hands, "spot")}. From about ${d.need} on you will see here if you are getting better.` : "Your latest spots are too unlike the earlier ones to compare them fairly yet.") + score
       : `Your last ${d.late} spots score ${now} of 100, ${{ up: `up from ${was} on spots just as hard. That is more than luck explains.`, down: `down from ${was} on spots just as hard. A rest or an easier drill may help.`, same: `against ${was} before on spots just as hard. A gap that small can be chance.` }[d.say]}`;
     return h("div.pg-lead",
-      h("div.pg-top", h("h2", say), h("p", more + tough), h("div.pg-won", up && wonLine(up.works)), ROOM() && [easier(d), moods()]),
+      h("div.pg-top", h("h2", say), h("p", more + tough, but), h("div.pg-won", up && wonLine(up.works)), ROOM() && [easier(d), moods()]),
       ROOM() && over(), ROOM() && cost());
   }
   /** Haste, late hours, trusting a feeling: on a phone they come after the weakness. */
@@ -306,6 +308,7 @@ export async function show(el) {
     const plain = l && plainly(l.id);
     const lower = (t) => t[0].toLowerCase() + t.slice(1);
     const few = a.hands < MANY;
+    const lean = !l && a.lean && leanSay(a.lean);
     const miss = l ? examples(l.id, all)[0] : a.mistakes[0];
     const rest = a.leaks.filter((x) => x !== l);
     const more = h("details.pg-ways", { open: seen.more, ontoggle: (e) => (seen.more = e.currentTarget.open) }, h("summary", l ? "The numbers, and more ways to work on it" : "More ways to work on it"),
@@ -317,12 +320,12 @@ export async function show(el) {
       rest.length > 0 && h("div.pg-rest", h("h3", "Also proven"), rest.map((x) => h("p", h("b", `${x.title}. `), plainly(x.id)?.what || x.detail, ` ${x.fix}`))),
       whenLine(up.works, up.plan?.leak));
     return h("div.pg-leak",
-      h("p.pg-tag", { class: l ? (early ? "early" : "sure") : "" }, early ? "Worth watching, not proven" : "Your biggest weakness"),
-      h("h2", l ? l.title : few ? "Too early to name one" : "Nothing stands out"),
+      h("p.pg-tag", { class: l ? (early ? "early" : "sure") : "" }, early ? "Worth watching, not proven" : lean ? "What your score does not show" : "Your biggest weakness"),
+      h("h2", l ? l.title : lean ? lean.head : few ? "Too early to name one" : "Nothing stands out"),
       l ? [plain ? h("p", early ? `It may be that ${lower(plain.what)}` : plain.what, " ", plain.why) : h("p", l.detail), plain && l.figure && h("p.soft.pg-fig", l.figure, early && " Early signs often turn out to be chance.")]
-        : h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."),
+        : lean ? [h("p", lean.count), h("p.soft", lean.why)] : h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."),
       example(miss, l ? "One of yours" : "Your costliest miss lately"),
-      l && h("p.pg-do", h("b", "Do this instead: "), l.fix),
+      (l || lean) && h("p.pg-do", h("b", "Do this instead: "), (l || lean).fix),
       h("button.btn.main", { type: "button", onclick: first.open }, firstWords(first)),
       h("p.soft.pg-focus", first.id === "session" ? `${first.text} ` : "", f && ["This week's focus: ", h("b", f.title), "."]),
       more);
@@ -386,11 +389,12 @@ export async function show(el) {
 
   function results() {
     const box = h("section");
+    const every = flatten(store.all("sessions"), { all: true });
     const draw = () => {
       const max = allDrills ? 99 : WIDE() ? 9 : 5;
       fill(box, h("h2", "Every drill you have played"), h("p.soft", "Weakest first, scored out of 100. Tap one to play it."),
         h("ul.pg-drills", a.byDrill.slice(0, max).map((x) => {
-          const inside = [picture(x.id, all.find((y) => y.d === x.id)?.s), h("span", h("b", x.name), h("small", count(x.n, "spot") + (x.evHands >= 5 ? `, ${(x.evLost / x.evHands).toFixed(2)} bb lost in each` : "") + (x.n < 20 ? ", few so far" : ""))),
+          const inside = [picture(x.id, all.find((y) => y.d === x.id)?.s), h("span", h("b", x.name), h("small", count(x.n, "spot") + (x.evHands >= 5 ? `, ${(x.evLost / x.evHands).toFixed(2)} bb lost in each` : "") + ((l) => (l ? `, ${leanWord(l)}` : ""))(leanOf(every.filter((y) => y.d === x.id))) + (x.n < 20 ? ", few so far" : ""))),
             ring(x.score / 100, String(x.score), null, `Score ${x.score} out of 100`)];
           return h("li", playable(x.id) ? h("button.pg-drill", { type: "button", onclick: () => go("practice", { drill: x.id }) }, inside) : h("div.pg-drill", inside));
         })),
@@ -478,7 +482,7 @@ export async function show(el) {
       !ROOM() && ["time", "Over time", () => h("section.pg-lead", over(), easier(), cost())],
       ["map", "By situation", () => skillMapView(skills, { practise: practiseSkill, goal: setGoal, hands: showHands, lesson: lessonLink, goalId: () => goalDoc()?.id })],
       ["players", "By players", () => crowdView(a.crowd, { name: (id) => (playable(id) ? known(id).name : null), play: (id) => go("practice", { drill: id }), lesson: (id) => lessonNamed([id]) })],
-      ["habits", "Your habits", () => habitsView(habits(all))],
+      ["habits", "Your habits", () => habitsView(habits(all, flatten(store.all("sessions"), { all: true })))],
       ["hands", "Missed hands", mistakes],
       ["start", "Starting hands", map],
       ["drills", "By drill", results],

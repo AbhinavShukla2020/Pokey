@@ -9,6 +9,7 @@ import { nearWord, openOf } from "./close-opens.js";
 import { className, classOf, prettyAll, read } from "./cards.js";
 import { GRADES, STREETS, counts, readAct, readPreKey } from "./model.js";
 import { isTough, moods, patterns } from "./patterns.js";
+import { leanFact, leanIn } from "./lean.js";
 import { crowd, crowdFacts, isCrowd } from "./crowd.js";
 import { overcome } from "./retest.js";
 import { guessedIn } from "./guessed-answers.js";
@@ -269,6 +270,7 @@ function worst(all) {
  *   signs: the same for what may turn out to be one: used to deal more such spots, never stated as a fact
  *   fixed: [{id, title, topic, detail}] what used to be one and seems gone. Not shown: simulated players who changed nothing get it nearly as often as those who improved
  *   moods: [{id: "quick" | "late" | "sure", title, detail, fix}] when the player does clearly worse on spots just as hard, or feels sure and is wrong
+ *   lean: betting or checking far more often than the solver where single answers are hardly ever marked (lean.js), or null
  *   trend: [{from, t, end, n, score, evLost}]  equal steps of hands
  *   crowd: pots with three or more players by street, against heads-up (crowd.js)
  *   preflop: {class: {n, wrong: {fold, call, raise}}}, mistakes: [attempt...], confidence
@@ -291,6 +293,7 @@ export function analyse(sessions) {
     byStreet: table((h) => h.s, (s) => STREETS[s]).sort((a, b) => a.id - b.id),
     tendencies: tendencies(all, leaks),
     leaks, signs, fixed, moods: [...moods(all), trusting(all)].filter(Boolean), crowd: many,
+    lean: leanIn(flatten(sessions, { all: true })),
     trend: trendOf(all),
     preflop: preflopMap(all),
     mistakes: worst(all),
@@ -334,11 +337,12 @@ export function analysisFacts(a) {
   if (a.tough) out.push(`Hard hands, which simple rules get wrong, are left out of every average here and have their own: ${a.tough.score} out of 100 over ${plural(a.tough.n, "spot")}. A lower score there is usual and no sign of getting worse.`);
   if (a.recent) out.push(`The last ${a.recent.n} spots score ${a.recent.score}, everything before them ${a.recent.before}. That compares unlike spots, so it is no sign of progress or decline by itself.`);
   a.leaks.forEach((l, i) => out.push(`Leak ${i + 1}, by points lost: ${l.title}. ${l.detail}`));
-  if (!a.leaks.length) out.push(a.hands < 250 ? "Too few spots to name a weakness. Do not name one." : "No weakness stands out: the mistakes are spread evenly. Do not name one.");
+  if (a.lean) out.push(leanFact(a.lean));
+  else if (!a.leaks.length) out.push(a.hands < 250 ? "Too few spots to name a weakness. Do not name one." : "No weakness stands out: the mistakes are spread evenly. Do not name one.");
   out.push(...crowdFacts(a.crowd));
   a.signs.forEach((l) => out.push(`Early sign, not proven, so do not call it a weakness: ${l.title}. ${l.detail}`));
   a.moods.forEach((l) => out.push(`${l.title}: ${l.detail}`));
-  for (const t of a.tendencies) if (t.n) out.push(`${t.label}, over ${plural(t.n, "spot")}: ${t.rows.map((r) => `${doing(t, r.kind)} ${pc(r.you)} (solver ${pc(r.solver)})`).join(", ")}.${t.n < MIN_TENDENCY ? " Too few hands to draw conclusions." : t.over ? "" : " Close enough to the solver for this many hands."}`);
+  for (const t of a.tendencies) if (t.n) out.push(`${t.label}, over ${plural(t.n, "spot")}: ${t.rows.map((r) => `${doing(t, r.kind)} ${pc(r.you)} (solver ${pc(r.solver)})`).join(", ")}.${t.n < MIN_TENDENCY ? " Too few hands to draw conclusions." : t.over || (a.lean && t.id === "first") ? "" : " Close enough to the solver for this many hands."}`);
   if (a.byStreet.length) out.push(`By street: ${a.byStreet.map(row).join("; ")}.`);
   if (a.byPosition.length) out.push(`By position: ${a.byPosition.map(row).join("; ")}.`);
   if (a.byDrill.length) out.push(`By drill, weakest first: ${a.byDrill.slice(0, 12).map(row).join("; ")}.`);

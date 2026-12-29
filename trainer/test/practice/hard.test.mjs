@@ -123,3 +123,11 @@ test("a steady player who changes to Hard is not called worse", () => {
   assert.equal(drills.profile(is, b).level >= 2, drills.profile(was, a).level >= 2, "the level does not fall to the easiest");
   assert.deepEqual(b.leaks?.map((x) => x.title), a.leaks?.map((x) => x.title));
 });
+
+test("the level stays below the hardest for somebody who always bets, whatever the score", () => {
+  // Hands that may be bet or checked: neither is ever marked wrong, and the solver bets a third of them.
+  const free = (i, bet) => ({ t: 400 * DAY + i, s: 1, d: "cbet-ip", n: "Your bet", k: `btn${i}|0`, p: "BTN", c: card("9h8h"), b: card("Kc7s2d"), pot: 5.5, acts: ["x", "b1.8"], f: [67, 33], e: [2, 2], a: +bet, g: "best", l: 0 });
+  const level = (f) => drills.profile([{ hands: Array.from({ length: 80 }, (_, i) => free(i, f(i))) }]).level;
+  assert.equal(level((i) => i % 3 === 0), 3);
+  assert.equal(level(() => true), 2);
+});

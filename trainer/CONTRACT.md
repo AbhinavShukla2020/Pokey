@@ -279,7 +279,7 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
 * `js/mix.js` decides what Endless deals. The setting `endless` is "both" (default), "pre" or "post"; `choice()` reads it, `fits(street)` tests a spot. It only deals what is on hand and solves beside the run.
 * **Hard hands** (`js/habits.js`). Five simple players answer every decision after the flop by their own cards alone, three before it. A hand is `hard` when its grade is clear (the best kind of play is graded right, another one wrong) and at least half of them
   are graded wrong; `trivial` when none is. It takes nothing but the grade, so it changes no grade, and works for stored answers too (`isTough` in `patterns.js`).
-  `AIMS` in `drills.js` has the shares for each level; from level 2 on trivial hands are rare. `answerFor` and `EVEN` keep fold, check, call and raise varied among hard hands. The level goes by the plain hands.
+  `AIMS` in `drills.js` has the shares for each level; from level 2 on trivial hands are rare. `answerFor` and `EVEN` keep fold, check, call and raise varied among hard hands. The level goes by the plain hands, and stays below 3 while `leanIn` finds that the player bets or checks nearly everything. The sharp flop bets (`sharpDeal`) leave out trivial hands from level 2 on, and are not used on Hard.
   The setting `hardness` is "hard" or anything else for the default ("adapts"); `hardness()` in `mix.js` reads it, beginner mode ignores it. It holds for Endless and the drills of `canHard()`, not for today's session, reviews or tests.
   Hard also deals `twin`s: hands of the same spot that look the same to all the simple players, where the plain play is right. Without them the opposite of what a hand looks like would always be right. When no other hard hand is left `make()` throws an error with
   `spent`, and Practice says so. Hands answered on Hard within 30 days are not dealt again there.
@@ -583,6 +583,14 @@ requests as text; `--live --yes DIR` asks the real model, checks its answers and
 
 Tests: `test/tutor/teach.test.mjs`, `test/tutor/teach.cjs` (browser), `test/tutor/more.test.mjs`, `test/tutor/situations.test.mjs` (44 teaching situations; `situations.mjs --prompts DIR` and
 `--answers DIR` check real answers), `test/tutor/more.cjs` (browser).
+
+## How often one bets (`js/lean.js`)
+
+* With most hands on the flop a bet and a check are both right, so grades hardly notice somebody who always bets or always checks. `leanOf(answers)` counts the bets against the solver's own frequencies
+  for the same hands. It needs the answers without a grade too: `flatten(sessions, { all: true })`. No grade, score or stored field depends on it.
+* Where a score or praise stands (the run, its summary, the list of drills, Progress, Home, the facts for the tutor), the lean is said as well. New praise has to ask it first.
+* `cbet-ip` deals about 3 in 10 spots from hands where a bet, or a check, is graded wrong (`sharpBets` in `hands.js`). So its spots are no fair sample of flops: never use them for an average.
+* Tests: `test/practice/lean.test.mjs` and `.cjs`. `test/practice/habits.mjs` measures what blind habits score, `habits-table.mjs` prints it.
 
 ## Play against bots
 

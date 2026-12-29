@@ -30,6 +30,7 @@ import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, ha
 import { SURE, onlySure, sureLine } from "./trust.js";
 import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
 import { lookOf, raiserOf, sayings } from "./habits.js";
+import { leanIn } from "./lean.js";
 import { hinted, noLonger } from "./guessed-answers.js";
 import { MULTI_DRILLS, pots, potsIn, replayMulti, similarMulti, stockMulti } from "./multiway.js";
 import { openOf as openHand, turnedSay, withNever } from "./close-opens.js";
@@ -1109,8 +1110,9 @@ export function customDrill(input, uid, { everything = false } = {}) {
   if (s.study) return Object.defineProperty({ ...all, ...specPlan(s), make: async (opt = {}) => studyDeal(d, s.study, await (next ??= flopsIn.then(() => import("./hands.js")).then((m) => m.dealFrom(s.study, flops())).catch((e) => ((next = undefined), Promise.reject(e)))), lv(opt)) }, "quick", { get: () => atOnce(d) });
   return Object.defineProperty({ ...all, ...specPlan(s), make: (opt = {}) => deal(d, lv(opt)) }, "quick", { get: () => atOnce(d) });
 }
-/** Is every play wrong that gives the hand up ("on"), or every one that goes on with it ("off")? */
-const settled = (d, side) => d.acts.every((a, i) => (KIND(a) === "fold") !== (side === "on") || ((g) => counts(g) && g.score < 100)(grade(d, i)));
+/** Is every play wrong that gives the hand up, by a fold or a check ("on"), or every one that goes on with it ("off")? */
+const gives = (a) => KIND(a) === "fold" || KIND(a) === "check";
+const settled = (d, side) => d.acts.every((a, i) => gives(a) !== (side === "on") || ((g) => counts(g) && g.score < 100)(grade(d, i)));
 /** One spot of a drill that Study asked for. `from`: dealFrom() in hands.js, which chooses the kind of hand, the flops and the decision. */
 async function studyDeal(d, { seats }, from, opt) {
   const { kindOn } = await import("./range-score.js");
@@ -1121,7 +1123,7 @@ async function studyDeal(d, { seats }, from, opt) {
     const sides = sidesNow(d, opt).filter((x) => at.has(flopName(x.entry)));
     const what = { ...d, sides, clear: true, steps: (e) => at.get(flopName(e)), hands: (c, b) => kindOn(c, b) === kind, ...(other && { ok: (x) => settled(x, other) }) };
     try {
-      const x = await deal(what, { ...opt, tend: undefined, ...(other && !opt.tells && { tells: (h) => +((KIND(h.x[mainOf(h.f)]) === "fold") === (other === "off")) }) });
+      const x = await deal(what, { ...opt, tend: undefined, ...(other && !opt.tells && { tells: (h) => +(gives(h.x[mainOf(h.f)]) === (other === "off")) }) });
       from.saw(["on", "off"].find((s) => settled(x, s)));
       return x;
     } catch (e) {
@@ -1131,6 +1133,33 @@ async function studyDeal(d, { seats }, from, opt) {
       throw e.unsolved || !opt.avoid?.size ? e : new Error("You have seen the different hands we have for this. Widen the choice in Study, or come back later.");
     }
   }
+}
+/** How many of the raiser's flop bets are dealt from the hands where one of the two plays is graded wrong, half of them of each kind. There are about 140 different ones where the bet is, all on the button's flops. */
+const SHARP = 0.3;
+let sharp;
+/** The raiser's flop bet: mostly as it comes, and now and then one of those. null when that found none. */
+async function sharpDeal(d, opt) {
+  try {
+    const cells = await (sharp ??= flopsIn.then(() => import("./hands.js")).then((m) => m.sharpBets(flops())).catch((e) => ((sharp = undefined), Promise.reject(e))));
+    const { kindOn } = await import("./range-score.js");
+    const side = pick(["on", "off"].filter((s) => cells[s].length));
+    if (!side) return null;
+    const by = new Map();
+    for (const c of cells[side]) by.set(c.x.id, (by.get(c.x.id) || new Set()).add(c.kind));
+    const sides = sidesNow(d, opt).filter((x) => by.has(flopName(x.entry)));
+    if (!sides.length) return null;
+    const live = Math.random() >= AIMS[clamp(Math.round(opt.level || 2), 1, 3)].dull; // from level 2 on hardly ever one that every simple player gets right
+    const on = (b) => new Set(sides.filter((x) => canon(x.entry.board) === canon(b.map(name).join(""))).flatMap((x) => [...by.get(flopName(x.entry))]));
+    return await postflopDeal({ ...d, sides, hands: (c, b) => on(b).has(kindOn(c, b)), ok: (x) => settled(x, side) && !(live && lookOf(x).trivial) }, { ...opt, tend: undefined, tells: (h) => +(gives(h.x[mainOf(h.f)]) === (side === "off")) });
+  } catch (e) {
+    if (opt.signal?.aborted || e.newer) throw e;
+    return null; // the usual deal
+  }
+}
+{
+  const d = ALL.find((x) => x.id === "cbet-ip");
+  const usual = d.make;
+  d.make = async (opt = {}) => (!opt.clear && !opt.tells && !opt.hard && Math.random() < SHARP && (await sharpDeal(d, opt))) || usual(opt);
 }
 function describe(s) {
   const who = `${s.hero ? s.hero.join(", ") : "Any seat"}${s.villain ? " against " + s.villain.join(", ") : ""}`;
@@ -1594,6 +1623,8 @@ export function profile(sessions, found) {
   const [plain, tough] = [all.filter(rated).slice(-60), all.filter((h) => !rated(h)).slice(-30)];
   const last = plain.length >= 15 ? plain : all.slice(-60);
   const score = of(last);
+  // Who bets, or checks, nearly every hand is hardly ever marked wrong for it (lean.js), so the score alone would say that they are ready for the hardest hands.
+  const leans = score >= 88 && leanIn(flatten(sessions, { all: true }).slice(-600));
   const lost = tough.length >= 15 && of(tough) < 40; // hardly any of them right: fewer again
   const tend = {};
   // Clear weaknesses first; an early sign is enough to deal more such spots, which is how it gets proven or cleared.
@@ -1618,7 +1649,7 @@ export function profile(sessions, found) {
   // 3-bet pots come up in one drill only, so a sign there would never be settled behind two others.
   const own = after.slice(2).find((l) => l.length === 1 && l[0] === "3bet-pots");
   if (own) wanted.push(own);
-  return { hands: all.length, score, wanted, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 || lost ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
+  return { hands: all.length, score, wanted, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 || lost || leans ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
 }
 /**
  * Shares that new spots after the flop should have at the least, most pressing first: [{ok(drill), share}]. What the
