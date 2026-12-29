@@ -28,7 +28,7 @@ import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, HARDNESS, canHard, choice, endlessMix, fits, hardness, suits } from "./mix.js";
 import { hardSay } from "./habits.js";
 import { holding } from "./multiway-lib.js";
-import { hint } from "./why.js";
+import { hint, why as reasonsOf } from "./why.js";
 import { SPOTS, layout } from "./retest.js";
 import { foldsBySeat, leanIn, leanOf, leanSay, leanWord, seatsSum } from "./lean.js";
 import { reasonsPanel, verdictOf, whyPanel } from "./think.js";
@@ -625,7 +625,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     tools.append(s);
   }
   const planned = planNote(e);
-  const looks = !fresh && !e.since && !d.multi && !d.marks && !d.proxy && !d.rough && !!d.view && counts(g) ? hardSay(d, holding, d.look || undefined) : "";
+  const looks = !fresh && !e.since && !d.multi && !d.marks && !d.proxy && !d.rough && !!d.view && counts(g) && !(d.meet && /looks natural/.test(reasonsOf(d, i).plain?.text)) ? hardSay(d, holding, d.look || undefined) : ""; // not where the reason says already what looks natural
   const body = h("div");
   const tabs = { range: () => rangeView(d), facts: () => h("ul.pr-facts", rangeSummary(d).map((t) => h("li", unit().text(t)))), hand: () => h("ol.pr-facts", d.history.filter((x) => !/ folds$/.test(x)).map((t) => h("li", unit().text(t)))) };
   // On a computer there is room for the range beside the reasons (css/desk.css), so it is open from the start.
