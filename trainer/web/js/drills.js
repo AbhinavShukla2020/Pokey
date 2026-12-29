@@ -164,8 +164,8 @@ const evenOf = (acts, first) => EVEN[acts.some((a) => a.t === "x") ? "own" : fir
  * Looks for hard hands with a certain answer, drawn anew for each deal, so that EVEN holds over many hands and not only within one spot.
  * (ok, best, acts, first) -> the hands of `ok` with that answer, or null where there are none and other places should be looked at. After `tries` of those any answer will do.
  */
-function answerFor(aim, tries) {
-  const goal = aim && new Map(Object.values(EVEN).map((m) => [m, Object.keys(m)[draw(Object.values(m))]]));
+function answerFor(aim, tries, even) {
+  const goal = aim && new Map(Object.entries(EVEN).map(([k, m]) => [m, ((x) => Object.keys(x)[draw(Object.values(x))])((even || EVEN)[k])]));
   const pickOut = (ok, best, acts, first) => {
     if (aim === "live" || tries <= 0) return ok;
     const l = ok.map((x, i) => x && best[i] === goal.get(evenOf(acts, first)));
@@ -173,6 +173,8 @@ function answerFor(aim, tries) {
   };
   return Object.assign(pickOut, { missed: (n = 1) => void (tries -= n) });
 }
+/** Before the flop: is there something about a hand, suited, connected or with a high card and no small one? */
+const somewhat = (c) => ((x, y) => x === y || suit(c[0]) === suit(c[1]) || (x - y <= 2 && y >= 3) || (x >= 8 && y >= 5))(...[rank(c[0]), rank(c[1])].sort((a, b) => b - a));
 /** Shares of these answers as they come. */
 const asDealt = (w, best) => w.reduce((m, x, i) => (x > 0 && best[i] && (m[best[i]] = (m[best[i]] || 0) + x), m), {});
 const NOTHING_HARD = "You have seen the different hard hands we have here. More come up in other drills, or choose Adapts for every kind of hand.";
@@ -307,8 +309,11 @@ async function preflopDeal(what, opt) {
   // Before the flop the hard hands are nearly all ones to play: the good-looking folds are too close to grade. So more of their look-alikes go with them.
   let aim = opt.tells ? null : opt.hard ? "hard" : aimOf(opt);
   if (aim === "hard" && Math.random() < (opt.hard ? 0.5 : 0.24)) aim = "twin";
+  // Against 2.5 bb hardly a fold is a hard one, so somebody who always calls would be right on most hands but the plain ones: the look-alikes there are nearly all folds, and come more often.
+  const blind = id === "bb-defend";
+  if (blind && aim === "live" && Math.random() < 0.6) aim = Math.random() < 0.3 ? "hard" : "twin";
   const last = clear ? 60 : opt.hard ? 80 : aim ? 40 : 20;
-  const wish = answerFor(aim, 14);
+  const wish = answerFor(aim, 14, blind && aim === "twin" && { ...EVEN, facing: { fold: 0.9, call: 0.07, raise: 0.03 } });
   for (let go = 0; go < last; go++) {
     const plan = lines[draw(lines.map((l) => ((opt.wide === false && loosely(l.line, n)) || (only && !sureLine(l.line, { n })) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
     const stack = only ? 100 : pick(stacks || [100, 100, 100, 100, 100, 100, 60, 150]);
@@ -330,12 +335,15 @@ async function preflopDeal(what, opt) {
     });
     if (!sum(w)) continue;
     // Hands of the kind that is wanted, as long as there are any; the last tries take what comes, but not where the player asked for hard ones.
-    if (aim === "twin" && go === last / 2) aim = "hard"; // no look-alikes left
-    const seek = aim && (opt.hard || go < last / 2);
+    if (go === last / 2 && (aim === "twin" || (aim && !opt.hard))) aim = opt.hard ? "hard" : "live"; // no look-alikes left
+    const seek = aim && (opt.hard || go < last - 5);
     if (seek) {
       const looks = pf.grid.map((_, k) => (w[k] > 0 ? lookOf(preflopDecision(pf, line, COMBOS[classCombos(k)[0]], { freq: gridFreq(pf, k) })) : null));
       const best = looks.map((l) => l?.best);
-      const ok = wish(fitting(aim, looks), best, pf.acts, !pf.raises);
+      const fit = fitting(aim, looks);
+      // A look-alike to fold should be one somebody might play: J7 offsuit, not 72.
+      const near = aim === "twin" && fit.map((x, k) => x && (best[k] !== "fold" || somewhat(COMBOS[classCombos(k)[0]])));
+      const ok = (near && wish(near, best, pf.acts, !pf.raises)) || wish(fit, best, pf.acts, !pf.raises);
       if (!ok) {
         wish.missed();
         continue;
