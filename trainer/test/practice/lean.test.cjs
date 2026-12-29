@@ -104,6 +104,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     const t = await p.locator(".pr-seatsum").innerText();
     ok(/You fold too much against/.test(t) && (t.match(/Against (UTG|HJ|CO|BTN)/g) || []).length >= 2, `seat drill: folds by seat at ${w}: ${t.replace(/\n+/g, " | ")}`);
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth) && !errs.length, `seat drill: fits, no errors at ${w} ${errs.join()}`);
+    ok(await p.locator(".pr-seatsum .num").evaluateAll((l) => l.every((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect().right <= innerWidth - 8 && r.getClientRects().length === 1; })), `seat drill: every count is whole and on one line at ${w}`);
     if (process.env.SHOTS) await p.waitForTimeout(700), await p.screenshot({ path: path.join(process.env.SHOTS, `lean-seats-${w}.png`), fullPage: true });
     await ctx.close();
   }
