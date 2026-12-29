@@ -508,12 +508,18 @@ const OWN_TIPS = [
   ["plain rule: both ends of a bet", /^On the river, look at both ends of a bet/, (t, d, b) => t.does === "r" && t.river && b.foldsBetter > 0.015 && b.beatsStay < 0.505],
   ["plain rule: no simple reason", /^Not every choice has a simple reason\. Keep to the usual rule, and do not/, () => true],
 ];
+/** A pair, a queen or better, a ten or jack beside an eight or better, or one suit with a ten or close together. 32o and J4o look like nothing. */
+const looks = (d) => {
+  const [y, x] = d.hero.cards.map((c) => c >> 2).sort((a, b) => a - b);
+  return x === y || x >= 10 || (d.hero.cards[0] % 4 === d.hero.cards[1] % 4 && (x >= 8 || (x === 12 && y < 4 ? y + 1 : x - y) <= 3)) || (x >= 8 && y >= 6);
+};
 const PRE_TIPS = [
   ["plain rule: first in", /^First in, look at who is left to act/, (t) => !t.foe && t.behind.length > 1],
   ["plain rule: one player left", /^With one player left, think about that player/, (t) => !t.foe && t.behind.length === 1],
   ["plain rule: a limper", /^Before you look at your own cards, ask what a player who only limps/, (t) => !!t.foe && !t.raised],
   ["plain rule: two ways to win", /^Being the one who raises gives you two ways/, (t) => t.does === "r" || !t.raise],
-  ["plain rule: looks good", /^A hand that only looks good is a fold/, (t) => t.does === "f" && t.raise.eq < 0.505],
+  ["plain rule: looks good", /^A hand that only looks good is a fold/, (t, d) => t.does === "f" && t.raise.eq < 0.505 && looks(d)],
+  ["plain rule: a fold is free", /^Folding a weak hand costs you nothing/, (t, d) => t.does === "f" && !t.foe && t.raise.eq < 0.505 && !looks(d)],
   ["plain rule: glad of a call", /^Raise the hands that are happy to be called|^Before you raise, ask which hands go on, and whether yours beats/, (t, d, m) => t.does === "r" && (t.raise.eq > 0.494 || /^Before/.test(m))],
   ["plain rule: a fold", /^Before you look at your own cards, ask what the raiser|^The hands that cost the most are those|^A cheap call is not a good call by itself/, (t, d, m) => !!t.foe && (!/the raiser/.test(m) || t.raised) && (t.does === "f" || !t.raise || (d.unsure === "odd raiser" && /the raiser/.test(m)))],
   ["plain rule: a call", /^Call with hands that can flop something|^Too good to fold and not good enough to raise/, (t) => t.does === "c"],
