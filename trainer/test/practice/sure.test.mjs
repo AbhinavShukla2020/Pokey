@@ -19,8 +19,9 @@ test("opens and the big blind's answer to one raise are in, everything rarer is 
   ["r2.5", "f f R", "f f f r2.5", "r2.5 f f"].forEach((l) => no(l));
   // the small blind, limps, 3-bets, callers in between, big opens, all-ins
   ["f f f f", "c", "f f c f", "f f f r2.5 f r11", "r2.5 c", "r2.5 f f c f", "f f f r4.2 f", "f f f a f", "f f f f r3"].forEach((l) => no(l));
-  // The big blind's answers were checked for 2.5 bb only; the charts answer the other sizes in the very same way.
-  ["f f f r2 f", "f f f r3 f", "r2.2 f f f f", "f f r3.5 f f"].forEach((l) => no(l));
+  // The big blind's answers were checked for 2, 2.5 and 3 bb, each by itself; the charts answer every small raise in the very same way.
+  ["f f f r2 f", "f f f r3 f", "r3 f f f f", "f r2 f f f"].forEach((l) => yes(l));
+  ["f f f r2.2 f", "f f f r2.75 f", "r2.2 f f f f", "f f r3.5 f f"].forEach((l) => no(l));
   no("f f", { stack: 40 });
   // Bigger tables: the same lines once the extra seats have folded (test/eight/same.test.mjs), and nothing while one of those is in or to act.
   yes("f f", { n: 8 });
@@ -54,14 +55,18 @@ test("the list has only such drills, and all of them deal nothing else", async (
 test("the big blind against a raise that was never checked: not dealt, not graded, and old answers count for nothing", async () => {
   const [{ parse }, M, G] = await Promise.all(["cards.js", "model.js", "guessed-answers.js"].map(load));
   const deal = D.DRILLS.find((d) => d.id === "bb-defend");
-  for (let i = 0; i < 60; i++) assert.ok((await deal.make({ wide: false })).line.includes("r2.5"));
-  for (const [r, n, ok] of [["r2", 6], ["r2.2", 6], ["r3", 6], ["r3.5", 6], ["r3", 8], ["r2.5", 6, true], ["r2.5", 8, true]]) {
+  const dealt = {};
+  for (let i = 0; i < 120; i++) { const d = await deal.make({ wide: false }); const r = d.line.find((t) => t !== "f"); dealt[r] = (dealt[r] || 0) + 1; assert.ok(!d.unsure && d.worth, d.key); }
+  assert.deepEqual(Object.keys(dealt).sort(), ["r2", "r2.5", "r3"], JSON.stringify(dealt));
+  assert.ok(Object.values(dealt).every((n) => n > 10), JSON.stringify(dealt));
+  for (const [r, n, ok] of [["r2", 6, true], ["r2.2", 6], ["r3", 6, true], ["r3.5", 6], ["r2.2", 8], ["r3", 8, true], ["r2.5", 6, true], ["r2.5", 8, true]]) {
     const k = M.preKey([...Array(n - 6).fill("f"), r, "f", "f", "f", "f"], 100, n);
     const d = await D.replay({ k, c: parse("AsTh"), d: "bb-defend" });
     d.acts.forEach((_, i) => ok || assert.ok(!M.counts(M.grade(d, i)), `${k} ${i}`));
     assert.equal(d.unsure === "other size", !ok, k);
     if (ok) assert.ok(M.counts(M.grade(d, d.acts.findIndex((a) => a.t === "f"))));
-    for (const g of ["best", "mistake"]) assert.equal(G.noLonger({ k, s: 0, g, a: 0, c: d.hero.cards, b: [], acts: ["f", "c", "r10"], f: [84, 0, 16] }), !ok, k);
+    // An answer from before the lists for 2 and 3 bb counts only if they bear its grade out (all of it: test/core/bb-sizes.test.mjs). Folding ATo is wrong at none of them.
+    for (const g of ["best", "mistake"]) assert.equal(G.noLonger({ k, s: 0, g, a: 0, c: d.hero.cards, b: [], acts: d.acts.map((a) => a.t + (a.to ?? "")), f: [84, 0, 16] }), r === "r2.5" ? false : !ok || (M.grade(d, 0).score < 100) !== (g === "mistake"), `${k} ${g}`);
   }
 });
 test("missed spots of other kinds wait", () => {

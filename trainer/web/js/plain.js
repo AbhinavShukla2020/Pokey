@@ -829,7 +829,11 @@ function unknown(d, i, m, opt) {
 function pre(d, i, opt) {
   const out = preWords(d, i, opt);
   const more = out && !openEnd(d, i) && (turnedSay(openOf(d)) || (kindOf(d.acts[i]) !== "fold" && levelOf(d))); // there it stands under "The numbers", and there is enough to say
-  return more ? { ...out, text: join([out.text, more]) } : out;
+  if (!more) return out;
+  const text = join([out.text, more]);
+  // Too much for a phone: what is known of the raiser's range before the hand itself comes in goes first.
+  const range = text.length > 390 && d.meet?.foe ? `${foeRange(d, d.meet)} ` : "";
+  return { ...out, text: range.length > 1 ? text.replace(range, "") : text };
 }
 function preWords(d, i, opt) {
   const x = becausePre(d);
@@ -862,7 +866,7 @@ function preWords(d, i, opt) {
       return doubt(`Our chart ${mine ? "plays" : "folds"} ${hand} but ${mine ? "folds" : "plays"} ${className(m.odd)}, and that makes no sense side by side. It is a gap in the training, not a lesson.`);
     }
     case "3-bet in doubt": return doubt(`Our chart mostly 3-bets ${hand} here, but by our own check that falls behind, and we do not know what is best instead.`, PRE_RULES.fold.slice(0, 1));
-    case "other size": return doubt("We checked the big blind's answers for a raise to 2.5 bb, not for this size, so take the chart as a rough guide.", PRE_RULES.fold.slice(0, 1));
+    case "other size": return doubt("We checked the big blind's answers for raises to 2, 2.5 and 3 bb, not for this size, so take the chart as a rough guide.", PRE_RULES.fold.slice(0, 1));
     case "odd raiser": return doubt("Our small blind raises an odd mix of hands, so take the chart as a rough guide.", PRE_RULES.fold.slice(0, 1));
     case "rough": return doubt("Our solver seldom got to this spot in training, and its answers here do not fit together.");
     case "sizes disagree": return doubt(`For a slightly different raise size our charts give the opposite answer for ${hand}. So it is close, or one of them is wrong.`);
@@ -892,7 +896,7 @@ function preWords(d, i, opt) {
     const bad = k || (clumsy(d) ? `${hand} is offsuit with a wide gap, so it seldom makes a straight or a flush.` : small(d, l) ? `Both cards are small, so ${shape(d).suited ? "without a flush" : "even"} a pair is easily beaten by a bigger one.` : "");
     const o = openOf(d);
     // The big blind's call against one raise was played out on many flops: where it loses there, that is the reason, and not a guess about the rest of the hand.
-    if (x.code !== "price" && o?.bb && o.side === "fold" && o.how === "clear" && o.value < 0 && !m.behind.length && !m.inn.length && firstAfter(d, m)) return out(join([foeRange(d, m), bad, `The price looks fair, but you act first on every street, and played to the end the call loses money.`]), PRE_RULES.fold);
+    if (x.code !== "price" && m.equity > m.need + 0.01 && o?.bb && o.side === "fold" && o.how === "clear" && o.value < 0 && !m.behind.length && !m.inn.length && firstAfter(d, m)) return out(join([foeRange(d, m), bad, `The price looks fair, but you act first on every street, and played to the end the call loses money.`]), PRE_RULES.fold);
     if (x.code === "price") return out(join([foeRange(d, m), bad || `${hand} does not win often enough against that.`, bad ? "So it does not win often enough for the price." : `${priced(d)}, and you do not get there.`]), PRE_RULES.fold);
     const but = [m.behind.length && `${seats.length > 2 ? `${seats.length} players` : seats.join(" and ")} can still raise`, m.inn.length && "somebody else is in as well", firstAfter(d, m) && "you have to act first after the flop"].filter(Boolean);
     return out(join([foeRange(d, m), bad, `${told(d, "plain price words", [["price alone", "On the price alone you could call, but"], ["not the problem", "The price is not the problem:"], ["fair", "You get a fair price, but"]])[1]} ${but.length ? `${but.length > 1 ? `${but.slice(0, -1).join(", ")} and ${but.at(-1)}` : but[0]}` : "the betting goes on after it"}, so ${told(d, "plain price end", [

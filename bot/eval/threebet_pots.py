@@ -24,6 +24,7 @@ LIST = 'AA KK AKs AKo JJ TT 99 88 77 66 AQs AJs ATs KQs AJo KQo A5s JTs T9s T8s 
 STOP = 0.03   # bb: solves stop short of exact
 LEAST = 0.05  # bb: less is no difference
 SHIFT = 0.05  # how far the openers' share of folds is moved
+UP = 'r10'    # the 3-bet; bb_sizes.py sets others
 
 W = {}
 def weigh(sets):
@@ -86,7 +87,7 @@ def deals(d, o):
         for l in open(f):
             w = l.split()
             if w[0] == 'chart': chart[w[1]] = {x.split(':')[0]: float(x.split(':')[1]) for x in w[2:]}
-            elif w[0] in ('c', 'r10'): T[w[0], w[1]][w[2]] = [float(x) for x in w[3:6]]
+            elif w[0] in ('c', UP): T[w[0], w[1]][w[2]] = [float(x) for x in w[3:6]]
         out.append(T)
     return out, chart
 def add(ts, key):

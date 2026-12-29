@@ -688,7 +688,7 @@ export function calledWrong(m, d, i, { simple } = {}) {
   const bb = measuredBB(d);
   if (bb && !model.isAggro(a)) {
     const [side, lost] = [sideFor(d, bb), Math.abs(bb[1])];
-    if (side === "raise") { if (m[1] === "Folding" && bb[0] === "call") return m[0] === "Folding is a mistake here." && lost > bb[2]; }
+    if (side === "raise") { if (m[1] === "Folding" && bb[0] === "call") return lost > bb[2] && m[0] === (g.grade === "inaccuracy" && lost < 0.125 && d.freq[i] >= 0.15 ? "Folding is probably a small mistake here." : "Folding is a mistake here."); }
     else return bb[0] !== "close" && !bb[7] && model.kindOf(a) !== side && lost > bb[2] && lost > 0.05 && Math.abs(g.loss - lost) < 1e-9 && m[0] === `${m[1]} is a ${lost < 0.125 ? "small " : lost < 0.4 ? "" : "big "}mistake here.`;
   }
   const r = measured(d);
@@ -740,19 +740,20 @@ export function calledTurned(text, d) {
   return !!r && (does === "opens") === (o.was > 0.5) && (side === "raise") === (d.freq[1] > 0.5) && (side === "raise") !== (does === "opens") && (r[0] === "close" ? Math.abs(r[1]) > r[2] && r[2] <= 0.05 : (r[0] === "open") === (side === "raise")) && (side === "raise") === (r[1] > 0) && !!slightly === (r[0] === "close") && (often ? Math.abs(100 * x - often) <= 0.5 && often !== "100" : x >= 0.995);
 }
 /**
- * The big blind against one raise to 2.5 bb: [mark, call over fold, error, with the charts' own play, fold %, call %, 3-bet %, note] by that
+ * The big blind against one raise to 2, 2.5 or 3 bb: [mark, call over fold, error, with the charts' own play, fold %, call %, 3-bet %, note] by that
  * list, or undefined. Everything is worked out here once more from the file, not asked from the app.
  */
 const BB = JSON.parse(fs.readFileSync(new URL("../../web/data/bb-exact.json", import.meta.url)));
-export const measuredBB = (d) => { const s = measuredLine(d); return s ? BB.marks[s][C.className(C.classOf(...d.hero.cards))] : undefined; };
+const LISTS = { r2: BB.sizes.find((z) => z.to === 2), "r2.5": BB, r3: BB.sizes.find((z) => z.to === 3) };
+export const measuredBB = (d) => { const s = measuredLine(d); return s ? s.list.marks[s.seat][C.className(C.classOf(...d.hero.cards))] : undefined; };
 function measuredLine(d) {
   const n = d.seats.length;
   const out = d.line?.slice(0, n - 6);
   const line = d.line?.slice(n - 6);
   const up = line?.findIndex((t) => t !== "f");
-  if (d.street || n < 6 || n > 8 || line?.length !== 5 || out.some((t) => t !== "f") || up < 0 || up > 3 || line[up] !== "r2.5" || line.slice(up + 1).some((t) => t !== "f")) return undefined;
+  if (d.street || n < 6 || n > 8 || line?.length !== 5 || out.some((t) => t !== "f") || up < 0 || up > 3 || !LISTS[line[up]] || line.slice(up + 1).some((t) => t !== "f")) return undefined;
   if (d.seats.some((s) => Math.abs(s.stack + s.bet - 100) > 0.5)) return undefined;
-  return ["UTG", "HJ", "CO", "BTN"][up];
+  return { seat: ["UTG", "HJ", "CO", "BTN"][up], list: LISTS[line[up]], to: +line[up].slice(1) };
 }
 /** Which of the two the app has to recommend for such a record, "raise" where the chart mostly 3-bets. */
 export const sideBB = ([mark, , , , f, c, r, note]) => (r > f && r > c ? "raise" : mark === "close" || note === "either" ? (c > f ? "call" : "fold") : mark);
@@ -761,17 +762,19 @@ const sideFor = (d, r) => { const side = sideBB(r); return side === "raise" && u
 /** The 3-bet of a hand and what follows from its solved pots (CONTRACT.md): {solved, behind, firm, ahead, trail, share}. */
 export const seldomUp = (d) => { const t = upCount(d); return t && t.share < 10 ? { ...t, wrong: t.behind } : null; };
 function upCount(d) {
-  if (!measuredLine(d) || d.opened || d.ev || !d.acts.some((a) => a.t === "r" && a.to === 10)) return null;
-  const [s, h] = [measuredLine(d), C.className(C.classOf(...d.hero.cards))];
-  const share = BB.ups[s]?.[h]?.[5];
+  const m = measuredLine(d);
+  if (!m || d.opened || d.ev || !d.acts.some((a) => a.t === "r" && a.to === 4 * m.to)) return null;
+  const h = C.className(C.classOf(...d.hero.cards));
+  const share = m.list.ups[m.seat]?.[h]?.at(-1);
   if (share === undefined) return null;
-  const p = BB.pots[s]?.[h];
+  const p = m.list.pots[m.seat]?.[h];
   if (!p) return { solved: false, behind: false, firm: false, ahead: false, share };
-  const [a, af, ac, b, bf, bc, call, called] = p;
-  const more = (4 - called) / 20; // 5 of 100 raisers fold who would have called
+  const [a, af, ac, b, bf, bc, call, called, , turns] = p;
+  const more = (m.to + 1.5 - called) / 20; // 5 of 100 raisers fold who would have called
   const down = (v, f, c) => (-v > f && -v > 0.05) || (call - v > c && call - v > 0.05);
   const up = (v, f, c) => v > f && v > 0.05 && v - call > c && v - call > 0.05;
   const both = (is, x) => is(a + x, af, ac) && is(b + x, bf, bc);
+  if (turns) return { solved: true, behind: false, firm: false, leads: both(up, 0), pays: up(a, af, ac), ahead: false, trail: 0, share }; // another raiser, another verdict: none
   return { solved: true, behind: both(down, 0), firm: both(down, 0) && both(down, more), leads: both(up, 0), pays: up(a, af, ac), ahead: both(up, 0) && both(up, more) && both(up, -more), trail: Math.min(Math.max(-a, call - a), Math.max(-b, call - b)), share };
 }
 const UP_UNSURE = /^Our chart (never|seldom) 3-bets this hand, but (?:we could not check a 3-bet well enough to call it wrong|our own check could not show that a 3-bet is wrong)\.$/;
@@ -785,11 +788,15 @@ export function calledLevel(text, d) {
   const g = (k) => model.grade(d, d.acts.findIndex((a) => a.t === k));
   return !!r && !!t?.solved && sideFor(d, r) === "raise" && r[0] === "call" && !r[7] && t.share >= 10 && !t.ahead && kindOfLevel(LEVEL.exec(text)) === (t.behind ? "call" : t.leads ? "3-bet" : t.pays ? "pays" : "level") && g("c").score === 100 && g("r").score === 100;
 }
-export const UP_TURNED = /^Our chart 3-bets this (?:every time|(\d+)% of the time), but by our own check a (call|fold) does better\.$/;
+/** The chart answers 2 and 3 bb like 2.5 bb, so there the sentence says so and names the size that was raised to. */
+const ALIKE = " against any small raise, but against one to ([23]) bb our own check found the ";
+const sizeNamed = (to, d) => (measuredLine(d)?.to ?? 0) === +(to ?? 2.5);
+export const UP_TURNED = new RegExp(`^Our chart 3-bets this (?:every time|(\\d+)% of the time)(?:, but by our own check a (call|fold) does|${ALIKE}(call|fold)) better\\.$`);
 export function calledUpTurned(text, d) {
-  const [, often, side] = UP_TURNED.exec(text);
+  const [, often, usual, to, other] = UP_TURNED.exec(text);
+  const side = usual || other;
   const [r, t] = [measuredBB(d), upCount(d)];
-  return !!r && !!t && t.behind && t.firm && t.share >= 10 && sideBB(r) === "raise" && sideFor(d, r) === side && Math.abs((often ?? 100) - t.share) < 1;
+  return sizeNamed(to, d) && !!r && !!t && t.behind && t.firm && t.share >= 10 && sideBB(r) === "raise" && sideFor(d, r) === side && Math.abs((often ?? 100) - t.share) < 1;
 }
 const BB_NEAR = /^(?:(Calling|Folding) is probably a little better here, but (calling|folding) is too close to call wrong|(Calling|Folding) (is too close) to call wrong here|(Either way is fine) here: as far as we can measure, calling and folding come out about the same|This one is close: our chart never (call|fold)s it, but as far as we can measure, (calling|folding) comes out about the same|Not sure: our chart (call|fold)s this hand( more often|), but we could not measure it exactly enough to call the (call|fold) wrong)\.$/;
 export function calledNearBB(text, d, i) {
@@ -807,11 +814,11 @@ export function calledNearBB(text, d, i) {
   if (does) return is(does) && !is(not) && e > 0.2 && !!more === both;
   return (e <= 0.2 || note === "either") && (either ? both : !is(never) && !is(free) && !both);
 }
-export const BB_TURNED = /^Our chart (fold|call)s this (?:every time|(\d+)% of the time), but a more exact check found the (call|fold) (slightly |)better\.$/;
+export const BB_TURNED = new RegExp(`^Our chart (fold|call)s this (?:every time|(\\d+)% of the time)(?:, but a more exact check found the |${ALIKE})(call|fold) (slightly |)better\\.$`);
 export function calledTurnedBB(text, d) {
-  const [, does, often, side, slightly] = BB_TURNED.exec(text);
+  const [, does, often, to, side, slightly] = BB_TURNED.exec(text);
   const r = measuredBB(d);
-  if (!r) return false;
+  if (!r || !sizeNamed(to, d)) return false;
   const [mark, v, , , f, c, , note] = r;
   return mark === side && does !== side && (c > f) === (does === "call") && sideFor(d, r) === side && (v > 0) === (side === "call") && !!slightly === (note === "borderline") && (often ? Math.abs(often - Math.max(f, c)) < 1 : Math.max(f, c) > 99);
 }
@@ -898,7 +905,7 @@ function run(rules, text, ...how) {
   if (BB_TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledTurnedBB(text, how[1]), text };
   if (text === "We checked a call against a fold here, not a 3-bet.") return { kind: "plain: a 3-bet has no verdict", ok: !!measuredBB(how[1]) && !seldomUp(how[1]) && model.isAggro(how[1].acts[how.at(-1)]), text };
   if (PLAYS.test(text)) return { kind: "plain: a call that needs good play", ok: paysWithPlay(how[1]), text };
-  if (/^We checked the big blind's answers for a raise to 2\.5 bb, not for this size/.test(text)) return { kind: "plain: another raise than the one checked", ok: how[1].line?.length === how[1].seats.length - 1 && how[1].line.filter((t) => t !== "f").length === 1 && !how[1].line.includes("r2.5"), text };
+  if (/^We checked the big blind's answers for raises to 2, 2\.5 and 3 bb, not for this size/.test(text)) return { kind: "plain: another raise than those checked", ok: how[1].line?.length === how[1].seats.length - 1 && how[1].line.filter((t) => t !== "f").length === 1 && !how[1].line.some((t) => LISTS[t]), text };
   if (/^Our small blind raises an odd mix of hands/.test(text)) return { kind: "plain: an odd raiser", ok: how[1].line?.length >= 5 && how[1].line.slice(0, -1).every((t) => t === "f") && /^r/.test(how[1].line.at(-1)) && how[1].line.length === how[1].seats.length - 1, text };
   if (TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledTurned(text, how[1]), text };
   const wrong = WRONG.exec(text);

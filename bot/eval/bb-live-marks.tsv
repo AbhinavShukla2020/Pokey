@@ -1,0 +1,681 @@
+# The big blind against a 2.5 bb open, 6 seats, 100 bb, with the charts that are live (md5 c8248ee6). Rule: PREFLOP-EXACT.md.
+# call_value_bb: calling over folding, with exact values on 24 flops. error_bb is two standard errors. mark: call or fold = clearly better than the other; close = can't tell or within 0.05 bb.
+# recommend: 3-bet is the chart's own main answer and was NOT checked; not solved = the chart folds nearly always, the value is only its family's.
+# app_*: what the app does today with defend.json. app_wrong: its best answer loses clearly to the other one. app_lenient: it also accepts the worse one. app_harsh: it blames a close one.
+opener	hand	chart_fold	chart_call	chart_3bet	call_value_bb	error_bb	mark	recommend	app_best	app_wrong	how_clear	app_lenient	app_harsh	chart_own_call_bb	defend_call_bb	threebet_own_bb	threebet_error_bb
+UTG	AA	0	0	100	+6.335	0.266	call	3-bet	3-bet					+6.307	+6.67	+12.39	0.34
+UTG	AKs	0	0	100	+1.721	0.115	call	3-bet	3-bet					+1.570	+1.65	+2.46	0.30
+UTG	AKo	0	5	95	+1.300	0.128	call	3-bet	3-bet					+1.151	+1.12	+1.68	0.29
+UTG	AQs	0	79	21	+1.175	0.112	call	call	call					+1.024	+1.01	+1.21	0.33
+UTG	AQo	2	84	14	+0.637	0.125	call	call	call					+0.489	+0.50	+0.42	0.25
+UTG	AJs	0	61	39	+0.846	0.108	call	call	call					+0.695	+0.64	+0.55	0.34
+UTG	AJo	21	68	11	+0.322	0.122	call	call	call			yes		+0.174	+0.02	+0.02	0.26
+UTG	ATs	10	38	51	+0.588	0.107	call	3-bet	3-bet					+0.437	+0.54	+0.68	0.25
+UTG	ATo	84	0	16	+0.053	0.119	close	either, lean call	fold					-0.095	-0.11	+0.08	0.24
+UTG	A9s	10	54	36	+0.307	0.152	call	call	call			yes		+0.221	+0.24	+0.36	0.25
+UTG	A9o	100	0	0	-0.074	0.246	close	either, lean fold	fold					-0.344	-0.23	-0.15	0.24
+UTG	A8s	23	64	13	+0.181	0.152	call	call	call			yes		+0.095	+0.24	+0.20	0.30
+UTG	A8o	100	0	0	-0.188	0.245	not solved	fold	fold					-0.458	-0.31	-0.33	0.24
+UTG	A7s	15	71	14	+0.162	0.152	call	call	call			yes		+0.076	+0.11	+0.30	0.25
+UTG	A7o	95	0	5	-0.215	0.245	not solved	fold	fold					-0.485	-0.48	-0.27	0.24
+UTG	A6s	26	41	34	+0.074	0.151	close	either, lean call	call					-0.012	+0.05	+0.15	0.25
+UTG	A6o	100	0	0	-0.306	0.245	not solved	fold	fold					-0.576	-0.46	-0.33	0.24
+UTG	A5s	94	2	4	+0.155	0.189	close	either, lean call	fold					+0.066	+0.25	+0.40	0.25
+UTG	A5o	100	0	0	-0.205	0.246	not solved	fold	fold					-0.476	-0.46	-0.09	0.24
+UTG	A4s	9	7	84	+0.173	0.189	close	3-bet	3-bet					+0.084	+0.09	+0.30	0.25
+UTG	A4o	100	0	0	-0.260	0.246	not solved	fold	fold					-0.530	-0.47	-0.27	0.24
+UTG	A3s	31	69	0	+0.108	0.189	close	either, lean call	call					+0.019	+0.00	+0.21	0.27
+UTG	A3o	88	0	12	-0.292	0.245	not solved	fold	fold					-0.562	-0.51	-0.27	0.24
+UTG	A2s	14	86	0	+0.043	0.188	close	either, lean call	call					-0.046	-0.02	+0.11	0.27
+UTG	A2o	100	0	0	-0.305	0.245	not solved	fold	fold					-0.576	-0.55	-0.39	0.24
+UTG	KK	0	0	100	+4.020	0.263	call	3-bet	3-bet					+3.991	+4.19	+5.97	0.34
+UTG	KQs	0	51	49	+0.622	0.111	call	call	call					+0.471	+0.53	+0.79	0.25
+UTG	KQo	4	80	16	+0.257	0.124	call	call	call			yes		+0.109	+0.17	+0.34	0.25
+UTG	KJs	6	94	0	+0.502	0.111	call	call	call					+0.351	+0.38	+0.47	0.26
+UTG	KJo	71	26	3	+0.043	0.123	close	either, lean call	fold					-0.105	+0.14	+0.00	0.25
+UTG	KTs	14	55	31	+0.374	0.109	call	call	call					+0.223	+0.34	+0.44	0.25
+UTG	KTo	98	0	2	-0.100	0.121	close	either, lean fold	fold					-0.248	-0.22	-0.00	0.24
+UTG	K9s	31	32	36	+0.154	0.103	call	3-bet	3-bet					-0.041	-0.14	+0.08	0.25
+UTG	K9o	100	0	0	-0.488	0.212	not solved	fold	fold					-0.521	-0.44	-0.28	0.24
+UTG	K8s	57	12	30	+0.043	0.099	close	either, lean call	fold					-0.164	-0.13	-0.03	0.25
+UTG	K8o	100	0	0	-0.489	0.211	not solved	fold	fold					-0.522	-0.42	-0.36	0.23
+UTG	K7s	87	8	6	+0.055	0.099	close	either, lean call	fold					-0.148	-0.11	+0.05	0.24
+UTG	K7o	100	0	0	-0.506	0.210	not solved	fold	fold					-0.539	-0.56	-0.35	0.23
+UTG	K6s	73	8	19	+0.041	0.099	close	either, lean call	fold					-0.159	-0.15	+0.12	0.24
+UTG	K6o	100	0	0	-0.614	0.210	not solved	fold	fold					-0.647	-0.54	-0.38	0.23
+UTG	K5s	54	42	5	+0.022	0.097	close	either, lean call	fold					-0.177	-0.11	+0.04	0.24
+UTG	K5o	100	0	0	-0.554	0.210	not solved	fold	fold					-0.587	-0.53	-0.41	0.23
+UTG	K4s	100	0	0	-0.050	0.096	close	either, lean fold	fold					-0.256	-0.23	-0.01	0.24
+UTG	K4o	100	0	0	-0.609	0.210	not solved	fold	fold					-0.642	-0.56	-0.44	0.23
+UTG	K3s	100	0	0	-0.047	0.097	close	either, lean fold	fold					-0.243	-0.15	+0.03	0.24
+UTG	K3o	100	0	0	-0.627	0.210	not solved	fold	fold					-0.660	-0.57	-0.45	0.23
+UTG	K2s	100	0	0	-0.165	0.096	fold	fold	fold			yes		-0.378	-0.19	-0.04	0.24
+UTG	K2o	100	0	0	-0.633	0.210	not solved	fold	fold					-0.666	-0.66	-0.49	0.22
+UTG	QQ	0	10	90	+2.483	0.260	call	3-bet	3-bet					+2.455	+2.66	+2.68	0.37
+UTG	QJs	13	33	54	+0.341	0.112	call	3-bet	3-bet					+0.190	+0.21	+0.25	0.25
+UTG	QJo	92	8	0	-0.054	0.124	close	either, lean fold	fold					-0.202	-0.19	-0.14	0.25
+UTG	QTs	11	48	41	+0.283	0.112	call	call	call			yes		+0.132	+0.06	+0.12	0.24
+UTG	QTo	100	0	0	-0.077	0.123	close	either, lean fold	fold					-0.226	-0.25	-0.14	0.24
+UTG	Q9s	64	31	5	+0.079	0.106	close	either, lean call	fold					-0.117	-0.09	-0.01	0.25
+UTG	Q9o	100	0	0	-0.433	0.213	not solved	fold	fold					-0.467	-0.51	-0.40	0.24
+UTG	Q8s	42	41	18	+0.109	0.100	call	call	fold	yes	borderline			-0.072	+0.01	-0.07	0.24
+UTG	Q8o	100	0	0	-0.489	0.211	not solved	fold	fold					-0.522	-0.50	-0.43	0.23
+UTG	Q7s	48	50	2	+0.037	0.095	close	either, lean call	call					-0.130	-0.11	-0.18	0.24
+UTG	Q7o	100	0	0	-0.508	0.210	not solved	fold	fold					-0.541	-0.51	-0.66	0.23
+UTG	Q6s	96	4	0	+0.069	0.096	close	either, lean call	fold					-0.111	-0.19	-0.18	0.24
+UTG	Q6o	100	0	0	-0.557	0.210	not solved	fold	fold					-0.590	-0.58	-0.67	0.23
+UTG	Q5s	98	2	0	-0.058	0.090	close	either, lean fold	fold					-0.226	-0.25	-0.19	0.23
+UTG	Q5o	100	0	0	-0.542	0.210	not solved	fold	fold					-0.575	-0.56	-0.59	0.23
+UTG	Q4s	88	8	5	-0.027	0.092	close	either, lean fold	fold					-0.206	-0.27	-0.14	0.23
+UTG	Q4o	100	0	0	-0.569	0.209	not solved	fold	fold					-0.602	-0.53	-0.55	0.22
+UTG	Q3s	46	54	0	-0.192	0.092	fold	fold	call	yes	clear			-0.359	-0.24	-0.22	0.23
+UTG	Q3o	100	0	0	-0.622	0.209	not solved	fold	fold					-0.656	-0.59	-0.62	0.22
+UTG	Q2s	76	22	2	-0.186	0.096	fold	fold	fold					-0.379	-0.38	-0.26	0.23
+UTG	Q2o	100	0	0	-0.634	0.209	not solved	fold	fold					-0.668	-0.60	-0.62	0.22
+UTG	JJ	0	86	14	+1.797	0.258	call	call	call					+1.768	+1.83	+1.72	0.34
+UTG	JTs	9	79	12	+0.415	0.111	call	call	call			yes		+0.263	+0.15	+0.01	0.31
+UTG	JTo	89	10	2	-0.019	0.122	close	either, lean fold	fold					-0.167	-0.17	-0.18	0.25
+UTG	J9s	46	52	2	+0.201	0.151	call	call	call			yes		-0.006	-0.01	-0.14	0.25
+UTG	J9o	100	0	0	-0.388	0.214	not solved	fold	fold					-0.421	-0.32	-0.52	0.25
+UTG	J8s	94	6	0	+0.064	0.100	close	either, lean call	fold					-0.132	-0.09	-0.10	0.25
+UTG	J8o	100	0	0	-0.402	0.212	not solved	fold	fold					-0.435	-0.43	-0.55	0.24
+UTG	J7s	68	30	2	-0.111	0.097	fold	fold	fold			yes		-0.299	-0.20	-0.30	0.24
+UTG	J7o	100	0	0	-0.523	0.210	not solved	fold	fold					-0.556	-0.51	-0.74	0.23
+UTG	J6s	94	6	0	-0.069	0.093	close	either, lean fold	fold				yes	-0.272	-0.31	-0.42	0.24
+UTG	J6o	100	0	0	-0.618	0.209	not solved	fold	fold					-0.652	-0.60	-0.72	0.23
+UTG	J5s	94	6	0	-0.109	0.094	fold	fold	fold			yes		-0.296	-0.20	-0.35	0.24
+UTG	J5o	100	0	0	-0.666	0.209	not solved	fold	fold					-0.699	-0.66	-0.81	0.23
+UTG	J4s	100	0	0	-0.167	0.096	fold	fold	fold			yes		-0.365	-0.18	-0.33	0.24
+UTG	J4o	100	0	0	-0.672	0.209	not solved	fold	fold					-0.705	-0.56	-0.75	0.23
+UTG	J3s	100	0	0	-0.193	0.096	fold	fold	fold					-0.378	-0.41	-0.38	0.24
+UTG	J3o	100	0	0	-0.696	0.209	not solved	fold	fold					-0.729	-0.64	-0.85	0.23
+UTG	J2s	100	0	0	-0.224	0.101	not solved	fold	fold					-0.412	-0.30	-0.55	0.24
+UTG	J2o	100	0	0	-0.725	0.209	not solved	fold	fold					-0.758	-0.68	-0.87	0.23
+UTG	TT	0	100	0	+1.103	0.256	call	call	call					+1.075	+1.25	+1.08	0.27
+UTG	T9s	21	79	0	+0.296	0.146	call	call	call			yes		+0.155	+0.04	-0.10	0.33
+UTG	T9o	96	4	0	-0.115	0.153	close	either, lean fold	fold					-0.214	-0.16	-0.38	0.24
+UTG	T8s	41	38	21	+0.285	0.121	call	call	fold	yes	clear			+0.087	+0.04	-0.14	0.31
+UTG	T8o	100	0	0	-0.293	0.212	not solved	fold	fold					-0.327	-0.38	-0.51	0.23
+UTG	T7s	76	18	6	+0.019	0.097	close	either, lean call	fold					-0.167	-0.04	-0.10	0.23
+UTG	T7o	100	0	0	-0.405	0.211	not solved	fold	fold					-0.438	-0.42	-0.50	0.22
+UTG	T6s	94	6	0	-0.082	0.101	close	either, lean fold	fold					-0.267	-0.14	-0.30	0.23
+UTG	T6o	100	0	0	-0.566	0.210	not solved	fold	fold					-0.600	-0.63	-0.75	0.23
+UTG	T5s	100	0	0	-0.167	0.101	not solved	fold	fold					-0.355	-0.36	-0.30	0.23
+UTG	T5o	100	0	0	-0.644	0.209	not solved	fold	fold					-0.677	-0.59	-0.70	0.22
+UTG	T4s	100	0	0	-0.131	0.101	not solved	fold	fold					-0.319	-0.33	-0.27	0.23
+UTG	T4o	100	0	0	-0.646	0.209	not solved	fold	fold					-0.679	-0.62	-0.72	0.22
+UTG	T3s	96	4	0	-0.249	0.089	fold	fold	fold			yes		-0.422	-0.25	-0.44	0.23
+UTG	T3o	100	0	0	-0.666	0.209	not solved	fold	fold					-0.699	-0.61	-0.82	0.22
+UTG	T2s	97	3	0	-0.223	0.091	fold	fold	fold					-0.421	-0.33	-0.47	0.23
+UTG	T2o	100	0	0	-0.735	0.208	not solved	fold	fold					-0.769	-0.71	-0.81	0.22
+UTG	99	0	100	0	+0.845	0.190	call	call	call					+0.930	+0.88	+0.68	0.31
+UTG	98s	60	40	0	+0.256	0.149	call	call	fold	yes	clear			+0.025	-0.06	-0.07	0.27
+UTG	98o	100	0	0	-0.324	0.214	not solved	fold	fold					-0.357	-0.36	-0.48	0.24
+UTG	97s	64	36	0	+0.217	0.144	call	call	fold	yes	clear			+0.055	-0.09	-0.08	0.24
+UTG	97o	98	0	2	-0.351	0.212	not solved	fold	fold					-0.385	-0.40	-0.51	0.23
+UTG	96s	100	0	0	+0.136	0.099	call	call	fold	yes	borderline			-0.045	-0.23	-0.25	0.24
+UTG	96o	100	0	0	-0.470	0.211	not solved	fold	fold					-0.503	-0.41	-0.57	0.23
+UTG	95s	86	0	14	-0.017	0.096	close	either, lean fold	fold					-0.197	-0.29	-0.38	0.24
+UTG	95o	100	0	0	-0.547	0.210	not solved	fold	fold					-0.581	-0.53	-0.73	0.23
+UTG	94s	100	0	0	-0.239	0.101	not solved	fold	fold					-0.427	-0.32	-0.43	0.23
+UTG	94o	100	0	0	-0.650	0.209	not solved	fold	fold					-0.683	-0.71	-0.75	0.22
+UTG	93s	97	3	0	-0.217	0.096	fold	fold	fold					-0.399	-0.34	-0.95	0.28
+UTG	93o	100	0	0	-0.656	0.209	not solved	fold	fold					-0.689	-0.59	-0.83	0.22
+UTG	92s	100	0	0	-0.300	0.100	not solved	fold	fold					-0.488	-0.51	-0.57	0.26
+UTG	92o	100	0	0	-0.743	0.208	not solved	fold	fold					-0.776	-0.75	-0.94	0.22
+UTG	88	0	100	0	+0.516	0.186	call	call	call					+0.602	+0.70	+0.52	0.28
+UTG	87s	2	98	0	+0.261	0.171	call	call	call			yes		+0.071	-0.04	+0.02	0.31
+UTG	87o	98	2	0	-0.255	0.214	not solved	fold	fold					-0.288	-0.34	-0.29	0.23
+UTG	86s	13	87	0	+0.067	0.162	close	either, lean call	call					-0.029	+0.11	-0.16	0.26
+UTG	86o	100	0	0	-0.323	0.212	not solved	fold	fold					-0.356	-0.31	-0.38	0.23
+UTG	85s	93	7	0	+0.110	0.105	call	call	fold	yes	borderline			-0.081	-0.02	-0.31	0.30
+UTG	85o	100	0	0	-0.432	0.211	not solved	fold	fold					-0.465	-0.51	-0.49	0.23
+UTG	84s	100	0	0	-0.111	0.100	fold	fold	fold			yes		-0.298	-0.19	-0.35	0.23
+UTG	84o	100	0	0	-0.514	0.209	not solved	fold	fold					-0.548	-0.66	-0.60	0.22
+UTG	83s	100	0	0	-0.240	0.100	not solved	fold	fold					-0.428	-0.33	-0.28	0.23
+UTG	83o	100	0	0	-0.699	0.208	not solved	fold	fold					-0.732	-0.65	-0.80	0.22
+UTG	82s	100	0	0	-0.263	0.100	not solved	fold	fold					-0.451	-0.49	-0.48	0.23
+UTG	82o	100	0	0	-0.646	0.208	not solved	fold	fold					-0.680	-0.68	-0.82	0.22
+UTG	77	0	92	8	+0.373	0.185	call	call	call					+0.458	+0.53	+0.44	0.30
+UTG	76s	10	90	0	+0.112	0.150	close	either, lean call	call					-0.033	+0.00	+0.01	0.31
+UTG	76o	100	0	0	-0.123	0.173	close	either, lean fold	fold					-0.196	-0.28	-0.23	0.23
+UTG	75s	68	32	0	+0.214	0.148	call	call	fold	yes	clear			+0.037	-0.06	+0.05	0.25
+UTG	75o	100	0	0	-0.384	0.213	not solved	fold	fold					-0.417	-0.35	-0.34	0.23
+UTG	74s	65	20	14	-0.013	0.101	close	either, lean fold	fold					-0.196	-0.30	-0.11	0.23
+UTG	74o	100	0	0	-0.450	0.211	not solved	fold	fold					-0.483	-0.47	-0.43	0.22
+UTG	73s	100	0	0	-0.155	0.096	fold	fold	fold					-0.345	-0.35	-0.30	0.23
+UTG	73o	100	0	0	-0.600	0.210	not solved	fold	fold					-0.633	-0.55	-0.60	0.22
+UTG	72s	100	0	0	-0.267	0.100	not solved	fold	fold					-0.455	-0.38	-0.39	0.23
+UTG	72o	100	0	0	-0.674	0.208	not solved	fold	fold					-0.707	-0.70	-0.78	0.22
+UTG	66	3	97	0	+0.266	0.170	call	call	call					+0.376	+0.43	+0.15	0.30
+UTG	65s	16	82	2	+0.218	0.174	call	call	call			yes		+0.136	+0.13	-0.09	0.30
+UTG	65o	94	6	0	-0.145	0.175	close	either, lean fold	fold					-0.155	-0.26	-0.20	0.23
+UTG	64s	26	74	0	+0.054	0.171	close	either, lean call	call					-0.023	+0.01	+0.03	0.24
+UTG	64o	100	0	0	-0.314	0.212	not solved	fold	fold					-0.347	-0.33	-0.36	0.23
+UTG	63s	45	6	49	-0.035	0.096	close	3-bet	3-bet				yes	-0.216	-0.32	-0.21	0.23
+UTG	63o	100	0	0	-0.460	0.210	not solved	fold	fold					-0.493	-0.42	-0.52	0.23
+UTG	62s	100	0	0	-0.176	0.102	not solved	fold	fold					-0.364	-0.36	-0.38	0.23
+UTG	62o	100	0	0	-0.601	0.209	not solved	fold	fold					-0.634	-0.62	-0.78	0.22
+UTG	55	0	100	0	+0.188	0.170	call	call	call			yes		+0.298	+0.25	+0.22	0.28
+UTG	54s	83	5	12	+0.272	0.193	call	call	fold	yes	clear			+0.122	+0.16	+0.07	0.24
+UTG	54o	100	0	0	-0.161	0.194	close	either, lean fold	fold					-0.211	-0.18	-0.18	0.23
+UTG	53s	50	50	0	+0.130	0.180	close	either, lean call	fold					-0.050	-0.01	-0.10	0.28
+UTG	53o	100	0	0	-0.321	0.212	not solved	fold	fold					-0.355	-0.36	-0.35	0.23
+UTG	52s	42	58	0	-0.067	0.096	close	either, lean fold	call					-0.262	-0.23	-0.22	0.24
+UTG	52o	100	0	0	-0.451	0.210	not solved	fold	fold					-0.484	-0.50	-0.55	0.23
+UTG	44	0	95	5	+0.151	0.169	close	either, lean call	call				yes	+0.262	+0.32	+0.18	0.31
+UTG	43s	58	42	0	+0.005	0.179	close	either, lean call	fold					-0.169	-0.07	-0.11	0.23
+UTG	43o	100	0	0	-0.466	0.211	not solved	fold	fold					-0.499	-0.42	-0.45	0.23
+UTG	42s	91	9	0	-0.088	0.098	close	either, lean fold	fold					-0.270	-0.22	-0.20	0.24
+UTG	42o	100	0	0	-0.560	0.210	not solved	fold	fold					-0.593	-0.55	-0.54	0.23
+UTG	33	0	96	4	+0.115	0.169	close	either, lean call	call					+0.226	+0.30	+0.06	0.26
+UTG	32s	98	2	0	-0.118	0.103	not solved	fold	fold					-0.306	-0.35	-0.26	0.23
+UTG	32o	100	0	0	-0.579	0.209	not solved	fold	fold					-0.612	-0.60	-0.65	0.23
+UTG	22	0	100	0	+0.097	0.169	close	either, lean call	call					+0.207	+0.25	-0.09	0.30
+HJ	AA	0	0	100	+6.638	0.277	call	3-bet	3-bet					+6.447	+6.66	+12.19	0.36
+HJ	AKs	0	10	90	+1.812	0.176	call	3-bet	3-bet					+1.790	+1.64	+2.73	0.32
+HJ	AKo	0	4	96	+1.336	0.109	call	3-bet	3-bet					+1.297	+1.12	+1.91	0.31
+HJ	AQs	0	5	95	+1.266	0.158	call	3-bet	3-bet					+1.281	+1.25	+1.31	0.34
+HJ	AQo	0	80	20	+0.698	0.106	call	call	call					+0.659	+0.63	+0.79	0.28
+HJ	AJs	0	94	6	+0.869	0.157	call	call	call					+0.925	+0.91	+0.70	0.36
+HJ	AJo	9	80	11	+0.414	0.103	call	call	call			yes		+0.374	+0.27	+0.27	0.28
+HJ	ATs	0	85	15	+0.644	0.160	call	call	call					+0.777	+0.70	+0.64	0.31
+HJ	ATo	8	92	0	+0.159	0.100	call	call	call			yes		+0.120	+0.00	+0.04	0.28
+HJ	A9s	0	90	10	+0.341	0.151	call	call	call					+0.492	+0.41	+0.47	0.28
+HJ	A9o	78	22	0	-0.038	0.116	close	either, lean fold	fold					-0.115	-0.17	-0.11	0.27
+HJ	A8s	6	94	0	+0.169	0.136	call	call	call			yes		+0.295	+0.30	+0.04	0.31
+HJ	A8o	47	46	8	-0.188	0.115	fold	fold	fold			yes		-0.266	-0.28	-0.31	0.26
+HJ	A7s	19	18	63	+0.163	0.146	call	3-bet	3-bet					+0.277	+0.26	-0.09	0.32
+HJ	A7o	100	0	0	-0.237	0.115	not solved	fold	fold					-0.314	-0.35	-0.80	0.30
+HJ	A6s	3	97	0	+0.133	0.150	close	either, lean call	call					+0.269	+0.20	+0.24	0.30
+HJ	A6o	100	0	0	-0.368	0.114	not solved	fold	fold					-0.446	-0.47	-0.29	0.26
+HJ	A5s	0	100	0	+0.282	0.166	call	call	call			yes		+0.333	+0.29	+0.40	0.28
+HJ	A5o	100	0	0	-0.221	0.116	fold	fold	fold					-0.298	-0.35	-0.11	0.26
+HJ	A4s	0	84	16	+0.259	0.166	call	call	call			yes		+0.311	+0.16	+0.55	0.27
+HJ	A4o	100	0	0	-0.270	0.116	fold	fold	fold					-0.347	-0.31	-0.21	0.27
+HJ	A3s	0	85	15	+0.181	0.166	call	call	call			yes		+0.233	+0.23	+0.12	0.31
+HJ	A3o	100	0	0	-0.323	0.115	not solved	fold	fold					-0.400	-0.39	-0.25	0.27
+HJ	A2s	4	36	61	+0.094	0.165	close	3-bet	3-bet					+0.146	+0.17	+0.36	0.28
+HJ	A2o	100	0	0	-0.358	0.114	not solved	fold	fold					-0.435	-0.48	-0.25	0.26
+HJ	KK	0	0	100	+4.275	0.273	call	3-bet	3-bet					+4.084	+4.60	+6.59	0.35
+HJ	KQs	0	100	0	+0.715	0.188	call	call	call					+0.751	+0.73	+0.84	0.29
+HJ	KQo	0	100	0	+0.416	0.104	call	call	call			yes		+0.377	+0.22	+0.52	0.27
+HJ	KJs	0	57	43	+0.639	0.150	call	call	call					+0.630	+0.43	+0.40	0.34
+HJ	KJo	18	51	31	+0.118	0.104	call	call	call			yes		+0.079	+0.06	+0.01	0.27
+HJ	KTs	0	46	54	+0.408	0.146	call	3-bet	3-bet					+0.444	+0.41	+0.57	0.28
+HJ	KTo	62	29	9	-0.028	0.102	close	either, lean fold	fold					-0.067	+0.02	-0.01	0.27
+HJ	K9s	18	82	0	+0.285	0.099	call	call	call			yes		+0.159	+0.12	+0.34	0.27
+HJ	K9o	100	0	0	-0.086	0.206	not solved	fold	fold					-0.290	-0.31	-0.40	0.27
+HJ	K8s	45	33	22	+0.153	0.096	call	call	fold	yes	clear			+0.027	+0.02	+0.18	0.26
+HJ	K8o	100	0	0	-0.265	0.205	not solved	fold	fold					-0.470	-0.41	-0.50	0.26
+HJ	K7s	4	11	86	+0.143	0.095	call	3-bet	3-bet					+0.018	-0.08	-0.08	0.30
+HJ	K7o	100	0	0	-0.219	0.205	not solved	fold	fold					-0.424	-0.42	-0.43	0.25
+HJ	K6s	77	23	0	+0.125	0.095	call	call	fold	yes	borderline			-0.001	-0.05	+0.05	0.26
+HJ	K6o	100	0	0	-0.209	0.204	not solved	fold	fold					-0.414	-0.39	-0.40	0.25
+HJ	K5s	55	41	4	+0.172	0.096	call	call	fold	yes	clear			+0.046	-0.07	+0.11	0.26
+HJ	K5o	100	0	0	-0.271	0.204	not solved	fold	fold					-0.476	-0.47	-0.40	0.25
+HJ	K4s	48	52	0	+0.115	0.094	call	call	call			yes		-0.011	-0.06	-0.00	0.27
+HJ	K4o	100	0	0	-0.275	0.204	not solved	fold	fold					-0.480	-0.51	-0.38	0.25
+HJ	K3s	71	27	2	+0.039	0.095	close	either, lean call	fold					-0.086	-0.13	+0.06	0.26
+HJ	K3o	100	0	0	-0.320	0.204	not solved	fold	fold					-0.525	-0.50	-0.54	0.25
+HJ	K2s	87	13	0	-0.018	0.094	close	either, lean fold	fold					-0.144	-0.13	-0.34	0.28
+HJ	K2o	100	0	0	-0.388	0.204	not solved	fold	fold					-0.593	-0.52	-0.58	0.25
+HJ	QQ	0	10	90	+2.962	0.271	call	3-bet	3-bet					+2.771	+3.13	+3.31	0.36
+HJ	QJs	29	58	13	+0.487	0.156	call	call	call					+0.424	+0.37	+0.50	0.30
+HJ	QJo	52	21	27	-0.010	0.104	close	either, lean fold	fold					-0.049	-0.10	-0.01	0.27
+HJ	QTs	38	47	15	+0.273	0.169	call	call	call			yes		+0.269	+0.19	+0.44	0.27
+HJ	QTo	82	0	18	-0.154	0.103	close	either, lean fold	fold					-0.193	-0.13	+0.00	0.26
+HJ	Q9s	29	59	12	+0.164	0.101	call	call	call			yes		+0.039	+0.10	+0.07	0.31
+HJ	Q9o	100	0	0	-0.133	0.207	not solved	fold	fold					-0.338	-0.42	-0.28	0.26
+HJ	Q8s	26	72	2	+0.063	0.097	close	either, lean call	call					-0.062	-0.03	+0.04	0.26
+HJ	Q8o	100	0	0	-0.261	0.205	not solved	fold	fold					-0.466	-0.52	-0.48	0.26
+HJ	Q7s	91	9	0	+0.066	0.094	close	either, lean call	fold					-0.060	-0.08	-0.03	0.26
+HJ	Q7o	100	0	0	-0.341	0.204	not solved	fold	fold					-0.546	-0.54	-0.59	0.25
+HJ	Q6s	97	3	0	-0.032	0.093	close	either, lean fold	fold					-0.157	-0.15	-0.19	0.26
+HJ	Q6o	100	0	0	-0.379	0.204	not solved	fold	fold					-0.584	-0.54	-0.72	0.25
+HJ	Q5s	65	2	33	-0.103	0.093	fold	fold	fold			yes		-0.228	-0.07	-0.18	0.26
+HJ	Q5o	100	0	0	-0.353	0.204	not solved	fold	fold					-0.558	-0.56	-0.63	0.25
+HJ	Q4s	100	0	0	-0.031	0.093	close	either, lean fold	fold					-0.156	-0.27	-0.19	0.26
+HJ	Q4o	100	0	0	-0.421	0.204	not solved	fold	fold					-0.625	-0.52	-0.64	0.25
+HJ	Q3s	74	26	0	-0.096	0.093	fold	fold	fold			yes		-0.221	-0.19	-0.25	0.27
+HJ	Q3o	100	0	0	-0.424	0.203	not solved	fold	fold					-0.629	-0.53	-0.69	0.25
+HJ	Q2s	100	0	0	-0.216	0.091	fold	fold	fold					-0.341	-0.34	-0.24	0.25
+HJ	Q2o	100	0	0	-0.486	0.203	not solved	fold	fold					-0.690	-0.54	-0.76	0.24
+HJ	JJ	0	96	4	+2.162	0.268	call	call	call					+1.971	+2.29	+2.06	0.32
+HJ	JTs	8	49	44	+0.436	0.149	call	call	call			yes		+0.343	+0.13	+0.40	0.28
+HJ	JTo	90	9	2	-0.033	0.103	close	either, lean fold	fold					-0.072	-0.17	-0.24	0.28
+HJ	J9s	24	64	13	+0.320	0.133	call	call	call			yes		+0.161	+0.22	+0.10	0.27
+HJ	J9o	100	0	0	-0.081	0.208	not solved	fold	fold					-0.286	-0.30	-0.51	0.27
+HJ	J8s	39	61	0	+0.151	0.098	call	call	call			yes		+0.026	-0.03	-0.18	0.28
+HJ	J8o	100	0	0	-0.196	0.206	not solved	fold	fold					-0.400	-0.49	-0.61	0.26
+HJ	J7s	64	9	28	-0.007	0.096	close	either, lean fold	fold					-0.133	-0.07	-0.24	0.26
+HJ	J7o	100	0	0	-0.304	0.205	not solved	fold	fold					-0.508	-0.52	-0.74	0.25
+HJ	J6s	42	58	0	-0.047	0.091	close	either, lean fold	call					-0.172	-0.28	-0.33	0.26
+HJ	J6o	100	0	0	-0.455	0.203	not solved	fold	fold					-0.659	-0.61	-0.92	0.25
+HJ	J5s	52	48	0	-0.034	0.092	close	either, lean fold	fold					-0.159	-0.22	-0.35	0.26
+HJ	J5o	100	0	0	-0.415	0.203	not solved	fold	fold					-0.619	-0.56	-0.82	0.25
+HJ	J4s	94	3	3	-0.138	0.092	fold	fold	fold			yes		-0.263	-0.26	-0.35	0.26
+HJ	J4o	100	0	0	-0.467	0.204	not solved	fold	fold					-0.671	-0.60	-0.97	0.25
+HJ	J3s	100	0	0	-0.164	0.091	fold	fold	fold			yes		-0.290	-0.22	-0.42	0.26
+HJ	J3o	100	0	0	-0.447	0.203	not solved	fold	fold					-0.652	-0.69	-0.87	0.25
+HJ	J2s	72	26	2	-0.231	0.091	fold	fold	fold					-0.356	-0.33	-0.77	0.30
+HJ	J2o	100	0	0	-0.513	0.203	not solved	fold	fold					-0.718	-0.63	-1.03	0.25
+HJ	TT	0	81	19	+1.422	0.267	call	call	call					+1.231	+1.51	+1.28	0.33
+HJ	T9s	6	61	33	+0.454	0.129	call	call	call			yes		+0.303	+0.23	+0.22	0.31
+HJ	T9o	100	0	0	-0.004	0.135	close	either, lean fold	fold					-0.208	-0.13	-0.25	0.27
+HJ	T8s	5	95	0	+0.164	0.122	call	call	call			yes		+0.008	+0.01	-0.06	0.27
+HJ	T8o	100	0	0	-0.122	0.207	not solved	fold	fold					-0.327	-0.33	-0.48	0.26
+HJ	T7s	86	8	7	+0.005	0.096	close	either, lean call	fold					-0.120	-0.10	-0.09	0.26
+HJ	T7o	100	0	0	-0.249	0.206	not solved	fold	fold					-0.454	-0.47	-0.61	0.25
+HJ	T6s	100	0	0	-0.117	0.093	fold	fold	fold			yes		-0.243	-0.25	-0.34	0.26
+HJ	T6o	100	0	0	-0.449	0.204	not solved	fold	fold					-0.654	-0.57	-0.87	0.25
+HJ	T5s	100	0	0	-0.200	0.090	fold	fold	fold			yes		-0.326	-0.27	-0.50	0.25
+HJ	T5o	100	0	0	-0.481	0.203	not solved	fold	fold					-0.685	-0.58	-0.82	0.24
+HJ	T4s	100	0	0	-0.198	0.091	not solved	fold	fold					-0.323	-0.38	-0.51	0.26
+HJ	T4o	100	0	0	-0.538	0.203	not solved	fold	fold					-0.742	-0.67	-0.97	0.25
+HJ	T3s	100	0	0	-0.259	0.091	not solved	fold	fold					-0.384	-0.34	-0.53	0.26
+HJ	T3o	100	0	0	-0.510	0.203	not solved	fold	fold					-0.715	-0.67	-0.99	0.24
+HJ	T2s	100	0	0	-0.289	0.090	not solved	fold	fold					-0.414	-0.38	-0.51	0.26
+HJ	T2o	100	0	0	-0.569	0.203	not solved	fold	fold					-0.774	-0.68	-1.06	0.25
+HJ	99	0	96	4	+1.015	0.209	call	call	call					+0.953	+1.15	+0.73	0.32
+HJ	98s	33	67	0	+0.280	0.133	call	call	call			yes		+0.120	+0.08	-0.05	0.29
+HJ	98o	100	0	0	-0.065	0.148	close	either, lean fold	fold				yes	-0.304	-0.35	-0.43	0.26
+HJ	97s	29	67	4	+0.191	0.129	call	call	call			yes		+0.035	+0.06	-0.05	0.29
+HJ	97o	100	0	0	-0.082	0.141	close	either, lean fold	fold					-0.311	-0.28	-0.43	0.25
+HJ	96s	90	10	0	+0.075	0.096	close	either, lean call	fold					-0.050	-0.07	-0.26	0.27
+HJ	96o	100	0	0	-0.247	0.205	not solved	fold	fold					-0.452	-0.40	-0.68	0.25
+HJ	95s	82	18	0	+0.025	0.093	close	either, lean call	fold					-0.101	-0.15	-0.25	0.26
+HJ	95o	100	0	0	-0.319	0.204	not solved	fold	fold					-0.524	-0.50	-0.66	0.24
+HJ	94s	100	0	0	-0.193	0.091	fold	fold	fold			yes		-0.319	-0.29	-0.40	0.25
+HJ	94o	100	0	0	-0.469	0.203	not solved	fold	fold					-0.673	-0.59	-0.86	0.24
+HJ	93s	90	10	0	-0.208	0.091	fold	fold	fold			yes		-0.333	-0.23	-0.75	0.33
+HJ	93o	100	0	0	-0.486	0.203	not solved	fold	fold					-0.691	-0.66	-0.95	0.24
+HJ	92s	100	0	0	-0.281	0.090	not solved	fold	fold					-0.406	-0.34	-0.43	0.25
+HJ	92o	100	0	0	-0.540	0.202	not solved	fold	fold					-0.745	-0.65	-1.06	0.25
+HJ	88	0	86	14	+0.787	0.207	call	call	call					+0.725	+0.95	+0.42	0.30
+HJ	87s	6	78	16	+0.207	0.132	call	call	call			yes		+0.035	+0.17	-0.04	0.28
+HJ	87o	100	0	0	+0.035	0.152	close	either, lean call	fold				yes	-0.252	-0.32	-0.28	0.25
+HJ	86s	15	46	39	+0.214	0.133	call	call	call			yes		+0.063	+0.06	-0.03	0.32
+HJ	86o	100	0	0	-0.095	0.207	not solved	fold	fold					-0.300	-0.35	-0.53	0.26
+HJ	85s	16	84	0	+0.054	0.098	close	either, lean call	call					-0.072	-0.06	-0.25	0.28
+HJ	85o	100	0	0	-0.229	0.205	not solved	fold	fold					-0.434	-0.36	-0.59	0.25
+HJ	84s	96	4	0	-0.084	0.094	close	either, lean fold	fold					-0.209	-0.25	-0.29	0.27
+HJ	84o	100	0	0	-0.366	0.204	not solved	fold	fold					-0.571	-0.55	-0.81	0.25
+HJ	83s	100	0	0	-0.246	0.090	fold	fold	fold			yes		-0.371	-0.29	-0.53	0.25
+HJ	83o	100	0	0	-0.511	0.203	not solved	fold	fold					-0.716	-0.69	-0.96	0.24
+HJ	82s	100	0	0	-0.287	0.089	not solved	fold	fold					-0.412	-0.34	-0.52	0.25
+HJ	82o	100	0	0	-0.507	0.202	not solved	fold	fold					-0.712	-0.65	-0.92	0.24
+HJ	77	4	96	0	+0.652	0.205	call	call	call					+0.591	+0.59	+0.23	0.32
+HJ	76s	15	40	46	+0.232	0.127	call	3-bet	3-bet					+0.056	+0.20	+0.07	0.34
+HJ	76o	100	0	0	-0.108	0.207	not solved	fold	fold					-0.313	-0.31	-0.34	0.25
+HJ	75s	84	16	0	+0.177	0.123	call	call	fold	yes	clear			+0.001	+0.14	+0.18	0.26
+HJ	75o	100	0	0	-0.078	0.130	close	either, lean fold	fold					-0.330	-0.21	-0.43	0.25
+HJ	74s	40	60	0	-0.030	0.097	close	either, lean fold	call					-0.155	-0.16	-0.22	0.26
+HJ	74o	100	0	0	-0.267	0.205	not solved	fold	fold					-0.472	-0.38	-0.58	0.25
+HJ	73s	100	0	0	-0.183	0.093	not solved	fold	fold					-0.308	-0.33	-0.41	0.26
+HJ	73o	100	0	0	-0.441	0.204	not solved	fold	fold					-0.646	-0.60	-0.94	0.24
+HJ	72s	100	0	0	-0.358	0.090	not solved	fold	fold					-0.484	-0.38	-0.46	0.25
+HJ	72o	100	0	0	-0.542	0.202	not solved	fold	fold					-0.746	-0.70	-0.91	0.24
+HJ	66	0	89	11	+0.379	0.157	call	call	call					+0.451	+0.60	+0.20	0.31
+HJ	65s	28	72	0	+0.317	0.134	call	call	call			yes		+0.168	+0.27	+0.16	0.31
+HJ	65o	98	0	2	-0.026	0.163	close	either, lean fold	fold					-0.164	-0.09	-0.23	0.25
+HJ	64s	81	19	0	+0.127	0.131	close	either, lean call	fold					-0.019	-0.03	-0.18	0.27
+HJ	64o	100	0	0	-0.043	0.206	not solved	fold	fold					-0.248	-0.33	-0.45	0.25
+HJ	63s	79	21	0	-0.030	0.095	close	either, lean fold	fold					-0.155	-0.13	-0.23	0.26
+HJ	63o	100	0	0	-0.266	0.205	not solved	fold	fold					-0.470	-0.48	-0.69	0.25
+HJ	62s	98	2	0	-0.163	0.092	not solved	fold	fold					-0.289	-0.33	-0.45	0.26
+HJ	62o	100	0	0	-0.447	0.203	not solved	fold	fold					-0.652	-0.64	-0.78	0.25
+HJ	55	6	94	0	+0.358	0.156	call	call	call					+0.430	+0.44	+0.13	0.26
+HJ	54s	39	60	2	+0.292	0.135	call	call	call			yes		+0.140	+0.14	+0.07	0.31
+HJ	54o	100	0	0	+0.018	0.173	close	either, lean call	fold					-0.136	-0.14	-0.51	0.28
+HJ	53s	8	92	0	+0.168	0.130	call	call	call			yes		+0.008	-0.11	-0.10	0.26
+HJ	53o	100	0	0	-0.161	0.206	not solved	fold	fold					-0.365	-0.35	-0.46	0.25
+HJ	52s	100	0	0	-0.168	0.095	fold	fold	fold			yes		-0.294	-0.15	-0.32	0.27
+HJ	52o	100	0	0	-0.253	0.204	not solved	fold	fold					-0.457	-0.49	-0.60	0.25
+HJ	44	0	100	0	+0.176	0.156	call	call	call					+0.248	+0.51	-0.05	0.26
+HJ	43s	81	9	10	+0.052	0.130	close	either, lean call	fold					-0.111	-0.01	-0.06	0.27
+HJ	43o	100	0	0	-0.195	0.205	not solved	fold	fold					-0.400	-0.38	-0.54	0.25
+HJ	42s	100	0	0	-0.106	0.094	fold	fold	fold			yes		-0.231	-0.20	-0.27	0.26
+HJ	42o	100	0	0	-0.275	0.204	not solved	fold	fold					-0.479	-0.52	-0.63	0.25
+HJ	33	5	95	0	+0.211	0.156	call	call	call			yes		+0.283	+0.30	-0.09	0.32
+HJ	32s	56	20	24	-0.179	0.093	fold	fold	fold					-0.304	-0.36	-0.28	0.26
+HJ	32o	100	0	0	-0.386	0.203	not solved	fold	fold					-0.590	-0.59	-0.61	0.25
+HJ	22	0	100	0	+0.153	0.156	close	either, lean call	call				yes	+0.225	+0.39	-0.11	0.30
+CO	AA	0	0	100	+6.675	0.321	call	3-bet	3-bet					+6.587	+6.88	+13.08	0.37
+CO	AKs	0	0	100	+2.036	0.149	call	3-bet	3-bet					+2.016	+1.94	+3.46	0.30
+CO	AKo	0	0	100	+1.565	0.111	call	3-bet	3-bet					+1.493	+1.48	+2.80	0.30
+CO	AQs	0	35	65	+1.501	0.148	call	3-bet	3-bet					+1.539	+1.53	+1.46	0.33
+CO	AQo	0	20	80	+0.962	0.108	call	3-bet	3-bet					+0.890	+0.86	+1.00	0.33
+CO	AJs	0	96	4	+1.144	0.138	call	call	call					+1.226	+1.23	+1.27	0.33
+CO	AJo	0	81	19	+0.644	0.105	call	call	call					+0.572	+0.70	+0.72	0.24
+CO	ATs	0	100	0	+0.853	0.144	call	call	call					+0.962	+0.95	+0.76	0.33
+CO	ATo	0	100	0	+0.407	0.103	call	call	call			yes		+0.335	+0.24	+0.39	0.25
+CO	A9s	0	100	0	+0.470	0.177	call	call	call					+0.599	+0.72	+0.47	0.30
+CO	A9o	43	57	0	+0.014	0.238	close	either, lean call	call					-0.061	+0.04	-0.12	0.26
+CO	A8s	8	43	49	+0.389	0.154	call	3-bet	3-bet					+0.472	+0.58	+0.50	0.28
+CO	A8o	90	4	6	-0.037	0.238	close	either, lean fold	fold					-0.112	-0.05	+0.01	0.23
+CO	A7s	40	54	6	+0.259	0.171	call	call	call					+0.354	+0.41	+0.13	0.29
+CO	A7o	100	0	0	-0.225	0.238	close	either, lean fold	fold					-0.300	-0.21	-0.19	0.24
+CO	A6s	2	98	0	+0.132	0.179	close	either, lean call	call					+0.254	+0.27	+0.16	0.27
+CO	A6o	100	0	0	-0.269	0.238	fold	fold	fold					-0.343	-0.38	-0.18	0.23
+CO	A5s	2	98	0	+0.352	0.165	call	call	call					+0.412	+0.45	+0.51	0.29
+CO	A5o	100	0	0	-0.164	0.238	close	either, lean fold	fold					-0.239	-0.20	+0.01	0.23
+CO	A4s	0	95	5	+0.227	0.165	call	call	call					+0.287	+0.41	+0.11	0.30
+CO	A4o	100	0	0	-0.223	0.238	close	either, lean fold	fold					-0.297	-0.15	+0.03	0.23
+CO	A3s	0	85	15	+0.248	0.165	call	call	call					+0.308	+0.32	+0.18	0.28
+CO	A3o	94	0	6	-0.276	0.238	fold	fold	fold					-0.351	-0.39	-0.13	0.23
+CO	A2s	12	87	2	+0.085	0.165	close	either, lean call	call					+0.144	+0.30	-0.09	0.30
+CO	A2o	100	0	0	-0.417	0.238	fold	fold	fold					-0.492	-0.39	-0.21	0.23
+CO	KK	0	0	100	+4.334	0.318	call	3-bet	3-bet					+4.247	+4.75	+8.08	0.32
+CO	KQs	0	96	4	+0.799	0.160	call	call	call					+0.840	+0.90	+0.93	0.32
+CO	KQo	0	47	53	+0.542	0.107	call	3-bet	3-bet					+0.470	+0.44	+0.77	0.24
+CO	KJs	0	97	3	+0.686	0.143	call	call	call					+0.762	+0.82	+0.50	0.30
+CO	KJo	0	90	10	+0.314	0.106	call	call	call			yes		+0.242	+0.24	+0.64	0.24
+CO	KTs	0	100	0	+0.573	0.140	call	call	call					+0.623	+0.59	+0.56	0.27
+CO	KTo	20	52	28	+0.176	0.104	call	call	call			yes		+0.104	-0.01	+0.23	0.24
+CO	K9s	10	44	46	+0.376	0.099	call	3-bet	3-bet					+0.232	+0.29	+0.40	0.24
+CO	K9o	98	0	2	-0.188	0.123	fold	fold	fold			yes		-0.294	-0.28	-0.10	0.23
+CO	K8s	34	40	26	+0.268	0.095	call	call	call			yes		+0.124	+0.11	+0.25	0.23
+CO	K8o	100	0	0	-0.272	0.126	not solved	fold	fold					-0.368	-0.33	-0.19	0.22
+CO	K7s	2	38	60	+0.210	0.093	call	3-bet	3-bet					+0.066	+0.17	+0.25	0.23
+CO	K7o	100	0	0	-0.309	0.126	not solved	fold	fold					-0.405	-0.33	-0.25	0.23
+CO	K6s	45	51	4	+0.186	0.094	call	call	call			yes		+0.041	+0.03	+0.13	0.23
+CO	K6o	100	0	0	-0.380	0.125	not solved	fold	fold					-0.476	-0.38	-0.29	0.22
+CO	K5s	4	70	27	+0.130	0.092	call	call	call			yes		-0.014	-0.02	+0.22	0.23
+CO	K5o	100	0	0	-0.384	0.125	not solved	fold	fold					-0.480	-0.45	-0.19	0.22
+CO	K4s	61	11	28	+0.121	0.093	call	call	fold	yes	borderline			-0.023	+0.09	+0.20	0.23
+CO	K4o	100	0	0	-0.359	0.125	not solved	fold	fold					-0.455	-0.49	-0.25	0.22
+CO	K3s	38	29	32	+0.062	0.093	close	either, lean call	fold					-0.082	+0.03	+0.03	0.23
+CO	K3o	100	0	0	-0.453	0.125	not solved	fold	fold					-0.549	-0.46	-0.41	0.22
+CO	K2s	31	58	11	+0.087	0.093	close	either, lean call	call					-0.057	-0.09	+0.04	0.24
+CO	K2o	100	0	0	-0.517	0.125	not solved	fold	fold					-0.613	-0.48	-0.46	0.22
+CO	QQ	0	0	100	+3.188	0.315	call	3-bet	3-bet					+3.100	+3.24	+4.40	0.33
+CO	QJs	0	69	31	+0.643	0.128	call	call	call					+0.586	+0.53	+0.84	0.24
+CO	QJo	44	24	32	+0.259	0.107	call	call	fold	yes	clear			+0.187	+0.08	+0.38	0.24
+CO	QTs	14	57	28	+0.327	0.159	call	call	call					+0.376	+0.38	+0.43	0.27
+CO	QTo	25	26	50	+0.040	0.105	close	3-bet	3-bet					-0.032	-0.09	+0.11	0.24
+CO	Q9s	36	45	19	+0.210	0.100	call	call	call			yes		+0.066	+0.26	+0.18	0.24
+CO	Q9o	100	0	0	-0.266	0.123	fold	fold	fold			yes		-0.386	-0.21	-0.26	0.24
+CO	Q8s	31	61	8	+0.183	0.095	call	call	call			yes		+0.039	+0.02	+0.18	0.23
+CO	Q8o	100	0	0	-0.280	0.127	not solved	fold	fold					-0.376	-0.36	-0.22	0.22
+CO	Q7s	44	56	0	+0.078	0.092	close	either, lean call	call					-0.066	-0.12	+0.02	0.23
+CO	Q7o	100	0	0	-0.390	0.124	not solved	fold	fold					-0.486	-0.43	-0.35	0.22
+CO	Q6s	0	100	0	+0.072	0.091	close	either, lean call	call					-0.072	-0.04	-0.04	0.23
+CO	Q6o	100	0	0	-0.371	0.124	not solved	fold	fold					-0.467	-0.52	-0.29	0.22
+CO	Q5s	78	22	0	+0.000	0.090	close	either, lean call	fold					-0.144	-0.07	+0.04	0.22
+CO	Q5o	100	0	0	-0.456	0.123	not solved	fold	fold					-0.552	-0.49	-0.43	0.21
+CO	Q4s	92	8	0	+0.044	0.090	close	either, lean call	fold					-0.100	-0.10	+0.04	0.22
+CO	Q4o	100	0	0	-0.477	0.123	not solved	fold	fold					-0.573	-0.53	-0.43	0.21
+CO	Q3s	93	4	2	+0.015	0.090	close	either, lean call	fold					-0.129	-0.09	-0.42	0.28
+CO	Q3o	100	0	0	-0.452	0.124	not solved	fold	fold					-0.548	-0.57	-0.49	0.21
+CO	Q2s	87	13	0	-0.008	0.090	close	either, lean fold	fold					-0.152	-0.22	-0.16	0.23
+CO	Q2o	100	0	0	-0.460	0.124	not solved	fold	fold					-0.556	-0.56	-0.47	0.21
+CO	JJ	0	39	61	+2.505	0.314	call	3-bet	3-bet					+2.417	+2.38	+2.38	0.32
+CO	JTs	0	100	0	+0.408	0.149	call	call	call					+0.420	+0.44	+0.55	0.26
+CO	JTo	52	46	2	+0.081	0.105	close	either, lean call	fold					+0.009	-0.02	+0.13	0.24
+CO	J9s	0	98	2	+0.223	0.140	call	call	call			yes		+0.121	+0.23	+0.17	0.29
+CO	J9o	86	6	8	-0.169	0.125	fold	fold	fold			yes		-0.271	-0.23	-0.15	0.23
+CO	J8s	32	32	36	+0.198	0.097	call	3-bet	3-bet					+0.054	+0.06	+0.14	0.24
+CO	J8o	100	0	0	-0.211	0.104	fold	fold	fold			yes		-0.338	-0.25	-0.10	0.22
+CO	J7s	46	2	51	+0.050	0.093	close	3-bet	3-bet					-0.094	-0.10	-0.02	0.23
+CO	J7o	100	0	0	-0.384	0.125	not solved	fold	fold					-0.480	-0.40	-0.38	0.22
+CO	J6s	72	28	0	-0.078	0.090	close	either, lean fold	fold					-0.222	-0.13	-0.13	0.22
+CO	J6o	100	0	0	-0.469	0.123	not solved	fold	fold					-0.565	-0.49	-0.44	0.21
+CO	J5s	80	4	16	-0.059	0.091	close	either, lean fold	fold					-0.203	-0.17	-0.01	0.22
+CO	J5o	100	0	0	-0.502	0.123	not solved	fold	fold					-0.598	-0.54	-0.44	0.21
+CO	J4s	86	6	8	-0.060	0.089	close	either, lean fold	fold					-0.204	-0.09	-0.08	0.22
+CO	J4o	100	0	0	-0.494	0.123	not solved	fold	fold					-0.590	-0.56	-0.50	0.21
+CO	J3s	32	68	0	-0.096	0.090	fold	fold	call	yes	borderline			-0.240	-0.20	-0.23	0.22
+CO	J3o	100	0	0	-0.526	0.123	not solved	fold	fold					-0.622	-0.59	-0.51	0.21
+CO	J2s	96	0	4	-0.201	0.090	fold	fold	fold			yes		-0.345	-0.30	-0.25	0.22
+CO	J2o	100	0	0	-0.578	0.123	not solved	fold	fold					-0.674	-0.57	-0.59	0.21
+CO	TT	0	34	66	+1.927	0.312	call	3-bet	3-bet					+1.839	+1.88	+1.42	0.35
+CO	T9s	15	68	16	+0.435	0.124	call	call	call			yes		+0.314	+0.20	-0.06	0.36
+CO	T9o	98	0	2	-0.062	0.117	close	either, lean fold	fold					-0.182	-0.13	-0.26	0.24
+CO	T8s	7	90	3	+0.228	0.120	call	call	call			yes		+0.110	+0.18	+0.11	0.23
+CO	T8o	97	0	3	-0.227	0.129	not solved	fold	fold					-0.323	-0.30	-0.27	0.22
+CO	T7s	24	76	0	+0.088	0.094	close	either, lean call	call					-0.056	+0.04	-0.40	0.31
+CO	T7o	100	0	0	-0.337	0.126	not solved	fold	fold					-0.433	-0.41	-0.32	0.22
+CO	T6s	77	11	12	-0.036	0.091	close	either, lean fold	fold					-0.180	-0.16	-0.06	0.23
+CO	T6o	100	0	0	-0.519	0.124	not solved	fold	fold					-0.615	-0.62	-0.47	0.22
+CO	T5s	100	0	0	-0.109	0.087	fold	fold	fold			yes		-0.253	-0.17	-0.55	0.28
+CO	T5o	100	0	0	-0.573	0.122	not solved	fold	fold					-0.669	-0.55	-0.54	0.21
+CO	T4s	78	16	6	-0.031	0.088	close	either, lean fold	fold					-0.175	-0.20	-1.11	0.28
+CO	T4o	100	0	0	-0.533	0.122	not solved	fold	fold					-0.629	-0.60	-0.58	0.21
+CO	T3s	100	0	0	-0.127	0.088	fold	fold	fold			yes		-0.271	-0.20	-0.45	0.26
+CO	T3o	100	0	0	-0.600	0.123	not solved	fold	fold					-0.696	-0.54	-0.64	0.21
+CO	T2s	97	3	0	-0.196	0.088	fold	fold	fold					-0.340	-0.35	-0.23	0.22
+CO	T2o	100	0	0	-0.579	0.122	not solved	fold	fold					-0.675	-0.68	-0.69	0.21
+CO	99	0	98	2	+1.279	0.217	call	call	call					+1.462	+1.37	+0.88	0.26
+CO	98s	18	48	34	+0.229	0.128	call	call	call			yes		+0.106	+0.12	-0.01	0.23
+CO	98o	100	0	0	-0.166	0.121	fold	fold	fold			yes		-0.279	-0.22	-0.25	0.23
+CO	97s	26	74	0	+0.191	0.125	call	call	call			yes		+0.092	+0.09	-0.33	0.32
+CO	97o	100	0	0	-0.249	0.128	not solved	fold	fold					-0.345	-0.31	-0.49	0.23
+CO	96s	88	12	0	+0.116	0.094	close	either, lean call	fold					-0.028	-0.02	-0.13	0.23
+CO	96o	100	0	0	-0.300	0.126	not solved	fold	fold					-0.396	-0.37	-0.46	0.22
+CO	95s	98	0	2	-0.018	0.090	close	either, lean fold	fold					-0.162	-0.11	-0.24	0.22
+CO	95o	100	0	0	-0.478	0.124	not solved	fold	fold					-0.574	-0.51	-0.55	0.21
+CO	94s	96	4	0	-0.094	0.087	fold	fold	fold			yes		-0.238	-0.24	-0.42	0.26
+CO	94o	100	0	0	-0.527	0.122	not solved	fold	fold					-0.623	-0.55	-0.64	0.21
+CO	93s	71	29	0	-0.153	0.088	fold	fold	fold			yes		-0.297	-0.28	-0.44	0.22
+CO	93o	100	0	0	-0.556	0.122	not solved	fold	fold					-0.652	-0.56	-0.66	0.21
+CO	92s	100	0	0	-0.207	0.088	fold	fold	fold			yes		-0.351	-0.25	-0.44	0.22
+CO	92o	100	0	0	-0.577	0.122	not solved	fold	fold					-0.673	-0.69	-0.70	0.21
+CO	88	0	100	0	+0.926	0.215	call	call	call					+1.110	+1.10	+0.90	0.27
+CO	87s	0	100	0	+0.353	0.136	call	call	call			yes		+0.223	+0.12	-0.06	0.31
+CO	87o	100	0	0	-0.072	0.124	close	either, lean fold	fold					-0.182	-0.06	-0.19	0.22
+CO	86s	3	66	31	+0.194	0.120	call	call	call			yes		+0.114	+0.19	+0.10	0.24
+CO	86o	85	0	15	-0.102	0.116	close	either, lean fold	fold					-0.202	-0.20	-0.20	0.22
+CO	85s	39	61	0	+0.199	0.094	call	call	call			yes		+0.055	+0.08	-0.05	0.25
+CO	85o	100	0	0	-0.308	0.126	not solved	fold	fold					-0.404	-0.34	-0.31	0.21
+CO	84s	80	20	0	+0.039	0.091	close	either, lean call	fold					-0.105	-0.06	-0.17	0.21
+CO	84o	100	0	0	-0.416	0.123	not solved	fold	fold					-0.512	-0.50	-0.48	0.21
+CO	83s	96	4	0	-0.080	0.088	close	either, lean fold	fold				yes	-0.224	-0.33	-0.34	0.22
+CO	83o	100	0	0	-0.547	0.122	not solved	fold	fold					-0.643	-0.51	-0.63	0.20
+CO	82s	100	0	0	-0.151	0.087	fold	fold	fold			yes		-0.295	-0.21	-0.31	0.21
+CO	82o	100	0	0	-0.529	0.121	not solved	fold	fold					-0.625	-0.53	-0.57	0.20
+CO	77	0	100	0	+0.675	0.213	call	call	call					+0.858	+0.85	+0.58	0.30
+CO	76s	39	58	3	+0.321	0.119	call	call	call			yes		+0.210	+0.09	-0.23	0.33
+CO	76o	100	0	0	-0.139	0.123	close	either, lean fold	fold					-0.244	-0.20	-0.30	0.22
+CO	75s	82	18	0	+0.241	0.134	call	call	fold	yes	clear			+0.146	+0.13	+0.03	0.28
+CO	75o	100	0	0	-0.232	0.122	fold	fold	fold			yes		-0.332	-0.27	-0.45	0.22
+CO	74s	98	2	0	+0.033	0.093	close	either, lean call	fold					-0.111	+0.00	-0.18	0.22
+CO	74o	100	0	0	-0.333	0.125	not solved	fold	fold					-0.429	-0.33	-0.44	0.21
+CO	73s	83	13	4	-0.049	0.090	close	either, lean fold	fold					-0.193	-0.26	-0.30	0.22
+CO	73o	100	0	0	-0.467	0.123	not solved	fold	fold					-0.563	-0.50	-0.64	0.21
+CO	72s	100	0	0	-0.199	0.087	not solved	fold	fold					-0.344	-0.33	-0.43	0.22
+CO	72o	100	0	0	-0.548	0.121	not solved	fold	fold					-0.644	-0.67	-0.69	0.20
+CO	66	0	100	0	+0.474	0.182	call	call	call					+0.757	+0.69	+0.40	0.30
+CO	65s	0	38	62	+0.336	0.115	call	3-bet	3-bet					+0.281	+0.27	-0.47	0.31
+CO	65o	80	11	8	+0.020	0.112	close	either, lean call	fold					-0.065	-0.12	-0.18	0.22
+CO	64s	0	86	14	+0.152	0.123	call	call	call			yes		+0.118	+0.02	-0.04	0.28
+CO	64o	100	0	0	-0.138	0.116	fold	fold	fold			yes		-0.216	-0.22	-0.31	0.22
+CO	63s	97	3	0	+0.088	0.092	close	either, lean call	fold					-0.056	-0.10	-0.15	0.22
+CO	63o	100	0	0	-0.313	0.124	not solved	fold	fold					-0.409	-0.39	-0.49	0.21
+CO	62s	100	0	0	-0.087	0.089	close	either, lean fold	fold					-0.231	-0.20	-0.32	0.22
+CO	62o	100	0	0	-0.482	0.122	not solved	fold	fold					-0.578	-0.53	-0.59	0.21
+CO	55	0	100	0	+0.333	0.182	call	call	call					+0.615	+0.58	+0.29	0.27
+CO	54s	0	67	33	+0.357	0.138	call	call	call			yes		+0.283	+0.23	+0.06	0.32
+CO	54o	100	0	0	-0.023	0.122	close	either, lean fold	fold					-0.112	-0.11	-0.14	0.22
+CO	53s	21	79	0	+0.162	0.134	call	call	call			yes		+0.072	+0.06	-0.22	0.28
+CO	53o	100	0	0	-0.227	0.121	fold	fold	fold			yes		-0.321	-0.22	-0.37	0.21
+CO	52s	76	20	4	+0.077	0.093	close	either, lean call	fold					-0.067	-0.06	-0.26	0.23
+CO	52o	100	0	0	-0.326	0.125	not solved	fold	fold					-0.422	-0.45	-0.48	0.21
+CO	44	0	100	0	+0.260	0.181	call	call	call					+0.543	+0.50	+0.16	0.26
+CO	43s	22	64	14	+0.068	0.126	close	either, lean call	call					-0.026	+0.02	-0.49	0.29
+CO	43o	100	0	0	-0.304	0.127	not solved	fold	fold					-0.400	-0.32	-0.39	0.22
+CO	42s	91	4	5	-0.015	0.094	close	either, lean fold	fold					-0.159	-0.22	-0.28	0.22
+CO	42o	100	0	0	-0.377	0.125	not solved	fold	fold					-0.473	-0.40	-0.49	0.21
+CO	33	0	100	0	+0.251	0.180	call	call	call					+0.533	+0.50	+0.09	0.23
+CO	32s	95	0	5	-0.065	0.093	not solved	fold	fold					-0.209	-0.30	-0.36	0.22
+CO	32o	100	0	0	-0.406	0.124	not solved	fold	fold					-0.502	-0.48	-0.65	0.22
+CO	22	0	98	2	+0.139	0.180	close	either, lean call	call				yes	+0.422	+0.44	+0.06	0.23
+BTN	AA	0	0	100	+6.658	0.240	call	3-bet	3-bet					+6.317	+6.58	+13.28	0.33
+BTN	AKs	0	0	100	+2.292	0.119	call	3-bet	3-bet					+2.341	+2.25	+4.68	0.32
+BTN	AKo	0	0	100	+1.746	0.103	call	3-bet	3-bet					+1.682	+1.70	+3.84	0.30
+BTN	AQs	0	0	100	+1.777	0.115	call	3-bet	3-bet					+1.826	+1.93	+2.47	0.34
+BTN	AQo	0	5	95	+1.323	0.098	call	3-bet	3-bet					+1.259	+1.19	+1.75	0.34
+BTN	AJs	0	37	63	+1.451	0.113	call	3-bet	3-bet					+1.500	+1.62	+1.91	0.33
+BTN	AJo	0	95	5	+0.936	0.096	call	call	call					+0.872	+0.85	+0.86	0.28
+BTN	ATs	0	17	83	+1.362	0.111	call	3-bet	3-bet					+1.411	+1.44	+1.36	0.35
+BTN	ATo	0	62	38	+0.737	0.094	call	call	call					+0.673	+0.61	+0.60	0.26
+BTN	A9s	0	96	4	+0.832	0.151	call	call	call					+1.002	+0.97	+0.80	0.32
+BTN	A9o	0	94	6	+0.297	0.123	call	call	call			yes		+0.305	+0.21	+0.20	0.24
+BTN	A8s	0	91	9	+0.592	0.151	call	call	call					+0.762	+0.74	+0.72	0.29
+BTN	A8o	14	86	0	+0.135	0.122	call	call	call			yes		+0.142	+0.16	+0.08	0.24
+BTN	A7s	0	85	15	+0.553	0.150	call	call	call					+0.722	+0.78	+0.45	0.33
+BTN	A7o	56	38	6	+0.033	0.122	close	either, lean call	fold					+0.040	-0.04	-0.04	0.23
+BTN	A6s	0	63	37	+0.387	0.150	call	call	call					+0.557	+0.56	+0.41	0.30
+BTN	A6o	11	62	27	-0.072	0.121	close	either, lean fold	call					-0.065	-0.17	-0.14	0.23
+BTN	A5s	0	100	0	+0.555	0.122	call	call	call					+0.738	+0.54	+0.65	0.30
+BTN	A5o	36	14	51	+0.050	0.122	close	3-bet	3-bet					+0.057	-0.03	+0.01	0.24
+BTN	A4s	0	69	31	+0.379	0.129	call	call	call					+0.563	+0.68	+0.47	0.25
+BTN	A4o	39	53	8	-0.051	0.122	close	either, lean fold	call					-0.044	-0.01	-0.26	0.26
+BTN	A3s	2	92	6	+0.394	0.130	call	call	call					+0.559	+0.57	+0.39	0.27
+BTN	A3o	91	9	0	-0.100	0.121	close	either, lean fold	fold					-0.093	-0.14	-0.22	0.24
+BTN	A2s	0	38	62	+0.268	0.127	call	3-bet	3-bet					+0.431	+0.42	+0.50	0.30
+BTN	A2o	100	0	0	-0.222	0.121	not solved	fold	fold					-0.215	-0.20	-0.25	0.24
+BTN	KK	0	0	100	+4.743	0.235	call	3-bet	3-bet					+4.402	+4.70	+8.97	0.33
+BTN	KQs	0	17	83	+1.280	0.116	call	3-bet	3-bet					+1.330	+1.32	+1.50	0.32
+BTN	KQo	0	22	78	+0.836	0.098	call	3-bet	3-bet					+0.772	+0.67	+0.83	0.25
+BTN	KJs	0	95	5	+1.148	0.115	call	call	call					+1.197	+1.14	+1.10	0.31
+BTN	KJo	0	52	48	+0.666	0.097	call	call	call					+0.602	+0.47	+0.47	0.26
+BTN	KTs	0	62	38	+0.965	0.112	call	call	call					+1.014	+0.81	+0.74	0.27
+BTN	KTo	0	76	24	+0.559	0.094	call	call	call			yes		+0.495	+0.26	+0.47	0.25
+BTN	K9s	0	100	0	+0.651	0.101	call	call	call					+0.647	+0.53	+0.41	0.25
+BTN	K9o	5	81	14	+0.022	0.128	close	either, lean call	call					+0.019	-0.04	+0.02	0.24
+BTN	K8s	6	94	0	+0.432	0.094	call	call	call					+0.404	+0.49	+0.30	0.24
+BTN	K8o	93	7	0	-0.054	0.125	close	either, lean fold	fold					-0.057	-0.24	-0.13	0.23
+BTN	K7s	9	91	0	+0.412	0.094	call	call	call					+0.378	+0.31	+0.21	0.24
+BTN	K7o	100	0	0	-0.193	0.124	not solved	fold	fold					-0.196	-0.25	-0.24	0.23
+BTN	K6s	3	97	0	+0.273	0.095	call	call	call			yes		+0.240	+0.26	+0.16	0.25
+BTN	K6o	100	0	0	-0.264	0.124	not solved	fold	fold					-0.267	-0.32	-0.14	0.23
+BTN	K5s	0	92	8	+0.249	0.093	call	call	call			yes		+0.229	+0.16	+0.19	0.24
+BTN	K5o	96	0	4	-0.333	0.124	not solved	fold	fold					-0.335	-0.30	-0.29	0.23
+BTN	K4s	0	65	35	+0.229	0.094	call	call	call			yes		+0.200	+0.21	+0.19	0.23
+BTN	K4o	100	0	0	-0.293	0.124	not solved	fold	fold					-0.296	-0.35	-0.31	0.23
+BTN	K3s	0	73	27	+0.204	0.095	call	call	call			yes		+0.169	+0.21	+0.04	0.23
+BTN	K3o	100	0	0	-0.362	0.123	not solved	fold	fold					-0.365	-0.31	-0.46	0.23
+BTN	K2s	3	91	6	+0.100	0.093	call	call	call			yes		+0.055	+0.07	-0.09	0.26
+BTN	K2o	100	0	0	-0.419	0.123	not solved	fold	fold					-0.422	-0.37	-0.42	0.22
+BTN	QQ	0	0	100	+3.714	0.232	call	3-bet	3-bet					+3.373	+3.62	+6.15	0.33
+BTN	QJs	0	100	0	+0.932	0.115	call	call	call					+0.981	+0.89	+0.95	0.29
+BTN	QJo	0	66	34	+0.488	0.097	call	call	call					+0.424	+0.43	+0.44	0.25
+BTN	QTs	0	29	71	+0.685	0.115	call	3-bet	3-bet					+0.734	+0.78	+0.64	0.32
+BTN	QTo	0	73	27	+0.402	0.096	call	call	call			yes		+0.338	+0.24	+0.30	0.25
+BTN	Q9s	6	82	12	+0.460	0.101	call	call	call					+0.422	+0.46	+0.32	0.25
+BTN	Q9o	98	2	0	-0.042	0.128	not solved	fold	fold					-0.045	-0.11	-0.02	0.24
+BTN	Q8s	2	98	0	+0.355	0.092	call	call	call			yes		+0.327	+0.27	+0.14	0.28
+BTN	Q8o	97	0	3	-0.175	0.126	not solved	fold	fold					-0.177	-0.16	-0.26	0.23
+BTN	Q7s	4	92	4	+0.206	0.090	call	call	call			yes		+0.170	+0.11	+0.02	0.26
+BTN	Q7o	100	0	0	-0.331	0.123	not solved	fold	fold					-0.334	-0.33	-0.46	0.22
+BTN	Q6s	0	5	95	+0.170	0.085	call	3-bet	3-bet					+0.096	+0.22	-0.04	0.23
+BTN	Q6o	100	0	0	-0.343	0.123	not solved	fold	fold					-0.346	-0.24	-0.53	0.22
+BTN	Q5s	2	94	4	+0.102	0.086	call	call	call			yes		+0.094	+0.14	-0.07	0.23
+BTN	Q5o	100	0	0	-0.370	0.122	not solved	fold	fold					-0.372	-0.39	-0.49	0.22
+BTN	Q4s	0	100	0	+0.133	0.086	call	call	call			yes		+0.105	+0.18	-0.24	0.29
+BTN	Q4o	100	0	0	-0.408	0.122	not solved	fold	fold					-0.411	-0.38	-0.55	0.22
+BTN	Q3s	12	61	27	+0.088	0.090	close	either, lean call	call					+0.041	+0.03	-0.05	0.23
+BTN	Q3o	100	0	0	-0.405	0.122	not solved	fold	fold					-0.408	-0.39	-0.53	0.22
+BTN	Q2s	6	94	0	+0.099	0.085	call	call	call			yes		+0.034	-0.04	-0.13	0.23
+BTN	Q2o	100	0	0	-0.486	0.122	not solved	fold	fold					-0.489	-0.40	-0.60	0.22
+BTN	JJ	0	0	100	+3.102	0.229	call	3-bet	3-bet					+2.761	+2.85	+3.78	0.32
+BTN	JTs	0	92	8	+0.716	0.114	call	call	call					+0.765	+0.76	+0.75	0.27
+BTN	JTo	0	76	24	+0.367	0.096	call	call	call			yes		+0.303	+0.22	+0.28	0.25
+BTN	J9s	0	32	68	+0.456	0.133	call	3-bet	3-bet					+0.470	+0.43	+0.29	0.35
+BTN	J9o	34	66	0	-0.025	0.129	close	either, lean fold	call					-0.028	+0.01	-0.02	0.25
+BTN	J8s	3	90	7	+0.325	0.093	call	call	call					+0.320	+0.37	+0.27	0.24
+BTN	J8o	55	31	15	-0.228	0.127	fold	fold	fold			yes		-0.231	-0.19	-0.22	0.23
+BTN	J7s	15	82	4	+0.132	0.091	call	call	call			yes		+0.112	+0.15	-0.05	0.27
+BTN	J7o	100	0	0	-0.358	0.124	not solved	fold	fold					-0.361	-0.34	-0.41	0.23
+BTN	J6s	22	78	0	+0.040	0.081	close	either, lean call	call					+0.002	+0.05	-0.05	0.24
+BTN	J6o	100	0	0	-0.406	0.122	not solved	fold	fold					-0.408	-0.37	-0.52	0.22
+BTN	J5s	100	0	0	+0.012	0.089	close	either, lean call	fold					-0.003	-0.07	-0.42	0.32
+BTN	J5o	100	0	0	-0.511	0.121	not solved	fold	fold					-0.514	-0.35	-0.49	0.22
+BTN	J4s	62	14	25	+0.017	0.085	close	either, lean call	fold					-0.016	-0.04	-0.11	0.23
+BTN	J4o	100	0	0	-0.508	0.122	not solved	fold	fold					-0.511	-0.51	-0.57	0.22
+BTN	J3s	47	53	0	-0.068	0.093	close	either, lean fold	call					-0.094	-0.03	-0.15	0.23
+BTN	J3o	100	0	0	-0.535	0.122	not solved	fold	fold					-0.537	-0.50	-0.64	0.22
+BTN	J2s	92	8	0	+0.002	0.081	close	either, lean call	fold					-0.048	-0.08	-0.14	0.23
+BTN	J2o	100	0	0	-0.520	0.121	not solved	fold	fold					-0.523	-0.57	-0.62	0.21
+BTN	TT	0	28	72	+2.444	0.228	call	3-bet	3-bet					+2.103	+2.13	+2.17	0.33
+BTN	T9s	0	82	18	+0.458	0.116	call	call	call					+0.474	+0.34	+0.42	0.25
+BTN	T9o	9	62	29	+0.045	0.130	close	either, lean call	call					+0.042	+0.07	+0.08	0.25
+BTN	T8s	13	87	0	+0.303	0.113	call	call	call			yes		+0.302	+0.25	+0.17	0.27
+BTN	T8o	86	8	6	-0.132	0.127	fold	fold	fold			yes		-0.134	-0.13	-0.32	0.24
+BTN	T7s	2	37	61	+0.166	0.098	call	3-bet	3-bet					+0.137	+0.17	+0.12	0.24
+BTN	T7o	100	0	0	-0.310	0.125	not solved	fold	fold					-0.313	-0.31	-0.43	0.23
+BTN	T6s	67	8	26	+0.020	0.098	close	either, lean call	fold					-0.005	-0.06	-0.09	0.24
+BTN	T6o	100	0	0	-0.502	0.123	not solved	fold	fold					-0.505	-0.42	-0.56	0.23
+BTN	T5s	7	93	0	-0.147	0.080	fold	fold	call	yes	clear			-0.167	-0.09	-0.20	0.23
+BTN	T5o	100	0	0	-0.545	0.121	not solved	fold	fold					-0.548	-0.52	-0.60	0.22
+BTN	T4s	91	9	0	-0.115	0.081	fold	fold	fold			yes		-0.162	-0.09	-0.23	0.24
+BTN	T4o	100	0	0	-0.579	0.121	not solved	fold	fold					-0.582	-0.51	-0.68	0.22
+BTN	T3s	80	20	0	-0.157	0.089	fold	fold	fold			yes		-0.206	-0.16	-0.27	0.23
+BTN	T3o	100	0	0	-0.550	0.121	not solved	fold	fold					-0.552	-0.56	-0.63	0.22
+BTN	T2s	40	57	2	-0.112	0.082	fold	fold	call	yes	borderline			-0.178	-0.22	-0.27	0.23
+BTN	T2o	100	0	0	-0.619	0.121	not solved	fold	fold					-0.622	-0.62	-0.79	0.22
+BTN	99	0	57	43	+1.569	0.211	call	call	call					+1.596	+1.80	+1.19	0.32
+BTN	98s	0	38	62	+0.317	0.115	call	3-bet	3-bet					+0.300	+0.24	+0.27	0.25
+BTN	98o	94	4	2	-0.136	0.129	fold	fold	fold			yes		-0.138	-0.07	-0.19	0.24
+BTN	97s	0	100	0	+0.323	0.115	call	call	call			yes		+0.317	+0.20	+0.06	0.26
+BTN	97o	98	0	2	-0.246	0.126	not solved	fold	fold					-0.248	-0.15	-0.39	0.23
+BTN	96s	13	76	11	+0.104	0.097	call	call	call			yes		+0.086	+0.10	-0.22	0.31
+BTN	96o	100	0	0	-0.380	0.125	not solved	fold	fold					-0.383	-0.30	-0.43	0.23
+BTN	95s	37	63	0	-0.088	0.086	fold	fold	call	yes	borderline			-0.093	-0.18	-0.17	0.23
+BTN	95o	100	0	0	-0.510	0.122	not solved	fold	fold					-0.513	-0.46	-0.60	0.22
+BTN	94s	96	0	4	-0.170	0.097	not solved	fold	fold					-0.198	-0.17	-0.26	0.23
+BTN	94o	100	0	0	-0.572	0.121	not solved	fold	fold					-0.575	-0.56	-0.68	0.22
+BTN	93s	56	2	41	-0.144	0.089	fold	fold	fold			yes		-0.190	-0.19	-0.18	0.22
+BTN	93o	100	0	0	-0.609	0.121	not solved	fold	fold					-0.612	-0.60	-0.74	0.21
+BTN	92s	79	19	2	-0.212	0.081	fold	fold	fold			yes		-0.265	-0.21	-0.35	0.23
+BTN	92o	100	0	0	-0.694	0.120	not solved	fold	fold					-0.697	-0.55	-0.70	0.21
+BTN	88	0	100	0	+1.299	0.209	call	call	call					+1.326	+1.37	+1.06	0.30
+BTN	87s	0	100	0	+0.285	0.121	call	call	call			yes		+0.254	+0.28	+0.02	0.35
+BTN	87o	96	4	0	-0.166	0.129	close	either, lean fold	fold					-0.169	-0.15	-0.30	0.23
+BTN	86s	6	36	58	+0.245	0.116	call	3-bet	3-bet					+0.246	+0.22	+0.01	0.31
+BTN	86o	100	0	0	-0.189	0.127	not solved	fold	fold					-0.192	-0.18	-0.42	0.23
+BTN	85s	0	100	0	+0.029	0.097	close	either, lean call	call					+0.011	+0.06	-0.15	0.24
+BTN	85o	100	0	0	-0.373	0.125	not solved	fold	fold					-0.376	-0.37	-0.49	0.22
+BTN	84s	92	4	4	+0.002	0.092	close	either, lean call	fold					-0.023	-0.05	-0.28	0.23
+BTN	84o	100	0	0	-0.531	0.122	not solved	fold	fold					-0.533	-0.45	-0.71	0.22
+BTN	83s	100	0	0	-0.205	0.096	not solved	fold	fold					-0.233	-0.21	-0.44	0.23
+BTN	83o	100	0	0	-0.617	0.120	not solved	fold	fold					-0.620	-0.61	-0.73	0.21
+BTN	82s	80	0	20	-0.192	0.095	not solved	fold	fold					-0.220	-0.16	-0.40	0.22
+BTN	82o	100	0	0	-0.647	0.120	not solved	fold	fold					-0.650	-0.61	-0.74	0.21
+BTN	77	0	100	0	+0.984	0.207	call	call	call					+1.010	+1.18	+0.60	0.30
+BTN	76s	0	100	0	+0.317	0.114	call	call	call					+0.308	+0.34	+0.15	0.32
+BTN	76o	100	0	0	-0.207	0.128	fold	fold	fold			yes		-0.209	-0.08	-0.32	0.23
+BTN	75s	0	89	11	+0.064	0.122	close	either, lean call	call					+0.078	+0.20	-0.22	0.26
+BTN	75o	100	0	0	-0.262	0.126	not solved	fold	fold					-0.265	-0.13	-0.43	0.23
+BTN	74s	89	7	4	+0.016	0.092	close	either, lean call	fold					+0.004	+0.06	-0.25	0.24
+BTN	74o	100	0	0	-0.451	0.124	not solved	fold	fold					-0.454	-0.37	-0.56	0.22
+BTN	73s	95	5	0	-0.179	0.088	fold	fold	fold			yes		-0.234	-0.14	-0.46	0.24
+BTN	73o	100	0	0	-0.467	0.122	not solved	fold	fold					-0.470	-0.49	-0.73	0.22
+BTN	72s	95	2	4	-0.270	0.080	fold	fold	fold					-0.336	-0.32	-0.48	0.22
+BTN	72o	100	0	0	-0.687	0.120	not solved	fold	fold					-0.690	-0.61	-0.89	0.21
+BTN	66	0	92	8	+0.566	0.150	call	call	call					+0.749	+0.80	+0.44	0.30
+BTN	65s	2	73	26	+0.182	0.115	call	call	call					+0.210	+0.40	+0.11	0.26
+BTN	65o	72	28	0	-0.095	0.127	close	either, lean fold	fold					-0.098	-0.04	-0.27	0.23
+BTN	64s	2	92	6	+0.119	0.123	close	either, lean call	call					+0.149	+0.17	-0.10	0.26
+BTN	64o	97	3	0	-0.237	0.125	fold	fold	fold			yes		-0.240	-0.17	-0.45	0.23
+BTN	63s	56	44	0	-0.052	0.093	close	either, lean fold	fold					-0.086	+0.11	-0.34	0.25
+BTN	63o	100	0	0	-0.421	0.123	not solved	fold	fold					-0.424	-0.30	-0.55	0.22
+BTN	62s	100	0	0	-0.229	0.097	not solved	fold	fold					-0.257	-0.20	-0.40	0.23
+BTN	62o	100	0	0	-0.603	0.121	not solved	fold	fold					-0.606	-0.60	-0.68	0.22
+BTN	55	0	94	6	+0.481	0.149	call	call	call					+0.665	+0.81	+0.30	0.30
+BTN	54s	3	88	9	+0.290	0.117	call	call	call					+0.312	+0.33	+0.10	0.28
+BTN	54o	100	0	0	-0.111	0.127	close	either, lean fold	fold					-0.114	+0.03	-0.39	0.23
+BTN	53s	61	28	11	+0.123	0.123	close	either, lean call	fold					+0.114	+0.14	-0.11	0.25
+BTN	53o	100	0	0	-0.275	0.125	not solved	fold	fold					-0.278	-0.13	-0.50	0.22
+BTN	52s	76	24	0	-0.014	0.086	close	either, lean fold	fold					-0.048	+0.04	-0.25	0.24
+BTN	52o	100	0	0	-0.372	0.123	not solved	fold	fold					-0.375	-0.36	-0.57	0.22
+BTN	44	0	96	4	+0.391	0.148	call	call	call					+0.575	+0.68	+0.25	0.30
+BTN	43s	51	49	0	+0.085	0.114	close	either, lean call	fold					+0.054	+0.02	-0.49	0.28
+BTN	43o	100	0	0	-0.319	0.125	not solved	fold	fold					-0.322	-0.25	-0.56	0.22
+BTN	42s	43	30	28	-0.045	0.096	close	either, lean fold	fold					-0.066	+0.00	-0.21	0.24
+BTN	42o	100	0	0	-0.441	0.123	not solved	fold	fold					-0.444	-0.46	-0.66	0.22
+BTN	33	0	100	0	+0.286	0.148	call	call	call					+0.470	+0.60	+0.07	0.24
+BTN	32s	92	8	0	-0.148	0.093	fold	fold	fold			yes		-0.196	-0.24	-0.35	0.23
+BTN	32o	100	0	0	-0.503	0.123	not solved	fold	fold					-0.506	-0.47	-0.71	0.22
+BTN	22	5	95	0	+0.211	0.147	call	call	call					+0.394	+0.58	+0.04	0.22

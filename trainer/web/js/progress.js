@@ -14,6 +14,7 @@ import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, sugg
 import { leanOf, leanSay, leanWord } from "./lean.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
 import { crowdSay } from "./crowd.js";
+import { loadBB } from "./bb-exact.js";
 import { GRADES, STREETS, kindOf, mainOf, tooFine } from "./model.js";
 import { guessedIn, noLonger, otherRaise } from "./guessed-answers.js";
 import { crowdView, date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
@@ -615,14 +616,15 @@ export async function show(el) {
     return fewer > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(fewer, "older turn or river answer")} no longer ${fewer === 1 ? "counts" : "count"} as wrong. Either the flop is not in our library, so who held what was only an estimate, or the loss was too small to be sure of. Nothing was deleted.`);
   }
 
-  /** And for the big blind's answers to raises of a size its chart was never checked for. */
+  /** And for the big blind's answers to raises that were graded by the answers to 2.5 bb (otherRaise() in guessed-answers.js). Told once the lists for each size are there. */
   let other = 0;
+  let listed = false;
   function resized(sessions) {
-    if (!other && !store.get("meta", "resized")) {
+    if (listed && !other && !store.get("meta", "resized")) {
       other = sum(sessions.map((s) => (s.hands || []).filter((x) => GRADES[x?.g] && x.g !== "unsure" && otherRaise(x)).length));
       if (other > 0) store.put("meta", "resized", { kind: "regraded", n: other, start: Date.now() });
     }
-    return other > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(other, "older big blind answer")} no longer ${other === 1 ? "counts" : "count"}, right or wrong. The raise was not 2.5 bb, the only size we checked these answers for, so some of those grades were wrong. That was our mistake, not yours. Nothing was deleted.`);
+    return other > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(other, "older big blind answer")} no longer ${other === 1 ? "counts" : "count"}, right or wrong. The raise was smaller or bigger than 2.5 bb, but it was graded like one to 2.5 bb, and our later check of each size does not bear the grade out. That was our mistake, not yours. Nothing was deleted.`);
   }
 
   function draw() {
@@ -670,6 +672,7 @@ export async function show(el) {
   const stop = store.watch(draw);
   watchers.add(drawCoach);
   draw();
+  loadBB().then(() => ((listed = true), (sig = ""), draw()));
   drillsReady().then((m) => ((drills = m), draw()));
   aiReady().then((r) => ((why = r.ok ? null : r.why), drawCoach()));
   return () => {
