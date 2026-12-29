@@ -58,7 +58,7 @@ export function differ(s = settings(), borrowed = true, inOrder = false, sure = 
     : `Practice, the quick hand on Home and Play seat ${s.seats}.${s.seats === 8 ? " Nine-handed the first seat should play tighter still." : ""} Only pots with three or more players after the flop are dealt with six, as if the first players had folded: the seat called UTG there is your lojack.`]);
   if (s.opens) out.push(["After the flop", "Solved flops start from opens of about 2.5 bb. After a bigger open the pot is larger and the stacks are shorter against it."]);
   if (isLive(s)) out.push(["Rake", `${rakeWords(u?.bb)} Ask what yours takes: where it is more than the solver's, fold the closest calls.`]);
-  if (s.money && u && u.sb * 2 !== u.bb) out.push(["Small blind", `The solver's small blind is half the big one, so the table shows $${(u.bb / 2).toFixed(2)} where yours is $${u.sb}.`]);
+  if (s.money && u && u.sb * 2 !== u.bb) out.push(["Small blind", `The solver's small blind is half the big one, so the table shows $${(u.bb / 2).toFixed(2)} where yours is $${Number.isInteger(u.sb) ? u.sb : u.sb.toFixed(2)}.`]);
   return out;
 }
 /** Whether the bigger charts are borrowed. When the charts cannot be asked, the careful answer. */

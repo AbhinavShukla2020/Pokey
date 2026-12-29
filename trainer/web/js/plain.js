@@ -49,15 +49,16 @@ function called(c, d, better) {
   if (A[r.cat]) return [{ say: A[r.cat], cat: r.cat }];
   const [x, y] = COMBOS[c].map(rank).sort((a, b) => b - a);
   const k = !better && r.group < 2 && draw(r); // "better hands like a gutshot" would puzzle: its high card is what is better
-  return [{ say: RANKS[x] + RANKS[y], cat: r.cat }, k && { say: A[k], cat: k }].filter(Boolean);
+  return [{ say: RANKS[x] + RANKS[y], cat: r.cat, draw: k }, k && { say: A[k], cat: k }].filter(Boolean);
 }
 /** " like K9 or a flush draw": the commonest hands of `list` that mostly do what the list does (`from`: all of them), or "". */
 function like(list, from, d, better) {
   const count = (l) => {
     const by = new Map();
     for (const [c, w] of l) for (const n of called(c, d, better)) {
-      const e = by.get(n.say) || { ...n, w: 0 };
+      const e = by.get(n.say) || { ...n, w: 0, drawing: {} };
       e.w += w;
+      if (n.draw) e.drawing[n.draw] = (e.drawing[n.draw] || 0) + w;
       by.set(n.say, e);
     }
     return by;
@@ -66,7 +67,10 @@ function like(list, from, d, better) {
   const total = W(list);
   const l = [...count(list).values()].filter((x) => x.w >= SAY.eg * total && x.w >= SAY.does * all.get(x.say).w).sort((a, b) => b.w - a.w);
   if (!l.length) return "";
-  const two = l.find((x) => x.cat !== l[0].cat && x.w > 0.4 * l[0].w) || l[1];
+  // "KJ or a gutshot" names one thing twice where KJ is the gutshot.
+  const twice = (x, y) => (x.drawing[y.cat] || 0) > 0.5 * x.w;
+  const more = l.slice(1).filter((x) => !twice(x, l[0]) && !twice(l[0], x));
+  const two = more.find((x) => x.cat !== l[0].cat && x.w > 0.4 * l[0].w) || more[0];
   return ` like ${[l[0], two].filter(Boolean).map((x) => x.say).sort((a, b) => /^a |^four/.test(a) - /^a |^four/.test(b)).join(" or ")}`;
 }
 
@@ -602,6 +606,8 @@ function trait(d) {
 /** One ace with a smaller card, where that by itself brings some more folds (preflop-why.js counts them with and without the player's cards). */
 const acesGone = (d, r) => { const s = shape(d); return s.x === 12 && s.y < 10 && r.fold - r.fold0 > 0.005; };
 const clumsy = (d) => { const s = shape(d); return !s.pair && !s.suited && s.gap >= 4 && s.y < 8 && !(s.x === 12 && s.y < 4); };
+/** Is there something about the hand that could make a player want to open it? Nobody is tempted by 32o or J4o. */
+export const tempting = (d) => { const s = shape(d); return s.pair || s.x >= 10 || (s.suited && (s.x >= 8 || s.gap <= 3)) || (s.x >= 8 && s.y >= 6); };
 /** Combos of a range by class weights, or [[combo, weight]], without the player's cards. */
 const free = (d, w) => (Array.isArray(w) && Array.isArray(w[0]) ? w : COMBOS.map((_, c) => [c, w[CLASS[c]] || 0])).filter(([c, q]) => q > 1e-4 && !COMBOS[c].some((z) => d.hero.cards.includes(z)));
 /** When they hold one of the player's ranks too, is their other card usually the higher one? Gives that rank, or -1. */
@@ -731,7 +737,7 @@ const LIMPER = [["who limped", "Before you look at your own cards, ask what a pl
 const fitting = (m, l) => l.flatMap((x) => (x[0] === "count" && m.behind.length < 2 ? ONE_LEFT : x[0] === "who raised" && !m.raised ? (m.foe ? LIMPER : ONE_LEFT) : [x]));
 const PRE_RULES = {
   open: [["count", "First in, look at who is left to act before you look at your cards. The more players, the better your hand must be."], ["be the one", "Being the one who raises gives you two ways to win: they all fold, or you make the best hand."]],
-  noopen: [["count", "First in, look at who is left to act before you look at your cards. The more players, the better your hand must be."], ["looks", "A hand that only looks good is a fold when the hands that play back are better."]],
+  noopen: [["count", "First in, look at who is left to act before you look at your cards. The more players, the better your hand must be."], ["looks", "A hand that only looks good is a fold when the hands that play back are better."], ["free fold", "Folding a weak hand costs you nothing. Playing it does."]],
   value: [["glad", "Raise the hands that are happy to be called."], ["ask", "Before you raise, ask which hands go on, and whether yours beats most of them."]],
   fold: [["who raised", "Before you look at your own cards, ask what the raiser is likely to hold."], ["hit and lose", "The hands that cost the most are those that hit and are still second best. Fold them before the flop."], ["cheap is not good", "A cheap call is not a good call by itself. Ask what happens on the flop when you miss."]],
   call: [["plan", "Call with hands that can flop something strong, and know what you hope to hit."], ["middle", "Too good to fold and not good enough to raise: that is what a call is for."]],
@@ -767,7 +773,9 @@ function preWords(d, i, opt) {
   const t = trait(d);
   const goOn = r && free(d, r.on);
   const kick = (list, who) => kicker(d, who, list);
-  const say = (text, rules) => ({ text, tip: told(d, `plain ${x.code}`, fitting(m, rules))[1], code: x.code });
+  // Who folded a hand to raise was too careful already: a rule that asks for better hands points the wrong way.
+  const tooTight = kind === "raise" && d.acts[i]?.t === "f" && grade(d, i).score < 100;
+  const say = (text, rules) => ({ text, tip: told(d, `plain ${x.code}`, fitting(m, tooTight ? rules.filter((y) => y[0] !== "count") : rules))[1], code: x.code });
   const slip = x.code === "same" ? "" : missedPre(d, i, x, m, opt);
   // The verdict and the reason come before the remark on what the player did, when there is no room for all three on a phone.
   const wrong = slip ? verdict(d, i, opt) : "";
@@ -806,7 +814,7 @@ function preWords(d, i, opt) {
     return out(join([start, `This raise is a close one: the folds alone do not pay for it, and you win less than half the time when called.`, flop ? `It needs to win something after the flop, and ${flop}.` : "It needs to win something after the flop."]), PRE_RULES.open.slice(m.first ? 0 : 1));
   }
   if (kind === "fold") {
-    if (x.code === "no open") return out(join([left && `${left}.`, against(d, m, goOn, `When ${seats.length > 1 ? "one of them" : seats[0]} goes on`) || (r.fold < r.need ? `Not enough of them fold to make a raise with ${hand} pay.` : ""), kick(goOn, "they hold") || (clumsy(d) ? "It is offsuit with a wide gap, so it seldom makes a straight or a flush." : firstBlind(d, m) ? "And you would play the rest of the hand first to act." : "")]), tooClose(d, i) ? PRE_RULES.noopen.slice(0, 1) : PRE_RULES.noopen);
+    if (x.code === "no open") return out(join([left && `${left}.`, against(d, m, goOn, `When ${seats.length > 1 ? "one of them" : seats[0]} goes on`) || (r.fold < r.need ? `Not enough of them fold to make a raise with ${hand} pay.` : ""), kick(goOn, "they hold") || (clumsy(d) ? "It is offsuit with a wide gap, so it seldom makes a straight or a flush." : firstBlind(d, m) ? "And you would play the rest of the hand first to act." : "")]), tooClose(d, i) ? PRE_RULES.noopen.slice(0, 1) : PRE_RULES.noopen.filter(([id]) => id !== (tempting(d) ? "free fold" : "looks")));
     const l = free(d, d.view.seats[m.seat].reach);
     const k = kick(l, `${m.foe} has`);
     const bad = k || (clumsy(d) ? `${hand} is offsuit with a wide gap, so it seldom makes a straight or a flush.` : "");

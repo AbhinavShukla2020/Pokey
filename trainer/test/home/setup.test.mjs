@@ -15,6 +15,8 @@ test("stakes to blinds", () => {
   assert.deepEqual(M.blinds("live $1/$2"), { sb: 1, bb: 2 });
   assert.deepEqual(M.blinds("live $2/$5"), { sb: 2, bb: 5 });
   assert.deepEqual(M.blinds("NL10"), { sb: 0.05, bb: 0.1 });
+  // As the sites post them: half of five or of twenty-five cents is no coin.
+  assert.deepEqual([M.blinds("NL5"), M.blinds("NL25")], [{ sb: 0.02, bb: 0.05 }, { sb: 0.1, bb: 0.25 }]);
   assert.equal(M.blinds("something"), null);
 });
 test("amounts and actions in dollars", () => {

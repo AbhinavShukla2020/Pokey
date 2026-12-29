@@ -7,7 +7,7 @@ import { rng, stopWorkers } from "../core/shim.mjs";
 process.env.FLOPS = fileURLToPath(new URL("../tutor/claims/", import.meta.url)); // a library with more than one pot in it
 await import("../tutor/app.mjs");
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
-const { SIZE, arrange, oneThing, plan } = await import("../../web/js/daily.js");
+const { SIZE, arrange, handSum, oneThing, plan } = await import("../../web/js/daily.js");
 const { questionOf, record } = await import("../../web/js/range-questions.js");
 const D = await import("../../web/js/drills.js");
 const { COMBOS } = await import("../../web/js/cards.js");
@@ -67,10 +67,21 @@ test("one thing to work on", () => {
   assert.equal(one.drill, "bb-defend");
   assert.equal(one.text, "3 of 4 went wrong, every time because you folded where the solver mostly calls.");
   assert.equal(oneThing([{ ...answer("open", "best"), score: 100 }], D.DRILLS), null);
-  assert.match(oneThing([{ ...answer("x", "mistake", { a: 2, acts: ["x", "b3", "b9"], f: [10, 80, 0], s: 1, l: 0.6 }), score: 25 }], []).text, /^You picked a size .* cost about 0.6 bb/);
+  assert.match(oneThing([{ ...answer("x", "mistake", { a: 2, acts: ["x", "b3", "b9"], f: [10, 80, 0], s: 1, l: 0.6 }), score: 25 }], []).text, /^You picked a size .* cost about 0.60 bb/);
+  // Betting in two sizes 60% of the time is what the solver mostly does, although a check is the largest single share.
+  assert.match(oneThing([{ ...answer("x", "mistake", { a: 0, acts: ["x", "b3", "b9"], f: [40, 30, 30], s: 1, l: 2.054 }), score: 25 }], []).text, /^You checked where the solver mostly bets\. That cost about 2\.05 bb\.$/);
   // Two misses of two kinds: no reason may be given for both.
   const two = [answer("open", "mistake", { a: 0, acts: ["f", "r2.5"], f: [0, 100] }), answer("open", "mistake", { a: 1, acts: ["f", "c", "r3"], f: [100, 0, 0] })].map((a) => ({ ...a, score: 25 }));
   assert.equal(oneThing(two, D.DRILLS).text, "2 of 2 went wrong, each in a different way.");
+});
+
+test("a whole hand is summed up for what was graded only", () => {
+  const worst = { street: "flop", did: "fold", best: "call", loss: 7.37 };
+  assert.equal(handSum({ all: 2, graded: 2, lost: 7.37, worst }).text, "You chose to fold, the solver mostly chooses to call. That cost about 7.37 bb. Nothing else in this hand cost anything.");
+  assert.match(handSum({ all: 2, graded: 2, lost: 8, worst }).text, /That cost about 7\.37 bb of the 8\.00 bb given up in this hand\.$/);
+  assert.equal(handSum({ all: 4, graded: 2, lost: 0 }).text, "Every graded decision was as good as the solver's.");
+  assert.equal(handSum({ all: 2, graded: 2, lost: 0 }).text, "Every decision was as good as the solver's.");
+  assert.equal(handSum({ all: 2, graded: 0, lost: 0 }).title, "Nothing was graded");
 });
 
 test("pots with a 3-bet from a blind are recognised in old answers", () => {

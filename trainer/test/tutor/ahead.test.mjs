@@ -36,7 +36,7 @@ const SUIT = { club: 0, diamond: 1, heart: 2, spade: 3 };
 /** The cards some words name, out of those that can come: {cards, more: how many are only counted}. */
 function readWords(text, deck) {
   if (text === "any card") return { cards: new Set(deck), more: 0 };
-  const every = /^every card but (.*)$/.exec(text);
+  const every = /^any card except (?!any )(.*)$/.exec(text);
   const t = every ? every[1] : text;
   const others = /,? and (\d+) others$/.exec(t);
   const u = others ? t.slice(0, others.index) : t;
@@ -44,10 +44,12 @@ function readWords(text, deck) {
   const out = new Set();
   let more = others ? +others[1] : 0;
   let any = false;
-  for (const part of u.replace(/(?:, but| that is) no \w+$/, "").split(/, | or (?!higher|lower)/)) {
+  const not = [];
+  const plain = u.replace(/ \(not ([^)]*)\)/g, (_, l) => (not.push(...l.split(" or ").map((x) => deck.find((c) => `the ${C.pretty(c)}` === x) ?? assert.fail(`no such card: ${x}`))), ""));
+  for (const part of plain.replace(/(?:, but| that is) no \w+$/, "").split(/, | or (?!higher|lower)/)) {
     const p = part.trim();
     let m;
-    if (/^any /.test(p) || (any && SUIT[p] !== undefined)) (any = true), deck.filter((c) => C.suit(c) === SUIT[p.replace("any ", "")]).forEach((c) => out.add(c));
+    if (/^any /.test(p) || (every && SUIT[p.replace("a ", "")] !== undefined) || (any && SUIT[p] !== undefined)) (any = true), deck.filter((c) => C.suit(c) === SUIT[p.replace(/^(any|a) /, "")]).forEach((c) => out.add(c));
     else if ((m = /^the (.+)$/.exec(p))) out.add(deck.find((c) => C.pretty(c) === m[1]) ?? assert.fail(`no such card: ${p}`));
     else if ((m = /^(\d+) single cards$/.exec(p))) more += +m[1];
     else {
@@ -57,6 +59,7 @@ function readWords(text, deck) {
       deck.filter((c) => C.rank(c) >= lo && C.rank(c) <= hi && !(but && C.suit(c) === SUIT[but[1]])).forEach((c) => out.add(c));
     }
   }
+  not.forEach((c) => out.delete(c));
   return every ? { cards: new Set(deck.filter((c) => !out.has(c))), more: -more } : { cards: out, more };
 }
 const same = (words, list, deck, what) => {
@@ -77,6 +80,14 @@ test("words for cards name exactly those cards", () => {
     const list = deck.filter((c) => (C.suit(c) === s || (C.rank(c) >= lo && C.rank(c) <= hi) || rnd() < 0.04) && C.suit(c) !== no);
     if (list.length) same(A.cardWords(list, deck), list, deck, "made up");
   }
+});
+
+test("a suit but for one card is said as such, and most of the deck by what is left out", () => {
+  const [k, deck] = [(t) => C.parse(t), (t) => Array.from({ length: 52 }, (_, c) => c).filter((c) => !C.parse(t).includes(c))];
+  const set = deck("3s3cQs7d3d"); // a set on two diamonds: the flush hurts, but the queen of diamonds makes a full house
+  assert.equal(A.cardWords(set.filter((c) => C.suit(c) === 1 && c !== k("Qd")[0]), set), "any diamond (not the Q♦)");
+  const oesd = deck("6c4cTs8c7d");
+  assert.equal(A.cardWords(oesd.filter((c) => C.suit(c) !== 0 && ![2, 3, 7].includes(C.rank(c))), oesd), "any card except a club, a nine, a five or a four");
 });
 
 /* ---------- which spots ---------- */
