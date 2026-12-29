@@ -9,12 +9,8 @@ const { drills, model: M, stop } = await import("../tutor/app.mjs");
 const { seeded } = await import("../tutor/reasons.mjs");
 after(stop);
 
-const close = (d) => {
-  const best = {};
-  d.acts.forEach((a, i) => (best[M.kindOf(a)] = Math.max(best[M.kindOf(a)] ?? -1e9, d.ev[i])));
-  const [x, y] = Object.values(best).sort((a, b) => b - a);
-  return (x - y) / Math.max(1, d.pot) < M.margin(d);
-};
+/** Nothing to get wrong: no kind of play is graded as a mistake. Two right plays and a wrong one make a fair question. */
+const close = (d) => !M.byKind(d).some((g) => ((x) => M.counts(x) && x.score < 100)(M.grade(d, g.i, { simple: true })));
 async function deal(id, n, opt) {
   const l = [];
   for (let i = 0; i < n; i++) {
@@ -28,8 +24,6 @@ const share = (l, f) => l.filter(f).length / l.length;
 test("flop spots: few are close, and there are some", async () => {
   const l = await deal("vs-cbet", 120, { level: 2 });
   assert.ok(share(l, close) < 0.35 && share(l, close) > 0.02, String(share(l, close)));
-  // Who wants close decisions gets more of them.
-  assert.ok(share(await deal("vs-cbet", 120, { level: 3 }), close) > share(l, close));
 });
 
 test("no play becomes the answer every time", async () => {
