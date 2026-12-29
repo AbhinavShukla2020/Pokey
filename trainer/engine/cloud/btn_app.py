@@ -98,9 +98,10 @@ def solve(kind, job):
     if (kept / "record.jsonl").exists():
         return give(**back(), starts=0)
     info = open("/proc/cpuinfo").read().replace("\n", " ")
-    cpu = re.search(r"model name\s*: (.*?)  ?\S+\s*:", info)
+    cpu = re.search(r"model name\s*: (.*?) (?:stepping|microcode|cpu MHz)", info)
     if " avx2 " not in info:
         return give(error="no AVX2 here", starts=0)
+    store.reload()  # what others wrote since this machine began
     spent = used(at / "used")
     first = json.loads(mine.read_text()) if mine.exists() else None
     if not first and spent + job["expect"] / 3600 * rate(kind) > job["limit"]:
@@ -135,6 +136,7 @@ def solve(kind, job):
     for f in [f for f in (out / "flops").iterdir() if f.suffix in (".bin", ".refused", ".json")] + [out / "record.jsonl"]:
         (kept / f.name).write_bytes(f.read_bytes())
     store.commit()
+    store.reload()
     return give(**back(), starts=starts, cpu=cpu and cpu[1], paid=round((note["end"] - note["start"] + 30) / 3600 * rate(kind), 5), batch=round(used(at / "used"), 2))
 
 
