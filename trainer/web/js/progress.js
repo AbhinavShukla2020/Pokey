@@ -224,7 +224,8 @@ export async function show(el) {
   function lead() {
     const d = direction(all);
     const early = a.hands < d.need; // direction() says how many it takes
-    const score = a.hands >= ENOUGH ? ` So far you score ${a.score} of 100. 100 is playing every spot the way the solver does.` : "";
+    const score = a.hands >= ENOUGH ? ` So far you score ${a.score} of 100${a.tough ? ", hard spots aside" : ""}. 100 is playing every spot the way the solver does.` : "";
+    const tough = a.tough?.n >= 20 ? ` On your last ${a.tough.n} hard spots, which simple rules get wrong, you score ${a.tough.score}. Lower there is normal.` : "";
     const but = a.lean ? ` But a score does not show how often you bet. ${leanSay(a.lean).count}` : "";
     const say = d.say === "few" ? (a.hands < ENOUGH ? "Just getting started" : "Too early to say if you are improving")
       : { up: "You are getting better", down: "Lately it has been harder going", same: "Holding steady" }[d.say];
@@ -232,7 +233,7 @@ export async function show(el) {
     const more = d.say === "few" ? (early ? `You have ${count(a.hands, "spot")}. From about ${d.need} on you will see here if you are getting better.` : "Your latest spots are too unlike the earlier ones to compare them fairly yet.") + score
       : `Your last ${d.late} spots score ${now} of 100, ${{ up: `up from ${was} on spots just as hard. That is more than luck explains.`, down: `down from ${was} on spots just as hard. A rest or an easier drill may help.`, same: `against ${was} before on spots just as hard. A gap that small can be chance.` }[d.say]}`;
     return h("div.pg-lead",
-      h("div.pg-top", h("h2", say), h("p", more, but), h("div.pg-won", up && wonLine(up.works)), ROOM() && [easier(d), moods()]),
+      h("div.pg-top", h("h2", say), h("p", more + tough, but), h("div.pg-won", up && wonLine(up.works)), ROOM() && [easier(d), moods()]),
       ROOM() && over(), ROOM() && cost());
   }
   /** Haste, late hours, trusting a feeling: on a phone they come after the weakness. */
@@ -268,7 +269,7 @@ export async function show(el) {
   }
   function cost() {
     const o = skills.overall;
-    return h("p.pg-foot", o.sure === "none" ? "" : [h("b", `${o.per100.toFixed(1)} bb`), ` is what 100 spots after the flop cost you against perfect play, likely between ${o.lo.toFixed(1)} and ${o.hi.toFixed(1)}. A hard spot is one where the wrong play looks almost as good.`]);
+    return h("p.pg-foot", o.sure === "none" ? "" : [h("b", `${o.per100.toFixed(1)} bb`), ` is what 100 spots after the flop cost you against perfect play, likely between ${o.lo.toFixed(1)} and ${o.hi.toFixed(1)}. Hard spots are left out of it. A hard spot is one that simple rules get wrong${a.tough ? `: there you score ${a.tough.score} of 100 over the last ${a.tough.n}. They are in no other score here` : ""}.`]);
   }
 
   /* what costs me most, what does it look like, what do I do next */

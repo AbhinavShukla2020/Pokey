@@ -24,11 +24,13 @@ import { openLimit } from "./open-limit.js";
 import { acting, bigNow, bigOpens, bigTables, linesOf, looseNow, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor, wantedSeats } from "./seats.js";
 import { parseRange } from "./theory.js";
 import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
-import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
+import { drillNames, drillWeights, averaged, flatten, handKind, rated } from "./leaks.js";
 import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { SURE, onlySure, sureLine } from "./trust.js";
-import { balance, clearHand, eased, leadOf, narrow, splitOf } from "./beginner.js";
+import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
+import { lookOf, raiserOf, sayings } from "./habits.js";
+import { leanIn } from "./lean.js";
 import { hinted, noLonger } from "./guessed-answers.js";
 import { MULTI_DRILLS, pots, potsIn, replayMulti, similarMulti, stockMulti } from "./multiway.js";
 import { openOf as openHand, turnedSay, withNever } from "./close-opens.js";
@@ -94,7 +96,7 @@ function postHardness(h, acts, pot) {
  * then nearer to each other than the solution can be off (margin in model.js), and the answer ends "close" or without a grade. Such spots
  * belong to the game and teach that they matter little, but a run of them teaches nothing else. Only what is dealt is chosen here.
  */
-const CLOSE = { 1: 0.1, 2: 0.15, 3: 0.4 };
+const CLOSE = { 1: 0.1, 2: 0.15, 3: 0.25 };
 const closeShare = (opt) => CLOSE[clamp(Math.round(opt.level || 2), 1, 3)];
 /** Clearly more than the solution can be off: this many times margin(). */
 const CLEAR = 1.5;
@@ -126,6 +128,48 @@ function clearer(w, gaps, plays, names) {
   }
   return clear ? out : null;
 }
+/**
+ * How hard the hands are for a person (habits.js), by level: the shares dealt from hands that most of the habits get wrong (`hard`), from hands that look the
+ * same in the same spot and where the plain play is right (`twin`), and how often one that no habit gets wrong may come up among the others (`dull`).
+ * "hard": the player's own choice. There the opposite of what a hand looks like would always be the answer without the twins; at the other levels the rest sees to that.
+ */
+const AIMS = { 1: { hard: 0.1, twin: 0, dull: 1 }, 2: { hard: 0.35, twin: 0, dull: 0.12 }, 3: { hard: 0.55, twin: 0, dull: 0.04 }, hard: { hard: 0.65, twin: 0.35, dull: 0 } };
+/** What the next deal looks for: "hard", "twin", "live" (not one that every habit gets right) or null, as it comes. */
+function aimOf(opt) {
+  if (opt.clear || isBeginner()) return null;
+  const a = AIMS[opt.hard ? "hard" : clamp(Math.round(opt.level || 2), 1, 3)];
+  const x = Math.random();
+  return x < a.hard ? "hard" : x < a.hard + a.twin ? "twin" : Math.random() < a.dull ? null : "live";
+}
+/** Which of these hands of one spot fit: `looks` from lookOf(), null for a hand that is out. A twin needs a hard hand beside it that looks the same. */
+function fitting(aim, looks) {
+  const lures = aim === "twin" && new Set(looks.filter((l) => l?.hard).map((l) => l.look));
+  return looks.map((l) => !!l && (aim === "hard" ? l.hard : aim === "twin" ? l.plain && !l.hard && lures.has(l.look) : !l.trivial));
+}
+const fitsAim = (aim, l) => (aim === "hard" ? l.hard : aim === "twin" ? l.plain && !l.hard : !l.trivial);
+/** How often each kind of play is the answer among hard hands, so that it cannot be guessed by what hard hands mostly want: about as in all others, with fewer raises over a bet. */
+const EVEN = { own: { check: 0.5, raise: 0.5 }, first: { fold: 0.5, raise: 0.5, call: 0.3 }, facing: { fold: 0.45, call: 0.33, raise: 0.22 } };
+const evenOf = (acts, first) => EVEN[acts.some((a) => a.t === "x") ? "own" : first ? "first" : "facing"];
+/**
+ * Looks for hard hands with a certain answer, drawn anew for each deal, so that EVEN holds over many hands and not only within one spot.
+ * (ok, best, acts, first) -> the hands of `ok` with that answer, or null where there are none and other places should be looked at. After `tries` of those any answer will do.
+ */
+function answerFor(aim, tries) {
+  const goal = aim && new Map(Object.values(EVEN).map((m) => [m, Object.keys(m)[draw(Object.values(m))]]));
+  const pickOut = (ok, best, acts, first) => {
+    if (aim === "live" || tries <= 0) return ok;
+    const l = ok.map((x, i) => x && best[i] === goal.get(evenOf(acts, first)));
+    return l.some(Boolean) ? l : null;
+  };
+  return Object.assign(pickOut, { missed: (n = 1) => void (tries -= n) });
+}
+/** Shares of these answers as they come. */
+const asDealt = (w, best) => w.reduce((m, x, i) => (x > 0 && best[i] && (m[best[i]] = (m[best[i]] || 0) + x), m), {});
+const NOTHING_HARD = "You have seen the different hard hands we have here. More come up in other drills, or choose Adapts for every kind of hand.";
+const spent = () => Object.assign(new Error(NOTHING_HARD), { spent: true });
+/** What practice keeps with a decision of how hard it is. */
+const withLook = (d, opt, aim) => Object.assign(d, { look: d.multi ? null : Object.assign(lookOf(d), aim === "twin" && { twin: true }), ...(opt?.hard && { picked: true }) });
+
 /** Deal more hands where a habit (say, folding too much) would be the wrong answer. */
 const against = (tend, acts, freq) => (!tend || !acts.some((a) => KIND(a) === tend) ? 1 : 0.5 + 2 * (1 - sum(acts.map((a, i) => (KIND(a) === tend ? freq[i] : 0)))));
 
@@ -134,6 +178,14 @@ const wanted = (tells, x, h) => (tells ? tells({ ...x, c: [...h.cards], x: x.act
 
 const cardsText = (cs) => [...cs].sort((a, b) => b - a).map(name).join("");
 const sigOf = (key, cards) => `${key}:${className(classOf(...cards))}`;
+/** The same name for a stored answer, or null where it cannot be told any more. */
+export function sigOfAnswer(a) {
+  const [id, path = ""] = String(a?.k || "").split("|");
+  if (a?.c?.length !== 2 || id === "mw") return null;
+  if (id === "pf") return sigOf(a.k, a.c);
+  const e = lineOf(id) || (a.b?.length >= 3 && named(id) && { ...named(id), board: a.b.slice(0, 3).map(name).join("") });
+  return e ? sigOf(placeOf(e, path.split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s))), a.c) : null;
+}
 /** Names a decision after the flop whatever suits it is dealt in, so it does not come round again in other colours. */
 const placeOf = (entry, steps) => `${lineKey(entry)}|${canon(entry.board)}|${steps.filter((x) => typeof x === "number").join(".")}`;
 
@@ -242,7 +294,11 @@ async function preflopDeal(what, opt) {
   const lines = linesAt(what, n);
   let reached = false;
   const { clear } = opt;
-  const last = clear ? 60 : 20;
+  // Before the flop the hard hands are nearly all ones to play: the good-looking folds are too close to grade. So more of their look-alikes go with them.
+  let aim = opt.tells ? null : opt.hard ? "hard" : aimOf(opt);
+  if (aim === "hard" && Math.random() < (opt.hard ? 0.5 : 0.3)) aim = "twin";
+  const last = clear ? 60 : opt.hard ? 80 : aim ? 40 : 20;
+  const wish = answerFor(aim, 14);
   for (let go = 0; go < last; go++) {
     const plan = lines[draw(lines.map((l) => ((opt.wide === false && loosely(l.line, n)) || (only && !sureLine(l.line, { n })) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
     const stack = only ? 100 : pick(stacks || [100, 100, 100, 100, 100, 100, 60, 150]);
@@ -263,6 +319,21 @@ async function preflopDeal(what, opt) {
       return reach[k] * classSize(k) * (hands ? 1 : lv[hard[k]]) * against(opt.tend, pf.acts, fr) * want;
     });
     if (!sum(w)) continue;
+    // Hands of the kind that is wanted, as long as there are any; the last tries take what comes, but not where the player asked for hard ones.
+    if (aim === "twin" && go === last / 2) aim = "hard"; // no look-alikes left
+    const seek = aim && (opt.hard || go < last / 2);
+    if (seek) {
+      const looks = pf.grid.map((_, k) => (w[k] > 0 ? lookOf(preflopDecision(pf, line, COMBOS[classCombos(k)[0]], { freq: gridFreq(pf, k) })) : null));
+      const best = looks.map((l) => l?.best);
+      const ok = wish(fitting(aim, looks), best, pf.acts, !pf.raises);
+      if (!ok) {
+        wish.missed();
+        continue;
+      }
+      const even = balance(w, ok, best, aim === "live" ? asDealt(w, looks.map((l) => l?.best)) : evenOf(pf.acts, !pf.raises));
+      if (!even) continue;
+      even.forEach((x, k) => (w[k] = x));
+    }
     // Clear hands only are looked for, as long as it takes; a spot without any is dealt as usual rather than not at all.
     const easy = clear && go < 50 && balance(w, w.map((x) => x > 0), pf.grid.map((_, k) => (w[k] > 0 ? KIND(pf.acts[mainOf(gridFreq(pf, k))]) : "")), splitOf(pf.acts, !pf.raises));
     const k = draw(easy || w);
@@ -272,8 +343,11 @@ async function preflopDeal(what, opt) {
     if (d?.worth && opt.tells && !wanted(opt.tells, { ...at, fi: fineOf(d) }, { cards: d.hero.cards, freq: d.freq, ev: null, hard: hard[k] })) continue;
     if (easy && !(d && clearHand(d, clear))) continue;
     if (easy) d.step = clear.n;
+    if (seek && d && !fitsAim(aim, lookOf(d))) continue; // what the answers are worth is known only now
+    if (d) withLook(d, opt, aim);
     if (d && ((go > 12 && !only) || !doubtful(d))) return Object.assign(d, { hard: hard[k] }); // nobody learns from an uncertain answer
   }
+  if (opt.hard && reached) throw spent();
   throw new Error(hands && !reached ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
 }
 
@@ -345,17 +419,7 @@ const flopName = (e) => e.base || e.id;
 const sureFlop = (e) => ((x) => sureLine(x.line, { n: x.players, flop: true, stack: depthOf(x) }))(tellAt({ who: "", seats: [], ...e }, 6) || e);
 /** Which side raised last before the flop: 0 out of position, 1 in position, null in a limped pot. */
 function aggressor(e) {
-  const n = e.players || 6;
-  const out = new Set();
-  let last = null;
-  let s = 2;
-  for (const t of e.line) {
-    while (out.has(s)) s = (s + 1) % n;
-    if (t === "f") out.add(s);
-    if (t[0] === "r" || t === "a") last = s;
-    s = (s + 1) % n;
-  }
-  const p = e.seats.indexOf(last);
+  const p = e.seats.indexOf(raiserOf(e));
   return p < 0 ? null : p;
 }
 
@@ -545,7 +609,7 @@ async function playTo(what, tree, p, street, how, pace = "") {
   let found = null;
   for (let guard = 0; guard < 24; guard++) {
     if (n.street === street && fits(plan, n, trail, p)) {
-      found = { steps, n };
+      found = { steps, n, trail: [...trail] };
       if (plan.facing !== "any" || Math.random() < 0.6) break;
     }
     const w = n.acts.map((a, i) => {
@@ -572,6 +636,32 @@ async function playTo(what, tree, p, street, how, pace = "") {
   return found;
 }
 
+/** Every decision of the plan on the street of `found` that can be had without solving: a street is solved as a whole. [{steps, n, w: how often it is reached}] */
+async function around(plan, tree, found, p) {
+  const from = found.n.street === 1 ? [] : found.n.frameSteps;
+  if (!from || !found.trail) return [{ ...found, w: 1 }];
+  const out = [];
+  const look = async (steps, trail, w) => {
+    if (!tree.has(steps)) return;
+    const n = await tree.node(steps);
+    if (n.street > 1 && n.frameSteps?.join() !== from.join()) return;
+    if (fits(plan, n, trail, p)) out.push({ steps, n, w });
+    for (let i = 0; i < n.acts.length; i++) if (n.mix[i] >= RARE && n.next(i) === "node") await look([...steps, i], [...trail, { street: n.street, p: n.player, a: n.acts[i] }], w * n.mix[i]);
+  };
+  await look(from, found.trail.filter((x) => x.street < found.n.street), 1);
+  return out.length ? out : [{ ...found, w: 1 }];
+}
+/** What the habits make of these hands of one decision: [lookOf()]. `list`: [combo, {freq, ev}]. */
+function looksAt(entry, v, list) {
+  const p = v.player;
+  const seat = entry.seats[p];
+  const base = {
+    street: v.street, board: v.board, pot: v.pot, toCall: Math.min(v.toCall, v.stacks[p]), acts: v.acts, view: v, exploit: v.exploit, raiser: raiserOf(entry) === seat,
+    seats: seatsOf(entry).map((_, i) => ((q) => ({ stack: q < 0 ? 0 : v.stacks[q], bet: q < 0 ? 0 : v.bets[q] }))(entry.seats.indexOf(i))),
+  };
+  return list.map(([c, h]) => ((t) => lookOf({ ...base, hero: { seat, cards: [...COMBOS[c]].reverse() }, freq: h.freq.map((x) => x / t), ev: h.ev }))(sum(h.freq) || 1));
+}
+
 const NO_FLOPS = "There is no solved flop for these spots yet. More are being solved. Spots before the flop work.";
 /** Deal a postflop decision for `d`: {id, plan, extra?, board?, hands?}, or with fixed `sides`: [{entry, p}]. `steps(entry)`: the very decision there; `ok(d)`: has the last word. */
 async function postflopDeal(what, opt) {
@@ -585,7 +675,11 @@ async function postflopDeal(what, opt) {
   const to = what.sides ? 0 : await liveTo(what);
   const last = hands ? 30 : 18;
   // A few close spots on purpose, the rest clear ones. Who asks for certain answers (`opt.tells`) or for spots like one (`sides`) chooses by that, unless it wants them `clear` all the same.
-  const want = opt.tells || (what.sides && !what.clear) ? null : Math.random() >= closeShare(opt);
+  let aim = opt.tells || what.sides ? null : aimOf(opt);
+  const want = opt.tells || (what.sides && !what.clear) ? null : aim === "hard" || aim === "twin" || opt.hard || Math.random() >= closeShare(opt);
+  let barren = 0;
+  const wish = answerFor(aim, 12);
+  let sighted = 0; // places without a hand of the kind that is wanted
   let looked = 0;
   const { clear } = opt;
   let sought = 0; // places without a hand clear enough for the step (beginner.js)
@@ -606,6 +700,36 @@ async function postflopDeal(what, opt) {
       const tree = await bookOf(entry);
       const found = what.steps ? { steps: what.steps(it.entry), n: await solved(tree, what.steps(it.entry), how) } : await playTo(what, tree, p, street, how, opt.fast && go < 8 ? "hurry" : opt.fast ? "fast" : "");
       if (!found) continue;
+      const seek = aim && want && (opt.hard || sighted < (street === 1 ? 8 : 3));
+      if (seek && !what.steps) {
+        // The street is known as a whole now, so all its decisions are looked through for such a hand, not only the one the hand was played to.
+        const all = await around(plan, tree, found, p);
+        const good = all.filter((x) => total(x.n.reach[1 - p]) >= THIN * total(tree.start.reach[1 - p]) && x.n.reach[p].reduce((y, w) => y + (w > 0), 0) >= 8);
+        const w = good.map((x) => {
+          const top = Math.max(...x.n.reach[p]);
+          const l = [...x.n.hands].filter(([c]) => x.n.reach[p][c] > top * 0.06 && (!hands || hands(COMBOS[c], x.n.board)) && !opt.avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])));
+          const looks = looksAt(entry, x.n, l);
+          const fit = fitting(aim, looks);
+          x.any = fit.some(Boolean);
+          const ok = wish(fit, looks.map((y) => y.best), x.n.acts) || [];
+          x.shares = asDealt(l.map(([c]) => x.n.reach[p][c]), looks.map((y) => y.best));
+          x.fit = new Map(l.flatMap(([c], i) => (ok[i] ? [[c, true]] : [])));
+          return x.fit.size ? Math.sqrt(x.w) : 0;
+        });
+        if (!sum(w) && good.some((x) => x.any)) {
+          wish.missed(street === 1 ? 1 : 5); // hard hands, but with another answer
+          go--;
+          continue;
+        }
+        if (!sum(w)) {
+          sighted++;
+          if (aim === "twin" && street === 1 && barren > 20) aim = "hard"; // no look-alikes left: rather that than nothing
+          if (opt.hard && ++barren >= (street === 1 ? 160 : 5)) throw spent();
+          go--;
+          continue;
+        }
+        Object.assign(found, good[draw(w)]);
+      }
       const v = found.n;
       if (total(v.reach[1 - p]) < THIN * total(tree.start.reach[1 - p])) continue;
       const reach = v.reach[p];
@@ -613,7 +737,7 @@ async function postflopDeal(what, opt) {
       const top = Math.max(...reach);
       const lv = levelOf(opt);
       const place = placeOf(entry, found.steps);
-      const list = [...v.hands].filter(([c]) => reach[c] > top * 0.06 && (!hands || hands(COMBOS[c], v.board)) && !opt.avoid?.has(sigOf(place, COMBOS[c])));
+      const list = [...v.hands].filter(([c]) => (!found.fit || found.fit.has(c)) && reach[c] > top * 0.06 && (!hands || hands(COMBOS[c], v.board)) && !opt.avoid?.has(sigOf(place, COMBOS[c])));
       if (!list.length) {
         why = "hands";
         continue;
@@ -628,6 +752,9 @@ async function postflopDeal(what, opt) {
       else if (clear && sought++ < (v.street === 1 ? 12 : 2)) {
         go--; // looking costs little on a flop, and only a few looks on later streets, which may need solving
         continue;
+      } else if (found.fit) {
+        const best = list.map(([, h]) => KIND(v.acts[mainPlay({ acts: v.acts, freq: h.freq })]));
+        balance(w, w.map((x) => x > 0), best, aim === "live" ? found.shares : evenOf(v.acts))?.forEach((x, i) => (w[i] = x));
       } else if (want !== null) {
         const gaps = list.map(([, h]) => gapOf(h, v.acts, v.pot, at.ac));
         const better = want ? clearer(w, gaps, list.map(([, h]) => KIND(v.acts[mainPlay({ acts: v.acts, freq: h.freq })])), list.map(([c]) => CLASS[c])) : w.map((x, i) => (gaps[i] < 1 ? x : 0));
@@ -645,8 +772,9 @@ async function postflopDeal(what, opt) {
       }
       if (easy && clearHand(d, clear)) d.step = clear.n;
       trim(tree);
-      return d;
+      return withLook(d, opt, aim);
     } catch (e) {
+      if (e.spent) throw e;
       if (opt.signal?.aborted) throw new Error("cancelled");
       if (e.newer) throw e; // the others are gone too
       if (e.lost) {
@@ -659,6 +787,7 @@ async function postflopDeal(what, opt) {
       if (go > 5) throw e;
     }
   }
+  if (opt.hard) throw spent();
   throw new Error(why === "hands" ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
 }
 
@@ -1019,8 +1148,9 @@ async function sharpDeal(d, opt) {
     for (const c of cells[side]) by.set(c.x.id, (by.get(c.x.id) || new Set()).add(c.kind));
     const sides = sidesNow(d, opt).filter((x) => by.has(flopName(x.entry)));
     if (!sides.length) return null;
+    const live = Math.random() >= AIMS[clamp(Math.round(opt.level || 2), 1, 3)].dull; // from level 2 on hardly ever one that every simple player gets right
     const on = (b) => new Set(sides.filter((x) => canon(x.entry.board) === canon(b.map(name).join(""))).flatMap((x) => [...by.get(flopName(x.entry))]));
-    return await postflopDeal({ ...d, sides, hands: (c, b) => on(b).has(kindOn(c, b)), ok: (x) => settled(x, side) }, { ...opt, tend: undefined, tells: (h) => +(gives(h.x[mainOf(h.f)]) === (side === "off")) });
+    return await postflopDeal({ ...d, sides, hands: (c, b) => on(b).has(kindOn(c, b)), ok: (x) => settled(x, side) && !(live && lookOf(x).trivial) }, { ...opt, tend: undefined, tells: (h) => +(gives(h.x[mainOf(h.f)]) === (side === "off")) });
   } catch (e) {
     if (opt.signal?.aborted || e.newer) throw e;
     return null; // the usual deal
@@ -1029,7 +1159,7 @@ async function sharpDeal(d, opt) {
 {
   const d = ALL.find((x) => x.id === "cbet-ip");
   const usual = d.make;
-  d.make = async (opt = {}) => (!opt.clear && !opt.tells && Math.random() < SHARP && (await sharpDeal(d, opt))) || usual(opt);
+  d.make = async (opt = {}) => (!opt.clear && !opt.tells && !opt.hard && Math.random() < SHARP && (await sharpDeal(d, opt))) || usual(opt);
 }
 function describe(s) {
   const who = `${s.hero ? s.hero.join(", ") : "Any seat"}${s.villain ? " against " + s.villain.join(", ") : ""}`;
@@ -1346,6 +1476,15 @@ function playFrom(entry, p, hc, at) {
   while (run.length < 2) run.push(pick(deck.filter((c) => !run.includes(c))));
   const rolls = Array.from({ length: 40 }, () => Math.random());
   const abort = new AbortController();
+  // The next card and, where the opponent's own hand mixes, their play are chosen so that there is something to decide. Not for somebody new.
+  const lively = !isBeginner();
+  let hurried = true; // is the player waiting for it?
+  let hurry = () => {};
+  /** Is there a decision here that not every habit gets right? */
+  const live = (n) => {
+    const h = n.player === p && n.at(hc);
+    return !!h && !looksAt(entry, n, [[hc, h]])[0].trivial;
+  };
 
   const finish = async (n, i, trail) => {
     const m = n.after(i);
@@ -1359,7 +1498,7 @@ function playFrom(entry, p, hc, at) {
     return { over: folded ? "fold" : "showdown", won, pot, rake, net: won * (pot - rake) - (depthOf(entry) - stacks[p]), villain: theirs, seat: entry.seats[1 - p], board, stacks, trail: [...trail, { street: n.street, p: n.player, a: n.acts[i], pot: n.pot, i }] };
   };
   /** Play on from an action until it is the hero's turn or the hand ends. */
-  const onward = async (steps, i, w, how) => {
+  const goOn = async (steps, i, w, how) => {
     for (;;) {
       if (i !== null) {
         const next = w.node.next(i);
@@ -1367,7 +1506,7 @@ function playFrom(entry, p, hc, at) {
         steps = [...steps, i, ...(next === "card" ? [name(run[w.node.street - 1])] : [])];
       }
       w = await walk(entry, steps, p, hc, how);
-      if (w.node.player === p) return { decision: await postDecision(entry, steps, mine, w, { drill: "full-hand" }), steps, w };
+      if (w.node.player === p) return { decision: withLook(await postDecision(entry, steps, mine, w, { drill: "full-hand" })), steps, w };
       // The opponent leaves out lines the solver almost never takes, since its answers to them are poor.
       const all = w.node.at(vc)?.freq || w.node.mix;
       const kept = all.map((x, k) => (w.node.mix[k] < RARE ? 0 : x));
@@ -1375,7 +1514,37 @@ function playFrom(entry, p, hc, at) {
       let t = rolls[steps.length % 40] * sum(q);
       i = q.findIndex((x) => (t -= x) < 0);
       if (i < 0) i = q.indexOf(Math.max(...q));
+      if (lively) {
+        // Plays the solver mixes with this very hand are worth the same to the opponent, so either is its way. One it seldom makes is never chosen here.
+        const leads = (k) => w.node.next(k) === "node" && w.tree.has([...w.local, k]);
+        const good = [];
+        for (let k = 0; k < q.length; k++) if (q[k] >= 0.2 * sum(q) && leads(k) && live(await w.tree.node([...w.local, k]))) good.push(k);
+        if (good.length && !good.includes(i) && q[i] < 0.8 * sum(q) && rolls[(steps.length + 20) % 40] < 0.6) i = good[draw(good.map((k) => q[k]))];
+      }
     }
+  };
+  /** The same, and where a new card leaves nothing to decide, up to two other cards are tried, as long as nobody is waiting. */
+  const onward = async (steps, i, w, how) => {
+    const got = await goOn(steps, i, w, how);
+    const at = i === null || w.node.next(i) !== "card" ? -1 : w.node.street - 1;
+    const dull = (x) => x.over || x.decision.proxy || x.decision.rough || x.decision.look.trivial;
+    if (!lively || at < 0 || got.over || !dull(got)) return got;
+    const [was, look] = [[...run], (c) => sayings({ ...got.decision, board: [...w.node.board, c], acts: got.decision.acts }).map((x) => x.kind).join()];
+    for (let k = 0; k < 2 && !hurried && !how.signal?.aborted; k++) {
+      const others = deck.filter((c) => !was.includes(c) && !run.includes(c));
+      const news = others.filter((c) => look(c) !== got.decision.look.look);
+      run[at] = pick(news.length ? news : others);
+      const stop = new AbortController();
+      const end = () => stop.abort();
+      how.signal?.addEventListener("abort", end, { once: true });
+      const waits = new Promise((res) => (hurry = () => res(null)));
+      const next = await Promise.race([goOn(steps, i, w, { ...how, onProgress: undefined, signal: stop.signal }).catch(() => null), waits]);
+      how.signal?.removeEventListener("abort", end);
+      if (next && !dull(next)) return next;
+      end();
+    }
+    run.splice(0, 2, ...was);
+    return got;
   };
   const hand = { entry, hero: p, state: null };
   let ahead = null;
@@ -1399,14 +1568,20 @@ function playFrom(entry, p, hc, at) {
     mine.job.catch(() => {});
   };
   hand.think = () => ahead || prepare(true);
-  hand.act = async (i, onProgress) => {
+  /** The player waits for what comes next: no better card is looked for any more. */
+  hand.hurry = () => ((hurried = true), hurry());
+  /** `reading`: the player still looks at the last answer and says with hurry() when they want to go on. Otherwise they wait from now on, and no other card is solved. */
+  hand.act = async (i, onProgress, { reading = false } = {}) => {
     const at = hand.state;
+    if (reading) hurried = false;
+    else hand.hurry();
     const fresh = () => first(() => onward(at.steps, i, at.w, { now: true, onProgress, signal: abort.signal }));
     if (ahead && ahead.i !== i) think.abort();
     if (ahead) ahead.asked = true;
     hear = onProgress;
     hand.state = await (ahead?.i === i ? ahead.job.catch((e) => { if (abort.signal.aborted) throw e; return fresh(); }) : fresh());
     hear = null;
+    hurried = false;
     prepare();
     return hand.state;
   };
@@ -1416,6 +1591,7 @@ function playFrom(entry, p, hc, at) {
   };
   hand.begin = async (onProgress) => {
     hand.state = await first(() => onward([], null, null, { now: true, onProgress }));
+    hurried = false;
     prepare();
   };
   return hand;
@@ -1426,8 +1602,10 @@ function playFrom(entry, p, hc, at) {
 /** What the player needs, from the stored sessions and, when it is there, leaks.analyse(). */
 export function profile(sessions, found) {
   const all = flatten(sessions).slice(-600);
+  const fair = averaged(all); // a drill with more hard hands in it does not ask for more of itself
   const group = (key) => {
     const m = {};
+    const all = fair;
     all.forEach((h, i) => {
       const k = key(h);
       if (k === undefined || k === null) return;
@@ -1440,8 +1618,15 @@ export function profile(sessions, found) {
     for (const k in m) m[k].need = (m[k].lost + 4 * 0.18) / (m[k].n + 4);
     return m;
   };
-  const last = all.slice(-60);
-  const score = last.length ? 100 * (1 - sum(last.map((h) => h.lost)) / last.length) : null;
+  // The level goes by the plain hands: harder ones come with doing well, and to lose the level over them would only swing it back and forth.
+  const of = (l) => (l.length ? 100 * (1 - sum(l.map((h) => h.lost)) / l.length) : null);
+  const [plain, tough] = [all.filter(rated).slice(-60), all.filter((h) => !rated(h)).slice(-30)];
+  const last = plain.length >= 15 ? plain : all.slice(-60);
+  const score = of(last);
+  // Who bets nearly every hand is hardly ever marked wrong for it (lean.js), so the score alone would say that they are ready for the hardest hands. Not so for who checks too much:
+  // that costs score by itself, and held at level 2 they met too few chances to bluff to show that a habit had gone (19 of 48 simulated players were told, not 29).
+  const leans = score >= 88 && leanIn(flatten(sessions, { all: true }).slice(-600))?.act === "bet";
+  const lost = tough.length >= 15 && of(tough) < 40; // hardly any of them right: fewer again
   const tend = {};
   // Clear weaknesses first; an early sign is enough to deal more such spots, which is how it gets proven or cleared.
   const known = [...(found?.leaks || []), ...(found?.signs || [])];
@@ -1449,7 +1634,7 @@ export function profile(sessions, found) {
   const boost = {};
   const scores = {};
   for (const id of new Set(all.map((h) => h.d))) {
-    const l = all.filter((h) => h.d === id).slice(-150);
+    const l = averaged(all.filter((h) => h.d === id)).slice(-150);
     scores[id] = Math.round(100 * (1 - sum(l.map((h) => h.lost)) / l.length));
   }
   // Until there are answers enough, the starting check (check.js) says how hard to begin and what to lean on.
@@ -1465,7 +1650,7 @@ export function profile(sessions, found) {
   // 3-bet pots come up in one drill only, so a sign there would never be settled behind two others.
   const own = after.slice(2).find((l) => l.length === 1 && l[0] === "3bet-pots");
   if (own) wanted.push(own);
-  return { hands: all.length, score, wanted, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
+  return { hands: all.length, score, wanted, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 || lost || leans ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
 }
 /**
  * Shares that new spots after the flop should have at the least, most pressing first: [{ok(drill), share}]. What the

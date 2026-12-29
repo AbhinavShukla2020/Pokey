@@ -17,6 +17,7 @@ import { read } from "./cards.js";
 import { LATE_LINE, readPreKey } from "./model.js";
 import { wrongFromKey } from "./menu.js";
 import { deals } from "./multiway-lib.js";
+import { sayingsOf } from "./habits.js";
 
 const kindOf = (t) => (t === "f" ? "fold" : t === "x" ? "check" : t === "c" ? "call" : "raise");
 /** Answers looked at: the latest ones, and the same for one kind of trap. */
@@ -62,6 +63,12 @@ const PRE = 2 * TWO;
 const SIZE = PRE + 4;
 /** What a preflop mistake costs in bb where the app has no price: the middle of what each grade stands for (see model.js). */
 const PREFLOP = { inaccuracy: 0.08, mistake: 0.25, blunder: 0.5 };
+/**
+ * Wrong plays that a hand looks made for (habits.js) are fallen for more often at the same price. They have price classes of their own, or whoever is dealt more
+ * hard hands, by doing well or by choosing them, would seem to have got worse, or to have a habit. LURE: so much further on in START.
+ */
+const LURE = START.length;
+START.push(...START.map((x) => Math.min(0.5, 1.25 * x + 0.02)));
 export const costOf = (h) => (typeof h.l === "number" ? h.l : h.s ? 0 : PREFLOP[h.g] || 0);
 
 /**
@@ -70,6 +77,17 @@ export const costOf = (h) => (typeof h.l === "number" ? h.l : h.s ? 0 : PREFLOP[
  */
 const lineOf = (h) => (h.np > 2 || /^mw/.test(h.k) ? 0 : h.s === 1 ? wrongFromKey(h.k) : h.s > 1 ? LATE_LINE : 0);
 
+const tempted = new WeakMap();
+/** Is an answer to a hand that most of the simple habits get wrong? `list`: its traps, if they are at hand. */
+export function isTough(h, list) {
+  if (!tempted.has(h)) {
+    const bad = new Set((list || traps(h)).filter((t) => !t.free && t.kind !== "small" && t.kind !== "big").map((t) => t.kind));
+    const say = bad.size ? sayingsOf(h) : [];
+    const votes = say.filter((x) => bad.has(x.kind));
+    tempted.set(h, votes.length > 0 && 2 * votes.length >= say.length ? new Set(votes.map((x) => x.kind)) : null);
+  }
+  return !!tempted.get(h);
+}
 /** The traps in an answer: [{h, kind, price: what it costs as a share of the pot or null (of a wrong size the mildest, `usual`: their average), c: price class, fell}], and with `free` also its free choices: [{h, kind, q: how often to expect it, chose}]. `kind` is fold, check, call, raise, or "small"/"big" for a wrong bet size. */
 export function traps(h, free = false) {
   const out = [];
@@ -97,6 +115,7 @@ export function traps(h, free = false) {
     if (Array.isArray(h.fi) && l.some((i) => h.fi.includes(i))) continue;
     out.push({ h, kind: k, price: ev ? p : null, c: ev ? cls(p) + (kinds.length > 2 ? TWO : 0) : PRE + (often(l) >= 4 ? 0 : h.hd !== undefined && h.hd !== null ? 3 - h.hd : top < 97 ? 1 : 2), fell: h.kind === k && h.lost > 0 });
   }
+  if (isTough(h, out)) for (const t of out) if (tempted.get(h).has(t.kind)) t.c += LURE;
   // Somebody without a lean plays a free choice about as the solver does, or as a coin would: in between is expected.
   if (free && open.length > 1) for (const k of open) out.push({ h, kind: k, free: true, q: (Math.min(1, often(of(k)) / 100) + 1 / open.length) / 2, chose: h.kind === k, fell: false });
   // The size of a bet: only where betting is right and was chosen, so that it is not mixed up with betting too much. And only where a wrong one would have
@@ -131,7 +150,7 @@ function usual(all, not = null) {
   const rate = [];
   rate.met = n.map((x) => x + KNOWN); // how many decisions each rests on
   // Before the flop, after it, and sizes each have a level of their own.
-  for (const [from, to] of [[0, PRE], [PRE, SIZE], [SIZE, START.length]]) {
+  for (const [from, to] of [[0, PRE], [PRE, SIZE], [SIZE, LURE], [LURE, LURE + PRE], [LURE + PRE, LURE + SIZE]]) {
     let [fell, met] = [3, 3];
     for (let i = from; i < to; i++) [fell, met] = [fell + o[i], met + n[i] * START[i]];
     for (let i = from; i < to; i++) rate[i] = Math.min(0.9, (o[i] + 10 * Math.min(2.2, fell / met) * START[i]) / (n[i] + 10));
@@ -382,7 +401,7 @@ export function outgrown(gone) {
   return (t) => l.some(([x, at]) => t.h.t < at && x.kinds.includes(t.kind) && x.has(t.h));
 }
 /** Is a trap one that nobody falls for by a close call? After the flop from 4.5% of the pot on, before it away from the edge of a chart. */
-export const clearTrap = (t) => (t.price === null ? t.c !== PRE && t.c !== SIZE : t.price >= EDGES[2]);
+export const clearTrap = (t) => (t.price === null ? t.c % LURE !== PRE && t.c !== SIZE : t.price >= EDGES[2]);
 /** The player's usual rate for traps of each price class, from all answers but without the traps `not` picks. */
 export const usualRate = (all, not) => usual(...((l) => [tally(l), tally(l.filter(not))])(all.slice(-LOOK).flatMap((h) => traps(h))));
 

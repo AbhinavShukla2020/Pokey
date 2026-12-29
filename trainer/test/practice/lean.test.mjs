@@ -12,7 +12,7 @@ const [D, M, L, K, S, N] = await Promise.all(["drills", "model", "lean", "leaks"
 after(stop);
 await D.flopsIn;
 const deals = [];
-for (let i = 0; i < 260; i++) deals.push(await D.drill("cbet-ip").make({ level: 1 + (i % 3), avoid: new Set(deals.slice(-60).map((d) => d.sig)), flops: deals.slice(-8).map((d) => d.flop) }));
+for (let i = 0; i < 260; i++) deals.push(await D.drill("cbet-ip").make({ level: 1 + (i % 3), avoid: new Set(deals.slice(-200).map((d) => d.sig)), flops: deals.slice(-8).map((d) => d.flop) }));
 Math.random = real;
 const r = rng(4);
 const up = (d) => d.acts.map((_, i) => i).filter((i) => d.acts[i].t !== "x");
