@@ -45,7 +45,7 @@ const kindsOf = (b) => {
   return Object.values(KINDS).map((f) => +f(r, s));
 };
 
-const key = (b) => {
+export const key = (b) => {
   // The same name for flops that differ only in their suits.
   const r = [...b].sort((x, y) => y - x);
   let best = "";
@@ -75,7 +75,7 @@ export function allFlops() {
 }
 
 const described = (b) => ({ f: facts(b), k: kindsOf(b) });
-const alike = (a, b) => {
+export const alike = (a, b) => {
   let d = 0;
   for (let i = 0; i < a.f.length; i++) d += (a.f[i] - b.f[i]) ** 2;
   let same = 0;
@@ -83,7 +83,7 @@ const alike = (a, b) => {
   return Math.exp(-d / 2) + 0.25 * Math.exp(-d / 12) + 0.5 * same; // near, further off, and of one kind
 };
 /** Likeness of a flop to all flops as they are dealt. */
-const toAll = (y) => {
+export const toAll = (y) => {
   let s = 0;
   for (const x of allFlops()) s += x.n * alike(y, x);
   return s / 22100;
