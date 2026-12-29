@@ -171,7 +171,7 @@ function effect(d, m, b) {
   const calls = b.beats >= 0.55 ? `${what} still gets called by worse hands${worse(b.stay)}` : b.beats <= 0.45 ? `${what} is mostly called by better hands${better(b.stay)}` : `${what} is called by better and worse hands about equally`;
   if (b.fold < SAY.few) return `${calls}, and ${m.foe} hardly ever folds.`;
   if (b.better >= SAY.better) return `${calls}${b.beats <= 0.45 ? ", but" : ", and"} it also makes better hands${better(b.folds)} fold.`;
-  if (!m.river && m.beats >= SAY.half && b.foldEq >= 0.2 && b.better < SAY.already) return `${calls}, and some of the hands that fold would have beaten you by the end.`;
+  if (!m.river && m.beats >= 0.5 && b.foldEq >= 0.2 && b.better < SAY.already) return `${calls}, and some of the hands that fold would have beaten you by the end.`;
   if (b.better < SAY.already) return `${calls}, and what folds was mostly beaten already.`;
   return `${calls}.`;
 }
