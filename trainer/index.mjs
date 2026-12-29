@@ -90,7 +90,7 @@ out.sort((a, b) => order.indexOf(a.match) - order.indexOf(b.match) || place(a) -
 for (const m of order) {
   // A flop with too few bet sizes is listed only so that an old link to it is answered: it is never dealt, and has no share (menu.js).
   const l = out.filter((x) => x.match === m && !(simplified(recorded(x.betting)) && (x.w = 0) === 0));
-  weigh(l.map((x) => x.board)).forEach((w, i) => (l[i].w = Math.round(w * 1e4) / 1e4));
+  weigh(l.map((x) => x.board)).forEach((w, i) => (l[i].w = +w.toFixed(l.length > 150 ? 5 : 4)));
 }
 // What the flops of a pot have in common stands there once (plain.mjs). The app has to read the same out of it, or nothing is written.
 const text = listText(out);
