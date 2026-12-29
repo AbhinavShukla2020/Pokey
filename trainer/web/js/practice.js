@@ -28,6 +28,7 @@ import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, choice, endlessMix, fits } from "./mix.js";
 import { hint } from "./why.js";
 import { SPOTS, layout } from "./retest.js";
+import { leanIn, leanOf, leanSay, leanWord } from "./lean.js";
 import { reasonsPanel, verdictOf, whyPanel } from "./think.js";
 import { focusOn, testView } from "./retest-view.js";
 import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, whole } from "./practice-open.js";
@@ -720,12 +721,17 @@ function closeDay(one, run, date) {
   const t = planFor(date);
   if (t && (one || !t.work)) store.put("meta", "daily", { ...t, work: one ? { drill: one.drill, text: one.text } : null, last: run.id });
 }
+/** Bets or checks nearly everything (lean.js): said wherever a good score would say something else. The whole-range drill counts how often one bets, and is there for the flop. */
+const leanPanel = (l) => ((s) => h("div.panel.pr-work.pr-lean", h("h2", s.head), h("p", s.count), h("p", s.why), h("p", h("b", "Do this instead: "), s.fix),
+  l.street === 1 && hasRanges(flops()) && btn("", "Practise the whole range", () => go("range"))))(leanSay(l));
 /** `graded`, `open`: see flawless(). `harder`: do these answers make the next spots harder? */
 const workOn = (one, full, { graded, open, harder }) => (one || full) && h("div.panel.pr-work", h("h2", one ? `${one.wrong > 1 ? "Work on" : "One miss"}: ${lower(nameOf(one.drill))}` : graded ? "Nothing stands out" : "Nothing was graded"), h("p", one ? one.text : `${flawless(graded, open)}${harder ? " The next session leans on harder spots." : ""}`),
   one && drill(one.drill)?.available !== false && drill(one.drill) && btn("", "Drill it now", () => go("practice", { drill: one.drill })));
 
 /* ---------- the trainer ---------- */
 
+/** Drills in which the grade of a single hand says little. */
+const WAYS = new Set(["cbet-ip"]);
 const NAMES = { endless: "Endless", review: "Review", hand: "Full hand", ranges: "Whole ranges", retest: "Re-test" };
 
 /**
@@ -753,6 +759,14 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const steps = stepWatch();
   const known = new Map(); // earlier answers by drill
   for (const a of flatten(before)) known.set(a.d, [...(known.get(a.d) || []), a.score]);
+  const past1 = flatten(before, { all: true }); // with the ones that had no grade
+  /** What lean.js finds on the streets this run has been on. */
+  const leaning = () => {
+    const now = run.all.filter((e) => !e.old && !e.d.rough && !e.d.proxy).map((e) => e.a);
+    const met = [1, 2, 3].filter((s) => now.filter((a) => a.s === s && !a.acts.some((x) => x[0] === "f")).length >= 5);
+    return met.length ? leanIn([...past1, ...now].filter((a) => met.includes(a.s))) : null;
+  };
+  let leant = false; // said in this run
   let hand = null;
   let further = null; // {d, hand}: what may follow the question on screen, worked out while the player thinks
   let now = null; // {d, at} while waiting for an answer, {d, e} after it
@@ -1051,11 +1065,12 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       d.lead && h("p.soft", d.lead === true ? "The next spot after the flop is still being solved. Meanwhile, a decision that leads to one." : ""),
       d.again && h("p.soft", "You missed this idea before. Same thinking, new cards."),
       chosen?.spec?.study && !run.all.length && h("p.soft.pr-mixed", chosen.blurb),
+      WAYS.has(chosen?.id) && !run.all.length && h("p.soft.pr-mixed", "With most single hands here a bet and a check are both fine. What matters is how often you bet, so that is counted too."),
       partly() && h("p.soft.pr-part", partly(), " ", chosen.whole && h("button.btn.small.quiet", { type: "button", onclick: dealAll }, "Deal all of it")),
       h("section.pr-how", h("h3", "How you got here"), way(d)),
       !test && sum([...known.values()].map((l) => l.length)) + run.all.length < NEW_FOR && h("p.soft.pr-seats", seatsSay(d)),
       !test && clue,
-      h("div.pr-run.pr-wide", skill === null ? ring(null, "") : ring(skill / 100, String(skill), { cls: skillTone(skill, mark.length), label: `Score ${skill} out of 100` }),
+      h("div.pr-run.pr-wide", skill === null ? ring(null, "") : ring(skill / 100, String(skill), { cls: leant ? "warn" : skillTone(skill, mark.length), label: `Score ${skill} out of 100` }),
         h("div", h("h3", nameOf(d.drill)), h("p.soft", mark.length ? `Your score over ${plural(mark.length, "spot")}` : d.marks ? "No score here: only big mistakes are marked" : "Your first spot of this kind")),
         ring(done / goal, String(done), { label: `${done} of ${goal} spots today`, cls: "goal" }),
         h("div", h("h3", done >= goal ? (own ? "Last one done" : "Goal reached today") : `${goal - done} to go ${own ? "in this session" : "today"}`),
@@ -1131,6 +1146,12 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       onMatch: mode !== "hand" && !test ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
     }), e.memory === "missed" && h("p.soft", "Saved to your review list. The idea comes back tomorrow."), e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."), !up && stand);
+    const l = !leant && !test && d.street > 0 && !(d.toCall > 0) && leaning();
+    if (l) {
+      leant = true;
+      const s = leanSay(l);
+      fb.append(h("div.panel.pr-work.pr-lean", { role: "status" }, h("h3", s.head), h("p", s.count), h("p", s.why)));
+    }
     if (!later) note(d, counts(e.g) ? good : null); // an uncertain one is done with, but neither right nor wrong
     keep(null);
     if (inHand(d)) goAhead(i);
@@ -1144,7 +1165,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const more = hand ? [main(mode === "hand" ? "Continue" : "Play on", goOnHand), mode !== "hand" && btn(".quiet", forth, (ev) => !quick(ev) && next2())]
       : [main(last ? forth : "Next", next2), canGoOn(d, i) && mode !== "hand" && btn(".quiet", "Play this hand on", (ev) => !quick(ev) && (calm(), startHand(d, i), goOnHand()))];
     fill(dock, told(e), h("div.pr-on", more));
-    if (settings().autoNext && good && !last && !hand && !said) auto = setTimeout(onward, 1100);
+    if (settings().autoNext && good && !last && !hand && !said && !l) auto = setTimeout(onward, 1100);
   }
   const playsOn = () => settings().playOn ?? !narrow(); // a new player gets one decision at a time
   const canGoOn = (d, i) => !test && d.street === 1 && !!d.entry && !d.proxy && !d.rough && !!d.view?.next && !["fold", "show"].includes(d.view.next(i));
@@ -1362,10 +1383,11 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     rows.forEach((x) => by.set(x[0], [...(by.get(x[0]) || []), x]));
     const [q1, q2] = said.length ? [sum(said.map((x) => x.ok)), said.length] : [right2, asked];
     if (mode === "daily") closeDay(one, run, date);
+    const lean = !test && leaning();
     const every = store.all("sessions");
     const harder = mode === "daily" && rows.length > 0 && profile(every).level > profile(every.filter((x) => !parts.some((y) => y.id === x.id))).level;
     const graded = run.all.filter(judged).length; // of this run alone, which the list below is about
-    fill(stage, test && testView(about.id), mode === "daily" && workOn(one, length && count >= length, { graded: rows.length, open: unsure > 0 || !run.all.every(judged), harder }), h("div.pr-sum",
+    fill(stage, test && testView(about.id), lean && leanPanel(lean), mode === "daily" && !(lean && !one) && workOn(one, length && count >= length, { graded: rows.length, open: unsure > 0 || !run.all.every(judged), harder }), h("div.pr-sum",
       h("div", h("b.num", mean(rows)), h("span", "score out of 100")),
       h("div", h("b.num", String(rows.length)), h("span", rows.length === 1 ? "spot" : "spots")),
       h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right")),
@@ -1377,12 +1399,12 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       run.all.some((e) => e.d.marks) && h("p.soft", `Three-way flops are not in the score, because only big mistakes are marked there. You made ${plural(run.all.filter((e) => e.d.marks && counts(e.g)).length, "marked mistake")} in ${plural(run.all.filter((e) => e.d.marks).length, "spot")}.`),
       by.size > 1 && h("div.stackv", h("h2", "By drill"), h("div.pr-table", [...by].map(([id, es]) => [id, es, sum(es.map((x) => x[1])) / es.length]).sort((a, b) => a[2] - b[2])
         .map(([id, es, s]) => h("div", h("span", nameOf(id)), h("span.num.soft", plural(es.length, "spot")), h("b.num", String(Math.round(s))))))));
-    lookBack = mode === "daily" ? null : sessionPanel(fresh(), { nameOf, onDrill: (id) => drill(id) && go("practice", { drill: id }) });
+    lookBack = mode === "daily" ? null : sessionPanel(fresh(), { lean, nameOf, onDrill: (id) => drill(id) && go("practice", { drill: id }) });
     // One verdict is enough when the session above already says that nothing stood out.
     const quiet = mode === "daily" && !wrong.length && length && count >= length;
-    fill(fb, reasonsPanel(run.all, (es) => list(es)), lookBack?.el, !quiet && h("div.stackv", h("h2", wrong.length ? "Worth another look" : !graded ? "Nothing was graded" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : "Nothing to fix"),
+    fill(fb, reasonsPanel(run.all, (es) => list(es)), lookBack?.el, !quiet && h("div.stackv", h("h2", wrong.length ? "Worth another look" : !graded ? "Nothing was graded" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : lean ? "No single answer to fix" : "Nothing to fix"),
       wrong.length > 10 && h("p.soft", `The ten worst of ${wrong.length}. The others come back in Review mistakes.`),
-      wrong.length ? list(wrong.slice(0, 10)) : h("p.soft", `${flawless(graded, graded < run.all.length)} ${graded ? "Try a harder drill" : "Try another drill"} or the endless mix.`)));
+      wrong.length ? list(wrong.slice(0, 10)) : h("p.soft", lean ? "No single answer was marked as a mistake. How often you do it is what to work on: see above." : `${flawless(graded, graded < run.all.length)} ${graded ? "Try a harder drill" : "Try another drill"} or the endless mix.`)));
     if (mode === "daily") {
       const more = date === day() && store.get("meta", "daily")?.todo?.length;
       const on = btn(".main", more ? `Carry on, ${more} left` : "Play on in the endless mix", () => (gone = true, more ? startDaily(el, exit) : start(el, { mode: "endless", title: "Endless", exit })));
@@ -1526,6 +1548,7 @@ function picker(el) {
   const play = (d) => (d.available === false ? toast(d.error || "This drill is not available yet.") : (pg.open("run"), startDrill(el, d, home)));
   const sessions = store.all("sessions");
   const all = flatten(sessions);
+  const every = flatten(sessions, { all: true });
   const found = analyse(sessions);
   const by = new Map();
   for (const a of all) by.set(a.d, [...(by.get(a.d) || []), a]);
@@ -1539,8 +1562,9 @@ function picker(el) {
   const line = (title, words, end, onclick, extra) => h("li.pr-line", h("button", { type: "button", onclick }, h("span", h("b", title), h("small", words)), end || icon("next")), extra);
   const row = (d, extra) => {
     const l = by.get(d.id) || [];
+    const lean = l.length > 0 && leanOf(every.filter((a) => a.d === d.id));
     const s = l.length ? mastery(l.map((a) => a.score)) : null;
-    return line(d.name, d.error || [d.blurb, sureSays(d.sure || "all")].filter(Boolean).join(" "), s !== null && h("span.pr-score.num", ring(s / 100, String(s), { cls: skillTone(s, l.length), label: `Score ${s} out of 100` }), h("small", plural(l.length, "spot"))), () => play(d), extra);
+    return line(d.name, d.error || [d.blurb, sureSays(d.sure || "all")].filter(Boolean).join(" "), s !== null && h("span.pr-score.num", ring(s / 100, String(s), { cls: lean ? "warn" : skillTone(s, l.length), label: `Score ${s} out of 100` }), h("small", lean ? leanWord(lean) : plural(l.length, "spot"))), () => play(d), extra);
   };
   const bots = ["Play against bots", "A cash table for as long as you like", () => go("play"), "table game"];
   const ways = () => [

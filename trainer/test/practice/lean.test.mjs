@@ -1,0 +1,101 @@
+// Whoever always bets the flop scores well without looking at a card (habits.mjs). Simulated players on spots dealt as Practice deals them: who always bets or
+// always checks is told so and praised nowhere, who plays like the solver is told nothing, and no grade is another one than before.
+// node --test trainer/test/practice/lean.test.mjs
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+globalThis.pokeyAllSpots = false;
+const { rng } = await import("../core/shim.mjs");
+const real = Math.random;
+Math.random = rng(21);
+const { load, stop } = await import("../tutor/app.mjs");
+const [D, M, L, K, S, N] = await Promise.all(["drills", "model", "lean", "leaks", "skills", "coach-notes"].map((f) => load(f + ".js")));
+after(stop);
+await D.flopsIn;
+const deals = [];
+for (let i = 0; i < 260; i++) deals.push(await D.drill("cbet-ip").make({ level: 1 + (i % 3), avoid: new Set(deals.slice(-60).map((d) => d.sig)), flops: deals.slice(-8).map((d) => d.flop) }));
+Math.random = real;
+const r = rng(4);
+const up = (d) => d.acts.map((_, i) => i).filter((i) => d.acts[i].t !== "x");
+const mix = (d) => { let t = r(); const i = d.freq.findIndex((f) => (t -= f) < 0); return i < 0 ? 0 : i; };
+const players = {
+  bets: (d) => up(d)[Math.floor(r() * up(d).length)], checks: (d) => d.acts.findIndex((a) => a.t === "x"), mixes: mix,
+  best: (d) => d.freq.indexOf(Math.max(...d.freq)), slips: (d) => (r() < 0.15 ? Math.floor(r() * d.acts.length) : mix(d)),
+};
+/** A run of n spots by such a player: [{d, i, g, a}]. */
+const run = (who, n, from = Math.floor(r() * deals.length)) => Array.from({ length: n }, (_, k) => { const d = deals[(from + k) % deals.length]; const i = players[who](d); return { d, i, g: M.grade(d, i), a: { ...M.attempt(d, i), t: 1e12 + k * 1e4 } }; });
+const sessions = (l) => [{ id: "x", start: 1e12, drill: "cbet-ip", mode: "drill", hands: l.map((e) => e.a) }];
+
+test("always betting and always checking are told within thirty hands", () => {
+  for (const who of ["bets", "checks"]) {
+    let told = 0;
+    for (let k = 0; k < 100; k++) {
+      const l = L.leanOf(run(who, 30).map((e) => e.a));
+      if (l) told++, assert.equal(l.act, who === "bets" ? "bet" : "check");
+    }
+    assert.ok(told >= 97, `${who}: ${told}`);
+    assert.equal(L.leanOf(run(who, 19).map((e) => e.a)), null, "too few hands to say it");
+  }
+});
+test("who plays like the solver, with or without slips, is told nothing, looked at after every hand", () => {
+  for (const who of ["mixes", "best", "slips"]) {
+    let told = 0;
+    for (let k = 0; k < 150; k++) {
+      const l = run(who, 60).map((e) => e.a);
+      for (let n = 20; n <= 60; n++) if (L.leanOf(l.slice(0, n))) { told++; break; }
+    }
+    assert.ok(told === 0, `${who}: ${told} of 150`);
+  }
+});
+test("bets without a grade are counted, answers of the app's own doubt and pots with more players are not", () => {
+  const l = run("bets", 60, 0).map((e) => e.a);
+  assert.ok(l.some((a) => a.g === "unsure"));
+  assert.equal(L.betCount(l).n, 60);
+  assert.equal(L.freeOnes(l.map((a) => ({ ...a, hint: 1 }))).length + L.freeOnes(l.map((a) => ({ ...a, np: 3 }))).length + L.freeOnes(l.map((a) => ({ ...a, guess: true }))).length, 0);
+  assert.equal(L.freeOnes([{ ...l[0], acts: ["f", "c", "r9"] }, { ...l[0], s: 0 }]).length, 0);
+});
+test("the words hold the true counts, and say that a score does not show it only when it does not", () => {
+  for (const who of ["bets", "checks"]) for (let k = 0; k < 20; k++) {
+    const e = run(who, 40);
+    const l = L.leanOf(e.map((x) => x.a));
+    const s = L.leanSay(l);
+    const wrong = e.filter((x) => M.counts(x.g) && x.g.score < 100).length;
+    assert.equal(l.wrong, wrong);
+    assert.equal(/your score does not show this/.test(s.why), wrong <= 6);
+    assert.match(s.count, who === "bets" ? /^You bet all 40 hands\. The solver bets about \d+/ : /^You checked all 40 hands/);
+    assert.ok(!/undefined|NaN/.test(Object.values(s).join() + L.leanFact(l) + L.leanWord(l)));
+  }
+});
+test("Progress and the tutor: the lean stands where praise would", () => {
+  for (const who of ["bets", "checks", "mixes"]) {
+    const e = run(who, 120, 0);
+    const a = K.analyse(sessions(e));
+    const facts = K.analysisFacts(a).join("\n");
+    const every = K.flatten(sessions(e), { all: true });
+    const first = S.habits(K.flatten(sessions(e)), every).find((x) => x.street === 1).first;
+    const lean = L.leanIn(every);
+    const back = N.review(e, lean);
+    const run1 = N.runFacts(e, back, lean)[0].join("\n");
+    if (who === "mixes") {
+      assert.equal(a.lean, null);
+      assert.equal(first.off, null);
+      assert.ok(!/do not praise/.test(facts + run1) && back.well.length > 0);
+    } else {
+      assert.ok(a.lean && first.off === (who === "bets" ? "raise" : "check") && first.dir === 1);
+      assert.match(facts, /do not praise the score/);
+      assert.match(run1, /do not praise the score/);
+      assert.ok(!/No bet yet after the flop.*Close enough to the solver/.test(facts) && !/No weakness stands out/.test(facts));
+      assert.deepEqual(back.well, []);
+    }
+  }
+});
+test("a player who stops always betting is no longer told so", () => {
+  assert.equal(L.leanOf([...run("bets", 200, 0), ...run("mixes", 60, 0)].map((e) => e.a)), null);
+});
+test("the flop bet drill brings hands where a bet, and where a check, is wrong: enough of both, and different ones", () => {
+  const wrong = (d, l) => l.every((i) => { const g = M.grade(d, i); return M.counts(g) && g.score < 100; });
+  const [bet, check] = [deals.filter((d) => wrong(d, up(d))), deals.filter((d) => wrong(d, [d.acts.findIndex((a) => a.t === "x")]))];
+  console.log(`      a bet is wrong in ${bet.length} of ${deals.length}, a check in ${check.length}`);
+  assert.ok(bet.length >= 0.1 * deals.length && check.length >= 0.12 * deals.length);
+  assert.ok(new Set(bet.map((d) => d.sig)).size >= 0.8 * bet.length);
+  assert.ok(deals.every((d) => d.drill === "cbet-ip" && d.street === 1 && !(d.toCall > 0) && !d.acts.some((_, i) => M.doubtful(d, i))));
+});
