@@ -341,6 +341,17 @@ const tableKnown = async () => wantedSeats() > 6 && (await bigTables().catch(() 
 const dealtAt = (e, n) => tellAt(e, n);
 /** Its name in what was dealt lately (`opt.flops`), the same at every table. */
 const flopName = (e) => e.base || e.id;
+/**
+ * Which of these flops the player has not seen in this sitting. `flops`: names of those dealt, the latest last. A board counts as seen in any suits and any
+ * pot. Once all have been, only the later half still counts, and so on, so what was dealt longest ago comes back first.
+ */
+export function unseen(entries, flops = []) {
+  for (let l = flops.map((id) => canon(id.slice(-6))); l.length; l = l.slice(Math.ceil(l.length / 2))) {
+    const had = new Set(l);
+    if (entries.some((e) => !had.has(canon(e.board)))) return (e) => !had.has(canon(e.board));
+  }
+  return () => true;
+}
 /** Is the way to this flop one the solver is sure of? Told at six seats where that can be done, since the rule is about those. */
 const sureFlop = (e) => ((x) => sureLine(x.line, { n: x.players, flop: true, stack: depthOf(x) }))(tellAt({ who: "", seats: [], ...e }, 6) || e);
 /** Which side raised last before the flop: 0 out of position, 1 in position, null in a limped pot. */
@@ -593,7 +604,8 @@ async function postflopDeal(what, opt) {
     if (opt.signal?.aborted) throw new Error("cancelled");
     if (!sides.length) throw noFlop(why === "lost" ? OFFLINE : NO_FLOPS);
     // First a matchup, then one of its flops, so a matchup with many flops does not crowd out the rest.
-    const isFresh = (s) => !opt.flops?.includes(flopName(s.entry));
+    const isNew = unseen(sides.map((s) => s.entry), opt.flops);
+    const isFresh = (s) => isNew(s.entry);
     const fresh = sides.filter(isFresh);
     const from = fresh.length ? fresh : sides;
     const groups = [...new Set(from.map((s) => s.entry.match + s.p))].map((g) => sides.filter((s) => s.entry.match + s.p === g));
@@ -1254,9 +1266,9 @@ async function alike(a, opt) {
     const kind = handKind(a);
     const facing = a.d === "vs-raise" || planBehind({ drill: a.d })?.facing === "raise" ? "raise" : a.acts.some((x) => x[0] === "f") ? "bet" : "check";
     if (!best.length && !onHand(from)) throw noFlop(GONE);
-    const sides = (best.length && (Math.random() < 0.6 || !onHand(from)) ? best : [from]).map((entry) => ({ entry, p }));
+    const sides = (best.length && (opt.other || Math.random() < 0.6 || !onHand(from)) ? best : [from]).map((entry) => ({ entry, p }));
     // Asked for by its own hand: a spot the solver is less sure of has look-alikes too, whatever its drill deals by itself.
-    return await deal({ id: a.d, only: () => onlySure() && isSure(a), plan: { street: [a.s], facing, stacks: [depthOf(from)] }, sides, hands: (c, b) => handKind({ s: 1, c, b }) === kind }, { ...opt, flops: undefined });
+    return await deal({ id: a.d, only: () => onlySure() && isSure(a), plan: { street: [a.s], facing, stacks: [depthOf(from)] }, sides, hands: (c, b) => handKind({ s: 1, c, b }) === kind }, { ...opt, flops: opt.other && opt.flops });
   } catch (e) {
     if (opt.signal?.aborted || e.ungraded) throw e; // not the very same hand either: it could not be graded
     return replay(a, { background: !opt.now, signal: opt.signal });
@@ -1275,7 +1287,7 @@ export async function fullHand(opt = {}) {
   await tableKnown();
   const how = { now: true, onProgress: opt.onProgress };
   const pool = flops().flatMap((e) => dealtAt(e, tableNow()) || []).filter((e) => depthOf(e) === 100 && (opt.entry || !onlySure() || sureFlop(e)));
-  const isFresh = (e) => !opt.flops?.includes(flopName(e));
+  const isFresh = unseen(pool, opt.flops);
   let from = pool;
   if (!opt.entry && !from.length) throw noFlop(NO_FLOPS);
   let entry = opt.entry;
