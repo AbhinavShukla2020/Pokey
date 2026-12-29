@@ -534,6 +534,7 @@ function level(d, i, x, best, g) {
   const often = sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === kindOf(best)));
   const other = sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === kindOf(alt)));
   const even = counts(g) && Math.abs(often - other) < 0.05 && x.gap > 0; // "more often" would make something of nothing
+  if (x.gap < 0 && !counts(g) && kindOf(d.acts[i]) === kindOf(best) && kindOf(d.acts[d.ev.indexOf(Math.max(...d.ev))]) !== kindOf(best)) return ""; // this size has no grade: below
   if (x.gap < 0) return `Both are fine here: the solver ${does(best)} ${often >= 0.6 ? "most of the time" : often - other < 0.05 ? "about half the time" : "more often"}, and ${ing(alt)} earns at least as much.`;
   if (g.ranges && kindOf(d.acts[i]) !== kindOf(best)) return `With our ranges ${ing(best)} is better here, but other good ranges could change that, so ${ing(alt)} gets no grade.`;
   if (!counts(g) && kindOf(d.acts[i]) !== kindOf(best)) return often >= 0.9 ? `The solver nearly always ${does(best)} here, but it gains too little to call ${ing(alt)} wrong.` : `The solver leans towards ${ing(best)}, but by too little to call ${ing(alt)} wrong.`;
@@ -549,7 +550,7 @@ function sized(d, i, best, x, g) {
   const top = d.ev.indexOf(Math.max(...d.ev));
   const mine = kindOf(d.acts[i]);
   // Close to the usual size of a bet, and a little behind another one.
-  if (kindOf(d.acts[top]) !== mine) return x.code !== "lean" ? `${cap(ing(d.acts[top]))}${isAggro(d.acts[top]) ? " at another size" : ""} comes out a little ahead, but by too little to call ${ing(d.acts[i])} wrong.` : "";
+  if (kindOf(d.acts[top]) !== mine) return x.code !== "lean" || x.gap < 0 ? `${cap(ing(d.acts[top]))}${isAggro(d.acts[top]) ? " at another size" : ""} comes out a little ahead, but by too little to call ${ing(d.acts[i])} wrong.` : "";
   if (!isAggro(d.acts[i])) return mine === kindOf(best) ? "" : `The solver ${does(best)} more often, but the two are too close to call ${ing(d.acts[i])} wrong.`;
   return `${mine === kindOf(best) && x.code !== "same" && !(x.gap < 0) ? `The solver ${does(best)} here as well. ` : ""}Another size comes out a little ahead, but by too little to call yours wrong.`;
 }
