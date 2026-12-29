@@ -342,15 +342,18 @@ const dealtAt = (e, n) => tellAt(e, n);
 /** Its name in what was dealt lately (`opt.flops`), the same at every table. */
 const flopName = (e) => e.base || e.id;
 /**
- * Which of these flops the player has not seen in this sitting. `flops`: names of those dealt, the latest last. A board counts as seen in any suits and any
- * pot. Once all have been, only the later half still counts, and so on, so what was dealt longest ago comes back first.
+ * Which of these flops may be dealt now. `flops`: names of those dealt in this sitting, the latest last. A board counts as dealt in any suits and any pot.
+ * It rests until a third of all boards have been dealt since. Kept away until every other one has been, the common kinds would run out, and the end of
+ * a long sitting would be all pairs and one suit, which real cards seldom bring (test/practice/shares.test.mjs).
  */
 export function unseen(entries, flops = []) {
-  for (let l = flops.map((id) => canon(id.slice(-6))); l.length; l = l.slice(Math.ceil(l.length / 2))) {
-    const had = new Set(l);
-    if (entries.some((e) => !had.has(canon(e.board)))) return (e) => !had.has(canon(e.board));
+  const all = new Set(entries.map((e) => canon(e.board)));
+  const rests = new Set();
+  for (let i = flops.length - 1; i >= 0 && rests.size < Math.floor(all.size / 3); i--) {
+    const b = canon(flops[i].slice(-6));
+    if (all.has(b)) rests.add(b);
   }
-  return () => true;
+  return (e) => !rests.has(canon(e.board));
 }
 /** Is the way to this flop one the solver is sure of? Told at six seats where that can be done, since the rule is about those. */
 const sureFlop = (e) => ((x) => sureLine(x.line, { n: x.players, flop: true, stack: depthOf(x) }))(tellAt({ who: "", seats: [], ...e }, 6) || e);

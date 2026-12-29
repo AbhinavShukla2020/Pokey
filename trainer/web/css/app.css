@@ -125,8 +125,8 @@ kbd{font:600 12px/1.3 var(--body);border:1px solid currentColor;border-radius:5p
 .bet{position:absolute;width:max-content;transform:translate(-50%,-50%);display:flex;gap:7px;align-items:center;font:700 clamp(17px,calc(var(--chip)*.86),32px)/1 var(--disp);z-index:1}
 .bet.top{top:max(24.5%,103px)!important}
 /* a folded seat has the size of one that plays, only quieter: nothing moves when somebody folds (`places` in table.js) */
-.theirs.gone{visibility:hidden}.felt.tight.tight>*{--w1:clamp(28px,min(10cqw,11.6cqh),104px);--w2:clamp(36px,min(12.6cqw,14cqh),120px)}.places .seat.out .plate{padding:.28em .78em .36em;font-size:var(--pl);min-width:4.4em}.places .seat.out .plate b{font-size:1.07em}
-@container (max-height:340px){.places .seat.top.out{display:flex;align-items:center;gap:4px}.places .seat.top.out .button{right:auto;left:calc(var(--chip)*-1.1);bottom:auto}.felt.places .seat.out .plate span{display:inline}}
+.theirs.gone{visibility:hidden}.pr.done .gone{display:none}.pr.done .places:not(.full) .seat.out:not(.hero,.top) .button{bottom:calc(var(--chip)*-.8)}.felt.tight.tight>*{--w1:clamp(28px,min(10cqw,11.6cqh),104px);--w2:clamp(36px,min(12.6cqw,14cqh),120px)}.pr:not(.done) .places .seat.out .plate{padding:.28em .78em .36em;font-size:var(--pl);min-width:4.4em}.pr:not(.done) .places .seat.out .plate b{font-size:1.07em}
+@container (max-height:340px){.pr:not(.done) .places .seat.top.out{display:flex;align-items:center;gap:4px}.pr:not(.done) .places .seat.top.out .button{right:auto;left:calc(var(--chip)*-1.1);bottom:auto}.pr:not(.done) .places .seat.out .plate span{display:inline}}
 /* the bets of a street that has ended, on their way to the pot (gather in table.js) */
 .going{position:absolute;width:max-content;transform:translate(-50%,-50%);display:flex;gap:7px;align-items:center;font:700 17px/1 var(--disp);z-index:2;pointer-events:none}
 .bet.bare .pile{display:none}

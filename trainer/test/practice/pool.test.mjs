@@ -145,14 +145,13 @@ test("flops solved in one visit stay when the device refuses to store them", asy
   for (const e of made) await P.openBook(e);
 });
 
-test("no board comes twice in a sitting while others are left", () => {
-  const all = ["Kd8c5h", "9s8s6d", "Ah7h2c", "7c5d2h"].map((board) => ({ board }));
+test("a board rests until a third of all boards have been dealt since", () => {
+  const all = ["Kd8c5h", "9s8s6d", "Ah7h2c", "7c5d2h", "QdTc3h", "Jc6d4s"].map((board) => ({ board }));
   const left = (...seen) => all.filter(D.unseen(all, seen)).map((e) => e.board);
-  assert.equal(left().length, 4);
+  assert.equal(left().length, 6);
   // In other suits, and in another pot, it is the same board.
-  assert.deepEqual(left("btn-bb-Ks8d5c"), ["9s8s6d", "Ah7h2c", "7c5d2h"]);
-  assert.deepEqual(left("Kd8c5h", "9s8s6d", "Ah7h2c"), ["7c5d2h"]);
-  // All seen: those from longest ago first.
-  assert.deepEqual(left("Kd8c5h", "9s8s6d", "Ah7h2c", "7c5d2h"), ["Kd8c5h", "9s8s6d"]);
-  assert.deepEqual(left("Kd8c5h", "9s8s6d", "Ah7h2c", "7c5d2h", "Ks8c5h", "9h8h6d"), ["Ah7h2c"]);
+  assert.deepEqual(left("btn-bb-Ks8d5c"), ["9s8s6d", "Ah7h2c", "7c5d2h", "QdTc3h", "Jc6d4s"]);
+  assert.deepEqual(left("Kd8c5h", "9s8s6d", "Ah7h2c"), ["Kd8c5h", "7c5d2h", "QdTc3h", "Jc6d4s"]);
+  // Boards of other pots, and one dealt twice, do not count.
+  assert.deepEqual(left("Kd8c5h", "9s8s6d", "9h8h6d", "AsKsQs"), ["Ah7h2c", "7c5d2h", "QdTc3h", "Jc6d4s"]);
 });

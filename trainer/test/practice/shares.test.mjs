@@ -123,6 +123,19 @@ test("a drill of Practice itself does the same", async () => {
     Math.random = random;
   }
 });
+test("and with everything dealt in a sitting named, as Practice does now", async () => {
+  Math.random = seeded(6);
+  try {
+    for (const match of Object.keys(POTS)) {
+      const l = await draws(pot(match), N, 100);
+      matches(l, `${match}, the latest 100 named`);
+      const [bs, rest] = [l.map(boardOf), Math.floor(boards.length / 3)];
+      assert.ok(bs.every((b, i) => !bs.slice(Math.max(0, i - rest), i).includes(b)), `none of the latest ${rest} again`);
+    }
+  } finally {
+    Math.random = random;
+  }
+});
 test("whole hands too", async () => {
   Math.random = seeded(3);
   try {
