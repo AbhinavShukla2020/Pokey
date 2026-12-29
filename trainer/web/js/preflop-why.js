@@ -256,7 +256,7 @@ export function becausePre(d) {
     return out("odd", `Take this answer as uncertain. The chart mostly ${mine ? "plays" : "folds"} ${hand} and ${mine ? "folds" : "plays"} ${className(m.odd)}, ${word}. Training leaves such gaps, and there is nothing to learn from them.`, PATTERN);
   }
   if (m.rough) return out("rough", "Take this answer as uncertain. Training seldom got to this spot, and its chart contradicts itself in many places.", PATTERN.slice(0, 1));
-  if (d.unsure === "other size") return out("other size", "Take this answer as uncertain. We checked the big blind's answers for a raise to 2.5 bb, not for this size, so take the chart as a rough guide here.", PATTERN.slice(0, 0));
+  if (d.unsure === "other size") return out("other size", "Take this answer as uncertain. We checked the big blind's answers for raises to 2, 2.5 and 3 bb, not for this size, so take the chart as a rough guide here.", PATTERN.slice(0, 0));
   if (d.unsure === "odd raiser") return out("odd raiser", "Take this answer as uncertain. Our small blind raises an odd mix of hands, so take the chart as a rough guide here.", PATTERN.slice(0, 0));
   if (d.unsure === "3-bet in doubt") return out("3-bet in doubt", `Take this answer as uncertain. Our chart mostly 3-bets ${hand} here, but by our own check that falls behind, and what is best instead is not known.`, PATTERN.slice(0, 0));
   const apart = sizesDisagree(d);

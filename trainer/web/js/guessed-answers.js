@@ -3,8 +3,9 @@
 // right; and turns and rivers after it were graded on ranges built from it. They stay stored, but count for nothing.
 // The same goes for answers from Practice on streets that were graded once and are not any more (DOUBT in multiway-lib.js).
 // And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for turns and rivers graded before LATE_LINE.
-import { otherSize } from "./trust.js";
-import { GRADES, LEVEL, LATE_LINE, SEATS, readPreKey, tooFine } from "./model.js";
+import { otherSize, usualRaise } from "./trust.js";
+import { recordOf, threeBetOf } from "./bb-exact.js";
+import { GRADES, LEVEL, LATE_LINE, SEATS, kindOf, readAct, readPreKey, tooFine } from "./model.js";
 import { wrongFromKey } from "./menu.js";
 import { doubtOf, faced, potOf } from "./multiway-lib.js";
 
@@ -21,8 +22,25 @@ const underLine = (a) => a?.s > 1 && !(a.ac >= LATE_LINE - 1e-9) && !(a.np > 2) 
 const early = (a) => a?.s === 1 && !(a.np > 2) && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && Array.isArray(a.f) && Array.isArray(a.acts) && a.l / a.pot < wrongFromKey(a.k)
   && a.f.filter((_, j) => a.acts[j]?.[0] === a.acts[a.a]?.[0]).reduce((x, y) => x + y, 0) < 15;
 
-/** The big blind's answer to a raise of a size its chart was never checked for (otherSize() in trust.js). Right or wrong, it was graded by the answers to 2.5 bb. */
-export const otherRaise = (a) => { const x = a?.s ? null : readPreKey(a?.k); return !!x && !x.stacks && otherSize(x.line, x.players, x.stack) !== null; };
+/**
+ * The big blind's answer to a raise that was graded by the answers to 2.5 bb: one of a size that was never checked (otherSize() in trust.js), or one to
+ * 2 or 3 bb from before those had lists of their own. Of the second kind those count again whose grade the list bears out. Since then such an
+ * answer keeps what else was fine (`fi`, from attempt()), and before the list is there none of the old ones counts.
+ */
+export const otherRaise = (a) => {
+  const x = a?.s ? null : readPreKey(a?.k);
+  const to = x && !x.stacks ? usualRaise(x.line, x.players, x.stack) : null;
+  return to !== null && (otherSize(x.line, x.players, x.stack) !== null || (Math.abs(to - 2.5) > 0.1 && !a.fi && !stands(a)));
+};
+function stands(a) {
+  const o = recordOf(a);
+  if (!o || !GRADES[a.g] || !a.acts?.[a.a]) return false;
+  const right = GRADES[a.g].score === 100;
+  const did = kindOf(readAct(a.acts[a.a]));
+  if (did === "raise") { const t = threeBetOf(a, a.a); return t ? (right ? t.good : t.wrong) : right; }
+  if (o.side === "raise") return !right && did === "fold" && o.mark === "call"; // what a call is worth beside a 3-bet that is to be made, only a new answer knows
+  return right ? did === o.side : did !== o.side && o.how === "clear";
+}
 /**
  * An answer or a card from a stored pot in a spot that is not graded, by the table DOUBT as it is now, or one after the flop that was called
  * wrong for less than its solution can have been off. How many saw a turn or river that was solved on the device is not kept with every

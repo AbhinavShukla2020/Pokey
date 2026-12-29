@@ -1,5 +1,5 @@
-// The big blind against one raise to 2.5 bb from the lojack, hijack, cutoff or button, 100 bb, everybody else out: what a call earns over a
-// fold was worked out for single hands on 24 flops (data/bb-exact.json, made by trainer/bb-exact.mjs). For fold against call that has the last
+// The big blind against one raise to 2, 2.5 or 3 bb from the lojack, hijack, cutoff or button, 100 bb, everybody else out: what a call earns over a
+// fold was worked out for single hands on 24 flops, for each size by itself (data/bb-exact.json, made by trainer/bb-exact.mjs). For fold against call that has the last
 // word over the chart, in the way close-opens.js does it first in, and close-opens.js is what the app asks: openOf(), closeness() and the
 // sentences there answer for these hands too. This file has the list, the sorting and the words.
 //
@@ -8,7 +8,8 @@
 //   "raise": openOf() says nothing of such a hand, and only a fold of it is graded by the measured call (grade() in model.js). Where it does fall
 //   behind, and does so with more folds too, the measured side of fold and call is the play (`from: "raise"`), or, if none was measured, the whole
 //   spot is in doubt (noPlay()). A hand without a solved pot is never called wrong for the rough count of its 3-bet.
-//   Hands the chart folds nearly always have no record of their call.
+//   Hands the chart folds nearly always have no record of their call against 2.5 bb. Against 2 and 3 bb every hand has one.
+//   The chart answers 2 and 3 bb as it answers 2.5 bb. So there more records go against it, and the sentences say that it does not tell the sizes apart.
 //
 //   threeBetOf(q, i) a 3-bet that this decides about, or null where chart and share do: {often, wrong, good, value, error, call, trail, behind: {fold, call}, share, feet}.
 //                   `often`: the chart makes it at least one time in ten; then it is here only if it is behind, and is never `wrong`. A seldom one is
@@ -17,21 +18,21 @@
 //   solvedOf(q)     the same for whatever 3-bet of the hand was solved, also where the chart decides
 //   levelOf(q)      a hand whose 3-bet and call are too close to tell apart, neither of them wrong: the sentence on it, or ""
 //   loadBB()        loads the list, or none where the charts are others
-//   recordOf(q)     the record of a decision, a stored answer or a card: {k, bb, side: "call" | "fold" | "raise", how, turned, was, share, value, error, own, mark}
+//   sizeless(q)     does the big blind face a raise of a size that has no list, or whose list is not there?
+//   recordOf(q)     the record of a decision, a stored answer or a card: {k, bb, to, side: "call" | "fold" | "raise", how, turned, was, share, value, error, own, mark}
 //                   `from`: "raise" where the chart's own play is a 3-bet that the count speaks against; `share` is then how often it makes that.
 //                   `was`: how much of folding and calling is a call on the chart; `share`: how often the chart takes its own of the two;
 //                   `own`: what the charts' own, weaker play after the flop makes of the call
 //   recordsFor(line, stacks)  the same for all 169 classes (null where there is none), or null
 import { className, classOf } from "./cards.js";
 import { readPreKey } from "./model.js";
-import { asSix } from "./trust.js";
+import { asSix, otherSize, usualRaise } from "./trust.js";
 
 export const TIED = 0.02; // bb: below this no side is called better
 const OFTEN = 10; // %: from here on the chart makes a 3-bet often enough that it is not called wrong against it
 const MORE = 0.05; // so many more or fewer folds of the opener must leave a verdict standing that goes against the chart
 const LEAST = 0.05; // bb: less than this is never a mistake
 const KNOWN = 0.2; // bb: with a larger error nothing is said about which side is better
-const UP = 10; // bb: the size of the 3-bet that was counted
 const SEATS = ["UTG", "HJ", "CO", "BTN"];
 
 /** What the app makes of one measured hand. */
@@ -53,52 +54,64 @@ export const settle = (o, up) => (o.side === "raise" && up?.often && up.behind.a
  * 4-bet, its error, the error of its distance from the call, the same three if the big blind never calls a 4-bet, the call, what the 3-bet is worth once it
  * is called, flops], or nothing. The rule is in CONTRACT.md.
  */
-export function sortUp([value, error, own, exact, , share], pot) {
+export function sortUp([value, error, own, exact, , share], pot, to = 2.5) {
   const often = share >= OFTEN;
-  const none = { often, share, wrong: false, good: false, ahead: false, firm: false };
+  const none = { often, share, rough: value, wrong: false, good: false, ahead: false, firm: false };
   if (!pot) return { ...none, solved: false, value, error, own, call: Math.min(own, exact), trail: 0, behind: { fold: false, call: false, any: false }, feet: [] };
-  const [v1, f1, c1, v2, f2, c2, call, called, flops] = pot;
+  // `turns`: with a raiser who opens a few hands more or fewer the verdict is another one, so there is none.
+  const [v1, f1, c1, v2, f2, c2, call, called, flops, turns] = pot;
   const feet = [{ v: v1, f: f1, c: c1 }, { v: v2, f: f2, c: c2 }];
   const beyond = (gap, e) => gap > Math.max(e, LEAST);
   // `more`: the opener folds so much more often, and those hands come from the ones that call.
-  const at = (x, more) => x.v + more * (4 - called);
+  const at = (x, more) => x.v + more * (to + 1.5 - called);
   const under = (x, more = 0) => ({ fold: beyond(-at(x, more), x.f), call: beyond(call - at(x, more), x.c) });
   const isBehind = (more) => feet.every((x) => { const u = under(x, more); return u.fold || u.call; });
   const isAhead = (more) => feet.every((x) => beyond(at(x, more), x.f) && beyond(at(x, more) - call, x.c));
-  const any = isBehind(0);
-  const ahead = [0, MORE, -MORE].every(isAhead);
+  const any = !turns && isBehind(0);
+  const ahead = !turns && [0, MORE, -MORE].every(isAhead);
   return { ...none, solved: true, leads: isAhead(0), pays: beyond(v1, f1) && beyond(v1 - call, c1), wrong: any && !often, good: ahead && !often, ahead, firm: any && isBehind(MORE), value: v1, error: f1, call, trail: Math.max(0, Math.max(0, call) - Math.max(v1, v2)), flops, feet, behind: { fold: feet.every((x) => under(x).fold), call: feet.every((x) => under(x).call), any } };
 }
 /** Is a 3-bet judged by this and not by the chart? Seldom ones are, and those that fall behind, but not where it is the play to learn and only just does. */
 const judges = (up, main) => !up.often || (up.behind.any && (!main || up.firm));
-let list = null; // {stack, to, by: {seat: [record or null per class]}}
+/** One of the other sizes as the file keeps it, with what its `ups` leave out: [value, error, how often the chart 3-bets in %]. */
+export const whole = (z) => ({ ...z, ups: Object.fromEntries(Object.entries(z.ups).map(([s, l]) => [s, Object.fromEntries(Object.entries(l).map(([h, [v, e, share]]) => { const [, call, off, own] = z.marks[s][h]; return [h, [v, e, own, call, off, share]]; }))])) });
+let list = null; // {stack, sizes: [{to, up, by: {seat: [record or null per class]}, ups, known}]}
 let asked;
 export const loadBB = () => (asked ??= fetch(new URL("../data/bb-exact.json", import.meta.url))
   .then((r) => (r.ok ? r.json() : null))
   .then(async (m) => {
     if (!m?.marks || m.charts !== (await (await import("./seats.js")).openPrint())) return (list = null);
     const each = (f) => Object.fromEntries(SEATS.map((s) => [s, Array.from({ length: 169 }, (_, k) => f(s, className(k), k))]));
-    const known = each((s, h) => { const x = m.ups?.[s]?.[h]; return x ? sortUp(x, m.pots?.[s]?.[h]) : null; });
-    const by = each((s, h, k) => { const x = m.marks[s][h]; return x ? { k, seat: s, ...settle(sortBB(x), known[s][k]) } : null; });
-    const ups = each((s, h, k) => { const t = known[s][k]; return t && judges(t, by[s][k]?.side === "raise") ? t : null; });
-    return (list = { ...m, by, ups, known });
+    const sorted = ({ to, marks, ups: rough, pots }) => {
+      const known = each((s, h) => { const x = rough?.[s]?.[h]; return x ? sortUp(x, pots?.[s]?.[h], to) : null; });
+      const by = each((s, h, k) => { const x = marks[s][h]; return x ? { k, seat: s, to, ...settle(sortBB(x), known[s][k]) } : null; });
+      const ups = each((s, h, k) => { const t = known[s][k]; return t && judges(t, by[s][k]?.side === "raise") ? t : null; });
+      return { to, up: 4 * to, by, ups, known };
+    };
+    return (list = { ...m, sizes: [m, ...(m.sizes || []).map(whole)].map(sorted) });
   })
   .catch(() => ((asked = undefined), (list = null))));
 
 /** Whose raise the big blind faces, if that was measured: at seven and eight seats once the extra ones have folded, which is the same hand. */
-export const recordsFor = (line, players, stacks) => { const s = raiserOf(line, players, stacks); return s && list.by[s]; };
-/** What was counted for the 3-bet of hand `k` against that seat, or null. */
-export const upFor = (seat, k) => list?.ups[seat]?.[k] ?? null;
+export const recordsFor = (line, players, stacks) => { const x = raiserOf(line, players, stacks); return x && x.size.by[x.seat]; };
+/** What was counted for the 3-bet of hand `k` against a raise of that seat to `to` bb, or null. */
+export const upFor = (seat, k, to) => list?.sizes.find((z) => z.to === to)?.ups[seat]?.[k] ?? null;
 /** The 3-bets of all 169 classes that the chart makes often and the count speaks against (else null), or null. */
-export const oftenOff = (line, players, stacks) => { const s = raiserOf(line, players, stacks); return s && list.ups[s].map((t) => (t?.often ? t : null)); };
+export const oftenOff = (line, players, stacks) => { const x = raiserOf(line, players, stacks); return x && x.size.ups[x.seat].map((t) => (t?.often ? t : null)); };
 /** Is the recommended play, at `main`, a 3-bet that the count speaks against? Then nobody knows the best one. */
 export const noPlay = (q, main) => !!threeBetOf(q, main)?.often;
 function raiserOf(line, players, stacks) {
   const l = list && Array.isArray(line) ? asSix(line.map(String), players) : null;
   if (l?.length !== 5 || stacks.some((x) => Math.abs((x ?? 100) - list.stack) > 0.5)) return null;
   const up = l.findIndex((t) => t !== "f");
-  if (up < 0 || up > 3 || !/^r[\d.]+$/.test(l[up]) || Math.abs(+l[up].slice(1) - list.to) > 0.1 || l.slice(up + 1).some((t) => t !== "f")) return null;
-  return SEATS[up];
+  if (up < 0 || up > 3 || !/^r[\d.]+$/.test(l[up]) || l.slice(up + 1).some((t) => t !== "f")) return null;
+  const size = list.sizes.find((z) => Math.abs(+l[up].slice(1) - z.to) < 0.1 + 1e-9);
+  return size ? { seat: SEATS[up], size } : null;
+}
+/** The big blind against one raise of a usual size that has no list (otherSize() in trust.js), or whose list was made for other charts: the chart answers it like 2.5 bb, so nothing is graded. */
+export function sizeless(line, players, stack) {
+  const to = usualRaise(line, players, stack);
+  return to !== null && (otherSize(line, players, stack) !== null || (Math.abs(to - 2.5) > 0.1 && !raiserOf(line, players, [stack])));
 }
 /** Is the big blind to answer the small blind's own raise at 100 bb? That range is partly chance, so nobody is graded there. */
 export function againstSmallBlind(line, players, stack) {
@@ -106,19 +119,25 @@ export function againstSmallBlind(line, players, stack) {
   return l?.length === 5 && stack === 100 && l.slice(0, 4).every((t) => t === "f") && /^r/.test(l[4]);
 }
 export function recordOf(q) {
-  const [seat, k] = placeOf(q);
-  return seat ? list.by[seat][k] : null;
+  const { seat, size, k } = placeOf(q) ?? {};
+  return seat ? size.by[seat][k] : null;
 }
 /** Only for the size that was counted, and where nothing better is known (values for every action); `opened`: the player made another one. */
 export function threeBetOf(q, i) {
-  const [seat, k] = upPlace(q, i);
-  return seat ? upFor(seat, k) : null;
+  const { seat, size, k } = upPlace(q, i) ?? {};
+  return seat ? size.ups[seat][k] : null;
+}
+/** For a size of its own list: [what a call, what a 3-bet earns over a fold with everybody playing the charts], as data/defend.json has it for 2.5 bb. */
+export function roughWorth(q) {
+  const { seat, size, k } = placeOf(q) ?? {};
+  const t = seat && size.to !== list.to && size.known[seat][k];
+  return t ? [size.by[seat][k].own, t.rough] : null;
 }
 /** Is it a 3-bet of the kind judged here, whatever is known of it? */
-export const isCounted = (q, i) => upPlace(q, i).length > 0;
+export const isCounted = (q, i) => !!upPlace(q, i);
 export function solvedOf(q) {
-  const [seat, k] = upPlace(q, q?.acts?.findIndex((_, i) => upPlace(q, i).length));
-  const t = seat && list.known[seat][k];
+  const { seat, size, k } = upPlace(q, q?.acts?.findIndex((_, i) => upPlace(q, i))) ?? {};
+  const t = seat && size.known[seat][k];
   return t?.solved ? t : null;
 }
 /** The chart 3-bets the hand often, a call of it is right as well, and the solved pots do not put one of the two in front. */
@@ -131,16 +150,17 @@ export function levelOf(q) {
 function upPlace(q, i) {
   const a = q?.acts?.[i];
   const to = typeof a === "string" ? /^r([\d.]+)$/.exec(a)?.[1] : a?.t === "r" && !a.allin ? a.to : 0;
-  if (Math.abs((to || 0) - UP) > 0.1 || q.opened || (q.ev ?? q.e)) return [];
-  return placeOf(q);
+  if (!to || q.opened || (q.ev ?? q.e)) return null;
+  const x = placeOf(q);
+  return x && Math.abs(to - x.size.up) <= 0.1 ? x : null;
 }
 function placeOf(q) {
   const key = list && readPreKey(q?.key ?? q?.k);
-  if (!key) return [];
-  const seat = raiserOf(Array.isArray(q.line) ? q.line : key.line, key.players, key.stacks || [key.stack]);
+  if (!key) return null;
+  const x = raiserOf(Array.isArray(q.line) ? q.line : key.line, key.players, key.stacks || [key.stack]);
   const cards = q.hero?.cards ?? q.c;
   const acts = q.acts?.map((a) => (typeof a === "string" ? a[0] : a.t));
-  return seat && cards?.length === 2 && acts?.includes("f") && acts.includes("c") ? [seat, classOf(...cards)] : [];
+  return x && cards?.length === 2 && acts?.includes("f") && acts.includes("c") ? { ...x, k: classOf(...cards) } : null;
 }
 
 /* ---------- words ---------- */
@@ -151,7 +171,9 @@ const cap = (t) => t[0].toUpperCase() + t.slice(1);
 /** From here on the chart has one play to learn; between, it does both. */
 export const bothWays = (o, least) => o.was > least && o.was < 1 - least;
 export const doesBB = (o) => `${(o.from ? "3-bet" : o.turned ? other(o) : o.side)}s this ${Math.round(100 * o.share)}% of the time`.replace("100% of the time", "every time");
-export const turnedBB = (o) => (o.from ? `Our chart ${doesBB(o)}, but by our own check a ${o.side} does better.` : o.turned ? `Our chart ${doesBB(o)}, but a more exact check found the ${o.side} ${o.how === "lean" ? "slightly " : ""}better.` : "");
+/** The chart answers every raise up to 3 bb alike, so away from 2.5 bb its share is no opinion on this size. */
+export const turnedBB = (o) => !o.turned ? "" : o.to !== 2.5 ? `Our chart ${doesBB(o)} against any small raise, but against one to ${o.to} bb our own check found the ${o.side} ${o.how === "lean" ? "slightly " : ""}better.`
+  : o.from ? `Our chart ${doesBB(o)}, but by our own check a ${o.side} does better.` : `Our chart ${doesBB(o)}, but a more exact check found the ${o.side} ${o.how === "lean" ? "slightly " : ""}better.`;
 export function sayBB(o) {
   if (o.how === "lean" && o.turned) return `${cap(ING[other(o)])} is too close to call wrong here.`; // turnedBB() names the better side
   if (o.how === "lean") return `${cap(ING[o.side])} is probably a little better here, but ${ING[other(o)]} is too close to call wrong.`;

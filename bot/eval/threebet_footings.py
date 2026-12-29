@@ -7,7 +7,7 @@ CALLS.tsv: opener, hand, call_value_bb, error_bb of the calls, for hands whose c
 """
 import csv, json, math, sys
 import threebet_pots as T
-FOLDED, PAID = -9, 21   # folding to the 4-bet; what is paid by then on top of the big blind
+FOLDED, PAID = -9, 21   # against 2.5, 10, 22 bb; bb_sizes.py sets others: folding to the 4-bet; what is paid by then on top of the big blind
 
 def even(D):
     """every combo counts the same in its family: in the second set nearly all are hands that the chart never 3-bets, and the few it does would speak for all"""
@@ -15,9 +15,10 @@ def even(D):
         for e in t[0].values(): e[1] = e[0]
     return D
 
-def footings(d, calls_from, o, hands, calls):
+def footings(d, calls_from, o, hands, calls, first=None, more=None):
+    """first: whether d is the first set (else: when the calls lie in it too); more: {hand: bb} to add to what a call is worth"""
     D = {k: T.pots(d, f'{o}-{k}') for k in ('r3', 'r4')}; D['c'] = T.pots(calls_from, f'{o}-c')
-    if d != calls_from:
+    if not (d == calls_from if first is None else first):
         for k in ('r3', 'r4'): even(D[k])
     fl = sorted(set(D['r3']) & set(D['r4']) & set(D['c'])); n = len(fl)
     sets = [fl] + [[g for g in fl if g != f] for f in fl]; T.weigh(sets)
@@ -29,9 +30,9 @@ def footings(d, calls_from, o, hands, calls):
     at = lambda q, k, i, h: fixes[i][k][q].get(h, 0)
     mean_of = lambda e: sum(x[1] for x in e.values()) / sum(x[0] for x in e.values())
     for h in hands:
-        ups, cs = [T.add([t], ('r10', h)) for t in seeds], [T.add([t], ('c', h)) for t in seeds]
-        B, Bs = T.branches(T.add(seeds, ('r10', h))), [T.branches(e) for e in ups]
-        own_call = mean_of(T.add(seeds, ('c', h)))
+        ups, cs = [T.add([t], (T.UP, h)) for t in seeds], [T.add([t], ('c', h)) for t in seeds]
+        B, Bs = T.branches(T.add(seeds, (T.UP, h))), [T.branches(e) for e in ups]
+        own_call = mean_of(T.add(seeds, ('c', h))) + (more or {}).get(h, 0)
         paired = h in fixes[0]['c'][0]
         given, given_error = calls[o.upper(), h]
         def call4(i, q=1):  # calling the 4-bet: own play put right, or the solved flops alone where the chart hardly ever calls it
@@ -58,7 +59,7 @@ def footings(d, calls_from, o, hands, calls):
             if r * v < 0: ev = max(ev, abs(v))
             if (r - rc) * (v - call(0)) < 0: ed = max(ed, abs(v - call(0)))
             row += [v, ev, ed]
-        yield [o.upper(), h, n, round(100 * chart[h].get('r10', 0), 1), best, never, *row, call(0), B['call'][1] + at(1, 'r3', 0, h), B['fold'][0], f"{B['four'][0]:.3f}", int(B['4call'][2])]
+        yield [o.upper(), h, n, round(100 * chart[h].get(T.UP, 0), 1), best, never, *row, call(0), B['call'][1] + at(1, 'r3', 0, h), B['fold'][0], f"{B['four'][0]:.3f}", int(B['4call'][2])]
 
 if __name__ == '__main__':
     first, second, table = sys.argv[1:4]
