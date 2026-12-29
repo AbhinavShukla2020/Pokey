@@ -205,7 +205,8 @@ function mixFeed() {
 const streetsSeg = (after) => seg(CHOICES, choice(), (v) => (setSetting("endless", v), after?.()), "Spots in Endless");
 /** How hard the hands are, for Endless and the drills that can choose. */
 const hardSeg = (after) => seg(HARDNESS, hardness(), (v) => (setSetting("hardness", v), after?.()), "How hard the hands are");
-const HARD_SAY = "Most are hands that simple rules get wrong. A few look the same, and there the plain play is right. They have a score of their own and do not lower your others.";
+const HARD_SAY = "Most are hands that simple rules get wrong. The rest look the same, but there the plain play is right. They have a score of their own and do not lower your others.";
+const hardRow = (after) => h("div.pr-seatrow.pr-which.pr-hardrow", h("span", h("b", "How hard"), h("small", "For Endless and drills. Hard deals hands that simple rules get wrong, and look-alikes.")), hardSeg(after));
 function drillFeed(d) {
   let pr = profile(store.all("sessions"));
   let n = 0;
@@ -1408,6 +1409,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       run.all.some((e) => e.g.loss !== null) && h("div", h("b.num", unit().money ? unit().say(sum(rows.map((x) => x[2]))) : sum(rows.map((x) => x[2])).toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
       chosen?.book && ((t) => t && h("p.pr-kept", t))(runSay(run.all)),
       !test && stepPanel(),
+      ((l) => l.length > 0 && h("p.soft.pr-hardrun", `${plural(l.length, "hard hand")}, ${l.filter((e) => e.g.score === 100).length} right. Hard hands do not lower your averages in Progress.`))(run.all.filter((e) => scored(e) && (e.d.picked || e.d.look?.hard))),
       unsure > 0 && h("p.soft", `${plural(unsure, "more answer")} ${unsure === 1 ? "is" : "are"} not graded and not counted: ${why}.`),
       run.all.some((e) => e.d.marks) && h("p.soft", `Three-way flops are not in the score, because only big mistakes are marked there. You made ${plural(run.all.filter((e) => e.d.marks && counts(e.g)).length, "marked mistake")} in ${plural(run.all.filter((e) => e.d.marks).length, "spot")}.`),
       by.size > 1 && h("div.stackv", h("h2", "By drill"), h("div.pr-table", [...by].map(([id, es]) => [id, es, sum(es.map((x) => x[1])) / es.length]).sort((a, b) => a[2] - b[2])
@@ -1647,12 +1649,12 @@ function picker(el) {
     left && h("section.panel.pr-left", h("div", h("h2", "Go on where you were"), h("p.soft", `${left.title}, ${left.from.count ? `${plural(left.from.count, "spot")} so far` : "at the first spot"}.`)), btn("", "Go on", () => begin(left))),
     h("div.pr-start",
       // When the day is done the panel above leads on to more, so Endless is only a quiet way in.
-      h("div.pr-endless", h("button.pr-big", { type: "button", onclick: () => begin({ mode: "endless", title: "Endless" }) }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(51), card(46))), h("b", "Endless"), endlessWords), h("div.pr-segs", streetsSeg(sayEndless), !isBeginner() && hardSeg(sayEndless))),
+      h("div.pr-endless", h("button.pr-big", { type: "button", onclick: () => begin({ mode: "endless", title: "Endless" }) }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(51), card(46))), h("b", "Endless"), endlessWords), streetsSeg(sayEndless)),
       // With nothing to review its place goes to the table, which is otherwise three taps away.
       !kept && !noReview() && SCREENS.play ? h("button.pr-again", { type: "button", onclick: bots[2] }, icon("play"), h("b", bots[0]), h("span", bots[1]))
       : h("button.pr-again", { type: "button", onclick: () => (kept ? begin({ mode: "review", title: "Review" }) : toast(noReview() || "Nothing to review yet. Missed spots collect here.")) }, icon("review"),
         h("b", "Review mistakes"), h("span", !kept ? noReview() || "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
-    !onlySure() && seatsRow(), whyRow(), toggle, panel);
+    !isBeginner() && hardRow(sayEndless), !onlySure() && seatsRow(), whyRow(), toggle, panel);
   bigReady().then((ok) => ok && more.open && panel.isConnected && drawMore());
   if (more.open) listsIn.then(() => panel.isConnected && drawMore());
   warm(plan.todo, [left?.mode !== "retest" && left?.from, plan.todo.length > 0 && dayOpen(plan)].filter((x) => x?.q).sort((a, b) => b.t - a.t)[0]);

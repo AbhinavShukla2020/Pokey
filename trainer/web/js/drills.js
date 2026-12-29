@@ -294,7 +294,8 @@ async function preflopDeal(what, opt) {
   let reached = false;
   const { clear } = opt;
   // Before the flop the hard hands are nearly all ones to play: the good-looking folds are too close to grade. So more of their look-alikes go with them.
-  let aim = opt.tells ? null : opt.hard ? (Math.random() < 0.5 ? "hard" : "twin") : aimOf(opt);
+  let aim = opt.tells ? null : opt.hard ? "hard" : aimOf(opt);
+  if (aim === "hard" && Math.random() < (opt.hard ? 0.5 : 0.3)) aim = "twin";
   const last = clear ? 60 : opt.hard ? 80 : aim ? 40 : 20;
   const wish = answerFor(aim, 14);
   for (let go = 0; go < last; go++) {
