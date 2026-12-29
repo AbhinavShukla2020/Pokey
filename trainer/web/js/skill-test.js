@@ -21,12 +21,13 @@ export const LENGTH = PARTS * PART;
 /** id: {street, drills to deal from, name, take: how many [plain stop, deceiving stop, plain go, deceiving go]} */
 export const JOBS = {
   open: { street: 0, drills: ["open"], name: "Opening the pot", take: [1, 3, 1, 3] },
-  blind: { street: 0, drills: ["bb-defend"], name: "Big blind against a raise", take: [1, 3, 1, 3] },
+  // Against 2.5 bb, the only raise its answers were checked for, no fold that looks good is clear enough to grade: those come from the flop and turn instead.
+  blind: { street: 0, drills: ["bb-defend"], name: "Big blind against a raise", take: [1, 0, 1, 3] },
   // The raiser's flop bet is hardly ever graded wrong, so only hands that must bet can be asked. That betting always gets these right is made up for by the turns and rivers.
   bet1: { street: 1, drills: ["cbet-ip"], name: "Betting the flop", take: [0, 0, 2, 0] },
-  face1: { street: 1, drills: ["vs-cbet"], name: "Facing a flop bet", take: [1, 4, 1, 4] },
+  face1: { street: 1, drills: ["vs-cbet"], name: "Facing a flop bet", take: [1, 6, 1, 4] },
   bet2: { street: 2, drills: ["turn-barrel", "turn-probe"], name: "Betting the turn", take: [1, 2, 1, 3] },
-  face2: { street: 2, drills: ["turn-defence"], name: "Facing a turn bet", take: [1, 3, 1, 3] },
+  face2: { street: 2, drills: ["turn-defence"], name: "Facing a turn bet", take: [1, 4, 1, 3] },
   bet3: { street: 3, drills: ["river-bet"], name: "Betting the river", take: [1, 3, 1, 3] },
   face3: { street: 3, drills: ["river-call"], name: "Facing a river bet", take: [1, 4, 1, 3] },
 };

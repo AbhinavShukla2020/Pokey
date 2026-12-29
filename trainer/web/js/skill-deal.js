@@ -96,7 +96,7 @@ export async function dealOne(slots, how = {}) {
 /** The same, and where there is none a hand of the same sort and side takes the place of the first slot, one that needs no solving. */
 export async function dealFor(slots, how = {}) {
   const { side, sort } = readSlot(slots[0]);
-  for (const l of [slots, [`face1 ${side} ${sort}`], [`blind ${side} ${sort}`]]) {
+  for (const l of [slots, [`face1 ${side} ${sort}`], [`${side === "stop" ? "open" : "blind"} ${side} ${sort}`]]) {
     const d = await dealOne(l, how);
     if (d) return d;
   }
