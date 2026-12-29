@@ -91,8 +91,9 @@ test("the check sets the first hands only until real answers are there", () => {
   clear();
   store.put("meta", "check", K.result(Array(8).fill(true)));
   assert.equal(D.profile([]).level, 3);
-  const hands = (n) => [{ start: 1, hands: Array.from({ length: n }, () => ({ t: 1.8e12, k: "pf|f f f r2.5 f", d: "bb-defend", s: 0, c: C.parse("Kh7c"), b: [], p: "BB", a: 0, acts: ["f", "c", "r11"], f: [10, 80, 10], g: "blunder", l: null, pot: 4, n: "x" })) }];
+  const hands = (n, c = "QhJh") => [{ start: 1, hands: Array.from({ length: n }, () => ({ t: 1.8e12, k: "pf|f f f r2.5 f", d: "bb-defend", s: 0, c: C.parse(c), b: [], p: "BB", a: 0, acts: ["f", "c", "r11"], f: [10, 80, 10], g: "blunder", l: null, pot: 4, n: "x" })) }];
   assert.equal(D.profile(hands(20)).level, 1, "answers win over the check");
+  assert.equal(D.profile(hands(20, "Kh7c")).level, 2, "only hard hands, nearly all wrong: not the hardest mix, but no beginner either");
 });
 
 test("the starting check always finds its spots, whatever was asked before", async () => {

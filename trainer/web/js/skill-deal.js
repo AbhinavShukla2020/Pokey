@@ -103,31 +103,37 @@ export async function dealFor(slots, how = {}) {
   return null;
 }
 
+/** So many turns and rivers are kept ready. */
+const AHEAD = 6;
 /**
  * The hands of one part, ready before they are asked for. Hands before the flop and on it are there at once; a turn or river is solved while the player thinks about
  * another hand, so the order follows what is ready. left: places in `order` still to come; used: {avoid: Set of signatures, flops: []}, shared by the parts of a test.
+ * later: places of the parts after this one. A turn or river that is solved serves the first of all places it has a hand for, so that hardly any is solved for nothing: where
+ * that place is in a later part, the two change their slots in `order`. A test keeps its make-up, and what kind of hand comes is still not told by its place.
  */
 export class Deck {
-  constructor(order, left, used) {
-    Object.assign(this, { order, left: [...left], used, ready: [], busy: null, stopped: new AbortController(), was: null });
+  constructor(order, left, used, later = []) {
+    Object.assign(this, { order, left: [...left], later: [...later], used, ready: [], busy: null, stopped: new AbortController() });
     this.fill();
   }
   quick(q) {
     return readSlot(this.order[q]).street < 2;
   }
-  /** One hand for one of these places: {q, d}, d null where there is none. */
-  async make(places) {
+  /** One hand for one of these places: {q, d}, d null where there is none. `spare`: places of later parts that may change with the first of them. */
+  async make(places, spare = []) {
     this.left = this.left.filter((q) => !places.includes(q));
     const how = { avoid: this.used.avoid, flops: this.used.flops, signal: this.stopped.signal };
-    const slots = places.map((q) => this.order[q]);
+    const all = [...places, ...spare];
     let d;
     try {
-      d = await dealFor(slots, how);
+      d = await dealFor(all.map((q) => this.order[q]), how);
     } catch (e) {
       this.left.push(...places);
       throw e;
     }
-    const q = d && slots.includes(d.slot) ? places[slots.indexOf(d.slot)] : places[0];
+    const fits = d && all.find((q) => this.order[q] === d.slot);
+    const q = places.includes(fits) ? fits : places[0];
+    if (fits !== undefined && fits !== null && fits !== q) [this.order[q], this.order[fits]] = [this.order[fits], this.order[q]];
     this.left.push(...places.filter((x) => x !== q));
     if (d) {
       this.used.avoid.add(d.sig);
@@ -139,10 +145,11 @@ export class Deck {
   async fill() {
     if (this.busy) return;
     const job = (q) => readSlot(this.order[q]).job;
-    while (!this.stopped.signal.aborted && this.ready.length < 5) {
+    while (!this.stopped.signal.aborted && this.ready.length < AHEAD) {
       const late = this.left.filter((q) => !this.quick(q));
       if (!late.length) break;
-      this.busy = this.make(late.filter((q) => job(q) === job(late[0])));
+      const same = (q) => job(q) === job(late[0]);
+      this.busy = this.make(late.filter(same), this.later.filter(same));
       try {
         this.ready.push(await this.busy);
       } catch (e) {
@@ -154,14 +161,19 @@ export class Deck {
       this.heard?.();
     }
   }
+  /** Should a hand that is ready come now, or one that needs no solving? By how many there are of each; while more are being solved, one is held back, so that nobody waits for it. */
+  takesReady(fast) {
+    const to = this.left.length - fast.length + (this.busy ? 1 : 0); // still to be solved
+    if (!this.ready.length || (fast.length && to > 0 && this.ready.length < 2)) return !fast.length;
+    return !fast.length || Math.random() < (this.ready.length + to) / (this.ready.length + to + fast.length);
+  }
   /** The next hand, {q, d}, or null at the end of the part. */
   async next() {
     for (;;) {
       if (this.stopped.signal.aborted) throw new Error("cancelled");
       const fast = this.left.filter((q) => this.quick(q));
-      const one = this.ready.length && (this.was !== "late" || !fast.length) ? this.ready.shift() : fast.length ? await this.make([fast[0]]) : null;
+      const one = this.takesReady(fast) ? this.ready.shift() : await this.make([fast[0]]);
       if (one) {
-        this.was = this.quick(one.q) ? "quick" : "late";
         this.fill();
         return one;
       }

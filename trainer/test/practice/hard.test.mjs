@@ -78,16 +78,34 @@ test("no blind habit does well on Hard, and neither does the opposite of the pla
   assert.ok(against < 0.72, `opposite: ${against}`);
 });
 
+test("flop bets have look-alikes too, or the opposite of what a hand looks like would always be right", async () => {
+  const l = await dealt("cbet-ip", 60, { hard: true });
+  assert.ok(l.length > 40 && share(l, (d) => d.look.twin) > 0.25, `${share(l, (d) => d.look.twin)} of ${l.length}`);
+  assert.ok(l.filter((d) => d.look.twin).every((d) => !d.look.hard && d.look.plain));
+});
+
 test("the reason is given for hard hands only, and says what is true of the hand", async () => {
   const l = [...(await dealt("vs-cbet", 60, { hard: true })), ...(await dealt("open", 30, { hard: true }))];
   for (const d of l) {
     const s = hardSay(d, holding, d.look);
-    assert.equal(!!s, !!d.look.hard, s);
+    if (!d.look.hard) assert.equal(s, "");
     if (!s) continue;
     assert.match(s, /^Looks like a (fold|check|call|bet|raise)/);
     assert.equal(d.look.marks[d.look.seems], false, "the play it looks like is graded wrong");
     assert.doesNotMatch(s, /undefined|null|\d%/);
   }
+});
+
+test("nothing is said that a player who thinks would not agree with", () => {
+  const say = (o) => hardSay({ acts: [], hero: { cards: parse(o.c) }, board: parse(o.b || ""), street: Math.max(0, (o.b || "").length / 2 - 2), toCall: o.b && o.best !== "raise" ? 1 : 0 }, holding,
+    { hard: true, seems: o.seems, best: o.best, marks: { [o.seems]: false, [o.best]: true } });
+  assert.equal(say({ c: "Qc9c", seems: "fold", best: "raise" }), "", "no flaw to be seen");
+  assert.match(say({ c: "JcTd", seems: "fold", best: "raise" }), /suits differ/);
+  assert.equal(say({ c: "AhKc", b: "QcJh7h5h", seems: "check", best: "raise" }), "", "a big draw may well look like a bet");
+  assert.match(say({ c: "KhTs", b: "AsQd8c", seems: "fold", best: "call" }), /king high and a gutshot/);
+  // The nut flush over a bet: raising it is no trick, so the hand is not a hard one.
+  const d = { street: 3, hero: { cards: parse("AhQh"), seat: 1 }, board: parse("Kh9h3h5cAc"), acts: [{ t: "f" }, { t: "c" }, { t: "r" }], toCall: 3, raiser: false };
+  assert.ok(sayings(d).filter((x) => x.kind === "raise").length >= 4);
 });
 
 /* ---------- scores ---------- */
@@ -122,6 +140,19 @@ test("a steady player who changes to Hard is not called worse", () => {
   assert.equal(drills.profile(is, b).score, drills.profile(was, a).score);
   assert.equal(drills.profile(is, b).level >= 2, drills.profile(was, a).level >= 2, "the level does not fall to the easiest");
   assert.deepEqual(b.leaks?.map((x) => x.title), a.leaks?.map((x) => x.title));
+});
+
+test("who has only played Hard: no jump by one plain answer, no fall to the easiest hands, and it is told what the score is over", () => {
+  const now = 400 * DAY;
+  const hard = Array.from({ length: 120 }, (_, i) => facing(true, i % 10 < 4, now + i, true));
+  const plain = (n) => Array.from({ length: n }, (_, i) => facing(false, i % 10 !== 0, now + 1000 + i));
+  const at = (n) => { const s = [{ hands: [...hard, ...plain(n)] }]; const a = analyse(s); return { a, p: drills.profile(s, a) }; };
+  assert.equal(at(0).a.tough.inAll, true);
+  assert.ok(Math.abs(at(1).a.score - at(0).a.score) <= 2);
+  for (const n of [0, 1, 14]) assert.equal(Math.round(at(n).p.level), 2, `${n} plain answers`);
+  assert.ok(!at(20).a.tough.inAll && at(20).a.score > 85);
+  const later = analyse([{ hands: [...plain(100), ...hard.map((h) => ({ ...h, t: h.t + 5000 }))] }]);
+  assert.ok(Math.abs(later.recent.score - later.recent.before) <= 10, "fifty hands on Hard are not held against plain ones");
 });
 
 test("the level stays below the hardest for somebody who always bets, whatever the score", () => {

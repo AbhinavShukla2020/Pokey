@@ -45,10 +45,14 @@ export function flatten(sessions, { all = false } = {}) {
 /**
  * Does an answer count in an average? Not on a hand that most habits get wrong, and not on one of the player's own choice "Hard" (`hc`): Practice deals more of them to
  * whoever does well, so an average with them in it would fall as somebody gets better. They have a score of their own (`tough` of analyse()), and count for habits, where like
- * is held against like. Old answers are told apart in the same way. Where nothing else is there, all count.
+ * is held against like. Old answers are told apart in the same way. Where next to nothing else is there, all count: the first plain answer of somebody who has only played Hard would
+ * otherwise turn an average of 55 into 100.
  */
 export const rated = (h) => !h.hc && !isTough(h);
-export const averaged = (l) => ((x) => (x.length ? x : l))(l.filter(rated));
+const FEW_RATED = 10;
+/** Are there plain answers enough to leave the hard ones out? */
+const restsOnPlain = (l, x) => x.length >= FEW_RATED || 2 * x.length >= l.length;
+export const averaged = (l) => ((x) => (restsOnPlain(l, x) ? x : l))(l.filter(rated));
 
 const mean = (l, f) => (l.length ? sum(l.map(f)) / l.length : 0);
 const common = (l) => {
@@ -262,8 +266,9 @@ function worst(all) {
 /**
  * sessions: the stored `sessions` documents.
  *   hands, score (0-100), evLost (bb, postflop only), evHands
- *   tough {n, score, chosen}: hard hands, which are in no other average (rated()), `chosen` of them dealt because the player asked for such, or null
- *   recent {n, score, before}: the last 50 answers against everything earlier, or null
+ *   tough {n, score, chosen, inAll}: hard hands, which are in no other average (rated()), `chosen` of them dealt because the player asked for such, or null. `inAll`: there are next to
+ *     no others, so the score is over these as well
+ *   recent {n, score, before}: the last 50 answers that count in an average against everything earlier, or null
  *   byDrill, byPosition, byStreet: [{id, name, n, score, evLost, evHands, last}], weakest first
  *   tendencies: [{id, label, n, rows: [{kind, you, solver}], over}]
  *   leaks: [{id, title, detail, figure, fix, sure, topic, drill, drills, weight, n, wrong, usual, focus}], clear ones only, most costly first
@@ -282,11 +287,12 @@ export function analyse(sessions) {
   const many = crowd(all, drillWeights, gone);
   const { leaks, signs, fixed } = findLeaks(all, many, gone);
   many.finds = [...leaks, ...signs].filter((l) => l.focus.pot === "multi"); // what Progress names is what the plan names
-  const last = all.slice(-50);
-  const before = all.slice(0, -50);
+  const plain = averaged(all); // like against like: fifty answers on Hard say nothing against what was before
+  const last = plain.slice(-50);
+  const before = plain.slice(0, -50);
   return {
     hands: all.length, ...(({ score, evLost, evHands }) => ({ score, evLost, evHands }))(stat(all)),
-    tough: ((l) => (l.length ? { n: l.length, score: Math.round(mean(l, (h) => h.score)), chosen: l.filter((h) => h.hc).length } : null))(all.filter((h) => !rated(h)).slice(-RECENT)),
+    tough: ((l) => (l.length ? { n: l.length, score: Math.round(mean(l, (h) => h.score)), chosen: l.filter((h) => h.hc).length, ...(plain === all && { inAll: true }) } : null))(all.filter((h) => !rated(h)).slice(-RECENT)),
     recent: before.length >= 30 ? { n: last.length, score: stat(last).score, before: stat(before).score } : null,
     byDrill: table((h) => h.d, (id, l) => drillNames.get(id) || common(l.map((h) => h.n)) || id),
     byPosition: table((h) => h.p || null),
@@ -334,7 +340,8 @@ export function analysisFacts(a) {
   const small = (n) => (n < 30 ? " (small sample)" : "");
   const row = (x) => `${x.name}: ${x.score} out of 100 over ${plural(x.n, "spot")}${ev(x)}${small(x.n)}`;
   const out = [`${plural(a.hands, "answered spot")} in total. Average score ${a.score} out of 100${ev(a)}. 100 means the solver would play it that way; big blinds lost are counted after the flop only.`];
-  if (a.tough) out.push(`Hard hands, which simple rules get wrong, are left out of every average here and have their own: ${a.tough.score} out of 100 over ${plural(a.tough.n, "spot")}. A lower score there is usual and no sign of getting worse.`);
+  if (a.tough?.inAll) out.push("Nearly all of these were hard hands, which simple rules get wrong. A low average is usual there and says little about how the player does otherwise.");
+  else if (a.tough) out.push(`Hard hands, which simple rules get wrong, are left out of every average here and have their own: ${a.tough.score} out of 100 over ${plural(a.tough.n, "spot")}. A lower score there is usual and no sign of getting worse.`);
   if (a.recent) out.push(`The last ${a.recent.n} spots score ${a.recent.score}, everything before them ${a.recent.before}. That compares unlike spots, so it is no sign of progress or decline by itself.`);
   a.leaks.forEach((l, i) => out.push(`Leak ${i + 1}, by points lost: ${l.title}. ${l.detail}`));
   if (a.lean) out.push(leanFact(a.lean));
