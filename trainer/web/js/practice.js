@@ -1050,6 +1050,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
       d.lead && h("p.soft", d.lead === true ? "The next spot after the flop is still being solved. Meanwhile, a decision that leads to one." : ""),
       d.again && h("p.soft", "You missed this idea before. Same thinking, new cards."),
+      chosen?.spec?.study && !run.all.length && h("p.soft.pr-mixed", chosen.blurb),
       partly() && h("p.soft.pr-part", partly(), " ", chosen.whole && h("button.btn.small.quiet", { type: "button", onclick: dealAll }, "Deal all of it")),
       h("section.pr-how", h("h3", "How you got here"), way(d)),
       !test && sum([...known.values()].map((l) => l.length)) + run.all.length < NEW_FOR && h("p.soft.pr-seats", seatsSay(d)),

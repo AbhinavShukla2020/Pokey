@@ -3,13 +3,17 @@
 //   countOf(line, passive)       what trainer/hands.mjs writes for one flop and one decision into data/flop-hands.json, from lineup() in range-score.js
 //   jobsOf(flops, data)          [{key, name, size, flops: [{x, cards, steps, by: {kind: figures}}]}]: the decisions there are figures for
 //   table(rows)                  one line for each kind of hand, each flop as often as it is dealt; `n` is 0 where too few flops have such hands
+//   load()                       data/flop-hands.json, fetched once
+//   handDrill(jobs, o), seatDrill(rows, o)   what "Practise this" deals: a drill description for Practice, or why there is none; dealFrom() gives the cards out
 //   sentences(table, o)          what the lines clearly show, in words; every one has its rule in lessons()
 //
 // Only the four pots of one raise and the big blind's call are in it: there the solver is sure enough of single hands (trust.js). How a hand is
 // marked is grade()'s business, so bets of all sizes are one play, a seldom play in the pots of menu.js needs its larger loss, and what the
 // solution cannot tell stays open. A bet the raiser hardly ever makes has no answers (RARE), so such a flop is left out for that size, and so is one where the big blind hardly ever raises it.
 import { parse } from "./cards.js";
-import { FACETS } from "./study-kit.js";
+import { FACETS, fitsFacets } from "./study-kit.js";
+import { canon } from "./flop-pool.js";
+import { sharedBy } from "./openers.js";
 import { KINDS } from "./range-score.js";
 import { RARE, isAggro } from "./model.js";
 import { FEW, sizeOf } from "./facing.js";
@@ -19,6 +23,10 @@ export const POTS = ["btn-bb", "co-bb", "hj-bb", "utg-bb"];
 /** A kind of hand that is dealt less often than this on a flop, out of all hands there, is no guide to that flop. */
 const THIN = 0.002;
 const FIELDS = 6;
+
+let data;
+/** {id: figures by decision}. */
+export const load = () => (data ??= fetch(new URL("../data/flop-hands.json", import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).then((j) => j.flops).catch((e) => ((data = undefined), Promise.reject(e))));
 
 /**
  * [share of all hands in thousandths, then in percent: passive, aggressive, passive play wrong, every other play wrong, both right] for each of KINDS, one behind the other.
@@ -48,7 +56,7 @@ const read = (l) => Object.fromEntries(KINDS.map(([k], i) => [k, l.slice(i * FIE
 export const stepsOf = (x) => (x.root.mix[0] < RARE ? [] : [[0], ...x.reply.acts.flatMap((a, i) => (isAggro(a) && x.reply.mix[i] >= RARE ? [[0, i], ...(x.face[`0.${i}`]?.[2] >= RARE ? [[0, i, 2]] : [])] : []))]);
 
 /** `data`: {id: {"0": figures, "0.1": figures}} */
-export function jobsOf(flops, data) {
+export function jobsOf(flops, data, least = FEW.all) {
   const by = new Map();
   for (const x of flops) {
     if (x.live || !(x.w > 0) || !data[x.id]) continue;
@@ -61,7 +69,7 @@ export function jobsOf(flops, data) {
       by.get(key).flops.push({ x, cards: parse(x.board), steps, w: x.w, by: read(l) });
     }
   }
-  return [...by.values()].filter((j) => j.flops.length >= FEW.all).sort((a, b) => a.raised - b.raised || a.size - b.size);
+  return [...by.values()].filter((j) => j.flops.length >= least).sort((a, b) => a.raised - b.raised || a.size - b.size);
 }
 
 const KEYS = ["p", "a", "pw", "aw", "both"];
@@ -163,4 +171,129 @@ export function where(rows, id, key) {
     const gap = Math.abs(x.avg - y.avg);
     return gap >= 0.15 && gap / Math.sqrt(x.err + y.err || 1e-12) >= 5 ? [{ key: k, name, more: x.avg > y.avg, gap, n: a.length }] : [];
   }).sort((a, b) => b.gap - a.gap)[0] || null;
+}
+
+/* ---------- "Practise this": the spots of a report, dealt in Practice (customDrill() in drills.js) ---------- */
+
+/** So much of a kind of hand on a flop has to have a wrong answer, or the flop has nothing to ask. */
+const ASKS = 0.25;
+/** A drill needs so many different flops for its own hands, or the same ones come round within a sitting, and so many for those that are mixed in. */
+const [OWN, LEAST] = [12, FEW.all];
+/** How often the usual answer may be the right one before other hands are mixed in, and how many at least and at most. */
+const USUAL = 0.6;
+const MIXED = [0.25, 0.45];
+const flopsOf = (cells) => new Set(cells.map((c) => c.x.id)).size;
+const at = (id) => KINDS.findIndex(([k]) => k === id);
+const cellsOf = (rows) => rows.flatMap((r) => Object.entries(r.by).map(([kind, o]) => ({ x: r.x, steps: r.steps, w: r.w, kind, o })));
+
+/**
+ * {own, on, off, share, n} or {few} or {oneway}. `own`: the places [{x, steps, w, kind, o}] with the hands asked for. `on` and `off`: other places, where giving up or where going on is often a mistake,
+ * from the nearest kinds of hand, on the flops of the filter as long as there are enough. `share`: how many of those are dealt. Without them a drill would only teach the usual answer, so it takes some for the other one.
+ */
+export function handParts(job, { kind, tex = [] }) {
+  const all = cellsOf(job.flops);
+  const here = (c) => fitsFacets(parse(c.x.board), tex);
+  const own = all.filter((c) => c.kind === kind && here(c) && c.o.pw + c.o.aw >= ASKS);
+  const n = flopsOf(own);
+  if (n < OWN) return { few: n };
+  // As they are dealt: first a flop, then a hand on it.
+  const [keep, drop] = ["pw", "aw"].map((k) => sum(own.map((c) => c.w * c.o[k])));
+  const far = (c) => Math.abs(at(c.kind) - at(kind)) + (here(c) ? 0 : 1.5);
+  const [on, off] = ["pw", "aw"].map((k) => {
+    const those = all.filter((c) => c.o[k] >= ASKS && !(c.kind === kind && here(c)));
+    let out = [];
+    for (const d of [...new Set(those.map(far))].sort((a, b) => a - b)) {
+      if (flopsOf(out) >= LEAST && new Set(out.map((c) => c.kind)).size > 1) break;
+      out = [...out, ...those.filter((c) => far(c) === d)];
+    }
+    return flopsOf(out) >= LEAST ? out : [];
+  });
+  if (!(keep >= drop ? off : on).length) return { oneway: true };
+  return { own, on, off, n, share: Math.min(MIXED[1], Math.max(MIXED[0], 1 - (USUAL * (keep + drop)) / Math.max(keep, drop))) };
+}
+/**
+ * The same for the big blind's answer when the raise came from different seats. `rows`: sharedBy() in openers.js. `own`: the flops, sizes and kinds of hand where one seat makes a
+ * fold or a call a mistake much more often than another; every seat that bets this size is in, so the same hand comes against each of them. `on` and `off`: hands with one clear answer.
+ */
+export function seatParts(rows, data, { tex = [] } = {}) {
+  const flops = rows.filter((r) => fitsFacets(r.cards, tex)).flatMap((r) => r.seats.map((s) => s.x));
+  const seats = [...new Set(flops.map((x) => x.match))];
+  const by = new Map();
+  for (const m of seats) for (const job of jobsOf(flops.filter((x) => x.match === m), data, 1)) {
+    if (job.key === "bet" || job.raised) continue;
+    for (const c of cellsOf(job.flops)) {
+      const k = [canon(c.x.board), job.key, c.kind].join();
+      by.set(k, [...(by.get(k) || []), c]);
+    }
+  }
+  const groups = [...by.values()].filter((l) => l.length > 1);
+  const apart = (l, k) => Math.max(...l.map((c) => c.o[k])) - Math.min(...l.map((c) => c.o[k]));
+  const own = groups.filter((l) => Math.max(apart(l, "pw"), apart(l, "aw")) >= ASKS).flat();
+  const n = new Set(own.map((c) => canon(c.x.board))).size;
+  const [on, off] = ["pw", "aw"].map((k) => groups.flat().filter((c) => c.o[k] >= ASKS));
+  return n < OWN || flopsOf(on) < LEAST || flopsOf(off) < LEAST ? { few: n } : { own, on, off, n };
+}
+
+const SEAT = (match) => match.split("-")[0].toUpperCase();
+const flopsSay = (tex) => (tex.length ? `, on flops that are ${FACETS.flatMap(([, l]) => l).filter(([k]) => tex.includes(k)).map(([, name]) => name.toLowerCase()).join(", ")}` : "");
+const MIX_SAY = "Other hands are mixed in, often with another answer.";
+/** {spec, n} for the button, or {say}: why there is none. */
+export function handDrill(job, { match, kind, tex = [] }) {
+  if (job.key === "bet") return { say: "There is no hand-by-hand drill for this one. A bet is hardly ever marked as a mistake here, so it would only teach you to bet. Practise the whole range instead: there it counts how often you bet." };
+  const p = handParts(job, { kind, tex });
+  if (p.oneway) return { say: "There is no drill for this: hardly any hand here has a different answer, so it would only teach you one reply." };
+  if (!p.own) return { say: `Too few flops to practise: ${p.few === 1 ? "only one asks" : p.few ? `only ${p.few} ask` : "none asks"} a real question with such hands, and the same hands would come back. ${tex.length ? "Take a filter away." : "Choose another kind of hand."}` };
+  const [hero, foe] = job.raised ? [SEAT(match), "BB"] : ["BB", SEAT(match)];
+  const size = job.name === "All-in" ? "all-in" : job.name;
+  const what = SAY[kind].replace(/^./, (c) => c.toUpperCase());
+  const keys = [...tex].sort();
+  return { n: p.n, spec: { name: `${what}, ${job.raised ? `${size} raised` : `facing ${size}`}, ${hero} vs ${foe}`, blurb: `${job.raised ? `You bet ${size} and BB raises` : `${foe} bets ${size}`}${flopsSay(keys)}. ${MIX_SAY}`,
+    street: "flop", pot: ["raised"], hero: [hero], villain: [foe], facing: job.raised ? "raise" : "bet", study: { match, job: job.key, kind, ...(keys.length && { tex: keys }) } } };
+}
+export function seatDrill(rows, data, { tex = [] } = {}) {
+  const p = seatParts(rows, data, { tex });
+  if (!p.own) return { say: `Too few flops to practise: ${p.few ? `on only ${p.few} of them the seat matters for the big blind` : "on none of them the seat matters for the big blind"}.${tex.length ? " Take a filter away." : ""}` };
+  const pots = rows[0].seats.map((s) => s.x.match);
+  const keys = [...tex].sort();
+  return { n: p.n, spec: { name: `Who raised? BB vs ${pots.map(SEAT).join(", ")}`, blurb: `The same flops, but the raise comes from different seats${flopsSay(keys)}. Sometimes that changes how your hand plays, sometimes not.`,
+    street: "flop", pot: ["raised"], hero: ["BB"], villain: pots.map(SEAT), facing: "bet", study: { seats: pots, ...(keys.length && { tex: keys }) } } };
+}
+
+const one = (l, w, random) => { let t = random() * sum(l.map(w)); return l.find((x) => (t -= w(x)) < 0) || l.at(-1); };
+/**
+ * What to deal for `study` of such a description, or an error in words. next() is {cells, kind, other}: `cells` are flops with the way to the decision there; `other`: "on" or "off" when only
+ * hands count for which giving up, or going on, is graded wrong. saw(side) tells which of the two the hand dealt was, "" for neither: the hands mixed in make up for the side that is rare so far,
+ * or a player who always gives the same answer would do well. `flops`: the stored ones that may be dealt.
+ */
+export async function dealFrom(study, flops, random = Math.random) {
+  const figures = await load();
+  const none = () => { throw new Error("There are too few different flops for this drill now."); };
+  /** One kind of hand out of these, the common ones more often, and all its places. */
+  const some = (cells, more = () => 1) => {
+    const kinds = [...new Set(cells.map((c) => c.kind))].map((k) => ({ k, l: cells.filter((c) => c.kind === k) }));
+    const pick = one(kinds, ({ l }) => Math.sqrt(sum(l.map((c) => c.w * c.o.w))) * more(l[0]), random);
+    return { kind: pick.k, cells: pick.l };
+  };
+  let lean = 0; // more hands to go on with so far, or more to give up
+  const saw = (side) => void (lean += { on: 1, off: -1 }[side] || 0);
+  const rare = (p) => { const l = lean > 0 || (!lean && random() < 0.5) ? "off" : "on"; return p[l].length ? l : l === "on" ? "off" : "on"; };
+  if (study.seats) {
+    const p = seatParts(sharedBy(flops, figures, study.seats), figures, study);
+    if (!p.own) none();
+    return { saw, next: () => {
+      const other = random() < 0.5 ? "" : rare(p);
+      const l = other ? p[other] : p.own;
+      // The seat first, each as often, so that it is never the rare one.
+      const seat = one([...new Set(l.map((c) => c.x.match))], () => 1, random);
+      return { ...some(l.filter((c) => c.x.match === seat)), ...(other && { other }) };
+    } };
+  }
+  const job = jobsOf(flops.filter((x) => x.match === study.match), figures).find((j) => j.key === study.job);
+  const p = job && job.key !== "bet" ? handParts(job, study) : {};
+  if (!p.own) none();
+  return { saw, next: () => {
+    if (random() >= p.share) return { kind: study.kind, cells: p.own };
+    const other = rare(p);
+    return { ...some(p[other], (c) => 1 / Math.max(1, Math.abs(at(c.kind) - at(study.kind)))), other };
+  } };
 }
