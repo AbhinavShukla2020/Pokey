@@ -20,7 +20,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     const tap = (s) => (phone ? p.tap(s) : p.click(s));
     const text = (s) => p.locator(s).innerText();
     const fits = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-    const shot = (n) => process.env.SHOTS && p.screenshot({ path: path.join(process.env.SHOTS, `${n}-${w}${light ? "-light" : ""}.png`), fullPage: true });
+    const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(700), await p.screenshot({ path: path.join(process.env.SHOTS, `${n}-${w}${light ? "-light" : ""}.png`), fullPage: true }));
     await p.goto(url + "#study");
     await p.waitForSelector(".study .grid13");
     if (light) await p.evaluate(() => import("/js/settings.js").then((m) => m.setSetting("theme", "light")));
