@@ -75,7 +75,7 @@ export function startSkill(el, { words, review, keep, exit }) {
         h("li", h("b", `${LENGTH} hands in ${PARTS} parts.`), " About four minutes a part. Stop after any hand and go on later."),
         h("li", h("b", "No hints."), " You see what was right when a part is done."),
         h("li", h("b", "Hard on purpose."), " Most hands look better or worse than they are. Getting many of them wrong is normal."),
-        h("li", h("b", "Not in your averages."), " It counts for this test only.")),
+        h("li", h("b", "Not in your averages."), " It counts for this test only, not for your streak or goal.")),
       h("div.tz-go", btn(".main", "Start part 1", begin)),
       limits()));
   }

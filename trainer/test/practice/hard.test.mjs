@@ -84,6 +84,13 @@ test("flop bets have look-alikes too, or the opposite of what a hand looks like 
   assert.ok(l.filter((d) => d.look.twin).every((d) => !d.look.hard && d.look.plain));
 });
 
+test("Adapts at level 3: on flops the opposite of the plain play is no way to win either, and trivial hands stay rare", async () => {
+  const l = [...(await dealt("cbet-ip", 100, { level: 3 })), ...(await dealt("vs-cbet", 100, { level: 3 }))].filter((d) => lookOf(d).clear);
+  const plain = share(l, (d) => lookOf(d).plain);
+  assert.ok(l.length > 120 && plain > 0.35 && plain < 0.65, `the plain play is right for ${plain} of ${l.length}`);
+  assert.ok(share(l, (d) => lookOf(d).trivial && !d.look.twin) < 0.15);
+});
+
 test("the reason is given for hard hands only, and says what is true of the hand", async () => {
   const l = [...(await dealt("vs-cbet", 60, { hard: true })), ...(await dealt("open", 30, { hard: true }))];
   for (const d of l) {

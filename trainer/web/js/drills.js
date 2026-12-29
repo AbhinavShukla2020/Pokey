@@ -131,18 +131,18 @@ function clearer(w, gaps, plays, names) {
 /**
  * How hard the hands are for a person (habits.js), by level: the shares dealt from hands that most of the habits get wrong (`hard`), from hands that look the
  * same in the same spot and where the plain play is right (`twin`), and how often one that no habit gets wrong may come up among the others (`dull`).
- * "hard": the player's own choice. Without the twins the opposite of what a hand looks like would always be the answer. On turns and rivers (`late`) that goes for the other levels
+ * "hard": the player's own choice. Without the twins the opposite of what a hand looks like would always be the answer. After the flop (`flop`, `late`: turn and river) that goes for the other levels
  * too: there most hands that are not trivial are hard ones. Too few twins and the opposite wins: with a third of them it was right on 67% of the flops and rivers and on 80% of the turns to bet.
  */
 const AIMS = {
-  1: { hard: 0.1, twin: 0, dull: 1 }, 2: { hard: 0.35, twin: 0, dull: 0.12, late: { hard: 0.25, twin: 0.35 } }, 3: { hard: 0.55, twin: 0, dull: 0.04, late: { hard: 0.35, twin: 0.35 } },
+  1: { hard: 0.1, twin: 0, dull: 1 }, 2: { hard: 0.35, twin: 0, dull: 0.12, flop: { hard: 0.4, twin: 0.2 }, late: { hard: 0.25, twin: 0.35 } }, 3: { hard: 0.55, twin: 0, dull: 0.04, flop: { hard: 0.55, twin: 0.25 }, late: { hard: 0.35, twin: 0.35 } },
   hard: { hard: 0.5, twin: 0.5, dull: 0 },
 };
 /** What the next deal looks for: "hard", "twin", "live" (not one that every habit gets right) or null, as it comes. */
 function aimOf(opt, street = 0) {
   if (opt.clear || isBeginner()) return null;
   const at = AIMS[opt.hard ? "hard" : clamp(Math.round(opt.level || 2), 1, 3)];
-  const a = { ...at, ...(street > 1 && at.late) };
+  const a = { ...at, ...(street > 1 ? at.late : street > 0 && at.flop) };
   const x = Math.random();
   return x < a.hard ? "hard" : x < a.hard + a.twin ? "twin" : Math.random() < a.dull ? null : "live";
 }
@@ -685,6 +685,7 @@ async function postflopDeal(what, opt) {
   const want = opt.tells || (what.sides && !what.clear) ? null : aim === "hard" || aim === "twin" || opt.hard || Math.random() >= closeShare(opt);
   let [barren, lone] = [0, 0]; // places without any such hand, as shares of how many it takes to give up: a flop costs little to look at, a turn a solve
   let loose = false;
+  const plainToo = opt.hard || Math.random() < 0.4; // may the look-alike be one that no simple player gets wrong? Not too often: these are the hands that Adapts has few of
   const wish = answerFor(aim, 12);
   let sighted = 0; // places without a hand of the kind that is wanted
   let looked = 0;
@@ -707,22 +708,35 @@ async function postflopDeal(what, opt) {
       const tree = await bookOf(entry);
       const found = what.steps ? { steps: what.steps(it.entry), n: await solved(tree, what.steps(it.entry), how) } : await playTo(what, tree, p, street, how, opt.fast && go < 8 ? "hurry" : opt.fast ? "fast" : "");
       if (!found) continue;
-      const seek = aim && want && (opt.hard || sighted < (street === 1 ? 8 : 3));
+      const most = street > 1 ? 3 : opt.fast ? 8 : 100; // places to look at: a flop takes no solving
+      const seek = aim && want && (opt.hard || sighted < most);
       if (seek && !what.steps) {
         // The street is known as a whole now, so all its decisions are looked through for such a hand, not only the one the hand was played to.
         const all = await around(plan, tree, found, p);
         const good = all.filter((x) => total(x.n.reach[1 - p]) >= THIN * total(tree.start.reach[1 - p]) && x.n.reach[p].reduce((y, w) => y + (w > 0), 0) >= 8);
-        const w = good.map((x) => {
+        for (const x of good) {
           const top = Math.max(...x.n.reach[p]);
-          const l = [...x.n.hands].filter(([c]) => x.n.reach[p][c] > top * 0.06 && (!hands || hands(COMBOS[c], x.n.board)) && !opt.avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])));
-          const looks = looksAt(entry, x.n, l);
-          const fit = fitting(aim, looks, loose);
+          x.l = [...x.n.hands].filter(([c]) => x.n.reach[p][c] > top * 0.06 && (!hands || hands(COMBOS[c], x.n.board)) && !opt.avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])));
+          x.looks = looksAt(entry, x.n, x.l);
+        }
+        const having = (kind, free) => good.map((x) => {
+          const { l, looks } = x;
+          const fit = fitting(kind, looks, free).map((ok, i) => ok && (plainToo || kind !== "twin" || !looks[i].trivial));
           x.any = fit.some(Boolean);
-          const ok = wish(fit, looks.map((y) => y.best), x.n.acts) || [];
+          const ok = kind === "live" ? fit : wish(fit, looks.map((y) => y.best), x.n.acts) || [];
           x.shares = asDealt(l.map(([c]) => x.n.reach[p][c]), looks.map((y) => y.best));
           x.fit = new Map(l.flatMap(([c], i) => (ok[i] ? [[c, true]] : [])));
           return x.fit.size ? Math.sqrt(x.w) : 0;
         });
+        let w = having(aim, loose);
+        // Not on Hard: a place that is known is used, rather than another one solved. Better a looser look-alike, and at the last place any hand that is not trivial.
+        const end = sighted + 1 >= most;
+        const instead = opt.hard ? [] : [...(aim === "twin" && !loose && (street > 1 || sighted >= 4 || end) ? [["twin", true]] : []), ...(end && aim !== "live" ? [["live", false]] : [])];
+        for (const [kind, free] of instead) {
+          if (sum(w) || good.some((x) => x.any)) break;
+          w = having(kind, free);
+          if (sum(w)) [aim, loose] = [kind, free];
+        }
         if (!sum(w) && good.some((x) => x.any)) {
           wish.missed(street === 1 ? 1 : 5); // hard hands, but with another answer
           go--;
@@ -733,7 +747,7 @@ async function postflopDeal(what, opt) {
           barren += street === 1 ? 1 / 160 : 1 / 5;
           lone += street === 1 ? 1 / 20 : 1 / 2.5;
           if (opt.hard && barren >= 0.999) throw spent();
-          if (aim === "twin" && lone > 1) [aim, loose, barren, lone] = loose ? ["hard", false, 0, 0] : ["twin", true, 0, 0]; // no look-alikes left: rather that than nothing, and never "no more hard hands"
+          if (opt.hard && aim === "twin" && lone > 1) [aim, loose, barren, lone] = loose ? ["hard", false, 0, 0] : ["twin", true, 0, 0]; // no look-alikes left: rather that than nothing, and never "no more hard hands"
           go--;
           continue;
         }
