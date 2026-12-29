@@ -1,6 +1,30 @@
 # Turn cards: what is there, and the solver run that would fill the rest
 
-28 December 2026. **Nothing of the run is started.** The prototype was solved on the Mac, two processes, no money.
+28 December 2026, written before the run. **The run is done** (29 December): see the next part. What follows after it is the plan as it was.
+
+## What the run gave
+
+- 343 of the 345 flops (the other two, both UTG, have no line that is taken often enough), 29,909 turns, all within 0.2% of the pot. $1.91 by Modal's report, storage included; planned $3 to $7.
+- The Mac's 24 flops came out the same to the last byte: 10,900 decisions.
+- Two solvers on one paid core are no quicker than one after the other. A core there is about as quick as one here: 4 to 7 seconds a turn for BTN, 2 to 5 for the others.
+- Flops behind each line:
+
+| | checked through | 33% called | 75% called | 130% called |
+|---|---|---|---|---|
+| BTN, 92 flops | 91 | 69 | 52 | 17 |
+| CO, 50 | 47 | 40 | 31 | 3 |
+| HJ, 83 | 73 | 75 | 46 | 6 |
+| UTG, 118 | 97 | 99 | 60 | 6 |
+
+- App data: `trainer/web/data/turns/`, five files, 3.8 MB (1.4 MB packed for sending), one pot at a time and only when the page is opened.
+- The page says 48 things over 13 views. `turn-claims.py` works them out again from the solver's files without any code of the app: all 48 are found there too. With the figures dealt out at random: none.
+  A first rule (four flops of five) let through one that the second reckoning did not find; now it takes more than four of five.
+- New flops later: solve only what is new, then make the data again. The money limit is for everything ever done with the Volume, so it has to stand above what is used.
+
+      python bot/eval/turn-report-app.py WORK solve trainer/web/data/flops btn-bb --limit 4 --again --go
+      node trainer/turns.mjs WORK/turns
+
+  WORK is `bot/data/deep-runs/turn-report-all-2026-12-28`, or a copy: it knows what is solved. Its `pack` must stay as it is, else everything counts as new.
 
 ## What is stored today
 

@@ -37,7 +37,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     const n = +(await every.innerText()).match(/\d+/)[0];
     await (phone ? every.tap() : every.click());
     ok(rows < 15 && n > 80 && (await p.locator(".tr-list tbody tr").count()) === n && !(await every.count()), at(`ten flops first, all ${n} on demand`));
-    ok((await p.locator(".tr-hands small").allInnerTexts()).every((t) => /, \d+ flops$/.test(t)) && /\d+ flops/.test(await text(".fr-top .report")), at("every average says on how many flops it rests"));
+    ok((await p.locator(".tr-hands small").allInnerTexts()).every((t) => /, \d+ flops$/.test(t)) && /\d+ flops/.test(await text(".fr-top .report:not(.tr-list)")), at("every average says on how many flops it rests"));
     ok(await fits(), at("the page fits the screen"));
     if (phone) ok(await p.evaluate(() => [...document.querySelectorAll(".tr button.hr-row, .tr .seg button, .tr .rowlink, .tr .run")].every((e) => e.getBoundingClientRect().height >= 40)), at("everything to tap is tall enough"));
     ok(await p.evaluate(() => [...document.querySelectorAll(".tr .hr-row b, .tr .hr-row small, .tr .hr-row .num")].every((e) => e.scrollWidth <= e.clientWidth + 1 || getComputedStyle(e).display === "inline")), at("no words are cut off"));
