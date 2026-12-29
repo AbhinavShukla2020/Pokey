@@ -10,7 +10,7 @@ import { potsOf } from "./range-spots.js";
 import { styles } from "./range-style.js";
 import { POTS } from "./hands.js";
 import { about, asked } from "./hands-report.js";
-import { CARDS, average, cardsOf, current, isKind, lessons, linesOf, listed, load, sentences } from "./turns.js";
+import { CARDS, cardsFor, listed, load, sentences } from "./turns.js";
 
 const BETS = [{ t: "x" }, { t: "b", to: 1 }, { t: "b", to: 2 }, { t: "b", to: 3 }];
 const NAMES = ["Check", "50%", "100%", "150%"];
@@ -25,24 +25,24 @@ export async function show(el, opt, ctx, ix) {
   ctx.head({ title: "Turn cards", back: "Solved flops", onBack: () => ctx.open("flops", { match: opt.match }), tools: null });
   const sorry = (t, p, ...more) => (fill(el, h("div.load", h("h2", t), h("p", p), ...more)), null);
   const pots = potsOf(ix.filter((x) => !x.live && POTS.includes(x.match)));
-  let have, pot, file;
+  let have, pot, d;
   try {
     have = (await listed()).pots;
     pot = pots.find((p) => p.match === opt.match) || pots.find((p) => have[p.match]);
     if (!pot) return sorry("No solved turns yet", "This report needs solved flops with every turn card.");
-    file = current(await load(pot.match), pot.flops);
+    d = have[pot.match] ? await load(pot.match, pot.flops) : null;
   } catch {
     return sorry("The figures did not arrive", "Check your connection and try again.", h("button.btn", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again"));
   }
   opt.match = pot.match;
-  const lines = linesOf(file, pot.match);
+  const lines = d?.lines || [];
   const pick = h("select.match-pick.fr-pot", { "aria-label": "Which pot" }, pots.map((p) => h("option", { value: p.match, selected: p === pot }, `${p.who}, ${p.pot_type}${have[p.match] ? "" : " (no turns yet)"}`)));
   pick.addEventListener("change", () => ctx.open("flops", { turns: true, match: pick.value, line: opt.line }));
   const box = h("div");
   fill(el, h("div.fr.hr.tr", pick, box));
   if (!lines.length) {
     const other = pots.find((p) => p !== pot && have[p.match]);
-    fill(box, h("div.load", h("h2", "No turns solved for this pot yet"), h("p", `Its flops are solved, but not all turn cards behind them. Rather than guess from another pot, this page stays empty.`), other && h("button.btn", { type: "button", onclick: () => ctx.open("flops", { turns: true, match: other.match }) }, `See ${other.who}`)));
+    fill(box, h("div.load", h("h2", "No turns solved for this pot yet"), h("p", `${have[pot.match] ? "Its flops have been solved again since their turns were" : "Its flops are solved, but not all turn cards behind them"}. Rather than guess from another pot, this page stays empty.`), other && h("button.btn", { type: "button", onclick: () => ctx.open("flops", { turns: true, match: other.match }) }, `See ${other.who}`)));
     return null;
   }
   const [foe, who] = pot.flops[0].seats.map((s) => seatsOf(pot.flops[0])[s]);
@@ -51,14 +51,13 @@ export async function show(el, opt, ctx, ix) {
     const line = lines.find((l) => l.key === opt.line) || lines[0];
     opt.line = line.key;
     const again = line.bet > 0;
-    const enough = line.flops.length >= FEW.all;
-    const all = enough ? average(line.flops) : null;
-    const rows = CARDS.map(([id, name]) => ({ id, name, o: enough ? average(line.flops, isKind(id)) : null, n: line.flops.filter((r) => r.list.some(isKind(id))).length }));
+    const all = line.all;
+    const enough = !!all;
+    const rows = CARDS.map(([id, name]) => ({ id, name, o: line.kinds[id], n: line.flops.filter((r) => r.rows[id]).length }));
     const kind = rows.find((k) => k.id === opt.kind && k.o)?.id || "";
     opt.kind = kind;
-    const fits = kind ? isKind(kind) : () => true;
     const now = kind ? rows.find((k) => k.id === kind).o : all;
-    const said = sentences(lessons(line.flops), { who, foe, again });
+    const said = sentences(line.lessons, { who, foe, again });
     const say = !again ? `${foe} checks the flop and ${who} checks back. On the turn ${foe} checks again: does ${who} bet now?` : `${who} bets ${line.bet}% of the pot on the flop and ${foe} calls. ${foe} checks the turn: does ${who} bet again?`;
     const words = (mix) => mix.map((x, i) => `${i ? `bet ${NAMES[i]}` : "check"} ${about(x)}`).join(", ");
 
@@ -77,7 +76,7 @@ export async function show(el, opt, ctx, ix) {
         h("tbody", now.ans.map((a, i) => h("tr.still", h("td", h("b", NAMES[i + 1]), a && h("small", flopsSay(a.n))), h("td", about(now.mix[i + 1])), a ? [h("td", stack([a.f, a.c, a.r], ANSWER, `Fold ${about(a.f)}, call ${about(a.c)}, raise ${about(a.r)}`)), h("td", about(a.f)), h("td", about(a.c)), h("td", about(a.r))] : h("td.soft", { colspan: 4 }, "Bet on too few flops to say"))))));
       const known = now.hands.filter((k) => k.n && k.w >= 0.005);
       const hands = h("div.tr-hands", known.map((k) => h("div.hr-row", h("b", k.name), h("small", `${pct(k.w)} of ${who}'s hands, ${flopsSay(k.n)}`), stack([1 - k.a, k.a], [{ t: "x" }, { t: "b" }], `Bet ${about(k.a)}`), h("span.num", `bets ${about(k.a)}`))));
-      const l = line.flops.map((r) => ({ r, o: cardsOf(r, fits) })).filter((x) => x.o).sort((a, b) => b.o.bet - a.o.bet);
+      const l = line.flops.map((r) => ({ r, o: r.rows[kind] })).filter((x) => x.o).sort((a, b) => b.o.bet - a.o.bet);
       const at = l.find((x) => x.r.board === opt.flop) || l[0];
       opt.flop = at.r.board;
       // The first ones and the one that is open; the rest on demand.
@@ -90,17 +89,23 @@ export async function show(el, opt, ctx, ix) {
       return [h("h3", title), h("div.fr-top", h("div", h("h4", `What ${foe} answers`), sizes, now.lead >= 0.025 && h("p.soft.small", `Before that ${foe} bets first ${about(now.lead)} of the time, instead of checking.`), h("h4", `Which hands ${again ? "bet again" : "bet"}`), hands),
         h("div", h("h4", "Flop by flop"), list, grid(at.r, line)))];
     };
-    /** All cards of one flop. */
+    /** All cards of one flop; they come in a file of their own. */
     const grid = (r) => {
-      const to = new Map(r.list.flatMap((x) => like(x, r.cards).map((c) => [c, x])));
-      return h("section.tr-grid", h("h4", `Every turn card on ${prettyAll(r.cards)}`), h("div.runs", { role: "group", "aria-label": "Every turn card", "data-look": "mix" }, [3, 2, 1, 0].flatMap((s) => Array.from({ length: 13 }, (_, i) => {
+      const el = h("section.tr-grid", h("h4", `Every turn card on ${prettyAll(r.cards)}`), h("p.soft.small", "Loading the cards"));
+      const show = () => cardsFor(d, r.board).then((x) => fill(el, el.firstChild, cells(r, x[line.key])), () => fill(el, el.firstChild, h("p.soft.small", "The cards did not arrive. "), h("button.btn.small", { type: "button", onclick: show }, "Try again")));
+      show();
+      return el;
+    };
+    const cells = (r, cards) => {
+      const to = new Map(cards.flatMap((x) => like(x, r.cards).map((c) => [c, x])));
+      return [h("div.runs", { role: "group", "aria-label": "Every turn card", "data-look": "mix" }, [3, 2, 1, 0].flatMap((s) => Array.from({ length: 13 }, (_, i) => {
         const c = (12 - i) * 4 + s;
         const x = to.get(c);
-        const b = h("button.run", { type: "button", class: `c-${SUITS[s]}${x?.known ? " filled" : ""}${x && !fits(x) ? " tr-off" : ""}`, disabled: !x, "aria-label": x ? `${pretty(c)}: ${x.known ? words(x.mix) : `${foe} hardly ever checks`}` : pretty(c), onclick: () => ctx.open("flops", { id: r.id, steps: [...line.steps, cardName(c), 0] }) },
-          h("b", RANKS[rank(c)] === "T" ? "10" : RANKS[rank(c)], h("span", symbol(c))), h("small.num", x?.known ? about(x.bet ?? 1 - x.mix[0]) : ""));
+        const b = h("button.run", { type: "button", class: `c-${SUITS[s]}${x?.known ? " filled" : ""}${x && kind && x.kind !== kind ? " tr-off" : ""}`, disabled: !x, "aria-label": x ? `${pretty(c)}: ${x.known ? words(x.mix) : `${foe} hardly ever checks`}` : pretty(c), onclick: () => ctx.open("flops", { id: r.id, steps: [...line.steps, cardName(c), 0] }) },
+          h("b", RANKS[rank(c)] === "T" ? "10" : RANKS[rank(c)], h("span", symbol(c))), h("small.num", x?.known ? about(1 - x.mix[0]) : ""));
         if (x?.known) b.style.setProperty("--fill", mixFill(x.mix, BETS));
         return b;
-      }))), h("p.soft.small", `How often ${who} bets after a check. Tap a card to walk through that turn: it is solved on this device, which takes a few seconds.`));
+      }))), h("p.soft.small", `How often ${who} bets after a check. Tap a card to walk through that turn: it is solved on this device, which takes a few seconds.`)];
     };
     const facts = () => asked({ kind: "topic", title: `${who} on the turn: ${pot.who}, ${pot.pot_type}`, opener: "What should I learn from this about betting the turn?", facts: [`${pot.who}, ${pot.pot_type}, 100 bb. ${say} ${basis}`,
       ...[["", "All turn cards", all], ...rows.map((k) => [k.id, k.name, k.o])].filter(([, , o]) => o).map(([, n, o]) => `${n}: ${words(o.mix)}; ${who}'s equity ${points(o.up)} points; ${foe} bets first ${about(o.lead)}. ${o.ans.map((a, i) => a && `Against ${NAMES[i + 1]} ${foe} folds ${about(a.f)}, calls ${about(a.c)}, raises ${about(a.r)}.`).filter(Boolean).join(" ")}`),

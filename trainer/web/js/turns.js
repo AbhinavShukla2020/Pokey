@@ -2,8 +2,9 @@
 //
 //   cardKind(c, board)         "flush", "pair", "straight", "over" or "blank": what the turn card does to the flop, see CARDS
 //   record(tree, line, card)   what trainer/turns.mjs writes for one card into data/turns/; unpack() turns it back
-//   listed()                   data/turns/index.json: {lines, pots: {match: how many flops}}; load(match) that with the flops of one pot: {lines, pots: {[match]: ..}}
-//   current(file, list)        the file without flops that have been solved again since
+//   digest(file, match)        what the page shows of a pot, worked out ahead: averages, lessons, a row for each flop. cardFiles(): the turn cards of its flops in files of PART flops
+//   listed()                   data/turns/index.json: {lines, pots: {match: how many flops}}
+//   load(match)                the digest of a pot, ready for the page; cardsFor(d, board) the turn cards of one flop, its file fetched when it is wanted
 //   linesOf(file, match)       [{key, bet, flops: [{id, board, cards, w, eq, list: [one record a card]}]}]: the ways to the turn there are figures for
 //   average(flops, fits)       every card as often as it is dealt; null where too few flops have such cards
 //   lessons(flops)             what the cards clearly show, always one card against the others of the SAME flop; sentences() says it
@@ -90,17 +91,14 @@ function get(name) {
   return had.get(name);
 }
 export const listed = () => get("index");
-export async function load(match) {
-  const ix = await listed();
-  return { lines: ix.lines, pots: ix.pots[match] ? { [match]: await get(match) } : {} };
-}
 
 /** What tells one solution of a flop from another in the list of flops: with new charts or bets a flop keeps its name, and turns solved from the old one are of no use any more. */
 export const markOf = (x) => [x.root.ev, x.reply.ev, ...x.root.mix, ...x.reply.mix].join();
-/** The pots of the file with only those flops that the app still has in the solution their turns were solved from. `list`: entries of the list of flops. */
-export function current(f, list) {
-  const now = new Map(list.map((x) => [x.id, x.root && x.reply ? markOf(x) : ""]));
-  return { ...f, pots: Object.fromEntries(Object.entries(f.pots).map(([m, p]) => [m, Object.fromEntries(Object.entries(p).filter(([flop, x]) => now.get(`${m}-${flop}`) === x.is))]).filter(([, p]) => Object.keys(p).length)) };
+/** One word for the solutions of these flops: `is` gives markOf() of each. */
+function seal(boards, is) {
+  let x = 2166136261;
+  for (const c of boards.map((f) => `${f}:${is(f)};`).join("")) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0;
+  return x.toString(36);
 }
 
 /** Bets on the turn, as shares of the pot. */
@@ -151,6 +149,41 @@ export function average(flops, fits = () => true, least = FEW.kind) {
   return { flops: l.length, cards: sum(l.map((o) => o.n)), bet: after((o) => o.bet), mix: [0, 1, 2, 3].map((i) => after((o) => o.mix[i])), lead: m((o) => o.lead), up: m((o) => o.up), ans, hands };
 }
 export const isKind = (id) => (x) => x.kind === id;
+
+/* ---------- ready for the page ---------- */
+
+/** So many flops share a file of turn cards. */
+export const PART = 150;
+const short = (x) => JSON.parse(JSON.stringify(x), (_, y) => (typeof y === "number" ? Math.round(y * 1e4) / 1e4 : y));
+/** {seal, boards, lines: [{key, bet, of, all, kinds: {id: average}, lessons, flops: [[number in `boards`, a row for all cards and one for each of CARDS]]}]}; a row: [cards, bets of 50, 100, 150% in thousandths] or 0. */
+export function digest(f, match) {
+  const boards = Object.keys(f.pots[match]);
+  return short({ seal: seal(boards, (b) => f.pots[match][b].is), boards, lines: linesOf(f, match).map(({ key, bet, flops }) => {
+    const enough = flops.length >= FEW.all;
+    const row = (r, fits) => { const o = cardsOf(r, fits); return o ? [o.n, ...o.mix.slice(1).map(mil)] : 0; };
+    return { key, bet, of: boards.length, all: enough ? average(flops) : null, kinds: enough ? Object.fromEntries(CARDS.map(([id]) => [id, average(flops, isKind(id))])) : {}, lessons: lessons(flops),
+      flops: flops.map((r) => [boards.indexOf(r.board), row(r), ...CARDS.map(([id]) => row(r, isKind(id)))]) };
+  }) });
+}
+/** [{board: {key: {card: [bets of 50, 100, 150%, the big blind first]}}}], in thousandths, in the order of `boards`. */
+export function cardFiles(f, match) {
+  const l = Object.entries(f.pots[match]).map(([b, x]) => [b, Object.fromEntries(Object.entries(x.lines).map(([k, { cards }]) => [k, Object.fromEntries(Object.entries(cards).map(([c, r]) => [c, [r[5], r[6], r[7], r[3]]]))]))]);
+  return Array.from({ length: Math.ceil(l.length / PART) }, (_, i) => Object.fromEntries(l.slice(i * PART, (i + 1) * PART)));
+}
+/** The digest with names instead of places. `list`: the flops of the pot in the app. null: they have been solved again since, so its figures are no longer true. */
+export async function load(match, list) {
+  const d = await get(match);
+  const now = new Map(list.filter((x) => x.root && x.reply).map((x) => [x.id, markOf(x)]));
+  if (seal(d.boards, (b) => now.get(`${match}-${b}`)) !== d.seal) return null;
+  const row = (r) => (r ? { n: r[0], bet: (r[1] + r[2] + r[3]) / 1000, mix: [1000 - r[1] - r[2] - r[3], r[1], r[2], r[3]].map((x) => x / 1000) } : null);
+  return { match, boards: d.boards, lines: d.lines.map((l) => ({ ...l, steps: l.key.split(".").map(Number), flops: l.flops.map(([i, all, ...rest]) => ({ board: d.boards[i], id: `${match}-${d.boards[i]}`, cards: parse(d.boards[i]), rows: { "": row(all), ...Object.fromEntries(CARDS.map(([id], k) => [id, row(rest[k])])) } })) })) };
+}
+/** {key: [{c, kind, known, mix}]} */
+export async function cardsFor(d, board) {
+  const f = await get(`${d.match}-cards-${Math.floor(d.boards.indexOf(board) / PART) + 1}`);
+  const on = parse(board);
+  return Object.fromEntries(Object.entries(f[board]).map(([k, l]) => [k, Object.entries(l).map(([name, [x, y, z, lead]]) => { const [c] = parse(name); return { c, kind: cardKind(c, on), known: 1 - lead / 1000 >= RARE, mix: [1000 - x - y - z, x, y, z].map((v) => v / 1000) }; })]));
+}
 
 /* ---------- what the cards clearly show ---------- */
 

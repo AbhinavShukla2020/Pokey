@@ -25,7 +25,7 @@ if LOCAL and __name__ != "__main__":
 NAME, CAP, ACCOUNT, SINCE = "turn-report", 9.5, 170.0, "2026-12-28"
 CORES, GIB, CORE_HOUR, GIB_HOUR = 1, 0.75, 0.0473, 0.0080
 RATE = CORES * CORE_HOUR + GIB * GIB_HOUR
-SECONDS, STARTS, AT_ONCE, RUST = 5400, 2, 30, "1.100.1"
+SECONDS, STARTS, AT_ONCE, RUST = 5400, 2, 60, "1.100.1"
 WORK = pathlib.Path(sys.argv[1]).resolve() if LOCAL and len(sys.argv) > 1 else pathlib.Path("/none")
 STORE, TMP = pathlib.Path("/store"), pathlib.Path("/tmp")
 SOURCE = ["bot/Cargo.toml", "bot/Cargo.lock", "bot/src", "bot/exact/Cargo.toml", "bot/exact/Cargo.lock", "bot/exact/build.rs", "bot/exact/src", "trainer/library.json", "trainer/engine/Cargo.toml", "trainer/engine/Cargo.lock", "trainer/engine/build.rs", "trainer/engine/src"]
@@ -294,7 +294,7 @@ def main():
         print(f"{clock()} app {app.app_id}: {len(calls)} calls are out", flush=True)
         log, last = open(WORK / "ledger.jsonl", "a", buffering=1), 0
         while calls:
-            for tag, c in list(calls.items()):
+            for tag, c in list(calls.items())[:90]:  # they are done about in order; asking all of them takes minutes
                 try:
                     r = c.get(timeout=0)
                 except (TimeoutError, modal.exception.TimeoutError) as e:

@@ -1,5 +1,4 @@
 {
- "about": "The turn behind stored flops. For a pot, a flop (w: its weight in an average, is: what tells its solution from another one of the same flop) and the actions on the flop: the raiser's equity before the turn (eq), and for every card a list: how many cards that differ only by a suit it stands for, how often it comes, then in thousandths the raiser's equity, how often the big blind bets first, the raiser after a check: check, bet 50, 100, 150%, and the big blind's folds and calls against each of these bets (0 0 where the bet is made in under 5% of the cases); then for each of big, set, two, over, top, topweak, mid, low, flush, straight, gut, high, air the share of the raiser's hands in thousandths and in how many percent of the cases they bet.",
  "lines": [
   {
    "key": "0.0",

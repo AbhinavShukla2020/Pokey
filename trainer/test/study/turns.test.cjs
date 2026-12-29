@@ -14,6 +14,8 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     const p = await ctx.newPage();
     p.setDefaultTimeout(60000);
     const errs = [];
+    const files = [];
+    p.on("request", (r) => { const f = r.url().match(/data\/turns\/(.*)\.json/); if (f) files.push(f[1]); });
     p.on("console", (m) => m.type() === "error" && !/404|Failed to load/.test(m.text()) && errs.push(m.text()));
     p.on("pageerror", (e) => errs.push(e.stack || e.message));
     const open = (o) => p.evaluate((x) => import("/js/app.js").then((m) => m.go("study", x)), o);
@@ -29,6 +31,8 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     await open({ mode: "flops", match: "btn-bb" });
     await tap('.lib-bar button:has-text("Turn cards")');
     await p.waitForSelector(".tr-row");
+    await p.waitForSelector(".tr-grid .run");
+    ok(files.sort().join().replace(/-cards-\d/, "-cards") === "btn-bb,btn-bb-cards,index", at(`opening it takes three files (${files})`));
     ok((await p.locator(".tr-row").count()) === 6 && (await p.locator('.tr-row[aria-pressed="true"]').count()) === 1, at("all cards and five kinds, one picked"));
     ok(/BTN checks back/.test(await text(".fr-say")) && /nearest 5%/.test(await text(".hr-says")) && /all 49 turn cards/.test(await text(".hr-says")), at("what happened, and what the figures rest on"));
     ok((await p.locator(".tr-list tbody tr").count()) >= 8 && (await p.locator(".tr-grid .run:not([disabled])").count()) === 49, at("flop by flop, and 49 cards of one flop"));
@@ -47,12 +51,14 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     ok(/bets 33% of the pot on the flop and BB calls/.test(await text(".fr-say")), at("after a bet and a call"));
     const id = await p.locator(".tr-row:not([disabled])").nth(1).getAttribute("data-kind");
     await tap(`.tr-row[data-kind="${id}"]`);
+    await p.waitForSelector(".tr-grid .run");
     ok((await p.getAttribute(`.tr-row[data-kind="${id}"]`, "aria-pressed")) === "true" && (await p.locator(".tr-grid .run.tr-off").count()) > 0, at("one kind of card, the others step back"));
     ok(await fits(), at("it fits the screen"));
     await shot("turns-bet");
     await tap(".tr-list .rowlink >> nth=1");
     const board = await p.getAttribute('.tr-list .rowlink[aria-pressed="true"]', "aria-label");
     ok((await text(".tr-grid h4")).endsWith(board.replace("Turn cards on ", "")), at("another flop, its own cards"));
+    await p.waitForSelector(".tr-grid .run");
     const run = p.locator(".tr-grid .run:not([disabled]):not(.tr-off)").first();
     const said = await run.getAttribute("aria-label");
     await (phone ? run.tap() : run.click());
@@ -87,6 +93,13 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     await p2.unroute("**/data/turns/utg-bb.json");
     await (phone ? p2.tap('button:has-text("Try again")') : p2.click('button:has-text("Try again")'));
     ok(await p2.waitForSelector(".tr-row").then(() => true, () => false), at("and comes when asked again"));
+    await p2.route("**/data/turns/hj-bb-cards-*.json", (r) => r.abort());
+    await open2("hj-bb");
+    await p2.waitForSelector('.tr-grid button:has-text("Try again")');
+    ok((await p2.locator(".tr-row").count()) === 6 && /cards did not arrive/.test(await p2.locator(".tr-grid").innerText()), at("without the cards of a flop the rest still stands"));
+    await p2.unroute("**/data/turns/hj-bb-cards-*.json");
+    await (phone ? p2.tap(".tr-grid button") : p2.click(".tr-grid button"));
+    ok(await p2.waitForSelector(".tr-grid .run").then(() => true, () => false), at("and they come when asked again"));
     await open2("co-bb");
     await p2.waitForSelector(".tr .load");
     ok(/No turns solved for this pot yet/.test(await p2.locator(".tr").innerText()) && !(await p2.locator(".tr-row").count()), at("a pot without turns says so and shows no figure"));
