@@ -32,9 +32,9 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     ok(/\d+ flops\..*do not say which/s.test(await text(".hr-go")) && (await fits()), at("By hand offers the drill and says that other hands are mixed in"));
     if (phone) ok(await p.evaluate(() => document.querySelector(".hr-go button").getBoundingClientRect().height >= 40), at("the button is tall enough"));
     await shot("hand");
-    await p.evaluate(() => [...document.querySelectorAll(".hr .chip-btn")].find((e) => e.dataset.k === "king").click());
+    await p.evaluate(() => [...document.querySelectorAll(".hr .chip-btn")].find((e) => e.dataset.k === "monotone").click());
     await p.evaluate(() => document.querySelector('.hr-row[data-kind="low"]').click());
-    ok(/Too few flops to practise: only 7/.test(await text(".hr-go")) && !(await p.locator(".hr-go button").count()), at("too few flops: it says so and has no button"));
+    ok(/Too few flops to practise: only \d/.test(await text(".hr-go")) && !(await p.locator(".hr-go button").count()), at("too few flops: it says so and has no button"));
     await shot("few");
     await open({ hands: true, match: "btn-bb", job: "bet", kind: "mid" });
     await p.waitForSelector(".hr-go");

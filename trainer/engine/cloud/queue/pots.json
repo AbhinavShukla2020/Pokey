@@ -1,0 +1,235 @@
+{
+ "note": "How often a hand at a table of eight ends up in each two-player pot when everybody plays our charts, per 1,000 hands. The first three seats open the same hands in these charts, so a pot after any of them is the one after utg. live: the first raise is to 5 bb and players open as often as they do to 2.5 bb. Real low-stakes games have more callers, more pots with three and more players and more limps than this. Made on 26 December 2026 with charts a112a276d6966d89527cc8439c3f6202.",
+ "standard": {
+  "utg-bb": {
+   "line": "R f f f f c",
+   "per_1000": 46.45
+  },
+  "limp-bb": {
+   "line": "f f f f c x",
+   "per_1000": 32.57
+  },
+  "btn-bb": {
+   "line": "f f f R f c",
+   "per_1000": 25.37
+  },
+  "sb-bb": {
+   "line": "f f f f R c",
+   "per_1000": 19.24
+  },
+  "hj-bb": {
+   "line": "f R f f f c",
+   "per_1000": 18.43
+  },
+  "co-bb": {
+   "line": "f f R f f c",
+   "per_1000": 17.49
+  },
+  "utg-sb": {
+   "line": "R f f f c f",
+   "per_1000": 13.77
+  },
+  "utg-btn": {
+   "line": "R f f c f f",
+   "per_1000": 12.01
+  },
+  "utg-co": {
+   "line": "R f c f f f",
+   "per_1000": 7.86
+  },
+  "utg-hj": {
+   "line": "R c f f f f",
+   "per_1000": 5.6
+  },
+  "btn-sb": {
+   "line": "f f f R c f",
+   "per_1000": 5.48
+  },
+  "hj-btn": {
+   "line": "f R f c f f",
+   "per_1000": 4.71
+  },
+  "co-sb": {
+   "line": "f f R f c f",
+   "per_1000": 4.56
+  },
+  "hj-sb": {
+   "line": "f R f f c f",
+   "per_1000": 4.46
+  },
+  "iso-bb-sb": {
+   "line": "f f f f c L c",
+   "per_1000": 4.1
+  },
+  "utg-btn3": {
+   "line": "R f f R f f c",
+   "per_1000": 3.63
+  },
+  "utg-bb3": {
+   "line": "R f f f f R c",
+   "per_1000": 3.47
+  },
+  "btn-bb3": {
+   "line": "f f f R f R c",
+   "per_1000": 3.36
+  },
+  "co-btn": {
+   "line": "f f R c f f",
+   "per_1000": 3.28
+  },
+  "hj-co": {
+   "line": "f R c f f f",
+   "per_1000": 3.1
+  },
+  "utg-sb3": {
+   "line": "R f f f R f c",
+   "per_1000": 3.05
+  },
+  "utg-co3": {
+   "line": "R f R f f f c",
+   "per_1000": 2.66
+  },
+  "btn-sb3": {
+   "line": "f f f R R f c",
+   "per_1000": 2.66
+  },
+  "utg-hj3": {
+   "line": "R R f f f f c",
+   "per_1000": 2.08
+  },
+  "hj-bb3": {
+   "line": "f R f f f R c",
+   "per_1000": 2.03
+  },
+  "hj-btn3": {
+   "line": "f R f R f f c",
+   "per_1000": 2.03
+  },
+  "co-bb3": {
+   "line": "f f R f f R c",
+   "per_1000": 2.01
+  },
+  "co-btn3": {
+   "line": "f f R R f f c",
+   "per_1000": 1.86
+  },
+  "co-sb3": {
+   "line": "f f R f R f c",
+   "per_1000": 1.69
+  }
+ },
+ "live": {
+  "limp-bb": {
+   "line": "f f f f c x",
+   "per_1000": 32.57
+  },
+  "utg-bb5": {
+   "line": "r5 f f f f c",
+   "per_1000": 15.1
+  },
+  "sb-bb5": {
+   "line": "f f f f r5 c",
+   "per_1000": 14.09
+  },
+  "btn-bb5": {
+   "line": "f f f r5 f c",
+   "per_1000": 13.79
+  },
+  "co-bb5": {
+   "line": "f f r5 f f c",
+   "per_1000": 8.27
+  },
+  "utg-btn5": {
+   "line": "r5 f f c f f",
+   "per_1000": 8.15
+  },
+  "utg-co5": {
+   "line": "r5 f c f f f",
+   "per_1000": 7.88
+  },
+  "utg-sb5": {
+   "line": "r5 f f f c f",
+   "per_1000": 6.37
+  },
+  "utg-hj5": {
+   "line": "r5 c f f f f",
+   "per_1000": 6.19
+  },
+  "hj-bb5": {
+   "line": "f r5 f f f c",
+   "per_1000": 4.99
+  },
+  "btn-sb5": {
+   "line": "f f f r5 c f",
+   "per_1000": 3.76
+  },
+  "iso-bb-sb": {
+   "line": "f f f f c L c",
+   "per_1000": 3.42
+  },
+  "hj-btn5": {
+   "line": "f r5 f c f f",
+   "per_1000": 2.96
+  },
+  "co-sb5": {
+   "line": "f f r5 f c f",
+   "per_1000": 2.57
+  },
+  "co-btn5": {
+   "line": "f f r5 c f f",
+   "per_1000": 2.5
+  },
+  "utg-sb35": {
+   "line": "r5 f f f R f c",
+   "per_1000": 2.12
+  },
+  "hj-sb5": {
+   "line": "f r5 f f c f",
+   "per_1000": 2.09
+  },
+  "hj-co5": {
+   "line": "f r5 c f f f",
+   "per_1000": 1.95
+  },
+  "btn-bb35": {
+   "line": "f f f r5 f R c",
+   "per_1000": 1.62
+  },
+  "btn-sb35": {
+   "line": "f f f r5 R f c",
+   "per_1000": 1.11
+  },
+  "utg-bb35": {
+   "line": "r5 f f f f R c",
+   "per_1000": 1.11
+  },
+  "co-bb35": {
+   "line": "f f r5 f f R c",
+   "per_1000": 0.94
+  },
+  "hj-bb35": {
+   "line": "f r5 f f f R c",
+   "per_1000": 0.94
+  },
+  "sb-bb35": {
+   "line": "f f f f r5 R c",
+   "per_1000": 0.89
+  },
+  "utg-btn35": {
+   "line": "r5 f f R f f c",
+   "per_1000": 0.85
+  },
+  "co-sb35": {
+   "line": "f f r5 f R f c",
+   "per_1000": 0.69
+  },
+  "utg-co35": {
+   "line": "r5 f R f f f c",
+   "per_1000": 0.69
+  },
+  "hj-co35": {
+   "line": "f r5 R f f f c",
+   "per_1000": 0.65
+  }
+ }
+}

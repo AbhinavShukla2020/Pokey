@@ -15,7 +15,7 @@ import { listText } from "./plain.mjs";
 install();
 const { Tree } = await import("./web/js/tree.js");
 const { entryFor } = await import("./web/js/flop-pool.js");
-const { preflop } = await import("./web/js/engine.js");
+const { equity, preflop } = await import("./web/js/engine.js");
 const { CLASS } = await import("./web/js/cards.js");
 const { facesOf } = await import("./web/js/facing.js");
 const { recorded, simplified } = await import("./web/js/menu.js");
@@ -71,21 +71,26 @@ for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".bin")).sort()) {
     return { acts: n.acts, mix: n.mix.map((x) => Math.round(x * 1000) / 1000), ev: Math.round(n.ev * 1000) / 1000 };
   };
   const e = await entryFor(h.line, 100, h.board, h.players);
+  // What the first player's range is worth if all were checked down, so that Study need not work it out for every flop of a pot.
+  const [a, b2] = h.hands.map((l, p) => l.map((c, i) => [c, h.weights[p][i] / 1000]));
+  const eq = Math.round((await equity({ a, b: b2, board: h.board })).equity * 1e4) / 1e4;
   out.push({
     id: h.id, match: h.match, who: e.who, pot_type: e.pot_type, ...(e.note && { note: e.note }), ...tableOf(h.players), line: h.line, seats: h.seats, board: h.board,
-    betting: h.betting, pot: h.pot, stack: h.stack, exploit: Math.round(h.exploit * 1e4) / 1e4, ev: h.ev.map((x) => Math.round(x * 100) / 100), kb: Math.round(raw.length / 1024),
+    betting: h.betting, pot: h.pot, stack: h.stack, exploit: Math.round(h.exploit * 1e4) / 1e4, ev: h.ev.map((x) => Math.round(x * 100) / 100), eq, kb: Math.round(raw.length / 1024),
     root: await brief([]), reply: await brief([0]), face: await facesOf(t),
   });
 }
 await stopWorkers();
 
 const order = Object.keys(plan.matches);
-const place = (x) => (plan.flops.indexOf(x.board) + 1 || 99);
+// The first flops as in the plan, then those that were there before in their old order, then new ones: files of the hosted copy that hold earlier flops stay as they are.
+const before = fs.existsSync(dir + "index.json") ? new Map(entries(JSON.parse(fs.readFileSync(dir + "index.json"))).map((x, i) => [x.id, i])) : new Map();
+const place = (x) => plan.flops.indexOf(x.board) + 1 || 1e3 + (before.get(x.id) ?? 1e6);
 out.sort((a, b) => order.indexOf(a.match) - order.indexOf(b.match) || place(a) - place(b));
 for (const m of order) {
   // A flop with too few bet sizes is listed only so that an old link to it is answered: it is never dealt, and has no share (menu.js).
   const l = out.filter((x) => x.match === m && !(simplified(recorded(x.betting)) && (x.w = 0) === 0));
-  weigh(l.map((x) => x.board)).forEach((w, i) => (l[i].w = Math.round(w * 1e4) / 1e4));
+  weigh(l.map((x) => x.board)).forEach((w, i) => (l[i].w = +w.toFixed(l.length > 150 ? 5 : 4)));
 }
 // What the flops of a pot have in common stands there once (plain.mjs). The app has to read the same out of it, or nothing is written.
 const text = listText(out);

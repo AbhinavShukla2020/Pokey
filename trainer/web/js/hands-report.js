@@ -12,7 +12,7 @@ import { potsOf } from "./range-spots.js";
 import { dealt, kindOn } from "./range-score.js";
 import { styles } from "./range-style.js";
 import { wrongFrom } from "./menu.js";
-import { POTS, handDrill, jobsOf, lessons, load, listSay, sentences, table, verdict, where } from "./hands.js";
+import { POTS, handDrill, jobsOf, lessons, load, listSay, raisedAgain, sentences, table, verdict, where } from "./hands.js";
 
 
 /** The button to Practice with what it deals, or the reason why there is none. `d`: handDrill() or seatDrill(). */
@@ -93,7 +93,7 @@ export async function show(el, opt, ctx, ix) {
       : h("button.hr-row", { type: "button", disabled: true }, h("b", o.name), h("small", "Too few flops with such hands")))));
     const key = h("p.hr-key", acts.map((a) => h("span", h("i", { style: { background: actColor(a, acts) } }), { x: "Check", b: "Bet, any size", f: "Fold", c: job.raised ? "Go on" : "Call", r: "Raise" }[a.t])));
     const early = wrongFrom(pot.match) > 0;
-    const basis = `${opt.tex.length ? `${rows.length} of the ${job.flops.length}` : job.flops.length} solved flops${bet ? "" : ` on which ${names[1]} really bets this size${job.raised ? ` and ${names[0]} really raises it` : ""}`}, each counted as often as such flops are dealt. How often a hand mixes is known only roughly, so shares are to the nearest 5%. A mistake is what Practice would mark as one${early ? "; in this pot a play the solver seldom makes needs a large loss for that" : ""}. Bet sizes are not graded.${job.raised ? " The solution holds one size of raise, and on nearly all flops no raise after it, so going on is a call." : ""}`;
+    const basis = `${opt.tex.length ? `${rows.length} of the ${job.flops.length}` : job.flops.length} solved flops${bet ? "" : ` on which ${names[1]} really bets this size${job.raised ? ` and ${names[0]} really raises it` : ""}`}, each counted as often as such flops are dealt. How often a hand mixes is known only roughly, so shares are to the nearest 5%. A mistake is what Practice would mark as one${early ? "; in this pot a play the solver seldom makes needs a large loss for that" : ""}. Bet sizes are not graded.${job.raised ? ` The solution holds one size of raise, and ${raisedAgain(job) ? "after it only all-in" : "no raise after it, so going on is a call"}.` : ""}`;
 
     const list = () => {
       if (!kind) return null;

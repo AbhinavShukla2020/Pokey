@@ -86,7 +86,7 @@ the ones it belongs to (`<meta name="pokey-data">`: `tables`, `flops` and `multi
 `js/worker.js` keeps charts and engine in the browser's cache `pokey-data` and drops older ones. Without that `<meta>`, as in `web/`, the `.bin` files are read.
 The engine gets the entries in pieces of 256 KB (`load_more`), so that the charts
 are never in its memory both as a file and as tables; an engine built before that takes the whole file and needs twice the room. `web/` itself, our own server and the tests use the plain files. `node trainer/test/speed/measure.cjs` measures the start on a slow phone.
-**Solved flops on the hosted copy.** `pack.mjs` puts flops of one kind of pot together, up to 600 kB of text a file (`together`, `packText`); a flop with turns and every
+**Solved flops on the hosted copy.** `pack.mjs` puts flops of one kind of pot together, up to 600 kB of text a file, or 2 MB (about 450 kB on the way) in a pot with more than 150 flops, since a version may hold 512 files; when room runs out, a bigger `TOGETHER` for all pots frees about 60 files at 900 kB, at the price of fetching every flop file once more (`together`, `packText`); a flop with turns and every
 multiway pot has its own. New flops come last in their pot, so earlier files keep their names. The list says once what the flops of a pot share (`listText`, turned back by
 `entries()` in `stored.js`); `libraryIndex()` gives the same entries as ever, and a plain array, single files and `.bin` files are still read. `openFlop(id)` fetches the
 file a flop is in, checks it by the sum in its name, and `js/kept-files.js` keeps it on the device (80 MB, least recently opened goes first; where nothing can
@@ -177,6 +177,12 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   One voice: the words never doubt what the grade above them decided. Ahead by less than the solution can be off (`code: "lean"` in `because.js`, `deep` is the reason for the
   solver's play all the same), a graded answer reads how little the other choice costs, and one without a grade which way the solver leans; beyond that margin nothing is called unsure.
   `voiceFault` in `plain-claims.mjs` holds this for every choice. `closeSize()` in `model.js`: close only between two sizes, so the heading says that and not that the play is close.
+  `js/telling.js` counts what is special about this very hand, so that the reason is not one that fits any hand: every draw at once and whether its flush is the best one, what most
+  of the hands behind a bet have in common, whether hands without a pair have a draw or still beat the player's, which card of the player's takes calls, better hands or bluffs away (river only), whether
+  nearly the whole range checks to whoever raised or bet last, and which seats play the hand before the flop (`seatsSay`, from the charts and the measured hands; what was measured too roughly is not named).
+  The rule must not speak against the lesson: after a wrong fold no rule says how much a big bet asks for. A thought behind the player's choice is taken up once, in the reason or before it, not in both.
+  The sum of a price is shown only where the hand is within 12 points of it. A deep all-in on the river is left out and the player's own play explained against the rest (`gradedOthers` in `model.js`).
+  `test/tutor/words-look.mjs [n] [seed]` deals the default Practice, answers two in three wrong, and prints text, rule, note and figures, with every sentence checked.
   Each sentence has a kind in `test/tutor/plain-claims.mjs`, which works it out again from the solution or
   the charts; `claims.mjs` and `pre-claims.mjs` ask it for every choice of every decision, and a new sentence without a kind fails.
   A sentence can hold and still be the wrong one to say. `test/tutor/audit-look.mjs [spots] [seed]` prints what Practice says next to the figures, to be read by
@@ -342,7 +348,7 @@ Import other people's modules lazily (`await import("./tutor.js")`) inside try/c
   The figures are `data/turns/`, one file a pot, fetched when the page is opened, written by `node turns.mjs FOLDER` from flops whose 49 turn cards were all solved by `engine/src/bin/turns.rs` the way the app solves a turn (`TURN`, `LATE` in `tree.js`), so a card opened from the report shows the same play. A flop is refused when it was solved
   from another flop solution than the app has, with other bets or less exactly. A way through the flop that is rare (`RARE`) is not in it; a line with fewer than eight flops gets no average. A flop that is solved again drops out of the report (`current()`) until its turns are, too. Plan for more: `bot/eval/turn-report-plan.md`.
 * `js/openers.js` and `js/openers-report.js` ("By seat"; `{seats: true, two, tex, board}`): the same flop after a raise from UTG, HJ, CO or BTN, all called by the big blind. Only flops stored for every seat shown are compared (`sharedBy()`), so averages never mix up the seat with the sample.
-  `now` in `data/flop-hands.json` holds the raiser's equity and both sides' share of a good top pair or better.
+  `now` in `data/flop-hands.json` holds the raiser's equity and both sides' share of a good top pair or better. `with` holds the weight of a flop among those that these seats share: the pots have unequal numbers of flops, so the weights of the list would not do.
   "Practise this" in both is a custom drill whose description has a part of its own, `study: {match, job, kind, tex}` or `{seats, tex}` (`handDrill()`, `seatDrill()` in `hands.js`; not in `SPEC_HELP`, the tutor does not write it).
   `dealFrom()` chooses flop, size and kind of hand by the figures; `studyDeal()` in `drills.js` deals them. A part of the hands comes from the nearest kinds with the opposite answer, and which side they are on follows what
   was dealt so far, so that neither "always fold" nor "always go on" does well. Too few flops (12 for the hands asked for, 8 for the others): a sentence instead of the button. The raiser's own bet has no such drill,

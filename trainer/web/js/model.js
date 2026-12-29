@@ -413,6 +413,11 @@ function others(d, deep, kept) {
   const low = Math.min(...rest.map((i) => d.ev[i]));
   return { ...d, deep: [], freq: d.freq.map((f, i) => (deep.includes(i) ? 0 : i === to ? f + shareOf(d, deep) : f)), ev: d.ev.map((e, i) => (deep.includes(i) ? Math.min(e, low) : e)) };
 }
+/** The same where that all-in is left out of the grade of play `i`, or null: what is best among the plays that count, for the words. */
+export function gradedOthers(d, i) {
+  const deep = deepOnes(d);
+  return deep.length && !deep.includes(i) && !isHint(d) && !offLine(d) && !d.proxy && shareOf(d, deep) >= 0.15 && !grade(d, i).deep && counts(grade(d, i)) ? others(d, deep) : null;
+}
 /** Where the solver goes all-in so deep often enough to be told, or the choice is that all-in and has no grade for it: what there is to say of it. Else "". */
 export function deepSay(d, i) {
   const deep = deepOnes(d);
