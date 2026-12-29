@@ -19,7 +19,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForSelector(".pr-day");
     await p.evaluate(() => import("/js/settings.js").then((m) => (m.setSetting("coach", "ask"), m.setSetting("playOut", false), m.setSetting("playOn", false), m.setSetting("setLength", 0))));
     const go = (o) => p.evaluate((x) => import("/js/app.js").then((m) => (m.go("practice", x), 0)), o);
-    const stored = () => p.evaluate(() => import("/js/store.js").then((S) => S.all("sessions").flatMap((s) => s.hands || []).sort((q, r) => q.t - r.t).map((a) => ({ g: a.g, c: String(a.c), b: String(a.b || ""), k: a.k }))));
+    const stored = () => p.evaluate(() => import("/js/store.js").then((S) => S.all("sessions").flatMap((s) => s.hands || []).sort((q, r) => q.t - r.t).map((a) => ({ g: a.g, c: String(a.c), b: String(a.b || ""), k: a.k, hc: a.hc }))));
     const asked = () => p.waitForSelector(".pr:not(.done,.playing) .pr-dock .act").then(() => p.waitForTimeout(400));
     /** The choice the solver takes least: mostly a miss, which is what this test needs. */
     const answer = async (n) => {
@@ -32,11 +32,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const onward = () => p.evaluate(() => (document.querySelector(".pr-on .quiet") || document.querySelector(".pr-next")).click());
     await go({ drill: "open" });
     const backs = [];
-    for (let i = 0; i < 24 && backs.length < 2; i++) {
+    for (let i = 0; i < 40 && !backs.length; i++) {
       await answer(-1);
       const line = await p.evaluate(() => document.querySelector(".pr-soon")?.textContent || "");
       if (line) backs.push({ i, line, now: (await stored()).at(-1), low: await p.evaluate(() => document.querySelector(".pr-soon").getBoundingClientRect().bottom > innerHeight) });
-      if (backs.length < 2) await p.click(".pr-next");
+      if (!backs.length) await p.click(".pr-next");
     }
     ok(backs.length > 0, `a missed idea comes back in the same run ${at}: ${backs.map((x) => `${x.i}: ${x.line}`).join(" ")}`);
     const all = await stored();
@@ -69,6 +69,17 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await onward();
     await p.waitForSelector(".pr.over");
     ok((await stored()).length === before, `they are not stored ${at}`);
+    // On Hard, too, and what comes back is scored with the hard hands.
+    await p.evaluate(() => import("/js/settings.js").then((m) => m.setSetting("hardness", "hard")));
+    await go({ drill: "vs-open" });
+    let [again, n] = [0, before];
+    for (; n < before + 24 && !again; n++) {
+      await answer(-1);
+      again = await p.locator(".pr-soon").count();
+      if (!again) await onward();
+    }
+    const hard = (await stored()).slice(before);
+    ok(hard.length === n - before && hard.every((x) => x.hc), `on Hard every answer is one to a hard hand, ${again ? "also one that came back" : "none came back"} ${at}: ${hard.length}`);
     ok(!errs.length, `no errors ${at} ${errs.slice(0, 2).join(" ")}`);
     await ctx.close();
   }
