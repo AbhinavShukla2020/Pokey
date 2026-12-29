@@ -257,8 +257,12 @@ export function lowStakes(d, i, { simple } = {}) {
   }
   // Told to bet or raise after a bet or raise that was too big: then that one is not what is meant.
   const over = wrong && !a.same && !a.size && k === "raise" && to === k && d.acts[i].to > d.acts[a.to].to + 1e-6;
+  if (a.same && level(d, a.from)) return { rule: a.rule, same: true, wrong, text: a.say.replace(SAME, `Here it does matter: ${d.acts[a.from].t === "b" ? "bet" : kindOf(d.acts[a.from])}.`) };
   return { rule: a.rule, same: !!a.same, wrong, text: [over ? a.say.replace(/\. /, ", but not this big. ") : a.say, a.but].filter(Boolean).join(" ") };
 }
+
+/** Is another kind of play worth about as much? Then "play it like the solver" says nothing: the players are what decides. */
+const level = (d, i) => !!d.street && d.acts.some((a, j) => kindOf(a) !== kindOf(d.acts[i]) && d.ev[i] - d.ev[j] <= 0.01 * d.pot);
 
 /** For the chat: what is assumed, and what follows from it for this hand. Kept apart from everything the solver says. */
 export function lowLines(d, i, opt) {

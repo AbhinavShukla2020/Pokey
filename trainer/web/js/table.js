@@ -47,8 +47,9 @@ const EASE = 2; // things may touch by this much before anything is moved; the t
  * a card, the pot or another bet moves to the nearest free place that is still nearer to its own seat than to any other. Where there is
  * none, its chips step back and leave the number. The places for bets in the style sheets hold only until the table has its size.
  */
-export function settle(el) {
+export function settle(el, tight = false) {
   if (!el.isConnected || !el.clientWidth) return;
+  el.classList.toggle("tight", tight);
   const moving = el.getAnimations?.({ subtree: true }).some((a) => a.playState === "running" && a.effect.getTiming().iterations !== Infinity);
   if (moving) el.classList.add("still"); // where things come to rest, not where their movement begins
   const all = el.getBoundingClientRect();
@@ -72,14 +73,36 @@ export function settle(el) {
   const middle = el.querySelector(".middle");
   middle?.classList.remove("snug");
   const parts = () => [...el.querySelectorAll(".board .card, .pot")].map(box);
+  if (middle) middle.style.translate = "";
   if (parts().some((r) => plates.some((q) => hits(r, q, EASE)))) middle.classList.add("snug");
+  // The player's own bet belongs between the player's cards and the pot. Where that is too narrow, board and pot make room towards the seat across,
+  // whether there is a bet or not: they must not move when one is made.
+  const mine = seats.findIndex((s) => s.matches(".hero"));
+  const chip = el.querySelector(".seat .button")?.offsetWidth;
+  if (el.matches(".places") && !el.closest(".done") && chip && owns[mine]?.length) {
+    const now = parts().filter((r) => r.width);
+    const lack = 1.1 * chip + 6 + 2 * GAP - (Math.min(...owns[mine].map((q) => q.top)) - Math.max(...now.map((r) => r.bottom)));
+    const [l, t, w] = [Math.min(...now.map((r) => r.left)), Math.min(...now.map((r) => r.top)), Math.max(...now.map((r) => r.right))];
+    const above = taken.filter((x) => x.seat !== mine && x.r.width && x.r.left < w && x.r.right > l && x.r.top < t).map((x) => x.r.bottom);
+    const up = Math.floor(Math.min(lack, t - Math.max(all.top, ...above) - GAP));
+    if (up > 0) middle.style.translate = `0 ${-up}px`;
+    // Still too narrow: all cards a little smaller.
+    if (lack > Math.max(0, up) + 1 && !tight) return el.classList.remove("still"), settle(el, true);
+  }
   parts().forEach((r) => taken.push({ r }));
+  // The pot gets longer with the next call, and a sum right beside it reads as part of it: room on both sides, where there is any.
+  const pot = el.matches(".places") && el.querySelector(".pot");
+  if (pot) taken.push({ pad: true, r: ((r, by) => ({ left: r.left - by, right: r.right + by, top: r.top, bottom: r.bottom, width: r.width }))(box(pot), all.height < 240 ? 2 : 20) });
+  // What nobody touched since the table before stays where it was, if there is still room: `kept` holds the middles from then, for a table of that size.
+  const kept = el.kept?.size === `${Math.round(all.width)}x${Math.round(all.height)}` ? el.kept.at : {};
+  const keyOf = (e) => (e.matches(".button") ? "D" : `${e.dataset.seat} ${e.textContent}`);
   /** Places every bet and the button, one after another. False when something found no room. */
   const placed = (bare, back) => {
     const at0 = taken.length;
     let all = true;
     const bets = [...el.querySelectorAll(".bet")];
-    for (const e of [...(back ? bets.reverse() : bets), ...el.querySelectorAll(".seat .button")]) all = put(e, bare) && all;
+    const list = [...(back ? bets.reverse() : bets), ...el.querySelectorAll(".seat .button")];
+    for (const e of [...list.filter((x) => kept[keyOf(x)]), ...list.filter((x) => !kept[keyOf(x)])]) all = put(e, bare) && all;
     return all || ((taken.length = at0), false);
   };
   const put = (e, bare) => {
@@ -90,9 +113,15 @@ export function settle(el) {
     // The button lies on the rim of its own plate: there only the writing counts.
     const others = taken.filter((t) => t.r.width && !(button && t.plate && t.seat === seat));
     if (button) seats[seat].querySelectorAll(".plate > b, .plate > span:not(.did, .pr-did)").forEach((t) => others.push({ r: textOf(t) }));
+    const free = (q, by, pad = true) => within(q, Math.min(by, 0.5)) && !others.some((t) => (pad || !t.pad) && hits(q, t.r, by));
     const find = () => {
       let r = box(e);
       let [sx, sy] = [0, 0];
+      const was = kept[keyOf(e)];
+      if (was) {
+        const [x, y] = [was[0] - (r.left + r.right) / 2, was[1] - (r.top + r.bottom) / 2].map((v, i) => Math.round(v + (i ? all.top : all.left)));
+        if (free({ left: r.left + x, right: r.right + x, top: r.top + y, bottom: r.bottom + y, width: r.width }, EASE, false)) return [x, y];
+      }
       const own = !button && owns[seat];
       if (own?.length && r.width) {
         const [x0, y0] = [(Math.min(...own.map((q) => q.left)) + Math.max(...own.map((q) => q.right))) / 2, (Math.min(...own.map((q) => q.top)) + Math.max(...own.map((q) => q.bottom))) / 2];
@@ -110,7 +139,6 @@ export function settle(el) {
         r = { left: r.left + sx, right: r.right + sx, top: r.top + sy, bottom: r.bottom + sy, width: r.width };
       }
       const at = (x, y) => ({ left: r.left + x, right: r.right + x, top: r.top + y, bottom: r.bottom + y, width: r.width });
-      const free = (q, by) => within(q, Math.min(by, 0.5)) && !others.some((t) => hits(q, t.r, by));
       if (free(r, EASE)) return [sx, sy];
       for (const strict of [true, false]) for (let d = 3; d <= 140; d += 3) for (let k = 0, all = d < 40 ? 16 : 64; k < all; k++) {
         const [x, y] = [d * Math.cos((2 * k * Math.PI) / all), d * Math.sin((2 * k * Math.PI) / all)].map(Math.round);
@@ -135,12 +163,13 @@ const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(
  * Draws a decision (see model.js). Options:
  *   reveal: {seatIndex: [a, b]}  cards to show for other seats
  *   deal: true to deal the whole hand in; otherwise only the newest street moves
+ *   places: a seat that folds keeps the room of its cards, so that no name, chip or button moves when it does
  *   num: how to write an amount, big blinds unless told otherwise (see table-money.js)
  */
-export function pokerTable(d, { reveal = {}, deal = false, num = bb } = {}) {
+export function pokerTable(d, { reveal = {}, deal = false, places = false, num = bb } = {}) {
   const n = d.seats.length;
   const me = d.hero.seat;
-  const el = h("div.felt", { class: `n${n}${n > 6 ? " full" : ""}${d.board.length > 4 ? " five" : ""}${deal ? " fresh" : ""}`, role: "img", "aria-label": `Poker table. Pot ${num(d.pot)}${num === bb ? " big blinds" : ""}.` }, tableTop());
+  const el = h("div.felt", { class: `${places ? "places " : ""}n${n}${n > 6 ? " full" : ""}${d.board.length > 4 ? " five" : ""}${deal ? " fresh" : ""}`, role: "img", "aria-label": `Poker table. Pot ${num(d.pot)}${num === bb ? " big blinds" : ""}.` }, tableTop());
   const back = () => card(0, { back: true, small: true });
   d.seats.forEach((s, i) => {
     // Seats run clockwise from the player, who sits at the bottom.
@@ -149,7 +178,7 @@ export function pokerTable(d, { reveal = {}, deal = false, num = bb } = {}) {
     const live = !s.folded;
     el.append(h("div.seat", { class: `${hero ? "hero" : py < 15 ? "top" : ""} ${px > 60 ? "right" : px < 40 ? "left" : ""} ${live ? "" : "out"}`, style: { left: px + "%", top: py + "%" } },
       hero ? h("span.cards.mine", d.hero.cards.map((c, k) => (deal ? h("span.deal", { style: { "--i": k } }, card(c)) : card(c))))
-        : live ? h("span.cards.theirs", reveal[i] ? reveal[i].map((c) => card(c, { small: true })) : [back(), back()]) : null,
+        : live ? h("span.cards.theirs", reveal[i] ? reveal[i].map((c) => card(c, { small: true })) : [back(), back()]) : places ? h("span.cards.theirs.gone", back(), back()) : null,
       h("span.plate", h("b", s.name), h("span", s.folded ? "folded" : s.stack < 0.01 ? "all-in" : num(s.stack))),
       s.button && h("span.button", { title: "Dealer button" }, "D")));
     if (s.bet > 0) el.append(h("div.bet", { "data-seat": i, class: `${num(s.bet).length > 4 ? "long " : ""}${hero ? "me" : px === 50 ? "top" : by < 50 ? "high" : by < 60 ? "mid" : "low"} ${bx < 40 ? "left" : bx > 60 ? "right" : ""}`, style: { left: bx + "%", top: by + "%" } }, chips(s.bet), h("b", num(s.bet))));
@@ -158,9 +187,61 @@ export function pokerTable(d, { reveal = {}, deal = false, num = bb } = {}) {
   const old = deal || d.board.length < 4 ? 0 : d.board.length - 1;
   el.append(h("div.middle",
     h("div.board", d.board.map((c, i) => h("span.deal", { class: i < old ? "still" : "", style: { "--i": Math.max(0, i - old) + (deal ? 2 : 0) } }, card(c)))),
-    h("div.pot", "Pot ", h("b", num(d.pot)), bets > 0 && d.street > 0 && h("small", ` (${num(d.pot - bets)} before bets)`))));
+    h("div.pot", "Pot ", h("b", num(d.pot)), d.street > 0 && h("small", bets > 0 && ` (${num(d.pot - bets)} before bets)`))));
   sized?.observe(el);
   return el;
+}
+
+/** Where the bets and the dealer button lie on a table, for the one that takes its place (settle). */
+function middles(el) {
+  const f = el.getBoundingClientRect();
+  const at = {};
+  for (const e of el.querySelectorAll(".bet, .seat .button")) {
+    const r = e.getBoundingClientRect();
+    at[e.matches(".button") ? "D" : `${e.dataset.seat} ${e.textContent}`] = [(r.left + r.right) / 2 - f.left, (r.top + r.bottom) / 2 - f.top];
+  }
+  return { at, size: `${Math.round(f.width)}x${Math.round(f.height)}` };
+}
+/**
+ * One step of a hand being played out (playout.js): the table as it is then, with what a seat has just done over its plate. Only the cards that are new move.
+ * `was`: the table before it, still on the screen: bets and the dealer button that nobody touched keep their places.
+ */
+export function stepTable(s, { deal = false, num, was } = {}) {
+  const el = pokerTable(s, { deal, num, places: true });
+  if (was?.isConnected && !s.fresh) el.kept = middles(was);
+  const cards = [...el.querySelectorAll(".board .deal")];
+  cards.forEach((c, i) => {
+    const j = i - (cards.length - (s.fresh || 0));
+    c.classList.toggle("still", j < 0);
+    c.style.setProperty("--i", Math.max(0, j) * 2);
+  });
+  const seats = el.querySelectorAll(".seat");
+  for (const [i, t] of Object.entries(s.did || {})) {
+    seats[i].classList.add("acts");
+    seats[i].querySelector(".plate").append(h("span.pr-did", t));
+  }
+  return el;
+}
+
+/**
+ * A street has ended: its bets go to the pot. `was` is the table still on the screen; the function that comes back is called with the next one once that
+ * is in its place. The next cards come at the same time, so nobody waits for the chips.
+ */
+export function gather(was) {
+  if (!was || matchMedia("(prefers-reduced-motion:reduce)").matches) return () => {};
+  const box = (e) => e.getBoundingClientRect();
+  const f = box(was);
+  const bets = [...was.querySelectorAll(".bet")].map((b) => ({ b, x: (box(b).left + box(b).width / 2 - f.left) / f.width, y: (box(b).top + box(b).height / 2 - f.top) / f.height, size: getComputedStyle(b).fontSize }));
+  return (el) => {
+    const [t, pot] = [box(el), el.querySelector(".pot") && box(el.querySelector(".pot"))];
+    if (!pot || !t.width) return;
+    for (const { b, x, y, size } of bets) {
+      const go = h("div.going", { "aria-hidden": "true", style: { left: x * 100 + "%", top: y * 100 + "%", "font-size": size } }, [...b.childNodes].map((n) => n.cloneNode(true)));
+      el.append(go);
+      const [dx, dy] = [(pot.left + pot.right) / 2 - t.left - x * t.width, (pot.top + pot.bottom) / 2 - t.top - y * t.height];
+      go.animate([{ translate: "0 0", opacity: 1 }, { translate: `${dx * 0.85}px ${dy * 0.85}px`, opacity: 1, offset: 0.75 }, { translate: `${dx}px ${dy}px`, opacity: 0 }], { duration: 340, easing: "cubic-bezier(.4,0,.3,1)", fill: "both" }).finished.then(() => go.remove(), () => go.remove());
+    }
+  };
 }
 
 /**

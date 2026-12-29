@@ -3,7 +3,7 @@
 // player. A sentence that fits no kind is "unknown" and counts as false, and so does a percent sign or a word the player may not know.
 // Called by multi-claims.mjs for every choice of every decision.
 import { cards as C, load, model as M } from "./app.mjs";
-import { BANNED, SIZE, WRONG, sizeWrong, calledWrong, fineFault, sentences, verdictFault, voiceFault } from "./plain-claims.mjs";
+import { BANNED, SIZE, WRONG, flushSaid, sizeWrong, calledWrong, fineFault, sentences, verdictFault, voiceFault } from "./plain-claims.mjs";
 
 const { strength } = await load("dealer.js");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
@@ -198,7 +198,8 @@ const RULES = [
   ["good against one, not against all", /^Your .* would usually be ahead of any one of them, but with (.*) still in, somebody has better more often than not\.$/, (m, t, d, i, x) => mine(m.input, d) && t.foes.length > 1 && who(m[1], t) && x.best < 0.44 + E && x.foes.every((f) => f.more < 0.45)],
   ["somebody has better", /^With (\w+) opponents, somebody has a better hand than your .* more often than not\.$/, (m, t, d, i, x) => mine(m.input, d) && NUM[m[1]] === t.foes.length && x.best < 0.44 + E],
   ["somebody has top pair", /^With (\w+) opponents, somebody has top pair or better more often than not\.$/, (m, t, d, i, x) => NUM[m[1]] === t.foes.length && x.top > 0.56 - E],
-  ["behind, with a draw", /^Your .* (?:is|are) usually behind for now, but (the right card makes a straight|the next card can make a straight|another (\w+) makes a flush)\.$/, (m, t, d, i, x) => {
+  ["behind, with a draw", /^Your .* (?:is|are) usually behind for now, but (the right card makes a straight|the next card can make a straight|another (\w+) makes (?:a|the best) flush(?:, and .* a straight)?)\.$/, (m, t, d, i, x) => {
+    if (m[2] && !flushSaid(m[0], d)) return false;
     const got = [...Array(52).keys()].filter((c) => ![...d.hero.cards, ...d.board].includes(c)).filter((c) => /straight|flush/.test(C.read(d.hero.cards, [...d.board, c]).cat));
     return mine(m.input, d) && d.street < 3 && x.best < 0.44 + E && (m[2] ? got.filter((c) => ["club", "diamond", "heart", "spade"][C.suit(c)] === m[2]).length >= 7 : got.some((c) => /straight/.test(C.read(d.hero.cards, [...d.board, c]).cat)));
   }],

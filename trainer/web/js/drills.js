@@ -131,20 +131,26 @@ function clearer(w, gaps, plays, names) {
 /**
  * How hard the hands are for a person (habits.js), by level: the shares dealt from hands that most of the habits get wrong (`hard`), from hands that look the
  * same in the same spot and where the plain play is right (`twin`), and how often one that no habit gets wrong may come up among the others (`dull`).
- * "hard": the player's own choice. There the opposite of what a hand looks like would always be the answer without the twins; at the other levels the rest sees to that.
+ * "hard": the player's own choice. Without the twins the opposite of what a hand looks like would always be the answer. On turns and rivers (`late`) that goes for the other levels
+ * too: there most hands that are not trivial are hard ones. Too few twins and the opposite wins: with a third of them it was right on 67% of the flops and rivers and on 80% of the turns to bet.
  */
-const AIMS = { 1: { hard: 0.1, twin: 0, dull: 1 }, 2: { hard: 0.35, twin: 0, dull: 0.12 }, 3: { hard: 0.55, twin: 0, dull: 0.04 }, hard: { hard: 0.65, twin: 0.35, dull: 0 } };
+const AIMS = {
+  1: { hard: 0.1, twin: 0, dull: 1 }, 2: { hard: 0.35, twin: 0, dull: 0.12, late: { hard: 0.25, twin: 0.35 } }, 3: { hard: 0.55, twin: 0, dull: 0.04, late: { hard: 0.35, twin: 0.35 } },
+  hard: { hard: 0.5, twin: 0.5, dull: 0 },
+};
 /** What the next deal looks for: "hard", "twin", "live" (not one that every habit gets right) or null, as it comes. */
-function aimOf(opt) {
+function aimOf(opt, street = 0) {
   if (opt.clear || isBeginner()) return null;
-  const a = AIMS[opt.hard ? "hard" : clamp(Math.round(opt.level || 2), 1, 3)];
+  const at = AIMS[opt.hard ? "hard" : clamp(Math.round(opt.level || 2), 1, 3)];
+  const a = { ...at, ...(street > 1 && at.late) };
   const x = Math.random();
   return x < a.hard ? "hard" : x < a.hard + a.twin ? "twin" : Math.random() < a.dull ? null : "live";
 }
-/** Which of these hands of one spot fit: `looks` from lookOf(), null for a hand that is out. A twin needs a hard hand beside it that looks the same. */
-function fitting(aim, looks) {
+/** Which of these hands of one spot fit: `looks` from lookOf(), null for a hand that is out. A twin needs a hard hand beside it that looks the same;
+ * `loose`: where no place has one (flop bets seldom do), a hand that only some of the simple players get wrong and the basic rules get right. */
+function fitting(aim, looks, loose) {
   const lures = aim === "twin" && new Set(looks.filter((l) => l?.hard).map((l) => l.look));
-  return looks.map((l) => !!l && (aim === "hard" ? l.hard : aim === "twin" ? l.plain && !l.hard && lures.has(l.look) : !l.trivial));
+  return looks.map((l) => !!l && (aim === "hard" ? l.hard : aim === "twin" ? l.plain && !l.hard && (loose ? !l.trivial : lures.has(l.look)) : !l.trivial));
 }
 const fitsAim = (aim, l) => (aim === "hard" ? l.hard : aim === "twin" ? l.plain && !l.hard : !l.trivial);
 /** How often each kind of play is the answer among hard hands, so that it cannot be guessed by what hard hands mostly want: about as in all others, with fewer raises over a bet. */
@@ -415,6 +421,20 @@ const tableKnown = async () => wantedSeats() > 6 && (await bigTables().catch(() 
 const dealtAt = (e, n) => tellAt(e, n);
 /** Its name in what was dealt lately (`opt.flops`), the same at every table. */
 const flopName = (e) => e.base || e.id;
+/**
+ * Which of these flops may be dealt now. `flops`: names of those dealt in this sitting, the latest last. A board counts as dealt in any suits and any pot.
+ * It rests until a third of all boards have been dealt since. Kept away until every other one has been, the common kinds would run out, and the end of
+ * a long sitting would be all pairs and one suit, which real cards seldom bring (test/practice/shares.test.mjs).
+ */
+export function unseen(entries, flops = []) {
+  const all = new Set(entries.map((e) => canon(e.board)));
+  const rests = new Set();
+  for (let i = flops.length - 1; i >= 0 && rests.size < Math.floor(all.size / 3); i--) {
+    const b = canon(flops[i].slice(-6));
+    if (all.has(b)) rests.add(b);
+  }
+  return (e) => !rests.has(canon(e.board));
+}
 /** Is the way to this flop one the solver is sure of? Told at six seats where that can be done, since the rule is about those. */
 const sureFlop = (e) => ((x) => sureLine(x.line, { n: x.players, flop: true, stack: depthOf(x) }))(tellAt({ who: "", seats: [], ...e }, 6) || e);
 /** Which side raised last before the flop: 0 out of position, 1 in position, null in a limped pot. */
@@ -675,9 +695,10 @@ async function postflopDeal(what, opt) {
   const to = what.sides ? 0 : await liveTo(what);
   const last = hands ? 30 : 18;
   // A few close spots on purpose, the rest clear ones. Who asks for certain answers (`opt.tells`) or for spots like one (`sides`) chooses by that, unless it wants them `clear` all the same.
-  let aim = opt.tells || what.sides ? null : aimOf(opt);
+  let aim = opt.tells || what.sides ? null : aimOf(opt, Math.min(...plan.street));
   const want = opt.tells || (what.sides && !what.clear) ? null : aim === "hard" || aim === "twin" || opt.hard || Math.random() >= closeShare(opt);
-  let barren = 0;
+  let [barren, lone] = [0, 0]; // places without any such hand, as shares of how many it takes to give up: a flop costs little to look at, a turn a solve
+  let loose = false;
   const wish = answerFor(aim, 12);
   let sighted = 0; // places without a hand of the kind that is wanted
   let looked = 0;
@@ -687,7 +708,8 @@ async function postflopDeal(what, opt) {
     if (opt.signal?.aborted) throw new Error("cancelled");
     if (!sides.length) throw noFlop(why === "lost" ? OFFLINE : NO_FLOPS);
     // First a matchup, then one of its flops, so a matchup with many flops does not crowd out the rest.
-    const isFresh = (s) => !opt.flops?.includes(flopName(s.entry));
+    const isNew = unseen(sides.map((s) => s.entry), opt.flops);
+    const isFresh = (s) => isNew(s.entry);
     const fresh = sides.filter(isFresh);
     const from = fresh.length ? fresh : sides;
     const groups = [...new Set(from.map((s) => s.entry.match + s.p))].map((g) => sides.filter((s) => s.entry.match + s.p === g));
@@ -709,7 +731,7 @@ async function postflopDeal(what, opt) {
           const top = Math.max(...x.n.reach[p]);
           const l = [...x.n.hands].filter(([c]) => x.n.reach[p][c] > top * 0.06 && (!hands || hands(COMBOS[c], x.n.board)) && !opt.avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])));
           const looks = looksAt(entry, x.n, l);
-          const fit = fitting(aim, looks);
+          const fit = fitting(aim, looks, loose);
           x.any = fit.some(Boolean);
           const ok = wish(fit, looks.map((y) => y.best), x.n.acts) || [];
           x.shares = asDealt(l.map(([c]) => x.n.reach[p][c]), looks.map((y) => y.best));
@@ -723,8 +745,10 @@ async function postflopDeal(what, opt) {
         }
         if (!sum(w)) {
           sighted++;
-          if (aim === "twin" && street === 1 && barren > 20) aim = "hard"; // no look-alikes left: rather that than nothing
-          if (opt.hard && ++barren >= (street === 1 ? 160 : 5)) throw spent();
+          barren += street === 1 ? 1 / 160 : 1 / 5;
+          lone += street === 1 ? 1 / 20 : 1 / 2.5;
+          if (opt.hard && barren >= 0.999) throw spent();
+          if (aim === "twin" && lone > 1) [aim, loose, barren, lone] = loose ? ["hard", false, 0, 0] : ["twin", true, 0, 0]; // no look-alikes left: rather that than nothing, and never "no more hard hands"
           go--;
           continue;
         }
@@ -1411,9 +1435,9 @@ async function alike(a, opt) {
     const kind = handKind(a);
     const facing = a.d === "vs-raise" || planBehind({ drill: a.d })?.facing === "raise" ? "raise" : a.acts.some((x) => x[0] === "f") ? "bet" : "check";
     if (!best.length && !onHand(from)) throw noFlop(GONE);
-    const sides = (best.length && (Math.random() < 0.6 || !onHand(from)) ? best : [from]).map((entry) => ({ entry, p }));
+    const sides = (best.length && (opt.other || Math.random() < 0.6 || !onHand(from)) ? best : [from]).map((entry) => ({ entry, p }));
     // Asked for by its own hand: a spot the solver is less sure of has look-alikes too, whatever its drill deals by itself.
-    return await deal({ id: a.d, only: () => onlySure() && isSure(a), plan: { street: [a.s], facing, stacks: [depthOf(from)] }, sides, hands: (c, b) => handKind({ s: 1, c, b }) === kind }, { ...opt, flops: undefined });
+    return await deal({ id: a.d, only: () => onlySure() && isSure(a), plan: { street: [a.s], facing, stacks: [depthOf(from)] }, sides, hands: (c, b) => handKind({ s: 1, c, b }) === kind }, { ...opt, flops: opt.other && opt.flops });
   } catch (e) {
     if (opt.signal?.aborted || e.ungraded) throw e; // not the very same hand either: it could not be graded
     return replay(a, { background: !opt.now, signal: opt.signal });
@@ -1432,7 +1456,7 @@ export async function fullHand(opt = {}) {
   await tableKnown();
   const how = { now: true, onProgress: opt.onProgress };
   const pool = flops().flatMap((e) => dealtAt(e, tableNow()) || []).filter((e) => depthOf(e) === 100 && (opt.entry || !onlySure() || sureFlop(e)));
-  const isFresh = (e) => !opt.flops?.includes(flopName(e));
+  const isFresh = unseen(pool, opt.flops);
   let from = pool;
   if (!opt.entry && !from.length) throw noFlop(NO_FLOPS);
   let entry = opt.entry;
@@ -1621,8 +1645,9 @@ export function profile(sessions, found) {
   // The level goes by the plain hands: harder ones come with doing well, and to lose the level over them would only swing it back and forth.
   const of = (l) => (l.length ? 100 * (1 - sum(l.map((h) => h.lost)) / l.length) : null);
   const [plain, tough] = [all.filter(rated).slice(-60), all.filter((h) => !rated(h)).slice(-30)];
-  const last = plain.length >= 15 ? plain : all.slice(-60);
-  const score = of(last);
+  // With too few of them the level is not known yet. Who has only played Hard is not a beginner, and got the easiest hands for it when they went back to Adapts.
+  const last = plain;
+  const score = of(plain.length >= 15 ? plain : averaged(all).slice(-60));
   // Who bets nearly every hand is hardly ever marked wrong for it (lean.js), so the score alone would say that they are ready for the hardest hands. Not so for who checks too much:
   // that costs score by itself, and held at level 2 they met too few chances to bluff to show that a habit had gone (19 of 48 simulated players were told, not 29).
   const leans = score >= 88 && leanIn(flatten(sessions, { all: true }).slice(-600))?.act === "bet";
@@ -1650,7 +1675,7 @@ export function profile(sessions, found) {
   // 3-bet pots come up in one drill only, so a sign there would never be settled behind two others.
   const own = after.slice(2).find((l) => l.length === 1 && l[0] === "3bet-pots");
   if (own) wanted.push(own);
-  return { hands: all.length, score, wanted, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 || lost || leans ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
+  return { hands: all.length, score, wanted, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? Math.min(began?.level || 1.6, lost ? 2 : 3) : score < 72 ? 1 : score < 88 || lost || leans ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
 }
 /**
  * Shares that new spots after the flop should have at the least, most pressing first: [{ok(drill), share}]. What the

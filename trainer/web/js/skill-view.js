@@ -41,6 +41,19 @@ export function startSkill(el, { words, review, keep, exit }) {
   const save = () => store.put("meta", doc.id, doc);
   const quit = () => (stopDeck(), exit());
   const stopDeck = () => (deck?.stop(), (deck = null), (now = null));
+  /** The hand that was left open, if it belongs to the part under way. */
+  const left1 = () => (doc.open && standing(doc).left.includes(doc.open.q) ? doc.open : null);
+  /** The hands of the part that comes: those solved while the page before it was read, or a new deck. */
+  function dealer() {
+    if (deck?.of === doc.id) return deck;
+    stopDeck();
+    const { part, left } = standing(doc);
+    const open = left1()?.q;
+    const seen = doc.hands;
+    const used = { avoid: new Set(seen.filter((a) => !a.s).map((a) => `${a.k}:${className(CLASS[combo(...a.c)])}`)), flops: seen.filter((a) => a.s).map((a) => a.k.split("|")[0]) };
+    const later = doc.order.map((_, q) => q).filter((q) => q >= (part + 1) * PART && !doc.none?.includes(q));
+    return (deck = Object.assign(new Deck(doc.order, left.filter((q) => q !== open), used, later), { of: doc.id }));
+  }
   /** A page of its own: a bar with the way back and the content. */
   const page = (title, back, ...kids) => {
     now = null;
@@ -83,6 +96,9 @@ export function startSkill(el, { words, review, keep, exit }) {
       h("div.tz-go", btn(".main", fresh ? `Start part ${part + 1}` : "Go on", run), btn("", "Later", quit)),
       Array.from({ length: part }, (_, i) => part - 1 - i).map((i) => partList(i, i === part - 1)),
       h("div.tz-over", leaveIt())));
+    // Turns and rivers of the part to come are solved while this is read. Not before the charts are here, or every hand would fail.
+    const mine = doc;
+    preflop([]).then(() => !gone && doc === mine && !mine.left && el.querySelector(".tz-parts") && dealer(), () => {});
   }
   /** Giving a test up takes two taps, since it cannot be undone. */
   const leaveIt = () => {
@@ -120,7 +136,7 @@ export function startSkill(el, { words, review, keep, exit }) {
 
   function run() {
     from = null;
-    const { part, left } = standing(doc);
+    const { part } = standing(doc);
     if (part >= PARTS) return finish();
     const bar = h("div.pr-bar");
     const stage = h("div.pr-stage");
@@ -128,11 +144,8 @@ export function startSkill(el, { words, review, keep, exit }) {
     const dock = h("div.pr-dock");
     fill(el, h("div.pr.split.tz-run", bar, stage, side, dock));
     scrollTo(0, 0);
-    stopDeck();
-    const seen = doc.hands;
-    const used = { avoid: new Set(seen.filter((a) => !a.s).map((a) => `${a.k}:${className(CLASS[combo(...a.c)])}`)), flops: seen.filter((a) => a.s).map((a) => a.k.split("|")[0]) };
-    const again = doc.open && left.includes(doc.open.q) ? doc.open : null;
-    const mine = (deck = new Deck(doc.order, left.filter((q) => q !== again?.q), used));
+    const again = left1();
+    const mine = dealer();
     const paint = () => {
       const done = PART - standing(doc).left.length;
       fill(bar, btn(".small.quiet.pr-end", "Stop", () => (stopDeck(), between())), h("b.pr-name", { role: "heading", "aria-level": "1" }, `Skill test, part ${part + 1} of ${PARTS}`), h("span.pr-stats.num", h("span", `${Math.min(PART, done + 1)} of ${PART}`)));
@@ -153,7 +166,7 @@ export function startSkill(el, { words, review, keep, exit }) {
         const d = first && (await replay(first, { signal: mine.stopped.signal }).catch(() => null));
         got = d ? { q: first.q, d } : await mine.next();
         // The hand that was left open cannot be had again: another one takes its place.
-        if (!got && standing(doc).left.length) got = await (deck = new Deck(doc.order, standing(doc).left, used)).next();
+        if (!got && standing(doc).left.length) got = await (deck = new Deck(doc.order, standing(doc).left, mine.used)).next();
       } catch (e) {
         still();
         if (gone || mine.stopped.signal.aborted) return;
@@ -270,7 +283,7 @@ export function startSkill(el, { words, review, keep, exit }) {
         h("ul.tz-lines", f.kinds.map((k) => row(k.name, k, SAYS[k.verdict])))),
       step ? h("section.tz-next", h("h2", "Do this next"), h("p", h("b", `${JOBS[step.job].name}. `), step.sure ? `It is where that habit shows most: ${step.missed} of ${step.n} went wrong.` : `You missed ${step.missed} of ${step.n} there. That is few hands, so take it as a place to start, not as proven.`), h("div.tz-go", btn(".main", "Practise this", () => go("practice", { drill: step.drill }))))
         : h("section.tz-next", h("h2", "Do this next"), h("p", "There is nothing here to repair. The spots this test leaves out are the ones to look at now."), h("div.tz-go", btn(".main", "Endless practice", () => go("practice", { mode: "endless" })))),
-      wrong.length > 0 && h("section", h("h2", "Your dearest mistakes"), h("p.soft", "Tap one to see why."), list(wrong.map((x) => x.h)), saver(wrong.map((x) => x.h))),
+      wrong.length > 0 && h("section", h("h2", "Your most costly mistakes"), h("p.soft", "Tap one to see why."), list(wrong.map((x) => x.h)), saver(wrong.map((x) => x.h))),
       h("section", h("h2", "By street"), h("ul.tz-lines", f.streets.map((s) => row(STREETS[s.street], s))), f.weak === null && h("p.soft", "The streets are too close to tell apart with so few hands on each."),
         h("details.tz-more", h("summary", "By kind of decision"), h("ul.tz-lines", f.jobs.map((j) => row(j.name, j))), h("p.soft", `Fewer than ${FEW} hands of most kinds. One or two more right would change the picture, so do not read much into it.`))),
       h("section", h("h2", "How far to trust this"),

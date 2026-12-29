@@ -16,6 +16,7 @@ import { modelLimper } from "./tutor-facts.js";
 import { closeOpens, openOf } from "./close-opens.js";
 import { tooBig } from "./open-limit.js";
 import { preOpt } from "./seats.js";
+import { doesThere } from "./telling.js";
 
 const token = (a) => (isAggro(a) ? (a.allin ? "a" : "r" + a.to) : a.t);
 const foldAt = (pf) => (pf.acts || []).findIndex((a) => a.t === "f");
@@ -148,6 +149,7 @@ async function look(d, check) {
   m.duel = all.length ? new Map((await equity({ a: all.map((c) => [c, 1]), b: [[combo(...mine), 1]], combos: true })).combos.map(([c, e]) => [c, 1 - e])) : new Map();
   const f = foldAt(pf);
   m.plays = f < 0 ? null : 1 - preflopMix(pf).mix[f];
+  m.seats = await elsewhere(d, m, opt).catch(() => null);
   // The same table's other charts, for rules about seats: said only when they really go that way.
   const ord = order(n);
   const at = ord.indexOf(me);
@@ -160,6 +162,24 @@ async function look(d, check) {
     }))).filter((x) => x[1] !== null);
   }
   return m;
+}
+/**
+ * What the seats before the small blind do with this very hand when it is folded to them, or, for the big blind against one raise, whose raise of this
+ * size it plays: [{name, does, here, gain: what playing earns over folding, where measured, far: a seat only bigger tables have, whose chart nobody measured}] from the first seat to the last (doesThere() in telling.js), or null where the spot is no such one.
+ */
+async function elsewhere(d, m, opt) {
+  const n = d.seats.length;
+  const ord = order(n);
+  const at = ord.indexOf(d.view.seat);
+  const k = classOf(...d.hero.cards);
+  const up = d.line.filter((t) => t !== "f");
+  const answers = !m.first && at === n - 1 && up.length === 1 && /^r/.test(up[0]) && ord.indexOf(m.seat) < n - 2;
+  if (n < 4 || !(m.first ? at < n - 2 : answers)) return null;
+  return Promise.all(ord.slice(0, n - 2).map(async (s, j) => {
+    const here = m.first ? j === at : s === m.seat;
+    const pf = here ? d.view : await preflop(m.first ? Array(j).fill("f") : [...Array(j).fill("f"), up[0], ...Array(n - j - 2).fill("f")], opt);
+    return { name: d.seats[s].name, does: outOfOrder(pf, k) === null ? doesThere(pf, k) : null, here, gain: pf.measured?.[k]?.value, far: j < n - 6 };
+  }));
 }
 /** By the charts themselves: seats are compared with each other, and only some were measured hand by hand. */
 async function playShare(line, opt) {

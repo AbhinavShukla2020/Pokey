@@ -240,5 +240,5 @@ test("a wrong fold first in is not answered with a rule that asks for better han
   }
   assert.ok(tips.fold.size > 0);
   for (const t of tips.fold) assert.doesNotMatch(t, /the better your hand must be/);
-  assert.ok([...tips.raise].some((t) => /the better your hand must be/.test(t)), "after a raise the rule still comes: " + [...tips.raise].join(" | "));
+  assert.ok([...tips.raise].some((t) => /the better your hand must be|from (?:UTG|every seat)/.test(t)), "after a raise it is about seats: " + [...tips.raise].join(" | "));
 });

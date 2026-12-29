@@ -15,16 +15,17 @@ const has = (r, ...k) => r.draws.some((x) => k.includes(x.k));
 export function sight(cards, board) {
   const r = read(cards, board);
   return {
-    r, two: r.group >= 5, top: r.group >= 4 || r.cat === "top pair", pair: r.group >= 2, ace: r.group === 1 && r.cat === "ace high",
+    r, sure: r.group >= 6, two: r.group >= 5, top: r.group >= 4 || r.cat === "top pair", pair: r.group >= 2, ace: r.group === 1 && r.cat === "ace high",
     draw: has(r, "flush draw", "straight draw"), thin: has(r, "gutshot"),
   };
 }
 /** The players after the flop. `first(s, d)`: nobody has bet yet; `facing(s, d)`: somebody has. Each names a kind of play. */
 const AFTER = [
-  { id: "rules", say: "bets top pair or better, calls with a pair or a good draw", first: (s) => (s.top ? "raise" : "check"), facing: (s) => (s.pair || s.draw ? "call" : "fold") },
+  // `sure`: a set, a straight, a flush or better. Nobody just calls with it out of habit, so a hand is not hard for wanting a raise there.
+  { id: "rules", say: "bets top pair or better, calls with a pair or a good draw, raises a set or better", first: (s) => (s.top ? "raise" : "check"), facing: (s) => (s.sure ? "raise" : s.pair || s.draw ? "call" : "fold") },
   { id: "sticky", say: "never folds a pair", first: (s) => (s.pair ? "raise" : "check"), facing: (s) => (s.two ? "raise" : s.pair || s.draw || s.thin || s.ace ? "call" : "fold") },
   { id: "tight", say: "folds without a good pair", first: (s) => (s.top ? "raise" : "check"), facing: (s) => (s.two ? "raise" : s.top || (s.draw && s.r.group > 0) ? "call" : "fold") },
-  { id: "gives-up", say: "always bets the flop, then gives up", first: (s, d) => (s.two || (d.street === 1 && d.raiser) ? "raise" : "check"), facing: (s) => (s.pair || s.draw ? "call" : "fold") },
+  { id: "gives-up", say: "always bets the flop, then gives up", first: (s, d) => (s.two || (d.street === 1 && d.raiser) ? "raise" : "check"), facing: (s) => (s.sure ? "raise" : s.pair || s.draw ? "call" : "fold") },
   { id: "passive", say: "never raises or bluffs", first: (s) => (s.two ? "raise" : "check"), facing: (s) => (s.pair || s.draw || s.thin ? "call" : "fold") },
 ];
 /** Before the flop: three charts by look, the same from every seat. x, y: the ranks, high one first. */
@@ -113,12 +114,15 @@ function firstSight(c, up) {
 }
 /**
  * Why a hand was hard, in one short sentence, or "" when it was not: the play it looks like, every kind of play that is right, and what the cards look like. Only what the
- * figures of this very hand show. `have(read)`: a hand in words (holding in multiway-lib.js).
+ * figures of this very hand show. `have(read)`: a hand in words (holding in multiway-lib.js). Nothing is said where a player who thinks would not agree that it looks like that: before the
+ * flop a hand without a visible flaw (Q9 suited on the button is no fold at first sight), after it a good draw, which many would bet.
  */
 export function hardSay(d, have, l = lookOf(d)) {
   if (!l.hard || !l.seems || l.seems === l.best) return "";
   const as = (k) => (k === "raise" && d.street && !(d.toCall > 0) ? "a bet" : AS[k]);
+  if (d.street && l.seems === "check" && l.best === "raise" && sight(d.hero.cards, d.board).draw) return "";
   const why = d.street ? have(read(d.hero.cards, d.board)) : firstSight(d.hero.cards, l.seems !== "fold");
+  if (!why) return "";
   const right = [l.best, ...Object.keys(l.marks).filter((k) => k !== l.best && l.marks[k] === true)];
-  return `Looks like ${as(l.seems)}, but is ${right.map(as).join(" or ")}${why ? `: ${why}` : ""}.`;
+  return `Looks like ${as(l.seems)}, but is ${right.map(as).join(" or ")}: ${why}.`;
 }

@@ -32,7 +32,7 @@ const shots = process.argv[2];
           await p.waitForTimeout(400); // a tap right after a change is taken for the second half of a double tap
           await p.locator(".pr-dock .act").first().click();
           await p.waitForSelector(".pr.done .pr-next");
-          await p.waitForSelector(".co-why .co-tip");
+          await p.waitForSelector(".co-why .co-lead");
           await p.waitForTimeout(500);
           const text = await p.evaluate(() => { const e = document.querySelector(".co-low"); return e && !e.hidden ? e.innerText : ""; });
           if (text) return text;
@@ -48,7 +48,7 @@ const shots = process.argv[2];
         const box = (s) => document.querySelector(s).getBoundingClientRect();
         const next = box(".pr-next").top;
         const sizes = [...document.querySelectorAll(".co-low *")].map((e) => parseFloat(getComputedStyle(e).fontSize));
-        return { tip: box(".co-tip").bottom, low: box(".co-low").top, next, small: Math.min(...sizes), wide: document.documentElement.scrollWidth - innerWidth };
+        return { tip: (document.querySelector(".co-tip") || document.querySelector(".co-lead")).getBoundingClientRect().bottom, low: box(".co-low").top, next, small: Math.min(...sizes), wide: document.documentElement.scrollWidth - innerWidth };
       });
       if (shots) await p.screenshot({ path: `${shots}/low-${name}.png` });
       assert.ok(at.low >= at.tip - 1, "below the rule");
