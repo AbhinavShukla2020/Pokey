@@ -137,7 +137,7 @@ export function sentences(l, { who, foe }) {
     middle: () => ["Middling pairs check the most", `Middle and low pairs bet less than better hands and less than many worse ones. A bet makes worse hands fold and better ones stay, so ${who} often just wants to see the next card cheaply.`],
     draws: () => ["Prefer a draw when you bluff", `Without a pair, hands with a draw bet more than hands without one. When ${foe} calls they can still get there.`],
     free: (x) => ["Do not worry about the rest", `${x.ids.length > 4 ? `With most other hands, from ${listSay(x.ids.slice(0, 1))} down to ${listSay(x.ids.slice(-1))},` : `With ${w(x)}`} a bet and a check are mostly both right. Pick one, and save your thinking for the turn.`],
-    keep: (x) => ["Never fold these here", `${cap(w(x))} hardly ever fold here. For most of these hands a fold is marked as a mistake.`],
+    keep: (x) => ["Hardly ever fold these", `${cap(w(x))} hardly ever fold here. For most of these hands a fold is marked as a mistake.`],
     drop: (x) => ["Let these go", `${cap(w(x))} mostly fold. That is not weak: there is too little to win with them at this price.`],
     edge: (x) => ["Here you have to think", `${cap(w(x))} are folded on some flops and kept on others. Open two flops from the list below and compare what changes.`],
     ends: () => ["Raise with the top and with draws", `Raises come from very strong hands and from draws. Pairs in between mostly call: a raise with them folds out what they beat.`],
