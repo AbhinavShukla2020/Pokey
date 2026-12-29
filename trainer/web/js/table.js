@@ -92,7 +92,7 @@ export function settle(el, tight = false) {
   parts().forEach((r) => taken.push({ r }));
   // The pot gets longer with the next call, and a sum right beside it reads as part of it: room on both sides, where there is any.
   const pot = el.matches(".places") && el.querySelector(".pot");
-  if (pot) taken.push({ r: ((r, by) => ({ left: r.left - by, right: r.right + by, top: r.top, bottom: r.bottom, width: r.width }))(box(pot), all.height < 240 ? 2 : 20) });
+  if (pot) taken.push({ pad: true, r: ((r, by) => ({ left: r.left - by, right: r.right + by, top: r.top, bottom: r.bottom, width: r.width }))(box(pot), all.height < 240 ? 8 : 20) });
   // What nobody touched since the table before stays where it was, if there is still room: `kept` holds the middles from then, for a table of that size.
   const kept = el.kept?.size === `${Math.round(all.width)}x${Math.round(all.height)}` ? el.kept.at : {};
   const keyOf = (e) => (e.matches(".button") ? "D" : `${e.dataset.seat} ${e.textContent}`);
@@ -113,14 +113,14 @@ export function settle(el, tight = false) {
     // The button lies on the rim of its own plate: there only the writing counts.
     const others = taken.filter((t) => t.r.width && !(button && t.plate && t.seat === seat));
     if (button) seats[seat].querySelectorAll(".plate > b, .plate > span:not(.did, .pr-did)").forEach((t) => others.push({ r: textOf(t) }));
-    const free = (q, by) => within(q, Math.min(by, 0.5)) && !others.some((t) => hits(q, t.r, by));
+    const free = (q, by, pad = true) => within(q, Math.min(by, 0.5)) && !others.some((t) => (pad || !t.pad) && hits(q, t.r, by));
     const find = () => {
       let r = box(e);
       let [sx, sy] = [0, 0];
       const was = kept[keyOf(e)];
       if (was) {
         const [x, y] = [was[0] - (r.left + r.right) / 2, was[1] - (r.top + r.bottom) / 2].map((v, i) => Math.round(v + (i ? all.top : all.left)));
-        if (free({ left: r.left + x, right: r.right + x, top: r.top + y, bottom: r.bottom + y, width: r.width }, EASE)) return [x, y];
+        if (free({ left: r.left + x, right: r.right + x, top: r.top + y, bottom: r.bottom + y, width: r.width }, EASE, false)) return [x, y];
       }
       const own = !button && owns[seat];
       if (own?.length && r.width) {

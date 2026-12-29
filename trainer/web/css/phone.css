@@ -186,3 +186,5 @@ details>summary:not(.ck-list *)::after{content:"";flex:none;width:8px;height:8px
 @container (max-width:480px){.felt.felt:not(.many):has(.board .card) .pot small{display:none}}
 /* the narrowest phones: "Bet 130%" stays on one line beside three other answers */
 @media(max-width:379px){.pr-dock .acts:not(.told):has(.act:nth-child(4)) .act{font-size:16px;letter-spacing:-.02em;padding-inline:1px}}
+/* Five choices, as on a river with an all-in: one row. A second one would cover what stands above it and make the table smaller. */
+@media(max-width:520px){.pr .pr-dock .acts:not(.told):has(>.act:nth-child(5):last-child){grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}.pr .pr-dock .acts:not(.told):has(>.act:nth-child(5):last-child) .act{font-size:15px;letter-spacing:-.02em;padding-inline:1px;text-wrap:balance}}
