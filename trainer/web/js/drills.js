@@ -131,13 +131,18 @@ function clearer(w, gaps, plays, names) {
 /**
  * How hard the hands are for a person (habits.js), by level: the shares dealt from hands that most of the habits get wrong (`hard`), from hands that look the
  * same in the same spot and where the plain play is right (`twin`), and how often one that no habit gets wrong may come up among the others (`dull`).
- * "hard": the player's own choice. There the opposite of what a hand looks like would always be the answer without the twins; at the other levels the rest sees to that.
+ * "hard": the player's own choice. Without the twins the opposite of what a hand looks like would always be the answer. On turns and rivers (`late`) that goes for the other levels
+ * too: there most hands that are not trivial are hard ones. Too few twins and the opposite wins: with a third of them it was right on 67% of the flops and rivers and on 80% of the turns to bet.
  */
-const AIMS = { 1: { hard: 0.1, twin: 0, dull: 1 }, 2: { hard: 0.35, twin: 0, dull: 0.12 }, 3: { hard: 0.55, twin: 0, dull: 0.04 }, hard: { hard: 0.65, twin: 0.35, dull: 0 } };
+const AIMS = {
+  1: { hard: 0.1, twin: 0, dull: 1 }, 2: { hard: 0.35, twin: 0, dull: 0.12, late: { hard: 0.25, twin: 0.35 } }, 3: { hard: 0.55, twin: 0, dull: 0.04, late: { hard: 0.35, twin: 0.35 } },
+  hard: { hard: 0.5, twin: 0.5, dull: 0 },
+};
 /** What the next deal looks for: "hard", "twin", "live" (not one that every habit gets right) or null, as it comes. */
-function aimOf(opt) {
+function aimOf(opt, street = 0) {
   if (opt.clear || isBeginner()) return null;
-  const a = AIMS[opt.hard ? "hard" : clamp(Math.round(opt.level || 2), 1, 3)];
+  const at = AIMS[opt.hard ? "hard" : clamp(Math.round(opt.level || 2), 1, 3)];
+  const a = { ...at, ...(street > 1 && at.late) };
   const x = Math.random();
   return x < a.hard ? "hard" : x < a.hard + a.twin ? "twin" : Math.random() < a.dull ? null : "live";
 }
@@ -675,7 +680,7 @@ async function postflopDeal(what, opt) {
   const to = what.sides ? 0 : await liveTo(what);
   const last = hands ? 30 : 18;
   // A few close spots on purpose, the rest clear ones. Who asks for certain answers (`opt.tells`) or for spots like one (`sides`) chooses by that, unless it wants them `clear` all the same.
-  let aim = opt.tells || what.sides ? null : aimOf(opt);
+  let aim = opt.tells || what.sides ? null : aimOf(opt, Math.min(...plan.street));
   const want = opt.tells || (what.sides && !what.clear) ? null : aim === "hard" || aim === "twin" || opt.hard || Math.random() >= closeShare(opt);
   let barren = 0;
   const wish = answerFor(aim, 12);
@@ -723,8 +728,8 @@ async function postflopDeal(what, opt) {
         }
         if (!sum(w)) {
           sighted++;
-          if (aim === "twin" && street === 1 && barren > 20) aim = "hard"; // no look-alikes left: rather that than nothing
           if (opt.hard && ++barren >= (street === 1 ? 160 : 5)) throw spent();
+          if (aim === "twin" && barren > (street === 1 ? 20 : 2)) [aim, barren] = ["hard", 0]; // no look-alikes left: rather that than nothing, and never "no more hard hands"
           go--;
           continue;
         }
