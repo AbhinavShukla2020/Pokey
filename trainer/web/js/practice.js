@@ -810,6 +810,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   let upcoming = null; // and the decision it leads to
   let skip = null; // and goes straight to the decision
   const back2 = []; // missed ideas on their way back in this run: {a, id, asked: spots before it, due: after how many it comes, d: the look-alike once it is made}
+  let rested = 0; // before this many spots no other one comes back
   let shown = []; // the history of the last decision shown, so that a hand played on is told only from there
 
   const bar = h("div.pr-bar");
@@ -1247,7 +1248,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   function comeBack(e) {
     const id = e.d.card || cardId(e.a);
     const times = e.d.soon ? e.d.soon.times : 0;
-    if (!["endless", "drill", "daily"].includes(mode) || chosen?.own || narrow() || times > 1 || back2.some((x) => x.id === id)) return null;
+    if (!["endless", "drill", "daily"].includes(mode) || chosen?.own || narrow() || times > 1 || back2.length > 1 || back2.some((x) => x.id === id)) return null;
     const x = { a: e.a, id, times, asked: count, due: count + 4 + Math.floor(Math.random() * 3) };
     back2.push(x);
     const drop = () => (back2.splice(back2.indexOf(x), 1), false);
@@ -1262,13 +1263,14 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   }
   /** The missed idea whose turn it is, or null. */
   function soonDue() {
-    if (length && count >= length) return null;
+    if ((length && count >= length) || count < rested) return null;
     const i = back2.findIndex((x) => x.d && x.due <= count && (mode !== "endless" || fits(x.d.street)));
     if (i < 0) return null;
     const x = back2[i];
     const item = mode === "daily" ? feed.place(x.a.d) : null;
     back2.splice(i, 1);
     if (mode === "daily" && !item) return null;
+    rested = count + 4; // three of four hands stay new, however many are missed
     return Object.assign(x.d, { card: x.id, soon: { times: x.times + 1, asked: x.asked }, ...(item && { item }) });
   }
   async function next(given) {

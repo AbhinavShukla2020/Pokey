@@ -40,7 +40,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     }
     ok(backs.length > 0, `a missed idea comes back in the same run ${at}: ${backs.map((x) => `${x.i}: ${x.line}`).join(" ")}`);
     const all = await stored();
-    ok(backs.every((x) => { const n = +x.line.match(/(\d+) hands? ago/)[1]; const was = all[x.i - n]; return n >= 4 && n <= 9 && was && GONE(was.g) && was.c !== x.now.c; }), `4 to 9 hands later, with other cards ${at}`);
+    ok(backs.every((x) => { const n = +x.line.match(/(\d+) hands? ago/)[1]; const was = all[x.i - n]; return n >= 4 && n <= 12 && was && GONE(was.g) && was.c !== x.now.c; }), `4 to 12 hands later, with other cards ${at}`);
     ok(backs.every((x) => !x.low), `that line is on the screen without scrolling ${at}`);
 
     // Study and back.
