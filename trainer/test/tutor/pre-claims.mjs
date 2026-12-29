@@ -3,6 +3,8 @@
 //   node trainer/test/tutor/pre-claims.mjs [all | false | KIND] [hands per line] [lines per situation and table] [tables, 2,6,7,8]
 // true, false, "trivial" (right but makes no difference) and "unproven" (only values could show it, and there are none).
 import { pathToFileURL } from "node:url";
+import { measuredBB } from "./plain-claims.mjs";
+import fs from "node:fs";
 import { cards as C, drills, engine, load, model, stop } from "./app.mjs";
 import { OLD, OLD_TIPS, plays, token } from "./pre-claims-old.mjs";
 import * as now from "./pre-rules.mjs";
@@ -137,9 +139,38 @@ export async function preTruth(d) {
   t.wins = new Map(each.map(([c, e]) => [c, 1 - e]));
   t.opens = async (seat) => { const l = Array(seat).fill("f"); return plays(l, opt); };
   t.opt = opt;
+  t.seatPlays = await seatPlays(d, t, opt);
   t.playShare = (await plays(d.line, opt))?.play;
   if (!o && t.behind.length === 1) t.priced = await eq(mine, open(pf.seats[t.behind[0]].reach, mine));
   return t;
+}
+
+/** What every seat before the small blind does with this hand first in, or the big blind with it against a raise from there: the share it plays, and a measured hand's own mark. */
+const marks = JSON.parse(fs.readFileSync(new URL("../../web/data/close-opens.json", import.meta.url), "utf8")).marks;
+/** What may be said of a measured hand: its mark, or for a close one "close" or the side of its value. Nothing where the error is too big. */
+function may([mark, value, error, , , c, r, note], up) {
+  if (up === "call" && r > 50) return ["play"]; // a 3-bet of the chart's own, which was not measured
+  if (note === "either") return ["close"];
+  if (mark !== "close") return [mark === up ? "play" : "fold"];
+  return error > (up === "call" ? 0.2 : 0.05) ? [] : Math.abs(value) < 0.02 ? ["close"] : ["close", value > 0 ? "play" : "fold"];
+}
+async function seatPlays(d, t, opt) {
+  const n = d.seats.length;
+  const up = d.line.filter((x) => x !== "f");
+  if (n < 4 || (t.foe ? up.length !== 1 || d.line.length !== n - 1 : up.length)) return null;
+  const out = [];
+  for (let j = 0; j < n - 2; j++) {
+    const line = t.foe ? [...Array(j).fill("f"), up[0], ...Array(n - 2 - j).fill("f")] : Array(j).fill("f");
+    const q = await engine.preflop(line, opt);
+    const f = q.acts.findIndex((a) => a.t === "f");
+    const g = q.grid?.[t.k];
+    if (!g || f < 0) return null;
+    const raw = t.foe ? null : q.measured && marks[n - 1 - j]?.[C.className(t.k)];
+    const bb = t.foe && measuredBB({ ...d, line, view: q });
+    const play = 1 - g[f];
+    out.push({ name: d.seats[(j + 2) % n].name, play, may: raw ? may(raw, "open") : bb ? may(bb, "call") : null });
+  }
+  return out;
 }
 
 /** Hands of the same kind whose answer contradicts this one: worse kickers that play, better ones that fold. */

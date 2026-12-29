@@ -41,6 +41,7 @@ export async function truth(d) {
   const t = {
     does, at, gap: other === undefined ? null : (d.ev[at] - d.ev[bestOf[other]]) / pot, other, noise: Math.max(0.005, d.exploit || 0), pot,
     theirs, ahead: (c) => ahead.get(c), equity: eqOf(theirs), beats: beats(theirs), ties, need: d.toCall > 0 ? model.price(d).need : null, bets: {}, river: d.street === 3, made: C.read(mine, d.board), sure: share(does),
+    open, eqAt: (c) => eq.get(c) ?? 0.5,
   };
   // From here on a gap is more than nothing. On a turn or river, for a play the solver seldom makes, any gap is (LATE_LINE in model.js).
   t.low = d.street > 1 && !d.limits && other !== undefined && d.freq[bestOf[other]] < 0.15 ? 0.009 / pot : t.noise;
@@ -66,7 +67,7 @@ export async function truth(d) {
       eqCall: eqOf(calls), eqStay: eqOf(stay), eqRaise: eqOf(ups), beatsCall: beats(calls), beatsStay: beats(stay),
       foldsBetter: W(folds) ? 1 - beats(folds) : 0, foldsEq: W(folds) ? 1 - eqOf(folds) : 0,
       worseFold: W(worse) ? W(part(worse, f)) / W(worse) : 0, worseCall: W(worse) ? W(part(worse, (x) => !f(x))) / all : 0,
-      worseStay: stay.filter(([c]) => ahead.get(c) > 0), folds, stay,
+      worseStay: stay.filter(([c]) => ahead.get(c) > 0), folds, stay, stay0: s0,
       // Exact, later streets and all: what this bet is worth when it is not folded to, against the pot it wins when it is.
       called: F < 0.995 ? (d.ev[i] - F * d.pot) / (1 - F) : null,
     };
@@ -236,6 +237,7 @@ export const REASONS = [
   ["a bet that has to win by folds", /^Almost nothing worse than your hand calls /, (m, t, d, b) => say(real(t) && !t.river && t.does === "x" && same(m.input, b.need, b.fold) && b.fold < b.need + 0.025 && b.beatsStay < 0.11)],
   ["a check lets better hands bet", /^After a check \S+ bets (\d+)% of the time, and only (\d+)% of those hands are worse than yours\. Of the hands that stay in after your bet it is (\d+)%/, (m, t, d, b) => say(real(t) && t.river && t.does === "r" && d.view.player === 0 && !(d.toCall > 0) && same(m.input, t.check.bets, t.check.beats, b.beatsStay) && t.check.beats < 0.505 && b.beatsStay > t.check.beats + 0.04)],
   ["folds make up for the calls", /^Only (\d+)% of what stays in is worse than your hand, but (\d+)% of what folds is better\. What those folds win is more than what the calls lose/, (m, t, d, b) => say(real(t) && t.river && t.does === "r" && same(m.input, b.beatsStay, b.foldsBetter) && b.fold * b.foldsBetter * d.pot > 0.97 * (1 - b.fold) * (1 - 2 * b.beatsStay) * b.risk)],
+  ["a bluff that only just pays, and a hand that wins unbet", /^After .*, \S+ folds (\d+)% of the time, and the bet needs (\d+)% if it never wins a call\. When it is called you win only (\d+)% of the time, against (\d+)% with no more betting\.$/, (m, t, d, b) => say(t.does === "x" && real(t) && !t.river && same(m.input, b.fold, b.need, b.eqStay, t.equity) && b.fold < b.need + 0.09 && b.eqStay < 0.62 * t.equity)],
   ["can win without a bet", /^Your hand beats (\d+)% of what \S+ holds, so it can win without a bet\. A bluff would give that up: when it does not fold, you win only (\d+)%/, (m, t, d, b) => say(real(t) && t.river && t.does === "x" && same(m.input, t.equity, b.eqStay) && t.equity > 0.09 && t.beats < 0.505 && b.eqStay < 0.41 && d.ev[t.at] > 0)],
   ["about even when called", /^After .*, (\d+)% of what stays in is worse than your hand and (\d+)% is better, so a bet earns next to nothing/, (m, t, d, b) => say(real(t) && t.river && t.does === "x" && same(m.input, b.beatsStay, 1 - b.beatsStay) && Math.abs(b.beatsStay - 0.5) < 0.07)],
   ["a stack into a small pot", /^(Going all-in|This bet) risks ([\d.]+) bb to win ([\d.]+) bb\. If it never wins a call, it has to win the pot at once (\d+)% of the time\.$/, (m, t, d) => {
@@ -300,6 +302,7 @@ export const TIPS = [
   ["rule: let them bet", /^When the other player will bet worse/, (m, t) => say(t.check?.beats > 0.5)],
   ["rule: do not chase them away", /^Before you bet a good hand, ask|^A good hand does not have to raise/, (m, t, d, b) => say(b.worseFold > 0.49)],
   ["rule: bluff with what cannot win", /^Bluff with hands that cannot win/, (m, t) => say(t.does === "x" && t.equity > 0.09 && t.beats < 0.505)],
+  ["rule: a hand that wins unbet", /^Before you turn a hand into a bluff, ask how often it wins/, (m, t, d, b) => say(t.does === "x" && !t.river && t.equity > 0.19 && b.eqStay < 0.31)],
   ["rule: no folds, no bluff", /^A bluff only works when|^A bluff raise costs more/, (m, t, d, b) => say(b.fold < b.need)],
   ["rule: free card", /^When you act last, a check/, (m, t, d) => say(d.view.player === 1 && !t.river)],
   ["rule: a bet can be raised", /^A bet can be raised/, (m, t, d, b) => say(b.raise > 0.09)],
@@ -310,7 +313,7 @@ export const TIPS = [
   ["rule: a fold is not what you want", /^With a very strong hand a fold/, (m, t, d) => say(d.ev[t.at] > d.pot)],
   ["rule: size", /^The bigger the bet, the stronger|^When enough worse hands also|^A bluff has to be big|^When a smaller bluff|^A bigger bluff has to work more often/, () => null],
   ["rule: worth the same", /^When two choices are worth the same/, (m, t) => say(Math.abs(t.gap ?? 0) <= SAME(t))],
-  ["rule: a lean teaches nothing", /^Where two choices are this close/, (m, t, d) => say(Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && Math.abs(t.gap) < 2 * OFF(d) + 1e-6)],
+  ["rule: a lean teaches nothing", /^Where two choices are this close/, (m, t, d) => say(Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (Math.abs(t.gap) < 2 * OFF(d) + 1e-6 || (d.view.close > 0 && t.gap < (d.view.wrong || 0) + 1e-6)))],
   ["rule: the price settles it", /^When the price and your hand settle a call by a wide margin/, (m, t, d) => say(!!settledPrice(t, d))],
   ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => say(t.gap < -t.noise || seldom(d))],
   ["rule: the idea first, then the size", /^First decide whether to (bet|raise), then how much/, (m, t, d) => {
