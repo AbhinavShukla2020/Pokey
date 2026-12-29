@@ -103,6 +103,8 @@ body:has(.pr-menu:not([hidden])){overflow:hidden}}
 .pr.done .mine .card{--w:36px}.pr.done .board .card,.pr.done .board:has(.deal:nth-child(4)) .card{--w:29px}.pr.done .middle,.pr.done .middle:has(.card){bottom:36%}.pr.done .pot b{font-size:21px}}
 
 /* the verdict, the reason and the rule are what an answer is for */
+/* five choices have higher tiles: the table gives that room */
+@media(max-width:760px) and (min-height:701px){.pr.done:has(.told .tell:nth-child(5)){--felt:clamp(172px,calc(100dvh - var(--navh) - 650px),300px)}}
 @media(max-width:760px){.pr-fb{gap:12px}.pr .co-lead{font-size:18px}.pr .co-tip{padding:11px 14px 13px;font-size:18px}.pr .co{gap:12px}.pr .co-why{gap:12px}
 /* one block: what it was, what was better, what it looks like; then one paragraph of notes, with no gap of its own */
 .pr-ontile{display:none}.pr-fb>p.soft{margin-block:0}.pr-soon b{font-weight:inherit}.pr-soon .soft{font-weight:400}
