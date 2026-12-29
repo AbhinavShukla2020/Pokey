@@ -40,6 +40,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     // The button under an answer, and the way back to the practice that was left.
     await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { drill: "vs-cbet" })));
     await p.waitForSelector(".pr-acts button, .acts button");
+    await p.waitForTimeout(500); // a tap that comes at once belongs to the last spot
     await p.locator(".pr-acts button, .acts button").first().click();
     await p.waitForSelector(".pr-study");
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `the button fits, ${seats} seats`);
