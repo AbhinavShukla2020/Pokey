@@ -143,7 +143,7 @@ const deckMakes = (d) => makes(d, (r) => /^(?:flush|straight|straight flush)$/.t
 const NUMBER = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen"];
 const winsOf = (t, d, l) => { t.eqs ??= t.wins ?? new Map(); return sum(l.map(([c, w]) => w * t.eqAt(c))) / (W(l) || 1); };
 /** "Another club makes the best flush, and other cards make a straight": card by card, and no higher card of the suit is out. */
-function flushSaid(text, d) {
+export function flushSaid(text, d) {
   const m = /another (club|diamond|heart|spade) makes (a|the best) flush(, and (?:other cards make|another card makes) a straight)?\.$/.exec(text);
   if (!m) return false;
   const s = { club: 0, diamond: 1, heart: 2, spade: 3 }[m[1]];
