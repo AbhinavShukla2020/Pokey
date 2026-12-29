@@ -7,6 +7,7 @@
 import { sum, clamp } from "./util.js";
 import { STREETS } from "./model.js";
 import { MIN_TENDENCY, compare, drillWeights, sureness } from "./leaks.js";
+import { leanOf } from "./lean.js";
 import { compareSets, patterns } from "./patterns.js";
 import { playersOf } from "./crowd.js";
 
@@ -222,8 +223,8 @@ export function trends(all, most = 10) {
 
 /* ---------- habits, street by street ---------- */
 
-/** [{street, facing: habit|null, first: habit|null}] with habit {n, rows: [{kind, you, solver, z}], off: kind|null, dir}. */
-export function habits(all) {
+/** `every`: the answers without a grade as well. [{street, facing: habit|null, first: habit|null}] with habit {n, rows: [{kind, you, solver, z}], off: kind|null, dir}. */
+export function habits(all, every = all) {
   const clear = patterns(all, drillWeights).found.filter((p) => p.sure === "sure" && p.act);
   return [0, 1, 2, 3].map((s) => {
     const l = all.filter((h) => h.s === s);
@@ -235,7 +236,9 @@ export function habits(all) {
       // Only a proven habit is called one; the rest of the difference is shown and left at that.
       const place = s === 0 ? "pre" : has === canFold ? "facing" : "first";
       const own = clear.find((p) => p.place === place && (p.street === "any" || p.street === s) && rows.some((r) => r.kind === p.act && r.you > r.solver));
-      return { n: x.length, enough: x.length >= MIN_TENDENCY, rows, off: own?.act || null, dir: own ? 1 : 0 };
+      // A lean that no grade shows (lean.js) is one as well.
+      const lean = !own && place === "first" ? leanOf(every.filter((h) => h.s === s)) : null;
+      return { n: x.length, enough: x.length >= MIN_TENDENCY, rows, off: own?.act || (lean && (lean.act === "bet" ? "raise" : "check")) || null, dir: own || lean ? 1 : 0 };
     };
     return { street: s, facing: part(canFold, ["fold", "call", "raise"]), first: part((h) => !canFold(h), ["check", "raise"]) };
   }).filter((x) => x.facing || x.first);

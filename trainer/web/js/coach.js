@@ -7,6 +7,7 @@
 //
 // The player's Claude allowance is theirs: nothing is asked for a spot they leave within two seconds, one request
 // at a time, the same answer to the same spot is used again, and a limit silences the coach for a while.
+import { leanSay } from "./lean.js";
 import { isReason } from "./realise.js";
 import { h, fill } from "./util.js";
 import * as store from "./store.js";
@@ -302,12 +303,13 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
 
 /* ---------- after a run ---------- */
 
-export function sessionPanel(all, { onDrill, nameOf = (x) => x } = {}) {
-  const r = review(all);
+/** `lean`: what lean.js says about the player on these streets; nothing is praised then that it speaks against. */
+export function sessionPanel(all, { onDrill, nameOf = (x) => x, lean = null } = {}) {
+  const r = review(all, lean);
   if (!r.n) return { el: h("div"), stop() {} };
   const kept = remember(r);
   const p = r.pattern;
-  const [facts, wrong] = runFacts(all, r);
+  const [facts, wrong] = runFacts(all, r, lean);
   const spot = (e) => `${e.d.title}: ${className(classOf(...e.d.hero.cards))}${e.d.board.length ? ` on ${names(e.d.board)}` : ""}, chose ${actLabel(e.d.acts[e.i], { pot: e.d.street ? e.d.pot : undefined }).toLowerCase()}, ${openOf(e.d)?.turned ? "better" : "solver mostly"} ${actLabel(e.d.acts[e.d.freq.indexOf(Math.max(...e.d.freq))], { pot: e.d.street ? e.d.pot : undefined }).toLowerCase()} (${nearWord(e.d, e.i) || labelOf(e.g)})`;
   const chat = new Chat({ kind: "topic", title: "Your last practice run", facts: [...facts, ...(wrong.length ? [`Answers that differed: ${wrong.map(spot).join("; ")}.`] : [])] });
   const part = talk(chat, {
@@ -316,7 +318,7 @@ export function sessionPanel(all, { onDrill, nameOf = (x) => x } = {}) {
   });
   const el = h("div.co.co-run", h("h2", "What to take from it"),
     p ? h("p.co-tip", h("b", p.near === p.n ? "Against the chart: " : "Biggest problem: "), `${p.text} (${p.n} of ${p.of} spots).${nearWords(p)}${p.near === p.n ? "" : ` ${p.fix}`}${p.near === p.n ? "" : r.once ? " It was only one hand, so it may be chance." : p.n < 4 ? " A few hands prove no habit yet." : ""}`)
-      : h("p", r.good < r.n ? "Some answers were wrong, but they have nothing in common." : `Nothing wrong in this run.${r.n < FEW ? ` ${r.n} ${r.n === 1 ? "spot is" : "spots are"} too few to prove that you play this well.` : ""}`),
+      : h("p", lean ? `${leanSay(lean).count} That is the thing to work on, not a single hand.` : r.good < r.n ? "Some answers were wrong, but they have nothing in common." : `Nothing wrong in this run.${r.n < FEW ? ` ${r.n} ${r.n === 1 ? "spot is" : "spots are"} too few to prove that you play this well.` : ""}`),
     r.well.length > 0 && h("ul.co-well", r.well.map((t) => h("li", icon("check"), h("span", t)))),
     p && onDrill && r.drills.length > 0 && h("div.wrap", r.drills.map((id) => h("button.btn.small", { type: "button", onclick: () => onDrill(id) }, `Practise ${String(nameOf(id)).toLowerCase()}`))),
     all.some((e) => e.g.score < 100) && h("div.wrap", h("button.btn.small", { type: "button", onclick: () => import("./tutor-review.js").then((m) => m.openReview(m.fromRun(all), { title: "Your last practice run" })) }, "Talk through the costliest")),
