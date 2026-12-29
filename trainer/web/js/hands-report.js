@@ -7,6 +7,7 @@ import { cardRow } from "./table.js";
 import { FACETS, fitsFacets, seg, stack, tutorLink } from "./study-kit.js";
 import { go } from "./app.js";
 import { FEW } from "./facing.js";
+import { aiReady } from "./ai.js";
 import { potsOf } from "./range-spots.js";
 import { dealt, kindOn } from "./range-score.js";
 import { styles } from "./range-style.js";
@@ -14,12 +15,15 @@ import { wrongFrom } from "./menu.js";
 import { POTS, jobsOf, lessons, listSay, sentences, table, verdict, where } from "./hands.js";
 
 let data;
-const load = () => (data ??= fetch(new URL("../data/flop-hands.json", import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).then((j) => j.flops).catch((e) => ((data = undefined), Promise.reject(e))));
+export const load = () => (data ??= fetch(new URL("../data/flop-hands.json", import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).then((j) => j.flops).catch((e) => ((data = undefined), Promise.reject(e))));
 
 const BET = [{ t: "x" }, { t: "b" }];
 const ANSWER = [{ t: "f" }, { t: "c" }, { t: "r" }];
 /** A share as it may be said: how often a hand mixes is known only roughly, so to the nearest twentieth. */
 export const about = (x) => (x < 0.025 ? "<5%" : x > 0.975 ? ">95%" : `${Math.round(x * 20) * 5}%`);
+const CALL = ANSWER.slice(0, 2);
+/** What the tutor is told. Where nobody can answer, the sentences of the page stand there as the answer, so that the button never leads nowhere. */
+export const asked = async (ctx, said) => ((await aiReady().catch(() => ({ ok: false }))).ok || !said.length ? ctx : { ...ctx, said: said.map((s) => `**${s.head}.** ${s.text}`).join("\n\n") });
 const FIRST = 10; // flops listed until all are asked for
 
 /** opt: {hands: true, match, job, kind, tex, all, down}. `ix`: every flop on hand; those solved on this device are left out. */
@@ -67,28 +71,28 @@ export async function show(el, opt, ctx, ix) {
     const job = jobs.find((j) => j.key === opt.job) || jobs[0];
     opt.job = job.key;
     const bet = job.key === "bet";
-    const [who, foe] = bet ? [names[1], names[0]] : [names[0], names[1]];
-    const acts = bet ? BET : ANSWER;
-    const mix = (o) => (bet ? [o.p, o.a] : [o.p, Math.max(0, 1 - o.p - o.a), o.a]);
+    const [who, foe] = bet || job.raised ? [names[1], names[0]] : [names[0], names[1]];
+    const acts = bet ? BET : job.raised ? CALL : ANSWER;
+    const mix = (o) => (bet ? [o.p, o.a] : job.raised ? [o.p, 1 - o.p] : [o.p, Math.max(0, 1 - o.p - o.a), o.a]);
     const main = bet ? "a" : "p";
     const figure = (o) => (bet ? `bets ${about(o.a)}` : `folds ${about(o.p)}`);
-    const words = (o) => acts.map((a, i) => `${{ x: "check", b: "bet", f: "fold", c: "call", r: "raise" }[a.t]} ${about(mix(o)[i])}`).join(", ");
+    const words = (o) => acts.map((a, i) => `${{ x: "check", b: "bet", f: "fold", c: job.raised ? "go on" : "call", r: "raise" }[a.t]} ${about(mix(o)[i])}`).join(", ");
     const rows = job.flops.filter((r) => fitsFacets(r.cards, opt.tex));
     const lines = table(rows);
-    const said = sentences(lessons(job, rows, jobs), { who, foe });
+    const said = sentences(lessons(job, rows, jobs), { who, foe, raised: job.raised });
     const known = lines.filter((k) => k.n);
     // At first the kind of hand whose play depends most on the flop: there is the most to see.
     const kind = known.find((k) => k.id === opt.kind) || known.find((k) => k.id === said.find((s) => s.kind === "edge" || s.kind === "middle")?.ids[0]) || known[0];
 
-    const jobsBar = seg(jobs.map((j) => [j.key, j.key === "bet" ? `${names[1]} bets` : j.name === "All-in" ? "vs all-in" : `vs ${j.name}`]), job.key, (v) => ((opt.job = v), (opt.all = false), draw()), "Which decision");
+    const jobsBar = seg(jobs.map((j) => [j.key, j.key === "bet" ? `${names[1]} bets` : j.raised ? `${j.name} raised` : j.name === "All-in" ? "vs all-in" : `vs ${j.name}`]), job.key, (v) => ((opt.job = v), (opt.all = false), draw()), "Which decision");
     const facets = h("div.facets", FACETS.map(([t, l]) => h("div.facet", h("span.soft", t), h("div.wrap", { role: "group", "aria-label": t }, l.map(([k, s, f]) => h("button.chip-btn", { type: "button", "data-k": k, "aria-pressed": String(opt.tex.includes(k)), onclick: () => { opt.tex = opt.tex.includes(k) ? opt.tex.filter((y) => y !== k) : [...opt.tex, k]; draw(`[data-k="${k}"]`); } }, s, h("small.num", ` ${job.flops.filter((r) => f(r.cards)).length}`)))))));
     const TAG = bet ? { pw: "A check is often a mistake", aw: "A bet is often a mistake", both: "Both are mostly right" } : { pw: "A fold is often a mistake", aw: "Going on is often a mistake", both: "Fold or not, mostly both right" };
     const kinds = h("div.hr-kinds", { role: "group", "aria-label": "Kinds of hands" }, lines.map((o) => (o.n
       ? h("button.hr-row", { type: "button", "data-kind": o.id, "aria-pressed": String(o === kind), "aria-label": `${o.name}: ${words(o)}${verdict(o) ? `. ${TAG[verdict(o)]}` : ""}`, onclick: () => { opt.kind = o.id; opt.all = false; draw(".hr-list"); } }, h("b", o.name), h("small", { class: verdict(o) }, TAG[verdict(o)] || "Depends on the hand"), stack(mix(o), acts, words(o)), h("span.num", figure(o)))
       : h("button.hr-row", { type: "button", disabled: true }, h("b", o.name), h("small", "Too few flops with such hands")))));
-    const key = h("p.hr-key", acts.map((a) => h("span", h("i", { style: { background: actColor(a, acts) } }), { x: "Check", b: "Bet, any size", f: "Fold", c: "Call", r: "Raise" }[a.t])));
+    const key = h("p.hr-key", acts.map((a) => h("span", h("i", { style: { background: actColor(a, acts) } }), { x: "Check", b: "Bet, any size", f: "Fold", c: job.raised ? "Go on" : "Call", r: "Raise" }[a.t])));
     const early = wrongFrom(pot.match) > 0;
-    const basis = `${opt.tex.length ? `${rows.length} of the ${job.flops.length}` : job.flops.length} solved flops${bet ? "" : ` on which ${foe} really bets this size`}, each counted as often as such flops are dealt. How often a hand mixes is known only roughly, so shares are to the nearest 5%. A mistake is what Practice would mark as one${early ? "; in this pot a play the solver seldom makes needs a large loss for that" : ""}. Bet sizes are not graded.`;
+    const basis = `${opt.tex.length ? `${rows.length} of the ${job.flops.length}` : job.flops.length} solved flops${bet ? "" : ` on which ${names[1]} really bets this size${job.raised ? ` and ${names[0]} really raises it` : ""}`}, each counted as often as such flops are dealt. How often a hand mixes is known only roughly, so shares are to the nearest 5%. A mistake is what Practice would mark as one${early ? "; in this pot a play the solver seldom makes needs a large loss for that" : ""}. Bet sizes are not graded.${job.raised ? " The solution holds one size of raise, and on nearly all flops no raise after it, so going on is a call." : ""}`;
 
     const list = () => {
       if (!kind) return null;
@@ -99,20 +103,20 @@ export async function show(el, opt, ctx, ix) {
       const more = l.length > FIRST && !opt.all;
       return h("section.hr-list", h("div.fr-bar", h("h3", `${kind.name}, flop by flop`), seg([[false, `${bet ? "Bet" : "Fold"} most`], [true, `${bet ? "Bet" : "Fold"} least`]], !!opt.down, (v) => ((opt.down = v), draw()), "Order")),
         h("p", at ? `${cap} ${verb} ${at.more ? "more" : "less"} on ${at.key === "dry" ? "flops that are neither paired nor connected" : `${at.name.toLowerCase()} flops`} than on the others.` : opt.tex.length ? "Tap a flop to see it with such a hand." : `No kind of flop stands out clearly for ${listSay([kind.id])}. Compare a flop at the top with one at the bottom.`),
-        h("div.report", h("table", h("thead", h("tr", h("th", { scope: "col" }, "Flop"), h("th", { scope: "col", "aria-label": "Mix" }), h("th", { scope: "col" }, bet ? "Bets" : "Folds"), !bet && h("th", { scope: "col" }, "Raises"))),
+        h("div.report", h("table", h("thead", h("tr", h("th", { scope: "col" }, "Flop"), h("th", { scope: "col", "aria-label": "Mix" }), h("th", { scope: "col" }, bet ? "Bets" : "Folds"), acts === ANSWER && h("th", { scope: "col" }, "Raises"))),
           h("tbody", l.slice(0, more ? FIRST : undefined).map((r) => h("tr", { onclick: () => open(r, kind.id) },
             h("td", h("button.rowlink", { type: "button", "aria-label": `Open ${prettyAll(r.cards)} with such a hand`, onclick: (e) => (e.stopPropagation(), open(r, kind.id)) }, cardRow(r.cards, { small: true }), h("span.soft.small.wideonly", flopLabel(r.cards)))),
-            h("td", stack(mix(r.by[kind.id]), acts, words(r.by[kind.id]))), h("td", about(r.by[kind.id][main])), !bet && h("td", about(r.by[kind.id].a))))))),
+            h("td", stack(mix(r.by[kind.id]), acts, words(r.by[kind.id]))), h("td", about(r.by[kind.id][main])), acts === ANSWER && h("td", about(r.by[kind.id].a))))))),
         more && h("button.btn.small.hr-all", { type: "button", onclick: () => ((opt.all = true), draw()) }, `Show all ${l.length}`));
     };
-    const facts = () => ({ kind: "topic", title: `${who} by kind of hand: ${pot.who}, ${pot.pot_type}`, opener: "What should I learn from this about my own hands?", facts: [
-      `${pot.who}, ${pot.pot_type}, 100 bb. ${bet ? `${foe} checks the flop and ${who} bets or checks` : `${who} answers a bet of ${job.name}`}. ${basis}`,
-      ...known.map((k) => `${k.name}: ${words(k)}.${verdict(k) ? ` ${TAG[verdict(k)]}.` : ""}`), ...said.map((s) => s.text)] });
+    const facts = () => asked({ kind: "topic", title: `${who} by kind of hand: ${pot.who}, ${pot.pot_type}`, opener: "What should I learn from this about my own hands?", facts: [
+      `${pot.who}, ${pot.pot_type}, 100 bb. ${bet ? `${foe} checks the flop and ${who} bets or checks` : `${who} answers ${job.raised ? `a raise of the ${job.name} bet` : `a bet of ${job.name}`}`}. ${basis}`,
+      ...known.map((k) => `${k.name}: ${words(k)}.${verdict(k) ? ` ${TAG[verdict(k)]}.` : ""}`), ...said.map((s) => s.text)] }, said);
 
-    fill(box, h("div.fr-bar", jobsBar), h("p.fr-say", bet ? `${foe} checks. What does ${who} do with each kind of hand?` : `${who} checks and ${foe} bets ${job.name === "All-in" ? "all-in" : `${job.name} of the pot`}. What does ${who} do with each kind of hand?`), facets,
+    fill(box, h("div.fr-bar", jobsBar), h("p.fr-say", job.raised ? `${names[0]} checks, ${names[1]} bets ${job.name} of the pot and ${names[0]} raises. What does ${names[1]} do with each kind of hand?` : bet ? `${foe} checks. What does ${who} do with each kind of hand?` : `${who} checks and ${foe} bets ${job.name === "All-in" ? "all-in" : `${job.name} of the pot`}. What does ${who} do with each kind of hand?`), facets,
       rows.length < FEW.kind ? h("div.load", h("h3", rows.length ? "Too few flops for an average" : "No solved flop fits all of these"), h("button.btn", { type: "button", onclick: () => ((opt.tex = []), draw()) }, "Clear the filters"))
         : [h("div.hr-top", h("div", key, kinds), h("div.hr-says", said.length > 0 && [h("h3", "What the pattern teaches"), h("ul", said.map((s) => h("li", h("h4", s.head), h("p", s.text))))], h("p.soft.small", basis))), list()],
-      h("div.wrap", h("button.btn.small", { type: "button", onclick: () => go("range", { match: pot.match, from: "study" }) }, "Practise the whole range"), !bet && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { facing: true, match: pot.match, side: 0, size: job.key }) }, "All hands together"), known.length > 0 && tutorLink(facts)));
+      h("div.wrap", h("button.btn.small", { type: "button", onclick: () => go("range", { match: pot.match, from: "study" }) }, "Practise the whole range"), !bet && !job.raised && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { facing: true, match: pot.match, side: 0, size: job.key }) }, "All hands together"), known.length > 0 && tutorLink(facts)));
     if (look === ".hr-list") {
       const to = box.querySelector(look);
       if (to && to.getBoundingClientRect().top > innerHeight - 160) to.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });

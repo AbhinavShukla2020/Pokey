@@ -71,6 +71,49 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     await p.goBack();
     ok(await p.waitForSelector(".hr-list tbody tr").then(() => true, () => false) && (await p.locator('.hr .seg button[aria-pressed="true"] >> nth=0').innerText()) === "vs 75%", at("back leads to the same place"));
 
+    // The raiser's answer to a raise.
+    await tap('.hr .seg button:has-text("33% raised")');
+    ok(/BB raises/.test(await text(".fr-say")) && /Go on/.test(await text(".hr-key")) && /no raise after it/.test(await text(".hr-says")), at("the answer to a raise, and what the solution leaves out"));
+    ok(await fits(), at("it fits the screen"));
+    await tap(".hr-list .rowlink >> nth=0");
+    await p.waitForSelector(".study .grid13");
+    ok(await p.waitForFunction(() => [...document.querySelectorAll(".study h3")].some((e) => /^BTN with/.test(e.innerText)), null, { timeout: 20000 }).then(() => true, () => false), at("and opens on the raiser's hand"));
+
+    await open({ mode: "flops", match: "utg-bb" });
+    await p.waitForSelector(".lib-bar");
+    await tap('.lib-bar button:has-text("By seat")');
+    await p.waitForSelector(".os-one");
+    ok((await p.locator(".os-table >> nth=0").locator("tbody tr").count()) === 4 && /for all four seats/.test(await text(".os")), at("four seats side by side"));
+    ok((await p.locator(".hr-says li").count()) >= 3, at("what the seat changes"));
+    ok(await fits(), at("the seats fit the screen"));
+    await shot("seats");
+    const was = await text(".os-flop p");
+    await tap('.os button:has-text("BTN bets more")');
+    await tap(".os-list .rowlink >> nth=0");
+    ok((await text(".os-flop p")) !== was && (await p.locator('.os-list tr[aria-selected="true"]').count()) === 1, at("another flop"));
+    await tap('.os .chip-btn[data-k="king"]');
+    ok(/Too few|too few/.test(await text(".os")) || (await p.locator(".os-table").count()) === 2, at("king-high flops"));
+    await tap('.os button:has-text("UTG and BTN")');
+    await p.waitForFunction(() => document.querySelector(".os-table tbody").rows.length === 2);
+    ok(/Here the seat matters/.test(await text(".hr-says")), at("two seats on more flops, king-high"));
+    await tap('.os button:has-text("Ask the tutor")');
+    await p.waitForFunction(() => /UTG's raise means better hands/.test(document.querySelector(".tutor .say:not(.you), .tutor")?.innerText || ""));
+    ok(/needs a connection/.test(await text(".tutor")) && /On [2-9JQKA10]/.test(await text(".tutor")), at("without Claude the app's own words answer"));
+    await p.evaluate(() => document.querySelector(".tutor button[aria-label*=lose]")?.click());
+    await tap(".os-one .rowlink >> nth=1");
+    await p.waitForSelector(".study .grid13");
+    ok(/BTN vs BB/.test(await text(".study .head")), at("the flop opens for a seat"));
+
+    // A new player: no line about a chart where there is none.
+    await p.evaluate(() => import("/js/beginner.js").then((m) => m.setBeginner(true)));
+    for (const o of [{ hands: true, match: "btn-bb" }, { seats: true, match: "btn-bb" }]) {
+      await open({ mode: "flops", ...o });
+      await p.waitForSelector(".fr .report");
+      ok(!(await p.locator(".bg-how").isVisible()) && (await p.locator(".hr-says li, .os-flop").count()) > 0 && (await fits()), at(`beginner: ${o.hands ? "by hand" : "by seat"}`));
+      await shot(`beginner-${o.hands ? "hands" : "seats"}`);
+    }
+    await p.evaluate(() => import("/js/beginner.js").then((m) => m.setBeginner(false)));
+
     await open({ mode: "flops", match: "co-btn", view: "groups" });
     await p.waitForSelector(".lib-says p");
     ok(/Rougher than pots the big blind called/.test(await text(".lib-main")) && !(await p.locator('.lib-bar button:has-text("By hand")').count()), at("other pots say they are rougher and have no report by hand"));

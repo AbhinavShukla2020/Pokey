@@ -1,4 +1,4 @@
-// What each kind of hand does on the flop, over all stored flops of a pot: the raiser's bet after a check, and the big blind's answer to each size. No page.
+// What each kind of hand does on the flop, over all stored flops of a pot: the raiser's bet after a check, the big blind's answer to each size, and the raiser's answer to a raise. No page.
 //
 //   countOf(line, passive)       what trainer/hands.mjs writes for one flop and one decision into data/flop-hands.json, from lineup() in range-score.js
 //   jobsOf(flops, data)          [{key, name, size, flops: [{x, cards, steps, by: {kind: figures}}]}]: the decisions there are figures for
@@ -7,7 +7,7 @@
 //
 // Only the four pots of one raise and the big blind's call are in it: there the solver is sure enough of single hands (trust.js). How a hand is
 // marked is grade()'s business, so bets of all sizes are one play, a seldom play in the pots of menu.js needs its larger loss, and what the
-// solution cannot tell stays open. A bet the raiser hardly ever makes has no answers (RARE), so such a flop is left out for that size.
+// solution cannot tell stays open. A bet the raiser hardly ever makes has no answers (RARE), so such a flop is left out for that size, and so is one where the big blind hardly ever raises it.
 import { parse } from "./cards.js";
 import { FACETS } from "./study-kit.js";
 import { KINDS } from "./range-score.js";
@@ -43,8 +43,9 @@ export function countOf(line) {
 const read = (l) => Object.fromEntries(KINDS.map(([k], i) => [k, l.slice(i * FIELDS, (i + 1) * FIELDS)]).filter(([, l]) => l[0] >= THIN * 1000)
   .map(([k, [w, p, a, pw, aw, both]]) => [k, { w: w / 1000, p: p / 100, a: a / 100, pw: pw / 100, aw: aw / 100, both: both / 100 }]));
 
-/** The decisions of one stored flop that belong in here: [steps]. The first is the raiser's after a check, the others the big blind's against each size. */
-export const stepsOf = (x) => (x.root.mix[0] < RARE ? [] : [[0], ...x.reply.acts.flatMap((a, i) => (isAggro(a) && x.reply.mix[i] >= RARE ? [[0, i]] : []))]);
+/** The decisions of one stored flop that belong in here: [steps]. The first is the raiser's after a check, then the big blind's against each size, each
+ *  with the raiser's against a raise behind it. There is one raise at most, the third action of the big blind (test/study/hands.test.mjs). */
+export const stepsOf = (x) => (x.root.mix[0] < RARE ? [] : [[0], ...x.reply.acts.flatMap((a, i) => (isAggro(a) && x.reply.mix[i] >= RARE ? [[0, i], ...(x.face[`0.${i}`]?.[2] >= RARE ? [[0, i, 2]] : [])] : []))]);
 
 /** `data`: {id: {"0": figures, "0.1": figures}} */
 export function jobsOf(flops, data) {
@@ -55,11 +56,12 @@ export function jobsOf(flops, data) {
       const l = data[x.id][steps.join(".")];
       if (!l) continue;
       const s = steps.length > 1 ? sizeOf(x.reply.acts[steps[1]], x) : { key: "bet", name: "", share: 0 };
-      if (!by.has(s.key)) by.set(s.key, { key: s.key, name: s.name, size: s.share, flops: [] });
-      by.get(s.key).flops.push({ x, cards: parse(x.board), steps, w: x.w, by: read(l) });
+      const key = steps.length > 2 ? `r${s.key}` : s.key;
+      if (!by.has(key)) by.set(key, { key, name: s.name, size: s.share, raised: steps.length > 2, flops: [] });
+      by.get(key).flops.push({ x, cards: parse(x.board), steps, w: x.w, by: read(l) });
     }
   }
-  return [...by.values()].filter((j) => j.flops.length >= FEW.all).sort((a, b) => a.size - b.size);
+  return [...by.values()].filter((j) => j.flops.length >= FEW.all).sort((a, b) => a.raised - b.raised || a.size - b.size);
 }
 
 const KEYS = ["p", "a", "pw", "aw", "both"];
@@ -109,7 +111,7 @@ export function lessons(job, rows, jobs = []) {
   add("drop", ids((k) => k.p >= 0.75));
   add("edge", ids((k) => k.p >= 0.2 && k.p < 0.75));
   if (ahead(rows, STRONG, ["topweak", "mid"], "a", 0.15) && ahead(rows, DRAWS, ["topweak", "mid"], "a", 0.15)) add("ends", [...STRONG, ...DRAWS]);
-  const small = jobs.find((j) => j.key !== "bet");
+  const small = jobs.find((j) => j.key !== "bet" && j.raised === job.raised);
   if (small && small.key !== job.key) {
     const here = new Set(rows.map((r) => r.x.id));
     const twin = small.flops.filter((r) => here.has(r.x.id));
@@ -130,7 +132,7 @@ const named = (ids) => {
 export const listSay = (ids) => ((l) => (l.length < 3 ? l.join(" and ") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`))(named(ids));
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 /** [{head, text}]: the lessons in words. `who` acts, `foe` is the other player. */
-export function sentences(l, { who, foe }) {
+export function sentences(l, { who, foe, raised }) {
   const w = (x) => listSay(x.ids);
   const of = {
     value: (x) => ["Do not check your strong hands by habit", `${cap(w(x))} bet most of the time.${x.marked.length ? ` Checking ${listSay(x.marked)} is often marked as a mistake.` : ""} ${foe} can still pay with worse hands now, and a check gives a street away.`],
@@ -140,8 +142,8 @@ export function sentences(l, { who, foe }) {
     keep: (x) => ["Hardly ever fold these", `${cap(w(x))} hardly ever fold here. For most of these hands a fold is marked as a mistake.`],
     drop: (x) => ["Let these go", `${cap(w(x))} mostly fold. That is not weak: there is too little to win with them at this price.`],
     edge: (x) => ["Here you have to think", `${cap(w(x))} are folded on some flops and kept on others. Open two flops from the list below and compare what changes.`],
-    ends: () => ["Raise with the top and with draws", `Raises come from very strong hands and from draws. Pairs in between mostly call: a raise with them folds out what they beat.`],
-    turn: (x) => ["What the bigger bet changes", `${cap(w(x))} mostly stay against ${x.than} and mostly fold against this size. The price is worse, so a hand has to win more often to go on.`],
+    ends: () => [raised ? "Raise again with the top and with draws" : "Raise with the top and with draws", `Raises come from very strong hands and from draws. Pairs in between mostly call: a raise with them folds out what they beat.`],
+    turn: (x) => ["What the bigger bet changes", `${cap(w(x))} mostly stay ${raised ? `when a bet of ${x.than} is raised` : `against ${x.than}`} and mostly fold against ${raised ? "a raise of this bet" : "this size"}. The price is worse, so a hand has to win more often to go on.`],
   };
   return l.map((x) => { const [head, text] = of[x.kind](x); return { kind: x.kind, ids: x.ids, head, text }; });
 }

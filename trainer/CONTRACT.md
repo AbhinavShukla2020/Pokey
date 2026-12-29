@@ -318,6 +318,9 @@ Import other people's modules lazily (`await import("./tutor.js")`) inside try/c
 * `js/hands.js` and `js/hands-report.js` (Study, Solved flops, "By hand"; `{hands: true, match, job: "bet" | "33" | "75" | "130" | "all", kind, tex}`): what each kind of hand (`KINDS` in `range-score.js`) does on the flop, over the stored flops of the pots in `POTS`,
   which are the ones the solver is sure of. The raiser's bet after a check, and the big blind's answer to each size. What is a mistake is `grade()`'s word, all sizes count as one play, and shares are shown to the nearest 5%. The figures are `data/flop-hands.json`, written by
   `trainer/hands.mjs`, which `index.mjs` runs after a new list; `test/study/hands.test.mjs` fails when they are not those of the stored flops. A new sentence in `lessons()` needs a rule there.
+  `job: "r33" | "r75"` is the raiser's answer to a raise of that bet: only flops where the bet and the raise are both really made (`RARE`).
+* `js/openers.js` and `js/openers-report.js` ("By seat"; `{seats: true, two, tex, board}`): the same flop after a raise from UTG, HJ, CO or BTN, all called by the big blind. Only flops stored for every seat shown are compared (`sharedBy()`), so averages never mix up the seat with the sample.
+  `now` in `data/flop-hands.json` holds the raiser's equity and both sides' share of a good top pair or better.
 * `betFindings()` and `betSentences()` in `facing.js`: "What the pattern teaches" over the list of solved flops, with the same strict line as `findings()`. Where nothing stands out it says that.
 * Tests: `test/range/*.test.mjs` and `test/range/screen.test.cjs`, with `FLOPS=<folder>` on a library that is not in the app yet.
 

@@ -1,4 +1,4 @@
-// "By hand" and the pattern over the flops of a pot: the figures against the stored flops, and every sentence against a rule of its own.
+// "By hand", "By seat" and the pattern over the flops of a pot: the figures against the stored flops, and every sentence against a rule of its own.
 // node --test trainer/test/study/hands.test.mjs
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
@@ -61,7 +61,7 @@ test("averages count each flop as often as it is dealt, and few flops give none"
   }
 });
 test("only bets the solver really makes are answered", () => {
-  for (const { j, f } of views()) if (!f && j.key !== "bet") for (const r of j.flops) assert.ok(r.x.reply.mix[r.steps[1]] >= 0.05 && r.x.root.mix[0] >= 0.05);
+  for (const { j, f } of views()) if (!f && j.key !== "bet") for (const r of j.flops) assert.ok(r.x.reply.mix[r.steps[1]] >= 0.05 && r.x.root.mix[0] >= 0.05 && (!j.raised || r.x.face[`0.${r.steps[1]}`][2] >= 0.05));
 });
 test("every sentence is true of the hands it names", () => {
   const seen = {};
@@ -69,7 +69,7 @@ test("every sentence is true of the hands it names", () => {
     const l = H.lessons(j, rows, jobs);
     if (rows.length < 8) assert.deepEqual(l, []);
     const o = (ids, key) => over(rows, ids, key);
-    const small = jobs.find((x) => x.key !== "bet");
+    const small = jobs.find((x) => x.key !== "bet" && x.raised === j.raised);
     const rule = {
       value: (x) => x.ids.every((k) => o([k], "a") >= 0.8) && x.marked.every((k) => o([k], "pw") >= 0.3),
       free: (x) => x.ids.every((k) => o([k], "both") >= 0.5 && o([k], "pw") < 0.3 && o([k], "aw") < 0.3),
@@ -81,7 +81,7 @@ test("every sentence is true of the hands it names", () => {
       ends: () => Math.min(o(["big", "set", "two"], "a"), o(["flush", "straight", "gut"], "a")) > o(["topweak", "mid"], "a") + 0.149,
       turn: (x) => { const same = rows.filter((r) => small.flops.some((y) => y.x.id === r.x.id)); const was = small.flops.filter((r) => same.some((y) => y.x.id === r.x.id)); return j !== small && x.ids.every((k) => over(was, [k], "p") < 0.5 && over(same, [k], "p") >= 0.5); },
     };
-    const words = H.sentences(l, { who: "BTN", foe: "BB" });
+    const words = H.sentences(l, { who: "BTN", foe: "BB", raised: j.raised });
     assert.equal(words.length, l.length);
     l.forEach((x, i) => {
       assert.ok(rule[x.kind](x), `${m} ${j.key} ${f?.[0]} ${x.kind} ${x.ids}`);
@@ -123,4 +123,91 @@ test("how often a side bets by kind of flop: clear differences only, and a reaso
   assert.ok(!/equity/.test(F.betSentences(bare, "BTN", "BB")[0]));
   assert.deepEqual(F.betFindings(rows((_, i) => ({ f: (i * 7 % 12) / 12, eq: 0.5 }))), []);
   assert.deepEqual(F.betFindings(rows((b) => ({ f: b[0] === "A" ? 0.9 : 0.4 })).slice(0, 7)), []);
+});
+test("a raise: the third action of the big blind is the only one, and what follows it is nearly always a fold or a call", async () => {
+  let [n, more] = [0, 0];
+  for (const x of mine) for (const s of H.stepsOf(x).filter((l) => l.length === 3)) {
+    const t = await T.openFlop(x.id);
+    const v = await t.node(s.slice(0, 2));
+    assert.deepEqual(v.acts.map((a) => a.t), ["f", "c", "r"], x.id);
+    const w = await t.node(s);
+    assert.deepEqual([w.player, w.source, ...w.acts.slice(0, 2).map((a) => a.t)], [1, "library", "f", "c"], x.id);
+    more += w.acts.length > 2;
+    assert.ok(w.rare >= 0.049, `${x.id}: ${w.rare}`);
+    n++;
+  }
+  assert.ok(n > 300 && more < 0.05 * n, `${more} of ${n} have another raise`); // the page says "on nearly all flops"
+});
+
+const O = await at("openers");
+const P = await at("flop-pool");
+const sets = [O.SEATS, ["utg-bb", "btn-bb"]].map((s) => [s, O.sharedBy(mine, file, s)]);
+test("by seat: only the very same flops, with every seat, and weights that stand for all flops", () => {
+  for (const [pots, rows] of sets) {
+    const want = [...new Set(mine.map((x) => P.canon(x.board)))].filter((b) => pots.every((m) => mine.some((x) => x.match === m && P.canon(x.board) === b)));
+    assert.equal(rows.length, want.length);
+    assert.ok(rows.length >= 50);
+    for (const r of rows) assert.deepEqual(r.seats.map((s) => [s.x.match, P.canon(s.x.board)]), pots.map((m) => [m, P.canon(r.board)]));
+    assert.ok(Math.abs(sum(rows.map((r) => r.w)) - 1) < 0.002);
+  }
+});
+test("by seat: who has the strong hands, counted hand against hand", async () => {
+  const good = new Set(["big", "set", "two", "over", "top"]);
+  for (const r of sets[0][1].filter((_, i) => i % 12 === 0)) for (const s of r.seats) {
+    const v = await (await T.openFlop(s.x.id)).node([]);
+    const part = (p) => {
+      let [all, n] = [0, 0];
+      v.reach[p].forEach((w, c) => {
+        if (!w) return;
+        const d = w * sum(Array.from(v.reach[1 - p], (y, k) => (y && !C.COMBOS[k].some((a) => C.COMBOS[c].includes(a)) ? y : 0)));
+        all += d;
+        if (good.has(S.kindOn(C.COMBOS[c], v.board))) n += d;
+      });
+      return n / all;
+    };
+    assert.ok(Math.abs(part(1) - s.mine) < 0.0006 && Math.abs(part(0) - s.foe) < 0.0006, s.x.id);
+    assert.ok(Math.abs(1 - s.x.reply.mix[0] - s.bet) < 1e-9);
+  }
+});
+test("by seat: every sentence is true of the flops it speaks of", async () => {
+  const seen = {};
+  const opens = (m) => { const x = mine.find((y) => y.match === m); return T.openFlop(x.id).then((t) => sum([...t.start.reach[1]])); };
+  assert.ok((await opens("utg-bb")) < 0.6 * (await opens("btn-bb")), "UTG opens fewer hands");
+  for (const [, all] of sets) for (const f of [null, ...K.FACETS.flatMap(([, l]) => l)]) {
+    const rows = f ? all.filter((r) => f[2](r.cards)) : all;
+    const l = O.findings(rows, !!f);
+    if (rows.length < 8) { assert.deepEqual(l, []); continue; }
+    const mean = (q, k) => sum(q.map((r) => r.w * (r.seats[0][k] - r.seats.at(-1)[k]))) / sum(q.map((r) => r.w));
+    const of = (x) => all.filter((r) => K.FACETS.flatMap(([, y]) => y).find(([k]) => k === x.key)[2](r.cards));
+    const rule = {
+      strong: (x) => rows.filter((r) => r.seats[0].mine > r.seats.at(-1).mine).length === x.n && x.n >= 0.9 * rows.length,
+      both: () => mean(rows, "foe") >= 0.03,
+      most: (x) => mean(of(x), "eq") >= 0.03 && (!x.bets || mean(of(x), "bet") >= 0.06),
+      here: (x) => mean(rows, "eq") >= 0.03 && (!x.bets || mean(rows, "bet") >= 0.06),
+      same: (x) => Math.abs(mean(of(x), "eq")) < 0.015 && Math.abs(mean(of(x), "bet")) < 0.05,
+      uneven: (x) => !f && x.n === rows.filter((r) => r.seats[0].bet > r.seats.at(-1).bet).length && x.n < rows.length,
+    };
+    const words = O.sentences(l, "UTG", "BTN", rows.length);
+    l.forEach((x, i) => { assert.ok(rule[x.kind](x), `${f?.[0]} ${x.kind}`); assert.ok(!/undefined|NaN|%/.test(words[i].head + words[i].text)); seen[x.kind] = 1; });
+  }
+  assert.deepEqual(Object.keys(seen).sort(), ["both", "here", "most", "same", "strong", "uneven"]);
+  for (const r of sets.flatMap(([, l]) => l)) {
+    const [a, z] = [r.seats[0], r.seats.at(-1)];
+    const t = O.flopSay(r, "UTG", "BTN");
+    if (/UTG is further ahead/.test(t)) assert.ok(a.eq - z.eq > 0.029, t);
+    if (/less far ahead/.test(t)) assert.ok(a.eq - z.eq < -0.029, t);
+    if (/bets more often/.test(t)) assert.ok(a.bet - z.bet > 0.099, t);
+    if (/bets less often/.test(t)) assert.ok(a.bet - z.bet < -0.099, t);
+    if (/^UTG has more/.test(t)) assert.ok(a.mine - z.mine > 0.029, t);
+    if (/so has the big blind/.test(t)) assert.ok(a.foe - z.foe > 0.029, t);
+    for (const k of O.kindsOn(r)) assert.ok(Math.abs(k.bets[0] - k.bets.at(-1)) >= 0.2 && k.bets.length === r.seats.length);
+  }
+});
+test("by seat: swapped at random, the seats show nothing", () => {
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let n = 0;
+  for (let i = 0; i < 200; i++) n += O.findings(sets[0][1].map((r) => (rnd() < 0.5 ? r : { ...r, seats: [...r.seats].reverse() }))).filter((x) => !/same|uneven/.test(x.kind)).length;
+  console.log(`      ${n} differences told in 200 random orders`);
+  assert.ok(n <= 6);
 });

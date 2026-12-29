@@ -155,18 +155,18 @@ export function betFindings(rows) {
 /** The same in words. `who` bets, `foe` is the other player. A reason is given only where the figures of the same flops show it. */
 export const betSentences = (l, who, foe) => l.map((x) => {
   const why = [x.eq === x.more && `${who} has ${x.more ? "more" : "less"} equity there`, x.folds === x.more && `${foe} folds ${x.more ? "more" : "less"} there`].filter(Boolean);
-  return `${who} bets ${x.more ? "more" : "less"} often on ${kindSay(x.name)} than on the others.${why.length ? ` ${why.join(", and ")}.` : ""}`;
+  return `${who} bets ${x.more ? "more" : "less"} often on ${listed(x.name)} than on the others.${why.length ? ` ${why.join(", and ")}.` : ""}`;
 });
 
 export const flopsOf = (n) => `${n} flop${n === 1 ? "" : "s"}`;
 /** The kind of flop inside a sentence: "ten-high or lower flops". */
-const kindSay = (name) => (name === "Neither" ? "flops that are neither paired nor connected" : `${name.toLowerCase()} flops`);
+export const listed = (name) => (name === "Neither" ? "flops that are neither paired nor connected" : `${name.toLowerCase()} flops`);
 /** One sentence for each thing the flops clearly show. `who` answers. */
 export function sentences(size, sizes, who) {
   return findings(size, sizes).map((f) => {
     if (f.kind === "bigger") return `The bigger the bet, the more ${who} folds: on nearly every flop here more hands give up against ${size.name.toLowerCase()} than against ${f.than.name}.`;
     if (f.kind === "raise") return `${who} hardly ever raises this bet, on any of these flops. A raise is not part of the plan: call or fold.`;
     if (f.kind === "pays") return `A bet with nothing at all wins money at once here. ${who} folds more often than such a bluff needs${f.n < size.flops.length ? " on nearly every flop" : " on every one of these flops"}, and that is still correct: the hands that fold are not worth a call.`;
-    return `${who} ${f.what === "f" ? "folds" : "raises"} ${f.more ? "more" : "less"} on ${kindSay(f.name)} than on the others. That rests on ${flopsOf(f.n)} of that kind.`;
+    return `${who} ${f.what === "f" ? "folds" : "raises"} ${f.more ? "more" : "less"} on ${listed(f.name)} than on the others. That rests on ${flopsOf(f.n)} of that kind.`;
   });
 }

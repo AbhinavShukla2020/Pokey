@@ -84,6 +84,7 @@ export async function show(el, opt, ctx) {
   }
   if (opt.facing) return (await import("./facing-report.js")).show(el, opt, ctx, ix);
   if (opt.hands) return (await import("./hands-report.js")).show(el, opt, ctx, ix);
+  if (opt.seats) return (await import("./openers-report.js")).show(el, opt, ctx, ix);
   if (opt.report) Object.assign(opt, { match: opt.report });
   return library(el, opt, ctx, ix);
 }
@@ -156,6 +157,9 @@ function library(el, opt, ctx, ix) {
       draw();
     } }, s, h("small.num", ` ${n}`)))))));
 
+  // Equity is worked out here, all flops together, a moment after the page is drawn. Until then its columns say so, and without it they go.
+  let priced = "wait";
+  const eqCell = (r, f) => (r.eq ? pct(f(r)) : priced === "wait" ? h("span.soft", { "aria-label": "being worked out" }, "\u2026") : "");
   const list = h("div");
   const value = (k) => ({ board: (r) => height(r.x), freq: (r) => r.b?.freq ?? -1, size: (r) => r.b?.size ?? -1, ev: (r) => r.b?.ev ?? -99, eq: (r) => r.eq ?? -1, eqr: (r) => (r.eq && r.b ? r.b.ev / (r.eq * r.x.pot) : -1), check: (r) => r.b?.checks ?? -1 }[k] || ((r) => r.by[k.slice(1)] || 0));
   function draw() {
@@ -194,10 +198,10 @@ function library(el, opt, ctx, ix) {
     const sizes = [...new Set(l.flatMap((r) => Object.keys(r.by)))].sort((a, b) => order(a) - order(b));
     const th = (k, t, cls = "") => h("th", { class: cls, scope: "col", "aria-sort": opt.sort === k ? (opt.down === false ? "ascending" : "descending") : undefined }, h("button.sort", { type: "button", "data-on": opt.sort === k, onclick: () => { opt.down = opt.sort === k ? opt.down === false : true; opt.sort = k; draw(); } }, t, opt.sort === k ? (opt.down === false ? " ↑" : " ↓") : ""));
     return h("div.report", h("table",
-      h("thead", h("tr", th("board", "Flop"), h("th", ""), th("freq", "Bets"), sizes.map((s) => th("s" + s, s, "wideonly")), th("size", "Size", "wideonly"), th("eq", "Equity"), th("ev", "EV"), th("eqr", "Realised", "wideonly"))),
+      h("thead", h("tr", th("board", "Flop"), h("th", ""), th("freq", "Bets"), sizes.map((s) => th("s" + s, s, "wideonly")), th("size", "Size", "wideonly"), priced && th("eq", "Equity"), th("ev", "EV"), priced && th("eqr", "Realised", "wideonly"))),
       h("tbody", l.map((r) => h("tr", { onclick: () => go(r.x) },
         h("td", h("button.rowlink", { type: "button", "aria-label": `Open ${prettyAll(r.x.cards)}`, onclick: (e) => { e.stopPropagation(); go(r.x); } }, cardRow(r.x.cards, { small: true }), h("span.soft.small.wideonly", flopLabel(r.x.cards)))),
-        h("td", stack(r.b.mix, r.b.acts)), h("td", share(r.b.freq)), sizes.map((s) => h("td.wideonly", share(r.by[s] || 0))), h("td.wideonly", r.b.size === null ? "" : pct(r.b.size)), h("td", r.eq ? pct(r.eq) : ""), h("td", ev2(r.b.ev)), h("td.wideonly", r.eq ? pct(value("eqr")(r)) : ""))))), REAL());
+        h("td", stack(r.b.mix, r.b.acts)), h("td", share(r.b.freq)), sizes.map((s) => h("td.wideonly", share(r.by[s] || 0))), h("td.wideonly", r.b.size === null ? "" : pct(r.b.size)), priced && h("td", eqCell(r, (y) => y.eq)), h("td", ev2(r.b.ev)), priced && h("td.wideonly", eqCell(r, value("eqr"))))))), REAL());
   }
   /** One row per kind of flop, sorted under what they are kinds of. */
   function grouped(l) {
@@ -230,7 +234,10 @@ function library(el, opt, ctx, ix) {
     return h("section.stackv", h("h3", "Does more equity mean more betting?"), svg, read);
   }
   draw();
-  Promise.all(rows.map((r) => flopEquity(r.x).then((e) => (r.eq = p ? 1 - e : e)))).then(() => el.isConnected !== false && draw(), () => {});
+  Promise.allSettled(rows.map((r) => flopEquity(r.x).then((e) => (r.eq = p ? 1 - e : e)))).then(() => {
+    priced = rows.some((r) => r.eq) ? "done" : "";
+    if (el.isConnected !== false) draw();
+  });
 
   const facts = () => ({ kind: "topic", title: `How ${names[p]} bets flops: ${title}`, facts: [`6-max no-limit hold'em, ${depthOf(all[0])} bb. ${title}, pot ${bb(all[0].pot)}. ${names[p]} ${p ? "acts after a check" : "acts first"}.`, ...known.map((r) => `${prettyAll(r.x.cards)} (${texture(r.x.cards).join(", ")}): ${r.b.acts.map((a, i) => `${bareLabel(a, { pot: r.x.pot })} ${pct(r.b.mix[i], 1)}`).join(", ")}; EV ${r.b.ev.toFixed(2)}.`)], opener: "What pattern should I learn from these flops?" });
   fill(el, h("div.lib", { class: by.size > 1 ? "" : "one" }, matches, h("div.lib-main", choose,
@@ -238,7 +245,8 @@ function library(el, opt, ctx, ix) {
     h("div.lib-bar", seg([[0, `${names[0]} first to act`], [1, `${names[1]} after a check`]], p, (v) => again({ side: v }), "Whose bets"),
       known.length > 1 && seg([["table", "Flop by flop"], ["groups", "By texture"]], opt.view, (v) => again({ view: v }), "View"),
       h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { facing: true, match: all[0].match }) }, "Facing a bet"),
-      HANDS.includes(all[0].match) && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { hands: true, match: all[0].match }) }, "By hand")),
+      HANDS.includes(all[0].match) && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { hands: true, match: all[0].match }) }, "By hand"),
+      HANDS.includes(all[0].match) && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { seats: true, match: all[0].match }) }, "By seat")),
     facets, list,
     h("div.wrap", known.length > 0 && tutorLink(facts), drillLink(postSpec({ street: 1, player: p, toCall: 0, bets: [0, 0] }, names, all[0].pot_type, all[0].players)),
       h("button.btn.small", { type: "button", onclick: () => ctx.open("solver") }, "Solve another board")),

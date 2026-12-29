@@ -7,14 +7,18 @@ import { install, stopWorkers } from "./test/core/shim.mjs";
 const OUT = new URL("./web/data/flop-hands.json", import.meta.url);
 export async function figures(ids) {
   install();
-  const { libraryIndex } = await import("./web/js/tree.js");
+  const { libraryIndex, openFlop } = await import("./web/js/tree.js");
   const { spotAt } = await import("./web/js/range-spots.js");
   const { lineup } = await import("./web/js/range-score.js");
   const { POTS, countOf, stepsOf } = await import("./web/js/hands.js");
+  const { equity } = await import("./web/js/engine.js");
+  const { nowOf } = await import("./web/js/openers.js");
   const out = {};
   for (const x of await libraryIndex()) {
     if (!POTS.includes(x.match) || (ids && !ids.includes(x.id))) continue;
-    out[x.id] = {};
+    const { reach, board } = await (await openFlop(x.id)).node([]);
+    const [a, b] = reach.map((r) => Array.from(r, (w, c) => [c, w]).filter(([, w]) => w > 0));
+    out[x.id] = { now: nowOf(reach, board, 1 - (await equity({ a, b, board: x.board })).equity) };
     for (const s of stepsOf(x)) out[x.id][s.join(".")] = countOf(lineup(await spotAt(x, s)));
   }
   return out;
@@ -23,7 +27,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const { KINDS } = await import("./web/js/range-score.js");
   const data = await figures();
   await stopWorkers();
-  const about = `What each kind of hand does on the flop. Under the name of a flop and the actions that lead to the decision: six numbers for each of ${KINDS.map(([k]) => k).join(", ")}. The kind's share of all hands in thousandths, then in percent of the kind: check or fold, bet or raise, check or fold is wrong, everything else is wrong, both are right.`;
+  const about = `What each kind of hand does on the flop. Under the name of a flop and the actions that lead to the decision: six numbers for each of ${KINDS.map(([k]) => k).join(", ")}. The kind's share of all hands in thousandths, then in percent of the kind: check or fold, bet or raise, check or fold is wrong, everything else is wrong, both are right. now, before anybody acts, in thousandths: the raiser's equity, how many of the raiser's hands are a good top pair or better, and of the big blind's.`;
   fs.writeFileSync(OUT, `{"about":${JSON.stringify(about)},"flops":{\n${Object.entries(data).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(",\n")}\n}}\n`);
   console.log(`${Object.keys(data).length} flops, ${(fs.statSync(fileURLToPath(OUT)).size / 1024).toFixed(0)} kB`);
 }
