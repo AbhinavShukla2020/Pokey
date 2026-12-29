@@ -773,7 +773,9 @@ function preWords(d, i, opt) {
   const t = trait(d);
   const goOn = r && free(d, r.on);
   const kick = (list, who) => kicker(d, who, list);
-  const say = (text, rules) => ({ text, tip: told(d, `plain ${x.code}`, fitting(m, rules))[1], code: x.code });
+  // Who folded a hand to raise was too careful already: a rule that asks for better hands points the wrong way.
+  const tooTight = kind === "raise" && d.acts[i]?.t === "f" && grade(d, i).score < 100;
+  const say = (text, rules) => ({ text, tip: told(d, `plain ${x.code}`, fitting(m, tooTight ? rules.filter((y) => y[0] !== "count") : rules))[1], code: x.code });
   const slip = x.code === "same" ? "" : missedPre(d, i, x, m, opt);
   // The verdict and the reason come before the remark on what the player did, when there is no room for all three on a phone.
   const wrong = slip ? verdict(d, i, opt) : "";
