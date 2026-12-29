@@ -7,7 +7,6 @@
 //
 // The player's Claude allowance is theirs: nothing is asked for a spot they leave within two seconds, one request
 // at a time, the same answer to the same spot is used again, and a limit silences the coach for a while.
-import { leanSay } from "./lean.js";
 import { isReason } from "./realise.js";
 import { h, fill } from "./util.js";
 import * as store from "./store.js";
@@ -261,7 +260,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
       // First what a coach would say, then the rule. The figures behind it are one tap away and stay open once opened.
       reasons.classList.toggle("long", p.text.length + p.tip.length > 230);
       const nums = h("details.co-nums", { open: numbers, ontoggle: () => (numbers = nums.open) }, h("summary", "The numbers"), h("div", w.lines.map((t) => h("p", text(t))), d.worth && !d.unsure && h("p", text(worthWords(d, chosen))), w.tip !== p.tip && h("p", text(w.tip)), flip));
-      return fill(reasons, h("p.co-lead", text(p.text)), h("p.co-tip", h("b", "Remember: "), text(p.tip)), nums);
+      return fill(reasons, h("p.co-lead", text(p.text)), p.tip && h("p.co-tip", h("b", "Remember: "), text(p.tip)), nums);
     }
     // The words need a moment longer than the figures. Showing the figures first and swapping them would only confuse.
     if (!met && !d.multi && !d.proxy) return fill(reasons, h("p.soft", { role: "status" }, "Thinking it through..."));
@@ -316,9 +315,11 @@ export function sessionPanel(all, { onDrill, nameOf = (x) => x, lean = null } = 
     key: null, wants: settings().coach === "all" && all.length >= 5, chips: () => ["Which hand from this run matters most?", "How do I practise this?", "Give me a rule of thumb I can remember"],
     first: () => ({ text: "What should I take from this run?", note: 'A short look back for the player, right under their score. [From the app: 60 to 90 words, no headings or lists. Start with the biggest problem, by what it cost, and how to notice it at the table. If nothing was wrong, say that in one sentence and stop there. Something that went right gets half a sentence at the end, and only if the facts count it over ten spots or more. With fewer than 20 spots, say that this proves no habit, good or bad. End with a last line of exactly this form: "Follow-ups: question | question | question"]' }),
   });
+  // The screen says at its top how often they bet or check. A pattern of the same habit is not told a second time.
+  const told = lean && p?.id === (lean.act === "bet" ? "first-raise" : "first-x") && (!lean.street || !p.street || lean.street === p.street);
   const el = h("div.co.co-run", h("h2", "What to take from it"),
-    p ? h("p.co-tip", h("b", p.near === p.n ? "Against the chart: " : "Biggest problem: "), `${p.text} (${p.n} of ${p.of} spots).${nearWords(p)}${p.near === p.n ? "" : ` ${p.fix}`}${p.near === p.n ? "" : r.once ? " It was only one hand, so it may be chance." : p.n < 4 ? " A few hands prove no habit yet." : ""}`)
-      : h("p", lean ? `${leanSay(lean).count} That is the thing to work on, not a single hand.` : r.good < r.n ? "Some answers were wrong, but they have nothing in common." : `Nothing wrong in this run.${r.n < FEW ? ` ${r.n} ${r.n === 1 ? "spot is" : "spots are"} too few to prove that you play this well.` : ""}`),
+    p && !told ? h("p.co-tip", h("b", p.near === p.n ? "Against the chart: " : "Biggest problem: "), `${p.text} (${p.n} of ${p.of} spots).${nearWords(p)}${p.near === p.n ? "" : ` ${p.fix}`}${p.near === p.n ? "" : r.once ? " It was only one hand, so it may be chance." : p.n < 4 ? " A few hands prove no habit yet." : ""}`)
+      : h("p", lean ? `How often you ${lean.act} is the thing to work on, not a single hand.` : r.good < r.n ? "Some answers were wrong, but they have nothing in common." : `Nothing wrong in this run.${r.n < FEW ? ` ${r.n} ${r.n === 1 ? "spot is" : "spots are"} too few to prove that you play this well.` : ""}`),
     r.well.length > 0 && h("ul.co-well", r.well.map((t) => h("li", icon("check"), h("span", t)))),
     p && onDrill && r.drills.length > 0 && h("div.wrap", r.drills.map((id) => h("button.btn.small", { type: "button", onclick: () => onDrill(id) }, `Practise ${String(nameOf(id)).toLowerCase()}`))),
     all.some((e) => e.g.score < 100) && h("div.wrap", h("button.btn.small", { type: "button", onclick: () => import("./tutor-review.js").then((m) => m.openReview(m.fromRun(all), { title: "Your last practice run" })) }, "Talk through the costliest")),

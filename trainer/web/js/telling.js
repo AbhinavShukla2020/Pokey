@@ -95,8 +95,12 @@ export function doesThere(pf, k) {
 }
 export function seatsSay(d) {
   const m = d.meet;
-  const l = m?.seats;
+  // The first seats of a table of seven or eight are left out: their charts were never measured hand by hand. A rule for every seat then begins with the first that was.
+  const l = m?.seats?.filter((x) => !x.far);
   if (!l || l.length < 3 || l.some((x) => !x.does)) return "";
+  const far = l.length < m.seats.length;
+  const every = far ? `from ${l[0].name} and every later seat before the small blind` : "from every seat before the small blind";
+  const any = far ? `from ${l[0].name} or any later seat but the small blind` : "from any seat but the small blind";
   // From the first seat on the hand may only get better. Where it does not, there is no rule in it.
   const at = { fold: 0, close: 1, play: 2 };
   if (l.some((x, i) => i && at[x.does] < at[l[i - 1].does])) return "";
@@ -107,16 +111,16 @@ export function seatsSay(d) {
   const here = l.find((x) => x.here)?.does;
   if (here !== "close" && here !== (kind === "fold" ? "fold" : "play")) return "";
   const raise = m.first ? "" : `a raise to ${bb(d.toCall + 1)}`; // the rule holds for this size of raise
-  if (near.length === l.length) return m.first ? `${hand} is close from every seat before the small blind${l.every((x) => x.gain < 0.1) ? ", so a fold costs next to nothing" : ""}.` : `In the big blind ${hand} is close against ${raise} from any seat but the small blind.`;
+  if (near.length === l.length) return m.first ? `${hand} is close ${every}${l.every((x) => x.gain < 0.1) ? ", so a fold costs next to nothing" : ""}.` : `In the big blind ${hand} is close against ${raise} ${any}.`;
   const closes = near.length ? ` ${m.first ? "From" : "Against"} ${and(near)} it is close.` : "";
   if (m.first) {
-    if (up.length === l.length) return `${hand} is good enough to raise from every seat before the small blind.`;
-    if (out.length === l.length) return `${hand} is a fold from every seat before the small blind.`;
+    if (up.length === l.length) return `${hand} is good enough to raise ${every}.`;
+    if (out.length === l.length) return `${hand} is a fold ${every}.`;
     if (!up.length || !out.length) return up.length ? `Raise ${hand} from ${and(up)}.${closes}` : `Fold ${hand} from ${and(out)}.${closes}`;
     return `Fold ${hand} from ${and(out)}, raise it from ${and(up)}.${closes}`;
   }
-  if (up.length === l.length) return `In the big blind ${hand} is good enough to play against ${raise} from any seat but the small blind.`;
-  if (out.length === l.length) return `In the big blind ${hand} is a fold against ${raise.replace("a ", "every ")}, except perhaps from the small blind.`;
+  if (up.length === l.length) return `In the big blind ${hand} is good enough to play against ${raise} ${any}.`;
+  if (out.length === l.length) return `In the big blind ${hand} is a fold against ${raise.replace("a ", "every ")}${far ? ` from ${l[0].name} or later` : ""}, except perhaps from the small blind.`;
   if (!up.length || !out.length) return up.length ? `In the big blind play ${hand} against ${raise} from ${and(up)}.${closes}` : `In the big blind fold ${hand} against ${raise} from ${and(out)}.${closes}`;
   return `In the big blind fold ${hand} against ${raise} from ${and(out)}, play it against ${and(up)}.${closes}`;
 }

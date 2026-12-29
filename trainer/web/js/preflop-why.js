@@ -165,7 +165,7 @@ async function look(d, check) {
 }
 /**
  * What the seats before the small blind do with this very hand when it is folded to them, or, for the big blind against one raise, whose raise of this
- * size it plays: [{name, does, here, gain: what playing earns over folding, where measured}] from the first seat to the last (doesThere() in telling.js), or null where the spot is no such one.
+ * size it plays: [{name, does, here, gain: what playing earns over folding, where measured, far: a seat only bigger tables have, whose chart nobody measured}] from the first seat to the last (doesThere() in telling.js), or null where the spot is no such one.
  */
 async function elsewhere(d, m, opt) {
   const n = d.seats.length;
@@ -178,7 +178,7 @@ async function elsewhere(d, m, opt) {
   return Promise.all(ord.slice(0, n - 2).map(async (s, j) => {
     const here = m.first ? j === at : s === m.seat;
     const pf = here ? d.view : await preflop(m.first ? Array(j).fill("f") : [...Array(j).fill("f"), up[0], ...Array(n - j - 2).fill("f")], opt);
-    return { name: d.seats[s].name, does: outOfOrder(pf, k) === null ? doesThere(pf, k) : null, here, gain: pf.measured?.[k]?.value };
+    return { name: d.seats[s].name, does: outOfOrder(pf, k) === null ? doesThere(pf, k) : null, here, gain: pf.measured?.[k]?.value, far: j < n - 6 };
   }));
 }
 /** By the charts themselves: seats are compared with each other, and only some were measured hand by hand. */
@@ -256,6 +256,7 @@ export function becausePre(d) {
     return out("odd", `Take this answer as uncertain. The chart mostly ${mine ? "plays" : "folds"} ${hand} and ${mine ? "folds" : "plays"} ${className(m.odd)}, ${word}. Training leaves such gaps, and there is nothing to learn from them.`, PATTERN);
   }
   if (m.rough) return out("rough", "Take this answer as uncertain. Training seldom got to this spot, and its chart contradicts itself in many places.", PATTERN.slice(0, 1));
+  if (d.unsure === "other size") return out("other size", "Take this answer as uncertain. We checked the big blind's answers for a raise to 2.5 bb, not for this size, so take the chart as a rough guide here.", PATTERN.slice(0, 0));
   if (d.unsure === "odd raiser") return out("odd raiser", "Take this answer as uncertain. Our small blind raises an odd mix of hands, so take the chart as a rough guide here.", PATTERN.slice(0, 0));
   if (d.unsure === "3-bet in doubt") return out("3-bet in doubt", `Take this answer as uncertain. Our chart mostly 3-bets ${hand} here, but by our own check that falls behind, and what is best instead is not known.`, PATTERN.slice(0, 0));
   const apart = sizesDisagree(d);

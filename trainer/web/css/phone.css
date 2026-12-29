@@ -33,7 +33,7 @@ body:has(.pr-menu:not([hidden])){overflow:hidden}}
 .pr-seats li{padding:6px 11px}.pr-seats .fold{padding-inline:2px 6px}
 
 /* the answer: table, the solver's shares, verdict, reason, rule. All of it scrolls as one page; only the way on stays under the thumb */
-.pr.done{--felt:clamp(172px,calc(100dvh - var(--navh) - 600px),300px)}
+.pr.done{--felt:clamp(172px,calc(100dvh - var(--navh) - 622px),300px)}
 .pr.done .pr-dock:has(.told){display:contents}
 .pr.done .pr-stage{order:1}.pr.done .pr-dock{order:4}.pr.done .told{order:2;padding:18px 14px 0;width:auto}.pr.done .pr-side{order:3;padding-top:14px}
 .pr.done .pr-dock:has(.told)>:not(.told){order:4;position:sticky;bottom:0;z-index:4;width:auto;padding:8px 14px calc(10px + var(--safe));background:linear-gradient(#0000,var(--bg) 14px)}
@@ -103,7 +103,14 @@ body:has(.pr-menu:not([hidden])){overflow:hidden}}
 .pr.done .mine .card{--w:36px}.pr.done .board .card,.pr.done .board:has(.deal:nth-child(4)) .card{--w:29px}.pr.done .middle,.pr.done .middle:has(.card){bottom:36%}.pr.done .pot b{font-size:21px}}
 
 /* the verdict, the reason and the rule are what an answer is for */
-@media(max-width:760px){.pr-fb{gap:12px}.pr .co-lead{font-size:18px}.pr .co-tip{padding:11px 14px 13px;font-size:18px}.pr .co{gap:12px}.pr .co-why{gap:12px}}
+/* five choices have higher tiles: the table gives that room */
+@media(max-width:760px) and (min-height:701px){.pr.done:has(.told .tell:nth-child(5)){--felt:clamp(172px,calc(100dvh - var(--navh) - 650px),300px)}}
+@media(max-width:760px){.pr-fb{gap:12px}.pr .co-lead{font-size:18px}.pr .co-tip{padding:11px 14px 13px;font-size:18px}.pr .co{gap:12px}.pr .co-why{gap:12px}
+/* one block: what it was, what was better, what it looks like; then one paragraph of notes, with no gap of its own */
+.pr-ontile{display:none}.pr-fb>p.soft{margin-block:0}.pr-soon b{font-weight:inherit}.pr-soon .soft{font-weight:400}
+/* the figures of a run in one row, their words under them */
+.pr-sum{align-items:first baseline;gap:14px clamp(10px,3.6vw,24px)}.pr-sum>div{flex:0 1 min-content}.pr-sum>div:is(:first-child,:last-child):not(:only-child){flex-grow:1}.pr-sum>div>b{font-size:30px;white-space:nowrap}.pr-sum>div:first-child>b{font-size:52px}.pr-sum>div>span{display:block;line-height:1.2}
+.pr-sum:has(>div:nth-child(5))>div>b{font-size:25px}.pr-sum:has(>div:nth-child(5))>div:first-child>b{font-size:40px}.pr-sum:has(>div:nth-child(5)){column-gap:10px}}
 @media(prefers-reduced-motion:no-preference) and (max-width:760px){
 .pr.done .told{animation:rise2 .24s var(--ease) both}.pr.done .pr-fb.land{animation:rise2 .28s .05s var(--ease) both}@keyframes rise2{from{opacity:0;transform:translateY(28px)}}
 .pr-mark .ico path{stroke-dasharray:40;animation:mark .32s .16s ease-out both}@keyframes mark{from{stroke-dashoffset:40}}}
@@ -186,3 +193,5 @@ details>summary:not(.ck-list *)::after{content:"";flex:none;width:8px;height:8px
 @container (max-width:480px){.felt.felt:not(.many):has(.board .card) .pot small{display:none}}
 /* the narrowest phones: "Bet 130%" stays on one line beside three other answers */
 @media(max-width:379px){.pr-dock .acts:not(.told):has(.act:nth-child(4)) .act{font-size:16px;letter-spacing:-.02em;padding-inline:1px}}
+/* Five choices, as on a river with an all-in: one row. A second one would cover what stands above it and make the table smaller. */
+@media(max-width:520px){.pr .pr-dock .acts:not(.told):has(>.act:nth-child(5):last-child){grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}.pr .pr-dock .acts:not(.told):has(>.act:nth-child(5):last-child) .act{font-size:15px;letter-spacing:-.02em;padding-inline:1px;text-wrap:balance}}

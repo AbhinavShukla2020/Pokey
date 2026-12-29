@@ -145,7 +145,7 @@ export async function preTruth(d) {
   return t;
 }
 
-/** What every seat before the small blind does with this hand first in, or the big blind with it against a raise from there: the share it plays, and a measured hand's own mark. */
+/** What every seat before the small blind does with this hand first in, or the big blind with it against a raise from there: the share it plays, and a measured hand's own mark. The first seats of seven or eight were never measured, and nothing may be said of them. */
 const marks = JSON.parse(fs.readFileSync(new URL("../../web/data/close-opens.json", import.meta.url), "utf8")).marks;
 /** What may be said of a measured hand: its mark, or for a close one "close", or the side of its value where the error is small enough. */
 function may([mark, value, error, , f, c, r, note], up) {
@@ -159,7 +159,7 @@ async function seatPlays(d, t, opt) {
   const up = d.line.filter((x) => x !== "f");
   if (n < 4 || (t.foe ? up.length !== 1 || d.line.length !== n - 1 : up.length)) return null;
   const out = [];
-  for (let j = 0; j < n - 2; j++) {
+  for (let j = Math.max(0, n - 6); j < n - 2; j++) {
     const line = t.foe ? [...Array(j).fill("f"), up[0], ...Array(n - 2 - j).fill("f")] : Array(j).fill("f");
     const q = await engine.preflop(line, opt);
     const f = q.acts.findIndex((a) => a.t === "f");

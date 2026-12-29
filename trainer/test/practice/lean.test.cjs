@@ -58,6 +58,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     else {
       ok(new RegExp(who === "bets" ? "You bet nearly every hand on the flop[^]*The solver bets about" : "You check nearly every hand on the flop[^]*The solver checks about").test(sum) && /Practise the whole range/.test(sum), at("the summary says it and offers the whole range"));
       ok(!/Every answer was one the solver plays|Nothing to fix|Try a harder drill|Nothing wrong in this run|Choosing whether to bet:/.test(sum), at("and praises nothing"));
+      ok(sum.split(/The solver (?:bets|checks) about/).length === 2 && !(who === "bets" ? /Biggest problem: betting hands the solver checks/ : /Biggest problem: checking hands the solver bets/).test(sum.replace(/\s+/g, " ")), at("and says it once"));
       ok(await fits(), at("the summary fits"));
     }
     await shot("summary");

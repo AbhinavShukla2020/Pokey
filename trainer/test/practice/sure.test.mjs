@@ -19,6 +19,8 @@ test("opens and the big blind's answer to one raise are in, everything rarer is 
   ["r2.5", "f f R", "f f f r2.5", "r2.5 f f"].forEach((l) => no(l));
   // the small blind, limps, 3-bets, callers in between, big opens, all-ins
   ["f f f f", "c", "f f c f", "f f f r2.5 f r11", "r2.5 c", "r2.5 f f c f", "f f f r4.2 f", "f f f a f", "f f f f r3"].forEach((l) => no(l));
+  // The big blind's answers were checked for 2.5 bb only; the charts answer the other sizes in the very same way.
+  ["f f f r2 f", "f f f r3 f", "r2.2 f f f f", "f f r3.5 f f"].forEach((l) => no(l));
   no("f f", { stack: 40 });
   // Bigger tables: the same lines once the extra seats have folded (test/eight/same.test.mjs), and nothing while one of those is in or to act.
   yes("f f", { n: 8 });
@@ -47,6 +49,19 @@ test("the list has only such drills, and all of them deal nothing else", async (
     assert.ok(T.sureLine(x.line, { n: x.seats.length, stack: x.stackSize }), `${d.id}: ${x.key}`);
     assert.ok(!isOdd(x), x.key);
     assert.ok(D.isSure({ k: x.key }), x.key);
+  }
+});
+test("the big blind against a raise that was never checked: not dealt, not graded, and old answers count for nothing", async () => {
+  const [{ parse }, M, G] = await Promise.all(["cards.js", "model.js", "guessed-answers.js"].map(load));
+  const deal = D.DRILLS.find((d) => d.id === "bb-defend");
+  for (let i = 0; i < 60; i++) assert.ok((await deal.make({ wide: false })).line.includes("r2.5"));
+  for (const [r, n, ok] of [["r2", 6], ["r2.2", 6], ["r3", 6], ["r3.5", 6], ["r3", 8], ["r2.5", 6, true], ["r2.5", 8, true]]) {
+    const k = M.preKey([...Array(n - 6).fill("f"), r, "f", "f", "f", "f"], 100, n);
+    const d = await D.replay({ k, c: parse("AsTh"), d: "bb-defend" });
+    d.acts.forEach((_, i) => ok || assert.ok(!M.counts(M.grade(d, i)), `${k} ${i}`));
+    assert.equal(d.unsure === "other size", !ok, k);
+    if (ok) assert.ok(M.counts(M.grade(d, d.acts.findIndex((a) => a.t === "f"))));
+    for (const g of ["best", "mistake"]) assert.equal(G.noLonger({ k, s: 0, g, a: 0, c: d.hero.cards, b: [], acts: ["f", "c", "r10"], f: [84, 0, 16] }), !ok, k);
   }
 });
 test("missed spots of other kinds wait", () => {

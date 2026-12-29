@@ -206,6 +206,9 @@ function didBet(said, t, d) {
 }
 /** Every seat named has to do there what is said: by the chart in at least nine hands of ten, and where a hand was measured, by a clear result. */
 function seatsTrue(text, t, d) {
+  // With seven or eight seats a rule for every seat has to name the first seat it is about; with six it must not.
+  const from = /from (\S+) (?:and every later seat before|or any later seat but) the small blind|against every raise to [\d.]+ from (\S+) or later, except/.exec(text);
+  if (/(?:every|any)(?: later)? seat|every raise/.test(text) && (d.seats.length > 6 ? !from || (from[1] || from[2]) !== t.seatPlays?.[0].name : from)) return false;
   const hand = C.className(C.classOf(...d.hero.cards));
   const first = !t.foe;
   const l = t.seatPlays;
@@ -220,8 +223,8 @@ function seatsTrue(text, t, d) {
   if (near) put(near, "close");
   let m;
   if (/good enough to (?:raise|play)/.test(rest)) put(all.join(", "), "play");
-  else if (/ is close (?:from every|against a raise to [\d.]+ from any)/.test(rest)) put(all.join(", "), "close");
-  else if (/ is a fold (?:from every|against every)/.test(rest)) put(all.join(", "), "fold");
+  else if (/ is close (?:from (?:every|\S+ and every)|against a raise to [\d.]+ from (?:any|\S+ or any))/.test(rest)) put(all.join(", "), "close");
+  else if (/ is a fold (?:from every|from \S+ and every|against every)/.test(rest)) put(all.join(", "), "fold");
   else if ((m = /^Fold \S+ from (.*?), raise it from (.*)\.$/.exec(rest) || /fold \S+ against a raise to [\d.]+ from (.*?), play it against (.*)\.$/.exec(rest))) (put(m[1], "fold"), put(m[2], "play"));
   else if ((m = /^(Raise|Fold) \S+ from (.*)\.$/.exec(rest) || /big blind (play|fold) \S+ against a raise to [\d.]+ from (.*)\.$/.exec(rest))) put(m[2], /fold/i.test(m[1]) ? "fold" : "play");
   else return false;
@@ -656,7 +659,7 @@ const looks = (d) => {
   return x === y || x >= 10 || (d.hero.cards[0] % 4 === d.hero.cards[1] % 4 && (x >= 8 || (x === 12 && y < 4 ? y + 1 : x - y) <= 3)) || (x >= 8 && y >= 6);
 };
 const PRE_TIPS = [
-  ["plain rule: which seats play it", /^\S+ is (?:good enough to raise|a fold|close) from every seat before the small blind(?:, so a fold costs next to nothing)?\.$|^(?:Raise|Fold) \S+ from |^In the big blind /, (t, d, m) => seatsTrue(m, t, d)],
+  ["plain rule: which seats play it", /^\S+ is (?:good enough to raise|a fold|close) from (?:every|\S+ and every later) seat before the small blind(?:, so a fold costs next to nothing)?\.$|^(?:Raise|Fold) \S+ from |^In the big blind /, (t, d, m) => seatsTrue(m, t, d)],
   ["plain rule: first in", /^First in, look at who is left to act/, (t) => !t.foe && t.behind.length > 1],
   ["plain rule: one player left", /^With one player left, think about that player/, (t) => !t.foe && t.behind.length === 1],
   ["plain rule: a limper", /^Before you look at your own cards, ask what a player who only limps/, (t) => !!t.foe && !t.raised],
@@ -895,6 +898,7 @@ function run(rules, text, ...how) {
   if (BB_TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledTurnedBB(text, how[1]), text };
   if (text === "We checked a call against a fold here, not a 3-bet.") return { kind: "plain: a 3-bet has no verdict", ok: !!measuredBB(how[1]) && !seldomUp(how[1]) && model.isAggro(how[1].acts[how.at(-1)]), text };
   if (PLAYS.test(text)) return { kind: "plain: a call that needs good play", ok: paysWithPlay(how[1]), text };
+  if (/^We checked the big blind's answers for a raise to 2\.5 bb, not for this size/.test(text)) return { kind: "plain: another raise than the one checked", ok: how[1].line?.length === how[1].seats.length - 1 && how[1].line.filter((t) => t !== "f").length === 1 && !how[1].line.includes("r2.5"), text };
   if (/^Our small blind raises an odd mix of hands/.test(text)) return { kind: "plain: an odd raiser", ok: how[1].line?.length >= 5 && how[1].line.slice(0, -1).every((t) => t === "f") && /^r/.test(how[1].line.at(-1)) && how[1].line.length === how[1].seats.length - 1, text };
   if (TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledTurned(text, how[1]), text };
   const wrong = WRONG.exec(text);

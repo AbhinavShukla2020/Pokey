@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import { library } from "../range/flops.mjs";
 
 const { list } = await library();
@@ -14,9 +15,11 @@ const { figures } = await import("../../turns.mjs");
 const { weigh } = await import("../../flop-set.mjs");
 const { stopWorkers } = await import("../core/shim.mjs");
 after(stopWorkers);
-const read = (f) => JSON.parse(fs.readFileSync(new URL(`../../web/data/turns/${f}.json`, import.meta.url)));
+const web = new URL("../../web/data/turns/", import.meta.url), whole = new URL("../../turns-full/", import.meta.url);
+const read = (f) => JSON.parse(fs.readFileSync(new URL(`${f}.json`, web)));
 const index = read("index");
-const file = { lines: index.lines, pots: Object.fromEntries(Object.keys(index.pots).map((m) => [m, read(m)])) };
+// Every figure, as the solver's files gave it; the page gets less (digest() and cardFiles()).
+const file = { lines: index.lines, pots: Object.fromEntries(Object.keys(index.pots).map((m) => [m, JSON.parse(gunzipSync(fs.readFileSync(new URL(`${m}.json.gz`, whole))))])) };
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 const pots = Object.keys(file.pots);
 const views = pots.flatMap((m) => T.linesOf(file, m).map((l) => ({ m, l })));
@@ -67,12 +70,46 @@ test("only flops the app has, with all 49 cards, a line only where it is really 
   }
 });
 
-test("a flop that was solved again since drops out", () => {
-  assert.deepEqual(T.current(file, list), file);
-  const m = pots[0], [one, ...rest] = Object.keys(file.pots[m]);
-  const again = list.map((x) => (x.id === `${m}-${one}` ? { ...x, reply: { ...x.reply, ev: x.reply.ev + 0.001 } } : x));
-  assert.deepEqual(Object.keys(T.current(file, again).pots[m] || {}), rest);
-  assert.deepEqual(T.current(file, []).pots, {});
+test("the page gets what the figures say, and nothing once a flop has been solved again", async () => {
+  const had = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (u) => { asked.push(path.basename(String(u))); return { ok: fs.existsSync(u), json: async () => JSON.parse(fs.readFileSync(u)) }; };
+  // Each share is rounded to a thousandth, so the four of a card add up to 0.998 to 1.002, and here checking is what the three bets leave. The page shows steps of 0.05.
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.0035, `${what}: ${a} ${b}`);
+  try {
+    for (const m of pots) {
+      const now = list.filter((x) => x.match === m);
+      const d = await T.load(m, now);
+      const ls = T.linesOf(file, m);
+      assert.deepEqual(d.lines.map((l) => l.key), ls.map((l) => l.key));
+      for (const [i, l] of ls.entries()) {
+        const p = d.lines[i];
+        assert.equal(p.of, Object.keys(file.pots[m]).length);
+        assert.deepEqual(p.flops.map((f) => f.board), l.flops.map((f) => f.board));
+        const plain = (k) => k.map((x) => `${x.kind} ${x.id} ${x.more} ${x.same} ${x.n} ${x.up}`);
+        assert.deepEqual(plain(p.lessons), plain(T.lessons(l.flops)));
+        assert.equal(!!p.all, l.flops.length >= G.FEW.all);
+        for (const id of ["", ...T.CARDS.map(([k]) => k)]) {
+          const fits = id ? T.isKind(id) : undefined;
+          const [a, b] = [p.all && (id ? p.kinds[id] : p.all), p.all && T.average(l.flops, fits)];
+          assert.equal(!!a, !!b);
+          if (a) { near(a.bet, b.bet, "bet"); near(a.up, b.up, "up"); assert.deepEqual([a.flops, a.cards], [b.flops, b.cards]); a.hands.forEach((h, k) => h.n && near(h.a, b.hands[k].a, h.id)); a.ans.forEach((h, k) => h && near(h.f, b.ans[k].f, "folds")); }
+          l.flops.forEach((f, k) => { const [x, y] = [p.flops[k].rows[id], T.cardsOf(f, fits)]; assert.equal(!!x, !!y); if (x) { near(x.bet, y.bet, f.board); assert.equal(x.n, y.n); } });
+        }
+      }
+      for (const board of [d.boards[0], d.boards[Math.floor(d.boards.length / 2)], d.boards.at(-1)]) {
+        const cards = await T.cardsFor(d, board);
+        for (const l of ls) {
+          const f = l.flops.find((x) => x.board === board);
+          assert.equal(!!cards[l.key], !!f);
+          if (f) f.list.forEach((x, k) => { const y = cards[l.key][k]; assert.deepEqual([y.c, y.kind, y.known], [x.c, x.kind, x.known]); x.mix.forEach((v, n) => near(v, y.mix[n], board)); });
+        }
+      }
+      assert.equal(await T.load(m, now.slice(1).concat({ ...now[0], reply: { ...now[0].reply, ev: now[0].reply.ev + 0.001 } })), Object.keys(file.pots[m]).includes(now[0].id.split("-").at(-1)) ? null : assert.fail("choose another flop"));
+      assert.equal(await T.load(m, []), null);
+    }
+  } finally { globalThis.fetch = had; }
+  assert.ok(asked.length === new Set(asked).size, "no file is fetched twice");
 });
 
 test("a turn opened in Study shows the same play", async () => {

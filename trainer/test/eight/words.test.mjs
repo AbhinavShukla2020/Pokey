@@ -10,8 +10,8 @@ const [D, C, M, Y, H, R, N, F, A, L, O, T, X] = await Promise.all(["drills.js", 
 after(stop);
 const f = (k) => Array(k).fill("f");
 
-/** A seat of six by its name at a bigger table. */
-const told = (t) => t.replace(/\bUTG\b/g, "LJ");
+/** A seat of six by its name at a bigger table. A rule for every seat begins there with the first one whose chart was measured (seatsSay() in telling.js). */
+const told = (t) => t.replace(/\bUTG\b/g, "LJ").replace(/from every seat before the small blind/g, "from LJ and every later seat before the small blind").replace(/from any seat but the small blind/g, "from LJ or any later seat but the small blind").replace(/(against every raise to [\d.]+)(?=, except)/g, "$1 from LJ or later");
 /** Everything the app can say about a decision before and after an answer, each with nothing said before. */
 async function words(d) {
   await T.meetPre(d);
