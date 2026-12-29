@@ -1667,9 +1667,10 @@ function dailyPanel(t, begin, home) {
   const left = t.todo.length;
   const mark = h("span.pr-day-ring", ring(t.done / Math.max(1, t.size), left ? `${t.done}/${t.size}` : icon("check"), { cls: "goal", label: `${t.done} of ${t.size} spots done today` }));
   if (!left) {
+    const lean = !t.work && leanIn(flatten(store.all("sessions"), { all: true }));
     const on = btn(".main", "Endless practice", () => (home(), go("practice", { mode: "endless" })));
     setTimeout(() => upNext(on, () => {}));
-    return h("section.panel.pr-day", mark, h("div", h("h2", "Today's session is done"), h("p", `${t.right} of ${t.done - unsure(t)} right. `, t.work ? h("span", h("b", nameOf(t.work.drill)), ": ", unit().text(t.work.text)) : "Nothing stood out."),
+    return h("section.panel.pr-day", mark, h("div", h("h2", "Today's session is done"), h("p", `${t.right} of ${t.done - unsure(t)} right. `, t.work ? h("span", h("b", nameOf(t.work.drill)), ": ", unit().text(t.work.text)) : lean ? leanSay(lean).count : "Nothing stood out."),
       t.work && drill(t.work.drill) ? btn(".small", "Drill that", () => (home(), go("practice", { drill: t.work.drill }))) : null), on);
   }
   // A plan made with all spots may name some that are not dealt now (trust.js); others take their place.
