@@ -28,7 +28,7 @@ import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, choice, endlessMix, fits } from "./mix.js";
 import { hint } from "./why.js";
 import { SPOTS, layout } from "./retest.js";
-import { leanIn, leanOf, leanSay, leanWord } from "./lean.js";
+import { foldsBySeat, leanIn, leanOf, leanSay, leanWord, seatsSum } from "./lean.js";
 import { reasonsPanel, verdictOf, whyPanel } from "./think.js";
 import { focusOn, testView } from "./retest-view.js";
 import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, whole } from "./practice-open.js";
@@ -1140,18 +1140,14 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     root.classList.add("done");
     paintBar();
     const stand = steps(!!d.step);
+    const l = !leant && !test && d.street > 0 && !(d.toCall > 0) && leaning();
+    if (l) leant = true;
     const up = stand?.matches(".bg-up"); // the next step has begun: said first, once, where a phone shows it
-    fill(fb, extra.late && h("p.warn", "Time ran out."), up && stand, feedback(e, {
+    fill(fb, extra.late && h("p.warn", "Time ran out."), up && stand, l && ((s) => h("div.panel.pr-work.pr-lean", { role: "status" }, h("h3", s.head), h("p", s.count, " A mark on a single hand cannot show that.")))(leanSay(l)), feedback(e, {
       onSimilar: !good && counts(e.g) && mode !== "hand" && !test ? () => like(e) : null,
       onMatch: mode !== "hand" && !test ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
     }), e.memory === "missed" && h("p.soft", "Saved to your review list. The idea comes back tomorrow."), e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."), !up && stand);
-    const l = !leant && !test && d.street > 0 && !(d.toCall > 0) && leaning();
-    if (l) {
-      leant = true;
-      const s = leanSay(l);
-      fb.append(h("div.panel.pr-work.pr-lean", { role: "status" }, h("h3", s.head), h("p", s.count), h("p", s.why)));
-    }
     if (!later) note(d, counts(e.g) ? good : null); // an uncertain one is done with, but neither right nor wrong
     keep(null);
     if (inHand(d)) goAhead(i);
@@ -1384,6 +1380,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const [q1, q2] = said.length ? [sum(said.map((x) => x.ok)), said.length] : [right2, asked];
     if (mode === "daily") closeDay(one, run, date);
     const lean = !test && leaning();
+    const seats = chosen?.spec?.study?.seats ? foldsBySeat(run.all.map((e) => ({ seat: /^BB vs (\w+)/.exec(e.d.title)?.[1], a: e.a }))) : [];
     const every = store.all("sessions");
     const harder = mode === "daily" && rows.length > 0 && profile(every).level > profile(every.filter((x) => !parts.some((y) => y.id === x.id))).level;
     const graded = run.all.filter(judged).length; // of this run alone, which the list below is about
@@ -1397,6 +1394,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       !test && stepPanel(),
       unsure > 0 && h("p.soft", `${plural(unsure, "more answer")} ${unsure === 1 ? "is" : "are"} not graded and not counted: ${why}.`),
       run.all.some((e) => e.d.marks) && h("p.soft", `Three-way flops are not in the score, because only big mistakes are marked there. You made ${plural(run.all.filter((e) => e.d.marks && counts(e.g)).length, "marked mistake")} in ${plural(run.all.filter((e) => e.d.marks).length, "spot")}.`),
+      seats.length > 0 && h("div.stackv.pr-seatsum", h("h2", "How often you folded"), h("p", seatsSum(seats)), h("div.pr-table", seats.map((x) => h("div", h("span", `Against ${x.seat}`), h("span.num.soft", `solver about ${x.solver}`), h("b.num", `${x.folds} of ${x.n}`))))),
       by.size > 1 && h("div.stackv", h("h2", "By drill"), h("div.pr-table", [...by].map(([id, es]) => [id, es, sum(es.map((x) => x[1])) / es.length]).sort((a, b) => a[2] - b[2])
         .map(([id, es, s]) => h("div", h("span", nameOf(id)), h("span.num.soft", plural(es.length, "spot")), h("b.num", String(Math.round(s))))))));
     lookBack = mode === "daily" ? null : sessionPanel(fresh(), { lean, nameOf, onDrill: (id) => drill(id) && go("practice", { drill: id }) });

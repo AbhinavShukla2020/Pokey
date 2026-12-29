@@ -48,7 +48,7 @@ export function leanSay(l) {
     head: `You ${bet ? "bet" : "check"} ${l.always ? "nearly every hand" : "too many hands"}${WHERE[l.street || 0]}`,
     count: `You ${bet ? "bet" : "checked"} ${l.did === l.n ? `all ${l.n}` : `${l.did} of ${l.n}`} hands. The solver ${bet ? "bets" : "checks"} about ${l.solver} of the same ones.`,
     why: `${few ? `${l.wrong ? `Only ${l.wrong} of your answers ${l.wrong === 1 ? "was" : "were"}` : "None of your answers was"} marked as a mistake, because one hand played either way costs little. So your score does not show this. ` : ""}${bet
-      ? "Somebody who always bets has too many weak hands in it, and whoever notices can raise and call them more." : "Somebody who hardly ever bets lets weaker hands see the next card for free and wins small pots with the good ones."}`,
+      ? "Betting that often puts too many weak hands into your bets. Whoever notices can raise and call you more." : "Betting that rarely lets weaker hands see the next card for free, and your good hands win small pots."}`,
     fix: bet ? "Before you bet, name a worse hand that calls or a better one that folds. Without either, check." : "When you hold a good hand or a draw, ask who would call or fold to a bet before you check.",
   };
 }
@@ -56,3 +56,30 @@ export function leanSay(l) {
 export const leanWord = (l) => (l.act === "bet" ? "you bet too often" : "you check too often");
 /** The same for Claude, in one line. */
 export const leanFact = (l) => { const s = leanSay(l); return `${s.head}: ${s.count} This is clear beyond chance. The grades do not show it, so do not praise the score of such spots, and do not call single ones of these hands mistakes unless they are marked as one.`; };
+
+/** Hands against one seat before its folds are told at all. */
+export const PER_SEAT = 12;
+/**
+ * After a drill where only the seat of the raiser changes: [{seat, n, folds, solver, off: "fold" | "stay" | null}], the seats with enough hands, or [] when fewer than two have them, since it
+ * is about comparing. `off` only where it is clear beyond chance. rows: [{seat, a: stored answer}].
+ */
+export function foldsBySeat(rows) {
+  const by = new Map();
+  for (const { seat, a } of rows) {
+    const i = a.acts?.findIndex((x) => readAct(x).t === "f") ?? -1;
+    if (seat && i >= 0 && Array.isArray(a.f) && !a.guess && !a.hint) by.set(seat, [...(by.get(seat) || []), [Math.min(1, (a.f[i] || 0) / 100), +(a.a === i)]]);
+  }
+  const out = [...by].filter(([, l]) => l.length >= PER_SEAT).map(([seat, l]) => {
+    const [folds, solver] = [sum(l.map((x) => x[1])), sum(l.map((x) => x[0]))];
+    const far = Math.abs(folds - solver) >= LEAN.gap * l.length && Math.abs(folds - solver) / Math.sqrt(sum(l.map(([p]) => p * (1 - p))) + 1) >= 3;
+    return { seat, n: l.length, folds, solver: Math.round(solver), off: far ? (folds > solver ? "fold" : "stay") : null };
+  });
+  const at = (x) => ["UTG", "HJ", "CO", "BTN", "SB"].indexOf(x.seat);
+  return out.length > 1 ? out.sort((a, b) => at(a) - at(b)) : [];
+}
+/** One sentence about them. */
+export function seatsSum(l) {
+  const of = (k) => l.filter((x) => x.off === k).map((x) => x.seat);
+  const [f, s] = [of("fold"), of("stay")];
+  return [f.length && `You fold too much against ${f.join(", ").replace(/, (?=[^,]*$)/, " and ")}.`, s.length && `You fold too little against ${s.join(", ").replace(/, (?=[^,]*$)/, " and ")}.`].filter(Boolean).join(" ") || "Against none of these seats are you clearly off. Small gaps can be chance.";
+}

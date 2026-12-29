@@ -96,6 +96,18 @@ test("the flop bet drill brings hands where a bet, and where a check, is wrong: 
   const [bet, check] = [deals.filter((d) => wrong(d, up(d))), deals.filter((d) => wrong(d, [d.acts.findIndex((a) => a.t === "x")]))];
   console.log(`      a bet is wrong in ${bet.length} of ${deals.length}, a check in ${check.length}`);
   assert.ok(bet.length >= 0.1 * deals.length && check.length >= 0.12 * deals.length);
+  console.log(`      different ones among them: ${new Set(bet.map((d) => d.sig)).size} and ${new Set(check.map((d) => d.sig)).size}`);
   assert.ok(new Set(bet.map((d) => d.sig)).size >= 0.8 * bet.length);
   assert.ok(deals.every((d) => d.drill === "cbet-ip" && d.street === 1 && !(d.toCall > 0) && !d.acts.some((_, i) => M.doubtful(d, i))));
+});
+
+test("folds by seat: told from twelve hands each, and called wrong only when that is clear", () => {
+  const rows = (seat, n, a, f = 50) => Array.from({ length: n }, (_, i) => ({ seat, a: { acts: ["f", "c", "r9"], f: [f, 100 - f, 0], a: a(i) } }));
+  const half = (i) => i % 2;
+  assert.deepEqual(L.foldsBySeat([...rows("UTG", 20, half), ...rows("BTN", 11, half)]), [], "one seat alone compares nothing");
+  const l = L.foldsBySeat([...rows("UTG", 20, half), ...rows("BTN", 20, () => 0), ...rows("CO", 20, () => 1), ...rows("HJ", 5, half)]);
+  assert.deepEqual(l.map((x) => [x.seat, x.n, x.folds, x.solver, x.off]), [["UTG", 20, 10, 10, null], ["CO", 20, 0, 10, "stay"], ["BTN", 20, 20, 10, "fold"]]);
+  assert.equal(L.seatsSum(l), "You fold too much against BTN. You fold too little against CO.");
+  assert.equal(L.seatsSum(["UTG", "HJ", "BTN"].map((seat) => ({ seat, off: "fold" }))), "You fold too much against UTG, HJ and BTN.");
+  assert.match(L.seatsSum(l.slice(0, 1)), /none of these seats/);
 });

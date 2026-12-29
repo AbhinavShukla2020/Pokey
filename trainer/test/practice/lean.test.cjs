@@ -46,7 +46,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
       await n.nth(want).click();
       await p.waitForSelector(".pr.done");
       const c = await p.locator(".pr-lean").count();
-      if (c && !told) { told = i + 1; ok(await fits(), at("the message fits")); await shot("told"); } else if (c) told = 99;
+      if (c && !told) { told = i + 1; ok(await fits(), at("the message fits")), ok(await p.locator(".pr-lean").evaluate((x) => x.getBoundingClientRect().top < innerHeight), at("the message is on the first screen")); await shot("told"); } else if (c) told = 99;
       await p.waitForTimeout(450);
       if (i < N - 1) await p.locator(".pr-next").click();
     }
@@ -62,8 +62,8 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     }
     await shot("summary");
     await go("practice");
-    await p.evaluate(() => [...document.querySelectorAll("button")].find((x) => /More ways to practise/.test(x.innerText))?.click());
-    await p.evaluate(() => [...document.querySelectorAll("button")].find((x) => /^Bet or check/.test(x.innerText))?.click());
+    await p.locator("button", { hasText: "More ways to practise" }).click();
+    await p.locator("button", { hasText: /^Bet or check$/ }).click();
     await p.waitForSelector('.pr-line:has-text("Flop bet, acting last")');
     const row = await p.locator('.pr-line:has-text("Flop bet, acting last")').first().innerText();
     ok(who === "solver" ? !/too often/.test(row) : new RegExp(`you ${who === "bets" ? "bet" : "check"} too often`).test(row), at("the list of drills beside the score"));
@@ -76,6 +76,35 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     ok(await fits(), at("Progress fits"));
     await shot("progress");
     ok(!errs.length, at("no errors") + (errs.length ? "\n" + errs.join("\n") : ""));
+    await ctx.close();
+  }
+  // The seat drill: the folds by seat after enough hands, here by somebody who always folds.
+  for (const w of [360, 1280]) {
+    const ctx = await b.newContext({ viewport: { width: w, height: 800 } });
+    await ctx.addInitScript(() => (globalThis.pokeyAllSpots = false));
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(60000);
+    const errs = [];
+    p.on("pageerror", (e) => errs.push(e.stack || e.message));
+    await p.goto(url + "#practice");
+    await p.waitForFunction(() => document.querySelector("h1"));
+    await p.evaluate(() => import("/js/settings.js").then((T) => (T.setSetting("playOut", false), T.setSetting("playOn", false))));
+    await p.evaluate(() => import("/js/app.js").then((m) => m.go("study", { mode: "flops", seats: true, match: "btn-bb" })));
+    await p.locator(".os-go button").first().click();
+    for (let i = 0; i < 64; i++) {
+      await p.waitForSelector(".pr:not(.done) .act:visible");
+      await p.waitForTimeout(450);
+      await p.locator(".act:visible", { hasText: "Fold" }).first().click();
+      await p.waitForSelector(".pr.done");
+      await p.waitForTimeout(450);
+      if (i < 63) await p.locator(".pr-next").click();
+    }
+    await p.locator(".pr-bar button:has-text('Finish')").first().click();
+    await p.waitForSelector(".pr-seatsum");
+    const t = await p.locator(".pr-seatsum").innerText();
+    ok(/You fold too much against/.test(t) && (t.match(/Against (UTG|HJ|CO|BTN)/g) || []).length >= 2, `seat drill: folds by seat at ${w}: ${t.replace(/\n+/g, " | ")}`);
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth) && !errs.length, `seat drill: fits, no errors at ${w} ${errs.join()}`);
+    if (process.env.SHOTS) await p.waitForTimeout(700), await p.screenshot({ path: path.join(process.env.SHOTS, `lean-seats-${w}.png`), fullPage: true });
     await ctx.close();
   }
   await b.close();
