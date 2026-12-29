@@ -105,8 +105,10 @@ async function base(ctx, a) {
     const names = d.view.player ? [opponent(d).name, me] : [me, opponent(d).name];
     const [id, path] = String(d.key || "").split("|");
     const stored = d.flop === id || (await libraryIndex().catch(() => [])).some((x) => x.id === id);
-    const link = stored ? { id, steps: (path || "").split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s)) } : null;
-    const tree = async () => d.tree || (link ? openFlop(id) : no("What follows here is not known to the solver."));
+    // Practice deals the library's flops in new suits, under a name of their own. Study opens those as well.
+    const dealt = stored && d.flop !== id ? null : await import("./flop-pool.js").then((m) => m.asDealt(id)).catch(() => null);
+    const link = stored || dealt ? { id, ...(dealt && { base: dealt.base }), steps: (path || "").split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s)) } : null;
+    const tree = async () => d.tree || (dealt ? (await import("./flop-pool.js")).openBook(dealt) : link ? openFlop(id) : no("What follows here is not known to the solver."));
     return postSpot({ view: d.view, tree, steps: d.steps || link?.steps || [], names, link, title: d.title });
   }
   const p = ctx.place;

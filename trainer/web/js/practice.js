@@ -1,7 +1,7 @@
 // Practice: pick a drill, then answer spot after spot with the solver's view of each choice.
 import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, troubleSay, uid } from "./util.js";
 import { without } from "./join.js";
-import { CLASS, classOf, className } from "./cards.js";
+import { CLASS, classOf, className, combo } from "./cards.js";
 import { headingOf, never } from "./honest.js";
 import { byCheck, checked, tooClose } from "./close-opens.js";
 import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, betterThan, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, wrongLine, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
@@ -560,6 +560,12 @@ const value2 = (x) => (unit().money ? unit().say(x) : `${x.toFixed(2)} bb`);
 const gain = (x, d = 2) => (unit().money ? (x > 0 ? "+" : "") + unit().say(x) : `${signed(x, d)} bb`);
 const sixSaid = {}; // the spots at which it was said that the table is smaller than the player's: one for each reason, for this visit
 let allReasons = false; // whether every reason is open, for this visit
+/** The very spot in Study, with every hand of both players. The practice left open waits (practice-open.js). */
+async function inStudy(d) {
+  const o = await import("./tutor-spot.js").then(async (m) => m.studyLink(await m.findSpot({ decision: d }, {}), d.hero?.cards?.length === 2 ? combo(...d.hero.cards) : null)).catch(() => null);
+  if (o) go("study", o);
+  else toast("This spot cannot be opened in Study.");
+}
 /** Everything about one answer. The solver's shares are on the action tiles (`told`); under the verdict is room for words. `more` holds the buttons that only make sense while practising. */
 function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   const { d, i, g } = e;
@@ -600,6 +606,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   const lay = () => (out.classList.toggle("all", allReasons), rest.setAttribute("aria-expanded", String(allReasons)), (rest.textContent = allReasons ? "Fewer reasons" : "More reasons"));
   const tools = h("div.wrap.pr-tools");
   if (onSimilar) tools.append(btn(".small", "Similar spot", onSimilar));
+  if (!fresh && !brief && SCREENS.study) tools.append(btn(".small.quiet.pr-study", "Open in Study", () => inStudy(d)));
   if (onStar) {
     const s = h("button.btn.small.quiet.pr-star", { type: "button", "aria-pressed": String(!!e.a.star), "aria-label": "Star this hand", title: "Star this hand", onclick: () => s.setAttribute("aria-pressed", String(onStar())) }, icon(STAR));
     tools.append(s);
