@@ -131,7 +131,7 @@ class Feed {
   take(d) {
     if (this.fits && !this.fits(d)) return; // the player has chosen something else meanwhile
     this.avoid.push(d.sig);
-    if (this.avoid.length > (hardness() === "hard" ? 4000 : 60)) this.avoid.shift(); // hard hands are few, and one that comes again is easy
+    if (this.avoid.length > (hardness() === "hard" ? 4000 : this.keep || 60)) this.avoid.shift(); // hard hands are few, and one that comes again is easy
     if (d.flop) this.flops.push(d.flop);
     this.fails = 0;
     this.error = null;
@@ -200,7 +200,7 @@ class Feed {
 function mixFeed() {
   const mix = endlessMix({ due: dueCards });
   const feed = new Feed(mix.source, mix.rescue, mix.ahead);
-  return Object.assign(feed, { mix, fits: (d) => fits(d.street) && suits(d) });
+  return Object.assign(feed, { mix, fits: (d) => fits(d.street) && suits(d), keep: isBeginner() ? 60 : 200 });
 }
 /** What Endless deals. */
 const streetsSeg = (after) => seg(CHOICES, choice(), (v) => (setSetting("endless", v), after?.()), "Spots in Endless");
@@ -222,7 +222,7 @@ function drillFeed(d) {
     if (d.quick) await new Promise((r) => setTimeout(r, 4800));
     return waiting() ? leadUp(d).make(opt) : null;
   } : null, (signal) => stock(d, { signal }));
-  return Object.assign(feed, { fits: (x) => !canHard(d) || !!x.picked === hard() });
+  return Object.assign(feed, { keep: d.own || isBeginner() ? 60 : 200, fits: (x) => !canHard(d) || !!x.picked === hard() });
 }
 /** Today's plan, one spot after another. Whatever is ready goes first, the rest is prepared behind it. */
 function dailyFeed(todo) {
