@@ -999,7 +999,7 @@ async function studyDeal(d, { seats }, from, opt) {
       if (opt.signal?.aborted || e.newer) throw e;
       // The hands asked for have all come up: say so, rather than go on with the ones between them. Of the others there are more kinds to try.
       if ((other || seats) && go < 6) continue;
-      throw e.unsolved ? e : new Error("You have seen the different hands we have for this. Widen the choice in Study, or come back later.");
+      throw e.unsolved || !opt.avoid?.size ? e : new Error("You have seen the different hands we have for this. Widen the choice in Study, or come back later.");
     }
   }
 }
