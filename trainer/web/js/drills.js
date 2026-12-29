@@ -1623,8 +1623,9 @@ export function profile(sessions, found) {
   const [plain, tough] = [all.filter(rated).slice(-60), all.filter((h) => !rated(h)).slice(-30)];
   const last = plain.length >= 15 ? plain : all.slice(-60);
   const score = of(last);
-  // Who bets, or checks, nearly every hand is hardly ever marked wrong for it (lean.js), so the score alone would say that they are ready for the hardest hands.
-  const leans = score >= 88 && leanIn(flatten(sessions, { all: true }).slice(-600));
+  // Who bets nearly every hand is hardly ever marked wrong for it (lean.js), so the score alone would say that they are ready for the hardest hands. Not so for who checks too much:
+  // that costs score by itself, and held at level 2 they met too few chances to bluff to show that a habit had gone (19 of 48 simulated players were told, not 29).
+  const leans = score >= 88 && leanIn(flatten(sessions, { all: true }).slice(-600))?.act === "bet";
   const lost = tough.length >= 15 && of(tough) < 40; // hardly any of them right: fewer again
   const tend = {};
   // Clear weaknesses first; an early sign is enough to deal more such spots, which is how it gets proven or cleared.
