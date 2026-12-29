@@ -266,6 +266,16 @@ export function seatDrill(rows, data, { tex = [] } = {}) {
     street: "flop", pot: ["raised"], hero: ["BB"], villain: pots.map(SEAT), facing: "bet", study: { seats: pots, ...(keys.length && { tex: keys }) } } };
 }
 
+/**
+ * The few flops and kinds of hand where the raiser's bet (`off`) or check (`on`) is graded wrong at all: {on: cells, off: cells}. Left to chance they come up so seldom that who always bets is
+ * hardly ever corrected (test/practice/habits.mjs), so Practice looks for some of them.
+ */
+export async function sharpBets(flops) {
+  const figures = await load();
+  const cells = POTS.flatMap((m) => cellsOf(jobsOf(flops.filter((x) => x.match === m), figures).find((j) => j.key === "bet")?.flops || []));
+  return { on: cells.filter((c) => c.o.pw >= ASKS), off: cells.filter((c) => c.o.aw > 0) };
+}
+
 const one = (l, w, random) => { let t = random() * sum(l.map(w)); return l.find((x) => (t -= w(x)) < 0) || l.at(-1); };
 /**
  * What to deal for `study` of such a description, or an error in words. next() is {cells, kind, other}: `cells` are flops with the way to the decision there; `other`: "on" or "off" when only
