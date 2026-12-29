@@ -242,7 +242,7 @@ export function glide(el) {
       return e.animate([{ transform: `translate(${(a.left + a.right - b.left - b.right) / 2}px,${(a.top + a.bottom - b.top - b.bottom) / 2}px) scale(${by})` }, { transform: "none" }], { ...how, composite: "add" });
     });
     // What is cut off below goes little by little too.
-    el.gliding.push(el.animate([{ overflow: "visible", clipPath: `inset(0 0 ${Math.min(0, now.bottom - f.bottom)}px)` }, { overflow: "visible", clipPath: "inset(0)" }], how));
+    el.gliding.push(el.animate([{ overflowX: "clip", overflowY: "visible", clipPath: `inset(0 0 ${Math.min(0, now.bottom - f.bottom)}px)` }, { overflowX: "clip", overflowY: "visible", clipPath: "inset(0)" }], how));
   };
 }
 
