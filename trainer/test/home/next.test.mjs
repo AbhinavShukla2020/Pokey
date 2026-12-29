@@ -104,3 +104,15 @@ test("the starting check always finds its spots, whatever was asked before", asy
     assert.ok(await L.nextQuestion(s.from, { kinds, rnd }), s.drill);
   }
 });
+test("a session of common spots, made before there were results, is not said to be chosen from them", async () => {
+  clear();
+  K.skipCheck();
+  store.put("sessions", "words", { start: Date.now(), drill: "open", mode: "endless", hands: Array.from({ length: 15 }, (_, i) => ({ t: Date.now() + i, d: "open", k: "pf|f f", c: [30, 28], b: [], s: 0, p: "CO", a: 0, acts: ["f", "r2.5"], f: [0, 100], g: "mistake", l: null, pot: 1.5, n: "CO first in" })) });
+  const text = async () => (await N.nextUp({ make: false })).list.find((x) => x.id === "session").text;
+  const todo = Array(16).fill({ t: "drill", id: "open" });
+  today({ todo, why: [{ id: "open", fresh: true }, { id: "vs-cbet", fresh: true }] });
+  assert.match(await text(), /mixed spots/);
+  today({ todo, why: [{ id: "open", fresh: true }, { id: "vs-cbet", text: "missed" }] });
+  assert.match(await text(), /chosen from your results/);
+  store.remove("sessions", "words");
+});

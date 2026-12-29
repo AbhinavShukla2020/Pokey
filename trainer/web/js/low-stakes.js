@@ -185,7 +185,7 @@ function postAdvice(f) {
     const room = f.equity2 - f.need;
     const clear = f.ev[f.main] >= 0.1 * f.pot; // a clear call stays one, whatever the guess about the bluffs
     if (clear ? false : f.street === 3 ? room < -0.01 : room < 0.02 && !f.draw) return is(f.raised ? "fold to a raise" : "fold to a big bet", best(f, "fold"), [why], `Fold more often. ${line}`);
-    return f.street === 3 && room > 0.05 ? same("call", [why], `${line} But ${f.own} still wins often enough.`) : null;
+    return f.street === 3 && room > 0.05 ? same("call", [why], `${line} But with ${f.own} you still win often enough.`) : null;
   }
   if (main.k === "fold") return same("fold", [why], line);
   return null;

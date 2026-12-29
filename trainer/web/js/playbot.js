@@ -5,7 +5,7 @@ import { weigh } from "./preflop-why.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
 import { guessed, sizeDoubt } from "./engine.js";
 import { openingChart } from "./seats.js";
-import { GRADES, HINT_SAY, isHint, OPEN_LIMP, RARE_SAYS, SEATS, STREETS, actSay, attempt, counts, grade, offLine, potName, preflopDecision, seatedAt } from "./model.js";
+import { GRADES, HINT_SAY, isHint, OPEN_LIMP, RARE_SAYS, SEATS, STREETS, actSay, attempt, byKind, counts, grade, offLine, potName, preflopDecision, seatedAt } from "./model.js";
 import { guessedIn } from "./guessed-answers.js";
 import { Pot, doubtOf } from "./multiway-lib.js";
 import { SLICE, bytes } from "./multiway-solve.js";
@@ -198,6 +198,18 @@ export function cleaned(stats, sessions, cfg) {
  */
 export const worthALook = (hands, n = 3) => hands.flatMap((r) => r.g.notes.filter((x) => x.state === "graded" && GRADES[x.grade].score < 100).map((x) => ({ r, x })))
   .sort((a, b) => (b.x.loss || 0) - (a.x.loss || 0) || GRADES[a.x.grade].score - GRADES[b.x.grade].score).slice(0, n);
+
+/**
+ * What the solver does at a decision, in one sentence. All sizes of a bet count as one kind of play, and one it makes
+ * nearly as often is named too: "fold, 51%" alone sounds as if raising were wrong. `say` writes an action.
+ */
+export function solverDoes(d, say) {
+  const parts = byKind(d).map((g) => ({ i: g.i, n: g.all.length, f: g.all.reduce((s, i) => s + d.freq[i], 0) })).sort((a, b) => b.f - a.f);
+  const name = (x) => { const t = say(d.acts[x.i]); return t[0].toLowerCase() + t.slice(1) + (x.n > 1 && x.f - d.freq[x.i] >= 0.05 ? " or another size" : ""); };
+  if (d.freq.words) return `The solver's main play: ${name(parts[0])}.`;
+  if (parts[1]?.f >= 0.15) return `The solver mixes: ${parts.filter((x) => x.f >= 0.15).map((x) => `${name(x)} ${Math.round(x.f * 100)}%`).join(", ")}.`;
+  return `The solver's main play: ${name(parts[0])}, ${Math.round(parts[0].f * 100)}% of the time.`;
+}
 
 /** The table as a decision object for table.js and the tutor, without any solver answer. */
 export function snapshot(h, hero) {

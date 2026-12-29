@@ -36,7 +36,7 @@ const RULES = [
   ["bluff raise", face({ main: 2, ev: [0, -1, 0.5], bets: [null, null, bet(2, 3, 0, { aim: "bluff" })] }), 0, /^Fold/],
   ["fold to a big bet", face(), 0, /^Fold more often. A big river bet is rarely/],
   ["fold to a raise", face({ raised: true, street: 1, size: 0.4 }), 0, /^Fold more often. A raise on the flop/],
-  ["call", face({ equity2: 0.6 }), 1, /still wins often enough/],
+  ["call", face({ equity2: 0.6 }), 1, /But with your [a-z ]+ you still win often enough\./],
   ["fold", face({ main: 0 }), 0, /like the solver/],
   ["raise limpers", pre({ limps: true, called: 0.6 }), 1, /^Raise bigger/],
   ["open less", pre({ first: true, light: true, live: false }), 0, /^With loose callers behind, fold K9o/],

@@ -32,7 +32,7 @@ export function cardWords(list, all) {
   const some = wording(list, all);
   if (list.length <= all.length / 2) return some.text;
   const not = wording(all.filter((c) => !list.includes(c)), all);
-  return not.cost < some.cost && !/others|single/.test(not.text) ? `every card but ${not.text.replace(/, but no /, " that is no ")}` : some.text;
+  return not.cost < some.cost && !/others|single|\(/.test(not.text) ? `any card except ${not.text.replace(/^any /, "a ").replace(/, but no /, " that is no ")}` : some.text;
 }
 function wording(list, all) {
   const inside = new Set(list);
@@ -40,23 +40,28 @@ function wording(list, all) {
     const deck = but === null ? all : all.filter((c) => suit(c) !== but);
     const left = new Set(list);
     const suits = [];
+    const odd = []; // a suit but for one or two of its cards, mostly those that pair the board
     for (let s = 0; s < 4; s++) {
       const l = deck.filter((c) => suit(c) === s);
-      if (l.length > 4 && l.every((c) => inside.has(c))) suits.push(s), l.forEach((c) => left.delete(c));
+      const out = l.filter((c) => !inside.has(c));
+      if (l.length - out.length < 5 || out.length > 2) continue;
+      out.length ? odd.push([s, out]) : suits.push(s);
+      l.forEach((c) => left.delete(c));
     }
     const ranks = [];
     for (let r = 12; r >= 0; r--) {
       const l = deck.filter((c) => rank(c) === r);
       if (l.length && l.every((c) => inside.has(c)) && l.some((c) => left.has(c))) ranks.push(r), l.forEach((c) => left.delete(c));
     }
-    return { but, suits, ranks, left: [...left] };
+    return { but, suits, odd, ranks, left: [...left] };
   };
-  const cost = (x) => x.suits.length + x.ranks.length + 2 * x.left.length + (x.but === null ? 0 : 1);
+  const cost = (x) => x.suits.length + sum(x.odd.map(([, out]) => 1 + 1.5 * out.length)) + x.ranks.length + 2 * x.left.length + (x.but === null ? 0 : 1);
   // "An ace or a king, but no spade": fair only when the suit left out is really none of the list.
   const ways = [null, 0, 1, 2, 3].filter((s) => s === null || (!list.some((c) => suit(c) === s) && all.some((c) => suit(c) === s))).map(say);
   const best = ways.reduce((a, b) => (cost(b) < cost(a) ? b : a));
   const parts = [];
   if (best.suits.length) parts.push(`any ${or(best.suits.map((s) => SUIT_WORDS[s]))}`);
+  for (const [s, out] of best.odd) parts.push(`any ${SUIT_WORDS[s]} (not ${or(out.map((c) => `the ${pretty(c)}`))})`);
   // Four ranks in a row or more read better as a span.
   const rows = [];
   for (const r of best.ranks) rows.at(-1)?.at(-1) === r + 1 ? rows.at(-1).push(r) : rows.push([r]);

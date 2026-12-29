@@ -7,7 +7,8 @@ export function blinds(stakes) {
   const live = /\$(\d+(?:\.\d+)?)\/\$(\d+(?:\.\d+)?)/.exec(stakes || "");
   if (live) return { sb: +live[1], bb: +live[2] };
   const nl = /^NL(\d+)$/.exec(stakes || "");
-  return nl ? { sb: +nl[1] / 200, bb: +nl[1] / 100 } : null;
+  // Half a big blind, except where the sites post something else: $0.02/$0.05 and $0.10/$0.25.
+  return nl ? { sb: { 5: 0.02, 25: 0.1 }[nl[1]] ?? +nl[1] / 200, bb: +nl[1] / 100 } : null;
 }
 /** Dollars as said at a table: $8, $4.50, $0.25, $1,250. Larger amounts are rounded to whole dollars. */
 export function dollars(x) {

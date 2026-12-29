@@ -26,7 +26,7 @@ const FIELDS = 6;
 
 let data;
 /** {id: figures by decision}. */
-export const load = () => (data ??= fetch(new URL("../data/flop-hands.json", import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).then((j) => j.flops).catch((e) => ((data = undefined), Promise.reject(e))));
+export const load = () => (data ??= fetch(new URL("../data/flop-hands.json", import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("The figures for this did not arrive. Try again in a moment.")))).then((j) => j.flops).catch((e) => ((data = undefined), Promise.reject(e))));
 
 /**
  * [share of all hands in thousandths, then in percent: passive, aggressive, passive play wrong, every other play wrong, both right] for each of KINDS, one behind the other.
@@ -87,6 +87,10 @@ export const verdict = (k) => (k.pw >= 0.3 && k.pw > 2 * k.aw ? "pw" : k.aw >= 0
 const STRONG = ["big", "set", "two"];
 const DRAWS = ["flush", "straight", "gut"];
 const EMPTY = ["high", "air"];
+/** Hands that bet to be paid by worse ones. The others bet as bluffs, or for both reasons. */
+const PAID = [...STRONG, "over", "top"];
+/** Are these kinds folded on some flops and kept on others, clearly and on more than one each? An average between the two is not enough. */
+const torn = (rows, id) => [(p) => p >= 0.6, (p) => p <= 0.4].every((side) => rows.filter((r) => r.by[id] && side(r.by[id].p)).length >= 2);
 /** Is a over b on nearly every flop that has both, and by so much on average? */
 function ahead(rows, a, b, key, gap) {
   const [x, y] = [over(rows, a), over(rows, b)];
@@ -97,10 +101,10 @@ function ahead(rows, a, b, key, gap) {
 
 /**
  * What is clearly so: [{kind, ids}].
- * The raiser:  value   bet at least four times in five; `marked`: with these a check is often a mistake too      free   mostly both are right     middle  middling pairs bet less than better AND than worse hands
+ * The raiser:  value   strong made hands that bet at least four times in five; `marked`: with these a check is often a mistake too      free   mostly both are right     middle  middling pairs bet less than better AND than worse hands
  *              draws   hands with a draw bet more than hands without a pair or a draw
  * The answer:  keep    folding is often a mistake                   drop   going on is often one     edge    folded sometimes: here the flop decides
- *              ends    raises come from strong hands and from draws, and hardly from pairs           turn    kept against the smallest bet and mostly folded against this one
+ *              ends    strong hands and draws raise more often than the pairs in between           turn    kept against the smallest bet and mostly folded against this one
  */
 export function lessons(job, rows, jobs = []) {
   const t = table(rows).filter((k) => k.n);
@@ -109,15 +113,18 @@ export function lessons(job, rows, jobs = []) {
   const out = [];
   const add = (kind, l, more = {}) => l.length && out.push({ kind, ids: l, ...more });
   if (job.key === "bet") {
-    add("value", ids((k) => k.a >= 0.8), { marked: ids((k) => verdict(k) === "pw") });
+    const value = ids((k) => PAID.includes(k.id) && k.a >= 0.8);
+    add("value", value, { marked: value.filter((id) => verdict(t.find((k) => k.id === id)) === "pw") });
     if (ahead(rows, ["over", "top"], ["mid", "low"], "a", 0.1) && ahead(rows, ["air", ...DRAWS], ["mid", "low"], "a", 0.1)) add("middle", ["mid", "low"]);
     if (ahead(rows, DRAWS, EMPTY, "a", 0.08)) add("draws", DRAWS);
-    add("free", ids((k) => verdict(k) === "both"));
+    const free = ids((k) => verdict(k) === "both" && !value.includes(k.id));
+    // "From .. down to .." only where no kind in between is left out.
+    add("free", free, { whole: t.findIndex((k) => k.id === free.at(-1)) - t.findIndex((k) => k.id === free[0]) === free.length - 1 });
     return out;
   }
   add("keep", ids((k) => k.pw >= 0.5 && k.p < 0.05));
   add("drop", ids((k) => k.p >= 0.75));
-  add("edge", ids((k) => k.p >= 0.2 && k.p < 0.75));
+  add("edge", ids((k) => k.p >= 0.2 && k.p < 0.75 && torn(rows, k.id)));
   if (ahead(rows, STRONG, ["topweak", "mid"], "a", 0.15) && ahead(rows, DRAWS, ["topweak", "mid"], "a", 0.15)) add("ends", [...STRONG, ...DRAWS]);
   const small = jobs.find((j) => j.key !== "bet" && j.raised === job.raised);
   if (small && small.key !== job.key) {
@@ -144,14 +151,14 @@ export function sentences(l, { who, foe, raised }) {
   const w = (x) => listSay(x.ids);
   const of = {
     value: (x) => ["Do not check your strong hands by habit", `${cap(w(x))} bet most of the time.${x.marked.length ? ` Checking ${listSay(x.marked)} is often marked as a mistake.` : ""} ${foe} can still pay with worse hands now, and a check gives a street away.`],
-    middle: () => ["Middling pairs check the most", `Middle and low pairs bet less than better hands and less than many worse ones. A bet makes worse hands fold and better ones stay, so ${who} often just wants to see the next card cheaply.`],
+    middle: () => ["Middling pairs often check", `Taken together, middle and low pairs bet less than overpairs and good top pairs, and less than draws and hands with nothing. A bet makes worse hands fold and better ones stay, so ${who} often just wants to see the next card cheaply.`],
     draws: () => ["Prefer a draw when you bluff", `Without a pair, hands with a draw bet more than hands without one. When ${foe} calls they can still get there.`],
-    free: (x) => ["Do not worry about the rest", `${x.ids.length > 4 ? `With most other hands, from ${listSay(x.ids.slice(0, 1))} down to ${listSay(x.ids.slice(-1))},` : `With ${w(x)}`} a bet and a check are mostly both right. Pick one, and save your thinking for the turn.`],
+    free: (x) => ["Do not worry about the rest", `${x.ids.length > 4 && x.whole ? `With most other hands, from ${listSay(x.ids.slice(0, 1))} down to ${listSay(x.ids.slice(-1))},` : `With ${w(x)}`} a bet and a check are mostly both right. Pick one, and save your thinking for the turn.`],
     keep: (x) => ["Hardly ever fold these", `${cap(w(x))} hardly ever fold here. For most of these hands a fold is marked as a mistake.`],
     drop: (x) => ["Let these go", `${cap(w(x))} mostly fold. That is not weak: there is too little to win with them at this price.`],
     edge: (x) => ["Here you have to think", `${cap(w(x))} are folded on some flops and kept on others. Open two flops from the list below and compare what changes.`],
-    ends: () => [raised ? "Raise again with the top and with draws" : "Raise with the top and with draws", `Raises come from very strong hands and from draws. Pairs in between mostly call: a raise with them folds out what they beat.`],
-    turn: (x) => ["What the bigger bet changes", `${cap(w(x))} mostly stay ${raised ? `when a bet of ${x.than} is raised` : `against ${x.than}`} and mostly fold against ${raised ? "a raise of this bet" : "this size"}. The price is worse, so a hand has to win more often to go on.`],
+    ends: () => [raised ? "Raise again with the top and with draws" : "Raise with the top and with draws", `Very strong hands and draws raise more often than the pairs in between. A raise with such a pair mostly folds out what it beats.`],
+    turn: (x) => ["What the bigger bet changes", `${cap(w(x))} mostly stay ${raised ? `when a bet of ${x.than} is raised` : `against ${x.than}`} and mostly fold against ${raised ? "a raise of this bet. The price is the same both times, so that is not the reason: after a bigger bet both players hold other hands." : "this size. The price is worse, so a hand has to win more often to go on."}`],
   };
   return l.map((x) => { const [head, text] = of[x.kind](x); return { kind: x.kind, ids: x.ids, head, text }; });
 }

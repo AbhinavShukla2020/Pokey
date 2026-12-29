@@ -71,13 +71,13 @@ test("every sentence is true of the hands it names", () => {
     const o = (ids, key) => over(rows, ids, key);
     const small = jobs.find((x) => x.key !== "bet" && x.raised === j.raised);
     const rule = {
-      value: (x) => x.ids.every((k) => o([k], "a") >= 0.8) && x.marked.every((k) => o([k], "pw") >= 0.3),
-      free: (x) => x.ids.every((k) => o([k], "both") >= 0.5 && o([k], "pw") < 0.3 && o([k], "aw") < 0.3),
+      value: (x) => x.ids.every((k) => ["big", "set", "two", "over", "top"].includes(k) && o([k], "a") >= 0.8) && x.marked.every((k) => o([k], "pw") >= 0.3),
+      free: (x) => !l.some((y) => y.kind === "value" && y.ids.some((k) => x.ids.includes(k))) && x.ids.every((k) => o([k], "both") >= 0.5 && o([k], "pw") < 0.3 && o([k], "aw") < 0.3),
       middle: (x) => o(x.ids, "a") < Math.min(o(["over", "top"], "a"), o(["air", "flush", "straight", "gut"], "a")) - 0.099,
       draws: (x) => o(x.ids, "a") > o(["high", "air"], "a") + 0.079,
       keep: (x) => x.ids.every((k) => o([k], "p") < 0.05 && o([k], "pw") >= 0.5),
       drop: (x) => x.ids.every((k) => o([k], "p") >= 0.75),
-      edge: (x) => x.ids.every((k) => o([k], "p") >= 0.2 && o([k], "p") < 0.75),
+      edge: (x) => x.ids.every((k) => o([k], "p") >= 0.2 && o([k], "p") < 0.75 && [(q) => q >= 0.6, (q) => q <= 0.4].every((side) => rows.filter((r) => r.by[k] && side(r.by[k].p)).length > 1)),
       ends: () => Math.min(o(["big", "set", "two"], "a"), o(["flush", "straight", "gut"], "a")) > o(["topweak", "mid"], "a") + 0.149,
       turn: (x) => { const same = rows.filter((r) => small.flops.some((y) => y.x.id === r.x.id)); const was = small.flops.filter((r) => same.some((y) => y.x.id === r.x.id)); return j !== small && x.ids.every((k) => over(was, [k], "p") < 0.5 && over(same, [k], "p") >= 0.5); },
     };
@@ -87,6 +87,8 @@ test("every sentence is true of the hands it names", () => {
       assert.ok(rule[x.kind](x), `${m} ${j.key} ${f?.[0]} ${x.kind} ${x.ids}`);
       assert.ok(x.ids.every((k) => H.table(rows).find((t) => t.id === k)?.n || /middle|draws|ends/.test(x.kind)));
       assert.ok(!/undefined|NaN|solver/.test(words[i].text + words[i].head) && !/%.*%/.test(words[i].text), words[i].text);
+      if (/ down to /.test(words[i].text)) { const all = H.table(rows).filter((k) => k.n).map((k) => k.id); assert.deepEqual(all.slice(all.indexOf(x.ids[0]), all.indexOf(x.ids.at(-1)) + 1), x.ids); }
+      if (x.kind === "turn") assert.equal(/price is worse/.test(words[i].text), !j.raised, "a raise is always the same part of the pot");
       seen[x.kind] = (seen[x.kind] || 0) + 1;
     });
   }

@@ -23,7 +23,7 @@ test("side by side: the solver's own numbers, for a bet and for a price", async 
     if (i === j) continue;
     const s = await X.sideBySide(d, i, j);
     const r = say(s);
-    assert.deepEqual(r.ev.map((x) => +x.replace("\u2212", "-")), [i, j].map((k) => +d.ev[k].toFixed(2)));
+    assert.deepEqual(r.ev.map((x) => (assert.match(x, / bb$/), parseFloat(x.replace("\u2212", "-")))), [i, j].map((k) => +d.ev[k].toFixed(2)));
     const gap = Math.abs(d.ev[i] - d.ev[j]);
     assert.equal(s.close, gap / d.pot < model.margin(d) || model.doubtful(d, i) || model.doubtful(d, j));
     if (s.close) assert.match(s.verdict, /Too close|in doubt/);
@@ -42,6 +42,15 @@ test("side by side: before the flop without values it claims no cost", async () 
   assert.ok(!say(s).ev);
   assert.match(s.verdict, /not known here|in doubt/);
   assert.ok(say(s).price && say(s).have);
+});
+test("side by side: a first raise that was measured has the cost its grade names", async () => {
+  const d = await decision("pf|f f f", "Ad9c");
+  const fold = d.acts.findIndex((a) => a.t === "f");
+  const { loss } = model.grade(d, fold);
+  assert.ok(!d.ev && loss > 0.05);
+  const { verdict } = await X.sideBySide(d, fold, X.other(d, fold));
+  assert.ok(verdict.includes(`By a more exact check, folding costs about ${loss.toFixed(2)} bb.`), verdict);
+  assert.doesNotMatch(verdict, /not known/);
 });
 test("side by side: a small gap is never called a loss", () => {
   const d = { street: 1, pot: 10, toCall: 0, ev: [1, 1.03], freq: [0.5, 0.5], acts: [{ t: "x" }, { t: "b", to: 5 }], view: {} };
@@ -111,7 +120,9 @@ test("walk: a whole hand, decision by decision, with the solver's play after a m
   assert.ok(c.walk.over);
   assert.deepEqual(more.chips(c, () => [], "off"), [W.AGAIN]);
   assert.ok(first.entry.line.some((t) => t !== "f"));
-  assert.ok(end.rows.some((r) => r.street === "Preflop"), "the hand begins before the flop");
+  // For a player who limped the charts have no decision, so such a hand begins on the flop.
+  const limped = first.entry.line.slice(0, first.entry.line.findIndex((t) => String(t)[0] === "r")).includes("c");
+  assert.ok(limped || end.rows.some((r) => r.street === "Preflop"), `the hand begins before the flop: ${first.entry.line}`);
   const doc = JSON.stringify(c.turns);
   assert.ok(doc.length < 200000);
   // The same steps draw again from what is stored, without the hand.

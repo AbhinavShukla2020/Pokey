@@ -157,7 +157,7 @@ const DATA = { "pokey:sessions:r1": run };
       await p.shot("choices-" + tag);
       assert.equal(await calls(p), 1, "the app answers this one itself");
       assert.equal(await fits(p), 0);
-      assert.match(await p.locator(".tm-pick").innerText(), /The solver does it[^]*Worth, in bb/);
+      assert.match(await p.locator(".tm-pick").innerText(), /The solver does it[^]*Worth[^]*?\d bb/);
     });
     await test(`lesson ${tag}`, { size, dark, data: DATA, at: "#tutor" }, async (p) => {
       await p.locator(".morerow", { hasText: "All topics" }).click();

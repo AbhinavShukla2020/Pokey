@@ -13,7 +13,7 @@ import { go as screen } from "./app.js";
 import { sheet } from "./study-saved.js";
 import { walk } from "./study-walk.js";
 import { spotAt } from "./playbook-link.js";
-import { canon, depthOf, kept, lineKey, openBook, opened } from "./flop-pool.js";
+import { asDealt, canon, depthOf, kept, lineKey, openBook, opened } from "./flop-pool.js";
 import { FEW, betFindings, betSentences } from "./facing.js";
 import { POTS as HANDS } from "./hands.js";
 import { roughness } from "./tutor-facts.js";
@@ -77,7 +77,8 @@ export async function show(el, opt, ctx) {
   fill(el, h("div.load", h("p", "Opening the library")));
   const ix = await everyFlop();
   if (opt.id) {
-    const x = ix.find((y) => y.id === opt.id);
+    // Practice deals every flop in new suits and at the player's own table, under a name that says so.
+    const x = ix.find((y) => y.id === opt.id) || (await asDealt(opt.id).then((y) => y && { ...y, cards: parse(y.board) }).catch(() => null));
     if (x) return flop(el, opt, ctx, x);
     fill(el, h("div.load", h("h2", "That flop is not in the library"), h("button.btn", { onclick: () => ctx.open("flops") }, "All solved flops")));
     return null;
@@ -267,7 +268,7 @@ async function flop(el, opt, ctx, x) {
   const custom = () => ctx.open("solver", { board: "", pot: x.pot, stacks: [x.stack, x.stack], ranges: tree.start.reach, names: seats(x), title, line: x.line, conf });
   const onBoard = () => {
     const dlg = sheet("Board", h("div.stackv", h("p.soft", all.length > 1 ? `Solved flops for ${title}. ${OTHER}` : `This is the only solved flop for this line so far. ${OTHER}`),
-      h("div.flops", all.map((y) => h("button.flop-btn", { type: "button", "aria-label": prettyAll(parse(y.board)), "aria-pressed": String(y.id === x.id), onclick: () => { dlg.close(); if (y.id !== x.id) ctx.open("flops", { id: y.id, lens: opt.lens }); } }, h("span.baize", cardRow(parse(y.board)))))),
+      h("div.flops", all.map((y) => h("button.flop-btn", { type: "button", "aria-label": prettyAll(parse(y.board)), "aria-pressed": String(y.id === (x.base || x.id)), onclick: () => { dlg.close(); if (y.id !== (x.base || x.id)) ctx.open("flops", { id: y.id, lens: opt.lens }); } }, h("span.baize", cardRow(parse(y.board)))))),
       h("div.wrap", h("button.btn.main", { type: "button", onclick: () => (dlg.close(), custom()) }, "Another board"))));
   };
   const doubt = await sizeNote(x.line, conf).catch(() => "");
