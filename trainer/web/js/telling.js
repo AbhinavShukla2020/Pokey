@@ -83,13 +83,13 @@ export function passes(d) {
 /* ---------- before the flop: the same hand in other seats ---------- */
 
 /** What a seat does with the hand: "play", "fold" or "close", or null where that is not known. A share says so only where the chart is nearly pure; a
- * measured hand has the side that came out ahead, and one measured too roughly has none. */
+ * measured hand has its side where that is clear and else is close, and one measured too roughly is not known. */
 export function doesThere(pf, k) {
   const f = pf?.acts?.findIndex((a) => a.t === "f") ?? -1;
   const q = pf?.grid?.[k];
   if (!q || pf.over || !pf.known || f < 0) return null;
   const o = pf.measured?.[k];
-  if (o) return o.how === "rough" ? null : o.how === "even" ? "close" : o.side === "fold" ? "fold" : "play";
+  if (o) return o.how === "rough" ? null : o.how !== "clear" ? "close" : o.side === "fold" ? "fold" : "play";
   const play = 1 - q[f] / (sum(q) || 1);
   return play >= 0.9 ? "play" : play <= 0.1 ? "fold" : "close";
 }

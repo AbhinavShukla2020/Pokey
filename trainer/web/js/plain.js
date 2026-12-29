@@ -11,7 +11,7 @@ import { closeness, openOf, openSay, tooClose, turnedSay } from "./close-opens.j
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classOf, className, rank, read, suit } from "./cards.js";
-import { deepSay, fair, isHint, HINT_SAY, byPrice, counts, grade, isAggro, kindOf, mainOf, price, slight } from "./model.js";
+import { deepSay, fair, gradedOthers, isHint, HINT_SAY, byPrice, counts, grade, isAggro, kindOf, mainOf, price, slight } from "./model.js";
 import { WORTH, because, helps, rulesFor } from "./because.js";
 import { becausePre } from "./preflop-why.js";
 import { modelLimper } from "./tutor-facts.js";
@@ -104,7 +104,7 @@ function stand(d, m, then = "") {
   const b = m.beats;
   if (b >= SAY.nearlyAll) return `${s} ${verb(me, "beats", "beat")} almost all of ${hold}${then}.`;
   if (b >= SAY.most) return `${s} ${verb(me, "is", "are")} ahead of most of ${hold}${then}.`;
-  if (b >= SAY.half) return `${s} ${verb(me, "beats", "beat")} about half of ${hold}${then}.`;
+  if (b >= SAY.half) return `${s} ${verb(me, "beats", "beat")} about half of ${hold}${then || (dr === "flush draw" && unmade(d, m) ? `, and ${hope(d, dr)}` : "")}.`;
   if (b >= SAY.few) return `${s} ${verb(me, "is", "are")} behind most of ${hold}${then}.`;
   return `${s} ${verb(me, "beats", "beat")} almost none of ${hold}${then}.`;
 }
@@ -250,7 +250,7 @@ function post(d, i, opt) {
   // Where only the size is wrong, a word against betting or raising itself would take that back, and make it long.
   const slip = stack || /^This size is a mistake here\. /.test(ruled) ? ruled : under(ruled, missed(d, i, x, m, b));
   // Another size of raise is fine or too close to call: then it is not every raise that goes wrong.
-  if (x.code === "raiseCosts" && /^This size is a mistake/.test(slip)) main = main.replace(/^.*goes wrong: ./, (s) => s.slice(-1).toUpperCase());
+  if (x.code === "raiseCosts" && /^This size is a mistake/.test(slip)) main = / goes wrong: /.test(main) ? main.replace(/^.*goes wrong: ./, (s) => s.slice(-1).toUpperCase()) : stand(d, m);
   // A smaller one is fine: then it is this size that asks for too many folds, not every bet.
   if (/^This size is a mistake here\. A smaller/.test(slip) && m.bets[i]) main = main.replace(/So a bet needs folds, and (\S+) does not fold often enough/, "So a bet this big needs a lot of folds, and $1 does not fold that often").replace(/A raise would need a lot of folds, and (\S+) does not fold enough\./, "A raise this big needs a lot of folds, and $1 does not fold that often.");
   if (/^This size is a mistake here\. A smaller/.test(slip)) main = main.replace("A bluff gives that up: when it is called", "A bet this big gives that up: when it is called");
@@ -259,8 +259,11 @@ function post(d, i, opt) {
     const other = sized(d, i, best, x, g);
     // Two sentences on what is not known leave no room for how the hand stands: the price says as much.
     if (other && x.code === "clear") main = main.replace(stand(d, m), "").trim();
-    main = join([...(near ? [level(d, i, x, best, g)] : []), other, main]);
+    const how = near ? level(d, i, x, best, g) : "";
+    main = join([how, / too little to call /.test(how) ? "" : other, main]); // one word on that is enough
   }
+  // Close, and the solver's own play is not worth more: then nothing is drawn from it as if the other one were wrong.
+  if (near && best.t === "x") main = main.replace(/ (?:So (?:check|a bet (?:gains nothing|only makes the pot bigger when you are behind|builds the pot against the wrong hands))|Check)\b[^.?!]*\.(?= Check\b[^.]*\.$|$)/, "").replace(/ Check\b[^.?!]*\.$/, "");
   // With a word on how close it is in front, a long reason goes without its last sentence, which only says to do what the solver does.
   if (near && main.split(/[.?!] /).length > 6) main = main.replace(/ (?:So check|Check|So bet|So call|So raise)\b[^.?!]*\.$/, "");
   const said = join([slip, main]);
@@ -322,7 +325,7 @@ function missed(d, i, x, m, b) {
   }
   if (k === "call") {
     if (x.code === "later") return ""; // the price is there, and what follows is the reason itself
-    if (top === "fold") return dr && m.beats < 0.5 ? "It is tempting to call and hope for your draw, but here it costs too much." : m.beats < 0.4 ? "A call hopes for a bluff, but most of these hands have you beat." : "A call looks close, but it costs more than it wins back.";
+    if (top === "fold") return dr && m.beats < 0.5 ? (x.code === "price" && m.beats < 0.3 && read(d.hero.cards, d.board).group < 2 ? "" : "It is tempting to call and hope for your draw, but here it costs too much.") : m.beats < 0.4 ? "A call hopes for a bluff, but most of these hands have you beat." : "A call looks close, but it costs more than it wins back.";
     return ["value", "thin", "raise"].includes(x.code) ? "Just calling is too careful with a hand this good." : ["bluff", "semi", "deny"].includes(x.code) ? "Just calling passes up the chance to win this pot now." : "";
   }
   if (k === "check") return ["value", "thin"].includes(x.code) ? "Checking is too careful with a hand this good." : ["bluff", "semi"].includes(x.code) && m.beats < 0.5 ? (x.code === "semi" && m.beats < SAY.half ? "A check looks natural while you are behind." : "Checking gives up on a pot that a bet can win.") : x.code === "deny" && m.last ? "Checking gives away a free card." : "";
@@ -330,7 +333,7 @@ function missed(d, i, x, m, b) {
   if (top === "call" && x.code === "folds" && m.beats < 0.5 && m.callEv <= 0.02 * pot) return ""; // the call is hardly a good one, and that too few hands fold is the reason itself
   if (top === "call") return x.code === "bluffRaise" || (x.code === "folds" && m.beats < 0.5 && m.callEv > 0) ? "A raise looks strong, but it needs folds, and this hand has a good call." : "";
   if (x.code === "trap") return "Your hand is good enough to bet, but it earns more another way.";
-  if (["free", "raised"].includes(x.code) && dr) return "Betting this draw puts you at risk for too little.";
+  if (["free", "raised"].includes(x.code) && dr) return "With this draw a bet puts you at risk for too little.";
   if (x.code === "raised") return "A bet looks harmless here, but it is not.";
   return "";
 }
@@ -405,7 +408,7 @@ function idea(d, m, x, b, said) {
   const mine = /so you have|: you have/.test(e);
   if (e && (["lean", "same"].includes(x.code) || (mine ? top === "raise" : top !== "raise"))) l.push(["edge", e]);
   if (["value", "thin", "raise", "price", "callOnly", "keep"].includes(x.code) && top !== "fold") { const t = danger(d, m); if (t) l.push(["danger", t]); }
-  if (["callOnly", "bluffRaise", "lean"].includes(x.code) && top !== "raise" && !m.river && m.beats >= 0.4 && m.beats < 0.8 && b && b.beats < 0.5 && !draw(read(d.hero.cards, d.board)) && !/keep (?:it|the pot) small|pot small/.test(said)) l.push(["showdown", "This hand wants a cheap showdown, not a big pot."]);
+  if (["callOnly", "bluffRaise", "lean"].includes(x.code) && top !== "raise" && !(x.code === "lean" && d.freq.some((f, j) => f > 0.15 && isAggro(d.acts[j]))) && !m.river && m.beats >= 0.4 && m.beats < 0.8 && b && b.beats < 0.5 && !draw(read(d.hero.cards, d.board)) && !/keep (?:it|the pot) small|pot small/.test(said)) l.push(["showdown", "This hand wants a cheap showdown, not a big pot."]);
   if (top === "call" && m.last && m.later) l.push(["last", `You act last on the next card too, so you see what ${m.foe} does before you decide.`]);
   return l.length ? told(d, "plain idea", l)[1] : "";
 }
@@ -494,7 +497,7 @@ function say(d, m, x, o, best, b, did = "") {
     case "raiseNoEdge": return join([stand(d, m), "You are ahead of many hands that stay in after a raise, but by the end they win more often than you do.", "A call keeps the pot smaller."]);
     case "waitCall": return join([stand(d, m), `There is no hurry to raise: many of the hands you beat${worse(b.folds) && `, hands${worse(b.folds)},`} would fold, and they seldom catch up anyway.`, "Call, and they may bet again."]);
     case "risk": return join([stand(d, m), `${alt.allin ? "Going all-in" : "This bet"} risks ${bb(alt.to - d.view.bets[d.view.player])} bb to win ${bb(d.pot)} bb. When only better hands call, that has to win the pot at once ${times((alt.to - d.view.bets[d.view.player]) / (alt.to - d.view.bets[d.view.player] + d.pot))}.`]);
-    case "none": return join([`The solver does prefer ${ing(best)} here, but we cannot point to one clear reason.`, b && isAggro(best) && speaksAgainst(b) ? madeUp(m, b) : effect(d, m, b)]);
+    case "none": return join([b ? "" : stand(d, m), `The solver does prefer ${ing(best)} here, but we cannot point to one clear reason.`, b && isAggro(best) && speaksAgainst(b) ? madeUp(m, b) : effect(d, m, b)]);
   }
   return "";
 }
@@ -608,11 +611,12 @@ function fragile(d, m) {
   const [up, down] = [W(over) >= 0.1 * W(m.theirs) && m.wins(over) <= 0.22, W(under) >= 0.1 * W(m.theirs) && m.wins(under) <= 0.78];
   const more = `more bets are coming${m.last ? "" : ", and you act first"}`;
   if (!up && !down) return `But ${m.last ? "" : "you act first and "}more bets are coming, and ${own(d)[0]} cannot stand many of those.`;
-  return `But ${more}. ${up && down ? "When you are behind you seldom catch up, and the hands you beat now can still pass you" : up ? "When you are behind you seldom catch up" : "The hands you beat now can still pass you"}.`;
+  const behind = told(d, "plain fragile", [["seldom catch up", "When you are behind you seldom catch up"], ["few cards help", "Few cards help you when you are behind"]])[1];
+  return `But ${more}. ${up && down ? `${behind}, and the hands you beat now can still pass you` : up ? behind : "The hands you beat now can still pass you"}.`;
 }
 function folding(d, m, x, o, did) {
   const dr = !m.river && draw(read(d.hero.cards, d.board));
-  if (x.code === "later") return join([story(d, m), "For this one bet alone you would win often enough.", fragile(d, m)]);
+  if (x.code === "later") return join([story(d, m), told(d, "plain later price", [["later alone", "For this one bet alone you would win often enough."], ["later last", "If this were the last bet, you could call."], ["later fine", "The price of this one bet is not the problem."]])[1], fragile(d, m)]);
   if (x.code === "rake") return join([story(d, m), `${priced(d)}. You just about do, but the house takes its cut of the pot, and that makes the call a small loss.`]);
   const far = m.equity < 0.6 * m.need;
   const all = dr && m.beats < 0.3 && read(d.hero.cards, d.board).group < 2 ? allDraws(d) : null;
@@ -631,7 +635,7 @@ function calling(d, m, x, o) {
   if (m.equity >= 0.55 && m.beats >= 0.55) return join([stand(d, m), `Worse hands${like(m.behind, m.theirs, d)} ${raised(d) ? "raise" : "bet"} like this too, so folding would give up ${m.beats >= SAY.nearlyAll ? "a hand that is nearly always the best one here" : "the better hand more often than not"}.`]);
   const plenty = m.equity >= m.need + PLENTY;
   // A hand that lives on its draw: the draw comes first, then what it costs.
-  if (drawTo(d, m)) return join([stand(d, m), m.beats < SAY.half ? "" : drawTo(d, m), plenty ? "You win clearly more often than this price asks for." : `${priced(d)}, and with the cards still to come you do.`]);
+  if (drawTo(d, m)) return join([stand(d, m), m.beats < SAY.half || /makes (?:a|the best) flush/.test(stand(d, m)) ? "" : drawTo(d, m), plenty ? "You win clearly more often than this price asks for." : `${priced(d)}, and with the cards still to come you do.`]);
   return join([story(d, m), m.beats >= m.need ? plenty ? `${/, but /.test(story(d, m)) ? "E" : "But e"}nough worse hands${like(m.behind, m.theirs, d)} ${raised(d) ? "raise" : "bet"} like this, and you win clearly more often than this price asks for.` : `${priced(d)}, and enough worse hands${like(m.behind, m.theirs, d)} ${raised(d) ? "raise" : "bet"} like this.` : `${priced(d)}, and with the cards still to come you do.`, held(d, m, true)]);
 }
 const shared = (d) => d.street === 3 && strength([...d.hero.cards, ...d.board]) === strength(d.board);
@@ -919,9 +923,14 @@ function dropped(d, m, on) {
 const lower = (t) => t[0].toLowerCase() + t.slice(1);
 const firstBlind = (d, m) => m.first && d.seats.length > 2 && m.behind.length === 1;
 
+const DEEP_OUT = "The solver often goes all-in here, but nobody knows whether so big an all-in is right, so it is left out.";
 export function plain(d, i, opt = {}) {
   if (d.multi || d.proxy || !d.meet) return null;
   const big = d.street ? deepSay(d, i) : "";
+  // The deep all-in the solver likes counts for nothing, but the player's own play is graded against the others: then that is what there is to explain.
+  const rest = big && gradedOthers(d, i);
+  const said = rest && post(rest, i, opt);
+  if (said) return { ...said, text: `${said.text} ${DEEP_OUT}` };
   if (big) return { text: big, tip: "", code: "noise" };
   return d.street ? post(fair(d, i), i, opt) : pre(d, i, opt);
 }

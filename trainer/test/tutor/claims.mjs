@@ -100,6 +100,8 @@ const F = false;
 const TRIVIAL = "trivial";
 const say = (ok, trivial) => (!ok ? F : trivial ? TRIVIAL : T);
 const figs = (text) => [...text.replace(/bet of \d+% of the pot/gi, "").matchAll(/(\d+)%/g)].map((x) => pc(x[1]));
+/** An all-in for more than two and a half pots on the river is left out as long as there is another bet. */
+const deepLast = (d, a, b) => { const deep = model.deepOnes(d); return deep.includes(a) - deep.includes(b); };
 /** The bet a sentence names by its size, or else the one the solver makes, or the best one it passed up. */
 function betOf(text, t, d) {
   const x = /a bet of (\d+)% of the pot/i.exec(text);
@@ -109,7 +111,7 @@ function betOf(text, t, d) {
   if (y) return t.bets[keys.find((i) => Math.abs(d.acts[i].to - y[1]) < 0.06)];
   if (/going all-in/i.test(text)) return t.bets[keys.find((i) => d.acts[i].allin)];
   if (t.does !== "r" && t.bets[t.picked]) return t.bets[t.picked]; // the player's own bet
-  return t.bets[t.does === "r" ? t.at : keys.sort((a, b) => d.ev[b] - d.ev[a])[0]];
+  return t.bets[t.does === "r" ? t.at : keys.sort((a, b) => deepLast(d, a, b) || d.ev[b] - d.ev[a])[0]];
 }
 /** Every figure of a sentence, in order, against the solution. */
 const same = (text, ...want) => { const l = figs(text); return l.length >= want.length && want.every((w, i) => near(l[i], w)); };
@@ -216,6 +218,7 @@ export const REASONS = [
     const [most, rest] = m[1] ? [G[m[1].toLowerCase()], G[m[3]]] : [G[m[4]], G[m[5]]];
     return say(most === t.does && rest !== most && d.acts.some((a) => kind(a) === rest) && (t.gap > 0) === !!m[1] && (!m[1] || m[8] === m[3]) && near(Math.abs(t.gap) * t.pot, +(m[2] ?? m[6]), 0.011) && Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (m[7] ? t.gap >= OFF(d) - 1e-6 && t.gap < (d.view.wrong || 0) + 1e-6 : Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
+  ["a deep all-in, not settled", /^The solver (?:goes all-in here too|often goes all-in here|hardly ever makes this all-in, though it comes out about as good as its own play)[,.]/, (m, t, d) => { const deep = model.deepOnes(d); const x = sum(deep.map((j) => d.freq[j])); return say(deep.length > 0 && (/often goes/.test(m[0]) ? x > 0.145 : /hardly ever/.test(m[0]) ? x < 0.055 : x > 0.045)); }],
   ["uncertain answer", /most often, yet .* ahead in the same solution/, (m, t, d, b) => {
     const l = figs(m.input);
     return say(t.gap < -t.noise && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
@@ -315,7 +318,7 @@ export const TIPS = [
   ["rule: worth the same", /^When two choices are worth the same/, (m, t) => say(Math.abs(t.gap ?? 0) <= SAME(t))],
   ["rule: a lean teaches nothing", /^Where two choices are this close/, (m, t, d) => say(Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (Math.abs(t.gap) < 2 * OFF(d) + 1e-6 || (d.view.close > 0 && t.gap < (d.view.wrong || 0) + 1e-6)))],
   ["rule: the price settles it", /^When the price and your hand settle a call by a wide margin/, (m, t, d) => say(!!settledPrice(t, d))],
-  ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => say(t.gap < -t.noise || seldom(d))],
+  ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => say(t.gap < -t.noise || seldom(d) || model.deepOnes(d).length > 0)],
   ["rule: the idea first, then the size", /^First decide whether to (bet|raise), then how much/, (m, t, d) => {
     const g = /is worth ([\d.]+) bb more than/.exec(m.input);
     const rest = Math.max(...d.ev.filter((_, i) => !model.isAggro(d.acts[i])));
@@ -438,7 +441,10 @@ export async function verdicts(d, t, full = true) {
     for (const y of [...judge(size ? [] : x.lines.slice(0, 1), other, d, REASONS), ...judge(x.lines.slice(1), other, d), ...(size ? [] : judge([x.tip], other, d, TIPS))]) if (y.ok !== T) r.push({ ...y, kind: `${y.kind} (another choice)` });
   }
   // The same without figures (plain.js): each sentence for each choice, held against the solution by plain-claims.mjs.
-  for (const i of d.acts.keys()) r.push(...plainPost(why(d, i).plain, t, d, i, { TIPS, judge, seldom, settled: settledPrice }));
+  for (const i of d.acts.keys()) {
+    const [e, p] = [model.gradedOthers(d, i), why(d, i).plain];
+    r.push(...(e && p?.tip ? plainPost(p, await truth(e), e, i, { TIPS, judge, seldom, settled: settledPrice }) : plainPost(p, t, d, i, { TIPS, judge, seldom, settled: settledPrice })));
+  }
   if (full) {
     const s = await reasonsFor(d.tree, d.view, d.steps, [[hc, 1]]);
     for (const b of s.bets) r.push(...judge([purpose(b, t.river), blocks(b, "X")], t, d, BETS, t.bets[b.i], b.i));
