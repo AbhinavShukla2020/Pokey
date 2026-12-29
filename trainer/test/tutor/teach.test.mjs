@@ -120,7 +120,9 @@ test("walk: a whole hand, decision by decision, with the solver's play after a m
   assert.ok(c.walk.over);
   assert.deepEqual(more.chips(c, () => [], "off"), [W.AGAIN]);
   assert.ok(first.entry.line.some((t) => t !== "f"));
-  assert.ok(end.rows.some((r) => r.street === "Preflop"), "the hand begins before the flop");
+  // For a player who limped the charts have no decision, so such a hand begins on the flop.
+  const limped = first.entry.line.slice(0, first.entry.line.findIndex((t) => String(t)[0] === "r")).includes("c");
+  assert.ok(limped || end.rows.some((r) => r.street === "Preflop"), `the hand begins before the flop: ${first.entry.line}`);
   const doc = JSON.stringify(c.turns);
   assert.ok(doc.length < 200000);
   // The same steps draw again from what is stored, without the hand.
