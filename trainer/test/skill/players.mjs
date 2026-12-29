@@ -44,12 +44,11 @@ export const LEAKS = {
   "strong, bets too much": but(good, (h) => bets(h) && h.slot.endsWith("hard"), "raise"),
 };
 
-/** One test: [{slot, ok, did, hand}] in the order dealt, with no place twice. */
-export function take(pool, play, seed) {
+/** One test of a player, `who` says which rule of thumb is theirs: [{slot, ok, did, hand}] in the order dealt, with no place twice. */
+export function take(pool, play, seed, who = 0) {
   const r = rng(seed);
   for (let i = 0; i < 5; i++) r();
   const used = new Set();
-  const who = Math.floor(r() * 12);
   return layout(r).map((slot) => {
     const places = pool.by[slot];
     let l;

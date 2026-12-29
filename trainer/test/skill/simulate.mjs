@@ -6,30 +6,36 @@ import { LEVELS, compare, findingsOf, levelOf, nextStep, readSlot } from "../../
 
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 const code = { fold: "f", check: "x", call: "c", raise: "r" };
+/** So many rules of thumb there are, for before and after the flop together. */
+const KINDS = 15;
 /** One test taken: the answers in the form skill-test.js reads. */
 export const answers = (t) => t.map((x) => ({ ...readSlot(x.slot), ok: x.ok, did: x.did, went: x.did === "call" || x.did === "raise", lost: x.ok ? 0 : Math.max(0, x.hand.cost[x.hand.kinds.indexOf(x.did)]), h: {} }));
 const doc = (t) => ({ v: 1, end: 1, hands: t.map((x) => ({ slot: x.slot, g: x.ok ? "best" : "mistake", s: 0, a: 0, acts: [code[x.did]] })) });
 
-/** {player: {tests, plain, hard: long-run shares, sd: of the two, level: true place, low, high: how often each, holds: how often the range has the truth, over, under}} */
+/** {player: {tests, plain, hard: long-run shares, sd: of the two, truth: true places by rule, low, high: how often each, holds: how often the range has the truth, over, under}} */
 export function calibrate(pool, players, n, seed = 1) {
   const out = {};
   for (const [name, play] of Object.entries(players)) {
-    const tests = Array.from({ length: n }, (_, i) => take(pool, play, seed * 1e5 + i));
+    const tests = Array.from({ length: n }, (_, i) => take(pool, play, seed * 1e5 + i, i % KINDS));
     const list = tests.map(answers);
     const share = (l, s) => ((x) => x.filter((y) => y.ok).length / x.length)(l.filter((y) => y.sort === s));
     const of = (s) => { const v = list.map((l) => share(l, s)); const m = sum(v) / n; return [m, Math.sqrt(sum(v.map((x) => (x - m) ** 2)) / (n - 1))]; };
     const [plain, hard] = [of("plain"), of("hard")];
-    // The truth by the same limits, from all tests together.
-    const real = plain[0] < 0.65 ? 0 : Math.min(plain[0] < 0.8 ? 1 : 9, LEVELS.findIndex((l) => hard[0] < l.to));
+    // The truth by the same limits, from all tests of players with the same rule together.
+    const truth = Array.from({ length: KINDS }, (_, k) => {
+      const [p, q] = ["plain", "hard"].map((x) => ((l) => l.filter((y) => y.ok).length / Math.max(1, l.length))(list.filter((_, i) => i % KINDS === k).flat().filter((y) => y.sort === x)));
+      return p < 0.65 ? 0 : Math.min(p < 0.8 ? 1 : 9, LEVELS.findIndex((l) => q < l.to));
+    });
     const got = list.map((l) => levelOf(l));
-    out[name] = { tests, list, plain, hard, real, got, holds: got.filter((g) => g.low <= real && real <= g.high).length / n, over: got.filter((g) => g.low > real).length / n, under: got.filter((g) => g.high < real).length / n, wide: sum(got.map((g) => g.high - g.low + 1)) / n };
+    const rate = (f) => got.filter((g, i) => f(g, truth[i % KINDS])).length / n;
+    out[name] = { tests, list, plain, hard, truth, got, holds: rate((g, t) => g.low <= t && t <= g.high), over: rate((g, t) => g.low > t), under: rate((g, t) => g.high < t), wide: sum(got.map((g) => g.high - g.low + 1)) / n };
   }
   return out;
 }
-/** How often the second player's test counts as better than the first one's, by the rule of compare(). Never the same hands: test i against test i + 1. */
-export const apart = (a, b) => ((n) => ({ better: n("better"), worse: n("worse") }))((w) => a.tests.filter((t, i) => compare(doc(b.tests[(i + 1) % b.tests.length]), doc(t)) === w).length / a.tests.length);
+/** How often the second player's test counts as better than the first one's, by the rule of compare(). Never the same hands: test i against test i + KINDS, a player with the same rule. */
+export const apart = (a, b, by = KINDS) => ((n) => ({ better: n("better"), worse: n("worse") }))((w) => a.tests.filter((t, i) => compare(doc(b.tests[(i + by) % b.tests.length]), doc(t)) === w).length / a.tests.length);
 /** How often the ranges of two players do not overlap at all. */
-export const clear = (a, b) => a.got.filter((g, i) => g.high < b.got[(i + 1) % b.got.length].low).length / a.got.length;
+export const clear = (a, b) => a.got.filter((g, i) => g.high < b.got[(i + KINDS) % b.got.length].low).length / a.got.length;
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   const [n = 400, ...files] = process.argv.slice(2);
@@ -37,11 +43,11 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   const pct = (x) => `${Math.round(100 * x)}%`.padStart(5);
   const all = calibrate(pool, { ...BLIND, ...LADDER, ...EYES, ...LEAKS }, +n);
   const twin = calibrate(pool, { ...LADDER, ...EYES }, +n, 2);
-  console.log(`${n} tests each\n${"".padEnd(28)}plain ±sd    deceiving ±sd | true level | low end at 0-4            | high end at 0-4           | holds  over under levels | same player again called better, worse`);
+  console.log(`${n} tests each\n${"".padEnd(28)}plain ±sd    deceiving ±sd | true levels | low end at 0-4            | high end at 0-4           | holds  over under levels | same player again called better, worse`);
   for (const [name, r] of Object.entries(all)) {
     const at = (k) => [0, 1, 2, 3, 4].map((l) => pct(r.got.filter((g) => g[k] === l).length / n)).join("");
-    const again = twin[name] && apart(r, twin[name]);
-    console.log(`${name.padEnd(28)}${pct(r.plain[0])} ±${(100 * r.plain[1]).toFixed(0).padStart(2)}  ${pct(r.hard[0])} ±${(100 * r.hard[1]).toFixed(0).padStart(2)}  |     ${r.real}     |${at("low")} |${at("high")} |${pct(r.holds)}${pct(r.over)}${pct(r.under)}  ${r.wide.toFixed(1)}   |${again ? pct(again.better) + pct(again.worse) : ""}`);
+    const again = twin[name] && apart(r, twin[name], 0);
+    console.log(`${name.padEnd(28)}${pct(r.plain[0])} ±${(100 * r.plain[1]).toFixed(0).padStart(2)}  ${pct(r.hard[0])} ±${(100 * r.hard[1]).toFixed(0).padStart(2)}  |  ${[...new Set(r.truth)].sort().join(",").padEnd(9)}|${at("low")} |${at("high")} |${pct(r.holds)}${pct(r.over)}${pct(r.under)}  ${r.wide.toFixed(1)}   |${again ? pct(again.better) + pct(again.worse) : ""}`);
   }
   for (const set of [LADDER, EYES]) {
     console.log("\nTwo players told apart: the later test called better | ranges do not even touch");

@@ -1,25 +1,11 @@
 // Deals the hands of the skill test: a place out of Practice's own drills, and there a hand of the kind that is asked for (skill-test.js says which).
 import { COMBOS, combo } from "./cards.js";
 import { drill } from "./drills.js";
+import { raiserOf } from "./habits.js";
 import { byKind, counts, grade } from "./model.js";
-import { firstSight } from "./skill-look.js";
-import { JOBS, readSlot, slotOf } from "./skill-test.js";
+import { JOBS, readSlot, sightOf, slotOf } from "./skill-test.js";
 import { draw, sum } from "./util.js";
 
-/** Did player `p` of a stored flop raise last before it? */
-function raised(entry, p) {
-  const n = entry.players || 6;
-  let last = null;
-  let s = 2;
-  const out = new Set();
-  for (const t of entry.line.map(String)) {
-    while (out.has(s)) s = (s + 1) % n;
-    if (t === "f") out.add(s);
-    if (t[0] === "r" || t === "a") last = s;
-    s = (s + 1) % n;
-  }
-  return last === entry.seats[p];
-}
 export const kindsOf = (d) => byKind(d).map((g) => g.kind);
 /** The grade of every kind of play: what it gives up as a share of the pot, -1 where it is right, null where it has no grade. */
 export const costsOf = (d) => byKind(d).map((g) => {
@@ -45,13 +31,13 @@ export function gradedHands({ entry, p, view: v }) {
     kinds ??= byKind(d).map((g) => g.kind);
     hands.push({ c, w: reach[c] / top, best: bestOf(d), cost: costsOf(d) });
   }
-  return { kinds, raiser: raised(entry, p), hands };
+  return { kinds, raiser: raiserOf(entry) === entry.seats[p], hands };
 }
 
 /* ---------- finding a hand for a slot ---------- */
 
 /** What a decision is worth to the test: its slot, or null. */
-export const slotFor = (job, d) => slotOf(job, { kinds: kindsOf(d), best: bestOf(d), cost: costsOf(d) }, firstSight({ cards: d.hero.cards, board: d.board, bet: d.toCall > 0 && !(d.view.raises === 0), raiser: !!d.entry && raised(d.entry, d.view.player) }));
+export const slotFor = (job, d) => ((kinds) => slotOf(job, { kinds, best: bestOf(d), cost: costsOf(d) }, sightOf({ cards: d.hero.cards, board: d.board, kinds, raiser: !!d.entry && raiserOf(d.entry) === d.hero.seat })))(kindsOf(d));
 
 /** Weighs a hand before the flop for a slot by what is known before it is dealt; whether it really fits is looked at afterwards. */
 function early(slot) {
@@ -62,7 +48,7 @@ function early(slot) {
     const best = h.x[h.f.indexOf(Math.max(...h.f))];
     const goes = best.t !== "f";
     if (goes !== (side === "go")) return 0;
-    const wrong = firstSight({ cards: h.c, bet: job === "blind" }).filter((k) => (k !== "fold") !== goes).length;
+    const wrong = sightOf({ cards: h.c, board: [], kinds: job === "open" ? ["fold", "raise"] : ["fold", "call", "raise"] }).filter((k) => (k !== "fold") !== goes).length;
     return (readSlot(slot).sort === "plain") === !wrong ? even[h.hd ?? 2] : 0;
   };
 }
@@ -78,10 +64,9 @@ function late(slots) {
     if (at !== place.view) {
       at = place.view;
       const { kinds, raiser, hands } = gradedHands(place);
-      const bet = kinds.includes("fold");
       const by = new Map();
       for (const x of hands) {
-        const s = slotOf(job, { kinds, best: x.best, cost: x.cost }, firstSight({ cards: COMBOS[x.c], board: at.board, bet, raiser }));
+        const s = slotOf(job, { kinds, best: x.best, cost: x.cost }, sightOf({ cards: COMBOS[x.c], board: at.board, kinds, raiser }));
         if (slots.includes(s)) by.set(s, [...(by.get(s) || []), x]);
       }
       const fits = [...by.values()][Math.floor(Math.random() * by.size)];
@@ -135,7 +120,13 @@ export class Deck {
     this.left = this.left.filter((q) => !places.includes(q));
     const how = { avoid: this.used.avoid, flops: this.used.flops, signal: this.stopped.signal };
     const slots = places.map((q) => this.order[q]);
-    const d = await dealFor(slots, how);
+    let d;
+    try {
+      d = await dealFor(slots, how);
+    } catch (e) {
+      this.left.push(...places);
+      throw e;
+    }
     const q = d && slots.includes(d.slot) ? places[slots.indexOf(d.slot)] : places[0];
     this.left.push(...places.filter((x) => x !== q));
     if (d) {

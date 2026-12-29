@@ -1,6 +1,6 @@
 // The skill test: 60 hands, always made up the same way, and what they prove about the player. Pure functions; skill-deal.js finds the hands, skill-view.js shows them.
 //
-// Half of what makes a hand easy is that it looks like what it is. So there are two sorts of hand in here (skill-look.js):
+// Half of what makes a hand easy is that it looks like what it is. So there are two sorts of hand in here, told apart by the simple players of habits.js, who go by their own cards alone:
 //   plain       every rule of thumb finds the right play. Who misses these does not have the basics yet.
 //   deceiving   most rules of thumb are graded wrong: a good-looking hand that has to fold, a weak one that has to call, a bluff, a thin bet.
 // Knowing the basics gets nearly all of the first and few of the second; what comes after the basics shows only in the second.
@@ -9,6 +9,7 @@
 //   meta/skill-<uid>: {kind: "skill", v, start, end?, order: [slot], hands: [attempt + {slot}], open?: attempt without an answer, left?: true}
 // Not in `sessions` on purpose: three hands in four are chosen to go wrong, so in Progress they would look like a bad week, also in versions of the app that do not
 // know them. No average, streak, goal or weakness counts them (test/skill/apart.test.mjs).
+import { sayings } from "./habits.js";
 import { sum } from "./util.js";
 
 /** The make-up of a test and what an answer means. A test is only compared with one of the same number. */
@@ -46,6 +47,12 @@ export function layout(random = Math.random) {
   return parts.flatMap(mix);
 }
 
+/** What the simple players of habits.js do with a hand. kinds: what is on offer, raiser: did the player raise last before the flop. */
+export const sightOf = ({ cards, board, kinds, raiser }) => {
+  const T = { fold: "f", check: "x", call: "c", raise: "r" };
+  const bet = kinds.includes("call") || (board.length > 0 && kinds.includes("fold"));
+  return sayings({ street: Math.max(0, board.length - 2), hero: { cards, seat: 0 }, board, acts: kinds.map((k) => ({ t: T[k] })), toCall: +bet, raiser: !!raiser, view: { raises: +bet } }).map((x) => x.kind);
+};
 /** Which slot a hand fits, or null. look: {kinds, best, cost: by kind, -1 right, a share of the pot where wrong, null without a grade}, sight: what the simple players do. */
 export function slotOf(job, { kinds, best, cost }, sight) {
   // Every answer has to have a grade: a test is no place for "too close to call".
@@ -56,11 +63,9 @@ export function slotOf(job, { kinds, best, cost }, sight) {
   if ((side === "stop") !== (best === stop)) return null;
   const others = cost.filter((_, i) => kinds[i] !== stop);
   if (side === "stop" && others.some((x) => x < 0)) return null; // both are right: it tells nothing
-  // A player who would do what is not on offer does the nearest thing.
-  const wrong = sight.map((k) => (kinds.includes(k) ? k : k === "raise" && kinds.includes("call") ? "call" : k === "call" ? "raise" : stop)).filter((k) => at(k) >= 0).length;
-  const early = !JOBS[job].street;
-  // Before the flop one of the three plays anything suited or high: what tempts only that one is a temptation all the same.
-  const sort = !wrong ? "plain" : wrong >= (early && side === "stop" ? 1 : 2) ? "hard" : null;
+  const wrong = sight.filter((k) => at(k) >= 0).length;
+  // Before the flop hands that look good to most and still fold are too close to grade; what tempts one of the three is a temptation all the same.
+  const sort = !wrong ? "plain" : 2 * wrong >= sight.length || (side === "stop" && !JOBS[job].street) ? "hard" : null;
   return sort && `${job} ${side} ${job === "bet1" ? "plain" : sort}`;
 }
 
@@ -85,8 +90,8 @@ export const LEVELS = [
   { name: "Solid", to: 0.78, can: "You mostly see what a hand is worth here, not just what it looks like. Some still get you." },
   { name: "Strong on these spots", to: 1.01, can: "You get nearly all of them right, also the ones that fool most players." },
 ];
-/** With fewer plain hands right than this, in the long run, a player does not have the basics; below `sure` nothing above "Basics only" is claimed. */
-const BASICS = { least: 0.65, sure: 0.8 };
+/** With fewer plain hands right than this, in the long run, a player does not have the basics; below `sure` nothing above "Basics only" is claimed. `shown`: what a test has to prove for that, 15 of 16. */
+const BASICS = { least: 0.65, sure: 0.8, shown: 0.75 };
 const levelAt = (h) => LEVELS.findIndex((l) => h < l.to);
 
 const kindAt = (h) => ({ f: "fold", x: "check", c: "call", b: "raise", r: "raise", a: "raise" })[String(h.acts?.[h.a] || "")[0]];
@@ -107,8 +112,8 @@ export function levelOf(list) {
   if (plain.n < 12 || hard.n < 33) return null;
   const top = plain.to < BASICS.least ? 0 : plain.to < BASICS.sure ? 1 : LEVELS.length;
   // A few plain hands missed leave the basics open, but nobody without them gets most of the deceiving ones as well; who only does the opposite of the look misses the plain ones.
-  const unsure = plain.from < BASICS.least;
-  const least = unsure ? +(hard.from >= LEVELS[2].to && plain.right / plain.n >= 0.75) : levelAt(hard.from);
+  const unsure = plain.from < BASICS.shown;
+  const least = plain.from < BASICS.least ? +(hard.from >= LEVELS[2].to && plain.right / plain.n >= 0.75) : Math.min(unsure ? 1 : 9, levelAt(hard.from));
   return { low: Math.min(top, least), high: Math.min(top, levelAt(hard.to)), plain, hard, held: unsure };
 }
 
