@@ -85,7 +85,7 @@ the ones it belongs to (`<meta name="pokey-data">`: `tables`, `flops` and `multi
 `js/worker.js` keeps charts and engine in the browser's cache `pokey-data` and drops older ones. Without that `<meta>`, as in `web/`, the `.bin` files are read.
 The engine gets the entries in pieces of 256 KB (`load_more`), so that the charts
 are never in its memory both as a file and as tables; an engine built before that takes the whole file and needs twice the room. `web/` itself, our own server and the tests use the plain files. `node trainer/test/speed/measure.cjs` measures the start on a slow phone.
-**Solved flops on the hosted copy.** `pack.mjs` puts flops of one kind of pot together, up to 600 kB of text a file (`together`, `packText`); a flop with turns and every
+**Solved flops on the hosted copy.** `pack.mjs` puts flops of one kind of pot together, up to 600 kB of text a file, or 1.5 MB in a pot with more than 150 flops, since a version may hold 512 files (`together`, `packText`); a flop with turns and every
 multiway pot has its own. New flops come last in their pot, so earlier files keep their names. The list says once what the flops of a pot share (`listText`, turned back by
 `entries()` in `stored.js`); `libraryIndex()` gives the same entries as ever, and a plain array, single files and `.bin` files are still read. `openFlop(id)` fetches the
 file a flop is in, checks it by the sum in its name, and `js/kept-files.js` keeps it on the device (80 MB, least recently opened goes first; where nothing can
@@ -320,7 +320,7 @@ Import other people's modules lazily (`await import("./tutor.js")`) inside try/c
   `trainer/hands.mjs`, which `index.mjs` runs after a new list; `test/study/hands.test.mjs` fails when they are not those of the stored flops. A new sentence in `lessons()` needs a rule there.
   `job: "r33" | "r75"` is the raiser's answer to a raise of that bet: only flops where the bet and the raise are both really made (`RARE`).
 * `js/openers.js` and `js/openers-report.js` ("By seat"; `{seats: true, two, tex, board}`): the same flop after a raise from UTG, HJ, CO or BTN, all called by the big blind. Only flops stored for every seat shown are compared (`sharedBy()`), so averages never mix up the seat with the sample.
-  `now` in `data/flop-hands.json` holds the raiser's equity and both sides' share of a good top pair or better.
+  `now` in `data/flop-hands.json` holds the raiser's equity and both sides' share of a good top pair or better. `with` holds the weight of a flop among those that these seats share: the pots have unequal numbers of flops, so the weights of the list would not do.
   "Practise this" in both is a custom drill whose description has a part of its own, `study: {match, job, kind, tex}` or `{seats, tex}` (`handDrill()`, `seatDrill()` in `hands.js`; not in `SPEC_HELP`, the tutor does not write it).
   `dealFrom()` chooses flop, size and kind of hand by the figures; `studyDeal()` in `drills.js` deals them. A part of the hands comes from the nearest kinds with the opposite answer, and which side they are on follows what
   was dealt so far, so that neither "always fold" nor "always go on" does well. Too few flops (12 for the hands asked for, 8 for the others): a sentence instead of the button. The raiser's own bet has no such drill,

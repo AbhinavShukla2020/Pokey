@@ -6,7 +6,7 @@
 //   oneFlop(row), kindsOn(row)    the same for a single flop, and the kinds of hands whose play changes most there
 //
 // Only identical flops are ever compared. Averages over different samples would mix up the seat with the flops that happen to be stored for it.
-// The stored flops of these pots are nested, so the weights of the pot with the fewest are right for the flops that all of them have.
+// The pots have unequal numbers of flops, so the ones they share get weights of their own: trainer/hands.mjs works them out for SETS (`with`, under the first seat's flop).
 import { FACETS } from "./study-kit.js";
 import { COMBOS, parse } from "./cards.js";
 import { canon } from "./flop-pool.js";
@@ -16,6 +16,8 @@ import { sum } from "./util.js";
 
 /** From the earliest raise to the latest. */
 export const SEATS = ["utg-bb", "hj-bb", "co-bb", "btn-bb"];
+/** The pots that are compared with each other. */
+export const SETS = [SEATS, [SEATS[0], SEATS.at(-1)]];
 const STRONG = new Set(["big", "set", "two", "over", "top"]);
 /** What trainer/hands.mjs writes for a flop before anybody acts: the raiser's equity, and the share of a good top pair or better in both ranges, in thousandths. */
 export function nowOf(reach, board, eq) {
@@ -41,10 +43,11 @@ export function sharedBy(flops, data, pots = SEATS) {
   }
   const all = [...by.values()].filter((m) => pots.every((p) => m.has(p)));
   if (!all.length) return [];
-  // The pot whose flops are nearly all here: its weights add up to the most.
+  const own = all.map((m) => data[m.get(pots[0]).id].with?.[pots.slice(1).join()]);
+  // Without weights of their own: those of the pot whose flops are nearly all here, which add up to the most.
   const lead = pots.map((p) => [p, sum(all.map((m) => m.get(p).w))]).sort((a, b) => b[1] - a[1])[0][0];
-  return all.map((m) => ({
-    board: m.get(lead).board, cards: parse(m.get(lead).board), w: m.get(lead).w,
+  return all.map((m, i) => ({
+    board: m.get(lead).board, cards: parse(m.get(lead).board), w: own.every((w) => w > 0) ? own[i] : m.get(lead).w,
     seats: pots.map((p) => { const x = m.get(p); const [eq, mine, foe] = data[x.id].now; return { x, eq: eq / 1000, mine: mine / 1000, foe: foe / 1000, bet: 1 - x.reply.mix[0], hands: data[x.id]["0"] }; }),
   }));
 }

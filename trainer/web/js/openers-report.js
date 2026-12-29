@@ -8,7 +8,7 @@ import { FEW } from "./facing.js";
 import { styles } from "./range-style.js";
 import { about, asked, practise } from "./hands-report.js";
 import { load, seatDrill } from "./hands.js";
-import { SEATS, average, findings, flopSay, kindsOn, oneFlop, sentences, sharedBy } from "./openers.js";
+import { SETS, average, findings, flopSay, kindsOn, oneFlop, sentences, sharedBy } from "./openers.js";
 
 const ACTS = [{ t: "x" }, { t: "b" }];
 const FIRST = 10;
@@ -25,7 +25,7 @@ export async function show(el, opt, ctx, ix) {
   } catch {
     return sorry("The figures did not arrive", "Check your connection and try again.", h("button.btn", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again"));
   }
-  const sets = [SEATS, [SEATS[0], SEATS.at(-1)]].map((pots) => sharedBy(ix, data, pots));
+  const sets = SETS.map((pots) => sharedBy(ix, data, pots));
   if (sets[1].length < FEW.all) return sorry("Too few flops for a comparison", "It needs the same flops solved for raises from different seats.");
   opt.tex ??= [];
   opt.sort ??= "more";
