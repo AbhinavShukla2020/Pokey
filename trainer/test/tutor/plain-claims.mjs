@@ -206,6 +206,9 @@ function didBet(said, t, d) {
 }
 /** Every seat named has to do there what is said: by the chart in at least nine hands of ten, and where a hand was measured, by a clear result. */
 function seatsTrue(text, t, d) {
+  // With seven or eight seats a rule for every seat has to name the first seat it is about; with six it must not.
+  const from = /from (\S+) (?:and every later seat before|or any later seat but) the small blind|against every raise to [\d.]+ from (\S+) or later, except/.exec(text);
+  if (/(?:every|any)(?: later)? seat|every raise/.test(text) && (d.seats.length > 6 ? !from || (from[1] || from[2]) !== t.seatPlays?.[0].name : from)) return false;
   const hand = C.className(C.classOf(...d.hero.cards));
   const first = !t.foe;
   const l = t.seatPlays;
@@ -220,8 +223,8 @@ function seatsTrue(text, t, d) {
   if (near) put(near, "close");
   let m;
   if (/good enough to (?:raise|play)/.test(rest)) put(all.join(", "), "play");
-  else if (/ is close (?:from every|against a raise to [\d.]+ from any)/.test(rest)) put(all.join(", "), "close");
-  else if (/ is a fold (?:from every|against every)/.test(rest)) put(all.join(", "), "fold");
+  else if (/ is close (?:from (?:every|\S+ and every)|against a raise to [\d.]+ from (?:any|\S+ or any))/.test(rest)) put(all.join(", "), "close");
+  else if (/ is a fold (?:from every|from \S+ and every|against every)/.test(rest)) put(all.join(", "), "fold");
   else if ((m = /^Fold \S+ from (.*?), raise it from (.*)\.$/.exec(rest) || /fold \S+ against a raise to [\d.]+ from (.*?), play it against (.*)\.$/.exec(rest))) (put(m[1], "fold"), put(m[2], "play"));
   else if ((m = /^(Raise|Fold) \S+ from (.*)\.$/.exec(rest) || /big blind (play|fold) \S+ against a raise to [\d.]+ from (.*)\.$/.exec(rest))) put(m[2], /fold/i.test(m[1]) ? "fold" : "play");
   else return false;
@@ -656,7 +659,7 @@ const looks = (d) => {
   return x === y || x >= 10 || (d.hero.cards[0] % 4 === d.hero.cards[1] % 4 && (x >= 8 || (x === 12 && y < 4 ? y + 1 : x - y) <= 3)) || (x >= 8 && y >= 6);
 };
 const PRE_TIPS = [
-  ["plain rule: which seats play it", /^\S+ is (?:good enough to raise|a fold|close) from every seat before the small blind(?:, so a fold costs next to nothing)?\.$|^(?:Raise|Fold) \S+ from |^In the big blind /, (t, d, m) => seatsTrue(m, t, d)],
+  ["plain rule: which seats play it", /^\S+ is (?:good enough to raise|a fold|close) from (?:every|\S+ and every later) seat before the small blind(?:, so a fold costs next to nothing)?\.$|^(?:Raise|Fold) \S+ from |^In the big blind /, (t, d, m) => seatsTrue(m, t, d)],
   ["plain rule: first in", /^First in, look at who is left to act/, (t) => !t.foe && t.behind.length > 1],
   ["plain rule: one player left", /^With one player left, think about that player/, (t) => !t.foe && t.behind.length === 1],
   ["plain rule: a limper", /^Before you look at your own cards, ask what a player who only limps/, (t) => !!t.foe && !t.raised],
