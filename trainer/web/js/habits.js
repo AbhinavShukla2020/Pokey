@@ -103,7 +103,6 @@ export function lookOf(d) {
 
 /* ---------- in words ---------- */
 
-const NOW = { fold: "Folding", check: "Checking", call: "Calling", raise: "Raising" };
 const AS = { fold: "a fold", check: "a check", call: "a call", raise: "a raise" };
 /** What the starting hand has going for it, or against it, at first sight. */
 function firstSight(c, up) {
@@ -113,16 +112,13 @@ function firstSight(c, up) {
   return (up ? good : bad).slice(0, 2).join(" and ");
 }
 /**
- * Why a hand was hard, in a sentence or two, or "" when it was not: what the cards look like, and which play is right all the same. Only what the
- * figures of this very hand show. `have(read)`: a hand in words that fit after "you have" (holding in multiway-lib.js).
+ * Why a hand was hard, in one short sentence, or "" when it was not: the play it looks like, every kind of play that is right, and what the cards look like. Only what the
+ * figures of this very hand show. `have(read)`: a hand in words (holding in multiway-lib.js).
  */
 export function hardSay(d, have, l = lookOf(d)) {
   if (!l.hard || !l.seems || l.seems === l.best) return "";
-  const bet = (k) => k === "raise" && d.street && !(d.toCall > 0);
-  const as = (k) => (bet(k) ? "a bet" : AS[k]);
-  const now = (k) => (bet(k) ? "Betting" : NOW[k]);
-  const why = d.street ? `you have ${have(read(d.hero.cards, d.board))}` : firstSight(d.hero.cards, l.seems !== "fold");
-  // A fold is worth nothing, so against it a play is worth more than nothing, or loses.
-  const end = l.best === "fold" ? `${now(l.seems)} is a mistake all the same.` : l.seems === "fold" ? `${now(l.best)} is worth it all the same.` : `${now(l.best)} is still the better play.`;
-  return `Looks like ${as(l.seems)}${why ? `: ${why}` : ""}. ${end}`;
+  const as = (k) => (k === "raise" && d.street && !(d.toCall > 0) ? "a bet" : AS[k]);
+  const why = d.street ? have(read(d.hero.cards, d.board)) : firstSight(d.hero.cards, l.seems !== "fold");
+  const right = [l.best, ...Object.keys(l.marks).filter((k) => k !== l.best && l.marks[k] === true)];
+  return `Looks like ${as(l.seems)}, but is ${right.map(as).join(" or ")}${why ? `: ${why}` : ""}.`;
 }
