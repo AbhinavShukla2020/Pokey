@@ -433,7 +433,7 @@ export async function verdicts(d, t, full = true) {
   const deep = model.deepOnes(d);
   const next = deep.length && !deep.includes(t.at) ? d.ev.filter((_, j) => !deep.includes(j) && kind(d.acts[j]) !== t.does) : []; // the play is compared with the others that count
   const at = next.length ? { ...t, gap: (d.ev[t.at] - Math.max(...next)) / t.pot } : t;
-  const r = [...judge(w.lines.slice(0, 1), at, d, REASONS), ...judge(w.lines.slice(1), at, d), ...judge([w.tip], t, d, TIPS)];
+  const r = [...judge(w.lines.slice(0, 1), at, d, REASONS), ...judge(w.lines.slice(1), at, d), ...judge([w.tip], at, d, TIPS)];
   const hc = C.combo(...d.hero.cards);
   // The player's other choices, wrong ones included: the sentences must hold for those as well.
   for (const i of d.acts.keys()) {
@@ -448,7 +448,7 @@ export async function verdicts(d, t, full = true) {
   // The same without figures (plain.js): each sentence for each choice, held against the solution by plain-claims.mjs.
   for (const i of d.acts.keys()) {
     const [e, p] = [model.gradedOthers(d, i), why(d, i).plain];
-    r.push(...(e && p?.tip ? plainPost(p, await truth(e), e, i, { TIPS, judge, seldom, settled: settledPrice }) : plainPost(p, t, d, i, { TIPS, judge, seldom, settled: settledPrice })));
+    r.push(...(e && p?.tip ? plainPost(p, await truth(e), e, i, { TIPS, judge, seldom, settled: settledPrice }) : plainPost(p, deep.includes(i) ? t : at, d, i, { TIPS, judge, seldom, settled: settledPrice })));
   }
   if (full) {
     const s = await reasonsFor(d.tree, d.view, d.steps, [[hc, 1]]);

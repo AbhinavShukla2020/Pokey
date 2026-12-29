@@ -78,6 +78,7 @@ function mine(text, d) {
   if (n === "four of a kind") return r.cat === "quads";
   const [head, plus] = n.split(" with a ");
   const dr = drawOf(d);
+  if (plus === "flush and straight draw") return r.cat === head && r.draws.some((x) => x.k === "flush draw") && r.draws.some((x) => /straight|gutshot/.test(x.k));
   if (plus && plus !== "weak kicker" && plus !== dr) return false;
   if (plus === "weak kicker" && !/weak kicker/.test(r.text)) return false;
   if (["flush draw", "straight draw", "gutshot"].includes(head)) return dr === head && r.group < 2;
