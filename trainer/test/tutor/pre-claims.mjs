@@ -151,7 +151,7 @@ const marks = JSON.parse(fs.readFileSync(new URL("../../web/data/close-opens.jso
 function may([mark, value, error, , , c, r, note], up) {
   if (up === "call" && r > 50) return null; // a 3-bet of the chart's own, which was not measured
   if (note === "either") return ["close"];
-  if (mark !== "close") return [mark === up ? "play" : "fold"];
+  if (mark !== "close") return [mark === up ? "play" : "fold", ...(note === "borderline" ? ["close"] : [])]; // settled by little more than its error
   return error > (up === "call" ? 0.2 : 0.05) ? [] : Math.abs(value) < 0.02 ? ["close"] : ["close", value > 0 ? "play" : "fold"];
 }
 async function seatPlays(d, t, opt) {

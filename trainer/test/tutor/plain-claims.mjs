@@ -477,6 +477,8 @@ export const POST = [
   ["plain: what speaks for it", /^What speaks for a (?:bet|raise): (?:some of the hands that fold would have won by the end|(when \S+ calls, you still win a good part of the time)|(\S+ folds often enough to pay for it))\.$/, (m, t, d, b) => (m[1] ? !t.river && b.eqStay > 0.34 : m[2] ? b.fold > b.need - 0.005 : !t.river && b.foldsEq > 0.19 && b.fold > 0.19)],
   ["plain: a stack into a small pot", /^(Going all-in|This bet) risks ([\d.]+) bb to win ([\d.]+) bb\.$/, (m, t, d, b, i) => { const a = d.acts[i]; const risk = a.to - d.view.bets[d.view.player]; return kind(a) === "r" && real(t) && !!a.allin === (m[1] !== "This bet") && Math.abs(risk - m[2]) < 0.06 && Math.abs(d.pot - m[3]) < 0.06 && risk > 2.9 * d.pot; }],
   ["plain: a stack into a small pot", /^When only better hands call, that has to win the pot at once (about|a little more than|a little less than) (.*)\.$/, (m, t, d, b, i) => { const x = d.acts[i].to - d.view.bets[d.view.player]; const need = x / (x + d.pot); const y = TIMES[m[2]]; return !!y && Math.abs(need - y) < 0.09 && (m[1] === "about" ? Math.abs(need / y - 1) < 0.07 : (need > y) === (m[1] === "a little more than")); }],
+  // Nothing is held about who calls: worked out from the value alone, and `node test/tutor/words-look.mjs` shows the bets where both are known.
+  ["plain: beaten when called, from the value", /^When this bet is called, you are beaten more often than not\.$/, (m, t, d, b, i) => t.river && t.does === "x" && d.acts[i].t === "b" && d.ev[i] < 0.46 * d.pot],
   ["plain: no clear reason", /^The solver does prefer (\S+) here, but we cannot point to one clear reason\.$/, (m, t) => real(t) && G[m[1]] === t.does],
   ["plain: no clear reason, after a word on the size", /^For that we cannot point to one clear reason\.$/, (m, t, d, b, i) => real(t) && kind(d.acts[i]) !== t.does],
 ];
@@ -641,6 +643,7 @@ const OWN_TIPS = [
   ["plain rule: what a raise would mean", /^Before you bet a decent hand on the river, ask what a raise/, (t, d, b) => t.does === "x" && t.river && b.raise > 0.09 && b.eqRaise < 0.41],
   ["plain rule: about even when called", /^On the river a bet has to be called by clearly more worse/, (t, d, b) => t.does === "x" && t.river && b.beatsStay > 0.43 && b.beatsStay < 0.57],
   ["plain rule: both ends of a bet", /^On the river, look at both ends of a bet/, (t, d, b) => t.does === "r" && t.river && b.foldsBetter > 0.015 && b.beatsStay < 0.505],
+  ["plain rule: a river bet called by better hands", /^On the river a good hand bets to be called by worse ones\. When most/, (t) => t.river && t.does === "x"],
   ["plain rule: no simple reason", /^Not every choice has a simple reason\. Keep to the usual rule, and do not/, () => true],
 ];
 /** A pair, a queen or better, a ten or jack beside an eight or better, or one suit with a ten or close together. 32o and J4o look like nothing. */
@@ -672,7 +675,7 @@ export function calledWrong(m, d, i, { simple } = {}) {
   const g = model.grade(d, i, { simple });
   if (a.t !== KINDS[m[1]] || !model.counts(g) || g.score === 100) return false;
   const kinds = d.acts.map((x) => (model.isAggro(x) ? "r" : x.t));
-  const mine = kinds.map((k, j) => (k === kinds[i] ? j : -1)).filter((j) => j >= 0);
+  const mine = kinds.map((k, j) => (k === kinds[i] ? j : -1)).filter((j) => j >= 0 && (j === i || !model.deepOnes(d).includes(j))); // a deep all-in has no grade, so the other raises are judged without it
   const seldom = a.t === "r" && !a.allin && seldomUp(d);
   if (seldom) return seldom.wrong && g.loss === null && m[0] === `Raising is ${seldom.trail > 0.125 ? "" : "probably "}a mistake here.`;
   const bb = measuredBB(d);

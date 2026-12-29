@@ -238,6 +238,10 @@ function post(d, i, opt) {
   const did = wrong(d, i, opt) ? kindOf(d.acts[i]) : ""; // what the player did, where it was wrong: the reason takes the thought behind it up
   let main = up ? raising(d, m, best, m.bets[i], d.ev[i]) : say(d, m, x, o, best, b, did);
   if (!main) return null;
+  // Nobody makes this bet, so the solution holds no answers to it. Its value still says one thing on the river: won half the time when called, a bet
+  // brings in half the pot at least, whether they fold or not. One that brings in less is called by better hands more often than not.
+  const beaten = x.code === "none" && did === "raise" && best.t === "x" && m.river && !m.bets[i] && d.ev[i] < 0.45 * d.pot;
+  if (beaten) main = join([stand(d, m), "When this bet is called, you are beaten more often than not.", m.last ? "So check and show your hand." : "So a bet gains nothing. Check."]);
   const near = ["lean", "same"].includes(x.code);
   const g = grade(d, i, opt);
   // Folding and raising can be close and this size of raise a mistake all the same.
@@ -275,7 +279,7 @@ function post(d, i, opt) {
   const first = !!pass || (/very strong/.test(more) && !near);
   const body = /Folding throws|It throws/.test(slip) ? main.replace(/, so folding would give up .*?\./, ".") : main;
   const text = more && slip.length + body.length + more.length < (pass ? 340 : 300) ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
-  return text ? { text, tip: up || (x.code === "raiseCosts" && did === "raise") ? told(d, "plain raise", RAISED[kindOf(best)])[1] : rule(d, x, did, pass && !near), code: x.code } : null;
+  return text ? { text, tip: up || (x.code === "raiseCosts" && did === "raise") ? told(d, "plain raise", RAISED[kindOf(best)])[1] : beaten ? "On the river a good hand bets to be called by worse ones. When most calls come from better hands, check." : rule(d, x, did, pass && !near), code: x.code } : null;
 }
 /** Where nearly every hand checks, that comes before any reason about this one: who bet or raised last goes on, and whoever acts first waits for it. */
 function passSay(d, m) {
@@ -574,7 +578,7 @@ function helping(d, m, why, b) {
 /** Two choices that come to the same: what speaks for each, without making one of them the better play. */
 function either(d, m, b, best, alt, x) {
   // Words against a bet have no place beside a bet that earns as much, or looks a little better.
-  const leansAway = x.code === "lean" && (x.gap > 0) === !isAggro(best) && !(isAggro(best) && isAggro(alt));
+  const leansAway = x.code === "lean" && (isAggro(best) ? x.gap < -0.005 * d.pot : x.gap > 0) && !(isAggro(best) && isAggro(alt));
   if (b && b.eq !== null) {
     const words = speaksAgainst(b) && !leansAway ? madeUp(m, b) : effect(d, m, b);
     const even = b.a.t === "b" && m.river && Math.abs(b.beats - 0.5) <= 0.06 && b.better < SAY.already ? EVEN : "";
@@ -751,7 +755,7 @@ function against(d, m, list, when, then) {
     if (two >= 0.3 && big >= 0.08 && two + big >= 0.7) return `${so} ${hand} is up against two bigger cards, about a coin flip, or a bigger pair, and then you are far behind.`;
   }
   if (t.behind >= SAY.most) return then ? `That is mostly with hands that are ahead of ${hand}.` : `${when}, it is mostly with hands that are ahead of ${hand}.`;
-  return t.behind > t.ahead + 0.05 ? `${so} ${hand} is behind more often than ahead.` : "";
+  return t.behind > t.ahead + 0.08 ? `${so} ${hand} is behind more often than ahead.` : "";
 }
 /** A 3-bet that the chart seldom makes and that nobody calls wrong? */
 const openEnd = (d, i) => threeBetOf(d, i)?.wrong === false;
@@ -904,7 +908,7 @@ function preWords(d, i, opt) {
   // After a raise that should have been a call, what a call is worth is not the question: who stays in against the raise is.
   if (kindOf(d.acts[i]) === "raise" && r && r.eq !== null && wrong && !m.behind.length && !m.inn.length) {
     const [on, gone] = [duel(m, goOn), duel(m, dropped(d, m, goOn))];
-    const why = on.behind >= 0.5 && gone.ahead >= 0.5 ? `Raise, and ${m.foe} folds mostly hands you are ahead of and goes on mostly with hands that are ahead of you.` : on.behind > on.ahead + 0.05 ? `When a raise is called, ${hand} is behind more often than ahead.` : r.eq < 0.5 ? "When a raise is called, you win less than half the time." : "";
+    const why = on.behind >= 0.5 && gone.ahead >= 0.5 ? `Raise, and ${m.foe} folds mostly hands you are ahead of and goes on mostly with hands that are ahead of you.` : on.behind > on.ahead + 0.08 ? `When a raise is called, ${hand} is behind more often than ahead.` : r.eq < 0.5 ? "When a raise is called, you win less than half the time." : "";
     if (why) return out(join([who, why, "A call keeps the weaker hands in."]), PRE_RULES.call.slice(1));
   }
   const raised2 = / A raise would leave/.test(x.lead) ? against(d, m, goOn, "If you raise and get called") : "";

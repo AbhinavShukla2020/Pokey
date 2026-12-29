@@ -3,7 +3,7 @@
 // The drills are dealt in turn, a third of them before the flop. Two answers in three are wrong ones, and among those the play that many other hands
 // make here comes up most, for that is the mistake people make. Each spot is explained for that one answer only, so that the choice of words among several
 // (told.js) is what a player would get in a run. JSONL=file keeps everything. Every sentence for every answer is held against the solution or the
-// charts too (claims.mjs, pre-claims.mjs); CHECK=0 leaves that out.
+// charts too (claims.mjs, pre-claims.mjs); CHECK=0 leaves that out. ONLY=19,177 deals just those of a run.
 import fs from "node:fs";
 globalThis.pokeyAllSpots = false;
 const { cards: C, drills: D, load, model: M, stop } = await import("./app.mjs");
@@ -36,7 +36,9 @@ export function kinds(l, board, most = 5) {
 }
 const out = process.env.JSONL && fs.createWriteStream(process.env.JSONL);
 let [wrong, said] = [0, 0];
+const only = process.env.ONLY?.split(",").map(Number);
 for (let k = 0; k < +n; k++) {
+  if (only && !only.includes(k)) continue;
   seeded(+seed * 1000003 + k * 7919);
   const drill = k % 3 === 2 ? before[Math.floor(k / 3) % before.length] : after[(k - Math.floor(k / 3)) % after.length];
   let d;

@@ -430,7 +430,10 @@ const { reasonsFor, purpose, blocks } = await load("study-why.js");
 /** Everything said about one decision, judged: {w: why(), r: [{kind, ok, text}]}. `full` adds Study's and the tutor's sentences. */
 export async function verdicts(d, t, full = true) {
   const w = why(d, t.at);
-  const r = [...judge(w.lines.slice(0, 1), t, d, REASONS), ...judge(w.lines.slice(1), t, d), ...judge([w.tip], t, d, TIPS)];
+  const deep = model.deepOnes(d);
+  const next = deep.length && !deep.includes(t.at) ? d.ev.filter((_, j) => !deep.includes(j) && kind(d.acts[j]) !== t.does) : []; // the play is compared with the others that count
+  const at = next.length ? { ...t, gap: (d.ev[t.at] - Math.max(...next)) / t.pot } : t;
+  const r = [...judge(w.lines.slice(0, 1), at, d, REASONS), ...judge(w.lines.slice(1), at, d), ...judge([w.tip], t, d, TIPS)];
   const hc = C.combo(...d.hero.cards);
   // The player's other choices, wrong ones included: the sentences must hold for those as well.
   for (const i of d.acts.keys()) {
