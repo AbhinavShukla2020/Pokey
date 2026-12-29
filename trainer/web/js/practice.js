@@ -4,7 +4,7 @@ import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
 import { headingOf, never } from "./honest.js";
 import { byCheck, checked, tooClose } from "./close-opens.js";
-import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, wrongLine, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
+import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, wrongLine, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
@@ -624,7 +624,8 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     d.wide && !d.proxy && !d.doubt && h("p.soft", WIDE),
     d.proxy && h("p.soft", "The solver never plays your hand this way, so these numbers belong to the closest hand that gets here: ", h("span.cards", d.proxy.map((c) => card(c, { small: true })))),
     d.marks && h("p.soft", "The bars show how often one of the two solutions takes each play, not which one is right. This answer does not count towards your progress."),
-    d.rough && !d.marks && !d.proxy && h("p.soft", ...(counts(g) ? ["The solver seldom takes this line, so this answer"] : [RARE_SAYS, " It"]), " does not count towards your progress."),
+    // Without a grade the line above and the reason below say the same already: once is enough.
+    d.rough && !d.marks && !d.proxy && (counts(g) || !offLine(d)) && h("p.soft", ...(counts(g) ? ["The solver seldom takes this line, so this answer"] : [RARE_SAYS, " It"]), " does not count towards your progress."),
     d.doubt && h("p.soft", d.doubt),
     d.note && h("p.soft", unit().text(d.note)),
     coach.el, rest, tools,

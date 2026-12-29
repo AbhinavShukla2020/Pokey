@@ -57,6 +57,14 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     return { h: n.getBoundingClientRect().height, line: parseFloat(getComputedStyle(n).lineHeight), streak: y.offsetWidth };
   });
   ok(bar.h < 1.6 * bar.line && !bar.streak, `the name of the session stands on one line (${JSON.stringify(bar)})`);
+  // A river after a bet the solver never makes: that there is no sure answer is said once, not three times over.
+  await go("practice", { spot: { k: "f:f-f-f-f-f-r2.5-f-c:100x8:9d6h2s|0.2.1.Ks.3.1.Kc", c: [27, 25], p: "BB", d: "river-bet" } });
+  await p.waitForFunction(() => /River/.test(document.querySelector(".pr")?.innerText || "") && document.querySelector(".pr-dock .acts:not(.told) .act")?.innerText.trim(), null, { timeout: 90000 });
+  await p.waitForTimeout(500);
+  await p.click(".pr-dock .act >> nth=0");
+  await p.waitForSelector(".pr-fb .co-lead", { timeout: 30000 });
+  const words = await p.innerText(".pr-fb");
+  ok(/^\s*Uncertain/.test(words) && (words.match(/solver (seldom|hardly ever)/g) || []).length === 1 && /does not count/.test(words), "an answer in doubt is called so once: " + words.replace(/\s+/g, " ").slice(0, 400));
   ok(!errs.length, "no errors: " + errs.join("; "));
   await b.close();
   console.log(`${passed} passed, ${failed} failed`);
