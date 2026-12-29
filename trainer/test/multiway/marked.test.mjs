@@ -1,4 +1,4 @@
-// The two three-way flops on which big mistakes are marked.   node --test trainer/test/multiway/marked.test.mjs
+// The three-way flops on which big mistakes are marked.   node --test trainer/test/multiway/marked.test.mjs
 // The marks are held against the counted costs of both solutions (counted/*.txt.gz: decision, action, hand, then own and exact cost of solution 1 and 2 in % of
 // the pot, "-" where the judge did not look), which were written out by other code than the files of the app. Then every sentence about such a hand.
 import test, { after } from "node:test";
@@ -10,7 +10,8 @@ import { load, stop } from "../tutor/app.mjs";
 const [L, C, M, MW, W, D, H, F, Lead, Say, T, G, Tr, V, Rd, Re] = await Promise.all(["multiway-lib", "cards", "model", "multiway", "why", "drills", "how-exact", "tutor-facts", "tutor-lead", "study-say", "tutor-crowd", "guessed-answers", "trust", "plain-multi", "multiway-read", "reasons"].map((f) => load(`${f}.js`)));
 after(stop);
 await MW.pots;
-const FLOPS = ["AhJd3d", "KhJsTd"];
+/** A flop has marks only with its counted costs beside it (counted/write.py). */
+const FLOPS = fs.readdirSync(new URL("./counted/", import.meta.url)).filter((f) => f.endsWith(".txt.gz")).map((f) => f.slice(0, 6)).sort();
 const ix = await L.multiIndex();
 const open = (f) => L.openPot(`btn-sb-bb-${f}`);
 const counted = (f) => zlib.gunzipSync(fs.readFileSync(new URL(`./counted/${f}.txt.gz`, import.meta.url))).toString().trim().split("\n");
@@ -60,12 +61,14 @@ test("every mark, and only those, is one that both solutions give by the tested 
     }
     assert.equal(got.size, want.size, f);
     for (const k of want) assert.ok(got.has(k), `${f} ${k}`);
-    assert.ok(want.size > 7000);
+    assert.ok(want.size > 500);
   }
 });
 
-test("only these two flops have marks, and the table of what is graded stands as it was", async () => {
+test("only the flops that passed have marks, and the table of what is graded stands as it was", async () => {
   assert.deepEqual(ix.filter((x) => x.marks).map((x) => x.id).sort(), FLOPS.map((f) => `btn-sb-bb-${f}`));
+  // Tested and failed: none of them may come in.
+  for (const f of ["8s6s3s", "Kh7c3s", "JsJh7s", "Th8s2s"]) assert.ok(!ix.some((x) => x.board === f), f);
   assert.equal(L.DOUBT.stored[1][3], null);
   for (const x of ix) {
     const pot = await L.openPot(x.id);

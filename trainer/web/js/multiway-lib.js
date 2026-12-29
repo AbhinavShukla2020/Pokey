@@ -367,7 +367,7 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  *   later streets and 12 to 16% with the best play there. Of the folds 0 to 0.3%. Folds alone are not graded either: then only
  *   spots where folding is wrong could be dealt, and the player would know the answer.
  * - Flops of limped pots, 3 players (`limped`): never checked exactly, and the weakest in every rougher check.
- *   On two flops, AhJd3d and KhJsTd after the button's raise and both blinds' call, big mistakes are MARKED all the same (`PotNode.marked`,
+ *   On the flops with `marks` in data/multi/index.json, after the button's raise and both blinds' call, big mistakes are MARKED all the same (`PotNode.marked`,
  *   trainer/three-flops.mjs). That is no line of this table and changes none: only plays that two solutions and an exact judge of each put far behind have
  *   a mark, and a play without one is not called right, because about half of the big mistakes get none. In the test, 0.9 to 1.7% of the marks of one
  *   solution alone were wrong where 5% was allowed. 8s6s3s failed the same test. No other flop has marks before it has passed it by itself.

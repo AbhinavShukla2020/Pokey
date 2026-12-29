@@ -428,7 +428,7 @@ export function fair(d, i) {
  * (`d.lean`, see sizeDoubt in engine.js), straying to the side the real size asks for is no mistake. Where the answer itself
  * is in doubt there is no grade but "unsure", and neither is there for a loss smaller than the solution can be off (`near`), or for a
  * choice first in that would be graded wrong only because the chart seldom makes it, where the hand was measured to be close or too roughly to say (`tied`).
- * With `d.marks` (two three-way flops, `marked` in multiway-lib.js) a play in it is a mistake at no exact price, and any other has no grade: `open`, never right.
+ * With `d.marks` (the three-way flops that passed a test of their own, `marked` in multiway-lib.js) a play in it is a mistake at no exact price, and any other has no grade: `open`, never right.
  * Where one play first in was measured to be clearly better, the other is graded by the value it gives up (openOf in close-opens.js).
  */
 export function grade(d, i, opt = {}) {
