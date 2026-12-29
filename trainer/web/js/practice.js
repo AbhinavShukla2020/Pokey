@@ -639,7 +639,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
         : h("span.num", g.score < 100 && best !== mine && !d.marks && ["Better: ", h("b", [best, ...betterThan(d, i, { simple: kinds }).map((j) => groups.find((x) => x.all.includes(j)))].filter((x, k, l) => x !== mine && l.indexOf(x) === k && (k === 0 || kindOf(d.acts[x.i]) !== kindOf(d.acts[top]))).map(word).join(" or ")), ". "], cost1)),
     planned,
     thinking?.el,
-    looks && h("p.pr-better.pr-looks", looks),
+    looks && (([, say, why]) => h("p.pr-better.pr-looks", say, why && h("span", why), "."))(/^([^:]*)(: .*)?\.$/.exec(looks)),
     sizes && h("p.pr-better", sizes),
     d.wide && !d.proxy && !d.doubt && h("p.soft", WIDE),
     d.proxy && h("p.soft", "The solver never plays your hand this way, so these numbers belong to the closest hand that gets here: ", h("span.cards", d.proxy.map((c) => card(c, { small: true })))),
@@ -1197,7 +1197,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   }
   /** Work out what follows an answer at once, so the next street is often ready when it is asked for. */
   function goAhead(i) {
-    const p = hand.act(i, (x) => hand?.show?.(x));
+    const p = hand.act(i, (x) => hand?.show?.(x), { reading: true });
     p.catch(() => {});
     now.then = p;
   }

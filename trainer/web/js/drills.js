@@ -1541,9 +1541,11 @@ function playFrom(entry, p, hc, at) {
   hand.think = () => ahead || prepare(true);
   /** The player waits for what comes next: no better card is looked for any more. */
   hand.hurry = () => ((hurried = true), hurry());
-  hand.act = async (i, onProgress) => {
+  /** `reading`: the player still looks at the last answer and says with hurry() when they want to go on. Otherwise they wait from now on, and no other card is solved. */
+  hand.act = async (i, onProgress, { reading = false } = {}) => {
     const at = hand.state;
-    hurried = false;
+    if (reading) hurried = false;
+    else hand.hurry();
     const fresh = () => first(() => onward(at.steps, i, at.w, { now: true, onProgress, signal: abort.signal }));
     if (ahead && ahead.i !== i) think.abort();
     if (ahead) ahead.asked = true;

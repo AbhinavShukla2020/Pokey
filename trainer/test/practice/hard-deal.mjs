@@ -41,7 +41,7 @@ for (let i = 0; i < +n && bad < 25; i++) {
     if (d.street !== 1 || !d.entry) continue;
     const hand = D.playOn(d);
     for (let x = d; hand && x; ) {
-      const s = await hand.act(x.freq.indexOf(Math.max(...x.freq))).catch(() => null);
+      const s = await hand.act(x.freq.indexOf(Math.max(...x.freq)), undefined, { reading: true }).catch(() => null);
       x = s?.decision;
       if (x && !x.proxy && !x.rough) put(x, "on");
     }
