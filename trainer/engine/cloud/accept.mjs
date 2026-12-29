@@ -23,7 +23,8 @@ const head = (f) => {
 };
 const of = (d) => fs.readdirSync(d).filter((f) => f.startsWith(pot + "-") && f.endsWith(".bin")).sort();
 const model = head(app + of(app)[0]).h;
-const seen = new Map(of(app).map((f) => [key(parse(f.slice(pot.length + 1, -4))), "the app"]));
+const mine = new Set(of(path.join(dir, "flops"))); // a flop of this folder may be in the app already
+const seen = new Map(of(app).filter((f) => !mine.has(f)).map((f) => [key(parse(f.slice(pot.length + 1, -4))), "the app"]));
 const sums = new Map(fs.readFileSync(path.join(dir, "ledger.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((r) => r.row?.end === "done").map((r) => [r.name, r.row.sha256]));
 const pf = await preflop(model.line, {});
 await stopWorkers();

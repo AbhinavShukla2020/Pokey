@@ -270,9 +270,10 @@ async function flop(el, opt, ctx, x) {
   const conf = { players: x.players || 6, stack: depth };
   const custom = () => ctx.open("solver", { board: "", pot: x.pot, stacks: [x.stack, x.stack], ranges: tree.start.reach, names: seats(x), title, line: x.line, conf });
   const onBoard = () => {
-    const flopsOf = (l) => h("div.flops", l.map((y) => h("button.flop-btn", { type: "button", "aria-label": prettyAll(parse(y.board)), "aria-pressed": String(y.id === (x.base || x.id)), onclick: () => { dlg.close(); if (y.id !== (x.base || x.id)) ctx.open("flops", { id: y.id, lens: opt.lens }); } }, h("span.baize", cardRow(parse(y.board))))));
+    // Very many are easier to find by rank.
+    const inOrder = all.length > FIRST ? [...all].sort((a, b) => height(b) - height(a)) : all;
     const dlg = sheet("Board", h("div.stackv", h("p.soft", all.length > 1 ? `Solved flops for ${title}. ${OTHER}` : `This is the only solved flop for this line so far. ${OTHER}`),
-      flopsOf(all.slice(0, FIRST)), all.length > FIRST && h("button.btn.small", { type: "button", onclick: (e) => e.currentTarget.replaceWith(flopsOf(all.slice(FIRST))) }, `Show all ${all.length} flops`),
+      h("div.flops", inOrder.map((y) => h("button.flop-btn", { type: "button", "aria-label": prettyAll(parse(y.board)), "aria-pressed": String(y.id === (x.base || x.id)), onclick: () => { dlg.close(); if (y.id !== (x.base || x.id)) ctx.open("flops", { id: y.id, lens: opt.lens }); } }, h("span.baize", cardRow(parse(y.board)))))),
       h("div.wrap", h("button.btn.main", { type: "button", onclick: () => (dlg.close(), custom()) }, "Another board"))));
   };
   const doubt = await sizeNote(x.line, conf).catch(() => "");
