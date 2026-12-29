@@ -898,6 +898,7 @@ function run(rules, text, ...how) {
   if (BB_TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledTurnedBB(text, how[1]), text };
   if (text === "We checked a call against a fold here, not a 3-bet.") return { kind: "plain: a 3-bet has no verdict", ok: !!measuredBB(how[1]) && !seldomUp(how[1]) && model.isAggro(how[1].acts[how.at(-1)]), text };
   if (PLAYS.test(text)) return { kind: "plain: a call that needs good play", ok: paysWithPlay(how[1]), text };
+  if (/^We checked the big blind's answers for a raise to 2\.5 bb, not for this size/.test(text)) return { kind: "plain: another raise than the one checked", ok: how[1].line?.length === how[1].seats.length - 1 && how[1].line.filter((t) => t !== "f").length === 1 && !how[1].line.includes("r2.5"), text };
   if (/^Our small blind raises an odd mix of hands/.test(text)) return { kind: "plain: an odd raiser", ok: how[1].line?.length >= 5 && how[1].line.slice(0, -1).every((t) => t === "f") && /^r/.test(how[1].line.at(-1)) && how[1].line.length === how[1].seats.length - 1, text };
   if (TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledTurned(text, how[1]), text };
   const wrong = WRONG.exec(text);

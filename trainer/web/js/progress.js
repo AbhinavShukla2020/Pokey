@@ -15,7 +15,7 @@ import { leanOf, leanSay, leanWord } from "./lean.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
 import { crowdSay } from "./crowd.js";
 import { GRADES, STREETS, kindOf, mainOf, tooFine } from "./model.js";
-import { guessedIn, noLonger } from "./guessed-answers.js";
+import { guessedIn, noLonger, otherRaise } from "./guessed-answers.js";
 import { crowdView, date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
 import { whenLine, wonLine, worksView } from "./retest-view.js";
 import { skillRow, tests } from "./skill-card.js";
@@ -609,10 +609,20 @@ export async function show(el) {
     const told = store.get("meta", "doubted")?.n || 0; // there may be more of them since: the line for turns came later
     if (!fewer && !(told && store.get("meta", "doubted").turns)) {
       const before = guessedIn(sessions, 1);
-      fewer = sum(sessions.map((s) => (s.hands || []).filter((x) => GRADES[x?.g]?.score < 100 && noLonger(x) && !before(x)).length)) - told;
+      fewer = sum(sessions.map((s) => (s.hands || []).filter((x) => GRADES[x?.g]?.score < 100 && x.s > 0 && noLonger(x) && !before(x)).length)) - told;
       if (fewer > 0) store.put("meta", "doubted", { kind: "regraded", n: told + fewer, turns: 1, start: Date.now() });
     }
     return fewer > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(fewer, "older turn or river answer")} no longer ${fewer === 1 ? "counts" : "count"} as wrong. Either the flop is not in our library, so who held what was only an estimate, or the loss was too small to be sure of. Nothing was deleted.`);
+  }
+
+  /** And for the big blind's answers to raises of a size its chart was never checked for. */
+  let other = 0;
+  function resized(sessions) {
+    if (!other && !store.get("meta", "resized")) {
+      other = sum(sessions.map((s) => (s.hands || []).filter((x) => GRADES[x?.g] && x.g !== "unsure" && otherRaise(x)).length));
+      if (other > 0) store.put("meta", "resized", { kind: "regraded", n: other, start: Date.now() });
+    }
+    return other > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(other, "older big blind answer")} no longer ${other === 1 ? "counts" : "count"}, right or wrong. The raise was not 2.5 bb, the only size we checked these answers for, so some of those grades were wrong. That was our mistake, not yours. Nothing was deleted.`);
   }
 
   function draw() {
@@ -637,7 +647,7 @@ export async function show(el) {
     const act = activity(sessions, day);
     workRow = ROOM() ? null : fold("work", workBox, "Is the work paying off?", "");
     fill(week, !ROOM() && thisWeek(act));
-    fill(body, !starting && [regraded(sessions), doubted(sessions)],
+    fill(body, !starting && [regraded(sessions), doubted(sessions), resized(sessions)],
       h("section.find", lead(), next()),
       !ROOM() && a.moods.length > 0 && h("div.pg-moods", moods()),
       ROOM() && h("div.pg-mid", workBox, h("div.pg-side", thisWeek(act), a.hands >= ENOUGH && crowdRow())),

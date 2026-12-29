@@ -862,6 +862,7 @@ function preWords(d, i, opt) {
       return doubt(`Our chart ${mine ? "plays" : "folds"} ${hand} but ${mine ? "folds" : "plays"} ${className(m.odd)}, and that makes no sense side by side. It is a gap in the training, not a lesson.`);
     }
     case "3-bet in doubt": return doubt(`Our chart mostly 3-bets ${hand} here, but by our own check that falls behind, and we do not know what is best instead.`, PRE_RULES.fold.slice(0, 1));
+    case "other size": return doubt("We checked the big blind's answers for a raise to 2.5 bb, not for this size, so take the chart as a rough guide.", PRE_RULES.fold.slice(0, 1));
     case "odd raiser": return doubt("Our small blind raises an odd mix of hands, so take the chart as a rough guide.", PRE_RULES.fold.slice(0, 1));
     case "rough": return doubt("Our solver seldom got to this spot in training, and its answers here do not fit together.");
     case "sizes disagree": return doubt(`For a slightly different raise size our charts give the opposite answer for ${hand}. So it is close, or one of them is wrong.`);

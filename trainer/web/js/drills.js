@@ -27,7 +27,7 @@ import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, averaged, flatten, handKind, rated } from "./leaks.js";
 import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
-import { SURE, onlySure, sureLine } from "./trust.js";
+import { CHECKED_RAISE, SURE, onlySure, sureLine } from "./trust.js";
 import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
 import { lookOf, raiserOf, sayings } from "./habits.js";
 import { leanIn } from "./lean.js";
@@ -224,7 +224,7 @@ async function sizeLine(plan, stack, n = 6, live = false) {
       // Charts that borrow their answers for seven and eight seats are steady against big opens only when nobody has called them.
       const big = stack >= 100 && (live || (opens && !onlySure())) && (bigNow() || !plan.includes("c"));
       const most = plan.filter((x) => x === R).length > 1 ? await openLimit() : Infinity; // no size there that the answers to a 3-bet do not hold for
-      to = big ? pick(most < 5 ? [4] : opens === 5 ? [5] : live ? [4] : [4, 4, 5]) : stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === n - 2 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
+      to = !big && sureLine(plan, { n, stack }) ? CHECKED_RAISE : big ? pick(most < 5 ? [4] : opens === 5 ? [5] : live ? [4] : [4, 4, 5]) : stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === n - 2 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
     } else to = Math.round(a.to * pick([0.9, 1, 1, 1, 1.12]) * 2) / 2;
     line.push(to < pf.minTo || to > pf.maxTo * 0.6 ? "r" + a.to : "r" + to);
   }
