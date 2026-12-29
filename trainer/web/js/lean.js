@@ -8,10 +8,11 @@ import { sum } from "./util.js";
 import { readAct } from "./model.js";
 
 /**
+ * `never`: the gap that is enough for who does the same at least 9 times in 10. On the turn the solver itself bets only about 1 hand in 4, so who never bets is not far off in number.
  * Hands before anything is said, how far apart both have to be, as a share of the hands, and by how many times what chance does. Looked at after every hand of 1,500, none of 60
- * simulated players who mix like the solver, or always take its favourite play, was told anything, nor one who slips on 15 hands in 100; who always bets or checks the flop was after 20 to 26.
+ * simulated players who mix like the solver, or always take its favourite play, was told anything, nor on the flop one who slips on 15 hands in 100; who always bets or checks the flop was after 20 to 26.
  */
-export const LEAN = { n: 20, gap: 0.25, z: 4, last: 60 };
+export const LEAN = { n: 20, gap: 0.25, z: 4, last: 60, never: 0.15 };
 const isBet = (t) => t === "b" || t === "r";
 
 /** The answers that count: two players, after the flop, free to check or bet. Also those without a grade, or the very bets that show the habit would be missing. */
@@ -29,7 +30,8 @@ export function betCount(answers) {
 /** {act: "bet" | "check", always, n, did, solver, wrong, street: when all are of one, drill} when it is clear, else null. Answers in the order they were given. */
 export function leanOf(answers) {
   const c = betCount(answers);
-  if (c.n < LEAN.n || Math.abs(c.bets - c.solver) < LEAN.gap * c.n || Math.abs(c.z) < LEAN.z) return null;
+  const same = Math.max(c.bets, c.n - c.bets) >= 0.9 * c.n;
+  if (c.n < LEAN.n || Math.abs(c.bets - c.solver) < (same ? LEAN.never : LEAN.gap) * c.n || Math.abs(c.z) < LEAN.z) return null;
   const act = c.bets > c.solver ? "bet" : "check";
   const did = act === "bet" ? c.bets : c.n - c.bets;
   const l = freeOnes(answers).slice(-LEAN.last);

@@ -101,6 +101,13 @@ test("the flop bet drill brings hands where a bet, and where a check, is wrong: 
   assert.ok(deals.every((d) => d.drill === "cbet-ip" && d.street === 1 && !(d.toCall > 0) && !d.acts.some((_, i) => M.doubtful(d, i))));
 });
 
+test("never betting the turn is told, though the solver bets only one hand in four there", () => {
+  const turn = (n, a) => Array.from({ length: n }, (_, i) => ({ s: 2, k: "f:x:1|0", acts: ["x", "b5"], f: i % 4 ? [100, 0] : [4, 96], a: a(i), g: "best", d: "turn-probe" }));
+  const l = L.leanOf(turn(60, () => 0));
+  assert.deepEqual([l.act, l.did, l.solver, l.street], ["check", 60, 46, 2]);
+  assert.equal(L.leanOf(turn(60, (i) => +!(i % 4))), null, "the solver's own play");
+  assert.equal(L.leanOf(turn(60, (i) => +!(i % 8))), null, "too few bets, but not hardly any");
+});
 test("folds by seat: told from twelve hands each, and called wrong only when that is clear", () => {
   const rows = (seat, n, a, f = 50) => Array.from({ length: n }, (_, i) => ({ seat, a: { acts: ["f", "c", "r9"], f: [f, 100 - f, 0], a: a(i) } }));
   const half = (i) => i % 2;
