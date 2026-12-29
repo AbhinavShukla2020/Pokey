@@ -116,7 +116,7 @@ async function look(d, v) {
       i, a, fold, fold0: W(f0) / (W(f0) + W(s0)), risk, need: risk / (risk + d.pot), pot: d.pot, river: out.river, size: risk / d.pot, beats: beats(stay), eq: eqOf(stay),
       better: W(folds) ? 1 - beats(folds) : 0, foldEq: W(folds) ? 1 - eqOf(folds) : 0, raise: W(raise) / all, eqRaise: eqOf(raise),
       worseFold: W(worse) ? W(part(worse, (q) => q[f] || 0)) / W(worse) : 0, called: fold < 0.99 ? (d.ev[i] - fold * d.pot) / (1 - fold) : null,
-      stay, folds, calls: part(theirs, (q) => sum(n.acts.map((x, j) => (x.t === "c" ? q[j] || 0 : 0)))),
+      stay, folds, all0: s0, calls: part(theirs, (q) => sum(n.acts.map((x, j) => (x.t === "c" ? q[j] || 0 : 0)))),
     };
     out.bets[i] = { ...b, aim: aimOf(b) };
   }
@@ -136,6 +136,10 @@ async function look(d, v) {
     out.behind = theirs.filter(([x]) => lose.get(x) > 0.5);
   }
   out.theirs = theirs;
+  // With the hands the player's own cards rule out: all of them, those ahead of the player's hand and those behind it.
+  out.open = open;
+  out.overOpen = open.filter(([x]) => lose.get(x) < 0.5);
+  out.underOpen = open.filter(([x]) => lose.get(x) > 0.5);
   out.wins = eqOf; // what the hand wins against part of the range
   out.worse = (l) => l.filter(([x]) => lose.get(x) > 0.5);
   out.over = (l) => l.filter(([x]) => lose.get(x) < 0.5);
@@ -212,6 +216,7 @@ const TIP = {
   first: "Acting first on the river, ask what a check leads to. A bet can be better when worse hands would call it but would not bet themselves.",
   few: "On the river, look at both ends of a bet: the better hands that fold and the worse hands that call. Together they can make it pay.",
   raisedLate: "Before you bet a decent hand on the river, ask what a raise would mean. If it mostly beats you, a check is often better.",
+  giveUp: "Before you turn a hand into a bluff, ask how often it wins if you just check. The more often, the more folds the bluff needs.",
   evenCalls: "On the river a bet has to be called by clearly more worse hands than better ones. When it is about even, check.",
   clear: "When the price and your hand settle a call by a wide margin, you do not need to know exactly what the other player holds.",
   risk: "The more you put at risk, the more often a bet has to work. Do not bet your whole stack to win a small pot.",
@@ -436,6 +441,8 @@ function checking(d, m, b, out, gap, stake, alt) {
   if (m.river && b.raise >= 0.1 && b.eqRaise < 0.4 && m.wins(b.calls) >= 0.5) return out("raised", `After ${size}, ${o} raises ${pct(b.raise)} of the time, and against those hands you win only ${pct(b.eqRaise)}.`, TIP.raisedLate);
   if (m.river && !m.last && b.aim !== "value" && bluff && m.equity >= 0.1 && m.beats < 0.5 && now > 0.02 * d.pot) return out("showdown", `Your hand beats ${pct(m.equity)} of what ${o} holds, so it can win without a bet. A bluff would give that up: when it does not fold, you win only ${pct(b.eq)}.`);
   if (m.river && Math.abs(b.beats - 0.5) <= 0.06 && b.better < 0.25) return out("evenCalls", `After ${size}, ${pct(b.beats)} of what stays in is worse than your hand and ${pct(1 - b.beats)} is better, so a bet earns next to nothing.`);
+  // Before the river: the folds only just pay, and the hand has more to lose by being called than it wins by them.
+  if (!m.river && b.aim !== "value" && m.equity >= 0.2 && b.eq <= 0.6 * m.equity && b.eq < 0.3 && b.fold >= b.need - 0.05 && b.fold < b.need + 0.08) return out("giveUp", `After ${size}, ${o} folds ${pct(b.fold)} of the time, and the bet needs ${pct(b.need)} if it never wins a call. When it is called you win only ${pct(b.eq)} of the time, against ${pct(m.equity)} with no more betting.`);
   return nothing(out, "a check", gap, stake, `after ${size}, ${o} folds ${pct(b.fold)} of the time, and ${pct(b.beats)} of what stays in is worse than your hand`);
 }
 

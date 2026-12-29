@@ -47,6 +47,8 @@ After the flop, one opponent. "Measured" means: the opponent was held to the ass
 
 Words, not rules: "worse pairs" is said only where pairs are among the worse hands that may pay, else "worse hands". Where a bet is fine and only
 its size is wrong, the note speaks of "this size", and where the player's bet was bigger than the advised one, it adds "but not this big".
+Where another kind of play is worth as much to the solver, up to 1% of the pot, "Play it like the solver" would say nothing. There the note begins
+with "Here it does matter: bet." (or check, call, fold), because the players tip an even choice.
 
 Before the flop and with several players nothing could be held to the assumptions, so these rest on the charts, on equity and on the
 solution's own figures. **They are not measured.**

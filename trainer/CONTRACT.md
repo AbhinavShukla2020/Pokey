@@ -177,6 +177,12 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   One voice: the words never doubt what the grade above them decided. Ahead by less than the solution can be off (`code: "lean"` in `because.js`, `deep` is the reason for the
   solver's play all the same), a graded answer reads how little the other choice costs, and one without a grade which way the solver leans; beyond that margin nothing is called unsure.
   `voiceFault` in `plain-claims.mjs` holds this for every choice. `closeSize()` in `model.js`: close only between two sizes, so the heading says that and not that the play is close.
+  `js/telling.js` counts what is special about this very hand, so that the reason is not one that fits any hand: every draw at once and whether its flush is the best one, what most
+  of the hands behind a bet have in common, whether hands without a pair have a draw or still beat the player's, which card of the player's takes calls, better hands or bluffs away (river only), whether
+  nearly the whole range checks to whoever raised or bet last, and which seats play the hand before the flop (`seatsSay`, from the charts and the measured hands; what was measured too roughly is not named).
+  The rule must not speak against the lesson: after a wrong fold no rule says how much a big bet asks for. A thought behind the player's choice is taken up once, in the reason or before it, not in both.
+  The sum of a price is shown only where the hand is within 12 points of it. A deep all-in on the river is left out and the player's own play explained against the rest (`gradedOthers` in `model.js`).
+  `test/tutor/words-look.mjs [n] [seed]` deals the default Practice, answers two in three wrong, and prints text, rule, note and figures, with every sentence checked.
   Each sentence has a kind in `test/tutor/plain-claims.mjs`, which works it out again from the solution or
   the charts; `claims.mjs` and `pre-claims.mjs` ask it for every choice of every decision, and a new sentence without a kind fails.
   A sentence can hold and still be the wrong one to say. `test/tutor/audit-look.mjs [spots] [seed]` prints what Practice says next to the figures, to be read by
