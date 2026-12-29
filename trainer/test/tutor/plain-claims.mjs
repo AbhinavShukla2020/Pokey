@@ -75,6 +75,7 @@ function mine(text, d) {
   const n = /your ((?:[a-z]+ )*?)(?:beats?|is|are|will|can|would|cannot|alone)\b/.exec(t)?.[1].trim() ?? /for your (.*?)\. but/.exec(t)?.[1];
   if (!n) return false;
   if (n === "hand") return true;
+  if (n === "four of a kind") return r.cat === "quads";
   const [head, plus] = n.split(" with a ");
   const dr = drawOf(d);
   if (plus && plus !== "weak kicker" && plus !== dr) return false;
