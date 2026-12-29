@@ -13,6 +13,11 @@ Written on 26 December 2026. It runs on Modal: the whole two-player library was 
 | `check.mjs` | every finished file: exactness, possible values, twin hands, read with the app's own reader |
 | `merge.py` | puts files of two folders together in a new one, if every one of them belongs to the same library |
 | `ship.mjs` | the version for the app, without turns, made from the full files |
+| `quicker.py` | vector code for AVX2, put into the copy by `package.py`; the same numbers to the last one, in 40 to 75% of the time |
+| `turn_notes.py` | with `--notes` a small file beside each flop: what both players do on every turn card. Only for the backup |
+| `btn-order.mjs` | the order in which the missing flops of button against big blind are solved, written to `queue/btn-bb.json` |
+| `btn_app.py` | solves a list of flops of that pot: detached, one flop a container, a stop on money in every container, goes on without paying twice (`bot/eval/BTN-LIBRARY-PLAN.md`) |
+| `accept.mjs` | which of the new flops may go into the app; runs `check.mjs`, `bounds.mjs` and `mirror.mjs` too |
 | `test_rest.py` | checks `rest_app.py` and `merge.py` on this computer |
 | `test_cloud.py` | checks all of it on this computer without contacting anybody |
 
