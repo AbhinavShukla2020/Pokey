@@ -7,7 +7,7 @@ import * as store from "./store.js";
 import { DRILLS, atOnce, choose, flopsIn, onHandFor, owed, profile, similar, tuned } from "./drills.js";
 import { flopOf, onHand } from "./flop-pool.js";
 import { analyse } from "./leaks.js";
-import { opening, within } from "./beginner.js";
+import { isBeginner, opening, within } from "./beginner.js";
 
 export const CHOICES = [["both", "All streets"], ["pre", "Preflop"], ["post", "Postflop"]];
 /** What the player wants Endless to deal: "both", "pre" or "post". */
@@ -17,6 +17,15 @@ export function choice() {
 }
 /** Does a street fit the choice? */
 export const fits = (street, c = choice()) => c === "both" || (c === "pre") === !street;
+
+export const HARDNESS = [["adapts", "Adapts"], ["hard", "Hard"]];
+/** "adapts": as hard as the player does well. "hard": only hands that simple rules get wrong, and some that look the same and are not (AIMS in drills.js). Beginner mode has steps of its own. */
+export const hardness = () => (!isBeginner() && store.get("meta", "settings")?.hardness === "hard" ? "hard" : "adapts");
+/** Can a drill be asked for hard hands only? Not one with three or more players, or one that chooses its hands by itself. */
+export const canHard = (d) => !!d && !d.multi && !d.own && !d.spec?.study;
+/** Was a spot dealt for the choice as it stands? */
+export const suits = (d) => d.kind === "question" || !!d.picked === (hardness() === "hard");
+const ALL_SEEN = "You have seen all the different hard hands we have ready for this choice. Choose Adapts for every kind of hand, or come back when there are more.";
 
 const AIM = 0.6; // share of new spots after the flop with Both; the later streets of a hand played on come on top
 const LATER = 3; // turn and river spots kept ready
@@ -88,13 +97,19 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     const s = store.all("sessions");
     pr = profile(s, (found = analyse(s)));
   };
-  const make = (d, opt) => d.make({ ...opt, ...tuned(pr, d), wide: false, stored: true });
+  const done = new Set(); // drills that have no other hard hand
+  const make = (d, opt) => d.make({ ...opt, ...tuned(pr, d), wide: false, stored: true, ...(hardness() === "hard" && { hard: true }) }).catch((e) => {
+    if (e.spent) done.add(d.id);
+    throw e;
+  });
+  const left = (l) => (hardness() === "hard" ? l.filter((d) => canHard(d) && !done.has(d.id)) : l);
   const note = (d) => {
     next.note(drillOf(d) || d);
     return d;
   };
-  const before = (opt) => make(next.before(pr, within(DRILLS.filter((x) => !x.street))), opt);
-  const after = () => within(DRILLS.filter((x) => x.street));
+  const early = () => left(within(DRILLS.filter((x) => !x.street)));
+  const before = (opt) => make(next.before(pr, early()), opt);
+  const after = () => left(within(DRILLS.filter((x) => x.street)));
   /** Can a spot like this missed one be dealt without solving? */
   const free = async (a) => !a.s || String(a.k).startsWith("mw|") || (a.s === 1 && flopOf(a.k.split("|")[0]).then(onHand, () => false));
   const again = async (c, opt) => {
@@ -104,7 +119,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
 
   async function deal(c, opt) {
     // About one spot in six is an idea that was missed before and is due again.
-    if (n % 6 === 4) {
+    if (n % 6 === 4 && hardness() !== "hard") {
       const card = due(found).find((x) => !used.has(x.id) && fits(x.attempt.s, c));
       if (card) {
         used.add(card.id);
@@ -113,6 +128,12 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
           if (d) return d;
         } else held.push(card);
       }
+    }
+    if (hardness() === "hard") {
+      // A drill may run out of hard hands. Then another one, and when none is left that is said, never the same hands again.
+      const [pre, post] = [early().length, after().length];
+      if (!(c === "pre" ? pre : c === "post" ? post : pre + post)) throw Object.assign(new Error(ALL_SEEN), { spent: true });
+      if (c === "both" && !(pre && post)) c = pre ? "pre" : "post";
     }
     if (c === "pre" || (c === "both" && ((n <= 4 && opening()) || !next.wantsPost(pr)))) return before(opt);
     const old = later.findIndex((x) => opt.avoid?.has(x.sig));
@@ -133,16 +154,25 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     for (;;) {
       if (opt.signal.aborted) throw new Error("cancelled");
       if (choice() === "post") await Promise.race([flopsIn, turned]); // nothing else will do, and they are fetched, never solved here
-      const d = await deal(choice(), opt);
+      const d = await deal(choice(), opt).catch((e) => {
+        if (e.spent && e.message !== ALL_SEEN) return "other";
+        throw e;
+      });
+      if (d === "other") continue;
       // The choice may have changed while this one was made.
-      if (d && fits(d.street)) return note(d);
+      if (d && fits(d.street) && suits(d)) return note(d);
       if (d) continue;
       mix.solving = true;
       mix.hear?.();
       const job = mix.ahead();
       job.catch(() => {});
       try {
-        if ((await Promise.race([job, turned])) === false) throw new Error("There is no solved flop to practise on yet, or it could not be loaded. More are being solved. With All streets you also get spots before the flop.");
+        const more = await Promise.race([job, turned]);
+        if (more === false && hardness() === "hard") {
+          for (const x of after()) if (!atOnce(x, { wide: false })) done.add(x.id); // nothing more to solve for them
+          continue;
+        }
+        if (more === false) throw new Error("There is no solved flop to practise on yet, or it could not be loaded. More are being solved. With All streets you also get spots before the flop.");
       } finally {
         mix.solving = false;
       }
@@ -160,7 +190,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     const c = choice();
     if (c === "pre" || !pr) return false;
     const { signal } = work;
-    if (held.length) {
+    if (held.length && hardness() !== "hard") {
       const d = await again(held.shift(), { signal, avoid: last.avoid });
       if (d) later.push(d);
       return true;
@@ -171,7 +201,8 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
       // What is behind its share and waits for solving goes first, so that rivers are ready when their turn comes.
       const d = choose(pr, recent, owed(pr, [...next.past, ...later.map(drillOf).filter(Boolean)], more(), random));
       try {
-        later.push(await make(d, { signal, avoid: last.avoid, flops: last.flops }));
+        const x = await make(d, { signal, avoid: last.avoid, flops: last.flops });
+        if (suits(x)) later.push(x); // the choice may have changed meanwhile
       } catch (e) {
         if (signal.aborted) throw e;
         poor.add(d.id);
@@ -183,6 +214,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
   };
   mix.turn = () => {
     next.turn();
+    later.splice(0, later.length, ...later.filter(suits));
     if (choice() === "pre") {
       work.abort();
       work = new AbortController();
