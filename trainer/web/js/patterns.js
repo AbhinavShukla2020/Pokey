@@ -68,7 +68,7 @@ const PREFLOP = { inaccuracy: 0.08, mistake: 0.25, blunder: 0.5 };
  * hard hands, by doing well or by choosing them, would seem to have got worse, or to have a habit. LURE: so much further on in START.
  */
 const LURE = START.length;
-START.push(...START.map((x) => Math.min(0.5, 1.6 * x + 0.1)));
+START.push(...START.map((x) => Math.min(0.5, 1.25 * x + 0.02)));
 export const costOf = (h) => (typeof h.l === "number" ? h.l : h.s ? 0 : PREFLOP[h.g] || 0);
 
 /**
