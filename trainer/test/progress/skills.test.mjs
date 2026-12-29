@@ -9,7 +9,7 @@ import { LESSONS } from "../../web/js/lessons.js";
 import { rng } from "../core/shim.mjs";
 
 let clock = 1e12;
-const face = { s: 1, k: "btn-bb-Kd8c5h|0.1", c: parse("QhTh"), b: parse("Kd8c5h"), p: "BB", acts: ["f", "c", "r9"], f: [2, 90, 8], e: [0, 1.4, 1.1], a: 1, g: "best", l: 0, pot: 7.3, n: "BB vs BTN, raised pot" };
+const face = { s: 1, k: "btn-bb-Kd8c5h|0.1", c: parse("8h7h"), b: parse("Kd8c5h"), p: "BB", acts: ["f", "c", "r9"], f: [2, 90, 8], e: [0, 1.4, 1.1], a: 1, g: "best", l: 0, pot: 7.3, n: "BB vs BTN, raised pot" };
 const a = (o = {}) => ({ t: (clock += 60000), d: "vs-cbet", ...face, ...o });
 const pre = (o = {}) => a({ s: 0, k: "pf|f f f", b: [], p: "BTN", acts: ["f", "r2.5"], f: [0, 100], e: null, l: null, pot: 1.5, n: "BTN first in", ...o });
 const all = (...l) => flatten([{ start: 1e12, hands: l.flat() }]);
@@ -93,12 +93,15 @@ test("every situation leads to a drill or a spec, and names are words", () => {
 });
 
 const easyRight = () => a({ f: [0, 100, 0], e: [0, 5, 2] });
-const hardSpot = (ok) => a({ a: ok ? 1 : 0, f: [2, 90, 8], e: [0, 0.3, 0.1], g: ok ? "best" : "mistake", l: ok ? 0 : 0.3 });
-test("hard and easy spots are told apart by what the next best play costs", () => {
+// Two overcards without a draw: the simple players fold, and the call is right.
+const hardSpot = (ok) => a({ c: parse("QhTh"), a: ok ? 1 : 0, f: [2, 90, 8], e: [0, 0.6, 0.1], g: ok ? "best" : "mistake", l: ok ? 0 : 0.6 });
+test("hard and easy spots are told apart by whether simple habits find the play", () => {
   assert.equal(isHard(all(easyRight())[0]), false);
   assert.equal(isHard(all(hardSpot(true))[0]), true);
   assert.equal(isHard(all(a({ e: [0, 1, 1.001] }))[0]), false);
-  assert.equal(isHard(all(pre({ f: [40, 60] }))[0]), true);
+  assert.equal(isHard(all(a({ e: [0, 0.3, 0.1] }))[0]), false, "that a mistake costs little does not make a hand hard");
+  assert.equal(isHard(all(pre({ c: parse("Kh3h") }))[0]), true, "a raise that looks like a fold");
+  assert.equal(isHard(all(pre({ c: parse("AhAd") }))[0]), false);
 });
 
 test("an easier week is not called progress", () => {
@@ -136,7 +139,7 @@ test("habits split by street, and by facing a bet or not", () => {
 
 test("the review list: costliest first, filtered, one entry per hand", () => {
   const twice = { c: parse("9h9c"), a: 0, g: "blunder", l: 2 };
-  const l = all(a(twice), a(twice), a({ c: parse("8h7h"), a: 0, g: "mistake", l: 0.5 }), a({ s: 3, a: 0, g: "blunder", l: 1 }), pre({ a: 0, g: "mistake" }), a());
+  const l = all(a(twice), a(twice), a({ c: parse("QhTh"), a: 0, g: "mistake", l: 0.5 }), a({ s: 3, a: 0, g: "blunder", l: 1 }), pre({ a: 0, g: "mistake" }), a());
   assert.deepEqual(reviewList(l).map((h) => h.l), [2, 1, 0.5, null]);
   assert.equal(reviewList(l, { street: 3 }).length, 1);
   assert.equal(reviewList(l, { act: "raise" }).length, 0);

@@ -38,6 +38,24 @@ test("the likeliest answer finds the next street ready, solved once and to the s
   hand.stop();
 });
 
+test("another card is looked for only while nobody waits, never the same one twice, and going on ends it at once", async () => {
+  for (let go = 0; go < 6; go++) {
+    const hand = D.playOn(await onFlop());
+    const n = solves().length;
+    const job = hand.act(top(hand.state.decision), undefined, { reading: true });
+    while (solves().slice(n).length < 2 && (await Promise.race([job.then(() => false), new Promise((r) => setTimeout(r, 20, true))])));
+    const t = Date.now();
+    hand.hurry();
+    const s = await job;
+    const turns = solves().slice(n).filter((r) => r.board.length === 8).map((r) => r.board);
+    assert.ok(turns.length <= 3 && new Set(turns).size === turns.length, turns.join(" "));
+    if (turns.length > 1) assert.ok(Date.now() - t < 1500, `${Date.now() - t} ms after going on`);
+    assert.ok(s.decision || s.over);
+    hand.stop();
+    if (turns.length > 1) return;
+  }
+});
+
 test("another answer is worked out by itself", async () => {
   for (let go = 0; go < 20; go++) {
     const d = await onFlop();
