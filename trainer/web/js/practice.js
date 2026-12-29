@@ -39,9 +39,10 @@ import { SURE, onlySure } from "./trust.js";
 import { MARK_SAY, NO_MARK } from "./how-exact.js";
 import { hasRanges } from "./range-spots.js";
 import { coming as charts, onComing, preflop } from "./engine.js";
-import { tellCharts } from "./waiting.js";
+import { notHere, tellCharts, waitShape } from "./waiting.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 import { followed, planBehind, runSay, spotOf } from "./playbook.js";
+import { skillRow } from "./skill-card.js";
 import { lookUpNow, planLink, planNote } from "./playbook-link.js";
 
 const RUN_MAX = 100; // answers per stored session document
@@ -1676,7 +1677,7 @@ function picker(el) {
       !kept && !noReview() && SCREENS.play ? h("button.pr-again", { type: "button", onclick: bots[2] }, icon("play"), h("b", bots[0]), h("span", bots[1]))
       : h("button.pr-again", { type: "button", onclick: () => (kept ? begin({ mode: "review", title: "Review" }) : toast(noReview() || "Nothing to review yet. Missed spots collect here.")) }, icon("review"),
         h("b", "Review mistakes"), h("span", !kept ? noReview() || "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
-    !isBeginner() && hardRow(sayEndless), !onlySure() && seatsRow(), whyRow(), toggle, panel);
+    !isBeginner() && hardRow(sayEndless), !onlySure() && seatsRow(), whyRow(), toggle, panel, !narrow() && skillRow());
   bigReady().then((ok) => ok && more.open && panel.isConnected && drawMore());
   if (more.open) listsIn.then(() => panel.isConnected && drawMore());
   warm(plan.todo, [left?.mode !== "retest" && left?.from, plan.todo.length > 0 && dayOpen(plan)].filter((x) => x?.q).sort((a, b) => b.t - a.t)[0]);
@@ -1802,7 +1803,7 @@ function builder(onDone, onCancel) {
 }
 
 /** One stored answer, opened from another screen. */
-async function review(el, a, exit) {
+async function review(el, a, exit, back = "Back to practice") {
   fill(el, h("div.load", { role: "status" }, h("p", "Opening the hand"), h("div.bar", h("i", { style: { width: "30%" } }))));
   try {
     const d = withAnswer(await replay(a), a);
@@ -1814,14 +1815,28 @@ async function review(el, a, exit) {
     const same = !d.then;
     const loss = typeof a.l === "number" ? a.l : null;
     const e = { d, i, a, g: same ? now : { grade: a.g, loss, share: loss === null ? null : loss / Math.max(d.pot, d.street ? 1 : 5), score: GRADES[a.g].score }, since: !same && now };
-    fill(el, h("div.pr.split.done", h("div.pr-bar", h("b.pr-name", "Hand from your history")), h("div.pr-stage", h("div.pr-spot", h("b", d.title), h("span.soft", story(d))), pokerTable(d)), h("div.pr-side.split-side", feedback(e)), h("div.pr-dock", told(e), h("div.pr-on", btn(".main", "Back to practice", exit)))));
+    fill(el, h("div.pr.split.done", h("div.pr-bar", h("b.pr-name", "Hand from your history")), h("div.pr-stage", h("div.pr-spot", h("b", d.title), h("span.soft", story(d))), pokerTable(d)), h("div.pr-side.split-side", feedback(e)), h("div.pr-dock", told(e), h("div.pr-on", btn(".main", back, exit)))));
   } catch (e) {
-    fill(el, h("div.load", h("h2", "This hand cannot be opened"), h("p", e.message), btn("", "Back to practice", exit)));
+    fill(el, h("div.load", h("h2", "This hand cannot be opened"), h("p", e.message), btn("", back, exit)));
   }
+}
+/** The skill test (skill-view.js), which stores its answers apart from all others. */
+function skill(el, exit) {
+  warming?.abort();
+  reopening?.stop.abort();
+  reopening = null;
+  current?.stop();
+  let gone = false;
+  const mine = (current = { place: () => ({ mode: "skill" }), stop: () => (gone = true) });
+  fill(el, waitShape("Skill test", "Opening the test."));
+  import("./skill-view.js").then((m) => {
+    if (gone || current !== mine) return;
+    current = m.startSkill(el, { words: { way, story }, review, keep: (a) => remember({}, a, GRADES[a.g].score), exit });
+  }).catch((e) => gone || fill(el, notHere("The skill test did not open", troubleSay(e), () => skill(el, exit))));
 }
 
 /**
- * opts: {mode: "daily"} for today's session | {mode: "ranges"} | {mode: "retest", focus: id of a weakness} | {drill: id, everything: of a custom one also what the solver is less sure of} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
+ * opts: {mode: "daily"} for today's session | {mode: "ranges"} | {mode: "skill"} for the skill test | {mode: "retest", focus: id of a weakness} | {drill: id, everything: of a custom one also what the solver is less sure of} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
  */
 export async function show(el, opts = {}) {
   offer(); // the choice may have come from another device
@@ -1835,6 +1850,7 @@ export async function show(el, opts = {}) {
   const exit = () => mine.close();
   if (opts.attempt) review(el, opts.attempt, exit);
   else if (opts.mode === "daily") startDaily(el, exit);
+  else if (opts.mode === "skill") skill(el, exit);
   else if (opts.resume && leftOpen()) start(el, { ...leftOpen(), exit });
   else if (opts.spot && noLonger(opts.spot)) {
     picker(el);

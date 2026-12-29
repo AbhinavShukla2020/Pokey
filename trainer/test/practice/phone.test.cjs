@@ -112,7 +112,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.evaluate(() => (location.hash = "#home"));
     await p.waitForTimeout(300);
     await play({});
-    await p.locator(".morerow").tap();
+    await p.locator(".morerow[aria-controls]").tap();
     await p.locator(".pr-goals button", { hasText: "Your own drills" }).tap();
     await p.waitForSelector(".pr-line");
     ok((await p.locator(".pr-line", { hasText: /W{20}/ }).count()) === 1 && (await wide()) === 0, at + "and in the list of your own drills");
