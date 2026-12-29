@@ -225,7 +225,7 @@ export function startSkill(el, { words, review, keep, exit }) {
     result(doc);
   }
   /** A share as a bar: the light part is where the truth most likely lies, the line is what was seen. */
-  const bar = ({ n, right }) => ((s) => h("span.tz-bar", { "aria-hidden": "true" }, h("i", { style: { insetInlineStart: `${100 * s[0]}%`, width: `${100 * (s[1] - s[0])}%` } }), h("b", { style: { insetInlineStart: `${(100 * right) / Math.max(1, n)}%` } })))(span(right, n));
+  const bar = ({ n, right }) => ((s) => h("span.tz-bar", { "aria-hidden": "true" }, h("i", { style: { "inset-inline-start": `${100 * s[0]}%`, width: `${100 * (s[1] - s[0])}%` } }), h("b", { style: { "inset-inline-start": `${(100 * right) / Math.max(1, n)}%` } })))(span(right, n));
   const row = (name, x, more) => h("li.tz-line", h("span", h("b", name), more && h("small", more)), bar(x), h("span.num", `${x.right} of ${x.n}`));
   const SAYS = { yes: "You do this well.", no: "Not there yet.", open: "Somewhere in the middle.", few: "Too few hands to say." };
   const WAYS = {
@@ -273,7 +273,7 @@ export function startSkill(el, { words, review, keep, exit }) {
       h("section", h("h2", "By street"), h("ul.tz-lines", f.streets.map((s) => row(STREETS[s.street], s))), f.weak === null && h("p.soft", "The streets are too close to tell apart with so few hands on each."),
         h("details.tz-more", h("summary", "By kind of decision"), h("ul.tz-lines", f.jobs.map((j) => row(j.name, j))), h("p.soft", `Fewer than ${FEW} hands of most kinds. One or two more right would change the picture, so do not read much into it.`))),
       h("section", h("h2", "How far to trust this"),
-        h("p", "We let made-up players of known strength take this test hundreds of times. Their true level was inside the range at least nine times in ten. Two of them one step apart looked different in about three of ten pairs of tests, two steps apart in eight of ten."),
+        h("p", "We let made-up players of known strength take this test hundreds of times. Their true level was inside the range at least nine times in ten. One test cannot tell close neighbours apart: a player one step better got a clearly better result only about one time in four, a player two steps better nearly nine times in ten."),
         limits()),
       h("section", h("h2", "All hands"), all()),
       done.length > 1 && h("section", h("h2", "Your tests"), h("ul.tz-old", done.map((x) => h("li", h("button", { type: "button", "aria-current": String(x.id === t.id), onclick: () => result(x) }, h("b", date(x.end)), h("span", ((y) => (y ? levelName(y) : "No result"))(levelOf(answersOf(x))))))))),

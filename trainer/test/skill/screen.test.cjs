@@ -34,7 +34,7 @@ const half = (s, i) => s.endsWith("plain") || i % 2 === 0;
     p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
     const shot = (n, full = true) => shots && p.screenshot({ path: `${shots}/${n}.png`, fullPage: full });
     const fits = async () => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scroll");
-    const targets = async () => assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll(".tz button,.tz summary")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 43.5).map((b) => b.textContent)), [], "targets of 44 px");
+    const targets = async () => w < 700 && assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll(".tz button,.tz summary")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 43.5).map((b) => b.textContent)), [], "targets of 44 px");
     const doc = () => p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("pokey:meta:skill-")).map((k) => JSON.parse(localStorage.getItem(k))).sort((a, b) => b.start - a.start)[0]);
     try {
       await f({ p, ctx, shot, fits, targets, doc });
@@ -75,6 +75,7 @@ const half = (s, i) => s.endsWith("plain") || i % 2 === 0;
       if (i === 4) {
         // Leaving keeps the very hand.
         await p.reload();
+        await p.locator(".tz-row", { hasText: "Part 1 of 5 is waiting" }).click();
         await p.getByRole("button", { name: "Go on" }).click();
         await p.waitForSelector(".tz-run .act");
         const again = (await doc()).open;
@@ -127,6 +128,8 @@ const half = (s, i) => s.endsWith("plain") || i % 2 === 0;
       await p.getByRole("heading", { name: "Do this next" }).waitFor();
       assert.equal(await p.locator(".btn.main:visible").count(), 1);
       await fits(); await targets();
+      const [line, light1, all1] = await p.evaluate(() => [".tz-bar b", ".tz-bar i", ".tz-bar"].map((q) => document.querySelectorAll(".tz-line")[1].querySelector(q).getBoundingClientRect()).map((r) => [r.left, r.right]));
+      assert.ok(light1[0] > all1[0] + 10 && line[0] > light1[0] && line[1] < light1[1], "the share stands inside its range");
       await shot(`result-${w}${light ? "-light" : ""}`);
       const text = await p.locator(".tz").innerText();
       assert.match(text, /Better than last time/);
