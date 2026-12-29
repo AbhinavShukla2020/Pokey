@@ -270,7 +270,7 @@ export function startSkill(el, { words, review, keep, exit }) {
         h("ul.tz-lines", f.kinds.map((k) => row(k.name, k, SAYS[k.verdict])))),
       step ? h("section.tz-next", h("h2", "Do this next"), h("p", h("b", `${JOBS[step.job].name}. `), step.sure ? `It is where that habit shows most: ${step.missed} of ${step.n} went wrong.` : `You missed ${step.missed} of ${step.n} there. That is few hands, so take it as a place to start, not as proven.`), h("div.tz-go", btn(".main", "Practise this", () => go("practice", { drill: step.drill }))))
         : h("section.tz-next", h("h2", "Do this next"), h("p", "There is nothing here to repair. The spots this test leaves out are the ones to look at now."), h("div.tz-go", btn(".main", "Endless practice", () => go("practice", { mode: "endless" })))),
-      wrong.length > 0 && h("section", h("h2", "Your dearest mistakes"), h("p.soft", "Tap one to see why."), list(wrong.map((x) => x.h)), saver(wrong.map((x) => x.h))),
+      wrong.length > 0 && h("section", h("h2", "Your most costly mistakes"), h("p.soft", "Tap one to see why."), list(wrong.map((x) => x.h)), saver(wrong.map((x) => x.h))),
       h("section", h("h2", "By street"), h("ul.tz-lines", f.streets.map((s) => row(STREETS[s.street], s))), f.weak === null && h("p.soft", "The streets are too close to tell apart with so few hands on each."),
         h("details.tz-more", h("summary", "By kind of decision"), h("ul.tz-lines", f.jobs.map((j) => row(j.name, j))), h("p.soft", `Fewer than ${FEW} hands of most kinds. One or two more right would change the picture, so do not read much into it.`))),
       h("section", h("h2", "How far to trust this"),

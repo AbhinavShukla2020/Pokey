@@ -144,7 +144,7 @@ const half = (s, i) => s.endsWith("plain") || i % 2 === 0;
     await p.goto(url + "#practice");
     await p.locator(".tz-row").click();
     await p.getByRole("heading", { name: "Strong on these spots", exact: true }).waitFor();
-    assert.equal(await p.getByRole("heading", { name: "Your dearest mistakes" }).count(), 0);
+    assert.equal(await p.getByRole("heading", { name: "Your most costly mistakes" }).count(), 0);
     await shot("strong-390");
   });
   await test("from Progress, mistakes kept, on to the drill", { docs: [mid] }, async ({ p, shot }) => {

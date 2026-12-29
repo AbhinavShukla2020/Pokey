@@ -1101,7 +1101,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       d.lead && h("p.soft", d.lead === true ? "The next spot after the flop is still being solved. Meanwhile, a decision that leads to one." : ""),
       d.again && h("p.soft", "You missed this idea before. Same thinking, new cards."),
       chosen?.spec?.study && !run.all.length && h("p.soft.pr-mixed", chosen.blurb),
-      WAYS.has(chosen?.id) && !run.all.length && h("p.soft.pr-mixed", "With most single hands here a bet and a check are both fine. What matters is how often you bet, so that is counted too."),
+      WAYS.has(chosen?.id) && !d.picked && !run.all.length && h("p.soft.pr-mixed", "With most single hands here a bet and a check are both fine. What matters is how often you bet, so that is counted too."),
       partly() && h("p.soft.pr-part", partly(), " ", chosen.whole && h("button.btn.small.quiet", { type: "button", onclick: dealAll }, "Deal all of it")),
       h("section.pr-how", h("h3", "How you got here"), way(d)),
       !test && sum([...known.values()].map((l) => l.length)) + run.all.length < NEW_FOR && h("p.soft.pr-seats", seatsSay(d)),

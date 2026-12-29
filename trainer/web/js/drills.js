@@ -1621,8 +1621,9 @@ export function profile(sessions, found) {
   // The level goes by the plain hands: harder ones come with doing well, and to lose the level over them would only swing it back and forth.
   const of = (l) => (l.length ? 100 * (1 - sum(l.map((h) => h.lost)) / l.length) : null);
   const [plain, tough] = [all.filter(rated).slice(-60), all.filter((h) => !rated(h)).slice(-30)];
-  const last = plain.length >= 15 ? plain : all.slice(-60);
-  const score = of(last);
+  // With too few of them the level is not known yet. Who has only played Hard is not a beginner, and got the easiest hands for it when they went back to Adapts.
+  const last = plain;
+  const score = of(plain.length >= 15 ? plain : averaged(all).slice(-60));
   // Who bets nearly every hand is hardly ever marked wrong for it (lean.js), so the score alone would say that they are ready for the hardest hands. Not so for who checks too much:
   // that costs score by itself, and held at level 2 they met too few chances to bluff to show that a habit had gone (19 of 48 simulated players were told, not 29).
   const leans = score >= 88 && leanIn(flatten(sessions, { all: true }).slice(-600))?.act === "bet";
