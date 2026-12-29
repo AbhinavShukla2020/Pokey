@@ -23,7 +23,7 @@ const put = (d, via) => {
 };
 const stop = new AbortController();
 const [avoid, flops] = [[], []];
-const opt = () => ({ avoid: new Set(avoid.slice(-60)), flops: flops.slice(-8), signal: stop.signal, fast: false });
+const opt = () => ({ avoid: new Set(avoid.slice(how === "hard" ? 0 : -60)), flops: flops.slice(-8), signal: stop.signal, fast: false });
 const mix = only ? null : X.endlessMix();
 const pr = D.profile([]);
 let bad = 0;

@@ -84,11 +84,11 @@ export function span(right, n, z = 1.645) {
  * alone gets about 3 in 10, one who sees through a quarter, half and three quarters of the rest gets 5, 6.5 and 8. The words say what was seen here and nothing about money or other people.
  */
 export const LEVELS = [
-  { name: "Basics missing", can: "Hands with a plain right answer still go wrong." },
-  { name: "Basics only", to: 0.42, can: "You play the plain hands well. When a hand looks better or worse than it is, you mostly believe the look." },
-  { name: "Past the basics", to: 0.6, can: "You play the plain hands well and see through about half of the hands that look like something else." },
-  { name: "Solid", to: 0.78, can: "You mostly see what a hand is worth here, not just what it looks like. Some still get you." },
-  { name: "Strong on these spots", to: 1.01, can: "You get nearly all of them right, also the ones that fool most players." },
+  { name: "Basics missing", least: "Too many plain hands went wrong to say that you have the basics.", best: "Even at best you miss many hands that are just what they look like." },
+  { name: "Basics only", to: 0.42, least: "You get most hands right that are just what they look like.", best: "At best you go by how a hand looks, and here that is often wrong." },
+  { name: "Past the basics", to: 0.6, least: "You have the plain hands, and see through some of those that fool people.", best: "At best you see through about half of the hands that fool people." },
+  { name: "Solid", to: 0.78, least: "You mostly see what a hand is worth here, not just what it looks like.", best: "At best you see through most hands that fool people, and some still get you." },
+  { name: "Strong on these spots", to: 1.01, least: "You get nearly all of them right, also the ones that fool most players.", best: "" },
 ];
 /** With fewer plain hands right than this, in the long run, a player does not have the basics; below `sure` nothing above "Basics only" is claimed. `shown`: what a test has to prove for that, 15 of 16. */
 const BASICS = { least: 0.65, sure: 0.8, shown: 0.75 };

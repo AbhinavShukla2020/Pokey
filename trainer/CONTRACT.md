@@ -25,6 +25,7 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/gate.js`, `js/friends.js` | only on our own server: the sign-in screen when an account is required (`store.gate()`), and the owner's page. On claude.ai neither appears. What people are told about who sees their data is `noticeText()` in `js/account.js`; keep it true |
 | `js/settings.js` | `settings()`, `setSetting(k, v)` |
 | `js/beginner.js` | beginner mode: `isBeginner()`, `standing()`, `narrow()`, `simple()`, `figures()`; see "Beginner mode" below |
+| `js/habits.js` | how hard a decision is for a person: `lookOf(d)`, `sayingsOf(answer)`, `hardSay(d, have)`; see "Hard hands" below |
 | `js/setup.js` | how the player plays: `setupCard()` on Home, `choose(id)`, `unit()` (a writer of amounts in the player's unit), `plays()` for the tutor, `differ()` where the charts differ from the game |
 | `js/table-money.js` | pure: `blinds(stakes)`, `writer(unit)`: `num`, `chips`, `act` for what lies on a table (whole dollars at a live one), `full` for the same action with its unit where nothing beside it says what is counted (buttons: "Raise to 2.5 bb"), `say` for what something is worth or costs (to the cent), `text` for sentences (two decimals are a value, anything else chips). Stored answers stay in bb; money is only how they are written, and nothing is graded with it |
 | `js/seat-names.js` | pure: what CO or HJ means, shown in Practice for the first few answers |
@@ -276,6 +277,16 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
 * `go("practice", {spot})` deals a stored answer's spot unanswered, then others like it.
 * `go("practice", {mode})`: `"daily"` (today's session), `"ranges"` (questions about whole ranges), `"endless"`, `"review"`, `"hand"`.
 * `js/mix.js` decides what Endless deals. The setting `endless` is "both" (default), "pre" or "post"; `choice()` reads it, `fits(street)` tests a spot. It only deals what is on hand and solves beside the run.
+* **Hard hands** (`js/habits.js`). Five simple players answer every decision after the flop by their own cards alone, three before it. A hand is `hard` when its grade is clear (the best kind of play is graded right, another one wrong) and at least half of them
+  are graded wrong; `trivial` when none is. It takes nothing but the grade, so it changes no grade, and works for stored answers too (`isTough` in `patterns.js`).
+  `AIMS` in `drills.js` has the shares for each level; from level 2 on trivial hands are rare. `answerFor` and `EVEN` keep fold, check, call and raise varied among hard hands. The level goes by the plain hands.
+  The setting `hardness` is "hard" or anything else for the default ("adapts"); `hardness()` in `mix.js` reads it, beginner mode ignores it. It holds for Endless and the drills of `canHard()`, not for today's session, reviews or tests.
+  Hard also deals `twin`s: hands of the same spot that look the same to all the simple players, where the plain play is right. Without them the opposite of what a hand looks like would always be right. When no other hard hand is left `make()` throws an error with
+  `spent`, and Practice says so. Hands answered on Hard within 30 days are not dealt again there.
+* Hands played on over the streets: `playFrom` tries up to two other cards when the next one leaves nothing to decide, as long as nobody is waiting, and where the opponent's own hand mixes two plays (each at least 20%) it leans to the one that leaves a decision. So the cards
+  dealt there are no sample of what comes how often, and the summary of a hand says so. Not in beginner mode.
+* Scores: `rated(h)` in `leaks.js` leaves hard hands, and all answers with `hc`, out of averages, ratings, the level and goals (`averaged` falls back to all when nothing else is there). `analyse().tough` has their own score. In `patterns.js` a wrong play that a hand looks made for has price
+  classes of its own (`LURE`), so habits are found on hard hands too, but like is held against like. To measure: `test/practice/hard-deal.mjs` and `hard-table.mjs`; `hard.test.mjs` and `hard.test.cjs` test it.
 * `js/flop-pool.js` (practice): flops by name, in any suits, and those solved on this device where `js/menu.js` allows them, for any seats and stacks, kept in IndexedDB `pokey-flops` (at most 48, dropped when the preflop
   ranges change). Ids look like `f:f-f-f-r2.5-f-c:100:Kd8c5h` (actions before the flop, stack, board) and stand where a library id stands in an answer's `k`.
 * `js/next.js` decides what comes first, for every screen: starting check, today's session, the plan's next step, a proven lesson due for a check, the course, endless.
@@ -422,7 +433,7 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 ## Stored documents (`store.put(kind, id, doc)`)
 
 * `sessions/<uid>`: `{start, drill, mode, hands: [attempt...]}` one per practice run, written as it goes. At most 100 hands each. A re-test has `mode: "retest"`, `focus` (id of the weakness) and `since` (when that became the focus). One cut short goes on in the same session if it is opened again within half an hour.
-  Optional in an attempt: `ac` (how exact its solution was, share of the pot), `cl` 1 (a close decision), `st` 1 to 3 (dealt as a clear hand for that step of beginner mode), `sm` 1 (answered without a size), `late` 1 (time ran out), `hd` 0 to 2 (how near a change of plan the hand was dealt), `fi` (big blind against an open: which actions are fine by what they are worth, `js/defend.js`; older answers lack it), `tc` (after the flop: what a call costs in bb, while `pot` has the bet in it; older answers lack it), `ms` (time to answer).
+  Optional in an attempt: `ac` (how exact its solution was, share of the pot), `cl` 1 (a close decision), `st` 1 to 3 (dealt as a clear hand for that step of beginner mode), `sm` 1 (answered without a size), `late` 1 (time ran out), `hc` 1 (dealt because the player chose Hard), `hd` 0 to 2 (how near a change of plan the hand was dealt), `fi` (big blind against an open: which actions are fine by what they are worth, `js/defend.js`; older answers lack it), `tc` (after the flop: what a call costs in bb, while `pot` has the bet in it; older answers lack it), `ms` (time to answer).
   Optional in a session: `asks: [{t, y, k, p, n, a, r, ok, ms}]`, answers to questions about ranges; they are not hands and no average counts them.
 * `meta/daily`: `{kind, day, size, todo, done, right, why, repeats, work: {drill, text}, past: [{day, done, right, work}]}`.
 * `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.
