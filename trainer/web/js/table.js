@@ -39,11 +39,13 @@ function place(at, n) {
   return [50 + 40 * Math.cos(a), 48 + 39 * Math.sin(a), 50 + 22 * Math.cos(a), 48 + 24 * Math.sin(a)];
 }
 
+const GAP = 5; // between a bet and the cards or the plate of its own seat
 const EASE = 2; // things may touch by this much before anything is moved; the tests allow the same
 /**
+ * A bet lies in front of the player who made it: on the way from the seat to the middle of the table, as close to the cards as it goes.
  * Sums are of any length and tables of any height, and the style sheet cannot know both: a bet or the dealer button that lies on a plate,
  * a card, the pot or another bet moves to the nearest free place that is still nearer to its own seat than to any other. Where there is
- * none, its chips step back and leave the number. Everything else stays where the style sheet puts it.
+ * none, its chips step back and leave the number. The places for bets in the style sheets hold only until the table has its size.
  */
 export function settle(el) {
   if (!el.isConnected || !el.clientWidth) return;
@@ -63,6 +65,8 @@ export function settle(el) {
   const seats = [...el.querySelectorAll(".seat")];
   const plates = seats.map((s) => box(s.querySelector(".plate")));
   const taken = [];
+  const owns = seats.map((s) => [...s.querySelectorAll(".plate, .cards .card")].map(box).filter((r) => r.width));
+  const near = (r, i) => Math.min(...owns[i].map((q) => far(r, q)));
   seats.forEach((s, i) => s.querySelectorAll(".plate, .plate :is(.did, .pr-did), .cards .card").forEach((e) => taken.push({ r: box(e), seat: i, plate: e.matches(".plate") })));
   // A long pot beside five cards on the small table under an answer: both a little smaller, in the middle.
   const middle = el.querySelector(".middle");
@@ -87,15 +91,31 @@ export function settle(el) {
     const others = taken.filter((t) => t.r.width && !(button && t.plate && t.seat === seat));
     if (button) seats[seat].querySelectorAll(".plate > b, .plate > span:not(.did, .pr-did)").forEach((t) => others.push({ r: textOf(t) }));
     const find = () => {
-      const r = box(e);
+      let r = box(e);
+      let [sx, sy] = [0, 0];
+      const own = !button && owns[seat];
+      if (own?.length && r.width) {
+        const [x0, y0] = [(Math.min(...own.map((q) => q.left)) + Math.max(...own.map((q) => q.right))) / 2, (Math.min(...own.map((q) => q.top)) + Math.max(...own.map((q) => q.bottom))) / 2];
+        const [w, hi] = [r.width / 2, r.height / 2];
+        // Straight up or down for the seats in the middle, else level with the seat and a little towards the pot.
+        const [dx, dy] = [(all.left + all.right) / 2 - x0, (all.top + all.bottom) / 2 - y0];
+        const long = Math.hypot(dx, dy) || 1;
+        for (let t = 0; t < long; t++) {
+          const [x, y] = [x0 + (dx * t) / long, y0 + (dy * t) / long];
+          const q = { left: x - w, right: x + w, top: y - hi, bottom: y + hi };
+          if (own.some((o) => hits(q, o, -GAP))) continue;
+          [sx, sy] = [Math.round(q.left - r.left), Math.round(q.top - r.top)];
+          break;
+        }
+        r = { left: r.left + sx, right: r.right + sx, top: r.top + sy, bottom: r.bottom + sy, width: r.width };
+      }
       const at = (x, y) => ({ left: r.left + x, right: r.right + x, top: r.top + y, bottom: r.bottom + y, width: r.width });
       const free = (q, by) => within(q, Math.min(by, 0.5)) && !others.some((t) => hits(q, t.r, by));
-      if (free(r, EASE)) return [0, 0];
-      const home = plates[seat];
+      if (free(r, EASE)) return [sx, sy];
       for (const strict of [true, false]) for (let d = 3; d <= 140; d += 3) for (let k = 0, all = d < 40 ? 16 : 64; k < all; k++) {
         const [x, y] = [d * Math.cos((2 * k * Math.PI) / all), d * Math.sin((2 * k * Math.PI) / all)].map(Math.round);
         const q = at(x, y);
-        if (free(q, -1) && !(strict && home && plates.some((p, i) => i !== seat && far(q, p) <= far(q, home)))) return [x, y];
+        if (free(q, -1) && !(strict && owns[seat].length && plates.some((_, i) => i !== seat && near(q, i) <= near(q, seat)))) return [x + sx, y + sy];
       }
       return null;
     };
