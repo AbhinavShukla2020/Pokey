@@ -783,7 +783,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("span.pr-stats.num",
         h("span", { title: "Hands" }, length ? `${count + earlier} of ${length + earlier}` : plural(count, "spot")),
         s !== null && h("span", { title: "Average score", "aria-label": `Average score ${s} out of 100` }, h("b", s), h("small", " / 100")),
-        run.streak > 2 && h("span", { title: "Right answers in a row" }, `${run.streak} in a row`),
+        run.streak > 2 && h("span.pr-streak", { title: "Right answers in a row" }, `${run.streak} in a row`),
         run.lost > 0.004 && figures() && h("span.pr-lost", { title: "EV lost after the flop" }, gain(-run.lost))),
       h("button.btn.small.quiet.pr-book", { type: "button", "aria-label": "Look up my playbook", title: "My playbook", onclick: () => lookUpNow() }, icon(BOOK)),
       h("button.btn.small.quiet", { type: "button", "aria-label": "Practice settings", title: "Practice settings", "aria-expanded": String(!menu.hidden), onclick: (ev) => toggleMenu(ev.detail === 0) }, icon(GEAR)));
@@ -1603,7 +1603,7 @@ function picker(el) {
   if (more.open) drawMore();
 
   const endlessWords = h("span");
-  const sayEndless = () => fill(endlessWords, narrow() ? `Hands of your step, one after another.${{ pre: " Only before the flop.", post: " Only after the flop." }[choice()] || ""}` : { pre: "Only decisions before the flop.", post: "Only flops, turns and rivers." }[choice()] || (all.length < 20 ? "Every kind of spot, one after another. It adapts as you play." : "Mixed spots that lean on what you miss most."));
+  const sayEndless = () => fill(endlessWords, narrow() ? `Hands of your step, one after another.${{ pre: " Only before the flop.", post: " Only after the flop." }[choice()] || ""}` : { pre: "Only decisions before the flop.", post: "Only flops, turns and rivers." }[choice()] || (all.length < 20 ? "Mixed spots, one after another. They adapt as you play." : "Mixed spots that lean on what you miss most."));
   sayEndless();
   fill(el, h("div.head", h("h1", "Practice"), h("button.btn.quiet.pr-mybook", { type: "button", onclick: () => lookUpNow() }, icon(BOOK), "My playbook")),
     dailyPanel(plan, () => startDaily(el, home), home),

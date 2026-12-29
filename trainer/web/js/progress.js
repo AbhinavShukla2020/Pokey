@@ -13,11 +13,11 @@ import { SURE, onlySure } from "./trust.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, suggestDrills } from "./leaks.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
 import { crowdSay } from "./crowd.js";
-import { GRADES, STREETS, tooFine } from "./model.js";
+import { GRADES, STREETS, kindOf, mainOf, tooFine } from "./model.js";
 import { guessedIn, noLonger } from "./guessed-answers.js";
 import { crowdView, date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
 import { whenLine, wonLine, worksView } from "./retest-view.js";
-import { goal as goalDoc, nextUp } from "./next.js";
+import { STEP_DO, goal as goalDoc, nextUp } from "./next.js";
 import { topicOfSituation } from "./tutor-topics.js";
 import { aiReady, ask } from "./ai.js";
 import { RULES, decisionFacts, toolSay, toolsFor } from "./tutor-facts.js";
@@ -276,15 +276,16 @@ export async function show(el) {
   /** One of the player's own hands: the cards, and what they did against what was right. */
   function example(m, label) {
     if (m?.c?.length !== 2) return false;
-    const best = m.f.indexOf(Math.max(...m.f));
+    const best = mainOf({ acts: m.x, freq: m.f }); // two sizes of a bet are one kind of play
     const [did, right] = [DID[verb(m.x[m.a])], DID[verb(m.x[best])]];
     const size = did === right && m.x[best].to && m.x[m.a].to; // the same action in another size
-    const often = m.f[best] >= 85 ? "" : m.f[best] > 50 ? "mostly " : "most often ";
+    const share = size ? m.f[best] : sum(m.f.filter((_, i) => kindOf(m.x[i]) === kindOf(m.x[best])));
+    const often = share >= 85 ? "" : share > 50 ? "mostly " : "most often ";
     return h("div.pg-eg", h("p.soft", label), h("div.pg-cards", cardRow(m.c, { small: true }), m.b?.length > 0 && cardRow(m.b, { small: true })),
       h("p", h("b", size ? `You ${did[0]} ${size > m.x[m.a].to ? "small" : "big"}. The solver ${often}goes ${size > m.x[m.a].to ? "bigger" : "smaller"}.` : `You ${did[0]}. The solver ${often}${right[1]}.`), h("small", `${STREETS[m.s]}${m.n ? `, ${m.n}` : ""}`)));
   }
   const firstWords = (first) => (first.id === "session" ? (first.session.state === "waiting" ? "Start today's session" : "Carry on with today's session") : first.id === "retest" ? first.label
-    : first.id === "plan" && !first.done ? `${first.label}: ${{ lesson: "the lesson", drill: "the drill", study: "a spot in Study", quiz: "five questions", review: "missed hands" }[first.step.kind]}` : first.title);
+    : first.id === "plan" && !first.done ? STEP_DO[first.step.kind] : first.title);
 
   function next() {
     const talk = (title, facts) => {

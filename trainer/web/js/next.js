@@ -83,6 +83,8 @@ const go = (...a) => import("./app.js").then((m) => m.go(...a)); // late, so tha
 const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const SPOTS = 8;
 /** What a step of the plan asks for, on a button. */
+/** The same as a whole sentence, for a button that stands without the step beside it. */
+export const STEP_DO = { lesson: "Read the lesson", drill: "Play the drill", study: "Look at a spot in Study", quiz: "Answer five questions", review: "Replay missed hands" };
 export const STEP = { lesson: "Read", drill: "Play", study: "Look", quiz: "Answer", review: "Replay" };
 
 const stepName = () => `Step ${standing().n} of ${STEPS.length}: ${standing().step.name.toLowerCase()}`;

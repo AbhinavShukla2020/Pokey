@@ -1,7 +1,7 @@
 // The daily session: which spots, in which order, and what to take from it. Pure functions, no page and no storage.
 import { tooClose } from "./close-opens.js";
 import { bb, sum } from "./util.js";
-import { STREETS, readAct } from "./model.js";
+import { STREETS, mainOf, readAct } from "./model.js";
 
 export const SIZE = 16;
 const REPEATS = 5;
@@ -105,10 +105,8 @@ export function oneThing(answers, drills) {
   const [drill, wrong] = [...by].map(([id, l]) => [id, l, sum(l.map((a) => 100 - a.score)) * w(id)]).sort((a, b) => b[2] - a[2])[0];
   const said = new Map();
   for (const a of wrong) {
-    // Two sizes of a bet are one kind of play: together they may be what the solver mostly does.
-    const share = {};
-    a.acts.forEach((x, i) => { const t = readAct(x).t; share[t] = (share[t] || 0) + a.f[i]; });
-    const best = { t: Object.keys(share).reduce((x, y) => (share[y] > share[x] ? y : x)) };
+    const acts = a.acts.map(readAct);
+    const best = acts[mainOf({ acts, freq: a.f })]; // two sizes of a bet are one kind of play
     const mine = readAct(a.acts[a.a]);
     const k = mine.t === best.t ? "size" : mine.t + best.t;
     said.set(k, (said.get(k) || 0) + 1);
