@@ -154,7 +154,7 @@ const evenOf = (acts, first) => EVEN[acts.some((a) => a.t === "x") ? "own" : fir
  * (ok, best, acts, first) -> the hands of `ok` with that answer, or null where there are none and other places should be looked at. After `tries` of those any answer will do.
  */
 function answerFor(aim, tries) {
-  const goal = new Map(Object.values(EVEN).map((m) => [m, Object.keys(m)[draw(Object.values(m))]]));
+  const goal = aim && new Map(Object.values(EVEN).map((m) => [m, Object.keys(m)[draw(Object.values(m))]]));
   const pickOut = (ok, best, acts, first) => {
     if (aim === "live" || tries <= 0) return ok;
     const l = ok.map((x, i) => x && best[i] === goal.get(evenOf(acts, first)));
