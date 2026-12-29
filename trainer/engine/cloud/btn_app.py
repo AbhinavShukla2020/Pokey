@@ -28,7 +28,7 @@ NAME, POT, LINE = "btn-library", "btn-bb", "f f f R f c"
 CAP, ACCOUNT, SINCE = 95.0, 170.0, "2026-12-28"
 RUST, STARTS, STARTUP, SECONDS = "1.100.1", 3, 120, 6000
 # GiB and cores: how many at once. With 8 cores where nothing else is said; the others are for one comparison.
-KINDS = {"g8c8": 12, "g12c8": 30, "g14c8": 30, "g20c8": 36, "g8c4": 2, "g20c16": 2}
+KINDS = {"g8c8": 8, "g12c8": 40, "g13c8": 8, "g19c8": 34, "g14c8": 2, "g20c8": 2, "g8c4": 2, "g20c16": 2}
 parts = lambda k: tuple(int(x) for x in re.fullmatch(r"g(\d+)c(\d+)", k).groups())
 rate = lambda k: parts(k)[1] * guard.CORE_HOUR + parts(k)[0] * guard.GIB_HOUR
 # Seconds a flop of each kind took with 8 threads before the vector code (92 flops, ledgers of 27 December); a list may say how much of it is needed now (--pace).
@@ -282,9 +282,7 @@ def main():
         if (out / "flops" / f"{POT}-{flop}.bin").exists() and not kind:
             continue
         k = price.kind_of(flop)
-        gb = {"three suits": 20, "three suits, pair": 14, "two suits": 14, "one suit": 8}[k]
-        if len(set(flop[::2])) < 3 and k == "two suits":
-            gb = 14
+        gb = {"three suits": 19, "three suits, pair": 13, "two suits": 12, "one suit": 8}[k]  # the most any of 112 flops held: 17.9, 11.5, 11.4 and 5.3 GiB
         kind = kind[0] if kind else f"g{gb}c8"
         expect = TOOK[k] * pace * {4: 1.85, 8: 1, 16: 0.55}[parts(kind)[1]]
         jobs.append({"flop": flop, "kind": kind, "expect": expect, "named": [flop, kind] in lines})
