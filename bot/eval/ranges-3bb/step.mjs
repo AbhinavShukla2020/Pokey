@@ -119,12 +119,13 @@ if (what === "flops") {
     const V = fits(P, S[o]);
     const t0 = Date.now();
     const got = G.play(P, V, other(o));
+    if (Math.max(...got.gain) > 0.001) throw new Error("the game before the flop is not solved: " + got.gain);
     const now = G.rangesOf(got.play);
     const last = k > 1 ? read(`${dir}/${k - 1}/ranges.json`)[o].used : now;
     // Half of what was solved for last, half of what now follows from it.
     const used = Object.fromEntries(SOLVES.map((t) => [t, now[t].map((r, p) => r.map((x, h) => (x + last[t][p][h]) / 2))]));
     notes.push([o, { used, now, play: got.play }]);
-    console.log(`${o}: the game took ${Math.round((Date.now() - t0) / 1000)} s; a player can still gain ${got.gain.map((x) => x.toFixed(5)).join(" and ")} bb`);
+    console.log(`${o}: the game took ${Math.round((Date.now() - t0) / 1000)} s and ${got.rounds} rounds; a player can still gain ${got.gain.map((x) => x.toFixed(5)).join(" and ")} bb`);
     jobs.push(...solves(o, got, used, flops.quarters[QUARTER(k)].slice(0, first)));
   }
   // Flop by flop over all openers and pots, so that what is there at a stop is of one kind.
@@ -153,6 +154,7 @@ if (what === "flops") {
     const oth = other(o);
     const V = fits(P, S[o]);
     const last = G.play(P, V, oth);
+    if (Math.max(...last.gain) > 0.001) throw new Error("not solved: " + last.gain);
     const play = average([...[K - 2, K - 1, K].map((r) => read(`${dir}/${r}/ranges.json`)[o].play), last.play]);
     const ranges = G.rangesOf(play);
     // 1. The final ranges against those that each quarter was solved for.

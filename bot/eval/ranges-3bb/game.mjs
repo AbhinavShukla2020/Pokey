@@ -106,9 +106,10 @@ const read = ({ mean, slope }, [m, m2]) => mean.map((a, h) => (a ? a[0] + slope[
 
 /**
  * Solves the game. `V`: {c, r3, r4: [big blind's fit, opener's fit]}; `other`: {A, p}: what an open earns when somebody in between comes in, times how often, and how often nobody does.
+ * Goes on until neither player can gain `goal` bb, at most `rounds`. Every `fresh` rounds the values are read again for the ranges played by then.
  * Returns the plays by hand and what each player could still gain.
  */
-export function play(P, V, other, { rounds = 6000, fresh = 1000, start } = {}) {
+export function play(P, V, other, { rounds = 60000, fresh = 500, goal = 0.0009, start } = {}) {
   const { M, all: E } = P;
   const mv = (r) => { const o = f64(); for (let h = 0; h < N; h++) { let s = 0; for (let q = 0; q < N; q++) s += M[h * N + q] * r[q]; o[h] = s; } return o; };
   const me = (r) => { const o = f64(); for (let h = 0; h < N; h++) { let s = 0; for (let q = 0; q < N; q++) s += M[h * N + q] * r[q] * E[h * N + q]; o[h] = s; } return o; };
@@ -168,6 +169,15 @@ export function play(P, V, other, { rounds = 6000, fresh = 1000, start } = {}) {
   learn(s);
   // What a player's own play before a decision weighs in the average.
   const reach = (s) => ({ open: one, v3: s.open[1], vj: times(s.open[1], s.v3[2]), bb: one, v4: s.bb[2], jv: s.bb[2] });
+  // What the best answers would add, from the last decisions back.
+  const gains = (out) => {
+    const w = worth(out);
+    const top = structuredClone(out);
+    const greedy = (k, w) => { for (let h = 0; h < N; h++) { let b = 0; for (let a = 1; a < D[k]; a++) if (w[k][a][h] > w[k][b][h]) b = a; for (let a = 0; a < D[k]; a++) top[k][a][h] = +(a === b); } };
+    const gain = (last, mid, first) => { const mix = { ...out }; for (const k of [...last, mid, first]) { greedy(k, worth(mix)); mix[k] = top[k]; } const b = worth(mix); let g = 0, n = 0; for (let h = 0; h < N; h++) { n += CNT[h]; g += (CNT[h] * (sum(b[first].map((x, a) => x[h] * mix[first][a][h])) - sum(w[first].map((x, a) => x[h] * out[first][a][h])))) / base[h]; } return g / n; };
+    return [gain(["vj"], "v3", "open"), gain(["v4", "jv"], "bb", "bb")];
+  };
+  let done = 0;
   for (let t = 1; t <= rounds; t++) {
     const w = worth(s);
     for (const k in D) for (let h = 0; h < N; h++) {
@@ -177,18 +187,14 @@ export function play(P, V, other, { rounds = 6000, fresh = 1000, start } = {}) {
     }
     s = Object.fromEntries(Object.keys(D).map((k) => [k, strat(R[k])]));
     const r = reach(s);
-    for (const k in D) for (let a = 0; a < D[k]; a++) for (let h = 0; h < N; h++) A[k][a][h] += t * (r[k][h] + 1e-9) * s[k][a][h];
-    if (t % fresh === 0 && t < rounds) learn(avg());
+    for (const k in D) for (let a = 0; a < D[k]; a++) for (let h = 0; h < N; h++) A[k][a][h] += t * t * (r[k][h] + 1e-9) * s[k][a][h];
+    if (t % fresh === 0 && t < rounds) { const now = avg(); learn(now); done = t; if (t >= 4 * fresh && Math.max(...gains(now)) < goal) break; }
   }
   const out = avg();
   learn(out);
   const w = worth(out);
-  // What the best answers would add, from the last decisions back.
-  const top = structuredClone(out);
-  const greedy = (k, w) => { for (let h = 0; h < N; h++) { let b = 0; for (let a = 1; a < D[k]; a++) if (w[k][a][h] > w[k][b][h]) b = a; for (let a = 0; a < D[k]; a++) top[k][a][h] = +(a === b); } };
-  const gain = (last, mid, first) => { const mix = { ...out }; for (const k of [...last, mid, first]) { greedy(k, worth(mix)); mix[k] = top[k]; } const b = worth(mix); let g = 0, n = 0; for (let h = 0; h < N; h++) { n += CNT[h]; g += (CNT[h] * (sum(b[first].map((x, a) => x[h] * mix[first][a][h])) - sum(w[first].map((x, a) => x[h] * out[first][a][h])))) / base[h]; } return g / n; };
   const each = Object.fromEntries(Object.keys(D).map((k) => [k, w[k].map((x) => x.map((y, h) => y / base[h]))]));
-  return { play: out, gain: [gain(["vj"], "v3", "open"), gain(["v4", "jv"], "bb", "bb")], worth: each, val, base };
+  return { play: out, gain: gains(out), rounds: done, worth: each, val, base };
 }
 /** The ranges of the three pots out of a play: {c, r3, r4: [big blind, opener]}. */
 export const rangesOf = (s) => {
