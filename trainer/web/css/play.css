@@ -9,7 +9,7 @@
 .playroom .deal{animation:none}
 @media(prefers-reduced-motion:no-preference){.playroom .deal.fresh{animation:deal .18s var(--ease) both;animation-delay:calc(var(--i)*30ms)}}
 /* who acts, who acted, who won */
-.playroom .plate{position:relative}.seat.turn .plate{box-shadow:0 0 0 3px var(--brand)}.seat.won .plate{background:#137046;color:#fff}.seat.won .plate span{color:#fff}
+.playroom .plate{position:relative}.seat.turn .plate{box-shadow:0 0 0 3px var(--brand)}.seat.won .plate{background:#137046;color:#fff}.playroom .seat.won .plate :is(b,span){color:#fff}
 .plate .did{position:absolute;left:50%;bottom:calc(100% - 4px);translate:-50% 0;font-size:13px;font-weight:700;line-height:1;background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 8px;z-index:1}.seat:is(.out,.hero) .did{display:none}
 /* what a seat won takes the place of its stack */
 .plate .did.win{position:static;translate:none;background:none;color:inherit;padding:0;font:800 1.1em/1.15 var(--disp);font-variant-numeric:tabular-nums}.seat:not(.hero) .plate:has(.win)>span:not(.did){display:none}
