@@ -142,7 +142,7 @@ kbd{font:600 12px/1.3 var(--body);border:1px solid currentColor;border-radius:5p
 /* a phone: five cards keep clear of the seats beside them, and bets of their owner's cards */
 @container (max-width:480px){.felt.five>*{--w1:min(10cqw,13.6cqh)}}
 /* a short window, as on a small phone: the seat across lies flat and the board moves up to clear the player's cards */
-@container (max-height:340px){.felt>*{--chip:18px}.seat:not(.hero) .plate .stk{font-size:1.12em;line-height:1.03;height:1.03em}.felt.places .seat.out .plate .stk{font-size:1em;height:1.15em}.seat.top:not(.out){display:flex;align-items:center;gap:4px}.seat.top .theirs{margin-bottom:0}.middle{bottom:21%;gap:3px}.pot b{font-size:23px}.pot small{display:none}.seat .plate{padding-block:2px 3px}.seat.out .plate span{display:none}
+@container (max-height:340px){.felt>*{--chip:18px}.seat:not(.hero) .plate .stk{font-size:1.12em;line-height:1.03;height:1.03em}.felt.places .seat.out .plate .stk{font-size:1em;height:1.15em}.felt.places .seat.out .plate{padding-block:2px 3px}.seat.top:not(.out){display:flex;align-items:center;gap:4px}.seat.top .theirs{margin-bottom:0}.middle{bottom:21%;gap:3px}.pot b{font-size:23px}.pot small{display:none}.seat .plate{padding-block:2px 3px}.seat.out .plate span{display:none}
 .full .theirs:has(.back){display:none}.full .seat:not(.hero) .plate{padding-inline:7px;min-width:0}}
 @container (max-height:260px){.pot .pile{display:none}}
 /* on a phone an amount with cents is set smaller */
