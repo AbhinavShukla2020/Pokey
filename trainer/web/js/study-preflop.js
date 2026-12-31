@@ -14,6 +14,7 @@ import { mixFill, rangeGrid } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, onlyRow, readLine, resolve, sameLine, seg, shade, share, spotName, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
 import { go, icon } from "./app.js";
+import { CHECKED_RAISES, usualRaise } from "./trust.js";
 import { unit } from "./setup.js";
 import { BORROWED, beforeLojack, borrowed, tighter } from "./seats.js";
 import { eitherWay, mixSaid, openSay, saidShare, turnedSay } from "./close-opens.js";
@@ -51,6 +52,7 @@ let own = 0; // the table size chosen in "How you play", once taken over
 let state = { players: 6, stack: 100, line: ["f", "f", "f"], at: 3, k: null, seat: null, focus: null };
 
 export async function show(el, opt, ctx) {
+  if (opt.seats) return (await import("./pre-seats.js")).show(el, opt, ctx);
   if (opt.line || opt.players || opt.stack) {
     const players = SPOTS[opt.players] ? opt.players : 6;
     // Three to five players are a table of six whose first seats have folded: the solver has the same answers for both.
@@ -269,7 +271,9 @@ export async function show(el, opt, ctx) {
     };
     const ask = h("div.wrap.wk-links");
     const drawAsk = () => fill(ask, tutorLink(async () => (seat === me ? says.told : (x) => x)(await topic(pf, line, state.k ?? undefined)), state.k === null ? "Ask the tutor" : `Ask about ${className(state.k)}`), ok && h("button.btn.small.quiz-start", { type: "button", onclick: quiz }, "Quiz me here"), drillLink(!lent && drillFor(line, state)),
-      onSheet(line) >= 0 && h("button.btn.small", { type: "button", onclick: () => go("opening", { seat: onSheet(line), from: "study" }) }, "Opening hands on one page"));
+      onSheet(line) >= 0 && h("button.btn.small", { type: "button", onclick: () => go("opening", { seat: onSheet(line), from: "study" }) }, "Opening hands on one page"), bySeat(line) && h("button.btn.small", { type: "button", onclick: () => ctx.open("preflop", { seats: bySeat(line), to: usualRaise(line, state.players, state.stack) || undefined, k: state.k ?? undefined }) }, "Every seat on one chart"));
+    /** The part of pre-seats.js this decision stands in, if any. */
+    function bySeat(l) { return onSheet(l) >= 0 ? "open" : CHECKED_RAISES.includes(usualRaise(l, state.players, state.stack)) ? "bb" : null; }
     /** Which of the four seats of opening-page.js is to act here, or -1. */
     function onSheet(l) { return state.players >= 6 && state.stack === 100 && l.length >= state.players - 6 && l.length < state.players - 2 && l.every((t) => t === "f") ? l.length - (state.players - 6) : -1; }
     /** Hands from this range as questions, with the chart covered until each is answered. */
