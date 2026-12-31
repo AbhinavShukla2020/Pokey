@@ -2,7 +2,7 @@
 //!   pairflops JOBS.jsonl OUT_DIR [THREADS, default 2]
 //! A line of JOBS: {"id", "board", "pot", "stack", "ranges": [169 weights, 169 weights], "target": 0.0014, "steady", "buckets": see Config in live.rs} in bb, out of position first; `combos`: true for 1326 weights a side.
 //! Writes OUT_DIR/ID.json, complete or not at all: {id, exploit, iters, secs, mb, v: [[169 values], ..], n: [[169 weights of the other range that the hand meets], ..], w: [[..]]}. A value is what the hand
-//! wins from the flop on in bb, the pot counted, what it puts in later taken off. What is there is not solved again. GUARD=PROGRAM is asked before every flop: while it fails, nothing starts.
+//! wins from the flop on in bb, the pot counted, what it puts in later taken off. What is there is not solved again. GUARD=PROGRAM is asked before every flop and every 25 rounds: while it fails, nothing starts and a solve under way waits; `secs` leaves the waiting out.
 //! One flop needs one thread, so two flops run side by side.
 use pokey_bot::{cards::*, game::Rake, live::{Config, LiveSolver}, solver::*};
 use serde_json::{json, Value};
@@ -18,6 +18,17 @@ fn list(v: &Value) -> Vec<f32> {
 /// What each hand meets of a range given by combo.
 fn met(c: usize, foe: &[(usize, f32)]) -> f32 {
     foe.iter().filter(|f| apart(c, f.0)).map(|f| f.1).sum()
+}
+
+/// Waits while GUARD says no; how long it waited. A solve that is under way stays in memory meanwhile.
+fn wait() -> Duration {
+    let t = Instant::now();
+    if let Ok(g) = std::env::var("GUARD") {
+        while !std::process::Command::new(&g).status().is_ok_and(|s| s.success()) {
+            std::thread::sleep(Duration::from_secs(60));
+        }
+    }
+    t.elapsed()
 }
 
 /// The flop solved to its goal; then `also` times as many rounds, one after the other, each with an answer of its own (ID@2 and so on).
@@ -36,18 +47,21 @@ fn solve(j: &Value, give: &mut dyn FnMut(&str, Value)) {
     let mut s = LiveSolver::new(spot, &sizes, &[], Config { budget: 2_400_000_000, steady: j["steady"].as_u64().map_or(u32::MAX, |x| x as u32), buckets: j["buckets"].as_u64().unwrap_or(64) as usize, ..Default::default() }).expect("a range is empty");
     let target = j["target"].as_f64().unwrap() as f32;
     let mut e = 1.0;
+    let mut idle = Duration::ZERO;
     let mut trail = vec![];
     while e > target && s.iters < 6000 {
+        idle += wait();
         e = 2.5 * s.solve(25, Duration::MAX) + 0.001; // `distance` in lib.rs
-        trail.push(json!([s.iters, e, t.elapsed().as_secs_f32()]));
+        trail.push(json!([s.iters, e, (t.elapsed() - idle).as_secs_f32()]));
     }
     let done = s.iters;
-    give(j["id"].as_str().unwrap(), values(j, &s, e, t.elapsed().as_secs_f32(), &trail));
+    give(j["id"].as_str().unwrap(), values(j, &s, e, (t.elapsed() - idle).as_secs_f32(), &trail));
     for x in j["also"].as_array().into_iter().flatten().filter_map(|x| x.as_u64()) {
         while s.iters < done * x as u32 {
+            idle += wait();
             e = 2.5 * s.solve(25, Duration::MAX) + 0.001;
         }
-        give(&format!("{}@{x}", j["id"].as_str().unwrap()), values(j, &s, e, t.elapsed().as_secs_f32(), &trail));
+        give(&format!("{}@{x}", j["id"].as_str().unwrap()), values(j, &s, e, (t.elapsed() - idle).as_secs_f32(), &trail));
     }
 }
 
@@ -97,16 +111,13 @@ fn main() {
     let dir = std::path::PathBuf::from(&a[2]);
     std::fs::create_dir_all(&dir).unwrap();
     let next = AtomicUsize::new(0);
-    let guard = std::env::var("GUARD").ok();
     std::thread::scope(|sc| {
         for _ in 0..a.get(3).map_or(2, |x| x.parse().unwrap()) {
             sc.spawn(|| loop {
                 let Some(j) = jobs.get(next.fetch_add(1, Ordering::SeqCst)) else { return };
                 let to = dir.join(format!("{}.json", j["id"].as_str().unwrap()));
                 if to.exists() && j["also"].as_array().into_iter().flatten().all(|x| dir.join(format!("{}@{x}.json", j["id"].as_str().unwrap())).exists()) { continue; }
-                while guard.as_ref().is_some_and(|g| !std::process::Command::new(g).status().is_ok_and(|s| s.success())) {
-                    std::thread::sleep(Duration::from_secs(60));
-                }
+                wait();
                 solve(j, &mut |id, o| {
                     let to = dir.join(format!("{id}.json"));
                     let new = to.with_extension("new");
