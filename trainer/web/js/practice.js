@@ -1060,7 +1060,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const text = troubleSay(e);
     fill(stage, h("div.load", { role: "alert" }, h("h2", e?.offLine ? "This hand ends here" : e?.spent ? "No more hard hands for now" : "No spot this time"), h("p", text)));
     fill(fb);
-    fill(dock, e?.spent ? (mode === "drill" && chosen.id === "open" ? [toBlind(), toAdapts("")] : toAdapts()) : e?.newer ? btn(".main", "Load the page again", () => (window.pokeyLoad || (() => location.reload()))((x) => toast(x))) : btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), e?.again && onceMore(), mode === "endless" && (choice() === "post" || (e?.spent && choice() === "pre")) && toBoth(), partly() && chosen.whole && btn("", "Deal all of it", dealAll), btn("", "Choose another drill", finish));
+    fill(dock, e?.spent ? (mode === "drill" && chosen.id === "open" ? [toBlind(), toAdapts("")] : toAdapts()) : e?.newer ? btn(".main", "Load the page again", () => (window.pokeyLoad || (() => location.reload()))((x) => toast(x))) : btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), e?.again && onceMore(), mode === "endless" && (choice() === "post" || (e?.spent && choice() === "pre")) && toBoth(), partly() && chosen.whole && btn("", "Deal all of it", dealAll), btn("", e?.spent && count ? "Summary, then another drill" : "Choose another drill", finish));
   };
 
   /** A custom drill of which only the reliable part is dealt (trust.js), and the way to the rest. */
