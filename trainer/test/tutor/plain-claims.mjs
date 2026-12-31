@@ -247,11 +247,12 @@ const TELLING_PRE = [
     return trusted(t, d) && mine.slice(0, 2) === m[2].slice(0, 2) && mine[2] === (m[1] === "suited" ? "s" : "o") && m[2][2] === (m[1] === "suited" ? "o" : "s") && (m[1] === "suited") === (m[3] === "a fold")
       && sideOf(d, m[2]) === (m[1] === "suited" ? "fold" : "play") && sideOf(d, t.k) === (m[1] === "suited" ? "play" : "fold") && (!m[4] || (m[4] === "raise") === !t.foe);
   }],
-  ["plain: how far down", /^Do not go much lower: (\S+) is a fold here\.$/, (m, t, d) => {
+  ["plain: how far down", /^Do not go much lower: (\S+) is (a fold|only close) here\.$/, (m, t, d) => {
     const mine = C.className(t.k);
     const [x, y] = [mine, m[1]].map((h) => NAMES.indexOf(h[1]));
     const pair = mine.length === 2;
     if (!trusted(t, d) || (pair ? m[1].length !== 2 : mine[0] !== m[1][0] || mine[2] !== m[1][2]) || x - y < 1 || x - y > 2) return false;
+    if (m[2] === "only close") return sideOf(d, t.k) === "play" && x - y === 1 && sideOf(d, m[1]) === "open" && d.view.measured?.[C.classFrom(m[1])]?.how !== "rough";
     return sideOf(d, t.k) === "play" && [...NAMES.slice(0, y + 1)].every((z) => sideOf(d, pair ? z + z : m[1][0] + z + m[1][2]) === "fold");
   }],
   ["plain: even a better one falls short", /^Even (\S+) is (only close|a fold) here\.$/, (m, t, d) => {
@@ -267,7 +268,7 @@ const TELLING_PRE = [
     const [p, q] = [...mine].map((z) => NAMES.indexOf(z));
     const kin = m[3] ? (z) => (z > q && z < p ? NAMES[p] + NAMES[z] + (m[2] === "Suited" ? "s" : "o") : null) : m[1] === "Pairs" ? (z) => (z > p ? NAMES[z] + NAMES[z] : null) : (z) => (z > p ? NAMES[z] + NAMES[z - (/row/.test(m[1]) ? 1 : 2)] + "s" : null);
     const list = [...NAMES].map((_, z) => kin(z)).filter(Boolean);
-    const like = m[3] ? (RANK[p] === m[3] || (m[3] === "six" && p === 4)) && mine[2] === (m[2] === "Suited" ? "s" : "o") : m[1] === "Pairs" ? p === q : mine[2] === "s" && p - q === (/row/.test(m[1]) ? 1 : 2);
+    const like = m[3] ? (RANK[p].replace(/e$/, "") === m[3].replace(/e$/, "") || (m[3] === "six" && p === 4)) && mine[2] === (m[2] === "Suited" ? "s" : "o") : m[1] === "Pairs" ? p === q : mine[2] === "s" && p - q === (/row/.test(m[1]) ? 1 : 2);
     const j = list.indexOf(h);
     return trusted(t, d) && like && j >= 0 && sideOf(d, t.k) === "fold" && (m[4] === "raising") === !t.foe && list.slice(j).every((z) => sideOf(d, z) === "play") && (j === 0 || sideOf(d, list[j - 1]) !== "play") && !!m[6] === (j === list.length - 1);
   }],
@@ -504,7 +505,7 @@ export const POST = [
     const all = sum(l.map((x) => x[1]));
     return sum(l.filter(([a]) => (m[2] === "smaller" ? a.to < d.acts[i].to : a.to > d.acts[i].to)).map((x) => x[1])) > 0.59 * all;
   }],
-  ["plain: what the size wants", /^A bluff lives on folds\.$|^With your .* you want those folds\.$/, (m, t, d) => { const x = t.bets[t.at]; return t.does === "r" && x.foldsBetter > 0.24 && (/^A bluff/.test(m[0]) ? isBluff(t, x, d) : mine(m.input, d) && !isBluff(t, x, d)); }],
+  ["plain: what the size wants", /^A bluff lives on folds\.$|^Your .* (?:is|are) no pure bluff, but you want those folds\.$/, (m, t, d) => { const x = t.bets[t.at]; return t.does === "r" && x.foldsBetter > 0.24 && (/^A bluff/.test(m[0]) ? isBluff(t, x, d) : mine(m.input, d) && !isBluff(t, x, d)); }],
   ["plain: what the size changes", /^The bigger (?:bet|raise) gets some more folds, but not enough to pay for what it risks\.$|^The bigger (?:bet|raise) drives out worse|^Enough worse hands(?: like .*)? would also pay|^\S+ gives up more hands against the bigger|^The smaller (?:bet|raise) gets nearly as much done|^We cannot point to one clear reason for it/, (m, t, d, b, i) => {
     const [x, y] = [t.bets[t.at], t.bets[i]];
     // Hands named beside a size fold to the bigger bet and stay for the smaller one, or pay the bigger one too.
@@ -675,6 +676,7 @@ export const PRE = [
 const share = (d) => d.toCall / (model.price(d).win - d.toCall);
 /** Rules of plain.js itself. The others come from because.js and preflop-why.js and are checked by TIPS there. */
 const OWN_TIPS = [
+  ["plain rule: the right bet, far too big", /^When a bet is right, the size still has to be\. Ask which worse hands pay this much, and what you risk for it\.$/, (t, d, b) => t.does === "r"],
   ["plain rule: check to who bet last", /^The other player raised or bet last and you act first: check nearly everything to them, and decide once they have bet\.$/, (t, d) => allCheck(d)],
   ["plain rule: facing a bet", /^Facing a bet, do not ask how good|^Folding is not giving up\.|^Before you call, think one street ahead|^When a call only just breaks even, the house/, (t, d, b, m) => t.does === "f" && (!/one street ahead/.test(m) || t.call.later)],
   ["plain rule: a call", /^You do not need to be sure you are ahead to call|^A hand that can win a big pot later/, (t, d, b, m) => (t.does === "c" || (/^You do not/.test(m) && t.rare(d) && t.does === "r")) && (!/big pot later/.test(m) || t.call.later)],
@@ -940,7 +942,7 @@ export function voiceFault(p, d, i) {
 /** "A five or a ten makes a straight": those ranks and no others, each dealt and held against what the board makes alone. Gives the sentence as it was
  * before the cards had names, which has its own rule, or null where a name is wrong. */
 export function cardsSaid(text, d) {
-  const m = /(, and |but |improve: )((?:an? \w+)(?: or an? \w+)?) makes a straight/.exec(text);
+  const m = /(, and |[Bb]ut |improve: )((?:an? \w+)(?: or an? \w+)?) makes a straight/.exec(text);
   if (!m) return text;
   const straight = (l) => /^straight/.test(l);
   const got = new Set();

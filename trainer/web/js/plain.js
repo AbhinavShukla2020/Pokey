@@ -291,7 +291,7 @@ function post(d, i, opt) {
   const first = !!pass || (/very strong/.test(more) && !near);
   const body = /Folding throws|It throws/.test(slip) ? main.replace(/, so folding would give up .*?\./, ".") : main;
   const text = more && slip.length + body.length + more.length < (pass ? 340 : 300) ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
-  return text ? { text, tip: up || (x.code === "raiseCosts" && did === "raise") ? told(d, "plain raise", RAISED[kindOf(best)])[1] : beaten ? "On the river a good hand bets to be called by worse ones. When most calls come from better hands, check." : rule(d, x, did, pass && !near), code: x.code } : null;
+  return text ? { text, tip: up || (x.code === "raiseCosts" && did === "raise") ? told(d, "plain raise", RAISED[kindOf(best)])[1] : stack && near ? "When a bet is right, the size still has to be. Ask which worse hands pay this much, and what you risk for it." : beaten ? "On the river a good hand bets to be called by worse ones. When most calls come from better hands, check." : rule(d, x, did, pass && !near), code: x.code } : null;
 }
 /** Where nearly every hand checks, that comes before any reason about this one: who bet or raised last goes on, and whoever acts first waits for it. */
 function passSay(d, m) {
@@ -618,7 +618,7 @@ function size(d, x, o, act, m, i) {
   if (/to the bigger one/.test(x.lead)) {
     const gone = mine && best ? like(m.over(turn(mine, best)), m.over(m.theirs), d, true) : "";
     // A pair that is ahead now and then is no bluff, though it wants the folds as well.
-    return `The right idea, but too small. ${o} gives up more hands against the bigger ${act}${gone ? `, better hands${gone} among them` : ""}. ${best && bluffs(d, m, best) ? "A bluff lives on folds." : `With ${own(d)[0]} you want those folds.`}`;
+    return `The right idea, but too small. ${o} gives up more hands against the bigger ${act}${gone ? `, better hands${gone} among them` : ""}. ${best && bluffs(d, m, best) ? "A bluff lives on folds." : `${cap(own(d)[0])} ${verb(own(d), "is", "are")} no pure bluff, but you want those folds.`}`;
   }
   if (x.more) return `The right idea, but too big. The bigger ${act} gets some more folds, but not enough to pay for what it risks.`;
   if (/bb more, and/.test(x.lead)) return `The right idea, but too big. The smaller ${act} gets nearly as much done, and you lose less when it fails.`;
@@ -844,7 +844,7 @@ export function lineSay(d) {
   const [does, doing] = d.meet.first ? ["raise", "raising"] : ["play", "playing"];
   const name = className;
   if (b.twin !== undefined) return b.plays ? `Being suited makes the difference: ${name(b.twin)} is a fold here.` : `Being offsuit makes the difference: ${name(b.twin)} is good enough to ${does} here.`;
-  if (b.below !== undefined) return `Do not go much lower: ${name(b.below)} is a fold here.`;
+  if (b.below !== undefined) return `Do not go much lower: ${name(b.below)} is ${b.close ? "only close" : "a fold"} here.`;
   if (b.even !== undefined) return `Even ${name(b.even)} is ${b.close ? "only close" : "a fold"} here.`;
   const kind = b.kind === "pair" ? "Pairs" : b.kind === "row" ? "Suited cards in a row" : b.kind === "gap" ? "Suited cards with one gap" : `${b.kind === "suited" ? "Suited" : "Offsuit"} ${RANK[b.high]}${b.high === 4 ? "es" : "s"}`;
   return `${kind} are clearly worth ${doing} here ${b.only ? "only with" : "from"} ${name(b.from)}${b.only ? "" : " up"}.`;
@@ -885,8 +885,8 @@ function preWords(d, i, opt) {
   const goOn = r && free(d, r.on);
   const kick = (list, who) => kicker(d, who, list);
   const line = ["no open", "price allows", "loses", "price", "both", "pays", "open question"].includes(x.code) ? lineSay(d) : "";
-  // "Good hands and some weaker ones" tells a player nothing. It goes where there is a line to draw instead.
-  const theirs = () => ((t) => (line && / good hands and some weaker ones here\.$/.test(t) ? "" : t))(foeRange(d, m));
+  // "Good hands and some weaker ones" is true of nearly every raise and tells a player nothing: it only makes the answer longer.
+  const theirs = () => ((t) => (/ good hands and some weaker ones here\.$/.test(t) ? "" : t))(foeRange(d, m));
   // Who folded a hand to raise was too careful already: a rule that asks for better hands points the wrong way.
   const tooTight = kind === "raise" && d.acts[i]?.t === "f" && grade(d, i).score < 100;
   const say = (text, rules) => ({ text, tip: seatRule && ["no open", "price allows", "price", "short", "earns", "value", "pays", "both", "open question"].includes(x.code) ? seatRule : told(d, `plain ${x.code}`, fitting(m, tooTight ? rules.filter((y) => y[0] !== "count") : rules))[1], code: x.code });
