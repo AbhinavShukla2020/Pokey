@@ -263,6 +263,9 @@ Work stopped here on 31 December 2026. **Three-player turns stay hidden and ungr
   threads. It was tried on T18 only. For turns already seen: `SPECS=../eval/seen-turns/T11.txt SEEDS="1 2" TIMES=8 bot/exact/unseen-turns.sh`. The seen ones are in `bot/eval/seen-turns`.
 - *What a pass allows:* showing such turns in **Study only**, as play without prices, or with prices taken from the rivers solved again once those have been judged. To show them,
   `TURNS.shown` (multiway-lib.js) and the rounds of a turn solve have to change together. Practice would take them only from solves done ahead.
+- *Time in a browser:* T7 at 8x took 148 s in Chromium on this Mac, 124 for the rounds and 24 for the whole answer, with the app's engine and its one worker. The load was 11.7
+  at the start and up to 20 in between, so it may be quicker on a quiet Mac. That is under the 5 minutes, so Study could solve them. The rivers come on top, and T13 needs
+  1.4 times the work of T7. Phones were not timed.
 - *Grading needs its own test* of wrong marks, as the rivers had. Before that the rule for bets hardly anybody makes (`SELDOM`, off, 3% proposed) has to be settled: the
   count from four beginnings was planned above and never finished.
 
