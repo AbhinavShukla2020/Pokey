@@ -219,6 +219,7 @@ const claude = (opt) => {
     await p.waitForTimeout(2500);
     assert.equal((await p.log()).length, 1);
     await p.evaluate(() => (window.failWith = null));
+    await p.click('[data-fold="tutor"] summary');
     await p.click(".co-line .btn");
     await done(p);
   });
@@ -229,6 +230,7 @@ const claude = (opt) => {
     await answer(p);
     await p.waitForTimeout(2400);
     assert.equal((await p.log()).length, 0);
+    await p.click('[data-fold="tutor"] summary');
     await p.click(".co-line .btn");
     await done(p);
     assert.match(await p.text(".co-log"), /king helps/);

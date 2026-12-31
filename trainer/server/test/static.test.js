@@ -4,7 +4,8 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { start } from "./help.js";
+import { device, start } from "./help.js";
+import { SPOTS, statics } from "../src/static.js";
 
 function site(t) {
   const top = fs.mkdtempSync(path.join(os.tmpdir(), "pokey-web-"));
@@ -74,4 +75,37 @@ test("a changed file gets a new version", async (t) => {
   const two = JSON.parse((await raw(s.port, "/precache.json")).body);
   assert.notEqual(two.version, one.version);
   assert.notEqual((await raw(s.port, "/index.html")).headers.etag, tag);
+});
+
+test("solved spots do not come along with the first visit, and the browser goes by the same rule", async () => {
+  const web = new URL("../../web/", import.meta.url).pathname;
+  const worker = fs.readFileSync(path.join(web, "sw.js"), "utf8");
+  assert.ok(worker.includes(`const FLOPS = ${SPOTS};`), "sw.js and static.js have one rule");
+  const { shell, flops } = JSON.parse(await statics(web).precache());
+  const size = (l) => l.reduce((t, x) => t + x[2], 0) / 1e6;
+  assert.ok(size(shell) < 25, `${size(shell).toFixed(1)} MB would be kept on every phone at the first visit: ${shell.sort((a, b) => b[2] - a[2]).slice(0, 5).map((x) => x[0])}`);
+  // What says which spots there are belongs to the app: without it nothing could be found.
+  const names = new Set(shell.map((x) => x[0]));
+  for (const f of ["flops/index.json", "multi/index.json", "next/index.json", "late/index.json", "turns/index.json", "day/index.json", "rivers.json", "engine.wasm", "preflop.bin"]) assert.ok(names.has("data/" + f), f);
+  assert.ok(flops.some((x) => x[0].startsWith("data/late/")) && flops.some((x) => x[0].startsWith("data/next/")));
+});
+
+test("every file of the app is served as what it is with an account, and nothing of the solver without one", async (t) => {
+  const s = await start(t, { env: { REQUIRE_ACCOUNT: "1" } });
+  const d = device(s.base);
+  await d.join("ana@example.com");
+  const { shell, flops } = JSON.parse((await raw(s.port, "/precache.json")).body);
+  const kind = { html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", webmanifest: "application/manifest+json", wasm: "application/wasm", bin: "application/octet-stream", svg: "image/svg+xml", png: "image/png" };
+  const wrong = [];
+  const web = new URL("../../web/", import.meta.url).pathname;
+  const all = fs.readdirSync(web, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && !e.name.startsWith(".")).map((e) => path.relative(web, path.join(e.parentPath, e.name)));
+  const listed = new Set([...shell, ...flops].map((x) => x[0]));
+  assert.deepEqual(all.filter((f) => !listed.has(f)).sort(), ["package.json", "sw.js"], "all of them are on the list for offline use");
+  for (const [f, , size] of [...shell, ...flops]) {
+    const inside = await raw(s.port, "/" + f, { cookie: d.cookie }, "HEAD");
+    if (inside.status !== 200 || +inside.headers["content-length"] !== size || !inside.headers["content-type"].startsWith(kind[f.split(".").pop()] || "?")) wrong.push(`${f}: ${inside.status} ${inside.headers["content-type"]}`);
+    const outside = (await raw(s.port, "/" + f, {}, "HEAD")).status;
+    if (outside !== (f.startsWith("data/") ? 401 : 200)) wrong.push(`${f} without an account: ${outside}`);
+  }
+  assert.deepEqual(wrong, []);
 });

@@ -29,6 +29,8 @@ const shots = process.argv[2];
       sessionStorage.done = 1;
       for (const [k, v] of Object.entries(d)) localStorage.setItem(k, JSON.stringify(v));
     }, data);
+    // Under an answer the rest of the hand and the tutor stand in closed rows (js/study-fold.js): here they are opened as they come.
+    await p.addInitScript(() => new MutationObserver(() => document.querySelectorAll(".cf:not([open])").forEach((x) => (x.open = true))).observe(document, { childList: true, subtree: true }));
     await theme.choose(p, dark);
     p.shot = (n) => shots && p.screenshot({ path: `${shots}/${n}.png` });
     try {
@@ -76,6 +78,7 @@ const shots = process.argv[2];
     await test(`plan ${tag}`, { size, dark, data: { "pokey:meta:settings": { coach: "all" } } }, async (p) => {
       await drill(p, "cbet-ip");
       await planned(p);
+      await p.waitForFunction(() => !/^Looking/.test(document.querySelector(".ta-short").textContent), null, { timeout: 20000 }); // the chances take a moment
       assert.match(await p.locator(".ta-short").innerText(), /turn cards?/);
       await p.locator(".co-plan").scrollIntoViewIfNeeded();
       await p.waitForTimeout(250);

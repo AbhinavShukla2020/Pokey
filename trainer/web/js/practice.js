@@ -45,6 +45,7 @@ import { SPOTS, layout } from "./retest.js";
 import { foldsBySeat, habitOf, habitSay, leanIn, leanOf, leanSay, leanWord, seatsSum } from "./lean.js";
 import { reasonsPanel, verdictOf, whyPanel } from "./think.js";
 import { gradeAnswer, gradeStored, playOnly, sizeKept, wrongSize } from "./size-mark.js";
+import { fold } from "./study-fold.js";
 import { sizeReason, sizeRows, sizesOffer } from "./size-view.js";
 import { focusOn, testView } from "./retest-view.js";
 import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, whole } from "./practice-open.js";
@@ -646,11 +647,11 @@ const gain = (x, d = 2) => (unit().money ? (x > 0 ? "+" : "") + unit().say(x) : 
 const sixSaid = {}; // the spots at which it was said that the table is smaller than the player's: one for each reason, for this visit
 let skips = 0; // replays skipped by hand in a row
 let allReasons = false; // whether every reason is open, for this visit
-let studied = null; // the answer whose spot was opened in Study, with the run it belongs to: coming back shows it again
+let studied = null; // the answer whose spot was opened in Study, with the run it belongs to: coming back shows it again. Or the summary of a run, kept as it stands: {run, t}
 /** The very spot in Study, with every hand of both players. The practice left open waits (practice-open.js). */
 async function inStudy(d) {
   const o = await import("./tutor-spot.js").then(async (m) => m.studyLink(await m.findSpot({ decision: d }, {}), d.hero?.cards?.length === 2 ? combo(...d.hero.cards) : null)).catch(() => null);
-  if (o) studied = current?.answered?.() || null, go("study", o);
+  if (o) studied = current?.answered?.() || current?.summary?.() || null, go("study", o);
   else toast("This spot cannot be opened in Study.");
 }
 /** Everything about one answer. The solver's shares are on the action tiles (`told`); under the verdict is room for words. `more` holds the buttons that only make sense while practising. */
@@ -726,7 +727,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     turned && h("p.pr-better.pr-turned", unit().text(turned)),
     planned,
     thinking?.el,
-    !e.since && sizeReason(e), sizesOffer(e),
+    !e.since && (wrongSize(g) ? sizeReason(e) : fold("size", "Why this size?", sizeReason(e))), sizesOffer(e),
     d.pair && pairView(d, answers),
     sizes && h("p.pr-better", sizes),
     !lead && rough && h("p.soft", rough),
@@ -739,13 +740,14 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     d.twice && h("p.soft.pr-twice", "You had just seen this hand, so it does not count towards your progress."),
     d.note && h("p.soft", unit().text(d.note)),
     coach.el, rest, tools,
-    fresh ? h("details.pr-deep", { ontoggle: (ev) => ev.target.open && !body.firstChild && ranges.firstChild.click() }, h("summary", "Look deeper"), ranges, body) : [ranges, body],
+    fresh ? h("details.pr-deep", { ontoggle: (ev) => ev.target.open && !body.firstChild && ranges.firstChild.click() }, h("summary", "Look deeper"), ranges, body) : fold("range", "Ranges and hand", h("div.pr-ranges", ranges, body), { start: !!first }),
     !fresh && !planned && d.street > 0 && !d.proxy && h("div.pr-mk", planLink(() => spotOf(d), ".quiet")),
-    !d.street && !fresh && bigOpen(d),
     // Once a visit for each reason: the player asked for a bigger table than this pot can be dealt at. Said after the answer, for before it the table needs the room.
     d.seats?.length === 6 && wantedSeats() > 6 && (sixSaid[!!d.multi] ??= d) === d && h("p.soft.pr-exact.pr-six", `${d.multi ? "Pots with three or more players" : "Spots like this one"} are dealt six-handed for now, not at a table of ${wantedSeats()} like yours.`),
-    !d.street && !fresh && h("p.soft.pr-exact", "The preflop charts come from self-play. They are rough for borderline hands and rare lines, so read 60% as mostly."),
-    !fresh && d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(Math.max(d.exploit, 0.001), 1)} of the pot for these bet sizes, on average. ${d.street > 1 && wrongLine(d) > margin(d) ? `One hand can be off by more, and other ranges or more bet sizes can change an answer. So a play the solver seldom makes is called wrong only from ${pct(wrongLine(d), 0)} of the pot` : `One hand can be off by more, so a gap under ${pct(wrongLine(d), 1)} of the pot is not held against you`}.`));
+    !fresh && fold("about", "About these numbers", h("div.pr-about",
+      !d.street && !fresh && bigOpen(d),
+      !d.street && !fresh && h("p.soft.pr-exact", "The preflop charts come from self-play. They are rough for borderline hands and rare lines, so read 60% as mostly."),
+      !fresh && d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(Math.max(d.exploit, 0.001), 1)} of the pot for these bet sizes, on average. ${d.street > 1 && wrongLine(d) > margin(d) ? `One hand can be off by more, and other ranges or more bet sizes can change an answer. So a play the solver seldom makes is called wrong only from ${pct(wrongLine(d), 0)} of the pot` : `One hand can be off by more, so a gap under ${pct(wrongLine(d), 1)} of the pot is not held against you`}.`))));
   lay();
   return out;
 }
@@ -1663,6 +1665,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const keep = [...root.children].map((x) => [x, [...x.childNodes]]);
     const was = [root.className, now];
     const at = scrollY;
+    const sides = [stage, fb].map((x) => [x, x.scrollTop]); // on a computer the columns scroll by themselves
     now = on ? { d: e.d, e } : null;
     root.className = "pr split done";
     fill(stage, h("div.pr-spot", h("b", e.d.title), h("span.soft", story(e.d))), pokerTable(e.d));
@@ -1674,6 +1677,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       [root.className, now] = was;
       hush();
       scrollTo(0, at);
+      sides.forEach(([x, y]) => (x.scrollTop = y));
     }))));
     scrollTo(0, 0);
   }
@@ -1828,6 +1832,32 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     answered: () => (over || chosen?.own || !now?.e || hand?.state?.trail?.length > 1 ? null : { e: now.e, mode, drill: chosen?.id, soon: back2.filter((x) => x.d), t: Date.now() }),
     /** What show() needs to go on with this later. A hand from the tutor or the history has no such name. */
     place: () => (over || chosen?.own ? null : { ...(mode === "drill" ? { drill: chosen.id, ...(chosen.everything && { everything: true }) } : { mode, ...(test && { focus: about.id }) }), resume: true }),
+    /** The summary, or an answer opened from it, for the way back from Study: the same elements, so rows stay open and nothing is worked out again. */
+    summary() {
+      if (!over) return null;
+      const at = [root, ...root.querySelectorAll("*")].filter((x) => x.scrollTop > 0).map((x) => [x, x.scrollTop]);
+      const [page, main] = [scrollY, document.getElementById("main")?.scrollTop || 0];
+      const run = {
+        sleep() {
+          calm();
+          document.removeEventListener("keydown", onKey);
+        },
+        wake(to) {
+          el = to;
+          fill(el, root);
+          document.addEventListener("keydown", onKey);
+          const back = () => {
+            if (!root.isConnected) return;
+            at.forEach(([x, y]) => (x.scrollTop = y));
+            document.getElementById("main")?.scrollTo?.(0, main);
+            scrollTo(0, page);
+          };
+          back();
+          requestAnimationFrame(back); // the screen puts itself at its top once more when it is there
+        },
+      };
+      return { run, of: this, t: Date.now() };
+    },
     stop() {
       gone = true;
       ticket++;
@@ -2136,13 +2166,15 @@ export async function show(el, opts = {}) {
     picker(el);
   });
   const mine = pg;
-  const exit = () => mine.close();
+  const exit = () => pg.close(); // of the screen as it is then: a summary outlives a visit to Study
   // Back from Study: the answer again and the run it belongs to, not the list.
   const s = studied && Date.now() - studied.t < 30 * 60000 && !Object.keys(opts).length ? studied : null;
+  if (!s) studied?.of?.stop();
   studied = null;
   if (opts.goal) lookAt(opts.goal);
   const o = s && s.mode !== "daily" && leftOpen();
-  if (opts.mode === "warmup" || s?.mode === "warmup") startWarm(el, exit, s?.mode === "warmup" ? s : undefined);
+  if (s?.run) (current = s.of), s.run.wake(el);
+  else if (opts.mode === "warmup" || s?.mode === "warmup") startWarm(el, exit, s?.mode === "warmup" ? s : undefined);
   else if (s?.mode === "daily" && today().todo.length) startDaily(el, exit, s);
   else if (o && o.mode === s.mode && o.d?.id === s.drill) start(el, { ...o, exit, shows: s });
   else if (opts.attempt) opts.from === "progress" ? review(el, opts.attempt, () => go("progress"), "Back to Progress") : review(el, opts.attempt, exit);
@@ -2188,7 +2220,7 @@ export async function show(el, opts = {}) {
     warming?.abort();
     reopening?.stop.abort();
     reopening = null;
-    current?.stop();
+    studied?.of && studied.of === current ? studied.run.sleep() : current?.stop();
     current = null;
   };
 }

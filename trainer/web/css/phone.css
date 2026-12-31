@@ -40,7 +40,7 @@ body:has(.pr-menu:not([hidden])){overflow:hidden}}
 .pr.done .tell{min-height:79px;padding:9px 4px 14px}.pr.done .told b{font-size:21px}
 .pr.done .acts{grid-template-columns:repeat(auto-fit,minmax(60px,1fr))}
 /* while a question is being typed the way on steps aside: the keyboard needs the room */
-.pr.done:has(.co-form textarea:focus) .pr-dock:has(.told){position:static}}
+.pr.done:has(.co-form .is-typing) .pr-dock:has(.told){position:static}}
 /* the small table: names, bets, board and the player's cards, each clear of the next */
 @media(max-width:760px),(max-width:980px) and (max-height:500px){
 .pr.done .seat:not(.hero) .theirs:has(.back){display:none}

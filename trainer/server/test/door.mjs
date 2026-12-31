@@ -300,6 +300,20 @@ try {
     await d.ctx.close();
   });
 
+  await step("on a new device, back from Google, the page has the figures that were refused at the door", async () => {
+    const d = await device();
+    await d.page.getByRole("heading", { name: "Sign in to play" }).waitFor();
+    await d.page.waitForTimeout(1500); // the refusals have arrived
+    as("1", "ana@example.com", "Ana");
+    await d.page.getByRole("button", { name: "Continue with Google" }).click();
+    await d.in();
+    // As the app's own modules ask: Safari can answer from what an earlier page was refused.
+    const got = await d.page.evaluate(() => Promise.all([...document.querySelectorAll("link[rel=preload][as=fetch]")].map(async (l) => `${(await fetch(l.href)).status} ${l.getAttribute("href")}`)));
+    assert.ok(got.length > 3);
+    assert.deepEqual(got.filter((x) => !x.startsWith("200")), []);
+    await d.ctx.close();
+  });
+
   await step("deleting an account that has no password", async () => {
     app.db.q("UPDATE sessions SET proved = 0").run();
     await a.page.evaluate(async () => (await import("./js/app.js")).go("more", { page: "account" }));
