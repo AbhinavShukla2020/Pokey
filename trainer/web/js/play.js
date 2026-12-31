@@ -857,7 +857,7 @@ function openRoom(root, leave) {
     if (!r) return null;
     const bad = r.g.notes.filter((x) => x.state === "graded" && GRADES[x.grade].score < 100).sort((a, b) => GRADES[a.grade].score - GRADES[b.grade].score)[0];
     if (!bad) return null;
-    return h("button.playlast", { type: "button", class: GRADES[bad.grade].score < 50 ? "bad" : "warn", onclick: () => openReview(r) }, `Last hand: ${GRADES[bad.grade].label.toLowerCase()}`);
+    return h("button.playlast", { type: "button", class: GRADES[bad.grade].score < 50 && !bad.wrongSize ? "bad" : "warn", onclick: () => openReview(r) }, `Last hand: ${labelOf(bad).toLowerCase()}`);
   }
 
   function waitingFor(hand) {
@@ -1110,7 +1110,7 @@ function openRoom(root, leave) {
     const g = r.g.h;
     const worst = r.g.notes.filter((x) => x.state === "graded").sort((a, b) => GRADES[a.grade].score - GRADES[b.grade].score)[0];
     return h("button", { type: "button", onclick: () => openHand(r) }, h("span.mini", g.holes[r.g.hero].map((c) => small(c))), h("span.playwho", h("b", SEATS[g.n][r.g.hero]), g.board.length > 0 && h("span.mini.flat", g.board.map((c) => small(c)))),
-      worst && GRADES[worst.grade].score < 100 ? h("span.tag", { class: worst.grade === "inaccuracy" ? "warn" : "bad" }, GRADES[worst.grade].label) : h("span"),
+      worst && GRADES[worst.grade].score < 100 ? h("span.tag", { class: worst.grade === "inaccuracy" || worst.wrongSize ? "warn" : "bad" }, labelOf(worst)) : h("span"),
       h("b", { class: r.net > 0 ? "ok" : "" }, gain(r.net)));
   }));
   /** How the graded decisions split, as one strip with its counts underneath. */

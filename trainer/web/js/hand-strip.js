@@ -8,9 +8,9 @@
 //   tiles(list), spotTable(attempt)      the parts, for the front of the Tutor screen
 import { h, fill, ago, bb, pct } from "./util.js";
 import { icon } from "./app.js";
-import { GRADES, SEATS, STREETS, actColor, counts, readAct, toneOf } from "./model.js";
+import { GRADES, SEATS, STREETS, actColor, counts, labelOf, readAct, toneOf } from "./model.js";
 import { noLonger } from "./guessed-answers.js";
-import { gradeStored } from "./size-mark.js";
+import { storedAs } from "./size-mark.js";
 import { shutTurn } from "./multiway-lib.js";
 import { card, cardRow, pokerTable, tableTop } from "./table.js";
 import { seg } from "./tools.js";
@@ -210,15 +210,16 @@ export function spotStrip(chat) {
     const list = a ? spotTiles(a) : chat.ctx.chosen !== undefined && chat.ctx.chosen !== null || !d.drill ? tilesOf(d.acts, d.freq, d.ev, d.street ? d.pot : undefined, chat.ctx.chosen) : [];
     const title = d?.title || a?.n || chat.title;
     const story = (d?.history || []).filter((x) => !/ folds$/.test(x) && !/^(Flop|Turn|River) /.test(x)).slice(-3).join(", ");
-    const was = a && (noLonger(a) ? "unsure" : gradeStored(a)?.grade || a.g);
-    const g = GRADES[was];
+    const was = a && (noLonger(a) ? { grade: "unsure" } : storedAs(a));
+    const g = GRADES[was?.grade];
+    const lost = was?.loss === undefined ? a?.l : was.loss;
     el.classList.toggle("small", small);
     fill(el,
       h("div.hs-top", cardRow(cards, { small: true }), h("span.hs-seat", d ? d.seats[d.hero.seat].name : a.p || ""), board.length > 0 && cardRow(board, { small: true }), h("span.hs-pot", h("small", "Pot "), h("b", unit().num(d ? d.pot : a.pot || 0))), foldBtn(small, () => ((open = !open), draw(true)))),
       h("div.hs-step", h("p", h("b", title), h("small", unit().text(story) || (a?.t ? ago(a.t) : "")))),
       small && list.length > 0 && tiles(inShort(list), { small: true }),
       !small && h("div.hs-more", h("div.hs-table", table),
-        list.length > 0 && h("div.hs-dock", g && h("div.hs-say", h("p", h("b.hs-mark", { class: toneOf(was) }, g.label + ". "), h("small.soft", counts(was) && a.l >= 0.005 ? `It cost ${unit().money ? unit().say(a.l) : `${a.l.toFixed(2)} bb`}.` : "", a.t ? ` You played this ${ago(a.t)}.` : ""))), tiles(list))));
+        list.length > 0 && h("div.hs-dock", g && h("div.hs-say", h("p", h("b.hs-mark", { class: toneOf(was) }, labelOf(was) + ". "), h("small.soft", counts(was) && lost >= 0.005 ? `It cost ${unit().money ? unit().say(lost) : `${lost.toFixed(2)} bb`}.` : "", a.t ? ` You played this ${ago(a.t)}.` : ""))), tiles(list))));
   }
   for (const m of [wide, phone]) m.addEventListener("change", () => el.isConnected && draw());
   draw();

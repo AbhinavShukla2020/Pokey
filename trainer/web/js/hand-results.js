@@ -55,7 +55,7 @@ function long(y, x, hand, doc) {
   if (led) y = { ...y, g: null, said: undefined }; // no grade on such a river any more
   const d = { ...(led && { led }), kind: "postflop", key: "hand|" + x.at, drill: "hand", title: `${SEATS[hand.n][hand.hero]}, ${STREETS[x.street].toLowerCase()}`, street: x.street, board: x.step.board, pot: y.pot, toCall: y.call, seats: x.step.seats, hero: x.step.hero, history: x.step.history, acts: y.acts, freq: y.f, ev: y.e, view: null, ...(y.est && { estimate: true }) };
   if (y.hint) d.hint = true;
-  if (fresh && isAggro(d.acts[y.i])) { const g = grade(d, y.i); const [was, now] = [y.g.score === 100, !counts(g) ? "open" : g.score === 100];
+  if (fresh && y.g && isAggro(d.acts[y.i])) { const g = grade(d, y.i); const [was, now] = [y.g.score === 100, !counts(g) ? "open" : g.score === 100];
     if (now === "open") y = { ...y, g: { ...g, ...(!was && { lost: true }) }, said: undefined };
     else if (now && !was) y = { ...y, g: { ...NONE, lost: true }, said: undefined };
     else if (g.wrongSize && !was) y = { ...y, g: { ...y.g, wrongSize: true } }; }

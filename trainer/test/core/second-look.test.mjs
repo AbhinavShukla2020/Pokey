@@ -88,6 +88,21 @@ test("My hands: the same, and a right bet with an open size is among the counted
   const mild = { d: { pot: 9.5, toCall: 0, acts: [{ t: "x" }, { t: "b", to: 3.3 }, { t: "b", to: 7.5 }, { t: "b", to: 12 }], freq: [0, 1, 0, 0], ev: [4, 6, 5.5, 5.7], street: 2 } };
   assert.equal((await mine({ grade: "inaccuracy", loss: 0.3, share: 0.03, score: 60 }, mild)).score, null, "called wrong once, no grade today");
 });
+test("My hands: a kept river bet after a turn that the first player bet opens and has no grade", () => {
+  const h = H.blank({ n: 6, hero: 5, cards: C.parse("KhQh"), board: C.parse("Kd8c5h2s7d"), acts: ["f", "f", "f", "r2.5", "f", "c", "x", "b2", "c", "b4", "c", "x", "b6", "f"] });
+  const at = H.follow(h).steps.findIndex((s) => s.street === 3 && s.act?.t === "b");
+  const river = { at, from: "solver", chosen: 1, g: { grade: "blunder", loss: 4, share: 0.24, score: 0 }, exploit: 0.0002, why: "", d: { pot: 17, toCall: 0, acts: [{ t: "x" }, { t: "b", to: 6 }, { t: "b", to: 13 }], freq: [1, 0, 0], ev: [9, 5, 1], street: 3 } };
+  const flop = { at: 7, from: "library", chosen: 1, g: { grade: "best", score: 100, loss: 0, share: 0 }, exploit: 0.0002, why: "", d: { pot: 5.5, toCall: 0, acts: [{ t: "x" }, { t: "b", to: 2 }], freq: [0.1, 0.9], ev: [2, 3], street: 1 } };
+  S.put("meta", "hs-led1", { kind: "solved", v: "3|", over: true, of: JSON.stringify([h.n, h.hero, h.cards, h.board, h.acts, h.stacks.map((q) => Math.round(q * 100))]), spots: [flop, river].map(HR.short) });
+  const l = HR.known(h, "led1");
+  assert.deepEqual(l.map((y) => y.street), [1, 3]);
+  assert.deepEqual([l[1].g.grade, l[1].g.led], ["unsure", true]);
+});
+test("lists and cards of stored answers say Wrong size, and still do after flatten()", () => {
+  for (const a of [kept(spot(), 3), old(spot(), 3), L.flatten([{ start: 1, hands: [kept(spot(), 3)] }])[0]]) assert.deepEqual([M.labelOf(Z.storedAs(a)), M.toneOf(Z.storedAs(a))], ["Wrong size", "warn"]);
+  assert.equal(M.labelOf(Z.storedAs(kept(spot(), 0))), "Blunder");
+  assert.match(L.mistakeText(L.flatten([{ start: 1, hands: [kept(spot(), 3)] }])[0]), /only the size is wrong/);
+});
 test("one bet, one name: Wrong size in grade(), on the bot table's note and for the coach", () => {
   const g = M.grade(spot(), 3);
   assert.deepEqual([M.labelOf(g), M.toneOf(g), M.labelOf(Z.gradeAnswer(spot(), 3))], ["Wrong size", "warn", "Wrong size"]);
