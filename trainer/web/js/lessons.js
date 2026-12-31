@@ -1,7 +1,7 @@
 // The course: what each lesson says, shows and asks. Plain data, drawn by learn.js.
 //
 //   body    strings are paragraphs (small Markdown), {h} starts a new step with that heading,
-//           {live, ...} is the step's picture from lesson-live.js, one per step; its numbers are
+//           {live, ...} is the step's picture from lesson-show.js, one per step; its numbers are
 //           arithmetic or come from the engine when it is drawn
 //   checks  {q, a: [answers], ok: index, why} or {q, solver: {line, hand}} answered by the solver
 //   can     what the player can do afterwards, a phrase without a full stop

@@ -62,7 +62,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   let reviews = 0;
   for (let i = 0; i < 32; i++) {
     const t = Date.now();
-    await p.waitForFunction(() => document.querySelector(".act, .pr-review"), null, { timeout: 40000 }).catch(async (e) => {
+    await p.waitForFunction(() => document.querySelector(".act, .pr-opts, .pr-review"), null, { timeout: 40000 }).catch(async (e) => {
       console.log("on screen: " + (await p.innerText("body")).replace(/\s+/g, " ").slice(0, 600));
       throw e;
     });

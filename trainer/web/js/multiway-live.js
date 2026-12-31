@@ -115,7 +115,7 @@ export function mwShare({ match, seat }) {
 
 export const MULTI_LIVE = { mwBet, mwKinds, mwOrder, mwShare };
 
-/** A lesson question answered by a stored pot: spec {match, flop, seat, facing, street: which stored street, the flop if left out}, hand "7h6h". See liveQuestion in lesson-live.js. */
+/** A lesson question answered by a stored pot: spec {match, flop, seat, facing, street: which stored street, the flop if left out}, hand "7h6h". See liveQuestion in lesson-show.js. */
 export async function multiQuestion({ multi: q, hand }) {
   const x = (await multiIndex()).find((y) => y.match === q.match && y.board === q.flop);
   if (!x) throw new Error("not stored");
