@@ -1,0 +1,34 @@
+// What "Solve this flop properly" may be offered for, without solving anything.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { install, stopWorkers } from "../core/shim.mjs";
+install({ library: "bare" });
+const { libraryIndex } = await import("../../web/js/tree.js");
+const { planOf, plainFlop } = await import("../../web/js/own-flop.js");
+const { blank } = await import("../../web/js/hand.js");
+const { parse } = await import("../../web/js/cards.js");
+const index = await libraryIndex();
+const hand = (acts, o = {}) => blank({ n: 6, hero: 1, cards: parse("Kc9c"), board: parse("Kh7s2d4c9h"), acts: acts.split(" "), ...o });
+const BTN = "f f f r2.5 f c";
+test("a covered hand: turn and river can be judged, the flop is not among them", () => {
+  const p = planOf(hand(`${BTN} x b4.1 c x x b5 c`), index);
+  assert.equal(p.ok, true, p.why);
+  assert.deepEqual(p.can, [9, 11]);
+  assert.equal(p.id.split("|")[0], "btn-bb");
+});
+test("the flop checked through, a half-pot bet on the turn", () => assert.equal(planOf(hand(`${BTN} x x x b2.75 c`), index).ok, true));
+for (const [why, acts, o, says] of [
+  ["a 3-bet pot", "f f f r2.5 f r11 c x x x x", {}, /raised again/],
+  ["a limped pot", "f f f c f x x x x x", {}, /limped/],
+  ["a caller in between", "f f r2.5 c f f x x x x", { hero: 5 }, /big blind/],
+  ["an open to 5 bb", "f f f r5 f c x x x x", {}, /5 bb/],
+  ["short stacks", `${BTN} x x x x`, { stacks: Array(6).fill(40) }, /40 bb/],
+  ["a flop bet of half the pot", `${BTN} x b2.75 c x x`, {}, /50%/],
+  ["a hand that ended on the flop", `${BTN} x b4.1 f`, {}, /ended on the flop/],
+]) test(`not for ${why}`, () => { const p = planOf(hand(acts, o), index); assert.equal(p.ok, false); assert.match(p.why, says); });
+test("an odd bet ends it from there on, not before", () => {
+  const p = planOf(hand(`${BTN} x x x b2.75 c x b20 c`), index);
+  assert.deepEqual([p.can, p.not.map((x) => x.at)], [[8, 10, 11], [13]].map((x) => x), JSON.stringify(p));
+});
+test("the same flop in other suits has one name", () => assert.equal(plainFlop(parse("AhKh2s")).cards.join(), plainFlop(parse("2dKcAc")).cards.join()));
+test.after(() => stopWorkers());

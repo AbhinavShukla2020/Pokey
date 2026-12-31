@@ -16,7 +16,8 @@ import { flopDistance, headsUp, lineTo, nearest, readHands, shape, sizesOf, spot
 import { drillFor } from "./learn.js";
 import { OWN, actions, blank, follow as play, fromHistory, standIn, toHistory } from "./hand.js";
 import { wholeDollars, writer } from "./table-money.js";
-import { catchUp, catching, follow, forget, reason, stopCatching } from "./hand-results.js";
+import { catchUp, catching, follow, forget, reason, refresh, stopCatching } from "./hand-results.js";
+import { flopLine, flopPanel } from "./own-flop-view.js";
 import { doubtSay, howSureAll, unsure, verdict } from "./hand-solve.js";
 import { CASES, docs, forgetJudged, judge, kept, keyOf, mine, ownLeaks, rankOf, waiting } from "./own-hands.js";
 import { plainly } from "./finding-words.js";
@@ -253,7 +254,10 @@ export function show(root, { key, open, close, exit = close }) {
     draws();
     bigTables().then(draws, () => {});
     paste.hidden = true;
-    fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "My hands"))), first, unfinished, log, hands.length > 0 && said,
+    const solvingNow = flopLine();
+    stop?.();
+    stop = solvingNow.leave;
+    fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "My hands"))), solvingNow.el, first, unfinished, log, hands.length > 0 && said,
       hands.length > 0 && [found.bar, found.sum, habits, chores, talk, rows, found.more], adding, paste, hands.length > 0 && wipe));
     if (hands.length) begun(), found.start().then((ok) => ok && look());
   }
@@ -409,18 +413,26 @@ function solved(x, hand, jump) {
     const drill = h("span.link-slot");
     if (!rough && rankOf[y.g?.grade] > 0) drillFor(drillsOf(entryOf(x), { at: y.at })).then((k) => k && fill(drill, h("button.btn.small", { type: "button", title: k.name, onclick: () => go("practice", { drill: k.id }) }, "Practise this")));
     return h("div.stackv.judged", title,
-      rough ? v && h("p", h("b", `${v.text}. `), h("span.soft", "Not graded.")) : y.g && gradeTop(y.g, u),
-      h("p", `You ${{ f: "folded", x: "checked", c: "called", b: `bet ${u.chips(a.to || 0)}`, r: `raised to ${u.chips(a.to || 0)}` }[a.t]}. ${rough ? "The estimate" : "The solver"} ${y.chosen === null ? "has no action like it." : `${often(d.freq[y.chosen])} with this hand.`}`), !rough && because(y.said, u),
+      rough ? v && h("p", h("b", `${v.text}. `), y.from !== "own" && h("span.soft", "Not graded.")) : y.g && gradeTop(y.g, u),
+      h("p", `You ${{ f: "folded", x: "checked", c: "called", b: `bet ${u.chips(a.to || 0)}`, r: `raised to ${u.chips(a.to || 0)}` }[a.t]}. ${rough && y.from !== "own" ? "The estimate" : "The solver"} ${y.chosen === null ? "has no action like it." : `${often(d.freq[y.chosen])} with this hand.`}`), !rough && because(y.said, u),
       mixBars(d.acts, d.freq, { own: u, ev: settings().showEv && !rough && d.ev ? d.ev : undefined, chosen: y.chosen ?? undefined, pot: d.toCall ? undefined : d.pot }),
       rough && Number.isFinite(y.equity) && h("p", `You have about ${pct(y.equity)} equity ${y.players > 2 ? `against ${y.players === 3 ? "both" : `all ${y.players - 1}`} of them at once` : "against the range this betting suggests"}${y.need ? `, and a call needs ${pct(y.need)}` : ""}.`),
       y.forced && h("p.soft", "The solver would rarely get here with your hand, so it was put into its range."),
       y.why && h("p.soft", u.text(y.why)), doubtSay(y) && h("p.soft", doubtSay(y)),
       h("div.wrap", see, to && h("button.btn.quiet.small", { type: "button", onclick: () => go("study", to) }, "Open in Study"), drill, !y.kept && askTutor(d, y.chosen)));
   }
+  const panel = many === 2 && flopPanel(hand, () => {
+    if (!going) return;
+    going.leave();
+    cards.clear();
+    fill(list);
+    going = refresh(hand, keyOf(x), draw);
+    draw();
+  });
   going = follow(hand, keyOf(x), draw);
-  fill(el, many > 2 && x.acts.some((a) => a.s === 1 && a.p === x.hero) && h("p", `${many} players saw the flop. No exact solution exists for that, so the flop is not graded. An estimate shows which way it leans.${[2, 3].some((s) => saw(s) === 2 && x.acts.some((a) => a.s === s && a.p === x.hero)) ? " Once only two are left, the hand is solved and graded again." : ""}`), live, list, sure);
+  fill(el, many > 2 && x.acts.some((a) => a.s === 1 && a.p === x.hero) && h("p", `${many} players saw the flop. No exact solution exists for that, so the flop is not graded. An estimate shows which way it leans.${[2, 3].some((s) => saw(s) === 2 && x.acts.some((a) => a.s === s && a.p === x.hero)) ? " Once only two are left, the hand is solved and graded again." : ""}`), panel?.el, live, list, sure);
   draw();
-  return { el, leave: going.leave };
+  return { el, leave: () => (panel?.leave?.(), going.leave()) };
 }
 
 /** For hands the solver cannot follow action by action. */
