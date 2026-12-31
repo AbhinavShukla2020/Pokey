@@ -1,0 +1,66 @@
+# Ranges for a raise to 3 bb, both players free
+
+## The plan and its limits, written on 30 December 2026 before any value of it was made or looked at
+
+**Why.** The usual live open is 2 to 3 bb. "Solve this flop properly" can judge turns and rivers of own hands only where both ranges are known, and today that is the 2.5 bb chart.
+For 3 bb there are values and marks of the big blind (`BB-SIZES.md`), but no frequencies, and the opener was never free.
+
+**Seen before this was written:** all of `BB-SIZES.md` with its marks, `SMALL-OPENS.md`, `THREEBET-POTS.md`, `VS-THREEBET.md`, and that out of the marks the big blind calls 138 to 241 combos (UTG to BTN), give or take a quarter.
+The raw values of those solves at 3 bb are on disk (24 flops: called, 3-bet and 4-bet pots). They start round 1 and count for nothing after it.
+
+**What failed before, and what is taken from it** (`SMALL-OPENS.md`)
+- The first try ended with one long training on values solved for other ranges. Those values were off by 0.5 to 2 bb in 3-bet pots. *Here every value that counts at the end was solved for ranges close to the final ones, and that closeness is a limit.*
+- The repair (averages, new flops each round) lost little, but too many answers were clearly wrong (2.1 to 2.2% for the big blind against CO and BTN, limit 1%), and its only bet size left single hands open. *Here: three sizes on every street, as the app grades with.*
+- Its limits could not see the first fault, because they judged on the training's own flops. *Here the judge is new flops, solved for the final ranges.*
+
+## The game
+
+Six seats, 100 bb, everybody out but the opener (UTG, HJ, CO or BTN; one game each) and the big blind. Rake 5% up to 4 bb, none without a flop, as in the app and all stored flops.
+1. Opener: fold or raise to 3. 2. BB: fold, call, 3-bet to 12. 3. Opener: fold, call, 4-bet to 26.4, all-in. 4. BB: fold, call, all-in. 5. The other calls an all-in or folds. Sizes are the charts'.
+- *The players in between* are not free. What an open earns when one of them comes in is the charts' own play (`opens`, 300,000 deals a hand, the open set to 3 bb), and so is how often all of them fold. That part has an error of its own, which goes into the error of each open. A limit of the method, and it stays one.
+- *All-in* pots: exact chance to win, hand class against hand class, cards in common counted.
+- *Pots with a flop*: called (6.5 bb, 97 behind), 3-bet and called (24.5, 88), 4-bet and called (53.3, 73.6). Each solved with the app's three sizes (.33 .75 1.3 / .5 1 1.5 / .33 .75 1.3, raises .75) by the engine the app uses on the device, to 0.14%.
+
+**The values of a hand**: average over the flops, by `weigh()` of `trainer/flop-set.mjs` times the chance that hand and range meet there. What the choice of flops leaves is taken out by equity, as in `VS-THREEBET.md`: exact equity against the range on all 1,755 flops, one slope for pairs, one for suited, one for offsuit hands.
+
+**From values to ranges.** Between rounds the whole game before the flop is solved (regret matching, to under 0.001 bb a player). While it is solved, a hand's value in a pot moves with the other range by that same slope times the change of equity. That stand-in missed a solved move by 35% of its size (`VS-THREEBET.md`). It only finds the next ranges sooner; no result rests on it beyond the limits below.
+
+**A trace of hands outside the range** (weight 0.0015 of the commonest) gets values too: for each action all hands that, by the last values, lose less than 0.5 bb by it, in round 1 all that were solved for `BB-SIZES.md`.
+
+## Flops
+
+- *Working set*: 48, chosen by `choose()` of `flop-set.mjs` with the 36 of `library.json` kept and 12 added, in four quarters by place: 1st, 5th, 9th ...; 2nd, 6th ... Each quarter is spread over the whole.
+- *Judging set*: 36 others, chosen in the same way among those that are left. No round sees them. They are solved once, for the final ranges.
+- Trips are left out by `choose()` (one flop in 425).
+
+## Rounds
+
+A round solves one quarter, for all four openers and all three pots, for the newest ranges. The ranges of the next round are half those of this one and half the new solution. Four rounds are a lap. **At least two laps**, so everything from the first is replaced. **At most four.**
+
+**Settled**, for each opener, when at the end of a lap
+1. the final ranges (the average of the lap's four solutions) and those that each quarter was solved for overlap by at least **90%** in the called pot and **80%** in the 3-bet pot, both players (overlap: sum of the smaller weights over the mean of both sums, as shares of a range);
+2. the lap moved the values of call, 3-bet and open by less than **0.03 bb** on average, hands weighted by combos and those further than 1 bb from the best left out.
+
+An opener that is not settled after four laps has no ranges.
+
+**Error of each hand**: every value twice the standard error from leaving out one flop at a time, with the slopes fitted again. The frequency of each hand too: the whole game is solved again with each flop left out.
+
+## The checks
+
+*Before the first round.* **C0, the engine**: 8 stored flops (two for each opener's 2.5 bb pot, exact on Modal, three sizes) solved again here. The value of a hand may differ by at most 0.05 bb on average, and by family by no more than 0.05 bb in one direction. Else the engine is not good enough for this, and it ends.
+
+*At the end*, on the 36 flops not used, each opener by itself:
+- **C1** What the final play loses by the new values: open and the big blind's answer at most **0.02 bb** each. Answers to a 3-bet and to a 4-bet are reported; they shape these ranges only at second hand.
+- **C2** Clearly wrong (behind by more than two standard errors and more than 0.05 bb), by weight: at most **3%** in those two spots. *The repair had 1%. That limit was for grading the answers themselves before the flop. Nothing here is used for that, and if it ever is, 1% holds.*
+- **C3** Two halves: the ranges found from the quarters 1 and 3 alone and those from 2 and 4 alone overlap by at least **85%** in the called pot, both players.
+- **C4** The clear calls and folds of `BB-SIZES.md` at 3 bb: at most 2% of them, by combos, played the other way more than half of the time, beyond the two errors joined by squares. AA and KK are 3-bets; 72o, 83o, 94o fold.
+- **C5** *Does it matter for what it is used for?* In the test of the 4% rule at 3 bb (a plan of its own, before its first value) every flop is graded once from the final ranges and held against exact solves for the final ranges **and** for those of each half. All three keep the limits of `LATER-STREETS.md`.
+
+C1 to C4 missed: that opener stays without ranges and own hands at 3 bb without a verdict. No limit is changed after a value of the judging set was seen.
+
+## Order, time, power
+
+1. Program, C0, and one round by the clock. **The hours for the whole are reported before the long run starts.** Over about 40 hours: say what can be cut without weakening it. In this step only times, memory and distances are printed, and no hand's value but those of C0.
+2. The rounds, in one place of the queue (`slot.sh`), two flops at a time on one core each. Every finished flop is a file of its own; a stop costs at most the flops in work. Before each flop: on the charger, lid open, no heat warning, else it waits.
+3. The judging set, C1 to C4. Then the plan for C5.
+4. 2 bb only after that.
