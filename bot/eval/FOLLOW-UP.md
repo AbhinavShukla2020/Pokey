@@ -197,6 +197,10 @@ One change at a time, T12 and T7, seed 1, rivers again 877, lines down to 1 in 1
 2. **Groups:** 4x, with 200 groups for every single river card (`FAST_SPLIT=card`, 48 kinds and not 4) under the same 40 million. The numbers held are given.
    If the groups alone need more than 40 million, a coarser split that fits is taken instead, and named here.
 
+**Counted on T12 at 4x, before any figure of play was read:** today 2.7 million numbers for groups and 37.3 for single hands; with groups for every card 42.4 million
+for groups and none left for single hands. That does not fit, so its runs are for information only. What is compared instead is `FAST_SPLIT=rank`: 200 groups for every
+rank of the river card, and apart where it is at least the third of its suit (13 kinds without two of a suit on the turn, more with them).
+
 Measured: how far the turn part falls, mean of the two turns, for each second of processor time more than at 4x. A change that costs no more time and lowers it wins
 outright. The better one decides the next setting. That setting then has to pass the seen turns before the ten unseen ones are touched.
 
