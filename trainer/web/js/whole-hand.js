@@ -104,8 +104,8 @@ async function comeTo(pages, n) {
 function handFor(page, avoid, hard, rate = FOLDS) {
   const looks = page.hands;
   const w = looks.map((l, k) => (l ? classSize(k) * (avoid?.has(`${page.key}:${className(k)}`) ? 0.2 : 1) : 0));
-  const tricky = looks.map((l, k) => (l?.hard ? w[k] : 0));
-  if (hard && sum(tricky) && Math.random() < 0.5) return draw(tricky);
+  // On Hard mostly ones that simple charts by look get wrong; as many of them to fold as of the others.
+  if (hard && looks.some((l) => l?.hard) && Math.random() < 0.8) looks.forEach((l, k) => l?.hard || (w[k] = 0));
   const folds = looks.map((l) => l?.best === "fold");
   // The folds that come are mostly ones somebody would think about.
   folds.forEach((f, k) => f && looks[k].trivial && (w[k] *= 0.15));
@@ -204,7 +204,7 @@ async function backwards(pages, n, had, avoid) {
       if (x.check < NOTHING || (x.trivial && right !== "bet") || x.best !== right || x.bad[right] !== 0 || !pre || pre.best !== (raiser ? "raise" : "call")) return 0;
       const wrongs = Object.values(x.bad).filter((b) => b > 0).length;
       if (wrongs < (raiser || right === "raise" ? 1 : 2)) return 0; // two wrong ones beside a raise are hardly ever found
-      return x.w * (!raiser && wrongs > 1 ? 4 : 1) * (x.hard ? 3 : 1) * (pre.hard ? 3 : 1) * (avoid?.has(`${page.key}:${className(k)}`) ? 0.2 : 1);
+      return x.w * (!raiser && wrongs > 1 ? 4 : 1) * (x.hard ? 12 : 1) * (pre.hard ? 6 : 1) * (avoid?.has(`${page.key}:${className(k)}`) ? 0.2 : 1);
     });
     if (!sum(w)) continue;
     const x = asks[draw(w)];
