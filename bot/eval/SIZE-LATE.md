@@ -74,3 +74,40 @@ Opponents far from the solution, ranges before the flop, ranges of other flop so
 - The finer turn has six bets and two raises, not seven and three: one turn took four minutes. These are the sizes `turn-sizes.mjs` uses for the same purpose. Only times had been looked at.
 - Numbers: up to 150 turns and 150 rivers for choosing and as many for judging, fixed before a mark was looked at. The finer solves run on Modal with the app's own solver; one turn solved here as well was the same in all 5,044 numbers.
 - The first look at today's marks is on the choosing half alone, as soon as about 60 turns or rivers are solved, and gives a verdict only if it is clear: false marks at 3% or more less two standard errors still over 1.5% is "clearly fails", under 1% with two added is "clearly passes". The judging half is not looked at for anything before the rule is written down.
+- The count of today's marks for the play itself and for the whole answer was added on the first look. Two faults of the count were mended then: a line the finer solve hardly takes is unknown for these too, and a "favourite" has to be played at all.
+- Today's marks were counted on the choosing half only, not on both halves as planned: the lines went live before the rest was solved.
+
+## Today's marks fail (first look, choosing half: 74 turns, 33 and 38 rivers)
+
+% false / large / false among "wrong", with every line at 1.5%:
+
+| | Turn | River A | River B |
+|---|---|---|---|
+| Size | 2.68 +- 0.36 / 0.20 / 5.1 | 5.30 +- 0.94 / 0.80 / 5.3 | 6.57 +- 1.23 / 1.83 / 8.1 |
+| Play | 1.77 +- 0.19 / 0.60 / 8.3 | 2.44 +- 0.46 / 0.86 / 7.1 | 4.16 +- 0.65 / 1.71 / 10.3 |
+
+By the bar for an early verdict (a mean of 3%) only the rivers "clearly" fail; the turn size missed the limit by three errors. Since that evening a seldom play is wrong only from 4% on turns and 6% on rivers (`TURN_WRONG`, `RIVER_WRONG`). **These lines are provisional.**
+
+## The rule for sizes, chosen on the choosing half (150 turns, 150 rivers) and committed before the judging half is looked at
+
+`lateSize()` in `trainer/web/js/size-mark.js`. Bets only, where betting is right:
+
+| | Turn | River |
+|---|---|---|
+| **wrong**: picked under 15% and behind the best size by at least | 4% of the pot | 8% |
+| **fine**: the best size, and every other one loses at least | 1.5% | 1.5% |
+| **fine** as well: picked at least 15% of the time and for a quarter of the bets | yes | no |
+| **unsure** | the rest | the rest |
+
+- The family written down first (W, F, Q) had **no** member that passes: what fails is "fine". A size that loses nothing among three often loses 0.5 to 1% among six. So "the best by a clear distance" was added, still on the choosing half. More than sixty variants were tried there, so its figures there are flattering; the judging half decides.
+- Turn: 4% and not 3% (which passes too) so that size and play have one line. Rivers: with 6%, or with raises, no variant keeps the large ones under 0.2% under B.
+- Raises have no size mark: on rivers 11% of the "wrong" were false (+- 13), 39% unknown under B.
+- On the choosing half: turn 0.62 +- 0.15 false, 0.04 large; river A 0.00, B 0.20 +- 0.09 false, 0.11 large.
+
+**Judged at the same time, once: the live lines for the play** (limits 1 and 2). Named before looking: if the turn fails at 4%, 5% is tried; if the river fails at 6%, 8% is. On the choosing half the turn passes at 4%; the river fails at 6% (large 0.33 under A, 1.85 false under B) and under B also at 8% (1.73). If 8% fails on the judging half too, no line cures it, and what is left are plays called RIGHT that lose with other ranges: said so, not hidden.
+
+## A size that nobody in the range makes
+
+In a perfect solution the answer to a bet that is never made is not one fixed answer: many are good enough to keep it from being made. So it is certain that the solver does not make it, and that it gains nothing; what it costs hangs on the answer the solver happened to end with.
+- Marked "wrong" by the same line as any other, with `never: true` where under 0.1% of the range makes it. On the choosing half (lines 3 and 5%, raises too) such marks were false in 0.9% on turns and 2.7 and 0.6% on rivers: about as reliable as the others, not more.
+- In words: "The solver never bets this size here." **No amount in big blinds**, and no "blunder" for it.

@@ -1,6 +1,7 @@
 // Counts what size-late.mjs wrote. Plan, rule and limits: SIZE-LATE.md
 //   node bot/eval/size-late-count.mjs today FILE...        today's size marks against the finer solves
 //   node bot/eval/size-late-count.mjs choose FILE...       the family of rules, on the choosing half only
+//   node bot/eval/size-late-count.mjs rehearse FILE...     the same as judge, on the choosing half
 //   node bot/eval/size-late-count.mjs judge FILE...        the rule in the app (trainer/web/js/size-mark.js), on the judging half only
 import fs from "node:fs";
 const web = new URL("../../trainer/web/js/", import.meta.url);
@@ -154,7 +155,7 @@ export const ruleOf = ([W, F, Q]) => (x) => {
 
 const [, me, job, ...files] = process.argv;
 if (process.argv[1]?.endsWith("size-late-count.mjs")) {
-  const recs = read(files, { choose: "choose", judge: "judge" }[job]);
+  const recs = read(files, { choose: "choose", judge: "judge", rehearse: "choose", today: process.env.HALF || "choose" }[job]);
   for (const [street, ref] of [[2, "A"], [3, "A"], [3, "B"]]) {
     const mine = recs.filter((r) => r.street === street);
     if (!mine.length) continue;
@@ -175,13 +176,17 @@ if (process.argv[1]?.endsWith("size-late-count.mjs")) {
       }
       const hero = xs.filter((x) => !x.lost && COMBOS[x.r.hero].every((c) => x.d.hero.cards.includes(c)));
       console.log("  only the hand dealt", line(count(hero, (x) => x.today)));
-    } else if (job === "judge") {
-      const { sizeMark } = await import(new URL("size-mark.js", web));
+    } else if (job === "judge" || job === "rehearse") {
+      const { sizeMark } = await import(process.env.MARK || new URL("size-mark.js", web));
       const m = (x) => sizeMark(x.d, x.i).mark;
       const c = count(xs, m);
       console.log("the rule", line(c), passes(c) ? "PASS" : "FAIL");
       for (const [g, f] of Object.entries(GROUPS)) console.log("  " + g.padEnd(12), line(count(xs, m, (x) => !x.lost && f(x))));
       console.log("  every decision of the street", line(count(plays(mine, ref, { all: true }), m)));
+      // The play itself, by the lines that are live, and by the fallback named in the plan.
+      const ys = marks(mine, ref, false);
+      const from = (W) => (x) => (x.today === "wrong" && x.loss < W ? "unsure" : x.today);
+      for (const W of street === 2 ? [M.TURN_WRONG, 0.05] : [M.RIVER_WRONG, 0.08]) { const k = count(ys, from(W)); console.log(`the PLAY, wrong from ${pct(W, 0)}`, line(k), k.bad[0] + k.bad[1] <= 0.015 && k.large[0] <= 0.003 ? "PASS" : "FAIL"); }
     }
   }
   if (job === "choose") for (const street of [2, 3]) {
