@@ -19,6 +19,7 @@ import { FEW, betFindings, betSentences } from "./facing.js";
 import { POTS as HANDS } from "./hands.js";
 import { carefulOf } from "./flop-notes.js";
 import { notesPanel } from "./flop-notes-view.js";
+import { fold } from "./study-fold.js";
 import { hasNext } from "./next-card.js";
 import { NEWER, deviceFlops, noFlop, recorded, ungraded } from "./menu.js";
 
@@ -317,6 +318,6 @@ async function flop(el, opt, ctx, x) {
   const book = notebook();
   const note = (s, st) => book.at({ key: `${x.base || x.id}|${st.join(".")}`, group: x.base || x.id, name: s.name, sub: s.sub, opts: { ...s.opts, k: null }, open: (y) => ctx.open(y.mode, structuredClone(y)) });
   const paint = !x.live && !ungraded(recorded(x.betting)) && ownFirst(x, (steps) => screen("range", { id: x.id, steps, from: "study" }));
-  const w = walk(el, { note, before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), plan: (v, st) => spotAt(tree, x, v, st), facts: [doubt].filter(Boolean), extra: (v, st, toLine) => [doubt && h("p.notice.odd-size", doubt), paint && v.street === 1 && paint(st), remember && v.street === 1 && remember.at(st, toLine), toNext(v, st), otherLine(v, st)] });
+  const w = walk(el, { note, before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), plan: (v, st) => spotAt(tree, x, v, st), facts: [doubt].filter(Boolean), extra: (v, st, toLine) => [doubt && h("p.notice.odd-size", doubt), v.street === 1 && [paint && fold("own", "How would you play it?", paint(st)), remember && fold("remember", "Remember from this flop", remember.at(st, toLine)), fold("next", "What the next card changes", toNext(v, st))], fold("line", "The same card after another line", otherLine(v, st))] });
   return () => w.stop();
 }
