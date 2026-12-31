@@ -11,6 +11,7 @@
 import { bb, sum } from "./util.js";
 import { GRADES, counts, order } from "./model.js";
 import { bigNow } from "./seats.js";
+import { sizedFor } from "./size-mark.js";
 import { alive, inBB, token } from "./dealer.js";
 
 const judged = (x) => x.state === "graded" && !x.hint && counts(x.grade);
@@ -58,7 +59,7 @@ export function lessonOf(x) {
 async function work(x) {
   const [{ why }, D, L] = await Promise.all([import("./why.js"), import("./drills.js"), import("./low-stakes.js")]);
   await D.rangeEquity(x.d);
-  const w = why(x.d, x.i);
+  const w = why(x.d, x.i, sizedFor(x.d, x));
   const low = await L.meetLow(x.d).then(() => L.lowStakes(x.d, x.i)?.text || "", () => "");
   const text = w.plain?.text || w.lines?.[0] || "";
   return text ? { text, tip: w.plain?.tip || w.tip || "", low } : null;

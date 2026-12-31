@@ -176,3 +176,11 @@ test("5,000 hands are searched at once (measured: many-hands.cjs)", () => {
   assert.ok(found.every((r, i) => !i || found[i - 1].hit.loss >= r.hit.loss));
   assert.ok(made < 6000 && took < 1500, `${made} ${took}`);
 });
+
+test("a right bet whose size nobody can judge is found as a right play", () => {
+  const open = { ...d(2, "unsure"), anySize: true };
+  const own = [entry(hand("open", {}), [open]), entry(hand("near", {}), [{ ...d(1, "unsure"), tied: true }]), entry(hand("both", {}), [open, d(3, "mistake", 1)])];
+  assert.deepEqual(keys(F.find(own, { grade: ["right"] }, "new", NOW)), ["open"]);
+  assert.deepEqual(keys(F.find(own, { grade: ["close"] }, "new", NOW)), ["near"]);
+  assert.deepEqual(keys(F.find(own, { grade: F.WRONG }, "new", NOW)), ["both"]);
+});

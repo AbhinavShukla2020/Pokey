@@ -73,4 +73,6 @@ test("the words fit the answer", async () => {
   assert.match(beside(x, "call", "right"), /better play/);
   assert.match(beside(x, "raise", "open"), /neither way/);
   assert.equal(sumUp([{ x, v: "right" }, { x: { ...x, right: true }, v: "wrong" }, { x, v: "open" }]).head, "1 of 2 right");
+  const none = sumUp([{ x, v: "open" }, { x, v: "open" }]);
+  assert.doesNotMatch(none.head + none.text, /\d|right|wrong/, "never 0 of 0");
 });

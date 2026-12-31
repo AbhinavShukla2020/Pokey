@@ -25,9 +25,10 @@ export async function taught(hands, find = drillOf) {
   }
   const bad = all.filter((q) => wrong(q.x)).sort((p, q) => (q.cost ?? -1) - (p.cost ?? -1) || GRADES[p.x.grade].score - GRADES[q.x.grade].score);
   const by = new Map();
+  const drills = new Map();
   for (const q of bad.length ? all : []) {
     const d = await find(q.x).catch(() => null);
-    if (d) by.set(d.id, { ...d, l: [...(by.get(d.id)?.l || []), q] });
+    if (d) by.set(d.id, { ...d, l: [...(by.get(d.id)?.l || []), q] }), drills.set(q, d.id);
   }
   const cost = tableCost(all.map((q) => q.a), averaged, potOf);
   const kinds = [...by.values()].map(({ id, name, l }) => {
@@ -35,7 +36,12 @@ export async function taught(hands, find = drillOf) {
     return { id, name, n: off.length, of: l.length, sure: off.length >= HABIT && luck(off.length, l.length) < LUCK, per: cost.of(off.map((q) => q.a)).per100 || 0, at: Math.min(...off.map((q) => bad.indexOf(q))) };
   }).filter((k) => k.n).sort((p, q) => q.per - p.per || p.at - q.at);
   const { per, at, ...drill } = kinds[0] || {};
-  return { top: bad.slice(0, 3).map(({ r, x, cost: c }) => ({ r, x, cost: c })), drill: kinds.length ? drill : null };
+  // Those with a price stand by it. Of the others two of the same kind teach the same thing, so each kind comes once before any comes twice.
+  const alike = (q) => `${q.x.street}|${drills.get(q) || q.x.d.title}|${q.a.kind}`;
+  const seen = new Set();
+  const [once, twice] = [[], []];
+  for (const q of bad) (q.cost === null && seen.has(alike(q)) ? twice : once).push(q), seen.add(alike(q));
+  return { top: [...once, ...twice].slice(0, 3).map(({ r, x, cost: c }) => ({ r, x, cost: c })), drill: kinds.length ? drill : null };
 }
 
 export const drillSay = ({ n, of, sure }) => `${of === 1 ? "You had one judged decision of this kind, and it was wrong." : `${n} of your ${of} judged decisions of this kind ${n === 1 ? "was" : "were"} wrong.`} ${sure ? "That is too often to be a slip now and then." : "So few hands prove no habit. It is only the best place to start."}`;

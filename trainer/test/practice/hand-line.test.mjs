@@ -97,3 +97,16 @@ test("the note on low stakes stands only for $1/$2 and $2/$5 live, and under a m
   assert.equal(L.lessonOf([x(1, "call", "call", low), x(2, "call", "fold")]).low, null);
   assert.deepEqual(L.lessonOf([x(1, "call"), x(2, "call", "fold", low)]).low, { where: "On the turn", text: "Fold more often." });
 });
+
+test("a bet that is right at a wrong size is not told as a wrong play", () => {
+  // The hand mostly checks, a small bet is as good, and the big one is too big.
+  const d = { street: 2, pot: 10, toCall: 0, board: [], hero: { cards: [], seat: 0 }, acts: [{ t: "x" }, { t: "b", to: 3 }, { t: "b", to: 15 }], freq: [0.6, 0.4, 0], ev: [5, 5, 4.4], view: { exploit: 0.001 } };
+  const size = { mark: "wrong", best: 1, loss: 0.6 };
+  const first = L.entry({ street: 1, did: "call", bet: false, facing: true, sure: true, d: { ...d, street: 1, acts: [{ t: "f" }, { t: "c", to: 3 }], freq: [0, 1], ev: [0, 2] }, i: 1, g: { grade: "best", score: 100, loss: 0, share: 0 } });
+  const tell = (g) => { const x = L.lessonOf([first, L.entry({ street: 2, did: "raise", bet: true, d, i: 2, sure: true, g })]); return `${x.head}. ${x.text}`; };
+  for (const g of [{ grade: "mistake", score: 63, loss: 0.6, share: 0.06, size }, { grade: "mistake", score: 25, loss: 0.6, share: 0.06, wrongSize: true }, { grade: "inaccuracy", score: 80, loss: 0.2, share: 0.02, size }]) {
+    assert.match(tell(g), /The bet (?:on the turn )?was right/);
+    assert.doesNotMatch(tell(g), /would check|not the best play|better play/);
+  }
+  assert.match(tell({ grade: "mistake", score: 25, loss: 0.6, share: 0.06 }), /would check/);
+});

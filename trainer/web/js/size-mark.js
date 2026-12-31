@@ -64,6 +64,17 @@ export function gradeAnswer(d, i, { simple = false } = {}) {
 /** Do the usual words, which go by grade(), say something else about the size than the mark does? Then they are asked about the play alone, as for an answer without a size. */
 export const playOnly = (d, i, g) => !!g?.size && ((e) => (g.size.mark === "wrong") !== (counts(e) && e.score < 100) || (g.size.mark === "unsure" && !right(e)))(grade(d, i));
 export const wrongSize = (g) => g?.size?.mark === "wrong";
+/**
+ * The grade `g` of a flop bet at the bot table or in My hands, with the verdict Practice gives where the bet is right and too big. `to`: what was really bet, since a stored size
+ * can stand for a smaller one that nobody judged. Every other grade comes back as it is.
+ */
+export function withFlopSize(d, i, g, to = d.acts[i]?.to) {
+  if (d.street !== 1 || !right(g) || !(to >= 0.95 * d.acts[i].to)) return g;
+  const own = gradeAnswer(d, i);
+  return wrongSize(own) ? { ...own, wrongSize: true } : g;
+}
+/** How the reasons are asked for under such a grade (plain.js), or undefined. */
+export const sizedFor = (d, g) => (d.street === 1 && wrongSize(g) ? { sized: "wrong", simple: true } : undefined);
 
 export const sizeKept = (d, i, g) => {
   const m = g?.size;

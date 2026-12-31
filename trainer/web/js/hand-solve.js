@@ -13,6 +13,7 @@ import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
 import { GRADES, HINT_SAY, isShut, SHUT_SAY, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, labelOf, offLine, price, toneOf, ledTurn, turnDoubt, TURN_SAYS } from "./model.js";
 import { inBB, publicLog, token } from "./dealer.js";
+import { withFlopSize } from "./size-mark.js";
 import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkFlop } from "./playbot.js";
 import { flopSizesOf, nearest, sizesOf } from "./hhparse.js";
 import { rangeMakeup } from "./tutor-facts.js";
@@ -133,7 +134,7 @@ export class HandSolve {
     else if (from === "library" && isShut(d)) extra = { ...extra, why: [extra.why, SHUT_SAY].filter(Boolean).join(" ") };
     else if (!offLine(d) && turnDoubt(d)) extra = { ...extra, g: undefined, why: [extra.why, TURN_SAYS].filter(Boolean).join(" ") };
     if (extra.hint) d.hint = true;
-    Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, bare: !!(this.guess || this.bare) && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra, ...(extra.g === undefined && { g: i === null ? null : grade(d, i) }) });
+    Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, bare: !!(this.guess || this.bare) && x.street > 0, chosen: i, ...extra, g: extra.g !== undefined ? extra.g : i === null ? null : withFlopSize(d, i, grade(d, i), inBB(real.act?.to ?? 0)) });
     this.tell();
   }
   title(x) {
@@ -275,7 +276,7 @@ export class HandSolve {
     if (w.seen.some(({ k, v, i }) => isAggro(v.acts[i]) && !v.acts[i].allin && Math.abs(Math.log((v.acts[i].to * w.scale) / inBB(h.log[k].to))) > 0.12)) return;
     for (const x of this.spots.filter((y) => y.street === 1 && y.state === "wait")) {
       gradeFlop({ h, hero: hand.hero }, x.n, w, m, NodeView);
-      if (x.n.state === "graded") this.done(x, { ...x.n.d, key: "hand|" + x.at }, x.n.i, "library", { exploit: m.entry.exploit, why: x.n.why });
+      if (x.n.state === "graded") this.done(x, { ...x.n.d, key: "hand|" + x.at, stored: x.n.d.key }, x.n.i, "library", { exploit: m.entry.exploit, why: x.n.why });
       else x.n.state = "wait";
     }
     this.ranges = libraryRanges(w, m);
