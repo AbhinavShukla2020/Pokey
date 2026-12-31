@@ -196,16 +196,19 @@ export async function flopQuestion(drill, { random = Math.random, count = tally,
   const over = !late && random() < EVEN.over;
   const any = random() < EVEN.any[ask];
   const low = random() < (EVEN.lower[ask] || 0); // an easier pair where the hand with the higher cards is wrong
-  const plain = any ? (v) => v.any < 0 : !late && random() < EVEN.draw && ((v) => v.draw < 0);
+  const call = ASKS[ask]?.play === "call";
+  // Who takes every draw goes by the stronger hand where both have one, and may be wrong there too: for a call it has to be the draw that is wrong, or the bigger draw is right too often.
+  const plain = any ? (v) => v.any < 0 && (!call || v.draw < 0) : !late && random() < EVEN.draw && ((v) => v.draw < 0);
   const want = hard ? random() < EVEN.ladder && ((v) => v.ladder < 0 && (!over || v.over < 0)) : low ? (v) => v.higher < 0 && (!plain || plain(v)) : plain;
-  // Where 14 flops have no such pair, one that is hard, or not, will do: about 1 question in 30.
+  // Where 14 flops have no such pair, one that is hard, or not, will do. For a call an easier one still not with the bigger draw right.
+  const last = call && !hard && ((v) => v.draw <= 0);
   for (let go = 0; asks.length && go < 24; go++) {
     if (opt.signal?.aborted) return null;
     // Dealt as the drill deals without a wish for hard hands: what is hard here is the pair.
     const make = () => (late ? readyPlace(drill, opt, PLACES[ask]) : drill.make({ ...opt, street: 1, hard: undefined, avoid: undefined }));
     const d = await make().catch((e) => (e.lost || e.newer || e.message === "cancelled" ? Promise.reject(e) : null));
     if (!d || d.street !== drill.street || !d.view?.hands || d.multi) continue;
-    const x = await pairOn(d, ask, { hard, want: go < 14 && want, random, rate: (x) => tallied(t, x.votes) });
+    const x = await pairOn(d, ask, { hard, want: go < 14 ? want : last, random, rate: (x) => tallied(t, x.votes) });
     if (!x) continue;
     const l = random() < 0.5 ? [x.good, x.bad] : [x.bad, x.good];
     const right = l.indexOf(x.good);
