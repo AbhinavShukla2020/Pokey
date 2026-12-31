@@ -14,6 +14,7 @@ import { counts, grade, deepSay, fair, isHint, HINT_SAY, byPrice, mainOf, noisy,
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
+import { partsOf } from "./why-parts.js";
 
 const node = (d) => (d.view && typeof d.view.at === "function" && d.view.reach ? d.view : null);
 const W = (l) => sum(l.map((x) => x[1]));
@@ -136,6 +137,7 @@ async function look(d, v) {
     out.behind = theirs.filter(([x]) => lose.get(x) > 0.5);
   }
   out.theirs = theirs;
+  out.parts = partsOf(d); // where one play's gain over another comes from, on rivers (why-parts.js)
   // With the hands the player's own cards rule out: all of them, those ahead of the player's hand and those behind it.
   out.open = open;
   out.overOpen = open.filter(([x]) => lose.get(x) < 0.5);
