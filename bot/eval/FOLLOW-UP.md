@@ -177,6 +177,21 @@ Worst-off player, % of the pot. "Turn part" is what a player wins by changing th
 Marks truly under the line, against two solves: at 4% 16.4 and 9.6%, at 6% 7.1 and 0.9%. It has 6% now (`OWN_DOUBT`, multiway-lib.js); 89% of its marks
 stay by count, 66% by how often their spots come up.
 
+### Rivers with four players, as a device solves them (31 December, seed 1)
+
+What the worst-off player can still win, % of the pot. Sampled best reply. On two rivers with three players it was held against the exact one: 0.30 and 0.28,
+0.34 and 0.33 at 1x; 0.10 and 0.12, 0.10 and 0.10 at 4x. The ranges come from a turn solved as on a device.
+
+| Kd8c5h2s and | 6s | 8d | Ah | Jc |
+|---|---|---|---|---|
+| Four limp, 877 rounds | 0.29 | 0.46 | 0.36 | 0.35 |
+| Four limp, 4x | 0.11 | 0.18 | 0.12 | 0.13 |
+| Raise and three calls, 877 rounds | 0.40 | 0.74 | 0.45 | 0.38 |
+| Raise and three calls, 4x | 0.17 | 0.20 | 0.14 | 0.16 |
+
+- All are under the 1.0% the app gives for a river. Three players: 0.23 to 0.53% on 25 rivers.
+- One flop, one turn, two pots, one seed. Prices of single plays were not judged, so nothing is graded there.
+
 ### For later, not built
 
 The pots stored to compare with (`solo`) have two players on the flop, turn and river. The exact two-player solver could do them.
