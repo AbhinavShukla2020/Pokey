@@ -6,7 +6,6 @@
 .pr-with{margin-inline-start:14px}
 /* what follows an answer: one main step, and the other one under it */
 .pr-on{display:grid;gap:6px;align-content:stretch}.pr-dock .pr-on .btn{width:100%}
-@media(min-width:981px){.pr-dock .pr-on:has(.btn+.btn) .btn.main{min-height:50px}.pr-dock .pr-on .btn.quiet{min-height:44px;font-size:16px}}
 @media(max-width:980px){.pr-on:has(.btn+.btn){grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}.pr-dock .pr-on .btn.quiet{font-size:16px;border-color:var(--line);order:-1}.pr-on:has(.btn+.btn){grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}}
 .pr-exact{font-size:14px;margin:0}.pr-loose{margin:0}.pr-loose:empty{display:none}
 /* the whole hand looked at again: longer bars cost more */

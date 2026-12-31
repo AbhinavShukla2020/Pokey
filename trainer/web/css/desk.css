@@ -49,7 +49,7 @@ h1{font-size:28px}
 body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
 .pr-side{padding:20px 24px 24px}
 .pr-spot{padding-block:0 10px}.pr-spot b{font-size:21px}.pr-spot span{font-size:15px}.pr-bar{min-height:46px}
-.pr-dock{padding:12px 20px 16px}.pr-dock .btn,.pr-dock .act{min-height:60px}.pr-dock .btn{font-size:17px}.pr-dock .pr-on:has(.btn+.btn) .btn.main{min-height:44px}.pr-dock .pr-on .btn.quiet{min-height:32px;font-size:15px;padding-block:2px}
+.pr-dock{padding:12px 20px 16px}.pr-dock .btn,.pr-dock .act{min-height:60px}.pr-dock .btn{font-size:17px}
 .pr-grade h3{font-size:26px}.pr-grade .num{font-size:16px}.pr-mark{width:42px;height:42px}
 .pr-fb{gap:12px}.pr-fb>.co,.pr-fb .co-body{display:contents}
 .pr-fb>*{order:3}.pr-fb>:is(.pr-grade,.pr-better,.co-react,p:not(.pr-exact)){order:0}.pr-fb .co-react,.pr-fb .co-quiz,.pr-fb .co-why,.pr-fb .co-check{order:1}.pr-fb .co-plan{order:2}.pr-fb .co-talk{order:3}.pr-fb>.seg,.pr-fb>.seg+div{order:2}
@@ -68,7 +68,7 @@ body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
 .pr-how h3{font-size:16px;margin-bottom:8px}.pr-streets,.pr-seats li{box-shadow:none!important}.pr-streets{border:1px solid var(--line)}.pr-streets ol li{font-size:16px}.pr-streets>li{padding:11px 14px}
 .pr-seats li{padding:6px 12px}.pr-seats li:not(.fold,.you){background:var(--bg)}
 .pr-run .ring{--ring:52px}
-.tell{min-height:66px;padding:11px 6px 16px}.tell b{font-size:22px}
+.tell{min-height:66px}.tell:not(.pr-dock .tell){padding:11px 6px 16px}.tell b{font-size:22px}
 }
 
 /* Tutor: talk and pictures get the wider half, the hand they are about stays in sight */
@@ -135,3 +135,12 @@ body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
 @media(min-width:981px){.mo-tile.phone-only:not(#x)+.mo-tile>span::before{display:none}.mo-tile.mo-tile{min-height:56px;padding-block:8px}.mo-top>.mo-hands{min-height:200px;border-radius:var(--r);box-shadow:var(--sh1)}.mo-hands.mo-hands>b{font-size:24px}.mo-hands.mo-hands>span:last-child{font-size:15px}}
 /* in the dark a card and the buttons on it need two different greys */
 @media(min-width:981px){:is(.pg-lead,.pg-leak,.gt,.prog .wk,.sk-detail,.pg-sheet){background:var(--panel)}.dot{stroke:var(--panel)}}
+
+/* ---------- one calm surface ---------- */
+@media(min-width:981px){
+/* a talk without a hand has the screen to itself: no box between two empty walls */
+.docked:not(.has-hand,.at-front){border-inline:0}.docked:not(.has-hand,.at-front)>:is(.thead,.tlog,.tchips,.tform){background:var(--bg)}
+/* the arrow is as high as the box beside it */
+.tform .tsend.tsend{height:44px;min-height:44px}
+/* the three rows under Progress stand side by side, not two and a gap */
+.pg-more.pg-more{grid-template-columns:repeat(3,minmax(0,1fr))}}
