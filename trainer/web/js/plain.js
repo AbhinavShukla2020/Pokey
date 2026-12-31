@@ -604,7 +604,7 @@ function room(main, left, stands = "") {
   let l = main.split(/(?<=\.) (?=[A-Z0-9])/).filter(Boolean);
   const held = l.filter((s) => RESTS.test(s));
   if (held.length && main.length > left) {
-    const short = held.map((s) => s.replace(/^It .*, but the call only pays/, "The call only pays"));
+    const short = held.map((s) => s.replace(/^It .*, but the call only pays/, "But the call only pays"));
     return join([room(l.filter((s) => !held.includes(s)).join(" "), left - short.join(" ").length - 15, stands), ...short]);
   }
   const long = () => l.join(" ").length > left;
@@ -1471,7 +1471,7 @@ function preWords(d, i, opt) {
   if (kindOf(d.acts[i]) === "raise" && r && r.eq !== null && wrong && !m.behind.length && !m.inn.length) {
     const [on, gone] = [duel(m, goOn), duel(m, dropped(d, m, goOn))];
     const why = on.behind >= CLEAR && gone.ahead >= CLEAR ? `Raise, and ${m.foe} folds mostly hands you are ahead of and goes on mostly with hands that are ahead of you.` : on.behind > on.ahead + 0.08 ? `When a raise is called, ${hand} is behind more often than ahead.` : r.eq < 0.5 ? "When a raise is called, you win less than half the time." : "";
-    if (why) return out(join([who, why, "A call keeps the weaker hands in.", needsPlay(o) ? "The call only pays if you play well after the flop." : ""]), PRE_RULES.call.slice(1));
+    if (why) return out(join([who, why, "A call keeps the weaker hands in.", needsPlay(o) ? "But the call only pays if you play well after the flop." : ""]), PRE_RULES.call.slice(1));
   }
   const raised2 = / A raise would leave/.test(x.lead) ? against(d, m, goOn, "If you raise and get called") : "";
   const blind = d.seats[d.hero.seat].name === "BB" && m.raises === 1;

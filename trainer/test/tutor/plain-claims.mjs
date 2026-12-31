@@ -1163,7 +1163,7 @@ export function calledTurnedBB(text, d) {
   return mark === side && does !== side && (c > f) === (does === "call") && sideFor(d, r) === side && (v > 0) === (side === "call") && !!slightly === (note === "borderline") && (often ? Math.abs(often - Math.max(f, c)) < 1 : Math.max(f, c) > 99);
 }
 /** "... the call only pays if you play well after the flop." */
-const PLAYS = /^(?:It makes? .+, but the|It can .+, but the|The) call only pays if you play well after the flop\.$/;
+const PLAYS = /^(?:It makes? .+, but the|It can .+, but the|(?:But t|T)he) call only pays if you play well after the flop\.$/;
 export const paysWithPlay = (d) => { const r = measuredBB(d); return !!r && sideFor(d, r) === "call" && r[3] < 0.05 && r[1] - r[3] >= 0.05 && r[1] > 0; };
 /** The kind of play is fine and its size is not. */
 export const SIZE = /^This size is a mistake here(?:, but (betting|raising) itself is not\.$|\. (?:(A bigger bet|A smaller bet|A bigger raise|A smaller raise|Another size) comes too close to (folding|checking|calling) to be called wrong\.$|(?:The solver does (bet|raise) this hand now and then|(?:Another size|A (bigger|smaller) (bet|raise)) is fine), though (?:the solver (folds|checks|calls) (more often|too)|(folding|checking|calling) earns a little more)\.$))/;
