@@ -33,14 +33,15 @@ export function needs(web, roots) {
   }
   return [...found];
 }
-export function lists(web = WEB) {
-  const home = needs(web, SCREENS.home);
-  return Object.fromEntries(Object.entries(SCREENS).map(([k, r]) => [k, needs(web, r).filter((f) => k === "home" || !home.includes(f)).sort()]));
+/** `where`: Map module -> the file that has it, in the hosted copy (bundle.mjs). */
+export function lists(web = WEB, where = new Map()) {
+  const at = (l) => [...new Set(l.map((f) => where.get(f) || f))];
+  const home = needs(web, at(SCREENS.home));
+  return Object.fromEntries(Object.entries(SCREENS).map(([k, r]) => [k, needs(web, at(r)).filter((f) => k === "home" || !home.includes(f)).sort()]));
 }
 /** The two files as they should be: {"js/loads.js": text, "index.html": text}. */
-export function texts(web = WEB) {
-  const all = lists(web);
-  const page = fs.readFileSync(path.join(web, "index.html"), "utf8");
+export function texts(web = WEB, where = new Map(), page = fs.readFileSync(path.join(web, "index.html"), "utf8")) {
+  const all = lists(web, where);
   const [a, b] = [page.indexOf(BEGIN), page.indexOf(END)];
   if (a < 0 || b < a) throw new Error("index.html has lost its place for the modules");
   return {

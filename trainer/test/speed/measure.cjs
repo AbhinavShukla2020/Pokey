@@ -34,6 +34,8 @@ const WAITS = {
   "practice hand": ["practice", ".screen.practice .pr-dock button.act", ".pr-big", "attached"],
   "practice answer": ["practice", ".screen.practice .pr-dock button.act", ".pr-big"],
   "study front": ["study", "#main .sf-flops button"],
+  // Any other screen: its first own element.
+  ...Object.fromEntries(["learn", "tutor", "progress", "play", "quickfire", "opening", "range", "more"].map((s) => [`screen ${s}`, [s, "#main .screen > :not([hidden]):not(.waiting)"]])),
 };
 const mid = (l) => [...l].sort((a, b) => a - b)[l.length >> 1];
 const call = async (p, body) => (await fetch(base + p, body && { method: "POST", body: JSON.stringify(body) })).json();

@@ -11,7 +11,7 @@ import { guessed, preflop } from "./engine.js";
 import { deviceFlops } from "./menu.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
-import { cardRow, pokerTable } from "./table.js";
+import { cardRow, gather, stepTable } from "./table.js";
 import { flopDistance, headsUp, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
 import { drillFor } from "./learn.js";
 import { OWN, actions, blank, follow as play, fromHistory, standIn, toHistory } from "./hand.js";
@@ -299,11 +299,20 @@ export function show(root, { key, open, close, exit = close }) {
     const range = h("input", { type: "range", min: "0", max: String(st.length - 1), "aria-label": "Position in the hand" });
     const prev = h("button.btn", { type: "button", "aria-label": "Back one step", onclick: () => move(at - 1) }, icon("M15 5l-7 7 7 7"));
     const next = h("button.btn.main.grow", { type: "button", onclick: () => move(at + 1) }, "Next");
+    const DID = { f: "Fold", x: "Check", c: "Call", b: "Bet", r: "Raise" };
     function move(k) {
+      const from = at;
       at = Math.max(0, Math.min(st.length - 1, k));
       const s = st[at];
       const end = at === st.length - 1;
-      fill(table, pokerTable(end ? uncalled(hand, s) : s, { reveal: end ? hand.shown : {}, num: u.num }));
+      // One step on, the table goes on from where it was: only what was done moves.
+      const was = at === from + 1 ? table.querySelector(".felt") : null;
+      const act = was && hand.acts[st[from].act];
+      const next_ = was && s.street > st[from].street;
+      const el = stepTable({ ...(end ? uncalled(hand, s) : s), did: act && !next_ ? { [act.p]: act.allin ? "All-in" : DID[act.t] } : {}, fresh: next_ ? s.board.length - st[from].board.length : 0 }, { reveal: end ? hand.shown : {}, num: u.num, was });
+      const chips = next_ ? gather(was) : null;
+      fill(table, el);
+      chips?.(el);
       range.value = String(at);
       range.style.setProperty("--p", (at / (st.length - 1)) * 100 + "%");
       [...jumps.children].forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.s === s.street)));

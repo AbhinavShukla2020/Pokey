@@ -255,6 +255,11 @@ export function besideSolver(list) {
 export const sameThing = (leak, line) => leak.focus?.act === line.act && (line.place === "open" || line.place === "blinds" || line.place === "vs-3bet" ? leak.focus.place === "pre" && (leak.focus.spot === line.place || leak.focus.spot === "pre")
   : leak.focus.place === line.place && (!line.street || leak.focus.street === line.street));
 
+/** Hands from a real table that are over. Those against bots count in Progress already, and only the ones with a mistake are kept (play-review.js): among others they would give the answer away. */
+export const realOnes = (hands) => hands.filter((x) => x.site !== "Against bots" && !held(x));
+/** The same hand entered twice counts once. */
+export const onceEach = (hands, seen = new Set()) => hands.filter((x) => !seen.has(same(x)) && seen.add(same(x)));
+
 let last = null; // the last answer, with what it was made from
 /**
  * hands     kept hands, the same one entered twice counted once
@@ -265,12 +270,11 @@ let last = null; // the last answer, with what it was made from
  * open      hands not worked out after the flop yet; guessed: decisions left out because a size was only guessed
  */
 export async function ownLeaks(hands = kept()) {
-  hands = hands.filter((x) => x.site !== "Against bots" && !held(x)); // play-review.js: those answers count in Progress already, and only the hands with a mistake are kept
+  hands = realOnes(hands);
   const sig = JSON.stringify([hands.map(keyOf), store.all("meta").filter((d) => d.kind === "solved").map((d) => [d.id, d.v, d.spots?.length, !!d.over])]);
   if (last?.sig === sig) return last.out;
   await import("./drills.js").catch(() => {}); // names and weights of the drills
-  const seen = new Set();
-  const one = hands.filter((x) => !seen.has(same(x)) && seen.add(same(x)));
+  const one = onceEach(hands);
   const got = [];
   for (const x of one) got.push(await answersOf(x));
   const list = got.flatMap((g) => g.list).filter((h) => GRADES[h.g]);

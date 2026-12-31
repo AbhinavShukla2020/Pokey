@@ -43,8 +43,28 @@ test("ahead by more than the solution can be off: the solver's play is not calle
 test("a fold that comes out a little behind: which way it leans, why, and what makes it close", () => {
   const l = [...each()].filter((x) => x.p.code === "lean" && x.d.toCall > 0 && x.d.acts[x.i].t === "f" && x.g.near && x.d.acts[M.mainOf(x.d)].t === "c");
   assert.ok(l.length > 3, String(l.length));
-  for (const { p } of l) assert.match(p.text, /^The solver (nearly always calls here, but it gains|leans towards calling, but by) too little to call folding wrong\. \S/);
-  assert.ok(l.some(({ p }) => /What makes it close: more bets can follow\.$/.test(p.text)));
+  for (const { p, g } of l) assert.match(p.text, g.ranges === "late" ? /^Calling is the better play here, but other ranges or more bet sizes could change that, so folding gets no grade\. \S/ : /^The solver (nearly always calls here, but it gains|leans towards calling, but by) too little to call folding wrong\. \S/);
+  for (const { p, g } of l) if (/What makes it close/.test(p.text)) assert.notEqual(g.ranges, "late", p.text);
+});
+
+test("turns and rivers: a play that loses more than the solution can be off is never told that it is close or within the error, and one that loses less never that ranges are the reason", () => {
+  const n = { 2: 0, 3: 0, less: 0 };
+  for (const { d, i } of each()) {
+    if (d.street < 2 || d.limits || M.counts(M.grade(d, i)) || M.offLine(d) || M.deepOnes(d).length) continue;
+    const top = M.mainOf(d);
+    const loss = (d.ev[top] - d.ev[i]) / Math.max(1, d.toCall > 0 ? M.price(d).win : d.pot);
+    const w = why(d, i);
+    const text = [w.lines[0], w.tip, w.plain?.text, w.plain?.tip].join("\n");
+    if (loss >= M.margin(d) && M.kindOf(d.acts[i]) !== M.kindOf(d.acts[top])) {
+      n[d.street]++;
+      assert.doesNotMatch(text, /can be off|\bclose\b|too little to call|a mistake here|costs (?:almost nothing|little)/i, text);
+      assert.match(text, /other ranges or more bet sizes could change that/i, text);
+    } else if (loss > 0 && loss < M.margin(d)) {
+      n.less++;
+      assert.doesNotMatch(M.kindOf(d.acts[i]) === M.kindOf(d.acts[top]) ? w.lines[0] : text, /other ranges or more bet sizes/i, text);
+    }
+  }
+  assert.ok(n[2] > 3 && n[3] > 10 && n.less > 5, JSON.stringify(n));
 });
 
 test("a false word about what the other choice costs is found", () => {

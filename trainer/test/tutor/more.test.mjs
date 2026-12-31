@@ -173,7 +173,7 @@ test("plan: the finding that costs most at a table comes first, those without a 
 });
 
 test("look back: known costs first, preflop only fills up, one hand once", () => {
-  const l = flatten([{ hands: [ans({ t: 1, g: "mistake" }), turn({ t: 2, l: 0.3 }), turn({ t: 3, l: 1.2, c: C.parse("Qc4c") }), turn({ t: 4, l: 0.2 }), turn({ t: 5, g: "best", l: 0 }), ans({ t: 6, c: C.parse("Qh7c") })] }]);
+  const l = flatten([{ hands: [ans({ t: 1, g: "mistake" }), turn({ t: 2, l: 0.5 }), turn({ t: 3, l: 1.2, c: C.parse("Qc4c") }), turn({ t: 4, l: 0.2 }), turn({ t: 5, g: "best", l: 0 }), ans({ t: 6, c: C.parse("Qh7c") })] }]);
   assert.deepEqual(R.costliest(l).map((a) => a.t), [3, 2, 1]);
   const r = R.lookBack(l);
   assert.equal(r.right, 1);

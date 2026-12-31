@@ -14,7 +14,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const shot = (n) => shots && p.waitForTimeout(500).then(() => p.screenshot({ path: `${shots}/${w}-card-${n}.png` }));
     const up = '.st-by[data-by="1"]', down = '.st-by[data-by="-1"]';
     const says = () => p.locator(".card-says").innerText();
-    const told = (t) => p.waitForFunction((x) => { const e = document.querySelector(".card-says"); return e && !e.hidden && e.innerText.startsWith(x); }, t);
+    const told = (t) => p.waitForFunction((x) => { const e = document.querySelector(".card-says"); return e && !e.hidden && e.innerText.startsWith(x); }, t).catch(async (e) => {
+      console.log(`FAIL waited for "${t}": ` + JSON.stringify(await p.evaluate(() => ({ hidden: document.querySelector(".card-says")?.hidden, says: document.querySelector(".card-says")?.innerText, line: document.querySelector(".wk-line")?.innerText, toast: document.querySelector(".toast")?.innerText }))));
+      throw e;
+    });
     await p.goto(url + "#study");
     await p.waitForSelector(".sf-flops button");
     const k = await p.evaluate(async () => { const [a, c] = await Promise.all([import("/js/app.js"), import("/js/cards.js")]); const k = c.classFrom("ATs"); a.go("study", { mode: "flops", id: "btn-bb-Qs7h4h", steps: [0, 0, "9c", 0], k }); return k; });
