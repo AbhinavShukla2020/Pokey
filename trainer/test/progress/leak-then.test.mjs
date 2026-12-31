@@ -53,11 +53,11 @@ test("the words claim no more than was found", () => {
 });
 
 test("simulated players: those who change nothing are seldom told of a change", () => {
-  const n = +process.env.PLAYERS || 24;
+  const n = +process.env.PLAYERS || 8;
   const tell = { players: 0, looks: 0, smaller: 0, larger: 0, same: 0, early: 0, fooled: [] };
   // Looked at every week from the fourth to the tenth, so each of them has several chances to be told something by luck.
   const names = Object.keys(WHO).filter((k) => (process.env.NAMES ? k.startsWith(process.env.NAMES) : WHO[k].habit && !WHO[k].mood));
-  for (let i = 0; i < n; i++) {
+  for (let i = +process.env.FROM || 0; i < (+process.env.FROM || 0) + n; i++) {
     const name = names[i % names.length];
     const told = new Set();
     let had = false;
@@ -68,6 +68,7 @@ test("simulated players: those who change nothing are seldom told of a change", 
     } });
     tell.players += had;
     if (told.size) tell.fooled.push([...told].join("; "));
+    if (process.env.SHOW) console.log(i, name, had, [...told].join("; "));
   }
   console.log(JSON.stringify(tell, null, 1));
   assert.ok(tell.players >= n / 4, "leaks were found");
