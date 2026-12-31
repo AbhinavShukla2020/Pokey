@@ -5,6 +5,16 @@ import * as store from "./store.js";
 import { card, tableTop } from "./table.js";
 import { BACK, PAGES, cameBack, finish, held, proved, signedOut, styled } from "./account.js";
 
+/**
+ * index.html asks for some of the solver's figures ahead, and at the door they are refused. Safari keeps that refusal and hands it to the page that comes
+ * next, which would then do without them. So they are fetched once more, past what the browser kept, and then the page loads.
+ */
+let going;
+const afresh = () => (going ??= Promise.race([
+  Promise.all([...document.querySelectorAll("link[rel=preload][as=fetch]")].map((l) => fetch(l.href, { cache: "reload" }).then((r) => r.arrayBuffer()).catch(() => {}))),
+  new Promise((r) => setTimeout(r, 5000)), // a slow connection does not hold anybody up for longer
+]).then(() => location.reload()));
+
 export async function gate(app) {
   await styled;
   const box = h("div.gt-box");
@@ -32,7 +42,7 @@ export async function gate(app) {
     const g = store.gate();
     const st = store.status;
     // In: everything starts afresh with the right person's history.
-    if (!g && st.state !== "starting") return void location.reload();
+    if (!g && st.state !== "starting") return void afresh();
     const key = [g, page, pending?.kind, store.server.info?.user?.id].join("|");
     if (!g || key === shown) return;
     shown = key;

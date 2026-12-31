@@ -127,6 +127,8 @@ When a safety check declines a question, Anthropic's API automatically has anoth
   signs in again, and devices then send up anything the older copy lacks.
 * **Forgotten password:** there is no reset by email. Run `npm run set-password -- ana@example.com` in `trainer/server`; in the
   container, `docker exec -it pokey node src/set-password.js ana@example.com`.
+* **What a device keeps:** the app itself at the first visit, about 15 MB (5 MB sent). A solved flop, turn, river or day is kept once it has been opened (`SPOTS` in `src/static.js` and `FLOPS`
+  in `web/sw.js` are one rule, and a test compares them).
 * **Updating the app:** replace the files and restart. Installed apps fetch the new version in the background and use it the next time they are opened.
 
 ## Tests
@@ -135,6 +137,7 @@ When a safety check declines a question, Anthropic's API automatically has anoth
     NODE_PATH=<folder with playwright>/node_modules node test/browser.mjs [folder for screenshots]
 
     NODE_PATH=<the same> node test/door.mjs [folder for screenshots] [chromium|webkit]
+    NODE_PATH=<the same> node test/screens.mjs [folder for screenshots] [chromium|webkit]
 
-The last one goes through the sign-in screen, a pretend Google, the notice, offline use and the Friends page. The second one drives a real browser through sign-up, sync between two devices, offline use, updates and changing
+The last one opens every screen as somebody signed in and lists each file that does not arrive. The one before it goes through the sign-in screen, a pretend Google, the notice, offline use and the Friends page. The second one drives a real browser through sign-up, sync between two devices, offline use, updates and changing
 accounts. None of them calls Claude or the real Google.
