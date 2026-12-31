@@ -96,7 +96,7 @@ function keep(hands, hold = false) {
     const id = "hh-" + uid();
     store.put("meta", id, { kind: "hands", created: Date.now(), hands: take.slice(added, added + PER_DOC) });
     // Without an account in reach the browser's copy is the only one: what it has no room for is not called kept.
-    if (store.status.full || store.status.blocked) {
+    if (store.unsaved("meta", id)) {
       if (store.status.blocked) continue; // nothing can be saved here at all, which the menu says; the hands last as long as the page
       if (hold) return { added: take.length, known: 0, full: false, lost: true };
       store.remove("meta", id);
