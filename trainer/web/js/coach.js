@@ -16,7 +16,7 @@ import { settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { aiReady } from "./ai.js";
 import { className, classOf, names } from "./cards.js";
-import { actLabel, labelOf, toDo } from "./model.js";
+import { AGAIN, actLabel, labelOf, toDo } from "./model.js";
 import * as drills from "./drills.js";
 import { nearWord, openOf } from "./close-opens.js";
 import { quiz, why } from "./why.js";
@@ -246,9 +246,10 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   if (!isOff()) ready.then(() => !gone && meetLow(d)).then(() => {
     const x = !gone && lowStakes(d, chosen, { simple: !!ctx.sm });
     if (!x || (x.same && !x.wrong && alike.has(x.text))) return;
+    const again = x.same && alike.has(x.text) && /^Play it like the solver\. /.test(x.text); // its reason was read before
     if (x.same) alike.add(x.text);
     low.hidden = false;
-    fill(low, h("p", h("b", "At low stakes: "), unit().text(x.text)), !said && h("p.soft.co-judge", JUDGEMENT));
+    fill(low, h("p", h("b", "At low stakes: "), again ? "Play it like the solver." : unit().text(x.text)), !said && h("p.soft.co-judge", JUDGEMENT));
     explainWords([low]);
     said = true;
   }).catch(() => {});
@@ -268,7 +269,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
       // First what a coach would say, then the rule. The figures behind it are one tap away and stay open once opened.
       reasons.classList.toggle("long", p.text.length + p.tip.length > 230);
       const [lead, later] = parted(p.text);
-      const nums = fold("numbers-hand", "The numbers", h("div.co-nums", w.lines.map((t) => h("p", text(t))), d.worth && !d.unsure && h("p", text(worthWords(d, chosen))), w.tip !== p.tip && h("p", text(w.tip)), flip));
+      const nums = fold("numbers-hand", "The numbers", h("div.co-nums", w.lines.filter((t) => !(t.startsWith(AGAIN) && p.text.includes(AGAIN))).map((t) => h("p", text(t))), d.worth && !d.unsure && h("p", text(worthWords(d, chosen))), w.tip !== p.tip && h("p", text(w.tip)), flip));
       return fill(reasons, h("p.co-lead", text(lead)), p.tip && h("p.co-tip", h("b", "Remember: "), text(p.tip)), later && fold("more", "More on this hand", h("p.co-later", text(later))), nums);
     }
     // The words need a moment longer than the figures. Showing the figures first and swapping them would only confuse.
