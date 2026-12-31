@@ -14,7 +14,7 @@ const hand = { n: 6, stacks: Array(6).fill(1250), sb: 1000, bb: 2000, cur: "$", 
     const p = await ctx.newPage();
     await p.addInitScript(fakeClaude, {});
     await p.goto(url + "#home");
-    await p.waitForSelector("#main .screen > *");
+    await p.waitForSelector("#main .screen > :not([hidden])");
     await p.evaluate((x) => import("/js/tutor-played.js").then((m) => m.openPlayed(x)), hand);
     await p.waitForSelector(".hs-step");
     const on = p.locator(".hs [aria-label='Step forward']");

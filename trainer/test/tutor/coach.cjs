@@ -338,8 +338,10 @@ const claude = (opt) => {
 
   await test("the front: own mistakes, leak, lesson; the chat survives leaving", { at: "#tutor", data }, async (p) => {
     await p.waitForSelector(".tfront .morerow");
-    assert.equal(await p.locator(".tf-asks").first().locator("li:visible").count(), 3);
-    assert.match(await p.text(".tfront"), /costliest mistake[^]*From your practice/);
+    // On a phone the mistake is a card of its own over two rows, on a wide screen it is the table beside three.
+    assert.equal(await p.locator(".tf-asks").first().locator("li:visible").count(), p.viewportSize().width < 761 ? 2 : 3);
+    assert.ok(await p.locator(".tf-stage .btn.main").isVisible());
+    assert.match(await p.text(".tfront"), /costliest recent mistake[^]*From your practice/);
     await p.shot("front");
     await p.locator(".tf-ask", { hasText: "From your practice" }).first().click();
     await done(p);

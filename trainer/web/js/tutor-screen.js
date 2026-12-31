@@ -15,7 +15,7 @@ import { analyse, analysisFacts, mistakeText } from "./leaks.js";
 import { nextLesson } from "./next.js";
 import { GRADES, labelOf } from "./model.js";
 import { storedAs } from "./size-mark.js";
-import { pokerTable, tableTop } from "./table.js";
+import { cardRow, pokerTable, tableTop } from "./table.js";
 import { dropNote, dropNotes, notes } from "./coach-notes.js";
 import { openBuilder, openText } from "./hand-builder.js";
 import { spotTable, spotTiles, tiles, toneOf } from "./hand-strip.js";
@@ -103,6 +103,8 @@ export function show(el, opt = {}) {
     return h("section.tf-stage", { "aria-label": "Your costliest recent mistake" },
       h("div.tf-bar", h("h3", "Your costliest recent mistake"), h("p.soft", `${m.n || "A hand from practice"}, ${ago(m.t)}`)),
       seat,
+      // A phone has no room for the table: the same cards in one row.
+      h("div.tf-cards", { "aria-hidden": "true" }, m.c?.length === 2 && cardRow(m.c), m.p && h("b", String(m.p)), m.b?.length > 0 && cardRow(m.b)),
       h("div.tf-dock", tiles(spotTiles(m, settings().showEv)),
         h("button.btn.main", { type: "button", onclick: talk }, "Talk it through"),
         h("p.tf-said", h("b", { class: toneOf(storedAs(m)) }, GRADES[m.g] ? labelOf(storedAs(m)) : "Mistake"), m.l >= 0.005 ? `, ${unit().money ? unit().say(m.l) : `${m.l.toFixed(2)} bb`} lost` : "")));
@@ -126,7 +128,7 @@ export function show(el, opt = {}) {
     const asks = off ? [] : starters(a).slice(0, 3).map((x, i) => line(x.q, x.l && `From your practice: ${x.l.title[0].toLowerCase()}${x.l.title.slice(1)}`, () => ask(x), i === 1 ? "tf-wide" : ""));
     const quiz = line("Quiz me on what I miss most", "Real spots, graded by the solver", () => import("./tutor-quiz.js").then((x) => x.startQuiz("mix")));
     const hand = m && line("Tap in a hand you played", "The solver works through every decision in it", () => openBuilder(null, bring));
-    const mine = m ? line("Talk about your costliest mistake", mistakeText(m).split(":")[0], () => stage.querySelector(".tf-dock .btn.main").click(), "tf-phone") : line("Tap in a hand you played", "The solver works through every decision in it", () => openBuilder(null, bring), "tf-phone");
+    const mine = !m && line("Tap in a hand you played", "The solver works through every decision in it", () => openBuilder(null, bring), "tf-phone");
     const walk = line("Walk through a whole hand", "You decide on every street, the solver answers", () => import("./tutor-walk.js").then((x) => x.startWalk()));
     const own = line("Go through a hand you played", "Your decisions, the solver's beside them", () => c.send(PLAYED));
     // A walk that was cut off, through an own hand or one against the solver, by a reload or another screen, goes on at its decision.
