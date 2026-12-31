@@ -43,7 +43,7 @@ test("ready hands are dealt at once, each once, sure and without a solve", { ski
       assert.ok(d.howMuch.length >= 3);
       assert.deepEqual(d.howMuch.map((i) => sizeMark(d, i).mark).sort().reverse().slice(0, -1), d.howMuch.slice(1).map(() => "wrong"));
       assert.equal(d.howMuch.filter((i) => sizeMark(d, i).mark === "fine").length, 1);
-    } else assert.ok(d.look.clear && !d.look.trivial, id);
+    } else assert.ok(d.look.clear && (!d.look.trivial || d.pack.easy), id);
     assert.ok(d.acts.some((_, i) => ((g) => counts(g) && g.score === 100)(grade(d, i))), id);
     const name = `${d.key}${d.hero.cards}`;
     assert.ok(!seen.has(name));

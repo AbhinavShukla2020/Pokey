@@ -854,8 +854,8 @@ export async function lateHands(d, drills, entry, p) {
   for (const q of drills.filter((x) => x.plan.street.includes(street))) for (const x of await around(q.plan, tree, found, p)) all.set(x.steps.join("."), x);
   return { found, places: await latePlaces(drills, entry, p, [...all.values()].map((x) => x.steps)) };
 }
-/** The hands that these drills may ask about at each of these decisions. */
-export async function latePlaces(drills, entry, p, list) {
+/** The hands that these drills may ask about at each of these decisions. `easy`: also those that every simple player gets right. */
+export async function latePlaces(drills, entry, p, list, { easy = false } = {}) {
   const tree = await bookOf(entry);
   const places = [];
   const full = total(tree.start.reach[1 - p]);
@@ -873,7 +873,7 @@ export async function latePlaces(drills, entry, p, list) {
     const looks = looksAt(entry, x.n, l);
     const ok = q.picks?.(x.n, l, looks) || looks.map(() => true);
     l.forEach(([c], i) => {
-      if (!ok[i] || !looks[i].clear || looks[i].trivial) return;
+      if (!ok[i] || !looks[i].clear || (looks[i].trivial && !easy)) return;
       if (!at.hands.has(c)) at.hands.set(c, { c, look: looks[i], ids: [] });
       at.hands.get(c).ids.push(q.id);
     });
@@ -1085,8 +1085,8 @@ const ALL = [
   post("vs-cbet", "Facing a flop bet", 1.3, "Flop", 1, "You called before the flop and the raiser bets (a c-bet).", { street: [1], role: "def", facing: "bet", pots: ["raised pot"] }),
   post("cbet-oop", "Flop bet, acting first", 0.9, "Flop", 1, "You raised, got called, and act first on the flop. Bet (a c-bet) or check.", { street: [1], side: "oop", role: "agg", facing: "check", pots: ["raised pot"] }),
   post("turn-barrel", "Betting again on the turn", 1.1, "Turn and river", 2, "Your flop bet got called. Bet again (a second barrel) or slow down.", { street: [2], facing: "check", barrel: true }),
-  post("turn-defence", "Facing a turn bet", 1, "Turn and river", 2, "They bet the turn. Call, raise or fold.", { street: [2], facing: "bet" }),
-  post("river-call", "Calling a river bet", 1.1, "Turn and river", 3, "They bet the river. Do they bluff often enough to call (bluff-catching)?", { street: [3], facing: "bet" }),
+  post("turn-defence", "Facing a turn bet", 1, "Turn and river", 2, "They bet the turn. Call, raise or fold. Many of these hands are picked because habits fail: at the table, top pair is a call more often than here.", { street: [2], facing: "bet" }),
+  post("river-call", "Calling a river bet", 1.1, "Turn and river", 3, "They bet the river. Do they bluff often enough to call (bluff-catching)? Many of these hands are picked because habits fail: at the table, top pair is a call more often than here.", { street: [3], facing: "bet" }),
   post("3bet-pots", "3-bet pots", 1, "Big pots", 1, "Bigger pot, shorter stacks, in and out of position.", { street: [1, 1, 2], facing: "any", pots: ["3-bet pot"] }),
   pre("limpers", "Playing against limpers", 0.8, "Players in front just called the big blind. Raise, call behind or fold.", (l) => l.spot === "vs_limp"),
   post("river-bet", "River value and bluffs", 1, "Turn and river", 3, "No bet yet on the river. Bet for value, bluff or give up.", { street: [3], facing: "check" }),
@@ -1214,7 +1214,7 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
     try {
       const q = await fromReady(by.get(x.f), x, d.id, opt, undefined, wait);
       const l = q && lookOf(q);
-      if (!q || (!d.sizes && (l.best !== x.best || !l.clear || l.trivial || (d.picks && Object.keys(d.even[q.toCall > 0 ? "facing" : "own"]).some((k) => k !== l.best && l.marks[k] !== false))))) {
+      if (!q || (!d.sizes && (l.best !== x.best || !l.clear || (l.trivial && !x.easy) || (d.picks && Object.keys(d.even[q.toCall > 0 ? "facing" : "own"]).some((k) => k !== l.best && l.marks[k] !== false))))) {
         x.off = true; // it no longer is what it was when it was solved: the flop or the rules are newer
         continue;
       }
