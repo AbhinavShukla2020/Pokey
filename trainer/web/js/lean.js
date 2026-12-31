@@ -42,15 +42,16 @@ export function leanOf(answers) {
 export const leanIn = (answers) => [1, 2, 3].map((s) => leanOf(answers.filter((a) => a.s === s))).filter(Boolean).sort((a, b) => Math.abs(b.did - b.solver) / b.n - Math.abs(a.did - a.solver) / a.n)[0] || null;
 
 const WHERE = ["", " on the flop", " on the turn", " on the river"];
-/** {head, count, why, fix}: in words. `count` alone is enough beside a number. */
+/** {head, count, why, reason: `why` without the word about the score, fix}: in words. `count` alone is enough beside a number. */
 export function leanSay(l) {
   const bet = l.act === "bet";
   const few = l.wrong <= 0.15 * l.n;
+  const reason = bet ? "Betting that often puts too many weak hands into your bets. Whoever notices can raise and call you more." : "Betting that rarely lets weaker hands see the next card for free, and your good hands win small pots.";
   return {
     head: `You ${bet ? "bet" : "check"} ${l.always ? "nearly every hand" : "too many hands"}${WHERE[l.street || 0]}`,
     count: `You ${bet ? "bet" : "checked"} ${l.did === l.n ? `all ${l.n}` : `${l.did} of ${l.n}`} hands. The solver ${bet ? "bets" : "checks"} about ${l.solver} of the same ones.`,
-    why: `${few ? `${l.wrong ? `Only ${l.wrong} of your answers ${l.wrong === 1 ? "was" : "were"}` : "None of your answers was"} marked as a mistake, because one hand played either way costs little. So your score does not show this. ` : ""}${bet
-      ? "Betting that often puts too many weak hands into your bets. Whoever notices can raise and call you more." : "Betting that rarely lets weaker hands see the next card for free, and your good hands win small pots."}`,
+    why: `${few ? `${l.wrong ? `Only ${l.wrong} of your answers ${l.wrong === 1 ? "was" : "were"}` : "None of your answers was"} marked as a mistake, because one hand played either way costs little. So your score does not show this. ` : ""}${reason}`,
+    reason,
     fix: bet ? "Before you bet, name a worse hand that calls or a better one that folds. Without either, check." : "When you hold a good hand or a draw, ask who would call or fold to a bet before you check.",
   };
 }

@@ -6,13 +6,16 @@
 //   TABLES              the special tables: {id: {name, text}}
 //   buttonFor(id, n)    where the button stands so that the player gets the seat of that table, or null for going round
 //   planOf(cfg, random) what is settled when the hand is dealt (kept with the hand)
-//   steered(g, seat, ask)     a bot's action before the flop as a word, or null for "as it likes". `ask`: {bot(kind), chart(line), guess(line)}
+//   steered(g, seat, ask)     a bot's action before the flop as a word, or null for "as it likes". `ask`: {bot(kind), chart(line), guess(line), index}
+//   storedNext(h, index, t)   may the pot still become a stored one after this action?
 //   dealHero(g, ask)          the 3-bet table deals the player a hand to raise with
 //   pickFlop(h, index)        puts a solved flop on the table; call it when the flop has just come
+//   flopSizes(h, lib)         the bets the stored flop holds at this point, for the player's buttons: [chips]
+//   flopWord(h, lib, t)       a bot's action kept to what the stored flop has an answer for
 import { classOf, parse } from "./cards.js";
-import { SEATS } from "./model.js";
-import { alive, inBB, publicLog } from "./dealer.js";
-import { matchFlop } from "./playbot.js";
+import { RARE, SEATS, isAggro, seatedAt } from "./model.js";
+import { alive, inBB, publicLog, token } from "./dealer.js";
+import { closest, matchFlop, walkFlop } from "./playbot.js";
 import { bigNow } from "./seats.js";
 
 export const TABLES = {
@@ -43,13 +46,59 @@ function redraw(h, seat, random) {
 }
 
 /** Who raises first at the special tables: a late seat against the big blind, and half the time somebody before the player where 3-bet pots are wanted. */
-export function opener(g) {
+export function opener(g, index) {
   const { plan, h, hero } = g;
   if (plan.only === "bb") return of(turns(h.n).filter((p) => p === 0 || p >= h.n - 2).filter((p) => p !== hero), plan.a);
   if (plan.only !== "threebet") return null;
   const order = turns(h.n);
-  const before = order.slice(Math.max(0, h.n - 6), order.indexOf(hero));
+  const me = order.indexOf(hero);
+  const folds = (a, b) => Array(Math.max(0, b - a - 1)).fill("f");
+  let before = order.slice(Math.max(0, h.n - 6), me);
+  // The seats whose raise, raised again by the player, is a stored pot.
+  if (index && h.n >= 6) before = ((l) => (l.length ? l : before))(before.filter((p) => nexts([...folds(-1, order.indexOf(p)), p ? "r2.5" : "r3", ...folds(order.indexOf(p), me), "r"], h.n, index).length));
   return before.length && (plan.a < 0.5 || hero === 1) ? of(before, plan.b) : null;
+}
+
+/* ---------- pots that are stored ---------- */
+
+const known = new WeakMap();
+/** The ways a stored pot came about, each once: [{line, players}]. */
+function linesOf(index) {
+  if (!known.has(index)) known.set(index, [...new Map(index.map((e) => [`${e.players || 6} ${e.line.join(" ")}`, { line: e.line, players: e.players }])).values()]);
+  return known.get(index);
+}
+const size = (t) => parseFloat(t.slice(1));
+const off = (a, b) => Math.abs(Math.log(a / b));
+/** The same action by the rules of matchFlop() in playbot.js; "r" alone stands for a raise of any size. */
+const same = (a, b, big) => a[0] === b[0] && (a.length === 1 || b.length === 1 || off(size(a), size(b)) < 0.13 || (big && size(a) >= big && size(b) >= big && off(size(a), size(b)) < 0.36));
+/** What comes next in the stored lines that begin like this one: words, "" where a line ends. */
+function nexts(words, n, index) {
+  return linesOf(index).flatMap(({ line, players }) => {
+    const pre = seatedAt(words, n, players);
+    const big = line.filter((t) => t[0] === "r").length === 1 && (line.find((t) => t !== "f") === "c" ? 4.8 : 3.6);
+    return pre && pre.length <= line.length && pre.every((t, i) => same(line[i], t, big)) ? [line[pre.length] ?? ""] : [];
+  });
+}
+export const storedNext = (h, index, ...t) => nexts([...pre(h).map(token), ...t], h.n, index).length > 0;
+/** A play counts as good for a hand when the chart makes it with that hand at least this often: then it is about as good as the others. */
+const GOOD = 0.25;
+/** The raise the charts have, in the size of a stored pot where one lies near (5.4 for 4.2 over a limp). */
+function sized(h, index, t) {
+  if (!index || h.n < 6 || storedNext(h, index, t)) return t;
+  const near = nexts(pre(h).map(token), h.n, index).filter((x) => x[0] === "r").sort((a, b) => off(size(a), size(t)) - off(size(b), size(t)))[0];
+  return near && off(size(near), size(t)) < 0.3 ? near : t;
+}
+/**
+ * Where a bot's play would lead to a pot that is not stored, another play that is good with its very hand, if there is one: a hand the chart always
+ * checks is checked, one it always raises is raised, and the pot is not graded then.
+ */
+async function toStored(h, seat, t, line, ask) {
+  if (!ask.index || h.n < 6 || t === "f" || storedNext(h, ask.index, t)) return t;
+  const { acts = [], grid } = await ask.chart(line);
+  const share = grid?.[classOf(...h.holes[seat])] || [];
+  const other = acts.map((a, i) => ({ w: a.t === "r" ? sized(h, ask.index, `r${a.to}`) : a.t, f: a.allin ? 0 : share[i] || 0 }))
+    .filter((x) => x.f >= GOOD && x.w !== t && (x.w === "f" ? h.cur > h.bet[seat] : storedNext(h, ask.index, x.w))).sort((a, b) => b.f - a.f)[0];
+  return other ? other.w : t;
 }
 
 /** Asks until the seat holds a hand that does what is wanted. Its cards are unseen, so this deals from the hands that do it. */
@@ -76,13 +125,13 @@ export async function steered(g, seat, ask, random = Math.random) {
   /** The raise the charts have at this point: another size would lead out of the solved pots. */
   const raise = async () => {
     const a = (await ask.chart(line)).acts?.find((x) => x.t === "r" && !x.allin);
-    return a ? `r${a.to}` : "f";
+    return a ? sized(h, ask.index, `r${a.to}`) : "f";
   };
   const solid = () => ask.bot("balanced");
 
   if (!last) {
-    if (h.cur <= h.bet[seat]) return null; // the big blind behind a limp
-    if (only === "bb" || (only === "threebet" && opener(g) !== null)) return seat === opener(g) && (await until(g, seat, (t) => t[0] === "r", solid, random)) ? raise() : calm("x");
+    if (h.cur <= h.bet[seat]) return toStored(h, seat, await ask.bot(kinds[seat]), line, ask); // the big blind behind a limp
+    if (only === "bb" || (only === "threebet" && opener(g, ask.index) !== null)) return seat === opener(g, ask.index) && (await until(g, seat, (t) => t[0] === "r", solid, random)) ? raise() : calm("x");
     if (only === "threebet" && !log.some((e) => e.p === hero)) return calm("x"); // folded to the player
     const t = await solid();
     return t[0] === "r" ? raise() : calm("x"); // no limps: hardly a flop of theirs is solved
@@ -90,14 +139,16 @@ export async function steered(g, seat, ask, random = Math.random) {
   const waits = last.p !== hero && !h.log.slice(h.log.lastIndexOf(last) + 1).some((e) => e.p === hero);
   if (only === "threebet" && ups.length === 1 && last.p === hero && inside.length === 1) {
     const list = turns(h.n);
-    const behind = list.slice(list.indexOf(hero) + 1);
+    const all = list.slice(list.indexOf(hero) + 1);
+    const fit = ask.index && h.n >= 6 ? all.filter((p) => nexts([...log.slice(0, log.indexOf(last) + 1).map(token), ...Array(all.indexOf(p)).fill("f"), "r"], h.n, ask.index).length) : [];
+    const behind = fit.length ? fit : all;
     return seat === of(behind, plan.b) && (await until(g, seat, (t) => t[0] === "r", solid, random)) ? raise() : calm("x");
   }
   if (only === "threebet" && ups.length === 2 && last.p === hero && ups[0].p === seat) return (await until(g, seat, (t) => t === "c", solid, random)) || null;
   if (inside.length !== 1 || (only && waits && ups.length === 1)) return calm("x");
   const t = await ask.bot(kinds[seat]);
-  if (t[0] === "r") return raise();
-  if (t !== "c") return t;
+  const way = await toStored(h, seat, t[0] === "r" ? await raise() : t, line, ask);
+  if (way !== "c") return way;
   // One caller, and it may be the player. A call from a seat where the charts have none would leave its range a guess.
   return (waits && !inside.includes(hero)) || (await ask.guess([...line, "c"])) ? calm("x") : "c";
 }
@@ -106,7 +157,7 @@ export async function steered(g, seat, ask, random = Math.random) {
 export async function dealHero(g, ask, random = Math.random) {
   const { h, hero, plan } = g;
   if (plan?.only !== "threebet") return;
-  const up = opener(g);
+  const up = opener(g, ask.index);
   const order = turns(h.n);
   if (up === null && hero === 1) return;
   const line = [];
@@ -151,6 +202,31 @@ export function pickFlop(h, index, random = Math.random) {
   }
   return false;
 }
+/* ---------- betting on a solved flop ---------- */
+
+/** Every flop is stored with bets of 33%, 75% and 130% of the pot. Half the pot lies too far from all of them to be graded, so these are what is offered. */
+export async function flopSizes(h, lib) {
+  if (!lib || h.street !== 1) return [];
+  const w = await walkFlop(h, lib.m, lib.tree).catch(() => null);
+  return w?.v ? w.v.acts.filter((a) => isAggro(a) && !a.allin).map((a) => Math.round(a.to * w.scale * 100)) : [];
+}
+/**
+ * The bot does what it would do, in the nearest size that is stored. Where hardly any hand of the solver does that, nothing after it could be graded:
+ * then it checks or calls. A fold stays a fold. `t` and the answer are words ("x", "b4.5").
+ */
+export async function flopWord(h, lib, t) {
+  if (!lib || h.street !== 1 || t === "f") return t;
+  const w = await walkFlop(h, lib.m, lib.tree).catch(() => null);
+  if (!w?.v) return t;
+  const { acts } = w.v;
+  const last = w.seen.at(-1);
+  const steps = last ? [...last.steps, last.i] : [];
+  const i = closest(acts, t.length > 1 ? t[0] + parseFloat(t.slice(1)) / w.scale : t, Infinity);
+  const known = async (k) => k >= 0 && (w.v.next(k) !== "node" || !((await lib.tree.node([...steps, k])).rare < RARE));
+  if (await known(i).catch(() => false)) return acts[i].allin ? "r9999" : acts[i].to === undefined ? acts[i].t : acts[i].t + Math.round(acts[i].to * w.scale * 100) / 100;
+  return acts.some((a) => a.t === "x") ? "x" : "c";
+}
+
 /** "BB" for the seat a table gives, or "". */
 export const seatName = (id, n) => { const b = buttonFor(id, n); return b === null ? "" : SEATS[n][(2 * n - b - 1) % n]; };
 export const stacksOf = (h) => ({ stacks: h.start.map(inBB) });

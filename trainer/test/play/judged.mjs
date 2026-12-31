@@ -20,14 +20,22 @@ export async function run(call, cfg, { hands = 200, ms = 40, seed = 1, n = 6, ea
     const g = { id: `j${seed}-${k}`, seed: Math.floor(r() * 1e9), h: deal(Array(n).fill(10000), { deck: shuffled(r) }), hero, kinds: Array.from({ length: n }, (_, p) => (p === hero ? "balanced" : B.seatKind(cfg.kind, r))), notes: [] };
     g.plan = S.planOf(cfg, r);
     const { h } = g;
+    let lib = null;
     const opt = { stacks: h.start.map(inBB) };
-    const ask = (p) => ({ bot: async (kind) => call(B.askSeat(g, p, kind, ms)).act, chart: (l) => engine.preflop(l, opt), guess: async (l) => (await engine.guessed(l, opt)).size > 0 });
+    const ask = (p) => ({ bot: async (kind) => call(B.askSeat(g, p, kind, ms)).act, chart: (l) => engine.preflop(l, opt), guess: async (l) => (await engine.guessed(l, opt)).size > 0, index: process.env.UNSTORED ? null : index });
     await S.dealHero(g, ask(hero), r);
     while (!h.done) {
       const p = h.toAct;
       let t = p === hero ? null : await S.steered(g, p, ask(p), r);
       t ??= call(B.askSeat(g, p, g.kinds[p], ms)).act;
       if (p !== hero && cfg.kind === "mix") t = B.typical(h, p, t, g.kinds[p], r);
+      if (g.plan && h.street === 1 && !h.folded[hero] && !process.env.LOOSE) {
+        const m = B.matchFlop(h, index);
+        lib = m ? { m, tree: await T.openFlop(m.entry.id) } : null;
+        // The player taps the sizes offered, a bot is kept to them.
+        if (p !== hero) t = await S.flopWord(h, lib, t);
+        else if (/^[br]/.test(t)) { const l = await S.flopSizes(h, lib); const to = parseFloat(t.slice(1)) * 100; if (l.length && to < 9000) t = t[0] + l.sort((a, b) => Math.abs(Math.log(a / to)) - Math.abs(Math.log(b / to)))[0] / 100; }
+      }
       const did = fromToken(h, t);
       const was = h.street;
       const at = h.log.length;
@@ -51,6 +59,12 @@ export async function run(call, cfg, { hands = 200, ms = 40, seed = 1, n = 6, ea
       else if (live > 2) Object.assign(x, { state: "none", why: "three or more" });
       else if (x.street === 1) tree ? B.gradeFlop(g, x, await B.walkFlop(h, m, tree, x.at + 1).catch(() => null), m, NodeView) : Object.assign(x, { state: "none", why: "no flop" });
       else Object.assign(x, guess ? { state: "none", why: "guessed" } : { state: "graded", grade: "best" });
+      if (process.env.WHY && x.street === 1) {
+        const line = h.log.filter((e) => e.street === 0).map((e) => (e.t === "r" ? "r" + inBB(e.to) : e.t)).join(" ");
+        const g0 = x.state === "graded" ? M.grade(x.d, x.i) : null;
+        const w = !g0 ? (x.why === "no flop" ? "no flop: " + line : /too far/.test(x.why) ? "size: " + (() => { const f = h.log.filter((e) => e.street === 1); return f.map((e) => (e.p === hero ? "me " : "bot ") + token(e)).join(" ") + " pot " + (x.d.pot) + " " + m.entry.root.acts.map((q) => q.to || q.t).join("/"); })() : x.why) : M.counts(g0) ? "judged" : g0.tied ? "tied" : g0.deep ? "deep" : M.offLine(x.d) ? "seldom" + (h.log.filter((e, j) => e.street === 1 && j < x.at && e.p !== hero).at(-1)?.t || "") + (h.log.some((e, j) => e.street === 1 && j < x.at && e.p === hero) ? " after mine" : "") : g0.near !== undefined || g0.close ? "near" : `close ${JSON.stringify(g0).slice(0, 90)}`;
+        console.log("WHY", w);
+      }
       const ok = x.state === "graded" && !x.hint && M.counts(x.grade);
       c.n++;
       c.judged += ok;

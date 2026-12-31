@@ -7,7 +7,8 @@ import { card, cardRow } from "./table.js";
 import { motif } from "./motif.js";
 import { setSetting, settings } from "./settings.js";
 import { plays } from "./setup.js";
-import { examples, plainly } from "./finding-words.js";
+import { plainly } from "./finding-words.js";
+import { MOST, byHands, drillsOf, headOf, leaksView, onlyThis, playSays, topLeaks } from "./top-leaks.js";
 import * as store from "./store.js";
 import { go, icon } from "./app.js";
 import { SURE, onlySure } from "./trust.js";
@@ -15,7 +16,7 @@ import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, sugg
 import { leanOf, leanSay, leanWord } from "./lean.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
 import { crowdSay } from "./crowd.js";
-import { GRADES, STREETS, kindOf, mainOf, tooFine } from "./model.js";
+import { GRADES, STREETS, tooFine } from "./model.js";
 import { guessedIn, noLonger, otherRaise } from "./guessed-answers.js";
 import { crowdView, date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
 import { whenLine, wonLine, worksView } from "./retest-view.js";
@@ -172,11 +173,12 @@ function factsOf(m) {
 /* ---------- the screen ---------- */
 
 // What the player has opened stays open while the page draws itself again, and when they come back.
-const seen = { nums: false, coach: false, work: null, week: false, more: false, tab: null };
+const seen = { nums: false, coach: false, work: null, week: false, more: false, tab: null, leak: null };
 const WIDE = () => innerWidth > 760;
 /** Room for two columns: the week and the work so far stand open beside each other. On a phone they are rows to open. */
 const ROOM = () => innerWidth > 1000;
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
+const lower = (t) => t[0].toLowerCase() + t.slice(1);
 
 export async function show(el) {
   let gone = false;
@@ -185,7 +187,8 @@ export async function show(el) {
   let picked = null;
   let a = null;
   let skills = null;
-  let all = []; // every answer, oldest first
+  let all = []; // every answer that counts, oldest first
+  let every = []; // those without a grade as well
   let why = null; // why Claude cannot be asked, once known
   let drills = null;
   let up = null; // what comes first, from next.js
@@ -231,7 +234,7 @@ export async function show(el) {
     const early = a.hands < d.need; // direction() says how many it takes
     const score = a.hands >= ENOUGH ? ` So far you score ${a.score} of 100${a.tough ? (a.tough.inAll ? ", nearly all of it on hard spots, where lower is normal" : ", hard spots aside") : ""}. 100 is playing every spot the way the solver does.` : "";
     const tough = a.tough?.n >= 20 && !a.tough.inAll ? ` On your last ${a.tough.n} hard spots, which simple rules get wrong, you score ${a.tough.score}. Lower there is normal.` : "";
-    const but = a.lean ? ` But a score does not show how often you bet. ${leanSay(a.lean).count}` : "";
+    const but = a.lean ? ` But it does not show that ${lower(leanSay(a.lean).head)}.` : "";
     const say = d.say === "few" ? (a.hands < ENOUGH ? "Just getting started" : "Too early to say if you are improving")
       : { up: "You are getting better", down: "Lately it has been harder going", same: "Holding steady" }[d.say];
     const [now, was] = [Math.round(d.now), Math.round(d.before)];
@@ -282,19 +285,12 @@ export async function show(el) {
 
   /* what costs me most, what does it look like, what do I do next */
 
-  const DID = { fold: ["folded", "folds"], check: ["checked", "checks"], call: ["called", "calls"], raise: ["raised", "raises"], bet: ["bet", "bets"] };
-  const verb = (x) => ({ f: "fold", x: "check", c: "call", b: "bet" })[x.t] || "raise";
   /** One of the player's own hands: the cards, and what they did against what was right. */
   function example(m, label) {
     if (m?.c?.length !== 2) return false;
-    const best = mainOf({ acts: m.x, freq: m.f }); // two sizes of a bet are one kind of play
-    const [did, right] = [DID[verb(m.x[m.a])], DID[verb(m.x[best])]];
-    const size = did === right && m.x[best].to && m.x[m.a].to; // the same action in another size
-    const share = size ? m.f[best] : sum(m.f.filter((_, i) => kindOf(m.x[i]) === kindOf(m.x[best])));
-    const often = share >= 85 ? "" : share > 50 ? "mostly " : "most often ";
-    const fine = m.g === "best" || m.g === "good"; // a right play can stand here for its wrong reason
+    const x = playSays(m);
     return h("div.pg-eg", h("p.soft", label), h("div.pg-cards", cardRow(m.c, { small: true }), m.b?.length > 0 && cardRow(m.b, { small: true })),
-      h("p", h("b", fine ? `You ${did[0]}. The play was right.` : size ? `You ${did[0]} ${size > m.x[m.a].to ? "small" : "big"}. The solver ${often}goes ${size > m.x[m.a].to ? "bigger" : "smaller"}.` : `You ${did[0]}. The solver ${often}${right[1]}.`), h("small", `${STREETS[m.s]}${m.n ? `, ${m.n}` : ""}`)));
+      h("p", h("b", x.fine ? `You ${x.did}. The play was right.` : x.size ? `You ${x.did} ${x.size === "bigger" ? "small" : "big"}. The solver ${x.often}goes ${x.size}.` : `You ${x.did}. The solver ${x.often}${x.right}.`), h("small", `${STREETS[m.s]}${m.n ? `, ${m.n}` : ""}`)));
   }
   const firstWords = (first) => (first.id === "session" ? (first.session.state === "waiting" ? "Start today's session" : "Carry on with today's session") : first.id === "retest" ? first.label
     : first.id === "plan" && !first.done ? STEP_DO[first.step.kind] : first.title);
@@ -310,39 +306,53 @@ export async function show(el) {
     const f = up.focus;
     const first = up.list[0];
     const same = skills.worst.find((c) => !!f && topicOfSituation(c)?.id === f.id);
-    // Said from today's results; the plan's own words are as old as the plan. A sign is only shown while it is the week's focus.
+    // Said from today's results; the plan's own words are as old as the plan.
     const all_ = [...a.leaks, ...a.signs];
     const own = f && (all_.find((l) => l.id === up.plan?.leak) || all_.find((l) => l.topic === f.id));
-    // The card names what the week is about, never something else that is worse on paper: those stand under "Also proven".
-    const l = f ? own : a.leaks[0];
     const chosen = !!up.plan?.wish;
-    const early = l?.sure === "early";
-    const plain = l && plainly(l.id);
-    const lower = (t) => t[0].toLowerCase() + t.slice(1);
+    // Proven habits only, dearest first. What is no more than a sign is never named as a leak, only as what the week is about.
+    const list = topLeaks(a, all, every, (m) => !onlySure() || !drills?.isSure || drills.isSure(m));
+    const shut = seen.leak === "";
+    const x = list.find((y) => y.id === seen.leak) || list[0];
     const few = a.hands < MANY;
-    const lean = !l && a.lean && leanSay(a.lean);
-    const about = !l && !lean && !!f;
-    const miss = l ? examples(l.id, all)[0] : a.mistakes[0];
-    const rest = a.leaks.filter((x) => x !== l);
-    const more = h("details.pg-ways", { open: seen.more, ontoggle: (e) => (seen.more = e.currentTarget.open) }, h("summary", l ? "The numbers, and more ways to work on it" : "More ways to work on it"),
-      l && h("p.soft", l.detail),
+    const rest = a.leaks.slice(MOST);
+    const miss = x ? x.hands[0] : a.mistakes[0];
+    const more = h("details.pg-ways", { open: seen.more, ontoggle: (e) => (seen.more = e.currentTarget.open) }, h("summary", x ? "What to do instead, and the numbers" : "More ways to work on it"),
+      x && [h("p", h("b", "Do this instead: "), x.fix), x.figure && h("p.soft", x.figure), x.detail && h("p.soft", x.detail)],
       up.plan && weekCost(up.plan) && h("p.soft", weekCost(up.plan)), // which answers it comes from; the week below only names the sum
-      h("div.wrap", f && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
+      h("div.wrap", f && !x && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
         miss && !/^play/.test(miss.k) && h("button.btn", { type: "button", onclick: () => go("practice", { spot: miss }) }, "Play that hand again"),
-        h("button.btn.quiet", { type: "button", onclick: () => talk(l?.title || f?.title || "My results", [l ? `Shown to the player as ${early ? "worth watching, not proven" : "their biggest weakness"}: ${l.title}. ${l.detail}` : "No weakness is proven yet.", f && `This week's focus, chosen by the app from the player's results: ${f.title}. ${f.why}`].filter(Boolean)) }, "Talk it through"),
-        own?.lesson ? lessonNamed([own.lesson]) : same && lessonLink(same)),
-      rest.length > 0 && h("div.pg-rest", h("h3", "Also proven"), rest.map((x) => h("p", h("b", `${x.title}. `), plainly(x.id)?.what || x.detail, ` ${x.fix}`))),
+        h("button.btn.quiet", { type: "button", onclick: () => talk(x?.title || f?.title || "My results", [x ? `The player asks about one of their proven leaks: ${x.title}. ${x.detail || x.figure}` : "No weakness is proven yet.", f && `This week's focus, chosen by the app from the player's results: ${f.title}. ${f.why}`].filter(Boolean)) }, "Talk it through"),
+        x?.leak?.lesson ? lessonNamed([x.leak.lesson]) : same && (!x || own === x.leak) && lessonLink(same)),
+      rest.length > 0 && h("div.pg-rest", h("h3", "Also proven"), rest.map((l) => h("p", h("b", `${l.title}. `), plainly(l.id)?.what || l.detail, ` ${l.fix}`))),
       whenLine(up.works, up.plan?.leak));
     return h("div.pg-leak",
-      h("p.pg-tag", { class: l ? (early ? "early" : "sure") : "" }, chosen ? "The goal you chose for this week" : early ? "Worth watching, not proven" : lean ? "What your score does not show" : !l ? "What to work on this week" : l === a.leaks[0] ? "Your biggest weakness" : "This week's weakness"),
-      h("h2", l ? l.title : chosen ? f.title : lean ? lean.head : about ? f.title : few ? "Too early to name one" : "Nothing stands out"),
-      l ? [plain ? h("p", early ? `It may be that ${lower(plain.what)}` : plain.what, " ", plain.why) : h("p", l.detail), plain && l.figure && h("p.soft.pg-fig", l.figure, early && " Early signs often turn out to be chance.")]
-        : lean ? [h("p", lean.count), h("p.soft", lean.why)] : f && (about || chosen) ? h("p", f.why) : h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."),
-      example(miss, l ? "One of yours" : "Your costliest miss lately"),
-      (l || lean) && h("p.pg-do", h("b", "Do this instead: "), (l || lean).fix),
+      list.length === 1 && h("p.pg-tag.sure", headOf(1)),
+      h("h2", list.length > 1 ? headOf(list.length) : x ? x.title : few ? "Too few answers to name a leak" : "No leak is proven"),
+      x ? leaksView(list, shut ? "" : x.id, { open: (m) => go("practice", { attempt: m, from: "progress" }), turn, drill: drillOf, icon })
+        : [h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."), example(miss, "Your costliest miss lately")],
       h("button.btn.main", { type: "button", onclick: first.open }, firstWords(first)),
-      h("p.soft.pg-focus", first.id === "session" ? `${first.text} ` : "", f && ["This week's focus: ", h("b", f.title), "."]),
+      h("p.soft.pg-focus", first.id === "session" ? `${first.text} ` : "", f && [chosen ? "The goal you chose for this week: " : "This week's focus: ", h("b", f.title), own?.sure === "early" ? ". That is an early sign, not proven." : ".", !x && ` ${f.why}`]),
       more);
+  }
+  /** Opens one of the leaks and shuts the others, or shuts it. */
+  function turn(id) {
+    const open = body.querySelector(`[aria-controls="tl-${id}"]`)?.getAttribute("aria-expanded") === "true";
+    seen.leak = open ? "" : id;
+    body.querySelector(".pg-leak").replaceWith(next());
+    body.querySelector(`[aria-controls="tl-${id}"]`)?.focus({ preventScroll: true });
+  }
+  /** What starts a drill on one leak and nothing wider, or null when there is none that practice may deal now (trust.js). */
+  async function drillOf(x) {
+    const m = drills || (await drillsReady());
+    const fits = (id) => playable(id) && (!onlySure() || SURE.has(id));
+    const made = async () => {
+      const spec = x.leak && x.leak.focus.pot !== "multi" && onlyThis(suggestDrills({ leaks: [x.leak], byStreet: [], byPosition: [] })[0], x);
+      const v = spec && m && (await Promise.resolve(m.validateSpec(spec)).catch(() => null));
+      return v?.ok && !(onlySure() && m.sureOf(v.spec) === "none") ? () => go("practice", { spec: v.spec }) : null;
+    };
+    const id = drillsOf(x).find(fits);
+    return (byHands(x) && (await made())) || (id ? () => go("practice", { drill: id }) : made());
   }
   /** What comes first may take a moment to work out, and it changes with every answer. */
   async function look() {
@@ -415,7 +425,6 @@ export async function show(el) {
 
   function results() {
     const box = h("section");
-    const every = flatten(store.all("sessions"), { all: true });
     const draw = () => {
       const max = allDrills ? 99 : WIDE() ? 9 : 5;
       fill(box, h("h2", "Every drill you have played"), h("p.soft", "Weakest first, scored out of 100. Tap one to play it."),
@@ -508,7 +517,7 @@ export async function show(el) {
       !ROOM() && ["time", "Over time", () => h("section.pg-lead", over(), easier(), cost())],
       ["map", "By situation", () => skillMapView(skills, { practise: practiseSkill, goal: setGoal, hands: showHands, lesson: lessonLink, goalId: () => goalDoc()?.id })],
       ["players", "By players", () => crowdView(a.crowd, { name: (id) => (playable(id) ? known(id).name : null), play: (id) => go("practice", { drill: id }), lesson: (id) => lessonNamed([id]) })],
-      ["habits", "Your habits", () => habitsView(habits(all, flatten(store.all("sessions"), { all: true })))],
+      ["habits", "Your habits", () => habitsView(habits(all, every))],
       ["hands", "Missed hands", mistakes],
       ["start", "Starting hands", map],
       ["drills", "By drill", results],
@@ -661,6 +670,7 @@ export async function show(el) {
     sig = now;
     a = analyse(sessions);
     all = flatten(sessions);
+    every = flatten(sessions, { all: true });
     skills = skillMap(all);
     thought = reasoning(all);
     if (job?.live) seen.coach = true; // something is being written there

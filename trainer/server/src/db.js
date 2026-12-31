@@ -55,6 +55,11 @@ export function openDb(file) {
       picks TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (challenge, user)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS challenge_answers_user ON challenge_answers(user);
+    -- The daily challenge: what each player answered to the ten hands of a day.
+    CREATE TABLE IF NOT EXISTS daily_answers (
+      day TEXT NOT NULL, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, picks TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (day, user)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS daily_answers_user ON daily_answers(user);
     CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
     -- Somebody whose access was switched off and who then deleted the account: only fingerprints, so that they cannot come straight back.
     CREATE TABLE IF NOT EXISTS barred (email TEXT PRIMARY KEY, google TEXT, at INTEGER NOT NULL) STRICT;

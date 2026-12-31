@@ -83,3 +83,4 @@
 .more section:is(.nt-card,.hh-enter,.hh-habits,.hh-whole,.of-panel)>:is(h2,h3){margin-bottom:0}
 .judged>.btn.quiet.small{justify-self:start;padding-inline:0}
 .nt-study[hidden]{display:none}.nt-study .nt-row .soft{white-space:normal}.nt-study .nt-row:disabled{opacity:.6}.hh-sure-of{gap:8px;padding:12px 14px;border-radius:12px;background:var(--tint)}.hh-sure-of h4,.hh-sure-of p{margin:0}.hh-rough summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--soft)}
+.hh-bars{max-width:560px}.hh-bars summary{font-size:15px;color:var(--soft)}.hh-bars .tendrow{grid-template-columns:52px minmax(0,1fr) 124px}
