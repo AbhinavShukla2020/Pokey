@@ -439,9 +439,11 @@ export function notGraded() {
     return three && more ? [name] : three ? [`${name} with three players`] : more ? [`${name} with four or more players`] : [];
   });
 }
-/** Why nothing is graded where only the kind of pot, or a bet to answer, stands in the way, or "". */
+/** Turns with three players solved on the device, while their line in DOUBT is closed (see there). */
+export const CHECKING = "Turns with three players solved on the device are not graded: we are checking how these costs are counted.";
+/** Why nothing is graded where it is not simply the number of players, or "". */
 export function notYet(street, many, here, kind, facing) {
-  if (doubtOf(street, many, here) === null) return "";
+  if (doubtOf(street, many, here) === null) return here && street === 2 && many === 3 ? CHECKING : "";
   const what = doubtOf(street, many, here, kind) === null ? `Limped pots on the ${STREETS[street].toLowerCase()} are not graded yet`
     : doubtOf(street, many, here, kind, facing) === null ? `${STREETS[street]}s with ${NUMBERS[many].toLowerCase()} players are not graded yet when you face a bet` : "";
   return what && `${what}: the solution has not been checked closely enough.`;
