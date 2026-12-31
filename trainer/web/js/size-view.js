@@ -7,7 +7,7 @@
 import { h, fill } from "./util.js";
 import { icon } from "./app.js";
 import { fair, isAggro } from "./model.js";
-import { sizeMark, sizesOf, tooWhat, wrongSize } from "./size-mark.js";
+import { playOnly, sizeMark, sizesOf, tooWhat, wrongSize } from "./size-mark.js";
 import { ON_SCREEN, sizeLine } from "./plain.js";
 import { rangeEquity } from "./drills.js";
 import { setSetting, settings } from "./settings.js";
@@ -15,7 +15,7 @@ import { unit } from "./setup.js";
 import { why } from "./why.js";
 
 const told = {}; // the answer under which it was said that a size cannot be judged: once a visit, for flops and for later streets
-const UNSURE = { flop: "On this flop we grade that you bet, not how much.", late: "The size is not graded here: the solver is not sure enough which one is best." };
+const UNSURE = { flop: "On this flop we grade that you bet, not how much.", late: "No clear mistake in the size. Which one is best is too close to tell." };
 
 export function sizeRows(e, { amount, value }) {
   const { d, i, g } = e;
@@ -27,7 +27,7 @@ export function sizeRows(e, { amount, value }) {
     return h("div.sz-rows", play, (told[k] ??= e) === e && h("p.soft.sz-quiet", UNSURE[k]));
   }
   if (!wrongSize(g)) return h("div.sz-rows", play, row("ok", "check", "Size:", "right"));
-  return h("div.sz-rows", play, row("bad", "cross", "Size:", `too ${tooWhat(d, i, g.size)}`, [g.size.loss >= 0.005 && `, costs ${value(g.size.loss)}`, h("span.sz-better", "Better: ", h("b", amount(d.acts[g.size.best])))]));
+  return h("div.sz-rows", play, row("bad", "cross", "Size:", `too ${tooWhat(d, i, g.size)}`, [g.size.never ? ". The solver never bets this size here" : g.size.loss >= 0.005 && `, costs ${value(g.size.loss)}`, h("span.sz-better", "Better: ", h("b", amount(d.acts[g.size.best])))]));
 }
 
 /** The nearest size that is wrong where the player's own is right, or null where every size is about as good. */
@@ -44,9 +44,11 @@ export function sizeReason(e) {
   if (wrongSize(g) && !off) {
     const el = h("p.sz-why", { hidden: true });
     rangeEquity(d).catch(() => null).then(() => {
-      const t = why(d, i, {}).plain?.text;
+      const t = why(d, i, { simple: playOnly(d, i, g) }).plain?.text;
       if (!t || ON_SCREEN.test(t)) return;
-      fill(el, h("b", "The size: "), `no single reason stands out. The solver simply wins more with the ${tooWhat(d, i, g.size) === "big" ? "smaller" : "bigger"} one.`);
+      const x = d.meet && sizeLine(fair(d, g.size.best), g.size.best, i);
+      if (x) return fill(el, h("b", "The size: "), unit().text([x.text, x.more].filter(Boolean).join(" "))), (el.hidden = false);
+      fill(el, h("b", "The size: "), `no single reason stands out. ${g.size.never ? "The solver just never bets it here" : `The solver simply wins more with the ${tooWhat(d, i, g.size) === "big" ? "smaller" : "bigger"} one`}.`);
       el.hidden = false;
     });
     return el;

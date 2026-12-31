@@ -49,3 +49,12 @@ test("kept answers, new and old, have the same points as on the day", () => {
   }
   assert.equal(attempt(d, 3).g, kept(d, 3).g, "the grade in the file is the old one");
 });
+test("a size that nobody bets: wrong, without an amount", () => {
+  const d = spot([0, 1, 0, 0], [4, 6, 5.6, 4.6]);
+  const k = sizeKept(d, 3, { grade: "mistake", size: { mark: "wrong", best: 1, loss: null, never: true } });
+  assert.deepEqual(k, { sz: "w", pg: "mistake", sb: 1, sn: 1 });
+  const a = { ...attempt(d, 3, k), t: 1 };
+  assert.equal(markOfStored(a).never, true);
+  assert.ok(scoreOf(a) >= 50 && scoreOf(a) < 100);
+  assert.equal(flatten([{ start: 1, hands: [a] }])[0].l, null);
+});

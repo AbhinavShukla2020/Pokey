@@ -2,6 +2,7 @@
 //
 //   sizeMark(d, i)     -> {mark: "wrong" | "fine" | "unsure", best: index of the best size or null, loss: bb behind it or null}
 //   sizesOf(d, i)      -> the indices of all sizes of the play i, smallest first; fewer than two: there is no question of size
+//                         With `never: true` a wrong size is one that nobody bets there: then no amount is said
 //   oneSize(d)         -> the sizes to choose from where only one is right (drill "How much?"), or null
 //   tooWhat(d, i, m)   -> "big" | "small" | "" for a mark "wrong"
 //   gradeAnswer(d, i, {simple}) -> what grade() says, with play and size apart: `size` is the mark where there was a question of size and the play was right.
@@ -63,15 +64,24 @@ export function gradeAnswer(d, i, { simple = false } = {}) {
   const play = grade(d, i, { simple: true });
   if (!right(play)) return g;
   const size = sizeMark(d, i);
-  if (size.mark === "fine") return { ...g, size };
+  if (size.mark === "fine") return { ...(right(g) ? g : play), size };
   // Which size is best cannot be told: then the answer is as good as the play.
   if (size.mark === "unsure") return { ...play, size };
-  const key = counts(g) && g.score < 100 ? g.grade : costly(d, size.loss);
-  return { grade: key, loss: size.loss, share: size.loss / Math.max(1, d.pot), score: half(GRADES[key].score), size };
+  const key = counts(g) && g.score < 100 ? g.grade : typeof size.loss === "number" ? costly(d, size.loss) : "mistake";
+  // `never`: nobody bets this size here. That is certain; what it costs is not one number, so none is given.
+  const loss = size.never ? null : size.loss;
+  return { grade: key, loss, share: loss === null ? null : loss / Math.max(1, d.pot), score: half(GRADES[key].score), size };
 }
+/** Do the usual words, which go by grade(), say something else about the size than the mark does? Then they are asked about the play alone, as for an answer without a size. */
+export const playOnly = (d, i, g) => !!g?.size && ((e) => (g.size.mark === "wrong") !== (counts(e) && e.score < 100) || (g.size.mark === "unsure" && !right(e)))(grade(d, i));
 export const wrongSize = (g) => g?.size?.mark === "wrong";
 
-export const sizeKept = (d, i, g) => (!g?.size ? {} : { sz: g.size.mark[0], ...(g.size.mark !== "unsure" && { sb: g.size.best, sl: Math.round(g.size.loss * 1000) / 1000 }), ...(g.size.mark === "unsure" && { pg: g.grade }) });
+export const sizeKept = (d, i, g) => {
+  const m = g?.size;
+  if (!m) return {};
+  const priced = typeof m.loss === "number" && !m.never;
+  return { sz: m.mark[0], pg: g.grade, ...(m.mark !== "unsure" && { sb: m.best, ...(priced ? { sl: Math.round(m.loss * 1000) / 1000 } : { sn: 1 }) }) };
+};
 
 /** A stored answer from the time before sizes were kept, as far as it can be judged again: a turn or river of two players from Practice, answered with a size. */
 const spot = (a) => {
@@ -88,24 +98,25 @@ export function roomOf(a) {
   return { big: all.includes("big"), small: all.includes("small"), was: m.mark === "wrong" && m.best !== null ? tooWhat(d, a.a, m) : "" };
 }
 const again = (a) => { const d = spot(a); return d && sizesOf(d, a.a).length > 1 ? gradeAnswer(d, a.a) : null; };
-/** The size mark of a stored answer: {mark, best, loss}, or null where there was no question of size. */
-export const markOfStored = (a) => (a.sz ? { mark: { w: "wrong", f: "fine", u: "unsure" }[a.sz], best: a.sb ?? null, loss: a.sl ?? null } : again(a)?.size || null);
-/** A stored answer's grade as gradeAnswer() gave it, or null where there was no question of size. */
+const known = new WeakMap();
+/** A stored answer's grade as gradeAnswer() gave it, {grade, loss, score, size}, or null where there was no question of size. */
 export function gradeStored(a) {
-  const size = markOfStored(a);
-  const score = size ? scoreOf(a) : null;
-  return score === null ? null : { grade: size.mark === "unsure" && !counts(a.g) ? a.pg || "good" : a.g, loss: a.l ?? null, share: null, score, ...(a.cl && { close: true }), size };
+  if (!known.has(a)) known.set(a, stored(a));
+  return known.get(a);
 }
-export function scoreOf(a) {
-  const own = GRADES[a.g];
-  if (!own) return null;
-  const m = markOfStored(a);
-  if (m?.mark === "unsure") return a.pg || !counts(a.g) ? 100 : own.score;
-  if (!counts(a.g)) return null;
-  if (m?.mark !== "wrong") return own.score;
-  // `g` is the grade of the whole answer on turns and rivers. Where it is the play's alone (flops), the size is judged by its own cost.
-  return own.score < 100 ? half(own.score) : a.sz ? half(GRADES[costly({ pot: a.pot, street: a.s, view: {} }, m.loss)].score) : own.score;
+function stored(a) {
+  const old = a.sz ? null : again(a);
+  const size = a.sz ? { mark: { w: "wrong", f: "fine", u: "unsure" }[a.sz], best: a.sb ?? null, loss: a.sl ?? null, ...(a.sn && { never: true }) } : old?.size;
+  if (!size) return null;
+  const wrong = size.mark === "wrong";
+  const grade = a.sz ? a.pg || a.g : wrong && counts(a.g) && GRADES[a.g].score < 100 ? a.g : old.grade;
+  // Nothing was lost by a play that was right with a size that cannot be judged, and no number is given where nobody bets that size.
+  const loss = size.mark === "unsure" ? (typeof a.l === "number" ? 0 : null) : size.never ? null : wrong ? size.loss : a.l ?? null;
+  return { grade, loss, share: null, score: wrong ? half(GRADES[grade].score) : 100, ...(a.cl && { close: true }), size };
 }
+/** The size mark of a stored answer: {mark, best, loss}, or null where there was no question of size. */
+export const markOfStored = (a) => gradeStored(a)?.size || null;
+export const scoreOf = (a) => gradeStored(a)?.score ?? (GRADES[a.g] && counts(a.g) ? GRADES[a.g].score : null);
 
 /* ---------- why ---------- */
 
