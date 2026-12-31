@@ -195,3 +195,27 @@ details>summary:not(.ck-list *)::after{content:"";flex:none;width:8px;height:8px
 @media(max-width:379px){.pr-dock .acts:not(.told):has(.act:nth-child(4)) .act{font-size:16px;letter-spacing:-.02em;padding-inline:1px}}
 /* Five choices, as on a river with an all-in: one row. A second one would cover what stands above it and make the table smaller. */
 @media(max-width:520px){.pr .pr-dock .acts:not(.told):has(>.act:nth-child(5):last-child){grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}.pr .pr-dock .acts:not(.told):has(>.act:nth-child(5):last-child) .act{font-size:15px;letter-spacing:-.02em;padding-inline:1px;text-wrap:balance}}
+
+/* ---------- one feel on every screen ---------- */
+@media(max-width:760px){
+/* the tabs are solid: words that scroll under them must not shine through */
+#rail{background:var(--panel);backdrop-filter:none;-webkit-backdrop-filter:none}
+/* every first line of a screen sits at the same height, in the same size */
+.screen:not(.study)>.head,.hm-head{min-height:44px;margin-bottom:10px}.hm-head{margin-bottom:-2px}.hm-head h1{font-size:29px}
+.tutor.at-front .thead{border-bottom:0;min-height:0;padding:14px 8px 0 14px}.tutor.at-front .thead h2{font-size:29px;line-height:1.1}
+/* a new talk: things to ask above, the box to write in under the thumb, where it stays when the talk begins */
+.tutor.at-front .tform{order:0;border-top:1px solid var(--line);padding-block:8px}.tutor.at-front .tlog{padding-top:12px}
+/* today's session: words, then air, then the button */
+.pr-day .pr-whys{margin:6px 0 12px}
+.pr-endless .seg{display:flex;inset-inline-end:16px}.pr-endless .seg button{flex:1}
+/* surfaces have one shade, whatever stands on them */
+.pg-lead,.pg-leak,.pg-moods,.prog .wk,.gt{background:var(--panel)}}
+
+/* an answer: the page runs out softly under Next, instead of being cut off behind it */
+@media(max-width:760px) and (orientation:portrait),(max-width:760px) and (min-height:501px){
+.pr.done .pr-dock:has(.told)>:not(.told){padding-top:30px;margin-top:-18px;background:linear-gradient(#0000,var(--bg) 30px);pointer-events:none}.pr.done .pr-dock:has(.told)>:not(.told)>*{pointer-events:auto}
+/* what can be asked next: rows of one width and one shape */
+.pr.done .co-chips{display:grid;gap:8px}.pr.done .co-chips .chip-btn{border-radius:var(--r2);padding-inline:14px;min-height:48px}:is(.pr.done .co-line,.pr.done .co-check)>.btn.small{width:100%;min-height:48px;justify-content:start;padding-inline:14px}}
+@media(max-width:760px){.playgo::before{content:"";position:absolute;inset:-22px 0 100%;background:linear-gradient(#0000,var(--bg));pointer-events:none}}
+/* the line under the name of the spot has its place from the start, so the table keeps its top edge when the answer comes; both are small enough to leave the table its height */
+@media(max-width:760px) and (min-height:701px){.pr:not(.over) .pr-spot.pr-spot{height:38px}.pr:not(.over) .pr-spot b{font-size:18px;line-height:1.15}.pr:not(.over) .pr-spot span{font-size:14px;line-height:1.2}}
