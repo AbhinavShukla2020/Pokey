@@ -48,7 +48,8 @@ export function plan(files, live = new Map(), { call = CALL, most = VERSION, all
     if (!(n >= 0)) throw new Error(`LIVE does not say how big ${f} is: give the answer of list_files as it came`);
     return n;
   };
-  const old = [...live.keys()].filter((f) => !size.has(f));
+  // Data before scripts, the biggest first: where some have to leave early, that way they are few, and the live page only misses solved spots.
+  const old = [...live.keys()].filter((f) => !size.has(f)).sort((a, b) => DATA.test(b) - DATA.test(a) || (was(b) - was(a)));
   const app = files.filter(([f, , sum]) => !DATA.test(f) && (f === "index.html" || !there(live, f, sum))).map(([f]) => f);
   if (app.length > call.files || bytes(app) > call.bytes) throw new Error(`the app without its data does not fit into one call: ${app.length} files, ${mb(bytes(app))}. Give LIVE with sums, so that what has not changed stays out`);
   const data = files.filter(([f]) => DATA.test(f) && !live.has(f)).map(([f]) => f).sort((a, b) => size.get(b) - size.get(a) || (a < b ? -1 : 1));
