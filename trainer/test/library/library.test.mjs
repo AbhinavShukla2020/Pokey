@@ -60,7 +60,7 @@ test("a packed flop opens like a plain one", async () => {
 });
 
 test("the index is small, complete and weighted", { skip: !index.length }, async () => {
-  assert.ok(fs.statSync(new URL("index.json", dir)).size < 700e3); // our own server; the hosted copy has a list half as long (listText)
+  assert.ok(fs.statSync(new URL("index.json", dir)).size < 700e3); // about 170 kB on the way, asked for at the start
   for (const m of matches) {
     const l = index.filter((x) => x.match === m);
     near(sum(l.map((x) => x.w)), 1, 0.002, m);
