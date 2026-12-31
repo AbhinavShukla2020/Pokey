@@ -13,7 +13,7 @@ import { loadApp } from "./the-app.mjs";
 const args = process.argv.slice(2);
 const json = args.includes("--json") ? args.splice(args.indexOf("--json"), 2)[1] : null;
 const [each = 40, days = 28, perDay = 40, only] = args;
-const pool = poolOf(process.env.POOL);
+const pool = await poolOf(process.env.POOL);
 const V = { A: await loadApp(process.env.A), B: await loadApp(process.env.B) };
 /** How likely a split at least this uneven is when neither version is worse (sign test, both sides). */
 export function chance(a, b) {

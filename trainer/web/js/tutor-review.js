@@ -15,6 +15,7 @@ import { review as patternOf, FEW, nearWords } from "./coach-notes.js";
 import { topicOfDrill, topicOfSpot } from "./tutor-topics.js";
 import { lesson } from "./lessons.js";
 import { Gone } from "./tutor-spot.js";
+import { riversToday } from "./guessed-answers.js";
 import { exactWords, sound, spotCard, spotSay, unpack } from "./tutor-spotcard.js";
 
 const MOST = 3;
@@ -88,7 +89,7 @@ export function lastRun() {
 /* ---------- the chat ---------- */
 
 export async function openReview(list, { title = "A look back", what = "run", talk = true } = {}) {
-  const [{ Chat, open, remember }, dr] = await Promise.all([import("./tutor.js"), import("./drills.js").catch(() => null), closeOpens()]);
+  const [{ Chat, open, remember }, dr] = await Promise.all([import("./tutor.js"), import("./drills.js").catch(() => null), closeOpens(), riversToday(list)]);
   const r = lookBack(list, { drills: dr?.DRILLS && new Set(dr.DRILLS.filter((d) => d.available !== false).map((d) => d.id)) });
   const c = new Chat({ kind: "topic", title, facts: reviewFacts(r, what) });
   const shown = Object.fromEntries(r.worst.map((a, i) => [`moment n="${i + 1}"`, { q: JSON.parse(JSON.stringify(unpack(a))), a: a.a, say: `Decision ${i + 1} of the look back, as listed in the facts.` }]));

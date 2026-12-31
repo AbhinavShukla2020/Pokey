@@ -103,7 +103,7 @@ test("with three or more players a loss just over what the solution can tell is 
         const d = MW.decision(v, [...C.COMBOS[c]].reverse());
         d.acts.forEach((_, i) => {
           const over = (Math.max(...d.ev) - d.ev[i]) / d.limits[i];
-          if (!(over > 1)) return;
+          if (!L.judge(d.ev, d.limits, i).sure) return; // as large as the limit, up to rounding, is not over it
           const said = MW.why(d, i).lines[0];
           n[over > 2 ? "far" : "near"]++;
           assert.match(said, over > 2 ? /so the gap is real\.$/ : /so the gap is very likely real, though not for certain\.$/, `${over.toFixed(2)} times the limit: ${said}`);

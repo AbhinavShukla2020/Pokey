@@ -7,7 +7,7 @@ import { load, stop } from "../tutor/app.mjs";
 const [M, H, MW, D, W, X, R] = await Promise.all(["model", "habits", "multiway", "drills", "why", "mix", "multiway-read"].map((f) => load(`${f}.js`)));
 after(stop);
 await MW.pots;
-const ids = ["mw-flop", "mw-bet", "mw-face", "mw-limp", "mw-late"];
+const ids = ["mw-flop", "mw-face", "mw-limp", "mw-late"];
 const wrongs = (d) => H.sayings(d).filter((x) => { const g = M.grade(d, d.acts.findIndex((a) => M.kindOf(a) === x.kind), { simple: true }); return M.counts(g) && g.score < 100; }).length;
 
 test("every hand on Hard has a grade of today, fools at least one habit and comes once", async () => {
@@ -33,7 +33,7 @@ test("every hand on Hard has a grade of today, fools at least one habit and come
 });
 
 test("when the hands of a kind are used up that is said, and they can be gone through once more", async () => {
-  const drill = D.drill("mw-bet");
+  const drill = D.drill("mw-bet"); // no longer on offer as Hard (canHard), but it has the fewest such hands
   const had = [];
   let end = null;
   while (!end && had.length < 1500) await drill.make({ hard: true, avoid: new Set(had) }).then((d) => had.push(d.sig), (e) => (end = e));

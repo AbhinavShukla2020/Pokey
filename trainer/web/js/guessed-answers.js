@@ -5,10 +5,11 @@
 // And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for turns and rivers graded before LATE_LINE.
 import { otherSize, usualRaise } from "./trust.js";
 import { recordOf, threeBetOf } from "./bb-exact.js";
-import { GRADES, LEVEL, RIVER_RIGHT, SEATS, counts, kindOf, lateLine, readAct, readPreKey, tooFine } from "./model.js";
+import { GRADES, LEVEL, RIVERS, RIVER_RIGHT, SEATS, counts, grade, kindOf, lateLine, readAct, readPreKey, tooFine } from "./model.js";
 import { leadFromKey, wrongFromKey } from "./menu.js";
 import { gradeStored, sizeOpen } from "./size-mark.js";
-import { doubtOf, faced, potOf } from "./multiway-lib.js";
+import { doubtOf, faced, openPot, potOf } from "./multiway-lib.js";
+import { combo } from "./cards.js";
 
 /**
  * A turn or river from the bot table whose ranges were only an estimate. Answers from stored flops say so (`rg`); from before that, nobody can tell
@@ -66,11 +67,44 @@ function stands(a) {
   return right ? did === o.side : did !== o.side && o.how === "clear";
 }
 /**
+ * Answers and cards from stored rivers with three or more players, from before longer solves took marks away (RIVERS in model.js; bot/eval/RIVER-STEADY.md). Such a one keeps its grade only if
+ * the file of today still has one for the play. riversToday() looks that up; until then, or without the file, it has none. A grade is never added.
+ */
+const ofRiver = (a) => a?.s === 3 && a.rv !== RIVERS && /^mw\|[^~]*$/.test(a.k || "") && potOf(a.k).saw > 2;
+const graded = new Map(); // by decision and hand: the plays with a grade in today's file, [by size, by kind]
+const handOf = (a) => `${a.k}:${[...(a.c || [])].sort((x, y) => x - y)}`;
+export const lostRiver = (a, i = a?.a) => Number.isInteger(i) && ofRiver(a) && !graded.get(handOf(a))?.[a.sm ? 1 : 0].has(a.acts?.[i]?.replace("!", ""));
+/** To be waited for before old answers or cards are judged or drawn; `list` may hold anything. Never fails. Gives whether something was looked up. */
+export async function riversToday(list) {
+  let news = false;
+  for (const a of list) {
+    if (!ofRiver(a) || graded.has(handOf(a))) continue;
+    const plays = [new Set(), new Set()];
+    try {
+      const [, id, key] = a.k.split("|");
+      const v = (await openPot(id)).place(key);
+      const x = v?.at(combo(...a.c));
+      if (x && v.doubt !== null) {
+        const d = { street: v.street, pot: v.pot, toCall: v.toCall, acts: v.acts, freq: x.freq, ev: x.ev, limits: x.ev.map((_, i) => v.margin(x, i)), ...((v.ownDoubt || x.wide) && { usual: v.usual(x) }), open: v.open, again: x.wide }; // as decision() in multiway.js
+        v.acts.forEach((y, i) => plays.forEach((l, simple) => counts(grade(d, i, { simple: !!simple })) && l.add(y.t + (y.to ?? ""))));
+      }
+    } catch (e) {
+      console.warn("rivers", e);
+      continue; // asked again the next time
+    }
+    graded.set(handOf(a), plays);
+    news = true;
+  }
+  return news;
+}
+/** The same for everything kept on this device: answers of all sessions and the hands to come again. */
+export const riversKept = (store) => riversToday([...store.all("sessions").flatMap((s) => s.hands || []), ...store.all("cards").map((c) => c.attempt)]);
+/**
  * An answer or a card from a stored pot in a spot that is not graded, by the table DOUBT as it is now, or one after the flop that was called
  * wrong for less than its solution can have been off. How many saw a turn or river that was solved on the device is not kept with every
  * answer. Where it could have been a number that is not graded, the answer is left out.
  */
-export const noLonger = (a) => hinted(a) || ((underLine(a) || sizeOpen(a)) && !gradeStored(a)) || thin(a) || led(a) || untold(a) || early(a) || otherRaise(a) || before(a); // in Practice play and size have a grade each (gradeStored)
+export const noLonger = (a) => hinted(a) || ((underLine(a) || sizeOpen(a)) && !gradeStored(a)) || thin(a) || led(a) || untold(a) || early(a) || otherRaise(a) || lostRiver(a) || before(a); // in Practice play and size have a grade each (gradeStored)
 /** The rules by which the totals of a table were cleaned before (playbot.js): with the lines for turns and rivers of 30 December 2026, before sizes and rivers had rules of their own, and those before `otherRaise`. */
 const late = (street) => (street === 2 ? 0.04 : 0.06);
 const third = (a) => sized(a) || otherRaise(a);

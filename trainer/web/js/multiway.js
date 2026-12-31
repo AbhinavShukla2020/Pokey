@@ -465,7 +465,7 @@ const flopsMarked = Object.defineProperties({ id: "mw-flop", name: "Three-way fl
   quick: { get: () => POTS.some((x) => x.marks), enumerable: true },
 });
 export const MULTI_DRILLS = [
-  Object.assign(make("mw-bet", "Betting into a crowd", 0.9, "Two or more opponents, no bet yet. Bet or check."), { thin: true }),
+  Object.assign(make("mw-bet", "Betting into a crowd", 0.9, "Two or more opponents, no bet yet. Bet or check. There is no Hard here: checking every time is right too often in the rivers solved so far."), { thin: true }),
   make("mw-face", "Facing a bet, others still in", 0.9, "Somebody bets and you are not the only one left. Fold, call or raise."),
   make("mw-limp", "Limped pots", 0.7, "Several players limped in. Every kind of decision."),
   make("mw-late", "Multiway turns and rivers", 1.2, "Still three or more players after the flop. While you play, your device solves new ones."),

@@ -336,14 +336,14 @@ test("the wider line of 9s8s6d never makes a play look better than no grade", as
   }
 });
 
-test("three-player rivers: a play that longer solves did not repeat has no grade, and neither the reasons nor the figures call it wrong", async () => {
+test("rivers with three or more players: a play that longer solves did not repeat has no grade, and neither the reasons nor the figures call it wrong", async () => {
   const RANK = { blunder: 0, mistake: 1, inaccuracy: 2 };
   let [plays, gone] = [0, 0];
   for (const e of ix) {
     const pot = await L.openPot(e.id);
     const some = pot.streets.some((s) => s.nodes.some((x) => x.wide));
-    const three = pot.streets.some((s) => s.cards.length === 5) && e.live === 3;
-    assert.equal(some, three, `${e.id}: every river of three players was looked at, and no other`);
+    const three = pot.streets.some((s) => s.cards.length === 5) && e.live > 2;
+    assert.equal(some, three, `${e.id}: every river of three or more players was looked at, and no other`);
     for (const s of pot.streets) for (const x of s.nodes) {
       if (!x.wide) continue;
       const v = pot.node(s.k, x.s);

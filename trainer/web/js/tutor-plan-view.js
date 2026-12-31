@@ -7,7 +7,7 @@ import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { analyse } from "./leaks.js";
-import { noLonger } from "./guessed-answers.js";
+import { noLonger, riversKept } from "./guessed-answers.js";
 import { strayFigures } from "./tutor-check.js";
 import { CLOSERS, gains, nextPlan, outdated, planFacts, progress, soundPlan, works } from "./tutor-plan.js";
 import { topic, topicOfSituation } from "./tutor-topics.js";
@@ -32,7 +32,7 @@ async function known() {
   const flops = await tree.libraryIndex().catch(() => []);
   const sessions = store.all("sessions");
   const now = Date.now();
-  await closeOpens(); // the measured values before the flop, which put the findings in order
+  await Promise.all([closeOpens(), riversKept(store)]); // the measured values before the flop, which put the findings in order
   const g = goal();
   const about = topicOfSituation(g?.place);
   const wish = about ? { topic: about.id, at: g.start || 0, name: g.name } : null;

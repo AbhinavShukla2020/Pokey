@@ -8,6 +8,7 @@ import { EVERYWHERE, PLANTED, isCrowd } from "./crowd-players.mjs";
 import { analyse, analysisFacts, flatten, suggestDrills } from "../../web/js/leaks.js";
 import { crowd, crowdFacts, crowdSay, judged, playersOf, streetSay } from "../../web/js/crowd.js";
 import * as L from "../../web/js/multiway-lib.js";
+import { RIVERS } from "../../web/js/model.js";
 import { situation } from "../../web/js/skills.js";
 import { makePlan, studyOf } from "../../web/js/tutor-plan.js";
 import { topicOfSpot } from "../../web/js/tutor-topics.js";
@@ -15,14 +16,14 @@ import { plan as planDay } from "../../web/js/daily.js";
 import { parse } from "../../web/js/cards.js";
 import { CHECK, againSay, checked, dueAt, dueCheck, later, proved } from "../../web/js/lesson-checks.js";
 
-const pool = poolOf();
+const pool = await poolOf();
 const app = await loadApp();
 test.after(stopWorkers);
 
 let clock = 1e12;
 // On the river: with three players that is the street that is graded.
 const two = { s: 3, k: "btn-bb-Kd8c5h|0.1.2s.0.3c.0", d: "river-call", c: parse("7h6h"), b: parse("Kd8c2h4sTc"), p: "BB", acts: ["f", "c", "r9"], f: [95, 5, 0], e: [0, -1, -3], a: 0, g: "best", l: 0, pot: 8, n: "BB vs BTN, raised pot" };
-const many = { ...two, k: "mw|btn-sb-bb-Kd8c5h|2.0.0.1", d: "mw-late", ac: 0.05, n: "BTN raises, both blinds call" };
+const many = { ...two, k: "mw|btn-sb-bb-Kd8c5h|2.0.0.1", d: "mw-late", ac: 0.05, rv: RIVERS, n: "BTN raises, both blinds call" };
 const a = (base, o) => ({ t: (clock += 6e4), ...base, ...o });
 const wrong = { a: 1, g: "blunder", l: 1 };
 const list = (n, f) => Array.from({ length: n }, (_, i) => f(i));

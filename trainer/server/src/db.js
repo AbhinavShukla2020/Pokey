@@ -86,14 +86,14 @@ export function openDb(file) {
   add("usage", { questions: "INTEGER NOT NULL DEFAULT 0" });
   add("sessions", { proved: "INTEGER NOT NULL DEFAULT 0" }); // when Google last vouched for the person in this session
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users(google) WHERE google IS NOT NULL");
-  if (!db.prepare("SELECT 1 FROM settings WHERE name = 'tallied' AND value = '3'").get()) {
+  if (!db.prepare("SELECT 1 FROM settings WHERE name = 'tallied' AND value = '4'").get()) {
     const put = db.prepare("INSERT OR REPLACE INTO tally (user, kind, id, n, graded, good, wrong, last) VALUES (?,?,?,?,?,?,?,?)");
     db.exec("BEGIN IMMEDIATE");
     for (const r of db.prepare("SELECT user, kind, id, at, body FROM docs WHERE kind IN ('sessions', 'chats')").iterate()) {
       const t = tallyOf(r.kind, JSON.parse(r.body));
       if (t) put.run(r.user, r.kind, r.id, t.n, t.graded, t.good, t.wrong, t.last);
     }
-    db.exec("INSERT OR REPLACE INTO settings (name, value) VALUES ('tallied', '3')");
+    db.exec("INSERT OR REPLACE INTO settings (name, value) VALUES ('tallied', '4')");
     db.exec("COMMIT");
   }
   const cache = new Map();
