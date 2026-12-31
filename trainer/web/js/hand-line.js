@@ -101,7 +101,7 @@ export function lessonOf(story, { won = 0 } = {}) {
   const open = rest ? ` ${rest === 1 ? "One decision" : `${rest} decisions`} had no sure answer, so this is about the ${sure.length === 1 ? "other one" : "others"}.` : "";
   const out = (id, head, text, rule = "") => ({ id, head, text: text.replace(/ {2,}/g, " ").trim() + (id === "none" ? "" : open), rule });
   if (!sure.length) return out("none", "No sure answer in this hand", "Every decision was too close or too uncertain to grade. So do not read anything into how it ended.");
-  const luck = (wrong) => (wrong && won > 0.5 ? " You won the pot all the same. That was luck, not a reason to do it again." : !wrong && won < -0.5 ? " You lost the pot, and there was nothing to do better." : "");
+  const luck = (wrong) => (wrong && won > 0.5 ? " You won the pot all the same. That is luck: over many hands this play costs money." : !wrong && won < -0.5 ? " You lost the pot, and there was nothing to do better." : "");
 
   if (bad.length) {
     const dir = (x) => Math.sign(RANK[x.did] - RANK[x.best]);
@@ -114,7 +114,7 @@ export function lessonOf(story, { won = 0 } = {}) {
     const k = story.indexOf(worst);
     const before = story.slice(0, k);
     const did = noun(worst.did, worst.bet);
-    if (worst.small) return out("slip", `One small slip ${on(worst.street)}`, `The ${did} was not the best play, but it cost little. The rest matters more than this.${luck(true)}`, worst.tip);
+    if (worst.small) return out("slip", `One small slip ${on(worst.street)}`, `The ${did} was not the best play, but it cost little. The rest matters more than this.`, worst.tip);
     const size = worst.did === worst.best;
     const what = size ? `The ${did} was right, its size was not.` : `The solver would ${worst.best === "raise" ? noun("raise", worst.wants) : worst.best}, you chose the ${did}.`;
     if (!before.length) {

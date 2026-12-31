@@ -604,7 +604,7 @@ async function inStudy(d) {
   else toast("This spot cannot be opened in Study.");
 }
 /** Everything about one answer. The solver's shares are on the action tiles (`told`); under the verdict is room for words. `more` holds the buttons that only make sense while practising. */
-function feedback(e, { onSimilar, onMatch, onStar, brief, lead } = {}) {
+function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) {
   const { d, i, g } = e;
   const opt = settings();
   const simple = e.a.sm;
@@ -671,7 +671,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead } = {}) {
     lead && h("p.pr-soon", h("b", lead), rough && [" ", h("span.soft", rough)]),
     planned,
     thinking?.el,
-    d.pair && pairView(d, run.all),
+    d.pair && pairView(d, answers),
     sizes && h("p.pr-better", sizes),
     !lead && rough && h("p.soft", rough),
     d.proxy && h("p.soft", "The solver never plays your hand this way, so these numbers belong to the closest hand that gets here: ", h("span.cards", d.proxy.map((c) => card(c, { small: true })))),
@@ -1228,7 +1228,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const up = stand?.matches(".bg-up"); // the next step has begun: said first, once, where a phone shows it
     const saved = h("p.soft", "Saved to your review list. The idea comes back tomorrow.");
     if (e.memory === "missed") comeBack(e)?.then((ok) => ok && (saved.textContent = "Saved to your review list. The idea comes back in a few hands, and tomorrow."));
-    fill(fb, extra.late && h("p.warn", "Time ran out."), up && stand, l && ((s) => h("div.panel.pr-work.pr-lean", { role: "status" }, h("h3", s.head), h("p", s.count, " A mark on a single hand cannot show that.")))(leanSay(l)), feedback(e, {
+    fill(fb, extra.late && h("p.warn", "Time ran out."), up && stand, l && ((s) => h("div.panel.pr-work.pr-lean", { role: "status" }, h("h3", s.head), h("p", s.count, " A mark on a single hand cannot show that.")))(leanSay(l)), feedback(e, { answers: run.all,
       onSimilar: !good && counts(e.g) && mode !== "hand" && !test ? () => like(e) : null,
       onMatch: mode !== "hand" && !test ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
@@ -1491,7 +1491,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     now = on ? { d: e.d, e } : null;
     root.className = "pr split done";
     fill(stage, h("div.pr-spot", h("b", e.d.title), h("span.soft", story(e.d))), pokerTable(e.d));
-    fill(fb, feedback(e, { onStar: e.d.proxy || e.d.rough ? null : () => run.star(e) }));
+    fill(fb, feedback(e, { answers: run.all, onStar: e.d.proxy || e.d.rough ? null : () => run.star(e) }));
     fill(dock, told(e), h("div.pr-on", btn(".main.pr-next", [on ? "Next spot" : "Back", h("kbd", "space")], (onSpace = () => {
       onSpace = null;
       if (on) return on();
