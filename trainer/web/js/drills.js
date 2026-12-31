@@ -9,6 +9,7 @@
 // Actions keep their index in the solved tree, so a key means the same hand for as long as the flop is in the
 // library. `replay` turns both kinds back into a full decision.
 import { holding } from "./multiway-lib.js";
+import { alone } from "./third-man.js";
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
@@ -1924,7 +1925,7 @@ export function villainOf(d) {
  */
 export async function rangeEquity(d, still) {
   const e = await eqOf(d);
-  await (d.street ? meet(d) : meetPre(d, still)); // what why.js needs for its reasons, from the same solution
+  await (d.multi ? alone(d) : d.street ? meet(d) : meetPre(d, still)); // what why.js needs for its reasons, from the same solution
   return e;
 }
 async function eqOf(d) {

@@ -156,6 +156,32 @@ export function flushSaid(text, d) {
   const best = !Array.from({ length: 13 }, (_, r) => r * 4 + s).some((c) => C.rank(c) > top && !d.board.includes(c) && !d.hero.cards.includes(c));
   return flush && (m[2] === "a" || best) && (!m[3] || makes(d, (r, c) => !held(c) && r.cat === "straight").length >= (/other cards/.test(m[3]) ? 5 : 1));
 }
+/** Seat `p`'s last act on a street, as a letter. */
+const lastOn = (d, p, street) => (d.trail || []).filter((x) => x.a && x.p === p && x.street === street).at(-1)?.a.t;
+const portion = (l, d, f) => W(l.filter(([c]) => f(C.read(C.COMBOS[c], d.board), C.COMBOS[c]))) / (W(l) || 1);
+const threeUp = (d) => d.board.some((c) => d.board.filter((x) => C.rank(x) === C.rank(c)).length > 2);
+const STREET = { turn: 2, river: 3 };
+const newest = (d, street) => d.street === STREET[street] && d.board.at(-1);
+const CLASS_OF = { "top pair or better": (r) => r.group >= 4, "two pair or better": (r) => r.group >= 5, "a flush": (r) => r.cat === "flush", "a straight": (r) => r.cat === "straight", "a full house": (r) => r.cat === "full house", "three of a kind": (r) => r.cat === "trips", "a set": (r) => r.cat === "set" };
+const foeOf = (d) => 1 - d.view.player;
+/** What the turn and river sentences of plain.js say of the cards that came and of the betting (story2, missedDraw, callers, hurts). */
+const LATE = [
+  ["plain late: the card paired them", /^The (\w+) on the (turn|river) paired many of \S+ hands\.$/, (m, t, d) => { const c = newest(d, m[2]); return !!c && RANK[C.rank(c)] === m[1] && t.does === "x" && d.board.filter((x) => C.rank(x) === C.rank(c)).length === 1 && !d.hero.cards.some((x) => C.rank(x) === C.rank(c)) && portion(t.theirs, d, (r, x) => x.some((y) => C.rank(y) === C.rank(c))) > 0.34; }],
+  ["plain late: the card made flushes", /^The (club|diamond|heart|spade) on the (turn|river) gave some of \S+ hands a flush\.$/, (m, t, d) => { const c = newest(d, m[2]); const s = { club: 0, diamond: 1, heart: 2, spade: 3 }[m[1]]; return !!c && C.suit(c) === s && d.board.filter((x) => C.suit(x) === s).length === 3 && t.does === "x" && own(d).cat !== "flush" && portion(t.theirs, d, (r) => r.cat === "flush") > 0.14; }],
+  ["plain late: what called the flop", /^\S+ called your flop bet, (?:but more than half of the hands it still has are without a pair|and most of the hands it still has are a (pair or better))\.$/, (m, t, d) => {
+    const none = portion(t.theirs, d, (r) => r.group < 2);
+    return d.street === 2 && lastOn(d, foeOf(d), 1) === "c" && d.trail.some((x) => x.a && x.p === d.view.player && x.street === 1 && model.isAggro(x.a)) && (m[1] ? t.does === "x" && none < 0.36 : t.does === "r" && none > 0.49);
+  }],
+  ["plain late: what a check gave away", /^\S+ checked( the flop| the turn)?, and seldom has two pair or better here\.$/, (m, t, d) => {
+    const now = lastOn(d, foeOf(d), d.street);
+    return (m[1] ? !now && d.street === (/flop/.test(m[1]) ? 2 : 3) && lastOn(d, foeOf(d), d.street - 1) === "x" : now === "x") && t.does === "r" && !threeUp(d) && portion(t.theirs, d, (r) => r.group >= 5) < 0.13;
+  }],
+  ["plain late: a draw that missed", /^Your (flush draw|straight draw|gutshot) missed and will (almost never) win at showdown\.$/, (m, t, d) => t.river && own(d).group < 2 && C.read(d.hero.cards, d.board.slice(0, 4)).draws.find((x) => x.k !== "backdoor")?.k === m[1] && t.equity < 0.162],
+  ["plain late: who calls a bluff", /^When you are called, it is mostly by (.*), so this is a pure bluff\.$/, (m, t, d, b) => b.eqStay < 0.162 && (t.river || !drawOf(d) || b.eqStay < 0.11) && !threeUp(d) && portion(b.stay, d, CLASS_OF[m[1]] || (() => false)) > (/better/.test(m[1]) ? 0.58 : 0.48)],
+  ["plain late: a card that takes folds away", /^Your (\S+ of \S+) works against a bluff: it takes away some of the (.+) that would fold\.$/, (m, t, d, b) => t.does === "x" && t.river && b.fold - b.fold0 < -0.018 && takes(m[1], m[2], b.folds0, t.open, d)],
+  ["plain late: what the bigger bet meets", /^Against the bigger bet, more of the worse hands fold and mostly better ones stay\.$/, (m, t, d, b, i) => { const [x, y] = [t.bets[i], t.bets[t.at]]; return !!x && !!y && d.acts[i].to > d.acts[t.at].to && x.beatsStay < 0.46 && y.beatsStay - x.beatsStay > 0.07; }],
+  ["plain late: what the bigger bet folds", /^Against the bigger one, \S+ gives up more hands that beat you\.$/, (m, t, d, b, i) => { const [x, y] = [t.bets[i], t.bets[t.at]]; return !!x && !!y && d.acts[i].to < d.acts[t.at].to && y.fold - x.fold > 0.09 && y.foldsBetter > 0.38; }],
+];
 const TELLING_POST = [
   ["plain: a draw, all of it", /^Your .* (?:is|are) behind for now, but another (club|diamond|heart|spade) makes (a|the best) flush(, and (?:other cards make|another card makes) a straight)?\.$/, (m, t, d) => {
     if (t.beats >= 0.41 || t.river || !mine(m.input.replace(/ and straight draw/, " draw"), d)) return false;
@@ -395,6 +421,7 @@ export const POST = [
   ["plain: hardly a fold", /^\S+ hardly ever folds to a bet here, and it is mostly better hands(.*?) that call\.$/, (m, t, d, b) => b.fold < 0.162 && b.beatsStay < 0.505 && named(`hands${m[1]}`, b.stay, t.theirs, d, (c) => t.ahead(c) < 0)],
   ["plain: so check", /^So a bet (?:gains nothing|only makes the pot bigger when you are behind)\.$|^So check and show your hand\.$|^Check(?: and keep (?:the pot|it) small| and see what the next card brings| and give up the pot if you have to)?\.$|^A check keeps the pot small and keeps you in the hand\.$/, (m, t, d, b) => t.does === "x" && real(t) && (!/show your hand/.test(m.input) || (t.river && d.view.player === 1)) && (!/next card/.test(m.input) || !t.river) && (!/when you are behind/.test(m.input) || b.beatsStay < 0.505)],
   ["plain: too few folds", /^So a bet (?:needs folds, and \S+ does not fold often enough|this big needs a lot of folds, and \S+ does not fold that often): (hands(?: like .*) call|too many hands call)\.$/, (m, t, d, b) => t.does === "x" && real(t) && b.fold < b.need && named(m[1], b.stay, t.theirs, d, (c) => t.ahead(c) < 0)],
+  ...LATE,
   ...TELLING_POST,
   ["plain: a raise needs folds", /^A raise would need a lot of folds, and \S+ does not fold enough\.$|^A raise this big needs a lot of folds, and \S+ does not fold that often\.$/, (m, t, d, b) => t.does === "c" && b.fold < b.need && real(t)],
   ["plain: free card", /^You act last, so a check shows you the next card for free\.$/, (m, t, d) => d.view.player === 1 && !t.river && t.does === "x"],
@@ -501,7 +528,7 @@ export const POST = [
   ["plain: a rare line", /^There is no sure answer here\.$|^The solver hardly ever plays the hand this way, so it has not worked out well what comes next\.$|^Take this one as uncertain\.$/, (m, t, d) => t.rare(d)],
   ["plain: another size", /^The right idea, but (too big|too small|another size earns more with this hand)\.$/, (m, t, d, b, i) => { const [x, y] = [t.bets[t.at], t.bets[i]]; return t.does === "r" && d.ev[t.at] > d.ev[i] && (/another/.test(m[1]) || (y.risk > x.risk) === /big/.test(m[1])); }],
   ["plain: another size, and this one is fine", /^This size is fine too, but (a bigger|a smaller|another) one earns a little more\.$/, (m, t, d, b, i) => { const [x, y, g] = [t.bets[t.at], t.bets[i], model.grade(d, i)]; return t.does === "r" && model.counts(g) && g.score === 100 && d.freq[i] >= 0.15 && d.ev[t.at] > d.ev[i] && (m[1] === "another" || (y.risk > x.risk) === (m[1] === "a smaller")); }],
-  ["plain: the size used here", /^The right idea, but too (big|small)\. When the solver|^When the solver (?:bets|raises) here, it mostly goes (smaller|bigger), with its other hands too\.$/, (m, t, d, b, i) => {
+  ["plain: the size used here", /^The right idea, but too (big|small)\. When the solver|^When the solver (?:bets|raises) here, it mostly goes (smaller|bigger)(?:, with its other hands too)?\.$/, (m, t, d, b, i) => {
     const l = d.acts.map((a, j) => [a, d.view.mix[j]]).filter(([a]) => model.isAggro(a));
     const all = sum(l.map((x) => x[1]));
     return sum(l.filter(([a]) => (m[2] === "smaller" ? a.to < d.acts[i].to : a.to > d.acts[i].to)).map((x) => x[1])) > 0.59 * all;
@@ -683,6 +710,8 @@ const pairOf = (d, a, b) => has(d, a) && has(d, b) && kind(d.acts[model.mainOf(d
 const ups = (d, m) => has(d, "r") && has(d, { check: "x", "just call": "c", fold: "f" }[/, (check|just call|fold) against someone/.exec(m)[1]]);
 /** Rules of plain.js itself. The others come from because.js and preflop-why.js and are checked by TIPS there. */
 const OWN_TIPS = [
+  ["plain rule: a missed draw to bluff with", /^A draw that missed wins nothing when the cards are shown\./, (t, d, b) => t.does === "r" && t.river && t.equity < 0.162 && own(d).group < 2 && b.foldsBetter > 0.24 && C.read(d.hero.cards, d.board.slice(0, 4)).draws.some((x) => x.k !== "backdoor")],
+  ["plain rule: hands to bluff with", /^On the river, bluff with hands that cannot win by checking/, (t, d, b) => t.does === "r" && t.river && t.equity < 0.162 && b.foldsBetter > 0.24],
   ["plain rule: the right bet, far too big", /^When a bet is right, the size still has to be\. Ask which worse hands pay this much, and what you risk for it\.$/, (t, d, b) => t.does === "r"],
   ["plain rule: check to who bet last", /^The other player raised or bet last and you act first: check nearly everything to them, and decide once they have bet\.$/, (t, d) => allCheck(d)],
   ["plain rule: facing a bet", /^Facing a bet, do not ask how good|^Folding is not giving up\.|^Before you call, think one street ahead|^When a call only just breaks even, the house/, (t, d, b, m) => t.does === "f" && (!/one street ahead/.test(m) || t.call.later)],
