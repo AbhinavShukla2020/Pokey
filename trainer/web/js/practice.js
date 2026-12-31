@@ -87,6 +87,7 @@ const drillBy = (id) => (id === "flop-pairs" ? pairDrill() : drill(id));
 const nameOf = (id) => (id === "flop-pairs" ? "Same hand, other flop" : id === "full-hand" ? "Full hands" : id === "ranges" ? "Whole ranges" : id === "which-hand" ? "Which is the better call" : drill(id)?.name || "Other hands");
 /** The choices on the buttons: every size, or without sizes one per kind of action. `i` is the action behind each. */
 function choices(d) {
+  if (d.howMuch) return d.howMuch.map((i) => ({ a: d.acts[i], i, text: unit().full(d.acts[i], { pot: potOf(d) }) })); // the drill "How much?": the bet is given
   if (!sizeless()) return d.acts.map((a, i) => ({ a, i, text: unit().full(a, { pot: potOf(d) }) }));
   return byKind(d).map((g) => ({ a: d.acts[g.i], i: g.i, all: g.all, text: g.kind !== "raise" ? actLabel(d.acts[g.i]) : g.all.every((j) => d.acts[j].allin) ? "All-in" : d.acts[g.i].t === "b" ? "Bet" : "Raise" }));
 }
@@ -1102,7 +1103,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   function begin(d) {
     now = { d, at: (changed = performance.now()) };
     const secs = settings().timer;
-    if (secs) {
+    if (secs && !d.howMuch) { // out of time means check or fold, and neither is asked there
       const i = h("i", { style: { width: "100%" } });
       dock.prepend(h("div.bar.pr-clock", { "aria-hidden": "true" }, i));
       let spent = 0;
@@ -1125,7 +1126,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const old = dock.querySelector(".acts:not(.told)");
     const box = h("div.acts", list.map((x, k) => h("button.act", { type: "button", class: k > 0 && actColor(x.a, d.acts) === "var(--bet1)" ? "pale" : "", style: { "--c": x.all?.length > 1 ? "var(--bet2)" : actColor(x.a, d.acts) }, onclick: (ev) => !quick(ev) && pickAct(x.i) },
       x.text, sub(d, x, k))));
-    old ? old.replaceWith(box) : fill(dock, box);
+    old ? old.replaceWith(box) : fill(dock, d.howMuch && h("p.pr-ask", "You bet. How much?"), box);
   };
   const sub = (d, { a, all }, i) => {
     const t = a.t === "c" ? unit().chips(d.toCall) : a.t === "b" && !a.allin && !(all?.length > 1) ? unit().chips(a.to) : "";
@@ -1249,8 +1250,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const { late, said, ...kept } = extra;
     d.multi?.latest?.(); // the device may have found a better solution while the player was thinking
     const plan = planBehind(d);
-    const did = plan && followed(plan, d, i, { simple: sizeless() && byKind(d).length < d.acts.length });
-    const e = run.add(d, i, { ...kept, ...(plan && did !== null && { pf: +did }), ...(late && { late: 1 }), ...(sizeless() && byKind(d).length < d.acts.length && { sm: 1 }), ...(d.picked && { hc: 1 }), ms: kept.ms ?? Math.round(performance.now() - at) });
+    const did = plan && followed(plan, d, i, { simple: sizeless() && !d.howMuch && byKind(d).length < d.acts.length });
+    const e = run.add(d, i, { ...kept, ...(plan && did !== null && { pf: +did }), ...(late && { late: 1 }), ...(sizeless() && !d.howMuch && byKind(d).length < d.acts.length && { sm: 1 }), ...(d.picked && { hc: 1 }), ms: kept.ms ?? Math.round(performance.now() - at) });
     if (said) Object.assign(e, { think: said, keep: (why) => run.think(e, why) });
     if (!later && (mode !== "daily" || d.item)) count++; // a look-alike asked for on the way is extra
     now = { d, e };
@@ -1649,6 +1650,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     }
     const a = now.d.acts;
     if (i >= 0) i = choices(now.d)[i]?.i ?? -1;
+    if (now.d.howMuch && /^[fcxrb]$/.test(k)) return;
     if (k === "f") i = a.findIndex((x) => x.t === "f");
     if (k === "c" || k === "x") i = a.findIndex((x) => x.t === "c" || x.t === "x");
     if (k === "r" || k === "b") i = choices(now.d).find((x) => isAggro(x.a))?.i ?? -1;

@@ -32,6 +32,7 @@ import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, ha
 import { CHECKED_RAISES, SURE, checkedThree, onlySure, sureLine } from "./trust.js";
 import { loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
+import { oneSize } from "./size-mark.js";
 import { give, nameOf, readyFor, readyIds, readyList, readyStreets, turned } from "./late-ready.js";
 import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
 import { lookOf, raiserOf, sayings } from "./habits.js";
@@ -1040,7 +1041,7 @@ const ALL = [
   ...MULTI_DRILLS,
 ];
 /** Turn and river drills about one decision each. They are not in DRILLS: chosen by the player, never mixed into Endless or the day by themselves. */
-const LATE = LATE_DRILLS.map(({ id, name: nm, weight, street, blurb, plan, picks, even }) => ({ ...post(id, nm, weight, "Turn and river", street, blurb, plan), picks, even }));
+const LATE = LATE_DRILLS.map(({ id, name: nm, weight, street, blurb, plan, picks, even, all, sizes }) => ({ ...post(id, nm, weight, "Turn and river", street, blurb, plan), picks, even, ...(all && { all }), ...(sizes && { sizes }) }));
 export const lateDrills = () => LATE.filter((d) => d.available);
 /** Drills that are easy to confuse; the mix likes to put them next to each other. */
 export const ALIKE = [["open", "limpers", "blinds"], ["bb-defend", "vs-open", "big-opens", "squeeze", "live-pots"], ["vs-3bet", "vs-4bet"], ["cbet-ip", "cbet-oop", "3bet-pots"], ["vs-cbet", "vs-raise", "turn-defence"], ["turn-barrel", "turn-probe"], ["river-call", "river-bet"], ["cbet-ip", "mw-bet"], ["vs-cbet", "mw-face"]];
@@ -1085,9 +1086,16 @@ async function readyDeal(d, opt) {
   const all = readyFor(await readyList(), d.id);
   if (!all.length) return null;
   const had = hadNow();
-  for (let go = 0; go < 4 && !opt.signal?.aborted; go++) {
+  for (let go = 0; go < (d.sizes ? 12 : 4) && !opt.signal?.aborted; go++) {
     const by = new Map(flops().map((e) => [e.id, e]));
     const here = all.filter((x) => !x.off && by.has(x.f) && !had.has(x.name) && dealtAt(by.get(x.f), tableNow()));
+    if (!here.length && d.sizes) {
+      // All had: they come again, for nothing is looked for here.
+      const l = all.filter((x) => !x.off && by.has(x.f));
+      if (!l.length) break;
+      l.forEach((x) => had.delete(x.name));
+      continue;
+    }
     if (!here.length) {
       usedUp.add(d.id);
       return null;
@@ -1096,6 +1104,10 @@ async function readyDeal(d, opt) {
     let l = here.filter((x) => aim === "hard" ? x.hard : aim === "twin" ? x.plain && !x.hard : true);
     if (!l.length && opt.hard) [aim, l] = [aim === "hard" ? "twin" : "hard", here.filter((x) => aim === "hard" ? x.plain && !x.hard : x.hard)];
     if (!l.length) [aim, l] = ["live", here];
+    if (d.sizes) {
+      const slot = pick([...new Set(here.map((x) => x.slot))]);
+      [aim, l] = [null, here.filter((x) => x.slot === slot)];
+    }
     // Another flop than lately, where there is one.
     const isNew = unseen(l.map((x) => by.get(x.f)), opt.flops);
     const fresh = l.filter((x) => isNew(by.get(x.f)));
@@ -1114,6 +1126,14 @@ async function readyDeal(d, opt) {
         x.off = true; // it no longer is what it was when it was solved: the flop or the rules are newer
         continue;
       }
+      if (d.sizes) {
+        const s = oneSize(q);
+        if (s?.slot !== x.slot) {
+          x.off = true;
+          continue;
+        }
+        q.howMuch = s.of;
+      }
       had.add(x.name);
       return withLook(Object.assign(q, { ready: true }), opt, aim);
     } catch (e) {
@@ -1125,7 +1145,7 @@ async function readyDeal(d, opt) {
   return null;
 }
 // What the player waits for goes ahead of the queue; everything else takes its turn.
-const deal = (d, opt) => flopsIn.then(() => readyDeal(d, opt)).then((x) => x || (atOnce(d, opt) ? postflopDeal(d, opt) : opt.now ? first(() => postflopDeal(d, opt)) : inLane(() => postflopDeal(d, opt))));
+const deal = (d, opt) => flopsIn.then(() => readyDeal(d, opt)).then((x) => x || (d.sizes ? Promise.reject(new Error("These hands could not be loaded. Check the connection and try again.")) : atOnce(d, opt) ? postflopDeal(d, opt) : opt.now ? first(() => postflopDeal(d, opt)) : inLane(() => postflopDeal(d, opt))));
 for (const d of [...ALL, ...LATE]) {
   if (d.multi) continue; // these bring their own make()
   d.make = d.lines ? (opt = {}) => preflopDeal(d, opt) : (opt = {}) => deal(d, opt);
@@ -1133,6 +1153,7 @@ for (const d of [...ALL, ...LATE]) {
   Object.defineProperty(d, "quick", { get: () => !!d.lines || atOnce(d), enumerable: true });
   if (d.least) Object.defineProperty(d, "available", { get: () => bigNow() !== false, enumerable: true }); // unknown until the charts have loaded; make() waits for them
   else if (d.lines) d.available = d.lines.length > 0;
+  else if (d.sizes) Object.defineProperty(d, "available", { get: () => readyIds().has(d.id), enumerable: true });
   else Object.defineProperty(d, "available", { get: () => !known || sidesNow(d).length > 0, enumerable: true }); // the same: unknown until the list is here
 }
 /** What to deal while the first flops of a drill are being solved: how the hand gets to such a flop. */

@@ -4,6 +4,8 @@
 //   node late-pack.mjs write WORK [FILES]             chooses the hands and writes web/data/late/: all of them, or with at most so many files the drills of FIRST
 //   node late-pack.mjs players                        how players with one habit do on the pack, and one who counts
 //   node late-pack.mjs count WORK
+//   node late-pack.mjs sizes                          adds the hands of the drill "How much?" to the list that is there, from the streets in the files: nothing is solved (write does it as well)
+//   node late-pack.mjs habits                         how always the smallest, the middle and the biggest size do in that drill
 // Turns and rivers are solved as the app does it (LATE in tree.js), but to half the distance. Which hands fit a drill, what is sure and whether there is a clear reason is asked of the app's own code (drills.js), nothing of it is told here.
 import fs from "node:fs";
 import path from "node:path";
@@ -313,10 +315,69 @@ async function write() {
   files.forEach((f, i) => fs.writeFileSync(new URL(`${i}.json`, dir), `[\n${f.list.map((s) => JSON.stringify(s)).join(",\n")}\n]\n`));
   fs.writeFileSync(new URL("index.json", dir), R.listText(own));
   report(own, l.length);
+  await addSizes();
   const sizes = [...files.map((_, i) => `${i}.json`), "index.json"].map((f) => fs.readFileSync(new URL(f, dir)));
   console.log(`${files.length} files, ${(sum(sizes.map((b) => b.length)) / 1e6).toFixed(1)} MB, ${(sum(sizes.map((b) => gzipSync(b).length)) / 1e6).toFixed(1)} MB on the way; the list ${(gzipSync(sizes.at(-1)).length / 1e3).toFixed(0)} kB. ${createHash("sha256").update(Buffer.concat(sizes)).digest("hex").slice(0, 12)}`);
 }
 
-await { build, check, count, players, write }[job]();
+/* ---------- the drill "How much?" ---------- */
+
+const HOW = "how-much";
+/** At most so many hands of one place for each size, and one of a kind (AK suited or not is one kind). */
+const OF_SIZE = 3;
+async function addSizes() {
+  const Z = await import("./web/js/size-mark.js");
+  const { CLASS } = await import("./web/js/cards.js");
+  const at = new URL("./web/data/late/index.json", import.meta.url);
+  const l = R.openList(JSON.parse(fs.readFileSync(at, "utf8"))).filter((x) => !x.ids.includes(HOW)); // as often as one likes
+  const places = new Map();
+  for (const x of l) if (["check", "raise"].includes(x.best)) places.set([x.f, x.p, x.steps.join(".")].join("|"), x);
+  Math.random = rng(SEED);
+  const own = [];
+  for (const x of places.values()) {
+    const entry = D.flops().find((e) => e.id === x.f);
+    if (!entry) continue;
+    const tree = await T.openFlop(x.f);
+    tree.cache.clear();
+    tree.given = new Map();
+    R.give(tree, await R.readyStreets(x), [0, 1, 2, 3]);
+    const v = await tree.node(x.steps);
+    if (v.toCall > 0 || v.acts.filter((a) => a.t === "b").length < 3) continue;
+    const top = Math.max(...v.reach[v.player]);
+    const got = [new Set(), new Set(), new Set()];
+    const line = P.lineKey(entry);
+    for (const c of [...v.hands.keys()].filter((c) => v.reach[v.player][c] > top * 0.06).map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map((y) => y[1])) {
+      const h = v.hands.get(c);
+      if (!v.acts.some((a, i) => a.t === "b" && h.freq[i] >= 0.3)) continue;
+      let q = await D.lateDeal(entry, x.steps, c, HOW, { why: false });
+      const s = q && Z.oneSize(q);
+      if (!s || got[s.slot].size >= OF_SIZE || got[s.slot].has(CLASS[c]) || !(q = await D.lateDeal(entry, x.steps, c, HOW))) continue;
+      got[s.slot].add(CLASS[c]);
+      const name = R.nameOf(line, q.board, x.steps.filter((y) => typeof y === "number"), COMBOS[c]);
+      own.push({ ids: [HOW], f: x.f, p: x.p, steps: x.steps, c, hard: false, plain: true, best: "raise", n: x.n, at: x.at, name, slot: s.slot, street: q.street, size: q.acts[s.best].to / q.pot });
+    }
+  }
+  fs.writeFileSync(at, R.listText([...l, ...own]));
+  for (const st of [2, 3]) console.log(`${HOW}, ${["", "", "turn", "river"][st]}: ${[0, 1, 2].map((k) => `${own.filter((y) => y.slot === k && y.street === st).length} ${["smallest", "middle", "biggest"][k]}`).join(", ")}, of ${new Set(own.filter((y) => y.street === st).map((y) => y.f + y.steps)).size} places`);
+}
+/** Deals the drill as Practice does, and answers by habit. */
+async function habits() {
+  const Z = await import("./web/js/size-mark.js");
+  Math.random = rng(7);
+  const t = {};
+  const note = (who, right) => { const y = (t[who] ??= [0, 0]); y[0]++; if (right) y[1]++; };
+  for (let i = 0; i < 150; i++) {
+    const d = await D.drill(HOW).make({});
+    const s = Z.oneSize(d);
+    const r = read(d.hero.cards, d.board);
+    note("always the smallest", s.slot === 0), note("always the middle", s.slot === 1), note("always the biggest", s.slot === 2);
+    note("big with two pair or better, else small", s.slot === (r.group >= 5 ? 2 : 0));
+    note("big with two pair or better and with nothing, else small", s.slot === (r.group >= 5 || r.group < 2 ? 2 : 0));
+    note("turn: small, river: middle", s.slot === (d.street === 2 ? 0 : 1));
+  }
+  for (const [k, [n, r]] of Object.entries(t)) console.log(`${k.padEnd(60)} ${r} of ${n}`);
+}
+
+await { build, check, count, habits, players, sizes: addSizes, write }[job]();
 await stopWorkers();
 process.exit(0);

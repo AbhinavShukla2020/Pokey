@@ -2,28 +2,29 @@
 //
 //   sizeMark(d, i)     -> {mark: "wrong" | "fine" | "unsure", best: index of the best size or null, loss: bb behind it or null}
 //   sizesOf(d, i)      -> the indices of all sizes of the play i, smallest first; fewer than two: there is no question of size
+//   oneSize(d)         -> the sizes to choose from where only one is right (drill "How much?"), or null
 //   tooWhat(d, i, m)   -> "big" | "small" | "" for a mark "wrong"
 //   gradeAnswer(d, i, {simple}) -> what grade() says, with play and size apart: `size` is the mark where there was a question of size and the play was right.
 //                         A right play of a wrong size gets half of the points for the play and the other half by what the size costs
 //   sizeKept(d, i, g)  -> what is kept with a stored answer: {sz: "w" | "f" | "u", sb: index of the best size, sl: bb behind it, pg: grade of the play}
 //   scoreOf(a)         -> the points of a stored answer by the same rule, old ones too, or null where it counts for nothing
 //
-// Turns and rivers: read out of grade(), which has marked sizes there all along, so nothing is called wrong here that was not wrong before.
+// Turns and rivers: lateSize(), for now read out of grade(), which has marked sizes there all along, so nothing is called wrong here that was not wrong before.
 // Flops: the rule of menu.js, with switches of its own (FLOP_SIZES). While those are off it is always "unsure", and no best size is named (SIZES_SAY in model.js).
 import { sum } from "./util.js";
 import { COMBOS, read } from "./cards.js";
 import { strength } from "./dealer.js";
 import { sizeMark as flopMark } from "./menu.js";
-import { GRADES, counts, grade, isAggro, margin, readAct } from "./model.js";
+import { GRADES, counts, deepOnes, grade, isAggro, margin, readAct } from "./model.js";
 
 const NONE = Object.freeze({ mark: "unsure", best: null, loss: null });
 export const sizesOf = (d, i) => (d.acts?.[i] && isAggro(d.acts[i]) ? d.acts.map((_, j) => j).filter((j) => d.acts[j].t === d.acts[i].t).sort((a, b) => d.acts[a].to - d.acts[b].to) : []);
 const right = (g) => counts(g) && g.score === 100;
 
-export function sizeMark(d, i) {
-  if (d.street === 1) return right(grade(d, i, { simple: true })) && !d.proxy ? flopMark(d, i) : NONE;
+/** Turns and rivers, as one block that the measured rule will take the place of: until then, what grade() says about sizes today. How far that holds against finer solves is being measured. */
+function lateSize(d, i) {
   const all = sizesOf(d, i);
-  if (all.length < 2 || !(d.street > 1) || !d.ev || d.multi || d.limits || d.marks || d.proxy || !right(grade(d, i, { simple: true }))) return NONE;
+  if (all.length < 2 || !d.ev || !right(grade(d, i, { simple: true }))) return NONE;
   const g = grade(d, i);
   if (!counts(g)) return NONE;
   const good = all.filter((j) => right(grade(d, j)));
@@ -32,6 +33,21 @@ export function sizeMark(d, i) {
   if (g.score === 100) return { mark: "fine", best, loss: Math.max(0, d.ev[best] - d.ev[i]) };
   const loss = Math.max(...all.map((j) => d.ev[j])) - d.ev[i];
   return loss > 0 && d.ev[best] > d.ev[i] ? { mark: "wrong", best, loss } : NONE;
+}
+
+export function sizeMark(d, i) {
+  if (!(d.street > 0) || d.multi || d.limits || d.marks || d.proxy) return NONE;
+  if (d.street > 1) return lateSize(d, i);
+  return right(grade(d, i, { simple: true })) ? flopMark(d, i) : NONE;
+}
+/** For the drill "How much?": the sizes to choose from where exactly one of them is right and every other one wrong, else null. {of: indices, best, slot: 0 the smallest, 1 in between, 2 the biggest} */
+export function oneSize(d) {
+  const deep = deepOnes(d); // an all-in of many pots has no grade, so it is not asked about
+  const of = sizesOf(d, d.acts.findIndex((a) => a.t === "b")).filter((i) => !deep.includes(i));
+  if (of.length < 3) return null;
+  const marks = of.map((i) => sizeMark(d, i).mark);
+  const k = marks.indexOf("fine");
+  return k >= 0 && marks.every((m, j) => (j === k ? m === "fine" : m === "wrong")) ? { of, best: of[k], slot: k === 0 ? 0 : k === of.length - 1 ? 2 : 1 } : null;
 }
 export const tooWhat = (d, i, m) => (m?.mark !== "wrong" ? "" : d.acts[i].to > d.acts[m.best].to ? "big" : "small");
 
@@ -66,6 +82,12 @@ const spot = (a) => {
 const again = (a) => { const d = spot(a); return d && sizesOf(d, a.a).length > 1 ? gradeAnswer(d, a.a) : null; };
 /** The size mark of a stored answer: {mark, best, loss}, or null where there was no question of size. */
 export const markOfStored = (a) => (a.sz ? { mark: { w: "wrong", f: "fine", u: "unsure" }[a.sz], best: a.sb ?? null, loss: a.sl ?? null } : again(a)?.size || null);
+/** A stored answer's grade as gradeAnswer() gave it, or null where there was no question of size. */
+export function gradeStored(a) {
+  const size = markOfStored(a);
+  const score = size ? scoreOf(a) : null;
+  return score === null ? null : { grade: size.mark === "unsure" && !counts(a.g) ? a.pg || "good" : a.g, loss: a.l ?? null, share: null, score, ...(a.cl && { close: true }), size };
+}
 export function scoreOf(a) {
   const own = GRADES[a.g];
   if (!own) return null;
