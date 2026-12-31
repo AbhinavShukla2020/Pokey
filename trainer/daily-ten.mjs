@@ -82,6 +82,12 @@ const seed = (text) => (Math.random = rng([...text].reduce((x, c) => (Math.imul(
  */
 const ROOM = 1.5;
 const isClear = (d) => C.worthOf(d).every((x) => x.cost === 0 || x.cost >= ROOM * lateLine(d.street));
+/**
+ * The streets of a day, in order. A turn costs about 30 kB on the site and a river 40, before the flop and on the flop a hand costs nothing: so there are two late hands a day, on every other day one of
+ * them a river. None of more than MOST letters.
+ */
+const LAYOUT = (d) => ["pre", "flop", "turn", "pre", "flop", "flop", Date.parse(d) / 864e5 % 2 ? "river" : "turn", "pre", "flop", "flop"];
+const MOST = 50e3;
 /** One new hand of a street: {h, d, streets?}. `had`: {hands, flops} of all days. The finer solve is graded by the app's rules of today, and has to give every play the same verdict (markOf). */
 async function deal(d, street, so, had) {
   let kept = null;
@@ -92,6 +98,7 @@ async function deal(d, street, so, had) {
     if (isLate(h)) {
       if (!isClear(y)) return false;
       kept = streetsOf(await bookOf(h), h);
+      if (JSON.stringify(kept).length > MOST) return false;
       finer(5);
       const sure = await again(h, null);
       finer(2);
@@ -112,7 +119,7 @@ async function make(d, had) {
   const streets = {};
   const so = D.dealing();
   so.flops.push(...had.flops);
-  for (const street of D.MAKE.all) {
+  for (const street of LAYOUT(d)) {
     const x = await deal(d, street, so, had);
     if (x.streets) streets[hands.length] = x.streets;
     hands.push(x.h);
@@ -137,7 +144,7 @@ async function mend(d, had, end) {
   const wants = new Map();
   for (const q of out) {
     const of = (s) => count(s) + [...wants.values()].filter((x) => x === s).length;
-    const was = D.MAKE.all[q];
+    const was = streetOf(hands[q]);
     wants.set(q, was !== "river" ? was : of("turn") < of("flop") ? "turn" : "flop");
   }
   for (const [i, q] of out.entries()) {

@@ -10,6 +10,7 @@ import { preflop } from "./engine.js";
 import { lookOf } from "./habits.js";
 import { SURE } from "./trust.js";
 import { json } from "./files.js";
+import { NEWER } from "./menu.js";
 
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 const STREET = { pre: ["open", "bb-defend"], flop: ["cbet-ip", "vs-cbet", "vs-raise"], turn: ["turn-barrel", "turn-defence", "turn-probe"], river: ["river-call", "river-bet"] };
@@ -109,8 +110,11 @@ async function fileOf(d) {
   const kit = globalThis.window?.pokeyData;
   if (!kit) return (await once("data/day/index.json"))?.days.includes(d) ? once(`data/day/${d}.json`) : null;
   const at = kit.day?.find(([from, to]) => from <= d && d <= to);
-  const x = at && (await once(at[2]))?.[d];
-  return x ? codeOf(x) : null;
+  if (!at) return null;
+  // The page names this file, so if it is gone a newer version has taken its place.
+  const x = (await once(at[2]))?.[d];
+  if (!x) throw Object.assign(new Error(NEWER), { newer: true });
+  return codeOf(x);
 }
 /** In the hosted copy the ten hands are written out (pack.mjs), and their code is made here. */
 export const codeOf = ({ what, hands, ...x }) => (hands ? { ...x, code: pack({ what, hands }) } : x);

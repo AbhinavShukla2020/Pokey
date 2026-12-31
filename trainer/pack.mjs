@@ -281,11 +281,11 @@ export async function prepare(dir, switched = SWITCHED) {
     names.late = put("late/index", ".json", `${JSON.stringify({ ...list, files })}\n`);
     gone.push("data/late/index.json");
   }
-  // The hands of the daily challenge (daily-ten.mjs), all days in two files {day: its file}, since a version has hardly room for more (batches.mjs). The page itself says which days are where.
+  // The hands of the daily challenge (daily-ten.mjs), a month in one file {day: its hands}, so that nobody loads half a year for one day; the last days of 2026 go with January. The page itself says which days are where.
   if (fs.existsSync(at("data/day/index.json"))) {
     const { days } = JSON.parse(fs.readFileSync(at("data/day/index.json"), "utf8"));
-    const half = Math.ceil(days.length / 2);
-    names.day = [days.slice(0, half), days.slice(half)].filter((l) => l.length).map((l) => [l[0], l.at(-1), put(`day/${l[0]}`, ".json", `{"about":${JSON.stringify(DAY + R.ABOUT)},\n${l.map((d) => `"${d}":${dayText(JSON.parse(fs.readFileSync(at(`data/day/${d}.json`), "utf8")), C, R)}`).join(",\n")}}\n`)]);
+    const month = (d) => (d < "2027" ? "2027-01" : d.slice(0, 7));
+    names.day = [...new Set(days.map(month))].map((m) => days.filter((d) => month(d) === m)).map((l) => [l[0], l.at(-1), put(`day/${l[0]}`, ".json", `{"about":${JSON.stringify(DAY + R.ABOUT)},\n${l.map((d) => `"${d}":${dayText(JSON.parse(fs.readFileSync(at(`data/day/${d}.json`), "utf8")), C, R)}`).join(",\n")}}\n`)]);
     gone.push("data/day/index.json", ...days.map((d) => `data/day/${d}.json`));
   }
   if (fs.existsSync(at("data/late-spots.json"))) {

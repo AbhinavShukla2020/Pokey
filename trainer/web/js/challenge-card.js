@@ -46,12 +46,15 @@ export function challengeRow() {
   onWaiting((l) => line.replaceChildren(h("b.cg-new", says(l))));
   return h("button.morerow.cg-row", { type: "button", onclick: open }, h("span", h("b", "Challenge a friend"), line), icon("next"));
 }
+/** The last day there are hands for, as far as the page says so: the hosted copy does (pack.mjs). */
+const lastDay = () => globalThis.window?.pokeyData?.day?.at(-1)?.[1];
+export const isLast = (d) => !!lastDay() && d >= lastDay();
 /** The ten hands of the day, the same for everybody (daily-view.js). */
 export function dailyRow() {
   const doc = store.get("meta", `ten-${day()}`);
   const n = doc?.hands?.length || 0;
   const right = doc?.end && doc.hands.filter((a) => a.ks && a.ks[a.did]?.cost === 0).length;
-  const line = doc?.end ? `Done: ${right} of ${doc.hands.filter((a) => a.ks).length} right. New hands at midnight.` : n ? `${n} of 10 played.` : "Ten hands, the same for everybody. One go a day.";
+  const line = doc?.end ? `Done: ${right} of ${doc.hands.filter((a) => a.ks).length} right.${isLast(day()) ? "" : " New hands at midnight."}` : n ? `${n} of 10 played.` : lastDay() && day() > lastDay() ? "No hands for today in this version of Pokey." : "Ten hands, the same for everybody. One go a day.";
   return h("button.morerow.cg-row10", { type: "button", onclick: () => go("practice", { mode: "daily10" }) }, h("span", h("b", "Daily challenge"), h("small", line)), icon("next"));
 }
 /** On Home only when a friend is waiting for an answer. */

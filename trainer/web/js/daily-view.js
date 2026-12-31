@@ -12,7 +12,9 @@ import * as store from "./store.js";
 import { LENGTH, compare, dayName, picksOf, shareText, unpack } from "./challenge.js";
 import { isHardHand, openHand, tenFor, tenOf } from "./challenge-deal.js";
 import { btn, copyBox, handRow, many, runHands, saver, styles } from "./challenge-view.js";
-import { online } from "./challenge-card.js";
+import { isLast, online } from "./challenge-card.js";
+import { isBeginner } from "./beginner.js";
+import { setSetting } from "./settings.js";
 
 /* ---------- the results ---------- */
 
@@ -29,6 +31,7 @@ const NAME = "Daily challenge";
 /** The page's own address, where anybody can open it: not on claude.ai, in the phone app or behind a sign-in. */
 const address = () => (/^https?:$/.test(location.protocol) && !window.claude && !window.pokeyApp && !store.server.info?.required ? `${location.origin}${location.pathname}` : "");
 const DAY = 864e5;
+const endless = () => go("practice", { mode: "endless" });
 
 /** Runs in `el`; the rest as startChallenge() of challenge-view.js. */
 export function startDaily10(el, { words, review, keep, exit }) {
@@ -54,7 +57,7 @@ export function startDaily10(el, { words, review, keep, exit }) {
     try {
       ten = await tenOf(d);
     } catch (e) {
-      if (!gone && mine === turn) page(quit, h("div.tz-body", h("h2", "The hands did not open"), h("p", { role: "alert" }, troubleSay(e)), h("div.tz-go", btn(".main", "Try again", front))));
+      if (!gone && mine === turn) page(quit, h("div.tz-body", h("h2", "The hands did not open"), h("p", { role: "alert" }, troubleSay(e)), h("div.tz-go", e.newer ? btn(".main", "Load the page again", () => (window.pokeyLoad || (() => location.reload()))((x) => toast(x))) : btn(".main", "Try again", front))));
       return;
     }
     if (gone || mine !== turn) return;
@@ -69,7 +72,9 @@ export function startDaily10(el, { words, review, keep, exit }) {
           h("li", h("b", "Not in your averages."), " It is a game to compare. What Pokey wants you to practise is in Today's session."),
           online() && h("li", h("b", "Others here see your answers"), " to these ten once they have played them too, and you see theirs.")),
         h("div.tz-go", btn(".main", doc ? "Go on" : "Play the ten hands", () => play(doc || newDoc(ten)))),
-      ] : h("section", h("h2", "No hands for today"), h("p", "This copy of Pokey has none for this day. Load the page again for a newer one, or deal ten hands for you and a friend yourself."), h("div.tz-go", btn(".main", "Challenge a friend", () => go("practice", { mode: "challenge" })))),
+      ] : h("section", h("h2", "No hands for today"), h("p", "The hands of the daily challenge are written ahead, and this version of Pokey has none for this day. Everything else works as before: Today's session picks what you need most, and Endless goes on for as long as you like."),
+        h("div.tz-go", btn(".main", "Today's session", () => go("practice", { mode: "daily" })), isBeginner() ? btn("", "Endless practice", endless) : btn("", "Endless, hard hands", () => (setSetting("hardness", "hard"), endless()))),
+        !isBeginner() && h("p.soft", "Hard stays on until you set it back to Adapts, in Practice.")),
       old));
   }
   const earlier = (not) => {
@@ -128,7 +133,7 @@ export function startDaily10(el, { words, review, keep, exit }) {
         review(el, a, () => (again(), scrollTo(0, at)), "Back to the daily challenge");
       } })))),
       !who && wrong.length > 0 && saver(wrong, keep),
-      !who && doc.day === today() && h("p", "The next ten come at midnight."),
+      !who && doc.day === today() && !isLast(doc.day) && h("p", "The next ten come at midnight."),
       !who && earlier(doc.day)));
     if (who) return;
     const mine = turn;
