@@ -35,9 +35,9 @@ const compare = (d, bad, say) => {
       if (text || !/Whether a raise does better still is not known\.$/.test(why(d, i).lines[0]) || !/^Calling is better than folding here, that much is sure\. Whether a raise does better still, we cannot say\.|^Folding is better than calling/.test(why(d, i).plain.text)) bad.push(`raise left open, and not said: ${say(d)}`);
       continue;
     }
-    // A river play that is made now and then and worth about the same (`thin`): the words say that, and are no doubt about the solution.
+    // A river play that is made too seldom to be called right (`thin`): the words say that, and are no doubt about the solution.
     if (g.thin) {
-      if (text || !/about the same|a little|leans|too (?:little|close)|close/i.test(why(d, i).lines[0] + why(d, i).plain.text)) bad.push(`made too seldom to be called right, and not said: ${why(d, i).lines[0]} / ${why(d, i).plain.text}\n${say(d)}`);
+      if (text || !/only now and then with this hand/.test(why(d, i).plain.text)) bad.push(`made too seldom to be called right, and not said: ${why(d, i).lines[0]} / ${why(d, i).plain.text}\n${say(d)}`);
       continue;
     }
     // The play is right and only its size is open: the first words are about the play, and the plain ones say what is open.

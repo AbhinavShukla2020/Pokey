@@ -321,7 +321,9 @@ function post(d, i, opt) {
   // Who holds the strong hands comes before the reason that rests on it; what to watch for comes after.
   const first = !!pass || !!late || (/very strong/.test(more) && !near);
   const body = /Folding throws|It throws/.test(slip) ? main.replace(/, so folding would give up .*?\./, ".") : main;
-  const text = more && slip.length + body.length + more.length < (pass || late ? 340 : 300) ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
+  const full = more && slip.length + body.length + more.length < (pass || late ? 340 : 300) ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
+  // Too long for a phone: the remark on one card of the hand goes first.
+  const text = full.length > 420 ? full.replace(/ Your [^.:]* works against you here: [^.]*\./, "") : full;
   return text ? { text, tip: up || (x.code === "raiseCosts" && did === "raise") ? told(d, "plain raise", RAISED[kindOf(best)])[1] : stack && near ? "When a bet is right, the size still has to be. Ask which worse hands pay this much, and what you risk for it." : known?.tip ? known.tip : beaten ? "On the river a good hand bets to be called by worse ones. When most calls come from better hands, check." : (x.code === "size" && sizeLine(d, x.top, i)?.tip) || rule(d, x, did, pass && !near), code: x.code } : null;
 }
 /* ---------- where the gain comes from, hand by hand (why-parts.js) ---------- */
@@ -700,6 +702,7 @@ function level(d, i, x, best, g) {
   const other = sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === kindOf(alt)));
   const even = counts(g) && Math.abs(often - other) < 0.05 && x.gap > 0; // "more often" would make something of nothing
   if (x.gap < 0 && !counts(g) && kindOf(d.acts[i]) === kindOf(best) && kindOf(d.acts[d.ev.indexOf(Math.max(...d.ev))]) !== kindOf(best)) return ""; // this size has no grade: below
+  if (g.thin) return ""; // below
   // The play without a grade is itself the one that came out ahead.
   if (x.gap < 0 && !counts(g) && kindOf(d.acts[i]) !== kindOf(best) && d.ev[i] === Math.max(...d.ev)) return `The solver mostly ${does(best)} here. ${cap(ing(d.acts[i]))} comes out a little ahead, but by too little to call it better.`;
   if (x.gap < 0) return `Both are fine here: the solver ${does(best)} ${often >= 0.6 ? "most of the time" : often - other < 0.05 ? "about half the time" : "more often"}, and ${ing(alt)} earns at least as much.`;
@@ -715,6 +718,7 @@ function level(d, i, x, best, g) {
 function sized(d, i, best, x, g) {
   if (g.under) return `A ${g.under} is right here, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and we cannot tell well enough which size is right.`;
   if (g.anySize) return `${kindOf(d.acts[i]) === kindOf(best) ? "The play is right." : `${cap(ing(d.acts[i]))} is right too.`} Which size is best cannot be told here.`;
+  if (g.thin) return `The solver goes for ${ing(d.acts[i])} only now and then with this hand. That is too seldom to call it right, and it loses too little to call it wrong, so it gets no grade.`;
   if (counts(g) || x.code === "noise") return "";
   if (x.code === "clear") { const s = byPrice(d); return `${cap(ing(d.acts[s.right]))} is better than ${ing(d.acts[s.wrong])} here, that much is sure. Whether a raise does better still, we cannot say.`; }
   const top = d.ev.indexOf(Math.max(...d.ev));

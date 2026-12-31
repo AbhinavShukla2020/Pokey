@@ -632,6 +632,11 @@ export const POST = [
   ["plain: uncertain, two answers", /^Take this answer as uncertain: the solver most often goes for (\S+), yet (\S+) does better in its own sums\.$/, (m, t) => t.gap < -t.noise && G[m[1]] === t.does],
   ["plain: uncertain after a turn", /^After this turn it is not sure enough who holds what on the river\.$|^So take this answer as uncertain\.$/, (m, t, d) => afterLead(d)],
   ["plain: uncertain after a turn, what the solver does", /^The solver most often goes for (\S+) here\.$/, (m, t, d) => afterLead(d) && G[m[1]] === t.does],
+  // A river play that is made too seldom to be called right (RIVER-RIGHT.md: 30%) and is not wrong either (15% and MARKED).
+  ["plain: made now and then, no grade", /^The solver goes for (\S+) only now and then with this hand\.$|^That is too seldom to call it right, and it loses too little to call it wrong, so it gets no grade\.$/, (m, t, d, b, i) => {
+    const often = d.freq.reduce((n, f, j) => n + (kind(d.acts[j]) === kind(d.acts[i]) ? f : 0), 0);
+    return d.street === 3 && !d.limits && !model.counts(model.grade(d, i)) && (!m[1] || G[m[1]] === kind(d.acts[i])) && often < 0.3 && (often >= 0.15 || Math.max(...d.ev) - Math.max(...d.ev.filter((_, j) => kind(d.acts[j]) === kind(d.acts[i]))) < MARKED[3] * t.pot + 1e-6);
+  }],
   ["plain: no lesson", /^There is no lesson in that\.$/, (m, t) => t.gap < -t.noise],
   // After a rare line. What the price settles by itself is worked out in claims.mjs.
   ["plain: far from the price", /^You put in .*, and you win far (more|less) often than that\.$/, (m, t, d) => priceSaid(m.input, d) && t.settled()?.wrong === (m[1] === "more" ? "f" : "c")],
