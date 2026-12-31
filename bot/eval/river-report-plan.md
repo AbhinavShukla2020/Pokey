@@ -104,7 +104,7 @@ The first job and what it has to show are in the next part.
 
 ### The limits
 
-Written before any river was solved for this. Program: `river-exact.mjs`. **The first job:** 24 flops, 6 of each pot, drawn at random from those with stored turns; on each every line but the 130% bet, 6 turns and 8 rivers a way, solved twice: from the stored turn (0.2% of the pot) and from the same turn solved to 0.05%. The rivers are to 0.01% both times. What moves is the turn's doing.
+Written before any river was solved for this. Program: `river-exact.mjs`. **The first job:** 24 flops, 6 of each pot, drawn at random from those with stored turns; on each one line of the flop, taken in turn from those it has but for the 130% bet (all of them would cost twice the $0.10), 6 turns and 8 rivers a way, solved twice: from the stored turn (0.2% of the pot) and from the same turn solved to 0.05%. The rivers are to 0.01% both times. What moves is the turn's doing.
 
 1. **The run may start** only if how often the raiser bets the river moves by at most 3 points on average over the flops, for each of the four ways to the river (flop checked or bet, turn checked or bet).
 2. **An average is shown** only where the error left stays under 2.5 points, half of the 5% it is rounded to: the mean shift plus twice what is left of the movement of single flops over as many flops as the cell has. So the job says for each figure from how many flops on it may be shown, never fewer than 8. A figure that shifts by 2.5 points or more is not shown at all.
