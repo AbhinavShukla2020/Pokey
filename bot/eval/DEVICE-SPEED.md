@@ -28,9 +28,9 @@ repeats, one thread, plugged in, lid open; the middle of the repeats. Distance m
 
 ## Added on 30 December 2026, after the choosing spots and before any judged one
 
-`lazy` and `ahead` are out (choosing spots, time of the rounds to the app's goal against the old engine, 2 repeats): lazy:3, 5, 8 took 1.36, 1.26, 1.37 of the
-time on turns and 1.34, 1.53, 1.48 on rivers; alpha 1.5 looking ahead took 2.99 and 2.67. They need more rounds, and leaving branches out saves less than
-it costs. Alpha 2.3 needed still more rounds on the first turn (528 against 320). Their code is not kept.
+`lazy` and `ahead` are out, by work counted (the Mac was overloaded, so the first times taken are thrown away). Looking ahead needs 1.4 to 2.4 times the rounds.
+Leaving out unused actions saves only 1 to 9% of the work of a round and needs from 27% fewer to 37% more rounds: less work on the widest turn (0.71), more on another (lazy:3 1.29, lazy:5 1.11), about the same on the
+third, and on rivers 0.85 to 1.29. That breaks limit 2. Their code is not kept.
 
 New candidate, found while looking for slow loops: **the library's solver**. Vector code written out by hand, a distance measured in one pass instead
 of four and tables of 16 bits were made and tested on 22 and 23 December for the stored flops (`b74aaf9`, `0675d8b`, `9fdd3ee`), on a line of branches that never came to
