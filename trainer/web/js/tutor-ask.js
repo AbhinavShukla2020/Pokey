@@ -273,7 +273,7 @@ async function question(a, env) {
       if (!s) {
         // No sure question is left: better none than one with a doubtful answer.
         w.over = true;
-        env.note({ none: 1, say: "The solver has no sure answer for another question on this hand." });
+        env.note({ none: 1, say: "There was no further question on this hand worth asking with a sure answer." });
         chat.turns.push({ role: "assistant", text: mark(w, "end"), shown: {} });
         fill(box, h("p.tm-line", NONE));
         chat.save?.();
@@ -313,7 +313,7 @@ async function question(a, env) {
   // Read when the card is in place: a question that was ready beforehand has put its own words there by then.
   return { el: box, get say() { return at().say || "A question is being worked out."; } };
 }
-const NONE = "The solver has no sure answer for another question on this hand, so I ask none.";
+const NONE = "I have no further question on this hand that is worth asking and that the solver has a sure answer to.";
 /** The solver's play as the hand goes on with it: the kind it takes most, then the size. Check 40%, bet 30% and bet 30% is a bet. */
 export const topOf = (q) => mainOf(thin(q));
 const runs = () => store.all("sessions").filter((x) => x.topic === "coach").length;
@@ -483,9 +483,17 @@ export function sureStep(d, isSure) {
 export const asked = (d) => d.acts.map((_, i) => i).filter((i) => ((g) => g.anySize || (counts(g) && !g.tied))(grade(d, i)));
 /** A right play. `anySize` (model.js): betting is right and only which size is best cannot be told, so it is neither the best size nor a wrong one. */
 export const isRight = (g) => !!g.anySize || (counts(g) && g.score === 100);
+/** Before the flop: is there a hand with another answer within two ranks? 42s in an early seat has none, and nobody needs to be asked about it. */
+function nearLine(d) {
+  const x = neighbour(d);
+  const ranks = (c) => c.map((y) => y >> 2).sort((a, b) => b - a);
+  const [a, b] = x ? [ranks(d.hero.cards), ranks(x.cards)] : [[0, 0], [9, 9]];
+  return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) <= 2;
+}
 /** So one-sided that nobody has to think: the next best kind of play gives up more than a third of the pot. */
 export function dull(d) {
   if (d.look?.trivial && !narrow()) return true;
+  if (!d.street && !narrow() && Math.max(...d.freq) > 0.97 && !nearLine(d)) return true;
   if (!d.street || !d.ev) return false;
   const k = kindOf(d.acts[mainOf(d)]);
   const best = (f) => Math.max(...d.ev.filter((_, i) => f(kindOf(d.acts[i]))));
@@ -719,11 +727,13 @@ export async function nextStep(steps, { signal, random = Math.random } = {}) {
   const off = quiet();
   const fine = (x) => x?.d && !off.has(classOf(...x.d.hero.cards)) && !seen.has(`${x.d.key} ${x.d.hero.cards}`) && sureStep(x.d, m.isSure);
   let plain = null;
+  const trunkD = trunk;
   const take = (x, trunk) => {
     if (!fine(x)) return null;
-    const y = { d: x.d, ask: x.ask, kind: x.kind, trunk };
+    const y = { d: x.d, ask: trunk && !steps.at(-1).trunk ? `Back to your ${prettyAll(x.d.hero.cards)}. ${x.ask}` : x.ask, kind: x.kind, trunk };
     // Other suits that change nothing are a poor question: only when there is no better one.
-    const idle = x.kind === "suit" && best(x.d) === best(steps.filter((s) => s.trunk).at(-1).d);
+    // So is one with two plays that are equally good, and one more hand with the answer of the last two.
+    const idle = (x.kind === "suit" && best(x.d) === best(trunkD)) || !!grade(x.d, mainOf(x.d)).close || (["same", "suit"].includes(x.kind) && steps.length > 1 && steps.slice(-2).every((s) => best(s.d) === best(x.d)));
     if (!dull(x.d) && !idle) return y;
     plain ??= y;
     return null;
@@ -741,7 +751,7 @@ export async function nextStep(steps, { signal, random = Math.random } = {}) {
       return null;
     };
     for (const f of here.length || random() < 0.5 ? [on, round] : [round, on]) { const y = await f(); if (y) return y; }
-    return plain;
+    return steps.length < LEAST ? plain : null; // enough was asked: better no more than a poor one
   }
   const many = steps.length < LEAST ? 5 : 3; // a short hand is worth a longer search
   const goOn = async () => {
@@ -761,7 +771,7 @@ export async function nextStep(steps, { signal, random = Math.random } = {}) {
   // The same hand has to get further, so a street is not circled for long.
   const first = trunk.street < 3 && (here.length > 0 || random() < 0.5) ? [goOn, turn] : [turn, goOn];
   for (const f of first) { const y = await f(); if (y) return y; }
-  return plain;
+  return steps.length < LEAST ? plain : null; // enough was asked: better no more than a poor one
 }
 
 /* ---------- the play in the player's words ---------- */
