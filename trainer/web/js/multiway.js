@@ -8,14 +8,15 @@
 // an action cannot be told from the best one with this solution (DOUBT in multiway-lib.js). model.js calls such an answer uncertain.
 import { h, fill, bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, classOf, combo, deckWithout, name, read } from "./cards.js";
-import { actColor, actLabel, counts, grade, isAggro, price, rival } from "./model.js";
+import { actColor, actLabel, counts, grade, isAggro, kindOf as playOf, price, rival } from "./model.js";
 import { told } from "./told.js";
+import { sayings } from "./habits.js";
 import { MARK_SAY, NO_MARK, howExact } from "./how-exact.js";
 import { hintMulti } from "./hints-multi.js";
 import { and, betShare, byKind, CROWD_DRILLS, doubtOf, exactness, foldShare, gradedStreets, history, judge, kindNames, kindOf, makeup, multiIndex, NUMBERS, openPot, seatsAt, turnSay } from "./multiway-lib.js";
 import { canGoOn, goOn, placeAt, solveStreet } from "./multiway-solve.js";
 import { mixFill, rangeGrid } from "./grid.js";
-import { KIND, against, closest, ends, scene, side } from "./multiway-read.js";
+import { KIND, against, closest, ends, raisers, scene, side } from "./multiway-read.js";
 
 export { against, closest, ends, scene, side };
 
@@ -176,7 +177,91 @@ export async function stockMulti(d, { signal } = {}) {
   return false;
 }
 
+/* ---------- Hard: hands that simple rules get wrong ---------- */
+
+/**
+ * What Hard deals after a bet (`face`), before one (`first`), and on the flops where only big mistakes are marked (`marked`): [right play, share, how much of it from hands that
+ * most of the habits get wrong]. On the marked flops nothing is right, so there it is the play that is marked: "f", "c" (a raise not) or "cr". The other hands fool at least one habit, never none.
+ * The shares are such that no single play does well: too many folds, and who always folds is right. Before a bet hardly a hand fools most of the habits (15 in all the pots): those come first, and Endless on Hard leaves that drill out (`thin`).
+ * Measured by test/multiway/hard-players.mjs, the targets are in bot/eval/HARD-MULTI.md.
+ */
+const HARD = {
+  face: [["fold", 0.4, 0.85], ["call", 0.35, 0.1], ["raise", 0.25, 0.8]],
+  first: [["check", 0.58, 0.1], ["raise", 0.42, 0.4]],
+  marked: [["f", 0.45, 0.1], ["cr", 0.4, 0.85], ["c", 0.15, 0.85]],
+};
+const FIRST = 0.15; // how often there is no bet yet, in drills that have both
+const books = new WeakMap(); // the data of a street -> {place: its hands}
+/** The hands of one place that can be graded and fool at least one habit: [{c, x, right, most, cost}]. `cost`: 0 to 1, how badly the wrong plays are marked. */
+function bookOf(v) {
+  const at = books.get(v.data) || books.set(v.data, new Map()).get(v.data);
+  if (at.has(v.key)) return at.get(v.key);
+  const out = [];
+  const reach = v.reach[v.p];
+  const top = reach.reduce((a, b) => Math.max(a, b), 0);
+  let base = null;
+  for (const [c, x] of v.hands) {
+    if (!(reach[c] > top * 0.1) || (v.marked ? !x.marks.length : !sound(v, x) || !gradable(v, x))) continue;
+    const cards = [...COMBOS[c]].reverse();
+    base ||= decision(v, cards);
+    const d = { ...base, hero: { ...base.hero, cards }, freq: x.freq, ...(v.marked ? { marks: x.marks } : { ev: x.ev, limits: x.ev.map((_, i) => v.margin(x, i)) }) };
+    const score = {}; // by kind of play, null without a grade
+    d.acts.forEach((a, i) => { const g = grade(d, i, { simple: true }); score[playOf(a)] ??= counts(g) ? g.score : null; });
+    const say = sayings(d);
+    const fooled = say.filter((y) => score[y.kind] !== null && score[y.kind] < 100).length;
+    if (!fooled) continue;
+    const bad = Object.values(score).filter((y) => y !== null && y < 100);
+    const right = !v.marked ? playOf(d.acts[mainOf(x.ev)]) : score.fold !== null ? (score.call !== null ? "" : "f") : score.call === null ? "" : score.raise !== null && score.raise !== undefined ? "cr" : "c";
+    if (right) out.push({ c, x, right, most: 2 * fooled >= say.length, cost: 1 - sum(bad) / bad.length / 100 });
+  }
+  at.set(v.key, out);
+  return out;
+}
+/** The same list in a random order, a likelier one further in front. */
+const shuffled = (l, w = () => 1) => l.map((x) => [x, -Math.log(1 - Math.random()) / Math.max(w(x), 1e-9)]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+/** Fails with this once the hands of a kind are used up: to go on with the other kinds alone would give the answer away. `again`: they can be gone through once more. */
+const spent = () => Object.assign(new Error("You have had the hard hands with several players that we have for this. More come up in other drills, or choose Adapts for every kind of hand."), { spent: true, again: true });
+
+async function dealHard(d, opt) {
+  await potsIn;
+  const marked = !!d.marked;
+  const mine = shuffled(marked ? POTS.filter((x) => x.marks) : potsFor(d.plan));
+  const own = marked ? [] : shuffled(fresh.filter((x) => POTS.some((y) => y.id === x.pot.id && (!d.plan.kind || y.kind === d.plan.kind)) && places(x.pot, d.plan, x.k).length));
+  if (!mine.length && !own.length) throw new Error(marked ? "The solved pots for this drill are not available yet." : NOTHING);
+  const had = opt.back ? new Set([...(opt.avoid || [])].slice(-60)) : opt.avoid;
+  const side = marked ? "marked" : d.plan.facing === "check" ? "first" : d.plan.facing ? "face" : Math.random() < FIRST ? "first" : "face";
+  const [right, , hard] = HARD[side][draw(HARD[side].map((x) => x[1]))];
+  const most = Math.random() < hard;
+  // Streets solved here come first most of the time, as in deal(): they are new.
+  const from = mine.map((x) => ({ id: x.id }));
+  own.forEach((x) => (Math.random() < 0.7 ? from.unshift({ live: x }) : from.push({ live: x })));
+  let [failed, seen] = [null, false];
+  for (const want of [most, !most]) for (const { id, live } of from) {
+    if (opt.signal?.aborted) throw new Error("cancelled");
+    const pot = live?.pot || (await openPot(id).catch((e) => void (failed = e)));
+    if (!pot) continue;
+    const list = (marked ? pot.streets[0].nodes.map((x) => ({ v: pot.node(0, x.s), w: Math.sqrt(x.odds) })).filter(({ v }) => !v.path.some((i, j) => pot.node(0, v.path.slice(0, j)).mix[i] < 0.04)) : places(pot, d.plan, live?.k))
+      .filter(({ v }) => (side === "first") === !(v.toCall > 0));
+    for (const { v } of shuffled(list, (x) => x.w * (opt.pos?.[x.v.name] ?? 1))) {
+      seen = true;
+      const key = `mw|${pot.id}|${v.key}`;
+      const l = bookOf(v).filter((x) => x.right === right && x.most === want && !had?.has(`${key}:${cardsText(COMBOS[x.c])}`));
+      if (!l.length) continue;
+      // A hand comes as often as it is held here, and more often where the wrong play costs more.
+      const x = l[draw(l.map((y) => v.reach[v.p][y.c] * y.cost ** 2))];
+      if (live && --live.left <= 0) fresh.splice(fresh.indexOf(live), 1);
+      const got = decision(v, [...COMBOS[x.c]].reverse(), { drill: d.id, picked: true, ...(!marked && { hard: hardness(v, x.x) }) });
+      if (live) open.push({ d: got, pot, k: v.k });
+      return got;
+    }
+  }
+  if (failed) throw failed; // a pot that did not load may have some
+  if (!seen) throw new Error(NOTHING);
+  throw spent();
+}
+
 async function deal(d, opt = {}) {
+  if (opt.hard && !opt.tells && !d.hands) return dealHard(d, opt);
   await potsIn;
   const mine = POTS.filter((x) => !d.plan.kind || x.kind === d.plan.kind);
   if (!mine.length) throw new Error("The solved pots for this drill are not available yet.");
@@ -226,6 +311,7 @@ async function deal(d, opt = {}) {
  * play is marked. What is marked decides how often a hand comes, so that folding is the mistake about as often as going on is. `hands` as in deal().
  */
 async function dealMarked(d, opt = {}) {
+  if (opt.hard && !d.hands) return dealHard({ ...d, marked: true }, opt);
   await potsIn;
   const mine = POTS.filter((x) => x.marks);
   if (!mine.length) throw new Error("The solved pots for this drill are not available yet.");
@@ -379,7 +465,7 @@ const flopsMarked = Object.defineProperties({ id: "mw-flop", name: "Three-way fl
   quick: { get: () => POTS.some((x) => x.marks), enumerable: true },
 });
 export const MULTI_DRILLS = [
-  make("mw-bet", "Betting into a crowd", 0.9, "Two or more opponents, no bet yet. Bet or check."),
+  Object.assign(make("mw-bet", "Betting into a crowd", 0.9, "Two or more opponents, no bet yet. Bet or check."), { thin: true }),
   make("mw-face", "Facing a bet, others still in", 0.9, "Somebody bets and you are not the only one left. Fold, call or raise."),
   make("mw-limp", "Limped pots", 0.7, "Several players limped in. Every kind of decision."),
   make("mw-late", "Multiway turns and rivers", 1.2, "Still three or more players after the flop. While you play, your device solves new ones."),
@@ -424,7 +510,7 @@ function rules(d) {
       mine && weak && fold > 0.6 && ["mw weak fold", `A bet into several players is a warning. Here ${PLURAL[kind]} fold ${pct(fold)} of the time.`],
       all.draw && all.pair && (kind === "draw" || kind === "pair") && all.pair.fold > all.draw.fold + 0.1 && ["mw draws go on", `Draws can go on where smaller pairs and weaker top pairs cannot. Here ${PLURAL.draw} fold ${pct(all.draw.fold)} of the time, ${PLURAL.pair} ${pct(all.pair.fold)}.`],
       ends(d) && ["mw exact price", `When your call ends the betting, the price is exact. Call when you win at least ${pct(need)} of the time.`],
-      v.behind.length && ["mw behind", "With players left behind you, a call can still be raised. Count them before you count " + (v.street === 3 ? "the hands you beat." : "your outs.")],
+      raisers(v).length && ["mw behind", "With players left behind you, a call can still be raised. Count them before you count " + (v.street === 3 ? "the hands you beat." : "your outs.")],
       n > 1 && ["mw beat all", "You have to beat every hand still in, not only the one that bet."],
       scene(v).called > 0 && ["mw crowd price", `Each call before yours makes your price better. Here you pay ${bb(d.toCall)} bb for a final pot of ${bb(win + d.toCall)} bb.`],
     ].filter(Boolean);

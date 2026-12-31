@@ -45,3 +45,50 @@ With 100 hands of each drill and the same program:
 9. Every hand dealt has a grade that is live today: the same test as before (`sound`, `gradable`, the marks), nothing loosened.
 
 A target that is missed is written down as missed.
+
+## What there is to deal
+
+`trainer/test/multiway/hard-count.mjs`: every graded hand of every place these drills use.
+
+- After a bet on a river: about 15,900 graded hands. Of those that fool most habits nearly all are folds (about 5,200), then raises (404) and calls (52).
+- Before a bet: 624 graded hands, and only **15** fool most habits. 73 bets and 401 checks fool at least one.
+- The eight marked flops: 25,929 hands with a mark, 17,610 of them fool no habit. Where folding is the mistake, 103 fool most habits.
+
+## What Hard deals now
+
+`dealHard()` in `multiway.js`. First the right kind of play is drawn (after a bet: fold 40%, call 35%, raise 25%; before one: check 58%, bet 42%; on the marked flops:
+folding is the mistake 45%, calling and raising 40%, only calling 15%), then whether the hand has to fool most habits, then a hand like that from the graded ones. A hand
+that fools no habit is never dealt. One whose wrong plays cost more comes more often. When a kind is used up the drill says so and offers the
+hands once more; going on with the other kinds alone would give the answer away. Limped pots and the late streets have a bet to answer in 85% of the hands.
+
+Changed after seeing results: the first run had 42 fold / 33 call / 25 raise with 75% of the folds hard; limped pots then came to 42 to 47% that fool most. Before a bet the 15 hard hands
+now come first. The targets were not changed.
+
+## After (100 hands of each drill, seed 1, the last version)
+
+| Drill on Hard | checks or folds | always calls | always bets | folds to a bet, else solver | solver | fools no habit | fools most |
+|---|---|---|---|---|---|---|---|
+| Betting into a crowd | 88 → 73 | 88 → 73 | 67 → 76 | 100 → 100 | 100 | 57 → 0% | 8 → 15% |
+| Facing a bet | 65 → 55 | 31 → 51 | 30 → 37 | 65 → 55 | 100 | 38 → 0% | 26 → 64% |
+| Limped pots | 68 → 49 | 49 → 56 | 52 → 49 | 82 → 52 | 100 | 49 → 0% | 17 → 47% |
+| Multiway turns and rivers | 65 → 44 | 52 → 49 | 50 → 48 | 77 → 48 | 100 | 37 → 0% | 15 → 59% |
+
+"Always calls" scores more than before in "Facing a bet" because two in three right answers used to be a fold. Now each play is right often enough that none can be left out.
+
+Marked flops, how often the play is marked as a big mistake: checks or folds 53 → 42%, always calls 37 → 58%, always bets 46 → 53%, the solver 1 → 0%. Fools no habit 81 → 0%, most 9 → 54%.
+
+| Target | |
+|---|---|
+| 1 fools no habit | met everywhere (0%) |
+| 2 fools most | met, but **missed in "Betting into a crowd"**: 15%, there are no more such hands |
+| 3 always the same play | met, but **missed in "Betting into a crowd"**: 73, 73 and 76 where 70 was the limit. With two plays to choose from and a wrong bet often only an inaccuracy, both cannot be under 70 |
+| 4 folds to a bet | met (55) |
+| 5 mixed | met, at the edge in "Facing a bet" (50 folds of 100) |
+| 6 the opposite of the first habit | met: right in 15 to 43% |
+| 7 the solver | met |
+| 8 200 hands without a repeat | met in four, **missed in "Betting into a crowd"**: it ends after 165 |
+| 9 no grade changed | met: DOUBT, `sound`, `gradable` and the marks are as they were |
+
+**"Betting into a crowd" does not become hard.** Who bets top pair or better and checks the rest is right in 85 of 100 hands there. So Endless on Hard leaves that drill out (`thin`), and by itself it
+deals the best there is. Only more solved rivers could change that. One seed of 100 hands: a share of 50% can be off by about 10 points by chance.
+Rivers solved on the device are dealt the same way but were not measured.
