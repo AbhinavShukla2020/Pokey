@@ -10,7 +10,7 @@
 --fold:light-dark(#3462b6,#3c63cc);--call:light-dark(#007f66,#00835f);--bet1:light-dark(#d1452c,#d4410f);--bet2:light-dark(#a62a26,#a8161f);--bet3:light-dark(#7a1a24,#821058);--jam:light-dark(#4d0f2c,#6a2a8c);
 --ok:light-dark(#137046,#5fd6a0);--warn:light-dark(#8a5600,#f0bd5f);--bad:light-dark(#b3261e,#ff9388);
 /* what the first set lacks: borders of controls (3:1), quiet fills in charts, shadows */
---edge:light-dark(#848f9d,#767676);--mute:light-dark(#b4bdc8,#4a4a4a);--track:light-dark(#dde2e9,#2a2a2a);
+--edge:light-dark(#848f9d,#767676);--lift:light-dark(#fff,#3a3a3a);--mute:light-dark(#b4bdc8,#4a4a4a);--track:light-dark(#dde2e9,#2a2a2a);
 --sh1:0 0 0 1px light-dark(#11161d0d,#ffffff17),0 1px 2px light-dark(#11161d0a,#0000);--sh2:0 0 0 1px light-dark(#11161d0f,#ffffff24),0 6px 20px -6px light-dark(#11161d2e,#000);--veil:light-dark(#11161d70,#000000b8);
 --wash:26%;
 /* the room and the table. --cloth is a screen's one lifted surface, petrol by day; --t is the table people sit at: pale by day, by night black with a lit rail */
@@ -52,7 +52,7 @@ textarea{resize:vertical}label{font-size:14px;color:var(--soft)}
 .btn svg,.ico{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .seg{display:inline-flex;background:var(--tint);border-radius:var(--r2);padding:3px;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .seg button{border:0;background:none;border-radius:7px;min-height:44px;min-width:44px;padding:4px 13px;font-weight:600;font-size:15px;cursor:pointer;color:var(--soft);white-space:nowrap}
-@media(hover:hover){.seg button:hover{color:var(--ink)}}.seg button[aria-pressed=true]{background:var(--raise);color:var(--ink);box-shadow:var(--sh1)}
+@media(hover:hover){.seg button:hover{color:var(--ink)}}.seg button[aria-pressed=true]{background:var(--lift);color:var(--ink);box-shadow:var(--sh1)}
 .seg button:focus-visible{outline-offset:-2px}
 .chip-btn{border:1px solid var(--line);background:var(--raise);border-radius:99px;min-height:44px;padding:4px 14px;font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap}
 .chip-btn[aria-pressed=true]{background:var(--key);color:var(--onkey);border-color:var(--key)}
