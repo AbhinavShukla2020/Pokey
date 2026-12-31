@@ -13,17 +13,18 @@ const ROWS = new RegExp(`(stored: \\{[\\s\\S]*?\\s2: \\{ 2: ${X}, 3: )(${X})(, 4
 const lines = (...v) => (t) => t.replace(ROWS, (_, a, b, c, d, e, f, g, h) => [a, v[0], c, v[1], e, v[2], g, v[3]].join(""));
 /** What the list of pots has to say about the table as it is. */
 const says = (t) => {
-  const [, , t3, , t4, , r3, , r4] = ROWS.exec(t).map((x) => x === "null");
+  const [, , , , , , r3, , r4] = // turns are not shown at all, so nothing is said of their grades
+    ROWS.exec(t).map((x) => x === "null");
   const [whole, part] = [["flops"], []];
-  for (const [name, three, more] of [["turns", t3, t4], ["rivers", r3, r4]]) if (three && more) whole.push(name); else if (three || more) part.push(`${name} with ${three ? "three" : "four or more"} players`);
+  for (const [name, three, more] of [["rivers", r3, r4]]) if (three && more) whole.push(name); else if (three || more) part.push(`${name} with ${three ? "three" : "four or more"} players`);
   const and = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0]);
   return new RegExp(`not graded on these ${and(whole)}${part.length ? `, nor on ${and(part)}` : ""}\\.`);
 };
 const CASES = [
   ["as it is", (t) => t, says, true],
-  ["turns with three closed", lines("null", "0.05", "0.04", "0.04"), /The flops are a rough guide, and so are turns with three players, .*Other turns are a good guide, and rivers are nearly exact\. .*not graded on these flops, nor on turns with three players\./, true],
-  ["turns, and rivers with four closed", lines("null", "null", "0.04", "null"), /The flops and turns are a rough guide, and so are rivers with four or more players, .*Other rivers are nearly exact\. .*not graded on these flops and turns, nor on rivers with four or more players\./, true],
-  ["all stored turns and rivers closed", lines("null", "null", "null", "null"), /not graded on these flops, turns and rivers\./, false],
+  ["turns with three closed", lines("null", "0.05", "0.04", "0.04"), /Turns Not shown .*The flops are a rough guide, because .*Rivers are nearly exact\. .*not graded on these flops\./, true],
+  ["turns, and rivers with four closed", lines("null", "null", "0.04", "null"), /Turns Not shown .*The flops are a rough guide, and so are rivers with four or more players, .*Other rivers are nearly exact\. .*not graded on these flops, nor on rivers with four or more players\./, true],
+  ["all stored turns and rivers closed", lines("null", "null", "null", "null"), /Turns Not shown .*not graded on these flops and rivers\./, false],
 ];
 (async () => {
   const b = await chromium.launch();
