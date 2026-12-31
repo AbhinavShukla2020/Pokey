@@ -5,19 +5,26 @@
 //   kept()             every kept hand, newest first
 //   judge(hand)        its decisions before the flop with the charts' view
 //   worst(hand)        the worst graded decision of the whole hand, or null
-//   ownLeaks()         {hands, graded, n, leaks, early, more, open, guessed}, see below
+//   ownLeaks()         {hands, graded, n, leaks, early, more, open, guessed, beside}, see below
+//   besideSolver()     how often the player folds, calls and raises, and the solver with the same cards
 import * as store from "./store.js";
-import { GRADES, SEATS, attempt, counts, potName } from "./model.js";
+import { GRADES, SEATS, attempt, counts, kindOf, potName, preflopDecision } from "./model.js";
 import { preflop, sizeDoubt } from "./engine.js";
-import { judgeFairly, spotName } from "./hhparse.js";
+import { judgeFairly, lineTo, nearest, spotName } from "./hhparse.js";
 import { classOf } from "./cards.js";
-import { fromHistory } from "./hand.js";
+import { OWN, fromHistory } from "./hand.js";
 import { unsure } from "./hand-solve.js";
 import { known } from "./hand-results.js";
-import { analyse, drillWeights, flatten } from "./leaks.js";
+import { analyse, compare, drillWeights, flatten } from "./leaks.js";
 import { patterns } from "./patterns.js";
-import { examples } from "./finding-words.js";
+import { examples, plainly } from "./finding-words.js";
 import { held } from "./notes.js";
+import { LEAN } from "./lean.js";
+import { openingChart, preOpt } from "./seats.js";
+import { sureLine } from "./trust.js";
+import { openOf } from "./close-opens.js";
+import { mayDeal, recordOf } from "./bb-exact.js";
+import { weigh } from "./preflop-why.js";
 
 /** Mistakes of one kind before they are called a pattern, each in another hand. On top of that patterns.js has to be sure it is not chance. */
 export const CASES = 5;
@@ -34,7 +41,8 @@ export const kept = () => {
 
 export const mine = (hand) => hand.acts.map((a, i) => (a.p === hand.hero && a.s === 0 ? i : -1)).filter((i) => i >= 0);
 const verdicts = new Map();
-export const forgetJudged = () => verdicts.clear();
+const early = new Map(); // what countedOf() found before the flop, which stays the same while the turns and rivers of the hands come in
+export const forgetJudged = () => (verdicts.clear(), early.clear());
 /** All preflop decisions of a hand with the solver's view: [{i, ...judgePreflop}]. */
 export const judge = (hand) => {
   const k = keyOf(hand);
@@ -138,12 +146,122 @@ export function patternsIn(list) {
   return { leaks: with5(a.leaks), early: with5(a.signs), all };
 }
 
+/* ---------- beside the solver ---------- */
+
+/**
+ * What the player did and how often the solver does each with the same cards: [{own, at, s: street, kind, x: actions, f: shares, place, told}], `told`: a hand entered from memory.
+ * Unlike answersOf() also decisions without a grade, or the very ones that show a habit would be missing (lean.js). Only spots trust.js calls sure, which are 100 bb deep: deeper stacks
+ * change nothing when nobody in the hand can win or lose more than 100. `list.deep` counts decisions left out for their stacks only.
+ */
+export async function countedOf(x) {
+  const list = Object.assign([], { deep: 0 });
+  if (held(x) || !fromHistory(x).hand) return list;
+  const from = guessedFrom(x);
+  const add = (o) => list.push({ own: keyOf(x), told: x.site === OWN, ...o });
+  if (from > 0) {
+    const k = `${keyOf(x)}|${store.get("meta", "settings")?.opens || 0}`;
+    if (!early.has(k)) {
+      const p = earlyOf(x);
+      early.set(k, p);
+      p.then((r) => r.failed && early.delete(k), () => early.delete(k)); // no connection, for one: asked again next time
+    }
+    const pre = await early.get(k);
+    pre.list.forEach(add);
+    list.deep += pre.deep;
+  }
+  const before = lineTo(x);
+  for (const y of (sureLine(before, { n: x.n, flop: true }) && later(x)) || []) {
+    if (y.street >= from || unsure(y) || !y.g || !y.d?.freq || y.d.limits || (y.g.grade === "unsure" && y.g.near === undefined && !y.g.tied)) continue;
+    if (!isDeep(x, y.at)) { list.deep++; continue; }
+    const act = nearest(y.d.acts, x.acts[y.at]);
+    if (act >= 0) add({ at: y.at, s: y.street, kind: kindOf(y.d.acts[act]), x: y.d.acts, f: y.d.freq.map((q) => q * 100), place: y.d.acts.some((a) => a.t === "f") ? "facing" : "first" });
+  }
+  return list;
+}
+
+/** Can the player win or lose 100 bb, no more and no less, against those still in when action `i` comes? As near as usualRaise() in trust.js takes it. */
+function isDeep(x, i) {
+  const out = new Set(x.acts.slice(0, i).filter((a) => a.t === "f").map((a) => a.p));
+  return Math.abs(Math.min(x.stacks[x.hero], Math.max(...x.stacks.filter((_, p) => p !== x.hero && !out.has(p)))) - 100) <= 0.5;
+}
+/** The decisions before the flop for countedOf(): {list, deep, failed: a chart did not come}. */
+async function earlyOf(x) {
+  const out = { list: [], deep: 0, failed: false };
+  for (const i of mine(x)) {
+    const line = lineTo(x, i);
+    if (!sureLine(line, { n: x.n })) continue;
+    if (!isDeep(x, i)) { out.deep++; continue; }
+    const pf = await openingChart(line, preOpt(100, x.n)).catch(() => ((out.failed = true), null));
+    if (!pf?.grid || !pf.known || pf.over || pf.seat !== x.hero) continue;
+    const d = preflopDecision(pf, line, x.cards);
+    // A hand that hardly ever gets here was hardly trained, and one where our own check speaks against the chart has no share to compare with.
+    if (!d.freq || pf.seats[pf.seat].reach?.[classOf(...x.cards)] < 0.02 || (await weigh(d)).unsure || !mayDeal(d) || openOf(d)?.turned || recordOf(d)?.turned) continue;
+    // sureLine() leaves three kinds: nobody in yet, one raise with the big blind to answer, and the opener against a 3-bet.
+    const ups = line.filter((t) => /^[ra]/.test(t)).length;
+    out.list.push({ at: i, s: 0, kind: kindOf(x.acts[i].t === "x" ? { t: "c" } : x.acts[i]), x: d.acts, f: d.freq.map((q) => q * 100), place: ups > 1 ? "vs-3bet" : ups ? "blinds" : "open" });
+  }
+  return out;
+}
+
+const ON = ["", " on the flop", " on the turn", " on the river"];
+const PLACES = [
+  { id: "pre-open", place: "open", where: "First in before the flop", kinds: ["fold", "call", "raise"] },
+  { id: "pre-blinds", place: "blinds", where: "In the big blind against a raise", kinds: ["fold", "call", "raise"] },
+  { id: "pre-vs-3bet", place: "vs-3bet", where: "When your raise is raised again", kinds: ["fold", "call", "raise"] },
+  // Street by street first: all streets together are looked at only where no single one says enough.
+  ...["facing", "first"].flatMap((place) => [1, 2, 3, 0].map((street) => ({ id: place, place, street, where: `${place === "facing" ? "Facing a bet" : "With no bet yet"}${ON[street] || " after the flop"}`, kinds: place === "facing" ? ["fold", "call", "raise"] : ["check", "raise"] }))),
+];
+const VERB = { fold: ["folded", "folds"], check: ["checked", "checks"], call: ["called", "calls"], raise: ["raised", "raises"], bet: ["bet", "bets"], limp: ["limped", "limps"] };
+const verb = (p, k) => VERB[p.place === "first" && k === "raise" ? "bet" : p.place === "open" && k === "call" ? "limp" : k];
+const often = (x) => (Math.round(x) ? `about ${Math.round(x)}` : "hardly any");
+
+/**
+ * {lines: [{id, street, place, act, n, you, solver, told, say, why, rows, hands}], next: {where, n, need} | null, enough, half}. The clearest first, and nothing below the limits of lean.js.
+ * Hands entered from memory are the ones where something happened: nobody types in what they folded at once. So that somebody folds too rarely, calls or bets too much, is never
+ * said from those (`told` counts what was left out), while folding or checking too much shows in spite of it. `next`: the kind of spot nearest to enough, while none has it.
+ */
+export function besideSolver(list) {
+  const lines = [];
+  let most = null;
+  let half = true; // no kind of spot has enough imported hands, so that calls and raises were looked at nowhere
+  for (const p of PLACES) {
+    if (p.street === 0 && lines.some((l) => l.place === p.place)) continue;
+    const all = list.filter((h) => h.place === p.place && (!p.street || h.s === p.street));
+    if (p.street !== 0 && all.length > (most?.n || 0)) most = { where: p.where, n: all.length };
+    if (all.filter((h) => !h.told).length >= LEAN.n) half = false;
+    const tests = p.kinds.map((act) => {
+      const l = all.filter((h) => act === "fold" || act === "check" || !h.told).slice(-LEAN.last);
+      const rows = compare(l, p.kinds);
+      const r = rows.find((x) => x.kind === act);
+      const gap = r.you - r.solver;
+      return l.length >= LEAN.n && r.z >= LEAN.z && gap >= (r.you >= 0.9 ? LEAN.never : LEAN.gap) && { act, l, rows, r, left: all.length - l.length && all.filter((h) => h.told).length };
+    }).filter(Boolean).sort((a, b) => b.r.z - a.r.z);
+    const t = tests[0];
+    if (!t) continue;
+    const n = t.l.length;
+    const [you, solver] = [Math.round(t.r.you * n), t.r.solver * n];
+    const [did, does] = verb(p, t.act);
+    const share = (h) => h.f.reduce((s, q, i) => s + (kindOf(h.x[i]) === t.act ? q : 0), 0);
+    const id = `${p.id}-${t.act}${p.street ? ON[p.street].replace(" on the ", "-") : ""}`;
+    const by = new Map();
+    for (const h of t.l.filter((y) => y.kind === t.act && share(y) < 50).sort((a, b) => share(a) - share(b))) if (!by.has(h.own)) by.set(h.own, { key: h.own, at: h.at, street: h.s });
+    lines.push({ id, place: p.place, street: p.street ?? null, act: t.act, n, you, solver, z: t.r.z, told: t.act === "fold" || t.act === "check" ? 0 : t.left,
+      say: `${p.where} you ${did} ${you === n ? `all ${n}` : `${you} of ${n}`} ${p.street === 0 ? "times" : "hands"}. With the same cards the solver ${does} ${often(solver)}.`, why: plainly(id)?.why || "",
+      rows: t.rows.filter((r) => r.you > 0 || r.solver > 0.002).map((r) => ({ ...r, name: verb(p, r.kind)[1] })), hands: [...by.values()] });
+  }
+  return { lines: lines.sort((a, b) => b.z - a.z), next: !most || most.n < LEAN.n ? { where: most?.where || null, n: most?.n || 0, need: LEAN.n - (most?.n || 0) } : null, enough: !!most && most.n >= LEAN.n, half };
+}
+/** Does a pattern of ownLeaks() speak of the same thing as such a line? Then the two are told together. */
+export const sameThing = (leak, line) => leak.focus?.act === line.act && (line.place === "open" || line.place === "blinds" || line.place === "vs-3bet" ? leak.focus.place === "pre" && (leak.focus.spot === line.place || leak.focus.spot === "pre")
+  : leak.focus.place === line.place && (!line.street || leak.focus.street === line.street));
+
 let last = null; // the last answer, with what it was made from
 /**
  * hands     kept hands, the same one entered twice counted once
  * graded    of them, hands with at least one decision that counts; n: those decisions
  * leaks     proven patterns, most costly first; early: what may become one
  * more      while nothing is proven: how many more hands it would take, about, if the player goes on like this; null when nothing points anywhere
+ * beside    besideSolver() of the same hands, each line's hands with their grade, and `deep`: decisions left out because the stacks were not 100 bb
  * open      hands not worked out after the flop yet; guessed: decisions left out because a size was only guessed
  */
 export async function ownLeaks(hands = kept()) {
@@ -156,9 +274,19 @@ export async function ownLeaks(hands = kept()) {
   const got = [];
   for (const x of one) got.push(await answersOf(x));
   const list = got.flatMap((g) => g.list).filter((h) => GRADES[h.g]);
+  const done = [];
+  let deep = 0;
+  for (const x of [...one].reverse()) { // oldest first: the latest are the ones that count
+    const l = await countedOf(x).catch((e) => (console.warn("own hands", e), []));
+    done.push(...l);
+    deep += l.deep || 0;
+  }
+  const beside = { ...besideSolver(done), deep };
+  const verdict = new Map(list.map((h) => [`${h.own}|${h.at}`, h]));
+  for (const y of beside.lines.flatMap((l) => l.hands)) Object.assign(y, { grade: verdict.get(`${y.key}|${y.at}`)?.g });
   const { leaks, early, all } = patternsIn(list);
   const graded = new Set(all.map((h) => h.own)).size;
-  const out = { hands: one.length, graded, n: all.length, wrong: all.filter((h) => h.lost > 0).length, leaks, early, more: leaks.length ? null : moreHands(all, graded), open: waiting(one).length, guessed: got.reduce((n, g) => n + g.guessed, 0) };
+  const out = { hands: one.length, graded, n: all.length, wrong: all.filter((h) => h.lost > 0).length, leaks, early, more: leaks.length ? null : moreHands(all, graded), open: waiting(one).length, guessed: got.reduce((n, g) => n + g.guessed, 0), beside };
   last = { sig, out };
   return out;
 }

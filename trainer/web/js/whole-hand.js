@@ -7,10 +7,11 @@
 //   OFF                                 why a hand stops, in words
 //
 // Which hands come: the table is played by the charts. The seat is drawn, everybody before the player acts as the charts do on average, and so does everybody after them, so
-// pots come as often as at a table, with three exceptions that are said on the page:
+// pots come as often as at a table, with these exceptions:
 //   * only decisions trust.js is sure of are dealt: first in before the small blind, and the big blind against one raise, both with the usual 2.5 bb; the pots after them have stored flops
 //   * plain folds are thinned until FOLDS of the hands are ones to fold. Some have to stay: with none, whoever plays everything would be right before the flop
 //   * of the raises that everybody folds to only WALKS are shown
+//   * the button faces a 3-bet more often than at a table when it holds a hand whose answer was measured (THREES)
 //   * the flop is often one where the raiser has something to decide (TELLS). The turn and the river come as they fall
 // A hand that got here by a mistake is played on as long as the solver has it in its range on that flop. It never goes on after a play the solver hardly makes (goesOn in hand-line.js).
 import { bookOfPre, flops, fullHand, playOn, preflopSpot, withLook } from "./drills.js";
@@ -25,6 +26,11 @@ import { draw, pick, sum } from "./util.js";
 
 export const FOLDS = 0.2;
 export const WALKS = 0.05;
+/**
+ * Pots with a 3-bet stop before their flop: none of them passed the test of bot/eval/pot-trust.md. The button's answer to the 3-bet itself was measured, for some hands
+ * (mayDeal). When it holds one of those, so often a blind 3-bets: more often than at a table, for these are the big pots there is a sure answer for.
+ */
+export const THREES = 0.4;
 const SIZE = 2.5;
 const NAME = "full-hand";
 /** On Hard: how many flops are looked at for a first decision that most simple rules get wrong. */
@@ -38,7 +44,9 @@ export const TELLS = 0.7;
 export const OFF = {
   rare: "The solver almost never makes this play here, so it has hardly studied what comes after it. From here nobody can say what is right.",
   range: "Hands like yours are not in the solved range for this pot, so the solver has no answer for them after the flop. From here nobody can say what is right.",
-  three: "This is now a pot with a second raise before the flop. Our answers after the flop are not reliable enough there, so the hand stops.",
+  gap: "Your play before the flop was right. But the solved flops of this pot were made without this hand, so the solver has no answer for it from here.",
+  // bot/eval/pot-trust.md: 4.65% of the grades turn around in such pots, 1.5% is the most we allow.
+  three: "This is now a pot with a second raise before the flop. We tested our answers after the flop there: with slightly different starting hands about one grade in twenty turns around. That is too many to teach by, so the hand stops.",
   odd: "After this play before the flop there is no reliable solution. From here nobody can say what is right.",
   lost: "The solver could not follow this line any further. From here nobody can say what is right.",
 };
@@ -95,8 +103,38 @@ function handFor(page, avoid, hard) {
   return draw(w);
 }
 
+/** How often everybody folds to this raise, of the times when they do or only the big blind calls. */
+async function walks(line, n) {
+  let p = 1;
+  const l = [...line];
+  for (;;) {
+    const { pf, mix } = await at(l, n);
+    const share = (t) => sum(mix.filter((_, i) => pf.acts[i].t === t)) / sum(mix);
+    if (l.length === n - 1) return share("f") / (share("f") + share("c") || 1);
+    p *= share("f");
+    if (!(p > 0)) return 0;
+    l.push("f");
+  }
+}
+/** The 3-bets to this raise whose answer was measured for these cards, with how often the blind makes them. */
+async function threesTo(line, n, cards) {
+  const out = [];
+  for (const who of [n - 2, n - 1]) { // the small blind, the big blind
+    const l = [...line, ...Array(Math.max(0, who - line.length)).fill("f")];
+    if (line.length > who) continue;
+    const { pf, mix } = await at(l, n);
+    for (const [i, a] of pf.acts.entries()) {
+      const all = token(a)[0] === "r" && checkedThree([...l, token(a), ...Array(n - 1 - who).fill("f")], n);
+      const next = all && (await at(all, n)).pf;
+      if (next?.grid && mayDeal({ key: preKey(all, 100, n), line: all, acts: next.acts, c: cards })) out.push({ line: all, w: mix[i] / sum(mix) });
+    }
+  }
+  return out;
+}
 /** What everybody else does after the player's raise: {line, end: "walk" | "flop" | "three"}. */
 async function answers(line, n, cards) {
+  const threes = await threesTo(line, n, cards);
+  if (threes.length && Math.random() < THREES) return { line: (threes[draw(threes.map((x) => x.w))] || threes[0]).line, end: "three" };
   for (let go = 0; go < 200; go++) {
     const l = [...line];
     while (l.length < n) {
@@ -110,13 +148,6 @@ async function answers(line, n, cards) {
       continue;
     }
     if (l.length === n && l.at(-1) === "c") return { line: l, end: "flop" };
-    // The button against a blind's 3-bet was measured by itself, for the clear hands only.
-    if (l.at(-1)[0] === "r") {
-      const all = checkedThree([...l, ...Array(Math.max(0, n - l.length)).fill("f")], n);
-      if (!all) continue;
-      const { pf } = await at(all, n);
-      if (pf.grid && mayDeal({ key: preKey(all, 100, n), line: all, acts: pf.acts, c: cards })) return { line: all, end: "three" };
-    }
   }
   return { line: [...line, ...Array(n - line.length).fill("f")], end: "walk" };
 }
@@ -152,7 +183,7 @@ function hand(d, line0, { n, had, hard, inner = null }) {
   let ahead = null;
 
   /** The flop of a pot, with the player's own cards: {inner} or {over}. */
-  async function flop(line) {
+  async function flop(line, right = false) {
     const key = line.join(" ");
     const all = flops().map((e) => tellAt(e, n)).filter((e) => e && depthOf(e) === 100 && e.line.join(" ") === key);
     if (!all.length) return { over: off("odd") };
@@ -170,7 +201,7 @@ function hand(d, line0, { n, had, hard, inner = null }) {
       try {
         x = await fullHand({ entry: recolour(base, Math.random, free), hero: base.seats.indexOf(seat), cards, fair: !hard });
       } catch (e) {
-        if (e.out) return { over: off("range") };
+        if (e.out) return { over: off(right ? "gap" : "range") };
         if (gone || ++failed > 3) throw e; // its file cannot be had: another flop
         continue;
       }
@@ -185,6 +216,7 @@ function hand(d, line0, { n, had, hard, inner = null }) {
   /** What follows the player's play `i` before the flop: {inner}, {stage} or {over}. Changes nothing by itself: it is also asked ahead of time. */
   async function before({ d: now, line }, i) {
     const t = token(now.acts[i]);
+    const right = ((g) => counts(g) && g.score === 100)(grade(now, i));
     const done = (won, net, say) => ({ over: { over: "pre", won, net, say } });
     if (checkedThree(line, n)) {
       if (t === "f") return done(0, -SIZE, "You fold to the second raise.");
@@ -192,7 +224,7 @@ function hand(d, line0, { n, had, hard, inner = null }) {
     }
     if (t === "f") return done(0, seat === 1 ? -1 : 0, "You fold before the flop.");
     if (seat === 1) {
-      if (t === "c") return flop([...line, "c"]);
+      if (t === "c") return flop([...line, "c"], right);
       const { mix, pf } = await at([...line, t], n).catch(() => ({}));
       const r = mix && sum(mix) > 0 ? pf.acts[draw(mix)].t : "";
       return r === "f" ? done(1, SIZE + 0.5, `${SEATS[n][pf.seat]} folds to your raise. The pot is yours.`) : { over: off(r === "c" ? "three" : "odd") };
@@ -202,8 +234,9 @@ function hand(d, line0, { n, had, hard, inner = null }) {
     const walk = () => done(1, 1.5, "Everybody folds. The blinds are yours.");
     if (x.end === "walk") return walk();
     if (x.end === "flop") {
-      const got = await flop(x.line);
-      return got.over?.why === "range" && now.freq[i] >= 0.5 ? walk() : got; // a right raise is not punished for a gap in our ranges
+      const got = await flop(x.line, right);
+      // A right raise with a hand our flops do not hold (K5s from the first seat, A5o from the second): nobody is told that it always wins the blinds. It does as often as it would.
+      return got.over?.why === "gap" && Math.random() < (await walks([...line, t], n)) ? walk() : got;
     }
     const next = await preflopSpot((await at(x.line, n)).pf, x.line, 100, cards, NAME);
     return next ? { stage: { d: withLook(next), line: x.line } } : { over: off("odd") };

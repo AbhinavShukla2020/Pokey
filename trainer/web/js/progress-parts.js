@@ -199,6 +199,10 @@ const FIX = {
   "first-check1": "You let hands go by that want a bet.", "first-check-1": "Checking more keeps your checks from being weak.",
   "first-raise1": "Before a bet, name a worse hand that calls or a better one that folds.", "first-raise-1": "Look for value bets and draws you are checking.",
 };
+/** How often each action was taken, as bars, with a mark where the solver is. rows: of compare() in leaks.js */
+export const actBars = (rows, word) => rows.map((r) => h("div.tendrow", h("span", word(r.kind)),
+  h("span.track", { "aria-hidden": "true" }, h("i", { style: { width: pct(r.you, 1), background: COLOR[r.kind] } }), h("u", { style: { left: pct(r.solver, 1) } })),
+  h("span.num", h("b", pct(r.you)), h("small.soft", ` solver ${pct(r.solver)}`))));
 /** list: skills.habits() */
 export function habitsView(list, start) {
   if (!list.length) return false;
@@ -213,9 +217,7 @@ export function habitsView(list, start) {
     return h("div.tend", h("h3", title),
       !x.enough ? h("p", h("b", "Not enough spots yet. "), `${x.n} of the 25 it takes to compare.`)
         : [h("p", x.off ? [h("b", `You ${verb} ${more ? "more" : "less"} than the solver: ${Math.round(row.you * 100)} times in 100, and it does ${Math.round(row.solver * 100)}. `), FIX[`${place}-${x.off}${x.dir}`]] : [h("b", "Close to the solver. "), "What is left is within chance."]),
-          x.rows.map((r) => h("div.tendrow", h("span", word(r.kind)),
-            h("span.track", { "aria-hidden": "true" }, h("i", { style: { width: pct(r.you, 1), background: COLOR[r.kind] } }), h("u", { style: { left: pct(r.solver, 1) } })),
-            h("span.num", h("b", pct(r.you)), h("small.soft", ` solver ${pct(r.solver)}`)))),
+          actBars(x.rows, word),
           h("p.soft", h("small", `${count(x.n, "spot")}, the solver measured on the very same ones.`))]);
   };
   const draw = () => {

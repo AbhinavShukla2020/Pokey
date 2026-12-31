@@ -31,7 +31,7 @@ export function notesPanel(x, all, { compare }) {
       const careful = carefulOf(x);
       fill(el, h("h3", "Remember from this flop"), h("ol.fn-list", list),
         h("div.fn-pair", h("p", y ? `${prettyAll(parse(y.board))} looks much like this flop, but ${f.names[0]} plays it differently. Seeing both teaches more than either alone.` : "See this flop next to another one to find out what makes the difference."),
-          h("div.wrap", y && h("button.btn.small", { type: "button", onclick: () => compare(y) }, `Compare with ${prettyAll(parse(y.board))}`), h("button.btn.small", { type: "button", onclick: () => compare(y, true) }, y ? "Choose another" : "Compare two flops"))),
+          h("div.wrap", y && h("button.btn.small", { type: "button", onclick: () => compare(y) }, `Compare with ${prettyAll(parse(y.board))}`), h("button.btn.small", { type: "button", onclick: () => compare(y, true) }, y ? "Another flop, seat or open size" : "Compare two flops"))),
         careful && h("p.soft.small", careful));
       explainWords([...el.querySelectorAll("p,dd")]);
       mark();
