@@ -222,15 +222,17 @@ Marks at the lines of 80dd95b1, every play followed up well. "Wrong but fine" is
 | btn-bb, 1.5% | Qh8h4s | 0.099% | 0.002% | 0.07% | 4,929 | 0.44% (0.00%) | 2.25% |
 | btn-bb, 1.5% | 8h7d2c | 0.104% (*) | 0.002% | 0.09% | 4,831 | 0.00% | 0.0% |
 | btn-bb, 1.5% | both | | | | 9,760 | 0.23% (0.00%) | 1.36% |
-| co-bb, 6% | AcJsTs, Ts7h6h | not solved | | | | | |
+| co-bb, 6% | AcJsTs, Ts7h6h | 0.099%, 0.098% | 0.000%, 0.003% | 0.10%, 0.09% | 8,610 | 0.00% | 0.00% |
+| **all four pots** | eight | | | | 33,317 | 0.05% (0.00%) | 0.49% |
 
-- **utg-bb and hj-bb meet all limits**, on two flops each. No mark turned, by GTOpen's own values either.
+- **utg-bb, hj-bb and co-bb meet all limits for the marks**, on two flops each. No mark turned, by GTOpen's own values either.
 - (*) **A hair above the 0.1% the plan asks for**, so for these two flops that point of the plan is not met: the time ran out first. Nothing seems to hang on it. No mark turned on either flop, and even with the first, much rougher
   answer to 8h7d2c (0.30%) btn-bb stays inside every limit.
 - **btn-bb stays inside all limits for the marks** on the two flops together, with room to spare: 0.23% of 1%, 0.00% of 0.3%, 1.36% of 5%. So by the rules above nothing is changed and no other line was tried. The marks that turn on Qh8h4s are twelve:
   ace-jack without a heart (four hands, three sizes), with which the big blind bets into the raiser: said to lose 1.6%, followed up well 1.4%. The line between fine and wrong is 1.5%.
-- **co-bb is not checked.**
+- co-bb counted for once with a line of 1.5% instead of 6%: 0.03% of the "wrong" marks would be fine. Decides nothing.
+- Two flops a pot can show a fault but not prove a pot good.
 - 8h7d2c was solved twice. The first answer, stopped by its time at 0.30%, does not count (0.27% and 1.62% for the two flops with it). Four starts between them were given back because the machine was too slow.
 - What a wider line for the big blind's rare first bets would have touched, counted on all 582 stored btn-bb flops: bets at the first decision in a size the range makes under 3% of the time, called wrong for 1.5 to 2.5%, are
   67,813 marks, 3.28% of all marks and 18.2% of those that say "wrong", on 544 flops.
-- Used in all: $2.73 by the own count of every start, billed $0.00.
+- Used in all: $3.10 by the own count of every start, billed $0.00.
