@@ -319,3 +319,17 @@ test("the talk knows what stands under the answer and what breaks the other play
   assert.ok(facts.includes(why(d, call).plain.text));
   assert.match(facts, /If you raised because T9s looks good enough: /);
 });
+
+test("words on hands that stay say which, never stand as the reason for a check, and the breaking of a thought names its own size", async () => {
+  const { breaks } = await load("plain.js");
+  let n = 0;
+  for (const { d } of all) for (let i = 0; i < d.acts.length; i++) {
+    const text = why(d, i).plain?.text || "";
+    if (text) n++;
+    assert.doesNotMatch(text, /If they stay, they pay you/);
+    if (d.street < 3) assert.doesNotMatch(text, /still win the pot some of the time\. So check/);
+    if (d.multi || !d.meet) continue;
+    for (const x of breaks(d, i)) assert.ok(x.j === i || model.kindOf(d.acts[x.j]) !== model.kindOf(d.acts[i]), "of the player's own kind of play only their size is spoken of");
+  }
+  assert.ok(n > 100, `${n} answers`);
+});

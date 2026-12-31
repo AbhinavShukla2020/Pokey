@@ -453,7 +453,7 @@ const PARTS = [
     return (!m[1] || s.base === "x") && !!p && p.sum * sign > 0 && (m[1] || p.worth < 0) && p.sum * sign >= 0.97 * Math.max(...Object.values(s.of).map((x) => x.sum * sign));
   }],
   // The same on a turn, where worse hands can still catch up.
-  ["parts: if they stay", /^If they stay, they (still win the pot some of the time|pay you more later)\.$/, (m, t, d, b, i) => {
+  ["parts: if they stay", /^(?:If they|When worse hands) stay, they (still win the pot some of the time|pay you more later)\.$/, (m, t, d, b, i) => {
     const s = weighed(t, d, i);
     const sign = /^still/.test(m[1]) ? 1 : -1;
     const p = s?.of["fold 1"];
