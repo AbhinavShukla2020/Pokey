@@ -1094,7 +1094,7 @@ async function readyDeal(d, opt) {
   const all = readyFor(await readyList(), d.id);
   if (!all.length) return null;
   const had = hadNow();
-  for (let go = 0; go < 4 && !opt.signal?.aborted; go++) {
+  for (let go = 0; go < 12 && !opt.signal?.aborted; go++) {
     const by = new Map(flops().map((e) => [e.id, e]));
     const here = all.filter((x) => !x.off && by.has(x.f) && !had.has(x.name) && dealtAt(by.get(x.f), tableNow()));
     if (!here.length) {
@@ -1119,7 +1119,8 @@ async function readyDeal(d, opt) {
       give(await bookOf(entry), streets, p);
       const t = turned(p, x);
       const q = await lateDeal(entry, t.steps, t.c, d.id, { how: opt.now ? { now: true, signal: opt.signal } : { signal: opt.signal } });
-      if (!q || (keeps(d) && lookOf(q).best !== x.best)) {
+      const l = q && lookOf(q);
+      if (!q || l.best !== x.best || !l.clear || l.trivial || (d.picks && Object.keys(d.even[q.toCall > 0 ? "facing" : "own"]).some((k) => k !== l.best && l.marks[k] !== false))) {
         x.off = true; // it no longer is what it was when it was solved: the flop or the rules are newer
         continue;
       }
