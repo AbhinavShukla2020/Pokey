@@ -68,13 +68,14 @@ export const ORDERS = {
   connected: (d) => ((r) => -(r[0] - r[1] || 9))(ranks(d)),
   suited: (d) => +(suit(d.hero.cards[0]) === suit(d.hero.cards[1])),
 };
-/** Players who put two of these together: a draw before nothing, a big draw before a small pair, and all of it in steps. Where that says nothing they take the stronger hand. */
+/** Players who put two of these together: a draw before nothing, a big draw before a small pair, all of it in steps, and any draw before everything below top pair. Where that says nothing they take the stronger hand. */
 const made = (d) => ((r) => (r.group >= 4 || r.cat === "top pair" ? 5 : drawOf(d) > 2 ? 4 : r.group >= 2 ? 3 : drawOf(d) > 1 || r.cat === "ace high" ? 2 : 1))(read(d.hero.cards, d.board));
 const pair = (d) => read(d.hero.cards, d.board).group >= 2;
 const MIXED = {
   over: (a, b) => (drawOf(a) > 1 && !pair(b) && drawOf(b) < 2 ? 1 : 0),
   small: (a, b) => (made(a) === 4 && made(b) < 4 ? 1 : 0),
   ladder: (a, b) => +(made(a) > made(b)),
+  any: (a, b) => (drawOf(a) > 1 && made(a) < 5 && drawOf(b) < 2 && made(b) < 5 ? 1 : 0),
 };
 export const votesOf = (good, bad) => {
   const v = Object.fromEntries(Object.entries(ORDERS).map(([k, f]) => [k, Math.sign(f(good) - f(bad))]));
@@ -138,20 +139,20 @@ export async function reasonOf(a, b, ask) {
   }
   if (n.beats - m.beats < 0.1 && n.equity - m.equity < 0.05) return null;
   if (kindOf(b.acts[mainOf(b)]) === "fold") return null; // a fold gives nothing up
-  return { code, text: [n.beats - m.beats >= 0.1 ? `${B} does not need ${noun}: it already beats ${pct(n.beats)} of the hands ${foe} can have, ${A} only ${pct(m.beats)}.` : `${B} does not need ${noun}: ${else_}, it wins ${pct(n.equity)} of the time by the end, ${A} only ${pct(m.equity)}.`, `So ${A} gives up less when it ${does}.`] };
+  return { code, text: [n.beats - m.beats >= 0.1 ? `${B} ${n.beats < 0.5 ? `can win without ${noun}` : `does not need ${noun}`}: it already beats ${pct(n.beats)} of the hands ${foe} can have, ${A} only ${pct(m.beats)}.` : `${B} does not need ${noun}: ${else_}, it wins ${pct(n.equity)} of the time by the end, ${A} only ${pct(m.equity)}.`, `So ${A} gives up less when it ${does}.`] };
 }
 
 /* ---------- pairs ---------- */
 
-const any = (l, random) => l[Math.floor(random() * l.length)];
-/** `want(votes)`: only one where the simple players do that. `hard`: true or false, or undefined for either. `tries`: how many pairs are looked at closely, each may take some milliseconds. `rate`: of four pairs the one with the lowest figure is taken. */
-export async function pairOn(d, ask, { hard, want, random = Math.random, tries = 12, rate, sides = sidesOf(d, ask) } = {}) {
+const one = (l, random) => l[Math.floor(random() * l.length)];
+/** `want(votes)`: only one where the simple players do that. `hard`: true or false, or undefined for either. `tries`: how many pairs are looked at closely, each may take some milliseconds. `rate`: of six pairs the one with the lowest figure is taken. */
+export async function pairOn(d, ask, { hard, want, random = Math.random, tries = 18, rate, sides = sidesOf(d, ask) } = {}) {
   const { yes, no } = sides;
   if (!yes.length || !no.length) return null;
   const had = new Set();
   const found = [];
   for (let go = 0, looks = 0; go < 400 && looks < tries; go++) {
-    const [good, bad] = [any(yes, random), any(no, random)];
+    const [good, bad] = [one(yes, random), one(no, random)];
     const id = `${cardsOf(good)} ${cardsOf(bad)}`;
     if (had.has(id) || good.hero.cards.some((c) => bad.hero.cards.includes(c))) continue;
     had.add(id);
@@ -162,11 +163,11 @@ export async function pairOn(d, ask, { hard, want, random = Math.random, tries =
     looks++;
     const why = await reasonOf(good, bad, ask);
     if (why) found.push({ good, bad, why, votes, hard: tough });
-    if (found.length >= (rate ? 4 : 1)) break;
+    if (found.length >= (rate ? 6 : 1)) break;
   }
   return found.length > 1 ? found.reduce((a, b) => (rate(b) < rate(a) ? b : a)) : found[0] || null;
 }
-const EVEN = { draw: 0.9, ladder: 0.95 };
+const EVEN = { draw: 0.9, ladder: 0.95, over: 0.8, any: { call: 0.7, recall: 0.7, raise: 0.2, bet: 0.4 } };
 /** How often each simple order was right and wrong in the questions of this visit, by kind: of several pairs the one that keeps them all near half is asked. */
 const tally = {};
 const tallied = (t, votes) => Object.entries(votes).reduce((a, [k, v]) => { const [r, w] = t[k] || [0, 0]; return a + (v ? ((r + (v > 0) + 1) / (r + w + 3) - 0.5) ** 2 : ((r + 1) / (r + w + 2) - 0.5) ** 2); }, 0);
@@ -175,18 +176,22 @@ export async function flopQuestion(drill, { random = Math.random, ...opt } = {})
   const asks = asksOf(drill.id);
   const had = new Set(opt.avoid || []);
   const hard = random() < 0.5;
-  const ask = any(asks, random);
+  const ask = one(asks, random);
   const t = (tally[ask] ??= {});
+  // `any`: an easier pair where a pair beats a draw, which goes against who takes every draw.
   // An easier pair is one that the ladder gets right, so a hard one is nearly always one that it gets wrong. In most of those the hand with the bigger draw is right:
   // in most easier pairs of the flop it is wrong, or going by draws would be a trick. On the turn there are hard pairs of both kinds.
-  const want = hard ? random() < EVEN.ladder && ((v) => v.ladder < 0) : ask !== "bet" && random() < EVEN.draw && ((v) => v.draw < 0);
-  for (let go = 0; asks.length && go < 20; go++) {
+  const over = ask !== "bet" && random() < EVEN.over;
+  const any = random() < EVEN.any[ask];
+  const want = hard ? random() < EVEN.ladder && ((v) => v.ladder < 0 && (!over || v.over < 0)) : any ? (v) => v.any < 0 : ask !== "bet" && random() < EVEN.draw && ((v) => v.draw < 0);
+  // Where 14 flops have no such pair, one that is hard, or not, will do: about 1 question in 30.
+  for (let go = 0; asks.length && go < 24; go++) {
     if (opt.signal?.aborted) return null;
     // Dealt as the drill deals without a wish for hard hands: what is hard here is the pair.
     const make = () => (ask === "bet" ? readyPlace(drill, opt) : drill.make({ ...opt, street: 1, hard: undefined, avoid: undefined }));
     const d = await make().catch((e) => (e.lost || e.newer || e.message === "cancelled" ? Promise.reject(e) : null));
     if (!d || d.street !== drill.street || !d.view?.hands || d.multi) continue;
-    const x = await pairOn(d, ask, { hard, want, random, rate: (x) => tallied(t, x.votes) });
+    const x = await pairOn(d, ask, { hard, want: go < 14 && want, random, rate: (x) => tallied(t, x.votes) });
     if (!x) continue;
     const l = random() < 0.5 ? [x.good, x.bad] : [x.bad, x.good];
     const right = l.indexOf(x.good);

@@ -101,3 +101,30 @@ All three are over the limit in all three questions. Who sorts the hands on the 
 | turn: nobody bet the street before | 95 | 377 | 29.1 | 45% | 1.0 (4%) | 28 | check 2167, raise 597, raise hard 93, check hard 6 |
 
 **The thinnest is the turn after a flop nobody bet** (drill `turn-probe`): 1.0 hard hand in a decision, and 67 of 95 decisions have none. In 45% of the clear hands every simple player is right.
+
+## What was built
+
+**"Which is the better bet?" on the turn after a checked flop** (`flopQuestion()` in `two-flop.js`, drill `turn-probe` on Hard, 40% of the questions). Two hands in one decision solved ahead (`data/late/`): one bets by `grade()`, for the other a bet is graded wrong and the check right. The reason comes from `meet()`. Where the solved turns are missing nothing is asked. The list has 64 such decisions. In 130 dealt questions: 130 different pairs, 68 of them hard, on 50 different turns. The goal was 60, half and 30.
+
+**The mix of all four questions, made again.** Shares of right answers; for the first five orders over the questions where the order prefers a hand, for the others the stronger hand decides where they say nothing.
+
+| Question | Asked | Hard | stronger | bigger draw | higher cards | connected | suited | draw over nothing | draw over a small pair | ladder | any draw first |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| better call against a bet | 124 | 64 | 47% | 53% | 62% | 64% | 50% | 54% | 50% | 51% | 54% |
+| better check-raise | 136 | 66 | 51% | 48% | 49% | 50% | 50% | 53% | 45% | 45% | 57% |
+| better call against a raise | 130 | 55 | 45% | 57% | 51% | 53% | 54% | 53% | 58% | 58% | 55% |
+| better bet on the turn | 130 | 68 | 48% | 55% | 55% | 61% | 50% | 50% | 46% | 46% | 50% |
+
+The three players of the plan are now at 45 to 58%. **Not everything is under 60%:** for the call against a bet the higher cards (62%) and the more connected hand (64%) are over it, and for the bet on the turn the more connected hand (61%). In the run before, with nearly the same settings, these were 59, 52 and 52%. With 110 to 130 questions a share can be off by about 9 points either way, so this neither proves that they are under the limit nor that they are over it.
+
+**Decided after seeing results:**
+- A fourth player was added, *any draw first* (a gutshot or better before everything below top pair, else the stronger hand). After the first two changes it was right in 82% of the calls against a raise. It is in the table.
+- How often a pair has to go against one of these players (`EVEN` in `two-flop.js`) was set in four rounds of measuring, and the table is the last round. It was not measured again with new questions.
+- If 14 flops have no pair of the wanted kind, one is taken that is only hard, or only easier.
+
+## Not covered
+
+- 3-bet pots: only counted, nothing built.
+- Turns after a bet flop and rivers got no such question. The count says pairs are there: at least 104 of 138 turn decisions after a bet flop have a hard one with a reason.
+- Endless does not ask the turn question, only the drill does.
+- "Hard" is measured with five simple players, no real one.
