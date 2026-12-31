@@ -48,7 +48,7 @@ test("a river play that is seldom made and loses under 1.5% has no grade, and a 
   assert.equal(g([0.98, 0.02, 0], [10, 7.2, 5], 1).grade, "blunder", "14% behind");
   assert.equal(g([0.8, 0.2, 0], [10, 9.8, 5], 1).grade, "good", "made often enough");
   const size = g([0.02, 0.98, 0], [9.99, 10, 7.2], 2);
-  assert.deepEqual([size.grade, size.anySize], ["unsure", true], "a poor size of the right play: river sizes are neither right nor wrong");
+  assert.deepEqual([size.grade, size.under], ["unsure", "bet"], "a bet is right, but this size earns less than a check: not wrong, since river sizes are not graded, and not right");
   assert.equal(M.grade({ ...river([0.98, 0.02, 0], [10, 9.8, 5]), street: 2, board: parse("Ks8c5h2s") }, 1).grade, "unsure", "a turn by the same line");
   assert.equal(M.grade({ ...river([0.98, 0.02, 0], [10, 9, 5]), street: 2, board: parse("Ks8c5h2s") }, 1).grade, "mistake", "over it as before");
 });
