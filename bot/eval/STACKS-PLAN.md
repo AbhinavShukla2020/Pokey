@@ -6,29 +6,33 @@
 
 **The gap.** Everything stored after the flop starts from 100 bb. Live players also sit on 40 to 60 and on 150 to 200 bb. How often, nobody publishes; rooms' buy-in limits only show that both are ordinary.
 
-**Proposal: 60 bb first, 200 bb second.** One on each side of 100. 60 is what a small buy-in looks like after a while, and it is cheap. 200 is the deepest usual buy-in at $2/$5, and the
-stack where one pair is overplayed most dearly (our judgement). 40 is left for later because more of the money goes in early and there is less to learn after the flop; 150 because it lies between two solved stacks.
-*A judgement so far:* the trial solves (section 4) may still change the pair.
+**What the trials say.** With the same starting hands, the flop is played almost the same at every stack. In 11 small solves, playing our 100 bb answer at 40, 60, 150 or 200 bb
+cost at most 0.2% of the pot in any flop decision compared. That is two pots and two flops, so a strong hint and not proof. What the stack changes most must then lie on the turn and river, or before the flop.
 
-**Pots.** Button, cutoff, hijack, first seat raise to 2.5 bb and the big blind calls. 24 flops each, 96 a stack, the same flops as at 100 bb.
+**So: do not buy flops yet. First a small test, $3 to $4.** Two flops from each of the four pots below, solved at 60 and at 200 bb, and compared with the ones we have. Limits are those of `trust.js`: at most 1.5% of the marks turn,
+at most 0.3% at a cost of 2.5% of the pot or more.
 
-**Starting hands.** Those of our 100 bb charts at both stacks, and the app says so. Our 40 and 200 bb charts are too rough, and for 60 and 150 bb there are none.
+- **It passes:** the 100 bb flops can stand in from 60 to 200 bb, and say so. The turn and river are then solved on the device with the right stack, and get a test of their own. No flop library to buy, no room needed.
+- **It fails:** buy a set for the stack that failed, as follows.
 
-**Price (estimates).**
+**Which two stacks:** 60 bb first, 200 bb second, one on each side of 100. 60 is a small buy-in after a while; 200 is a usual top buy-in at $2/$5. That is our judgement, no count backs it.
 
-| | 60 bb | 200 bb | both |
-|---|---|---|---|
-| 96 flops | $9 | $26 | $35 |
-| 12 of them again with three other sets of hands | $4 | $10 | $14 |
-| four flops checked by the outside solver | $1 to $3 | $1 to $5 | $2 to $8 |
-| **together** | **$14 to $16** | **$37 to $41** | **$51 to $57** |
+**Pots:** button, cutoff, hijack, first seat raise to 2.5 bb and the big blind calls. 24 flops each, 96 a stack, the same flops as at 100 bb.
 
-The free credits are nearly used up ($208.99 of $219.55 on 31 December). So this waits for new credits, or the user decides to pay. **60 bb alone is a complete first step.**
-Cheapest useful try: the button's 12 flops at 60 bb, about $2.
+**Starting hands:** those of our 100 bb charts, and the app says so. Our 40 and 200 bb charts are too rough, and for 60 and 150 bb there are none.
 
-**Marks.** None at first: Study shows the flops, marked as not checked yet. Marks come for a stack only when it passes the same test as at 100 bb. 200 bb may well fail it.
+**Price of a set (estimates):**
 
-**Room.** Both stacks take about 11 MB of the 14 MB free in the hosted copy today. Other data are on their way, so this has to be looked at again.
+| | 60 bb | 200 bb |
+|---|---|---|
+| 96 flops | $9 to $14 | $26 to $33 |
+| 12 of them again with three other sets of hands | $4 to $6 | $10 to $13 |
+| four flops checked by the outside solver | $1 to $3 | $1 to $5 |
+| **together** | **$14 to $23** | **$37 to $51** |
+
+The free credits are nearly used up ($208.99 of $219.55 on 31 December), so even the small test needs the user's word.
+
+**Marks:** none at these stacks until the tests are passed. **Room:** both sets would take about 11 MB of the 14 MB free in the hosted copy today.
 
 ---
 
@@ -110,25 +114,43 @@ memory counted by the solver itself for every stack, over 18 flops mixed about a
 | 150 bb | $0.33 | $0.23 | $0.18 | $0.15 | $21 | 26 GB | 23 to 36 min |
 | 200 bb | $0.39 | $0.28 | $0.22 | $0.18 | $26 | 31 GB | 22 to 41 min |
 
-The button at 100 bb really cost $0.22 a flop, so the sum fits there. **Not known:** whether deeper trees need more rounds than the 100 bb ones it was fitted to; see section 4.
+The button at 100 bb really cost $0.22 a flop, so the sum fits there. The trials (section 4) needed more rounds, so the first page gives half as much again at 60 bb and a quarter more at 200 bb as the upper end.
 Twenty flops side by side make 96 a matter of about two hours.
 
-## 4. Trial solves: not done yet
+## 4. Trial solves on this Mac (31 December 2026)
 
-Waiting for a free place on the Mac. One flop (Qs7s2s), same hands, at 40, 60, 100, 150 and 200 bb:
+Hands of the 100 bb charts, two threads, to 0.1% of the pot. They count for nothing else. The Mac was busy, so processor time is given and not time on the clock.
 
-- button against the small blind's 3-bet, today's bet sizes: small enough for every stack on this Mac
-- first seat against the big blind, with fewer sizes on turn and river (`river2`), since the full tree at 150 and 200 bb is too big for a Mac with 16 GB; at 40 and 60 bb also with today's sizes
+| | 40 bb | 60 bb | 100 bb | 150 bb | 200 bb |
+|---|---|---|---|---|---|
+| **Button against the small blind's 3-bet, Qs7s2s, today's bet sizes** | | | | | |
+| processor minutes | 0.2 | 1.6 | 4.9 | 6.9 | 12.0 |
+| rounds | 125 | 350 | 450 | 450 | 550 |
+| **First seat against the big blind, Qs7s2s, fewer sizes (`river2`)** | | | | | |
+| processor minutes | 3.6 | 8.8 | 8.8 | 10.4 | 14.1 |
+| rounds | 400 | 575 | 450 | 475 | 575 |
+| tables, before suits that are alike are joined | 1.8 GB | 2.9 GB | 4.1 GB | 5.1 GB | 5.6 GB |
+| **The same on Qh8h4s** | | | | | |
+| processor minutes | | 18.8 | 22.4 | | stopped |
+| rounds | | 625 | 550 | | |
 
-They answer two things. Do deeper trees need more rounds, so more money than estimated? And how much does a player lose by playing the 100 bb answer at another stack? The stack where
-that costs most should come first. One flop a pot is a hint, not proof, and these solves count for nothing else.
+- **Price at 200 bb:** 1.6 times that of 100 bb in the first seat's pot, just as estimated. It took up to a quarter more rounds, so the range goes up by a quarter.
+- **Price at 60 bb:** the estimate says 0.6 times that of 100 bb. Measured 1.0 and 0.8 times, because it took more rounds. So the range goes up by half.
+- The 200 bb solve on Qh8h4s was stopped half way because the Mac ran short of memory. Nothing was solved with the full bet sizes in a pot without a 3-bet.
 
-What is known already, from three flops of the button against the big blind after a raise to 5 bb (`trainer/HANDOFF.md`): the 100 bb answer played at 200 bb loses at most 0.37% of the pot over
-the whole flop, and up to 1.9% with a single hand. That is little. If it is the same after 2.5 bb, 200 bb teaches less than one would think, and most of its difference lies on turn and river.
+**Playing the 100 bb answer at another stack.** 36 decisions on the flop that come up at least 1% of the time and offer the same choices at both stacks. What is lost is an average over the hands, by the other stack's own values:
+
+- At most 0.19% of the pot in any decision, mostly 0.01 to 0.05%.
+- The hand's most usual play at 100 bb costs 2.5% of the pot or more with at most 1.3% of the hands in a decision.
+- The mix does move. First seat bets Qs7s2s 53, 60, 57, 64 and 66% of the time at 40, 60, 100, 150 and 200 bb. But those plays are worth nearly the same.
+- It fits what was measured before on three flops after a raise to 5 bb: the 100 bb answer at 200 bb lost at most 0.37% over the whole flop (`trainer/HANDOFF.md`).
+
+What this does **not** show: decisions where another stack allows other raises (all-in, or a second size) were left out, and those are where a short stack matters. Turns and rivers were not compared. One flop has one
+suit only, where little is raised. The button's pot was not tried. And both stacks used the same starting hands; whoever plays other hands at 200 bb gets other answers.
 
 ## 5. When may marks be given?
 
-Until all three hold, `trust.js` stays as it is: "stacks other than 100 bb: not measured".
+For a set of its own solves. (If the 100 bb flops are to stand in, the small test of the first page comes in place of point 1, and points 2 and 3 stay.) Until all three hold, `trust.js` stays as it is: "stacks other than 100 bb: not measured".
 
 1. **Solved well.** 0.1% of the pot, every file checked as today.
 2. **It does not hang on the starting hands.** 12 of the 96 flops a stack, three a pot, solved again with hands from three other sources: two other trainings at 100 bb and
