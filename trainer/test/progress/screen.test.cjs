@@ -177,7 +177,7 @@ const shots = process.argv[2];
     assert.match(await p.locator(".cw-grid").innerText(), /Three players[\s\S]*33 spots/);
     assert.match(await p.locator(".cw-find").innerText(), /heads-up/i);
     await p.fits("by players");
-    await p.getByRole("button", { name: /^Practise: Multiway turns/ }).first().click();
+    await p.getByRole("button", { name: /^Practise: Multiway/ }).first().click();
     await p.waitForFunction(() => location.hash.startsWith("#practice"));
     await p.end();
   });
