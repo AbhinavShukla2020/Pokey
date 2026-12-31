@@ -8,7 +8,7 @@ import { markedPlays, raisers, side } from "./multiway-read.js";
 import { pct, sum } from "./util.js";
 import { combo, read } from "./cards.js";
 import { AGAIN, isHint, doubtful, isAggro, mainOf, price } from "./model.js";
-import { MARK_SAY, NO_MARK } from "./how-exact.js";
+import { MARK_SAY, NO_MARK, rareSay } from "./how-exact.js";
 import { and, byKind, CHECKING, doubtOf, faced, kindNames, kindOf, notYet } from "./multiway-lib.js";
 import { optionNames } from "./tutor-facts.js";
 
@@ -96,7 +96,8 @@ const leansFold = (d) => {
 export function markLine(d, i) {
   const l = d.marks.length ? `Marked for this hand: ${markedPlays(d)}. ${MARK_SAY.replace("this play", "each marked play")}` : "No play is marked for this hand.";
   const mine = i === undefined || i === null || !d.acts[i] ? "" : d.marks.includes(i) ? " The player's choice is one of them: call it a big mistake outright, but give no exact cost, for none was measured." : " The player's choice has no mark: say that it is not marked, and that this does not make it right. Do not call it good, fine or correct, and do not call it a mistake.";
-  return `On this flop the app marks big mistakes and grades nothing else. ${l} ${NO_MARK}${mine} Which play is best was not measured, so name none as the best or the better one. How often the solution takes a play is what one of the two does, not proof that it is right.`;
+  const rare = mine ? rareSay(d.multi.node, i) : "";
+  return `On this flop the app marks big mistakes and grades nothing else. ${l} ${NO_MARK}${mine}${rare && ` ${rare} That is about the bet and speaks neither for it nor against it.`} Which play is best was not measured, so name none as the best or the better one. How often the solution takes a play is what one of the two does, not proof that it is right.`;
 }
 /** The line about the doubt, with what is not in doubt. */
 export function openLine(d) {

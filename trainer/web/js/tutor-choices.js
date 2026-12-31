@@ -14,7 +14,7 @@ import { notAllWon } from "./realise.js";
 import { Gone, matchAct } from "./tutor-spot.js";
 import { frame } from "./tutor-pictures.js";
 import { levelOf, recordOf, sayUp, threeBetOf, unmeasured } from "./bb-exact.js";
-import { MARK_SAY, NO_MARK } from "./how-exact.js";
+import { MARK_SAY, NO_MARK, rareSay } from "./how-exact.js";
 import { byCheck, openOf, openSay, roleOf, saidShare, turnedSay } from "./close-opens.js";
 
 const low = (t) => t[0].toLowerCase() + t.slice(1);
@@ -100,6 +100,8 @@ export async function sideBySide(d, i, j) {
     verdict = m.length === 2 ? `Both are marked as big mistakes: ${MARK_SAY[0].toLowerCase()}${MARK_SAY.slice(1).replace("this play", "each of them")}`
       : m.length ? `${cap(doing(d, m[0]))} is marked as a big mistake: ${MARK_SAY[0].toLowerCase()}${MARK_SAY.slice(1).replace("this play", "it")} ${cap(doing(d, two.find((k) => k !== m[0])))} is not marked. ${NO_MARK}`
         : `Neither of the two is marked. ${NO_MARK}`;
+    const rare = two.filter((k) => rareSay(d.multi.node, k));
+    if (rare.length) verdict += ` About ${rare.map((k) => doing(d, k)).join(" or ")}: ${((t) => t[0].toLowerCase() + t.slice(1))(rareSay(d.multi.node, rare[0]))}`;
   } else if (deepOnes(d).includes(two[hi]) && !isHint(d)) {
     close = true;
     verdict = "The all-in comes out ahead, but it is for more than two and a half pots, and whether so big an all-in is right is not settled. So neither of the two is called right or wrong.";
