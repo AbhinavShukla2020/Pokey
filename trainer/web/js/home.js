@@ -95,7 +95,7 @@ function week({ plan: w, p, focus: f }) {
   const c = w.cost;
   const title = w.leakTitle && !w.early && !w.wish ? w.leakTitle : f.title;
   return h("button.hm-week", { type: "button", onclick: () => go("progress") }, h("span", h("small.soft", "What to work on this week"), h("b", title),
-    h("span.soft", p.done === p.of ? p.verdict.text : c ? `It gave up about ${unit().say(c.bb)} in ${c.n} of your hands.` : w.wish ? "The goal you chose." : w.early ? "An early sign. This week shows whether it is real." : w.leak ? "From your own mistakes." : "Until your hands show one thing that costs you most.")),
+    h("span.soft", p.done === p.of ? p.verdict.text : c?.per100 >= 0.05 ? `At a table it costs you about ${unit().say(c.per100)} in every 100 hands.` : w.wish ? "The goal you chose." : w.early ? "An early sign. This week shows whether it is real." : w.leak ? "From your own mistakes." : "Until your hands show one thing that costs you most.")),
     h("span.hm-pips", { role: "img", "aria-label": `${p.done} of ${p.of} pieces done` }, p.steps.map((s) => h("i", { style: { "--n": `${s.done ? 100 : (100 * s.n) / s.goal}%` } }))), icon("next"));
 }
 
@@ -106,8 +106,8 @@ async function plan(el, alive, quick, setup, after) {
   if (!alive()) return;
   const act = leaks?.activity(store.all("sessions"), day, undefined, rangeTimes());
   const [first, ...rest] = up.list.filter((x) => !quick || x.id !== "lesson").map((x) => dress(x, (id) => id && drills?.DRILLS?.find((d) => d.id === id)));
-  if (first.id === "session" && first.session.state === "waiting" && up.focus && !common(first.session)) first.text += ` This week's focus, ${up.focus.name}, is among them.`;
-  const own = !act?.today && !Object.keys(act?.days || {}).length && { art: "paste", title: "A hand you played", text: "Tap it in from memory and compare it with the solver.", go: () => go("more", { page: "hands" }) };
+  if (first.id === "session" && first.session.state === "waiting" && up.focus && !common(first.session)) first.text += " Some are for this week's focus.";
+  const own = !quick && !act?.today && !Object.keys(act?.days || {}).length && { art: "paste", title: "A hand you played", text: "Tap it in from memory and compare it with the solver.", go: () => go("more", { page: "hands" }) };
   const sign = going();
   const seat = /^live/.test(settings().stakes) && !current() && { art: "practice", title: "Playing live tonight?", text: "Ten hands to warm up, then a log for the table.", go: () => go("more", { page: "live" }) };
   fill(el, head(up.session, act?.today ?? 0), tonight(after), asking() && setup(), challengeNews(), lead(first), week(up), lastMiss(), h("h2.hm-also", "Also today"), h("ul.hm-list", rest.slice(0, 3).map(row), seat && row(seat), own && row(own)),

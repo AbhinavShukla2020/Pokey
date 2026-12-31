@@ -175,7 +175,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   p = await open("home", { w: 1280, h: 800, hands: 300 });
   await p.waitForSelector(".hm-going");
   ok((await p.locator(".su-game").count()) === 4 && (await p.locator(".hm-plan .btn.main").count()) === 1, "a player with a history is asked too, without losing the day's main button");
-  await p.waitForFunction(() => document.querySelectorAll(".hm-row").length > 1);
+  await p.waitForSelector(".hm-week"); // Home is drawn once before the plan is made: rows alone do not mean it is there
   ok(/today's session/i.test(await lead(p)), "Home: today's session first");
   const focus = (await kept(p, "plan")).plan.title;
   await p.evaluate(() => (location.hash = "#progress"));
