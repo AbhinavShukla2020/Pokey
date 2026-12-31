@@ -31,3 +31,24 @@ Counted at decisions that come up at least 1% of the time; hands by how often th
 
 So for the judgement on sizes there is nothing on disk that is not needed for choosing. It needs new solves of stored flops with more sizes. The rule, the flops and the program are committed before they are solved.
 **A failure** means that rule's mark stays off, and it stays written here. No second line is tried on the same judging flops.
+
+## Part 2: the rule, chosen on A, B and C, and committed before D or any new solve is looked at (30 December 2026)
+
+**What the choosing flops show** (programs in `size-flop/`; lines with an action taken under 5% of the time are left out, as in the app)
+- What a size costs carries over far better than which size is the favourite. Seldom sizes that lose under 0.5% are open: a third of those at 0.25 to 0.5% are just as good in the other solve.
+- **Too big is reliable, too small is not.** "Wrong" from 3% for a bet bigger than the best one: A 0.75% turned (261 of 599 flops), B and C none. For a bet that is too small: 30% false in A, 11% in C. So a small bet is never called wrong.
+- "Wrong" from 2% is false in 2 to 3% of cases with other ranges (C), from 2.5% in none. The line is 3% to stay clear of that edge.
+- A size that the hand picks for a quarter of its bets or more is right in the other solve as well: false in 0.14% (A), 0.00% (B), 0.72% (C).
+
+**The rule.** For a bet, where betting is right by today's rule and there are two or more bet sizes:
+- **wrong**: under 15% of the hand's bets, at least **3% of the pot** behind the hand's best size, and that best size is a smaller one;
+- **fine**: at least **25%** of the hand's bets;
+- **cannot tell**: everything else.
+
+**How often** (own files only, 40 stored flops of each pot that Practice deals, every size of a hand alike): fine 40 to 43%, wrong 2.5 to 2.9%. Of the 1.3-pot bets 7 to 8% are wrong, of the 0.75 bets about 1%, of the thirds none.
+So by the line of part 1 (5%) **"wrong" alone is too rare to be worth much even if it is true**. That line is not moved. The reason is no fault of the rule: on most flops the size costs little.
+
+**Judged on ranges**: D, 17 flops, three sources each, averaged by flop. **Judged on sizes**: 16 stored flops, four of each pot, drawn by `pick.mjs`:
+btn-bb AsTc5d 4s3h2h JcTdTc 8s8h5s; co-bb 8h5d5c 8d6h3h KhJs5s JsJc6d; hj-bb AhJsTh QsJh6c Ts6c4d Ad8d8c; utg-bb Qd9h8s 9s6c2d Qc7d2d Qd7h2s.
+Reference: the same ranges and raises, flop 33/**50**/75/130%, turn 25/50/100/150%, river 33/75/130/200%, to 0.1% of the pot. The half pot is new because a size between two of ours is the hardest question, and B had only a fifth.
+A mark may be switched on only if it passes both. Each is counted once by `count.mjs judge`, all flops together; pots and sources are shown without a verdict. More than one flop missing: no verdict.
