@@ -19,11 +19,16 @@ const POT = { id: "btn-sb-bb", title: "BTN raises, both blinds call", kind: "rai
 const GAIN = { AhJd3d: 0.0091, KhJsTd: 0.0105, KcTc7d: 0.0122, Js8s4c: 0.0122, AhTh6s: 0.0055, Qs9c4c: 0.007, JhTh9c: 0.006, JcTd4c: 0.0095 };
 const FLOPS = Object.keys(GAIN);
 // Marks taken out one by one: GTOpen, another solver, prices these plays under 1% of the pot both with everybody held to our flop play and in a solve of its own
-// (bot/eval/GTOPEN-THREE.md on the branch gtopen-three; the last four raises of AhJd3d come out as the same play, at most 2.1%). [the choices up to there, the choice, hands].
+// (bot/eval/GTOPEN-THREE.md on the branch gtopen-three; on Js8s4c its own solve stopped just short of its target; the last four raises of AhJd3d come out as the same play, at most 2.1%). [the choices up to there, the choice, hands].
 const OUT = {
   AhJd3d: [["0.0.2", 2, "Ad4d Ad6d Ad8d Ad9d Ad2d Ad5d Ad7d AdTd"], ["0.0.3.0", 1, "Jc2c Jc2s Jh2c Jh2d Jh2s Jc8c Jc8h Jc6d Jc6h Jc6s Jh6c Jh6s"]],
   AhTh6s: [["0.0.3.0", 1, "6h5c 6h5d 6h8c 6h8d 6h3c 6h3s 6cKh"]],
+  Js8s4c: [["1.1.2", 1, "8hAh"], ["3.0", 1, "9dAs 9hAs 9cAs AsTd AsTh AsTc"], ["1.1.2.0", 1, "6s8d 6s8h 6s8c"], ["2.1", 2, "AsKs"], ["0.0.3.0", 1, "4hAh AdQs AhQs AcQc"], ["0.0.2.1", 1, "6sJc 6sJd 6sJh"]],
 };
+// A bet or raise that the range makes under 3% of the time in one of the two solutions has no mark: how the others answer a bet nobody makes is hardly fixed by a solution, so what
+// the bet would cost is open. Only a solve of GTOpen's own that ended well and passed on just these bets clears a flop of that doubt.
+const RARE = 0.03;
+const CLEARED = new Set(["AhTh6s", "AhJd3d"]);
 const OWN = 20;
 const JUDGED = 10;
 
@@ -165,7 +170,14 @@ for (const flop of FLOPS) {
     const key = (x) => x.slice(1, 4).join();
     const j = new Map(judged.map((x) => [key(x), Math.min(x[5], x[6])])); // own play later, best play later
     const marks = new Set(own.filter((x) => x[5] > OWN && j.get(key(x)) > JUDGED).map(key));
-    return { nodes, seen, marks };
+    // How often the range takes each bet or raise when it comes to the decision.
+    const often = new Map();
+    for (const [id, l] of seen) nodes[id].acts.forEach((x, a) => {
+      let [t, all] = [0, 0];
+      if (x.k === "RaiseTo") for (const [c, w] of l) (t += w * nodes[id].freq[a][c]), (all += w);
+      if (all) often.set([id, a].join(), t / all);
+    });
+    return { nodes, seen, marks, often };
   });
   const [one, two] = both;
   const keep = one.nodes.filter((n) => one.seen.has(n.id) && two.seen.has(n.id));
@@ -204,7 +216,8 @@ for (const flop of FLOPS) {
       f[top] += 200 - f.reduce((x, y) => x + y, 0);
       n.acts.forEach((_, a) => {
         const k = [n.id, a, c].join();
-        const m = both.every((s) => s.marks.has(k)) && !out.has(k);
+        const rare = !CLEARED.has(flop) && both.some((s) => s.often.get([n.id, a].join()) < RARE);
+        const m = both.every((s) => s.marks.has(k)) && !out.has(k) && !rare;
         if (m && !here) throw new Error("a mark on a hand that was not judged");
         marked += m;
         b[a * l.length + i] = f[a];
