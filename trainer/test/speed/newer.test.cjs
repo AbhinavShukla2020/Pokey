@@ -61,7 +61,13 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
     p.on("framenavigated", (f) => f === p.mainFrame() && !/#/.test(f.url()) && p.loads++);
     await p.goto(base);
     await p.waitForSelector("#main .screen > *");
-    await p.evaluate(() => import(new URL("js/tree.js", document.baseURI).href).then((m) => m.libraryIndex()));
+    const index = () => p.evaluate(() => import(new URL("js/tree.js", document.baseURI).href).then((m) => m.libraryIndex()));
+    // A page whose list does not fit may load itself again at this very moment; then the page that comes is asked.
+    await index().catch(async (e) => {
+      if (!list || !/context was destroyed|navigation/.test(e.message)) throw e;
+      await p.waitForSelector("#main .screen > *");
+      await index();
+    });
     return [c, p];
   };
   const go = (p, n, o) => p.evaluate(([n, o]) => import(new URL("js/app.js", document.baseURI).href).then((m) => m.go(n, o)), [n, o]);
