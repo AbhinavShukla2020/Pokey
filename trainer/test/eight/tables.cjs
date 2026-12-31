@@ -67,6 +67,17 @@ const clashes = async (p) => {
   await p.evaluate(() => import("/js/table.js").then((T) => T.settle(document.querySelector(".felt"))));
   return p.evaluate(look);
 };
+/** The same for the table on the screen at each of these heights in turn, all in one go: asking the page for each took longer than the looking. */
+const clashesAt = (p, heights) => p.evaluate(async ([f, l]) => {
+  const find = (0, eval)(`(${f})`);
+  const { settle } = await import("/js/table.js");
+  return l.map((x) => {
+    const felt = document.querySelector(".felt");
+    Object.assign(felt.style, { flex: "none", height: `${x}px` });
+    settle(felt);
+    return find();
+  });
+}, [look.toString(), heights]);
 /** Looks at every table drawn from now on, once its cards and chips lie still. `seen(p)` returns what was wrong: {what: how often}. */
 const watch = (p) => p.evaluate((f) => {
   const find = (0, eval)(`(${f})`);
@@ -90,4 +101,4 @@ const watch = (p) => p.evaluate((f) => {
   new MutationObserver(() => due || (due = setTimeout(see, 30))).observe(document.querySelector(".playstage"), { childList: true });
 }, look.toString());
 const seen = (p) => p.evaluate(() => ({ faults: window.tableFaults, tables: window.tablesSeen }));
-module.exports = { LINES, SMALL, BOARDS, watch, seen, put, clashes, look };
+module.exports = { LINES, SMALL, BOARDS, watch, seen, put, clashes, clashesAt, look };

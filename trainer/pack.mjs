@@ -11,7 +11,8 @@ import vm from "node:vm";
 import zlib from "node:zlib";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { chartsText, listText, packText, solvedText } from "./plain.mjs";
+import { isDeepStrictEqual } from "node:util";
+import { chartsText, flopLines, listText, packText, potText } from "./plain.mjs";
 
 const HANDS = 169;
 const sha = (b) => createHash("sha256").update(b).digest("hex");
@@ -52,30 +53,39 @@ export function pack(raw, use = reader()) {
   if (!raw.equals(Buffer.from(back.buffer, back.byteOffset, back.length))) throw new Error("the charts do not come out the same: nothing was written");
   return texts;
 }
-/** A flop or a pot as text, checked. `b`: its .bin file. */
+const unpacked = (b) => (b[0] === 0x1f && b[1] === 0x8b ? zlib.gunzipSync(b) : b);
+/** A pot as text, checked. `b`: its .bin file. */
 export function packSolved(b, bytesOf) {
-  const raw = b[0] === 0x1f && b[1] === 0x8b ? zlib.gunzipSync(b) : b;
-  const text = solvedText(raw);
+  const raw = unpacked(b);
+  const text = potText(raw);
   if (!raw.equals(Buffer.from(bytesOf(text)))) throw new Error("a solution does not come out the same: nothing was written");
   return text;
 }
+/** A flop as `packFlops` takes it. `b`: its .bin file. */
+export const flopFor = (match, id, b) => { const raw = unpacked(b); return { match, id, raw, text: flopLines(raw) }; };
+/** Do two unpacked .bin files say the same? Every number of the play to the last byte, and every entry of the head (4.0 may be written 4, and -0.0 as 0). So every grade and every number shown is the same. */
+export function sameFlop(a, b) {
+  const of = (x) => { x = Buffer.from(x); const n = 4 + x.readUInt32LE(0); return [JSON.parse(x.subarray(4, n).toString("utf8"), (_, v) => (v === 0 ? 0 : v)), x.subarray(n)]; };
+  const [[h, x], [g, y]] = [of(a), of(b)];
+  return x.equals(y) && isDeepStrictEqual(h, g);
+}
+/** Flops of one kind of pot as one file, every one of them read back and compared. `flopOf`: the reader of js/stored.js. */
+export function packFlops(flops, flopOf) {
+  const text = packText(flops);
+  for (const x of flops) if (!sameFlop(x.raw, flopOf(text, x.id))) throw new Error(`${x.id} does not come out the same: nothing was written`);
+  return text;
+}
 
-/** The most text that several flops in one file may come to, about 350 kB on the way. A flop alone has 25 to 180 kB; one that fills more than half of this stays alone. */
-export const TOGETHER = 1400e3;
-/** The same for a pot with more than MANY flops, about 490 kB on the way: a version of the hosted copy holds 512 files (batches.mjs), and such a pot alone would take a good part of them. */
-export const TOGETHER_MANY = 2000e3;
-export const MANY = 500;
+/** The most text that several flops in one file may come to, about 280 kB on the way. A flop has 12 to 80 kB. A version of the hosted copy holds 512 files (batches.mjs). */
+export const TOGETHER = 800e3;
 /**
  * Which flops go into one file: neighbours in the list, of one kind of pot, for as long as there is room. `list`: [{match, id, text}].
  * New flops come last in their pot, so the files before them stay as they are and nobody fetches those again.
  */
-export function together(list, few = TOGETHER, many = Math.max(few, TOGETHER_MANY)) {
+export function together(list, most = TOGETHER) {
   const out = [];
   const open = new Map();
-  const count = new Map();
-  for (const x of list) count.set(x.match, (count.get(x.match) || 0) + 1);
   for (const x of list) {
-    const most = count.get(x.match) > MANY ? many : few;
     const size = Buffer.byteLength(x.text);
     const o = open.get(x.match);
     if (o && size < most / 2 && o.size + size <= most) o.size += size, o.flops.push(x);
@@ -93,7 +103,7 @@ export async function prepare(dir) {
   const raw = fs.readFileSync(at("data/preflop.bin"));
   const charts = pack(raw, reader(at("js/worker.js")));
   if (!charts) throw new Error("preflop.bin is of a kind that pack.mjs does not know: nothing was written");
-  const { bytesOf, entries } = await import(pathToFileURL(at("js/stored.js")));
+  const { bytesOf, entries, flopOf } = await import(pathToFileURL(at("js/stored.js")));
   const names = {};
   const gone = ["data/preflop.bin"]; // what has another form in the copy
   const later = []; // nothing is written before everything has been checked
@@ -111,12 +121,12 @@ export async function prepare(dir) {
     const texts = plain.map((x) => {
       const file = `data/${kind}/${x.id}.bin`;
       gone.push(file);
-      return { match: x.match, id: x.id, text: packSolved(fs.readFileSync(at(file)), bytesOf) };
+      const b = fs.readFileSync(at(file));
+      return kind === "flops" ? flopFor(x.match, x.id, b) : { match: x.match, id: x.id, text: packSolved(b, bytesOf) };
     });
     const file = {};
     for (const { match, flops } of kind === "flops" ? together(texts) : texts.map((x) => ({ flops: [x] }))) {
-      const one = flops.length === 1;
-      const name = one ? put(`${kind}/${flops[0].id}`, ".json", flops[0].text) : put(`${kind}/${match}-${flops.length}`, ".json", packText(flops.map((x) => [x.id, x.text])));
+      const name = kind === "flops" ? put(`${kind}/${match}-${flops.length}`, ".json", packFlops(flops, flopOf)) : put(`${kind}/${flops[0].id}`, ".json", flops[0].text);
       for (const x of flops) file[x.id] = name;
     }
     const l = plain.map((x) => ({ ...x, file: file[x.id] }));

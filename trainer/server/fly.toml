@@ -1,11 +1,18 @@
 # For Fly.io, see DEPLOY.md. Run from the trainer folder. The names of the app and the region are yours to change.
 app = "pick-a-name"
-primary_region = "iad"
+primary_region = "iad" # Virginia. California is sjc, Frankfurt fra, London lhr, Tokyo nrt, Singapore sin.
+# Time to finish what is under way before an update stops the server.
+kill_timeout = 10
+# Room on the disk for the moment when memory runs short. It is slow, but better than being stopped.
+swap_size_mb = 512
 
 [env]
   PUBLIC_ORIGIN = "https://pick-a-name.fly.dev"
   TRUST_PROXY = "1"
   CLIENT_IP_HEADER = "fly-client-ip"
+  # 50 accounts of at most 15 MB fit on the 1 GB disk with room to spare.
+  MAX_ACCOUNTS = "50"
+  MAX_USER_MB = "15"
 
 [[mounts]]
   source = "pokey_data"
@@ -18,6 +25,11 @@ primary_region = "iad"
   force_https = true
   auto_stop_machines = "off"
   min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 150
+    hard_limit = 200
 
   [[http_service.checks]]
     method = "GET"

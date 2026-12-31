@@ -43,7 +43,7 @@ export function form(send, main, ...kids) {
 /* Who can see what: one text, shown before an account is made and for good in the account's settings. It has to stay true. */
 
 const SEEN = [
-  "Your practice hands: what you chose, how it was graded, and your results. Hands already on this device count too if you add them.",
+  "Your practice hands: what you chose, how it was graded, and your results. Hands already on this device, or brought here from another place, count too if you add them.",
   "The spots you study or save, and the hands you enter from real games.",
   "Everything you write to the tutor, and what it answers.",
   "Your name and email address, and when you last used the site.",
@@ -52,7 +52,7 @@ export const noticeText = () => h("div.stackv.nt-who",
   h("p", "The person who runs this site can see what you do in Pokey:"),
   h("ul", SEEN.map((x) => h("li", x))),
   h("p", "They cannot see your password. Other players see nothing of yours. What you ask the tutor also goes to Anthropic, whose AI, Claude, answers it."),
-  h("p", "You can take a copy of your data or delete your account at any time, in More under Account and data."));
+  h("p", "You can take a copy of your data or delete your account at any time, in More under Account and data. Safety copies of the site may still hold what you deleted for some weeks; they are only for repairing the site."));
 export const agreeBox = () => h("label.nt-agree", h("input", { type: "checkbox", name: "accept", required: true }), h("span", "I understand that the person who runs this site can see this, and I agree."));
 
 /** Google's own mark in its own colours, as their rules for the button ask. */
@@ -99,6 +99,7 @@ export const BACK = {
   expired: "That took too long, or was started in another browser. Please try again.",
   busy: "Too many tries. Wait a few minutes and try again.",
   unverified: "Google has not confirmed that this email address is yours, so it cannot be used here.",
+  full: "This site has as many accounts as it can hold. Ask the person who runs it.",
   closed: "There is no account for that Google address, and new accounts are closed to it. Ask the person who runs this site.",
   taken: "That email address already belongs to another Google account here. Ask the person who runs this site.",
   other: "That was a different Google account from the one you are signed in with. Nothing was changed.",
@@ -183,10 +184,24 @@ function account(view) {
     h("h2", "Your account"),
     h("div.acc-who", h("span.acc-mark", { "aria-hidden": "true" }, user.email[0]?.toUpperCase()), h("div", h("p", "Signed in as ", h("strong", { style: { "overflow-wrap": "anywhere" } }, user.email), me.google && " with Google"), line, problem)),
     h("div.acc-acts", now, h("button.btn", { type: "button", onclick: () => view.open("leave") }, "Sign out"),
-      me.password !== false && h("button.btn.quiet", { type: "button", onclick: () => view.open("password") }, "Change password"), takeAway(), h("button.btn.quiet", { type: "button", onclick: () => view.open("delete") }, "Delete account")),
+      me.password !== false && h("button.btn.quiet", { type: "button", onclick: () => view.open("password") }, "Change password"), others(), takeAway(), h("button.btn.quiet", { type: "button", onclick: () => view.open("delete") }, "Delete account")),
     store.server.info.notice && h("div.nt-stand", h("h3", "Who can see what you do here"), noticeText(), me.accepted && h("p.soft", h("small", `You agreed to this on ${new Date(me.accepted).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.`))),
   ];
 }
+/** For a phone that was lost or lent. */
+const others = () => {
+  const b = h("button.btn.quiet", { type: "button", onclick: async () => {
+    b.disabled = true;
+    try {
+      await store.signOutOthers();
+      toast("Your other devices are signed out");
+    } catch (e) {
+      toast(e.message);
+    }
+    b.disabled = false;
+  } }, "Sign out my other devices");
+  return b;
+};
 /** Everything the server holds about this person, as one file. */
 export const takeAway = () => h("a.btn.quiet", { href: "api/export", download: "pokey-my-data.json" }, "Download my data");
 
@@ -245,7 +260,8 @@ export const PAGES = {
   ],
   delete: (view) => [
     h("h2", "Delete account"),
-    h("p", "This deletes your account and all of its hands, cards, chats and reports from the server and this device. It cannot be undone."),
+    h("p", "This deletes your account and all of its hands, cards, chats and reports from the server and this device. It cannot be undone. Safety copies of the site may hold it for some weeks more."),
+    store.server.info.user?.wait !== "off" && h("p.soft", h("small", "If you used the tutor today, or have a limit of your own for it, a scrambled fingerprint of your address stays with that number, so that a new account does not start afresh.")),
     store.server.info.user?.wait === "off" && h("p.soft", "Because your access is switched off, a scrambled fingerprint of your address stays, so that a new account does not switch it on again."),
     store.server.info.user?.password === false && !isProved() ? [h("p", "Confirm with Google that it is you. You come back here to delete the account."), googleButton({ prove: true, text: "Confirm with Google" }), h("div.wrap", h("button.btn", { type: "button", onclick: () => view.open(null) }, "Cancel"))]
       : form(async (v) => {

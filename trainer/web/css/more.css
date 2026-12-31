@@ -74,3 +74,7 @@
 @media(max-width:760px){.hf-bar select{flex:1 1 0;padding-inline:12px 28px;background-position:right 10px center}.hf-bar .btn,.hf-bar .chip-btn{padding-inline:14px}.hf-line .btn{width:100%}.hf-line .link-slot:not(:empty){flex:1 1 100%;display:flex}.hf-under .wrap>.btn{flex:1 1 40%}.hf-under .link-slot:not(:empty){display:flex;flex:1 1 40%}.hf-under .link-slot .btn{flex:1}}
 @media(max-width:380px){.hf-bar{gap:6px}.hf-bar .btn,.hf-bar .chip-btn{padding-inline:11px}.hf-open:has(.hf-n) .ico{display:none}.hf-bar select{padding-inline:10px 24px;font-size:15px}}
 .hh-sum:has(dl:empty){display:none}@media(max-width:380px){.hands .hf-row{grid-template-columns:minmax(0,1fr) 40px}.hf-row .hand-row{padding-inline-start:10px;gap:9px}.hf-row .hh-badge{font-size:13px;gap:4px}}
+/* "Solve this flop properly" under an own hand (js/own-flop-view.js) */
+.of-panel{background:var(--tint);border-radius:var(--r2);padding:16px;display:grid;gap:10px;line-height:1.45}.of-panel[hidden]{display:none}.of-panel h3,.of-panel p{margin:0}.of-panel .btn{justify-self:start}.of-time{font:700 20px/1.25 var(--disp);font-variant-numeric:tabular-nums}
+.of-line{background:var(--tint);border-radius:var(--r2);padding:12px 14px;margin:0;font-variant-numeric:tabular-nums}.of-line[hidden]{display:none}
+@media(max-width:760px){.of-panel .btn.main{width:100%}}

@@ -33,16 +33,32 @@ export const workers = [];
 /** Whether workers can start helpers, as they can in every current browser ("broken": they start and
     fail), and how many processors they are told of. */
 export const nested = { helpers: true, cores: 5 };
+/**
+ * An equity is dealt out in full, so the same question always has the same answer; but it takes a third of a second before the flop, and tests that
+ * read every hand's words ask each one two to four times. With `memory.on` an exactly equal question is answered with what the engine said the
+ * first time. Set by tutor/app.mjs; tests of the engine itself leave it off. MEMORY=0 turns it off everywhere.
+ */
+export const memory = { on: false, kept: new Map(), hits: 0 };
+const askedFor = (m) => (memory.on && process.env.MEMORY !== "0" && m?.req?.op === "equity" ? JSON.stringify(m.req) : null);
 export class Worker {
   constructor(url) {
     this.sent = [];
+    this.asked = new Map();
     this.w = new NodeWorker(boot, { eval: true, workerData: { url: String(url), boot, data, ...nested } });
-    this.w.on("message", (data) => this.onmessage?.({ data }));
+    this.w.on("message", (data) => {
+      const k = this.asked.get(data?.id);
+      if (k && data.res) memory.kept.set(k, structuredClone(data.res));
+      if (k) this.asked.delete(data.id);
+      this.onmessage?.({ data });
+    });
     this.w.on("error", (e) => this.onerror?.({ message: e.message }));
     workers.push(this);
   }
   postMessage(m) {
     this.sent.push(m);
+    const k = askedFor(m);
+    if (k && memory.kept.has(k)) return memory.hits++, void setImmediate(() => this.onmessage?.({ data: { id: m.id, res: structuredClone(memory.kept.get(k)) } }));
+    if (k) this.asked.set(m.id, k);
     this.w.postMessage(m);
   }
   terminate() {

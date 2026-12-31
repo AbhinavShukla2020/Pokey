@@ -6,6 +6,10 @@ export const KINDS = new Set(["sessions", "cards", "chats", "meta"]);
 export const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const LATEST = 8.64e15; // the largest time a Date can hold
 
+/** Deeper than anything the app writes. SQLite's own JSON functions, which the owner's page uses, give up at 1,000. */
+const DEEP = 100;
+const tooDeep = (v, left = DEEP) => !!v && typeof v === "object" && (left === 0 || Object.values(v).some((x) => tooDeep(x, left - 1)));
+
 export class DocError extends Error {
   constructor(status, message, code) {
     super(message);
@@ -28,6 +32,7 @@ export function docs(db, { maxDocBytes, maxUserBytes, maxUserDocs, syncPageBytes
         const { gone, ...rest } = doc;
         doc = { ...rest, dropped: { ...gone, ...rest.dropped } };
       }
+      if (tooDeep(doc)) throw new DocError(400, "The document is nested too deeply.", "bad_doc");
       let body;
       try {
         body = JSON.stringify(doc.gone === true ? { gone: true, at: doc.at } : doc);

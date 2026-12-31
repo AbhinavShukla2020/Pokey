@@ -81,13 +81,14 @@ A training writes `bot/data/cache/night*.bp`.
 5. `trainer/jobs.sh test`. Every stored flop is opened and checked against the ranges.
 6. Commit `bot/data/blueprint.bin` and `trainer/web/data`, then `trainer/hosted.sh OUT_DIR` (it copies what is
    committed, and writes charts, flops and pots there as readable JSON in place of the `.bin` files; it stops if they do not come out the same to the
-   last byte). A publish call takes 256 files and 64 MB; `node trainer/batches.mjs OUT_DIR [LIVE]` says which files go into which call and which old ones each call removes (LIVE is what the host's `list_files` answers, saved as it came: by its sums everything that has not changed is left out, without which the app is too many files for one call; a version holds 512 files at most; `early` marks removals that the live version still uses). Send `data/` first and `index.html` with the app in the last call, so that the page never
-   names a file that is not there yet. The files of `data/` with a sum in their name have new names whenever their content is new. Take away
+   last byte). A publish call takes 256 paths, added and removed ones together, and 64 MB. `node trainer/batches.mjs OUT_DIR LIVE` prints the calls: send them in that order, each
+   with its `add` as files and its `remove` as they stand (LIVE is what the host's `list_files` answers, saved as it came; by its sums everything that has not changed stays out). New data goes first, `index.html` comes in one call with the
+   app, old files leave with it or after it, so neither the old page nor the new one ever lacks a file. It refuses where that cannot be done within the 512 files of a version. The files of `data/` with a sum in their name have new names whenever their content is new. Take away
    those of the release before the last one (`remove`), not of the last one, which a page that is still open may ask for. **The first time after the change to
    JSON** that means: leave `data/preflop.bin`, `data/charts-*.bin`, `data/flops/*.bin`, `data/multi/*.bin` and both `index.json` at the host although the
    copy no longer has them (so no `mode: "replace"`), and take them away with the release after it. `data/engine.wasm` stays in the copy: a browser that
    still has the page or the scripts of an older version asks for it under that name.
-   A flop is about 4.4 times as big as JSON as its `.bin` (1.04 times when the host compresses it), which counts for the room at the host. What one page may hold in all is
+   A flop is about 2 times as big as JSON as its `.bin` (0.7 times when the host compresses it), which counts for the room at the host. What one page may hold in all is
    not written down anywhere we have found; the 40 MB of `jobs.sh` (`MAX_MB`) is our own choice.
 
 To go back: `NEXT=trainer/engine/target/blueprint-before-swap.bin trainer/jobs.sh swap`, then move
@@ -100,7 +101,7 @@ RUN is the folder of the solver job (`flops/`, `ledger.jsonl`), LIVE the answer 
     node trainer/add-flops.mjs RUN btn-bb3 btn-sb3          # checks, adds, writes the lists, checks again; RUN is only read
     node --test trainer/test/library/*.test.mjs trainer/test/speed/packs.test.mjs trainer/test/study/*.test.mjs
     git add trainer/web/data && git commit                  # hosted.sh takes what is committed
-    trainer/hosted.sh OUT_DIR | wc -l                       # files: at most 512, 419 with 1,983 flops; about one more for 1.3 MB of text
+    trainer/hosted.sh OUT_DIR | wc -l                       # files: at most 512; one more for about 15 new flops
     node trainer/batches.mjs OUT_DIR LIVE                   # the publish calls
 
 "Turn cards" in Study does not grow with it: its figures need every turn solved (`turns.mjs`). It says how many flops they rest on, which stays true.

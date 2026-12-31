@@ -213,9 +213,44 @@ try {
     await boss.wide();
     await boss.shot("10-person-phone", true);
     await boss.page.goBack();
-    await boss.page.getByText("Daily limits").click();
+    await boss.page.getByText("Limits", { exact: true }).click();
     await boss.wide();
     await boss.shot("11-friends-phone", true);
+  });
+
+  let saved = "";
+  await step("on claude.ai the history can be saved as a file where the page may do that", async () => {
+    const ctx = await browser.newContext(PHONE);
+    const page = await ctx.newPage();
+    await page.addInitScript(() => (window.claude = { use: async (x) => (x === "downloads" ? { save: async (v) => void (window.saved = v) } : null) }));
+    await page.goto(url);
+    await page.locator("#rail").waitFor({ state: "attached" });
+    await page.evaluate(async (hands) => {
+      const s = await import("./js/store.js");
+      for (let i = 0; i < 20; i++) s.put("sessions", "old" + i, { start: 1, drill: "btn-rfi", mode: "drill", hands });
+      (await import("./js/app.js")).go("more", { page: "account" });
+    }, [hand(1), hand(2)]);
+    await page.getByRole("button", { name: "Save my data as a file" }).click();
+    saved = await page.evaluate(() => window.saved.data);
+    await ctx.close();
+  });
+  await step("and brought here, from the file or as text", async () => {
+    await a.page.evaluate(async () => (await import("./js/app.js")).go("more", { page: "account" }));
+    await a.page.getByText("Bring your history here").click();
+    await a.page.getByLabel("The copied text").fill(saved.slice(0, 500));
+    await a.page.getByRole("button", { name: "Add the pasted text" }).click();
+    await a.page.getByText(/not a whole copy/).waitFor();
+    await a.page.getByLabel("A file with your data").setInputFiles({ name: "pokey-my-data.json", mimeType: "application/json", buffer: Buffer.from(saved) });
+    await a.page.getByText(/Added: 40 practice answers/).waitFor();
+    await a.wide();
+    await a.shot("11b-bring-phone", true);
+    assert.equal(app.db.q("SELECT count(*) n FROM docs WHERE id LIKE 'old%'").get().n, 20);
+    await a.page.getByLabel("The copied text").fill(saved);
+    await a.page.getByRole("button", { name: "Add the pasted text" }).click();
+    await a.page.getByText(/is here already/).waitFor();
+    await a.page.getByRole("button", { name: "Sign out my other devices" }).click();
+    await a.page.getByText("Your other devices are signed out").waitFor();
+    assert.equal(await a.run((s) => s.syncNow()), 0, "this one stays in");
   });
 
   await step("switched off, and on again", async () => {

@@ -1,5 +1,6 @@
 // The way to Claude. The browser sends the conversation and its tool list; the key stays here.
 import Anthropic from "@anthropic-ai/sdk";
+import { clean } from "./config.js";
 
 export const MODEL = "claude-opus-5-6";
 const EFFORT = new Set(["low", "medium", "high"]);
@@ -25,7 +26,8 @@ export class TutorError extends Error {
  * output (5 times), $5 to write the five-minute cache (1.25 times) and $0.20 to read it (0.05 times):
  * https://platform.claude.com/docs/en/about-claude/pricing, read on 26 December 2026. So one counted token is $4 / 1,000,000, and
  *   $1 a day for one person  =   250,000 counted tokens, for example 10 answers of 3,000 tokens (150,000) and 100,000 tokens read,
- *   $5 a day for everybody   = 1,250,000 counted tokens.
+ *   $5 a day for everybody   = 1,250,000 counted tokens,
+ *   $30 a month for everybody = 7,500,000 counted tokens.
  * (The limit for everybody used to be 3,000,000 counted tokens, which is $12 a day.) */
 const PRICE = 4;
 export const dollars = (tokens) => (tokens * PRICE) / 1e6;
@@ -37,6 +39,7 @@ const LEAST = 1500;
 const SHUT = "The tutor is not available right now. Everything else works.";
 const LIMITED = "You have used today's share of the tutor. Everything else keeps working, and the tutor is back after midnight UTC.";
 const ALL_LIMITED = "The tutor has reached this site's limit for today. Everything else keeps working, and the tutor is back after midnight UTC.";
+const MONTH_LIMITED = "The tutor has reached this site's limit for this month. Everything else keeps working, and the tutor is back on the 1st.";
 
 const bad = (m) => new TutorError(400, "bad_request", m);
 const isText = (v) => typeof v === "string" && v.length > 0;
@@ -118,7 +121,8 @@ const asks = (messages) => {
 };
 
 export function tutor(db, cfg, client) {
-  if (client === undefined) client = cfg.on ? new Anthropic({ maxRetries: 2 }) : null;
+  const key = clean(process.env.ANTHROPIC_API_KEY);
+  if (client === undefined) client = cfg.on ? new Anthropic({ maxRetries: 2, ...(key && { apiKey: key }) }) : null;
   const busy = new Map();
   const today = () => new Date().toISOString().slice(0, 10);
   // An API key, a token, or a profile from `ant auth login`, which the client looks up by itself.
@@ -129,9 +133,9 @@ export function tutor(db, cfg, client) {
     const v = db.q("SELECT value FROM settings WHERE name = ?").get(name)?.value;
     return v === undefined ? undefined : +v;
   };
-  const limits = () => ({ person: setting("dollars-person") ?? cfg.dailyDollars, total: setting("dollars-total") ?? cfg.dailyTotalDollars });
+  const limits = () => ({ person: setting("dollars-person") ?? cfg.dailyDollars, total: setting("dollars-total") ?? cfg.dailyTotalDollars, month: setting("dollars-month") ?? cfg.monthlyDollars });
   function setLimits(v) {
-    for (const k of ["person", "total"]) if (v[k] !== undefined) db.q("INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value").run("dollars-" + k, String(v[k]));
+    for (const k of ["person", "total", "month"]) if (v[k] !== undefined) db.q("INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value").run("dollars-" + k, String(v[k]));
   }
 
   /** The last time Claude would not work with this key, for the owner's page: {at, why}. An answer clears it. */
@@ -170,13 +174,16 @@ export function tutor(db, cfg, client) {
     const used = db.q("SELECT requests, tokens FROM usage WHERE user = ? AND day = ?").get(user, day) || { requests: 0, tokens: 0 };
     // Counted apart from the accounts, so that deleting one does not give its share back.
     const all = db.q("SELECT tokens FROM spent WHERE day = ?").get(day)?.tokens || 0;
-    const { person, total } = limits();
+    const ever = db.q("SELECT coalesce(sum(tokens), 0) AS n FROM spent WHERE day >= ?").get(day.slice(0, 8) + "01").n;
+    const { person, total, month } = limits();
     const mine = who.owner ? Infinity : tokensFor(who.dollars ?? person) - used.tokens;
-    const everybody = tokensFor(total) - all;
+    const left = tokensFor(month) - ever;
+    const everybody = Math.min(tokensFor(total) - all, left);
     const input = Math.ceil(1.25 * most(SYSTEM + JSON.stringify([ask.messages, ask.tools])));
     const room = Math.min(cfg.maxTokens, Math.floor((Math.min(mine, everybody) - input) / 5));
     if ((!who.owner && used.requests >= cfg.dailyRequests) || room < Math.min(LEAST, cfg.maxTokens)) {
       if (mine <= everybody || used.requests >= cfg.dailyRequests) throw new TutorError(429, "day_limit", LIMITED);
+      if (left <= tokensFor(total) - all) throw new TutorError(429, "day_limit", MONTH_LIMITED, `The limit for everybody together, $${month} a month, does not leave enough for this answer. You can raise it on the Friends page.`);
       throw new TutorError(429, "day_limit", ALL_LIMITED, `The limit for everybody together, $${total} a day, does not leave enough for this answer. You can raise it on the Friends page.`);
     }
     if ((busy.get(user) || 0) >= cfg.concurrent) throw new TutorError(429, "rate_limited", "Wait for the other answer to finish first.");
@@ -256,11 +263,24 @@ export function tutor(db, cfg, client) {
       // thinking is paid for but not seen, and leaving early must not make it free.
       let out = Math.ceil(chars / 4);
       if (!whole && began) out = Math.max(out, Math.min(room, Math.ceil(((Date.now() - began) / 1000) * TOKENS_PER_SECOND)));
-      if (!began && stop.signal.aborted) usage = { input_tokens: Math.ceil(JSON.stringify(ask).length / 4) };
+      // Left before Claude said how long the question was: it keeps the careful estimate made above. Four letters to a token would be far too few for
+      // digits or Chinese, and asking and leaving again and again would then cost much more than is counted.
+      if (!began && stop.signal.aborted) usage = { input_tokens: input };
       const tokens = Math.max(weigh(usage), weigh({ ...usage, iterations: null, output_tokens: out }));
       count(0, tokens - held);
       res.end();
     }
   }
-  return { ready, answer, explain, limits, setLimits, dollars, trouble: () => (ready() ? trouble : { at: 0, why: missing() }) };
+  /** Does Claude take this key for this model? Asked once when the server starts. It names the model only: nothing is generated, so nothing is paid. */
+  async function check() {
+    if (!ready()) return missing();
+    try {
+      await client.models.retrieve(MODEL, {}, { timeout: 15000, maxRetries: 1 });
+      return "";
+    } catch (e) {
+      const x = explain(e);
+      return x.why || x.message;
+    }
+  }
+  return { ready, check, answer, explain, limits, setLimits, dollars, trouble: () => (ready() ? trouble : { at: 0, why: missing() }) };
 }

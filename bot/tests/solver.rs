@@ -158,3 +158,103 @@ fn worth_of_an_action_counted_out() {
         assert!(checked > 100 && apart > 5.0);
     }
 }
+/// Tables of 16-bit numbers take half the memory and lead to the same answer as 32-bit ones, also with a
+/// locked decision, with real bet sizes, and against a modelled opponent.
+#[test]
+fn half_the_memory_same_answer() {
+    let ranges = ["22+,A2s+,KTo+,QTs+,87s,76s", "55+,A8s+,AJo+,KQs,JTs,T9s"].map(|r| parse_range(r).unwrap());
+    for (board, rounds, lock) in [("Th9h4c2d7s", 1000, false), ("Th9h4c2d", 300, false), ("AcKc7h7s", 300, true)] {
+        let spot = Spot { board: parse_cards(board).unwrap(), pot: 600, stacks: [2500; 2], bets: [0; 2], to_act: 0, raises: 0, ranges: ranges.clone(), rake: Rake::MICRO };
+        let [full, half] = [Width::Full, Width::Half].map(|w| {
+            let mut s = Solver::new(spot.clone(), &Sizes::default(), &[Act::To(333), Act::To(1111)]).unwrap().with_width(w);
+            if lock {
+                let na = s.at(&[0]).acts.len();
+                s.lock(&[0], |_, a| if a == 0 { 0.6 } else { 0.4 / (na - 1) as f32 });
+            }
+            let ex = s.solve(rounds, Duration::MAX, 0.0);
+            let (evs, bytes) = ([s.ev(0), s.ev(1)], (s.memory(), s.stored()));
+            s.exploit(1, Lean { fold: 1.0, trust: 0.8, ..Default::default() }, 100, Duration::MAX);
+            (ex, evs, bytes, [s.ev(0), s.ev(1)])
+        });
+        println!("{board}: {full:?} {half:?}");
+        assert!(half.0 < full.0 * 1.1 + 0.0002, "{board}: {} {}", half.0, full.0);
+        for p in 0..2 {
+            assert!((half.1[p] - full.1[p]).abs() < 0.6, "{board}: {full:?} {half:?}");
+        }
+        // How the modelled opponent plays where a perfect one never goes is a matter of luck: either width
+        // moves these values by some ten chips from one number of rounds to the next.
+        assert!((half.3[0] - full.3[0]).abs() < 40.0 && half.3[0] > half.1[0] + 10.0, "{board}: {full:?} {half:?}");
+        assert!((half.2 .0 as f32) < 0.56 * full.2 .0 as f32 && (half.2 .1 as f32) < 0.56 * full.2 .1 as f32);
+    }
+}
+
+/// Solving again with play held fixed at a decision goes the same way in both widths, on a flop too.
+#[test]
+fn half_tables_solve_again_with_locks() {
+    let ranges = ["22+,ATs+,KQs,AJo+", "55+,A9s+,KTs+,QJs,JTs,T9s,AQo+"].map(|r| parse_range(r).unwrap());
+    let small = Sizes { bet: [vec![0.5], vec![0.75], vec![0.75]], raise: [vec![0.75], vec![], vec![]], allin_spr: 1.0, max_raises: 1 };
+    for board in ["Kd8c5h", "9d6d2d", "Th9h4c2d"] {
+        let spot = Spot { board: parse_cards(board).unwrap(), pot: 1500, stacks: [4000; 2], bets: [0; 2], to_act: 0, raises: 0, ranges: ranges.clone(), rake: Rake::MICRO };
+        let [full, half] = [Width::Full, Width::Half].map(|w| {
+            let mut s = Solver::new(spot.clone(), &small, &[]).unwrap().with_width(w);
+            let free = [s.solve(100, Duration::MAX, 0.0) * 100.0, s.ev(0), s.ev(1)];
+            s.restart();
+            // The first player never bets, the second always bets half the time.
+            s.lock(&[], |_, a| (a == 0) as u32 as f32);
+            s.lock(&[0], |c, a| if a == 0 { 0.2 + 0.6 * (c % 2) as f32 } else { 0.8 - 0.6 * (c % 2) as f32 });
+            let held = [s.solve(100, Duration::MAX, 0.0) * 100.0, s.ev(0), s.ev(1)];
+            assert!(s.range_strategy(&[]).iter().all(|h| h.2[0] == 1.0));
+            assert!(s.range_strategy(&[0]).iter().all(|h| (h.2[0] - 0.2 - 0.6 * (h.0 % 2) as f32).abs() < 1e-5));
+            [free, held]
+        });
+        println!("{board}: {full:?} {half:?}");
+        for (x, y) in full.iter().zip(&half) {
+            assert!((x[0] - y[0]).abs() < 0.02 + 0.1 * x[0], "{board}: {full:?} {half:?}");
+            assert!((1..3).all(|i| (x[i] - y[i]).abs() < 1.5), "{board}: {full:?} {half:?}");
+        }
+    }
+}
+
+/// What an action is worth with the best play after it: never less than with the solution's own play, the same where
+/// the hand is over or the action is taken, and the same in both widths also for actions a hand never takes.
+#[test]
+fn worth_of_actions_never_taken() {
+    let ranges = ["22+,A2s+,KTo+,QTs+,87s,76s", "55+,A8s+,AJo+,KQs,JTs,T9s"].map(|r| parse_range(r).unwrap());
+    let spot = Spot { board: parse_cards("Th9h4c2d").unwrap(), pot: 600, stacks: [2500; 2], bets: [0; 2], to_act: 0, raises: 0, ranges, rake: Rake::MICRO };
+    let [full, half] = [Width::Full, Width::Half].map(|w| {
+        let mut s = Solver::new(spot.clone(), &Sizes::default(), &[]).unwrap().with_width(w);
+        s.solve(400, Duration::MAX, 0.0);
+        s
+    });
+    let (mut all, mut own, mut best) = (0.0, 0.0, 0.0);
+    for path in [vec![], vec![0], vec![1]] {
+        let steps: Vec<Step> = path.iter().map(|&i| Step::Act(i)).collect();
+        let [x, y] = [&full, &half].map(|s| (s.probe(&steps).unwrap(), s.prospects(&steps).unwrap()));
+        for (((h, b), g), c) in x.0.hands.iter().zip(&x.1.hands).zip(&y.0.hands).zip(&y.1.hands) {
+            assert_eq!(h.combo, c.combo);
+            for (a, act) in x.0.acts.iter().enumerate() {
+                assert!(h.values[a] <= b.values[a] + 0.05 && g.values[a] <= c.values[a] + 0.05, "{path:?} {act:?}");
+                if *act == Act::Fold {
+                    assert_eq!(h.values[a], b.values[a]);
+                }
+                all += h.reach;
+                own += h.reach * (h.values[a] - g.values[a]).abs();
+                best += h.reach * (b.values[a] - c.values[a]).abs();
+            }
+        }
+        // Over the actions the hands take, best play gains no more than the solution leaves open: twice its distance
+        // for one player, for how often the decision comes up. The count of hands is rough, so half as much again.
+        let often = path.first().map_or(1.0, |&a| {
+            let root = full.range_strategy(&[]);
+            root.iter().map(|h| h.1 * h.2[a]).sum::<f32>() / root.iter().map(|h| h.1).sum::<f32>()
+        });
+        let (gain, reach) = x.0.hands.iter().zip(&x.1.hands).fold((0.0, 0.0), |(g, r), (h, b)| {
+            (g + h.reach * h.strategy.iter().zip(&h.values).zip(&b.values).map(|((s, v), b)| s * (b - v)).sum::<f32>(), r + h.reach)
+        });
+        let left = 2.0 * full.exploitability();
+        println!("{path:?}, {:.1}% of the time: {:.2} chips, {left:.2} left open", often * 100.0, often * gain / reach);
+        assert!(often * gain / reach < 1.5 * left, "{path:?}");
+    }
+    println!("widths differ by {} chips with own play after an action, {} with best play", own / all, best / all);
+    assert!(best < own && best / all < 3.0);
+}

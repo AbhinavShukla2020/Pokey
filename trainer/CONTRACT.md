@@ -22,6 +22,7 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/grid.js` | `rangeGrid`, `mixFill`, `preflopCells`, `mixBars` |
 | `js/table.js` | `pokerTable(decision, {reveal})`, `card`, `cardRow`, `settle(el)`: moves a bet or the dealer button that lies on something else to the nearest free place, once the table is on the page and again when its size changes. `glide(el)`: called before the table changes its height, lets everything on it move to its new place. `stepTable(step, {num, was})`: one step of a hand being played out; what nobody touched since the table `was` keeps its place. `gather(was)`: the bets of a finished street move to the pot |
 | `js/store.js` | account-synced documents: `all(kind)`, `get`, `put`, `remove`, `watch(fn)`, `status` |
+| `store.copyOut()`, `store.copyIn(text)` | a whole history as one text, and adding one: how a player moves from claude.ai to our own server ("Bring your history here" in More, Account and data). Takes the server's `api/export` file as well. Later versions stand, `join.js` joins, nothing is deleted. "Save my data as a file" shows on claude.ai only when the page was declared with `downloads: true` |
 | `js/gate.js`, `js/friends.js` | only on our own server: the sign-in screen when an account is required (`store.gate()`), and the owner's page. On claude.ai neither appears. What people are told about who sees their data is `noticeText()` in `js/account.js`; keep it true |
 | `js/settings.js` | `settings()`, `setSetting(k, v)` |
 | `js/beginner.js` | beginner mode: `isBeginner()`, `standing()`, `narrow()`, `simple()`, `figures()`; see "Beginner mode" below |
@@ -34,9 +35,10 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/opening.js` | `openingSheet(n, names)`: the opening hands of LJ, HJ, CO and BTN as raise, either way, not sure or fold, with a mark on close ones, as `js/close-opens.js` sorts them, and the short lists to learn. `js/opening-page.js` (`go("opening", {seat, from})`) is the page, from More and Study, with a print view in `css/opening.css` |
 | `js/app.js` | the shell; `go(screen, opts)`, `icon(name)`. Each screen exports `async show(el, opts)` and may return a cleanup function |
 
-`js/worker.js` shares a live flop between up to six workers. The solving worker starts the others itself, from the same
-file; each does some of the turn cards, and they only exchange messages (shared memory would need page headers that the
-hosted page cannot set). Where helpers cannot start, or fail, one worker does it all, more slowly. The engine is built for
+`js/worker.js` shares a live flop, and on computers a live turn, between up to six workers. The solving worker starts the others itself, from the same
+file; each does some of the next cards, and they only exchange messages (shared memory would need page headers that the
+hosted page cannot set). A shared turn is the same as one worker's to the last digit; phones solve turns in one worker, since helpers take memory
+(`test/core/shared.test.mjs`). Where helpers cannot start, or fail, one worker does it all, more slowly. The engine is built for
 WebAssembly SIMD: Safari 16.4, Chrome 91, Firefox 89 or later.
 
 **Wide screens**: `css/desk.css` is linked last with `media="(min-width: 900px)"` and holds everything that is only for a computer: the
@@ -87,8 +89,9 @@ the ones it belongs to (`<meta name="pokey-data">`: `tables`, `flops` and `multi
 `js/worker.js` keeps charts and engine in the browser's cache `pokey-data` and drops older ones. Without that `<meta>`, as in `web/`, the `.bin` files are read.
 The engine gets the entries in pieces of 256 KB (`load_more`), so that the charts
 are never in its memory both as a file and as tables; an engine built before that takes the whole file and needs twice the room. `web/` itself, our own server and the tests use the plain files. `node trainer/test/speed/measure.cjs` measures the start on a slow phone.
-**Solved flops on the hosted copy.** `pack.mjs` puts flops of one kind of pot together, up to 1.4 MB of text a file (about 350 kB on the way), or 2 MB (about 490 kB) in a pot with more than 500 flops, since a version may hold 512 files: 419 with the 1,983 flops of 30 December 2026. When room runs out, 2 MB for all pots frees about 20 more, at the price of fetching those files once more (`together`, `packText`); a flop with turns and every
-multiway pot has its own. New flops come last in their pot, so earlier files keep their names. The list says once what the flops of a pot share (`listText`, turned back by
+**Solved flops on the hosted copy.** `pack.mjs` puts flops of one kind of pot together, up to 800 kB of text a file (about 270 kB on the way), since a version may hold 512 files (`together`, `packText`); every
+multiway pot has its own, written the same way (`potText`, half the text). `js/rows.js` says how a flop is written: still numbers that anybody can read, but each row as its difference from one before it, equal numbers counted, and what the flops of a file share said once. That is 45% of the text and 64% of the way through the network
+that all numbers in full took, and loses nothing: `packFlops` reads every flop back and compares it with its `.bin` (`sameFlop`), at every export, before anything is written. New flops come last in their pot, so earlier files keep their names. The list says once what the flops of a pot share (`listText`, turned back by
 `entries()` in `stored.js`); `libraryIndex()` gives the same entries as ever, and a plain array, single files and `.bin` files are still read. `openFlop(id)` fetches the
 file a flop is in, checks it by the sum in its name, and `js/kept-files.js` keeps it on the device (80 MB, least recently opened goes first; where nothing can
 be stored it is fetched each time). `js/sw.js` does the same on our own server, with 150 MB. The iPhone app ships all `.bin` files and needs neither.
@@ -131,6 +134,11 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   out again when the charts or the hand changed; the whole solutions stay in memory for Study and the tutor (`adopt(solve)`).
   A graded answer also keeps `said`, the reason in words (`reason(d, i)`: plain.js, null where it proves nothing). `known(hand, key)` reads what is kept without solving;
   `catchUp(list, hear)` works out many hands, one behind the other. How exact an answer is stands once under the hand: `howSureAll()` and `doubtSay()` in `hand-solve.js`.
+* **"Solve this flop properly"** (own hands only; never Practice, Play or Study). `js/own-flop.js` says what may be graded once this device has solved a flop, and by which rule: `planOf(hand, index)` (the five pots of `POTS`, about 100 bb, the bet
+  sizes of `MENU` and `TURN`, or the reason why not), `treeOf()` (the solved flop, and the same with strong hands held back) and `ruled()`: a mark needs a loss of `LINE` (4%) for a seldom play and the same mark behind both. That is way D of `bot/eval/LATER-STREETS.md`;
+  the flop itself stays without a grade. `js/flop-job.js` solves it in a worker of its own (`solveTo` and `node`, the engine's usual requests, so a faster engine needs no change here), one at a time, up to an hour, and keeps it in IndexedDB `pokey-own-flops`; only a solve that reached
+  `GOAL.target` is kept. `js/own-flop-view.js` is the panel under a hand and the line on My hands. Answers have `from: "own"`; with `hint` they have no grade and `why` says which rule stopped it. `again()` and `refresh()` in `hand-results.js` work a hand out afresh when its flop has come.
+  `node trainer/test/flops/own-flop-check.mjs FOLDER ID` holds the marks against the measurement; run it after a new engine. Tests: `test/flops/own-flop.test.mjs`, `test/home/own-flop.test.cjs` (`WAIT=1` for a whole solve).
 * `js/own-hands.js`: the kept hands (`kept()`), their grades (`grades(hand)`, `worst()`), and `ownLeaks()`, patterns in them. It turns decisions into answers like those of
   practice (`answersOf()`) and asks `analyse()`; nothing is stored among the practice answers or counted with them. Left out: estimates, grades in doubt, hands the charts
   hardly ever have there, and everything from the first guessed bet size on. A pattern has to be proven by `patterns.js` and to have gone wrong in `CASES` different hands.
@@ -356,6 +364,9 @@ Import other people's modules lazily (`await import("./tutor.js")`) inside try/c
 * `js/range-practice.js` (screen `range`, `go("range", {id, steps} | {match} | {from})`): one flop decision, and the player says what every hand does, by kind of hand or on the grid. `range-spots.js` picks the decision, `range-score.js` judges, `range-words.js` says what was misunderstood, all without a page.
   Only stored flops with two players: `lineup()` throws for anything else, and a file that does not arrive gives no question. What a hand gives up is `grade()`'s loss, so a hand whose plays are worth the same is right either way, and what the solution cannot settle counts neither way. Each hand counts as often as it is dealt, with the other range's cards taken out.
   First bets cost next to nothing whatever one does, so `telling()` leaves out decisions where one action with every hand is as good, and `levelOf()` has other limits for them than for the answer to a bet. `test/range/sizes.mjs` shows what the limits rest on.
+  Three ways to answer: *Quick* (kinds of hands without sizes, `plain()`: graded as Practice does without sizes; before a bet a kind can be *Mixed*, `MIX`, which is judged as two halves), *Sizes*, *By hand*. `beside()` puts every kind next to the solver's play and calls it off only where it cost something.
+  A turn (`turnsOf()` in `range-spots.js`, `go("range", {street: 2})`) follows a stored flop on a way the solver takes at least `RARE` of the time and is solved on the device like the turns of Practice. It is not dealt where more than `UNSURE` of the range has no sure answer.
+  `js/range-progress.js` keeps the results (`meta/range-paint`, now with `v` level, `s` street, `o` kinds that were off, `ms`), says on Progress whether they get better, and gives `rangeTimes()`: a range counts as one spot of its day (`activity(..., more)`).
 * `js/facing.js` and `js/facing-report.js` (Study, Solved flops, "Facing a bet"; `{facing: true, match}`): fold, call and raise against each size over all stored flops of a pot. Sizes come from the files. A flop where the bet is made less than `RARE` is left out and counted. Averages need `FEW.all` flops, a kind of flop `FEW.kind`; a sentence needs a difference far beyond chance (`SURE`).
   The figures are `face` in `data/flops/index.json`, written by `trainer/index.mjs` with the same `facesOf()`; with an older list the page reads them from the flops, one after the other.
 * `js/hands.js` and `js/hands-report.js` (Study, Solved flops, "By hand"; `{hands: true, match, job: "bet" | "33" | "75" | "130" | "all", kind, tex}`): what each kind of hand (`KINDS` in `range-score.js`) does on the flop, over the stored flops of the pots in `POTS`,
@@ -375,6 +386,12 @@ Import other people's modules lazily (`await import("./tutor.js")`) inside try/c
   (`{pair: [id, id], job: "bet" | "answer", k, choose}`), also the same flop after a raise from another seat (`others()`). `contrast()` finds the flop that looks alike and is bet differently. All bets count as one play and shares go to the nearest 5%.
   A mistake is named only by `grade()`, in pots `sureEntry()` allows, and only if it costs less than a quarter of the pot: dearer ones hardly anybody makes. Every sentence has a rule in `test/study/notes.test.mjs` (`EVERY=4` takes one flop in four); a new one fails until it has one.
 * `betFindings()` and `betSentences()` in `facing.js`: "What the pattern teaches" over the list of solved flops, with the same strict line as `findings()`. Where nothing stands out it says that.
+* **The full test run**: `PW=<playwright>/node_modules node test/run/all.mjs OUT` in `trainer/`: all browser suites, node tests, the server's tests and the WebKit part side by side, longest first (`times.json`,
+  renewed with `SAVE=1`), with a table at the end. New `*.test.cjs` and `*.test.mjs` files are found by themselves; a browser suite of the tutor is added in `jobs.mjs`. A suite that fails runs once more alone
+  and is then called "passed on second try": look at its first FAIL lines all the same. Long suites run in parts (`SPLIT`, `part.cjs`: `share(list)` around the outer loop). `names.mjs OLD NEW` shows whether a check
+  got lost, `timing.cjs` where a suite spends its time, `release.sh` holds the checks of a release. A wait for a number of rounds or seconds must be followed by a check that what it waited for has happened.
+  `QUICK=1` runs only what must never break (`quickJobs` in `jobs.mjs`): opening the app in Chromium and WebKit, a graded hand before and after the flop, Study, Tutor, Progress, the grading rules, the hosted copy and its scan. About three minutes.
+  The node tests that load `tutor/app.mjs` get an equity that was asked before from memory (`memory` in `core/shim.mjs`, `MEMORY=0` turns it off).
 * Tests: `test/range/*.test.mjs` and `test/range/screen.test.cjs`, with `FLOPS=<folder>` on a library that is not in the app yet.
 
 ## Pictures and links in the tutor's answers
