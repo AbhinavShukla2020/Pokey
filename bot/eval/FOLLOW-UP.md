@@ -206,6 +206,26 @@ outright. The better one decides the next setting. That setting then has to pass
 
 The rest of the first twenty at 4x stops after T8 and T11.
 
+### What brings the turn part down: result (31 December, seed 1)
+
+Turn part and joined total are of the worst-off player, % of the pot. Processor time is of the turn solve alone, natively, two threads on a shared Mac.
+
+| | T12 turn part | T12 total | T12 rough rivers | T12 time | T7 turn part | T7 total | T7 rough rivers | T7 time |
+|---|---|---|---|---|---|---|---|---|
+| 4x, as today | 1.05 | 1.51 | 4.45 | 36 s | 1.07 | 1.44 | 5.00 | 53 s |
+| **8x** | 0.81 | 1.32 | 2.94 | 72 s | 0.89 | 1.26 | 3.98 | 112 s |
+| 16x | 0.74 | 1.26 | 2.18 | 155 s | 0.79 | 1.15 | 3.44 | 216 s |
+| 4x, groups by rank | 1.47 | 1.96 | 8.07 | 48 s | 1.21 | 1.61 | 6.48 | 63 s |
+| 4x, groups by card (does not fit) | 1.78 | 2.34 | 7.80 | 45 s | 1.65 | 2.08 | 8.22 | 62 s |
+
+- **More rounds win; finer groups make it worse** and cost more time. 8x takes 0.21 points off the turn part for 48 s more, on average. From 8x to 16x it is 0.09 for 94 s.
+- Finer groups are visited less often each and take the place of single hands (by rank 16.5 and 3.2 million numbers were left for those, by card none, today
+  37.3). The two effects are not told apart here.
+- In all five rows of each turn worse rough rivers go with a worse turn part, but for T12 by rank and by card. That fits the suspicion and does not prove it.
+- The river part stays at about 0.3 to 0.4 whatever the turn does: those are the 877 rounds of the river.
+
+**Next setting: 8x.** The other seen turns first (T11, T13, T10, T15, T9, T8, T17 to T20), then the ten unseen ones, with the limit as it stands.
+
 ### Stored river 9s8s6d3d2h: a line of its own
 
 Marks truly under the line, against two solves: at 4% 16.4 and 9.6%, at 6% 7.1 and 0.9%. It has 6% now (`OWN_DOUBT`, multiway-lib.js); 89% of its marks
