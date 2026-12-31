@@ -61,6 +61,7 @@ export function sizeReason(e) {
   const el = h("p.sz-why", { hidden: true });
   rangeEquity(d).catch(() => null).then(() => {
     const x = d.meet && sizeLine(fair(d, i), best, other);
+    if (!x && off) fill(el, h("b", "The size: "), "the solver wins more with the smaller one, but no single reason stands out."), (el.hidden = false);
     if (!x) return;
     fill(el, h("b", off ? "The size: " : d.acts[other].to > d.acts[i].to ? "Why not bigger? " : "Why not smaller? "), unit().text([x.text, x.more].filter(Boolean).join(" ")));
     el.hidden = false;
