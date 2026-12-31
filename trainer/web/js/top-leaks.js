@@ -1,4 +1,4 @@
-// "Your three biggest leaks" on Progress: which habits are named, the player's own hands that show them, and the card's list.
+// The biggest leaks on Progress and Home: which habits are named, the player's own hands that show them, and the drill on just that.
 // What is proven is decided in patterns.js, crowd.js and lean.js, what it costs in table-cost.js. Nothing is found or judged here.
 import { h, sum } from "./util.js";
 import { prettyAll } from "./cards.js";
@@ -6,6 +6,8 @@ import { cardRow } from "./table.js";
 import { STREETS, kindOf, mainOf } from "./model.js";
 import { examples, plainly } from "./finding-words.js";
 import { freeOnes, leanSay } from "./lean.js";
+import { suggestDrills } from "./leaks.js";
+import { SURE, onlySure } from "./trust.js";
 
 export const MOST = 3;
 
@@ -69,28 +71,39 @@ export function onlyThis(spec, x) {
 /** Is the kind of hand part of the habit? Then a drill made for it comes first. A river has no draws left. */
 export const byHands = (x) => !!x.leak?.focus.hands && x.leak.focus.pot !== "multi" && x.leak.focus.street < 3;
 
-const COUNT = ["", "one", "two", "three"];
-/** What stands above them: with fewer than three there are no more, and that is said. */
-export const headOf = (n) => (n < MOST ? `Your ${COUNT[n]} proven leak${n > 1 ? "s" : ""}` : "Your three biggest leaks");
+/** Where a drill on one leak and nothing wider starts, as options for the practice screen, or null when there is none that practice may deal now (trust.js). m: drills.js. */
+export async function leakDrill(x, m) {
+  if (!m) return null;
+  const fits = (id) => {
+    try {
+      const d = m.drill(id);
+      return !!d && d.available !== false && (!onlySure() || SURE.has(id));
+    } catch {
+      return false;
+    }
+  };
+  const made = async () => {
+    const spec = x.leak && x.leak.focus.pot !== "multi" && onlyThis(suggestDrills({ leaks: [x.leak], byStreet: [], byPosition: [] })[0], x);
+    const v = spec && (await Promise.resolve(m.validateSpec(spec)).catch(() => null));
+    return v?.ok && !(onlySure() && m.sureOf(v.spec) === "none") ? { spec: v.spec } : null;
+  };
+  const id = drillsOf(x).find(fits);
+  return (byHands(x) && (await made())) || (id ? { drill: id } : made());
+}
+
+/** What stands above the one that is shown. `first`: it is the dearest of n. Only proven ones get here. */
+export const headOf = (n, first = true) => (n < 2 ? "Your one proven leak" : first ? "Your biggest proven leak" : "Another proven leak");
 
 /* ---------- how it looks ---------- */
 
-function hand(m, open) {
+/** What was done and what was right, in two short pieces. */
+export function handSays(m) {
   const s = playSays(m);
-  const [you, solver] = s.size ? [`You ${s.did} ${s.size === "bigger" ? "small" : "big"}`, `Solver ${s.often}goes ${s.size}`] : [`You ${s.did}`, `Solver ${s.often}${s.right}`];
-  return h("button.tl-hand", { type: "button", onclick: () => open(m), "aria-label": `Open your hand ${prettyAll(m.c)}${m.b?.length ? ` on ${prettyAll(m.b)}` : ""}. ${you}. ${solver}.` },
-    cardRow(m.c, { small: true }), h("span", h("b", you), h("small", solver), h("small", m.s ? `${STREETS[m.s]}${m.p ? `, ${m.p}` : ""}` : m.n || STREETS[0])));
+  return s.size ? [`You ${s.did} ${s.size === "bigger" ? "small" : "big"}`, `Solver ${s.often}goes ${s.size}`] : [`You ${s.did}`, `Solver ${s.often}${s.right}`];
 }
-/**
- * list: topLeaks(); on: id of the open one; act: {open(answer), turn(id), then(leak) -> what became of it lately (leak-then.js), drill(x) -> Promise of a function that starts it, or null, icon: from app.js}
- */
-export function leaksView(list, on, act) {
-  const inside = (x) => {
-    const slot = h("div.tl-go");
-    act.drill(x).then((go) => slot.append(go ? h("button.btn", { type: "button", onclick: go }, "Drill just this") : h("p.soft", "Practice has no drill for this that we trust enough yet.")));
-    return h("div.tl-in", { id: "tl-" + x.id }, h("p", x.what, " ", x.why), x.leak && act.then?.(x.leak),
-      x.hands.length > 0 && h("div.tl-hands", { role: "group", "aria-label": "Your own hands" }, x.hands.map((m) => hand(m, act.open))), slot);
-  };
-  if (list.length === 1) return h("div.tl", inside(list[0]));
-  return h("ol.tl", list.map((x) => h("li", h("h3", h("button.tl-head", { type: "button", "aria-expanded": String(x.id === on), "aria-controls": "tl-" + x.id, onclick: () => act.turn(x.id) }, h("span", x.title), act.icon("next"))), x.id === on && inside(x))));
+/** One of the player's own hands with its board. A tap opens it as it was answered. */
+export function handView(m, open) {
+  const [you, solver] = handSays(m);
+  return h("button.tl-hand", { type: "button", onclick: () => open(m), "aria-label": `Open your hand ${prettyAll(m.c)}${m.b?.length ? ` on ${prettyAll(m.b)}` : ""}. ${you}. ${solver}.` },
+    h("span.tl-cards", cardRow(m.c, { small: true }), m.b?.length > 0 && cardRow(m.b, { small: true })), h("span", h("b", `${you}. ${solver}.`), h("small", m.s ? `${STREETS[m.s]}${m.p ? `, ${m.p}` : ""}` : m.n || STREETS[0])));
 }

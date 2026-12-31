@@ -17,7 +17,7 @@ test("three habits: dearest first, each with a reason and two hands of its own",
   const l = top(s);
   assert.equal(l.length, 3, a.leaks.map((x) => x.id).join());
   assert.deepEqual(l.filter((x) => x.leak).map((x) => x.id), a.leaks.slice(0, 3).map((x) => x.id), "the order of the rest of the app");
-  assert.equal(T.headOf(3), "Your three biggest leaks");
+  assert.equal(T.headOf(3), "Your biggest proven leak");
   for (const x of l) {
     assert.ok(x.title && x.what && x.why && x.fix, x.id);
     assert.doesNotMatch(x.what + x.why, /\d/, "reasons, not numbers");

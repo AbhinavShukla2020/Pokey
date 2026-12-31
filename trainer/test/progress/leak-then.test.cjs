@@ -28,10 +28,12 @@ const sessions = () => {
     await p.goto(url + "#progress");
     await p.waitForSelector(".pg-leak .tl");
     const seen = {};
-    for (const id of await p.locator(".tl-head").evaluateAll((l) => l.map((e) => e.getAttribute("aria-controls")))) {
-      const head = p.locator(`[aria-controls="${id}"]`);
-      if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
-      const box = p.locator(`#${id} .lt`);
+    await p.waitForTimeout(1500); // drawn again as the drills and the measured lists come
+    ok(/larger than before/.test(await p.locator(".pg-tag").innerText()), at("and that is said above its name"));
+    await p.locator(".pg-ways summary").click(); // it stays open from one leak to the next
+    for (const id of [null, ...(await p.locator(".tl-head").evaluateAll((l) => l.map((e) => e.dataset.id)))]) {
+      if (id) await p.locator(`.tl-head[data-id="${id}"]`).click();
+      const box = p.locator(".pg-leak .lt");
       seen[id] = (await box.count()) ? `${await box.getAttribute("data-say")} | ${await box.innerText()}` : "";
     }
     console.log(seen);

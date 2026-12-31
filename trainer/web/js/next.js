@@ -141,17 +141,19 @@ export async function nextUp({ make = true } = {}) {
 
 /* ---------- how it is going, in one line ---------- */
 
-/** {text, tone: "ok" | "", n} from the same comparison Progress makes: like spots with like spots, and chance allowed for. */
+/** {text, head, tone: "ok" | "", n}; head is the same in a few words. From the same comparison Progress makes: like spots with like spots, and chance allowed for. */
 export function going() {
   const all = flatten(store.all("sessions"));
   const d = direction(all);
   if (!all.length) return null;
-  if (d.say === "few") return { n: all.length, tone: "", text: `${many(all.length, "spot")} graded. ${all.length < 120 ? "From 120 on you will see here whether you are improving." : "Too few alike to compare you with your earlier self yet."}` };
+  const early = all.length < d.need;
+  if (d.say === "few") return { n: all.length, tone: "", head: early ? `${many(all.length, "spot")} so far: too early to say if you are improving` : "Too early to compare you with before", text: `${many(all.length, "spot")} graded. ${all.length < 120 ? "From 120 on you will see here whether you are improving." : "Too few alike to compare you with your earlier self yet."}` };
   const [now, was] = [Math.round(d.now), Math.round(d.before)];
   const lean = leanIn(flatten(store.all("sessions"), { all: true }));
-  if (lean) return { n: all.length, tone: "", text: `${leanSay(lean).count} Your score does not show that: work on how often you bet.` };
+  if (lean) return { n: all.length, tone: "", head: leanSay(lean).head, text: `${leanSay(lean).count} Your score does not show that: work on how often you bet.` };
   const base = `Your last ${d.late} spots score ${now} of 100`;
-  if (d.say === "up") return { n: all.length, tone: "ok", text: `${base}, up from ${was} on spots just as hard. That is more than luck explains.` };
-  if (d.say === "down") return { n: all.length, tone: "", text: `${base}, down from ${was} on spots just as hard. A rest or an easier drill may help.` };
-  return { n: all.length, tone: "", text: `${base}, against ${was} before. A gap that small can be chance, so call it steady.` };
+  const over = ` over your last ${d.late} spots`;
+  if (d.say === "up") return { n: all.length, tone: "ok", head: "Getting better" + over, text: `${base}, up from ${was} on spots just as hard. That is more than luck explains.` };
+  if (d.say === "down") return { n: all.length, tone: "", head: "Harder going" + over, text: `${base}, down from ${was} on spots just as hard. A rest or an easier drill may help.` };
+  return { n: all.length, tone: "", head: "Holding steady" + over, text: `${base}, against ${was} before. A gap that small can be chance, so call it steady.` };
 }
