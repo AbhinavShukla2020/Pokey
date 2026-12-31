@@ -373,3 +373,20 @@ test("against the small blind's raise nothing is graded, and one sentence says w
     }
   }
 });
+
+test("\"Better: call or raise\" names no 3-bet that its own button calls not checked", async () => {
+  let left = 0;
+  for (const to of [2, 2.5, 3]) for (const s in SEATS) {
+    const line = against(s).map((t) => (t === "r2.5" ? `r${to}` : t));
+    const pf = await E.preflop(line, { players: 6 });
+    for (const h in K) {
+      const d = M.preflopDecision(pf, line, C.COMBOS[C.classCombos(K[h])[0]], {});
+      const [fold, up] = [i(d, "f"), i(d, "r")];
+      if (d.freq.words?.[up] !== O.UNCHECKED || !wrong(M.grade(d, fold))) continue;
+      assert.ok(!M.betterThan(d, fold).includes(up), `${s} ${to} ${h}`);
+      if (d.freq[up] >= 0.15 && right(M.grade(d, up))) left++;
+    }
+  }
+  assert.ok(left > 0, "there are such hands");
+  console.log(`${left} hands had such a 3-bet beside the call`);
+});
