@@ -50,7 +50,7 @@ A target that is missed is written down as missed.
 
 `trainer/test/multiway/hard-count.mjs`: every graded hand of every place these drills use.
 
-- After a bet on a river: about 15,900 graded hands. Of those that fool most habits nearly all are folds (about 5,200), then raises (404) and calls (52).
+- After a bet on a river: about 15,900 graded hands. Of those that fool most habits nearly all are folds (about 5,200), then raises (404) and calls (49).
 - Before a bet: 624 graded hands, and only **15** fool most habits. 73 bets and 401 checks fool at least one.
 - The eight marked flops: 25,929 hands with a mark, 17,610 of them fool no habit. Where folding is the mistake, 103 fool most habits.
 
@@ -90,5 +90,9 @@ Marked flops, how often the play is marked as a big mistake: checks or folds 53 
 | 9 no grade changed | met: DOUBT, `sound`, `gradable` and the marks are as they were |
 
 **"Betting into a crowd" does not become hard.** Who bets top pair or better and checks the rest is right in 85 of 100 hands there. So Endless on Hard leaves that drill out (`thin`), and by itself it
-deals the best there is. Only more solved rivers could change that. One seed of 100 hands: a share of 50% can be off by about 10 points by chance.
+deals the best there is. Only more solved rivers could change that.
+
+**Endless with the usual setting deals none of this.** By default it takes only the drills on the list of sure spots (`SURE` in trust.js), and no drill with three or more
+players is on it: 0 of 56 hands in a run of Endless on Hard after the flop. They come up there only when the player has asked for every kind of spot, and otherwise when a drill is chosen by name. That rule
+was left alone. One seed of 100 hands: a share of 50% can be off by about 10 points by chance.
 Rivers solved on the device are dealt the same way but were not measured.
