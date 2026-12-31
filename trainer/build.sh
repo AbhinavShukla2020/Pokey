@@ -7,7 +7,7 @@ root="$(cd ../.. && pwd)"
 cargo build --release --lib --target wasm32-unknown-unknown \
   --config "target.wasm32-unknown-unknown.rustflags=[\"--remap-path-prefix=$root=pokey\",\"--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo\"]"
 cargo build --release --bins
-if LC_ALL=C grep -aqE "/Users/|/private/tmp|/home/" target/wasm32-unknown-unknown/release/pokey_engine.wasm; then
+if ! sh ../no-paths.sh target/wasm32-unknown-unknown/release/pokey_engine.wasm; then
   echo "the engine holds a folder name of this computer; build it with --target-dir inside this folder" >&2; exit 1
 fi
 cp target/wasm32-unknown-unknown/release/pokey_engine.wasm ../web/data/engine.wasm

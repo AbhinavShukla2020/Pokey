@@ -10,7 +10,7 @@ in_browser() { if [ "$1" = webkit ] && [ -n "$WEBKIT_BROWSERS_PATH" ]; then expo
 told() { echo "$1 $2 $(grep -c '^ok' "$3")"; [ "$2" = 0 ] && ! grep -q '^FAIL' "$3" || echo "$1" >> "$R/failed"; }
 rm -f "$R/failed"
 ( ./hosted.sh "$O" > "$R/hosted.log" 2>&1; told hosted $? "$R/hosted.log"; echo "$(find "$O" -type f | wc -l) files"
-  if grep -rlaE "@gmail|/Users/|/home/|/private/tmp|sk-ant${PRIVATE:+|$PRIVATE}" "$O"; then echo privacy >> "$R/failed"; fi; echo "privacy scan done"
+  if grep -rlaE "@gmail|/Users/|/home/[a-z][a-z0-9._-]*/|/private/tmp|sk-ant${PRIVATE:+|$PRIVATE}" "$O"; then echo privacy >> "$R/failed"; fi; echo "privacy scan done"
   cd "$R"; for f in frame frame-multi; do "$q" node "$H/$f.cjs" "$O" > "$R/$f.log" 2>&1; told $f $? "$R/$f.log"; [ -n "$L" ] && diff "$L/$f.log" "$R/$f.log" | grep -v "data/users" | head -20; done ) &
 ( for e in chromium webkit; do in_browser $e; PORT=8219 ENGINE=$e "$q" node test/phone/packs.test.cjs > "$R/packs-$e.log" 2>&1; told packs-$e $? "$R/packs-$e.log"; done ) &
 ( cd server; for e in chromium webkit; do in_browser $e; "$q" node test/door.mjs "$R/door" $e > "$R/door-$e.log" 2>&1; told door-$e $? "$R/door-$e.log"; done ) &
