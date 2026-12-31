@@ -17,7 +17,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     p.setDefaultTimeout(60000);
     p.on("pageerror", (e) => errs.push(e.stack));
     await p.goto(url + hash);
-    await p.waitForSelector("#main .screen > *");
+    await p.waitForSelector("#main .screen > *:visible");
     return p;
   };
   /** Ended and opened anew from its icon, `min` minutes later. */
