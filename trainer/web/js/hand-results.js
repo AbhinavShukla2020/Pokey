@@ -9,7 +9,7 @@
 //   again(list)              works out afresh the hands whose flop this device has solved since (flop-job.js)
 //   catchUp(list, hear)      works out many hands, one behind the other; a hand that is opened goes first
 import * as store from "./store.js";
-import { SEATS, STREETS, counts, grade, kindOf, margin, lateGrade, LATE_LINE, ledTurn } from "./model.js";
+import { SEATS, STREETS, counts, grade, isAggro, kindOf, margin, lateGrade, LATE_LINE, ledTurn } from "./model.js";
 import { wrongFromLine } from "./menu.js";
 import { HandSolve, unsure } from "./hand-solve.js";
 import { follow as steps } from "./hand.js";
@@ -37,12 +37,14 @@ const fits = (y, x) => y && x.street > 0 && Array.isArray(y.acts) && y.acts.leng
 const loose = (y, x, doc) => (!!y.hint && y.from !== "own") || (x.street > 1 && y.from === "solver" && !doc.spots.some((s) => s?.from === "library"));
 /** The answer again, without the solution behind it (`view` is null). Its grade goes by the rules of today; what is stored stays as it is. */
 function long(y, x, hand, doc) {
+  let fresh = false; // a turn or river graded before sizes had a rule of their own (bySize in model.js)
   if (loose(y, x, doc)) y = { ...y, hint: true, said: undefined, g: null };
   else if (x.street > 1 && y.from === "solver" && y.g) {
     const g = lateGrade(y.g, y.f, y.i, x.street, y.acts);
     if (g !== y.g) y = { ...y, g, said: undefined };
     // Kept since the line above went to 4% and more, but with the old reason: that the solution can be off by so much. `m`: where it can, that reason stays the true one.
     else if (g.near >= Math.max(LATE_LINE, y.m || 0) * y.pot && !g.ranges && !g.tied && !g.deep) y = { ...y, g: { ...g, ranges: "late" }, said: undefined };
+    fresh = y.i !== null && counts(y.g) && !!y.e;
   }
   // A flop graded before its pot had a line of its own (EARLY in menu.js).
   else if (x.street === 1 && y.from === "library" && counts(y.g) && y.g.score < 100 && y.g.share < wrongFromLine(hand.acts.slice(0, hand.n).map(String)) && y.f.filter((_, j) => kindOf(y.acts[j]) === kindOf(y.acts[y.i])).reduce((a, b) => a + b, 0) < 0.15)
@@ -51,6 +53,7 @@ function long(y, x, hand, doc) {
   if (led) y = { ...y, g: null, said: undefined }; // no grade on such a river any more
   const d = { ...(led && { led }), kind: "postflop", key: "hand|" + x.at, drill: "hand", title: `${SEATS[hand.n][hand.hero]}, ${STREETS[x.street].toLowerCase()}`, street: x.street, board: x.step.board, pot: y.pot, toCall: y.call, seats: x.step.seats, hero: x.step.hero, history: x.step.history, acts: y.acts, freq: y.f, ev: y.e, view: null, ...(y.est && { estimate: true }) };
   if (y.hint) d.hint = true;
+  if (fresh && isAggro(d.acts[y.i])) { const g = grade(d, y.i); if (g.anySize) y = { ...y, g, said: undefined }; }
   return { state: "done", d, from: y.from, chosen: y.i, g: y.i === null ? null : y.g || grade(d, y.i), kept: true, ...Object.fromEntries(EXTRA.filter((k) => y[k] !== undefined).map((k) => [k, y[k]])) };
 }
 const kept = (hand, key) => ((doc) => (doc?.kind === "solved" && doc.v === charts(hand.n) && doc.of === same(hand) && Array.isArray(doc.spots) ? doc : null))(store.get("meta", idOf(key)));

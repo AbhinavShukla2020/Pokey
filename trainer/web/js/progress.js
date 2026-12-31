@@ -1,4 +1,5 @@
 // Progress: what the stored answers say, with the most useful finding first, and the coach's report.
+import { simple as sizeless } from "./beginner.js";
 import { h, fill, toast, sum, clamp, markdown, day, uid, ago } from "./util.js";
 import { className, prettyAll } from "./cards.js";
 import { rangeGrid, mixFill } from "./grid.js";
@@ -29,8 +30,8 @@ import { RULES, decisionFacts, toolSay, toolsFor } from "./tutor-facts.js";
 import { taught } from "./beginner-words.js";
 import { drillCard, drillHelp, drillsReady, drillTool, liveView, openTutor } from "./tutor.js";
 import { closeOpens, inWords } from "./close-opens.js";
-import { reasoning, reasoningFacts, weekLine } from "./reasoning.js";
-import { reasoningSay, reasoningView } from "./reasoning-view.js";
+import { reasoning, reasoningFacts, sizing, sizingFacts, weekLine } from "./reasoning.js";
+import { reasoningSay, reasoningView, sizesSay, sizesView } from "./reasoning-view.js";
 
 /** Weaknesses practice deals spots for now: see trust.js. */
 const sureOf = (l) => !onlySure() || !l.drill || SURE.has(l.drill);
@@ -298,7 +299,7 @@ export async function show(el) {
 
   function next() {
     const talk = (title, facts) => {
-      const ctx = opened.get(title + a.hands) || { kind: "topic", title, facts: [...facts, ...analysisFacts(a), ...skillFacts(all), ...reasoningFacts(thought)], opener: "Why is this costing me, and how do I fix it?" };
+      const ctx = opened.get(title + a.hands) || { kind: "topic", title, facts: [...facts, ...analysisFacts(a), ...skillFacts(all), ...reasoningFacts(thought), ...sizingFacts(sized)], opener: "Why is this costing me, and how do I fix it?" };
       opened.set(title + a.hands, ctx);
       openTutor(ctx);
     };
@@ -383,6 +384,8 @@ export async function show(el) {
   }
   /** Is the work paying off: a card where there is room, else a row that opens by itself when a re-test waits. */
   let thought = reasoning([]);
+  let sized = sizing([]);
+  const sizesBox = h("section.pg-why", { id: "pg-sizes", hidden: true, "aria-label": "Your bet sizes" });
   const whyBox = h("section.pg-why", { id: "pg-why", hidden: true, "aria-label": "Your reasons" });
   const workBox = h("div.pg-work", { id: "pg-work" });
   let workRow = null;
@@ -677,6 +680,7 @@ export async function show(el) {
     every = flatten(sessions, { all: true });
     skills = skillMap(all);
     thought = reasoning(all);
+    sized = sizing(all);
     if (job?.live) seen.coach = true; // something is being written there
     if (!a.hands) {
       fill(body, starting ? h("div.load", { role: "status" }, h("p", "Opening your results.")) : [rangeRow(), ownRow, tests().done.length > 0 && skillRow(), empty()]);
@@ -697,6 +701,7 @@ export async function show(el) {
         !ROOM() && [fold("week", week, "Days played", weekSay(act)), week],
         !ROOM() && a.hands >= ENOUGH && crowdRow(),
         fold("why", whyBox, "Your reasons", reasoningSay(thought)), whyBox,
+        fold("sizes", sizesBox, "Your bet sizes", sizesSay(sized)), sizesBox,
         rangeRow(), ownRow,
         skillRow(),
         fold("nums", numbers, "All the numbers", "Every situation, your habits, missed hands and drills"), numbers,
@@ -704,6 +709,7 @@ export async function show(el) {
       habit(act));
     paintWork();
     paintPieces();
+    fill(sizesBox, sizesView(sized, { example, sizeless: sizeless(), drill: known("how-much")?.available ? () => go("practice", { drill: "how-much" }) : null }));
     fill(whyBox, reasoningView(thought, { example, on: !!settings().thinkFirst, start: () => (setSetting("thinkFirst", true), go("practice")) }));
     own();
     if (seen.nums) drawNumbers();

@@ -84,12 +84,12 @@ export function openStreet(x) {
 export const readStreet = (x) => ({ steps: steps_(x.k), ...openStreet(x) });
 const steps_ = (s) => s.split(".").map((x) => (/^\d+$/.test(x) ? +x : x));
 const KIND = ["fold", "check", "call", "raise"];
-/** {flops: [id], drills: [id], hands: [[drills, flop, seat, steps, combo, 1 hard + 2 plain + 4 * kind of play, file, streets, name]]} */
+/** {flops: [id], drills: [id], hands: [[drills, flop, seat, steps, combo, 1 hard + 2 plain + 4 * kind of play, file, streets, name, for the drill "How much?" which size is right: 0 smallest, 1, 2 biggest]]} */
 export function listText(l) {
   const [flops, drills] = [[...new Set(l.map((x) => x.f))], [...new Set(l.flatMap((x) => x.ids))]];
-  return `{"flops":${JSON.stringify(flops)},"drills":${JSON.stringify(drills)},"hands":[\n${l.map((x) => JSON.stringify([x.ids.map((d) => drills.indexOf(d)), flops.indexOf(x.f), x.p, x.steps.join("."), x.c, (x.hard ? 1 : 0) + (x.plain ? 2 : 0) + 4 * KIND.indexOf(x.best), x.n, x.at, x.name])).join(",\n")}\n]}\n`;
+  return `{"flops":${JSON.stringify(flops)},"drills":${JSON.stringify(drills)},"hands":[\n${l.map((x) => JSON.stringify([x.ids.map((d) => drills.indexOf(d)), flops.indexOf(x.f), x.p, x.steps.join("."), x.c, (x.hard ? 1 : 0) + (x.plain ? 2 : 0) + 4 * KIND.indexOf(x.best), x.n, x.at, x.name, ...(x.slot === undefined ? [] : [x.slot])])).join(",\n")}\n]}\n`;
 }
-export const openList = (j) => j.hands.map(([d, f, p, s, c, k, n, at, nm]) => ({ ids: d.map((i) => j.drills[i]), f: j.flops[f], p, steps: steps_(s), c, hard: !!(k & 1), plain: !!(k & 2), best: KIND[k >> 2], n, at, name: nm }));
+export const openList = (j) => j.hands.map(([d, f, p, s, c, k, n, at, nm, slot]) => ({ ids: d.map((i) => j.drills[i]), f: j.flops[f], p, steps: steps_(s), c, hard: !!(k & 1), plain: !!(k & 2), best: KIND[k >> 2], n, at, name: nm, ...(slot !== undefined && { slot }) }));
 
 /* ---------- fetching ---------- */
 

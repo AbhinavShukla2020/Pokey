@@ -214,16 +214,6 @@ export async function prepare(dir, switched = SWITCHED) {
     gone.push(list);
     page = page.replaceAll(list, names[kind]); // it is asked for ahead
   }
-  // Turns and rivers solved ahead for Practice (late-pack.mjs): text already. The list says which file is which.
-  if (fs.existsSync(at("data/late/index.json"))) {
-    const list = JSON.parse(fs.readFileSync(at("data/late/index.json"), "utf8"));
-    const files = fs.readdirSync(at("data/late")).filter((x) => /^\d+\.json$/.test(x)).sort((a, b) => parseInt(a) - parseInt(b)).map((f) => {
-      gone.push(`data/late/${f}`);
-      return put(`late/${parseInt(f)}`, ".json", fs.readFileSync(at(`data/late/${f}`)));
-    });
-    names.late = put("late/index", ".json", `${JSON.stringify({ ...list, files })}\n`);
-    gone.push("data/late/index.json");
-  }
   // The turn over the flops of a pot (turns.mjs) and the turn cards behind single flops (next-card.mjs) are plain numbers already and keep every line. Their list says which file is which.
   for (const kind of ["turns", "next"]) {
     if (!fs.existsSync(at(`data/${kind}/index.json`))) continue;
@@ -245,6 +235,16 @@ export async function prepare(dir, switched = SWITCHED) {
     }
     names[kind] = put(`${kind}/index`, ".json", `${JSON.stringify({ ...list, files })}\n`);
     gone.push(`data/${kind}/index.json`);
+  }
+  // Turns and rivers solved ahead for Practice (late-pack.mjs): text already. The list says which file is which.
+  if (fs.existsSync(at("data/late/index.json"))) {
+    const list = JSON.parse(fs.readFileSync(at("data/late/index.json"), "utf8"));
+    const files = fs.readdirSync(at("data/late")).filter((x) => /^\d+\.json$/.test(x)).sort((a, b) => parseInt(a) - parseInt(b)).map((f) => {
+      gone.push(`data/late/${f}`);
+      return put(`late/${parseInt(f)}`, ".json", fs.readFileSync(at(`data/late/${f}`)));
+    });
+    names.late = put("late/index", ".json", `${JSON.stringify({ ...list, files })}\n`);
+    gone.push("data/late/index.json");
   }
   // The hands of the daily challenge (daily-ten.mjs), all days in two files {day: its file}, since a version has hardly room for more (batches.mjs). The page itself says which days are where.
   if (fs.existsSync(at("data/day/index.json"))) {

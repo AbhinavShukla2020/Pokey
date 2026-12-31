@@ -21,7 +21,7 @@ export const GOALS = [
   { id: "bet", name: "Bet or check", find: "bluff value c-bet barrel continuation", has: ONLY("cbet-ip", "cbet-oop", "turn-barrel", "turn-probe", "river-bet") },
   { id: "face", name: "Facing a bet", find: "raise call fold defend bluff-catch", has: ONLY("vs-cbet", "vs-raise", "draws", "turn-defence", "river-call") },
   // Turn and river drills by decision (late-drills.js).
-  { id: "late", name: "Turn and river", find: "bluff catch call fold barrel give up thin value medium hand", has: () => false, more: () => (!D.noFlops() && !narrow() && D.lateDrills()) || [] },
+  { id: "late", name: "Turn and river", find: "bluff catch call fold barrel give up thin value medium hand how much size sizes sizing bet too small too big", has: () => false, more: () => (!D.noFlops() && !narrow() && D.lateDrills()) || [] },
   // One hand with all its decisions (whole-hand.js): not a drill, a mode of its own. It stands under "Whole hands" too.
   { id: "hand", name: "The whole hand", has: () => false, mode: { mode: "hand", title: "Play the hand out" }, say: "From before the flop to the river. You hear at the end what each street was worth" },
   { id: "multi", name: "Three or more players", find: "pots multiway callers live", has: (d) => d.multi },

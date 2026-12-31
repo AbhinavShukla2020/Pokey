@@ -10,6 +10,7 @@ nested.cores = 2;
 Math.random = rng(9);
 const R = await import("../../web/js/late-ready.js");
 const D = await import("../../web/js/drills.js");
+const { sizeMark } = await import("../../web/js/size-mark.js");
 const { counts, grade } = await import("../../web/js/model.js");
 after(stopWorkers);
 await D.flopsIn;
@@ -38,11 +39,27 @@ test("ready hands are dealt at once, each once, sure and without a solve", { ski
   for (const id of R.readyIds().size ? R.readyIds() : (await R.readyList(), R.readyIds())) for (const how of [{ level: 2 }, { hard: true }]) {
     const d = await D.drill(id).make(how);
     assert.ok(d.ready, `${id} came ready`);
-    assert.ok(d.look.clear && !d.look.trivial, id);
+    if (id === "how-much") { // that it is a bet is given: the size has one right answer among the buttons
+      assert.ok(d.howMuch.length >= 3);
+      assert.deepEqual(d.howMuch.map((i) => sizeMark(d, i).mark).sort().reverse().slice(0, -1), d.howMuch.slice(1).map(() => "wrong"));
+      assert.equal(d.howMuch.filter((i) => sizeMark(d, i).mark === "fine").length, 1);
+    } else assert.ok(d.look.clear && !d.look.trivial, id);
     assert.ok(d.acts.some((_, i) => ((g) => counts(g) && g.score === 100)(grade(d, i))), id);
     const name = `${d.key}${d.hero.cards}`;
     assert.ok(!seen.has(name));
     seen.add(name);
   }
   assert.equal(solves(), 0);
+});
+
+test("a drill of ready hands only is hidden without them, and never searches", async () => {
+  for (const id of ["river-thin", "how-much"]) {
+    const d = D.drill(id);
+    assert.equal(d.available, R.readyIds().has(id));
+    if (!d.available) {
+      assert.ok(!D.lateDrills().includes(d) && d.name);
+      await assert.rejects(d.make({ level: 2 }));
+    }
+  }
+  assert.equal(workers.reduce((n, w) => n + w.sent.filter((m) => m.req?.op === "solveTo").length, 0), 0);
 });
