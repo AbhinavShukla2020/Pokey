@@ -134,7 +134,7 @@ export function begin(id, req, after) {
   if (has(id) || job?.id === id || line.some((x) => x.id === id)) return;
   failed.delete(id);
   line.push({ id, req, after });
-  navigator.storage?.persist?.().catch?.(() => {}); // or a browser short of room may drop what took so long
+  navigator.storage?.persist?.()?.catch?.(() => {}); // or a browser short of room may drop what took so long
   job ? tell() : next();
 }
 export function stop(id) {
@@ -194,8 +194,8 @@ async function next() {
 /* A phone that goes dark stops every page. While a flop is solved and the app is in front, the screen is asked to stay on. */
 let lamp = null;
 async function awake() {
-  const on = job?.state === "running" && document.visibilityState === "visible";
+  const on = job?.state === "running" && globalThis.document?.visibilityState === "visible";
   if (!on) return void (lamp?.release?.().catch(() => {}), (lamp = null));
-  if (!lamp || lamp.released) lamp = await navigator.wakeLock?.request("screen").catch(() => null);
+  if (!lamp || lamp.released) lamp = (await navigator.wakeLock?.request?.("screen").catch(() => null)) || null;
 }
 globalThis.document?.addEventListener?.("visibilitychange", awake);
