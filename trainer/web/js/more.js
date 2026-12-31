@@ -317,7 +317,7 @@ export async function show(el, opt = {}) {
             h("button.mo-tile.phone-only", { type: "button", onclick: () => pg.open("tools") }, icon(TOOLS[0].icon), h("span", h("b", "Calculators and charts"), h("small", "Equity, pot odds, combinations, opening hands"))))),
         h("h2.mo-also.mo-front", "Look up and work out"), h("div.mo-tiles.mo-tools.mo-front", tools()),
         h("h2.mo-also", "Pokey itself"), h("div.mo-tiles.mo-tools", tile(pg, "settings", "Settings", "Your game, light or dark, practice and the tutor", GEAR),
-          tile(pg, "account", "Account and data", "Where your history is kept, and Pokey on your phone", PERSON),
+          tile(pg, "account", "Account and data", store.status.problem ? h("span.bad", store.status.problem) : "Where your history is kept, and Pokey on your phone", PERSON),
           tile(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO),
           store.server.info?.user?.owner && link("friends", "Friends", "Who plays here, their hands and tutor chats, and what the tutor costs", () => go("friends"))));
     }
