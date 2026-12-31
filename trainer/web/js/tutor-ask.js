@@ -312,7 +312,7 @@ async function question(a, env) {
 }
 const NONE = "The solver has no sure answer for another question on this hand, so I ask none.";
 /** The solver's play as the hand goes on with it: the kind it takes most, then the size. Check 40%, bet 30% and bet 30% is a bet. */
-const topOf = (q) => mainOf(thin(q));
+export const topOf = (q) => mainOf(thin(q));
 const runs = () => store.all("sessions").filter((x) => x.topic === "coach").length;
 
 async function verdict(a, env) {
@@ -385,12 +385,14 @@ function icon(name) {
   return el;
 }
 
+/** The table of the end: each play beside the solver's, and what became of the reason. */
+export const rowsOf = (steps) => steps.map((x, k) => {
+  const v = x.why?.late ? null : x.why?.v; // one picked with the answer in sight does not count
+  return { n: k + 1, did: labels(x.q)[x.i], best: labels(x.q)[topOf(x.q)], play: labelOf(x.g), ok: counts(x.g) && x.g.score === 100, reason: { main: "right", minor: "true, not what matters", mixed: "half right", wrong: "wrong", none: "no reason", unknown: "not judged" }[v] || (x.think || x.gave || x.why ? "not judged" : "none given") };
+});
 /** What the end shows, as plain data. */
 async function endOf(w) {
-  const rows = w.steps.map((x, k) => {
-    const v = x.why?.late ? null : x.why?.v; // one picked with the answer in sight does not count
-    return { n: k + 1, did: labels(x.q)[x.i], best: labels(x.q)[topOf(x.q)], play: labelOf(x.g), ok: counts(x.g) && x.g.score === 100, reason: { main: "right", minor: "true, not what matters", mixed: "half right", wrong: "wrong", none: "no reason", unknown: "not judged" }[v] || (x.think || x.gave || x.why ? "not judged" : "none given") };
-  });
+  const rows = rowsOf(w.steps);
   await Promise.all(w.steps.map((x) => alive(x).catch(() => null)));
   const s = sentence(w.steps.filter((x) => x.d));
   const drill = s && (await drillFor(s.step).catch(() => null));

@@ -94,6 +94,33 @@ const LONG = { timeout: 90000 };
       await p.locator(".tchips .chip-btn", { hasText: "End this hand" }).click();
       await p.waitForSelector(".ck-keep", LONG);
     });
+    await test(`end without Claude ${size[0]}`, { size }, async (p) => {
+      await p.locator(".is-coach .act").last().click();
+      await p.locator(".is-coach .th-chips .chip-btn").first().click();
+      await p.locator(".is-coach .th-go .main").click();
+      await verdicts(p, 1);
+      await p.locator(".tchips .chip-btn", { hasText: "End this hand" }).click();
+      await p.waitForSelector(".ck-keep", LONG);
+      assert.match(await p.locator(".is-coach").last().innerText(), /Solver, mostly/);
+    });
+    await test(`reload while a reason is read ${size[0]}`, { size, claude: { exact: 1, wait: 60000 } }, async (p) => {
+      const input = p.locator(".tform textarea");
+      const act = (await p.locator(".is-coach .act").last().innerText()).split("\n")[0].toLowerCase();
+      await input.fill(`${/all-in/.test(act) ? "I go all-in" : `I ${act}`}, because they always have it here`);
+      await input.press("Enter");
+      await p.waitForFunction(() => document.querySelector(".is-coach .tm-why") && window.fakeLog.length === 1, null, LONG);
+      await p.waitForTimeout(500);
+      await p.reload();
+      await p.waitForSelector(".tf-coach");
+      await p.click("[aria-label='Past chats']");
+      await p.locator(".tpick").first().click();
+      await p.waitForSelector(".is-coach .tm-verdict", LONG);
+      const text = await p.locator(".is-coach").last().innerText();
+      assert.match(text, /There is no verdict on your reason yet/);
+      assert.doesNotMatch(text, /You gave no reason/);
+      await p.locator(".tchips .chip-btn", { hasText: "One step deeper" }).waitFor();
+      await p.shot("reloaded");
+    });
     await test(`beginner ${size[0]}`, { size, settings: { beginner: true } }, async (p) => {
       const l = await p.locator(".is-coach .act").allInnerTexts();
       assert.ok(l.length <= 3 && l.every((t) => !/%/.test(t)), `plain choices: ${l}`);

@@ -84,6 +84,55 @@ test("a talk that is loaded again goes on where it was", async () => {
   assert.equal(gone.coach.over, true);
 });
 
+test("the solver's play is the kind it takes most, not the single size with the highest share", async () => {
+  const q = S.pack(await decision("co-bb-TsTd6c|0", "Ac4c", "CO"));
+  const kinds = q.acts.map((a) => model.kindOf(model.readAct(a)));
+  assert.ok(kinds.filter((k) => k !== "check").length > 1);
+  const bets = kinds.filter((k) => k !== "check").length;
+  const split = { ...q, fr: kinds.map((k) => (k === "check" ? 0.4 : 0.6 / bets)) };
+  assert.ok(0.6 / bets < 0.4);
+  assert.notEqual(kinds[A.topOf(split)], "check");
+  assert.equal(A.rowsOf([{ q: split, i: 0, g: model.grade(S.thin(split), 0) }])[0].best, S.labels(split)[A.topOf(split)]);
+});
+
+test("a reason picked with the answer in sight does not count at the end", async () => {
+  const q = S.pack(await decision("co-bb-TsTd6c|0", "Ac4c", "CO"));
+  const x = { q, i: 0, g: model.grade(S.thin(q), 0) };
+  const rows = A.rowsOf([{ ...x, why: { v: "main", late: 1 } }, { ...x, why: { v: "main" } }, { ...x, gave: true }, x]);
+  assert.deepEqual(rows.map((r) => r.reason), ["not judged", "right", "not judged", "none given"]);
+  assert.equal(A.overall([rows[0]]), A.overall([{ ...rows[0], reason: "none given" }]), "it is counted neither for nor against the player");
+});
+
+test("a hand of the running live session is not dealt in a later question either; after it has ended it may be", async () => {
+  const N = await load("notes.js");
+  const { classOf } = await load("cards.js");
+  const d = await decision("pf|f f f", "Kh9c", "BTN");
+  const steps = [{ d, kind: "", trunk: true }];
+  const free = await A.nextStep(steps);
+  assert.notDeepEqual(free.d.hero.cards, d.hero.cards);
+  const id = N.saveSession({ start: Date.now(), sb: 1, bb: 2, n: 6, in: 200 });
+  const note = N.saveNote({ cards: [...free.d.hero.cards], when: Date.now(), session: id });
+  const x = await A.nextStep(steps);
+  assert.notEqual(x && classOf(...x.d.hero.cards), classOf(...free.d.hero.cards));
+  N.saveSession({ ...N.sessions()[0], end: Date.now(), out: 0 });
+  assert.deepEqual((await A.nextStep(steps)).d.hero.cards, free.d.hero.cards);
+  N.dropNote(note);
+  N.dropSession(id);
+});
+
+test("the question about another hand says only which hand it is, whether the answer turns or not", async () => {
+  const kinds = new Set();
+  for (const [key, hole, seat] of [["pf|f f f", "Kh9c", "BTN"], ["pf|f f f", "Ad8c", "BTN"], ["pf|f f", "Qs9s", "CO"]]) {
+    const steps = [{ d: await decision(key, hole, seat), kind: "", trunk: true }];
+    for (let x; steps.length < A.MOST && (x = await A.nextStep(steps)); steps.push(x)) {
+      if (!["near", "same"].includes(x.kind)) continue;
+      kinds.add(x.kind);
+      assert.match(x.ask, /^Same seat, but you hold [2-9TJQKA]{2}[so]?\. What now\?$/);
+    }
+  }
+  assert.deepEqual([...kinds].sort(), ["near", "same"], "both kinds of question were seen");
+});
+
 test("the hand comes from the kept plan first, then from what is proven, and nothing twice", () => {
   const plan = { ...P.makePlan({ analysis: analyse([]), sessions: [] }), topic: "facing-cbet", leak: "x", early: false };
   const leak = (drill, title) => ({ drill, drills: [drill], title });
