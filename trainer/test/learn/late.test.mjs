@@ -101,7 +101,7 @@ for (const l of LATE_LESSONS) test(`${l.id}: its questions are new, clear and to
       assert.equal(q.d.board.length, turn ? 4 : 5);
       for (const [k, a] of q.acts.entries()) {
         const g = grade(q.d, k);
-        if (g.grade === "unsure") assert.ok(q.answer(k).right && (g.deep || g.near / q.d.pot < lateLine(q.d.street)), "another size of the right play may lose too little to say");
+        if (g.grade === "unsure") assert.ok(g.under ? !q.answer(k).right : q.answer(k).right && (g.deep || g.anySize || g.near / q.d.pot < lateLine(q.d.street)), `${q.id}: another size of the right play has no verdict, unless it earns less than no bet`);
         if (KIND(a) !== q.kind) assert.ok(g.score < 100 && !q.answer(k).right, `${q.id}: ${a.t} is graded ${g.grade}`);
       }
       assert.ok(q.acts.some((_, k) => q.answer(k).right));
