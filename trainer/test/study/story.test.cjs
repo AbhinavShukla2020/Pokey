@@ -33,6 +33,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(true, at("a bet and a call: a bigger pot"));
     await shot("bet");
     await p.click(".solve-bar .btn.main");
+    await p.locator('.wk-more .tabs button', { hasText: "More" }).click({ timeout: 150000 });
     await p.waitForFunction(() => /Solved here just now/.test(document.querySelector(".wk-more")?.textContent), null, { timeout: 150000 });
     ok((await p.locator(".strip").innerText()).includes("Flop"), at("the strip has the flop in it"));
     ok(await p.locator(".strip").evaluate((e) => [...e.querySelectorAll(".st-act[aria-pressed=true]")].some((x) => /BTN: Bet 33%/.test(x.getAttribute("aria-label")))), at("with the bet that was told"));
@@ -41,6 +42,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const kept = { mode: "solver", solve: true, board: "Ks8c3dJh", pot: 1, stacks: [1, 1], ranges: ["AA", "KK"], names: ["BB", "BTN"], title: "BTN vs BB, raised pot", rake: true, story: { flop: [0, 1, 1] } };
     const was = await p.locator(".wk-acts").innerText();
     await open(kept);
+    await p.locator('.wk-more .tabs button', { hasText: "More" }).click({ timeout: 150000 });
     await p.waitForFunction(() => /Solved here just now/.test(document.querySelector(".wk-more")?.textContent), null, { timeout: 150000 });
     ok((await p.locator(".wk-acts").innerText()).slice(0, 60) === was.slice(0, 60), at("a kept spot reads its hands off the stored flop again"));
     await p.click(".back");
@@ -48,6 +50,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await ready();
     ok(/^9\./.test(await pot()), at("back in the form, the story stays"));
     await p.click(".set-past .btn.quiet");
+    await p.locator('.wk-more .tabs button', { hasText: "More" }).click({ timeout: 150000 });
     await p.waitForFunction(() => /Solved here just now/.test(document.querySelector(".wk-more")?.textContent), null, { timeout: 150000 });
     ok(await p.locator('.st.dealt[aria-label^="Flop"]').count() > 0, at("the walk opens at this turn card"));
     await shot("walk");
@@ -67,6 +70,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForSelector(".set-past .notice");
     await ready();
     await p.click(".solve-bar .btn.main");
+    await p.locator('.wk-more .tabs button', { hasText: "More" }).click({ timeout: 150000 });
     await p.waitForFunction(() => /Solved here just now/.test(document.querySelector(".wk-more")?.textContent), null, { timeout: 150000 });
     ok(/seldom takes the line/.test(await p.locator(".wk-acts").innerText()), at("after a rare line the answer is called uncertain"));
     // Not stored: nothing is made up.
