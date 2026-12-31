@@ -236,3 +236,90 @@ Marks at the lines of 80dd95b1, every play followed up well. "Wrong but fine" is
 - What a wider line for the big blind's rare first bets would have touched, counted on all 582 stored btn-bb flops: bets at the first decision in a size the range makes under 3% of the time, called wrong for 1.5 to 2.5%, are
   67,813 marks, 3.28% of all marks and 18.2% of those that say "wrong", on 544 flops.
 - Used in all: $3.10 by the own count of every start, billed $0.00.
+
+---
+
+# Fourth part: four more stored flops
+
+Written on 31 December 2026, 08:40, before any of them was solved. Only the draw and the size of the trees were looked at.
+
+**The draw** (`outside-draw-more.mjs`). Kinds of board as in Study: high card (ace, king, queen or jack, low), suits, shape. The first two button flops were low and queen-high.
+- btn-bb: the draw of seed 4000 goes on. The third flop is the next one with a high card of a kind not had yet; the fourth the same, and paired or of one suit. That gives **Kc8c4d** and **Ad8d4d**.
+- sb-bb (seed 4004, 114 stored) and a caller who is not the big blind (seed 4005, all 207 stored flops after a raise to 2.5 bb): the first flop drawn that is not of the same kind in all three ways as 8h7d2c or Qh8h4s.
+  That gives **sb-bb Td7c5c** and **utg-co Ts8d7c**.
+
+None is exchanged for another one. GTOpen needs 21.2, 20.9, 21.8 and 6.4 GB. Order: Kc8c4d, Ad8d4d, Td7c5c, Ts8d7c, one at a time, at most two starts each, at most $2.30 together. What the money does not reach is named.
+
+**Solved and counted** as in the third part: to 0.1% of the pot, every play followed up well, all plays counted, lines of 80dd95b1 (1.5% for all four). An answer that stops between 0.1 and 0.11% counts and is named; a rougher one does not count.
+
+**Limits:** at most 1% of the marks wrong, at most 0.3% at a large cost, at most 5% of the marks "wrong" fine by GTOpen; values as in the third part.
+1. **btn-bb:** counted over all four flops together, as in "Before the first btn-bb flop is solved". The two new ones are also shown by themselves, because the first two were known when this was written.
+   Missed over all four: the steps 3 to 5 written there, with the proof on the next two flops of this draw.
+2. **sb-bb and utg-co:** each by its one flop. If one misses a limit, the marks of that pot come off until more is known, and no other line is tried on that flop. utg-co stands for ten pots with such a caller; if it misses, the main session
+   decides about the other nine, of which nothing is known then.
+3. Met: nothing is changed. One flop can show a fault but not prove a pot good.
+
+These pots differ in one more way: with other good starting hands the marks of sb-bb and of such callers change too often (`pot-trust.md`), so Practice does not deal them by itself. A pass here does not change that.
+
+## Results of the fourth part (31 December 2026)
+
+| Pot | Flop | GTOpen's gap | Value apart | Marks | All wrong (large) | "Wrong" but fine |
+|---|---|---|---|---|---|---|
+| btn-bb | Kc8c4d | 0.099% | 0.008% | 7,455 | 0.30% (0.00%) | 1.64% |
+| btn-bb | Ad8d4d | 0.093% | 0.004% | 8,732 | **1.18%** (0.01%) | **7.76%** |
+| btn-bb | the two new ones | | | 16,187 | 0.75% (0.00%) | 4.43% |
+| **btn-bb** | **all four, which decides** | | | 25,947 | 0.50% (0.00%) | 2.98% |
+| **sb-bb** | Td7c5c | 0.098% | 0.001% | 12,476 | 0.05% (0.00%) | 0.35% |
+| **utg-co** | Ts8d7c | 0.097% | 0.025% | 1,699 | 0.53% (0.00%) | 2.24% |
+
+- **All three pots meet all limits**, so by the plan nothing is changed. No play called right was wrong on any flop.
+- **Ad8d4d by itself misses two limits.** About 94% of what turned there is one play: king-ten without a diamond betting into the raiser, 1.6% by us and just under 1.5% followed up. See the fifth part.
+- On btn-bb and utg-co nearly everything that turned is the first player's first bet on the flop, with hands that never make it. On sb-bb none is.
+- By GTOpen's own values at most 0.55% of the "wrong" ones would be fine on any of these flops (Ad8d4d: 0.30%): the count that follows every play up well is the stricter one.
+
+## A line of 2.0% for the first player's first bet, decided after these figures were seen
+
+Not a result of the plan, which was met. The main session decided: on the flop the first player's first bet that is 1.5 to 2.0% of the pot behind gets no grade any more in btn-bb and in the ten pots with a caller who is not the
+big blind; from 2.0% on it is wrong as before. It only takes grades away. sb-bb keeps 1.5%: its flop gives no ground for a change, and there it would hit the raiser's continuation bet. Built on branch `lead-line` (LEAD in `menu.js`).
+
+| Pot | Stored | Marks lost, by weight | Questions touched, every hand at every decision |
+|---|---|---|---|
+| btn-bb | 582 | 2.00% | 1.63% |
+| hj-co, hj-btn, co-sb | 24, 24, 12 | 1.59%, 1.50%, 1.59% | 1.50%, 1.40%, 1.38% |
+| utg-co, co-btn, utg-hj, utg-btn | 24 each | 1.0 to 1.2% | 0.9 to 1.1% |
+| utg-sb, hj-sb, btn-sb | 27, 12, 12 | 0.6 to 0.9% | 0.5 to 0.7% |
+
+With it 0.02% of the marks of the four btn-bb flops are wrong and 0.14% of the "wrong" ones fine (Ad8d4d 0.5%); on utg-co 0.03% and 0.13%. **These figures are no test of the line, because it was chosen on these flops.** For the cold
+callers it rests on one flop of one pot.
+
+---
+
+# Fifth part: flops of one suit after the button's raise
+
+Written on 31 December 2026, 09:35, before either of them was solved. Why: Ad8d4d, the only one-suit flop of the four, missed two limits by itself (1.18% of the marks wrong, 7.76% of the "wrong" ones fine).
+
+**The draw:** of the 24 other stored btn-bb flops of one suit the first two with seed 4006 (`outside-draw-more.mjs`): **9c7c5c** and **Qd7d3d**. None is exchanged.
+
+**Solved and counted** as in the fourth part, with the money left of its $2.30; stop at $216 metered, billed $0.00. If the money does not reach both, nothing is decided.
+What decides is the count with the lines the app will have: 2.0% for the big blind's first bets, 1.5% for everything else. The count with 1.5% for all is shown beside it.
+
+**Limits, for the two together, all plays, followed up well:** at most 1% of the marks wrong, at most 0.3% at a large cost, at most 5% of the "wrong" ones fine. Ad8d4d is shown beside them and does not count, because it is the reason for this test.
+- **Met:** nothing is changed for flops of one suit.
+- **Missed, any one of the three:** on all btn-bb flops of one suit a play called wrong for less than 3.0% has no grade until more is known. Nothing becomes right, and no other line is tried on these two flops.
+- Two flops can show a fault but cannot prove the other 23 good.
+
+## Results of the fifth part (31 December 2026)
+
+| Flop | GTOpen's gap | Value apart | Marks | All wrong (large) | "Wrong" but fine |
+|---|---|---|---|---|---|
+| 9c7c5c, 1.5% for all | 0.098% | 0.008% | 7,235 | 0.02% (0.00%) | 0.15% |
+| Qd7d3d, 1.5% for all | 0.099% | 0.002% | 5,332 | 0.05% (0.00%) | 0.46% |
+| both, 1.5% for all | | | 12,567 | 0.03% (0.00%) | 0.28% |
+| **both, with the lines the app will have, which decides** | | | 12,495 | 0.03% (0.00%) | 0.30% |
+| Ad8d4d, 1.5% for all, does not count here | 0.093% | 0.004% | 8,732 | 1.18% (0.01%) | 7.76% |
+
+- **Met, by a wide margin. Nothing is changed for flops of one suit.** What Ad8d4d showed was one hand of one flop close to the line, as far as these two can tell.
+- None of the marks that turned on these two flops was a first bet, so the new line of 2.0% mends nothing here; it only takes 72 marks away.
+- All six btn-bb flops together, 1.5% for all: 38,514 marks, 0.34% wrong, 0.00% large, 2.26% of the "wrong" ones fine.
+- In the drill "Playing draws", the only one of Practice's own that can deal the first player's first bet, the new line touches 0.32% of the btn-bb hands with a draw.
+- Parts four and five used $1.27 by the own count of every start, everything together $4.37, billed $0.00.

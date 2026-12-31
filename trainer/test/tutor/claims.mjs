@@ -7,7 +7,7 @@ import { afterLead } from "./after-lead.mjs";
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 import { cards as C, drills, engine, facts, load, model, stop } from "./app.mjs";
-import { playedOut, turnPlayedOut } from "./parts-truth.mjs";
+import { playedOut, solvedAgain, turnPlayedOut } from "./parts-truth.mjs";
 
 const { strength } = await load("dealer.js");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
@@ -43,7 +43,7 @@ export async function truth(d) {
   const t = {
     does, at, gap: other === undefined ? null : (d.ev[at] - d.ev[bestOf[other]]) / pot, other, noise: Math.max(0.005, d.exploit || 0), pot,
     theirs, ahead: (c) => ahead.get(c), equity: eqOf(theirs), beats: beats(theirs), ties, need: d.toCall > 0 ? model.price(d).need : null, bets: {}, river: d.street === 3, made: C.read(mine, d.board), sure: share(does),
-    open, eqAt: (c) => eq.get(c) ?? 0.5, play: await (d.street !== 2 ? playedOut(d) : d.meet?.parts ? turnPlayedOut(d) : Promise.resolve(null)).catch(() => null), // on turns and rivers: what each play brings against each single hand
+    open, eqAt: (c) => eq.get(c) ?? 0.5, play: await (d.street !== 2 ? playedOut(d) : d.meet?.parts ? (d.again ? solvedAgain(d) : Promise.resolve(d)).then((x) => x && turnPlayedOut(x)) : Promise.resolve(null)).catch(() => null), // on turns and rivers: what each play brings against each single hand
   };
   // From here on a gap is more than nothing. On a turn or river, for a play the solver seldom makes, any gap is (LATE_LINE in model.js).
   t.low = d.street > 1 && !d.limits && other !== undefined && d.freq[bestOf[other]] < 0.15 ? 0.009 / pot : t.noise;
@@ -221,11 +221,11 @@ export const REASONS = [
     const l = figs(m.input);
     return say(Math.abs(t.gap) <= SAME(t) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
-  ["a lean", /^(?:(\w+) comes out ([\d.]+) bb ahead of (\w+) here|The solver (\w+) most often here, while (\w+) comes out ([\d.]+) bb ahead)\. (?:That is less than this solution can be off|(Other good preflop ranges could change that)|(Other ranges or more bet sizes could change that)), so (?:(\w+) cannot|neither can) be called a mistake\./, (m, t, d, b) => {
+  ["a lean", /^(?:(\w+) comes out ([\d.]+) bb ahead of (\w+) here|The solver (\w+) most often here, while (\w+) comes out ([\d.]+) bb ahead)\. (?:That is less than this solution can be off|((?:Other good preflop ranges|A different answer by the other player) could change that)|(Other ranges or more bet sizes could change that)), so (?:(\w+) cannot|neither can) be called a mistake\./, (m, t, d, b) => {
     const l = figs(m.input.replace(m[0], ""));
     const G = { folding: "f", calling: "c", checking: "x", raising: "r", betting: "r", folds: "f", calls: "c", checks: "x", raises: "r", bets: "r" };
     const [most, rest] = m[1] ? [G[m[1].toLowerCase()], G[m[3]]] : [G[m[4]], G[m[5]]];
-    return say(most === t.does && rest !== most && d.acts.some((a) => kind(a) === rest) && (t.gap > 0) === !!m[1] && (!m[1] || m[9] === m[3]) && near(Math.abs(t.gap) * t.pot, +(m[2] ?? m[6]), 0.011) && Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (m[8] ? unsettled(t.gap, d) : m[7] ? d.street === 1 && t.gap >= OFF(d) - 1e-6 && t.gap < (d.view.wrong || 0) + 1e-6 : Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
+    return say(most === t.does && rest !== most && d.acts.some((a) => kind(a) === rest) && (t.gap > 0) === !!m[1] && (!m[1] || m[9] === m[3]) && near(Math.abs(t.gap) * t.pot, +(m[2] ?? m[6]), 0.011) && Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (m[8] ? unsettled(t.gap, d) : m[7] ? d.street === 1 && t.gap >= OFF(d) - 1e-6 && t.gap < ((/^A/.test(m[7]) ? d.view.lead : d.view.wrong) || 0) + 1e-6 : Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
   DEEP_SAID,
   ["uncertain answer", /most often, yet .* ahead in the same solution/, (m, t, d, b) => {
@@ -332,7 +332,7 @@ export const TIPS = [
   ["rule: size", /^The bigger the bet, the stronger|^When enough worse hands also|^When you want better hands to fold|^When a smaller bluff|^A bigger bluff has to work more often/, () => null],
   ["rule: worth the same", /^When two choices are worth the same/, (m, t) => say(Math.abs(t.gap ?? 0) <= SAME(t))],
   ["rule: better, and still no grade", /^The solver's choice is still the better one here\. We only call a play wrong when/, (m, t, d) => say(unsettled(t.gap, d))],
-  ["rule: a lean teaches nothing", /^Where two choices are this close/, (m, t, d) => say(Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (Math.abs(t.gap) < 2 * OFF(d) + 1e-6 || (d.view.close > 0 && t.gap < (d.view.wrong || 0) + 1e-6)))],
+  ["rule: a lean teaches nothing", /^Where two choices are this close/, (m, t, d) => say(Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (Math.abs(t.gap) < 2 * OFF(d) + 1e-6 || (d.view.close > 0 && t.gap < Math.max(d.view.wrong || 0, d.view.lead || 0) + 1e-6)))],
   ["rule: the price settles it", /^When the price and your hand settle a call by a wide margin/, (m, t, d) => say(!!settledPrice(t, d))],
   ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => say(t.gap < -t.noise || seldom(d) || afterLead(d) || model.deepOnes(d).length > 0)],
   ["rule: the idea first, then the size", /^First decide whether to (bet|raise), then how much/, (m, t, d) => {

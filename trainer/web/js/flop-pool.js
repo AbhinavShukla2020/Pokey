@@ -34,6 +34,22 @@ const POT = ["limped pot", "raised pot", "3-bet pot", "4-bet pot"];
 const optOf = (depth, players = 6) => ({ ...(depth !== 100 && { stack: depth }), ...(players !== 6 && { players }) });
 /** Options for preflop() at the table and stacks of an entry. */
 export const optAt = (e) => optOf(depthOf(e), e.players);
+/**
+ * One raise to 2.5 bb, all others fold and the big blind calls, 100 bb deep: how it went and what everybody has left, as preflop() says it, but without the charts, which take long to come on a
+ * slow line. Every hand solved ahead begins so. {log, seats}, or null for any other line. No size in it is one the strategy was not trained on (sizeNote() in engine.js).
+ * test/practice/plain-line.test.mjs holds it against the engine.
+ */
+export function plainLine(e) {
+  const n = e.players || 6;
+  const line = e.line.map(String);
+  const at = line.indexOf("r2.5");
+  if (depthOf(e) !== 100 || line.length !== n || at < 0 || at > n - 3 || line.at(-1) !== "c" || line.some((t, i) => i !== at && i < n - 1 && t !== "f")) return null;
+  const seat = (i) => (i + 2) % n; // the seats count from the small blind, and who comes after the big blind begins
+  return {
+    log: line.map((t, i) => ({ seat: seat(i), a: t === "f" ? { t: "f" } : t === "c" ? { t: "c", to: 2.5 } : { allin: false, t: "r", to: 2.5 } })),
+    seats: Array.from({ length: n }, (_, i) => ({ stack: i === 0 ? 99.5 : i === 1 || i === seat(at) ? 97.5 : 100 })),
+  };
+}
 
 /* ---------- how often a flop comes ---------- */
 

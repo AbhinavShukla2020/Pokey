@@ -4,7 +4,7 @@ import { without } from "./join.js";
 import { CLASS, classOf, className, combo, name, pretty } from "./cards.js";
 import { headingOf, never } from "./honest.js";
 import { byCheck, checked, tooClose } from "./close-opens.js";
-import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, betterThan, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, margin, wrongLine, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
+import { AGAIN, RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, betterThan, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, margin, wrongLine, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
 import { card, gather, glide, pokerTable as tableOf, stepTable, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
@@ -21,7 +21,7 @@ import { activity, analyse, averaged, evOf, evOfRun, flatten } from "./leaks.js"
 import { noLonger } from "./guessed-answers.js";
 import { turnParts } from "./why-parts.js";
 import { quickOnes, stillSolving } from "./study-line.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, drill, flops, isSure, tableNow, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, relive, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, coming, customDrill, drill, fetched, flops, isSure, tableNow, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, relive, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { dealWhole, wholeFrom } from "./whole-hand.js";
 import { goesOn, lessonOf, lowGame, storyOf } from "./hand-line.js";
 import { JUDGEMENT, isLive } from "./low-stakes.js";
@@ -674,7 +674,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   const rival = !g.close ? null : groups.filter((x) => x !== mine).sort((x, y) => (d.ev ? value(y) - value(x) : share(y) - share(x)))[0];
   // The share is that of betting or raising, whatever the size. Where a size was picked and the tiles show how that one does, the words say so.
   const does = kinds && !simple && isAggro(d.acts[i]) && share(mine) - d.freq[i] >= 0.01 ? `The solver ${d.acts[i].t === "b" ? "bets" : "raises"} ${pct(share(mine))} of the time, in several sizes` : `The solver does this ${pct(share(mine))} of the time`;
-  const cost = d.marks ? (counts(g) ? MARK_SAY : NO_MARK) : checked(d.freq, i) && !g.tied && counts(g) ? `${byCheck(d)}${d.freq.words && byCheck(d).includes("count") ? ", not by our chart" : " than our chart"}` : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? (g.near !== undefined ? `${g.near < 0.005 ? "A hair" : value2(g.near)} behind: does not count` : `${unsureSay(g, value2)} does not count for or against you`) : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
+  const cost = d.marks ? (counts(g) ? MARK_SAY : NO_MARK) : checked(d.freq, i) && !g.tied && counts(g) ? `${byCheck(d)}${d.freq.words && byCheck(d).includes("count") ? ", not by our chart" : " than our chart"}` : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? (g.near !== undefined ? `${g.near < 0.005 ? "A hair" : value2(g.near)} behind: does not count` : `${g.again && reasonsOf(d, i, { simple }).plain?.text.includes(AGAIN) ? "This" : unsureSay(g, value2)} does not count for or against you` /* the reason below begins with why */) : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
     : g.loss === null ? g.score === 100 ? does
       : share(mine) < 0.005 ? `${cap(word(mine))} is almost never the solver's play` : `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`
     : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : does
@@ -705,9 +705,9 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     tools.append(s);
   }
   const planned = planNote(e);
-  const looks = !fresh && !e.since && !d.howMuch && !d.marks && !d.proxy && !d.rough && !!(d.view || d.multi) && counts(g) && !(d.meet && /looks natural/.test(reasonsOf(d, i).plain?.text)) ? hardSay(d, holding, d.look || undefined) : ""; // not where the reason says already what looks natural
+  const looks = !fresh && !e.since && !d.howMuch && !d.marks && !d.proxy && !d.rough && !!(d.view || d.multi) && counts(g) && !((p) => p?.lure || /looks natural/.test(p?.text))((d.meet || d.multi) && reasonsOf(d, i).plain) ? hardSay(d, holding, d.look || undefined) : ""; // not where the reason says already what looks natural
   // Looks and is stands with the verdict. On a phone it takes the place of how often the solver does it (.pr-ontile): the tile above has that share.
-  const looksEl = looks && (([, say, why]) => h("span.pr-looks", say, why && h("span", why), "."))(/^([^:]*)(: .*)?\.$/.exec(looks));
+  const looksEl = looks && (([, say, why]) => h("span.pr-looks", { class: g.score < 100 && (d.look || lookOf(d)).seems === kindOf(d.acts[i]) ? "twice" : "" }, say, why && h("span", why), "."))(/^([^:]*)(: .*)?\.$/.exec(looks));
   const onTile = looks && Math.abs((simple ? 0 : share(mine) - d.freq[i])) < 0.01 && [`The solver does this ${pct(share(mine))} of the time`, `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`, `${cap(word(mine))} is almost never the solver's play`].includes(cost1);
   const turned = !fresh && !e.since && counts(g) && turnSay(d.turn); // where the same hand is the other way round
   // One idea that comes back and a word on how rough the answer is: one paragraph.
@@ -773,7 +773,7 @@ function rangeAnswer(e) {
   const word = (i) => (!q.options[i].cards ? q.options[i].text : q.street ? q.options[i].cards.map(pretty).join("") : className(classOf(...q.options[i].cards)));
   return h("div.pr-fb.land",
     h("div.pr-grade", { role: "status" }, h("span.pr-mark", { class: e.right ? "ok" : "bad" }, icon(e.right ? "check" : "cross")), h("h3", { class: e.right ? "ok" : "bad" }, e.right ? "Right" : "Wrong"),
-      h("span.num", e.right ? word(e.i) : `Better: ${word(q.right)}`)),
+      !q.after[0]?.startsWith(`${word(q.right)} `) && h("span.num", e.right ? word(e.i) : `Better: ${word(q.right)}`)), // else the sentence below begins with it
     q.after.map((t) => h("p.pr-better", t)),
     q.type !== "which" && rangeView(q.d, { picked: q.picks?.[0], who: q.d.seats[q.d.hero.seat].name }),
     q.d.exploit > 0 && h("p.soft.pr-exact", `From a solution within ${pct(q.d.exploit, 1)} of the pot. Another equally good one could mix a little differently.`));
@@ -835,7 +835,7 @@ function leftOpen() {
   const o = openRun();
   if (!o || (o.mode === "drill" ? !o.drill : !NAMES[o.mode])) return null;
   let d = o.mode === "drill" ? drillBy(o.drill) : undefined;
-  if (o.mode === "drill" && (!d || d.available === false)) return null;
+  if (o.mode === "drill" && (!d || (d.available === false && !coming(d)))) return null;
   if (o.everything) d = wider(d);
   const about = o.mode === "retest" ? layout(o.focus) && focusOn(o.focus) : undefined;
   // A re-test is one go: it waits half an hour, as after an answer (cutShort).
@@ -919,16 +919,24 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const uncut = () => {
     const tip = fb.querySelector(".pr-fb .co-tip");
     if (!tip) return;
+    const all = tip.closest(".pr-fb");
+    // Both can still change when the rest does not: words get their explanations, low stakes come in later.
+    for (const x of [tip, all.querySelector(".co-low")]) if (x && resized) resized.observe(x);
     tip.style.marginBlockStart = "";
+    all.classList.remove("rule-first");
     const told = dock.querySelector(".told");
     const on = told ? dock : dock.querySelector(".pr-next");
     if (!on || !root.matches(".done") || !matchMedia("(max-width:760px) and (min-height:501px)").matches) return;
     const [r, end] = [tip.getBoundingClientRect(), on.getBoundingClientRect().top];
     const top = r.top + scrollY;
+    // Without room for low stakes and the rule, the rule comes first: pushed off the screen nobody would know of it.
+    const low = all.querySelector(".co-low:not([hidden])")?.getBoundingClientRect();
+    if (low && low.top < r.top && top + r.height > end && low.top + scrollY + r.height <= end) return all.classList.add("rule-first");
     // offsetTop: where the shares come to rest, they may still be on their way up
     if (top < end + (told?.offsetTop || 0) && top + r.height > end) tip.style.marginBlockStart = `${Math.ceil(end + (told?.offsetTop || 0) - top + parseFloat(getComputedStyle(tip).marginBlockStart) + 6)}px`;
   };
-  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => requestAnimationFrame(uncut)).observe(fb); // in the next frame: a change of what is observed, made while it is told of one, is an error to the browser
+  const resized = typeof ResizeObserver !== "undefined" && new ResizeObserver(() => requestAnimationFrame(uncut)); // in the next frame: a change of what is observed, made while it is told of one, is an error to the browser
+  resized && resized.observe(fb);
   const dock = h("div.pr-dock");
   // On a phone the settings are a sheet over the hand: a tap beside it puts it away.
   const menu = h("div.panel.pr-menu", { hidden: true, onclick: (ev) => ev.target === menu && matchMedia(SHEET).matches && toggleMenu() });
@@ -1025,7 +1033,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const say = h("div.pr-say", { role: "status" }, p, h("div.bar", i));
     const box = h("div.load.pr-coming", say);
     const lay = () => {
-      if (!box.firstElementChild.matches(".felt")) box.prepend((keep && stage.querySelector(".felt")) || coming());
+      if (!box.firstElementChild.matches(".felt")) box.prepend((keep && stage.querySelector(".felt")) || backsUp());
       fill(stage, box);
     };
     // Quick spots should not flash a loading message.
@@ -1445,6 +1453,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   let bringing = null; // told how the solve goes that the question of an earlier visit needs
   /** What a drill after the flop waits for: flops are stored, so at most a turn, or a turn and a river, is left to solve. */
   const solves = () => {
+    if (chosen && fetched(chosen)) return "Fetching the next hand"; // if its file is slow one is looked for here as well (eitherDeal() in drills.js)
     const last = chosen?.plan && onHandFor(chosen) ? Math.max(...chosen.plan.street) : 0;
     return last > 1 ? `Solving a turn${last > 2 ? " and a river" : ""} on this device for the next spot` : "Finding a spot";
   };
@@ -1882,7 +1891,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   };
 }
 
-const coming = () => {
+const backsUp = () => {
   const backs = (n) => Array.from({ length: n }, (_, i) => h("span.deal", { style: { "--i": i } }, card(0, { back: true })));
   return h("div.felt", { "aria-hidden": "true" }, tableTop(), h("div.middle", h("div.board", backs(3))), h("div.seat.hero", { style: { left: "50%", top: "88%" } }, h("span.cards.mine", card(0, { back: true }), card(0, { back: true }))));
 };
@@ -2221,7 +2230,7 @@ export async function show(el, opts = {}) {
       else why = v.error;
     } else d = drillBy(opts.drill);
     if (opts.everything && d?.available) d = wider(d);
-    if (d && d.available !== false) startDrill(el, d, exit, opts.most);
+    if (d && (d.available !== false || coming(d))) startDrill(el, d, exit, opts.most);
     else {
       picker(el);
       toast(d ? d.error || "The solved flops for this drill are not available yet." : why);

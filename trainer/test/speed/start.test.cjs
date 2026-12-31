@@ -242,7 +242,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     await c.close();
 
     /* the release before is in the browser's store: its js/app.js, which has the same name in every release, and the files that one asks for */
-    const prior = await copy("prior", (edit) => edit("js/trust.js", (s) => s + "\nwindow.oldTrust = true;\n"));
+    const prior = await copy("prior", (edit) => edit("js/trust.js", (s) => s + "\nif (globalThis.window) window.oldTrust = true;\n"));
     for (const kept of [true, false]) {
       c = await lasting();
       // Gone: the browser never got them whole, so it has only js/app.js, and the host no longer has them. (Not with route(): that turns the browser's store off.)
@@ -267,7 +267,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
       await c.close();
     }
 
-    const same = await copy("same", (edit) => edit("js/trust.js", (s) => s + "\nwindow.oldTrust = true;\n"));
+    const same = await copy("same", (edit) => edit("js/trust.js", (s) => s + "\nif (globalThis.window) window.oldTrust = true;\n"));
     c = await lasting();
     await set({ root: same, cache: "max-age=600" });
     p = await visit(c);
