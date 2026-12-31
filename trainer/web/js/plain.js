@@ -639,7 +639,7 @@ export function tempts(said) {
 /** Sentences that teach by themselves, the most telling first: what a plain hand keeps in view. */
 const TELLS = [/^Ask who calls a bet/, /^What speaks against a (?:bet|raise)/, /^If you bet, (?:the worse|most of)/, /^(?:So a bet needs|A raise would need) /, /^Worse hands.* will still pay you/, /^What the bet earns over a check/, /^A bet can win the pot now/, /^Raise, and worse/, /^When somebody goes on after/,
   /^The price looks fair, but/, /too, the other card is usually better/, /^Pair your /, /^(?:On the price alone|You get a fair price|The price is not the problem)/, /^Two cards of one suit are not enough/, /is ahead of all the hands without a pair/, /makes three of a kind on about/, /^Both cards are/, / still the favourite\./, /so often that the raise makes money right there/,
-  /players still have to act behind you, and/, /^When it is called you win less/, /^A raise can win /, /^But more bets are coming/, /^\S+ (?:bets|raises|has bet)[^,]*, and (?:that is|nearly) /, /holds its own against|wins at least as often/, /^Your blind is already in/, /^You put in /, /^Only \S+ cards in the deck/, /^Hardly any of the hands/, /^Your .* (?:is|are) (?:almost always|seldom) /, /offsuit with a wide gap/];
+  /players still have to act behind you, and/, /^When it is called you win less/, /^A raise can win /, /^But more bets are coming/, /^There is no hurry to bet: /, /^You are ahead of many hands that call a bet/, /^You act last, so a check shows/, /^(?:But e|E)nough worse hands /, /^\S+ (?:bets|raises|has bet)[^,]*, and (?:that is|nearly) /, /holds its own against|wins at least as often/, /^Your blind is already in/, /^You put in /, /^Only \S+ cards in the deck/, /^Hardly any of the hands/, /^Your .* (?:is|are) (?:almost always|seldom) /, /offsuit with a wide gap/];
 /**
  * After a right answer. On a hand that the usual habits get wrong (habits.js) the first words are the play they make and what breaks it here, counted by thought() as if
  * it had been chosen; `lure` says so. On any other hand `short` is the one sentence that tells most, "" where no habit fails and nothing has to be learned: the panel shows that alone and keeps
@@ -663,8 +663,9 @@ export function afterRight(d, i, p, opt, idea, less, stands) {
   }
   if (g.close) return p;
   const all = [first, ...more];
-  const best = l.trivial ? "" : TELLS.map((re) => all.find((s) => re.test(s))).find(Boolean) || first;
-  const keep = (s) => s === best || RESTS.test(s) || /^Our chart |is no mistake|is fine now and then/.test(s);
+  const best = l.trivial ? "" : TELLS.map((re) => all.find((s) => re.test(s))).find(Boolean) || all.find((s) => !/^\S+ (?:bets|raises|has bet)\b.* but /.test(s)) || ""; // what they bet with, "but also" something else, is no reason by itself
+  const before = /^But /.test(best) && all[all.indexOf(best) - 1]; // what the "but" answers
+  const keep = (s) => s === best || s === before || RESTS.test(s) || /^Our chart |is no mistake|is fine now and then/.test(s);
   return { ...p, short: all.filter(keep).join(" ").replace(/^(?:But|So|And) (\w)/, (_, c) => c.toUpperCase()), more: all.filter((s) => !keep(s)).join(" ") };
 }
 /** What the thought has said already does not come again below it. */
@@ -937,7 +938,7 @@ function level(d, i, x, best, g) {
   if (g.thin) return ""; // below
   // The play without a grade is itself the one that came out ahead.
   if (x.gap < 0 && !counts(g) && kindOf(d.acts[i]) !== kindOf(best) && d.ev[i] === Math.max(...d.ev)) return `The solver mostly ${does(best)} here. ${cap(ing(d.acts[i]))} comes out a little ahead, but by too little to call it better.`;
-  if (x.gap < 0) return `Both are fine here: the solver ${does(best)} ${often >= 0.6 ? "most of the time" : often - other < 0.05 ? "about half the time" : "more often"}, and ${ing(alt)} earns at least as much.`;
+  if (x.gap < 0) return `Both are fine here: the solver ${does(best)} ${often >= 0.97 ? "nearly every time" : often >= 0.6 ? "most of the time" : often - other < 0.05 ? "about half the time" : "more often"}, and ${ing(alt)} earns at least as much.`;
   if (x.late && lateOpen(g) && kindOf(d.acts[i]) !== kindOf(best)) return `${cap(ing(best))} is the better play here, but ${rangesSay(g)} that, so ${ing(alt)} gets no grade.`;
   if (g.ranges === "lead" && kindOf(d.acts[i]) !== kindOf(best)) return `${cap(ing(best))} is a little better here, but ${rangesSay(g)} that, so ${ing(alt)} gets no grade.`;
   if (g.ranges === true && kindOf(d.acts[i]) !== kindOf(best)) return `With our ranges ${ing(best)} is better here, but other good ranges could change that, so ${ing(alt)} gets no grade.`;
