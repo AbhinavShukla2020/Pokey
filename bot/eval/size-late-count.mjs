@@ -67,6 +67,33 @@ export function plays(recs, ref, { all = false } = {}) {
   }
   return out;
 }
+/** The same for today's marks of the kind of play (`whole` false) or of the whole answer, size and all: every choice of every hand. Any size of the finer solve speaks for its kind. */
+export function marks(recs, ref, whole) {
+  const out = [];
+  for (const r of recs) for (const row of r.rows) {
+    const f = row[ref];
+    if (!row.dealt || !f) continue;
+    const by = new Map(f.hands.map((h) => [h[0], h]));
+    const held = sum(row.app.map((h) => h[1]));
+    for (const h of row.app) {
+      const [d, g] = [decisionOf(r, row, h), by.get(h[0])];
+      if (!g) continue;
+      const base = Math.max(d.toCall > 0 ? M.price(d).win : d.pot, 1);
+      const groups = whole ? d.acts.map((a, i) => ({ i, a: [f.a.findIndex((b) => near(a, b))] })) : M.byKind(d).map((k) => ({ i: k.i, a: f.a.map((_, j) => j).filter((j) => M.kindOf(f.a[j]) === k.kind) }));
+      if (groups.some((k) => !k.a.length || k.a[0] < 0)) continue;
+      const [ev, fr] = [groups.map((k) => Math.max(...k.a.map((j) => g[3][j]))), groups.map((k) => sum(k.a.map((j) => g[2][j])))];
+      const all = Math.max(...g[3]);
+      const mine = M.byKind(d);
+      groups.forEach((k, n) => {
+        const m = M.grade(d, k.i, { simple: !whole });
+        const lost = (Math.max(...d.ev) - (whole ? d.ev[k.i] : Math.max(...mine[n].all.map((j) => d.ev[j])))) / base;
+        const ref = Math.max(0, all - ev[n]) / base;
+        out.push({ r, row, d, i: k.i, w: h[1] / held / groups.length, kindOk: true, own: [], top: 0, freq: whole ? d.freq[k.i] : sum(mine[n].all.map((j) => d.freq[j])), loss: Math.max(0, lost), ref, refAll: ref, right: ref < EVEN || fr[n] >= 0.15 || fr[n] >= Math.max(...fr) - 1e-6, today: !M.counts(m) ? "unsure" : m.score < 100 ? "wrong" : "fine" });
+      });
+    }
+  }
+  return out;
+}
 /** {given, false, large, wrongFalse, unknown, share} of some marks, and the error of `false` by flops. `mark(x)`. */
 export function count(xs, mark, part = () => true) {
   const flops = {};
@@ -139,6 +166,12 @@ if (process.argv[1]?.endsWith("size-late-count.mjs")) {
         console.log(n.padEnd(14), line(c), passes(c) ? "PASS" : "FAIL");
         for (const [g, f] of Object.entries(GROUPS)) console.log("  " + g.padEnd(12), line(count(xs, m, (x) => !x.lost && f(x))));
         console.log("  every decision of the street", line(count(plays(mine, ref, { all: true }), m)));
+      }
+      for (const [n, whole] of [["KIND of play", false], ["WHOLE answer", true]]) {
+        const ys = marks(mine, ref, whole);
+        const c = count(ys, (x) => x.today);
+        console.log(n.padEnd(14), line(c), c.bad[0] + c.bad[1] <= 0.015 && c.large[0] <= 0.003 ? "within 1.5 / 0.3" : "OVER 1.5 / 0.3");
+        for (const g of ["used < 2%", "2 to 15%", "15% and more", "loss < .5%", ".5 to 1.5%", "1.5 to 2.5%", "2.5 to 5%", "5% and more"]) console.log("  " + g.padEnd(12), line(count(ys, (x) => x.today, GROUPS[g])));
       }
       const hero = xs.filter((x) => !x.lost && COMBOS[x.r.hero].every((c) => x.d.hero.cards.includes(c)));
       console.log("  only the hand dealt", line(count(hero, (x) => x.today)));

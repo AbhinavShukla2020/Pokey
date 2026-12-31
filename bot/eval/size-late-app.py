@@ -14,7 +14,7 @@ import modal
 LOCAL = modal.is_local()
 NAME, ACCOUNT = "size-late", 170.0
 CORES, GIB, RATE = 2, 2, 2 * 0.0473 + 2 * 0.0080
-SECONDS, BATCH = 900, 30
+SECONDS, BATCH = 900, 60
 PACK = pathlib.Path(sys.argv[1]).resolve() if LOCAL and len(sys.argv) > 1 else pathlib.Path("/none")
 app = modal.App(NAME)
 store = modal.Volume.from_name(NAME, create_if_missing=True, version=2)
