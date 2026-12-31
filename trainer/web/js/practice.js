@@ -29,6 +29,7 @@ import { inOrder, nextCard, putOff } from "./review-cards.js";
 import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, HARDNESS, canHard, choice, endlessMix, fits, hardness, suits } from "./mix.js";
 import { hardSay, lookOf } from "./habits.js";
+import { threeSum } from "./three-sum.js";
 import { lately, turnSay } from "./pre-sheet.js";
 import { holding } from "./multiway-lib.js";
 import { hint, why as reasonsOf } from "./why.js";
@@ -1578,6 +1579,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       q2 > 0 && h("div", h("b.num", `${q1} of ${q2}`), h("span", "range questions right")),
       after.evHands > 0 && h("div", h("b.num", unit().money ? unit().say(after.evLost) : after.evLost.toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
       chosen?.book && ((t) => t && h("p.pr-kept", t))(runSay(run.all)),
+      chosen?.id === "vs-3bet" && ((l) => l.length > 0 && h("div.stackv.pr-threesum", h("h2", "Facing a 3-bet"), l.map((t) => h("p", t))))(threeSum(run.all)),
       !test && stepPanel(),
       ((l) => l.length > 0 && h("p.soft.pr-hardrun", `${plural(l.length, "hard hand")}, ${l.filter((e) => e.g.score === 100).length} right. Hard hands do not lower your averages in Progress.`))(run.all.filter((e) => scored(e) && (e.d.picked || e.d.look?.hard))),
       unsure > 0 && h("p.soft", `${plural(unsure, "more answer")} ${unsure === 1 ? "is" : "are"} not graded and not counted: ${why}.`),

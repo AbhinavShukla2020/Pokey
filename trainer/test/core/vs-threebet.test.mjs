@@ -67,5 +67,31 @@ test("the drill deals clear hands only, both answers, at six and eight seats", a
     }
     assert.ok(n.call >= 8 && n.fold >= 8, JSON.stringify(n));
   }
-  await assert.rejects(drill.make({ hard: true }), /what looks right is right/);
+  await assert.rejects(drill.make({ hard: true }), /none fools most/);
+});
+test("what the summary says of all these hands is true of the file", async () => {
+  const { threeSum, TRAP } = await load("three-sum.js");
+  for (const p of file.pots.filter((x) => x.deal)) {
+    const clear = Object.entries(p.marks).filter(([, m]) => m[0] !== "close" && !m[7]);
+    for (const [h, m] of clear) {
+      if (h.length === 2) assert.equal(m[0], "call", `${h} ${p.id}: every pair is a call`);
+      if (m[0] === "fold" && m[6] < 10) assert.ok(h[2] === "s", `${h} ${p.id}: the folds that are asked are suited`);
+    }
+    assert.ok(clear.some(([, m]) => m[0] === "fold" && m[5] > m[4]), "the chart calls some of the folds");
+  }
+  for (const h of TRAP.match(/such as (\w+) or (\w+)/).slice(1)) assert.ok(file.pots.some((p) => p.deal && p.marks[h]?.[0] === "fold" && !p.marks[h][7]) && file.pots.every((p) => !p.deal || p.marks[h]?.[0] !== "call"), h);
+  const one = async (h, t) => { let k = 0; while (C.className(k) !== h) k++; const d = await at(POTS[0].line, k); return { d, i: i(d, t), g: M.grade(d, i(d, t)) }; };
+  const say = threeSum([await one("J8s", "c"), await one("T6s", "f"), await one("55", "f")]).join(" ");
+  assert.match(say, /^You called with 1 of 2 hands that should fold: J8s\. You folded the one hand that should call: 55\./);
+  assert.deepEqual(threeSum([]), []);
+});
+test("the five players of this spot: what each does, and only here", async () => {
+  const H = await load("habits.js");
+  const does = async (line, h) => { let k = 0; while (C.className(k) !== h) k++; return H.sayings(await at(line, k)).map((x) => x.kind[0]).join(""); };
+  assert.equal(await does(POTS[0].line, "55"), "ccfcf");
+  assert.equal(await does(POTS[0].line, "J8s"), "fcfff");
+  assert.equal(await does(POTS[1].line, "86s"), "fcffc");
+  assert.equal(await does(POTS[2].line, "KJs"), "ccfff"); // the button acts last there
+  assert.equal(H.lastAgainst3(["f", "f", "f", "r2.5", "f"], 6), null);
+  assert.equal(H.sayingsOf({ s: 0, k: M.preKey(POTS[0].line, 100, 6), c: C.COMBOS[C.classCombos(C.classOf(12, 13))[0]], x: ["f", "c", "r22"].map(M.readAct), p: "BTN" }).length, 5);
 });

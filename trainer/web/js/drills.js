@@ -382,7 +382,7 @@ async function preflopDeal(what, opt) {
     const any = () => [...leftOf("hard").values()].some(Boolean);
     if (!any()) round = true;
     if (!any()) {
-      if (opt.hard && !all) throw Object.assign(new Error("None of the hands we are sure of here is a hard one: what looks right is right. Choose Adapts to play them, or another drill."), { spent: true });
+      if (opt.hard && !all) throw Object.assign(new Error("None of the hands we are sure of here is a hard one: each of them fools some players, none fools most. Choose Adapts to play them, or another drill."), { spent: true });
       if (opt.hard) throw spent(all, first);
       aim = "live";
     }

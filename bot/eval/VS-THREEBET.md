@@ -64,3 +64,8 @@ Five players, as many as after the flop:
 QQ or better and AK they raise again, as today.
 
 **Hard** stays what it is everywhere: the grade is clear and at least half of the players are wrong, so three of the five. It holds for the opener against one 3-bet with nobody else in, for every opener and 3-bettor. If nothing or hardly anything comes out as hard, that is the result, and the drill goes on saying so.
+
+### What came out
+
+**None of the 27 is hard.** Each hand catches at most two of the five players: the pairs and the pretty calls catch *scared* and one other, the folds catch *attached*, and 75s and 86s *pretty* as well. Only one hand (AQs v BB) now catches nobody, where 16 did before, so the drill deals fewer dull hands on Adapts. Nothing was changed after the count.
+Why: the clear hands are the ends of the range. Those that would fool most players are close, and close hands are not graded.
