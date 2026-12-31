@@ -76,6 +76,8 @@ export async function finishNote(x, open) {
     open(key);
   }, { title: "Finish the hand", use: "Review it", note: { ask: t.ask, hand: x.cards ? "" : x.hand, seat: t.seat, told: told(x), check } });
 }
+/** Hands from elsewhere in the app, those already here left alone: {added, known, full, lost}. */
+export const keepAll = (hands) => keep(hands);
 /** `hold`: a hand somebody just told stays for this visit even where the browser has no room for it. */
 function keep(hands, hold = false) {
   const have = new Set(kept().map(keyOf));
@@ -187,7 +189,7 @@ export function show(root, { key, open, close, exit = close }) {
       const soon = own.more ? `If it goes on like this, about ${own.more} more hands would show whether there is one.` : "";
       const first = own.early[0];
       const none = first ? [h("p", h("b", `${first.title}? `), `That went wrong in ${first.hands.length} hands, which can still be chance. ${own.more ? `About ${own.more} more hands would tell.` : "More hands would tell."}`), h("div.wrap", see({ ...first, early: true }))]
-        : [h("p", !own.n ? "Nothing is graded yet." : own.wrong ? `Nothing goes wrong again and again so far. A pattern needs at least ${CASES} hands with the same mistake, and more of them than chance explains. ${soon}` : `Nothing went wrong in ${own.graded === 1 ? "the graded hand" : `the ${own.graded} graded hands`}, so there is nothing to look for yet.${own.graded < 20 ? " So few hands do not prove that you play well." : ""}`)];
+        : [h("p", !own.n ? "None of your own hands is graded yet. Hands against bots are not counted here." : own.wrong ? `Nothing goes wrong again and again so far. A pattern needs at least ${CASES} hands with the same mistake, and more of them than chance explains. ${soon}` : `Nothing went wrong in ${own.graded === 1 ? "the graded hand" : `the ${own.graded} graded hands`}, so there is nothing to look for yet.${own.graded < 20 ? " So few hands do not prove that you play well." : ""}`)];
       fill(habits, h("h2", own.leaks.length ? "What goes wrong again and again" : "Patterns in your hands"), own.leaks.length ? own.leaks.slice(0, 3).map(one) : none,
         own.n > 0 && h("p.soft.small", `From ${own.graded} graded ${own.graded === 1 ? "hand" : "hands"} of your own. Practice is counted apart.${own.guessed ? ` ${own.guessed} ${own.guessed === 1 ? "decision is" : "decisions are"} left out, because a bet size was guessed.` : ""}`));
     }

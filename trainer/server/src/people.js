@@ -117,7 +117,7 @@ export function people(db, cfg, coach) {
         const recent = meta("study")[0]?.doc.recent;
         const spots = (Array.isArray(recent) ? recent : []).slice(0, 12).map((x) => ({ name: text(x?.name, 200), sub: text(x?.sub, 200), at: whole(x?.t) }));
         const saved = meta("spot-%").map(({ doc, at }) => ({ name: text(doc.name, 200), sub: text(doc.sub, 200), at: whole(doc.created) || at }));
-        const own = meta("hh-%").reduce((n, { doc }) => n + (Array.isArray(doc.hands) ? doc.hands.length : 0), 0);
+        const own = meta("hh-%").reduce((n, { doc }) => n + (Array.isArray(doc.hands) ? doc.hands.filter((x) => x?.site !== "Against bots").length : 0), 0); // hands kept from the bot table are no real games
         return { ...row(r), spots, saved, own };
       },
       /** The latest hands first. The tally says how many each run holds, so only the runs on this page are read. */

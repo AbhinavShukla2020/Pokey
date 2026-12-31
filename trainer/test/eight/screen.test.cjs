@@ -60,11 +60,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.setViewportSize(was);
   await p.go("play", {});
   await p.waitForSelector(".playlobby");
-  await p.waitForFunction((x) => document.querySelectorAll(".playsize-pick button").length === x, big ? 4 : 2);
-  ok((await p.locator(".playart .seat").count()) === (big ? 8 : 6), "Play sets the player's table");
+  await p.waitForFunction((x) => document.querySelectorAll(".playsize-pick button").length === x, big ? 4 : 3);
+  ok((await p.locator(".playart .seat").count()) === 8, "Play sets the player's table");
   await p.click(".playsit");
   await p.waitForSelector(".playacts, .nexthand", { timeout: 60000 });
-  ok((await p.locator(".playstage .seat").count()) === (big ? 8 : 6), "and deals it");
+  ok((await p.locator(".playstage .seat").count()) === 8, "and deals it");
   ok(/\$/.test(await p.innerText(".playstage")), "with stacks in dollars");
   if (await p.locator(".playsize input").count()) {
     // Hands are dealt at random: after a raise the least one allowed can be more than $60.

@@ -233,8 +233,10 @@ export function openWalk() {
 export async function savedHands(most = 6) {
   const { kept } = await import("./handhistory.js");
   const own = [];
+  let bots = 0; // a session against bots keeps up to ten hands: two are listed here, so that they do not push out the real ones
   for (const x of kept()) {
     if (own.length >= most) break;
+    if (x.site === "Against bots" && ++bots > 2) continue;
     const r = fromHistory(x);
     if (r.hand) own.push({ hand: r.hand, when: x.when || 0 });
   }
