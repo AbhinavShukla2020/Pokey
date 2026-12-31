@@ -1882,11 +1882,11 @@ function playFrom(entry, p, hc, at, fair = false, via = null, late = false) {
   let want = null; // {free, facing}: the kind of play to look for on this street
   const newWant = () => (want = { free: pick(["check", "raise"]), facing: pick(["fold", "call", "raise"]) });
   if (hunts) newWant();
-  /** How well a decision suits: 3 what is looked for, 1 it has a grade at least, 0 neither. A trap with another right answer is worth no more than any graded decision: preferred, the kind that is common anyway would become the answer to everything. */
+  /** How well a decision suits: 3 what is looked for, 2 another trap against a bet, 1 it has a grade at least, 0 neither. With no bet yet another trap is worth no more than any graded decision: on a river nearly all of them want a bet, so preferred they would make "bet" the answer to everything. */
   const worth = (d) => {
     if (d.proxy || d.rough) return 0;
     const a = askOf(d);
-    return !a.sure ? 0 : a.trap && a.right === want[d.toCall > 0 ? "facing" : "free"] ? 3 : 1;
+    return !a.sure ? 0 : !a.trap ? 1 : a.right === want[d.toCall > 0 ? "facing" : "free"] ? 3 : d.toCall > 0 ? 2 : 1;
   };
   let hurried = true; // is the player waiting for it?
   let hurry = () => {};
@@ -1989,7 +1989,7 @@ function playFrom(entry, p, hc, at, fair = false, via = null, late = false) {
         if (next && value(next) > best.v) best = { got: next, run: [...run], v: value(next) };
       }
       run.splice(0, 2, ...best.run);
-      if (best.v === 3) best.got.decision.picked = true;
+      if (best.v > 1) best.got.decision.picked = true;
       return best.got;
     }
     const dull = (x) => x.over || x.decision.proxy || x.decision.rough || x.decision.look.trivial;
