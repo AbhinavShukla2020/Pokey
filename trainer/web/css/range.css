@@ -51,7 +51,7 @@
 @media(max-width:980px){.hr-top{grid-template-columns:minmax(0,1fr);gap:20px}}
 @media(max-width:760px){.hr-kinds{margin-inline:-14px;border-radius:0}.hr-row{grid-template-columns:minmax(0,1fr) 84px 74px;gap:2px 10px;padding-inline:14px}.hr .fr-bar .seg{width:100%}.hr .fr-bar .seg button{flex:1 0 auto;padding-inline:9px}.hr .fr-bar .seg{overflow-x:auto;scrollbar-width:none}.os-flop{align-items:flex-start;gap:12px}.os-flop .baize .card{--w:34px}.os-flop p{font-size:16px}}
 @media(max-width:980px){.rp-views,.rp-two,.fr-top{grid-template-columns:minmax(0,1fr);gap:18px}.fr-top{gap:12px;margin-bottom:18px}}
-@media(min-width:981px){.rp-tab{display:none}.rp-tools{margin-top:-52px;justify-content:flex-end;pointer-events:none}.rp-tools .btn{pointer-events:auto}.rp-spot{min-height:64px;padding-inline-end:150px}}
+@media(min-width:981px){.rp-tools{margin-top:-52px;justify-content:flex-end;pointer-events:none}.rp-tools :is(.btn,.rp-tab){pointer-events:auto}.rp-tools>.wrap{margin-inline-start:0}.rp:has(.rp-tools) .rp-spot{min-height:64px;padding-inline-end:360px}}
 @media(max-width:980px){.rp-views[data-view=kinds] .rp-chart,.rp-views[data-view=chart] .rp-kinds{display:none}.rp-chart,.rp-side .grid13{max-width:560px;width:100%;margin-inline:auto}}
 @media(max-width:760px){
 .rp-top{margin-bottom:8px;gap:4px 8px}.rp-top h1{font-size:21px}.rp-top .rp-pot{flex:1 1 120px;width:0;min-height:44px}.rp-top h1{flex:0 1 auto}
