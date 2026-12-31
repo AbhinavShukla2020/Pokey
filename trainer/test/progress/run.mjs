@@ -54,7 +54,8 @@ export function priced(x) {
 /** Practice deals no spot with several players that is not graded (DOUBT in multiway-lib.js). The file still has some, from when they were. */
 const gone = (a) => String(a.k).startsWith("mw|") && noLonger(a);
 const readAll = (file) => readPool((/gz$/.test(String(file)) ? zlib.gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file)).toString().trim().split("\n").map((l) => JSON.parse(l)).filter((p) => !gone(p.a)).map((p) => JSON.stringify(today(priced(p)))).join("\n"));
-/** Rivers with several players as they are graded now: a play that lost its mark since (RIVERS in model.js) has none here either, and the rest are answers of today. */
+/** Rivers with several players as they are graded now: a play that lost its mark since (RIVERS in model.js) has none here either, and the rest are answers of today.
+ * Where the best play has none, Practice does not deal the hand (`gradable` in multiway.js), so it is not in here. */
 export async function poolOf(file = new URL("pool.jsonl.gz", import.meta.url)) {
   const pool = readAll(file);
   await riversToday(pool.all.map((p) => p.a));
@@ -63,6 +64,9 @@ export async function poolOf(file = new URL("pool.jsonl.gz", import.meta.url)) {
     p.G = p.G.map((g, i) => (lostRiver(p.a, i) ? ["unsure", null, 0] : g));
     p.a.rv = RIVERS;
   }
+  const dealt = (p) => p.a.s !== 3 || !String(p.a.k).startsWith("mw|") || p.G[p.best][0] !== "unsure";
+  pool.all = pool.all.filter(dealt);
+  for (const [k, l] of pool.by) pool.by.set(k, l.filter(dealt));
   return pool;
 }
 /** One player's weeks, watched every day. */
