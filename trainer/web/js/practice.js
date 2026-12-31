@@ -1994,6 +1994,7 @@ function startDrill(el, d, exit, most) {
 }
 
 function picker(el) {
+  pg.front();
   const home = () => pg.close();
   const begin = (o) => (pg.open("run"), start(el, { ...o, exit: home }));
   const play = (d) => (d.available === false ? toast(d.error || "This drill is not available yet.") : (pg.open("run"), startDrill(el, d, home)));
@@ -2032,7 +2033,7 @@ function picker(el) {
     hard: !isBeginner() && hardRow(() => (sayEndless(), ways.draw())), isHard: () => hardness() === "hard", startHard: () => (setSetting("hardness", "hard"), begin({ mode: "endless", title: "Endless" })),
     options: [whyRow(), !onlySure() && seatsRow(), h("div.pr-seatrow.pr-which", h("span", h("b", "Spots per run"), h("small", "For Endless and drills. The day's session has its own length.")), seg([[0, "No limit"], [10, "10"], [25, "25"], [50, "50"]], settings().setLength || 0, (v) => setSetting("setLength", v), "Spots per run"))], tests: [!narrow() && !testWaits && skillRow()], friends: [challengeRow()] });
   fill(el, h("div.head", h("h1", "Practice"), h("button.btn.quiet.pr-mybook", { type: "button", onclick: () => lookUpNow() }, icon(BOOK), "My playbook")),
-    dailyPanel(plan, () => startDaily(el, home), home),
+    dailyPanel(plan, () => (pg.open("run"), startDaily(el, home)), home),
     stepPanel(),
     left && h("section.panel.pr-left", h("div", h("h2", "Go on where you were"), h("p.soft", `${left.title}, ${left.from.count ? `${plural(left.from.count, "spot")} so far` : "at the first spot"}.`)), btn("", "Go on", () => begin(left))),
     testWaits && skillRow(".pr-waits"),
