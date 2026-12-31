@@ -1956,16 +1956,16 @@ const backsUp = () => {
 
 let current = null;
 export const place = () => current?.place();
-/** The run on screen stands in the browser's own step, so that loading the page again leads back to its hand and not to the list. `null`: there is none to go on with. */
-const RUN = "run";
+/** The run on screen stands in the browser's own step (`at`), so that loading the page again leads back to its hand and not to the list. `null`: there is none to go on with. */
 function mark(at) {
   try {
-    if (location.hash === "#practice" && (at || history.state?.at)) history.replaceState({ page: history.state?.page ?? RUN, ...(at && { at }) }, "", location.href);
+    const { at: was, ...rest } = history.state || {};
+    if (location.hash === "#practice" && (at || was)) history.replaceState({ ...rest, ...(at && { at }) }, "", location.href);
   } catch { /* a sandboxed page may not touch history */ }
 }
 const marked = () => {
   try {
-    return (history.state?.page === RUN && history.state.at) || null;
+    return history.state?.at || null;
   } catch {
     return null;
   }
@@ -2034,7 +2034,7 @@ function picker(el) {
     const l = by.get(d.id) || [];
     const lean = l.length > 0 && leanOf(every.filter((a) => a.d === d.id));
     const s = l.length ? mastery(averaged(l).map((a) => a.score)) : null;
-    return line(d.name, d.error || [d.blurb, sureSays(d.sure || "all")].filter(Boolean).join(" "), s !== null && h("span.pr-score.num", ring(s / 100, String(s), { cls: lean ? "warn" : skillTone(s, l.length), label: `Score ${s} out of 100` }), h("small", lean ? leanWord(lean) : plural(l.length, "spot"))), () => play(d), extra);
+    return line(d.name, d.error || [d.id === "open" && onlySure() ? "Everyone folds to you. Raise or fold." : d.blurb, sureSays(d.sure || "all")].filter(Boolean).join(" "), s !== null && h("span.pr-score.num", ring(s / 100, String(s), { cls: lean ? "warn" : skillTone(s, l.length), label: `Score ${s} out of 100` }), h("small", lean ? leanWord(lean) : plural(l.length, "spot"))), () => play(d), extra);
   };
   // Two stored flops for the same hand: only where Practice deals such flops, and not for somebody new, whose hands have to be clear ones.
   const pairs = () => (!noFlops() && !narrow() ? [pairDrill()] : []);

@@ -41,7 +41,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   // The next day knows it too: the answers are what is remembered, not the page.
   await p.waitForTimeout(500);
   await p.reload();
-  await p.waitForSelector(".pr-big");
+  await p.waitForSelector("#rail", { state: "attached" });
   await run(24);
   const two = await had();
   ok(two.length === 24 && new Set(two).size === 24, `nor after the page was opened again (${two.length - new Set(two).size} of ${two.length} came again)`);

@@ -47,8 +47,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const onward = async () => (await p.evaluate(() => (document.querySelector(".pr-on .quiet") || document.querySelector(".pr-next")).click()), await ready());
   const offer = () => p.waitForSelector(".pr-left, .pr-day", { timeout: 20000 }).then(() => p.waitForTimeout(300)).then(() => p.locator(".pr-left").count());
   const ways = {
-    reload: async () => (await p.reload(), await p.waitForSelector("#rail")),
-    list: async () => (await go("learn"), await p.waitForTimeout(400), await p.reload(), await p.waitForSelector("#rail"), await go("practice", {})), // a page loaded afresh, and Practice opened from another screen
+    reload: async () => (await p.reload(), await p.waitForSelector("#rail", { state: "attached" })),
+    list: async () => (await go("learn"), await p.waitForTimeout(400), await p.reload(), await p.waitForSelector("#rail", { state: "attached" }), await go("practice", {})), // a page loaded afresh, and Practice opened from another screen
     tab: async () => (await go("learn"), await p.waitForTimeout(400), await go("practice", {})),
     back: async () => void (await p.goBack()),
   };
@@ -164,7 +164,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const q = await seen();
   const place = await p.evaluate(() => import("/js/practice.js").then((m) => m.place()));
   await p.reload();
-  await p.waitForSelector("#rail");
+  await p.waitForSelector("#rail", { state: "attached" });
   await go("practice", place);
   await ready();
   ok((await seen()) === q && /1/.test(await count()), "the app comes back to the same question");

@@ -66,7 +66,7 @@ const ok = (x, t) => { if (!x) bad++; console.log(x ? "ok  " : "FAIL", t); };
       for (let i = 0; i < 40 && !(await p.locator(".pr-dock .act").count() && !(await p.locator(".pr-next, .th-chips button").count())); i++) await step();
       const at = /\b\d+ of 10/.exec(await p.innerText(".pr-bar"))?.[0]; // how many hands went by until then is a matter of timing
       await p.reload();
-      await p.waitForSelector("nav");
+      await p.waitForSelector("nav", { state: "attached" });
       await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { resume: true })));
       await p.waitForSelector(".pr-dock .act");
       const again = (await p.innerText(".pr-bar")).replace(/\s+/g, " ");
