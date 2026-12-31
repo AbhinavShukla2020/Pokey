@@ -8,7 +8,7 @@ use pokey_bot::eval::{bit, eval, mask};
 use pokey_bot::game::{Action, Rake, State, BB};
 use pokey_bot::live::{Config, LiveSolver};
 use pokey_bot::rng::Rng;
-use pokey_bot::solver::{Act, Lean, Sizes, Solver, Spot, Step};
+use pokey_bot::solver::{Act, Lean, Sizes, Solver, Spot, Step, Width};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -132,6 +132,11 @@ pub fn turn_sizes() -> Sizes {
 }
 
 impl Engine {
+    /// The turn or river that is being solved, for programs that check it.
+    pub fn exact(&self) -> Option<&Solver> {
+        self.solver.as_ref()
+    }
+
     pub fn load(&mut self, bytes: &[u8]) -> Res<()> {
         self.bp = Some(Blueprint::parse(bytes).map_err(|e| e.to_string())?);
         Ok(())
@@ -349,7 +354,13 @@ impl Engine {
             self.flop = Some(s);
             return Ok(json!({"mb": mb.round()}));
         }
-        let s = Solver::new(spot, &sizes, &line).ok_or("one of the ranges is empty on this board")?;
+        let mut s = Solver::new(spot, &sizes, &line).ok_or("one of the ranges is empty on this board")?;
+        // Tables of 16 or 32 bits other than usual, for programs that compare the two.
+        match v["bits"].as_u64() {
+            Some(16) => s = s.with_width(Width::Half),
+            Some(32) => s = s.with_width(Width::Full),
+            _ => {}
+        }
         let mb = s.memory() as f64 / 1e6;
         if mb > num(v, "maxMb", 900.0) {
             return Err(format!("this spot would need {mb:.0} MB; use tighter ranges"));
@@ -378,9 +389,42 @@ impl Engine {
         Ok(json!({"iters": s.iters, "exploit": ex, "ev": [round(s.ev(0) / BB as f32, 1e3), round(s.ev(1) / BB as f32, 1e3)]}))
     }
 
-    /// One step of a flop solve shared between workers (see [`LiveSolver::advance`]). `web/js/worker.js`
+    /// One step of a turn solve shared between workers; as [`Engine::share`], with `b` = 1 to measure and learn nothing.
+    fn share_turn(&mut self, op: u32, a: usize, b: usize, data: &[f32]) -> Option<Vec<f32>> {
+        let s = self.solver.as_mut().filter(|s| s.shares())?;
+        if matches!(op, 1 | 8 | 9) && a >= s.rivers() || matches!(op, 2..=5 | 7) && a > 1 {
+            return None;
+        }
+        let check = b > 0;
+        match op {
+            0 => return Some(vec![s.rivers() as f32]),
+            1 => s.own(a, check),
+            2 => {
+                s.begin(a, check);
+                return Some(s.reach(a));
+            }
+            3 => s.work(a, check),
+            4 => s.add(data),
+            5 => s.end(a, check),
+            6 => s.advance(),
+            7 => {
+                s.follow(a, data, check);
+                s.work(a, check);
+                return Some(s.values());
+            }
+            8 => return Some(s.take(a)),
+            9 => s.give(a, data),
+            _ => return None,
+        }
+        Some(vec![])
+    }
+
+    /// One step of a flop or turn solve shared between workers (see [`LiveSolver::advance`] and `solver/share.rs`). `web/js/worker.js`
     /// drives it with these numbers.
     pub fn share(&mut self, op: u32, a: usize, b: usize, data: &[f32]) -> Option<Vec<f32>> {
+        if self.flop.is_none() {
+            return self.share_turn(op, a, b, data);
+        }
         let s = self.flop.as_mut()?;
         if matches!(op, 1 | 8 | 9) && a >= s.turns() || matches!(op, 2..=5 | 7) && a > 1 {
             return None;
