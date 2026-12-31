@@ -209,19 +209,19 @@ export function liveHand(onPlayed, { wait, ask } = {}) {
     const here = () => alive && cur === mine && chosen !== null;
     // The very first answer has its reasons at once: the page brought them along (data/first-why.json). The panel says the same when it takes their place.
     let said = null;
-    const wait = (text) => fill(tutor, said, chartWait(text));
-    if (mine.solver) wait(coming.here ? "The solver is working it out" : "The reasons are loading. The first time takes a few seconds");
+    const arriving = (text) => fill(tutor, said, chartWait(text));
+    if (mine.solver) arriving(coming.here ? "The solver is working it out" : "The reasons are loading. The first time takes a few seconds");
     if (count === 1 && !settings().game) mine.words?.then((l) => {
       if (!here() || coach || !l?.[chosen]) return;
       const [text, tip] = l[chosen];
       said = h("div.co", h("div.co-body", h("div.co-why", { class: text.length + tip.length > 230 ? "long" : "" }, h("p.co-lead", parted(text)[0]), tip && h("p.co-tip", h("b", "Remember: "), tip))));
-      wait("The tutor and the numbers are loading");
+      arriving("The tutor and the numbers are loading");
     });
     const reasons = () => Promise.all([import("./coach.js"), import("./drills.js"), mine.solver?.()]).then(([m, { rangeEquity }]) => rangeEquity(d).catch(() => {}).then(() => m)).then((m) => {
       if (!here()) return;
       coach?.stop();
       fill(tutor, (coach = m.coachPanel({ kind: "decision", decision: d, chosen }, { score: grade(d, chosen).score })).el);
-    }).catch(() => here() && fill(tutor, said, notHere(said ? "The tutor did not arrive" : "The reasons did not arrive", "Check your connection. Your answer is kept.", () => (wait("The solver is working it out"), reasons()))));
+    }).catch(() => here() && fill(tutor, said, notHere(said ? "The tutor did not arrive" : "The reasons did not arrive", "Check your connection. Your answer is kept.", () => (arriving("The solver is working it out"), reasons()))));
     reasons();
     const g = grade(d, chosen);
     if (!counts(g)) top.children[1].append(` ${unsureSay(g)} does not count.`);
