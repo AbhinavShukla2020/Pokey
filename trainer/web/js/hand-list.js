@@ -20,7 +20,7 @@ import { openPlayed } from "./tutor-played.js";
 import { PARTS, SORTS, SUGGESTED, TAGS_MOST, TAG_MOST, TIMES, WRONG, drillsFor, drillsOf, entryOf, find, fits, flip, handsIn, isEmpty, needsGrades, practisedOf, said, sameTag, tidyTag, verdictOf, without } from "./hand-filter.js";
 import { allTags, setTags, tagsOf, usedTags } from "./hand-tags.js";
 
-const PAGE = 40;
+const PAGE = () => (innerWidth < 760 ? 15 : 40); // how many are shown at once: a phone has other things below them
 const FUNNEL = "M4 6h16M7 12h10M10 18h4";
 const DOTS = "M6 12h.01M12 12h.01M18 12h.01";
 const CLOSE = "M7 7l10 10M17 7L7 17";
@@ -28,8 +28,8 @@ const has = (l) => l?.length > 0;
 const hands = (n) => `${n.toLocaleString("en")} ${n === 1 ? "hand" : "hands"}`;
 const ORDERED = { new: "newest first", old: "oldest first", cost: "costliest mistake first", pot: "biggest pot first", lost: "most money lost first" };
 /** What was asked for last. It stays while the app is open, so that the way back from a hand leads to the same list. */
-const view = { f: {}, sort: "new", shown: PAGE };
-export const resetList = () => Object.assign(view, { f: {}, sort: "new", shown: PAGE });
+const view = { f: {}, sort: "new", shown: PAGE() };
+export const resetList = () => Object.assign(view, { f: {}, sort: "new", shown: PAGE() });
 
 /* ---------- tags ---------- */
 
@@ -143,7 +143,7 @@ export function handList(all, { kit, changed = () => {}, work, back = null }) {
   const entries = (f) => (f.from?.includes("practised") ? [...own, ...practised()] : own);
   const look = (f, sort) => (needsGrades(f, sort) && !ready ? null : find(entries(f), f, sort));
 
-  const set = (more) => { Object.assign(view, more, { shown: PAGE }); picked = null; acts = null; draw(); };
+  const set = (more) => { Object.assign(view, more, { shown: PAGE() }); picked = null; acts = null; draw(); };
   const narrow = () => !!picked || !isEmpty(view.f) || view.sort !== "new";
   const filters = h("button.btn.hf-open", { type: "button", onclick: () => openFilter(view.f, (f) => look(f, view.sort)?.length ?? null, (f) => {
     if (JSON.stringify(f) === JSON.stringify(view.f)) return;
@@ -208,7 +208,7 @@ export function handList(all, { kit, changed = () => {}, work, back = null }) {
       last = d;
       return [top, row(r)];
     }), found && !found.length && h("li.hh-none", h("p", h("b", "No hand fits.")), h("p.soft", picked || isEmpty(view.f) ? "" : view.f.grade === WRONG || (said(view.f).length === 1 && view.f.grade) ? "No graded hand went that way." : "Take one of the filters away, or clear them.")));
-    fill(more, found?.length > view.shown && h("button.btn", { type: "button", onclick: () => ((view.shown += PAGE), draw()) }, `Show more of ${hands(found.length)}`));
+    fill(more, found?.length > view.shown && h("button.btn", { type: "button", onclick: () => ((view.shown += PAGE()), draw()) }, `Show more of ${hands(found.length)}`));
     changed(found ? found.filter((r) => r.e.x).map((r) => r.e.x) : [], narrow());
   }
 
@@ -299,7 +299,7 @@ export function handList(all, { kit, changed = () => {}, work, back = null }) {
     },
     again: load,
     pick(name, list) {
-      Object.assign(view, { shown: PAGE });
+      Object.assign(view, { shown: PAGE() });
       picked = { name, hands: list };
       draw();
     },

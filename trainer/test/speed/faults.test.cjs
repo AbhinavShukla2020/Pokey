@@ -120,7 +120,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     /* the page mends itself, and one file never answers */
     const QUIET = ["told.js", "home.js", "drills.js"].map((f) => fileOf(app, f)).find((f) => f !== fileOf(app, "trust.js"));
     c = await b.newContext(view);
-    await set({ swap: other(fileOf(app, "trust.js"), lose) });
+    await set({ swap: other(fileOf(app, "trust.js"), () => lose(app, "trust.js")) });
     // The host goes quiet about one file as soon as the page has met the old module.
     p = await c.newPage();
     p.loads = 0;
