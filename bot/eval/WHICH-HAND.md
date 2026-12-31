@@ -57,3 +57,27 @@ Position and price: a pair whose clear order turns round with another opener or 
 - The order "take the one that six of seven do not" must not be a trick: over the pairs dealt (hard ones, and clear ones where the players are right), no single player's order, and no single player's opposite, may be right in more than 70% of the pairs it picks in. Easier pairs may be mixed in to reach that.
 
 Plenty: at least 60 different hard pairs after the limit, at least four lessons with eight or more each, and a mix that keeps to the 70%. Anything less is poor: it is written down here and nothing is built.
+
+# Result, December 30, 2026: poor by the rule, nothing built
+
+`which-hand/count.py`, from the kept flop values; nothing was solved.
+
+| | |
+|---|---|
+| Pairs tried, all spots | 118,177 |
+| Clear order | 48,661 (9,500 different two hands) |
+| Hard | 7,481 (1,802 different) |
+| Kept, a hand in at most six | 394 (60 needed: passed) |
+| Lessons with eight or more | 3: dominated 186, connected 128, suited 78 (4 needed: **not passed**) |
+| Nut flush, other, small pair | 1, 1, 0 |
+| Position, price | 0 and 0: no order turns round with only the opener or only the size changed |
+| Best single order with as many easier pairs mixed in | right in 55%, the worst in 46% (30 to 70% allowed: passed) |
+
+Eight pairs do turn round, all of them between a big blind's pot and a 3-bet pot: KJo is the better call against a button raise, 76s, 65s, 54s and 64s are against a 3-bet; the same for AJo against 33 and 55, KJo against T9s, and JTs against 76s. The rule has no lesson for that.
+
+What the rule did not ask, seen afterwards:
+
+- In 215 of the 394 the better hand is close by itself and the other a clear fold, and in 40 more the other is a clear fold beside a clear call. Many are hands nobody wants to play (53s over T2s). In 139 neither is a clear fold: dominated 54, connected 50, suited 33, nut flush 1, other 1.
+- Without mixing, "pretty" (suited, connected, both high) is right in 69% of the kept hard pairs. A player who learns "take the connected suited one" would beat hard pairs dealt alone.
+- "Dominated" is a rule on cards (a better card beside the same rank). That it is the cause of the difference was not tested.
+- The orders at 2.5 bb rest on the moves of the raiser and the last pass at 2 and 3 bb, not on a measurement.
