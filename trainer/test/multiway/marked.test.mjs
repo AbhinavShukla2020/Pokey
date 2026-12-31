@@ -38,7 +38,7 @@ function ways(lines) {
   return out;
 }
 
-/** Marks by the rule that another solver prices under 1% of the pot, held and free, and the four sister raises: [flop, choices up to there, choice, hands]. */
+/** Marks by the rule that another solver prices under 1% of the pot, held and free (on the flops it solved only held: that alone), and the sister raises: [flop, choices up to there, choice, hands]. */
 const OUT = [
   ["AhJd3d", "0.0.2", { t: "r", to: 19.67 }, "Ad2d Ad4d Ad5d Ad6d Ad7d Ad8d Ad9d AdTd"],
   ["AhJd3d", "0.0.3.0", { t: "c" }, "2cJc 2sJc 2cJh 2dJh 2sJh 8cJc 8hJc 6dJc 6hJc 6sJc 6cJh 6sJh"],
@@ -50,34 +50,55 @@ const OUT = [
   ["Js8s4c", "2.1", { t: "r", to: 23.89 }, "AsKs"],
   ["Js8s4c", "0.0.3.0", { t: "c" }, "4hAh AdQs AhQs AcQc"],
   ["Js8s4c", "0.0.2.1", { t: "c" }, "6sJc 6sJd 6sJh"],
+  // Nothing in a solve of its own, 7 to 8% held.
+  ["AhJd3d", "3", { t: "r", to: 29.05 }, "ThAc ThAs QdAc QdAs QhAs"],
+  // Flops without a solve of its own: every mark under 1% held.
+  ["JhTh9c", "0.0.1.2.0", { t: "c" }, "KdAc KsAc KdAd KsAd KcAs KdAs KsAs"],
+  ["JhTh9c", "0.0.2.0", { t: "c" }, "7dKd 7sKs"],
+  ["JhTh9c", "1.2", { t: "c" }, "8hKd 8hKs"],
+  ["JhTh9c", "2.0", { t: "r", to: 19.67 }, "9hJc 9hJd 9hJs"],
+  ["JhTh9c", "2.1", { t: "c" }, "TcKd TdKd TsKd TcKs TdKs TsKs"],
+  ["JhTh9c", "3.0", { t: "c" }, "TcAc"],
+  ["Qs9c4c", "0.0.2.1", { t: "r", to: 23.89 }, "8sJs JsKd"],
+  ["Qs9c4c", "0.0.3.0", { t: "c" }, "8sTs"],
+  ["Qs9c4c", "2.1", { t: "r", to: 23.89 }, "6cAc"],
+  ["KhJsTd", "0.0.2.1", { t: "r", to: 23.89 }, "TcJh JhKs"],
+  ["KcTc7d", "2.0", { t: "c" }, "2hAc"],
 ];
 /**
- * Bets and raises that the range makes under 3% of the time in one of our two solutions, on the six flops that no solve of another solver's own has cleared: they have no mark.
- * Worked out by other code than three-flops.mjs. For each flop the marks before this rule and after it (and after OUT), then [choices up to there, the bet or raise to, marks it had].
+ * Bets and raises that the range makes under 3% of the time in one of our two solutions, on the six flops that no solve of another solver's own has cleared: they have no mark,
+ * but for the raises of three-back.txt, which all three prices put at least 20% of the pot behind.
+ * Worked out by other code than three-flops.mjs. For each flop the marks before this rule and after it (and after OUT), then [choices up to there, the bet or raise to, marks it had, marks it has].
  */
 const RARE = {
-  JhTh9c: [10245, 8686, ["", 9.37, 0], ["0", 5.62, 0], ["0", 9.37, 18], ["0.0", 9.37, 0], ["0.2", 19.67, 293], ["2", 19.67, 444], ["3", 29.05, 470], ["3.0", 29.05, 334]],
-  KhJsTd: [7024, 6775, ["", 2.47, 0], ["", 5.62, 0], ["", 9.37, 3], ["0", 2.47, 0], ["0", 5.62, 9], ["0", 9.37, 78], ["0.0", 9.37, 0], ["0.0.2", 19.67, 78], ["0.0.3", 29.05, 81]],
-  Js8s4c: [10351, 9426, ["0", 5.62, 0], ["0", 9.37, 2], ["0.0.2.1", 23.89, 311], ["0.0.3.0", 29.05, 160], ["3", 29.05, 434]],
-  KcTc7d: [10382, 10382, ["0", 5.62, 0], ["0", 9.37, 0]],
-  Qs9c4c: [11376, 10214, ["", 9.37, 0], ["0", 5.62, 0], ["0", 9.37, 20], ["0.0.3.0", 29.05, 407], ["3", 29.05, 392], ["3.0", 29.05, 343]],
-  JcTd4c: [10912, 10125, ["0", 5.62, 1], ["0", 9.37, 3], ["0.0.3.0", 29.05, 356], ["3", 29.05, 427]],
+  JhTh9c: [10245, 9738, ["", 9.37, 0], ["0", 5.62, 0], ["0", 9.37, 18], ["0.0", 9.37, 0], ["0.2", 19.67, 293, 153], ["2", 19.67, 444, 362], ["3", 29.05, 470, 349], ["3.0", 29.05, 334, 209]],
+  KhJsTd: [7024, 6900, ["", 2.47, 0], ["", 5.62, 0], ["", 9.37, 3], ["0", 2.47, 0], ["0", 5.62, 9], ["0", 9.37, 78], ["0.0", 9.37, 0], ["0.0.2", 19.67, 78, 64], ["0.0.3", 29.05, 81, 63]],
+  Js8s4c: [10351, 9977, ["0", 5.62, 0], ["0", 9.37, 2], ["0.0.2.1", 23.89, 311, 229], ["0.0.3.0", 29.05, 160], ["3", 29.05, 434, 322]],
+  KcTc7d: [10382, 10381, ["0", 5.62, 0], ["0", 9.37, 0]],
+  Qs9c4c: [11376, 10610, ["", 9.37, 0], ["0", 5.62, 0], ["0", 9.37, 20], ["0.0.3.0", 29.05, 407], ["3", 29.05, 392, 225], ["3.0", 29.05, 343, 175]],
+  JcTd4c: [10912, 10435, ["0", 5.62, 1], ["0", 9.37, 3], ["0.0.3.0", 29.05, 356], ["3", 29.05, 427, 310]],
   AhTh6s: [10485, 10478], // passed on just these bets in a solve of the other solver's own
-  AhJd3d: [12197, 12177], // the same
+  AhJd3d: [12197, 12172], // the same
 };
+/** The marks on such raises that stay: [flop, choices up to there, raise to, hands]. */
+const BACK = fs.readFileSync(new URL("../../three-back.txt", import.meta.url), "utf8").trim().split("\n").map((l) => l.split(" ")).map(([f, way, to, ...hands]) => [f, way, +to / 100, hands]);
+const backAt = (f, way, to) => new Set((BACK.find((x) => x[0] === f && x[1] === way && x[2] === to)?.[3] || []).map((h) => C.combo(...C.parse(h))));
 const steps = (way) => (way ? way.split(".").map(Number) : []);
-test("a bet or raise that the range hardly ever makes has no mark, except on the two flops that were cleared", async () => {
+test("a bet or raise that the range hardly ever makes has no mark, except on the two flops that were cleared and for the raises that three prices put far behind", async () => {
   assert.deepEqual(Object.keys(RARE).sort(), FLOPS);
+  assert.equal(BACK.reduce((t, x) => t + x[3].length, 0), 2461);
+  for (const [f, way, to, hands] of BACK) assert.equal(hands.length, RARE[f].slice(2).find((x) => x[0] === way && x[1] === to)[3], `${f} ${way}`);
   for (const [f, [, , ...bets]] of Object.entries(RARE)) {
     const pot = await open(f);
     for (const [way, to] of bets) {
+      const stay = backAt(f, way, to);
       const v = pot.node(0, steps(way));
       const a = v.acts.findIndex((x) => x.to === to);
       assert.ok(a >= 0, `${f} ${way} ${to}`);
       assert.ok(v.mix[a] < 0.035, `${f} ${way} ${to}: ${v.mix[a]}`);
       for (const [c, h] of v.hands) {
-        assert.ok(!h.marks.includes(a), `${f} ${way} ${to} ${c}`);
-        if (c % 40) continue;
+        assert.equal(h.marks.includes(a), stay.has(c), `${f} ${way} ${to} ${c}`);
+        if (c % 40 || stay.has(c)) continue;
         const d = MW.decision(v, [...C.COMBOS[c]], { drill: "mw-flop" });
         const g = M.grade(d, a);
         assert.deepEqual([g.grade, M.labelOf(g), g.loss], ["unsure", "Not marked", null]);
@@ -103,7 +124,7 @@ test("the marks taken out one by one have none, and are never called good", asyn
       n++;
     }
   }
-  assert.equal(n, 45);
+  assert.equal(n, 78);
 });
 
 test("every mark, and only those, is one that both solutions give by the tested rule", async () => {
@@ -111,6 +132,7 @@ test("every mark, and only those, is one that both solutions give by the tested 
     const lines = counted(f);
     const way = ways(lines.filter((l) => l.startsWith("# ")).map((l) => l.slice(2)));
     const want = new Set();
+    const far = new Set(); // at least 20% behind by the judge of both solutions, with the best play later
     let gone = 0;
     for (const l of lines) if (!l.startsWith("#")) {
       const [n, a, c, ...x] = l.split(" ");
@@ -119,15 +141,23 @@ test("every mark, and only those, is one that both solutions give by the tested 
       // Far behind only for a player who plays turn and river badly: no mark.
       if (+x[4] > 10 && +x[5] > 10) want.add(`${n} ${a} ${c}`);
       else gone++;
+      if (+x[4] >= 20 && +x[5] >= 20) far.add(`${n} ${a} ${c}`);
     }
     const [before, now, ...bets] = RARE[f];
     assert.equal(want.size, before, f);
     const pot = await open(f);
     const nth = (at, to) => pot.node(0, steps(at)).acts.findIndex((x) => x.to === to);
-    for (const [at, to, n] of bets) {
+    for (const [at, to, n, stays = 0] of bets) {
       const gone = [...want].filter((k) => k.startsWith(`${way.get(at)} ${nth(at, to)} `));
       assert.equal(gone.length, n, `${f} ${at} ${to}`);
-      gone.forEach((k) => want.delete(k));
+      const stay = backAt(f, at, to);
+      assert.equal(stay.size, stays);
+      // Only raises of a bet, and not the big blind's after check, check, a bet of 125% and a fold.
+      if (stays) assert.ok(pot.node(0, steps(at)).toCall > 0 && at !== "0.0.3.0");
+      const left = gone.filter((k) => stay.has(+k.split(" ")[2]));
+      assert.equal(left.length, stays, `${f} ${at} ${to}`);
+      left.forEach((k) => assert.ok(far.has(k), `${f} ${k}`));
+      gone.forEach((k) => left.includes(k) || want.delete(k));
     }
     for (const [g, at, act, hands] of OUT) if (g === f) for (const h of hands.split(" ")) assert.ok(want.delete(`${way.get(at)} ${act.to ? nth(at, act.to) : 1} ${C.combo(...C.parse(h))}`), `${f} ${h} has no mark by the rule`);
     assert.equal(want.size, now, f);
@@ -305,6 +335,68 @@ test("answers on these flops are never kept or counted, and a mark kept with a c
       assert.match(SC.spotSay(old, i), /not marked\. .*Marked here: none/);
     }
   }
+});
+
+test("a card kept with a chat keeps only the marks that today's file still has, and has none without the file", async () => {
+  const SC = await load("tutor-spotcard.js");
+  // As a page opened later finds them: these cards were not dealt in this page, so nothing is known of them before the file is read.
+  const card = (f, way, cards, mk) => {
+    const q = JSON.parse(JSON.stringify(SC.pack({ ...MW.decision(f.node(0, steps(way)), cards), marks: [] })));
+    return { ...q, c: [...cards].reverse(), mk };
+  };
+  const says = (q, i) => [SC.gradeOf(q, i).grade, /marked as a big mistake/.test(SC.spotSay(q, i)), /^Two separate solutions/.test(SC.costWords(q, i))];
+  const [YES, NO] = [["mistake", true, true], ["unsure", false, false]];
+  // One that a removal names, on a decision where another play stays marked or not: the lost one goes, whatever stays is what the file has.
+  let [lost, kept] = [0, 0];
+  for (const [f, way, act, hands] of OUT) {
+    const pot = await open(f);
+    const v = pot.node(0, steps(way));
+    const a = v.acts.findIndex((x) => x.t === act.t && x.to === act.to);
+    for (const h of hands.split(" ")) {
+      const now = v.at(C.combo(...C.parse(h))).marks;
+      const q = card(pot, way, C.parse(h), [...now, a].sort());
+      const was = JSON.stringify(q);
+      for (const i of v.acts.keys()) assert.deepEqual(says(q, i), NO, `${f} ${h}: not looked up yet`);
+      await SC.marksToday(q);
+      for (const i of v.acts.keys()) assert.deepEqual(says(q, i), now.includes(i) ? YES : NO, `${f} ${h} ${i}`);
+      assert.ok(SC.lostMark(q));
+      assert.equal(JSON.stringify(q), was, "the card itself is not changed");
+      // What the card did not have is not added.
+      const none = { ...q, mk: [a] };
+      for (const i of v.acts.keys()) assert.deepEqual(says(none, i), NO);
+      lost++, (kept += now.length);
+    }
+  }
+  assert.ok(lost === 78 && kept > 20, `${kept}`);
+  // Every mark still there: nothing lost. And no file, or no such decision: none.
+  const v = (await open("Js8s4c")).node(0, [3]);
+  const [c, x] = [...v.hands].find(([, y]) => y.marks.length === 2);
+  const q = card(await open("Js8s4c"), "3", [...C.COMBOS[c]], x.marks);
+  await SC.marksToday(q);
+  assert.ok(!SC.lostMark(q));
+  for (const i of x.marks) assert.deepEqual(says(q, i), YES);
+  // The quiz draws a kept question by the same rule, leaves out reasons that speak of a mark that is gone, and tells Claude what the card shows now.
+  const Q = await load("tutor-quiz.js");
+  const [, , , gone] = OUT.find((x) => x[0] === "KcTc7d");
+  const pot = await open("KcTc7d");
+  const old = { ...card(pot, "2.0", C.parse(gone), [1]), t: 1 };
+  for (const [kept, a, wrong] of [[old, 1, false], [{ ...q, t: 2 }, x.marks[0], true]]) {
+    const m = { q: kept, a, lines: ["Calling is a big mistake here."], tip: "", nums: [], say: "as it was" };
+    const chat = { turns: [{ role: "assistant", text: '[[quiz topic="mix"]]', shown: { 'quiz topic="mix"': m } }] };
+    const r = await Q.quizCard({ topic: "mix" }, {}, { chat, memo: () => m, note() {} });
+    assert.equal(/marked as a big mistake/.test(r.say), wrong, r.say);
+    assert.equal(r.el.textContent.includes("Calling is a big mistake here."), wrong);
+    assert.equal(/Not marked/.test(r.el.textContent), !wrong);
+  }
+  const warn = console.warn;
+  console.warn = () => {};
+  for (const k of ["mw|btn-sb-bb-2c2d2h|3", "mw|btn-sb-bb-Js8s4c|9.9.9"]) {
+    const y = { ...q, k };
+    await SC.marksToday(y);
+    assert.ok(SC.lostMark(y));
+    for (const i of v.acts.keys()) assert.deepEqual(says(y, i), NO, k);
+  }
+  console.warn = warn;
 });
 
 test("a mark has one severity and no price anywhere, so no cost with the own play later is ever shown", async () => {

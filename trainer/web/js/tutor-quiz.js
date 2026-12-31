@@ -11,7 +11,7 @@ import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { TOPICS, topic, topicOf, topicOfSpot } from "./tutor-topics.js";
 import { noteMastered, noteStruggle } from "./tutor-memory.js";
-import { answered, exactWords, gradeOf, pack, reasonBlock, reasonOf, restWords, roughLine, saying, sound, spotCard, spotSay } from "./tutor-spotcard.js";
+import { answered, exactWords, gradeOf, lostMark, marksToday, pack, reasonBlock, reasonOf, restWords, roughLine, saying, sound, spotCard, spotSay } from "./tutor-spotcard.js";
 
 /* ---------- what was asked ---------- */
 
@@ -192,11 +192,12 @@ export async function quizCard(a, ctx, env) {
       foot: h("div.tm-foot", h("span.num", scoreWords(done)), isLast && h("button.btn.small.main", { type: "button", onclick: () => chat.live || chat.send("Next question") }, "Next question")),
     }));
   };
+  const saidOf = (q, i) => `Quiz question on ${name}, answered. ${spotSay(q, i)}.`;
   const pickAct = async (i) => {
     const { q, a: was } = at();
     if (was !== undefined || !q.acts[i]) return;
     const g = gradeOf(q, i);
-    env.note({ a: i, say: `Quiz question on ${name}, answered. ${spotSay(q, i)}.` });
+    env.note({ a: i, say: saidOf(q, i) });
     finish();
     const d0 = live.get(q.t);
     if (!d0?.rough) keep(chat, answered(q, i), id).catch((e) => console.warn("quiz", e));
@@ -239,8 +240,11 @@ export async function quizCard(a, ctx, env) {
   };
   const m = at();
   if (!sound(m.q)) begin();
-  else if (Number.isInteger(m.a) && m.q.acts[m.a]) finish(m);
-  else env.note({ a: undefined }), ask();
+  else if (Number.isInteger(m.a) && m.q.acts[m.a]) {
+    await Promise.all(rounds(chat).map((x) => marksToday(x.q))); // all of them: the score counts them
+    finish(lostMark(m.q) ? {} : m);
+    if (m.q.mk) return { el: box, say: saidOf(m.q, m.a) };
+  } else env.note({ a: undefined }), await marksToday(m.q), ask();
   return { el: box, say: m.say || `A quiz question on ${name} is being dealt.` };
 }
 
