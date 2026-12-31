@@ -81,3 +81,18 @@ What the rule did not ask, seen afterwards:
 - Without mixing, "pretty" (suited, connected, both high) is right in 69% of the kept hard pairs. A player who learns "take the connected suited one" would beat hard pairs dealt alone.
 - "Dominated" is a rule on cards (a better card beside the same rank). That it is the cause of the difference was not tested.
 - The orders at 2.5 bb rest on the moves of the raiser and the last pass at 2 and 3 bb, not on a measurement.
+
+# Decided after the count: build it all the same
+
+December 30, 2026, after the result above was known. The rule asked for four lessons and there are three. The drill is built anyway. That line was about variety, not about whether an answer is right. Every line about accuracy stays as committed before the count: 1.4 times the paired error, at least 0.2 bb, the sign kept with the other raiser. This is a rule changed after seeing the numbers, and the count alone would not have allowed the drill.
+
+Written before the pairs were chosen again:
+
+1. **Pairs:** only those in which neither hand is a clear fold. A hand is in at most six of the hard ones, chosen in the same order as before, and in at most six of the easier ones.
+2. **Turned round:** pairs whose clear order is one way in a big blind's pot and the other way in a 3-bet pot come in as well, in both spots.
+3. **2.5 bb:** if few of the pairs need a spot at 2.5 bb, all spots at 2.5 bb are left out, because the other raiser was never solved there.
+4. **Mix:** as many easier pairs as hard ones, in Hard as well. Over all pairs dealt every simple player is right in 40 to 60% of the pairs it picks in.
+5. **Causes.** One is only named where it is shown to make up at least half of the difference:
+   - *dominated*: take out of the other player's range the hands that hold one of the hand's ranks with a better card beside it (or a pair of such a rank). What that adds to the hand's all-in equity, times the pot after the call, is what domination costs it. The cost for the worse hand less that for the better one must be at least half of the difference in value. Bets after the flop are not in this.
+   - *suited*: the better hand's twin with two suits was measured in the same spot, the suited one is clearly better by the rule for pairs, and by at least half of the difference between the two hands asked about.
+   - Anything else gets no cause: only which hand is better, and by how much.
