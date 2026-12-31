@@ -47,13 +47,13 @@ if (HOLD) {
 /** A Mac that is hot slows itself down, and tests fail for no fault of their own. */
 const hot = () => (process.platform !== "darwin" ? false : new Promise((r) => execFile("notifyutil", ["-g", "com.apple.system.thermalpressurelevel"], (e, o) => r(!e && +o.trim().split(/\s+/)[1] > 0))));
 
+/** Waits for place `i` of the shared browser queue; it is given back at the end. */
 let waited = 0;
-async function queue() {
+async function place(i) {
   if (!QUEUE) return;
   fs.mkdirSync(QUEUE, { recursive: true });
   const from = Date.now();
-  // Both at the same time: whichever comes free first is taken, or others would go on using it.
-  await Promise.all([1, 2].map(async (i) => { for (const f = path.join(QUEUE, String(i)); ; ) {
+  for (const f = path.join(QUEUE, String(i)); !over; ) {
     try {
       fs.writeFileSync(f, String(process.pid), { flag: "wx" });
       clean.push(() => fs.rmSync(f, { force: true }));
@@ -63,9 +63,10 @@ async function queue() {
       try { p = +fs.readFileSync(f, "utf8"); } catch { continue; } // given back this moment
       if (p && !alive(p)) { fs.rmSync(f, { force: true }); continue; }
       await new Promise((r) => setTimeout(r, 200));
+      if (![...jobs].some((x) => x.kind === "browser" && !res.has(x))) return; // the other half has done it all
     }
-  } }));
-  waited = secs(Date.now() - from);
+  }
+  waited = Math.max(waited, secs(Date.now() - from));
 }
 
 const log = (j, again) => path.join(out, `${j.name.replace(/[ /]/g, "_")}${again ? ".try2" : ""}.log`);
@@ -132,9 +133,11 @@ const lane = async (kind) => {
     if (!r.good) console.log(`failed: ${j.name}, runs once more at the end`);
   }
 };
-const fleet = (kind) => Promise.all(Array.from({ length: LIMIT[kind] }, () => lane(kind)));
+const fleet = (kind, n = LIMIT[kind]) => Promise.all(Array.from({ length: n }, () => lane(kind)));
+// Half of the browser lanes start with each place of the shared queue, so that one long job of somebody else does not stop everything.
+const browsers = () => Promise.all([1, 2].map((i) => place(i).then(() => fleet("browser", i === 1 ? Math.ceil(LIMIT.browser / 2) : Math.floor(LIMIT.browser / 2)))));
 let browsersDone = 0;
-await Promise.all([queue().then(() => fleet("browser")).then(() => { browsersDone = Date.now() - t0; }), fleet("node")]);
+await Promise.all([browsers().then(() => { browsersDone = Date.now() - t0; }), fleet("node")]);
 const first = Date.now() - t0;
 for (const [j, r] of res) if (!r.good) r.second = await run(j, true);
 clearInterval(watch);
@@ -147,7 +150,7 @@ const bad = all.filter(([, r]) => !r.good);
 for (const [j, r] of bad) table.push(`\n${j.name}, first try${r.second.good ? " (the second passed)" : ""}:`, ...r.bad, ...(r.second.good ? [] : ["second try:", ...r.second.bad]));
 const lost = bad.filter(([, r]) => !r.second.good).length;
 table.push(`\n${all.length} suites, ${all.reduce((n, [, r]) => n + r.checks, 0)} checks, ${lost} failed, ${bad.length - lost} passed on second try. ${(first / 60000).toFixed(1)} min (browser part ${(browsersDone / 60000).toFixed(1)}), with second tries ${((Date.now() - t0) / 60000).toFixed(1)} min.`);
-if (waited > 5) table.push(`The browser part first waited ${waited} s for the browser jobs of others to end.`);
+if (waited > 5) table.push(`Half of the browser part waited ${waited} s for a browser job of somebody else.`);
 table.push(`Load of the Mac, minute by minute: ${loads.join(" ")}${rested ? `; lanes rested ${rested} s in all because it was over ${CALM} or the Mac hot` : ""}`);
 console.log(table.join("\n"));
 fs.writeFileSync(path.join(out, "table.txt"), table.join("\n") + "\n");
