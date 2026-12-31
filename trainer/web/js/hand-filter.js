@@ -10,6 +10,7 @@
 import { SEATS, STREETS, counts, readPreKey } from "./model.js";
 import { classOf, rank, texture } from "./cards.js";
 import { handKind } from "./leaks.js";
+import { gradeStored, wrongSize } from "./size-mark.js";
 import { situation } from "./skills.js";
 import { playersOf } from "./crowd.js";
 
@@ -109,7 +110,7 @@ export function practisedOf(m, tags = []) {
     pot: s ? (["raised", "3bet", "4bet", "limped"].includes(at.pot) ? at.pot : TITLE.find(([re]) => re.test(String(m.n || "").replace(/^[^,]*,/, "")))?.[1] || null)
       : line ? (all ? ["raised", "3bet"][all - 1] || "4bet" : line.line.includes("c") || act.t === "c" ? "limped" : null) : null,
     saw: s ? Math.min(saw, 8) : null, reached: s, ...cardsOf(m.c), flop: flopKinds(m.b), size: typeof m.pot === "number" ? m.pot : 0, net: null, tags,
-    list: m.guess ? [] : [{ at: 0, street: s, grade: m.g, loss: typeof m.l === "number" ? m.l : null }],
+    list: m.guess ? [] : [{ at: 0, street: s, grade: m.g, loss: typeof m.l === "number" ? m.l : null, ...(wrongSize(gradeStored(m)) && { wrongSize: true }) }],
   };
 }
 
