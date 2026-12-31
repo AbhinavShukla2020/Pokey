@@ -18,7 +18,7 @@ import { because, mainOf as mainPlay, meet } from "./because.js";
 import { turnParts } from "./why-parts.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { fitsFacets } from "./flop-kinds.js";
-import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
+import { engine, equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { recorded, ungraded } from "./menu.js";
 import { MATCHUPS, between as suitsOf, bigOpen, byShare, canon, depthOf, flopOf, inLibrary, kept, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, plainLine, recolour, tellAt, useLibrary } from "./flop-pool.js";
@@ -641,6 +641,7 @@ async function postDecision(entry, steps, cards, w, extra = {}) {
     proxy = [...COMBOS[c]].reverse();
   }
   const own = plainLine(entry);
+  if (!own) engine().hold(false); // this one does need a chart
   const pf = own || (await preflop(entry.line.map(String), optAt(entry)));
   const names = seatsOf(entry);
   const seats = names.map((nm, i) => {
@@ -901,7 +902,7 @@ async function postflopDeal(what, opt) {
   await tableKnown();
   let sides = sidesNow(what, opt);
   const to = what.sides ? 0 : await liveTo(what);
-  const last = what.walk ? 60 : hands ? 30 : 18; // most flops that a line does not go to are left before anything is solved
+  const last = what.last || (what.walk ? 60 : hands ? 30 : 18); // most flops that a line does not go to are left before anything is solved
   // A few close spots on purpose, the rest clear ones. Who asks for certain answers (`opt.tells`) or for spots like one (`sides`) chooses by that, unless it wants them `clear` all the same.
   let aim = opt.tells || what.sides || what.walk ? null : aimOf(opt, Math.min(...plan.street), id);
   // A few close ones belong to every level, and are drawn before what a hand looks like: the search for hard hands and look-alikes finds none.
@@ -1266,7 +1267,21 @@ function eitherDeal(d, opt) {
     readyDeal(d, opt, wait, mine).then((x) => (x ? (stop.abort(), end(res)(x)) : won || search().catch(end(rej))), end(rej));
   });
 }
-const deal = (d, opt) => flopsIn.then(() => !(d.street > 1) ? solveDeal(d, opt) : !d.packed ? eitherDeal(d, opt) : readyDeal(d, opt).then((x) => x || Promise.reject(new Error("These hands could not be loaded. Check the connection and try again."))));
+/** The first hand of a drill whose hands are all solved ahead needs no chart, so on a slow line it comes before them. */
+async function beforeCharts(make, signal) {
+  const go = () => engine().hold(false);
+  if (signal?.aborted) return make();
+  engine().hold(true);
+  signal?.addEventListener("abort", go, { once: true }); // the player went elsewhere, where the charts may be waited for
+  try {
+    return await make();
+  } finally {
+    signal?.removeEventListener("abort", go);
+    go();
+  }
+}
+const deal = (d, opt) => d.packed ? beforeCharts(() => dealing(d, opt), opt.signal) : dealing(d, opt);
+const dealing = (d, opt) => flopsIn.then(() => !(d.street > 1) ? solveDeal(d, opt) : !d.packed ? eitherDeal(d, opt) : readyDeal(d, opt).then((x) => x || Promise.reject(new Error("These hands could not be loaded. Check the connection and try again."))));
 for (const d of [...ALL, ...LATE]) {
   if (d.multi) continue; // these bring their own make()
   d.make = d.lines ? (opt = {}) => preflopDeal(d, opt) : (opt = {}) => deal(d, opt);
@@ -1823,6 +1838,47 @@ async function moved(a, was, opt) {
   return turn ? neighbour(a, was, opt) : null;
 }
 const FAR = 5; // steps in the chart
+/**
+ * The same for a hand missed on the flop. First that kind of hand on a flop that feels alike, then a neighbour of it in the very same spot (`near`), then a neighbour on such a flop (`paired`: both on other flops).
+ * Only hands with a clear answer, where some play is graded wrong: with most flop bets both plays are right, and such a hand asks nothing. `opt.hard`: a hard one if there is one. As often the other answer
+ * as the same one. null: there is none.
+ */
+async function movedFlop(a, { from, best, p, plan, kind }, opt) {
+  const me = lookOf(await replay(a, { background: !opt.now, signal: opt.signal }));
+  const { hard, ...rest } = opt;
+  const quiet = (l) => l.best === (plan.facing === "check" ? "check" : "fold");
+  const at = [...a.c].map(rank).sort((x, y) => y - x);
+  const suited = suit(a.c[0]) === suit(a.c[1]);
+  const off = (c) => ((r) => Math.abs(r[0] - at[0]) + Math.abs(r[1] - at[1]) + ((suit(c[0]) === suit(c[1])) !== suited))([...c].map(rank).sort((x, y) => y - x));
+  const steps = String(a.k.split("|")[1] || "").split(".").filter(Boolean).map((x) => (/^\d+$/.test(x) ? +x : x));
+  // The same few flops for every look below: each is a file of some 200 kB that a phone has to fetch.
+  const isNew = unseen(best, opt.flops);
+  const there = best.map((entry) => ({ entry, p, at: Math.random() + (isNew(entry) ? 0 : 1) })).sort((x, y) => x.at - y.at).slice(0, 4);
+  const same = ([c]) => combo(...COMBOS[c]) === combo(...a.c); // the very same two cards would look like the same question
+  const turn = Math.random() < 0.5;
+  for (const other of [turn, !turn]) for (const need of hard ? ["hard", "clear"] : ["clear"]) {
+    const fits = (l) => l.clear && l[need] && (quiet(l) !== quiet(me)) === other && (other || !l.trivial);
+    const nearest = (v, list, looks) => {
+      const far = list.map(([c], i) => (fits(looks[i]) && !same(list[i]) ? off(COMBOS[c]) : Infinity));
+      const least = Math.min(...far);
+      return far.map((x) => x <= FAR && x <= least + 1);
+    };
+    const ways = [
+      there.length && { sides: there, hands: (c, b) => handKind({ s: 1, c, b }) === kind, picks: (v, list, looks) => looks.map((l, i) => fits(l) && !same(list[i])), last: 6, mark: "paired" },
+      onHand(from) && { sides: [{ entry: from, p }], steps: () => steps, exact: true, picks: nearest, last: 3, mark: "near" },
+      there.length && { sides: there, picks: nearest, last: 6, mark: "paired" },
+    ];
+    for (const { mark, ...way } of ways.filter(Boolean)) {
+      try {
+        const d = await deal({ id: a.d, only: onlySure, plan, ...way }, { ...rest, flops: mark === "near" ? undefined : opt.flops });
+        if (d && fits(lookOf(d))) return Object.assign(d, { [mark]: true });
+      } catch (e) {
+        if (opt.signal?.aborted) throw e; // else there is none that way
+      }
+    }
+  }
+  return null;
+}
 /** The hand nearest to a missed one that is played the other way in the same spot: a pair of them shows where the line runs. null where every hand around it goes the same way or is too close. */
 async function neighbour(a, was, opt) {
   const pf = was.view;
@@ -1888,6 +1944,11 @@ async function alike(a, opt) {
     const kind = handKind(a);
     const facing = a.d === "vs-raise" || planBehind({ drill: a.d })?.facing === "raise" ? "raise" : a.acts.some((x) => x[0] === "f") ? "bet" : "check";
     if (!best.length && !onHand(from)) throw noFlop(GONE);
+    if (opt.other && a.s === 1 && !narrow()) {
+      const x = await movedFlop(a, { from, best, p, plan: { street: [1], facing, stacks: [depthOf(from)] }, kind }, opt);
+      if (x) return x;
+      throw noFlop(GONE); // rather the same hand again, or none, than one that asks nothing
+    }
     const sides = (best.length && (opt.other || Math.random() < 0.6 || !onHand(from)) ? best : [from]).map((entry) => ({ entry, p }));
     // Asked for by its own hand: a spot the solver is less sure of has look-alikes too, whatever its drill deals by itself.
     return await deal({ id: a.d, only: () => onlySure() && isSure(a), plan: { street: [a.s], facing, stacks: [depthOf(from)] }, sides, hands: (c, b) => handKind({ s: 1, c, b }) === kind }, { ...opt, flops: opt.other && opt.flops });

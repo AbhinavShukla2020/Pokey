@@ -168,6 +168,8 @@ function later() {
     if (old) return toast("There is a new version. It opens the next time you load the page.");
     if (!navigator.connection?.saveData) ["practice", "study", "learn"].forEach((s) => window.pokeyFetch?.(s));
   };
+  // Practice is where most go next, and on a slow line the engine takes longer than anybody stays on Home: so it does not wait for that.
+  if (!navigator.connection?.saveData) window.pokeyFetch?.("practice");
   engine().ready.catch(() => {}).then(() => quiet(after));
 }
 
