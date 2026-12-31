@@ -58,9 +58,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       continue;
     }
     const s = await kept();
-    if (s.g.h.street === 1 && !flop && s.g.h.log.filter((e) => !e.street && e.t === "r").length === 1) { // limped pots are not stored
+    if (s.g.h.street === 1 && !flop && /^(f )*r( f)* c( f)*$/.test(s.g.h.log.filter((e) => !e.street).map((e) => e.t).join(" "))) { // limped pots are not stored
       const t = await p.$$eval(".playsizes button", (l) => l.map((x) => x.textContent));
-      if (s.g.h.cur === 0 && t.length > 2) ok(t.join() === "33%,75%,130%,All-in", "a stored flop offers its own sizes: " + t), (flop = true);
+      if (s.g.h.cur === 0 && t.length > 2) ok(t.join() === "33%,75%,130%,All-in", "a stored flop offers its own sizes: " + t + " after " + s.g.h.log.map((e) => e.t + (e.t === "r" ? e.to / 100 : "")).join(" ")), (flop = true);
     }
     const acts = p.locator(".playacts .act:not([disabled])");
     const w = await acts.allInnerTexts();
