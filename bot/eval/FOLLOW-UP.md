@@ -226,6 +226,14 @@ Turn part and joined total are of the worst-off player, % of the pot. Processor 
 
 **Next setting: 8x.** The other seen turns first (T11, T13, T10, T15, T9, T8, T17 to T20), then the ten unseen ones, with the limit as it stands.
 
+**Added before the unseen turns are touched, and before 8x was read on any turn but T12 and T7:**
+
+1. *Time.* One wide turn (T7, the slowest of the two) is solved with 8x in a real browser, with the app's own engine and the threads the app gives such a solve, with the Mac on
+   mains and its load under 12. Over about 5 minutes on this Mac, Study offers only stored turns; under that it may solve them, with an honest progress line.
+   In Practice three-player turns come only from solves done ahead, whatever the time.
+2. *What a pass allows.* If all ten unseen turns pass with both seeds, turns with three players may be shown in Study. **Nothing on them is graded by that.** The limit
+   speaks of the play as a whole, not of what a single play costs. Marks need a test of their own that counts wrong ones, as the rivers had.
+
 ### Stored river 9s8s6d3d2h: a line of its own
 
 Marks truly under the line, against two solves: at 4% 16.4 and 9.6%, at 6% 7.1 and 0.9%. It has 6% now (`OWN_DOUBT`, multiway-lib.js); 89% of its marks
