@@ -59,13 +59,13 @@ test("the drill deals clear hands only, both answers, at six and eight seats", a
   const drill = D.DRILLS.find((d) => d.id === "vs-3bet");
   for (const seats of [6, 8]) {
     const n = { call: 0, fold: 0 };
-    for (let go = 0; go < 40; go++) {
+    for (let go = 0; go < 120; go++) {
       const d = await drill.make({ seats, level: 2, wide: false });
       assert.ok(B.mayDeal(d) && T.sureLine(d.line, { n: seats }), d.key);
       assert.ok(!d.wide && !d.doubt, "no doubt is shown on a measured hand");
       n[M.kindOf(d.acts[M.mainOf(d)])]++;
     }
-    assert.ok(n.call >= 8 && n.fold >= 8, JSON.stringify(n));
+    assert.ok(n.call >= 8 && n.fold >= 8 /* about one in six is a fold */, JSON.stringify(n));
   }
   // One hand fools three of the five players since the values are over all flops: 54s against the big blind.
   const avoid = new Set();
