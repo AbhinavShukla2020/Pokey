@@ -11,7 +11,7 @@ import { under, verdict as judged } from "./honest.js";
 import { sum } from "./util.js";
 import { COMBOS, combo, rank, read } from "./cards.js";
 import { isAggro, price, counts, grade } from "./model.js";
-import { draw, hope, nuts, own, priced, times, verb } from "./plain.js";
+import { afterRight, breaks, draw, hope, nuts, own, priced, times, verb } from "./plain.js";
 import { against, closest, ends, markedPlays, raisers, scene, side } from "./multiway-read.js";
 import { and, byKind, CHECKING, judge, kindOf, NUMBERS } from "./multiway-lib.js";
 import { strength } from "./dealer.js";
@@ -475,7 +475,15 @@ function markedText(d, i, t, opt) {
     about === undefined ? "" : (["f", "c"].includes(d.acts[about].t) && (crowded(d) === "price" ? d.acts[about].t === "c" : d.acts[about].t === "f") && third(d)) || against1(d, t, about), stand(d, t), d.marks.some((j) => d.acts[j].t === "f") ? "" : behind(d, i)]; // beside a wrong fold, a word against calling would take the lesson back
 }
 
+const ideaOf = (d, j) => (judge(d.ev, d.limits, j).sure ? thought(d, table(d), j, d.ev.indexOf(Math.max(...d.ev))) : "");
+/** breaks() of plain.js for a pot with several players; nothing where the solution is too rough to say. */
+export const breaksMulti = (d) => (d.marks || d.multi.node.doubt === null ? [] : breaks(d, (j) => ideaOf(d, j)));
 export function plainMulti(d, i, opt = {}) {
+  const p = answer(d, i, opt);
+  if (!p || p.code !== "reason") return p;
+  return afterRight(d, i, p, opt, (j) => ideaOf(d, j), (said, main) => main.split(/(?<=\.) (?=[A-Z0-9])/).filter((s) => !again(said, s) && !/^Beyond that/.test(s)).join(" "), "");
+}
+function answer(d, i, opt) {
   const v = d.multi.node;
   const t = table(d);
   let idea = "";

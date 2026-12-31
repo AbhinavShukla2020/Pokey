@@ -10,6 +10,7 @@ import { afterLead } from "./after-lead.mjs";
 const { openOf } = await load("close-opens.js"); // only for how often the chart itself opens a hand
 
 const { against } = await import("./parts-truth.mjs");
+const { lookOf } = await load("habits.js");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 const W = (l) => sum(l.map((x) => x[1]));
 const kind = (a) => (model.isAggro(a) ? "r" : a.t);
@@ -754,6 +755,22 @@ export const POST = [
 
 /* ---------- before the flop ---------- */
 
+const three = (d) => { const r = measuredThree(d); return r && r[0] !== "close" ? r[0] : ""; };
+/** The opener acts after the one who 3-bet: only the blinds act before everybody else. */
+const lastToo = (d) => { const foe = d.seats.findIndex((x, k) => !x.folded && k !== d.hero.seat); const at = (k) => (k + d.seats.length - (d.seats.findIndex((x) => x.name === "SB"))) % d.seats.length; return at(d.hero.seat) > at(foe); };
+const THREE_WORDS = [
+  ["plain three: what the cards make", /^Both cards are high, so the pairs it makes are good ones(, and it can make a flush)?\.$/, (m, t, d) => three(d) === "call" && d.hero.cards.every((c) => C.rank(c) >= 8) && !!m[1] === suited(d)],
+  ["plain three: what the cards make", /^A pair of aces is a good one(, and it can make the best flush)?\.$/, (m, t, d) => three(d) === "call" && d.hero.cards.some((c) => C.rank(c) === 12) && !!m[1] === suited(d)],
+  ["plain three: what the cards make", /^It can make a (straight|straight or a flush|flush), and when it misses, you can let it go\.$/, (m, t, d) => three(d) === "call" && /flush/.test(m[1]) === suited(d) && /straight/.test(m[1]) === Math.abs(C.rank(d.hero.cards[0]) - C.rank(d.hero.cards[1])) <= 4],
+  ["plain three: a pair", /^(\S+) makes three of a kind on about one flop in eight and can then win a very big pot\.$/, (m, t, d) => three(d) === "call" && isHand(m[1], d) && C.rank(d.hero.cards[0]) === C.rank(d.hero.cards[1])],
+  ["plain three: a pair", /^When it misses and they bet on, you can let it go\.$/, (m, t, d) => three(d) === "call" && C.rank(d.hero.cards[0]) === C.rank(d.hero.cards[1])],
+  ["plain three: a fold", /^Two cards of one suit are not enough: a flush draw comes on only about one flop in nine\.$/, (m, t, d) => three(d) === "fold" && suited(d)],
+  ["plain three: a fold", /^When (\S+) makes a pair it is mostly a weak one, and the pot is already big by then\.$/, (m, t, d) => three(d) === "fold" && isHand(m[1], d) && Math.min(...d.hero.cards.map(C.rank)) < 8],
+  ["plain three: who acts last", /^(You act last, but that does not make up for it|And you have to act first after the flop)\.$/, (m, t, d) => three(d) === "fold" && /last/.test(m[1]) === lastToo(d)],
+  ["plain three: who acts last", /^(You also act last on every street, and p|P)art of the price is already paid with your raise\.$/, (m, t, d) => three(d) === "call" && d.line.some((x) => /^r/.test(x)) && (m[1] !== "P") === lastToo(d)],
+  ["plain three: a pair", /^(\S+) is ahead of all the hands without a pair, and now and then it makes three of a kind\.$/, (m, t, d) => three(d) === "call" && isHand(m[1], d) && C.rank(d.hero.cards[0]) === C.rank(d.hero.cards[1])],
+];
+
 const ranks = (c) => C.COMBOS[c].map(C.rank).sort((a, b) => b - a);
 const part = (l, f) => W(l.filter(([c]) => f(...ranks(c)))) / W(l);
 const WHAT = {
@@ -891,6 +908,8 @@ export const PRE = [
   ["plain: better kickers", /^When (they hold|\S+ has) an? (\S+) or an? (\S+) too, the other card is usually better than yours\.$/, (m, t, d) => t.does === "f" && outkicked(m[1] === "they hold" ? goes(t) : t.theirs, d, [m[2], m[3]]) && (m[1] === "they hold" || m[1].split(" ")[0] === t.foe)],
   ["plain: clumsy cards", /^(?:It|(\S+)) is offsuit with a wide gap, so it seldom makes a straight or a flush\.$/, (m, t, d) => (!m[1] || isHand(m[1], d)) && wideGap(d)],
   ["plain: first to act", /^And you would play the rest of the hand first to act\.$/, (m, t, d) => d.seats.length > 2 && d.seats[d.hero.seat].name === "SB" && t.behind.length === 1],
+  ["plain: about even", /^On the price alone a call is about even, but (.*)$/, (m, t, d, i) => Math.abs(t.equity - t.need) < 0.013 && run(PRE, `On the price alone you could call, but ${m[1]}`, { ...t, equity: Math.max(t.equity, t.need + 1e-6) }, d, i).ok],
+  ...THREE_WORDS,
   ["plain: does not win enough", /^\S+ does not win often enough against that\.$|^So it does not win often enough for the price\.$/, (m, t) => t.does === "f" && t.equity < t.need + 0.002],
   ["plain: price, and the hand falls short", /^You put in .*, and you do not get there\.$/, (m, t, d) => t.does === "f" && priceSaid(m.input, d) && t.equity < t.need + 0.002],
   ["plain: not the price", /^(?:On the price alone you could call, but|You get a fair price, but|The price is not the problem:|If you called because the price is good: on the price alone you could, but) (.*), so (you will not always get to see who wins|\S+ always sees what you do first|there is more than one hand to beat|even a pair may not win)\.$/, (m, t, d) => {
@@ -998,6 +1017,8 @@ export function calledWrong(m, d, i, { simple } = {}) {
     const [lost, right] = [Math.abs(r[1]) / 5, r[0] === "open" ? "r" : "f"];
     return r[0] !== "close" && kinds[i] !== right && m[0] === `${m[1]} is a ${r[3] || lost < 0.025 ? "small " : lost < 0.08 ? "" : "big "}mistake here.`;
   }
+  const o3 = measuredThree(d);
+  if (o3 && !model.isAggro(a)) { const s = Math.abs(o3[1]) / d.pot; return o3[0] !== "close" && model.kindOf(a) !== o3[0] && m[0] === `${m[1]} is a ${g.grade === "inaccuracy" ? "small " : g.grade === "blunder" ? "big " : ""}mistake here.` && (g.grade !== "blunder" || s >= 0.08) && (g.grade !== "inaccuracy" || s < 0.08); }
   if (/most of the time/.test(m[0])) return !d.ev && mine.reduce((n, j) => n + d.freq[j], 0) < 0.15 && mine.reduce((n, j) => n + d.freq[j], 0) >= 0.04 && g.grade === "inaccuracy";
   // Too many calls against a 3-bet from a blind: only a call instead of a fold is wrong for certain.
   const much = m[1] === "Folding" && d.street > 0 && d.meet && d.meet.equity > d.meet.need + 0.4;
@@ -1015,6 +1036,22 @@ export function calledWrong(m, d, i, { simple } = {}) {
 export const NEAR = /^(?:(Raising|Folding) is probably a little better here, and (raising|folding) costs next to nothing|(Either way) is fine here: as far as we can measure, raising and folding come out about the same|This one is close: our chart always (raise|fold)s it, but as far as we can measure, (raising|folding) costs next to nothing|(Not sure): our chart (raise|fold)s this hand more often but does both, and we could not measure it exactly enough to say which is better|The (raise|fold) is the play to learn here, though we could not measure this hand exactly enough to call the (raise|fold) wrong)\.$/;
 /** "Our chart folds this 93% of the time, but a more exact check found the raise slightly better." */
 export const TURNED = /^Our chart (folds|opens) this (?:every time|(\d+)% of the time), but a more exact check found the (raise|fold) (slightly |)better\.$/;
+/** The opener against one 3-bet, from data/vs-threebet.json: [side, value of the call, error, .., the chart folds, calls, 4-bets in %], or undefined. */
+const THREES = JSON.parse(fs.readFileSync(new URL("../../web/data/vs-threebet.json", import.meta.url)));
+export function measuredThree(d) {
+  const line = d.line?.map(String).slice(d.seats.length - 6);
+  if (d.street || d.ev || line?.length !== 6 || d.line.slice(0, d.seats.length - 6).some((t) => String(t) !== "f")) return undefined;
+  const p = THREES.pots.find((q) => q.line.every((t, k) => (t[0] === "r" ? line[k][0] === "r" && Math.abs(line[k].slice(1) - t.slice(1)) <= 0.1 : t === line[k])));
+  return p?.marks[C.className(C.classOf(...d.hero.cards))];
+}
+const THREE_TURNED = /^Our chart (fold|call|4-bet)s this (?:every time|(\d+)% of the time) against this 3-bet, but by our own check of solved flops the (call|fold) is (slightly )?better\.$/;
+function calledThree(text, d) {
+  const [, does, often, side] = THREE_TURNED.exec(text);
+  const r = measuredThree(d);
+  const share = r && { fold: r[4], call: r[5], "4-bet": r[6] }[does];
+  return !!r && r[0] === side && does !== side && (often ? Math.abs(share - often) < 1.6 : share >= 98);
+}
+const suited = (d) => C.suit(d.hero.cards[0]) === C.suit(d.hero.cards[1]);
 const MEASURED = JSON.parse(fs.readFileSync(new URL("../../web/data/close-opens.json", import.meta.url)));
 const FIRST_OUT = { 7: 1, 8: 2 }; // seats whose marks failed their check
 /** [mark, value of opening over folding, error, weak] by that list, or undefined where it says nothing. */
@@ -1152,7 +1189,7 @@ export function sizeWrong(text, d, i) {
   return { folding: "f", checking: "x", calling: "c" }[earns] === best && d.ev[d.acts.findIndex((a) => kind(a) === best)] >= Math.max(...d.ev);
 }
 /** A play is not called fine and then argued against: where the solver mainly does something else, the same sentence names both. */
-const FINE = /\b(?:is|are) (?:also |just as |equally )?(?:fine|good)\b(?! enough)|\bno mistake\b|itself is not\b/;
+const FINE = /\b(?:is|are) (?:also |just as |equally )?(?:fine|good)\b(?! enough| ones)|\bno mistake\b|itself is not\b/;
 const VERB = { f: /\bfold/i, x: /\bcheck/i, c: /\bcall/i, r: /\b(?:rais|bet|open|all-in)/i };
 export function fineFault(p, d, i) {
   const best = kind(d.acts[d.multi ? d.ev.indexOf(Math.max(...d.ev)) : model.mainOf(d)]);
@@ -1217,6 +1254,10 @@ function run(rules, text, ...how) {
     if (plain === null) return { kind: "plain: the cards that make a straight", ok: false, text };
     if (plain !== text) return { ...run(rules, plain, ...how), text };
   }
+  if (UP_TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledUpTurned(text, how[1]), text };
+  if (BB_TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledTurnedBB(text, how[1]), text };
+  if (TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledTurned(text, how[1]), text };
+  if (THREE_TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledThree(text, how[1]), text };
   if (BANNED.test(text)) return { kind: "plain: a word or figure that does not belong", ok: false, text };
   let hit = null;
   if (SIZE.test(text)) return { kind: "plain: the verdict", ok: sizeWrong(text, how[1], how.at(-1)), text };
@@ -1225,14 +1266,11 @@ function run(rules, text, ...how) {
   if (UP_GOOD.test(text)) { const [t, a] = [seldomUp(how[1]), how[1].acts[how.at(-1)]]; return { kind: "plain: a 3-bet that is good too", ok: !!t && t.ahead && a?.t === "r" && model.grade(how[1], how.at(-1)).grade === "good" && (UP_GOOD.exec(text)[1] === "never") === (t.share < 0.5), text }; }
   if (LEVEL.test(text)) return { kind: "plain: 3-bet and call level", ok: calledLevel(text, how[1]), text };
   if (UP_OFF.test(text)) { const [t, a] = [upCount(how[1]), how[1].acts[how.at(-1)]]; return { kind: "plain: a 3-bet that chart and check disagree on", ok: !!t && t.behind && t.share >= 10 && a?.t === "r" && model.grade(how[1], how.at(-1)).tied === "rough" && /mostly/.test(text) === (t.share >= 50), text }; }
-  if (UP_TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledUpTurned(text, how[1]), text };
   if (BB_NEAR.test(text)) return { kind: "plain: a call too close to call", ok: calledNearBB(text, how[1], how.at(-1)), text };
-  if (BB_TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledTurnedBB(text, how[1]), text };
   if (text === "We checked a call against a fold here, not a 3-bet.") return { kind: "plain: a 3-bet has no verdict", ok: !!measuredBB(how[1]) && !seldomUp(how[1]) && model.isAggro(how[1].acts[how.at(-1)]), text };
   if (PLAYS.test(text)) return { kind: "plain: a call that needs good play", ok: paysWithPlay(how[1]), text };
   if (/^We checked the big blind's answers for raises to 2, 2\.5 and 3 bb, not for this size/.test(text)) return { kind: "plain: another raise than those checked", ok: how[1].line?.length === how[1].seats.length - 1 && how[1].line.filter((t) => t !== "f").length === 1 && !how[1].line.some((t) => LISTS[t]), text };
   if (/^Our small blind raises an odd mix of hands/.test(text)) return { kind: "plain: an odd raiser", ok: how[1].line?.length >= 5 && how[1].line.slice(0, -1).every((t) => t === "f") && /^r/.test(how[1].line.at(-1)) && how[1].line.length === how[1].seats.length - 1, text };
-  if (TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledTurned(text, how[1]), text };
   const wrong = WRONG.exec(text);
   if (wrong) return { kind: "plain: the verdict", ok: calledWrong(wrong, how[1], how.at(-1)), text };
   for (const [k, re, f] of rules) {
@@ -1245,6 +1283,39 @@ function run(rules, text, ...how) {
   }
   return hit || { kind: "unknown", ok: false, text };
 }
+/* ---------- after a right answer: the tempting play and what breaks it ---------- */
+
+const DOING = { Folding: ["folded", "f"], Checking: ["checked", "x"], Calling: ["called", "c"], Raising: ["raised", "r"], Betting: ["bet", "r"] };
+const LURE = /^(Folding|Checking|Calling|Raising|Betting) (?:(.*?) )?(feels safe|is tempting)(?: (because .*?))?(, but |\. )/;
+/**
+ * {verdicts, text}: the sentence on the play that looks right is the thought behind it, so it is judged by the very rules for a player who chose it: `judge1(said, j)`. On top of that
+ * the habits have to make that play here, most of those that go wrong, and it has to be graded wrong while the player's is right. `text`: what is left.
+ */
+export function lured(text, d, i, judge1) {
+  const l = sentences(text);
+  const at = l.findIndex((s) => LURE.test(`${s} `));
+  if (at < 0 || at > 1) return { verdicts: [], text };
+  const joined = l.slice(at).join(" ");
+  const [head, act, how, feels, because, link] = LURE.exec(joined);
+  const said = sentences(joined.slice(head.length));
+  const fact = link === ", but " ? said[0] : `${said[0][0].toLowerCase()}${said[0].slice(1)}`;
+  const [did, k] = DOING[act];
+  // The thoughts say "looks" before the flop and "looked" after it.
+  const raw = because || how;
+  const past = raw.replace(/\blooks?\b/g, "looked").replace("does not look", "did not look").replace(/\bwill\b/, "would");
+  const all = d.acts.map((a, j) => j).filter((j) => kind(d.acts[j]) === k && ((g) => model.counts(g) && g.score < 100)(model.grade(d, j)));
+  // A name keeps its capital, and some thoughts take two sentences.
+  const forms = [fact, said[0]].flatMap((f) => [f, said[1] && `${f} ${said[1]}`]).filter(Boolean);
+  const two = (f, why) => sentences(`If you ${did} ${why}: ${f}`);
+  let hit = null;
+  for (const j of all) for (const f of forms) for (const y of new Set([raw, past])) { const r = two(f, y).map((s) => judge1(s, j)); if (r.every((x) => x.ok) && (!hit || r.length > hit.length)) hit = r; }
+  const look = lookOf(d);
+  const g = model.grade(d, i);
+  const seems = { f: "fold", x: "check", c: "call", r: "raise" }[k];
+  const votes = look.say.filter((x) => x.kind === seems).length;
+  const fair = look.hard && votes > 0 && look.say.every((x) => look.marks[x.kind] !== false || look.say.filter((y) => y.kind === x.kind).length <= votes) && model.counts(g) && g.score === 100 && (feels === "feels safe") === "fx".includes(k);
+  return { verdicts: [{ kind: "plain: the tempting play", ok: !!hit && fair, text: joined.slice(0, head.length) + said[0] }], text: [...l.slice(0, at), ...said.slice(hit?.length || 1)].join(" ") };
+}
 /** Verdicts for the plain words under choice `i` of a decision after the flop; `t` from truth(). `know`: what claims.mjs has worked out for both. */
 export function plainPost(p, t0, d, i, { TIPS, judge, seldom, settled }) {
   if (!p) return [];
@@ -1254,7 +1325,8 @@ export function plainPost(p, t0, d, i, { TIPS, judge, seldom, settled }) {
   const t = { ...t0, flat: model.roughSizes(d), rare: seldom, settled: () => settled?.(t0, d) ?? null, gap: k === t0.does ? t0.gap : (d.ev[t0.at] - d.ev[i]) / t0.pot, ...(k !== t0.does && { low: d.street > 1 && !d.limits && d.freq[i] < 0.15 ? 0.009 / t0.pot : t0.noise }) };
   const b = betOf(t, d, i);
   const size = /^The right idea|^This size is fine too/.test(p.text);
-  const out = sentences(p.text).map((s) => run(POST, s, t, d, b, i));
+  const lure = lured(p.text, d, i, (s, j) => run(POST, s, { ...t0, flat: t.flat, rare: seldom, settled: t.settled, gap: (d.ev[t0.at] - d.ev[j]) / t0.pot }, d, betOf(t, d, j), j));
+  const out = [...lure.verdicts, ...sentences(lure.text).filter(Boolean).map((s) => run(POST, s, t, d, b, i))];
   if (verdictFault(p, d, i)) out.push({ kind: verdictFault(p, d, i), ok: false, text: p.text });
   if (fineFault(p, d, i)) out.push({ kind: fineFault(p, d, i), ok: false, text: p.text });
   if (voiceFault(p, d, i)) out.push({ kind: voiceFault(p, d, i), ok: false, text: p.text });
@@ -1269,7 +1341,8 @@ export function plainPost(p, t0, d, i, { TIPS, judge, seldom, settled }) {
 export function plainPre(p, t0, d, i) {
   if (!p) return [];
   const t = { ...t0, doubt: () => !!d.unsure || pre.rough(d) || (t0.ev && t0.ev.gap < -0.06) || (d.acts[t0.raise?.i]?.allin && t0.raise.full < 0) };
-  const out = sentences(p.text).map((s) => run(PRE, s, t, d, i));
+  const lure = lured(p.text, d, i, (s, j) => run(PRE, s, t, d, j));
+  const out = [...lure.verdicts, ...sentences(lure.text).filter(Boolean).map((s) => run(PRE, s, t, d, i))];
   if (i !== undefined && verdictFault(p, d, i)) out.push({ kind: verdictFault(p, d, i), ok: false, text: p.text });
   if (i !== undefined && fineFault(p, d, i)) out.push({ kind: fineFault(p, d, i), ok: false, text: p.text });
   if (i !== undefined && voiceFault(p, d, i)) out.push({ kind: voiceFault(p, d, i), ok: false, text: p.text });

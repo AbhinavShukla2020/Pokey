@@ -3,7 +3,7 @@
 // player. A sentence that fits no kind is "unknown" and counts as false, and so does a percent sign or a word the player may not know.
 // Called by multi-claims.mjs for every choice of every decision.
 import { cards as C, load, model as M } from "./app.mjs";
-import { oftenSaid, BANNED, SIZE, WRONG, cardsSaid, flushSaid, sizeWrong, calledWrong, fineFault, sentences, unbeaten, verdictFault, voiceFault } from "./plain-claims.mjs";
+import { oftenSaid, BANNED, SIZE, WRONG, cardsSaid, flushSaid, lured, sizeWrong, calledWrong, fineFault, sentences, unbeaten, verdictFault, voiceFault } from "./plain-claims.mjs";
 
 const { strength } = await load("dealer.js");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
@@ -372,7 +372,8 @@ export const seenSay = (s, d, i, t) => judged(RULES, s, t, d, i, seenNow(d, t, t
 export const tipSay = (s, d, t) => judged(TIPS, s, t, d);
 export function plainMultiVerdicts(p, d, i, t, rnd) {
   const x = seenNow(d, t, rnd);
-  const out = sentences(p.text).map((s) => judged(RULES, s, t, d, i, x));
+  const lure = lured(p.text, d, i, (s, j) => judged(RULES, s, t, d, j, x));
+  const out = [...lure.verdicts, ...sentences(lure.text).filter(Boolean).map((s) => judged(RULES, s, t, d, i, x))];
   if (verdictFault(p, d, i)) out.push({ kind: verdictFault(p, d, i), ok: false, text: p.text });
   if (voiceFault(p, d, i)) out.push({ kind: voiceFault(p, d, i), ok: false, text: p.text });
   if (fineFault(p, d, i)) out.push({ kind: fineFault(p, d, i), ok: false, text: p.text });
