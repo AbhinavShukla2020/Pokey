@@ -359,6 +359,9 @@ Import other people's modules lazily (`await import("./tutor.js")`) inside try/c
   `dealFrom()` chooses flop, size and kind of hand by the figures; `studyDeal()` in `drills.js` deals them. A part of the hands comes from the nearest kinds with the opposite answer, and which side they are on follows what
   was dealt so far, so that neither "always fold" nor "always go on" does well. Too few flops (12 for the hands asked for, 8 for the others): a sentence instead of the button. The raiser's own bet has no such drill,
   since a bet is hardly ever graded wrong there; the seat drill is the big blind's answer for the same reason.
+* `js/flop-notes.js` (no page), `js/flop-notes-view.js`, `js/flop-pair.js`: "Remember from this flop" in the Overview of a stored flop, at most six points with their reasons, and two flops side by side
+  (`{pair: [id, id], job: "bet" | "answer", k, choose}`), also the same flop after a raise from another seat (`others()`). `contrast()` finds the flop that looks alike and is bet differently. All bets count as one play and shares go to the nearest 5%.
+  A mistake is named only by `grade()`, in pots `sureEntry()` allows, and only if it costs less than a quarter of the pot: dearer ones hardly anybody makes. Every sentence has a rule in `test/study/notes.test.mjs` (`EVERY=4` takes one flop in four); a new one fails until it has one.
 * `betFindings()` and `betSentences()` in `facing.js`: "What the pattern teaches" over the list of solved flops, with the same strict line as `findings()`. Where nothing stands out it says that.
 * Tests: `test/range/*.test.mjs` and `test/range/screen.test.cjs`, with `FLOPS=<folder>` on a library that is not in the app yet.
 
