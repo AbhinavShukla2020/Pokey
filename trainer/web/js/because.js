@@ -3,14 +3,14 @@
 //
 //   meet(d)          -> what each action runs into (async, kept on the decision as d.meet; null when it cannot be known)
 //   because(d, i)    -> {code, lead, tip, extra} for the action i the player took, once meet(d) is there. Code "lean": ahead by less than
-//                       the solution can be off; `deep` is then the reason for the solver's play, as if it were further ahead
+//                       the solution can be off; `deep` is then the reason for the solver's play, as if it were further ahead; `late`: further ahead than that, and still no grade (lateOpen in model.js)
 //   aimOf(b)         -> what a bet does for a hand: "folds", "value", "bluff", "deny", "wanted" or "none"
 //
 // A reason is only given when the numbers bear it out, and the same numbers are in the sentence. When none does, the
 // sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, combo, listed, name, read } from "./cards.js";
-import { counts, grade, deepSay, fair, isHint, HINT_SAY, byPrice, byRanges, mainOf, noisy, offLine, isAggro, kindOf, margin, price, roughSizes, slight, wrongLine, RANGES_SAY } from "./model.js";
+import { counts, grade, deepSay, fair, isHint, HINT_SAY, byPrice, byRanges, mainOf, noisy, offLine, isAggro, kindOf, margin, price, roughSizes, slight, wrongLine, rangesSay } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
@@ -205,6 +205,7 @@ const TIP = {
   worth: "With a very strong hand a fold is not what you want. Ask which choice lets the other player put in more money.",
   weak: "Good bluff raises are hands that are just too weak to call. Hands that can call make more by calling.",
   same: "When two choices are worth the same, take the one that leaves you the easier decisions later. Save your effort for spots where they differ.",
+  late: "The solver's choice is still the better one here. We only call a play wrong when it loses enough that other ranges or bet sizes should not change the answer.",
   lean: "Where two choices are this close, neither is a mistake you can learn from. Put your effort into spots where one choice is clearly better.",
   unsure: "When a solution is not sure of itself, there is no rule in it to learn. Put your effort into spots where one choice is clearly better.",
   favourite: "A strong draw can be bet like a good hand. It can win at once, and it wins more often than not when it is called.",
@@ -330,7 +331,7 @@ export function because(d, i) {
     const [x, y] = [m.bets[top], m.bets[i]];
     if (x && y) {
       const big = y.risk > x.risk;
-      const wrong = `The right idea at ${((g) => counts(g) && g.score === 100)(grade(d, i)) ? "another" : "the wrong"} size.`; // one that the solver uses often is graded right
+      const wrong = `The right idea at ${((g) => !counts(g) || g.score === 100)(grade(d, i)) ? "another" : "the wrong"} size.`; // one that the solver uses often is graded right, and one without a grade is not called wrong
       const word = `the ${big ? "bigger" : "smaller"} ${best.t === "b" ? "bet" : "raise"}`;
       if (big && x.aim === "value" && y.beats < x.beats - 0.03) return out("size", `${wrong} Against ${word} worse hands are only ${pct(y.beats)} of what stays in, against ${pct(x.beats)}.`, "The bigger the bet, the stronger the hands that call it. Bet as much as worse hands will still pay.");
       if (!big && x.aim === "value") return out("size", `${wrong} Against the bigger ${best.t === "b" ? "bet" : "raise"} worse hands are still ${pct(x.beats)} of what stays in, so the smaller one wins less from them.`, "When enough worse hands also call a bigger bet, make the bigger bet.");
@@ -344,12 +345,14 @@ export function because(d, i) {
     : best.t === "f" ? folding(d, m, m.bets[alt], out, slight(d) * stake) : calling(d, m, m.bets[alt], out, gap, stake));
   const none = slight(d, gap > 0 ? alt : undefined);
   const line = gap > 0 && alt === i ? wrongLine(d, i) : margin(d); // the very line of grade(), or the text would call a choice good that is marked an inaccuracy
-  const short = byRanges(d, gap / stake) ? `${cap(RANGES_SAY)} that` : "That is less than this solution can be off";
+  const open = byRanges(d, gap / stake);
+  const late = open && d.street > 1; // too much to call it close
+  const short = open ? `${cap(rangesSay(d))} that` : "That is less than this solution can be off";
   if (margin(d) > none && gap / stake < line && Math.abs(gap) / stake >= none && two(gap) !== "0") {
     // The solver has a play here, and its words must not take back what the grade says: no "not sure", but how little the other choice costs.
     const lead = gap > 0 ? `${cap(ing(best))} comes out ${two(gap)} bb ahead of ${ing(d.acts[alt])} here. ${short}, so ${ing(d.acts[alt])} cannot be called a mistake.`
       : `The solver ${does(best)} most often here, while ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead. That is less than this solution can be off, so neither can be called a mistake.`;
-    return { ...out("lean", lead + figures(m, m.bets[top] || m.bets[alt], o, true), TIP.lean), deep: gap > 0 ? reason() : null };
+    return { ...out("lean", lead + figures(m, m.bets[top] || m.bets[alt], o, true), late ? TIP.late : TIP.lean), ...(late && { late }), deep: gap > 0 ? reason() : null };
   }
   if (gap / stake < margin(d)) {
     const tip = m.river ? "When two choices are worth the same, it does not matter which you took. Save your effort for spots where they differ." : TIP.same;
