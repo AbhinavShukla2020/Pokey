@@ -481,10 +481,12 @@ export const POST = [
     return m[1] ? makes(d, (r, c) => C.suit(c) === s).every((c) => /flush|full house|quads/.test(C.read(d.hero.cards, [...d.board, c]).cat)) : makes(d, (r) => /straight|flush/.test(r.cat)).length >= 3;
   }],
   // What may have been behind the player's choice, as an "if", and what breaks it here (thought() in plain.js).
-  ["plain thought: a hand that is ahead, bet", /^If you (bet|raised) because (your .*) (?:is|are) often ahead: (most of the worse hands(.*?) fold, and mostly better hands(.*?) (?:call|stay in)|it is mostly better hands(.*?) that (?:call|stay in)|about half of the hands that (?:call|stay in) beat you|most of the hands you beat fold to it(?:, hands( like .*))?)\.$/, (m, t, d, b, i) => {
+  ["plain thought: a hand that is ahead, bet", /^If you (bet|raised) because (your .*) (?:is|are) often ahead: (most of the worse hands(.*?) fold, and mostly better hands(.*?) (?:call|stay in)|it is mostly better hands(.*?) that (?:call|stay in)(?:, and \S+ folds too seldom to make up for that)?|about half of the hands that (?:call|stay in) beat you|most of the hands you beat fold to it(?:, hands( like .*))?)\.$/, (m, t, d, b, i) => {
     if (!thinks(t, d, i, "r", "xcf") || (m[1] === "raised") !== d.toCall > 0 || !mine(`${m[2]} is`, d) || t.beats < 0.43) return false;
     const [up, down] = [(l) => behind(l, t), (l) => beaten(l, t)];
     if (/^about half/.test(m[3])) return Math.abs(b.beatsStay - 0.5) < 0.062;
+    // Against a fold every hand that folds wins the pot: that worse ones fold is no fault of the raise then.
+    if (t.does === "f" ? !/too seldom/.test(m[3]) || !(d.ev[i] < 0) : /too seldom/.test(m[3])) return false;
     if (/^most of the hands you beat/.test(m[3])) return b.worseFold > 0.53 && named(`hands${m[7] || ""}.`, up(b.folds), up(t.theirs), d, (c) => t.ahead(c) > 0);
     return b.beatsStay < 0.463 && (!/^most of the worse/.test(m[3]) || (b.worseFold > 0.53 && named(`hands${m[4]}.`, up(b.folds), up(t.theirs), d, (c) => t.ahead(c) > 0))) && named(`hands${m[5] ?? m[6] ?? ""}.`, down(b.stay), down(t.theirs), d, (c) => t.ahead(c) < 0);
   }],
@@ -513,6 +515,8 @@ export const POST = [
   ["plain thought: worse hands bet too", /^If you folded because the (bet|raise) looked strong: \S+ (bets|raises) worse hands(.*?) here too, and this price needs only (.*)\.$/, (m, t, d, b, i) => thinks(t, d, i, "f", "cr") && (m[1] === "raise") === (m[2] === "raises") && (m[1] === "raise") === reraised(d) && W(t.call.under) > 0.3 * W(t.theirs) && t.equity > t.need && oftenSaid(m[4], t.need) && named(`hands${m[3]}.`, t.call.under, t.call.under, d, (c) => t.ahead(c) > 0)],
   ["plain thought: it does not bet for you", /^If you checked so that \S+ would bet: mostly it checks too, and worse hands(.*?) would have called a bet\.$/, (m, t, d, b, i) => thinks(t, d, i, "x", "r") && t.check && t.check.bets < 0.46 && d.view.player === 0 && b.beatsStay > 0.54 && named(`hands${m[1]}.`, behind(b.stay, t), behind(t.theirs, t), d, (c) => t.ahead(c) > 0)],
   ["plain thought: checked in fear", /^If you checked for fear of a better hand: most of the hands that call a bet are worse than yours(?:, hands( like .*))?\.$/, (m, t, d, b, i) => thinks(t, d, i, "x", "r") && b.beatsStay > 0.54 && named(`hands${m[1] || ""}.`, behind(b.stay, t), behind(t.theirs, t), d, (c) => t.ahead(c) > 0)],
+  ["plain thought: behind now, the favourite when called", /^If you checked because you are mostly behind: even when a bet is called, you win more often than not by the end\.$/, (m, t, d, b, i) => thinks(t, d, i, "x", "r") && !t.river && t.beats < 0.41 && b.eqStay > 0.54],
+  ["plain: half of those who call", /^Ask who calls a bet: about half of those hands beat you\.$/, (m, t, d, b) => t.does === "x" && !t.river && b.beatsStay > 0.44 && b.beatsStay < 0.56],
   ["plain thought: a small pot with a good hand", /^If you checked to keep the pot small: even when a bet is called, you win more often than not by the end\.$/, (m, t, d, b, i) => thinks(t, d, i, "x", "r") && !t.river && b.eqStay > 0.54],
   ["plain thought: a free card given", /^If you checked to keep the pot small: hands(.*?) now see the next card for free, and some of them pass you\.$/, (m, t, d, b, i) => thinks(t, d, i, "x", "r") && !t.river && d.view.player === 1 && b.foldsEq > 0.19 && named(`hands${m[1]}.`, b.folds, t.theirs, d, () => true)],
   // What the player's own choice gives up. `chose(i)` is the kind of action taken; the solver has to do something else, and by a real margin.
