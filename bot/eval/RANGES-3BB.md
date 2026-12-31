@@ -75,9 +75,18 @@ Jh7s4s and 8c5s3h for each opener, 2.5 bb, against the stored exact flops. The v
 - It is two boards, each seen four times, so the size of the lean is known only roughly.
 - Not tested: why. The engine puts river hands into 64 groups by strength and lets a small share of slips into the flop play; `steady: 150` in `typed.rs` makes those rarer. Either could cost the best hands. A change of setting would need this check again, on flops it has not seen, with the same limits.
 
-## C0 once more with another setting: the plan, before any solve of it
+## C0, attempt 2 of 2: the plan, before any solve of it
 
-Only the engine's setting may change. **One second try, no third.**
-1. *Choosing*, on the two boards already seen, for BTN and UTG (4 solves each): (a) `steady: 150`, slips get rarer; (b) (a) with 128 groups of river hands in place of 64. Taken is (a) if there no family of 5% of the hands or more leans by over 0.04 bb; else (b) by the same rule; else neither, and it ends.
-2. *Judging*, once, on 8 other flops, all different: down the list of `library.json`, each opener in turn takes the first one nobody has that is stored for it with three sizes. Same limits as C0: 0.05 bb on average, 0.05 bb in one direction for every family of each side, small families too.
+The first failure stands above. Only the engine's setting or its goal may change, the limits do not. **There is no third attempt.** (A first draft of this section, never run, tried settings without looking for the cause.)
+
+**Step 1, the cause**, on the two boards already seen, BTN's pot:
+- R: as before, then on to 2 and 4 times the rounds that the goal took. If the lean of TT to AA goes away, the solves were unfinished.
+- S: `steady: 150`, slips get rarer. G: 128 groups of river hands in place of 64. Both to the old goal.
+
+**Step 2, the choice.** A setting is *good* if on these two boards, for each side, TT to AA lean by at most 0.03 bb and no other family of 5% of the hands or more by over 0.04. Taken is the first good one of: S; R with 2 times the rounds; G; R with 4 times. If none is good it ends here.
+It is written below and committed before step 3.
+
+**Step 3, the judgement**, once: the eight flops of `ranges-3bb/fresh.json`, each of another kind (paired, two-suited, rainbow, one suit, high and low), two for each opener, drawn by seed 20261230 among the stored flops with three sizes. Limits of C0: 0.05 bb on average; 0.05 bb in one direction for every family of each side, small families too.
 Not passed: this engine is out for this work.
+
+**Order of the openers after it** (each is judged by itself, so no limit changes): BTN, then CO; HJ and UTG later.

@@ -20,7 +20,8 @@ fn met(c: usize, foe: &[(usize, f32)]) -> f32 {
     foe.iter().filter(|f| apart(c, f.0)).map(|f| f.1).sum()
 }
 
-fn solve(j: &Value) -> Value {
+/// The flop solved to its goal; then `also` times as many rounds, one after the other, each with an answer of its own (ID@2 and so on).
+fn solve(j: &Value, give: &mut dyn FnMut(&str, Value)) {
     let board = parse_cards(j["board"].as_str().unwrap()).unwrap();
     let ch = |k: &str| (j[k].as_f64().unwrap() * 100.0).round() as i32;
     let (pot, stack) = (ch("pot"), ch("stack"));
@@ -40,6 +41,17 @@ fn solve(j: &Value) -> Value {
         e = 2.5 * s.solve(25, Duration::MAX) + 0.001; // `distance` in lib.rs
         trail.push(json!([s.iters, e, t.elapsed().as_secs_f32()]));
     }
+    let done = s.iters;
+    give(j["id"].as_str().unwrap(), values(j, &s, e, t.elapsed().as_secs_f32(), &trail));
+    for x in j["also"].as_array().into_iter().flatten().filter_map(|x| x.as_u64()) {
+        while s.iters < done * x as u32 {
+            e = 2.5 * s.solve(25, Duration::MAX) + 0.001;
+        }
+        give(&format!("{}@{x}", j["id"].as_str().unwrap()), values(j, &s, e, t.elapsed().as_secs_f32(), &trail));
+    }
+}
+
+fn values(j: &Value, s: &LiveSolver, e: f32, secs: f32, trail: &[Value]) -> Value {
     // The first player's values are those of the first decision. The second one's are put together from what the first does.
     let root = s.probe(&[]).unwrap();
     let mut v = [vec![(0.0f64, 0.0f64); 169], vec![(0.0f64, 0.0f64); 169]];
@@ -73,7 +85,7 @@ fn solve(j: &Value) -> Value {
         if m > 0.0 { put(1, c, x / m, all, r as f64); }
     }
     let r = |x: f64| (x * 1e5).round() / 1e5;
-    json!({"id": j["id"], "exploit": e, "iters": s.iters, "secs": t.elapsed().as_secs_f32(), "mb": (s.memory() as f64 / 1e6).round(), "ev": [s.ev(0) / 100.0, s.ev(1) / 100.0], "trail": trail,
+    json!({"id": j["id"], "exploit": e, "iters": s.iters, "secs": secs, "mb": (s.memory() as f64 / 1e6).round(), "ev": [s.ev(0) / 100.0, s.ev(1) / 100.0], "trail": trail,
         "v": v.iter().map(|l| l.iter().map(|x| if x.1 > 0.0 { json!(r(x.0 / x.1 / 100.0)) } else { Value::Null }).collect::<Vec<_>>()).collect::<Vec<_>>(),
         "n": v.iter().map(|l| l.iter().map(|x| r(x.1)).collect::<Vec<_>>()).collect::<Vec<_>>(),
         "w": w.iter().zip(&v).map(|(w, v)| w.iter().zip(v).map(|(w, x)| if x.1 > 0.0 { r(w / x.1) } else { 0.0 }).collect::<Vec<_>>()).collect::<Vec<_>>()})
@@ -91,15 +103,17 @@ fn main() {
             sc.spawn(|| loop {
                 let Some(j) = jobs.get(next.fetch_add(1, Ordering::SeqCst)) else { return };
                 let to = dir.join(format!("{}.json", j["id"].as_str().unwrap()));
-                if to.exists() { continue; }
+                if to.exists() && j["also"].as_array().into_iter().flatten().all(|x| dir.join(format!("{}@{x}.json", j["id"].as_str().unwrap())).exists()) { continue; }
                 while guard.as_ref().is_some_and(|g| !std::process::Command::new(g).status().is_ok_and(|s| s.success())) {
                     std::thread::sleep(Duration::from_secs(60));
                 }
-                let o = solve(j);
-                let new = to.with_extension("new");
-                std::fs::write(&new, o.to_string()).unwrap();
-                std::fs::rename(&new, &to).unwrap();
-                eprintln!("{} {:.3}% {} rounds {:.0} s {} MB", o["id"].as_str().unwrap(), o["exploit"].as_f64().unwrap() * 100.0, o["iters"], o["secs"].as_f64().unwrap(), o["mb"]);
+                solve(j, &mut |id, o| {
+                    let to = dir.join(format!("{id}.json"));
+                    let new = to.with_extension("new");
+                    std::fs::write(&new, o.to_string()).unwrap();
+                    std::fs::rename(&new, &to).unwrap();
+                    eprintln!("{id} {:.3}% {} rounds {:.0} s {} MB", o["exploit"].as_f64().unwrap() * 100.0, o["iters"], o["secs"].as_f64().unwrap(), o["mb"]);
+                });
             });
         }
     });
