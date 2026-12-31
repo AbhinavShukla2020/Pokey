@@ -334,7 +334,7 @@ async function verdict(a, env) {
     const acts = q.acts.map(readAct);
     const l = labels(q);
     fill(box, frame(`Question ${a.n}`, "",
-      h("div.tm-verdict", { role: "status", class: toneOf(g) }, icon(markOf(g)), h("b", labelOf(g)), h("span", costWords(q, i))),
+      h("div.tm-verdict", { role: "status", class: toneOf(g) }, icon(markOf(g)), h("b", labelOf(g)), h("span", g.anySize ? "Which size is best cannot be told here." : costWords(q, i))),
       !isRight(g) && i !== best && h("p.tm-line", "Better: ", h("b", [...new Set([best, ...betterThan(thin(q), i)])].filter((j) => j === best || kindOf(acts[j]) !== kindOf(acts[best])).map((j) => low(l[j])).join(" or ")), "."),
       said?.el || (kept ? h("div.th-said", { class: kept.t }, h("div.th-words", h("h3", kept.h), kept.l.map((t) => h("p", String(t))))) : at().gave || at().why ? h("p.tm-line.soft", "There is no verdict on your reason yet. If you left while it was being checked, it stays without one.") : h("p.tm-line.soft", "You gave no reason, so only the play is judged. A right play for no reason does not help you in the next hand.")),
       reasonBlock({ lines, tip, nums }), toldActs(acts, told(q), { ev: settings().showEv && q.ev, pot: q.s ? q.pot : undefined, chosen: i }), restWords(q),
