@@ -38,3 +38,19 @@ Known weak place: facing a bet the large ones are 0.39% by themselves, and 27% a
 - 300 new rivers dealt by the same plan from the judging flops (seed `two`), without any flop, in any suits or pot, that was dealt before (`size-late-out/used-flops.json`). Fewer if the pots run out of flops; not under 200.
 - **Passes** if all marks given, under A and under B, are false in at most 1.5% with the standard error added, and large in at most 0.3%. Groups are reported and do not decide.
 - **Fallback, named now, judged on the same spots only if the rule fails:** right from 40%, and no mark for a raise when facing a bet. On the 300 under B 0.51% false and 0.09 large. If that fails too, Practice stops grading rivers with the marks that fail, and I say how many.
+
+## The judgement (Dec 31, once, after the rule was committed): it passes
+
+300 new rivers on 69 different flops (suits do not count), none dealt before; two had no finer turn, so 298 under B. 62 of the 300 came after a turn that gets no grade.
+
+| all marks given | false | large | |
+|---|---|---|---|
+| A, the app's ranges | 0.52% +- 0.07 | 0.15% +- 0.04 | passes |
+| B, ranges from a finer turn | **0.95% +- 0.10** (+- 0.13 counted by flop alone) | **0.23% +- 0.05** (+- 0.07) | **passes** (limits 1.5 and 0.3) |
+| the fallback, B, not needed | 0.73% +- 0.09 | 0.13% +- 0.03 | |
+
+Unknown, because the finer solve hardly gets there: 5.2% under A, 7.1% under B. On rivers that are still graded 56% of the choices have a mark, and the solver's favourite play has one for 98.2% of the hands. Table: `size-late-out/judge-river.txt`.
+
+**Open: facing a bet.** By itself it has 0.40% +- 0.10 large ones under B (0.32 under A), over the limit of 0.3. Groups did not decide here, as written above. In the next judging, facing a bet is counted alone and has to pass alone. Calls are false in 1.29% +- 0.25, raises in 0.66%.
+
+Not checked: opponents who play far from the solution, other ranges before the flop, another solution of the flop, solves that stop early, rivers of more than two players. The large share by flop alone (0.23 +- 0.07) reaches the limit when one error is added: it passes as the rule was written, with little to spare.
