@@ -129,7 +129,7 @@ When a safety check declines a question, Anthropic's API automatically has anoth
   container, `docker exec -it pokey node src/set-password.js ana@example.com`.
 * **What a device keeps:** the app itself at the first visit, about 15 MB (5 MB sent). A solved flop, turn, river or day is kept once it has been opened (`SPOTS` in `src/static.js` and `FLOPS`
   in `web/sw.js` are one rule, and a test compares them).
-* **All hands offline:** Settings has "Keep all hands on this device for offline play", off by default, about 130 MB (`web/js/keep-all.js`). Without it a hand that was never
+* **All hands offline:** Settings has "Keep all hands on this device for offline play", off by default, about 150 MB (`web/js/keep-all.js`). Without it a hand that was never
   opened says that it needs a connection.
 * **Updating the app:** replace the files and restart. Installed apps fetch the new version in the background and use it the next time they are opened.
 

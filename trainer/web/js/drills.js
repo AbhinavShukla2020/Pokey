@@ -1135,10 +1135,11 @@ const hadNow = () => (hadLate ??= new Set(store.all("sessions").flatMap((s) => s
   const e = lineOf(id) || named(id);
   return e && path ? nameOf(lineKey(e), a.b, path.split(".").filter((x) => /^\d+$/.test(x)), a.c) : "";
 })));
-/** The next of the hands solved ahead (late-ready.js) for this drill, or null where there is none for what is asked: then one is looked for and solved here, as ever. */
-async function readyDeal(d, opt) {
+/** The next of the hands solved ahead (late-ready.js) for this drill, or null where there is none for what is asked: then one is looked for and solved here, as ever.
+ *  `wait(promise)` goes round whatever comes over the connection; `mine()` says once whether this hand is still wanted, and only then does it count as had (eitherDeal below). */
+async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
   if (!(d.street > 1) || d.sides || (!d.packed && (opt.tells || opt.clear || isBeginner()))) return null;
-  const all = readyFor(await readyList(), d.id);
+  const all = readyFor(await wait(readyList()), d.id);
   if (!all.length) return null;
   const had = hadNow();
   let again = false;
@@ -1174,9 +1175,9 @@ async function readyDeal(d, opt) {
     try {
       const lib = by.get(x.f);
       const entry = recolour(dealtAt(lib, tableNow()));
-      const streets = await readyStreets(x);
+      const streets = await wait(readyStreets(x));
       const p = suitsOf(parse(lib.board), parse(entry.board));
-      give(await bookOf(entry), streets, p);
+      give(await wait(bookOf(entry)), streets, p);
       const t = turned(p, x);
       const q = await lateDeal(entry, t.steps, t.c, d.id, { how: opt.now ? { now: true, signal: opt.signal } : { signal: opt.signal } });
       const l = q && lookOf(q);
@@ -1192,8 +1193,10 @@ async function readyDeal(d, opt) {
         }
         q.howMuch = s.of;
       }
+      const out = withLook(Object.assign(q, { ready: true, pack: x, ...(again && { allHad: true }) }), opt, aim);
+      if (!mine()) return null;
       had.add(x.name);
-      return withLook(Object.assign(q, { ready: true, pack: x, ...(again && { allHad: true }) }), opt, aim);
+      return out;
     } catch (e) {
       if (opt.signal?.aborted) throw new Error("cancelled");
       if (e.missing || e.lost) return null; // no connection: the search here goes on
@@ -1214,7 +1217,33 @@ export async function relive(d, a) {
   return Object.assign(d, { tree: x.tree, steps: x.steps }); // what was on screen, view and grade, stays
 }
 // What the player waits for goes ahead of the queue; everything else takes its turn.
-const deal = (d, opt) => flopsIn.then(() => readyDeal(d, opt)).then((x) => x || (d.packed ? Promise.reject(new Error("These hands could not be loaded. Check the connection and try again.")) : atOnce(d, opt) ? postflopDeal(d, opt) : opt.now ? first(() => postflopDeal(d, opt)) : inLane(() => postflopDeal(d, opt))));
+const solveDeal = (d, opt) => (atOnce(d, opt) ? postflopDeal(d, opt) : opt.now ? first(() => postflopDeal(d, opt)) : inLane(() => postflopDeal(d, opt)));
+/** How long a hand solved ahead may be on its way before one is looked for here as well. */
+export const PATIENCE = { ms: 4000 };
+/** A hand solved ahead, or one solved here: when the file is slow both are tried, and the first is dealt. The other is let go of: a search stops, and a hand solved ahead does not count as had. */
+function eitherDeal(d, opt) {
+  const stop = new AbortController();
+  let won = false;
+  const mine = () => !won && (won = true);
+  return new Promise((res, rej) => {
+    const quit = () => (stop.abort(), rej(new Error("cancelled")));
+    if (opt.signal?.aborted) return quit();
+    opt.signal?.addEventListener("abort", quit, { once: true });
+    const end = (f) => (x) => (opt.signal?.removeEventListener("abort", quit), f(x));
+    let own = null;
+    const search = () => (own ??= solveDeal(d, { ...opt, signal: stop.signal }).then((x) => mine() && end(res)(x)));
+    const wait = async (p) => {
+      const t = setTimeout(() => won || stop.signal.aborted || search().catch(() => {}), PATIENCE.ms); // where the search finds none, the file is still waited for
+      try {
+        return await p;
+      } finally {
+        clearTimeout(t);
+      }
+    };
+    readyDeal(d, opt, wait, mine).then((x) => (x ? (stop.abort(), end(res)(x)) : won || search().catch(end(rej))), end(rej));
+  });
+}
+const deal = (d, opt) => flopsIn.then(() => !(d.street > 1) ? solveDeal(d, opt) : !d.packed ? eitherDeal(d, opt) : readyDeal(d, opt).then((x) => x || Promise.reject(new Error("These hands could not be loaded. Check the connection and try again."))));
 for (const d of [...ALL, ...LATE]) {
   if (d.multi) continue; // these bring their own make()
   d.make = d.lines ? (opt = {}) => preflopDeal(d, opt) : (opt = {}) => deal(d, opt);
