@@ -119,7 +119,7 @@ test("a bet size is judged by the bets alone, not by what else went wrong that w
 
 test("a bet size only counts where a wrong one would have been marked", () => {
   const bet = { s: 2, k: "btn-bb-Kd8c5h|1", d: "turn-barrel", c: [40, 33], b: [46, 24, 13, 2], p: "BTN", acts: ["x", "b3", "b9"], f: [2, 3, 95], e: [0, 1, 3], pot: 10, n: "BTN vs BB, raised pot", a: 2, g: "best", l: 0 };
-  const sizes = (o) => traps(flatten([{ hands: [{ ...bet, t: 1, ...o }] }])[0]).filter((t) => t.kind === "small").map((t) => t.fell);
+  const sizes = (o) => flatten([{ hands: [{ ...bet, t: 1, ...o }] }]).flatMap((h) => traps(h)).filter((t) => t.kind === "small").map((t) => t.fell);
   assert.deepEqual(sizes({}), [false]);
   assert.deepEqual(sizes({ a: 1, g: "mistake", l: 2 }), [true]);
   // A small bet on a stored flop is marked as right, whatever it loses. Counted as a chance it would look as if the habit had gone.

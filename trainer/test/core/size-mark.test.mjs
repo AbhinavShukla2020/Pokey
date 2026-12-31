@@ -76,11 +76,12 @@ test("rivers: no size mark, and the answer is as good as the play", () => {
   for (const i of [1, 2, 3]) assert.deepEqual([sizeMark(d, i).mark, sizeMark(d, i).best, gradeAnswer(d, i).score], ["unsure", null, 100]);
 });
 test("grade() itself: another size of a river bet is neither right nor wrong, betting or not is judged as before", () => {
-  const d = spot([0, 1, 0, 0], [4, 6, 5.6, 4.6]);
+  const river = { street: 3, board: parse("Kd8c5h2s7d") };
+  const d = spot([0, 1, 0, 0], [4, 6, 5.6, 4.6], river);
   assert.equal(grade(d, 1).score, 100, "the usual size");
   for (const i of [2, 3]) assert.ok(grade(d, i).anySize && grade(d, i).loss === null);
   assert.ok(counts(grade(d, 0)) && grade(d, 0).score < 60, "a check that loses 20% of the pot");
-  assert.ok(counts(grade(spot([1, 0, 0, 0], [6, 4, 3, 2]), 2)), "a bet that should be a check");
+  assert.ok(counts(grade(spot([1, 0, 0, 0], [6, 4, 3, 2], river), 2)), "a bet that should be a check");
   const turn = { ...d, street: 2, board: parse("Kd8c5h2s"), view: { exploit: 0.001, mix: [0.4, 0.2, 0.2, 0.2] } };
   assert.ok(counts(grade(turn, 3)) && grade(turn, 3).score < 100, "a turn size 14% behind");
   // An answer from the bot table, stored with a grade for its size.

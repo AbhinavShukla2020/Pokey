@@ -472,7 +472,8 @@ function bySize(d, i, g) {
   const play = gradeAll(d, i, { simple: true });
   if (!(counts(play) && play.score === 100)) return counts(play) ? g : play;
   const open = { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, anySize: true };
-  const usual = d.freq[i] >= Math.max(...sizesLike(d, i).map((j) => d.freq[j])) - 1e-6;
+  const deep = deepOnes(d); // an all-in of many pots is set aside here as well
+  const usual = !deep.includes(i) && d.freq[i] >= Math.max(...sizesLike(d, i).filter((j) => !deep.includes(j)).map((j) => d.freq[j])) - 1e-6;
   if (usual && counts(g) && g.score === 100) return g;
   const { mark } = lateSize(d, i);
   return mark === "wrong" ? (counts(g) && g.score < 100 ? g : open) : mark === "fine" ? (counts(g) && g.score === 100 ? g : play) : d.street === 2 && !counts(g) && g.near !== undefined ? g : open;
