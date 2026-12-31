@@ -67,6 +67,16 @@ test("typical low-stakes players do not raise a river bet without a set or bette
   assert.equal(B.meek({ ...at("KcKd"), cur: 0 }, 0, "b4"), "b4");
 });
 
+test("the callers of that table bet and raise some good hands and give up with nothing, always within the rules", () => {
+  const flop = (hole, more = []) => hand([hole, "2s3s"], "KhTs5d4c2h", ["r3", "c", ...more]);
+  const go = (h, t, u, kind = "station") => { const x = B.typical(h, h.toAct, t, kind, () => u); D.act(h, D.fromToken(h, x)); return x; };
+  assert.equal(go(flop("KcKd"), "x", 0.5), "b3");
+  assert.equal(go(flop("9c8d"), "x", 0.5), "x");
+  assert.equal(go(flop("KcKd"), "x", 0.5, "nit"), "x", "the others play as they did");
+  const at = (hole, u) => go(hand(["2s3s", hole], "KhTs5d4c2h", ["r3", "c", "b3"]), "c", u);
+  assert.deepEqual([at("KcKd", 0.1), at("KcKd", 0.9), at("9c8d", 0.1), at("9c8d", 0.9), at("KcQd", 0.1)], ["r9", "c", "f", "c", "c"]);
+});
+
 test("a hand of the table fits My hands, with the same result", async () => {
   const h = hand(["AcAd", "KcKd"], "KhTs5d4c2s", ["r3", "c", "x", "b3", "c", "x", "x", "x", "b5", "c"]);
   assert.ok(h.done);
