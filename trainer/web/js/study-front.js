@@ -31,6 +31,8 @@ const doors = (open) => [
   ["Before the flop", [
     { name: "Preflop", text: "Every seat and every hand, 2 to 8 players", find: "charts chart range before open raise 3-bet 4-bet limp quiz", go: () => open("preflop") },
     { name: "Opening hands on one page", text: "Four seats to learn by heart", find: "chart sheet print memorise memorize", go: () => go("opening", { from: "study" }) },
+    { name: "Every seat on one chart", text: "From where each hand is a raise, and against whom the big blind plays it", find: "position compare seats blind defend defence utg button table", go: () => open("preflop", { seats: "open" }) },
+    { name: "My own chart", text: "Paint your ranges, print them, see where ours differ", find: "custom range edit print save simplify paint personal", go: () => open("preflop", { mine: true }) },
   ]],
   ["What many flops have in common", [
     { name: "Solved flops", text: "All flops of one pot, and how often they are bet", find: "list library compare report aggregate texture", go: () => open("flops", { list: true }) },

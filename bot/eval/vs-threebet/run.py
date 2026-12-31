@@ -1,4 +1,5 @@
 from measure import *
+import os,time
 W8=json.load(open('weights.json'));DB=float(open('double.txt').read())
 chart=json.load(open('chart.json'))
 def go(m):
@@ -20,4 +21,11 @@ def go(m):
     print(f'\n== {m}: {len(ks)} flops, pot {pot}; dead calls {100*dead/call:.0f}% ; halves apart {odd} of {len(hands)}')
     for k in ('call','fold','close'):print(k,sum(out[h]['mark']==k for h in hands),' '.join(f"{h}({out[h]['v']:+.2f}±{out[h]['err']:.2f};{'/'.join(str(round(100*x)) for x in out[h]['chart'])})" for h in hands if out[h]['mark']==k))
     return out
-if __name__=='__main__':json.dump({m:go(m) for m in POTS},open('marks.json','w'))
+def kept(m): # a pot that is done is kept, so a run that was stopped goes on after it
+    f=f'part-{m}.json'
+    if not os.path.exists(f):
+        t=time.time();x=go(m);json.dump(x,open(f+'.new','w'));os.rename(f+'.new',f);print(f'{m}: {time.time()-t:.0f} s',flush=True)
+    return json.load(open(f))
+if __name__=='__main__': # run.py POT: only that one, kept for the run that puts all together
+    if sys.argv[1:]:kept(sys.argv[1])
+    else:json.dump({m:kept(m) for m in POTS},open('marks.json','w'))

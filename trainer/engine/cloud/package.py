@@ -188,7 +188,7 @@ def main(out, charts, commit="a64f0245c3bab0bc9b4e939dde938158937a5ba5"):
         None => serde_json::from_str(PLAN).unwrap(),
     };
     MENU.set(opt("--menu").unwrap_or_default()).unwrap();
-    assert!(["", "river2", "mixed", "three"].contains(&menu()), "unknown menu {}", menu());
+    assert!(["", "river2", "mixed", "three", "four"].contains(&menu()), "unknown menu {}", menu());
     TURNS_TO.set(num("--turn-target", 0.003)).unwrap();
     // Tables of 32 bits up to here, of 16 bits above it. The same as --max-gb unless a bigger machine may hold more.
     WIDE.set(num("--wide-gb", max_gb)).unwrap();
@@ -246,7 +246,7 @@ fn menu() -> &'static str {
 }
 
 /// Bets of a flop and what follows it. river2: `library_sizes` with river bets of 50 and 130%. mixed: three bets on the flop, two on turn and river.
-/// three: three bets on every street. Both have a raise on every street. All-in is
+/// three: three bets on every street. four: one more on each, only to hold the three-size files against (bot/eval/SIZE-FLOP.md). All have a raise on every street. All-in is
 /// added when stacks are short, as in `library_sizes`.
 fn sizes_for(spr: f32) -> Sizes {
     let z = library_sizes(spr);
@@ -255,6 +255,7 @@ fn sizes_for(spr: f32) -> Sizes {
         "river2" => Sizes { bet: [z.bet[0].clone(), z.bet[1].clone(), vec![0.5, 1.3]], ..z },
         "mixed" => Sizes { bet: [vec![0.33, 0.75, 1.3], vec![0.5, 1.0], vec![0.5, 1.3]], raise: [vec![up], vec![up], vec![0.75]], ..z },
         "three" => Sizes { bet: [vec![0.33, 0.75, 1.3], vec![0.5, 1.0, 1.5], vec![0.33, 0.75, 1.3]], raise: [vec![up], vec![up], vec![0.75]], ..z },
+        "four" => Sizes { bet: [vec![0.33, 0.5, 0.75, 1.3], vec![0.25, 0.5, 1.0, 1.5], vec![0.33, 0.75, 1.3, 2.0]], raise: [vec![up], vec![up], vec![0.75]], ..z },
         _ => z,
     }
 }

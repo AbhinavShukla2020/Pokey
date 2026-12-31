@@ -76,6 +76,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const first = await said();
     ok(/Solved on this device/.test(first), at("the first answer is there, and the device goes on"));
     await look("going-on");
+    const closed = await p.evaluate(() => import("/js/multiway-lib.js").then((L) => L.doubtOf(2, 3, true) === null && L.CHECKING));
+    if (closed) {
+      ok(first.includes(closed), at("it says why nothing is graded there"));
+      ok(/\d+%/.test(await p.locator(".mw .tile").first().innerText()) && (await p.locator(".grid13 [data-k]").count()) === 169, at("the solution itself is shown"));
+    }
     // The player looks at a hand meanwhile: the better result must leave it open.
     await tap(p.locator(".grid13 [data-k]").nth(15));
     const picked = await p.locator(".mw-play h3").first().innerText();

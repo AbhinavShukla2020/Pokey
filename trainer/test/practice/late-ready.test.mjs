@@ -1,0 +1,53 @@
+// Hands of turns and rivers solved ahead (web/js/late-ready.js, late-pack.mjs): a stored street reads back as it was, in any suits, and is dealt without a solve.
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { install, nested, rng, stopWorkers, workers } from "../core/shim.mjs";
+globalThis.pokeyAllSpots = false;
+globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+install({ library: "bare" });
+nested.cores = 2;
+Math.random = rng(9);
+const R = await import("../../web/js/late-ready.js");
+const D = await import("../../web/js/drills.js");
+const { sizeMark } = await import("../../web/js/size-mark.js");
+const { counts, grade } = await import("../../web/js/model.js");
+after(stopWorkers);
+await D.flopsIn;
+
+test("a street as text and back", () => {
+  const nodes = [{ s: [], player: 0, acts: [{ t: "x" }, { t: "b", to: 2.75 }], hands: new Map([[3, { freq: [0.4, 0.6], ev: [-1.25, 210.07] }], [900, { freq: [1, 0], ev: [0, -0.01] }]]) },
+    { s: [1], player: 1, acts: [{ t: "f" }, { t: "c" }, { t: "r", to: 9 }], hands: new Map([[7, { freq: [0.2, 0.3, 0.5], ev: [0, 1, 2] }]]) }];
+  const x = R.openStreet(JSON.parse(JSON.stringify(R.packStreet({ exploit: 0.001, value: 1, sum: [2, 3], nodes }))));
+  assert.deepEqual(x.nodes.map((n) => [n.s, n.player, n.acts]), nodes.map((n) => [n.s, n.player, n.acts]));
+  x.nodes.forEach((n, i) => nodes[i].hands.forEach((h, c) => {
+    assert.deepEqual(n.hands.get(c).ev, h.ev);
+    h.freq.forEach((f, k) => assert.ok(Math.abs(f - n.hands.get(c).freq[k]) < 1e-9));
+  }));
+});
+
+test("one name in any suits", () => {
+  const swap = (l) => l.map((c) => (c & ~3) | [2, 0, 3, 1][c & 3]);
+  const [b, h] = [[50, 33, 20, 7, 14], [51, 32]];
+  assert.equal(R.nameOf("x", b, [0, 1], h), R.nameOf("x", swap(b), [0, 1], swap(h).reverse()));
+  assert.notEqual(R.nameOf("x", b, [0, 1], h), R.nameOf("x", [50, 33, 20, 14, 7], [0, 1], h));
+});
+
+test("ready hands are dealt at once, each once, sure and without a solve", { skip: !fs.existsSync(new URL("../../web/data/late/index.json", import.meta.url)) }, async () => {
+  const solves = () => workers.reduce((n, w) => n + w.sent.filter((m) => m.req?.op === "solveTo").length, 0);
+  const seen = new Set();
+  for (const id of R.readyIds().size ? R.readyIds() : (await R.readyList(), R.readyIds())) for (const how of [{ level: 2 }, { hard: true }]) {
+    const d = await D.drill(id).make(how);
+    assert.ok(d.ready, `${id} came ready`);
+    if (id === "how-much") { // that it is a bet is given: the size has one right answer among the buttons
+      assert.ok(d.howMuch.length >= 3);
+      assert.deepEqual(d.howMuch.map((i) => sizeMark(d, i).mark).sort().reverse().slice(0, -1), d.howMuch.slice(1).map(() => "wrong"));
+      assert.equal(d.howMuch.filter((i) => sizeMark(d, i).mark === "fine").length, 1);
+    } else assert.ok(d.look.clear && !d.look.trivial, id);
+    assert.ok(d.acts.some((_, i) => ((g) => counts(g) && g.score === 100)(grade(d, i))), id);
+    const name = `${d.key}${d.hero.cards}`;
+    assert.ok(!seen.has(name));
+    seen.add(name);
+  }
+  assert.equal(solves(), 0);
+});

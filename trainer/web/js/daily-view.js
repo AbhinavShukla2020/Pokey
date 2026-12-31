@@ -9,8 +9,8 @@
 import { day, h, fill, toast, troubleSay } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
-import { LENGTH, compare, dayName, picksOf, shareText, unpack } from "./challenge.js";
-import { isHardHand, openHand, tenOf } from "./challenge-deal.js";
+import { LENGTH, compare, dayName, picksOf, shareText } from "./challenge.js";
+import { isHardHand, openHand, tenFor, tenOf } from "./challenge-deal.js";
 import { btn, copyBox, handRow, many, runHands, saver, styles } from "./challenge-view.js";
 import { online } from "./challenge-card.js";
 
@@ -85,16 +85,13 @@ export function startDaily10(el, { words, review, keep, exit }) {
     const mine = turn;
     let ten = null;
     try {
-      ten = await tenOf(doc.day);
+      ten = await tenFor(doc);
     } catch (e) {
       return toast(e.message);
     }
     if (gone || mine !== turn) return;
     save(doc);
-    // The hands are those the run was begun with, should the day have been written anew since.
-    const { hands } = unpack(doc.code);
-    if (ten?.code !== doc.code) ten = null;
-    table = runHands({ el, title: NAME, doc, save, words, open: (q, how) => openHand(hands[q], { ...how, streets: ten?.streets(q) }), isHard: (d) => isHardHand(d, "all"), onStop: front, onEnd: () => {
+    table = runHands({ el, title: NAME, doc, save, words, open: (q, how) => openHand(ten.hands[q], { ...how, streets: ten.streets(q) }), isHard: (d) => isHardHand(d, "all"), onStop: front, onEnd: () => {
       doc.end ||= Date.now();
       save(doc);
       result(doc);

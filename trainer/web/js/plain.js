@@ -11,12 +11,14 @@ import { closeness, openOf, openSay, tooClose, turnedSay } from "./close-opens.j
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classOf, className, rank, read, suit } from "./cards.js";
-import { deepSay, fair, gradedOthers, isHint, HINT_SAY, byPrice, counts, grade, isAggro, kindOf, mainOf, price, slight } from "./model.js";
+import { deepSay, fair, gradedOthers, isHint, HINT_SAY, byPrice, counts, grade, isAggro, kindOf, lateOpen, mainOf, margin, price, rangesSay, slight, turnDoubt, TURN_SAYS } from "./model.js";
 import { WORTH, because, helps, rulesFor } from "./because.js";
 import { becausePre, beside } from "./preflop-why.js";
 import { modelLimper } from "./tutor-facts.js";
 import { told } from "./told.js";
+import { sizeWhy } from "./size-mark.js";
 import { strength } from "./dealer.js";
+import { moved } from "./why-parts.js";
 import { allDraws, bare, blocks, cardName, kindOfAll, passes, seatsSay } from "./telling.js";
 
 /** From which share on a word is used. The words of plain-claims.mjs follow these, with a point or so of room. */
@@ -240,8 +242,8 @@ function closeRules(d, x) {
 }
 /** One rule without figures that fits the reason: those of because.js that need none, and the ones above. */
 function rule(d, x, did, pass) {
-  const near = ["same", "lean"].includes(x.code) ? tips(d, x) : [];
-  let l = near.length ? near : x.deep && speaks(x.deep) ? [...rules(d, x.deep), ...closeRules(d, x)] : rules(d, x);
+  const near = ["same", "lean"].includes(x.code) && !x.late ? tips(d, x) : [];
+  let l = near.length ? near : x.deep && speaks(x.deep) ? [...rules(d, x.deep), ...(x.late ? [] : closeRules(d, x))] : rules(d, x);
   // Whoever has just folded a hand that should call is not told how much a big bet asks for: that would be one more reason to fold.
   if (did === "fold") l = l.filter(([id]) => !["dear", "draw not sure"].includes(id));
   if (pass) l = [["let them bet", "The other player raised or bet last and you act first: check nearly everything to them, and decide once they have bet."], ...l];
@@ -259,7 +261,7 @@ function rules(d, x) {
   const missing = x.code === "price" && k === "f" && d.street < 3 && d.meet.beats < 0.3 && draw(read(d.hero.cards, d.board)); // what worse hands bet is not what a draw asks
   // River bluffs: which hands to pick for them, for that is what the choice is about once somebody will fold.
   const pick = x.code === "bluff" && !nobody && k === "r" && d.street === 3 && d.meet.equity < 0.15 ? [missedDraw(d) && ["missed", "A draw that missed wins nothing when the cards are shown. That makes it a better bluff than a hand that can still win."], ["no showdown", "On the river, bluff with hands that cannot win by checking, and check the ones that can."]].filter(Boolean) : [];
-  return [...pick, ...(["same", "lean"].includes(x.code) ? closeRules(d, x) : []), ...((drawing || missing ? DRAW : nobody ? NOBODY : good ? AHEAD : RULES[x.code]?.[k])?.filter((y) => !(d.toCall > 0) || sizedRule(d, y)) || []), ...(good || drawing || missing ? [] : rulesFor(d, x).map(([id, t]) => [id, t.replace(/ Here \S+ at the right size is worth [\d.]+ bb more than \S+\.$/, "")]).filter(([, t]) => !FIGURE.test(t)))];
+  return [...pick, ...(["same", "lean"].includes(x.code) && !x.late ? closeRules(d, x) : []), ...((drawing || missing ? DRAW : nobody ? NOBODY : good ? AHEAD : RULES[x.code]?.[k])?.filter((y) => !(d.toCall > 0) || sizedRule(d, y)) || []), ...(good || drawing || missing ? [] : rulesFor(d, x).map(([id, t]) => [id, t.replace(/ Here \S+ at the right size is worth [\d.]+ bb more than \S+\.$/, "")]).filter(([, t]) => !FIGURE.test(t)))];
 }
 
 function post(d, i, opt) {
@@ -274,13 +276,16 @@ function post(d, i, opt) {
   const did = wrong(d, i, opt) ? kindOf(d.acts[i]) : ""; // what the player did, where it was wrong: the reason takes the thought behind it up
   let main = up ? raising(d, m, best, m.bets[i], d.ev[i]) : say(d, m, x, o, best, b, did, i);
   if (!main) return null;
+  const known = up ? null : fromParts(d, m, x, best, main);
+  if (known) main = known.text;
   // Nobody makes this bet, so the solution holds no answers to it. Its value still says one thing on the river: won half the time when called, a bet
   // brings in half the pot at least, whether they fold or not. One that brings in less is called by better hands more often than not.
-  const beaten = x.code === "none" && did === "raise" && best.t === "x" && m.river && !m.bets[i] && d.ev[i] < 0.45 * d.pot;
+  const beaten = !known && x.code === "none" && did === "raise" && best.t === "x" && m.river && !m.bets[i] && d.ev[i] < 0.45 * d.pot;
   if (beaten) main = join([stand(d, m), "When this bet is called, you are beaten more often than not.", m.last ? "So check and show your hand." : "So a bet gains nothing. Check."]);
   const near = ["lean", "same"].includes(x.code);
   const g = grade(d, i, opt);
   if (x.code === "size" && counts(g) && g.score === 100) main = fineSize(main);
+  if (x.code === "size" && !counts(g)) main = main.replace(/^The right idea, but (?:too (?:big|small)|another size earns more with this hand)\.\s*/, ""); // not called wrong: sized() says how it stands
   // Folding and raising can be close and this size of raise a mistake all the same.
   // The best play in a size that is graded wrong: usually because() speaks about the size (x.code "size"), and where it does not, the verdict does.
   const whole = grade(d, i, { simple: true });
@@ -300,8 +305,8 @@ function post(d, i, opt) {
     const other = sized(d, i, best, x, g);
     // Two sentences on what is not known leave no room for how the hand stands: the price says as much.
     if (other && x.code === "clear") main = main.replace(stand(d, m), "").trim();
-    const how = near ? level(d, i, x, best, g) : "";
-    main = join([how, / too little to call /.test(how) ? "" : other, main]); // one word on that is enough
+    const how = near && !((g.anySize || g.under) && kindOf(d.acts[i]) !== kindOf(best)) ? level(d, i, x, best, g) : "";
+    main = join([how, / too little to call |gets no grade/.test(how) ? "" : other, main]); // one word on that is enough
   }
   // Close, and the solver's own play is not worth more: then nothing is drawn from it as if the other one were wrong.
   if (near && best.t === "x") main = main.replace(/ (?:So (?:check|a bet (?:gains nothing|only makes the pot bigger when you are behind|builds the pot against the wrong hands))|Check)\b[^.?!]*\.(?= Check\b[^.]*\.$|$)/, "").replace(/ Check\b[^.?!]*\.$/, "");
@@ -316,9 +321,83 @@ function post(d, i, opt) {
   // Who holds the strong hands comes before the reason that rests on it; what to watch for comes after.
   const first = !!pass || !!late || (/very strong/.test(more) && !near);
   const body = /Folding throws|It throws/.test(slip) ? main.replace(/, so folding would give up .*?\./, ".") : main;
-  const text = more && slip.length + body.length + more.length < (pass || late ? 340 : 300) ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
-  return text ? { text, tip: up || (x.code === "raiseCosts" && did === "raise") ? told(d, "plain raise", RAISED[kindOf(best)])[1] : stack && near ? "When a bet is right, the size still has to be. Ask which worse hands pay this much, and what you risk for it." : beaten ? "On the river a good hand bets to be called by worse ones. When most calls come from better hands, check." : rule(d, x, did, pass && !near), code: x.code } : null;
+  const full = more && slip.length + body.length + more.length < (pass || late ? 340 : 300) ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
+  // Too long for a phone: the remark on one card of the hand goes first.
+  const text = full.length > 420 ? full.replace(/ Your [^.:]* works against you here: [^.]*\./, "") : full;
+  return text ? { text, tip: up || (x.code === "raiseCosts" && did === "raise") ? told(d, "plain raise", RAISED[kindOf(best)])[1] : stack && near ? "When a bet is right, the size still has to be. Ask which worse hands pay this much, and what you risk for it." : known?.tip ? known.tip : beaten ? "On the river a good hand bets to be called by worse ones. When most calls come from better hands, check." : (x.code === "size" && sizeLine(d, x.top, i)?.tip) || rule(d, x, did, pass && !near), code: x.code } : null;
 }
+/* ---------- where the gain comes from, hand by hand (why-parts.js) ---------- */
+
+/** Reasons that speak about the play itself, so that the parts can say it more exactly. */
+const EXACT = new Set(["value", "thin", "raise", "bluff", "first", "few", "neither", "folds", "raised", "showdown", "trap", "noGain", "evenCalls", "callOnly", "keep", "worth", "bluffRaise", "none"]);
+const SIDE = { 1: "worse hands", 0: "hands as good as yours", "-1": "better hands" };
+const ANSWER = { fold: "fold", call: "call", raise: "raise" };
+/** What a part is about where the answer alone does not explain the money: what the same hands do after a check. "" where it does. */
+function after(t, base) {
+  const won = t.sum > 0;
+  if (base !== "check") return "";
+  if (t.side === 1 && t.reply === "fold") return won ? "After a check, some of them bluff and you fold." : "After a check, they put in more by themselves.";
+  if (t.side === 1 && t.reply === "call" && !won) return "After a check, they pay you more.";
+  if (t.side === -1 && t.reply === "call" && won) return "After a check, they bet more and you pay it.";
+  if (t.side === 1 && t.reply === "raise" && !won && t.worth < 0) return "They push you off the better hand.";
+  return "";
+}
+/** "worse hands that call, like K9 or QT": the hands of a part, by the names of those that bring a good part of it. */
+function whose(t, d, from) {
+  const much = t.sum / t.met;
+  const l = t.hands.filter(([, e, w]) => e / much > 0.5 * w).map(([c, , w]) => [c, w]);
+  const n = l.length ? like(l, from.filter(([c]) => t.at(c) === t.side), d, t.side < 0) : "";
+  return `${SIDE[t.side]} that ${ANSWER[t.reply]}${n && t.side ? `,${n}` : ""}`;
+}
+/**
+ * A river bet or raise against the check or call it is weighed against, with the largest part on each side, or null: where the split is not known, where the
+ * largest part is no more than the solution can be off, or where a part would need words that are not here. {text, tip}
+ */
+function fromParts(d, m, x, best, main) {
+  if (!m.parts) return null;
+  if (x.code === "price") return bothSides(d, m, x, best, main);
+  if (!EXACT.has(x.code)) return null;
+  const [bet, rest] = isAggro(best) ? [x.top, x.alt] : [x.alt, x.top];
+  const base = d.acts[rest] && kindOf(d.acts[rest]);
+  if (!isAggro(d.acts[bet] || {}) || !base || base === "raise" || m.bets[bet]?.aim === "folds") return null;
+  const s = moved(m.parts, bet, rest);
+  const won = isAggro(best);
+  if (!s || s.gap > 0 !== won) return null;
+  const [lead, other, all, less] = won ? [s.gain, s.cost, s.gains, s.costs] : [s.cost, s.gain, s.costs, s.gains];
+  if (!lead || Math.abs(lead.sum) <= Math.max(margin(d), 0.01) * x.stake) return null;
+  if ([lead, other].some((t) => t && !(t.reply in ANSWER))) return null;
+  // A plain bet for value: the old words say the same, and livelier.
+  if (won && less < 0.1 * all && lead.side === 1 && lead.reply === "call" && ["value", "thin", "raise"].includes(x.code)) return null;
+  const side = new Map(m.parts.foe.map(([c], k) => [c, m.parts.side[k]]));
+  const who = (t) => whose({ ...t, at: (c) => side.get(c) }, d, m.parts.foe);
+  const it = d.acts[bet].t === "b" ? "bet" : "raise";
+  const most = Math.abs(lead.sum) >= 0.6 * all ? "mostly" : "above all";
+  const first = won ? `What the ${it} earns${base === "fold" ? "" : ` over a ${base}`} comes ${most} from ${who(lead)}.` : `What speaks against a ${it} is ${most} ${who(lead)}.`;
+  const far = lesser(less / all);
+  const second = !other || less < 0.1 * all ? (won ? `Against that it loses next to nothing.` : `Against that it gains next to nothing.`)
+    : won ? `It ${other.worth < 0 ? "loses money to" : "gives something up against"} ${who(other)}, but that is ${far}.` : `It does gain something ${other.side < 0 && other.reply === "call" ? "against" : "from"} ${who(other)}, but that is ${far}.`;
+  // What the old words had beside the reason: how the hand stands, a card that helps, and what to do.
+  const keep = main.match(/(?:^|(?<=\. ))(?:Your [^.]* (?:helps|works against a bluff): [^.]*\.|Your own cards help: [^.]*\.)/)?.[0];
+  const bluff = won && x.code === "bluff" && main.match(/^[^.]* at showdown\./)?.[0];
+  const text = join([bluff || stand(d, m), first, after(lead, base), second, after(lead, base) || !other || less < 0.1 * all ? "" : after(other, base), keep, won ? "" : best.t === "c" ? "Just call." : m.last ? "So check and show your hand." : "So check."]);
+  return { text, tip: x.code === "none" ? BOTH : "" };
+}
+/** A call on the river against a fold: beside the reason and its price, what stands on the other side. */
+function bothSides(d, m, x, best, main) {
+  const [c, f] = [best.t === "c" ? x.top : x.alt, best.t === "c" ? x.alt : x.top].map((i) => (d.acts[i] ? i : -1));
+  if (d.acts[c]?.t !== "c" || d.acts[f]?.t !== "f" || main.length > 260) return null;
+  const s = moved(m.parts, c, f);
+  const won = best.t === "c";
+  if (!s?.gain || !s.cost || s.gap > 0 !== won || Math.abs(s.gap) <= margin(d) * x.stake) return null;
+  const t = won ? s.cost : s.gain;
+  if (!t.side) return null;
+  const how = won ? s.costs / s.gains : s.gains / s.costs;
+  const names = like(t.hands.map(([h, , w]) => [h, w]), m.parts.foe.filter((_, k) => m.parts.side[k] === t.side), d, t.side < 0);
+  return names ? { text: join([main, `A call ${won ? "loses to better" : "would win against worse"} hands${names}, but that is ${lesser(how)} than it ${won ? "wins" : "loses"}.`]) } : null;
+}
+const lesser = (how) => (how < 0.5 ? "far less" : how < 0.8 ? "less" : "only a little less");
+const BOTH = "Look at both sides of a bet: which hands put more money in for you, and which take it. The bigger side decides.";
+
 /** Where nearly every hand checks, that comes before any reason about this one: who bet or raised last goes on, and whoever acts first waits for it. */
 function passSay(d, m) {
   const p = passes(d);
@@ -514,6 +593,7 @@ function say(d, m, x, o, best, b, did = "", i = -1) {
     case "noise": {
       if (isHint(d)) return join([HINT_SAY, ...(m.need ? [leaning(d, m)] : [`The estimate most often goes for ${ing(best)}.`])]);
       if (/seldom takes this line/.test(x.lead)) return join(["There is no sure answer here.", ...(m.need ? [`The solver hardly ever plays the hand this way, so what ${o} holds is partly a guess.`, leaning(d, m)] : ["The solver hardly ever plays the hand this way, so it has not worked out well what comes next.", "Take this one as uncertain."])]);
+      if (turnDoubt(d)) return `${TURN_SAYS} The solver most often goes for ${ing(best)} here.`;
       return `Take this answer as uncertain: the solver most often goes for ${ing(best)}, yet ${ing(alt)} does better in its own sums. There is no lesson in that.`;
     }
     case "clear": {
@@ -622,10 +702,12 @@ function level(d, i, x, best, g) {
   const other = sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === kindOf(alt)));
   const even = counts(g) && Math.abs(often - other) < 0.05 && x.gap > 0; // "more often" would make something of nothing
   if (x.gap < 0 && !counts(g) && kindOf(d.acts[i]) === kindOf(best) && kindOf(d.acts[d.ev.indexOf(Math.max(...d.ev))]) !== kindOf(best)) return ""; // this size has no grade: below
+  if (g.thin) return ""; // below
   // The play without a grade is itself the one that came out ahead.
   if (x.gap < 0 && !counts(g) && kindOf(d.acts[i]) !== kindOf(best) && d.ev[i] === Math.max(...d.ev)) return `The solver mostly ${does(best)} here. ${cap(ing(d.acts[i]))} comes out a little ahead, but by too little to call it better.`;
   if (x.gap < 0) return `Both are fine here: the solver ${does(best)} ${often >= 0.6 ? "most of the time" : often - other < 0.05 ? "about half the time" : "more often"}, and ${ing(alt)} earns at least as much.`;
-  if (g.ranges && kindOf(d.acts[i]) !== kindOf(best)) return `With our ranges ${ing(best)} is better here, but other good ranges could change that, so ${ing(alt)} gets no grade.`;
+  if (x.late && lateOpen(g) && kindOf(d.acts[i]) !== kindOf(best)) return `${cap(ing(best))} is the better play here, but ${rangesSay(g)} that, so ${ing(alt)} gets no grade.`;
+  if (g.ranges === true && kindOf(d.acts[i]) !== kindOf(best)) return `With our ranges ${ing(best)} is better here, but other good ranges could change that, so ${ing(alt)} gets no grade.`;
   if (!counts(g) && kindOf(d.acts[i]) !== kindOf(best)) return often >= 0.9 ? `The solver nearly always ${does(best)} here, but it gains too little to call ${ing(alt)} wrong.` : `The solver leans towards ${ing(best)}, but by too little to call ${ing(alt)} wrong.`;
   if (!counts(g)) return ""; // about the size: below
   const cost = x.gap / x.stake;
@@ -634,10 +716,14 @@ function level(d, i, x, best, g) {
 }
 /** An answer without a grade because of a size alone. */
 function sized(d, i, best, x, g) {
+  if (g.under) return `A ${g.under} is right here, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and we cannot tell well enough which size is right.`;
+  if (g.anySize) return `${kindOf(d.acts[i]) === kindOf(best) ? "The play is right." : `${cap(ing(d.acts[i]))} is right too.`} Which size is best cannot be told here.`;
+  if (g.thin) return `The solver goes for ${ing(d.acts[i])} only now and then with this hand. That is too seldom to call it right, and it loses too little to call it wrong, so it gets no grade.`;
   if (counts(g) || x.code === "noise") return "";
   if (x.code === "clear") { const s = byPrice(d); return `${cap(ing(d.acts[s.right]))} is better than ${ing(d.acts[s.wrong])} here, that much is sure. Whether a raise does better still, we cannot say.`; }
   const top = d.ev.indexOf(Math.max(...d.ev));
   const mine = kindOf(d.acts[i]);
+  if (lateOpen(g) && kindOf(d.acts[top]) === mine) return `${mine === kindOf(best) && x.code !== "same" && !(x.gap < 0) ? `The solver ${does(best)} here as well. ` : ""}Another size does better, but ${rangesSay(g)} that, so yours gets no grade.`;
   // Close to the usual size of a bet, and a little behind another one.
   if (kindOf(d.acts[top]) !== mine) return x.code !== "lean" || x.gap < 0 ? `${cap(ing(d.acts[top]))}${isAggro(d.acts[top]) ? " at another size" : ""} comes out a little ahead, but by too little to call ${ing(d.acts[i])} wrong.` : "";
   if (!isAggro(d.acts[i])) return mine === kindOf(best) ? "" : `The solver ${does(best)} more often, but the two are too close to call ${ing(d.acts[i])} wrong.`;
@@ -649,7 +735,7 @@ function lean(d, m, x, o, best, alt, b) {
   const why = y && speaks(y) && say(d, m, y, o, best, b);
   if (!why) return either(d, m, b, best, alt, x);
   // Beside a fold that costs little, nothing is said against folding.
-  return join([why.replace(/, so folding would give up .*?\./, "."), best.t === "c" && alt.t === "f" && m.later && m.kept < m.equity - 0.05 ? "What makes it close: more bets can follow." : ""]);
+  return join([why.replace(/, so folding would give up .*?\./, "."), !x.late && best.t === "c" && alt.t === "f" && m.later && m.kept < m.equity - 0.05 ? "What makes it close: more bets can follow." : ""]);
 }
 /** Do the words of effect() speak against this bet? Better hands stay and nothing better folds. */
 const speaksAgainst = (b) => b.beats < 0.55 && b.better < SAY.better;
@@ -684,18 +770,24 @@ function either(d, m, b, best, alt, x) {
 }
 /** A size that the solver uses often is graded right though it earns less: then the words for the right idea at another size call it fine first. */
 const fineSize = (text) => text.replace(/^The right idea, but (?:too (big|small)|another size earns more with this hand)\./, (_, w) => `This size is fine too, but ${w ? `a ${w === "big" ? "smaller" : "bigger"} one` : "another one"} earns a little more.`);
+/** How a text on a wrong size begins. The verdict in Practice says this right above, so there it is left out (coach.js, size-view.js). */
+export const ON_SCREEN = /^(?:The right idea, but too (?:big|small)|This size is a mistake here, but (?:betting|raising) itself is not)\. /;
+/** Why the size `best` is better than `other` with this hand: {code, text, more, tip} from size-mark.js, or null. It names no size as wrong, so it stands after a right answer as well. */
+export const sizeLine = (d, best, other) => (d.meet ? sizeWhy(d, best, other, { like: (l, from, better) => like(l, from, d, better), own: own(d) }) : null);
 /** The right idea at another size. */
 function size(d, x, o, act, m, i) {
   // The hands the size is about, by name: those that stay for the smaller bet and fold to the bigger one, or that pay the bigger one too.
   const mine = m.bets[i];
   const best = m.bets[x.top];
+  const y = sizeLine(d, x.top, i);
+  if (y) return join([`The right idea, but too ${mine.risk > best.risk ? "big" : "small"}.`, y.text, y.more]);
   const turn = (small, big) => { const stay = new Map(small?.stay || []); return (big?.folds || []).filter(([c, w]) => (stay.get(c) || 0) >= w); };
   if (/worse hands are only/.test(x.lead)) return `The right idea, but too big. The bigger ${act} drives out worse hands${mine && best ? like(m.worse(turn(best, mine)), m.worse(m.theirs), d) : ""} you want to be called by, so better hands make up more of what is left.`;
   if (/worse hands are still/.test(x.lead)) return `The right idea, but too small. Enough worse hands${best ? like(m.worse(best.stay), m.worse(m.theirs), d) : ""} would also pay the bigger ${act}, so ask them for more.`;
   if (/to the bigger one/.test(x.lead)) {
     const gone = mine && best ? like(m.over(turn(mine, best)), m.over(m.theirs), d, true) : "";
     // A pair that is ahead now and then is no bluff, though it wants the folds as well.
-    return `The right idea, but too small. ${o} gives up more hands against the bigger ${act}${gone ? `, better hands${gone} among them` : ""}. ${best && bluffs(d, m, best) ? "A bluff lives on folds." : `${cap(own(d)[0])} ${verb(own(d), "is", "are")} no pure bluff, but you want those folds.`}`;
+    return `The right idea, but too small. ${o} gives up more hands against the bigger ${act}${gone ? `, better hands${gone} among them` : ""}. ${best && bluffs(d, m, best) ? "A bluff lives on folds." : "You want those folds."}`;
   }
   if (x.more) return `The right idea, but too big. The bigger ${act} gets some more folds, but not enough to pay for what it risks.`;
   if (/bb more, and/.test(x.lead)) return `The right idea, but too big. The smaller ${act} gets nearly as much done, and you lose less when it fails.`;

@@ -146,7 +146,10 @@ export function askKind(n, kind) {
   if (!h) throw new Error("rare hand");
   const q = askPost(n, h);
   const all = n.acts.map((_, i) => q.answer(i));
-  return { cards: q.d.hero.cards, board: n.board, acts: n.acts, pot: n.pot, freq: h.freq, good: all.map((r) => r.right), why: all.find((r) => r.right).why, kind: h.kind, gap: h.gap };
+  // It is asked what the solver does: another kind of play that costs something is not that, also where the app gives such a play no grade.
+  const top = Math.max(...h.ev);
+  const good = all.map((r, i) => r.right && (KIND(n.acts[i]) === h.kind || (top - h.ev[i]) / n.pot < 0.01));
+  return { cards: q.d.hero.cards, board: n.board, acts: n.acts, pot: n.pot, freq: h.freq, good, why: all.find((r) => r.right).why, kind: h.kind, gap: h.gap };
 }
 const third = (t) => t.replace(/^(\w+)/, "$1s");
 const cap = (t) => t[0].toUpperCase() + t.slice(1);

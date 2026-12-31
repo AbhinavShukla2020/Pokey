@@ -8,7 +8,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 /** 60 live hands: big blind calls and button opens, some gone wrong on the flop or turn; 12 from a site, without a word from the solver; practice answers. The solver's answers are made up. */
 const seed = (p) => p.evaluate(async () => {
   const [store, { blank, toHistory, fromHistory }, { parse }] = await Promise.all(["store.js", "hand.js", "cards.js"].map((f) => import("/js/" + f)));
-  const v = `3|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
+  const v = `3t|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
   const cards = ["KhQd", "QhJh", "KsTs", "AhTd", "Jh9h", "AdQs"];
   const boards = ["Kc8d5s2h", "Qc7s3d2c", "Td8c4h2s", "8c8h5d3s", "Js6c4d2h"];
   const g = (w, loss) => ({ grade: w, score: { best: 100, unsure: 100, inaccuracy: 60, mistake: 25, blunder: 0 }[w], loss });
@@ -60,7 +60,7 @@ const seed = (p) => p.evaluate(async () => {
     await seed(p);
     await openIt();
     await p.waitForSelector(".hands .hh-badge");
-    ok((await count()) === 40 && (await p.locator(".hf-on").isHidden()) && /72/.test(await p.innerText(".hh-sum")), at + "all hands to begin with, nothing set");
+    ok((await count()) === (await p.evaluate(() => (innerWidth < 760 ? 15 : 40))) && (await p.locator(".hf-on").isHidden()) && /72/.test(await p.innerText(".hh-sum")), at + "all hands to begin with, nothing set");
     await shot("find-all");
     // What the player asked for: big blind calls, single raised, a mistake on the flop, costliest first.
     await p.click(".hf-open");
@@ -116,7 +116,7 @@ const seed = (p) => p.evaluate(async () => {
     await p.waitForFunction(() => document.querySelectorAll(".hands .hand-row").length === 1);
     ok(true, at + "tags are kept and find the hand again");
     await p.locator(".hf-part-on").click();
-    await p.waitForFunction(() => document.querySelectorAll(".hands .hand-row").length === 40);
+    await p.waitForFunction(() => document.querySelectorAll(".hands .hand-row").length === (innerWidth < 760 ? 15 : 40));
     ok(await p.locator(".hf-on").isHidden(), at + "one tap takes it away");
     // Mistakes at a tap; close and ungraded ones are not among them.
     await p.click(".hf-bar .chip-btn");
@@ -145,7 +145,7 @@ const seed = (p) => p.evaluate(async () => {
     await p.keyboard.press("Escape");
     await p.waitForSelector(".hh-none");
     await p.click(".hf-on .btn");
-    await p.waitForFunction(() => document.querySelectorAll(".hands .hand-row").length === 40);
+    await p.waitForFunction(() => document.querySelectorAll(".hands .hand-row").length === (innerWidth < 760 ? 15 : 40));
     // Deleting takes what is shown and nothing else.
     await p.click(".hf-open");
     await chip("Where the hand is from", "From a poker site");
@@ -154,7 +154,7 @@ const seed = (p) => p.evaluate(async () => {
     await p.locator(".btn", { hasText: "Delete these 12 of your hands" }).click();
     ok(/Delete 12 hands from your account\? The others stay\./.test(await p.innerText(".hh")), at + "it asks first");
     await p.locator(".btn", { hasText: "Delete them" }).click();
-    await p.waitForFunction(() => document.querySelectorAll(".hands .hand-row").length === 40);
+    await p.waitForFunction(() => document.querySelectorAll(".hands .hand-row").length === (innerWidth < 760 ? 15 : 40));
     const left = await p.evaluate(() => import("/js/own-hands.js").then((m) => m.kept().map((x) => x.site)));
     ok(left.length === 60 && !left.includes("PokerStars"), at + "the other hands stay");
     await ctx.close();

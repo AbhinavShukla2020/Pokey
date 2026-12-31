@@ -24,7 +24,7 @@ const compare = (d, bad, say) => {
     const [text, g] = [doubts(d, i), M.grade(d, i)];
     // Behind by less than the solution can be off: the words name the lean and how far it goes, and an answer is never wrong for it.
     // Between two sizes of a bet only the grade says so (unsureSay): the reasons are about betting as such.
-    if (g.near !== undefined && M.kindOf(d.acts[i]) !== M.kindOf(d.acts[M.mainOf(d)]) && !(g.ranges ? /Other good preflop ranges could change that/ : /less than this solution can be off/).test(why(d, i).lines[0])) bad.push(`no lean named (${g.near}): ${why(d, i).lines[0]}\n${say(d)}`);
+    if (g.near !== undefined && M.kindOf(d.acts[i]) !== M.kindOf(d.acts[M.mainOf(d)]) && !(g.ranges === "late" && (d.ev[M.mainOf(d)] - d.ev[i]) / Math.max(1, d.toCall > 0 ? M.price(d).win : d.pot) >= M.margin(d) ? /Other ranges or more bet sizes could change that/ : g.ranges === true ? /Other good preflop ranges could change that/ : /less than this solution can be off/).test(why(d, i).lines[0])) bad.push(`no lean named (${g.near}): ${why(d, i).lines[0]}\n${say(d)}`);
     // Too close to call is no doubt about the chart: the first words say it, and only where the hand is on the measured list.
     if (g.tied) {
       if (!/^We have not checked a 4-bet here|^(Calling|Folding) is too close to call wrong here|^Our chart mostly 4-bets this hand, but we have not checked that|^Calling is probably a little better here, but folding is too close|^(Raising|Folding) is probably a little better here|^Either way is fine here|^This one is close|^Not sure: our chart|^Our chart (never|seldom) 3-bets this hand, but (?:we could not check|our own check could not show)|^Our chart (mostly 3-bets this hand|3-bets this hand now and then), but by our own check|^The (raise|fold) is the play to learn here/.test(why(d, i).plain?.text || "") || text) bad.push(`close, and not said: ${say(d)}`);
@@ -33,6 +33,16 @@ const compare = (d, bad, say) => {
     // The price can settle call against fold on a line the solver seldom takes, and leave only the raise open: that is what is said then.
     if (M.byPrice(d) && g.grade === "unsure") {
       if (text || !/Whether a raise does better still is not known\.$/.test(why(d, i).lines[0]) || !/^Calling is better than folding here, that much is sure\. Whether a raise does better still, we cannot say\.|^Folding is better than calling/.test(why(d, i).plain.text)) bad.push(`raise left open, and not said: ${say(d)}`);
+      continue;
+    }
+    // A river play that is made too seldom to be called right (`thin`): the words say that, and are no doubt about the solution.
+    if (g.thin) {
+      if (text || !/only now and then with this hand/.test(why(d, i).plain.text)) bad.push(`made too seldom to be called right, and not said: ${why(d, i).lines[0]} / ${why(d, i).plain.text}\n${say(d)}`);
+      continue;
+    }
+    // The play is right and only its size is open: the first words are about the play, and the plain ones say what is open.
+    if (g.anySize || g.under) {
+      if (text || !/Which size is best cannot be told here|smaller sizes is best cannot be told|cannot tell well enough which size is right/.test(why(d, i).plain.text)) bad.push(`size left open, and not said: ${why(d, i).plain.text}\n${say(d)}`);
       continue;
     }
     if (text !== (g.grade === "unsure" && g.near === undefined)) bad.push(`${text ? "text" : "grade"} alone is unsure (${g.grade}, ${d.unsure}): ${why(d, i).lines[0]}\n${say(d)}`);

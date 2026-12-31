@@ -14,10 +14,10 @@ const DAY = 864e5;
 const spot = { s: 3, k: "btn-bb-Kd8c5h|0", d: "river-call", c: [40, 33], b: [46, 24, 13, 2, 7], p: "BB", acts: ["f", "c", "r9"], f: [5, 90, 5], e: [0, 2, 0.4], pot: 10, n: "BB vs BTN, raised pot" };
 const right = { ...spot, a: 1, g: "best", l: 0 };
 const fold = { ...spot, a: 0, g: "blunder", l: 2 };
-// Here the fold is right and the call costs a big blind.
-const other = { ...spot, f: [95, 3, 2], e: [0, -1, -2] };
+// Here the fold is right and the call costs two big blinds, enough to be called wrong on a river (RIVER_WRONG).
+const other = { ...spot, f: [95, 3, 2], e: [0, -2, -3] };
 const wellFolded = { ...other, a: 0, g: "best", l: 0 };
-const badCall = { ...other, a: 1, g: "mistake", l: 1 };
+const badCall = { ...other, a: 1, g: "mistake", l: 2 };
 const ID = "facing-fold-river";
 const focus = { id: ID, title: "Folding too much to bets on the river", at: 100 * DAY };
 const run = (from, l) => l.map((h, i) => ({ ...h, t: from + i * 1000 }));
@@ -103,7 +103,7 @@ test("what is left of a habit: folding rivers has to go further, and vague findi
 });
 
 test("a bet size is judged by the bets alone, not by what else went wrong that week", () => {
-  const bet = { s: 3, k: "btn-bb-Kd8c5h|1", d: "river-bet", c: [40, 33], b: [46, 24, 13, 2, 7], p: "BTN", acts: ["x", "b3", "b9"], f: [2, 3, 95], e: [0, 1, 3], pot: 10, n: "BTN vs BB, raised pot" };
+  const bet = { s: 2, k: "btn-bb-Kd8c5h|1", d: "turn-barrel", c: [40, 33], b: [46, 24, 13, 2], p: "BTN", acts: ["x", "b3", "b9"], f: [2, 3, 95], e: [0, 1, 3], pot: 10, n: "BTN vs BB, raised pot" };
   const small = { ...bet, a: 1, g: "mistake", l: 2 };
   const big = { ...bet, a: 2, g: "best", l: 0 };
   const run = (hand, n, day, o) => ({ start: day * DAY, drill: "mixed", mode: "daily", hands: Array.from({ length: n }, (_, i) => ({ ...hand, t: day * DAY + i })), ...o });
@@ -118,14 +118,15 @@ test("a bet size is judged by the bets alone, not by what else went wrong that w
 });
 
 test("a bet size only counts where a wrong one would have been marked", () => {
-  const bet = { s: 3, k: "btn-bb-Kd8c5h|1", d: "river-bet", c: [40, 33], b: [46, 24, 13, 2, 7], p: "BTN", acts: ["x", "b3", "b9"], f: [2, 3, 95], e: [0, 1, 3], pot: 10, n: "BTN vs BB, raised pot", a: 2, g: "best", l: 0 };
-  const sizes = (o) => traps(flatten([{ hands: [{ ...bet, t: 1, ...o }] }])[0]).filter((t) => t.kind === "small").map((t) => t.fell);
+  const bet = { s: 2, k: "btn-bb-Kd8c5h|1", d: "turn-barrel", c: [40, 33], b: [46, 24, 13, 2], p: "BTN", acts: ["x", "b3", "b9"], f: [2, 3, 95], e: [0, 1, 3], pot: 10, n: "BTN vs BB, raised pot", a: 2, g: "best", l: 0 };
+  const sizes = (o) => flatten([{ hands: [{ ...bet, t: 1, ...o }] }]).flatMap((h) => traps(h)).filter((t) => t.kind === "small").map((t) => t.fell);
   assert.deepEqual(sizes({}), [false]);
   assert.deepEqual(sizes({ a: 1, g: "mistake", l: 2 }), [true]);
   // A small bet on a stored flop is marked as right, whatever it loses. Counted as a chance it would look as if the habit had gone.
   const flop = { s: 1, b: [46, 24, 13], d: "cbet-ip" };
   assert.deepEqual([sizes(flop), sizes({ ...flop, a: 1 }), sizes({ sm: 1 })], [[], [], []]);
-  assert.deepEqual(sizes({ e: [0, 2.9, 3] }), [], "on a river a seldom size that loses 1% of the pot has no mark");
+  assert.deepEqual(sizes({ e: [0, 2.7, 3] }), [], "on a turn a seldom size that loses 3% of the pot has no mark");
+  assert.deepEqual(sizes({ s: 3, b: [46, 24, 13, 2, 7], a: 1, g: "mistake", l: 2 }), [], "and no size of a river bet has one");
   for (const id of ["sizing-small", "sizing-big"]) for (const d of layout(id).drills) assert.ok(drill(d).street > 1, `${id}: ${d}`);
   // Few bets can show it, so its re-test comes after four of them. What it takes to pass is the same.
   const f = { id: "sizing-small", at: 100 * DAY };

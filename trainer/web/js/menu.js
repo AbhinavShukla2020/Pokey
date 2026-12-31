@@ -20,7 +20,7 @@ export const simplified = (s) => !(s?.turnBet?.length > 1 && s.turnRaise?.length
 
 /**
  * How a stored flop is graded (`graded` in model.js):
- *   Sizes are never graded: all bets of a hand are one play and all raises are one. The size is shown as a detail.
+ *   Sizes do not count for this grade: all bets of a hand are one play and all raises are one. The size of a bet has a mark of its own, sizeMark below.
  *   Right: the hand's favourite play, and one made at least 15% of the time.
  *   No grade, neither right nor wrong: a play made less often than that which loses under this share of the pot, also when it loses next to nothing.
  *   Wrong: such a play when it loses more.
@@ -56,6 +56,44 @@ export const wrongFromKey = (key) => {
   const [, line] = /^f:([^:]+):100(?:x\d)?:/.exec(k) || [];
   return line ? wrongFromLine(line.split("-")) : wrongFrom(/^([a-z]+-bb)-(?:[2-9TJQKA][cdhs]){3}$/.exec(k)?.[1]);
 };
+/**
+ * Is the size of a bet right on a stored flop? A mark of its own, beside that for betting at all, which it never changes. Plan, rule and counts: bot/eval/SIZE-FLOP.md.
+ *   Wrong: a size the hand gives under 15% of its bets, at least TOO_BIG of the pot behind its best size, and that is a smaller one. A bet that is too small is never called wrong: that did not hold.
+ *   Fine: a size the hand gives at least a quarter of its bets.
+ *   Unsure: every other size, every raise (there is one size), a hand that should not bet, lines the solver seldom takes, other pots than the four it was tried on, files with other sizes.
+ * Both passed two tests on flops nobody had looked at (limits: 1.5% turned, 0.3% at a large cost), 30 and 31 December 2026. With other good preflop ranges, 17 flops: 0.13% of the wrong turned and
+ * 1.16% of the fine. With four sizes on every street, a half pot among them, 8 flops: none of either. So both are on; FLOP_SIZES turns each off by itself.
+ * Wrong is rare, 2.5% of the sizes a hand could choose where betting is right: on most flops the size costs little.
+ */
+export const TOO_BIG = 0.03;
+export const FLOP_SIZES = Object.freeze({ wrong: true, fine: true });
+const flopSizes = () => globalThis.pokeyFlopSizes ?? FLOP_SIZES; // tests look at both
+/** A raise to at most 3.5 bb by one of the four seats before the blinds that only the big blind called, 100 bb deep: told by the key of the decision. */
+const sizedPot = (key) => {
+  const k = String(key || "").replace(/^play-/, "").split("|")[0];
+  if (/^(utg|hj|co|btn)-bb-(?:[2-9TJQKA][cdhs]){3}$/.test(k)) return true;
+  const t = /^f:([^:]+):100(?:x\d)?:/.exec(k)?.[1].split("-") || [];
+  const l = t.slice(-6);
+  const up = l.findIndex((x) => x !== "f");
+  return l.length === 6 && t.length < 9 && t.slice(0, -6).every((x) => x === "f") && up >= 0 && up < 4 && /^r[\d.]+$/.test(l[up]) && +l[up].slice(1) <= 3.5 && l.every((x, i) => i === up || x === (i === 5 ? "c" : "f"));
+};
+/** {mark: "wrong" | "fine" | "unsure", best: index of the best size, loss: big blinds behind it}; `best` and `loss` are null where nothing can be told. */
+export function sizeMark(d, i) {
+  const none = { mark: "unsure", best: null, loss: null };
+  const v = d.view;
+  if (d.street !== 1 || v?.close !== THREE || d.limits || d.marks || d.multi || !d.ev || d.acts[i]?.t !== "b" || !sizedPot(d.key)) return none;
+  if (d.hint || v.hint || d.unsure || v.simple || v.ungraded || d.rough || v.rare < 0.05) return none;
+  const all = d.acts.map((_, j) => j).filter((j) => d.acts[j].t === "b");
+  const f = all.reduce((a, j) => a + d.freq[j], 0);
+  if (all.length < 2 || (f < 0.15 && d.freq.some((x, j) => !all.includes(j) && x > f + 1e-6))) return none;
+  const worth = all.reduce((a, j) => (d.ev[j] > d.ev[a] ? j : a));
+  const most = all.reduce((a, j) => (d.freq[j] > d.freq[a] ? j : a));
+  const on = flopSizes();
+  if (on.fine && d.freq[i] >= 0.25 * f) return { mark: "fine", best: most, loss: Math.max(0, d.ev[most] - d.ev[i]) };
+  if (!on.wrong || !(d.freq[i] < 0.15 * f && d.ev[worth] - d.ev[i] >= TOO_BIG * d.pot && d.acts[worth].to < d.acts[i].to)) return none;
+  const best = d.acts[most].to < d.acts[i].to && d.ev[most] - d.ev[i] >= TOO_BIG * d.pot ? most : worth; // the one it bets most, where that is as clearly better
+  return { mark: "wrong", best, loss: d.ev[best] - d.ev[i] };
+}
 /** Has the rule passed that test? Without it these flops can be looked at in Study, but nothing is graded by them and Practice does not deal them.
  *  It passed on Dec 27, 2026, on all 60 flops drawn for it, looked at once: 0.99% of the marks turned (limit 1.5), 0.19% by a large mistake (0.3). */
 export const ONE_RIVER_PASSED = true;

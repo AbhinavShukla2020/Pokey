@@ -507,7 +507,7 @@ function build() {
       live?.el,
       !blank && chat.tail?.(),
       e && !e.off && h("div.terr", svg(WARN), h("p", { role: "status" }, e.message), e.retry && !off && h("button.btn.small", { type: "button", onclick: () => ((stick = true), chat.retry()) }, "Try again")),
-      off && !blank && h("div.panel", h("p", off)));
+      off && !blank && !chat.coach && h("div.panel", h("p", off)));
     controls();
     blank ? (log.scrollTop = 0) : down();
   }
