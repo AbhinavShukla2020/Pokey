@@ -360,6 +360,13 @@ function fooled(q, k = lookOf(q)) {
 const SURELY = 0.58;
 /** And the plain rules stay right this often: a drill where good habits always fail teaches the wrong ones. */
 const SOUND = 0.4;
+/**
+ * Kinds of hand that would have one right answer in these drills: every simple player finds their usual play, and such hands were not dealt. A player would learn "top pair: fold" from that. So
+ * some of them are taken all the same (`easy`), until each of these kinds plays its usual way at least as often as any other.
+ */
+const TURNS = { "top pair": "call", overpair: "call", "second pair": "call", "missed draw": "fold" };
+/** And no kind of hand of which there are some has one answer nearly always. */
+const ONE = 0.85;
 async function hard() {
   const to = a3;
   if (!to || path.resolve(to) === path.resolve(work)) throw new Error("name another folder");
@@ -380,19 +387,22 @@ async function hard() {
     R.give(tree, Object.values(x.streets).map(R.readStreet), [0, 1, 2, 3]);
     const random = rng(SEED + 31 * x.i);
     const l = [];
-    for (const like of new Map(mine.map((h) => [h.steps.join("."), h])).values()) for (const q of await D.latePlaces(three, entry, x.p, [like.steps])) {
+    for (const like of new Map(mine.map((h) => [h.steps.join("."), h])).values()) for (const q of await D.latePlaces(three, entry, x.p, [like.steps], { easy: true })) {
       // Of every answer and first sight some, one of a kind (KJ of any suits is one).
       const by = new Map();
       const now = new Set(mine.filter((h) => h.steps.join(".") === q.steps.join(".")).map((h) => h.c));
       for (const h of q.hands.map((h) => [now.has(h.c) ? -1 : random(), h]).sort((a, b) => a[0] - b[0]).map((y) => y[1])) {
-        const kind = read(COMBOS[h.c], q.n.board).cat;
+        const r = read(COMBOS[h.c], q.n.board);
+        // A draw of the turn that did not come in is a kind of its own.
+        const kind = r.group < 2 && q.n.board.length === 5 && read(COMBOS[h.c], q.n.board.slice(0, 4)).draws.some((y) => y.k !== "backdoor") ? "missed draw" : r.cat;
+        if (h.look.trivial && h.look.best !== TURNS[kind]) continue;
         const g = `${h.look.best} ${h.look.look} ${kind}`;
         const got = by.get(g) || by.set(g, []).get(g);
         if (got.length >= 3 || got.some((c) => CLASS[c] === CLASS[h.c])) continue;
         const d = await D.lateDeal(entry, q.steps, h.c, h.ids[0]);
         if (!d || d.trail.some((y) => y.a && y.mix < WAY)) continue;
         got.push(h.c);
-        l.push({ p: x.p, steps: q.steps, c: h.c, ids: h.ids, hard: h.look.hard, plain: h.look.plain, best: h.look.best, seems: h.look.say[0].kind, look: h.look.look, kind, at: like.at, name: R.nameOf(P.lineKey(entry), q.n.board, q.steps.filter((s) => typeof s === "number"), COMBOS[h.c]), right: fooled(d), ...(now.has(h.c) && { now: true }) });
+        l.push({ p: x.p, steps: q.steps, c: h.c, ids: h.ids, hard: h.look.hard, plain: h.look.plain, ...(h.look.trivial && { easy: true }), best: h.look.best, seems: h.look.say[0].kind, look: h.look.look, kind, at: like.at, name: R.nameOf(P.lineKey(entry), q.n.board, q.steps.filter((s) => typeof s === "number"), COMBOS[h.c]), right: fooled(d), ...(now.has(h.c) && { now: true }) });
       }
     }
     been.set(x.i, l);
@@ -402,17 +412,22 @@ async function hard() {
   const out = new Set(outs().out);
   const rows = all.filter((x) => been.has(x.i)).map((x) => ({ x, l: been.get(x.i).filter((h) => !out.has(h.name)), room: OF_STREET - x.hands.filter((h) => !facing(h)).length, on: [] })).filter((r) => r.l.length && r.room > 0);
   const names = [...new Set(rows.flatMap((r) => r.l.flatMap((h) => h.right)))];
-  const now = Object.fromEntries(FACING.map((d) => [d, { n: 0, hard: 0, best: {}, right: {} }]));
-  const add = (h, by) => { for (const d of h.ids) { const t = now[d]; t.n += by; t.hard += h.hard ? by : 0; t.best[h.best] = (t.best[h.best] || 0) + by; for (const r of h.right) t.right[r] = (t.right[r] || 0) + by; } };
+  const now = Object.fromEntries(FACING.map((d) => [d, { n: 0, hard: 0, easy: 0, best: {}, right: {}, kind: {} }]));
+  const add = (h, by) => { for (const d of h.ids) { const t = now[d]; t.n += by; t.hard += h.hard ? by : 0; t.easy += h.easy ? by : 0; ((k) => (k[h.best] = (k[h.best] || 0) + by))((t.kind[h.kind] ??= {})); t.best[h.best] = (t.best[h.best] || 0) + by; for (const r of h.right) t.right[r] = (t.right[r] || 0) + by; } };
   const most = (d, k) => 1.08 * sum(Object.entries(DRILLS[d]).filter(([c]) => c.split(" ")[0] === k).map(([, w]) => w));
   const cost = () => sum(FACING.map((d) => {
     const t = now[d];
     const over = sum(names.map((r) => Math.max(0, (t.right[r] || 0) - SURELY * t.n))) + sum(["fold", "call", "raise"].map((k) => Math.max(0, (t.best[k] || 0) - most(d, k) * t.n))) + Math.max(0, SOUND * t.n - (t.right.rules || 0));
-    return 6 * over - Math.min(t.n, 360) - 0.3 * t.hard;
+    const one = sum(Object.entries(t.kind).map(([k, by]) => {
+      const n = sum(Object.values(by));
+      const most = Math.max(0, ...Object.values(by));
+      return (TURNS[k] ? 2 * Math.max(0, Math.max(0, ...Object.entries(by).filter(([a]) => a !== TURNS[k]).map(([, m]) => m)) - (by[TURNS[k]] || 0)) : 0) + (n >= 6 ? 2 * Math.max(0, most - ONE * n) : 0);
+    }));
+    return 6 * over + one - Math.min(t.n - t.easy, 360) - 0.3 * t.hard;
   }));
   const flop = new Map();
   for (const r of rows) for (const h of r.l.filter((y) => y.now).slice(0, r.room)) r.on.push(h), add(h, 1), flop.set(r.x.f, (flop.get(r.x.f) || 0) + 1);
-  const tell = (say) => { for (const d of FACING) { const t = now[d]; console.log(`${d}, ${say}: ${t.n} hands, ${t.hard} hard, ${JSON.stringify(t.best)}; ${names.map((r) => `${r} ${Math.round((100 * (t.right[r] || 0)) / t.n)}%`).join(", ")}`); } };
+  const tell = (say) => { for (const d of FACING) { const t = now[d]; console.log(`${d}, ${say}: ${t.n} hands, ${t.hard} hard, ${JSON.stringify(t.best)}; ${names.map((r) => `${r} ${Math.round((100 * (t.right[r] || 0)) / t.n)}%`).join(", ")}; ${t.easy} easy; by kind ${Object.entries(t.kind).filter(([, by]) => sum(Object.values(by)) > 0).map(([k, by]) => `${k} ${["fold", "call", "raise"].map((a) => by[a] || 0).join("/")}`).join(", ")}`); } };
   tell("before");
   const random = rng(SEED + 5);
   let c = cost();
@@ -489,7 +504,7 @@ function evened(l) {
   for (const [d, cells] of Object.entries(DRILLS)) {
     const share = {};
     for (const [k, w] of Object.entries(cells)) share[k.split(" ")[0]] = (share[k.split(" ")[0]] || 0) + w;
-    let mine = hands.filter((h) => h.ids.includes(d)).sort((a, b) => !!old.get(a.name)?.includes(d) - !!old.get(b.name)?.includes(d));
+    let mine = hands.filter((h) => h.ids.includes(d)).sort((a, b) => !!a.easy - !!b.easy || !!old.get(a.name)?.includes(d) - !!old.get(b.name)?.includes(d)); // easy ones go last: they are few and there on purpose
     while (mine.length) {
       const over = Object.entries(share).map(([k, w]) => [mine.filter((h) => h.best === k).length / mine.length / w, k]).sort((a, b) => b[0] - a[0]);
       const looks = mine.filter(as).length / mine.length;
