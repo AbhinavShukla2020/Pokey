@@ -6,7 +6,7 @@
 // Turns and rivers are solved to half the distance the app goes to, then again to a fifth, and a hand is taken only when both give it the same grades. The first of the two goes into the file, in
 // the form of late-ready.js, so that nothing is solved on the player's device.
 import fs from "node:fs";
-import { install, nested, rng, stopWorkers } from "./test/core/shim.mjs";
+import { install, nested, rng, stopWorkers, workers } from "./test/core/shim.mjs";
 
 globalThis.pokeyAllSpots = false;
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
@@ -56,14 +56,18 @@ function streetsOf(tree, h) {
   return roots.map((root, i) => part(tree, root, roots[i + 1] ? roots[i + 1].slice(0, -1) : steps, i === roots.length - 1));
 }
 const bookOf = async (h) => P.openBook(await P.flopOf(h.k.split("|")[0]));
-/** Opens a hand from nothing but what is stored, or with `streets` null by solving it. */
+const solves = () => workers.reduce((n, w) => n + w.sent.filter((m) => m.req?.op === "solveTo").length, 0);
+/** Opens a hand from nothing but what is stored, or with `streets` null by solving it. Null also where something had to be solved although streets were given. */
 async function again(h, streets) {
   if (isLate(h)) {
     const tree = await bookOf(h);
     tree.cache.clear();
     tree.given = undefined;
   }
-  return D.openHand(h, streets ? { streets: streets.map(R.readStreet) } : {});
+  const n = solves();
+  const d = await D.openHand(h, streets ? { streets: streets.map(R.readStreet) } : {});
+  if (streets && solves() > n) return console.log(`${h.k}: what is stored was not enough, it was solved again`), null;
+  return d;
 }
 
 async function make(d, had) {

@@ -5,7 +5,8 @@ import fs from "node:fs";
 globalThis.pokeyAllSpots = false;
 const { load, stop } = await import("../tutor/app.mjs");
 const [C, D, R, L] = [await load("challenge.js"), await load("challenge-deal.js"), await load("late-ready.js"), await load("daily-ten.js")];
-const { LATE } = await load("tree.js");
+const { workers } = await import("../core/shim.mjs");
+const solves = () => workers.reduce((n, w) => n + w.sent.filter((m) => m.req?.op === "solveTo").length, 0);
 after(stop);
 const DIR = new URL("../../web/data/day/", import.meta.url);
 const { days } = JSON.parse(fs.readFileSync(new URL("index.json", DIR), "utf8"));
@@ -26,11 +27,17 @@ test("every day has ten hands that no other day has, and each turn and river com
   }
 });
 test("a day opens on the device as it was written, and nothing is solved for it", { timeout: 600000 }, async () => {
-  for (const k of ["turn", "river"]) LATE[k].maxMs = 1; // whatever is solved now comes out wrong
   for (const d of days.slice(0, +process.env.DAYS || 1)) {
     const x = read(d);
     for (const [q, h] of C.unpack(x.code).hands.entries()) assert.ok(await D.openHand(h, { streets: x.streets[q]?.map(R.readStreet) }), `${d}, hand ${q + 1}: ${h.k}`);
   }
+  assert.equal(solves(), 0);
+  const x = read(days[0]);
+  const P = await load("flop-pool.js");
+  const h = C.unpack(x.code).hands.find((_, q) => x.streets[q]);
+  Object.assign(await P.openBook(await P.flopOf(h.k.split("|")[0])), { given: undefined, cache: new Map() });
+  await D.openHand(h);
+  assert.ok(solves() > 0, "without the stored street it is solved, so the count above means something");
 });
 test("the text to send says how it went and nothing about the hands", () => {
   const ks = [{ kind: "fold", cost: 0 }, { kind: "call", cost: 0.1 }];
