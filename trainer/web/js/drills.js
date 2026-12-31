@@ -1790,27 +1790,53 @@ export async function similar(a, opt = {}) {
   return replay(a, { background: !opt.now, signal: opt.signal });
 }
 /**
- * A hand that was missed, in another spot: from another seat or against another raise. As often one where the answer is the other way round as one where it is the same, as far as there are both,
- * so that coming back tells nothing. Only spots Practice may deal (trust.js) and clear answers. null where there is none, or `a` itself is no such spot.
+ * A hand that was missed, in another spot: from another seat or against another raise. As often one where the answer is the other way round as one where it is the same, so that coming back tells
+ * nothing. Where the same hand turns nowhere, it is a neighbour of it in the very spot whose answer is the other one (`near`). Only spots Practice may deal (trust.js) and clear answers.
+ * null: the usual look-alike with the same answer (alike) is to come, or `a` is no such spot.
  */
 async function moved(a, was, opt) {
+  const turn = Math.random() < 0.5;
   const { line, stack, players: n = 6, stacks } = readPreKey(a.k);
-  if (stacks || !sureLine(line, { n, stack })) return null;
   const k = classOf(...a.c);
-  const book = await bookOfPre(n);
-  const at = book.find((s) => s.key === was.key);
+  const at = stacks || !sureLine(line, { n, stack }) ? null : (await bookOfPre(n)).find((s) => s.key === was.key);
   const me = at?.hands[k];
-  if (!me) return null;
-  const l = book.filter((s) => s !== at && !s.three && !at.three && !s.to === !at.to && s.hands[k]?.clear && !s.hands[k].trivial && !opt.avoid?.has(`${s.key}:${className(k)}`));
-  const same = (s) => (s.hands[k].best === "fold") === (me.best === "fold");
-  const [on, off] = [l.filter(same), l.filter((s) => !same(s))];
-  const from = !on.length ? off : !off.length ? on : Math.random() < 0.5 ? on : off;
-  if (!from.length) return null;
-  const s = pick(from);
-  const c = pick(classCombos(k).filter((x) => x !== combo(...a.c)));
-  const pf = await openingChart(s.line, preOpt(100, n));
-  const d = c === undefined ? null : await preflopSpot(pf, s.line, 100, [...COMBOS[c]].reverse(), a.d);
-  return d && Object.assign(d, { moved: true, turn: s.turns[k] });
+  if (me && !at.three) {
+    const l = (await bookOfPre(n)).filter((s) => s !== at && !s.three && !s.to === !at.to && s.hands[k]?.clear && (s.hands[k].best === "fold") !== turn === (me.best === "fold") && !opt.avoid?.has(`${s.key}:${className(k)}`));
+    // An answer that every simple player finds is still no gift here: whoever has just learned to play this hand has to see where it goes.
+    const hard = l.filter((s) => !s.hands[k].trivial);
+    const from = hard.length || !turn ? hard : l;
+    if (from.length) {
+      const s = pick(from);
+      const c = pick(classCombos(k).filter((x) => x !== combo(...a.c)));
+      const d = c === undefined ? null : await preflopSpot(await openingChart(s.line, preOpt(100, n)), s.line, 100, [...COMBOS[c]].reverse(), a.d);
+      if (d) return Object.assign(d, { moved: true, turn: s.turns[k] });
+    }
+  }
+  return turn ? neighbour(a, was, opt) : null;
+}
+const FAR = 5; // steps in the chart
+/** The hand nearest to a missed one that is played the other way in the same spot: a pair of them shows where the line runs. null where every hand around it goes the same way or is too close. */
+async function neighbour(a, was, opt) {
+  const pf = was.view;
+  const k = classOf(...a.c);
+  const [r, c] = [Math.floor(k / 13), k % 13];
+  const mine = lookOf(was);
+  if (!mine.clear) return null;
+  // The same two ranks offsuit instead of suited are a neighbour too, one step away.
+  const off = (r1, c1) => Math.abs(r - r1) + Math.abs(c - c1);
+  const near = pf.grid.map((_, x) => ((r2, c2) => [x, (r - c) * (r2 - c2) < 0 ? 1 + off(c2, r2) : off(r2, c2)])(Math.floor(x / 13), x % 13))
+    .filter(([x, far]) => far > 0 && far <= FAR && (r === c) === (Math.floor(x / 13) === x % 13) && pf.seats[pf.seat].reach[x] >= 0.03 && gridFreq(pf, x) && !opt.avoid?.has(`${was.key}:${className(x)}`) && outOfOrder(pf, x) === null);
+  for (let far = 1; far <= FAR; far++) {
+    const fit = [];
+    for (const [x] of near.filter((y) => y[1] === far)) {
+      const d = await preflopSpot(pf, was.line, was.stackSize, [...COMBOS[pick(classCombos(x))]].reverse(), a.d, readPreKey(a.k).stacks);
+      if (!d || doubtful(d) || (onlySure() && !mayDeal(d))) continue;
+      const l = lookOf(d);
+      if (l.clear && (l.best === "fold") !== (mine.best === "fold")) fit.push(d);
+    }
+    if (fit.length) return Object.assign(pick(fit), { near: true });
+  }
+  return null;
 }
 async function alike(a, opt) {
   try {
