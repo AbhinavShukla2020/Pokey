@@ -273,7 +273,7 @@ function works(d, b, act) {
   const [pay, stay] = [m.worse(b.stay), W(b.stay)];
   if (stay > 0 && W(pay) >= SAY.most * stay) return { text: `Most hands that stay in against the ${act} are worse than yours${eg(like(pay, m.worse(m.theirs), d))}, so they pay you.`, tip: `Before you ${act}, name the worse hands that stay in. If you can, the ${act} has a point.` };
   const [gone, over] = [m.over(b.folds), W(m.over(m.theirs))];
-  if (over > 0 && W(gone) >= SAY.many * over) return { text: `Your ${act} makes enough better hands fold${eg(like(gone, m.over(m.theirs), d, true))}.`, tip: `When few worse hands stay in, ask the other question: which better hands fold? If you can name some, the ${act} has a point.` };
+  if (over > 0 && W(gone) >= SAY.many * over) return { text: `Your ${act} makes many better hands fold${eg(like(gone, m.over(m.theirs), d, true))}.`, tip: `When few worse hands stay in, ask the other question: which better hands fold? If you can name some, the ${act} has a point.` };
   if (b.fold >= b.risk / (b.risk + d.pot)) return { text: `${m.foe} folds often enough to pay for the ${act}, whatever you hold.`, tip: `A ${act} needs no good hand when they fold often enough.` };
   return null;
 }

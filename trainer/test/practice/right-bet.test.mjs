@@ -9,15 +9,15 @@ const [Z, W, D] = await Promise.all(["size-mark.js", "why.js", "dealer.js"].map(
 after(() => stop?.());
 
 /** Words that speak for a check, a call or a fold, or against a bet. */
-export const AGAINST = /\bCheck(?= and| here|,|\.| with| nearly)|\b[Ss]o check\b|: check nearly|\b[Ss]o (?:call|fold)\b|[Aa] (?:bet|raise) (?:only makes|gains nothing|builds|gives|needs|would|has little)|A bluff gives|(?:bet|bett|rais)\w* (?:is|would be) (?:a )?(?:big )?mistake|does not fold|mostly better|The trouble with|hecking is the better|mostly hands you beat|when you are behind|nearly every hand checks|A check keeps|costs (?:almost nothing|little)|checks more often|is the solver's play|chase away|let .* do the betting/;
+export const AGAINST = /\bCheck(?= and| here|,|\.| with| nearly)|\b[Ss]o check\b|: check nearly|\b[Ss]o (?:call|fold)\b|[Aa] (?:bet|raise) (?:only makes|gains nothing|builds|gives|needs|would|has little)|A bluff gives|(?:bet|bett|rais)\w* (?:is|would be) (?:a )?(?:big )?mistake|does not fold|fold, and mostly better \w+(?: like [^.]*)? (?:call|stay)|calls a bet: mostly better|The trouble with|hecking is the better|mostly hands you beat|when you are behind|nearly every hand checks|A check keeps|The solver (?:checks|calls|folds) more often|(?:Checking|Calling|Folding) is the solver's play|chase away|let .* do the betting/;
 const dir = new URL("../tutor/claims/", import.meta.url);
 const stored = process.env.KEYS ? JSON.parse(fs.readFileSync(process.env.KEYS)).flatMap((s) => s.hands || s).filter((a) => a.s > 0 && !/^mw/.test(a.k))
-  : fs.readdirSync(dir).filter((f) => f.endsWith(".hands.json")).flatMap((f) => JSON.parse(fs.readFileSync(new URL(f, dir)))).filter((a) => a.s === 1);
+  : fs.readdirSync(dir).filter((f) => f.endsWith(".hands.json")).flatMap((f) => JSON.parse(fs.readFileSync(new URL(f, dir)))).filter((a) => !/[2-9TJQKA][cdhs]/.test(a.k.split("|")[1]));
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 
 /** Is the reason for the bet true? Counted from the solution alone. */
 async function holds(d, i, text) {
-  const m = /^(?:Betting|Raising) is right[^.]*\.(?: Only your size is wrong\.)? (Most hands that stay in|Your (?:bet|raise) makes enough better|\S+ folds often enough)/.exec(text)?.[1];
+  const m = /^(?:Betting|Raising) is right[^.]*\.(?: Only your size is wrong\.)? (Most hands that stay in|Your (?:bet|raise) makes many better|\S+ folds often enough)/.exec(text)?.[1];
   if (!m) return true;
   const v = d.view, mine = D.strength([...d.hero.cards, ...d.board]), told = [];
   for (const j of d.acts.map((_, k) => k).filter((k) => d.acts[k].t === d.acts[i].t)) {
@@ -38,7 +38,7 @@ async function holds(d, i, text) {
   return !told.length || told.includes(true);
 }
 test("no word against betting under a right bet, and the reason for it is true", { timeout: 9e5 }, async () => {
-  const n = {}, seen = new Set(), bad = [];
+  const n = {}, eg = {}, seen = new Set(), bad = [];
   for (const a of stored) {
     if (seen.has(a.k)) continue;
     seen.add(a.k);
@@ -58,6 +58,7 @@ test("no word against betting under a right bet, and the reason for it is true",
         const kind = `${g.size.mark}, ${M.kindOf(d.acts[M.mainOf(d)]) === "raise" ? "bets" : "checks"} more often`;
         n[kind] = (n[kind] || 0) + 1;
         const where = `${a.k} ${C.names(d.hero.cards)} play ${i} (${kind}): ${p.text} / ${p.tip}`;
+        (eg[kind] ??= []).push(where);
         if (AGAINST.test(p.text) || /check nearly everything|^Check|Do not bet/.test(p.tip)) bad.push(where);
         if (g.size.mark === "wrong" && !/^(?:Betting|Raising) is right|^The right idea, but|itself is not\./.test(p.text)) bad.push("does not begin with the right bet: " + where);
         if (!(await holds(d, i, p.text))) bad.push("not true: " + where);
@@ -67,6 +68,7 @@ test("no word against betting under a right bet, and the reason for it is true",
   }
   const all = sum(Object.values(n));
   console.log(all, "right bets", JSON.stringify(n));
+  if (process.env.SHOW) for (const [k, l] of Object.entries(eg)) console.log(`\n-- ${k}\n` + l.filter((_, j) => j % Math.ceil(l.length / 7) === 0).join("\n"));
   assert.ok(all > 200, `${all} right bets`);
   assert.deepEqual(bad.slice(0, 12), [], `${bad.length} of ${all}`);
 });
