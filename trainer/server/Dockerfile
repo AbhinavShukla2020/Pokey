@@ -9,8 +9,8 @@ COPY web /app/web
 # Everything is compressed here, once, so that the small machine never spends minutes on it.
 RUN node src/prepack.js /app/web /app/packed
 # Accounts and history live here. Mount a persistent volume, or they are lost with the container.
+# There is no VOLUME line on purpose: Railway refuses to build a Dockerfile that has one.
 RUN mkdir /data && chown node:node /data
-VOLUME /data
 # Hosts hand over a new volume that only root may write to. The server makes it its own, then goes on as this user (src/step-down.js).
 ENV HOST=0.0.0.0 PORT=8080 DATA_DIR=/data PACK_DIR=/app/packed RUN_AS=node
 EXPOSE 8080

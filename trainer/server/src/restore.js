@@ -16,6 +16,7 @@ export function restore(dir, now = new Date()) {
       if (db.prepare("PRAGMA integrity_check").get().integrity_check !== "ok") throw new Error("damaged");
       n = db.prepare("SELECT count(*) AS n FROM users").get().n;
       db.prepare("SELECT count(*) AS n FROM docs").get();
+      db.exec("DELETE FROM sessions"); // a sign-in ended since the copy was made, on a lost phone for example, must not come back
       db.exec("PRAGMA journal_mode = DELETE"); // so that all of it is in the one file
     } finally {
       db.close();

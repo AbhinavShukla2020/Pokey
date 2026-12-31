@@ -275,6 +275,7 @@ export async function createApp(cfg, { claude } = {}) {
       if (folk.isBarred(mail)) throw new HttpError(403, "New accounts are closed on this server.", "signups_closed");
       allow(lim.signupPerIp, ip);
       const hash = await hashPassword(pw);
+      if (folk.isFull()) throw new HttpError(403, FULL, "full"); // others may have come in while this one was hashed
       const id = crypto.randomUUID();
       const made = db.q("INSERT INTO users (id, email, pw, created, accepted) VALUES (?,?,?,?,?) ON CONFLICT (email) DO NOTHING").run(id, mail, hash, Date.now(), yes);
       if (!made.changes) throw new HttpError(409, "An account cannot be made with that email. If it is yours, sign in instead.", "email_unavailable");
@@ -295,7 +296,8 @@ export async function createApp(cfg, { claude } = {}) {
         allow(lim.loginPerEmail, mail);
       }
       const row = mail && db.q("SELECT id, email, pw FROM users WHERE email = ?").get(mail);
-      const ok = await checkPassword(pw, row ? row.pw : decoy);
+      // An account that only has Google holds no password. It takes as long as the others, or the time would tell who has one.
+      const ok = await checkPassword(pw, row?.pw || decoy);
       // Checking takes a moment; the password may have been changed or the account deleted meanwhile.
       const still = row && db.q("SELECT pw FROM users WHERE id = ?").get(row.id)?.pw === row.pw;
       if (!ok || !still) throw new HttpError(401, WRONG, "wrong_login");
