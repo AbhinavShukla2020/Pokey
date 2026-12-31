@@ -69,7 +69,7 @@ export function bandOf(l, k) {
 const FAMILIES = [["pairs", "Pairs", 0], ["As", "Suited aces", 1], ["Ks", "Suited kings", 2], ["Qs", "Suited queens", 3], ["Ao", "Offsuit aces", 13], ["Ko", "Offsuit kings", 14], ["Qo", "Offsuit queens", 15]];
 export const families = (l) => FAMILIES.map(([id, name, row]) => ({ id, name, row: ROWS[row], cells: l.map((s) => {
   const mine = ROWS[row].filter((k) => !bandOf(l, k).odd);
-  const run = runsOf(new Set(mine.filter((k) => goes(s.does[k]))), new Set(mine.filter((k) => ["either", "unsure"].includes(s.does[k]))));
+  const run = runsOf(new Set(mine.filter((k) => goes(s.does[k]))), new Set(mine.filter((k) => s.does[k] === "either")));
   return rangeText(all.map((k) => (run.has(k) && ROWS[row].includes(k) ? 1 : 0)));
 }) }));
 
@@ -119,6 +119,9 @@ export function times(x) {
   return `${Math.abs(x - v) < 0.008 ? "" : x > v ? "a little more than " : "a little less than "}${t}`;
 }
 
+/** The seats after its first one where a hand is not clearly played: they have to be named wherever "from there on" is said. */
+export const gaps = (l, k) => { const { from } = bandOf(l, k); return from < 0 ? [] : l.flatMap((s, i) => (i > from && !goes(s.does[k]) ? [i] : [])); };
+
 /** The seat a hand is compared with to say why it turns: the last that folds it, else the last where it is not clearly played. */
 export const beside = (d, from) => { const no = d.lastIndexOf("fold", from - 1); return no < 0 ? from - 1 : no; };
 
@@ -130,8 +133,10 @@ export function handSays(l, k, what, wins) {
   const it = what === "open" ? "a raise" : "played on";
   if (b.odd) return [{ id: "odd", text: `Our answers for ${name} go back and forth from seat to seat. A real rule would not, so there is nothing to learn from it here.` }];
   if (b.from < 0) return [{ id: "never", text: b.soft ? `${name} is never clearly ${it}. Where it is not a fold, ${b.soft === "either" ? "folding is as good as far as we can measure" : "we could not measure which is better"}.` : `${name} is a fold ${what === "open" ? "from all four seats" : "against all four"}.` }];
-  if (!b.from) return [{ id: "always", text: `${name} is ${it} ${what === "open" ? "from all four seats" : "against all four"}${d.some((x) => !goes(x)) ? ", though not clearly every time" : ""}.` }];
-  const out = [{ id: "turn", text: `${name} is ${it} ${b.from === 3 ? `only ${at(3)}` : what === "open" ? `${at(b.from)} on` : `${at(b.from)} and anybody later`}.` }];
+  const gap = gaps(l, k);
+  const but = gap.length ? `, though not clearly ${what === "open" ? "from" : "against"} ${gap.map((i) => seatSay(l[i])).join(" and ")}` : "";
+  if (!b.from) return [{ id: "always", text: `${name} is ${it} ${what === "open" ? "from all four seats" : "against all four"}${but}.` }];
+  const out = [{ id: "turn", text: `${name} is ${it} ${b.from === 3 ? `only ${at(3)}` : what === "open" ? `${at(b.from)} on` : `${at(b.from)} and anybody later`}${but}.` }];
   const last = b.from - 1;
   if (d[last] !== "fold") out.push({ id: "soft", text: `${cap(at(last))} ${d[last] === "either" ? "folding and going on come out about the same, as far as we can measure" : "we could not measure which is better"}.` });
   const no = beside(d, b.from);
@@ -168,7 +173,7 @@ export async function show(el, opt, ctx) {
     const lit = !(opt.only >= 0) || goes(l[opt.only].does[k]);
     if (b.odd) return { fill: "repeating-linear-gradient(135deg,var(--even) 0 3px,transparent 3px 7px)", weight: 1, pale: true, dim: !lit, title: "not settled" };
     if (b.from < 0) return b.soft ? { fill: "var(--even)", weight: 1, dim: opt.only >= 0, title: "never clearly played" } : { fill: "none", weight: 1, pale: true, dim: true, title: "fold" };
-    return { fill: FILL[b.from], weight: 1, dim: !lit, title: `${label(b.from).toLowerCase()}${b.from < 3 ? " on" : ""}` };
+    return { fill: FILL[b.from], weight: 1, dim: !lit, title: `${label(b.from).toLowerCase()}${b.from < 3 ? " on" : ""}${gaps(l, k).length ? `, not clearly ${what === "open" ? "from" : "against"} ${gaps(l, k).map((i) => l[i].name).join(" and ")}` : ""}` };
   };
   const grid = rangeGrid({ cells, picked: opt.k, label: what === "open" ? "From which seat on each hand is raised" : "Against whose raise each hand is played", onPick: (k) => { opt.k = opt.k === k ? undefined : k; grid.mark(opt.k); tell(); bringUp(read); } });
   const key = h("div.ps-key", { role: "group", "aria-label": "Light up one seat" });
@@ -203,8 +208,8 @@ export async function show(el, opt, ctx) {
     h("div.ps-top", seg([["open", "First in"], ["bb", "In the big blind"]], what, (v) => again({ seats: v }), "Which decision"), what === "bb" && h("label.ps-size", h("span.soft", "They raise to"), seg(CHECKED_RAISES.map((x) => [x, amount(x)]), opt.to, (v) => again({ to: v }), "Size of the raise"))),
     h("p.ps-lead", what === "open" ? "Everybody before you has folded. From which seat on is each hand a raise?" : "One player raised and everybody else folded. Against whom do you play each hand, by a call or a 3-bet?"),
     h("div.ps-main", h("section.ps-chart", key, grid, h("p.soft.small.ps-grey", h("span", h("i"), "Not clear from any seat"), says.some((s) => s.id === "odd") && h("span", h("i.odd"), "Not settled"), h("span", "Dark: fold"))),
-      h("div.ps-side", read, h("ul.ps-says", says.map((s) => h("li", { "data-id": s.id }, h("h4", s.head), h("p", s.text)))), h("div.wrap", tutorLink(facts), drillLink(spec, "Practise this")))),
-    h("section", h("h3", "Where each kind of hand begins"), h("p.soft.small", what === "open" ? "The hands to raise from each seat. A few that could go either way are inside, to keep the lists short." : "The hands to play on against each raiser. A few that could go either way are inside, to keep the lists short."), table),
+      h("div.ps-side", read, h("ul.ps-says", says.map((s) => h("li", { "data-id": s.id }, h("h4", s.head), h("p", s.text)))), h("div.wrap", tutorLink(facts), drillLink(spec, "Practise this"), h("button.btn.small", { type: "button", onclick: () => ctx.open("preflop", { mine: true, what, to: opt.to }) }, "Paint your own")))),
+    h("section", h("h3", "Where each kind of hand begins"), h("p.soft.small", what === "open" ? "The hands to raise from each seat. A hand that could go either way is inside only where that keeps a list short." : "The hands to play on against each raiser. A hand that could go either way is inside only where that keeps a list short."), table),
     h("p.soft.small", `For stacks of 100 bb${what === "open" ? ` and a raise to ${l[0].to} bb` : ""}.${what === "open" ? " The small blind is not here: our chart just calls too often there to learn from." : " Raises from the small blind are not here: our answers to those are not reliable enough."}`)));
   return () => { gone = true; };
 }

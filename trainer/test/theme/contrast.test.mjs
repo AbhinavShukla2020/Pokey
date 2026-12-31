@@ -105,3 +105,17 @@ test("the range view: labels on what a hand has made can be read", () => {
   assert.equal(steps.length, 5);
   for (const [, n, ...both] of steps) both.forEach((c, i) => assert.ok(contrast(+n < 2 ? [1, 1, 1] : channels(ink[i + 1]), channels(c)) >= 4.5, `equity step ${n} ${c}`));
 });
+
+test("every seat on one chart: its four colours carry white, and look different to everybody", () => {
+  const study = fs.readFileSync(new URL("../../web/css/study.css", import.meta.url), "utf8");
+  const l = [...study.matchAll(/--ps-(\d):(#\w+)/g)].map((m) => m[2]);
+  assert.equal(l.length, 4);
+  l.forEach((c, i) => {
+    assert.ok(contrast([1, 1, 1], channels(c)) >= 4.5, `white on seat ${i} ${c}`);
+    assert.ok(contrast(channels(c), channels(themes.dark.bg)) >= 1.9, `seat ${i} sinks into the ground`);
+  });
+  for (const [who, m] of Object.entries({ ...EYES, everybody: [1, 0, 0, 0, 1, 0, 0, 0, 1] })) for (let i = 0; i < 4; i++) for (let j = 0; j < i; j++) {
+    const d = Math.hypot(...lab(channels(l[i]), m).map((x, n) => x - lab(channels(l[j]), m)[n]));
+    assert.ok(d >= 14, `${who}: seats ${j} and ${i} are ${d.toFixed(1)} apart, need 14`);
+  }
+});
