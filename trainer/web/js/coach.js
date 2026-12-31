@@ -21,7 +21,7 @@ import * as drills from "./drills.js";
 import { nearWord, openOf } from "./close-opens.js";
 import { quiz, why } from "./why.js";
 import { ON_SCREEN } from "./plain.js";
-import { fold, parted, show } from "./study-fold.js";
+import { fold, opened, show } from "./study-fold.js";
 import { worthWords } from "./defend.js";
 import { JUDGEMENT, isOff, lowStakes, meetLow } from "./low-stakes.js";
 import { remember, FEW, howSure, nearWords, review, runFacts, tenFor } from "./coach-notes.js";
@@ -267,9 +267,8 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
     const p = w.plain && { ...w.plain, text: ctx.sized === "wrong" ? w.plain.text.replace(ON_SCREEN, (t) => `${d.acts[chosen].t === "r" ? "Raising" : "Betting"} is right, only the size is wrong. `) : w.plain.text };
     if (p) {
       // First what a coach would say, then the rule. The figures behind it are one tap away and stay open once opened.
-      reasons.classList.toggle("long", (!fresh && p.short !== undefined ? p.short : p.text).length + p.tip.length > 230);
-      // After a right answer on a plain hand one sentence is enough, and the rest is a tap away. A new player still reads all of it.
-      const [lead, later] = !fresh && p.short !== undefined ? [p.short, p.more] : parted(p.text);
+      const [lead, later, long] = opened(p, fresh);
+      reasons.classList.toggle("long", long);
       const nums = fold("numbers-hand", "The numbers", h("div.co-nums", w.lines.filter((t) => !(t.startsWith(AGAIN) && p.text.includes(AGAIN))).map((t) => h("p", text(t))), d.worth && !d.unsure && h("p", text(worthWords(d, chosen))), w.tip !== p.tip && h("p", text(w.tip)), flip));
       return fill(reasons, lead && h("p.co-lead", text(lead)), p.tip && h("p.co-tip", h("b", "Remember: "), text(p.tip)), later && fold("more", "More on this hand", h("p.co-later", text(later))), nums);
     }

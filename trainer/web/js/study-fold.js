@@ -33,3 +33,13 @@ export function parted(text) {
   for (let k = l.length - 1; k > 0 && l.length > 3; k--) if (WAITS.test(l[k]) && !/^(?:But|And|So|It|That|This|They|Against)\b/.test(l[k + 1] || "")) later.unshift(...l.splice(k, 1));
   return [l.join(" "), later.join(" ")];
 }
+
+/**
+ * What stands open under an answer before the flop or after it, of the words p = {text, tip, short, more} of plain.js: [the first words, what waits in a row, whether
+ * they are set smaller]. After a right answer on a plain hand one sentence is enough, or none, and the rest is a tap away. A new player (`fresh`) still reads all of it.
+ * The panel (coach.js) and the words Home brings along (first-spots.mjs) both ask here, so that nothing changes when one takes the place of the other.
+ */
+export function opened(p, fresh) {
+  const brief = !fresh && p.short !== undefined;
+  return [...(brief ? [p.short, p.more] : parted(p.text)), (brief ? p.short : p.text).length + p.tip.length > 230];
+}

@@ -211,10 +211,10 @@ export function liveHand(onPlayed, { wait, ask } = {}) {
     let said = null;
     const arriving = (text) => fill(tutor, said, chartWait(text));
     if (mine.solver) arriving(coming.here ? "The solver is working it out" : "The reasons are loading. The first time takes a few seconds");
-    if (count === 1 && !settings().game) mine.words?.then((l) => {
+    if (count === 1 && !settings().game && !settings().beginner) mine.words?.then((l) => {
       if (!here() || coach || !l?.[chosen]) return;
-      const [text, tip] = l[chosen];
-      said = h("div.co", h("div.co-body", h("div.co-why", { class: text.length + tip.length > 230 ? "long" : "" }, h("p.co-lead", text), tip && h("p.co-tip", h("b", "Remember: "), tip))));
+      const [text, tip, long] = l[chosen]; // text is "" where the rule says enough
+      said = h("div.co", h("div.co-body", h("div.co-why", { class: long ? "long" : "" }, text && h("p.co-lead", text), tip && h("p.co-tip", h("b", "Remember: "), tip))));
       arriving("The tutor and the numbers are loading");
     });
     const reasons = () => Promise.all([import("./coach.js"), import("./drills.js"), mine.solver?.()]).then(([m, { rangeEquity }]) => rangeEquity(d).catch(() => {}).then(() => m)).then((m) => {
