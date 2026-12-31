@@ -6,7 +6,7 @@
 //
 // A decision is `clear` when today's rules (grade() in model.js) call the solver's play right and at least one other kind of play wrong.
 // It is `hard` when it is clear and at least half of those players are graded wrong, `trivial` when none of them is wrong.
-import { classOf, rank, read, suit } from "./cards.js";
+import { COMBOS, classOf, rank, read, suit } from "./cards.js";
 import { byKind, counts, grade, kindOf, mainOf, readPreKey } from "./model.js";
 
 const has = (r, ...k) => r.draws.some((x) => k.includes(x.k));
@@ -119,6 +119,42 @@ export function lookOf(d) {
   const right = say.filter((x) => marks[x.kind] === true).length;
   const seems = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0] || null;
   return { n: say.length, wrong, right, trivial: !wrong, hard: clear && 2 * wrong >= say.length, clear, seems, best, look: say.map((x) => x.kind).join(), plain: clear && marks[say[0].kind] === true, marks, say };
+}
+
+/**
+ * What a kind of hand mostly does, by street and by whether there is a bet to call: counted over the whole ranges at the 1,048 decisions of the hands solved ahead on 31 December 2026 (top pair facing a
+ * river bet calls 60, folds 32, raises 8 in 100). Kinds whose first play does not lead by ten in a hundred are left out.
+ */
+const USUAL = (() => {
+  const on = (o) => Object.fromEntries(Object.entries(o).flatMap(([k, l]) => l.split(", ").map((c) => [c, k])));
+  return {
+    "2facing": on({ fold: "ace high, no pair, underpair, two overcards", call: "top pair, second pair, overpair, two pair, set, flush, trips, straight, full house", raise: "quads" }),
+    "2first": on({ check: "ace high, no pair, top pair, second pair, underpair, low pair, two overcards", raise: "set, overpair, two pair, straight, flush, trips, full house, quads" }),
+    "3facing": on({ fold: "underpair, ace high, no pair, low pair, board trips", call: "top pair, overpair, two pair, trips", raise: "quads" }),
+    "3first": on({ check: "top pair, second pair, ace high, underpair, low pair, board trips", raise: "flush, full house, trips, set, overpair, quads" }),
+  };
+})();
+/**
+ * Is this hand an exception: do most hands of its kind (top pair, no pair ...) play otherwise, those the player can hold at this very decision or those at all such decisions? Hands solved ahead are
+ * picked so that habits fail, and hold many of these: top pair calls six rivers in ten there, and among the picked ones never. Who calls it is wrong with this hand, but that says nothing about a
+ * habit at a table (patterns.js).
+ */
+export function isException(d) {
+  const v = d.view;
+  if (!(d.street > 0) || d.multi || !v?.hands || !v.reach?.[v.player]) return false;
+  const best = kindOf(d.acts[mainOf(d)]);
+  const { cat } = read(d.hero.cards, d.board);
+  const usual = USUAL[`${d.street}${d.toCall > 0 ? "facing" : "first"}`]?.[cat];
+  if (usual && usual !== best) return true;
+  let [all, same] = [0, 0];
+  for (const [c, h] of v.hands) {
+    const w = v.reach[v.player][c];
+    if (!(w > 0) || read(COMBOS[c], d.board).cat !== cat) continue;
+    const t = h.freq.reduce((a, b) => a + b, 0) || 1;
+    all += w;
+    same += (w * h.freq.reduce((a, b, i) => a + (kindOf(v.acts[i]) === best ? b : 0), 0)) / t;
+  }
+  return all > 0 && same < 0.5 * all;
 }
 
 /* ---------- in words ---------- */
