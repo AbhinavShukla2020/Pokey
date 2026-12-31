@@ -116,7 +116,7 @@ test("by seat: the seat really matters for the hands that are chosen for it", ()
   for (const [k, l] of by) assert.ok(l.length > 1 && ["pw", "aw"].some((f) => Math.max(...l.map((o) => o[f])) - Math.min(...l.map((o) => o[f])) >= 0.25), k);
 });
 test("a filter that leaves too few flops says so, and a broken description is refused", () => {
-  assert.match(H.handDrill(job("co-bb", "75"), { match: "co-bb", kind: "low", tex: ["king"] }).say, /Too few flops.*filter/);
+  assert.match(H.handDrill(job("co-bb", "75"), { match: "co-bb", kind: "low", tex: ["king", "monotone"] }).say, /Too few flops.*filter/);
   assert.match(H.seatDrill(O.sharedBy(list, data).filter((r) => K.fitsFacets(r.cards, ["monotone"])), data, { tex: ["monotone"] }).say, /Too few flops/);
   assert.ok(!D.validateSpec({ name: "x", study: { match: "btn-bb" } }).ok && !D.validateSpec({ name: "x", study: { seats: ["utg-bb"] } }).ok);
 });

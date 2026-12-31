@@ -115,6 +115,53 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(!p.errs.length, "no errors " + p.errs.slice(0, 2));
   await p.context().close();
 
+  // Before the flop: where the same hand is the other way round is said after the answer, and never before it.
+  const r = await open();
+  await r.set("hardness", "hard");
+  await r.go({ drill: "bb-defend" });
+  let told = 0;
+  for (let i = 0; i < 16; i++) {
+    await r.waitForSelector(".act");
+    if (await r.$(".pr-turned")) ok(false, "no word on the other spot before the answer");
+    await r.keyboard.press("1");
+    await r.waitForSelector(".pr-next");
+    const t = await r.$(".pr-turned");
+    if (t && !told++) {
+      ok(/^Against a raise.* the same hand is .*: .*\.$/.test(await t.textContent()), "where it turns: " + (await t.textContent()));
+      await pictures(r, "turned", async (w, c) => ok(await r.wide(), `${w} px, ${c}: the sentence fits`));
+    }
+    await r.keyboard.press("Space");
+    await r.waitForFunction(() => !document.querySelector(".pr-next"));
+  }
+  ok(told > 1, `${told} of 16 hands in the big blind had such a sentence`);
+  // All the hard opens answered: it says how many there were, offers the big blind, and deals them again only when asked.
+  const n = await r.evaluate(async () => {
+    const [D, M, S] = await Promise.all(["drills", "model", "store"].map((x) => import(`/js/${x}.js`)));
+    const [hands, seen] = [[], new Set()];
+    for (let i = 0; i < 200; i++) {
+      const d = await D.drill("open").make({ hard: true, stored: true, avoid: seen }).catch(() => null);
+      if (!d) break;
+      seen.add(d.sig);
+      hands.push({ ...M.attempt(d, 0), d: "open", t: Date.now() - 1e6 + i, hc: 1, g: "best", l: 0 });
+    }
+    S.put("sessions", "all-opens", { start: Date.now() - 2e6, mode: "drill", hands });
+    return hands.length;
+  });
+  await r.go({ drill: "open" });
+  await r.waitForSelector(".load[role=alert]");
+  const none = await r.textContent(".load[role=alert]");
+  ok(n > 40 && /all \d+ hard hands/.test(none), `after ${n} opens: ${none}`);
+  await pictures(r, "spent", async (w, c) => ok((await r.wide()) && (await r.evaluate(() => [...document.querySelectorAll(".pr-dock button, .dock button")].every((x) => { const b = x.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth + 1; }))), `${w} px, ${c}: the buttons fit`));
+  ok(await r.$("button >> text=Hard hands in the big blind"), "the big blind is offered");
+  await r.click("button >> text=Play them again");
+  await r.waitForSelector(".act");
+  ok(await r.$(".pr-round"), "it says that hands come round again");
+  if (out) await r.screenshot({ path: `${out}/hard-round.png` });
+  await r.answer(3);
+  ok((await r.hands()).slice(-3).every((a) => a.hc === 1 && a.d === "open"), "and they are dealt");
+  ok(!r.errs.length, "no errors " + r.errs.slice(0, 2));
+  await r.context().close();
+
   // Beginner mode has steps of its own.
   const q = await open();
   await q.set("hardness", "hard");

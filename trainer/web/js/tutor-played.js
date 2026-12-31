@@ -146,7 +146,7 @@ export async function stepData(x, hand, n, of) {
   const s = x.step;
   const v = verdict(x);
   const base = {
-    n, of, s: x.street, rules: RULES, b: s.board, c: hand.cards, p: SEATS[hand.n][hand.hero], pot: inChipsOf(hand, s.pot), call: s.toCall > 0 ? inChipsOf(hand, s.toCall) : "", h: soFar(hand, x.at), cash: hand.cur ? 1 : 0,
+    n, of, s: x.street, rules: RULES, b: s.board, c: hand.cards, p: SEATS[hand.n][hand.hero], pot: inChipsOf(hand, s.pot), call: s.toCall > 0 ? inChipsOf(hand, s.toCall) : "", h: soFar(hand, x.at), ...(x.at === 0 && { first: true }), cash: hand.cur ? 1 : 0,
     did: cap(did(hand, s.act)), sure: howSure(x, hand), rough: x.state === "done" ? roughWords(x, hand) : "", state: x.state,
   };
   if (x.state !== "done") return base;

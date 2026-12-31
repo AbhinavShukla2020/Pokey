@@ -11,7 +11,7 @@ const NONE = /None of these answers could be graded, so they say nothing about y
 (async () => {
   const b = await chromium.launch();
   // What becomes of the two answers: "best", "unsure" (the solver is) or "close" (against the chart, but a tie).
-  for (const mode of ["daily", "drill"]) for (const [what, plan, yes] of [["all graded", ["best", "best"], ALL], ["one graded", ["best", "unsure"], SOME], ["one graded, one close", ["close", "best"], SOME], ["none graded", ["unsure", "unsure"], NONE], ["both close", ["close", "close"], NONE]]) {
+  if (!process.env.ONLY) for (const mode of ["daily", "drill"]) for (const [what, plan, yes] of [["all graded", ["best", "best"], ALL], ["one graded", ["best", "unsure"], SOME], ["one graded, one close", ["close", "best"], SOME], ["none graded", ["unsure", "unsure"], NONE], ["both close", ["close", "close"], NONE]]) {
     const c = await b.newContext({ viewport: { width: 390, height: 844 } });
     const p = await c.newPage();
     const at = `${mode}, ${what}`;
@@ -58,6 +58,36 @@ const NONE = /None of these answers could be graded, so they say nothing about y
     ok(!/harder/.test(text) || yes !== NONE, "  nothing about harder spots where nothing was graded");
     ok(yes !== NONE || (/Nothing was graded/.test(text) && !/Nothing stands out|Nothing to fix/.test(text)), "  nor that there is nothing to fix");
     await c.close();
+  }
+
+  // A fold before the flop has a price as well, but nothing was lost after the flop.
+  if (!process.env.ONLY || process.env.ONLY === "price") {
+    const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+    await p.goto(url + "#practice");
+    await p.waitForSelector(".pr-day");
+    await p.evaluate(async () => {
+      const [D, M] = await Promise.all(["drills", "model"].map((f) => import(`/js/${f}.js`)));
+      const d = D.drill("open");
+      const make = d.make;
+      d.make = async (...x) => {
+        for (;;) {
+          const s = await make.apply(d, x);
+          if (s.acts[0].t === "f" && M.counts(M.grade(s, 0)) && M.grade(s, 0).loss > 0.3) return s;
+        }
+      };
+      (await import("/js/app.js")).go("practice", { drill: "open" });
+    });
+    await p.waitForSelector(".pr-dock .act:not([disabled])", { timeout: 60000 });
+    await p.waitForTimeout(500);
+    await p.locator(".pr-dock .act").first().click();
+    await p.waitForSelector(".pr-next", { timeout: 60000 });
+    ok((await p.locator(".pr-lost").count()) === 0, "a costly fold before the flop is not counted above the table as lost after it");
+    await p.click(".pr-end");
+    await p.waitForSelector(".pr-sum");
+    const sum = (await p.innerText(".pr-sum")).replace(/\s+/g, " ");
+    ok(/1 spot/.test(sum) && !/lost after the flop/.test(sum), `nor in the summary: ${sum}`);
+    await p.close();
+    if (process.env.ONLY) process.exit(bad ? 1 : 0);
   }
 
   // A missed idea is due, and its spot is one the solver is unsure of.

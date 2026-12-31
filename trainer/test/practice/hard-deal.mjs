@@ -12,14 +12,14 @@ const { load } = await import("../tutor/app.mjs");
 const [D, X, S, C] = [await load("drills.js"), await load("mix.js"), await load("store.js"), await load("cards.js")];
 const H = await import("../../web/js/habits.js");
 await D.flopsIn;
-S.put("meta", "settings", { ...(how === "hard" && { hardness: "hard" }) });
+S.put("meta", "settings", { ...(how === "hard" && { hardness: "hard" }), ...(process.env.ENDLESS && { endless: process.env.ENDLESS }) }); // ENDLESS=post: only after the flop
 S.put("meta", "check", { level: +level, right: 5, of: 10, missed: [], when: 1 }); // the level of a player without answers yet
 const lines = fs.createWriteStream(out, { flags: "a" });
 const t0 = Date.now();
 let ms = 0;
 const put = (d, via) => {
   const l = H.lookOf(d);
-  lines.write(JSON.stringify({ how, lv: +level, via, d: d.drill, s: d.street, k: d.key, c: C.names(d.hero.cards), sig: d.sig, best: l.best, marks: l.marks, say: l.say.map((x) => x.kind), t: +l.trivial, h: +l.hard, cl: +l.clear, w: l.wrong, n: l.n, kinds: [...new Set(d.acts.map(D.KIND))], hd: d.hard, look: d.look }) + "\n");
+  lines.write(JSON.stringify({ how, lv: +level, via, d: d.drill, s: d.street, k: d.key, c: C.names(d.hero.cards), sig: d.sig, best: l.best, marks: l.marks, say: l.say.map((x) => x.kind), t: +l.trivial, h: +l.hard, cl: +l.clear, w: l.wrong, n: l.n, kinds: [...new Set(d.acts.map(D.KIND))], hd: d.hard, look: d.look, seed: +seed }) + "\n");
 };
 const stop = new AbortController();
 const [avoid, flops] = [[], []];

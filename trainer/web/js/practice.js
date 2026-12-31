@@ -17,9 +17,11 @@ import { figures, isBeginner, narrow, simple as sizeless, within } from "./begin
 import { worded } from "./beginner-words.js";
 import { explainWords, stepPanel, stepWatch } from "./beginner-view.js";
 import { NEW_FOR, seatsSay } from "./seat-names.js";
-import { activity, analyse, averaged, flatten } from "./leaks.js";
+import { activity, analyse, averaged, evOf, evOfRun, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
 import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
+import { goesOn, lessonOf, storyOf } from "./hand-line.js";
+import { boardName as ranksOf, pairDrill } from "./flop-pairs.js";
 import { handSum, oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
@@ -27,6 +29,7 @@ import { inOrder, nextCard, putOff } from "./review-cards.js";
 import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, HARDNESS, canHard, choice, endlessMix, fits, hardness, suits } from "./mix.js";
 import { hardSay, lookOf } from "./habits.js";
+import { lately, turnSay } from "./pre-sheet.js";
 import { holding } from "./multiway-lib.js";
 import { hint, why as reasonsOf } from "./why.js";
 import { SPOTS, layout } from "./retest.js";
@@ -68,7 +71,9 @@ const lower = (s) => s[0].toLowerCase() + s.slice(1);
 const potOf = (d) => (d.street ? d.pot : undefined);
 /** The same drill with the spots the solver is less sure of. */
 const wider = (d) => (d.custom ? customDrill(d.spec, d.id.slice(7), { everything: true }) : d.wider?.() || d);
-const nameOf = (id) => (id === "full-hand" ? "Full hands" : id === "ranges" ? "Whole ranges" : drill(id)?.name || "Other hands");
+/** The drills there are, with the one that deals the same hand on two flops. */
+const drillBy = (id) => (id === "flop-pairs" ? pairDrill() : drill(id));
+const nameOf = (id) => (id === "flop-pairs" ? "Same hand, other flop" : id === "full-hand" ? "Full hands" : id === "ranges" ? "Whole ranges" : drill(id)?.name || "Other hands");
 /** The choices on the buttons: every size, or without sizes one per kind of action. `i` is the action behind each. */
 function choices(d) {
   if (!sizeless()) return d.acts.map((a, i) => ({ a, i, text: unit().full(a, { pot: potOf(d) }) }));
@@ -145,7 +150,7 @@ class Feed {
     this.pump();
   }
   opt(hurry) {
-    return { avoid: new Set(this.avoid), flops: boards(), turns: turnsHad(), signal: this.abort.signal, fast: hurry };
+    return { avoid: lately(this.avoid), flops: boards(), turns: turnsHad(), signal: this.abort.signal, fast: hurry, ...(this.back && { back: true }) }; // `back`: the player goes through the hard hands once more
   }
   take(d) {
     if (this.fits && !this.fits(d)) return; // the player has chosen something else meanwhile
@@ -414,7 +419,7 @@ class Run {
     return l.length ? Math.round(sum(l.map((e) => e.g.score)) / l.length) : null;
   }
   get lost() {
-    return sum(this.all.map((e) => e.g.loss || 0));
+    return evOfRun(this.all).evLost;
   }
 }
 
@@ -604,7 +609,7 @@ async function inStudy(d) {
   else toast("This spot cannot be opened in Study.");
 }
 /** Everything about one answer. The solver's shares are on the action tiles (`told`); under the verdict is room for words. `more` holds the buttons that only make sense while practising. */
-function feedback(e, { onSimilar, onMatch, onStar, brief, lead } = {}) {
+function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) {
   const { d, i, g } = e;
   const opt = settings();
   const simple = e.a.sm;
@@ -653,6 +658,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead } = {}) {
   // Looks and is stands with the verdict. On a phone it takes the place of how often the solver does it (.pr-ontile): the tile above has that share.
   const looksEl = looks && (([, say, why]) => h("span.pr-looks", say, why && h("span", why), "."))(/^([^:]*)(: .*)?\.$/.exec(looks));
   const onTile = looks && Math.abs((simple ? 0 : share(mine) - d.freq[i])) < 0.01 && [`The solver does this ${pct(share(mine))} of the time`, `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`, `${cap(word(mine))} is almost never the solver's play`].includes(cost1);
+  const turned = !fresh && !e.since && counts(g) && turnSay(d.turn); // where the same hand is the other way round
   // One idea that comes back and a word on how rough the answer is: one paragraph.
   const rough = d.wide && !d.proxy && !d.doubt && WIDE;
   const body = h("div");
@@ -669,8 +675,10 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead } = {}) {
         : e.since.tied === "rough" ? "Since then we found that this hand is not measured well enough to call that wrong, so it would not be graded now." : e.since.tied ? "Since then this hand was measured to be close, so it would not be graded now." : "The solver's answer for this hand looks uncertain today, so it would not be graded now.")
         : h("span.num", g.score < 100 && best !== mine && !d.marks && ["Better: ", h("b", [best, ...betterThan(d, i, { simple: kinds }).map((j) => groups.find((x) => x.all.includes(j)))].filter((x, k, l) => x !== mine && l.indexOf(x) === k && (k === 0 || kindOf(d.acts[x.i]) !== kindOf(d.acts[top]))).map(word).join(" or ")), ". "], onTile ? h("span.pr-ontile", cost1) : cost1, looksEl)),
     lead && h("p.pr-soon", h("b", lead), rough && [" ", h("span.soft", rough)]),
+    turned && h("p.pr-better.pr-turned", unit().text(turned)),
     planned,
     thinking?.el,
+    d.pair && pairView(d, answers),
     sizes && h("p.pr-better", sizes),
     !lead && rough && h("p.soft", rough),
     d.proxy && h("p.soft", "The solver never plays your hand this way, so these numbers belong to the closest hand that gets here: ", h("span.cards", d.proxy.map((c) => card(c, { small: true })))),
@@ -678,6 +686,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead } = {}) {
     // Without a grade the line above and the reason below say the same already: once is enough.
     d.rough && !d.marks && !d.proxy && (counts(g) || !offLine(d)) && h("p.soft", ...(counts(g) ? ["The solver seldom takes this line, so this answer"] : [RARE_SAYS, " It"]), " does not count towards your progress."),
     d.doubt && h("p.soft", d.doubt),
+    d.before && h("p.soft.pr-before", "You had this very hand a while ago."),
     d.twice && h("p.soft.pr-twice", "You had just seen this hand, so it does not count towards your progress."),
     d.note && h("p.soft", unit().text(d.note)),
     coach.el, rest, tools,
@@ -690,6 +699,18 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead } = {}) {
     !fresh && d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(Math.max(d.exploit, 0.001), 1)} of the pot for these bet sizes, on average. One hand can be off by more, so a gap under ${pct(wrongLine(d), 1)} of the pot is not held against you.`));
   lay();
   return out;
+}
+
+/** Under the second answer of a pair (flop-pairs.js): both flops side by side with the play that is right there, and the one reason. */
+function pairView(d, answers) {
+  const { first, same, text, rule } = d.pair;
+  const side = (x) => {
+    const best = x.acts[mainOf(x)];
+    return h("div", h("span.cards", x.board.slice(0, 3).map((c) => card(c, { small: true }))), h("b", { style: { "--c": actColor(best, x.acts) } }, { fold: "Fold", call: "Call", raise: "Raise", check: "Check" }[kindOf(best)]), did(x));
+  };
+  // What the player chose there, for as long as this sitting knows it.
+  const did = (x) => ((e) => e && h("small", e.i === mainOf(x) || kindOf(x.acts[e.i]) === kindOf(x.acts[mainOf(x)]) ? "You got it" : `You: ${{ fold: "fold", call: "call", raise: "raise", check: "check" }[kindOf(x.acts[e.i])]}`))(answers?.findLast((e) => e.d === x));
+  return h("section.pr-pair", h("h3", same ? "Another flop, the same play" : "Same hand, other flop, other play"), h("div.pr-two", side(first), side(d)), h("p", unit().text(text)), h("p.pr-pairrule", h("b", "Remember: "), rule));
 }
 
 /** The answer to a question about a range, with the chart it comes from. */
@@ -760,7 +781,7 @@ function dayOpen(t) {
 function leftOpen() {
   const o = openRun();
   if (!o || (o.mode === "drill" ? !o.drill : !NAMES[o.mode])) return null;
-  let d = o.mode === "drill" ? drill(o.drill) : undefined;
+  let d = o.mode === "drill" ? drillBy(o.drill) : undefined;
   if (o.mode === "drill" && (!d || d.available === false)) return null;
   if (o.everything) d = wider(d);
   const about = o.mode === "retest" ? layout(o.focus) && focusOn(o.focus) : undefined;
@@ -907,7 +928,14 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const d = upcoming || (now && !now.e && now.d);
     if (!hand && (!d || !feed.fits(d)) && !now?.e) next();
   }
-  const toAdapts = () => btn(".main", "Switch to Adapts", () => (setSetting("hardness", "adapts"), changeHard()));
+  const toAdapts = (cls = ".main") => btn(cls, "Switch to Adapts", () => (setSetting("hardness", "adapts"), changeHard()));
+  /** The hard hands are used up: the same ones once more, the longest ago first let in. */
+  const onceMore = () => btn("", "Play them again", () => {
+    feed.back = true;
+    feed.mix?.turn();
+    next();
+  });
+  const toBlind = () => btn(".main", "Hard hands in the big blind", () => go("practice", { drill: "bb-defend" }));
   const toBoth = () => btn("", "Switch to all streets", () => {
     setSetting("endless", "both");
     changeStreets();
@@ -915,6 +943,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     if (!feed.waiting.length) next();
   });
 
+  let roundSaid = false; // that hands come round again is said once in a run
   let lookBack = null; // the look back at the end of a run
   const calm = () => {
     hush();
@@ -958,7 +987,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const text = troubleSay(e);
     fill(stage, h("div.load", { role: "alert" }, h("h2", e?.offLine ? "This hand ends here" : e?.spent ? "No more hard hands for now" : "No spot this time"), h("p", text)));
     fill(fb);
-    fill(dock, e?.spent ? toAdapts() : e?.newer ? btn(".main", "Load the page again", () => (window.pokeyLoad || (() => location.reload()))((x) => toast(x))) : btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), mode === "endless" && choice() === "post" && toBoth(), partly() && chosen.whole && btn("", "Deal all of it", dealAll), btn("", "Choose another drill", finish));
+    fill(dock, e?.spent ? (mode === "drill" && chosen.id === "open" ? [toBlind(), toAdapts("")] : toAdapts()) : e?.newer ? btn(".main", "Load the page again", () => (window.pokeyLoad || (() => location.reload()))((x) => toast(x))) : btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), e?.again && onceMore(), mode === "endless" && (choice() === "post" || (e?.spent && choice() === "pre")) && toBoth(), partly() && chosen.whole && btn("", "Deal all of it", dealAll), btn("", "Choose another drill", finish));
   };
 
   /** A custom drill of which only the reliable part is dealt (trust.js), and the way to the rest. */
@@ -1132,6 +1161,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
       d.lead && h("p.soft", d.lead === true ? "The next spot after the flop is still being solved. Meanwhile, a decision that leads to one." : ""),
       d.again && h("p.soft", "You missed this idea before. Same thinking, new cards."),
+      d.round && !roundSaid && (roundSaid = true) && h("p.soft.pr-round", "You have had all the hard hands of this kind. Some of them come round again from here on."),
+      d.pair && h("p.soft.pr-same", `You held these very cards before, on ${ranksOf(d.pair.first.board)}, against the same ${d.seats[d.hero.seat].bet > 0.01 ? "raise" : "bet"}. Does the new flop change your play?`),
       chosen?.spec?.study && !run.all.length && h("p.soft.pr-mixed", chosen.blurb),
       WAYS.has(chosen?.id) && !d.picked && !run.all.length && h("p.soft.pr-mixed", "With most single hands here a bet and a check are both fine. What matters is how often you bet, so that is counted too."),
       partly() && h("p.soft.pr-part", partly(), " ", chosen.whole && h("button.btn.small.quiet", { type: "button", onclick: dealAll }, "Deal all of it")),
@@ -1214,11 +1245,11 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const up = stand?.matches(".bg-up"); // the next step has begun: said first, once, where a phone shows it
     const saved = h("p.soft", "Saved to your review list. The idea comes back tomorrow.");
     if (e.memory === "missed") comeBack(e)?.then((ok) => ok && (saved.textContent = "Saved to your review list. The idea comes back in a few hands, and tomorrow."));
-    fill(fb, extra.late && h("p.warn", "Time ran out."), up && stand, l && ((s) => h("div.panel.pr-work.pr-lean", { role: "status" }, h("h3", s.head), h("p", s.count, " A mark on a single hand cannot show that.")))(leanSay(l)), feedback(e, {
+    fill(fb, extra.late && h("p.warn", "Time ran out."), up && stand, l && ((s) => h("div.panel.pr-work.pr-lean", { role: "status" }, h("h3", s.head), h("p", s.count, " A mark on a single hand cannot show that.")))(leanSay(l)), feedback(e, { answers: run.all,
       onSimilar: !good && counts(e.g) && mode !== "hand" && !test ? () => like(e) : null,
       onMatch: mode !== "hand" && !test ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
-      lead: d.soon && `Same idea as ${plural(count - d.soon.asked, "hand")} ago${counts(e.g) ? (good ? ", right this time" : ", missed again") : ""}.`,
+      lead: d.soon && `${d.moved ? `The hand from ${plural(count - d.soon.asked, "hand")} ago in another spot` : `Same idea as ${plural(count - d.soon.asked, "hand")} ago`}${counts(e.g) ? (good ? ", right this time" : ", missed again") : ""}.`,
     }), e.memory === "missed" && saved, e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."), !up && stand);
     if (!later) note(d, counts(e.g) ? good : null); // an uncertain one is done with, but neither right nor wrong
     keep(null);
@@ -1230,13 +1261,21 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const forth = last ? "See the summary" : "Next spot";
     const main = (text, f) => btn(".main.pr-next", [text, h("kbd", "space")], (ev) => !quick(ev) && (calm(), f()));
     const next2 = () => (dropHand(), last ? finish() : next());
-    const more = hand ? [main(mode === "hand" ? "Continue" : "Play on", goOnHand), mode !== "hand" && btn(".quiet", forth, (ev) => !quick(ev) && next2())]
+    const turned = hand && hand.instead !== null ? insteadSay(d, hand.instead) : null;
+    if (turned) fb.querySelector(".pr-fb .pr-grade")?.after(h("p.soft.pr-instead", `The solver hardly ever makes this ${isAggro(d.acts[i]) ? (d.acts[i].t === "b" ? "bet" : "raise") : kindOf(d.acts[i])} here, so nothing after it could be graded. If you play on, the hand goes on with ${turned.long}.`));
+    const more = hand ? [main(turned ? `Play on: ${turned.short}` : mode === "hand" ? "Continue" : "Play on", goOnHand), mode !== "hand" && btn(".quiet", forth, (ev) => !quick(ev) && next2())]
       : [main(last ? forth : "Next", next2), canGoOn(d, i) && mode !== "hand" && btn(".quiet", "Play this hand on", (ev) => !quick(ev) && (calm(), startHand(d, i), goOnHand()))];
     fill(dock, told(e), h("div.pr-on", more));
     if (settings().autoNext && good && !last && !hand && !said && !l) auto = setTimeout(onward, 1100);
   }
+  /** The play a hand goes on with in place of the player's own: on a button, and in a sentence. */
+  const insteadSay = (d, i) => {
+    const a = d.acts[i];
+    const what = lower(actLabel(a, { pot: potOf(d) }));
+    return { short: what, long: isAggro(a) ? (a.allin ? "an all-in" : a.t === "b" ? `a bet of ${what.replace(/^bet /, "")}` : `a ${what}`) : `a ${what}` };
+  };
   const playsOn = () => settings().playOn ?? !narrow(); // a new player gets one decision at a time
-  const canGoOn = (d, i) => !test && !d.twice && d.street === 1 && !!d.entry && !d.proxy && !d.rough && !!d.view?.next && !["fold", "show"].includes(d.view.next(i));
+  const canGoOn = (d, i) => !test && !d.twice && d.street === 1 && !!d.entry && !d.proxy && !d.rough && !!d.view?.next && !["fold", "show"].includes(d.view.next(i)) && !!goesOn(d, i);
   /** Where the hand will be played on, begin with the next street now: for the solver's own play, which is the likeliest answer. Another answer is worked out when it is given. */
   function lookAhead(d) {
     if (hand || mode === "daily" || !playsOn() || d.kind === "question" || !canGoOn(d, d.freq.indexOf(Math.max(...d.freq)))) return;
@@ -1251,7 +1290,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   }
   /** Work out what follows an answer at once, so the next street is often ready when it is asked for. */
   function goAhead(i) {
-    const p = hand.act(i, (x) => hand?.show?.(x), { reading: true });
+    // Where nothing after this answer could be graded, the hand goes on from a play the solver does make (hand-line.js). The button names it.
+    const way = goesOn(hand.state.decision, i);
+    hand.instead = way?.instead ? way.i : null;
+    const p = hand.act(way ? way.i : i, (x) => hand?.show?.(x), { reading: true });
     p.catch(() => {});
     now.then = p;
   }
@@ -1307,8 +1349,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const seek = async (tries = 6) => {
       const d = await like();
       if (!e.d.picked || !d) return d;
-      const look = lookOf(d);
-      return look.hard && fit(d) ? Object.assign(d, { look, picked: true }) : tries > 1 && !feed.abort.signal.aborted ? seek(tries - 1) : null;
+      const look = Object.assign(lookOf(d), d.moved && { twin: true });
+      return (look.hard || d.moved) && fit(d) ? Object.assign(d, { look, picked: true }) : tries > 1 && !feed.abort.signal.aborted ? seek(tries - 1) : null;
     };
     return seek().then((d) => {
       if (!fit(d)) return drop();
@@ -1418,7 +1460,15 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const does = (e, i) => say(e, i).replace(/^all-in/, "go all-in");
     const peak = Math.max(0.25, ...graded.map((e) => e.g.loss || 0));
     const said = handSum({ all: mine.length, graded: graded.length, lost, worst: worst && { street: STREETS[worst.d.street].toLowerCase(), did: does(worst, worst.i), best: does(worst, mainOf(worst.d)), loss: worst.g.loss || 0 } }, value2);
-    fill(fb, h("div.stackv.pr-review", h("h2", said.title), h("p", said.text),
+    const lead = h("div.pr-lesson", h("h2", said.title), h("p", said.text));
+    // What the whole hand teaches, once the solutions have been read for it. With one decision the answer has said it all.
+    if (mine.length > 1) storyOf(mine, judged).then((story) => {
+      const l = lessonOf(story, { won: s.net });
+      if (!l || !lead.isConnected) return;
+      fill(lead, h("h2", l.head), h("p", unit().text(l.text)), l.rule && h("div.co-tip", h("b", "Remember: "), l.rule), worst && h("p.soft", `The dearest decision, on the ${STREETS[worst.d.street].toLowerCase()}, cost about ${value2(worst.g.loss || 0)}${lost - (worst.g.loss || 0) < 0.005 ? "" : ` of ${value2(lost)} in all`}.`));
+      explainWords([lead]);
+    }).catch((e) => console.warn("hand", e));
+    fill(fb, h("div.stackv.pr-review", lead,
       h("p.soft", `The result is luck, this is the part you control.${isBeginner() ? "" : " Some turn and river cards are picked to leave you a real decision, so do not count how often each comes."} Tap a decision to look at it again.`),
       list(mine, (e) => STREETS[e.d.street], (e) => h("i.pr-cost", { "aria-hidden": "true", class: e === worst ? "worst" : "", style: { width: pct(graded.includes(e) ? Math.min(1, (e.g.loss || 0) / peak) : 0) } })),
       h("p.soft", graded.length < mine.length ? "Longer bars cost more. Decisions that are too close to call, or where the solver's own answer is rough or uncertain, are not graded." : "Longer bars cost more."),
@@ -1458,7 +1508,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     now = on ? { d: e.d, e } : null;
     root.className = "pr split done";
     fill(stage, h("div.pr-spot", h("b", e.d.title), h("span.soft", story(e.d))), pokerTable(e.d));
-    fill(fb, feedback(e, { onStar: e.d.proxy || e.d.rough ? null : () => run.star(e) }));
+    fill(fb, feedback(e, { answers: run.all, onStar: e.d.proxy || e.d.rough ? null : () => run.star(e) }));
     fill(dock, told(e), h("div.pr-on", btn(".main.pr-next", [on ? "Next spot" : "Back", h("kbd", "space")], (onSpace = () => {
       onSpace = null;
       if (on) return on();
@@ -1502,7 +1552,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const part = flatten(parts);
     const said = parts.flatMap((x) => x.asks || []);
     const one = part.length > 0 && oneThing(part, DRILLS);
-    const rows = part.length ? part.map((a) => [a.d, a.score, a.l || 0]) : run.all.filter(scored).map((e) => [e.d.drill, e.g.score, e.g.loss || 0]);
+    const rows = part.length ? part.map((a) => [a.d, a.score]) : run.all.filter(scored).map((e) => [e.d.drill, e.g.score]);
+    const after = part.length ? evOf(part) : evOfRun(run.all.filter(scored));
     const open = part.length ? parts.flatMap((x) => x.hands).filter((a) => !counts(a.g)).map((a) => tooClose(a, a.a)) : run.all.filter((e) => !counts(e.g) && !e.d.marks).map((e) => !!e.g.tied);
     const unsure = open.length;
     const why = [open.includes(true) && "too close to call wrong", open.includes(false) && "the solver is not sure there"].filter(Boolean).join(", or ");
@@ -1524,7 +1575,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("div", h("b.num", String(rows.length)), h("span", rows.length === 1 ? "spot" : "spots")),
       h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right")),
       q2 > 0 && h("div", h("b.num", `${q1} of ${q2}`), h("span", "range questions right")),
-      run.all.some((e) => e.g.loss !== null) && h("div", h("b.num", unit().money ? unit().say(sum(rows.map((x) => x[2]))) : sum(rows.map((x) => x[2])).toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
+      after.evHands > 0 && h("div", h("b.num", unit().money ? unit().say(after.evLost) : after.evLost.toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
       chosen?.book && ((t) => t && h("p.pr-kept", t))(runSay(run.all)),
       !test && stepPanel(),
       ((l) => l.length > 0 && h("p.soft.pr-hardrun", `${plural(l.length, "hard hand")}, ${l.filter((e) => e.g.score === 100).length} right. Hard hands do not lower your averages in Progress.`))(run.all.filter((e) => scored(e) && (e.d.picked || e.d.look?.hard))),
@@ -1706,6 +1757,8 @@ function picker(el) {
     return line(d.name, d.error || [d.blurb, sureSays(d.sure || "all")].filter(Boolean).join(" "), s !== null && h("span.pr-score.num", ring(s / 100, String(s), { cls: lean ? "warn" : skillTone(s, l.length), label: `Score ${s} out of 100` }), h("small", lean ? leanWord(lean) : plural(l.length, "spot"))), () => play(d), extra);
   };
   const bots = ["Play against bots", "A cash table for as long as you like", () => go("play"), "table game"];
+  // Two stored flops for the same hand: only where Practice deals such flops, and not for somebody new, whose hands have to be clear ones.
+  const pairs = () => (!noFlops() && !narrow() ? [pairDrill()] : []);
   const ways = () => [
     !noFlops() && ["Play a full hand", "From before the flop to the river, one opponent", () => begin({ mode: "hand", title: "Full hand" }), "whole hand streets"],
     SCREENS.play && bots,
@@ -1727,7 +1780,7 @@ function picker(el) {
     const mine = customDrills();
     return [
       weak.length > 0 && { id: "weak", name: "Costs you most", rows: () => weak.map((l) => line(l.title, l.detail, null, () => play(drill(l.drill)))) },
-      ...GOALS.map((g) => ({ ...g, drills: DRILLS.filter(g.has) })),
+      ...GOALS.map((g) => ({ ...g, drills: [...(g.id === "face" ? pairs() : []), ...DRILLS.filter(g.has)] })),
       { id: "whole", name: "Whole hands", extras: ways() },
       { id: "skills", name: "Ranges and odds", extras: skills() },
       { id: "own", name: "Your own drills", drills: mine, foot: () => [!mine.length && h("p.soft", "Build one here, or ask the tutor to make one for you."), h("div", build), form] },
@@ -1985,7 +2038,7 @@ export async function show(el, opts = {}) {
       const v = validateSpec(opts.spec);
       if (v.ok) d = customDrill(v.spec, saveSpec(v.spec, opts.by || "me"));
       else why = v.error;
-    } else d = drill(opts.drill);
+    } else d = drillBy(opts.drill);
     if (opts.everything && d?.available) d = wider(d);
     if (d && d.available !== false) startDrill(el, d, exit);
     else {

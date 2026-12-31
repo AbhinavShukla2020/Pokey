@@ -22,7 +22,7 @@ async function deal(id, n, opt) {
 const share = (l, f) => l.filter(f).length / l.length;
 
 test("flop spots: few are close, and there are some", async () => {
-  const l = await deal("vs-cbet", 120, { level: 2 });
+  const l = await deal("vs-cbet", 600, { level: 2 }); // 4.4% of 1,000 are close: among 120 it was 2 or 3
   assert.ok(share(l, close) < 0.35 && share(l, close) > 0.02, String(share(l, close)));
 });
 

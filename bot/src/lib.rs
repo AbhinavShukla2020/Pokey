@@ -14,5 +14,7 @@ pub(crate) mod kernel;
 pub mod live;
 pub mod mccfr;
 pub mod multi;
+pub(crate) mod pack;
 pub mod rng;
+pub(crate) mod simd;
 pub mod solver;
