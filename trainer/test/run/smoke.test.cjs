@@ -2,6 +2,7 @@
 // graded before and after the flop, Study opens a stored flop, the Tutor and Progress open, nothing goes wrong on the page. As a player finds it: only
 // reliable spots, and real stored flops. Half a minute; part of the quick run (all.mjs with QUICK=1).
 const pw = require("playwright");
+const { fakeClaude } = require("../tutor/fakes.js");
 const kind = process.env.ENGINE || "chromium";
 const url = process.env.URL || "http://localhost:8123/";
 let failed = 0;
@@ -10,6 +11,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const b = await pw[kind].launch();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: "reduce" });
   await ctx.addInitScript(() => Object.defineProperty(window, "pokeyAllSpots", { get: () => false, set() {} }));
+  await ctx.addInitScript(`(${fakeClaude})({pace:2})`); // or the Tutor only says that it has no connection
   const p = await ctx.newPage();
   p.setDefaultTimeout(60000);
   const errs = [];
@@ -39,9 +41,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForSelector(".study .grid13 [data-k]:not(.off)");
     return /\d/.test(await p.innerText(".tiles"));
   });
-  for (const tab of ["tutor", "progress"]) await step(`${tab} opens`, async () => {
+  for (const [tab, sel] of [["tutor", "#main textarea"], ["progress", "#main h1, #main h2"]]) await step(`${tab} opens`, async () => {
     await go(tab);
-    await p.waitForSelector(`.screen.${tab} h1, .screen.${tab} h2, .screen.${tab} button`);
+    await p.waitForSelector(sel);
     return (await p.innerText("#main")).trim().length > 40;
   });
   ok(!errs.length, `${kind}: no errors on the page ${errs.slice(0, 3).join("\n")}`);

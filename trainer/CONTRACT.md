@@ -364,6 +364,7 @@ Import other people's modules lazily (`await import("./tutor.js")`) inside try/c
   renewed with `SAVE=1`), with a table at the end. New `*.test.cjs` and `*.test.mjs` files are found by themselves; a browser suite of the tutor is added in `jobs.mjs`. A suite that fails runs once more alone
   and is then called "passed on second try": look at its first FAIL lines all the same. Long suites run in parts (`SPLIT`, `part.cjs`: `share(list)` around the outer loop). `names.mjs OLD NEW` shows whether a check
   got lost, `timing.cjs` where a suite spends its time, `release.sh` holds the checks of a release. A wait for a number of rounds or seconds must be followed by a check that what it waited for has happened.
+  `QUICK=1` runs only what must never break (`quickJobs` in `jobs.mjs`): opening the app in Chromium and WebKit, a graded hand before and after the flop, Study, Tutor, Progress, the grading rules, the hosted copy and its scan. About three minutes.
   The node tests that load `tutor/app.mjs` get an equity that was asked before from memory (`memory` in `core/shim.mjs`, `MEMORY=0` turns it off).
 * Tests: `test/range/*.test.mjs` and `test/range/screen.test.cjs`, with `FLOPS=<folder>` on a library that is not in the app yet.
 
