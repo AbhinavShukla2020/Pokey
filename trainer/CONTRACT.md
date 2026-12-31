@@ -342,6 +342,9 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   `go("practice", {goal: "late"})` opens Practice with one kind of decision unfolded.
   `js/news.js` is the "New" line: put the newest entry first in `NEWS`; the first one not closed is shown, one a day. Settings: `newsSeen` the ids closed (one id as text in older data), `newsShut` the day of the last. Test: `test/home/find-way.test.cjs`.
   On a phone Progress has no tab: Home's head has a button to it (`.hm-prog`), and More has it in its first group.
+* **Custom solver and Multiway, first page**: `setup()` in `study-solver.js` asks who is playing and what lies on the table; everything else is filled in and folded (`details.other`: hands, pot and stacks; bet sizes and rake; how far to trust it).
+  What is folded says in its first line what is in it. The board it starts with is an example (`s.sample`): the first card tapped replaces it. The words on trust take their numbers from `LATE` and `ENOUGH` in `tree.js`.
+  `list()` in `multiway-study.js` shows one word on trust for each street, from `trustSay()`; the full sentence is folded under it. Pots with one opponent are folded at the end.
 * **Study's front page** (`js/study-front.js`; `go("study")` without options, and the Study tab): a search, what was open last, the way through a hand (the pot, the flop, then street by street) and every other page as a door.
   A new page of Study needs a line in `doors()`; a door has the very name its page has, and the search finds it. `js/study-find.js` (pure) reads what is typed: cards, seats, kind of pot, stack, a starting hand. A flop that is not stored is said to be missing,
   with the closest stored ones under their own names. `{mode: "flops", list: true}` is the list of solved flops. In beginner mode the tab still opens the chart. Each entry of the history stands for one place in Study, so a step back from another screen finds it.
