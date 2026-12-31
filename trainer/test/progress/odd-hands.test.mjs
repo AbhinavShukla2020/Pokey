@@ -50,7 +50,7 @@ test("a plan made on them is left at once, and its weakness is not kept as one t
   const old = { ...plan.makePlan(x), leak: "facing-call-river", leakTitle: "Calling bets too often on the river", made: 1e12 + 1e5 };
   delete old.wish;
   const why = plan.outdated(old, x);
-  assert.match(why || "", /picked because habits fail/);
+  assert.match(why || "", /^“Calling bets too often on the river” was a false alarm/);
   assert.ok(!plan.focusesOf(plan.nextPlan(old, x, why)).some((f) => f.id === "facing-call-river"));
 });
 
