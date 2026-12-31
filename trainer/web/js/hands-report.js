@@ -12,7 +12,7 @@ import { aiReady } from "./ai.js";
 import { potsOf } from "./range-spots.js";
 import { dealt, kindOn } from "./range-score.js";
 import { styles } from "./range-style.js";
-import { wrongFrom } from "./menu.js";
+import { TRY, wrongFrom } from "./menu.js";
 import { POTS, handDrill, jobsOf, lessons, load, listSay, raisedAgain, sentences, table, verdict, where } from "./hands.js";
 
 
@@ -46,8 +46,8 @@ export async function show(el, opt, ctx, ix) {
   let figures;
   try {
     figures = await load();
-  } catch {
-    return sorry("The figures did not arrive", "Check your connection and try again.", h("button.btn", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again"));
+  } catch (e) {
+    return sorry("The figures did not arrive", e.away ? e.message : TRY, h("button.btn", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again"));
   }
   const jobs = jobsOf(pot.flops, figures);
   if (!jobs.length) return sorry("Too few flops for a report", `${pot.who} has fewer than ${FEW.all} flops to go by.`);

@@ -6,11 +6,12 @@
 import { className, classOf } from "./cards.js";
 import { asSix } from "./trust.js";
 import { againstSmallBlind, needsPlay, isCounted, loadBB, noPlay, recordOf, roughWorth, sizeless, solvedOf, threeBetOf, upWords } from "./bb-exact.js";
+import { ask } from "./files.js";
 
 const kind = (a) => (a.t === "f" ? 0 : a.t === "c" ? 1 : 2);
 const SIDE = ["fold", "call", "raise"];
 let data;
-const load = () => (data ??= fetch(new URL("../data/defend.json", import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => ((data = undefined), null)));
+const load = () => (data ??= ask(new URL("../data/defend.json", import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => ((data = undefined), null)));
 const FROM = { UTG: 0, HJ: 1, CO: 2, BTN: 3 }; // not the small blind: its range is partly chance, and no value against it means anything
 
 export async function attachWorth(d) {

@@ -12,9 +12,10 @@ import { sum } from "./util.js";
 import { FEW } from "./facing.js";
 import { markOf } from "./turns.js";
 import { FACETS } from "./flop-kinds.js";
+import { ask } from "./files.js";
 
 let data;
-export const load = () => (data ??= fetch(new URL("../data/flop-why.json", import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).then((j) => j.flops).catch((e) => ((data = undefined), Promise.reject(e))));
+export const load = () => (data ??= ask(new URL("../data/flop-why.json", import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).then((j) => j.flops).catch((e) => ((data = undefined), Promise.reject(e))));
 const seal = (x) => { let n = 2166136261; for (const c of markOf(x)) n = Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0; return n.toString(36); };
 export const knownOf = (rows, flops) => new Map(rows.filter((r) => flops[r.x.id]?.[0] === seal(r.x)).map((r) => {
   const [, ...l] = flops[r.x.id].map((v) => v / 1000);

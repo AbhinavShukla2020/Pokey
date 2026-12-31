@@ -5,8 +5,9 @@
 //   openLimit()                the biggest open in bb that those answers hold for, or Infinity
 //   tooBig(line, opt)          {seat, to, most, asks, went} when a 3-bet came after a bigger open, else null. `asks`: the opener is to
 //                              answer now, `went`: the opener went on, so that range is a guess
+import { ask } from "./files.js";
 let limit;
-export const openLimit = () => (limit ??= fetch(new URL("../data/open-limit.json", import.meta.url))
+export const openLimit = () => (limit ??= ask(new URL("../data/open-limit.json", import.meta.url))
   .then((r) => (r.ok ? r.json() : null))
   .then(async (m) => (m?.most && m.charts === (await (await import("./seats.js")).printOf()) ? m.most : Infinity))
   .catch(() => ((limit = undefined), Infinity)));

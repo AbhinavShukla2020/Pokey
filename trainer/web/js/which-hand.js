@@ -14,6 +14,7 @@ import { CLASS, COMBOS, className } from "./cards.js";
 import { preflop } from "./engine.js";
 import { preKey, preflopDecision } from "./model.js";
 import { isBeginner, narrow } from "./beginner.js";
+import { ask } from "./files.js";
 
 /** Before the flop alone more of them than with all streets. */
 export const SHARE = { pre: 0.12, both: 0.05, post: 0 };
@@ -37,7 +38,7 @@ export function spotOf(spot) {
 let list = null;
 let parts = {};
 let asked;
-export const loadWhich = () => (asked ??= fetch(new URL("../data/which-hand.json", import.meta.url))
+export const loadWhich = () => (asked ??= ask(new URL("../data/which-hand.json", import.meta.url))
   .then((r) => (r.ok ? r.json() : null))
   .then(async (m) => {
     const ok = m?.pairs && m.charts === (await (await import("./seats.js")).openPrint());

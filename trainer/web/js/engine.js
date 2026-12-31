@@ -3,6 +3,7 @@
 import { classSize } from "./cards.js";
 import { tooBig } from "./open-limit.js";
 import { closeOpens, corrected } from "./close-opens.js";
+import { ask as askFile } from "./files.js";
 
 /** The files this page belongs with, if it was made ready by trainer/pack.mjs (js/start.js reads their names off the page). */
 const kit = globalThis.pokeyData;
@@ -83,7 +84,7 @@ const solver = () => (heavy ??= start({}, () => ((heavy = null), (live.info = nu
 /** What each preflop action is worth, for the common lines ("6|100|f f r2.5" -> [act][class], 0.01 bb). */
 let prices;
 const worth = () =>
-  (prices ??= fetch(new URL("../data/worth.json", import.meta.url)).then((r) => (r.ok ? r.json() : {})).catch(() => ((prices = null), {})));
+  (prices ??= askFile(new URL("../data/worth.json", import.meta.url)).then((r) => (r.ok ? r.json() : {})).catch(() => ((prices = null), {})));
 
 /**
  * An even split over every action is what training starts from: nobody ever got there with that hand, so it is no answer. It is

@@ -14,6 +14,7 @@ import { CROWD_OFF, DEALS, crowdHands, inPieces } from "./study-multi-equity.js"
 import { cardJob, crowdRunouts, quietWay, stopCards } from "./study-multi-runouts.js";
 import { FURTHER, canGoOn, goOn, hidden, keptStreets, readKey, solveStreet } from "./multiway-solve.js";
 import { FROM_TURN, TURNS, and, betShare, checkedTo, exactness, gradedStreets, label, margin, multiIndex, noTurn, notGraded, openPot, turnSay } from "./multiway-lib.js";
+import { TRY } from "./menu.js";
 import { NO_MARK, howExact, ungraded } from "./how-exact.js";
 import { explains } from "./study-explain.js";
 import { crowdSays } from "./study-tutor.js";
@@ -27,7 +28,11 @@ const NAMES = { "heads-up": "One opponent, to compare with" };
 
 export async function show(el, opt, ctx) {
   fill(el, h("div.load", h("p", "Opening the multiway pots")));
-  const ix = await multiIndex().catch(() => []);
+  let ix;
+  try { ix = await multiIndex(); } catch (e) {
+    fill(el, h("div.load", h("h2", "The multiway pots did not arrive"), h("p", { role: "alert" }, e.away ? e.message : TRY), h("button.btn", { type: "button", onclick: () => show(el, opt, ctx) }, "Try again")));
+    return null;
+  }
   if (!ix.length) {
     fill(el, h("div.load", h("h2", "No multiway pot is stored yet"), h("p", "They are solved on a computer beforehand, because a phone would need too long.")));
     return null;
