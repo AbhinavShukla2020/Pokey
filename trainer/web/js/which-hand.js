@@ -43,7 +43,7 @@ export function whichSay(pair, [spot, best, d, cause]) {
   return [
     `${w} is worth more as a call than ${l} here, ${much(d)}.`,
     cause === "dominated" && `The trouble with ${l} is domination. Too many of the hands ${foe} ${did === "open" ? "opens" : "3-bets"} hold one of its cards with a better one beside it, or are a pair of one. That makes up at least half of the difference.`,
-    cause === "suited" && `The shared suit does it. ${w.slice(0, 2)}o would lose at least half of that lead.`,
+    cause === "suited" && `The shared suit is worth at least half of that lead: ${w.slice(0, 2)}o would be that much closer.`,
     other && ((o) => `${o.did === "open" ? `Against a raise from ${o.foe}` : `Against a 3-bet from ${o.foe}`} it is the other way round: there ${l} is the better call.`)(spotOf(other[0])),
   ].filter(Boolean);
 }
@@ -72,5 +72,5 @@ export async function whichQuestion({ avoid = [], random = Math.random } = {}) {
   const right = order.indexOf(s[1]);
   const title = `${me} vs ${foe} ${did}`;
   const d = preflopDecision(pf, line, hands[order[0]], { key: preKey(line, 100, 6), title, drill: "which-hand", stackSize: 100 });
-  return { kind: "question", type: "which", d, title, sig: name(p), ask: "Which is the better call?", options: order.map((i) => ({ cards: hands[i] })), right, ok: [right], after: whichSay(p, s), hands: order.map((i) => p.h[i]) };
+  return { kind: "question", type: "which", street: 0, d, title, sig: name(p), ask: "Which is the better call?", options: order.map((i) => ({ cards: hands[i] })), right, ok: [right], after: whichSay(p, s), hands: order.map((i) => p.h[i]) };
 }
