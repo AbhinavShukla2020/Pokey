@@ -28,6 +28,7 @@ import { keep } from "./tutor-quiz.js";
 import { keepRule, rules, turnKinds } from "./playbook.js";
 import { classOf, parse, pretty, prettyAll, suit } from "./cards.js";
 import { recorded, ungraded } from "./menu.js";
+import { gradeAnswer, sizeKept, tooWhat, wrongSize } from "./size-mark.js";
 import { SURE } from "./trust.js";
 import { analyse, flatten, handKind } from "./leaks.js";
 import { reasoning, reminder } from "./reasoning.js";
@@ -78,7 +79,7 @@ function rebuilt(turns) {
     if (!sound(q.q)) return null;
     const a = memo(`coach hand="${id}" n="${k}" told="1"`);
     const x = { q: q.q, ask: String(q.ask || ""), kind: String(q.kind || ""), trunk: !!q.trunk };
-    if (a && Number.isInteger(a.a) && q.q.acts[a.a]) steps.push({ ...x, i: a.a, why: a.why || null, gave: !!a.gave, tip: String(a.tip || ""), g: gradeOf(q.q, a.a) });
+    if (a && Number.isInteger(a.a) && q.q.acts[a.a]) steps.push({ ...x, i: a.a, why: a.why || null, gave: !!a.gave, tip: String(a.tip || ""), g: gradeOf(q.q, a.a), size: a.size || null });
     else now = x;
   }
   if (!n) return null;
@@ -183,7 +184,7 @@ function take(w, i, ids, said) {
   const x = w.now;
   w.now = null;
   w.hint = "";
-  w.steps.push({ ...x, i, think: ids.length || said ? { ids, text: said } : null, g: grade(x.d, i), tip: "" });
+  w.steps.push({ ...x, i, think: ids.length || said ? { ids, text: said } : null, g: grade(x.d, i), tip: "", size: flopSize(x.d, i) });
   w.redraw?.();
   ahead(w);
   return { text: mark(w, w.n, ' told="1"') };
@@ -314,6 +315,11 @@ async function question(a, env) {
   return { el: box, get say() { return at().say || "A question is being worked out."; } };
 }
 const NONE = "I have no further question on this hand that is worth asking and that the solver has a sure answer to.";
+/** A right bet on a flop whose size Practice marks as wrong: the coach says the same. {is: "big", better: index}, or null. Turns and rivers have it in grade() already. */
+export function flopSize(d, i) {
+  const g = d.street === 1 && gradeAnswer(d, i);
+  return g && wrongSize(g) ? { is: tooWhat(d, i, g.size), better: g.size.best } : null;
+}
 /** The solver's play as the hand goes on with it: the kind it takes most, then the size. Check 40%, bet 30% and bet 30% is a bet. */
 export const topOf = (q) => mainOf(thin(q));
 const runs = () => store.all("sessions").filter((x) => x.topic === "coach").length;
@@ -327,14 +333,15 @@ async function verdict(a, env) {
   const isLast = () => !!w && !w.over && w.steps.length === +a.n && w.n === +a.n;
   let said = null;
   const draw = () => {
-    const { q, a: i, lines, tip, nums, said: kept } = at();
+    const { q, a: i, lines, tip, nums, said: kept, size } = at();
     if (!sound(q) || !q.acts[i]) return fill(box, h("p.tv-gone", "This answer was not kept."));
     const g = gradeOf(q, i);
     const best = topOf(q);
     const acts = q.acts.map(readAct);
     const l = labels(q);
     fill(box, frame(`Question ${a.n}`, "",
-      h("div.tm-verdict", { role: "status", class: toneOf(g) }, icon(markOf(g)), h("b", labelOf(g)), h("span", g.anySize ? "Which size is best cannot be told here." : costWords(q, i))),
+      size ? h("div.tm-verdict", { role: "status", class: "warn" }, icon("near"), h("b", "Right play, wrong size"), h("span", `The bet is too ${size.is === "small" ? "small" : "big"}. Better: ${low(l[size.better] || l[best])}.`))
+      : h("div.tm-verdict", { role: "status", class: toneOf(g) }, icon(markOf(g)), h("b", labelOf(g)), h("span", g.anySize ? "Which size is best cannot be told here." : costWords(q, i))),
       !isRight(g) && i !== best && h("p.tm-line", "Better: ", h("b", [...new Set([best, ...betterThan(thin(q), i)])].filter((j) => j === best || kindOf(acts[j]) !== kindOf(acts[best])).map((j) => low(l[j])).join(" or ")), "."),
       said?.el || (kept ? h("div.th-said", { class: kept.t }, h("div.th-words", h("h3", kept.h), kept.l.map((t) => h("p", String(t))))) : at().gave || at().why ? h("p.tm-line.soft", "There is no verdict on your reason yet. If you left while it was being checked, it stays without one.") : h("p.tm-line.soft", "You gave no reason, so only the play is judged. A right play for no reason does not help you in the next hand.")),
       reasonBlock({ lines, tip, nums }), toldActs(acts, told(q), { ev: settings().showEv && q.ev, pot: q.s ? q.pot : undefined, chosen: i }), restWords(q),
@@ -344,8 +351,8 @@ async function verdict(a, env) {
   if (s) s.draw = draw;
   if (isLast()) w.tail = draw; // drawn again without its button, once the next question or the end is there
   if (s?.d && at().a === undefined) {
-    const rec = { ...answered(s.q, s.i) };
-    env.note({ q: s.q, a: s.i, gave: !!s.think, say: `The tutor's question ${a.n}, answered. ${spotSay(s.q, s.i)}.` });
+    const rec = { ...answered(s.q, s.i), ...(s.size && sizeKept(s.d, s.i, gradeAnswer(s.d, s.i))) };
+    env.note({ q: s.q, a: s.i, gave: !!s.think, ...(s.size && { size: s.size }), say: `The tutor's question ${a.n}, answered. ${spotSay(s.q, s.i)}.` });
     keep(chat, rec, "coach").catch((e) => console.warn("coach", e));
     const [{ verdictOf }, dr] = await Promise.all([import("./think.js"), import("./drills.js")]);
     if (s.think) {
@@ -391,7 +398,7 @@ function icon(name) {
 /** The table of the end: each play beside the solver's, and what became of the reason. */
 export const rowsOf = (steps) => steps.map((x, k) => {
   const v = x.why?.late ? null : x.why?.v; // one picked with the answer in sight does not count
-  return { n: k + 1, did: labels(x.q)[x.i], best: labels(x.q)[topOf(x.q)], play: labelOf(x.g), ok: isRight(x.g), reason: { main: "right", minor: "true, not what matters", mixed: "half right", wrong: "wrong", none: "no reason", unknown: "not judged" }[v] || (x.think || x.gave || x.why ? "not judged" : "none given") };
+  return { n: k + 1, did: labels(x.q)[x.i], best: labels(x.q)[topOf(x.q)], play: labelOf(x.g), ok: isRight(x.g) && !x.size, reason: { main: "right", minor: "true, not what matters", mixed: "half right", wrong: "wrong", none: "no reason", unknown: "not judged" }[v] || (x.think || x.gave || x.why ? "not judged" : "none given") };
 });
 /** What the end shows, as plain data. */
 async function endOf(w) {
