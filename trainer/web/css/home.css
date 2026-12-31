@@ -171,3 +171,6 @@ body:has(.ck) #main{max-width:none}
 @media(prefers-reduced-motion:no-preference){.qn-pad>*{animation:qn-in .16s var(--ease)}@keyframes qn-in{from{opacity:0;transform:translateY(6px)}}}
 .qn .pad .qn-kind{font-size:15px}.card.bare{color:var(--ss)}.qn .slot.empty.next{outline:3px solid var(--key)}.qn-grid.two>:last-child:nth-child(odd){grid-column:1/-1}
 .hm-book{justify-items:center;align-content:center;gap:2px}.hm-book .ico{color:var(--brand)}@media(max-width:480px){.hm-note:has(.hm-book:nth-child(4)) .hm-book span{display:none}}
+/* a friend's challenge, on the day's page and above the first one (js/challenge-card.js) */
+.hm-news .ico{rotate:none}.home>.hm-news{padding:20px clamp(16px,5vw,96px) 0}.home>.hm-news .morerow{max-width:560px}
+@media(max-width:760px){.home>.hm-news{padding:calc(env(safe-area-inset-top) + 12px) 0 12px}}

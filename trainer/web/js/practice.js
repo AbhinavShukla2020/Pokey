@@ -19,7 +19,7 @@ import { explainWords, stepPanel, stepWatch } from "./beginner-view.js";
 import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, averaged, evOf, evOfRun, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, lateDrills, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { goesOn, lessonOf, lowGame, storyOf } from "./hand-line.js";
 import { JUDGEMENT, isLive } from "./low-stakes.js";
 import { blinds } from "./table-money.js";
@@ -52,6 +52,7 @@ import { notHere, tellCharts, waitShape } from "./waiting.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 import { followed, planBehind, runSay, spotOf } from "./playbook.js";
 import { skillRow } from "./skill-card.js";
+import { challengeRow } from "./challenge-card.js";
 import { lookUpNow, planLink, planNote } from "./playbook-link.js";
 
 const RUN_MAX = 100; // answers per stored session document
@@ -249,7 +250,8 @@ function drillFeed(d) {
     if (hard()) return null; // nothing but hard ones
     // Give the drill itself a moment first; only a real wait is worth filling with something else.
     await new Promise((r) => setTimeout(r, 1200));
-    if (d.quick) await new Promise((r) => setTimeout(r, 4800));
+    // Who has chosen one decision of the river came for that one: a few seconds of waiting are better than a hand before the flop.
+    if (d.quick || d.picks) await new Promise((r) => setTimeout(r, d.picks ? 18800 : 4800));
     return waiting() ? leadUp(d).make(opt) : null;
   } : null, (signal) => stock(d, { signal }));
   return Object.assign(feed, { keep: d.own || isBeginner() ? 60 : 200, fits: (x) => !canHard(d) || !!x.picked === hard() });
@@ -865,16 +867,18 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const bar = h("div.pr-bar");
   const stage = h("div.pr-stage");
   const fb = h("div.pr-side.split-side");
-  // On a phone the rule stands above Next whole, or begins under it: never cut in half by it.
+  // On a phone the rule stands above the solver's shares whole, or begins under them: never cut in half by them.
   const uncut = () => {
     const tip = fb.querySelector(".pr-fb .co-tip");
     if (!tip) return;
     tip.style.marginBlockStart = "";
-    const on = dock.querySelector(".pr-next");
+    const told = dock.querySelector(".told");
+    const on = told ? dock : dock.querySelector(".pr-next");
     if (!on || !root.matches(".done") || !matchMedia("(max-width:760px) and (min-height:501px)").matches) return;
     const [r, end] = [tip.getBoundingClientRect(), on.getBoundingClientRect().top];
     const top = r.top + scrollY;
-    if (top < end && top + r.height > end) tip.style.marginBlockStart = `${Math.ceil(end - top + parseFloat(getComputedStyle(tip).marginBlockStart) + 6)}px`;
+    // offsetTop: where the shares come to rest, they may still be on their way up
+    if (top < end + (told?.offsetTop || 0) && top + r.height > end) tip.style.marginBlockStart = `${Math.ceil(end + (told?.offsetTop || 0) - top + parseFloat(getComputedStyle(tip).marginBlockStart) + 6)}px`;
   };
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => requestAnimationFrame(uncut)).observe(fb); // in the next frame: a change of what is observed, made while it is told of one, is an error to the browser
   const dock = h("div.pr-dock");
@@ -1737,6 +1741,7 @@ const GOALS = [
   { id: "pre", name: "Before the flop", find: "choose hands preflop open raise 3-bet blinds starting hands", has: (d) => d.group === "Preflop" && d.id !== "short" },
   { id: "bet", name: "Bet or check", find: "bluff value c-bet barrel continuation", has: ONLY("cbet-ip", "cbet-oop", "turn-barrel", "turn-probe", "river-bet") },
   { id: "face", name: "Facing a bet", find: "raise call fold defend bluff-catch", has: ONLY("vs-cbet", "vs-raise", "draws", "turn-defence", "river-call") },
+  { id: "late", name: "Turn and river", find: "bluff catch call fold barrel give up thin value medium hand", late: true, has: () => false },
   { id: "multi", name: "Three or more players", find: "pots multiway callers live", has: (d) => d.multi },
   { id: "deep", name: "Big pots, short stacks", find: "all-in stack depth", has: ONLY("3bet-pots", "4bet-pots", "short") },
 ];
@@ -1789,7 +1794,7 @@ function picker(el) {
     const mine = customDrills();
     return [
       weak.length > 0 && { id: "weak", name: "Costs you most", rows: () => weak.map((l) => line(l.title, l.detail, null, () => play(drill(l.drill)))) },
-      ...GOALS.map((g) => ({ ...g, drills: [...(g.id === "face" ? pairs() : []), ...DRILLS.filter(g.has)] })),
+      ...GOALS.map((g) => ({ ...g, drills: [...(g.id === "face" ? pairs() : []), ...(g.late && !noFlops() && !narrow() ? lateDrills() : []), ...DRILLS.filter(g.has)] })),
       { id: "whole", name: "Whole hands", extras: ways() },
       { id: "skills", name: "Ranges and odds", extras: skills() },
       { id: "own", name: "Your own drills", drills: mine, foot: () => [!mine.length && h("p.soft", "Build one here, or ask the tutor to make one for you."), h("div", build), form] },
@@ -1842,7 +1847,7 @@ function picker(el) {
       !kept && !noReview() && SCREENS.play ? h("button.pr-again", { type: "button", onclick: bots[2] }, icon("play"), h("b", bots[0]), h("span", bots[1]))
       : h("button.pr-again", { type: "button", onclick: () => (kept ? begin({ mode: "review", title: "Review" }) : toast(noReview() || "Nothing to review yet. Missed spots collect here.")) }, icon("review"),
         h("b", "Review mistakes"), h("span", !kept ? noReview() || "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
-    !isBeginner() && hardRow(sayEndless), !onlySure() && seatsRow(), whyRow(), toggle, panel, !narrow() && skillRow());
+    !isBeginner() && hardRow(sayEndless), !onlySure() && seatsRow(), whyRow(), toggle, panel, challengeRow(), !narrow() && skillRow());
   bigReady().then((ok) => ok && more.open && panel.isConnected && drawMore());
   if (more.open) listsIn.then(() => panel.isConnected && drawMore());
   warm(plan.todo, [left?.mode !== "retest" && left?.from, plan.todo.length > 0 && dayOpen(plan)].filter((x) => x?.q).sort((a, b) => b.t - a.t)[0]);
@@ -2003,23 +2008,26 @@ function startWarm(el, exit, shows) {
     made.todo.length ? run(beginWarm(made)) : start(el, { mode: "endless", title: "Endless", exit });
   });
 }
-/** The skill test (skill-view.js), which stores its answers apart from all others. */
-function skill(el, exit) {
+/** A part of its own that runs its hands itself and stores its answers apart from all others: the skill test, a challenge. */
+function apart(el, mode, name, begin) {
   warming?.abort();
   reopening?.stop.abort();
   reopening = null;
   current?.stop();
   let gone = false;
-  const mine = (current = { place: () => ({ mode: "skill" }), stop: () => (gone = true) });
-  fill(el, waitShape("Skill test", "Opening the test."));
-  import("./skill-view.js").then((m) => {
-    if (gone || current !== mine) return;
-    current = m.startSkill(el, { words: { way, story }, review, keep: (a) => remember({}, a, GRADES[a.g].score), exit });
-  }).catch((e) => gone || fill(el, notHere("The skill test did not open", troubleSay(e), () => skill(el, exit))));
+  const mine = (current = { place: () => ({ mode }), stop: () => (gone = true) });
+  fill(el, waitShape(name, "Opening."));
+  begin({ words: { way, story }, review, keep: (a) => remember({}, a, GRADES[a.g].score) }).then((run) => {
+    if (gone || current !== mine) return run.stop();
+    current = run;
+  }).catch((e) => gone || fill(el, notHere(`${name} did not open`, troubleSay(e), () => apart(el, mode, name, begin))));
 }
+const skill = (el, exit) => apart(el, "skill", "Skill test", (o) => import("./skill-view.js").then((m) => m.startSkill(el, { ...o, exit })));
+/** Ten hands against a friend (challenge-view.js). `code`: out of a friend's link. */
+const challenge = (el, exit, code) => apart(el, "challenge", "Challenge a friend", (o) => import("./challenge-view.js").then((m) => m.startChallenge(el, { ...o, exit, code })));
 
 /**
- * opts: {mode: "daily"} for today's session | {mode: "warmup"} for ten hands before a live session | {mode: "ranges"} | {mode: "skill"} for the skill test | {mode: "retest", focus: id of a weakness} | {drill: id, everything: of a custom one also what the solver is less sure of} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
+ * opts: {mode: "daily"} for today's session | {mode: "warmup"} for ten hands before a live session | {mode: "ranges"} | {mode: "skill"} for the skill test | {mode: "challenge", code?} for ten hands against a friend | {mode: "retest", focus: id of a weakness} | {drill: id, everything: of a custom one also what the solver is less sure of} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
  */
 export async function show(el, opts = {}) {
   offer(); // the choice may have come from another device
@@ -2041,6 +2049,7 @@ export async function show(el, opts = {}) {
   else if (opts.attempt) review(el, opts.attempt, exit);
   else if (opts.mode === "daily") startDaily(el, exit);
   else if (opts.mode === "skill") skill(el, exit);
+  else if (opts.mode === "challenge") challenge(el, exit, opts.code);
   else if (opts.resume && leftOpen()) start(el, { ...leftOpen(), exit });
   else if (opts.spot && noLonger(opts.spot)) {
     picker(el);

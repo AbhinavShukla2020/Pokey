@@ -1,6 +1,7 @@
 // Home: where to start today, with one main action, and a quick hand to play on the side. Who has never played sees home-land.js instead.
 import { h, fill, day, pct, sum } from "./util.js";
 import { go, icon } from "./app.js";
+import { challengeNews } from "./challenge-card.js";
 import * as store from "./store.js";
 import { noLonger } from "./guessed-answers.js";
 import { asking, setupCard, unit } from "./setup.js";
@@ -109,7 +110,7 @@ async function plan(el, alive, quick, setup, after) {
   const own = !act?.today && !Object.keys(act?.days || {}).length && { art: "paste", title: "A hand you played", text: "Tap it in from memory and compare it with the solver.", go: () => go("more", { page: "hands" }) };
   const sign = going();
   const seat = /^live/.test(settings().stakes) && !current() && { art: "practice", title: "Playing live tonight?", text: "Ten hands to warm up, then a log for the table.", go: () => go("more", { page: "live" }) };
-  fill(el, head(up.session, act?.today ?? 0), tonight(after), asking() && setup(), lead(first), week(up), lastMiss(), h("h2.hm-also", "Also today"), h("ul.hm-list", rest.slice(0, 3).map(row), seat && row(seat), own && row(own)),
+  fill(el, head(up.session, act?.today ?? 0), tonight(after), asking() && setup(), challengeNews(), lead(first), week(up), lastMiss(), h("h2.hm-also", "Also today"), h("ul.hm-list", rest.slice(0, 3).map(row), seat && row(seat), own && row(own)),
     sign && h("button.hm-going", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", { class: sign.tone }, sign.text), icon("next")),
     act && Object.keys(act.days).length > 0 && fortnight(act));
 }
@@ -128,6 +129,7 @@ export function show(el, opt = {}) {
     page = "land";
     let playing = false;
     const l = landing(el, { onPlay: () => (playing = true), onSet: () => (day(), scrollTo(0, 0)) });
+    el.prepend(challengeNews()); // somebody may have joined just for this
     // An account that opens late may still bring a history along; a hand that has been begun is left alone.
     const off = store.watch(() => (played() && !playing ? day() : l.again()));
     stop = () => (off(), l.stop());

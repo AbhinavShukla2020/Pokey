@@ -16,8 +16,8 @@ import { follow as steps } from "./hand.js";
 
 const RULES = 3; // goes up when hands are solved or graded another way
 const FULL = 6; // hands kept with their whole solutions
-/** Which charts an answer came from: after new ones the hand is worked out afresh. */
-const charts = () => `${RULES}|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
+/** Which charts an answer came from: after new ones the hand is worked out afresh. "t": a table of seven or eight, no longer judged by the charts for six. */
+const charts = (n) => `${RULES}${n > 6 ? "t" : ""}|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
 const idOf = (key) => "hs-" + key.replace(/[^\w-]/g, "");
 const same = (hand) => JSON.stringify([hand.n, hand.hero, hand.cards, hand.board, hand.acts, hand.stacks.map((x) => Math.round(x * 100))]);
 const full = new Map();
@@ -49,7 +49,7 @@ function long(y, x, hand, doc) {
   if (y.hint) d.hint = true;
   return { state: "done", d, from: y.from, chosen: y.i, g: y.i === null ? null : y.g || grade(d, y.i), kept: true, ...Object.fromEntries(EXTRA.filter((k) => y[k] !== undefined).map((k) => [k, y[k]])) };
 }
-const kept = (hand, key) => ((doc) => (doc?.kind === "solved" && doc.v === charts() && doc.of === same(hand) && Array.isArray(doc.spots) ? doc : null))(store.get("meta", idOf(key)));
+const kept = (hand, key) => ((doc) => (doc?.kind === "solved" && doc.v === charts(hand.n) && doc.of === same(hand) && Array.isArray(doc.spots) ? doc : null))(store.get("meta", idOf(key)));
 function recall(solve, hand, key) {
   const doc = kept(hand, key);
   if (doc) for (const x of solve.spots) {
@@ -111,7 +111,7 @@ function begin(hand, key, opt) {
       full.set(me.of, whole.map(({ thinking, ...x }) => ({ ...x, said: thinking ? undefined : x.said })));
       if (full.size > FULL) full.delete(full.keys().next().value);
     }
-    store.put("meta", idOf(key), { kind: "solved", v: charts(), of: me.of, ...(over && { over }), spots: done.map(short) });
+    store.put("meta", idOf(key), { kind: "solved", v: charts(me.hand?.n), of: me.of, ...(over && { over }), spots: done.map(short) });
   };
   let last = Promise.resolve();
   const solve = (me.solve = adopt(new HandSolve(hand, () => {
