@@ -49,7 +49,7 @@ async function main() {
     await set("coach", "ask");
 
     // A drill of nothing but rougher spots says so before it begins, and is dealt when the player still wants it.
-    await play({ spec: { name: "After a 3-bet", street: "preflop", spots: ["vs_3bet"] } });
+    await play({ spec: { name: "After a 4-bet", street: "preflop", spots: ["vs_4bet"] } });
     await p.waitForSelector(".pr-rougher, .pr-dock .act");
     ok(await p.$(".pr-rougher"), `a drill outside the reliable spots says so first ${at}`);
     if (await p.$(".pr-rougher")) {
@@ -59,6 +59,13 @@ async function main() {
     }
     await answer(1);
     ok(!(await hands("drill"))[0].sure, `and deals them when asked ${at}`);
+
+    // Facing a 3-bet only the button's clear hands against a blind are sure: those alone are dealt, and it says so.
+    await play({ spec: { name: "After a 3-bet", street: "preflop", spots: ["vs_3bet"] } });
+    await p.waitForSelector(".pr-dock .act");
+    ok(!(await p.$(".pr-rougher")) && /Only the most reliable spots of this drill/.test(await p.innerText(".pr")), `after a 3-bet only a part is dealt, and it says so ${at}`);
+    await answer(3);
+    ok((await hands("drill")).find((s) => s.n === 3)?.sure, `and that part is sure ${at}`);
 
     // One that is partly reliable deals that part, with a way to the rest.
     await play({ spec: { name: "On the button", street: "preflop", hero: ["BTN"], stacks: [100, 40] } });
@@ -76,7 +83,7 @@ async function main() {
     // Missed hands of the rougher kind wait, and the page does not pretend there are none.
     const attempt = await p.evaluate(async () => {
       const [D, M] = await Promise.all([import("/js/drills.js"), import("/js/model.js")]);
-      const d = await D.drill("vs-3bet").make({});
+      const d = await D.customDrill(D.validateSpec({ name: "x", street: "preflop", spots: ["vs_4bet"] }).spec).make({});
       return { ...M.attempt(d, 0), g: "mistake" };
     });
     for (let i = 0; i < 4; i++) await put("cards", "miss-" + i, { attempt, box: 0, due: 1, seen: 1 });
