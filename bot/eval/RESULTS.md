@@ -74,6 +74,33 @@ Budgets are processor seconds: ten cores for 3 s are 30.
   still win 23% and 30% of the pot in two spots, judged on only 2 of 49 turn cards, which overstates it. About a fifth
   to a third of that comes from flop play alone. The bot solves the turn again when it comes.
 
+### Three-way flops with marks: the best play later counts too (31 December 2026)
+
+The app marks big mistakes on eight three-way flops (button against both blinds). Until today a play was marked where in both of two solutions the solution's own figures put it more than 20% of the pot
+behind the best play and the exact judge more than 10%. Both figures let the player go on after the play as the solution does. A hand that never makes a play has learned nothing for what follows it, so
+such a figure can call a play far worse than it is.
+
+**This was known and not used.** The judge has always written a second figure beside the first, with the best play on turn and river. The tests of the marking rules (branch three-way-flops, this file)
+reported it "without a say", also where it was clearly worse, and the marks went into the app without it. That was a mistake.
+
+Now a mark also needs more than 10% by that second figure, in both solutions. Nothing else changed, so marks only went away:
+
+| Flop | Marks before | Taken away | Marks now | Of those taken away: under 1% behind in at least one solution |
+|---|---|---|---|---|
+| AhJd3d | 12,794 | 597 | 12,197 | 237 |
+| KhJsTd | 7,272 | 248 | 7,024 | 21 |
+| KcTc7d | 10,902 | 520 | 10,382 | 214 |
+| Js8s4c | 11,341 | 990 | 10,351 | 448 |
+| AhTh6s | 11,113 | 628 | 10,485 | 357 |
+| Qs9c4c | 11,984 | 608 | 11,376 | 255 |
+| JhTh9c | 10,877 | 632 | 10,245 | 222 |
+| JcTd4c | 11,558 | 646 | 10,912 | 300 |
+| **All** | **87,841** | **4,869** | **82,972** | **2,054** |
+
+- 2,799 of the marks taken away were on bets and raises, 2,070 on checks and calls, none on folds.
+- The two solutions and their judges are the same as before; nothing was solved again. The changed rule has had no test of its own on new flops. It is the tested rule with one more condition.
+- **Still open:** later decisions on the flop itself (a check that is bet into, a bet that is raised) go by the player's own play in both figures. The kept files cannot settle that.
+
 ## How exploitable is the pre-trained strategy?
 
 One seat at a time is trained for nothing but beating the finished strategy, which every other seat plays

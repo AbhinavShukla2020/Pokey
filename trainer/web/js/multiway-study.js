@@ -14,7 +14,7 @@ import { CROWD_OFF, DEALS, crowdHands, inPieces } from "./study-multi-equity.js"
 import { cardJob, crowdRunouts, quietWay, stopCards } from "./study-multi-runouts.js";
 import { FURTHER, canGoOn, goOn, keptStreets, readKey, solveStreet } from "./multiway-solve.js";
 import { and, betShare, checkedTo, exactness, gradedStreets, label, margin, multiIndex, notGraded, openPot } from "./multiway-lib.js";
-import { NO_MARK, UNGRADED_PLAYS, howExact } from "./how-exact.js";
+import { NO_MARK, howExact, ungraded } from "./how-exact.js";
 import { explains } from "./study-explain.js";
 import { crowdSays } from "./study-tutor.js";
 
@@ -398,7 +398,7 @@ async function view(el, opt, ctx, x, ix) {
     };
     const sayReadout = () => {
       const y = picked === null ? null : c.all[picked];
-      fill(readout, picked === null ? [view === "eq" ? (f.eq.by[q] ? "Equity in percent against all the others together." : "Working out the equity of every hand.") : viewSays(view, c, pot.names[q]), view === "eq" && !acting && f.eq.by[q] && dealtSay, view === "weight" && madeKey([q, ...v.live.filter((i) => i !== q)].map((i) => [pot.names[i], v.reach[i]]), v.board), /ev/.test(view) && (v.doubt === null ? ` ${UNGRADED_PLAYS}` : ` Values can be off by about ${evs(off)}.`)]
+      fill(readout, picked === null ? [view === "eq" ? (f.eq.by[q] ? "Equity in percent against all the others together." : "Working out the equity of every hand.") : viewSays(view, c, pot.names[q]), view === "eq" && !acting && f.eq.by[q] && dealtSay, view === "weight" && madeKey([q, ...v.live.filter((i) => i !== q)].map((i) => [pot.names[i], v.reach[i]]), v.board), /ev/.test(view) && (v.doubt === null ? ` ${ungraded(v)}` : ` Values can be off by about ${evs(off)}.`)]
         : [h("b", className(picked)), " ", !y ? `is not in ${pot.names[q]}'s range` : [acting && y.freq && v.acts.map((a, i) => [y.freq[i], a]).filter(([z]) => z >= 0.005).map(([z, a]) => `${actLabel(a, { pot: v.pot })} ${share(z)}`).join(", "), acting && y.ev !== null && !v.marked && `EV ${ev2(y.ev)}`, y.eq !== null && `equity ${pct(y.eq)}`, !acting && `${pct(y.weight)} in range`].filter(Boolean).join(", ")]);
     };
     const drawTab = () => {
@@ -427,7 +427,7 @@ async function view(el, opt, ctx, x, ix) {
         tiles(v.acts, none ? null : t ? t.freq : v.mix, { pot: v.pot, chosen: cards?.i, onPick: pick, ...(hand && t && (v.marked ? { notes: marksOf(members(picked)).map((x) => ["", "Some suits", "Mistake"][x]) } : { ev: t.evs })), onPeek: (i) => { peek = i; redo(); grid.paint(); } }),
         none && h("p.soft.small", hand ? `${className(picked)} is not in ${v.name}'s range here, or the filter leaves none of it.` : "No hand fits the filter."),
         v.marked && h("p.small.mw-nomark", hand && t && h("b", markedSay(), " "), h("span.soft", NO_MARK)),
-        hand && t && !v.marked && h("p.soft.small", `EV with this hand is counted from here on, so folding is 0. ${v.doubt === null ? UNGRADED_PLAYS : `Values can be off by about ${evs(off)}, so smaller gaps say nothing.`}`)];
+        hand && t && !v.marked && h("p.soft.small", `EV with this hand is counted from here on, so folding is 0. ${v.doubt === null ? ungraded(v) : `Values can be off by about ${evs(off)}, so smaller gaps say nothing.`}`)];
     };
     /** Every suit combination of the hand picked, or the hands that the filter leaves. */
     const hands = () => {
