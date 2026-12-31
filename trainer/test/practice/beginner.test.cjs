@@ -72,7 +72,10 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
         ok(!(await p.locator(".pr-fb .seg").isVisible()), at + "charts wait behind one tap");
         const t = p.locator(".co-lead .term, .co-tip .term").first();
         ok((await t.count()) === 1, at + "words can be tapped");
-        await t.click();
+        // Pressed where a finger would: the areas of two words near each other overlap, and the word under the finger takes the tap (glossary.js).
+        await t.scrollIntoViewIfNeeded();
+        const mid = await t.boundingBox();
+        await p.mouse.click(mid.x + mid.width / 2, mid.y + mid.height / 2);
         ok((await p.locator(".term-note p").innerText()).length > 15, at + "and say what they mean");
         await p.locator(".term-note .term-x").click();
         await p.locator(".pr-deep summary").click();
