@@ -16,7 +16,7 @@ import { WORTH, because, helps, rulesFor } from "./because.js";
 import { becausePre, beside } from "./preflop-why.js";
 import { modelLimper } from "./tutor-facts.js";
 import { told } from "./told.js";
-import { sizeWhy } from "./size-why.js";
+import { sizeWhy } from "./size-mark.js";
 import { strength } from "./dealer.js";
 import { allDraws, bare, blocks, cardName, kindOfAll, passes, seatsSay } from "./telling.js";
 
@@ -685,7 +685,7 @@ function either(d, m, b, best, alt, x) {
 }
 /** A size that the solver uses often is graded right though it earns less: then the words for the right idea at another size call it fine first. */
 const fineSize = (text) => text.replace(/^The right idea, but (?:too (big|small)|another size earns more with this hand)\./, (_, w) => `This size is fine too, but ${w ? `a ${w === "big" ? "smaller" : "bigger"} one` : "another one"} earns a little more.`);
-/** Why the size `best` is better than `other` with this hand: {code, text, more, tip} from size-why.js, or null. It names no size as wrong, so it stands after a right answer as well. */
+/** Why the size `best` is better than `other` with this hand: {code, text, more, tip} from size-mark.js, or null. It names no size as wrong, so it stands after a right answer as well. */
 export const sizeLine = (d, best, other) => (d.meet ? sizeWhy(d, best, other, { like: (l, from, better) => like(l, from, d, better), own: own(d) }) : null);
 /** The right idea at another size. */
 function size(d, x, o, act, m, i) {

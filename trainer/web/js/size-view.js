@@ -36,13 +36,16 @@ export function besideIt(d, i) {
 }
 export function sizeReason(e) {
   const { d, i, g } = e;
-  const other = g.size?.mark === "fine" ? besideIt(d, i) : null;
+  // On a flop the words in the usual place are about betting only, so a wrong size has its reason here as well.
+  const off = wrongSize(g) && d.street === 1;
+  const other = g.size?.mark === "fine" ? besideIt(d, i) : off ? i : null;
   if (other === null) return null;
+  const best = off ? g.size.best : i;
   const el = h("p.sz-why", { hidden: true });
   rangeEquity(d).catch(() => null).then(() => {
-    const x = d.meet && sizeLine(fair(d, i), i, other);
+    const x = d.meet && sizeLine(fair(d, i), best, other);
     if (!x) return;
-    fill(el, h("b", d.acts[other].to > d.acts[i].to ? "Why not bigger? " : "Why not smaller? "), unit().text([x.text, x.more].filter(Boolean).join(" ")));
+    fill(el, h("b", off ? "The size: " : d.acts[other].to > d.acts[i].to ? "Why not bigger? " : "Why not smaller? "), unit().text([x.text, x.more].filter(Boolean).join(" ")));
     el.hidden = false;
   });
   return el;

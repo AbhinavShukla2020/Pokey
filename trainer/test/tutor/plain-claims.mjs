@@ -182,7 +182,7 @@ const LATE = [
   ["plain late: what the bigger bet meets", /^Against the bigger bet, more of the worse hands fold and mostly better ones stay\.$/, (m, t, d, b, i) => { const [x, y] = [t.bets[i], t.bets[t.at]]; return !!x && !!y && d.acts[i].to > d.acts[t.at].to && x.beatsStay < 0.46 && y.beatsStay - x.beatsStay > 0.07; }],
   ["plain late: what the bigger bet folds", /^Against the bigger one, \S+ gives up more hands that beat you\.$/, (m, t, d, b, i) => { const [x, y] = [t.bets[i], t.bets[t.at]]; return !!x && !!y && d.acts[i].to < d.acts[t.at].to && y.fold - x.fold > 0.09 && y.foldsBetter > 0.38; }],
 ];
-/** Why one size is better than another (web/js/size-why.js). `x`: the bigger of the two bets, `y`: the smaller one; `up`: the bigger one is the better one. */
+/** Why one size is better than another (web/js/size-mark.js). `x`: the bigger of the two bets, `y`: the smaller one; `up`: the bigger one is the better one. */
 const two = (t, i) => { const [a, b] = [t.bets[t.at], t.bets[i]]; return a && b && t.at !== i ? { up: a.risk > b.risk, x: a.risk > b.risk ? a : b, y: a.risk > b.risk ? b : a } : null; };
 const behind = (l, t) => l.filter(([c]) => t.ahead(c) > 0);
 const beaten = (l, t) => l.filter(([c]) => t.ahead(c) < 0);
