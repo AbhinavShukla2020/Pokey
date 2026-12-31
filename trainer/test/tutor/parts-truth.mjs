@@ -68,6 +68,21 @@ export async function playedOut(d) {
   };
 }
 
+/** A turn solved ahead comes without its rivers: the same decision with the turn solved once more, as late-pack.mjs does it, so that it can be played out. Null where it does not come out the same. */
+const twice = new WeakMap();
+export async function solvedAgain(d) {
+  if (d.view.solvedAs) return d;
+  const { LATE } = await load("tree.js");
+  const had = twice.get(d.view);
+  const tree = had?.tree || Object.assign(Object.create(Object.getPrototypeOf(d.tree)), d.tree, { given: undefined, busy: new Map(), cache: new Map([...d.tree.cache].filter(([, v]) => v.source !== "live")) });
+  if (had && engine.live.key !== had.solvedAs) for (const [k, v] of [...tree.cache]) if (v.source === "live") tree.cache.delete(k);
+  const { target, maxMs } = LATE.turn;
+  Object.assign(LATE.turn, { target: target / 2, maxMs: 120000 });
+  const view = await tree.node(d.steps).finally(() => Object.assign(LATE.turn, { target, maxMs }));
+  twice.set(d.view, { tree, solvedAs: view.solvedAs });
+  const ev = view.at(C.combo(...d.hero.cards))?.ev;
+  return ev?.every((x, i) => Math.abs(x - d.view.at(C.combo(...d.hero.cards)).ev[i]) < 0.011) ? { ...d, tree, view, ev } : null;
+}
 /**
  * The same for a turn that is in the solver now, by asking it one decision after another, rivers included: hundreds of questions. (play, hand) as in playedOut().
  * Rivers solved only as the mirror image of another suit are asked for with the suits changed. `second`: where two ways on are worth the same to two hundredths of a big blind,
