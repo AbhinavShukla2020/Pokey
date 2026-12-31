@@ -39,7 +39,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await study({ line: [], players: 8 });
       ok(await see(".wk-main .lent", "^Six-handed chart, play tighter here") && (await p.locator(".lent").count()) === 1, at("the first of eight seats is told to play tighter, over the chart"));
       await p.evaluate(() => import("/js/app.js").then((m) => m.go("play")));
-      ok(await see(".playform", "judged only once the first two seats have folded"), at("Play says what it cannot judge at eight seats"));
+      ok(await see(".playform", "the first two seats always fold, and you are never dealt into them"), at("Play says which hands it does not deal at eight seats"));
+      await p.locator('.playform [aria-label="Which hands"] button').last().click();
+      ok(await see(".playform", "judged only once the first two seats have folded"), at("and what it cannot judge there when every hand is dealt"));
     }
 
     await study({ line: ["f", "f", "f", "r2.5", "f", "c"], players: 6 });
