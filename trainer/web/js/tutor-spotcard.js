@@ -4,7 +4,7 @@ import { firstLines } from "./realise.js";
 import { h, bb, pct } from "./util.js";
 import { checked, inWords, mixSaid, nearly, openOf, tiedBy, turnedSay } from "./close-opens.js";
 import { never } from "./honest.js";
-import { deepOnes, isHint, STREETS, actColor, actLabel, attempt, betterThan, counts, doubtful, GRADES, grade, kindOf, labelOf, isAggro, markOf, readAct, readPreKey, toneOf, unsureSay } from "./model.js";
+import { deepOnes, isHint, openKept, STREETS, actColor, actLabel, attempt, betterThan, counts, doubtful, GRADES, grade, kindOf, labelOf, isAggro, markOf, readAct, readPreKey, toneOf, unsureSay } from "./model.js";
 import { prettyAll, read } from "./cards.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
@@ -54,7 +54,7 @@ export const unpack = (a) => ({ t: a.t, k: a.k, d: a.d, s: a.s || 0, c: a.c, b: 
 /** The stored form of an answer to it, as every other answer is stored. */
 export function answered(q, i, now = Date.now()) {
   const g = gradeOf(q, i);
-  return { t: now, k: q.k, d: q.d, s: q.s, c: q.c, b: q.b, p: q.p, a: i, acts: q.acts, f: q.f, e: q.e, g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: q.pot, n: q.n, ...(q.ac && { ac: q.ac }), ...(q.off !== undefined && { off: q.off }) };
+  return { t: now, k: q.k, d: q.d, s: q.s, c: q.c, b: q.b, p: q.p, a: i, acts: q.acts, f: q.f, e: q.e, g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: q.pot, n: q.n, ...(q.ac && { ac: q.ac }), ...(q.off !== undefined && { off: q.off }), ...openKept(thin(q), i, g) };
 }
 const num = (x) => typeof x === "number" && Number.isFinite(x);
 const cards = (l, n) => Array.isArray(l) && l.length <= n && l.every((c) => Number.isInteger(c) && c >= 0 && c < 52);
@@ -115,7 +115,7 @@ export function spotSay(q, i) {
   const g = gradeOf(q, i);
   if (q.mk) return `${base}. The player chose ${low(l[i])}, which is ${counts(g) ? `marked as a big mistake. ${MARK_SAY}` : `not marked. ${NO_MARK}`} Marked here: ${marksOf(q).map((k) => low(l[k])).join(", ") || "none"}. Which play is best is not known`;
   const near = nearly(g, q, i);
-  return `${base}. The player chose ${low(l[i])}. Solver: ${told(q).words ? `${mixSaid(l, told(q))}. ${turnedSay(openOf(thin(q)))} There is no share for it, so give none` : l.map((x, k) => `${x} ${pct(q.fr[k])}${q.ev ? ` (EV ${q.ev[k].toFixed(2)} bb)` : ""}`).join(", ")}. ${near ? (g.tied ? `${near.say} The app shows "${labelOf(g)}" and gives no grade` : `${near.say} The label ${GRADES[g.grade].label} is from before that was known`) : `Grade: ${GRADES[g.grade].label}`}${g.loss >= 0.005 ? `, ${never(q.fr[i]) ? "about " : ""}${g.loss.toFixed(2)} bb lost` : ""}`;
+  return `${base}. The player chose ${low(l[i])}. Solver: ${told(q).words ? `${mixSaid(l, told(q))}. ${turnedSay(openOf(thin(q)))} There is no share for it, so give none` : l.map((x, k) => `${x} ${pct(q.fr[k])}${q.ev ? ` (EV ${q.ev[k].toFixed(2)} bb)` : ""}`).join(", ")}. ${near ? (g.tied ? `${near.say} The app shows "${labelOf(g)}" and gives no grade` : `${near.say} The label ${GRADES[g.grade].label} is from before that was known`) : g.wrongSize ? `Betting is right, but this size is wrong, which the app grades ${GRADES[g.grade].label}` : `Grade: ${GRADES[g.grade].label}`}${g.loss >= 0.005 ? `, ${never(q.fr[i]) ? "about " : ""}${g.loss.toFixed(2)} bb lost` : ""}`;
 }
 
 /** What happened, a line per street, in words. The folds are left out of `h`; with nobody before the player there were none (`first`, or the name of the spot). */

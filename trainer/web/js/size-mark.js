@@ -85,7 +85,11 @@ export function roomOf(a) {
   const all = sizesOf(d, a.a).map((i) => tooWhat(d, i, sizeMark(d, i)));
   return { big: all.includes("big"), small: all.includes("small"), was: m.mark === "wrong" && m.best !== null ? tooWhat(d, a.a, m) : "" };
 }
-const again = (a) => { const d = spot(a); return d && sizesOf(d, a.a).length > 1 ? gradeAnswer(d, a.a) : null; };
+/**
+ * A second look by the rules of today may take a grade away. It never gives one that was not there: why an answer had none, such as a line the solver seldom takes, is not kept
+ * with it. Only where the record itself says that nothing but the size was open (`sz`, openKept in model.js) does the play count.
+ */
+const again = (a) => { const d = counts(a.g) || a.sz ? spot(a) : null; return d && sizesOf(d, a.a).length > 1 ? gradeAnswer(d, a.a) : null; };
 const known = new WeakMap();
 /** A stored answer's grade as gradeAnswer() gave it, {grade, loss, score, size}, or null where there was no question of size. */
 export function gradeStored(a) {
@@ -94,8 +98,11 @@ export function gradeStored(a) {
 }
 function stored(a) {
   const old = a.sz ? null : again(a);
+  const wasRight = GRADES[a.g]?.score === 100;
+  if (old?.size && !wasRight && old.size.mark !== "wrong") return null; // it loses its grade (sizeOpen), and gets no better one
+  if (old?.size?.mark === "wrong" && wasRight) old.size = { ...NONE };
   const size = a.sz ? { mark: { w: "wrong", f: "fine", u: "unsure" }[a.sz], best: a.sb ?? null, loss: a.sl ?? null, ...(a.sn && { never: true }) } : old?.size;
-  if (!size || (a.sz === "u" && again(a)?.under)) return null; // kept before `under` was told apart
+  if (!size || (a.sz === "u" && ((g) => g && !g.size)(again(a)))) return null; // kept before `under` was told apart, or before a river play had to be made often enough
   const wrong = size.mark === "wrong";
   const grade = a.sz ? a.pg || a.g : wrong && counts(a.g) && GRADES[a.g].score < 100 ? a.g : old.grade;
   // Nothing was lost by a play that was right with a size that cannot be judged, and no number is given where nobody bets that size.
@@ -103,14 +110,14 @@ function stored(a) {
   return { grade, loss, share: null, score: wrong ? half(GRADES[grade].score) : 100, ...(a.cl && { close: true }), size };
 }
 /**
- * An answer from another page than Practice (the bot table, a hand played elsewhere) or a card, whose stored grade is about the size alone where grade() says today that no size can be told: it has no grade.
+ * An answer from another page than Practice (the bot table, a hand played elsewhere) or a card, whose stored grade is about the size alone where grade() says today that no size can be told, or calls it right: it has no grade.
  * What is stored stays.
  */
 export function sizeOpen(a) {
   if (!(a?.s > 1) || a.sm || (a.sz && a.sz !== "u") || a.np > 2 || /^mw/.test(a.k || "") || !counts(a.g) || !Array.isArray(a.e) || !Array.isArray(a.f) || !Array.isArray(a.acts) || a.e.length !== a.acts.length || !/^[br]/.test(a.acts[a.a] || "")) return false;
   const all = a.f.reduce((x, y) => x + y, 0) || 1;
   const g = grade({ street: a.s, board: a.b || [], pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), freq: a.f.map((x) => x / all), ev: a.e, hero: { cards: a.c || [], seat: 0 }, view: { exploit: a.off || 0 } }, a.a);
-  return !!(g.anySize || g.under);
+  return !!(g.anySize || g.under) || (!a.sz && GRADES[a.g].score < 100 && (!counts(g) || g.score === 100));
 }
 /** The size mark of a stored answer: {mark, best, loss}, or null where there was no question of size. */
 export const markOfStored = (a) => gradeStored(a)?.size || null;

@@ -474,7 +474,7 @@ const graded = (x) => {
   if (x.g.under) return ` A ${x.g.under} is right here, but this size earns less than ${x.g.under === "bet" ? "a check" : "not raising"}, and which size is right cannot be told well enough. So it gets no grade.`;
   if (x.g.anySize) return ` ${x.d.acts[x.chosen].t === "b" ? "Betting" : "Raising"} is right. The size is not judged, because which one is best cannot be told.`;
   const near = nearly(x.g, x.d, x.chosen);
-  return x.g.tied ? ` The app shows "${labelOf(x.g)}" and gives no grade. ${near.say}` : near ? ` ${near.say} The label ${GRADES[x.g.grade].label} is from before that was known.` : ` Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;
+  return x.g.tied ? ` The app shows "${labelOf(x.g)}" and gives no grade. ${near.say}` : near ? ` ${near.say} The label ${GRADES[x.g.grade].label} is from before that was known.` : `${x.g.wrongSize ? " Betting is right, only this size is wrong." : ""} Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;
 };
 /** Lines for Claude about one version of a hand: exactly what is known, and how well. */
 export function handFacts(hand, solve, { focus = null, short = false } = {}) {

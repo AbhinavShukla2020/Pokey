@@ -10,6 +10,7 @@ import { h, fill, ago, bb, pct } from "./util.js";
 import { icon } from "./app.js";
 import { GRADES, SEATS, STREETS, actColor, counts, readAct, toneOf } from "./model.js";
 import { noLonger } from "./guessed-answers.js";
+import { gradeStored } from "./size-mark.js";
 import { card, cardRow, pokerTable, tableTop } from "./table.js";
 import { seg } from "./tools.js";
 import { inChipsOf, money, says } from "./hand.js";
@@ -207,7 +208,7 @@ export function spotStrip(chat) {
     const list = a ? spotTiles(a) : chat.ctx.chosen !== undefined && chat.ctx.chosen !== null || !d.drill ? tilesOf(d.acts, d.freq, d.ev, d.street ? d.pot : undefined, chat.ctx.chosen) : [];
     const title = d?.title || a?.n || chat.title;
     const story = (d?.history || []).filter((x) => !/ folds$/.test(x) && !/^(Flop|Turn|River) /.test(x)).slice(-3).join(", ");
-    const was = a && (noLonger(a) ? "unsure" : a.g);
+    const was = a && (noLonger(a) ? "unsure" : gradeStored(a)?.grade || a.g);
     const g = GRADES[was];
     el.classList.toggle("small", small);
     fill(el,
