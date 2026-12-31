@@ -1955,7 +1955,7 @@ const mainOf = (q) => q.indexOf(Math.max(...q));
 /** Is action m worth more than the best one of another kind, by more than the solution can be off? */
 const apart = (d, m, ev, other) => {
   const rest = ev.filter((e, i) => KIND(d.acts[i]) === other && Number.isFinite(e));
-  return !rest.length || !Number.isFinite(ev[m]) || ev[m] - Math.max(...rest) > margin(d) * Math.max(1, d.toCall > 0 ? price(d).win : d.pot);
+  return !rest.length || !Number.isFinite(ev[m]) || ev[m] - Math.max(...rest) > wrongLine(d) * Math.max(1, d.toCall > 0 ? price(d).win : d.pot);
 };
 /** Hands next to this one on the chart that mostly do something else: [{hand, act, freq}] */
 export function neighbours(d, most = 4) {

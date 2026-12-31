@@ -5,7 +5,7 @@
 // And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for turns and rivers graded before LATE_LINE.
 import { otherSize, usualRaise } from "./trust.js";
 import { recordOf, threeBetOf } from "./bb-exact.js";
-import { GRADES, LEVEL, LATE_LINE, SEATS, kindOf, readAct, readPreKey, tooFine } from "./model.js";
+import { GRADES, LEVEL, SEATS, kindOf, lateLine, readAct, readPreKey, tooFine } from "./model.js";
 import { wrongFromKey } from "./menu.js";
 import { doubtOf, faced, potOf } from "./multiway-lib.js";
 
@@ -15,8 +15,8 @@ import { doubtOf, faced, potOf } from "./multiway-lib.js";
  */
 export const hinted = (a) => !!a?.hint || (a?.s > 1 && /^play\|/.test(a.k || "") && !a.x?.rg);
 /** A turn or river answer with two players from before LATE_LINE that has no grade by it. Newer ones have a margin (`ac`) at least as wide, and kept what grade() said. */
-const underLine = (a) => a?.s > 1 && !(a.ac >= LATE_LINE - 1e-9) && !(a.np > 2) && !/^mw/.test(a.k) && a.l > LEVEL && a.pot > 0 && Array.isArray(a.f)
-  && a.f[a.a] < 15 && a.f[a.a] < Math.max(...a.f) && a.l / a.pot < LATE_LINE;
+const underLine = (a) => a?.s > 1 && !(a.ac >= lateLine(a.s) - 1e-9) && !(a.np > 2) && !/^mw/.test(a.k) && a.l > LEVEL && a.pot > 0 && Array.isArray(a.f)
+  && a.f[a.a] < 15 && a.f[a.a] < Math.max(...a.f) && a.l / a.pot < lateLine(a.s);
 
 /** A flop answer called wrong before its pot had a line of its own (EARLY in menu.js). Since then such a one gets no grade to begin with. All bets of a hand are one play. */
 const early = (a) => a?.s === 1 && !(a.np > 2) && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && Array.isArray(a.f) && Array.isArray(a.acts) && a.l / a.pot < wrongFromKey(a.k)

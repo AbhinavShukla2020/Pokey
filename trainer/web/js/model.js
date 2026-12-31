@@ -150,20 +150,28 @@ export const margin = (d) => Math.max(reach(d), d.limits ? 0 : d.street === 1 ? 
  * Sizes are graded.
  */
 export const LATE_LINE = 0.015;
+/**
+ * From here on a seldom play is called wrong on a turn or river, as a share of what is at stake: 4% and 6% since 30 December 2026, before that LATE_LINE. On Practice's own hands, solved finer
+ * and with more bet sizes, 1.8% of the marks on plays turned on turns and 2.4 to 4.2% on rivers with the old line (limit 1.5%), nearly all of them "wrong" said for a small loss; with these
+ * 0.5%, and 0.9 to 1.7% (bot/eval/SIZE-LATE.md). Provisional: chosen on those hands, to be judged on others. They only take marks away; how bad a marked play is still goes by margin().
+ */
+export const TURN_WRONG = 0.04;
+export const RIVER_WRONG = 0.06;
+export const lateLine = (street) => (street === 2 ? TURN_WRONG : street > 2 ? RIVER_WRONG : 0);
 /** In big blinds: up to here two plays are level, there is nothing to say of a loss. */
 export const LEVEL = 0.009;
 /** Is this a play the solver makes seldom, and not its favourite? */
 const seldomPlay = (freq, i) => freq[i] < Math.min(0.15, Math.max(...freq) - 1e-6);
-/** The grade kept with a turn or river answer from before LATE_LINE, by the rule of today: `g` itself, or none. */
-export const lateGrade = (g, freq, i) => (counts(g) && typeof g.share === "number" && freq?.[i] !== undefined && seldomPlay(freq, i) && g.share < LATE_LINE && g.loss > LEVEL ? { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: g.loss } : g);
+/** The grade kept with a turn or river answer from before today's line (lateLine), by the rule of today: `g` itself, or none. */
+export const lateGrade = (g, freq, i, street = 3) => (counts(g) && typeof g.share === "number" && freq?.[i] !== undefined && seldomPlay(freq, i) && g.share < lateLine(street) && g.loss > LEVEL ? { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: g.loss } : g);
 const reach = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot
   : Math.max(reached(d), d.street === 1 && d.view?.source === "live" ? LIVE_FLOP : 0) * (SPREAD[d.street] || 1));
 /** How often the solver makes this kind of play: on a stored flop all bets are one play. */
 const oftenKind = (d, i) => (roughSizes(d) ? sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === kindOf(d.acts[i]))) : d.freq[i]);
-/** From here on play `i` is called wrong: margin(), but for a seldom play in three pots, which has to lose more (`wrong` in menu.js). Without `i`: for any seldom play. */
-export const wrongLine = (d, i) => (roughSizes(d) && d.view.wrong > 0 && (i === undefined || oftenKind(d, i) < 0.15) ? Math.max(margin(d), d.view.wrong) : margin(d));
+/** From here on play `i` is called wrong: margin(), but for a seldom play in three pots on the flop (`wrong` in menu.js) and on turns and rivers (lateLine), which has to lose more. Without `i`: for any seldom play. */
+export const wrongLine = (d, i) => (d.street > 1 && !d.limits && (i === undefined || seldomPlay(d.freq, i)) ? Math.max(margin(d), lateLine(d.street)) : roughSizes(d) && d.view.wrong > 0 && (i === undefined || oftenKind(d, i) < 0.15) ? Math.max(margin(d), d.view.wrong) : margin(d));
 /** Why such a play has no grade though it loses more than the solution can be off, inside a sentence: it is the ranges that are not known so well. */
-export const byRanges = (d, share) => share >= margin(d) && share < wrongLine(d);
+export const byRanges = (d, share) => d.street === 1 && share >= margin(d) && share < wrongLine(d);
 export const RANGES_SAY = "other good preflop ranges could change";
 /** Is this a flop whose bet sizes are not reliable (menu.js)? Then sizes are not graded, and a play the solver seldom makes is never right for losing little. */
 export const roughSizes = (d) => d.street === 1 && !d.limits && d.view?.close > 0;
