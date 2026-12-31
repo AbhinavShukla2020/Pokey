@@ -1,5 +1,6 @@
 // A hand after the flop: walks a solved flop from the library and, past what is stored, solves the
 // turn and river live. Steps are action indices and card names: [0, 2, 1, "Th", 0].
+import { ask } from "./files.js";
 import { sum } from "./util.js";
 import { CLASS, COMBOS, name, parse } from "./cards.js";
 import { leanAgainst, live, solveSpot, solvedNode } from "./engine.js";
@@ -40,7 +41,7 @@ let index;
  * betting: the sizes it was solved with. Flops with the simplified tree are left out (menu.js), so nobody deals, shows or grades them.
  * w: how much this flop counts in an average that should stand for every flop; the flops of one line add up to 1.
  */
-export const libraryIndex = () => (index ??= fetch(listOf("flops")).then((r) => r.json()).then(entries).then((l) => l.filter((x) => !simplified(recorded(x.betting)))).catch((e) => ((index = undefined), Promise.reject(e))));
+export const libraryIndex = () => (index ??= ask(listOf("flops")).then((r) => r.json()).then(entries).then((l) => l.filter((x) => !simplified(recorded(x.betting)))).catch((e) => ((index = undefined), Promise.reject(e))));
 
 const books = new Map();
 export function openFlop(id) {

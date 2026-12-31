@@ -63,7 +63,7 @@ test("preflop, with the solver in a worker", async (t) => {
   t.diagnostic(`answered in ${v.ms.toFixed(0)} ms`);
 });
 
-test("a flop, solved with helpers inside the worker, and what it needs", { timeout: 200000 }, async (t) => {
+test("a turn, solved with helpers inside the worker, and what it needs", { timeout: 200000 }, async (t) => {
   // As many helpers as a phone with six processors would use.
   const six = path.join(path.dirname(web), "web-six");
   fs.cpSync(web, six, { recursive: true });
@@ -76,13 +76,14 @@ test("a flop, solved with helpers inside the worker, and what it needs", { timeo
     const a = await open(t, folder(), { files });
     await a.send({ do: "state" });
     const v = await a.js(`
-      const f = await import("${at("flop-pool")}"); 
-      const e = await f.entryFor(["f", "f", "f", "r2.5", "f", "c"], 100, "Kd8c5h");
+      const { openFlop } = await import("${at("tree")}"); // flops are not solved on a device any more, turns and rivers are
+      const tree = await openFlop("btn-bb-3s2s2h");
       let last; const t = performance.now();
-      const r = await f.solveFlop(e, (tree, s) => tree.node(s, (p) => (last = p)));
+      const n = await tree.node([0, 0, "Kd"], (p) => (last = p));
+      last = { ...last, exploit: n.exploit };
       return { ms: performance.now() - t, last, cores: navigator.hardwareConcurrency };`);
     const s = await a.send({ do: "state" });
-    t.diagnostic(`${name}: ${(v.ms / 1000).toFixed(1)} s to ${(v.last.exploit * 100).toFixed(2)}% of the pot in ${v.last.iters} rounds; at most ${Math.round(s.mostMb)} MB, ${Math.round(s.mb)} MB after`);
+    t.diagnostic(`${name}: ${(v.ms / 1000).toFixed(1)} s to ${(v.last.exploit * 100).toFixed(2)}% of the pot; at most ${Math.round(s.mostMb)} MB, ${Math.round(s.mb)} MB after`);
     assert.equal(s.ended, 0);
     assert.ok(v.last.exploit < 0.03);
     await a.quit();
@@ -99,8 +100,8 @@ test("a pot with three players, stored and on the screen", async (t) => {
 test("an answer is explained with no network and no key", async (t) => {
   const a = await open(t);
   await a.until(`document.querySelector(".ld-play")?.click(); const b = document.querySelector("#main button.act"); b?.click(); return !!b`);
-  const words = await a.until(`const t = document.querySelector("#main .hm-after")?.innerText || ""; return /\\bsolver\\b/i.test(t) && t`);
-  t.diagnostic(words.split("\n").filter((x) => /solver|because|equity/i.test(x)).slice(0, 2).join(" / "));
+  const words = await a.until(`const t = document.querySelector("#main .hm-after")?.innerText || ""; return /Remember:/.test(t) && t`);
+  t.diagnostic(words.split("\n").filter((x) => x.length > 60).slice(0, 2).join(" / "));
 });
 
 test("history stays after a restart, a crash, and with more than a browser would hold", async (t) => {
@@ -212,6 +213,54 @@ test("ended in the background, it opens where it was; the gesture goes back a st
   await a.until(`return !!document.querySelector(".pr-end")`);
   await a.send({ do: "back" });
   assert.ok(await a.until(`return !!document.querySelector(".pr-big")`));
+});
+
+test("the app holds every file of this version, and nothing that only a site has", async (t) => {
+  const from = path.join(path.dirname(new URL(import.meta.url).pathname), "../../web");
+  const list = (d) => fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && !e.name.startsWith(".")).map((e) => path.relative(d, path.join(e.parentPath, e.name)));
+  const [there, here] = [new Set(list(web)), list(from)];
+  assert.deepEqual(here.filter((f) => !there.has(f)).sort(), ["package.json", "sw.js"]);
+  for (const f of here) if (there.has(f) && f !== "index.html") assert.ok(fs.readFileSync(path.join(from, f)).equals(fs.readFileSync(path.join(web, f))), `${f} is another one in the app`);
+  const a = await open(t);
+  const got = await a.js(`const out = []; for (const f of ${JSON.stringify(here.filter((f) => there.has(f)))}) { const r = await fetch("/" + f); const b = await r.arrayBuffer(); if (!r.ok || !b.byteLength || /octet/.test(r.headers.get("content-type")) !== f.endsWith(".bin")) out.push(f + " " + r.status); } return out;`);
+  assert.deepEqual(got, [], "the page gets each of them");
+  await a.js(`(await import("${at("app")}")).go("more", { page: "settings" }); return 1`);
+  await a.until(`return document.querySelector("#main h1")?.innerText === "Settings"`);
+  await pause(1000);
+  assert.equal(await a.js(`return document.querySelectorAll(".ka").length + (/offline play/.test(document.body.innerText) ? 1 : 0)`), 0, "all hands are here anyway, so nobody is asked to keep them");
+});
+
+test("a hand after the flop is dealt and graded, a turn is solved, River cards open, and closing the app keeps the place", { timeout: 300000 }, async (t) => {
+  const data = folder();
+  let a = await open(t, data);
+  await a.js(`(await import("${at("app")}")).go("practice", { drill: "vs-cbet" }); return 1`);
+  // The cards are dealt first: the buttons are there before they can be pressed.
+  await a.until(`const b = [...document.querySelectorAll(".pr-dock button.act")].find((x) => /Call/.test(x.innerText) && !x.disabled); b?.click(); return !!b`);
+  const grade = await a.until(`const th = document.querySelector(".th-chips button"); if (th) { th.click(); document.querySelector(".th-go .main").click(); } return document.querySelector(".pr-grade h3")?.innerText`);
+  if (pictures) await a.picture(path.join(pictures, "new-hand.png"));
+  const v = await a.js(`
+    const { libraryIndex, openFlop } = await import("${at("tree")}");
+    const x = (await libraryIndex()).find((y) => y.match === "btn-bb");
+    const tree = await openFlop(x.id);
+    const card = ["2c", "2d", "3h", "4s"].find((c) => !x.board.includes(c));
+    const at = performance.now();
+    const n = await tree.node([0, 0, card]);
+    return { id: x.id, card, street: n.street, acts: n.acts.length, ms: performance.now() - at };`);
+  assert.equal(v.street, 2);
+  assert.ok(v.acts >= 2);
+  await a.js(`(await import("${at("app")}")).go("study", { mode: "flops", id: "${v.id}", steps: [0, 0, "${v.card}"] }); return 1`);
+  await a.until(`return /turn/i.test(document.querySelector("#main").innerText) && !!document.querySelector("#main canvas, #main .grid, #main [class*=grid]")`);
+  if (pictures) await a.picture(path.join(pictures, "new-turn.png"));
+  await a.js(`(await import("${at("app")}")).go("study", { mode: "flops", rivers: true, match: "btn-bb" }); return 1`);
+  await a.until(`return document.querySelectorAll(".hr-row").length > 3`);
+  if (pictures) await a.picture(path.join(pictures, "new-rivers.png"));
+  await pause(800);
+  await a.quit();
+  a = await open(t, data);
+  assert.ok(await a.until(`return location.hash === "#study" && document.querySelectorAll(".hr-row").length > 3`), "River cards are open again");
+  assert.equal(await a.js(`return (await import("${at("store")}")).all("sessions").flatMap((s) => s.hands).length`), 1, "and the answer is kept");
+  assert.deepEqual((await a.send({ do: "state" })).log, []);
+  t.diagnostic(`graded "${grade}"; the turn took ${(v.ms / 1000).toFixed(1)} s on this Mac`);
 });
 
 test("the screens on a phone, upright and on its side, light and dark", { skip: !pictures && "no folder for pictures given" }, async (t) => {

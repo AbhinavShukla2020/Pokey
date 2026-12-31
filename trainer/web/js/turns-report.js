@@ -1,6 +1,6 @@
 // Study, "Turn cards": on which turn cards the raiser bets again, over the solved flops of a pot. The figures and the sentences come from turns.js.
 import { fill, h, pct } from "./util.js";
-import { connect } from "./menu.js";
+import { TRY } from "./menu.js";
 import { RANKS, SUITS, prettyAll, rank, suit, symbol, name as cardName, pretty } from "./cards.js";
 import { actColor, seatsOf } from "./model.js";
 import { mixFill } from "./grid.js";
@@ -32,8 +32,8 @@ export async function show(el, opt, ctx, ix) {
     pot = pots.find((p) => p.match === opt.match) || pots.find((p) => have[p.match]);
     if (!pot) return sorry("No solved turns yet", "This report needs solved flops with every turn card.");
     d = have[pot.match] ? await load(pot.match, pot.flops) : null;
-  } catch {
-    return sorry("The figures did not arrive", connect("This page"), h("button.btn", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again"));
+  } catch (e) {
+    return sorry("The figures did not arrive", e.away ? e.message : TRY, h("button.btn", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again"));
   }
   opt.match = pot.match;
   const lines = d?.lines || [];

@@ -12,6 +12,7 @@ import { PLAN } from "./card-groups.js";
 import { isOff } from "./low-stakes.js";
 import { about, asked, practiseLine } from "./hands-report.js";
 import { earlier, linesOf, load, playOf, playSays, sentences } from "./rivers.js";
+import { TRY } from "./menu.js";
 
 const BET = { "0.0": "", "0.1.1": 33, "0.2.1": 75, "0.3.1": 130 };
 const points = (x) => { const n = Math.round(x * 100); return n ? `${n > 0 ? "+" : "\u2212"}${Math.abs(n)}` : "0"; };
@@ -24,8 +25,8 @@ export async function show(el, opt, ctx, ix) {
   await styles();
   ctx.head({ title: "River cards", back: "Solved flops", onBack: () => ctx.open("flops", { match: opt.match }), tools: null });
   let file;
-  try { file = await load(); } catch {
-    fill(el, h("div.load", h("h2", "The figures did not arrive"), h("p", "Check your connection and try again."), h("button.btn", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again")));
+  try { file = await load(); } catch (e) {
+    fill(el, h("div.load", h("h2", "The figures did not arrive"), h("p", e.away ? e.message : TRY), h("button.btn", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again")));
     return null;
   }
   const pots = potsOf(ix.filter((x) => !x.live && file[x.match]));

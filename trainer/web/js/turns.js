@@ -18,6 +18,7 @@ import { RARE } from "./model.js";
 import { FEW } from "./facing.js";
 import { KINDS, dealt, kindOn } from "./range-score.js";
 import { sum } from "./util.js";
+import { json } from "./files.js";
 
 /** [id, name in a list, inside a sentence]. The first that fits counts. */
 export const CARDS = [
@@ -90,7 +91,7 @@ const placeOf = placeIn("turns", () => get("index"));
 const had = new Map();
 /** A file of data/turns/, fetched once. One that did not arrive is asked for again the next time. */
 function get(name) {
-  if (!had.has(name)) had.set(name, placeOf(name).then((u) => fetch(u)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).catch((e) => (had.delete(name), Promise.reject(e))));
+  if (!had.has(name)) had.set(name, placeOf(name).then((u) => json(u, "This page")).catch((e) => (had.delete(name), Promise.reject(e))));
   return had.get(name);
 }
 export const listed = () => get("index");

@@ -119,7 +119,8 @@ export const NEWER = "There is a new version of Pokey. Load the page again to go
 /** Said on our own server without a connection about something that was never opened on this device. */
 export const notHere = (what) => `${what} is not on this device yet. Opening it for the first time needs a connection.`;
 /** The same for a page of figures; elsewhere (claude.ai) what was always said. */
-export const connect = (what) => (globalThis.window?.claude || globalThis.window?.pokeyData ? "Check your connection and try again." : navigator.onLine === false || navigator.serviceWorker?.controller ? notHere(what) : "Check your connection and try again.");
+export const TRY = "Check your connection and try again.";
+export const connect = (what) => (globalThis.window?.claude || globalThis.window?.pokeyData ? TRY : globalThis.navigator?.onLine === false || globalThis.navigator?.serviceWorker?.controller ? notHere(what) : TRY);
 export const noFlop = (text = NOT_STORED) => Object.assign(new Error(text), { unsolved: true });
 
 /** A place in Study is kept as the choices that lead to it, by number. Are the bets on that way other ones by now? `was` and `now`: the line in words, as `sub` has it. */

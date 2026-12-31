@@ -16,6 +16,7 @@ import { KINDS, kindOn } from "./range-score.js";
 import { CARDS, cardKind, markOf } from "./turns.js";
 import { about, some } from "./flop-notes.js";
 import { sum } from "./util.js";
+import { json } from "./files.js";
 
 /* ---------- the file ---------- */
 
@@ -135,7 +136,7 @@ const had = new Map();
 const at = (f) => new URL(`../${f}`, import.meta.url);
 /** A file, by its place. One that did not arrive is asked for again the next time. */
 function get(f) {
-  if (!had.has(f)) had.set(f, fetch(at(f)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).catch((e) => (had.delete(f), Promise.reject(e))));
+  if (!had.has(f)) had.set(f, json(at(f), "This page").catch((e) => (had.delete(f), Promise.reject(e))));
   return had.get(f);
 }
 /** The file of the `i`th flop of a pot; `name` is the pot, or bb- and the pot. */
