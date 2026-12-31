@@ -52,3 +52,17 @@ So by the line of part 1 (5%) **"wrong" alone is too rare to be worth much even 
 btn-bb AsTc5d 4s3h2h JcTdTc 8s8h5s; co-bb 8h5d5c 8d6h3h KhJs5s JsJc6d; hj-bb AhJsTh QsJh6c Ts6c4d Ad8d8c; utg-bb Qd9h8s 9s6c2d Qc7d2d Qd7h2s.
 Reference: the same ranges and raises, flop 33/**50**/75/130%, turn 25/50/100/150%, river 33/75/130/200%, to 0.1% of the pot. The half pot is new because a size between two of ours is the hardest question, and B had only a fifth.
 A mark may be switched on only if it passes both. Each is counted once by `count.mjs judge`, all flops together; pots and sources are shown without a verdict. More than one flop missing: no verdict.
+
+## Results
+
+**Judged once on ranges, 30 December 2026** (D: 17 flops nobody had looked at for sizes, 51 solves; hj-bb Td7c6c was read from the library of 1,339). In % of the marks:
+
+| | Marked | Turned | Large | Verdict |
+|---|---|---|---|---|
+| wrong | 2.5 | 0.13 +- 0.09 | 0.13 +- 0.09 | true, but under the 5% that part 1 asks for |
+| fine | 43.4 | 1.16 +- 0.20 | 0.07 +- 0.03 | passes |
+
+No verdict, but not to be hidden: "fine" in hj-bb alone turned 1.89 (4 flops), and with the charts of 23 December alone 2.14. "Wrong" rests on 14 flops that have such a mark.
+
+**Judged on sizes: not done.** The 16 solves do not exist. Until then both marks stay off (`FLOP_SIZES` in trainer/web/js/menu.js, function `sizeMark`).
+The four flops with four sizes (B) agree with both marks without a fault, but they helped to choose the rule and are no test.
