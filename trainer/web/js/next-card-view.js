@@ -14,6 +14,8 @@ import { asked } from "./hands-report.js";
 import { about, some } from "./flop-notes.js";
 import { betOn, bySort, handOn, load, listed, rangeSays, suitsLike } from "./next-card.js";
 
+/** So many changes of a hand are told at first, those on most cards. */
+const MOST = 3;
 const PLAY = { bet: "bets", check: "checks", both: "does both" };
 export async function show(el, opt, ctx, ix) {
   await styles();
@@ -118,7 +120,7 @@ export async function show(el, opt, ctx, ix) {
       const all = one.cards.length;
       const word = (g) => `${g.play === "bet" ? "Bets" : "Checks"} on ${prettyAll(g.cards.map((o) => o.x.c))}`;
       return [h("p.nc-lead", usual), h("p.soft.small.num", `Clearly bets on ${one.n.bet} of ${all} cards, clearly checks on ${one.n.check}, does both on ${one.n.both}.`),
-        one.changes.length ? h("ul", one.changes.map((g) => h("li", { "data-id": g.id, "data-play": g.play }, h("h4", word(g)), h("p", g.text), h("p.soft.small.num", g.figures)))) : h("p", one.n.both && one.usual !== "both" ? "No card turns that around. On some it does both, and there either is close." : "No card changes that clearly.")];
+        one.changes.length ? h("ul", (opt.every ? one.changes : one.changes.slice(0, MOST)).map((g) => h("li", { "data-id": g.id, "data-play": g.play }, h("h4", word(g)), h("p", g.text), h("p.soft.small.num", g.figures))), one.changes.length > MOST && !opt.every && h("li", h("button.btn.small", { type: "button", onclick: () => { opt.every = true; draw(".nc-hand"); } }, `${one.changes.length - MOST} more`))) : h("p", one.n.both && one.usual !== "both" ? "No card turns that around. On some it does both, and there either is close." : "No card changes that clearly.")];
     };
     const suits = () => {
       if (opt.hand === undefined) return null;
@@ -129,14 +131,15 @@ export async function show(el, opt, ctx, ix) {
     };
     const avg = (k) => { const l = members(k).filter(held).flatMap((i) => line.cards.map((o) => (o.known ? o.at(i) : null)).filter((v) => v !== null)); return l.length ? l.reduce((a, b) => a + b, 0) / l.length : null; };
     const grid = rangeGrid({ picked: opt.hand === undefined ? undefined : CLASS[opt.hand], label: `${who}'s hands`, cells: (k) => { const v = avg(k); return v === null ? null : { fill: mixFill([1 - v, v], [{ t: "x" }, { t: "b" }]), weight: 1, title: `bets ${some(v)} over all turn cards` }; },
-      onPick: (k) => { opt.hand = opt.hand !== undefined && CLASS[opt.hand] === k ? undefined : members(k).find(held); draw(`.nc-chart [data-k="${k}"]`); } });
+      onPick: (k) => { opt.hand = opt.hand !== undefined && CLASS[opt.hand] === k ? undefined : members(k).find(held); opt.every = false; draw(`.nc-chart [data-k="${k}"]`).then(() => opt.hand !== undefined && innerWidth <= 980 && box.querySelector(".nc-hand")?.scrollIntoView({ block: "start" })); } });
 
     const facts = () => asked({ kind: "topic", title: `The turn after ${prettyAll(flop)}: ${x.who}`, opener: one ? `What should I remember about ${hand} on the turn?` : "What should I learn about the turn cards on this flop?", facts: [`${x.who}, ${x.pot_type}, 100 bb, flop ${prettyAll(flop)}. ${story} ${who} bets ${some(betOn(line.cards))} over all turn cards.`,
       ...bySort(line).map((g) => `${g.name} (${prettyAll(g.cards.map((o) => o.c))}): ${g.bet === null ? "" : `${who} bets ${about(g.bet)}, `}equity ${pct(g.up + line.eq)}, ${pct(line.eq)} before.`), says.head, ...says.list.map((s) => `${s.head}: ${s.text} ${s.figures}`), ...(one ? [`${hand}: bets on ${one.n.bet}, checks on ${one.n.check}, both on ${one.n.both} cards.`, ...one.changes.map((g) => `${prettyAll(g.cards.map((o) => o.x.c))}: ${g.play}. ${g.text} ${g.figures}`)] : [])] }, [{ head: "The turn cards", text: says.head }, ...says.list]);
     fill(box, h("div.nc-top", h("span.baize", cardRow(flop)), h("div", h("h2", x.who), h("p.fr-say", story))),
       d.lines.length > 1 && h("div.fr-bar", seg(d.lines.map((l) => [l.key, l.bet ? `${l.bet}% called` : "Checked"]), line.key, (v) => { opt.line = v; opt.card = undefined; draw(); }, "What happened on the flop")),
       h("div.nc-main",
-        h("section.nc-range.hr-says", h("h3", "Which cards are good for whom"), h("p.nc-lead", says.head), says.list.length > 0 && h("ul", says.list.map((s) => h("li", { "data-id": s.id }, h("h4", s.head), h("p", s.text), h("p.soft.small.num", s.figures))))),
+        h("section.nc-range.hr-says", h("h3", "Which cards are good for whom"), h("p.nc-lead", says.head)),
+        says.list.length > 0 && h("section.nc-why.hr-says", h("h3", "Why, and what they do"), h("ul", says.list.map((s) => h("li", { "data-id": s.id }, h("h4", s.head), h("p", s.text), h("p.soft.small.num", s.figures))))),
         h("section.nc-all", h("div.nc-head", h("h3", one ? `${hand} on every card` : `${who}'s whole range on every card`), one && h("button.btn.quiet.small", { type: "button", onclick: () => { opt.hand = undefined; draw(); } }, "Whole range")), h("p.soft.small", one ? `The bar shows how often it bets after ${foe} checks.` : `How often ${who} bets after ${foe} checks; the rest is a check. Tap a card for more.`), open, groups),
         h("section.nc-hand.hr-says", h("h3", "One hand"), suits(), handPart()),
         h("section.nc-chart", h("p.soft.small", "How often each hand bets over all turn cards: red bets, green checks."), grid)),

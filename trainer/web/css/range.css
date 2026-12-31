@@ -73,8 +73,8 @@
 @media(max-width:760px){.fp .fp-two{gap:10px}.fp-two>section{padding:12px 10px}.fp-two .card{--w:36px}.fp .seg{display:flex}.fp .seg button{flex:1;padding-inline:6px}.fp-chart .grid13{width:calc(100% + 20px);margin-inline:-10px;border-radius:4px}.fp-kind{grid-template-columns:repeat(2,minmax(0,1fr))}.fp-kind>.fp-kname{grid-column:1/-1}.fp-khead>span:first-child{display:none}}
 /* every turn card on one flop (js/next-card-view.js) */
 .nc-top{display:flex;gap:14px 20px;align-items:center;margin-bottom:12px}.nc-top .baize{flex:none}.nc-top h2{font-size:22px;margin-bottom:4px}.nc-top .fr-say{margin:0;max-width:60ch}
-.nc-main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"all range" "all hand" "all chart";grid-template-rows:auto auto 1fr;gap:26px 32px;align-items:start;margin:16px 0 18px}
-.nc-all{grid-area:all}.nc-range{grid-area:range}.nc-hand{grid-area:hand}.nc-chart{grid-area:chart;max-width:520px}.nc-lead{font-size:18px;line-height:1.4;font-weight:600;margin:0 0 12px}
+.nc-main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"all range" "all hand" "all chart" "all why";grid-template-rows:auto auto auto 1fr;gap:26px 32px;align-items:start;margin:16px 0 18px}
+.nc-all{grid-area:all}.nc-why{grid-area:why}.nc-hand{scroll-margin-top:70px}.nc-range{grid-area:range}.nc-hand{grid-area:hand}.nc-chart{grid-area:chart;max-width:520px}.nc-lead{font-size:18px;line-height:1.4;font-weight:600;margin:0 0 12px}
 .nc-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.nc-kind{margin-top:16px}.nc-kind h4{font-size:17px;margin:0}.nc-head>.num{font-weight:600}
 .nc-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:6px;margin-top:8px}
 .nc-card{position:relative;overflow:hidden;min-height:54px;padding:6px 4px 11px;border:0;border-radius:8px;background:var(--face);color:var(--ss);display:grid;justify-items:center;align-content:start;gap:3px;cursor:pointer}
@@ -82,6 +82,6 @@
 .nc-card i{position:absolute;inset:auto auto 0 0;height:6px;background:var(--bet1)}.nc-card .c-h{color:var(--sh)}.nc-card .c-d{color:var(--sd)}.nc-card .c-c{color:var(--sc)}
 .nc-card[aria-pressed=true]{outline:3px solid var(--key);outline-offset:1px}
 .nc-open{background:var(--panel);border-radius:var(--r);box-shadow:var(--sh1);padding:14px;margin-top:12px;display:grid;gap:8px;justify-items:start}.nc-open :is(h4,p){margin:0}
-.nc-suits{margin-bottom:12px}.nc-suits .chip-btn{min-height:44px}
-@media(max-width:980px){.nc-main{grid-template-columns:minmax(0,1fr);grid-template-areas:"range" "all" "hand" "chart";grid-template-rows:none}}
+.nc-suits{margin-bottom:12px}.nc-suits .chip-btn{min-height:44px}.nc-suits .chip-btn[aria-pressed=true]{background:var(--raise);color:var(--ink);border-color:var(--key);box-shadow:inset 0 0 0 2px var(--key)}
+@media(max-width:980px){.nc-main{grid-template-columns:minmax(0,1fr);grid-template-areas:"range" "all" "why" "hand" "chart";grid-template-rows:none}}
 @media(max-width:760px){.nc-top .card{--w:36px}.nc-top h2{font-size:19px}.nc-chart .grid13{width:calc(100% + 20px);margin-inline:-10px;border-radius:4px}.nc-cards{grid-template-columns:repeat(auto-fill,minmax(52px,1fr))}}

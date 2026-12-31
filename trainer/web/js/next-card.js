@@ -154,7 +154,7 @@ export function rangeSays(line, { who, foe }) {
     const how = (f, q) => (gap(f) < LINE[f] ? 0 : g[f][q] - g.rest[f][q]);
     const [f, more] = ["strong", "pairs"].flatMap((k) => [[k, how(k, p) >= LINE[k] ? 1 : 0], [k, how(k, 1 - p) <= -LINE[k] ? -1 : 0]]).find(([, m]) => m) || [null, 0];
     const thing = { strong: "two pair or better", pairs: "top pair or better" }[f];
-    const why = f ? `${more > 0 ? me : him} has ${thing} ${more > 0 ? "more" : "less"} often than on the other cards${more > 0 ? `, and ${him} gains less` : `, and ${me} does not lose as much`}.`
+    const why = f ? `${more > 0 ? me : him} has ${thing} ${more > 0 ? "more" : "less"} often than on the other cards${more > 0 ? `, and ${him} ${how(f, 1 - p) < 0 ? "less" : "gains less"}` : `, and ${me} ${how(f, p) < 0 ? "does not lose as much" : "does not"}`}.`
       : g.id === "blank" && up && line.eq > 0.5 ? `It changes little, so ${who}, who was ahead before it, stays ahead.`
         : `${me}'s hands do better against ${him}'s as a whole; no single kind of strong hand explains it.`;
     const d = g.bet === null || g.rest.bet === null ? null : g.bet - g.rest.bet;
@@ -163,7 +163,7 @@ export function rangeSays(line, { who, foe }) {
     return { id: g.id, side: g.side, f, head: `${g.name}: good for ${me}`, text: `${why} ${does}`, figures: `${figures}.` };
   });
   const lead = line.cards.filter((x) => x.lead >= LINE.lead);
-  if (lead.length) list.push({ id: "lead", head: `${foe} may bet first`, text: `${foe} does not always wait on ${lead.length > line.cards.length / 2 ? `most cards, above all ${few([...lead].sort((x, y) => y.lead - x.lead).slice(0, 4), line.cards)}` : few(lead, line.cards)}. What ${who} does here is after a check.`, figures: `${foe} bets first up to ${about(Math.max(...lead.map((x) => x.lead)))} of the time.` });
+  if (lead.length) list.push({ id: "lead", head: `${foe} may bet first`, text: `${foe} often bets instead of checking on ${lead.length > line.cards.length / 2 ? `most cards, above all on ${few([...lead].sort((x, y) => y.lead - x.lead).slice(0, 4), line.cards)}` : few(lead, line.cards)}. What ${who} does here is after a check.`, figures: `${foe} bets first up to ${about(Math.max(...lead.map((x) => x.lead)))} of the time.` });
   return { head, list };
 }
 /** Cards in a few words: "any Q", or one by one. */
@@ -194,9 +194,10 @@ export function changeOf(combo, flop, c) {
   if (b === "two" && better) return ["two", "It makes two pair or trips."];
   if (isMade(b) && !isMade(a)) return b === "top" || b === "topweak" ? ["top", "It makes top pair."] : ["pair", "It makes a pair, but not the best one."];
   if (["over", "top", "topweak"].includes(a) && (b === "mid" || b === "low")) return ["passed", "A higher card comes, so its pair is no longer the best one on the board."];
+  if (a === "two" && ORDER.indexOf(b) > ORDER.indexOf(a)) return ["counted", "The board pairs, so the lower pair of this hand no longer counts."];
+  if (!isMade(b) && ["flush", "straight"].includes(b) && !["flush", "straight"].includes(a)) return ["draw", "It picks up a strong draw."];
   if (kind === "flush" && b !== "big") return ["flush", "A flush is possible now, and this hand has none."];
   if (kind === "straight" && b !== "big") return ["straight", "More straights are possible now, and this hand has none."];
-  if (!isMade(b) && ["flush", "straight"].includes(b) && !["flush", "straight"].includes(a)) return ["draw", "It picks up a strong draw."];
   if (kind === "pair") return ["paired", "The board pairs, and this hand gets no better."];
   if (kind === "over") return ["over", "A higher card comes and does not pair this hand."];
   return ["none", "The card does nothing for this hand itself."];

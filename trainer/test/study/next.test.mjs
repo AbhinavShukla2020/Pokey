@@ -117,6 +117,8 @@ test("what is said about one hand is what it does", () => {
           if (g.id === "big") assert.ok(now.group >= 6, id);
           if (g.id === "flush") assert.ok(now.cat !== "flush" && [0, 1, 2, 3].some((q) => [...flop, o.x.c].filter((c) => C.suit(c) === q).length > 2), id);
           if (g.id === "passed") assert.ok(C.rank(o.x.c) > Math.max(...flop.map(C.rank)) && now.group < 4, id);
+          if (g.id === "counted") assert.ok(C.read(C.COMBOS[i], flop).group === 5 && now.group < 5, id);
+          if (g.id === "draw") assert.ok(now.draws.some((q) => /^(flush|straight) draw$/.test(q.k)), id);
           if (g.id === "top") assert.ok(now.cat === "top pair", `${id} ${C.name(o.x.c)}`);
         }
         said++;
