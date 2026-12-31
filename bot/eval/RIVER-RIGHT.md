@@ -54,3 +54,20 @@ Unknown, because the finer solve hardly gets there: 5.2% under A, 7.1% under B. 
 **Open: facing a bet.** By itself it has 0.40% +- 0.10 large ones under B (0.32 under A), over the limit of 0.3. Groups did not decide here, as written above. In the next judging, facing a bet is counted alone and has to pass alone. Calls are false in 1.29% +- 0.25, raises in 0.66%.
 
 Not checked: opponents who play far from the solution, other ranges before the flop, another solution of the flop, solves that stop early, rivers of more than two players. The large share by flop alone (0.23 +- 0.07) reaches the limit when one error is added: it passes as the rule was written, with little to spare.
+
+## What a price means: the best play afterwards, or the average one
+
+Two ways to price a play: what the hand earns with its own average play afterwards (`probe`), or with its best play afterwards (`prospects`, which the app uses on turns and rivers). Counted on 40 turns and 60 rivers of the size judging (`trainer/engine/examples/followup.rs`), as shares of what is at stake, before the river rule above (rivers wrong from 8%, turns from 4%).
+
+| played | turns: average price, best price | called wrong only by the average price | rivers: average, best | only by the average |
+|---|---|---|---|---|
+| never (under 0.1%) | 26.0%, 22.7% | 10.6% of the wrong ones | 28.5%, 28.2% | 2.1% |
+| 0.1 to 5% | 6.9%, 7.0% | 10.2% | 9.5%, 9.5% | 0.9% |
+| 5 to 15% | 3.8%, 4.1% | 13.1% | 8.6%, 8.6% | 0.1% |
+| all | 11.9%, 10.7% | **10.6%** | 14.4%, 14.2% | **1.9%** |
+
+So the average price would call one wrong turn play in ten wrong that is not. The app's marks do not have this fault. A flop solved on the device would (`LiveSolver::probe`), but nothing is graded there.
+
+## After the rule
+
+`river-thin` (bet a medium hand for value) loses most of its hands: a missed thin bet seldom costs 12%. A live search dealt it 3 of 8 times, 8 of 8 before. It comes from the stored hands only. The other four river drills: 32 of 32 dealt, none after a turn without a grade.
