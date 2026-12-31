@@ -650,13 +650,13 @@ export async function show(el) {
   /** The same for answers left out since then: turns and rivers from an estimate, and turn or river plays too close to call (guessed-answers.js). */
   let fewer = 0;
   function doubted(sessions) {
-    const told = store.get("meta", "doubted")?.n || 0; // there may be more of them since: the line for turns came later
-    if (!fewer && !(told && store.get("meta", "doubted").turns)) {
+    const told = store.get("meta", "doubted")?.n || 0; // there may be more of them since: the line for turns came later, and those for sizes and rivers after it
+    if (!fewer && !(told && store.get("meta", "doubted").turns > 1)) {
       const before = guessedIn(sessions, 1);
       fewer = sum(sessions.map((s) => (s.hands || []).filter((x) => GRADES[x?.g]?.score < 100 && x.s > 0 && noLonger(x) && !before(x)).length)) - told;
-      if (fewer > 0) store.put("meta", "doubted", { kind: "regraded", n: told + fewer, turns: 1, start: Date.now() });
+      if (fewer > 0) store.put("meta", "doubted", { kind: "regraded", n: told + fewer, turns: 2, start: Date.now() });
     }
-    return fewer > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(fewer, "older turn or river answer")} no longer ${fewer === 1 ? "counts" : "count"} as wrong. Either the flop is not in our library, so who held what was only an estimate, or the loss was too small to be sure of. Nothing was deleted.`);
+    return fewer > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(fewer, "older turn or river answer")} no longer ${fewer === 1 ? "counts" : "count"} as wrong. Either the flop is not in our library, so who held what was only an estimate, or we are no longer sure enough that it was a mistake: the loss is too small, it was only the size of the bet, or the hands on that river are not known well enough. Nothing was deleted.`);
   }
 
   /** And for the big blind's answers to raises that were graded by the answers to 2.5 bb (otherRaise() in guessed-answers.js). Told once the lists for each size are there. */

@@ -632,7 +632,7 @@ function build() {
         log.scrollTop = top;
       }
       if (docked) phone.matches || input.focus({ preventScroll: true });
-      else if (phone.matches) el.querySelector(".thead button:last-child").focus({ preventScroll: true });
+      else if (phone.matches) el.querySelector(".thead>button:last-child").focus({ preventScroll: true });
       else input.focus({ preventScroll: true });
       drillsReady().then((m) => ((drills = !!m), chat === c && !c.live && view === "chat" && controls()));
       off = "";

@@ -41,16 +41,20 @@ test("a fold ends the hand, and the right play leads to a flop with the player's
   }
   assert.ok(flops > 3);
 });
-test("after a play the solver hardly makes nobody can say, and no result is given", async () => {
+test("after a play the solver hardly makes the hand goes on with one it does make, and says so", async () => {
   for (let go = 0; go < 60; go++) {
     const x = await W.dealWhole();
     const s = await x.act(M.mainOf(x.state.decision));
     const d = s.decision;
     const i = d?.street ? d.view.mix.findIndex((q, j) => q < M.RARE && d.view.next(j) !== "fold" && d.view.next(j) !== "show") : -1;
     if (i < 0) { x.stop(); continue; }
-    const end = await x.act(i);
-    assert.equal(end.over, "off");
-    assert.equal(end.net, undefined);
+    const next = await x.act(i);
+    if (next.over === "off") { assert.ok(next.say && next.net === undefined); continue; } // nothing at all follows it
+    assert.equal(next.went.i, i);
+    assert.notEqual(next.went.on, i);
+    assert.ok(d.view.mix[next.went.on] >= M.RARE);
+    assert.ok(next.turned, "the result is not the player's own");
+    x.stop();
     return;
   }
   assert.fail("no such play came up");
@@ -60,4 +64,28 @@ test("a hand left open goes on from its decision", async () => {
   const y = W.wholeFrom(x.state.decision);
   const s = await y.act(has(x.state.decision, "f"));
   assert.equal(s.over, "pre");
+});
+
+test("on Hard a chosen flop has one right kind of play, a habit goes wrong there, and no answer is right most of the time", async () => {
+  const right = {};
+  let n = 0;
+  let folds = 0;
+  for (let k = 0; k < 70; k++) {
+    const x = await W.dealWhole({ hard: true });
+    const first = x.state.decision;
+    if (first.acts[M.mainOf(first)].t === "f") folds++;
+    const d = (await x.act(M.mainOf(first))).decision;
+    if (d?.street === 1 && d.picked) {
+      n++;
+      const kind = (d.toCall > 0 ? "facing " : "") + M.kindOf(d.acts[M.mainOf(d)]);
+      right[kind] = (right[kind] || 0) + 1;
+      assert.equal(M.grade(d, M.mainOf(d)).score, 100);
+      assert.ok(M.byKind(d).some((g) => ((y) => M.counts(y) && y.score < 100)(M.grade(d, g.i))), d.key);
+      assert.ok(D.sureEntry(x.entry));
+    }
+    x.stop();
+  }
+  assert.ok(n > 25, `${n} chosen`);
+  assert.ok(folds >= 4, `${folds} folds`);
+  assert.ok(Math.max(...Object.values(right)) <= 0.6 * n, JSON.stringify(right));
 });
