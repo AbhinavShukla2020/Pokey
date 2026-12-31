@@ -526,6 +526,11 @@ fn far(files: &[String]) {
             let t = crate::cpu();
             m.solve(&bk, k * ENOUGH[0].0, Duration::from_secs(36_000), seed ^ (m.iterations() as u64) << 20);
             spent += crate::cpu() - t;
+            let [groups, single] = m.numbers().map(|x| x as f64 / 1e6);
+            println!("{name} turn x{k}: {spent:.0} s of processor time, {groups:.1} million numbers in groups, {single:.1} million of single hands");
+            if std::env::var("COUNT").is_ok() {
+                continue;
+            }
             if which.contains('2') {
                 let mut j = Judge::new(s, &board, &ranges, Rake::MICRO, &bk);
                 j.least = 1e-5;
@@ -539,7 +544,8 @@ fn far(files: &[String]) {
                     let (c, t) = (j.case(&m), Instant::now());
                     let done: Vec<_> = (0..52).filter(|c| !board.contains(c)).map(|x| c.deal(x)).collect();
                     let v = c.verdict(&done.iter().collect::<Vec<_>>());
-                    println!("{name} joined x{k}, rivers again {x}: worst {:.2}% | {} | here alone {} | later alone {} | {} ends, left out at most {} | {:.0?}", v.iter().map(|v| v.total).fold(0.0, f64::max) / pot as f64 * 100.0, pct(&|p| v[p].total), pct(&|p| v[p].street), pct(&|p| v[p].later), c.leaves(), pct(&|p| c.missed()[p]), t.elapsed());
+                    let worst = v.iter().map(|v| v.total).fold(0.0, f64::max) / pot as f64 * 100.0;
+                    println!("{name} seed {seed} joined x{k}, rivers again {x}: worst {:.3}%, under 1.5: {} | {} | here alone {} | later alone {} | {} ends, left out at most {} | {:.0?}", worst, if worst < 1.5 { "yes" } else { "no" }, pct(&|p| v[p].total), pct(&|p| v[p].street), pct(&|p| v[p].later), c.leaves(), pct(&|p| c.missed()[p]), t.elapsed());
                 }
                 println!("{name} turn x{k}: worst {:.2}% | {} | here alone {} | later alone {} | {} rounds, {spent:.0} s of processor time", v.iter().map(|v| v.total).fold(0.0, f64::max) / pot as f64 * 100.0, pct(&|p| v[p].total), pct(&|p| v[p].street), pct(&|p| v[p].later), m.iterations());
             }

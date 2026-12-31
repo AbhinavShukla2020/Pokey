@@ -22,9 +22,18 @@ fn main() {
     let at = flop.find("pub(crate) fn public_class").expect("public_class moved");
     let class = &flop[at..at + flop[at..].find("\n}\n").unwrap() + 3];
     let class = if split.contains("card") { "pub(crate) fn public_class(_: &[Card], c: Card) -> usize { c as usize }" } else { class };
+    // FAST_SPLIT=rank: by the rank of the card, and apart where it is at least the third of its suit.
+    let class = if split.contains("rank") { "pub(crate) fn public_class(b: &[Card], c: Card) -> usize { rank(c) as usize + 13 * (b.iter().filter(|&&x| suit(x) == suit(c)).count() >= 2) as usize }" } else { class };
     let text = if split.contains("line") {
         assert_eq!(text.matches("let mut h = key;").count(), 1, "block() changed");
         text.replace("let mut h = key;", "let mut h = s.total.iter().chain(&s.bet).fold(key ^ (s.prev_agg as u64) << 50 ^ (s.agg as u64) << 56, |h, &x| (h ^ x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(23));")
+    } else {
+        text
+    };
+    // With a play for every card a group has added up one card, with one for every rank about three, and not a dozen when hands are told apart.
+    let text = if split.contains("card") || split.contains("rank") {
+        assert_eq!(text.matches("HEAD_START / (12.0 * held[b])").count(), 1, "split() changed");
+        text.replace("HEAD_START / (12.0 * held[b])", if split.contains("card") { "HEAD_START / held[b]" } else { "HEAD_START / (3.0 * held[b])" })
     } else {
         text
     };
@@ -42,6 +51,12 @@ fn main() {
     // the pot in all rounds so far, as far as it was made.
     let text = format!("{text}\n{}", r#"
 impl Multi {
+    /// Numbers held for the river, of four bytes: of groups, and of single hands on single cards.
+    pub fn numbers(&self) -> [usize; 2] {
+        let mut n = [0; 2];
+        self.later.iter().for_each(|m| m.read().unwrap().values().for_each(|b| n[b.sharp as usize] += b.v.len()));
+        n
+    }
     pub fn unlock(&mut self) {
         let t = self.iterations() as f32;
         let ahead = 0.1 * self.base.pot() as f32 * t * t / 2.0;
