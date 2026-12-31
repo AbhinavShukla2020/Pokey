@@ -985,7 +985,8 @@ export function plain(d, i, opt = {}) {
   // The deep all-in the solver likes counts for nothing, but the player's own play is graded against the others: then that is what there is to explain.
   const rest = big && gradedOthers(d, i);
   const said = rest && post(rest, i, opt);
-  if (said) return { ...said, text: `${said.text} ${DEEP_OUT}` };
+  // Both together have to fit a phone: what goes is the last remark, a detail such as which of the cards helps.
+  if (said) return { ...said, text: `${said.text.length + DEEP_OUT.length < 418 ? said.text : said.text.split(/(?<=\.) (?=[A-Z])/).slice(0, -1).join(" ")} ${DEEP_OUT}` };
   if (big) return { text: big, tip: "", code: "noise" };
   return d.street ? post(fair(d, i), i, opt) : pre(d, i, opt);
 }
