@@ -3,11 +3,12 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
+import { registerHooks } from "node:module";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { stopWorkers } from "../core/shim.mjs";
-import { text, words } from "../../first-spots.mjs";
+import { text } from "../../first-spots.mjs";
 
 const want = await text();
 after(stopWorkers);
@@ -18,11 +19,47 @@ test("the charts Home brings along are the solver's (else: node trainer/first-sp
   assert.equal(fs.readFileSync(new URL("../../web/js/first-spots.js", import.meta.url), "utf8"), want);
 });
 
-test("the reasons it brings along are word for word what the app says once the solver is here (else: node trainer/first-spots.mjs)", async () => {
+test("the reasons under the first answer stay word for word when the tutor takes their place (else: node trainer/first-spots.mjs)", async () => {
   const WHY = JSON.parse(fs.readFileSync(new URL("../../web/data/first-why.json", import.meta.url), "utf8"));
-  // One hand in six, or all of them with ALL=1 (two minutes): they are made of the same sentences. Each has to be there, with the same words.
-  for (const [line, hands] of Object.entries(await words(process.env.ALL ? 1 : 6))) for (const [k, said] of Object.entries(hands)) assert.deepEqual(WHY[line][k], said, `${k} in "${line}"`);
-  assert.ok(WHY["f f f"].JTo.every(([lead, tip]) => lead && tip), "the hand of the first screen has them for both answers");
+  // The panel itself is built, after the right and after the wrong answer: for one hand in six, or for all of them with ALL=1 (some minutes).
+  await import("../core/dom.mjs");
+  Object.assign(document, { createElementNS: (_, t) => document.createElement(t), addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] });
+  Object.assign(Object.getPrototypeOf(document.body), { querySelector: () => null, querySelectorAll: () => [], removeAttribute() {}, remove() {} });
+  globalThis.MutationObserver ??= class { observe() {} };
+  globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
+  // app.js opens the whole app as soon as it is loaded: the panel only takes its icons.
+  const names = [...fs.readFileSync(new URL("../../web/js/app.js", import.meta.url), "utf8").matchAll(/^export (?:const|let|(?:async )?function) (\w+)/gm)].map((m) => m[1]);
+  registerHooks({ load: (url, how, next) => (url.endsWith("/web/js/app.js") ? { format: "module", shortCircuit: true, source: names.map((x) => `export const ${x} = () => document.createElement("svg");`).join("\n") } : next(url, how)) });
+  const [{ coachPanel }, { rangeEquity }, { forget }] = await Promise.all(["coach", "drills", "told"].map(load));
+  let n = 0;
+  for (const [line, hands] of Object.entries(WHY)) {
+    const at = line.split(" ").filter(Boolean);
+    const pf = await S.openingChart(at, S.preOpt(100, 6));
+    for (let k = 0; k < 169; k++) {
+      const said = hands[C.className(k)];
+      if (!said || (n++ % 6 && !process.env.ALL)) continue;
+      const cards = [...C.COMBOS[C.classCombos(k)[0]]].sort((a, b) => b - a);
+      const d = await W.weigh(M.preflopDecision(pf, at, cards, { drill: "open" }), S.preOpt(100, 6));
+      await rangeEquity(d);
+      for (const [i, [lead, tip, small]] of said.entries()) {
+        forget();
+        d.told = undefined;
+        const { el, stop } = coachPanel({ kind: "decision", decision: d, chosen: i }, { score: M.grade(d, i).score, auto: false });
+        try {
+          await new Promise((r) => setTimeout(r)); // what it learns of the ranges is there already
+          const [why] = el.all("co-why");
+          const has = (c) => why.all(c).map((e) => e.textContent).join("|");
+          const what = `${C.className(k)} in "${line}", answer ${i}`;
+          assert.deepEqual([has("co-lead"), has("co-tip"), why.className.includes("long")], [lead, tip && `Remember: ${tip}`, !!small], what);
+          assert.ok(el.all("co-low").every((e) => !e.textContent), `${what}: no note on low stakes comes between`);
+        } finally {
+          stop();
+        }
+      }
+    }
+  }
+  assert.ok(n > 250, `${n} hands have words`);
+  assert.ok(WHY["f f f"].JTo.every(([, tip]) => tip), "the hand of the first screen has them for both answers");
 });
 
 test("a copy with other words is not packed, and the message names the command", () => {
