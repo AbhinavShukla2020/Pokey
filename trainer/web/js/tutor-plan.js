@@ -33,6 +33,7 @@ const WHOLE = { cbet: 1, "facing-cbet": 1, advantage: 1, sizing: 1, "turn-barrel
 const CLOSER = {
   "turn-barrel": [{ id: "turn-again" }], "turn-cards": [{ id: "turn-again" }], "river-call": [{ id: "river-catch" }], "river-price": [{ id: "river-catch" }],
   "river-bet": [{ id: "river-bluff", act: "raise" }, { id: "river-thin" }], "thin-river": [{ id: "river-thin" }], "river-bluffs": [{ id: "river-bluff" }],
+  sizing: [{ id: "how-much" }], "late-sizes": [{ id: "how-much" }],
 };
 
 /** Their ids: such drills stand outside the list of drills, so whoever makes a plan has to say which can be played (`closers`). */
