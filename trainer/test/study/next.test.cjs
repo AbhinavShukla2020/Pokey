@@ -20,7 +20,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.goto(url + "#study");
     await has(".sf-find");
     await go({ mode: "flops", id: "btn-bb-Qs7h4h", steps: [0] });
-    await has('[data-fold="next"]');
+    await has('.wk-more .tabs button:has-text("More")');
+    await tap('.wk-more .tabs button:has-text("More")');
     await tap('[data-fold="next"] summary');
     ok(await has(".nc-link .btn"), at("the flop has a way to all turn cards"));
     ok(asked.every((f) => f === "index.json"), at("no turn data is fetched before that is opened"));
