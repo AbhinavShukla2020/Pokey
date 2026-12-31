@@ -176,3 +176,22 @@ test("dealing", () => {
   }
   assert.equal(P.deal([]), null);
 });
+
+test("without sizes a bet is right when one of its sizes is, and both halves of a mixed hand are judged", () => {
+  const { d, c } = made([["AsKs", [0, 1, 0], [4, 8, 6]], ["7h7d", [1, 0, 0], [6, 3, 2]]]);
+  const l = S.plain(S.lineup(d));
+  assert.deepEqual(l.acts.map((a) => a.t), ["x", "b"]);
+  assert.deepEqual(l.mix, [0, 1]);
+  assert.equal(S.judge(l, { [c("AsKs")]: 1, [c("7h7d")]: 0 }).lost, 0);
+  const r = S.judge(l, { [c("AsKs")]: S.MIX, [c("7h7d")]: S.MIX });
+  assert.ok(Math.abs(r.lost - (0.25 * 4 + 0.25 * 3) / 10) < 1e-9, String(r.lost));
+  assert.deepEqual([r.right, r.wrong, r.mix], [0.5, 0.5, [0.5, 0.5]]);
+  assert.ok(r.hands.every((x) => x.half));
+  assert.ok(S.beside(l, r).every((k) => k.say === "off"));
+  assert.ok(S.beside(l, S.judge(l, { [c("AsKs")]: 1, [c("7h7d")]: 0 })).every((k) => k.say === "right" && k.lost === 0));
+});
+test("a kind whose plays are worth the same gets no fault", () => {
+  const { d, c } = made([["AsKs", [0.5, 0.5, 0], [8, 8, 7.9]]]);
+  const l = S.plain(S.lineup(d));
+  for (const i of [0, 1, S.MIX]) assert.match(S.beside(l, S.judge(l, { [c("AsKs")]: i }))[0].say, /right|either/);
+});
