@@ -71,7 +71,11 @@ const shown = new Set();
 const overtaken = (key) => opened > 0 && !shown.has(key) && Promise.race([window.pokeyNewer?.(), new Promise((r) => setTimeout(r, 1500, false))]);
 /** The module of a screen, or of a part of one that is loaded when it is opened. `key` names it. Fails with `newer: true` on a page that a new version has overtaken. */
 export async function part(key, load) {
-  const [m, newer] = await Promise.all([load(), overtaken(key)]);
+  const [m, newer] = await Promise.all([load().catch(async (e) => {
+    // Two versions behind, the host has let go of this page's scripts: that is a new version, not a bad connection.
+    if (await window.pokeyNewer?.()) throw Object.assign(new Error(NEWER), { newer: true });
+    throw e;
+  }), overtaken(key)]);
   if (newer) throw Object.assign(new Error(NEWER), { newer });
   shown.add(key);
   return m;
