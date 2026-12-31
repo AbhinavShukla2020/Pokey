@@ -118,6 +118,12 @@ const same = (text, ...want) => { const l = figs(text); return l.length >= want.
 /** Two choices are called equal up to 1% of the pot apart, or twice what the solution itself can tell. */
 /** How far a value can be off, as a share of the pot: written down here again, so that a change of SPREAD in model.js has to be meant. */
 const OFF = (d) => Math.max(d.street > 1 ? 0.015 : 0, [0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0), d.street === 1 && !d.limits ? d.view?.close || 0 : 0); // `close`: the wider line of a stored flop (menu.js)
+/**
+ * From here on a seldom play on a turn or river is called wrong, by street: written down here, not taken from the app. Between OFF and this the play has no grade, because other ranges
+ * or more bet sizes could change the answer: not because the two are close, nor because the solution can be off by so much.
+ */
+const MARKED = [0, 0, 0.04, 0.06];
+const unsettled = (gap, d) => d.street > 1 && !d.limits && gap >= OFF(d) - 1e-6 && gap < MARKED[d.street] + 1e-6;
 /** From here on two choices are told apart at all. On a stored flop without reliable sizes that is any difference one can write down. */
 const LEAST = (t, d) => (d.street === 1 && !d.limits && d.view?.close > 0 ? 0.005 / t.pot : t.gap > 0 ? t.low : t.noise);
 const SAME = (t) => 2.05 * t.noise + 0.011 / t.pot;
@@ -213,11 +219,11 @@ export const REASONS = [
     const l = figs(m.input);
     return say(Math.abs(t.gap) <= SAME(t) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
-  ["a lean", /^(?:(\w+) comes out ([\d.]+) bb ahead of (\w+) here|The solver (\w+) most often here, while (\w+) comes out ([\d.]+) bb ahead)\. (?:That is less than this solution can be off|(Other good preflop ranges could change that)), so (?:(\w+) cannot|neither can) be called a mistake\./, (m, t, d, b) => {
+  ["a lean", /^(?:(\w+) comes out ([\d.]+) bb ahead of (\w+) here|The solver (\w+) most often here, while (\w+) comes out ([\d.]+) bb ahead)\. (?:That is less than this solution can be off|(Other good preflop ranges could change that)|(Other ranges or more bet sizes could change that)), so (?:(\w+) cannot|neither can) be called a mistake\./, (m, t, d, b) => {
     const l = figs(m.input.replace(m[0], ""));
     const G = { folding: "f", calling: "c", checking: "x", raising: "r", betting: "r", folds: "f", calls: "c", checks: "x", raises: "r", bets: "r" };
     const [most, rest] = m[1] ? [G[m[1].toLowerCase()], G[m[3]]] : [G[m[4]], G[m[5]]];
-    return say(most === t.does && rest !== most && d.acts.some((a) => kind(a) === rest) && (t.gap > 0) === !!m[1] && (!m[1] || m[8] === m[3]) && near(Math.abs(t.gap) * t.pot, +(m[2] ?? m[6]), 0.011) && Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (m[7] ? t.gap >= OFF(d) - 1e-6 && t.gap < (d.view.wrong || 0) + 1e-6 : Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
+    return say(most === t.does && rest !== most && d.acts.some((a) => kind(a) === rest) && (t.gap > 0) === !!m[1] && (!m[1] || m[9] === m[3]) && near(Math.abs(t.gap) * t.pot, +(m[2] ?? m[6]), 0.011) && Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (m[8] ? unsettled(t.gap, d) : m[7] ? d.street === 1 && t.gap >= OFF(d) - 1e-6 && t.gap < (d.view.wrong || 0) + 1e-6 : Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
   DEEP_SAID,
   ["uncertain answer", /most often, yet .* ahead in the same solution/, (m, t, d, b) => {
@@ -260,6 +266,7 @@ export const LINES = [
       && /^You act/.test(m[2]) === (d.view.player === 0) && near(pc(m[3]), Math.max(0, t.call.kept)) && near(pc(m[4]), t.need) && t.call.kept < t.equity);
   }],
   ["two answers in one solution", /^The solver .* most often, yet (.*) comes out ([\d.]+) bb ahead in the same solution/, (m, t, d) => { const k = { folding: "f", calling: "c", checking: "x", raising: "r", betting: "r" }[m[1]]; return say(Math.max(...d.ev.filter((_, i) => kind(d.acts[i]) === k)) > d.ev[t.at] + 0.004); }],
+  ["worth, without a grade", /^No grade, because other ranges or more bet sizes could change this: .* is worth /, (m, t, d) => say(unsettled((d.ev[t.at] - d.ev[t.picked]) / t.pot, d))],
   ["worth", /^(?:For .*, the closest|(?:Betting|Raising|Calling|Checking|Folding|All-in|Bet|Raise|Call)\b.* (?:is worth|loses)|This is close|Too close to count)/, (m, t) => say(t.gap === null || Math.abs(t.gap) > -1 && (/^This is close/.test(m.input) ? Math.abs(t.gap) <= SAME(t) : t.gap > 0 || !/more than|loses/.test(m.input)))],
   ["the hand and its equity", /^You have (?!more)/, (m, t) => { const x = /with (\d+)% equity/.exec(m.input); const y = /A call needs (\d+)%/.exec(m.input); return say(m.input.includes(t.made.text) && (!x || near(pc(x[1]), t.equity)) && (!y || near(pc(y[1]), t.need))); }],
   ["blockers", /^Your own cards (help|hurt)/, (m, t, d, b) => {
@@ -318,6 +325,7 @@ export const TIPS = [
   ["rule: a fold is not what you want", /^With a very strong hand a fold/, (m, t, d) => say(d.ev[t.at] > d.pot)],
   ["rule: size", /^The bigger the bet, the stronger|^When enough worse hands also|^When you want better hands to fold|^When a smaller bluff|^A bigger bluff has to work more often/, () => null],
   ["rule: worth the same", /^When two choices are worth the same/, (m, t) => say(Math.abs(t.gap ?? 0) <= SAME(t))],
+  ["rule: better, and still no grade", /^The solver's choice is still the better one here\. We only call a play wrong when/, (m, t, d) => say(unsettled(t.gap, d))],
   ["rule: a lean teaches nothing", /^Where two choices are this close/, (m, t, d) => say(Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (Math.abs(t.gap) < 2 * OFF(d) + 1e-6 || (d.view.close > 0 && t.gap < (d.view.wrong || 0) + 1e-6)))],
   ["rule: the price settles it", /^When the price and your hand settle a call by a wide margin/, (m, t, d) => say(!!settledPrice(t, d))],
   ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => say(t.gap < -t.noise || seldom(d) || model.deepOnes(d).length > 0)],
@@ -348,6 +356,7 @@ export function sizeFault(text, t, d, i) {
   const [x, y] = [t.bets[t.at], t.bets[i]];
   const l = figs(text);
   if (d.ev[t.at] <= d.ev[i]) return "the other size is not worse";
+  if (/wrong size/.test(text) && d.freq[i] < 0.15 && unsettled((d.ev[t.at] - d.ev[i]) / t.pot, d)) return "a size without a grade is called wrong";
   if (/worse hands are only/.test(text)) return near(l[0], y.beatsStay) && near(l[1], x.beatsStay) && y.risk > x.risk && y.beatsStay < x.beatsStay ? "" : "the bigger bet does not lose the worse hands";
   if (/worse hands are still/.test(text)) return near(l[0], x.beatsStay) && x.beatsStay > 0.5 && y.risk < x.risk ? "" : "the bigger bet is not called by worse hands";
   if (/to the bigger one/.test(text)) return near(l[0], y.fold) && near(l[1], x.fold) && y.fold < x.fold && y.risk < x.risk ? "" : "the smaller bet folds as much";
@@ -392,7 +401,7 @@ export const TOLD = [
 ];
 
 /** Verdicts for one text: [{kind, ok, text}] */
-export { SAME, OFF, seldom };
+export { SAME, OFF, seldom, unsettled };
 export function judge(texts, t, d, from = LINES, ...more) {
   return texts.filter(Boolean).map((text) => {
     for (const [k, re, f] of from) {
