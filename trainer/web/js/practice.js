@@ -707,7 +707,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   const planned = planNote(e);
   const looks = !fresh && !e.since && !d.howMuch && !d.marks && !d.proxy && !d.rough && !!(d.view || d.multi) && counts(g) && !(d.meet && /looks natural/.test(reasonsOf(d, i).plain?.text)) ? hardSay(d, holding, d.look || undefined) : ""; // not where the reason says already what looks natural
   // Looks and is stands with the verdict. On a phone it takes the place of how often the solver does it (.pr-ontile): the tile above has that share.
-  const looksEl = looks && (([, say, why]) => h("span.pr-looks", say, why && h("span", why), "."))(/^([^:]*)(: .*)?\.$/.exec(looks));
+  const looksEl = looks && (([, say, why]) => h("span.pr-looks", { class: g.score < 100 && (d.look || lookOf(d)).seems === kindOf(d.acts[i]) ? "twice" : "" }, say, why && h("span", why), "."))(/^([^:]*)(: .*)?\.$/.exec(looks));
   const onTile = looks && Math.abs((simple ? 0 : share(mine) - d.freq[i])) < 0.01 && [`The solver does this ${pct(share(mine))} of the time`, `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`, `${cap(word(mine))} is almost never the solver's play`].includes(cost1);
   const turned = !fresh && !e.since && counts(g) && turnSay(d.turn); // where the same hand is the other way round
   // One idea that comes back and a word on how rough the answer is: one paragraph.
@@ -773,7 +773,7 @@ function rangeAnswer(e) {
   const word = (i) => (!q.options[i].cards ? q.options[i].text : q.street ? q.options[i].cards.map(pretty).join("") : className(classOf(...q.options[i].cards)));
   return h("div.pr-fb.land",
     h("div.pr-grade", { role: "status" }, h("span.pr-mark", { class: e.right ? "ok" : "bad" }, icon(e.right ? "check" : "cross")), h("h3", { class: e.right ? "ok" : "bad" }, e.right ? "Right" : "Wrong"),
-      h("span.num", e.right ? word(e.i) : `Better: ${word(q.right)}`)),
+      !q.after[0]?.startsWith(`${word(q.right)} `) && h("span.num", e.right ? word(e.i) : `Better: ${word(q.right)}`)), // else the sentence below begins with it
     q.after.map((t) => h("p.pr-better", t)),
     q.type !== "which" && rangeView(q.d, { picked: q.picks?.[0], who: q.d.seats[q.d.hero.seat].name }),
     q.d.exploit > 0 && h("p.soft.pr-exact", `From a solution within ${pct(q.d.exploit, 1)} of the pot. Another equally good one could mix a little differently.`));
@@ -919,16 +919,24 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const uncut = () => {
     const tip = fb.querySelector(".pr-fb .co-tip");
     if (!tip) return;
+    const all = tip.closest(".pr-fb");
+    // Both can still change when the rest does not: words get their explanations, low stakes come in later.
+    for (const x of [tip, all.querySelector(".co-low")]) if (x && resized) resized.observe(x);
     tip.style.marginBlockStart = "";
+    all.classList.remove("rule-first");
     const told = dock.querySelector(".told");
     const on = told ? dock : dock.querySelector(".pr-next");
     if (!on || !root.matches(".done") || !matchMedia("(max-width:760px) and (min-height:501px)").matches) return;
     const [r, end] = [tip.getBoundingClientRect(), on.getBoundingClientRect().top];
     const top = r.top + scrollY;
+    // Without room for low stakes and the rule, the rule comes first: pushed off the screen nobody would know of it.
+    const low = all.querySelector(".co-low:not([hidden])")?.getBoundingClientRect();
+    if (low && low.top < r.top && top + r.height > end && low.top + scrollY + r.height <= end) return all.classList.add("rule-first");
     // offsetTop: where the shares come to rest, they may still be on their way up
     if (top < end + (told?.offsetTop || 0) && top + r.height > end) tip.style.marginBlockStart = `${Math.ceil(end + (told?.offsetTop || 0) - top + parseFloat(getComputedStyle(tip).marginBlockStart) + 6)}px`;
   };
-  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => requestAnimationFrame(uncut)).observe(fb); // in the next frame: a change of what is observed, made while it is told of one, is an error to the browser
+  const resized = typeof ResizeObserver !== "undefined" && new ResizeObserver(() => requestAnimationFrame(uncut)); // in the next frame: a change of what is observed, made while it is told of one, is an error to the browser
+  resized && resized.observe(fb);
   const dock = h("div.pr-dock");
   // On a phone the settings are a sheet over the hand: a tap beside it puts it away.
   const menu = h("div.panel.pr-menu", { hidden: true, onclick: (ev) => ev.target === menu && matchMedia(SHEET).matches && toggleMenu() });
