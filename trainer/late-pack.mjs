@@ -23,6 +23,8 @@ const OF_STREET = 2;
 const LEAST = 40;
 /** Drills that cannot have as many: a thin bet on the river seldom wins or loses the 12% of what is at stake that a grade needs there (RIVER_WRONG in model.js). 15 hands came of 605 streets. */
 const FEWER = { "river-thin": 60 };
+/** Where the tries go first: bluffs and bets after a check that was not used have the fewest hands left once every answer is about as frequent as the others. */
+const AIM = { "river-bluff": 5, "turn-probe": 4, "turn-again": 2, "river-catch": 1.5 };
 const wants = (d) => FEWER[d] ?? WANT;
 const OF_FLOP = 6;
 /**
@@ -110,7 +112,7 @@ async function build() {
     Math.random = random;
     const t0 = Date.now();
     const t = tally(hands);
-    const short = (d) => sum(Object.entries(DRILLS[d]).map(([k, w]) => Math.max(0, w * wants(d) - (t[d][k] || 0)))) / WANT * (FIRST.includes(d) ? 2 : 1);
+    const short = (d) => sum(Object.entries(DRILLS[d]).map(([k, w]) => Math.max(0, w * wants(d) - (t[d][k] || 0)))) / WANT * (AIM[d] ?? 1);
     // Thin bets come last: no time goes to them before the other new drills are nearly full. The ones met on the way are kept all the same.
     const later = FIRST.some((d) => !FEWER[d] && short(d) > 0.2);
     const need = drills.map((d) => (later && FEWER[d.id] ? 0 : short(d.id)));
@@ -302,19 +304,27 @@ function chosen(l, most) {
   }
   return out;
 }
-/** No answer of a drill much more often than its share in DRILLS, or always giving that one would win: a drill leaves out what it has too much of, first where that also is the opposite of the look. */
+/** The most that the plain rules of habits.js, or always the opposite of them, may be right in a drill. */
+const HABIT = 0.6;
+/** No answer of a drill much more often than its share in DRILLS, and neither the look of a hand nor its opposite right more often than HABIT: a drill leaves out what it has too much of. */
 function evened(l) {
   const random = rng(SEED + 2);
   const hands = l.flatMap((x) => x.hands).map((h) => [random(), h]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  const as = (h) => h.best === h.seems;
   for (const [d, cells] of Object.entries(DRILLS)) {
     const share = {};
     for (const [k, w] of Object.entries(cells)) share[k.split(" ")[0]] = (share[k.split(" ")[0]] || 0) + w;
-    const by = Object.fromEntries(Object.keys(share).map((k) => [k, hands.filter((h) => h.ids.includes(d) && h.best === k)]));
-    const whole = Math.min(...Object.entries(share).map(([k, w]) => by[k].length / w));
-    for (const [k, w] of Object.entries(share)) {
-      const over = by[k].length - Math.ceil(1.1 * w * whole);
-      const off = by[k].sort((a, b) => (a.best === a.seems) - (b.best === b.seems)).slice(0, Math.max(0, over));
-      for (const h of off) h.ids = h.ids.filter((id) => id !== d);
+    let mine = hands.filter((h) => h.ids.includes(d));
+    while (mine.length) {
+      const over = Object.entries(share).map(([k, w]) => [mine.filter((h) => h.best === k).length / mine.length / w, k]).sort((a, b) => b[0] - a[0]);
+      const looks = mine.filter(as).length / mine.length;
+      const side = looks > HABIT ? true : 1 - looks > HABIT ? false : null;
+      if (over[0][0] <= 1.1 && side === null) break;
+      // Of the answer that is most over its share; where the look decides, of the side that is.
+      const from = over.map(([, k]) => mine.filter((h) => h.best === k && as(h) === (side ?? looks > 0.5))).find((x) => x.length);
+      const off = over[0][0] > 1.1 ? mine.filter((h) => h.best === over[0][1]).sort((a, b) => (as(b) === (looks > 0.5)) - (as(a) === (looks > 0.5)))[0] : from[0];
+      off.ids = off.ids.filter((id) => id !== d);
+      mine = mine.filter((h) => h !== off);
     }
   }
   return l.map((x) => ({ ...x, hands: x.hands.filter((h) => h.ids.length) }));
