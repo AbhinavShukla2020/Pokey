@@ -36,3 +36,41 @@ New candidate, found while looking for slow loops: **the library's solver**. Vec
 of four and tables of 16 bits were made and tested on 22 and 23 December for the stored flops (`b74aaf9`, `0675d8b`, `9fdd3ee`), on a line of branches that never came to
 next2, so the app's engine never had them. Ways: 32-bit and 16-bit tables, for turns; rivers stay at 32 bits. The limits above hold unchanged. Added to them: the time
 that counts is the whole of the app's own loop, measuring included, since the candidate changes what measuring costs.
+
+## Result, 30 December 2026: 32-bit tables go in. Times are rough
+
+The Mac was busy, so turns and rivers are judged by processor time, old and new in turn every few rounds, 5 repeats. The wall clock on a quiet Mac is not measured.
+
+| Judged spots, the app's own loop to its goal | old | new | rounds old, new |
+|---|---|---|---|
+| BTN-BB Ks7c2d 9h | 6.50 s | 5.12 s | 224, 224 |
+| SB-BB AhJsTh 5h | 7.62 | 5.49 | 240, 240 |
+| CO-BB AdJc2c 7c | 4.12 | 3.10 | 176, 176 |
+| BTN-BB 3-bet Kd6s3s Jh | 1.38 | 1.09 | 144, 144 |
+| BTN-BB Td8c5c Ac | 7.12 | 5.12 | 240, 240 |
+| the same with 4s, 8c, Qs, 3c, 6h | 0.404, 0.481, 0.260, 0.042, 0.358 | 0.320, 0.373, 0.203, 0.033, 0.266 | the same |
+
+Turns take 0.75 of the time, rivers 0.78, the slowest spot 0.79. To 1%, 0.5% and 0.3% (rounds alone): turns 0.79, 0.78, 0.78; rivers 0.91, 0.80, 0.78. Distance and value are the old ones to every digit written down.
+* Limit 3: all 10 judged spots confirmed by the independent best response, to 0.0001% of the pot.
+* Limit 5: the same memory; one turn of eight takes one 64 KB page more (1002 against 1001), so to the letter that spot misses the limit. In a browser the distance is measured in two goes instead of one, which saves a table.
+* 16-bit tables: half the memory, but more rounds (208 against 152 on a turn, 3000 against 2560 on a river) and no time saved. Not used; `bits: 16` asks for them.
+* On computers, not on phones, a turn up to 300 MB is now shared between workers, with one worker's answer to the last digit. What that saves by the clock is not measured.
+
+## Flops (three sizes, to the device's own 0.14%)
+
+The river loops of `live.rs` are vector code now: 0.69 to 0.83 of the processor time a round on 8 flops, the same answer to the last digit with one worker. In Chromium on an M4 with 10 cores (the app then uses 6 workers), load 15 to 47 from other work, one run each:
+
+| Flop | December, 2 cores of Modal | old | new | rounds old, new | memory by the engine | held by the browser on top, old, new |
+|---|---|---|---|---|---|---|
+| UTG-BB Ad9d4d | 131 s | 41 s | 32 s | 664, 712 | 203 MB | 283, 339 MB |
+| CO-BB Th8h2h | 182 | 57 | 46 | 688, 678 | 215 | 375, 340 |
+| HJ-BB Kc9d9c | 304 | 103 | 70 | 990, 990 | 281 | 386, 397 |
+| BTN-BB Ad9d6d | 311 | 62 | 50 | 669, 670 | 226 | 367, 416 |
+| UTG-BB 7s5h3h | 573 | 93 | 73 | 1176, 1176 | 275 | 382, 475 |
+| HJ-BB QsJh6c | 830 | 159 | 129 | 1492, 1493 | 293 | 473, 477 |
+
+* The limit of 180 s is met on all six, by the old engine too: most of the gain over December is six workers and this processor, about a quarter is the new code.
+* The engine's own count, which the 300 MB limit goes by, is for one worker. With helpers the browser holds 280 to 480 MB. So "within 300 MB" is true by the app's rule and not in fact.
+* By that rule 14 of the 18 flops "one raise, big blind calls" fit; BTN-BB AdAc2c, Ks2s2h, Kc9d9c and CO-BB QsJh6c need 306 to 314 MB and are refused.
+* With two workers in node: UTG-BB Ad9d4d 86 s old, 107 s new by a disturbed clock (156 and 127 s of processors); BTN-BB Ad9d6d 344 s old (404 s of processors).
+* Not tried: Safari, a phone, a computer with four cores. With two workers it is slower, as above.
