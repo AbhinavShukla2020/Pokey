@@ -2,7 +2,8 @@
 //   node trainer/three-flops.mjs FOLDER      FOLDER/btn-sb-bb-<flop>-<1|2>/{play,costs-nodes,costs-own,costs-judged}, FOLDER/ranges.txt
 // The rule that was tested (bot/eval/RESULTS.md on the branch three-way-flops): a play is marked where a solution's own figures put it more than 20%
 // of the pot behind the best play and the exact judge of that solution, with all eight turn cards, more than 10%. The app marks only where BOTH
-// solutions say so. What a file holds: the ranges, how the first solution plays, how often each hand wins if the rest were dealt out, and the marks.
+// solutions say so. Since 31 December 2026 the judge has to say it twice: with the player's own play on turn and river, and with the best play there. The first figure alone
+// can put a play far behind only because the solution plays badly after it. The condition was added to the tested rule and only takes marks away. What a file holds: the ranges, how the first solution plays, how often each hand wins if the rest were dealt out, and the marks.
 // It holds no values: only the distance to the best play was judged, and that not finely. Only decisions that both judges looked at are kept.
 // The layout is that of engine/src/bin/multilib.rs. A street with "marks" in its head has 1 or 0 for "marked" where others have the value of a play.
 import fs from "node:fs";
@@ -156,7 +157,7 @@ for (const flop of FLOPS) {
     console.error(`${flop} ${seed}: ${seen.size} decisions judged, weights off by at most ${(100 * off).toFixed(2)}%`);
     if (off > 0.02) throw new Error("the play and the costs do not belong together");
     const key = (x) => x.slice(1, 4).join();
-    const j = new Map(judged.map((x) => [key(x), x[5]]));
+    const j = new Map(judged.map((x) => [key(x), Math.min(x[5], x[6])])); // own play later, best play later
     const marks = new Set(own.filter((x) => x[5] > OWN && j.get(key(x)) > JUDGED).map(key));
     return { nodes, seen, marks };
   });

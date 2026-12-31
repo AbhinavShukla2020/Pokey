@@ -27,18 +27,24 @@ const low = (t) => t[0].toLowerCase() + t.slice(1);
 const top = (q) => q.indexOf(Math.max(...q));
 
 /**
+ * By which rule marks were given (three-flops.mjs). A card kept with a chat from before rule 2, which also asks what a play costs with the best play on later
+ * streets, may have marks that are gone now. It does not say which, so none of its marks counts any more.
+ */
+const MARKS = 2;
+const marksOf = (q) => q.mk && (q.mv === MARKS ? q.mk : []);
+/**
  * A decision as plain data: an attempt (model.js) without its choice, plus what the card shows.
  *   fr, ev exact shares and values, call to call, st the player's stack, h the story, x how far the solve is from perfect
  */
 export function pack(d) {
   const { a, g, l, t, ...rest } = attempt(d, top(d.freq));
   const un = d.acts.map((_, i) => i).filter((i) => doubtful(d, i));
-  return { ...rest, t, ...(d.marks ? { mk: d.marks } : un.length && { un }), ...(isHint(d) && { hint: 1 }), ...(deepOnes(d).length && { dp: deepOnes(d) }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), ...(d.worth && { wo: d.worth }), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart"), ...(d.view?.close && d.street === 1 && { cu: d.view.close, ...(d.view.wrong && { wr: d.view.wrong }) }), ...(d.multi && { np: d.multi.node.many, here: d.multi.node.solvedHere ? 1 : 0 }) };
+  return { ...rest, t, ...(d.marks ? { mk: d.marks, mv: MARKS } : un.length && { un }), ...(isHint(d) && { hint: 1 }), ...(deepOnes(d).length && { dp: deepOnes(d) }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), ...(d.worth && { wo: d.worth }), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart"), ...(d.view?.close && d.street === 1 && { cu: d.view.close, ...(d.view.wrong && { wr: d.view.wrong }) }), ...(d.multi && { np: d.multi.node.many, here: d.multi.node.solvedHere ? 1 : 0 }) };
 }
 /** Its shares, or the words that stand for them. */
 export const told = (q) => inWords(thin(q), q.fr);
 /** Enough of a decision for grade() and labels. */
-export const thin = (q) => ({ un: q.un, ...(q.mk && { marks: q.mk }), ...(hinted(q) && { hint: true }), freq: q.fr, ev: q.ev || null, ...(q.dp && { deep: q.dp }), ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, view: { source: q.src, ...(q.cu && { close: q.cu, wrong: q.wr }) }, key: q.k, hero: { cards: q.c }, ...(q.opened && { opened: q.opened }), acts: q.acts.map(readAct) });
+export const thin = (q) => ({ un: q.un, ...(q.mk && { marks: marksOf(q) }), ...(hinted(q) && { hint: true }), freq: q.fr, ev: q.ev || null, ...(q.dp && { deep: q.dp }), ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, view: { source: q.src, ...(q.cu && { close: q.cu, wrong: q.wr }) }, key: q.k, hero: { cards: q.c }, ...(q.opened && { opened: q.opened }), acts: q.acts.map(readAct) });
 /** A stored answer keeps the grade it was given; its rounded shares could tip a close one over. One from a street that is not graded any more loses it. */
 export const gradeOf = (q, i) => (q.mk ? grade(thin(q), i) : noLonger(q) ? { ...UNGRADED, ...(hinted(q) && { hint: true }) } : q.was && q.was.a === i && GRADES[q.was.g] ? was(q, i) : grade(thin(q), i));
 /** One kept without a grade tells again why. */
@@ -107,7 +113,7 @@ export function spotSay(q, i) {
   const base = `${q.n}, ${STREETS[q.s].toLowerCase()}: the player holds ${prettyAll(q.c)}${q.b.length ? ` on ${prettyAll(q.b)} (${read(q.c, q.b).label})` : ""} in ${q.p}, pot ${bb(q.pot)} bb${q.call > 0 ? `, ${bb(q.call)} to call` : ""}`;
   if (i === undefined || i === null) return `${base}. Options: ${l.join(", ")}`;
   const g = gradeOf(q, i);
-  if (q.mk) return `${base}. The player chose ${low(l[i])}, which is ${counts(g) ? `marked as a big mistake. ${MARK_SAY}` : `not marked. ${NO_MARK}`} Marked here: ${q.mk.map((k) => low(l[k])).join(", ") || "none"}. Which play is best is not known`;
+  if (q.mk) return `${base}. The player chose ${low(l[i])}, which is ${counts(g) ? `marked as a big mistake. ${MARK_SAY}` : `not marked. ${NO_MARK}`} Marked here: ${marksOf(q).map((k) => low(l[k])).join(", ") || "none"}. Which play is best is not known`;
   const near = nearly(g, q, i);
   return `${base}. The player chose ${low(l[i])}. Solver: ${told(q).words ? `${mixSaid(l, told(q))}. ${turnedSay(openOf(thin(q)))} There is no share for it, so give none` : l.map((x, k) => `${x} ${pct(q.fr[k])}${q.ev ? ` (EV ${q.ev[k].toFixed(2)} bb)` : ""}`).join(", ")}. ${near ? (g.tied ? `${near.say} The app shows "${labelOf(g)}" and gives no grade` : `${near.say} The label ${GRADES[g.grade].label} is from before that was known`) : `Grade: ${GRADES[g.grade].label}`}${g.loss >= 0.005 ? `, ${never(q.fr[i]) ? "about " : ""}${g.loss.toFixed(2)} bb lost` : ""}`;
 }
