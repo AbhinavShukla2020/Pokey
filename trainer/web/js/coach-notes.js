@@ -5,7 +5,7 @@ import { NOTES } from "./join.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { tooClose } from "./close-opens.js";
-import { leanFact } from "./lean.js";
+import { habitSay, leanFact } from "./lean.js";
 import { evOfRun, flatten } from "./leaks.js";
 import { reasonFacts } from "./reasons.js";
 import { reasoning, reasoningFacts } from "./reasoning.js";
@@ -50,8 +50,9 @@ const SAY = {
  * Look back at a run. all: [{d, i, g}]. Returns
  * {n, good, well: [string], pattern: {id, text, fix, n, of, drill, street, lost: bb where the price is known} | null, once: bool, drills: [id]}
  * `lean` (lean.js): betting or checking far more than the solver. Then choosing whether to bet is not told as something that went well.
+ * `habit`: {act, street, free} of habitOf(), or what leanOf() found, already said above it. Then the pattern is that one or none: two different "biggest problems" on one screen help nobody.
  */
-export function review(all, lean = null) {
+export function review(all, lean = null, habit = null) {
   const list = all.filter((e) => !e.d.rough && !e.d.proxy && counts(e.g));
   const by = new Map();
   for (const e of list) {
@@ -68,7 +69,9 @@ export function review(all, lean = null) {
     }
   }
   // What it cost comes first. Grade points count two small slips for more than one that lost four times as much; they decide only where no price is known.
-  const worst = [...by.values()].sort((a, b) => b.lost - a.lost || b.cost - a.cost)[0];
+  const said = habit && by.get(`${habit.free === false ? "facing" : "first"}-${{ bet: "raise", check: "x", call: "c", fold: "f" }[habit.act]}`);
+  const here = said && habit.street ? said.es.filter((e) => e.d.street === habit.street) : said?.es || [];
+  const worst = habit ? here.length > 0 && { ...said, es: here, lost: sum(here.map((e) => e.g.loss || 0)) } : [...by.values()].sort((a, b) => b.lost - a.lost || b.cost - a.cost)[0];
   let pattern = null;
   if (worst) {
     const place = worst.id.split("-")[0];
@@ -103,11 +106,12 @@ export function remember(r, now = Date.now()) {
 /** What has to be said with a pattern when some of it was too close to call wrong; "" for most. */
 export const nearWords = (p) => (!p?.near ? "" : p.near === p.n ? ` ${p.n === 1 ? "It was" : "All of them were"} too close to call wrong, so nothing is proven by it.` : ` ${p.near} of them ${p.near === 1 ? "was" : "were"} too close to call wrong.`);
 /** The run in lines for Claude. */
-export function runFacts(all, r, lean = null) {
+export function runFacts(all, r, lean = null, habit = null) {
   all = all.filter((e) => counts(e.g)); // where the solver itself is in doubt there is nothing to say about the player
   const lost = evOfRun(all).evLost;
   const out = [`A practice run of ${all.length} spots has just ended: ${all.filter((e) => e.g.score === 100).length} answers were the solver's own play${lost > 0.005 ? `, and the postflop answers gave up ${lost.toFixed(2)} bb in total` : ""}.`];
   if (lean) out.push(leanFact(lean));
+  if (habit?.at) out.push(`The app put this habit above the score: ${habitSay(habit).head.split(";")[0]}. ${habitSay(habit).count} ${habit.at.length} of these answers were surely wrong. Start with it, not with another mistake.`);
   if (r.pattern) out.push(`${r.pattern.near === r.pattern.n ? "What went against the solver most, by the app's count, and no problem yet" : r.pattern.lost > 0.005 ? `Biggest problem, the pattern that gave up most (${r.pattern.lost.toFixed(2)} bb where the cost is known)` : "Biggest problem, by how badly it was graded; what it cost is not known"}: ${r.pattern.text} (${r.pattern.n} of ${r.pattern.of} spots).${nearWords(r.pattern)}${r.once ? " That is a single hand, so it may be chance." : ""}`);
   if (r.well.length) out.push(`Right, over ten spots or more: ${r.well.join(" ")}`);
   if (r.n < FEW) out.push(`${r.n} graded spots are too few to prove a habit, good or bad.`);

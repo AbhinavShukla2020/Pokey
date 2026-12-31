@@ -304,12 +304,12 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
 /* ---------- after a run ---------- */
 
 /** `lean`: what lean.js says about the player on these streets; nothing is praised then that it speaks against. */
-export function sessionPanel(all, { onDrill, nameOf = (x) => x, lean = null } = {}) {
-  const r = review(all, lean);
+export function sessionPanel(all, { onDrill, nameOf = (x) => x, lean = null, habit = null } = {}) {
+  const r = review(all, lean, habit);
   if (!r.n) return { el: h("div"), stop() {} };
   const kept = remember(r);
   const p = r.pattern;
-  const [facts, wrong] = runFacts(all, r, lean);
+  const [facts, wrong] = runFacts(all, r, lean, habit);
   const spot = (e) => `${e.d.title}: ${className(classOf(...e.d.hero.cards))}${e.d.board.length ? ` on ${names(e.d.board)}` : ""}, chose ${actLabel(e.d.acts[e.i], { pot: e.d.street ? e.d.pot : undefined }).toLowerCase()}, ${openOf(e.d)?.turned ? "better" : "solver mostly"} ${actLabel(e.d.acts[e.d.freq.indexOf(Math.max(...e.d.freq))], { pot: e.d.street ? e.d.pot : undefined }).toLowerCase()} (${nearWord(e.d, e.i) || labelOf(e.g)})`;
   const chat = new Chat({ kind: "topic", title: "Your last practice run", facts: [...facts, ...(wrong.length ? [`Answers that differed: ${wrong.map(spot).join("; ")}.`] : [])] });
   const part = talk(chat, {
@@ -317,10 +317,10 @@ export function sessionPanel(all, { onDrill, nameOf = (x) => x, lean = null } = 
     first: () => ({ text: "What should I take from this run?", note: 'A short look back for the player, right under their score. [From the app: 60 to 90 words, no headings or lists. Start with the biggest problem, by what it cost, and how to notice it at the table. If nothing was wrong, say that in one sentence and stop there. Something that went right gets half a sentence at the end, and only if the facts count it over ten spots or more. With fewer than 20 spots, say that this proves no habit, good or bad. End with a last line of exactly this form: "Follow-ups: question | question | question"]' }),
   });
   // The screen says at its top how often they bet or check. A pattern of the same habit is not told a second time.
-  const told = lean && p?.id === (lean.act === "bet" ? "first-raise" : "first-x") && (!lean.street || !p.street || lean.street === p.street);
+  const told = !!habit || lean && p?.id === (lean.act === "bet" ? "first-raise" : "first-x") && (!lean.street || !p.street || lean.street === p.street);
   const el = h("div.co.co-run", h("h2", "What to take from it"),
     p && !told ? h("p.co-tip", h("b", p.near === p.n ? "Against the chart: " : "Biggest problem: "), `${p.text} (${p.n} of ${p.of} spots).${nearWords(p)}${p.near === p.n ? "" : ` ${p.fix}`}${p.near === p.n ? "" : r.once ? " It was only one hand, so it may be chance." : p.n < 4 ? " A few hands prove no habit yet." : ""}`)
-      : h("p", lean ? `How often you ${lean.act} is the thing to work on, not a single hand.` : r.good < r.n ? "Some answers were wrong, but they have nothing in common." : `Nothing wrong in this run.${r.n < FEW ? ` ${r.n} ${r.n === 1 ? "spot is" : "spots are"} too few to prove that you play this well.` : ""}`),
+      : h("p", habit ? "What stands above the score is what to work on. The single mistakes come after it." : lean ? `How often you ${lean.act} is the thing to work on, not a single hand.` : r.good < r.n ? "Some answers were wrong, but they have nothing in common." : `Nothing wrong in this run.${r.n < FEW ? ` ${r.n} ${r.n === 1 ? "spot is" : "spots are"} too few to prove that you play this well.` : ""}`),
     r.well.length > 0 && h("ul.co-well", r.well.map((t) => h("li", icon("check"), h("span", t)))),
     p && onDrill && r.drills.length > 0 && h("div.wrap", r.drills.map((id) => h("button.btn.small", { type: "button", onclick: () => onDrill(id) }, `Practise ${String(nameOf(id)).toLowerCase()}`))),
     all.some((e) => e.g.score < 100) && h("div.wrap", h("button.btn.small", { type: "button", onclick: () => import("./tutor-review.js").then((m) => m.openReview(m.fromRun(all), { title: "Your last practice run" })) }, "Talk through the costliest")),
