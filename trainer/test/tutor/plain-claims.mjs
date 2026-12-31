@@ -237,6 +237,7 @@ const TELLING_POST = [
   }],
   ["plain: half of them, and a draw", /^(Your .* beats? about half of .*), and (another .*)\.$/, (m, t, d, b, i) => !t.river && run(POST, `${m[1]}.`, t, d, b, i).ok && flushSaid(m.input, d)],
   ["plain: a deep all-in the solver likes", /^The solver often goes all-in here, but nobody knows whether so big an all-in is right, so it is left out\.$/, (m, t, d, b, i) => t.river && !model.deepOnes({ ...d, deep: undefined }).includes(i) && model.deepOnes({ ...d, deep: undefined }).length > 0],
+  ["size: earns less than no bet", /^A (bet|raise) is right here, but this size earns less than (a check|not raising), and we cannot tell well enough which size is right\.$/, (m, t, d, b, i) => model.grade(d, i).under === m[1] && (m[1] === "bet") === (m[2] === "a check") && d.ev[i] < Math.max(...d.ev.filter((_, j) => kind(d.acts[j]) !== "r"))],
   ["size: beside a deep all-in", /^(Betting|Raising) is right, and which of the smaller sizes is best cannot be told\.$/, (m, t, d, b, i) => !!model.grade(d, i).anySize && (m[1] === "Betting") === (d.acts[i].t === "b")],
   ["plain: a deep all-in", /^The solver (?:goes all-in here too|often goes all-in here|hardly ever makes this all-in, though it comes out about as good as its own play)(?:, for more than two and a half pots)?\.$|^It is for more than two and a half pots\.$|^Whether that is right depends on hands that nobody knows exactly, so it does not count either way\.$|^That is not settled, so leaving it out does not count against you\.$|^Your play is not graded either\.$/, (m, t, d, b, i) => {
     const deep = model.deepOnes(d);
@@ -648,7 +649,7 @@ export const POST = [
     const all = sum(l.map((x) => x[1]));
     return sum(l.filter(([a]) => (m[2] === "smaller" ? a.to < d.acts[i].to : a.to > d.acts[i].to)).map((x) => x[1])) > 0.59 * all;
   }],
-  ["plain: what the size wants", /^A bluff lives on folds\.$|^Your .* (?:is|are) no pure bluff, but you want those folds\.$/, (m, t, d) => { const x = t.bets[t.at]; return t.does === "r" && x.foldsBetter > 0.24 && (/^A bluff/.test(m[0]) ? isBluff(t, x, d) : mine(m.input, d) && !isBluff(t, x, d)); }],
+  ["plain: what the size wants", /^A bluff lives on folds\.$|^You want those folds\.$/, (m, t, d) => { const x = t.bets[t.at]; return t.does === "r" && x.foldsBetter > 0.24 && (/^A bluff/.test(m[0]) ? isBluff(t, x, d) : true); }],
   ["plain: what the size changes", /^The bigger (?:bet|raise) gets some more folds, but not enough to pay for what it risks\.$|^The bigger (?:bet|raise) drives out worse|^Enough worse hands(?: like .*)? would also pay|^\S+ gives up more hands against the bigger|^The smaller (?:bet|raise) gets nearly as much done|^We cannot point to one clear reason for it/, (m, t, d, b, i) => {
     const [x, y] = [t.bets[t.at], t.bets[i]];
     // Hands named beside a size fold to the bigger bet and stay for the smaller one, or pay the bigger one too.
@@ -1084,7 +1085,7 @@ export function verdictFault(p, d, i) {
  * One voice: the words never doubt what the grade above them has decided, and where there is no grade they say so. Else one reads
  * "Best" and right under it "we are not sure which is better".
  */
-const DOUBTS = /gets no grade|is best cannot be told|does not count either way|not graded either|not sure|cannot (?:say|tell)|not swear|uncertain|no sure answer|too little to call|too close|too rough to say|hard to say|\bmaybe\b|\bperhaps\b/i;
+const DOUBTS = /gets no grade|is best cannot be told|we cannot tell well enough|does not count either way|not graded either|not sure|cannot (?:say|tell)|not swear|uncertain|no sure answer|too little to call|too close|too rough to say|hard to say|\bmaybe\b|\bperhaps\b/i;
 export function voiceFault(p, d, i) {
   const g = model.grade(d, i);
   // An open too close to call has its own words (NEAR, held against the measurement), and the heading over those calls it close as well.
