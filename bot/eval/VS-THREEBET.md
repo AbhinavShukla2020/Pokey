@@ -32,7 +32,7 @@ Practice needs right answers of both kinds: a pot where fewer than five hands ar
 
 ## Results, December 30, 2026
 
-Marks: `vs-threebet-marks.tsv`; scripts: `vs-threebet/` (paths in `lib.py` have to be set, they need the flop files). The Modal run was still going, so its finished flops were read once.
+Marks: `vs-threebet-marks.tsv`; scripts: `vs-threebet/`; `redo.sh` there does all of it again with other flops, and says which marks changed. The Modal run was still going, so its finished flops were read once.
 
 | Pot | Flops | Hands | Call | Fold | Close | Chart calls that are clear folds | Halves of the flops apart |
 |---|---|---|---|---|---|---|---|
