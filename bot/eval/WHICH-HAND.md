@@ -1,0 +1,59 @@
+# Which of these is the better call?
+
+Written December 30, 2026, before any pair was counted. Two hands in the same spot, and the player picks the one whose call is worth more. A hand that is close by itself can still be clearly better than another.
+
+What I knew when I wrote this: the values and marks of single hands in both sources. I had not taken a difference of two hands, nor counted any.
+
+## Which pairs
+
+- Spots: the big blind against a raise of UTG, HJ, CO or BTN to 2, 2.5 and 3 bb (bb-exact), and the three 3-bet pots (vs-threebet).
+- Both hands were measured, and the chart raises each less than half of the time: the question compares calls, so a call must be a play the hand makes.
+- The better hand is not a clear fold. "Which is the better call" between two clear folds teaches nothing.
+
+## When the order is clear
+
+The value of a pair is the difference D of the two stored values, in bb. All of this must hold:
+
+1. Error, big blind: twice the standard error of the paired difference over the 24 flops (leave out one flop, both hands at once, not pulled to a family), joined by squares with twice the errors of the two own-play values (as if their deals were independent), with how far the other raiser moves D, and with how far the last pass moves D.
+2. At 2 bb the other raiser was solved wider, at 3 bb tighter. At 2.5 bb neither was, nor was there a later pass: there the larger of the moves of D at 2 and at 3 bb stands in, for the raiser and for the pass. It is no measurement at 2.5 bb.
+3. Error, 3-bet pots: the paired leave-one-flop-out error of the corrected difference (two standard errors), joined with the move of D for the tighter and wider 3-bettor, 2% of the pot, and 0.03 bb.
+4. |D| is more than 1.4 times the error.
+5. |D| is at least 0.2 bb.
+6. The sign is the same before any correction or pulling, and after each move by itself (at 2.5 bb: after the moves of 2 bb and of 3 bb).
+
+## Hard
+
+Seven simple players, each with an order. Higher is picked; equal means no pick, which is not wrong. x is the higher rank, y the lower (2 is 0, ace is 12).
+
+| Player | Goes by |
+|---|---|
+| high | the higher card, then the lower one |
+| sum | both ranks added up |
+| pair | any pair first, then high |
+| ace | a pair or an ace first, then suited, then high |
+| suited | suited first (a pair counts as suited), then high |
+| pretty | one point each for suited, for next to each other, for both cards ten or higher; two for a pair; then high |
+| strength | equity all-in against a random hand (the usual ranking of starting hands) |
+
+A pair is hard when its order is clear and at least four of the seven pick the wrong hand.
+
+## Lessons
+
+By the cards and the raiser's range, in this order; the first that fits is the lesson. W is the better hand, L the other.
+
+1. dominated: the share of the other player's hands that hold one of the hand's ranks with a better card beside it (or a pair of that rank or of the other, higher card) is at least 10 points larger for L.
+2. nut flush: W is a suited ace, L is not suited.
+3. suited: W is suited, L is not, and neither is a pair.
+4. small pair: W is a pair below nines.
+5. connected: W has a smaller gap than L, both suited or both not.
+6. other.
+
+Position and price: a pair whose clear order turns round with another opener or another size counts for these two lessons as well.
+
+## Counting
+
+- The same two hands count once, however many spots they are clear in.
+- One hand is in at most six of the pairs that are kept, chosen by the largest number of wrong players and then by |D| over its error.
+- The order "take the one that six of seven do not" must not be a trick: over the pairs dealt (hard ones, and clear ones where the players are right), no single player's order, and no single player's opposite, may be right in more than 70% of the pairs it picks in. Easier pairs may be mixed in to reach that.
+
+Plenty: at least 60 different hard pairs after the limit, at least four lessons with eight or more each, and a mix that keeps to the 70%. Anything less is poor: it is written down here and nothing is built.
