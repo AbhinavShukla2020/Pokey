@@ -106,7 +106,8 @@ function save() {
   if (!T) return;
   // The hand in progress is kept as well, and so are the hands before it with an answer still to come. Solver answers are not: they are rebuilt when needed.
   const pack = (g) => ({ id: g.id, seed: g.seed, h: g.h, hero: g.hero, kinds: g.kinds, known: g.known, plan: g.plan, dealt: g.dealt, picked: g.picked, retry: g.retry, over: g.over, counted: g.notes.filter((x) => x.counted).map((x) => x.at) });
-  const g = T.g && pack(T.g);
+  const now = T.aside || T.g; // a hand put aside for one played again is the one to come back to
+  const g = now && pack(now);
   const late = recent.filter((r) => r.g !== T.g && r.g.table === T && r.g.notes.some((x) => !x.counted)).map((r) => ({ no: r.no, g: pack(r.g) }));
   store.put("meta", "play", { v: 1, cfg: T.cfg, no: T.no, button: T.button, stats: T.stats, run: T.run, sid: T.sid, players: T.players, g: g ? JSON.stringify(g) : null, ...(late.length && { late: JSON.stringify(late) }) });
 }
@@ -403,6 +404,13 @@ function openRoom(root, leave) {
   /* ----- one hand ----- */
   function dealNext() {
     clearTimeout(timer);
+    if (T.aside) {
+      T.g = T.aside;
+      T.aside = null;
+      shown = T.g.h.board.length;
+      prefold = false;
+      return void go();
+    }
     const n = T.cfg.n;
     T.no++;
     const fixed = T.cfg.only ? steer.buttonFor(T.cfg.only, n) : null;
@@ -524,21 +532,22 @@ function openRoom(root, leave) {
     if (at && to) row.animate({ translate: `${(to.x - at.x) * 0.45}px ${(to.y - at.y) * 0.45}px`, scale: 0.7, opacity: 0 }, { duration: 180, easing: "ease-in", fill: "forwards" });
   }
 
+  let stored = null; // the list of solved flops
   /** What a steered hand needs before it is looked at: the player's cards at some tables, and a solved flop as the flop comes. */
   async function steady(g) {
     if (!g.plan) return;
+    if (!stored) stored = await libraryIndex().catch(() => null);
     if (!g.dealt) {
       if (!g.h.log.length) await steer.dealHero(g, asker(g, g.hero)).catch((e) => console.warn("play", e));
       g.dealt = true;
     }
     if (!g.picked && g.h.street === 1 && !g.h.folded[g.hero]) {
-      const l = await libraryIndex().catch(() => []);
-      if (!g.picked) (g.picked = true), steer.pickFlop(g.h, l);
+      (g.picked = true), steer.pickFlop(g.h, stored || []);
     }
   }
   const asker = (g, seat) => {
     const opt = steer.stacksOf(g.h);
-    return { bot: async (kind) => (await deskCall(bot.askSeat(g, seat, kind, 300))).act, chart: (line) => preflop(line, opt), guess: async (line) => (await guessed(line, opt)).size > 0 };
+    return { bot: async (kind) => (await deskCall(bot.askSeat(g, seat, kind, 300))).act, chart: (line) => preflop(line, opt), guess: async (line) => (await guessed(line, opt)).size > 0, index: stored };
   };
 
   async function botMove(g, seat) {
@@ -998,15 +1007,16 @@ function openRoom(root, leave) {
   function over(g) {
     keys = null;
     sayOver(g);
-    fill(dock, h("div.playover", noteList(thisHand())), h("div.playafter", g.notes.length > 0 && h("button.btn.big.lookhand", { type: "button", onclick: () => openReview(thisHand()) }, "Look back"), h("button.btn.main.big.nexthand", { type: "button", onclick: dealNext }, h("span", "Next hand"))));
+    fill(dock, h("div.playover", noteList(thisHand())), h("div.playafter", g.notes.length > 0 && h("button.btn.big.lookhand", { type: "button", onclick: () => openReview(thisHand()) }, "Look back"), h("button.btn.main.big.nexthand", { type: "button", onclick: g.retry?.back ? () => panel(summary(), true) : dealNext }, h("span", g.retry?.back ? "Back to the session" : T.aside ? "Back to your hand" : "Next hand"))));
   }
 
   const thisHand = () => ({ g: T.g, no: T.g.retry?.no ?? T.no, net: inBB(T.g.h.result.net[T.g.hero]) });
 
   /* ----- a hand played again ----- */
   /** The same cards from the decision that went wrong. It is practice: no money, no count, no answer kept. The bots play on as they like. */
-  async function playAgain(r, x) {
-    if (!T?.g?.over) return;
+  async function playAgain(r, x, back = false) {
+    if (!T?.g) return;
+    if (!T.g.over && !T.g.retry) T.aside = T.g; // the hand that is going on waits
     closePanel();
     hold();
     const me = ++busy;
@@ -1014,15 +1024,27 @@ function openRoom(root, leave) {
     const g = {
       id: uid(), seed: Math.floor(Math.random() * 1e9), h: deal(was.h.start, { deck: [...was.h.holes.flat(), ...was.h.deck], rake: was.h.rake }), hero: was.hero, kinds: was.kinds, who: was.who, notes: [], spots: [], over: false, table: T,
       // The cards are settled: only the way the bots bet is still kept to what can be judged.
-      dealt: true, picked: true, plan: was.plan && { a: was.plan.a, b: was.plan.b }, retry: { no: r.no, at: x.at, did: wordOf(x), said: labelOf(x) },
+      dealt: true, picked: true, plan: was.plan && { a: was.plan.a, b: was.plan.b }, retry: { no: r.no, back, at: x.at, did: wordOf(x), said: labelOf(x) },
     };
     fill(dock, h("p.playthink", "Back to that decision"));
-    // Played over street by street, so that every solve starts from what it started from before.
+    // Up to here nothing differs, so every solve starts from the very ranges it started from before: worked out anew they come out a little
+    // different, and with them what the same play costs.
+    if (was.lib !== undefined) g.lib = was.lib;
+    const ready = async () => {
+      const st = g.h.street;
+      if (!st) return;
+      if (st > 1 && was.known !== undefined) g.known = was.known;
+      const s = was.spots?.find((q) => q.street === st);
+      if (s && g.spots.at(-1)?.street !== st) g.spots.push({ ...s, sent: false });
+      await prepare(g);
+    };
     for (const e of was.h.log.slice(0, x.at)) {
-      if (g.h.street > 0) await prepare(g);
+      await ready();
       if (!on || me !== busy) return;
       act(g.h, e.to !== undefined && (e.t === "b" || e.t === "r") ? { to: e.to } : e.t);
     }
+    await ready();
+    if (!on || me !== busy) return;
     T.g = g;
     shown = g.h.board.length;
     prefold = false;
@@ -1063,6 +1085,7 @@ function openRoom(root, leave) {
     const cell = (v, t, cls = "") => h("div", h("b", { class: cls }, v), h("span", t));
     return h("div.playlog",
       h("h2", "This session"),
+      s.graded > 0 && h("button.btn.playtaught", { type: "button", onclick: () => panel(summary(), true) }, "What it taught you"),
       T.run.length > 1 && runChart(T.run),
       h("div.playstats",
         cell(String(s.hands), "hands"), cell(`${gain(s.won)}`, unit().money ? "won" : "bb won", s.won > 0 ? "ok" : ""),
@@ -1098,38 +1121,39 @@ function openRoom(root, leave) {
     return h("div.playgrades", h("h3", "Decisions"), h("div.gradestrip", { "aria-hidden": "true" }, parts.map(([c, , n]) => h("i", { class: c, style: { "flex-grow": n } }))), h("p", parts.map(([c, t, n]) => h("span", h("b", { class: c }, String(n)), " " + t))));
   }
   /** The end of a session: the result, the decisions, and the hands worth another look. */
+  /** What the session taught: the play apart from the money, the dearest decisions to play again, and one drill. */
   function summary() {
     const s = T.stats;
     const k = bot.luck(s);
-    const look = bot.worthALook(recent, 2);
-    const priced = look.every(({ x }) => typeof x.loss === "number");
     const said = review.sessionOf(s, k, { gain: (x) => (unit().money ? unit().num(x) : `${bb(x)} bb`), cost: (x) => (unit().money ? cost(x) : `${x.toFixed(1)} bb`) });
     const solving = recent.some((r) => r.g.notes.some((x) => x.state === "wait"));
+    const learnt = h("div", { role: "status" });
+    if (s.graded > 0) import("./play-after.js").then((A) => A.taught(recent).then(({ top, drill }) => fill(learnt,
+      !top.length ? h("p", "No graded decision here needs another look.") : [
+        h("h3", top.length > 1 ? "What cost you most" : "What cost you"),
+        top.map((q) => costly(q)),
+        top.some((q) => q.cost === null) && h("p.soft", h("small", "Where no cost is given it is not known, so those come last.")),
+        recent.length < s.hands && h("p.soft", h("small", `Chosen from the last ${plural(recent.length, "hand")}, the ones still open to replay.`))],
+      drill && h("section.playtwo.playdrill", h("h3", "What to practise"), h("p", A.drillSay(drill)), h("button.btn", { type: "button", onclick: () => (closePanel(), open("practice", { drill: drill.id })) }, `Practise: ${drill.name}`))))).catch((e) => console.warn("play", e));
     return h("div.playlog.playsummary",
-      h("h2", "Your session"),
+      h("h2", "What this session taught you"),
       T.cfg.only && h("p.soft", steer.TABLES[T.cfg.only].name),
-      h("div.playtotal", h("b", { class: s.won > 0 ? "ok" : "" }, `${gainIn(s.won)}`), h("span", `over ${plural(s.hands, "hand")}`)),
-      T.run.length > 1 && runChart(T.run),
-      h("section.playtwo", h("h3", "The money"), h("p", said.money, s.hands >= 100 && h("span.soft", ` ${signed(k.rate, 0)} bb per 100, and luck alone moves it by about ${Math.round(k.swing)} either way.`))),
       h("section.playtwo", h("h3", "How you played"), h("p", said.play), s.graded > 0 && gradeBar(s)),
-      T.cfg.kind !== "balanced" && h("p.soft", h("small", bot.MODEL)),
-      s.seen > 0 && h("p.soft", `You played ${share(s.vp, s.seen)} of your hands and raised ${share(s.pf, s.seen)} before the flop.`),
-      look.length > 0 && h("h3", look.length > 1 ? (priced ? "Your two costliest decisions" : "Two decisions to work on") : priced ? "Your costliest decision" : "One decision to work on"),
-      look.length > 0 && !priced && h("p.soft", h("small", "What a mistake before the flop costs is mostly not known, so these are picked by how wrong they were.")),
-      look.map(({ r, x }) => costly(r, x)),
-      look.length === 0 && s.graded > 0 && h("p", "No graded decision here needs another look."),
-      recent.length < s.hands && h("p.soft", h("small", `Chosen from the last ${plural(recent.length, "hand")}, the ones still open to replay.`)),
+      learnt,
       solving && h("p.soft", h("small", "The solver is still working on some decisions.")),
+      h("section.playtwo", h("h3", "The money"), h("div.playtotal", h("b", { class: s.won > 0 ? "ok" : "" }, `${gainIn(s.won)}`), h("span", `over ${plural(s.hands, "hand")}`)),
+        T.run.length > 1 && runChart(T.run),
+        h("p", said.money, s.hands >= 100 && h("span.soft", ` ${signed(k.rate, 0)} bb per 100, and luck alone moves it by about ${Math.round(k.swing)} either way.`))),
       keptLine(),
-      h("div.playends", h("button.btn", { type: "button", onclick: () => (closePanel(), T.g?.over && dealNext()) }, "Keep playing"), h("button.btn.main", { type: "button", onclick: () => (closePanel(), leave()) }, "Leave the table")),
-      s.graded > 0 && h("p.soft", h("small", "Graded decisions count towards your progress.")));
+      h("div.playends", h("button.btn", { type: "button", onclick: () => (closePanel(), T.g?.over && dealNext()) }, "Keep playing"), h("button.btn.main", { type: "button", onclick: () => (closePanel(), leave()) }, "Leave the table")));
   }
 
-  /** One of the dearest decisions: what was done, why it was wrong, and the way to practise it. */
-  function costly(r, x) {
+  /** One of the dearest decisions: what was done, why it was wrong, and the same hand once more. */
+  function costly({ r, x, cost: c }) {
     const why = h("p", { role: "status" }, h("span.soft", "Working out why"));
     review.lessonOf(x).then((l) => fill(why, l ? unit().text(l.text) : bot.solverDoes(x.d, unit().act)));
-    return h("section.playcostly", lookList([{ r, x }]), why, practise(x));
+    const price = typeof x.loss !== "number" && c ? h("p.soft", h("small", `Cost about ${unit().money ? cost(c) : `${c.toFixed(2)} bb`}, measured before the flop.`)) : null;
+    return h("section.playcostly", lookList([{ r, x }]), price, why, h("div.wrap", h("button.btn.playretry", { type: "button", onclick: () => playAgain(r, x, true) }, "Play that hand again")));
   }
   /** "Practise this": the table waits, and coming back carries on with it. */
   function practise(x) {
@@ -1165,7 +1189,7 @@ function openRoom(root, leave) {
         h("ol.playlooks", r.g.notes.map((q) => h("li", h("button", { type: "button", onclick: () => openHand(r, q.at) },
           h("span.playst", STREETS[q.street]),
           h("span", h("b", wordOf(q)), h("small", q.state === "wait" ? "The solver is still working on this one." : q.state === "graded" && !q.hint ? bot.solverDoes(q.d, unit().act) : unit().text(q.why || "Not judged."))), gradeTag(q))))),
-        x && GRADES[x.grade].score < 100 && T.g?.over && h("div.wrap", h("button.btn.playretry", { type: "button", onclick: () => playAgain(r, x) }, "Play that hand again"), h("span.soft.small", `Same cards, from your ${wordOf(x).toLowerCase()} ${x.street ? `on the ${STREETS[x.street].toLowerCase()}` : "before the flop"}. It does not count.`)),
+        x && GRADES[x.grade].score < 100 && h("div.wrap", h("button.btn.playretry", { type: "button", onclick: () => playAgain(r, x) }, "Play that hand again"), h("span.soft.small", `Same cards, from your ${wordOf(x).toLowerCase()} ${x.street ? `on the ${STREETS[x.street].toLowerCase()}` : "before the flop"}. It does not count.`)),
         learn,
         h("div.playends", !r.g.retry && h("button.btn", { type: "button", onclick: (e) => keepOne(e.currentTarget, r) }, "Keep in My hands"), h("button.btn.main", { type: "button", onclick: () => (closePanel(), T.g?.over && dealNext()) }, T.g?.over ? "Next hand" : "Back to the table")));
     };

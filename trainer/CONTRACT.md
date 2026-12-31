@@ -345,7 +345,13 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   `go("practice", {goal: "late"})` opens Practice with one kind of decision unfolded.
   `js/news.js` is the "New" line: put the newest entry first in `NEWS`; the first one not closed is shown, one a day. Settings: `newsSeen` the ids closed (one id as text in older data), `newsShut` the day of the last. Test: `test/home/find-way.test.cjs`.
   On a phone Progress has no tab: Home's head has a button to it (`.hm-prog`), and More has it in its first group.
+* **Words that explain themselves** (`js/word-notes.js`, `settings().words`, on by default): outside Learn a poker word gets a dotted line, once a page, five at most and two in a paragraph; a tap says what it means. The meanings are those of `glossary.js`, for seats, bb, EV and two-tone those of `beginner-words.js`.
+  Only running text (`p`, `li`, `dd`) is looked at, after a screen has stopped drawing; `.no-words` keeps a part out. Beginner mode and lessons mark their own words.
 * **Custom solver and Multiway, first page**: `setup()` in `study-solver.js` asks who is playing and what lies on the table; everything else is filled in and folded (`details.other`: hands, pot and stacks; bet sizes and rake; how far to trust it).
+  **What happened before** (`js/study-story.js`; test `study/story`): on a turn or river after a flop stored for these two players (same line, pot and stacks, suits swapped where needed) the player picks how the flop went, and pot, stacks and hands are read off the stored flop
+  as in the walk. A river needs the turn as well, which is solved in the form (at most `ENOUGH` from perfect play, or it is not used). `s.base` keeps what was there before the flop, `s.story` is `{id, flop, turn: steps in the stored tree, rare, words}`; a kept spot has `story: {flop, turn}` and its hands are read again.
+  Lines that leave a player with next to no hands (`none`) are listed and cannot be chosen.
+  No stored flop, no story: the page says that the hands would be a guess. After a line the solver seldom takes the tree carries that (`rare`), so nothing under it is graded.
   What is folded says in its first line what is in it. The board it starts with is an example (`s.sample`): the first card tapped replaces it. The words on trust take their numbers from `LATE` and `ENOUGH` in `tree.js`.
   `list()` in `multiway-study.js` shows one word on trust for each street, from `trustSay()`; the full sentence is folded under it. Pots with one opponent are folded at the end.
 * **Study's front page** (`js/study-front.js`; `go("study")` without options, and the Study tab): a search, what was open last, the way through a hand (the pot, the flop, then street by street) and every other page as a door.
@@ -721,6 +727,9 @@ What a hand or a session teaches is in `play-review.js` (words and choices, no p
 - My hands and a table of seven or eight: with borrowed charts no decision is judged while one of the first seats is in (`unfit` in seats.js, `covers` in hand-solve.js).
 - Every stored flop holds bets of 33%, 75% and 130% of the pot, and `walkFlop` follows no size further off than its limit. So on a stored flop the player is offered those sizes (`flopSizes`), and where hands are to be judged a bot bets them (`flopWord`) and leaves out bets the solver hardly ever makes there. Any other size can still be typed; it is told to be not judged, as before.
 - `g.retry` ({no, at, did, said}): a hand played again from a decision that went wrong, with the same cards and free bots. It changes no total, no stack, no session and no list of hands.
+- `T.aside`: the hand that was going on when another one is played again. It is the one `save()` keeps, and `dealNext()` comes back to it.
+- The page after a session (`summary()`, `play-after.js`): the play, the dearest decisions, one drill, then the money. A price that is not known stays null, and nothing is called a habit below HABIT and LUCK of `reasons.js`.
+- Pots before the flop, where hands are to be judged: when a bot's play leads to a pot that is not stored (`storedNext`), it takes another one that the chart makes with that very hand at least a quarter of the time, if there is one, and a raise is sized like the stored one where that is near. A hand without such a choice plays on as before and the pot is told to be not judged.
 - Speed "fast": no pauses, nothing moves, and a fold leads to the next hand whatever "Fold and on" says.
 - Eight seats: while the charts for seven and eight seats are borrowed, nothing is judged in a hand where one of the extra first seats came in or the player sits there (`earlySeat`).
 - `T.cfg.money` writes amounts at this table in bb, $1/$2 or $2/$5. It changes no setting and no answer.

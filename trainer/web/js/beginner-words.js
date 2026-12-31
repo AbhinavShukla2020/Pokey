@@ -39,6 +39,7 @@ const WORDS = [
   ["monotone", [], "All three cards have the same suit, so anybody with two of that suit has a flush."],
   ["rainbow", [], "Three cards of three different suits, so nobody can have four of one suit yet."],
   ["connected", [], "Cards close to each other in rank, which help to make straights."],
+  ["EV", [], "Short for expected value: what a play earns on average, if the same spot came up again and again."],
   ["solver", [], "A program that has played the hand against itself a very large number of times to find the best play."],
 ];
 /** The first words of all, explained only for a player's first answers: after that they would underline half of every sentence. */
