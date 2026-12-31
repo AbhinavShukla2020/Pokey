@@ -38,6 +38,32 @@ function ways(lines) {
   return out;
 }
 
+/** Marks by the rule that another solver prices under 1% of the pot, held and free, and the four sister raises: [flop, choices up to there, choice, hands]. */
+const OUT = [
+  ["AhJd3d", "0.0.2", { t: "r", to: 19.67 }, "Ad2d Ad4d Ad5d Ad6d Ad7d Ad8d Ad9d AdTd"],
+  ["AhJd3d", "0.0.3.0", { t: "c" }, "2cJc 2sJc 2cJh 2dJh 2sJh 8cJc 8hJc 6dJc 6hJc 6sJc 6cJh 6sJh"],
+  ["AhTh6s", "0.0.3.0", { t: "c" }, "5c6h 5d6h 6h8c 6h8d 3c6h 3s6h 6cKh"],
+];
+test("the marks taken out one by one have none, and are never called good", async () => {
+  let n = 0;
+  for (const [f, way, act, hands] of OUT) {
+    const v = (await open(f)).node(0, way.split(".").map(Number));
+    const a = v.acts.findIndex((x) => x.t === act.t && x.to === act.to);
+    assert.ok(a > 0, `${f} ${way}`);
+    for (const h of hands.split(" ")) {
+      const cards = C.parse(h);
+      const c = C.combo(...cards);
+      assert.ok(!v.hands.get(c)?.marks.includes(a), `${f} ${h}`);
+      const d = MW.decision(v, cards, { drill: "mw-flop" });
+      const g = M.grade(d, a);
+      assert.deepEqual([g.grade, M.labelOf(g), g.loss], ["unsure", "Not marked", null]);
+      assert.doesNotMatch(plainOf(W.why(d, a).plain.text), PRAISE);
+      n++;
+    }
+  }
+  assert.equal(n, 27);
+});
+
 test("every mark, and only those, is one that both solutions give by the tested rule", async () => {
   for (const f of FLOPS) {
     const lines = counted(f);
@@ -52,6 +78,7 @@ test("every mark, and only those, is one that both solutions give by the tested 
       if (+x[4] > 10 && +x[5] > 10) want.add(`${n} ${a} ${c}`);
       else gone++;
     }
+    for (const [g, at, act, hands] of OUT) if (g === f) for (const h of hands.split(" ")) assert.ok(want.delete(`${way.get(at)} ${act.t === "r" ? 2 : 1} ${C.combo(...C.parse(h))}`), `${f} ${h} has no mark by the rule`);
     const pot = await open(f);
     const got = new Set();
     for (const y of pot.streets[0].nodes) {
