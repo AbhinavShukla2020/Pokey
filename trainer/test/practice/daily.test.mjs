@@ -114,3 +114,8 @@ test("questions about ranges say what the numbers say", async () => {
   assert.match(q.ask, /raise here/);
   assert.equal(questionOf(p, { type: "bluff" }), null);
 });
+test("the biggest loss of a hand is said in plain words, before the flop too", () => {
+  const w = (street) => handSum({ all: 3, graded: 3, lost: 0.12, worst: { street, did: "raise", best: "fold", loss: 0.12 } }).title;
+  assert.equal(w("preflop"), "Most lost before the flop");
+  assert.equal(w("turn"), "Most lost on the turn");
+});
