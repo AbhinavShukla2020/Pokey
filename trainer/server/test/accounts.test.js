@@ -623,7 +623,7 @@ test("Google in the iPhone app is off unless the site turns it on", async (t) =>
   assert.equal((await d.raw("GET", "google/app?challenge=" + "A".repeat(43))).status, 404);
   assert.equal((await d.post("google/app", { code: "x", verifier: "y" })).status, 404);
   const { google, googleApp } = await d.get("me");
-  assert.deepEqual([google, googleApp], [true, false]);
+  assert.deepEqual([google, googleApp], [true, undefined]);
 });
 
 test("Google in the iPhone app: no web page can begin it, and it leaves the browser's own sign-ins alone", async (t) => {

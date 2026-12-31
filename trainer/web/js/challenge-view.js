@@ -47,7 +47,7 @@ const read = (code) => {
   }
 };
 /** A page of our own can be opened by a link. On claude.ai, in the phone app and behind a sign-in the code is pasted. */
-const linkTo = (code) => (/^https?:$/.test(location.protocol) && store.status.where !== "claude" && !window.pokeyApp && !store.server.info?.required ? `${location.origin}${location.pathname}#challenge=${code}` : null);
+const linkTo = (code) => (/^https?:$/.test(location.protocol) && !window.claude && !window.pokeyApp && !store.server.info?.required ? `${location.origin}${location.pathname}#challenge=${code}` : null);
 
 /** Runs in `el`. words: {way, story} of practice.js, `review(el, attempt, exit, back)`, `keep(attempt)`; `code` from a link. Returns {place, stop}. */
 export function startChallenge(el, { words, review, keep, exit, code }) {

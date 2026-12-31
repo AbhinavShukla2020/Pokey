@@ -216,7 +216,7 @@ export async function createApp(cfg, { claude } = {}) {
 
   const GET = {
     me: ({ res, user }) => json(res, 200, {
-      user: user && folk.me(user), tutor: coach.ready(), signups: cfg.signups, required: cfg.requireAccount, google: !!goog, googleApp: !!goog && cfg.google.app, notice: folk.notice,
+      user: user && folk.me(user), tutor: coach.ready(), signups: cfg.signups, required: cfg.requireAccount, google: !!goog, notice: folk.notice, ...(goog && cfg.google.app && { googleApp: true }),
       ...(folk.isOwner(user) && { tutorWhy: coach.ready() ? "" : coach.trouble()?.why }),
     }),
     export: async ({ res, user }) => {
