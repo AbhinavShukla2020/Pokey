@@ -14,6 +14,7 @@ import { leanFact, leanIn } from "./lean.js";
 import { crowd, crowdFacts, isCrowd } from "./crowd.js";
 import { overcome } from "./retest.js";
 import { guessedIn } from "./guessed-answers.js";
+import { gradeStored } from "./size-mark.js";
 
 /** Only the latest answers in each group count, so a leak that has been fixed goes away. */
 const RECENT = 150;
@@ -36,9 +37,13 @@ export function flatten(sessions, { all = false } = {}) {
   for (const s of sessions || []) for (const a of s.hands || []) {
     if (!GRADES[a.g] || !Array.isArray(a.acts) || !a.acts[a.a] || !Array.isArray(a.f)) continue;
     const bare = guess(a);
-    if (!all && (bare || !counts(a.g))) continue;
+    // A right play of a wrong size has half of the points for the play; one whose size nobody can judge counts for the play (size-mark.js).
+    const own = gradeStored(a);
+    const g = own ? own.grade : a.g;
+    const score = own ? own.score : GRADES[a.g].score;
+    if (!all && (bare || !counts(g))) continue;
     const acts = a.acts.map(readAct);
-    out.push({ ...a, s: a.s || 0, t: a.t || s.start || 0, d: a.d || s.drill || "other", x: acts, kind: kindOf(acts[a.a].t), score: GRADES[a.g].score, lost: 1 - GRADES[a.g].score / 100, ...(bare && { guess: true }) });
+    out.push({ ...a, s: a.s || 0, t: a.t || s.start || 0, d: a.d || s.drill || "other", x: acts, kind: kindOf(acts[a.a].t), ...(own && { g, l: own.loss }), score, lost: 1 - score / 100, ...(bare && { guess: true }) });
   }
   return out.sort((p, q) => p.t - q.t);
 }

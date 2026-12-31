@@ -5,7 +5,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
-const { fileOf, ours } = require("./ours.cjs");
+const { ours } = require("./ours.cjs");
 const pw = require("playwright");
 const web = path.join(__dirname, "../../web");
 process.exitCode = 1;
@@ -20,7 +20,7 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
   const { flopBytes } = await import("../flops/sample.mjs");
   const { entries } = await import("../../web/js/stored.js");
   /** A hosted copy with the sample flop under one board in two versions, so that the older one's file is gone in the newer. */
-  const make = async (name, change) => {
+  const make = async (name, change, first) => {
     const dir = path.join(tmp, name);
     fs.cpSync(web, dir, { recursive: true });
     const at = path.join(dir, "data/flops/");
@@ -29,6 +29,7 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
     for (const f of fs.readdirSync(at)) if (f.endsWith(".bin")) fs.unlinkSync(at + f);
     fs.writeFileSync(at + list[0].id + ".bin", b);
     fs.writeFileSync(at + "index.json", JSON.stringify(list));
+    first?.(dir);
     await (await import("../../pack.mjs")).prepare(dir);
     change?.(dir);
     return dir;
@@ -36,11 +37,14 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
   const old = await make("old");
   // The next release: other scripts, and the flop's file under another name.
   const now = await make("now", (dir) => {
-    fs.appendFileSync(path.join(dir, fileOf(dir, "quickfire.js")), "\nwindow.fromTheNewVersion = true;\n");
     const f = fs.readdirSync(path.join(dir, "data/flops")).find((x) => x.startsWith("btn-bb4"));
     fs.rmSync(path.join(dir, "data/flops", f));
-    for (const x of ["files.json", "index.html"]) fs.writeFileSync(path.join(dir, x), fs.readFileSync(path.join(dir, x), "utf8").replace(/"set":"\w+"/, '"set":"thenextone00"'));
-  });
+  }, (dir) => fs.appendFileSync(path.join(dir, "js/quickfire.js"), "\nwindow.fromTheNewVersion = true;\n"));
+  const SET = JSON.parse(fs.readFileSync(path.join(now, "files.json"), "utf8")).set;
+  // The release after that one: the host has let go of the scripts this page was made of. `now` still has them (batches.mjs --later).
+  const later = path.join(tmp, "later");
+  fs.cpSync(now, later, { recursive: true });
+  for (const f of fs.readdirSync(path.join(old, "js"))) if (f.startsWith("in-")) fs.copyFileSync(path.join(old, "js", f), path.join(now, "js", f));
   const host = spawn(process.execPath, [path.join(__dirname, "host.mjs"), port], { env: { ...process.env, PLAIN: "1" }, stdio: ["ignore", "pipe", "inherit"] });
   await new Promise((r) => host.stdout.once("data", r));
   const b = await pw[process.env.ENGINE || "chromium"].launch().catch((e) => (host.kill(), Promise.reject(e)));
@@ -61,12 +65,12 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
     p.on("pageerror", (e) => p.errs.push(e.message));
     p.on("framenavigated", (f) => f === p.mainFrame() && !/#/.test(f.url()) && p.loads++);
     await p.goto(base);
-    await p.waitForSelector("#main .screen > *");
+    await p.waitForSelector("#main .screen > :not([hidden])");
     const index = () => p.evaluate(([f, n]) => import(new URL(f, document.baseURI).href).then((m) => m[n].libraryIndex()), ours(old, "tree.js"));
     // A page whose list does not fit may load itself again at this very moment; then the page that comes is asked.
     await index().catch(async (e) => {
       if (!list || !/context was destroyed|navigation/.test(e.message)) throw e;
-      await p.waitForSelector("#main .screen > *");
+      await p.waitForSelector("#main .screen > :not([hidden])");
       await index();
     });
     return [c, p];
@@ -84,8 +88,8 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
     ok(asked <= 6, `  without asking for one file after the other (${asked})`);
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/newer-practice.png" });
     await Promise.all([p.waitForEvent("load"), button(p).click()]);
-    await p.waitForSelector("#main .screen > *");
-    ok((await p.evaluate(() => window.pokeyData.set)) === "thenextone00", "  and its button brings that version");
+    await p.waitForSelector("#main .screen > :not([hidden])");
+    ok((await p.evaluate(() => window.pokeyData.set)) === SET, "  and its button brings that version");
     ok(!p.errs.length, "no errors " + p.errs.join());
     await c.close();
 
@@ -128,6 +132,19 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
     ok(!p.errs.length, "no errors " + p.errs.join());
     await c.close();
 
+    // Two releases behind: the scripts of the screens it has not opened are gone.
+    for (const [to, what] of [["study", "a screen"], ["quickfire", "another"]]) {
+      await set({});
+      [c, p] = await open();
+      await set({ root: later });
+      await go(p, to);
+      ok(await says(p), `a page two versions behind: ${what} says that there is a new one, not that the connection is bad`);
+      await Promise.all([p.waitForEvent("load"), p.locator("#main button.btn.main").first().click()]);
+      ok(await p.waitForFunction((s) => document.querySelector(`#main .screen.${s}`)?.innerText.length > 20 && !document.querySelector("#main .load"), to).then(() => true, () => false), "  and its button opens it");
+      ok((await p.evaluate(() => window.pokeyData.set)) === SET, "  on that version");
+      await c.close();
+    }
+
     // A host whose list never fits the page: once is enough.
     const odd = path.join(tmp, "odd.json");
     fs.writeFileSync(odd, fs.readFileSync(path.join(old, "files.json"), "utf8").replace('"set":"', '"set":"x'));
@@ -135,7 +152,7 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
     [c, p] = await open();
     await go(p, "more");
     if (await says(p)) await Promise.all([p.waitForEvent("load"), button(p).click()]);
-    await p.waitForSelector("#main .screen > *");
+    await p.waitForSelector("#main .screen > :not([hidden])");
     await go(p, "play");
     ok(await p.waitForSelector(".playsit", { timeout: 20000 }).then(() => true, () => false), "a list that does not fit the page keeps nobody out after one more load");
     await c.close();
@@ -144,7 +161,7 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
     await set({});
     [c, p] = await open(odd);
     ok(await p.waitForFunction(() => sessionStorage.getItem("pokey-tried")).then(() => true, () => false), "a page that sees such a list by itself loads itself again");
-    await p.waitForSelector("#main .screen > *");
+    await p.waitForSelector("#main .screen > :not([hidden])");
     await go(p, "play");
     ok(await p.waitForSelector(".playsit", { timeout: 20000 }).then(() => true, () => false), "  and then opens the next screen without asking");
     await c.close();

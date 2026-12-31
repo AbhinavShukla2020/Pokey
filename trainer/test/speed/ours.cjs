@@ -13,12 +13,15 @@ exports.fileOf = (dir, f) => {
 exports.like = (dir, f) => exports.fileOf(dir, f).replace(".", "\\.");
 /** For p.evaluate: the file, and the name that the module's exports have there. Only for modules that bundle.mjs names in SEEN, or that are imported later. */
 exports.ours = (dir, f) => [exports.fileOf(dir, f), "$" + path.basename(f, ".js").replace(/-/g, "_")];
-/** The text of a file that no longer has one of the names the others ask it for. */
-exports.lose = (text) => {
+/** The text of the file with this module, without a name that js/app.js asks it for: such a page cannot start. (A name that only a later screen needs would be missed there, not here.) */
+exports.lose = (dir, f) => {
+  const file = exports.fileOf(dir, f);
+  const text = fs.readFileSync(path.join(dir, file), "utf8");
+  const asked = fs.readFileSync(path.join(dir, "js/app.js"), "utf8").match(new RegExp(`^import \\{ (.*) \\} from "\\./${path.basename(file).replace(".", "\\.")}";$`, "m"))?.[1].split(", ") || [];
   const at = text.lastIndexOf("\nexport { ");
   const names = text.slice(at + 10).split(" }")[0].split(", ");
-  const i = names.findIndex((n) => !n.startsWith("$") && !n.includes(" as "));
-  if (at < 0 || i < 0) throw new Error("no name to lose");
+  const i = names.findIndex((n) => asked.includes(n));
+  if (at < 0 || i < 0) throw new Error(`js/app.js asks ${file} for nothing`);
   names[i] += " as wasCalledOtherwise";
   return `${text.slice(0, at)}\nexport { ${names.join(", ")} };\n`;
 };

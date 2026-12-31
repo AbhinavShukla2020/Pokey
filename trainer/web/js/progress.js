@@ -1,4 +1,5 @@
 // Progress: what the stored answers say, with the most useful finding first, and the coach's report.
+import { simple as sizeless } from "./beginner.js";
 import { h, fill, toast, sum, clamp, markdown, day, uid, ago } from "./util.js";
 import { className, prettyAll } from "./cards.js";
 import { rangeGrid, mixFill } from "./grid.js";
@@ -29,8 +30,9 @@ import { RULES, decisionFacts, toolSay, toolsFor } from "./tutor-facts.js";
 import { taught } from "./beginner-words.js";
 import { drillCard, drillHelp, drillsReady, drillTool, liveView, openTutor } from "./tutor.js";
 import { closeOpens, inWords } from "./close-opens.js";
-import { reasoning, reasoningFacts, weekLine } from "./reasoning.js";
-import { reasoningSay, reasoningView } from "./reasoning-view.js";
+import { reasoning, reasoningFacts, sizing, sizingFacts, weekLine } from "./reasoning.js";
+import { thenLine } from "./leak-then.js";
+import { reasoningSay, reasoningView, sizesSay, sizesView } from "./reasoning-view.js";
 
 /** Weaknesses practice deals spots for now: see trust.js. */
 const sureOf = (l) => !onlySure() || !l.drill || SURE.has(l.drill);
@@ -229,11 +231,12 @@ export async function show(el) {
 
   /* how am I doing */
 
+  const hardWords = () => (a.tough?.n >= 20 && !a.tough.inAll ? `On your last ${a.tough.n} hard spots, which simple rules get wrong, you score ${a.tough.score}. Lower there is normal.` : "");
   function lead() {
     const d = direction(all);
     const early = a.hands < d.need; // direction() says how many it takes
     const score = a.hands >= ENOUGH ? ` So far you score ${a.score} of 100${a.tough ? (a.tough.inAll ? ", nearly all of it on hard spots, where lower is normal" : ", hard spots aside") : ""}. 100 is playing every spot the way the solver does.` : "";
-    const tough = a.tough?.n >= 20 && !a.tough.inAll ? ` On your last ${a.tough.n} hard spots, which simple rules get wrong, you score ${a.tough.score}. Lower there is normal.` : "";
+    const tough = hardWords() && ` ${hardWords()}`;
     const but = a.lean ? ` But it does not show that ${lower(leanSay(a.lean).head)}.` : "";
     const say = d.say === "few" ? (a.hands < ENOUGH ? "Just getting started" : "Too early to say if you are improving")
       : { up: "You are getting better", down: "Lately it has been harder going", same: "Holding steady" }[d.say];
@@ -241,7 +244,7 @@ export async function show(el) {
     const more = d.say === "few" ? (early ? `You have ${count(a.hands, "spot")}. From about ${d.need} on you will see here if you are getting better.` : "Your latest spots are too unlike the earlier ones to compare them fairly yet.") + score
       : `Your last ${d.late} spots score ${now} of 100, ${{ up: `up from ${was} on spots just as hard. That is more than luck explains.`, down: `down from ${was} on spots just as hard. A rest or an easier drill may help.`, same: `against ${was} before on spots just as hard. A gap that small can be chance.` }[d.say]}`;
     return h("div.pg-lead",
-      h("div.pg-top", h("h2", say), h("p", more + tough, but), h("div.pg-won", up && wonLine(up.works)), ROOM() && [easier(d), moods()]),
+      h("div.pg-top", h("h2", say), h("p", more, ROOM() && [tough, but]), h("div.pg-won", up && wonLine(up.works)), ROOM() && [easier(d), moods()]),
       ROOM() && over(), ROOM() && cost());
   }
   /** Haste, late hours, trusting a feeling: on a phone they come after the weakness. */
@@ -297,7 +300,7 @@ export async function show(el) {
 
   function next() {
     const talk = (title, facts) => {
-      const ctx = opened.get(title + a.hands) || { kind: "topic", title, facts: [...facts, ...analysisFacts(a), ...skillFacts(all), ...reasoningFacts(thought)], opener: "Why is this costing me, and how do I fix it?" };
+      const ctx = opened.get(title + a.hands) || { kind: "topic", title, facts: [...facts, ...analysisFacts(a), ...skillFacts(all), ...reasoningFacts(thought), ...sizingFacts(sized)], opener: "Why is this costing me, and how do I fix it?" };
       opened.set(title + a.hands, ctx);
       openTutor(ctx);
     };
@@ -312,13 +315,15 @@ export async function show(el) {
     const chosen = !!up.plan?.wish;
     // Proven habits only, dearest first. What is no more than a sign is never named as a leak, only as what the week is about.
     const list = topLeaks(a, all, every, (m) => !onlySure() || !drills?.isSure || drills.isSure(m));
-    const shut = seen.leak === "";
+    // Under 800 px the open one would push the day's button below the first screen: there the three names come first, and a tap opens one.
+    const shut = seen.leak === "" || (seen.leak === null && list.length > 1 && !ROOM() && innerHeight < 800);
     const x = list.find((y) => y.id === seen.leak) || list[0];
     const few = a.hands < MANY;
     const rest = a.leaks.slice(MOST);
     const miss = x ? x.hands[0] : a.mistakes[0];
     const more = h("details.pg-ways", { open: seen.more, ontoggle: (e) => (seen.more = e.currentTarget.open) }, h("summary", x ? "What to do instead, and the numbers" : "More ways to work on it"),
       x && [h("p", h("b", "Do this instead: "), x.fix), x.figure && h("p.soft", x.figure), x.detail && h("p.soft", x.detail)],
+      !ROOM() && hardWords() && h("p.soft", hardWords()),
       up.plan && weekCost(up.plan) && h("p.soft", weekCost(up.plan)), // which answers it comes from; the week below only names the sum
       h("div.wrap", f && !x && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
         miss && !/^play/.test(miss.k) && h("button.btn", { type: "button", onclick: () => go("practice", { spot: miss }) }, "Play that hand again"),
@@ -329,7 +334,7 @@ export async function show(el) {
     return h("div.pg-leak",
       list.length === 1 && h("p.pg-tag.sure", headOf(1)),
       h("h2", list.length > 1 ? headOf(list.length) : x ? x.title : few ? "Too few answers to name a leak" : "No leak is proven"),
-      x ? leaksView(list, shut ? "" : x.id, { open: (m) => go("practice", { attempt: m, from: "progress" }), turn, drill: drillOf, icon })
+      x ? leaksView(list, shut ? "" : x.id, { open: (m) => go("practice", { attempt: m, from: "progress" }), turn, then: (l) => thenLine(l, all), drill: drillOf, icon })
         : [h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."), example(miss, "Your costliest miss lately")],
       h("button.btn.main", { type: "button", onclick: first.open }, firstWords(first)),
       h("p.soft.pg-focus", first.id === "session" ? `${first.text} ` : "", f && [chosen ? "The goal you chose for this week: " : "This week's focus: ", h("b", f.title), own?.sure === "early" ? ". That is an early sign, not proven." : ".", !x && ` ${f.why}`]),
@@ -341,6 +346,7 @@ export async function show(el) {
     seen.leak = open ? "" : id;
     body.querySelector(".pg-leak").replaceWith(next());
     body.querySelector(`[aria-controls="tl-${id}"]`)?.focus({ preventScroll: true });
+    if (!open) body.querySelector(`[aria-controls="tl-${id}"]`)?.closest("li").scrollIntoView({ block: "nearest" }); // the last one opens into the bar below
   }
   /** What starts a drill on one leak and nothing wider, or null when there is none that practice may deal now (trust.js). */
   async function drillOf(x) {
@@ -379,6 +385,8 @@ export async function show(el) {
   }
   /** Is the work paying off: a card where there is room, else a row that opens by itself when a re-test waits. */
   let thought = reasoning([]);
+  let sized = sizing([]);
+  const sizesBox = h("section.pg-why", { id: "pg-sizes", hidden: true, "aria-label": "Your bet sizes" });
   const whyBox = h("section.pg-why", { id: "pg-why", hidden: true, "aria-label": "Your reasons" });
   const workBox = h("div.pg-work", { id: "pg-work" });
   let workRow = null;
@@ -673,6 +681,7 @@ export async function show(el) {
     every = flatten(sessions, { all: true });
     skills = skillMap(all);
     thought = reasoning(all);
+    sized = sizing(all);
     if (job?.live) seen.coach = true; // something is being written there
     if (!a.hands) {
       fill(body, starting ? h("div.load", { role: "status" }, h("p", "Opening your results.")) : [rangeRow(), ownRow, tests().done.length > 0 && skillRow(), empty()]);
@@ -693,6 +702,7 @@ export async function show(el) {
         !ROOM() && [fold("week", week, "Days played", weekSay(act)), week],
         !ROOM() && a.hands >= ENOUGH && crowdRow(),
         fold("why", whyBox, "Your reasons", reasoningSay(thought)), whyBox,
+        fold("sizes", sizesBox, "Your bet sizes", sizesSay(sized)), sizesBox,
         rangeRow(), ownRow,
         skillRow(),
         fold("nums", numbers, "All the numbers", "Every situation, your habits, missed hands and drills"), numbers,
@@ -700,6 +710,7 @@ export async function show(el) {
       habit(act));
     paintWork();
     paintPieces();
+    fill(sizesBox, sizesView(sized, { example, sizeless: sizeless(), drill: known("how-much")?.available ? () => go("practice", { drill: "how-much" }) : null }));
     fill(whyBox, reasoningView(thought, { example, on: !!settings().thinkFirst, start: () => (setSetting("thinkFirst", true), go("practice")) }));
     own();
     if (seen.nums) drawNumbers();

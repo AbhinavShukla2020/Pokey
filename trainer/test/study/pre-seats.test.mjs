@@ -49,7 +49,7 @@ test("the lists by kind hold every hand to play and none to fold", () => {
       if (S.bandOf(l, k).odd) continue;
       const on = !!t && range[combosOf(k)[0]] > 0;
       if (goes(l[i].does[k])) assert.ok(on, `${f.name}, ${l[i].name}: ${C.className(k)} is missing in ${t}`);
-      if (l[i].does[k] === "fold") assert.ok(!on, `${f.name}, ${l[i].name}: ${C.className(k)} is a fold in ${t}`);
+      if (["fold", "unsure"].includes(l[i].does[k])) assert.ok(!on, `${f.name}, ${l[i].name}: ${C.className(k)} is a fold in ${t}`);
     }
   });
 });
@@ -89,6 +89,12 @@ test("the sentences about one hand", async () => {
     const wins = what === "bb" && from > 0 && no >= 0 ? await Promise.all(l.map((s, i) => (i === no || i === from ? E.equity({ a: all.map((x) => +(x === k)), b: s.reach, board: "" }).then((x) => x.equity) : null))) : undefined;
     for (const s of S.handSays(l, k, what, wins)) {
       count[s.id] = (count[s.id] || 0) + 1;
+      if (["always", "turn"].includes(s.id)) {
+        // "From there on" holds for every later seat but those it names.
+        const open = l.filter((_, i) => i > from && !goes(d[i])).map((x) => (x.name === "BTN" ? "the button" : x.name));
+        assert.equal(s.text.match(/, though not clearly (?:from|against) (.+)\.$/)?.[1] ?? "", open.join(" and "), `${C.className(k)}: ${s.text}`);
+        if (open.length) count.but = (count.but || 0) + 1;
+      }
       if (s.id === "always") assert.equal(from, 0);
       else if (s.id === "never") assert.equal(from, -1);
       else if (s.id === "odd") assert.ok(d.slice(from).includes("fold"));
