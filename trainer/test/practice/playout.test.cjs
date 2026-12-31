@@ -74,6 +74,18 @@ async function main() {
     await p.waitForSelector(".pr:not(.playing) .pr-dock .act", { timeout: 30000 });
     await p.waitForTimeout(1500);
     ok(!(await p.$(".pr.playing")) && (await p.$$(".pr-stage .board .card")).length === 0, `before the flop, and after leaving, nothing is played out ${at}`);
+    // Skipped three times in a row: once ever the question offers to leave the replay out, and the answers keep their place.
+    await p.evaluate(() => import("/js/settings.js").then((m) => (m.setSetting("playOut", true), m.setSetting("playOutAsked", false))));
+    const skipOne = async () => { await play({ drill: "cbet-ip" }); await p.waitForSelector(".pr.playing", { timeout: 30000 }); await p.click(".pr-stage .felt", { position: { x: 20, y: 60 } }); await p.waitForSelector(".pr:not(.playing) .pr-dock .act", { timeout: 4000 }); };
+    let offers = 0;
+    let before;
+    for (let i = 0; i < 6 && !offers; i++) { before = await places(); await skipOne(); offers = await p.locator(".pr-noplay").count(); }
+    ok(offers === 1, `after three skips in a row it is offered to leave the replay out ${at}`);
+    if (out) await p.screenshot({ path: `${out}/${w}-offer.png` });
+    ok((await places())[1] === before[1], `the answers stay where they are ${at} ${before[1]} ${(await places())[1]}`);
+    await p.locator(".pr-noplay .btn", { hasText: "No" }).click();
+    await skipOne();
+    ok((await p.locator(".pr-noplay").count()) === 0 && (await p.evaluate(() => import("/js/settings.js").then((m) => m.settings().playOut))) !== false, `after a no it is not asked again ${at}`);
     await set("playOut", false);
     await play({ drill: "cbet-ip" });
     await p.waitForSelector(".pr-dock .act, .pr.playing", { timeout: 30000 });
