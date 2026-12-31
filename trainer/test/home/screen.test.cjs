@@ -177,6 +177,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok((await p.locator(".su-game").count()) === 4 && (await p.locator(".hm-plan .btn.main").count()) === 1, "a player with a history is asked too, without losing the day's main button");
   await p.waitForFunction(() => document.querySelectorAll(".hm-row").length > 1);
   ok(/today's session/i.test(await lead(p)), "Home: today's session first");
+  await p.waitForFunction(() => import("/js/store.js").then((m) => !!m.get("meta", "plan")?.plan), null, { timeout: 20000 });
   const focus = (await kept(p, "plan")).plan.title;
   await p.evaluate(() => (location.hash = "#progress"));
   await p.waitForSelector(".pg-leak .btn.main");
