@@ -133,6 +133,7 @@ test("a bet size only counts where a wrong one would have been marked", () => {
   const due = (n) => ((s) => dueFor(f, flatten(s), s, 110 * DAY))([{ start: 102 * DAY, mode: "endless", hands: run(102 * DAY, Array(n).fill(bet)) }]);
   assert.deepEqual([3, 4].map((n) => [due(n).ready, due(n).need]), [[false, 4], [true, 4]]);
   assert.match(slowSay("sizing-small"), /We never mark the size of a bet on the flop/);
+  assert.match(slowSay("bluff-check"), /call a check wrong only when it clearly costs/);
   assert.equal(slowSay(ID), "");
 });
 

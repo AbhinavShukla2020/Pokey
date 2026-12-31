@@ -41,9 +41,10 @@ test("a real habit is found, named exactly, and becomes the plan", () => {
   // never bluffing shows all the same, by free choices (LEANS in patterns.js): after 400 answers it was named for 16 of 20 players, after 800 for 19.
   // Here twelve of them play, where it used to be five. "Some sign" (the second number) went from all to 90%: one of the twelve meets only 17 spots
   // in four weeks where a check is wrong and falls for 5, too few to claim anything from, so the app is right to say nothing. The exact name stays at 80%.
+  // Since 30 December 2026 fewer checks are wrong (lateLine in model.js): 9 of these twelve are named exactly and 11 show some sign, so the lines are 50% and 80%, by the rule of the next lines.
   // "One bet size" was asked of five players at 40% and 60%. With 84 players it is named for 51% and shows some sign for 71%, and with EARLY (menu.js) for 46% and 68%:
   // five players miss that by chance alone. So twelve play, and the lines are where such a rate falls under them about once in fifty.
-  for (const [name, clear, seen, n, days] of [["calls from the blinds", 1, 1, 3, 18], ["never bluffs", 0.8, 0.9, 12, 28], ["one bet size", 0.25, 0.5, 12, 28], ["one pair with many in", 0.4, 0.6, 5, 28]]) {
+  for (const [name, clear, seen, n, days] of [["calls from the blinds", 1, 1, 3, 18], ["never bluffs", 0.5, 0.8, 12, 28], ["one bet size", 0.25, 0.5, 12, 28], ["one pair with many in", 0.4, 0.6, 5, 28]]) {
     const l = some(name, n, { days });
     const got = `${name}: ${JSON.stringify(l.map((r) => [last(r).leaks.map((x) => x.title), last(r).signTitles]))}`;
     assert.ok(share(l, (r) => last(r).says.includes(2)) >= clear, got);
@@ -94,9 +95,11 @@ test("a habit that goes is noticed within weeks, one that stays is not praised",
   // Told although nothing changed: 4 of 640 with a habit that stays (5 of 640 before) and none of 160 without one. Twenty players are far too few for such rates.
   // Folds to small bets: 32 of 40 fresh players who stop are told, and none of 190 who go on. One bet size: 25 of 80, and none of 200; mostly it is never found, since few bets can show it.
   const told = (l) => l.filter((r) => r.looks.some((x) => x.gains.length)).length;
-  assert.ok(told(some("learns: never bluffs", 16, { days: 40, perDay: 40 })) >= 8);
+  // Since 30 December 2026 a seldom check is wrong only from 4% of the pot on turns and 12% on rivers, and few checks cost that much. Of 24 players who stop never bluffing 19 are still
+  // named, but 3 are told within 60 days that it has gone; with the old line it was 15 within 40, and hardly anybody after that. More weeks do not help: what was seen before the focus stays little.
+  // So nothing is asked of the app here, and it says itself that this one is slow to prove (slowSay in retest.js). 24 who go on never bluffing: none told in 60 days.
   assert.equal(told(some("never bluffs", 3, { days: 30, perDay: 40 })), 0);
-  assert.ok(told(some("learns: folds to small bets", 8, { days: 40, perDay: 40 })) >= 3);
+  assert.ok(told(some("learns: folds to small bets", 8, { days: 40, perDay: 40 })) >= 5); // 15 of 16 in 40 days, by the lines of today
   assert.equal(told(some("folds to small bets", 3, { days: 30, perDay: 40 })), 0);
 });
 
