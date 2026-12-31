@@ -1160,7 +1160,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const old = dock.querySelector(".acts:not(.told)");
     const box = h("div.acts", list.map((x, k) => h("button.act", { type: "button", class: k > 0 && actColor(x.a, d.acts) === "var(--bet1)" ? "pale" : "", style: { "--c": x.all?.length > 1 ? "var(--bet2)" : actColor(x.a, d.acts) }, onclick: (ev) => !quick(ev) && pickAct(x.i) },
       x.text, sub(d, x, k))));
-    old ? old.replaceWith(box) : fill(dock, d.howMuch && h("p.pr-ask", "You bet. How much?"), box);
+    old ? old.replaceWith(box) : fill(dock, d.again && h("p.pr-ask", "You have had every hand of this drill. They now come again."), d.howMuch && h("p.pr-ask", "You bet. How much?"), box);
   };
   const sub = (d, { a, all }, i) => {
     const t = a.t === "c" ? unit().chips(d.toCall) : a.t === "b" && !a.allin && !(all?.length > 1) ? unit().chips(a.to) : "";
