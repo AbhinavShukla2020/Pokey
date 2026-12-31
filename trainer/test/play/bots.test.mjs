@@ -183,9 +183,9 @@ test("turns and rivers with several players are graded once they are settled, an
   await bot.gradeCrowd(g, g.spots[0], g.notes, ask, 1);
   await bot.gradeCrowd(g, g.spots[1], g.notes, ask, 60000);
   const [turn, river] = g.notes;
-  const { DOUBT } = await import("../../web/js/multiway-lib.js");
+  const { DOUBT, CHECKING } = await import("../../web/js/multiway-lib.js");
   assert.equal(turn.state, "none");
-  assert.match(turn.why, DOUBT.device[2][3] === null ? new RegExp(bot.TOO_MANY) : /^Not graded: .* did not get far enough/);
+  assert.match(turn.why, DOUBT.device[2][3] === null ? new RegExp(CHECKING) : /^Not graded: .* did not get far enough/);
   assert.equal(river.state, "graded", river.why);
   assert.equal(river.grade, "blunder");
   assert.equal(river.d.ev[0], 0);
