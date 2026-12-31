@@ -35,7 +35,7 @@ export const isCrowd = (l) => /three or more players|several players/i.test(l.ti
 
 if (process.argv[1]?.endsWith("crowd-players.mjs")) {
   const [each = 20, days = 28, perDay = 40, only] = process.argv.slice(2);
-  const pool = poolOf(process.env.POOL);
+  const pool = await poolOf(process.env.POOL);
   const app = await loadApp();
   const pc = (x) => Math.round(100 * x) + "%";
   for (const name of [...PLANTED, "one pair with many in", ...OTHERS].filter((k) => !only || only.split(";").includes(k))) {

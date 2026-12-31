@@ -12,7 +12,7 @@ import { roughness } from "./tutor-facts.js";
 import { crowdRough } from "./tutor-crowd.js";
 import { MARKED_PLAYS, MARK_SAY, NO_MARK } from "./how-exact.js";
 import { faced, noTurn, openPot, potOf, shutTurn } from "./multiway-lib.js";
-import { UNGRADED, hinted, noLonger } from "./guessed-answers.js";
+import { UNGRADED, hinted, lostRiver, noLonger, riversToday } from "./guessed-answers.js";
 
 /** The icons live with the app's frame, which this file must not start by itself (tests draw cards without a page). */
 let app = null;
@@ -39,6 +39,7 @@ const wrote = ({ t, to }) => (to === undefined ? t : t + Math.round(to * 100));
 const marksOf = (q) => q.mk && (q.mv === MARKS ? q.mk.filter((i) => still.get(cardOf(q))?.has(wrote(readAct(q.acts[i])))) : []);
 /** To be waited for before a card from a stored chat is drawn or spoken of. Never fails. */
 export async function marksToday(q) {
+  await riversToday([q]);
   if (!q?.mk || still.has(cardOf(q))) return;
   try {
     const [, id, key] = q.k.split("|");
@@ -49,7 +50,9 @@ export async function marksToday(q) {
   }
 }
 /** Has the card lost a mark since it was kept? Then the reasons kept with it speak of a mark that is gone. */
-export const lostMark = (q) => !!q.mk && marksOf(q).length < q.mk.length;
+export const lostMark = (q) => (!!q.mk && marksOf(q).length < q.mk.length) || lostRivers(q).length > 0;
+/** The plays of a river card that have no grade today, and may have had one (guessed-answers.js). */
+const lostRivers = (q) => q.acts.map((_, i) => i).filter((i) => lostRiver(q, i) && !q.un?.includes(i));
 /**
  * A decision as plain data: an attempt (model.js) without its choice, plus what the card shows.
  *   fr, ev exact shares and values, call to call, st the player's stack, h the story, x how far the solve is from perfect
@@ -63,17 +66,17 @@ export function pack(d) {
 /** Its shares, or the words that stand for them. */
 export const told = (q) => inWords(thin(q), q.fr);
 /** Enough of a decision for grade() and labels. */
-export const thin = (q) => ({ un: q.un, ...(q.mk && { marks: marksOf(q) }), ...(hinted(q) && { hint: true }), freq: q.fr, ev: q.ev || null, ...(q.dp && { deep: q.dp }), ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, view: { source: q.src, ...(q.cu && { close: q.cu, wrong: q.wr, lead: q.ld }) }, key: q.k, hero: { cards: q.c }, ...(q.opened && { opened: q.opened }), acts: q.acts.map(readAct) });
+export const thin = (q) => ({ un: lostRivers(q).length ? [...(q.un || []), ...lostRivers(q)] : q.un, ...(q.mk && { marks: marksOf(q) }), ...(hinted(q) && { hint: true }), freq: q.fr, ev: q.ev || null, ...(q.dp && { deep: q.dp }), ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, view: { source: q.src, ...(q.cu && { close: q.cu, wrong: q.wr, lead: q.ld }) }, key: q.k, hero: { cards: q.c }, ...(q.opened && { opened: q.opened }), acts: q.acts.map(readAct) });
 /** A stored answer keeps the grade it was given; its rounded shares could tip a close one over. One from a street that is not graded any more loses it. */
-export const gradeOf = (q, i) => (q.mk ? grade(thin(q), i) : noLonger(q) ? { ...UNGRADED, ...(hinted(q) && { hint: true }) } : q.was && q.was.a === i && GRADES[q.was.g] ? was(q, i) : grade(thin(q), i));
+export const gradeOf = (q, i) => (q.mk ? grade(thin(q), i) : noLonger(q) ? { ...UNGRADED, ...(hinted(q) && { hint: true }) } : q.was && q.was.a === i && GRADES[q.was.g] && !lostRiver(q, i) ? was(q, i) : grade(thin(q), i));
 /** One kept without a grade tells again why. */
 const was = (q, i) => (!counts(q.was.g) && tiedBy(q, i) ? { ...UNGRADED, tied: tiedBy(q, i) } : { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score });
 /** A stored answer (model.js attempt) as a card's record. What it never kept, such as the betting, stays unknown. */
-export const unpack = (a) => ({ t: a.t, k: a.k, d: a.d, s: a.s || 0, c: a.c, b: a.b || [], p: a.p, acts: a.acts, f: a.f, e: a.e, fr: (a.f || []).map((x) => x / 100), ev: a.e || null, pot: a.pot, n: a.n || "A hand", was: { a: a.a, g: a.g, l: num(a.l) ? a.l : null }, ...(a.opened && { opened: a.opened }), ...(a.h && { h: a.h }), ...(a.src && { src: a.src, x: a.x ?? null }), ...(a.bh && { bh: 1 }) });
+export const unpack = (a) => ({ t: a.t, k: a.k, d: a.d, s: a.s || 0, c: a.c, b: a.b || [], p: a.p, acts: a.acts, f: a.f, e: a.e, fr: (a.f || []).map((x) => x / 100), ev: a.e || null, pot: a.pot, n: a.n || "A hand", was: { a: a.a, g: a.g, l: num(a.l) ? a.l : null }, ...(a.opened && { opened: a.opened }), ...(a.h && { h: a.h }), ...(a.rv && { rv: a.rv }), ...(a.src && { src: a.src, x: a.x ?? null }), ...(a.bh && { bh: 1 }) });
 /** The stored form of an answer to it, as every other answer is stored. */
 export function answered(q, i, now = Date.now()) {
   const g = gradeOf(q, i);
-  return { t: now, k: q.k, d: q.d, s: q.s, c: q.c, b: q.b, p: q.p, a: i, acts: q.acts, f: q.f, e: q.e, g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: q.pot, n: q.n, ...(q.ac && { ac: q.ac }), ...(q.off !== undefined && { off: q.off }), ...openKept(thin(q), i, g) };
+  return { t: now, k: q.k, d: q.d, s: q.s, c: q.c, b: q.b, p: q.p, a: i, acts: q.acts, f: q.f, e: q.e, g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: q.pot, n: q.n, ...(q.ac && { ac: q.ac }), ...(q.off !== undefined && { off: q.off }), ...(q.rv && { rv: q.rv }), ...openKept(thin(q), i, g) };
 }
 const num = (x) => typeof x === "number" && Number.isFinite(x);
 const cards = (l, n) => Array.isArray(l) && l.length <= n && l.every((c) => Number.isInteger(c) && c >= 0 && c < 52);

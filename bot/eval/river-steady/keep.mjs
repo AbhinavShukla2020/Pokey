@@ -1,7 +1,8 @@
-// Which marks of the stored three-player rivers two longer solves repeat, by the rule of ../RIVER-STEADY.md; the others lose their grade.
+// Which marks of the stored rivers with three or more players two longer solves repeat, by the rule of ../RIVER-STEADY.md; the others lose their grade.
 //   node keep.mjs S1.json S2.json [write]      from trainer/engine/examples/riverranges.rs. `write` puts them into trainer/web/data/multi/*.bin (nodes[].wide = for every choice the hands whose line is widened)
 import fs from "node:fs";
 import zlib from "node:zlib";
+import crypto from "node:crypto";
 const T = new URL("../../../trainer/", import.meta.url);
 globalThis.pokeyAllSpots = true;
 const { load, stop } = await import(new URL("test/tutor/app.mjs", T).href);
@@ -15,7 +16,7 @@ const all = {};
 for (const id of Object.keys(long[0])) {
   const pot = await L.openPot(id);
   const s = pot.streets.find((x) => x.cards.length === 5);
-  if (s.nodes.some((x) => x.wide)) throw new Error(`${id}: marks were taken off already; begin with the file as it was`);
+  if (write && s.steady) throw new Error(`${id}: was done already; begin with the file as multilib made it`);
   const by = long.map((l) => new Map(l[id].nodes.map((n) => [n.path.join("."), n])));
   const t = { marks: 0, w: 0, off: 0, offW: 0, also: 0, alsoW: 0, wrong: 0, wrongOff: 0, right: 0, rightOff: 0, bad: 0, plays: {}, places: new Map() };
   for (const x of s.nodes) {
@@ -89,6 +90,8 @@ for (const id of Object.keys(long[0])) {
     const head = JSON.parse(buf.subarray(4, 4 + n));
     const street = head.streets.find((y) => y.board === s.board);
     for (const x of street.nodes) { const y = s.nodes.find((z) => z.s.join() === x.s.join()); if (y.wide) x.wide = y.wide; }
+    // Which numbers this was held against. test/multiway/steady.test.mjs fails for a file whose numbers are others.
+    street.steady = crypto.createHash("sha256").update(buf.subarray(4 + n)).digest("hex").slice(0, 16);
     const text = Buffer.from(JSON.stringify(head));
     const len = Buffer.alloc(4);
     len.writeUInt32LE(text.length);

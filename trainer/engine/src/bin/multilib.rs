@@ -18,6 +18,9 @@
 //! already in the pot not counted as ours), `noise[acts][hands]` (u8, `unit` bb: one standard error of the
 //! distance to the best action, 255 = unknown) and `eq[hands]` (u8, 200 = wins always) in that order.
 //!
+//! A river with three or more players stored anew needs `bot/eval/river-steady/keep.mjs` afterwards, which takes away the marks that longer solves do not repeat (bot/eval/RIVER-STEADY.md); trainer/test/multiway/steady.test.mjs
+//! fails until then.
+//!
 //! Accuracy, per street: `ref` is what the exact checker (`bot/exact`) found on test spots solved with as many rounds,
 //! `crowd::left`; `gain` is what was found for each player of this very pot, on rivers and on turns with up to three players. On a flop that search
 //! groups river hands and reads far too low, so it is not made there and `gain` is empty.

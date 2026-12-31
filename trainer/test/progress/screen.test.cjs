@@ -163,10 +163,11 @@ const shots = process.argv[2];
     await p.end();
   });
   // Heads-up calls that are fine, and the same calls with three players in that are not. On the river: with three players that is the street that is graded.
+  const RIVERS = +/RIVERS = (\d+)/.exec(require("node:fs").readFileSync(require("node:path").join(__dirname, "../../web/js/model.js"), "utf8"))[1]; // stamped on answers of today
   const crowd = (n) => ({ crowd: { start: Date.now() - 36e5, drill: "mixed", mode: "endless", at: 1, hands: Array.from({ length: n }, (_, i) => {
     const many = i % 3 === 0;
     const bad = many ? i % 2 : i % 10 === 1;
-    return { t: Date.now() - 36e5 + i * 1000, k: many ? "mw|btn-sb-bb-Kd8c5h|2.0.0.1" : "btn-bb-Kd8c5h|0.1.2s.0.3c.0", d: many ? "mw-late" : "river-call", s: 3, c: [21, 16], b: [46, 24, 1, 0, 33], p: "BB", a: bad ? 1 : 0, acts: ["f", "c", "r9"], f: [95, 5, 0], e: [0, -1, -3], g: bad ? "blunder" : "best", l: bad ? 1 : 0, pot: 8, n: many ? "BTN raises, both blinds call" : "BB vs BTN, raised pot" };
+    return { t: Date.now() - 36e5 + i * 1000, k: many ? "mw|btn-sb-bb-Kd8c5h|2.0.0.1" : "btn-bb-Kd8c5h|0.1.2s.0.3c.0", d: many ? "mw-late" : "river-call", s: 3, c: [21, 16], b: [46, 24, 1, 0, 33], p: "BB", a: bad ? 1 : 0, acts: ["f", "c", "r9"], f: [95, 5, 0], e: [0, -1, -3], g: bad ? "blunder" : "best", l: bad ? 1 : 0, pot: 8, ...(many && { rv: RIVERS }), n: many ? "BTN raises, both blinds call" : "BB vs BTN, raised pot" };
   }) } });
   for (const size of [[1280, 800], [390, 844]]) await test(`progress: three or more players are a subject of their own, ${size[0]}`, async () => {
     const p = await open("progress", { size, sessions: crowd(99) });

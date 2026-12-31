@@ -251,7 +251,7 @@ export async function dealWhole({ n = 6, flops: had = [], avoid, hard = false } 
 /** The hand a decision belongs to, to go on with: after the page was left and opened again. */
 export function wholeFrom(d, { flops: had = [], hard = false, turned = false } = {}) {
   const x = d.street ? null : readPreKey(d.key);
-  const inner = d.street ? playOn(d, !hard) : null;
+  const inner = d.street ? playOn(d, !hard, hard) : null;
   if (d.street && !inner) return null;
   return hand(d, x?.line || [], { n: x?.players || d.seats.length, had, hard, inner, turned });
 }
@@ -267,7 +267,7 @@ function hand(d, line0, { n, had, hard, plan = null, inner = null, turned = fals
   async function flop(line, right = false) {
     const key = line.join(" ");
     if (plan && key === plan.line.join(" ")) {
-      const x = await fullHand({ entry: plan.entry, hero: plan.entry.seats.indexOf(seat), cards, via: plan.via }).catch(() => null);
+      const x = await fullHand({ entry: plan.entry, hero: plan.entry.seats.indexOf(seat), cards, via: plan.via, late: true }).catch(() => null);
       if (gone) throw (x?.stop(), new Error("cancelled"));
       if (x?.state.decision) return (x.state.decision.picked = true), { inner: x };
     }
@@ -285,7 +285,7 @@ function hand(d, line0, { n, had, hard, plan = null, inner = null, turned = fals
       const free = (swapped) => !parse(base.board).some((c) => cards.includes(swapped(c)));
       let x;
       try {
-        x = await fullHand({ entry: recolour(base, Math.random, free), hero: base.seats.indexOf(seat), cards, fair: !hard });
+        x = await fullHand({ entry: recolour(base, Math.random, free), hero: base.seats.indexOf(seat), cards, fair: !hard, late: hard });
       } catch (e) {
         if (e.out) return { over: off(right ? "gap" : "range") };
         if (gone || ++failed > 3) throw e; // its file cannot be had: another flop

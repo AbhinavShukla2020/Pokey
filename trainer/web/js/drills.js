@@ -1931,7 +1931,7 @@ export async function fullHand(opt = {}) {
   const hc = given >= 0 ? given : draw(Array.from(root.reach[p], (w, c) => (COMBOS[c].some((x) => root.board.includes(x)) ? 0 : w)));
   // `via`: the other player holds a hand that plays this way, as often as each of them does, and does play so: {steps, i: their play at the end of them}.
   const from2 = opt.via && (await solved(tree, opt.via.steps, how));
-  const hand = playFrom(entry, p, hc, root, opt.fair, opt.via && { ...opt.via, node: from2, keen: 1 });
+  const hand = playFrom(entry, p, hc, root, opt.fair, opt.via && { ...opt.via, node: from2, keen: 1 }, opt.late);
   await hand.begin(opt.onProgress);
   return hand;
 }
@@ -1940,28 +1940,55 @@ export async function fullHand(opt = {}) {
  * follows the solver's own play, as between the later streets. A turn, a river or a flop more than half done that is being solved for later
  * is finished first. Any other flop begins again afterwards: the answer would have stopped it anyway.
  */
-export function playOn(d, fair = false) {
+export function playOn(d, fair = false, late = false) {
   if (!d.entry || d.proxy || d.street < 1) return null;
-  const hand = playFrom(d.entry, d.view.player, combo(...d.hero.cards), d.view, fair);
+  const hand = playFrom(d.entry, d.view.player, combo(...d.hero.cards), d.view, fair, null, late);
   hand.state = { decision: d, steps: d.path, w: { node: d.view, trail: d.trail, tree: d.tree, local: d.steps } };
   return hand;
 }
 
 /** How often the next card of a hand played on is chosen to leave a hard decision, as long as nobody is waiting for it. */
 const KEEN = 0.4;
+/**
+ * `late`, for whole hands on Hard (whole-hand.js): turn and river cards and the other player's plays are looked for that leave a decision the solver is sure about and one kind of play gets wrong.
+ * Which kind of play has to be right is drawn first, before any card is looked at, so no card means that a bet, or a fold, is right more often than it does anyway (test/practice/late-tells.mjs).
+ * tries: other cards on the turn and the river. ms: with the player waiting no further card is begun after so long. `slow`: nor when the last one took longer than that.
+ * folds: how often a hand of theirs that would fold is changed for one that goes on, so that more hands get to a turn; mixed: how often a play is chosen that suits, among those their whole range makes at least `share` of the time.
+ */
+const LATE_PLAY = { tries: [0, 3, 10], ms: 500, slow: 400, folds: 0.5, mixed: 0.8, share: 0.15 };
+/** What a decision of turn or river asks: {sure: the solver's play has a grade, right: its kind, trap: another kind of play is surely wrong}. */
+function askOf(d) {
+  const top = grade(d, mainPlay(d), { simple: true });
+  const sure = counts(top) && top.score === 100;
+  return { sure, right: kindOf(d.acts[mainPlay(d)]), trap: sure && byKind(d).some((g) => ((x) => counts(x) && x.score < 100)(grade(d, g.i, { simple: true }))) };
+}
 /** A hand in progress. `at` is the node the opponent's cards are dealt from. */
-function playFrom(entry, p, hc, at, fair = false, via = null) {
+function playFrom(entry, p, hc, at, fair = false, via = null, late = false) {
   const mine = [...COMBOS[hc]].reverse();
   const dead = [...at.board, ...mine];
-  const vc = draw(Array.from(at.reach[1 - p], (w, c) => (COMBOS[c].some((x) => dead.includes(x)) ? 0 : via ? w * (via.node.at(c)?.freq[via.i] || 0) : w)));
-  const theirs = [...COMBOS[vc]].reverse();
-  const deck = Array.from({ length: 52 }, (_, c) => c).filter((c) => !dead.includes(c) && !theirs.includes(c));
+  /** A hand of theirs that gets to `n` and, with `k`, plays that way there. None of `not` in it. */
+  const foeAt = (n, not, k = -1) => {
+    const w = Array.from(n.reach[1 - p], (x, c) => (x > 0 && !COMBOS[c].some((y) => not.includes(y)) ? x * (k < 0 ? 1 : n.at(c)?.freq[k] || 0) : 0));
+    return sum(w) > 0 ? draw(w) : null;
+  };
+  let vc = (via && foeAt({ reach: at.reach, at: (c) => via.node.at(c) }, dead, via.i)) ?? foeAt(at, dead);
+  const deckFor = (c) => Array.from({ length: 52 }, (_, x) => x).filter((x) => !dead.includes(x) && !COMBOS[c].includes(x));
   const run = at.board.slice(3); // the turn and river, as far as they are known
-  while (run.length < 2) run.push(pick(deck.filter((c) => !run.includes(c))));
+  while (run.length < 2) run.push(pick(deckFor(vc).filter((c) => !run.includes(c))));
   const rolls = Array.from({ length: 40 }, () => Math.random());
   const abort = new AbortController();
   // The next card and, where the opponent's own hand mixes, their play are chosen so that there is something to decide. Not for somebody new.
   const lively = !fair && !isBeginner();
+  const hunts = late && lively;
+  let want = null; // {free, facing}: the kind of play to look for on this street
+  const newWant = () => (want = { free: pick(["check", "raise"]), facing: pick(["fold", "call", "raise"]) });
+  if (hunts) newWant();
+  /** How well a decision suits: 3 what is looked for, 2 another trap against a bet, 1 it has a grade at least, 0 neither. With no bet yet another trap is worth no more than any graded decision: on a river nearly all of them want a bet, so preferred they would make "bet" the answer to everything. */
+  const worth = (d) => {
+    if (d.proxy || d.rough) return 0;
+    const a = askOf(d);
+    return !a.sure ? 0 : !a.trap ? 1 : a.right === want[d.toCall > 0 ? "facing" : "free"] ? 3 : d.toCall > 0 ? 2 : 1;
+  };
   let hurried = true; // is the player waiting for it?
   let hurry = () => {};
   /** Is there a decision here that not every habit gets right? */
@@ -1969,37 +1996,62 @@ function playFrom(entry, p, hc, at, fair = false, via = null) {
     const h = n.player === p && n.at(hc);
     return !!h && !looksAt(entry, n, [[hc, h]])[0].trivial;
   };
+  /** The same for `late`: how well does it suit? */
+  const fitting = (n) => {
+    const h = n.player === p && n.at(hc);
+    return h ? worth(looksAt(entry, n, [[hc, h]], true)[0][1]) : 0;
+  };
 
-  const finish = async (n, i, trail) => {
+  const finish = async (n, i, trail, foe) => {
     const m = n.after(i);
     const back = m.bets.map((b, q) => Math.max(0, b - m.bets[1 - q]));
     const pot = m.pot - sum(back);
     const folded = n.acts[i].t === "f";
     const board = folded ? n.board : [...n.board, ...run.slice(n.board.length - 3)];
-    const won = folded ? +(n.player !== p) : (await equity({ a: [[hc, 1]], b: [[vc, 1]], board: board.map(name).join("") })).equity;
+    const won = folded ? +(n.player !== p) : (await equity({ a: [[hc, 1]], b: [[foe, 1]], board: board.map(name).join("") })).equity;
     const stacks = m.stacks.map((x, q) => x + back[q]);
     const rake = Math.min(RAKE.cap / 100, RAKE.pct * pot); // what the solver took, also from a pot won by a fold
-    return { over: folded ? "fold" : "showdown", won, pot, rake, net: won * (pot - rake) - (depthOf(entry) - stacks[p]), villain: theirs, seat: entry.seats[1 - p], board, stacks, trail: [...trail, { street: n.street, p: n.player, a: n.acts[i], pot: n.pot, i }] };
+    return { over: folded ? "fold" : "showdown", won, pot, rake, net: won * (pot - rake) - (depthOf(entry) - stacks[p]), villain: [...COMBOS[foe]].reverse(), seat: entry.seats[1 - p], board, stacks, foe, trail: [...trail, { street: n.street, p: n.player, a: n.acts[i], pot: n.pot, i }] };
   };
-  /** Play on from an action until it is the hero's turn or the hand ends. */
+  /** Play on from an action until it is the hero's turn or the hand ends. `foe` in the result: their hand, which `late` may have changed for another one that plays this way. */
   const goOn = async (steps, i, w, how) => {
+    let foe = vc;
     for (;;) {
       if (i !== null) {
         const next = w.node.next(i);
-        if (next === "fold" || next === "show") return finish(w.node, i, w.trail);
+        if (next === "fold" || next === "show") return finish(w.node, i, w.trail, foe);
         steps = [...steps, i, ...(next === "card" ? [name(run[w.node.street - 1])] : [])];
       }
       w = await walk(entry, steps, p, hc, how);
-      if (w.node.player === p) return { decision: withLook(await postDecision(entry, steps, mine, w, { drill: "full-hand" })), steps, w };
+      if (w.node.player === p) return { decision: withLook(await postDecision(entry, steps, mine, w, { drill: "full-hand" })), steps, w, foe };
       // The opponent leaves out lines the solver almost never takes, since its answers to them are poor.
-      const all = w.node.at(vc)?.freq || w.node.mix;
+      const all = w.node.at(foe)?.freq || w.node.mix;
       const kept = all.map((x, k) => (w.node.mix[k] < RARE ? 0 : x));
       const q = sum(kept) > 0 ? kept : w.node.mix;
       let t = rolls[steps.length % 40] * sum(q);
       i = q.findIndex((x) => (t -= x) < 0);
       if (i < 0) i = q.indexOf(Math.max(...q));
       if (via && steps.join() === via.steps.join()) i = via.i;
-      else if (lively) {
+      else if (hunts) {
+        const [n, roll] = [w.node, rolls[(steps.length + 20) % 40]];
+        const leads = (k) => n.next(k) === "node" && w.tree.has([...w.local, k]);
+        const often = n.acts.map((_, k) => k).filter((k) => n.mix[k] >= LATE_PLAY.share);
+        let to = i;
+        if (n.street > 1 && roll < LATE_PLAY.mixed) {
+          // What is looked for first, then any other sure trap. Most of them come when the other player bets.
+          const all = [];
+          for (const k of often) all.push([k, leads(k) ? fitting(await w.tree.node([...w.local, k])) : 0]);
+          const most = Math.max(...all.map((x) => x[1]));
+          const good = most > 1 ? all.filter((x) => x[1] === most).map((x) => x[0]) : [];
+          if (good.length && !good.includes(i)) to = good[draw(good.map((k) => n.mix[k]))];
+        }
+        if (to === i && n.acts[i].t === "f" && n.street < 3 && rolls[(steps.length + 10) % 40] < LATE_PLAY.folds) {
+          const on = often.filter((k) => n.acts[k].t !== "f" && n.next(k) !== "show");
+          if (on.length) to = on[draw(on.map((k) => n.mix[k]))];
+        }
+        const other = to === i ? null : foeAt(n, [...dead, ...run], to);
+        if (other !== null) [i, foe] = [to, other];
+      } else if (lively) {
         // Plays the solver mixes with this very hand are worth the same to the opponent, so either is its way. One it seldom makes is never chosen here.
         const leads = (k) => w.node.next(k) === "node" && w.tree.has([...w.local, k]);
         const good = [];
@@ -2008,10 +2060,42 @@ function playFrom(entry, p, hc, at, fair = false, via = null) {
       }
     }
   };
+  /** Another card for the street that `run[at]` opens, tried until `ok`. Null when it was given up. */
+  const tryCard = async (steps, i, w, how, at, card) => {
+    run[at] = card;
+    const stop = new AbortController();
+    const end = () => stop.abort();
+    how.signal?.addEventListener("abort", end, { once: true });
+    const waits = new Promise((res) => (hurry = () => res(null)));
+    const job = goOn(steps, i, w, { ...how, onProgress: undefined, signal: stop.signal }).catch(() => null);
+    // A river takes a moment and is waited for; a turn is not once the player waits.
+    const next = await (hunts && at === 1 ? job : Promise.race([job, waits]));
+    how.signal?.removeEventListener("abort", end);
+    if (!next) end();
+    return next;
+  };
   /** The same, and where a new card leaves nothing to decide, up to two other cards are tried, as long as nobody is waiting. */
   const onward = async (steps, i, w, how) => {
+    const began = performance.now();
     const got = await goOn(steps, i, w, how);
     const at = i === null || w.node.next(i) !== "card" ? -1 : w.node.street - 1;
+    if (hunts && at >= 0) {
+      newWant();
+      const value = (x) => (x.over ? (at === 1 || x.over === "showdown" ? 0 : -1) : x.decision.street < at + 2 ? 0 : worth(x.decision));
+      let best = { got, run: [...run], v: value(got) };
+      const others = deckFor(vc).filter((c) => !run.includes(c) && !w.node.board.includes(c));
+      let took = performance.now() - began;
+      for (let k = 0; k < LATE_PLAY.tries[at + 1] && best.v < 3 && others.length && !how.signal?.aborted; k++) {
+        const t = performance.now();
+        if (hurried && (t - began > LATE_PLAY.ms || took > LATE_PLAY.slow)) break;
+        const next = await tryCard(steps, i, w, how, at, others.splice(Math.floor(Math.random() * others.length), 1)[0]);
+        took = performance.now() - t;
+        if (next && value(next) > best.v) best = { got: next, run: [...run], v: value(next) };
+      }
+      run.splice(0, 2, ...best.run);
+      if (best.v > 1) best.got.decision.picked = true;
+      return best.got;
+    }
     const dull = (x) => x.over || x.decision.proxy || x.decision.rough || x.decision.look.trivial;
     // Now and then a card is looked for after which most simple rules go wrong. Left to chance the later streets are too often what they look like.
     const keen = lively && Math.random() < (via?.keen ?? KEEN);
@@ -2020,18 +2104,11 @@ function playFrom(entry, p, hc, at, fair = false, via = null) {
     let spare = dull(got) ? null : { got, run: [...run] }; // one with something to decide, where no harder one turns up
     const [was, look] = [[...run], (c) => sayings({ ...got.decision, board: [...w.node.board, c], acts: got.decision.acts }).map((x) => x.kind).join()];
     for (let k = 0; k < 2 && !hurried && !how.signal?.aborted; k++) {
-      const others = deck.filter((c) => !was.includes(c) && !run.includes(c));
+      const others = deckFor(vc).filter((c) => !was.includes(c) && !run.includes(c));
       const news = others.filter((c) => look(c) !== got.decision.look.look);
-      run[at] = pick(news.length ? news : others);
-      const stop = new AbortController();
-      const end = () => stop.abort();
-      how.signal?.addEventListener("abort", end, { once: true });
-      const waits = new Promise((res) => (hurry = () => res(null)));
-      const next = await Promise.race([goOn(steps, i, w, { ...how, onProgress: undefined, signal: stop.signal }).catch(() => null), waits]);
-      how.signal?.removeEventListener("abort", end);
+      const next = await tryCard(steps, i, w, how, at, pick(news.length ? news : others));
       if (next && fine(next)) return next;
       if (next && !spare && !dull(next)) spare = { got: next, run: [...run] };
-      else end();
     }
     run.splice(0, 2, ...(spare?.run || was));
     return spare?.got || got;
@@ -2072,6 +2149,7 @@ function playFrom(entry, p, hc, at, fair = false, via = null) {
     hand.state = await (ahead?.i === i ? ahead.job.catch((e) => { if (abort.signal.aborted) throw e; return fresh(); }) : fresh());
     hear = null;
     hurried = false;
+    vc = hand.state.foe ?? vc;
     prepare();
     return hand.state;
   };
@@ -2082,6 +2160,7 @@ function playFrom(entry, p, hc, at, fair = false, via = null) {
   hand.begin = async (onProgress) => {
     hand.state = await first(() => onward([], null, null, { now: true, onProgress }));
     hurried = false;
+    vc = hand.state.foe ?? vc;
     prepare();
   };
   return hand;
