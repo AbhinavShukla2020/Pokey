@@ -1,0 +1,61 @@
+// "Play the hand out" in the browser: nothing is told before a hand is over, and a player who always checks hears of it at the end of one, in sight.
+//   URL=http://localhost:PORT/ [OUT=folder for pictures] node test/practice/whole-hand.test.cjs     (turns and rivers are solved: a few minutes)
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+const URL_ = process.env.URL || "http://localhost:8123/";
+const HANDS = 90; // checking was named after 40 hands when it was counted
+(async () => {
+  let bad = 0;
+  const ok = (what, f) => { try { f(); console.log("ok  ", what); } catch (e) { bad++; console.log("FAIL", what, e.message); } };
+  const b = await chromium.launch();
+  const c = await b.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await c.newPage();
+  p.setDefaultTimeout(90000);
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  await c.addInitScript(() => localStorage.setItem("pokey:meta:settings", localStorage.getItem("pokey:meta:settings") || JSON.stringify({ playOut: false, theme: "dark" })));
+  await p.goto(`${URL_}#practice`);
+  await p.waitForSelector("#rail");
+  await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { mode: "hand" })));
+  const leaks = [];
+  let lean = null;
+  let stopped = null;
+  let hands = 0;
+  for (; hands < HANDS && !(lean && stopped); hands++) {
+    let bar = null;
+    for (let k = 0; k < 14; k++) {
+      await p.waitForFunction(() => document.querySelector(".acts .act") || document.querySelector(".pr-next"));
+      if (await p.locator(".pr-next").count()) break;
+      const now = await p.innerText(".pr-stats");
+      const figures = now.replace(/^\d+ hands?/, "");
+      if (bar !== null && figures !== bar) leaks.push(`${bar} -> ${figures}`);
+      bar = figures;
+      if (await p.locator(".pr-fb .pr-grade").count()) leaks.push("a verdict before the end");
+      await p.waitForTimeout(320); // the second half of a double tap does nothing
+      const acts = await p.locator(".acts .act").allInnerTexts();
+      const first = (...l) => l.map((r) => acts.findIndex((x) => r.test(x))).find((i) => i >= 0) ?? 0;
+      await p.locator(".acts .act").nth(k ? first(/^Check/, /^Fold/) : first(/^Raise to 2/, /^Call/)).click();
+      await p.waitForTimeout(80);
+    }
+    await p.waitForTimeout(300);
+    const box = p.locator(".pr-lean");
+    if (!lean && (await box.count())) {
+      lean = { text: await box.innerText(), at: await box.boundingBox(), dock: await p.locator(".pr-next").boundingBox(), hands: hands + 1 };
+      if (process.env.OUT) await p.screenshot({ path: `${process.env.OUT}/lean.png` });
+    }
+    if (!stopped && /stops here/.test(await p.innerText(".pr-stage .pr-spot"))) {
+      stopped = await p.innerText(".pr-side");
+      if (process.env.OUT) await p.screenshot({ path: `${process.env.OUT}/stops.png`, fullPage: true });
+    }
+    await p.locator(".pr-next").click();
+    await p.waitForTimeout(80);
+  }
+  ok("nothing is told before the hand is over", () => assert.deepEqual(leaks, []));
+  ok(`always checking is said at the end of a hand (${lean?.hands})`, () => assert.match(lean?.text || "", /check/i));
+  ok("and its first line is in sight on a phone", () => assert.ok(lean && lean.at.y >= 0 && lean.at.y + 40 < lean.dock.y, JSON.stringify(lean)));
+  if (stopped) ok("a hand that stops says why in words", () => assert.match(stopped, /has no answer|nobody can say|the hand stops/));
+  else console.log("note no hand stopped in", hands);
+  ok("no errors", () => assert.deepEqual(errors, []));
+  await b.close();
+  process.exit(bad ? 1 : 0);
+})().catch((e) => { console.error("FAIL", e); process.exit(1); });
