@@ -18,7 +18,9 @@
 --cloth-hi:light-dark(#17707e,#222);--cloth:light-dark(#0f5a67,#171717);--cloth-lo:light-dark(#0b4853,#0f0f0f);
 --rail-hi:light-dark(#fff,#2b2b2b);--rail:light-dark(#f4f6f9,#1d1d1d);--rail-lo:light-dark(#d9dfe6,#101010);--trim:light-dark(#c3ccd6,#4a4a4a);
 --t-hi:light-dark(#e4f1f3,#191919);--t:light-dark(#d3e6e9,#111);--t-lo:light-dark(#c0d9dd,#0a0a0a);--t-ink:light-dark(#11161d,#f5f5f5);--t-soft:light-dark(#3c4b57,#a6a6a6);--t-line:light-dark(#0b485333,#ffffff1c);
---plate:light-dark(#fff,#1e1e1e);--plate-ink:light-dark(#11161d,#f5f5f5);--plate-soft:light-dark(#56606d,#b4b4b4);--plate-out:light-dark(#ffffff8c,#00000059);--me:light-dark(#11161d,#fff);--me-ink:light-dark(#fff,#000);--me-soft:light-dark(#c3ccd6,#555);
+--plate:light-dark(#fff,#262626);--plate-ink:light-dark(#11161d,#f5f5f5);--plate-soft:light-dark(#56606d,#b4b4b4);--plate-out:light-dark(#ffffff8c,#00000059);--me:light-dark(#11161d,#fff);--me-ink:light-dark(#fff,#000);--me-soft:light-dark(#c3ccd6,#555);
+/* chips: half, 1, 5, 25, 100, 500, cents; each with the colour of its edge spots */
+--ch05:#3f86c6;--ch1:#f1f3f5;--ch1s:#66788c;--ch5:#c5362e;--ch25:#1f8450;--ch100:#2a3038;--ch100s:#e9c46a;--ch500:#7a4bb0;--chc:#c98a4b;--chs:#fff;
 /* drawings on the table's cloth: edge of a white card, a quiet shape, an empty chair, a line */
 --art-edge:light-dark(#0b485366,#0000);--art-dim:light-dark(#0b48532e,#ffffff33);--art-seat:light-dark(#0b485361,#ffffff1f);--art-line:light-dark(#0b4853,#f5f5f5);--art-alt:light-dark(#edf4f5,#e6e6e6);
 --felt:var(--cloth);--felt2:var(--cloth-lo);--onfelt:#f4f9fa;
@@ -99,7 +101,7 @@ kbd{font:600 12px/1.3 var(--body);border:1px solid currentColor;border-radius:5p
 /* the table. .felt is the window on it, .tt the table itself, larger than the window so its edge is cropped. */
 .felt{position:relative;container-type:size;overflow:clip;aspect-ratio:1.5;color:var(--onfelt);border-radius:16px;background:var(--floor)}
 /* everything on the table grows with it: plates and chips in --pl and --chip, the board in --w1, the player's cards in --w2 */
-.felt>*{--w1:clamp(34px,min(12.4cqw,14.2cqh),124px);--w2:clamp(46px,min(16cqw,17.5cqh),146px);--pl:clamp(14px,2.7cqmin,23px);--chip:clamp(25px,4.7cqmin,42px)}
+.felt>*{--w1:clamp(34px,min(12.4cqw,14.2cqh),124px);--w2:clamp(46px,min(16cqw,17.5cqh),146px);--pl:clamp(14px,3.4cqmin,26px);--chip:clamp(25px,4.7cqmin,42px)}
 .felt.full>*{--w1:clamp(32px,min(11.2cqw,13cqh),116px);--w2:clamp(46px,min(15cqw,16cqh),132px)}
 .felt.five>*{--w1:clamp(32px,min(11.2cqw,14.2cqh),120px)}
 .tt{--rw:clamp(9px,2.7cqmin,20px);--mk:clamp(46px,15cqmin,112px);position:absolute;inset:-7% -9% 7%;border-radius:47%/50%;background:linear-gradient(var(--rail-lo),var(--rail) 60%,var(--rail-hi));box-shadow:0 0 0 1px light-dark(#11161d14,#ffffff14),0 26px 44px -22px light-dark(#11161d66,#000c)}
@@ -110,53 +112,49 @@ kbd{font:600 12px/1.3 var(--body);border:1px solid currentColor;border-radius:5p
 :is(.felt,.wk-felt,.qf-felt,.pg-table,.hm-art,.pr-big,.mo-hands,.course-hero,.ln-prize,.ln-art,.qf-mix,.qf-art,.eq-felt,.baize,.ar,.ln-bolt,.tf-mark,.co-tip){--cloth-hi:var(--t-hi);--cloth:var(--t);--cloth-lo:var(--t-lo);--onfelt:var(--t-ink);--t-mark:var(--t-line)}
 .seat{position:absolute;width:max-content;transform:translate(-50%,-50%);display:grid;justify-items:center;z-index:1}
 .plate{display:grid;background:var(--plate);border-radius:8px;padding:.28em .78em .36em;text-align:center;font-size:var(--pl);line-height:1.15;min-width:4.4em;white-space:nowrap;color:var(--plate-ink);box-shadow:0 0 0 1px light-dark(#11161d14,#ffffff1f),0 4px 12px -4px light-dark(#11161d59,#0009)}
-.plate b{font-weight:700;font-size:1.07em}.plate span{color:var(--plate-soft)}
-.seat.out .plate{background:var(--plate-out);box-shadow:none;padding-block:3px 4px;color:var(--t-soft);font-size:max(13px,calc(var(--pl)*.86));min-width:4.5em}.seat.out .plate b{font-size:1.16em;font-weight:600}.seat.out .plate span{color:var(--t-soft)}
+.plate b{font-weight:600;font-size:1em;color:var(--plate-soft)}.plate span{color:var(--plate-soft)}.plate .stk{font:800 1.24em/1.05 var(--disp);height:1.05em;color:var(--plate-ink)}.seat.allin .stk{color:var(--warn)}
+/* whose turn it is */
+.seat.asks .plate.plate{box-shadow:0 0 0 2px var(--bg),0 0 0 5px var(--brand)}.playroom .seat.asks:not(.turn) .plate.plate,:is(.pr.done,.pr.playing) .seat.asks .plate.plate{box-shadow:none}
+.seat.out .plate{background:var(--plate-out);box-shadow:none;padding-block:3px 4px;color:var(--t-soft);font-size:max(13px,calc(var(--pl)*.86));min-width:4.5em}.seat.out .plate b{font-size:1.16em;color:inherit}.seat.out .plate .stk{font:inherit;height:auto;color:inherit}:where(.felt.places) .seat.out .plate .stk{height:1.302em}
 .seat.top{top:1.8%!important;transform:translateX(-50%)}
 .seat.hero{top:auto!important;bottom:1.6%;transform:translateX(-50%);z-index:2}
-.seat.hero .plate{background:var(--me);color:var(--me-ink);display:flex;gap:.5em;align-items:baseline;padding:.33em .93em .4em;font-size:calc(var(--pl)*1.07);box-shadow:0 0 0 1px #11161d1a,0 5px 14px -4px #11161d80}.seat.hero .plate b{font-size:1.07em;font-weight:800}.seat.hero .plate span{color:var(--me-soft)}
+.seat.hero .plate{background:var(--me);color:var(--me-ink);display:flex;gap:.5em;align-items:baseline;padding:.33em .93em .4em;font-size:calc(var(--pl)*1.07);box-shadow:0 0 0 1px #11161d1a,0 5px 14px -4px #11161d80}.seat.hero .plate b{font-weight:700;color:var(--me-soft)}.seat.hero .plate span{color:var(--me-soft)}.seat.hero .plate .stk{color:var(--me-ink);font-size:1.12em;line-height:1}
 .theirs{gap:0;margin-bottom:-2px}.theirs .card.back{--w:calc(var(--pl)*2)}.theirs .card:first-child{rotate:-6deg;margin-inline-end:-7px}.theirs .card:last-child{rotate:6deg}.theirs .card:not(.back){rotate:none;margin:0 1px}
 .theirs:has(.card:not(.back)){margin-bottom:3px}.theirs .card:not(.back){--w:calc(var(--pl)*2.43)}.theirs .card:not(.back) b{font-size:calc(var(--pl)*1.57)}
 .mine{gap:0;margin-bottom:2px}.mine .card{--w:var(--w2)}.mine .card:first-child{rotate:-3deg;margin-inline-end:-3px}.mine .card:last-child{rotate:3deg}.deal{display:inline-flex}.mine .deal:first-child .card{rotate:-3deg}.mine .deal:last-child .card{margin-inline-end:0}
-.button{position:absolute;right:calc(var(--chip)*-.5);bottom:calc(var(--chip)*-.3);width:var(--chip);height:var(--chip);border-radius:50%;background:#fff;color:#11161d;font:800 max(13px,calc(var(--chip)*.56))/var(--chip) var(--disp);text-align:center;box-shadow:0 0 0 1px #11161d33,0 3px 6px -1px #11161d80;z-index:3}
-.bet.me{background:var(--plate);border-radius:99px;padding:3px 9px}.seat.hero .button{right:calc(var(--chip)*-1.12);bottom:2px}.seat.left .button{right:auto;left:calc(var(--chip)*-.46)}.felt:not(.full,.places) .seat.out:not(.hero,.top) .button{bottom:calc(var(--chip)*-.8)}.full .seat:not(.hero) .button{right:.3em;bottom:calc(var(--chip)*-.9)}.full .seat.left .button{right:auto;left:.3em}
-/* a phone: bets keep to the inside of their seat, however long the number is */
-@container (max-width:480px){.felt:not(.full,.many) .bet.right:not(.me){left:76%!important;transform:translate(-100%,-50%)}.felt:not(.full,.many) .bet.left:not(.me){left:24%!important;transform:translate(0,-50%)}}
-.bet{position:absolute;width:max-content;transform:translate(-50%,-50%);display:flex;gap:7px;align-items:center;font:700 clamp(17px,calc(var(--chip)*.86),32px)/1 var(--disp);z-index:1}
-.bet.top{top:max(24.5%,103px)!important}
+.button{position:absolute;left:0;bottom:0;width:var(--chip);height:var(--chip);border-radius:50%;background:#fff;color:#11161d;font:800 max(13px,calc(var(--chip)*.56))/var(--chip) var(--disp);text-align:center;box-shadow:0 0 0 1px #11161d33,0 3px 6px -1px #11161d80;z-index:3}
+.bet.me{background:var(--plate);border-radius:99px;padding:3px 9px}
+.bet{position:absolute;left:50%;top:50%;width:max-content;transform:translate(-50%,-50%);display:flex;gap:7px;align-items:center;font:700 clamp(17px,calc(var(--chip)*.86),32px)/1 var(--disp);z-index:1}
 /* a folded seat has the size of one that plays, only quieter: nothing moves when somebody folds (`places` in table.js) */
-.theirs.gone{visibility:hidden}.pr.done .gone{display:none}.pr.done .places:not(.full) .seat.out:not(.hero,.top) .button{bottom:calc(var(--chip)*-.8)}.felt.tight.tight>*{--w1:clamp(28px,min(10cqw,11.6cqh),104px);--w2:clamp(36px,min(12.6cqw,14cqh),120px)}:where(.pr:not(.done)) .places .seat.out .plate{padding:.28em .78em .36em;font-size:var(--pl);min-width:4.4em}:where(.pr:not(.done)) .places .seat.out .plate b{font-size:1.07em}
-@container (max-height:340px){:where(.pr:not(.done)) .places .seat.top.out{display:flex;align-items:center;gap:4px}:where(.pr:not(.done)) .places .seat.top.out .button{right:auto;left:calc(var(--chip)*-1.1);bottom:auto}:where(.pr:not(.done)) .felt.places .seat.out .plate span{display:inline}}
+.theirs.gone{visibility:hidden}.pr.done .gone{display:none}.felt.tight.tight>*{--w1:clamp(28px,min(10cqw,11.6cqh),104px);--w2:clamp(36px,min(12.6cqw,14cqh),120px)}:where(.pr:not(.done)) .places .seat.out .plate{padding:.28em .78em .36em;font-size:var(--pl);min-width:4.4em}:where(.pr:not(.done)) .places .seat.out .plate b{font-size:1.07em}
+@container (max-height:340px){:where(.pr:not(.done)) .places .seat.top.out{display:flex;align-items:center;gap:4px}:where(.pr:not(.done)) .felt.places .seat.out .plate span{display:inline}}
 /* the bets of a street that has ended, on their way to the pot (gather in table.js) */
 .going{position:absolute;width:max-content;transform:translate(-50%,-50%);display:flex;gap:7px;align-items:center;font:700 17px/1 var(--disp);z-index:2;pointer-events:none}
 .bet.bare .pile{display:none}
 .felt.still *{animation:none!important}
-.pile{flex:none;position:relative;display:inline-block;width:var(--chip);height:calc(var(--chip)*.76 + (var(--n) - 1)*var(--chip)*.16)}
-.chip{--c1:#f3f6f8;--c2:#5d6c7c;position:absolute;left:0;bottom:calc(3px + var(--k)*var(--chip)*.16);width:var(--chip);height:calc(var(--chip)*.64);border-radius:50%;background:radial-gradient(ellipse closest-side,var(--c1) 56%,#0003 57% 61%,#0000 62%),repeating-conic-gradient(from 12deg,var(--c2) 0 24deg,var(--c1) 24deg 60deg);box-shadow:0 1.5px 0 color-mix(in srgb,var(--c1) 72%,#000),0 3px 0 color-mix(in srgb,var(--c1) 55%,#000),0 5px 6px #0006}
-.chip.v5{--c1:#2b3746;--c2:#dfe6ec}.chip.v25{--c1:#e0ad45;--c2:#4a3710}.chip:not(:first-child){box-shadow:0 1.5px 0 color-mix(in srgb,var(--c1) 72%,#000),0 3px 0 color-mix(in srgb,var(--c1) 55%,#000)}
+/* chips (chips in table.js): seen from a seat, in the colours of a casino, as high as the sum is */
+.pile{flex:none;display:inline-block;width:calc(var(--chip)*var(--pw));height:calc(var(--chip)*var(--ph));filter:drop-shadow(0 2px 2px #0006)}.pile svg{display:block;width:100%;height:100%;overflow:visible}
+.ch{--c1:var(--ch1);--c2:var(--ch1s)}.ch.v5{--c1:var(--ch5);--c2:var(--chs)}.ch.v25{--c1:var(--ch25);--c2:var(--chs)}.ch.v100{--c1:var(--ch100);--c2:var(--ch100s)}.ch.v500{--c1:var(--ch500);--c2:var(--chs)}.ch.v05{--c1:var(--ch05);--c2:var(--chs)}.ch.vc{--c1:var(--chc);--c2:var(--ch1s)}
+.ch .a{fill:var(--c1)}.ch .b{fill:none;stroke:var(--c2)}.ch .d{fill:#0003}.ch .e{fill:none;stroke:#00000073;stroke-width:.7}.ch .f{fill:color-mix(in srgb,var(--c1) 86%,#fff);stroke:var(--c2);stroke-width:.8}
 .middle{position:absolute;inset:0 0 10%;display:grid;place-content:center;justify-items:center;gap:clamp(4px,1.8cqh,12px);pointer-events:none}
 .board{display:flex;gap:clamp(4px,1cqw,8px)}.board:empty{display:none}.board .card{--w:var(--w1)}
-.pot{font-size:calc(var(--pl)*1.07);color:inherit;line-height:1;text-align:center}.pot b{font:800 clamp(27px,7.4cqmin,60px)/1 var(--disp);color:inherit;margin-inline-start:3px}.pot small{min-height:1.2em;line-height:1.2;color:inherit;font-size:var(--pl);display:block;margin-top:5px}
-/* a window of phone height: once there is a board, the seat across bets beside its plate, not onto the cards */
-@container (max-height:520px){.felt:has(.board .card) .bet.top{left:71%!important;top:9%!important}.felt.full:has(.board .card) .bet.top{left:64%!important}}
+.pot{font-size:calc(var(--pl)*1.07);color:inherit;line-height:1;text-align:center}.pot .pile{--chip:clamp(18px,3.6cqmin,32px);vertical-align:-.12em;margin-inline-end:7px}.pot b{font:800 clamp(27px,7.4cqmin,60px)/1 var(--disp);color:inherit;margin-inline-start:3px}.pot small{min-height:1.2em;line-height:1.2;color:inherit;font-size:var(--pl);display:block;margin-top:5px}
 /* a phone: five cards keep clear of the seats beside them, and bets of their owner's cards */
 @container (max-width:480px){.felt.five>*{--w1:min(10cqw,13.6cqh)}}
-@container (max-width:480px) and (min-height:341px){.full .bet.low.right{left:66%!important}.full .bet.low.left{left:32%!important}}
 /* a short window, as on a small phone: the seat across lies flat and the board moves up to clear the player's cards */
-@container (max-height:340px){.felt>*{--chip:21px}.seat.top:not(.out){display:flex;align-items:center;gap:4px}.seat.top .theirs{margin-bottom:0}.seat.top:not(.out) .button{right:auto;left:calc(var(--chip)*-1.1);bottom:auto}.bet.top{top:26%!important}.felt:has(.board .card) .bet.top{left:77%!important;top:9%!important}.bet.high{top:14%!important}.bet.low{top:51%!important}.bet.me{left:79%!important;top:91%!important}.middle{bottom:21%;gap:3px}.pot b{font-size:23px}.pot small{display:none}.seat .plate{padding-block:2px 3px}.seat.out .plate span{display:none}
-.full .theirs:has(.back){display:none}.full .seat:not(.hero) .plate{padding-inline:7px;min-width:0}.bet.high.left{left:25%!important}.bet.high.right{left:70%!important}.bet.low.right{left:69%!important}.full .bet.high.left{left:33%!important}.full .bet.high.right{left:67%!important}.full .bet.low.right{left:71.2%!important}.full .bet.high{top:12%!important}.full .bet.mid{top:50%!important}.full .bet.low{top:68%!important}}
-/* seven seats have two across the top: their bets lie below them, side by side. On a phone an amount with cents is set smaller */
-@container (max-height:340px){.full.n7 .bet.high.left{left:36%!important;top:27%!important}.full.n7 .bet.high.right{left:64%!important;top:27%!important}}
-@container (max-width:480px){.full .bet:not(.me){gap:4px}.full .bet.low.left{left:29%!important}.full .bet.long:not(.me){--chip:15px;font-size:15px;gap:3px}.full .bet.low.right.long{left:71.5%!important}.full .bet.low.left.long{left:28.5%!important}}
+@container (max-height:340px){.felt>*{--chip:18px}.seat:not(.hero) .plate .stk{font-size:1.12em;line-height:1.03;height:1.03em}.felt.places .seat.out .plate .stk{font-size:1em;height:1.15em}.seat.top:not(.out){display:flex;align-items:center;gap:4px}.seat.top .theirs{margin-bottom:0}.middle{bottom:21%;gap:3px}.pot b{font-size:23px}.pot small{display:none}.seat .plate{padding-block:2px 3px}.seat.out .plate span{display:none}
+.full .theirs:has(.back){display:none}.full .seat:not(.hero) .plate{padding-inline:7px;min-width:0}}
+@container (max-height:260px){.pot .pile{display:none}}
+/* on a phone an amount with cents is set smaller */
+@container (max-width:480px){.full .bet:not(.me){gap:4px}.full .bet.long:not(.me){--chip:15px;font-size:15px;gap:3px}}
 /* a low table: the button sits on the inner corner of its plate, since the next seat is right below */
-@container (max-height:260px){.full .seat:not(.hero,.top) .button{bottom:auto;top:-11px;right:-13px}.full .seat.right:not(.hero,.top) .button{right:auto;left:-13px}.full .seat.left:not(.hero,.top) .button{left:auto;right:-13px}}
 /* before the flop the cards of the seat across lie over the bet of the seat to its left */
 @container (min-width:481px) and (max-height:340px){.felt:not(.full,:has(.board .card)):has(.seat.top:not(.out)) .bet.high.left{top:26%!important}}
 /* shorter still, under a long answer: the seat across keeps only its name, clear of the board */
-@container (max-height:215px){.seat.top .theirs:has(.back){display:none}.seat.top:not(.out) .plate{display:flex;gap:.4em;padding-block:1px 2px}.bet.top{left:62%!important;top:34%!important}.felt:has(.board .card) .bet.top{top:9%!important}.felt:has(.board .card) .bet.low.right{left:74%!important}.felt:has(.board .card) .bet.low.left{left:27%!important;top:64%!important}}
-@container (max-height:215px){.felt.full:not(:has(.board .card)) .bet.top{left:50%!important;top:25%!important}.full .bet.high.left{left:31%!important}.full .bet.high.right{left:70%!important}}
+@container (max-height:215px){.seat.top .theirs:has(.back){display:none}.seat.top:not(.out) .plate{display:flex;gap:.4em;padding-block:1px 2px}}
 @media(prefers-reduced-motion:no-preference){.deal:not(.still){display:inline-flex;animation:deal .18s var(--ease) both;animation-delay:calc(var(--i)*30ms)}@keyframes deal{from{opacity:0;transform:translateY(-26px) scale(1.06)}}
-.fresh .bet .pile,.bet.fresh .pile{animation:put .18s var(--ease) both .04s}@keyframes put{from{opacity:0;transform:translateY(-12px)}}
+.fresh .bet,.bet.fresh{animation:put .18s var(--ease) both}@keyframes put{from{opacity:0;transform:translate(calc(-50% + var(--fx,0px)),calc(-50% + var(--fy,-12px)))}}
+.pot.grows .pile{animation:grows .18s var(--ease) both .18s}@keyframes grows{from{opacity:0;transform:scale(.6)}}
 .land{animation:land .18s var(--ease) both}@keyframes land{from{opacity:0;transform:translateY(6px)}}}
 /* action buttons under the table */
 .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
