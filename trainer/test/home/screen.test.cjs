@@ -177,6 +177,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok((await p.locator(".su-game").count()) === 4 && (await p.locator(".hm-plan .btn.main").count()) === 1, "a player with a history is asked too, without losing the day's main button");
   await p.waitForFunction(() => document.querySelectorAll(".hm-row").length > 1);
   ok(/today's session/i.test(await lead(p)), "Home: today's session first");
+  // The rows can stand there before the week's plan has been worked out: the page is drawn twice (home.js).
+  for (let i = 0; i < 100 && !(await kept(p, "plan")); i++) await p.waitForTimeout(100);
   const focus = (await kept(p, "plan")).plan.title;
   await p.evaluate(() => (location.hash = "#progress"));
   await p.waitForSelector(".pg-leak .btn.main");
