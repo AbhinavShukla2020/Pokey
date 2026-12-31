@@ -30,6 +30,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const todo = () => p.evaluate(() => import("/js/store.js").then((m) => m.get("meta", "warmup")));
     ok((await todo()).size === 10 && /Warm-up/.test(await p.innerText(".pr-bar")), `ten hands are dealt in Practice ${at}`);
     await shot("warm");
+    await p.waitForTimeout(700); // a tap in the first moment of a question is taken for a slip
     await p.click(".pr-dock .act");
     for (let i = 0; i < 50 && (await todo()).todo.length === 10; i++) await p.waitForTimeout(100); // waitForFunction takes a promise for a yes
     ok((await todo()).todo.length === 9, `an answer takes its hand off the list ${at}`);
@@ -39,6 +40,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.evaluate(() => import("/js/warmup.js").then((m) => m.tick(m.warmLeft().todo.slice(0, 1))));
     await p.click(".nt-warm .btn");
     await p.waitForSelector(".pr-dock .act", { timeout: 90000 });
+    await p.waitForTimeout(700); // a tap in the first moment of a question is taken for a slip
     await p.click(".pr-dock .act");
     for (let i = 0; i < 12 && !(await p.locator(".pr.over").count()); i++) {
       const next = p.locator(".pr-dock .btn.main, .pr-dock .act").first();
