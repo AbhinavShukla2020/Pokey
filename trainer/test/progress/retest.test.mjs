@@ -78,6 +78,10 @@ test("when a re-test is offered", () => {
   const broken = { ...taken(5), hands: taken(5).hands.slice(0, LEAST - 1) };
   assert.equal(takenOf(ID, [broken]).length, 0);
   assert.equal(due([old, since(30), broken], 112).ready, true, "one broken off stays on offer");
+  // With 2 chances before and 10 since there would be no result, however it went: it waits for the 14 that judge() asks for.
+  const thin = { ...old, hands: old.hands.slice(0, 2) };
+  assert.deepEqual([10, 11, 12].map((n) => { const s = [thin, since(n)]; const all = flatten([...s, taken(0)]); return [due(s, 110).ready, !!judge(ID, all, focus.at, all.slice(-SPOTS))]; }), [[false, false], [false, false], [true, true]], "offered only where it can end with a result");
+  assert.deepEqual((({ met, need }) => [met, need])(due([thin, since(10)], 110)), [10, 12]);
 });
 
 test("every re-test asks for drills of the street its weakness is on", () => {
@@ -130,7 +134,7 @@ test("a bet size only counts where a wrong one would have been marked", () => {
   for (const id of ["sizing-small", "sizing-big"]) for (const d of layout(id).drills) assert.ok(drill(d).street > 1, `${id}: ${d}`);
   // Few bets can show it, so its re-test comes after four of them. What it takes to pass is the same.
   const f = { id: "sizing-small", at: 100 * DAY };
-  const due = (n) => ((s) => dueFor(f, flatten(s), s, 110 * DAY))([{ start: 102 * DAY, mode: "endless", hands: run(102 * DAY, Array(n).fill(bet)) }]);
+  const due = (n) => ((s) => dueFor(f, flatten(s), s, 110 * DAY))([{ start: 90 * DAY, mode: "endless", hands: run(90 * DAY, Array(14).fill(bet)) }, { start: 102 * DAY, mode: "endless", hands: run(102 * DAY, Array(n).fill(bet)) }]);
   assert.deepEqual([3, 4].map((n) => [due(n).ready, due(n).need]), [[false, 4], [true, 4]]);
   assert.match(slowSay("sizing-small"), /we count the size of a bet only on the turn/);
   assert.match(slowSay("bluff-check"), /call a check wrong only when it clearly costs/);

@@ -2044,6 +2044,12 @@ function picker(el) {
         h("b", "Review mistakes"), h("span", !kept ? noReview() : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
     dailyRow(),
     ways.el);
+  // Left open over midnight it would offer yesterday's session.
+  const [front, date] = [el.firstChild, day()];
+  const off = store.watch(() => {
+    if (!front.isConnected) return off();
+    if (day() !== date) off(), picker(el);
+  });
   bigReady().then((ok) => ok && ways.el.isConnected && ways.draw());
   listsIn.then(() => ways.el.isConnected && ways.draw());
   warm(plan.todo, [left?.mode !== "retest" && left?.from, plan.todo.length > 0 && dayOpen(plan)].filter((x) => x?.q).sort((a, b) => b.t - a.t)[0]);
