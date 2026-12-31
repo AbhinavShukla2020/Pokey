@@ -641,9 +641,10 @@ export function history(pot, k, path) {
 /** Everybody at the table, for the drawing: folded seats included. */
 export function seatsAt(v, hero = v.p) {
   const pot = v.from;
+  const post = pot.players === 2 ? [1, 0.5] : [0.5, 1]; // who folded before the flop is short of the blind, in the pots stored so far of nothing else
   return SEATS[pot.players].map((name, i) => {
     const q = pot.seats.indexOf(i);
-    return { name, stack: q < 0 ? pot.full : v.stacks[q], bet: q < 0 ? 0 : v.bets[q], folded: q < 0 || !v.in[q], button: i === pot.players - 1, hero: q === hero };
+    return { name, stack: q < 0 ? pot.full - (post[i] || 0) : v.stacks[q], bet: q < 0 ? 0 : v.bets[q], folded: q < 0 || !v.in[q], button: i === pot.players - 1, hero: q === hero };
   });
 }
 export { bb };

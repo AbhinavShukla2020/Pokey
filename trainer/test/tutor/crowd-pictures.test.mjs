@@ -51,6 +51,7 @@ test("a spot in such a pot: ranges of everybody still in, and only of those", as
     assert.match(S.crowdSay(s), /players on the flop/);
     assert.equal((await S.studyLink(s)).mode, "multi");
     assert.equal((await S.studyLink(s)).at, v.key);
+    assert.equal((await S.studyLink(s, C.combo(...d.hero.cards))).hand, C.classOf(...d.hero.cards), "Study marks a square of the grid, not one of the 1326 hands");
   }
 });
 

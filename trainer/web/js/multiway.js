@@ -60,7 +60,12 @@ function hardness(v, x) {
 }
 const LEVELS = { 1: [0.5, 1, 0.5], 2: [0.2, 1, 0.8], 3: [0.07, 0.8, 1] };
 /** Can an answer be graded, whatever the player does: does the best kind of action beat every other by more than the solution can be off? */
-export const gradable = (v, x) => rival({ acts: v.acts, ev: x.ev, limits: x.ev.map((_, i) => v.margin(x, i)), open: v.open }, x.ev.indexOf(Math.max(...x.ev))) < 0;
+export const gradable = (v, x) => {
+  // Each size of a bet has a limit of its own, and the play as a whole goes by the widest of them. Between the two both sizes were a mistake and betting was "right".
+  const own = x.ev.map((_, i) => v.margin(x, i));
+  const limits = own.map((_, i) => Math.max(...own.filter((_, j) => playOf(v.acts[j]) === playOf(v.acts[i]))));
+  return rival({ acts: v.acts, ev: x.ev, limits, open: v.open }, x.ev.indexOf(Math.max(...x.ev))) < 0;
+};
 
 /** Every decision of a pot that a plan can use, with how often it comes up. `only` looks at one street. */
 function places(pot, plan, only) {
@@ -448,7 +453,8 @@ const only = (id) => {
 const make = (id, nm, weight, blurb) => {
   const plan = Object.defineProperty({ ...CROWD_DRILLS[id] }, "street", { get: () => streetsOf(id), enumerable: true });
   const has = () => potsFor(plan).length > 0;
-  return Object.defineProperties({ id, name: nm, group: "Multiway pots", weight, plan, multi: true, make: (opt) => deal({ id, plan }, opt) }, {
+  return Object.defineProperties({ id, group: "Multiway pots", weight, plan, multi: true, make: (opt) => deal({ id, plan }, opt) }, {
+    name: { get: () => (typeof nm === "function" ? nm() : nm), enumerable: true },
     street: { get: () => streetsOf(id)[0] ?? 1, enumerable: true },
     blurb: { get: () => blurb + only(id), enumerable: true },
     // Before the list is here it counts as available if the table lets it, but nothing can be dealt at once.
@@ -468,7 +474,7 @@ export const MULTI_DRILLS = [
   Object.assign(make("mw-bet", "Betting into a crowd", 0.9, "Two or more opponents, no bet yet. Bet or check. There is no Hard here: checking every time is right too often in the rivers solved so far."), { thin: true }),
   make("mw-face", "Facing a bet, others still in", 0.9, "Somebody bets and you are not the only one left. Fold, call or raise."),
   make("mw-limp", "Limped pots", 0.7, "Several players limped in. Every kind of decision."),
-  make("mw-late", "Multiway turns and rivers", 1.2, "Still three or more players after the flop. While you play, your device solves new ones."),
+  make("mw-late", () => `Multiway ${plural(streetsOf("mw-late")) || "turns and rivers"}`, 1.2, "Still three or more players after the flop. While you play, your device solves new ones."),
   flopsMarked,
 ];
 
