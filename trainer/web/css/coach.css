@@ -16,7 +16,7 @@
 .co-chips .chip-btn{white-space:normal;text-align:start;border-radius:18px;line-height:1.25;padding:7px 13px;min-height:44px}@media(hover:hover){.co-chips .chip-btn:hover{border-color:var(--soft)}}
 .co-form{display:flex;gap:6px;align-items:flex-end}.co-form[hidden]{display:none}.co-form textarea{flex:1;min-width:0;resize:none;line-height:1.4;min-height:44px;font-size:16px}
 .co-send,.co-open{flex:none;width:44px;min-height:44px!important;padding:0!important}.co-open{margin-inline-start:-10px;color:var(--soft)}
-.co-run{padding-bottom:24px;margin-bottom:24px;border-bottom:1px solid var(--line);max-width:760px}.co-run p{margin:0}.co-well{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:17px}.co-well li{display:flex;gap:10px;align-items:center}.co-well .ico{color:var(--ok)}
+.co-run{padding-bottom:24px;margin-bottom:24px;border-bottom:1px solid var(--line);max-width:760px}.co-run p{margin:0}.co-idea{display:grid;gap:12px}.co-idea h3{margin:6px 0 0;font-size:16px}.co-ten{display:grid;gap:6px;justify-items:start}.co-well{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:17px}.co-well li{display:flex;gap:10px;align-items:center}.co-well .ico{color:var(--ok)}
 .pr-clue p{margin:0;font-size:16px}.pr-clue .btn{margin-inline-start:-13px}
 .phone-only:not(#x){display:none}
 /* the star belongs to the answer as a whole, so it sits at the verdict */
