@@ -399,6 +399,10 @@ async function preflopDeal(what, opt) {
   const met = book && metLately(book, opt.avoid);
   const last = clear ? 60 : opt.hard ? 80 : aim ? 40 : 20;
   const wish = answerFor(aim, 14, blind && (aim === "twin" || only) && { ...EVEN, facing: aim === "twin" ? { fold: 0.9, call: 0.07, raise: 0.03 } : { fold: 0.12, call: 0.6, raise: 0.28 } });
+  // `half`: on Hard a fold is right in about half of the hands and wrong in the others, drawn before the spot is. Asking for a certain play (EVEN) was not enough there: hands to go on with are rare
+  // in most spots, so the search gave up on them, and always folding was right in 68% of these hands against an open and in 75% against a big one (test/practice/tells.mjs).
+  const stay = what.half && opt.hard && aim ? Math.random() < 0.5 : null;
+  let tries = 0;
   for (let go = 0; go < last; go++) {
     // Where it is known which spots have such a hand, one of those; otherwise any of the drill.
     const left = book && aim && leftOf(aim);
@@ -435,9 +439,14 @@ async function preflopDeal(what, opt) {
       if (aim === "twin" && page) fit.forEach((x, k) => x && (page.turns[k] || !looks[k].trivial) && (w[k] *= TURNED));
       // A look-alike to fold should be one somebody might play: J7 offsuit, not 72.
       const near = aim === "twin" && fit.map((x, k) => x && (best[k] !== "fold" || somewhat(COMBOS[classCombos(k)[0]])));
-      const ok = (near && wish(near, best, pf.acts, !pf.raises)) || wish(fit, best, pf.acts, !pf.raises);
+      const side = stay !== null && tries < 36 && fit.map((x, k) => x && looks[k].marks.fold === !stay);
+      const ok = side ? side.some(Boolean) && side : (near && wish(near, best, pf.acts, !pf.raises)) || wish(fit, best, pf.acts, !pf.raises);
       if (!ok) {
-        wish.missed();
+        if (!side) wish.missed();
+        // Rather a hand of the other kind, a hard one or a look-alike, than the other answer.
+        else if (++tries % 12 === 0) aim = aim === "hard" ? "twin" : "hard";
+        // Against a big open there are some seventy hands to go on with: once they are used up only folds would come, and that is said instead.
+        if (stay && tries === 36 && opt.avoid?.size >= 60) throw spent();
         continue;
       }
       const even = balance(w, ok, best, aim === "live" ? asDealt(w, looks.map((l) => l?.best)) : evenOf(pf.acts, !pf.raises));
@@ -1071,7 +1080,7 @@ const ALL = [
   pre("open", "Opening the pot", 1.4, "Everyone folds to you. Raise or fold; the small blind may also just call.", (l) => l.spot === "rfi"),
   pre("bb-defend", "Big blind defence", 1.3, "Someone opens and it folds to you in the big blind.", (l) => l.hero === l.n - 1 && (l.spot === "vs_open" || (l.spot === "bvb" && l.line.length === l.n - 1 && l.line.at(-1) === R))),
   pre("vs-3bet", "Facing a 3-bet", 1.1, "You opened and got reraised.", (l) => l.spot === "vs_3bet"),
-  pre("vs-open", "Facing an open", 0.9, "Somebody raised in front of you, and you are not the big blind. Re-raise (a 3-bet), call or fold.", (l) => l.spot === "vs_open" && l.hero < l.n - 1),
+  pre("vs-open", "Facing an open", 0.9, "Somebody raised in front of you, and you are not the big blind. Re-raise (a 3-bet), call or fold.", (l) => l.spot === "vs_open" && l.hero < l.n - 1, { half: true }),
   post("cbet-ip", "Flop bet, acting last", 1.3, "Flop", 1, "You raised, they called and checked. Bet (a c-bet) or check back.", { street: [1], side: "ip", role: "agg", facing: "check", pots: ["raised pot"] }),
   post("vs-cbet", "Facing a flop bet", 1.3, "Flop", 1, "You called before the flop and the raiser bets (a c-bet).", { street: [1], role: "def", facing: "bet", pots: ["raised pot"] }),
   post("cbet-oop", "Flop bet, acting first", 0.9, "Flop", 1, "You raised, got called, and act first on the flop. Bet (a c-bet) or check.", { street: [1], side: "oop", role: "agg", facing: "check", pots: ["raised pot"] }),
@@ -1082,13 +1091,13 @@ const ALL = [
   pre("limpers", "Playing against limpers", 0.8, "Players in front just called the big blind. Raise, call behind or fold.", (l) => l.spot === "vs_limp"),
   post("river-bet", "River value and bluffs", 1, "Turn and river", 3, "No bet yet on the river. Bet for value, bluff or give up.", { street: [3], facing: "check" }),
   post("turn-probe", "Turn after a checked flop", 0.7, "Turn and river", 2, "Nobody bet the flop. Choose between betting now and checking again.", { street: [2], facing: "check", quiet: true }),
-  pre("squeeze", "Squeezing", 0.6, "An open and a call in front of you, or several calls at a bigger table.", (l) => l.spot === "squeeze"),
+  pre("squeeze", "Squeezing", 0.6, "An open and a call in front of you, or several calls at a bigger table.", (l) => l.spot === "squeeze", { half: true }),
   // Only where the charts are trained for it, which is known once they have loaded: see `available` below.
   pre("live-pots", "Limpers and big opens", 0.8, "Live tables: two to five limpers, raises over them, and opens of 4 bb with callers. The solver takes limpers to be loose, passive players.",
     (l) => l.n > 6 && (l.spot === "vs_limp" ? l.limpers > 1 : l.spot === "vs_iso" || l.spot === "squeeze"),
     { least: 7, live: true, stacks: [100], share: (l) => (l.spot === "vs_limp" ? [0, 0, 1, 1.2, 1.4, 1.6][l.limpers] : l.spot === "squeeze" ? [0, 0.5, 0.8, 1, 1][l.callers] : 0.6) }),
   // The larger opens the charts were trained on, a little over 4 bb: what live tables open to.
-  pre("big-opens", "Facing a big open", 0.5, "An open of about four big blinds, as at live tables. Call, 3-bet or fold.", (l) => l.spot === "vs_open", { live: true, stacks: [100] }),
+  pre("big-opens", "Facing a big open", 0.5, "An open of about four big blinds, as at live tables. Call, 3-bet or fold.", (l) => l.spot === "vs_open", { live: true, stacks: [100], half: true }),
   { ...post("draws", "Playing draws", 0.5, "Flop", 1, "You have a flush or straight draw on the flop or turn. Bet, call, raise or fold.", { street: [1, 1, 2], facing: "any", pots: ["raised pot"] }), hands: (c, b) => read(c, b).group < 2 && read(c, b).draws.some((x) => x.k !== "backdoor") },
   pre("blinds", "Blind against blind", 0.9, "Both sides once it folds to the small blind: limps, raises and reraises.", (l) => l.spot === "bvb"),
   post("vs-raise", "Facing a check-raise", 0.7, "Flop", 1, "You bet and got raised.", { street: [1, 1, 2], facing: "raise", pots: ["raised pot", "3-bet pot", "limped pot"] }),
