@@ -14,8 +14,8 @@ import { setSetting, settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { why } from "./why.js";
 
-const told = {}; // the answer under which it was said that a size cannot be judged: once a visit, for flops and for later streets
-const UNSURE = { flop: "On this flop we grade that you bet, not how much.", late: "No clear mistake in the size. Which one is best is too close to tell." };
+const told = {}; // the answer under which it was said that a size cannot be judged: once a visit, for each street and for raises
+const UNSURE = { flop: "On this flop we grade that you bet, not how much.", river: "On the river we grade that you bet, not how much.", raise: "We grade that you raise, not how much.", turn: "No clear mistake in the size. Which one is best is too close to tell." };
 
 export function sizeRows(e, { amount, value }) {
   const { d, i, g } = e;
@@ -23,7 +23,7 @@ export function sizeRows(e, { amount, value }) {
   const row = (tone, mark, head, text, more) => h("div.sz-row", h("span.sz-mark", { class: tone }, icon(mark)), h("p", h("b", head), " ", h("b", { class: tone }, text), more));
   const play = row("ok", "check", d.acts[i].t === "b" ? "Bet:" : "Raise:", "right");
   if (g.size.mark === "unsure") {
-    const k = d.street === 1 ? "flop" : "late";
+    const k = d.acts[i].t === "r" ? "raise" : ["", "flop", "turn", "river"][d.street];
     return h("div.sz-rows", play, (told[k] ??= e) === e && h("p.soft.sz-quiet", UNSURE[k]));
   }
   if (!wrongSize(g)) return h("div.sz-rows", play, row("ok", "check", "Size:", "right"));

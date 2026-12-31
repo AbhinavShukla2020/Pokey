@@ -18,15 +18,15 @@ export function reasoningView(r, act) {
 }
 
 /** "Your bet sizes": the line on the closed row, and what is behind it. act: {example(answer, label), sizeless: does the player answer without sizes, drill: starts "How much to bet", or null} */
-export const sizesSay = (s) => (s.lead ? sizingTitle(s.lead) : !s.of ? "Do you bet too big or too small? Nothing checked yet" : `${s.wrong} of ${s.of} right bets on turns and rivers had a wrong size`);
+export const sizesSay = (s) => (s.lead ? sizingTitle(s.lead) : !s.of ? "Do you bet too big or too small? Nothing checked yet" : `${s.wrong} of ${s.of} right turn bets had a wrong size`);
 export function sizesView(s, act) {
   const k = s.kinds[0];
   return h("div.stackv",
-    !s.of ? h("p", "When you bet a turn or a river, the size gets its own verdict. What you do again and again shows here.")
+    !s.of ? h("p", "When you bet the turn, the size gets its own verdict. What you do again and again shows here.")
       : k ? h("div.stackv.pg-reason", h("p.pg-tag", { class: k.sure ? "sure" : "early" }, k.sure ? "A habit" : "Worth watching, not proven"), h("h3", sizingTitle(k)), h("p", h("b", "Ask yourself: "), SIZE_ASK[k.id]), h("p.soft", sizingSay(k)),
         h("details.pg-ways", h("summary", h("span", k.proof.length === 1 ? "One of your hands" : "Your hands")), k.proof.map((a) => act.example(a, ""))))
       : h("p", "You do not lean to big or small bets so far."),
     act.sizeless && h("p.soft", "You answer with \u201cAction only\u201d, so most of your bets have no size to check. \u201cExact sizes\u201d is in the practice settings."),
-    h("p.soft", "Only right bets on turns and rivers count, and only where the solver's sizes are far enough apart."),
+    h("p.soft", "Only right bets on the turn count, and only where the size could be judged. On flops and rivers it is not."),
     act.drill && h("button.btn", { type: "button", onclick: act.drill }, "Practise: how much to bet"));
 }

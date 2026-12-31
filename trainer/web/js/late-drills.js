@@ -58,6 +58,6 @@ export const LATE_DRILLS = [
   { id: "river-thin", name: "River: bet a medium hand for value", weight: 0.9, street: 3, blurb: "You are probably ahead, but not by much. Will enough worse hands pay a bet?",
     plan: { street: [3], facing: "check" }, even: own, picks: fewerChecks(THIN), all: THIN },
   // Only hands solved ahead, whose best size is in the list (late-pack.mjs): that is how small, middle and big ones come equally often. `sizes`: the bet is given, the size is the question.
-  { id: "how-much", name: "How much to bet", weight: 1, street: 3, blurb: "You bet this hand on the turn or river. Which size? Only hands where one size is clearly best.",
-    plan: { street: [3], facing: "check" }, sizes: true },
+  { id: "how-much", name: "How much to bet", weight: 1, street: 2, blurb: "You bet this hand on the turn. Which size? Only hands where one size is clearly best.",
+    plan: { street: [2], facing: "check" }, sizes: true },
 ];

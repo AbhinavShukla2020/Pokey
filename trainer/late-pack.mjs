@@ -357,11 +357,17 @@ async function addSizes() {
       own.push({ ids: [HOW], f: x.f, p: x.p, steps: x.steps, c, hard: false, plain: true, best: "raise", n: x.n, at: x.at, name, slot: s.slot, street: q.street, size: q.acts[s.best].to / q.pot });
     }
   }
-  fs.writeFileSync(at, R.listText([...l, ...own]));
+  // Too few, or one size right too often: then there is no such drill (it is offered only where the list has hands for it).
+  const share = [0, 1, 2].map((k) => own.filter((y) => y.slot === k).length);
+  const enough = own.length >= 40 && Math.min(...share) >= 8;
+  if (!enough) console.log(`${HOW}: ${share.join(" + ")} hands are not enough, so the drill stays hidden`);
+  fs.writeFileSync(at, R.listText([...l, ...(enough ? own : [])]));
   for (const st of [2, 3]) console.log(`${HOW}, ${["", "", "turn", "river"][st]}: ${[0, 1, 2].map((k) => `${own.filter((y) => y.slot === k && y.street === st).length} ${["smallest", "middle", "biggest"][k]}`).join(", ")}, of ${new Set(own.filter((y) => y.street === st).map((y) => y.f + y.steps)).size} places`);
 }
 /** Deals the drill as Practice does, and answers by habit. */
 async function habits() {
+  await R.readyList();
+  if (!R.readyIds().has(HOW)) return console.log(`${HOW}: hidden`);
   const Z = await import("./web/js/size-mark.js");
   Math.random = rng(7);
   const t = {};

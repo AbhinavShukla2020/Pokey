@@ -699,8 +699,8 @@ Tests: `test/tutor/teach.test.mjs`, `test/tutor/teach.cjs` (browser), `test/tuto
 ## Play and size, a verdict each (`js/size-mark.js`, `js/size-view.js`)
 
 A bet or raise after the flop between several sizes is two answers. The play (bet at all) is graded by `grade(d, i, { simple: true })`, the size by `sizeMark(d, i)` -> `{mark: "wrong" | "fine" | "unsure", best, loss}`.
-No page says anything about a size that this function does not give. `best` and `loss` are null for "unsure", and then no better size is named. Turns and rivers: `lateSize()`, one block, for now what `grade()` says; it is not proven against
-finer solves yet and is to be replaced by the rule that is. Flops: `sizeMark` of `js/menu.js`, off until its test is passed (`FLOP_SIZES`).
+No page says anything about a size that this function does not give. `best` and `loss` are null for "unsure", and then no better size is named. Turn bets: `lateSize()`, by the rule judged in `bot/eval/SIZE-LATE.md`. **Rivers and all raises: always "unsure"**; their rule failed on spots nobody had looked at, so no other page may mark a river size either.
+Flops: `sizeMark` of `js/menu.js`, off until its test is passed (`FLOP_SIZES`).
 
 * **What counts** (`gradeAnswer`): a wrong play is graded as before and nothing is said about its size. A right play of a fine size: 100. A right play of a size that cannot be judged: 100, the answer is as good as the play.
   A right play of a wrong size: half of the points for the play and half by what the size costs, `50 + score / 2`: 80 for a small loss, 63 for a mistake, 50 for a blunder. It is not a right answer in "x of y right", and not a blunder. The loss in bb is counted in full; where the size cannot be judged none is (`gradeStored`).
@@ -708,10 +708,10 @@ finer solves yet and is to be replaced by the rule that is. Flops: `sizeMark` of
   Read points through `leaks.flatten()` or `scoreOf(a)`, not through `GRADES[a.g]`. Answers from before these fields are judged by the same rule from their own numbers (`markOfStored`), so scores of old and new ones compare. Repeats (`remember`) go by the exact grade: a size that was a mistake comes back.
 * **Said**: `sizeRows()` the two verdicts; that a size cannot be judged once a visit; `sizesOffer()` once ever to who answers without sizes. The reason is `sizeLine()` in `plain.js` from `sizeWhy()`: the largest of what the bigger bet wins from worse hands, saves or loses against better ones, and
   makes fold; no reason where none makes up most of the difference. Each sentence has a rule under `SIZES` in `test/tutor/plain-claims.mjs`.
-* **The drill "How much to bet"** (`how-much` in `late-drills.js`): the bet is given (`d.howMuch`: the indices on the buttons), whatever "Answer with" is set to. Only hands solved ahead, for which `oneSize()` finds one fine size and all others wrong. `node late-pack.mjs sizes` finds them in `data/late/`
+* **The drill "How much to bet"** (`how-much` in `late-drills.js`): the bet is given (`d.howMuch`: the indices on the buttons), whatever "Answer with" is set to. It is offered only when at least 40 hands are there and each size is right in 8 of them. Only hands solved ahead, for which `oneSize()` finds one fine size and all others wrong. `node late-pack.mjs sizes` finds them in `data/late/`
   without solving and keeps which size is right (`slot`); Practice draws the slot first, so small, middle and big are right equally often. After a change of the size rule run it again; a hand whose answer no longer holds is passed over when dealt. `node late-pack.mjs habits` measures one-size habits. Only hands are taken where `sizeLine()` can say of every other size what it does worse.
   A missed one comes back as a question of size (`alike`, `replay`).
-* **Progress, "Your bet sizes"** (`sizing()` in `js/reasoning.js`): right bets on turns and rivers whose size could be judged. "Too big" is held against the bets where one could have been too big. A habit needs `HABIT` misses that slips explain with less than `LUCK`;
+* **Progress, "Your bet sizes"** (`sizing()` in `js/reasoning.js`): right turn bets whose size could be judged. "Too big" is held against the bets where one could have been too big. A habit needs `HABIT` misses that slips explain with less than `LUCK`;
   an answer from the drill is expected to go wrong as often as a guess, and one direction has to stand out from the other.
 
 ## How often one bets (`js/lean.js`)
