@@ -56,7 +56,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       const l = p.locator(sel).first();
       await l.waitFor();
       await p.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
-      const r = await l.boundingBox();
+      let r = await l.boundingBox();
+      for (let i = 0; !r && i < 20; i++) await p.waitForTimeout(50), (r = await l.boundingBox()); // Home was drawn again in between
       const c = [r.x + r.width / 2, r.y + r.height / 2];
       model += 0.45 + 0.1 + (last ? 0.15 * Math.log2(Math.hypot(c[0] - last[0], c[1] - last[1]) / Math.min(r.width, r.height) + 1) : 0);
       last = c;
