@@ -20,7 +20,7 @@ const want = (kind, bet) => (kind === "raise" && bet ? "bet them" : WANT[kind]);
  */
 export const WHY = {
   check: {
-    neither: () => "They want a cheap showdown. Worse hands fold to a bet and better ones stay, so all a bet does is lose more when you are behind.",
+    neither: () => "They want a cheap showdown. It is mostly better hands that call a bet, so the pot grows when you are behind.",
     folds: (o) => `As bluffs they do not work here: ${o} does not fold often enough.`,
     foldsOnly: () => "Hardly anything worse calls, so the bet lives on folds, and there are not enough of them.",
     chase: () => "You beat plenty of hands, and a bet chases those away. Check and keep them in.",

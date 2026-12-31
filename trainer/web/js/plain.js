@@ -670,7 +670,7 @@ function rest(d, m, main, said) {
   if (/^If you bet to get paid/.test(said)) no.push(stand(d, m), /^Let \S+ do the betting/);
   if (/right now that is true, but by the end/.test(said)) no.push(/^You are ahead of many hands that/);
   if (/ worse hands.* here too, and/.test(said)) no.push(/nough worse hands/);
-  if (/by the end\.$/.test(said)) no.push(/^Even when a bet is called/, / By the end you win more/);
+  if (/by the end\.$/.test(said)) no.push(/^Even when a bet is called/, /(?:^| )By the end you win more/);
   if (/ makes (?:some )?better hands/.test(said)) no.push(/^And some better hands.* fold right away/, / can win the pot now, because better hands/, /^But a (?:bet|raise) makes better hands/);
   if (/ makes (?:some )?better hands/.test(said) && /^If you checked/.test(said)) no.push(/^What the bet earns over a check comes .* better hands that fold/, /^It (?:loses money to|gives something up against) /);
   if (/most of the hands you beat fold to it/.test(said)) no.push(/^There is no hurry to bet: /);
@@ -1470,11 +1470,12 @@ function preWords(d, i, opt) {
     const why = on.behind >= CLEAR && gone.ahead >= CLEAR ? `Raise, and ${m.foe} folds mostly hands you are ahead of and goes on mostly with hands that are ahead of you.` : on.behind > on.ahead + 0.08 ? `When a raise is called, ${hand} is behind more often than ahead.` : r.eq < 0.5 ? "When a raise is called, you win less than half the time." : "";
     if (why) return out(join([who, why, "A call keeps the weaker hands in."]), PRE_RULES.call.slice(1));
   }
-  const raised2 = / A raise would leave/.test(x.lead) ? against(d, m, goOn, "If you raise and get called") : "";
+  // Not after a fold: that a raise runs into better hands would only feed the fear behind it.
+  const raised2 = kindOf(d.acts[i]) !== "fold" && / A raise would leave/.test(x.lead) ? against(d, m, goOn, "If you raise and get called") : "";
   const blind = d.seats[d.hero.seat].name === "BB" && m.raises === 1;
   return out(join([who,
     good ? `${hand} ${who || !m.foe ? "holds its own against that" : `wins at least as often as it loses against ${m.foe}'s raise`}, so a fold would give up too much.` : blind && o?.bb && (o.turned || needsPlay(o) || openEnd(d, i)) ? `Your blind is already in, so the call is cheap, and ${hand} wins often enough for it.` /* more is to be said below */ : blind ? `Your blind is already in, so the call is cheap: ${lower(priced(d))}, and ${hand} does.` : `${priced(d)}, and ${hand} does.`,
-    needsPlay(o) ? `${makes ? `It ${makes}, but the` : "The"} call only pays if you play well after the flop.` : (o?.bb && (makes || line) && kindOf(d.acts[i]) === "fold") || !raised2 ? line || (makes && `And it ${makes}.`) : raised2]), o?.bb && o.how !== "clear" ? PRE_RULES.call.slice(0, 1) : PRE_RULES.call);
+    needsPlay(o) ? `${makes ? `It ${makes}, but the` : "The"} call only pays if you play well after the flop.` : (o?.bb && (makes || line) && kindOf(d.acts[i]) === "fold") || !raised2 ? line || (makes && `And ${hand} ${makes}.`) : raised2]), o?.bb && o.how !== "clear" ? PRE_RULES.call.slice(0, 1) : PRE_RULES.call);
 }
 /** What the raiser throws away against a raise: all it holds, without what goes on. `on` is weighted by its own total, so it is brought back to the same scale first. */
 function dropped(d, m, on) {
