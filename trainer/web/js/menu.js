@@ -82,6 +82,24 @@ export const leadFromKey = (key) => {
   return line ? leadFromLine(line.split("-")) : leadFrom(/^([a-z]+-[a-z]+)-(?:[2-9TJQKA][cdhs]){3}$/.exec(k)?.[1]);
 };
 /**
+ * Pots whose flop has no grade at all, neither right nor wrong, until more is known: they missed a limit that was written down before. Study shows the solution and says so (SHUT_SAY in model.js).
+ * hj-bb3: the hijack raises, the big blind 3-bets, the hijack calls. On its one flop that another solver worked out, 0.44% of the marks were wrong at a large cost (limit 0.3%), all of them on raises that the
+ * solution almost never makes (31 December 2026, bot/eval/OUTSIDE-CHECK.md, sixth part). Turns and rivers of the pot were not part of that and keep their grades.
+ */
+const SHUT = new Set(["hj-bb3"]);
+export const shutPot = (match) => SHUT.has(match);
+/** The same for the betting before the flop, tokens as in wrongFromLine(). */
+export const shutLine = (line) => {
+  const more = line.length - 7;
+  return more >= 0 && more < 3 && line.slice(0, more).every((t) => t === "f") && /^f r([\d.]+) f f f r[\d.]+ c$/.test(line.slice(more).join(" ")) && +line[more + 1].slice(1) <= 3.5;
+};
+/** The same for the key of an answer. */
+export const shutKey = (key) => {
+  const k = String(key || "").replace(/^play-/, "").split("|")[0];
+  const [, line] = /^f:([^:]+):100(?:x\d)?:/.exec(k) || [];
+  return line ? shutLine(line.split("-")) : shutPot(/^([a-z]+-[a-z]+\d*)-(?:[2-9TJQKA][cdhs]){3}$/.exec(k)?.[1]);
+};
+/**
  * Is the size of a bet right on a stored flop? A mark of its own, beside that for betting at all, which it never changes. Plan, rule and counts: bot/eval/SIZE-FLOP.md.
  *   Wrong: a size the hand gives under 15% of its bets, at least TOO_BIG of the pot behind its best size, and that is a smaller one. A bet that is too small is never called wrong: that did not hold.
  *   Fine: a size the hand gives at least a quarter of its bets.
@@ -123,6 +141,8 @@ export function sizeMark(d, i) {
  *  It passed on Dec 27, 2026, on all 60 flops drawn for it, looked at once: 0.99% of the marks turned (limit 1.5), 0.19% by a large mistake (0.3). */
 export const ONE_RIVER_PASSED = true;
 export const ungraded = (s) => oneRiver(s) && !(globalThis.pokeyOneRiver ?? ONE_RIVER_PASSED); // tests look at both
+/** Has the flop of an entry in the list no grades, for its sizes or for its pot? */
+export const unjudged = (e) => ungraded(recorded(e.betting)) || shutPot(e.match);
 
 /**
  * May a flop solved on the device be shown and graded by? Its solver (bot/src/live.rs) deals only some rivers and groups the hands on them, and

@@ -12,7 +12,7 @@ import { roughness } from "./tutor-facts.js";
 import { crowdRough } from "./tutor-crowd.js";
 import { MARKED_PLAYS, MARK_SAY, NO_MARK } from "./how-exact.js";
 import { faced, noTurn, openPot, potOf, shutTurn } from "./multiway-lib.js";
-import { UNGRADED, hinted, lostRiver, noLonger, riversToday } from "./guessed-answers.js";
+import { UNGRADED, hinted, lostRiver, noLonger, shut, riversToday } from "./guessed-answers.js";
 
 /** The icons live with the app's frame, which this file must not start by itself (tests draw cards without a page). */
 let app = null;
@@ -68,7 +68,7 @@ export const told = (q) => inWords(thin(q), q.fr);
 /** Enough of a decision for grade() and labels. */
 export const thin = (q) => ({ un: lostRivers(q).length ? [...(q.un || []), ...lostRivers(q)] : q.un, ...(q.mk && { marks: marksOf(q) }), ...(hinted(q) && { hint: true }), freq: q.fr, ev: q.ev || null, ...(q.dp && { deep: q.dp }), ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, view: { source: q.src, ...(q.cu && { close: q.cu, wrong: q.wr, lead: q.ld }) }, key: q.k, hero: { cards: q.c }, ...(q.opened && { opened: q.opened }), acts: q.acts.map(readAct) });
 /** A stored answer keeps the grade it was given; its rounded shares could tip a close one over. One from a street that is not graded any more loses it. */
-export const gradeOf = (q, i) => (q.mk ? grade(thin(q), i) : noLonger(q) ? { ...UNGRADED, ...(hinted(q) && { hint: true }) } : q.was && q.was.a === i && GRADES[q.was.g] && !lostRiver(q, i) ? was(q, i) : grade(thin(q), i));
+export const gradeOf = (q, i) => (q.mk ? grade(thin(q), i) : noLonger(q) ? { ...UNGRADED, ...(hinted(q) && { hint: true }), ...(shut(q) && { shut: true }) } : q.was && q.was.a === i && GRADES[q.was.g] && !lostRiver(q, i) ? was(q, i) : grade(thin(q), i));
 /** One kept without a grade tells again why. */
 const was = (q, i) => (!counts(q.was.g) && tiedBy(q, i) ? { ...UNGRADED, tied: tiedBy(q, i) } : { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score });
 /** A stored answer (model.js attempt) as a card's record. What it never kept, such as the betting, stays unknown. */

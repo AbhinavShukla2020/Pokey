@@ -10,7 +10,7 @@
 // sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, combo, listed, name, read } from "./cards.js";
-import { counts, grade, deepSay, fair, isHint, HINT_SAY, byPrice, byRanges, mainOf, noisy, offLine, isAggro, kindOf, lateSize, margin, price, roughSizes, slight, wrongLine, rangesSay, turnDoubt, TURN_SAYS } from "./model.js";
+import { counts, grade, deepSay, fair, isHint, HINT_SAY, isShut, SHUT_SAY, byPrice, byRanges, mainOf, noisy, offLine, isAggro, kindOf, lateSize, margin, price, roughSizes, slight, wrongLine, rangesSay, turnDoubt, TURN_SAYS } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
@@ -319,6 +319,7 @@ export function because(d, i) {
   if (alt === undefined) return out("only", "There is no other choice here.", TIP.odd);
 
   if (isHint(d)) return out("noise", `${HINT_SAY}${figures(m, m.bets[top] || m.bets[alt], o, true)}`, TIP.unsure);
+  if (isShut(d)) return out("noise", `${SHUT_SAY}${figures(m, m.bets[top] || m.bets[alt], o, true)}`, TIP.unsure);
   if (big) return out("noise", big, TIP.unsure);
   const sure = byPrice(d);
   if (sure) {

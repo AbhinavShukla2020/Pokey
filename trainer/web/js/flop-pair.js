@@ -8,7 +8,7 @@ import { cardRow } from "./table.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { classes, mixLine, seg, shade, stack, tutorLink } from "./study-kit.js";
 import { sheet } from "./study-saved.js";
-import { recorded, ungraded } from "./menu.js";
+import { unjudged } from "./menu.js";
 import { styles } from "./range-style.js";
 import { asked } from "./hands-report.js";
 import { about, alike, bettor, carefulOf, changes, contrast, handOn, others, pairOf, pairSays, some } from "./flop-notes.js";
@@ -24,7 +24,7 @@ const seat = (x, p) => seatsOf(x)[x.seats[p]];
 export async function show(el, opt, ctx, ix) {
   await styles();
   opt.job = opt.job === "answer" ? "answer" : "bet";
-  const usable = ix.filter((x) => !x.live && x.root && x.reply && !ungraded(recorded(x.betting)));
+  const usable = ix.filter((x) => !x.live && x.root && x.reply && !unjudged(x));
   const find = (id) => usable.find((x) => x.id === id);
   const x = find(opt.pair[0]);
   const back = () => ctx.open("flops", x ? { id: x.id } : {});
