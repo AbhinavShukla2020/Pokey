@@ -83,6 +83,7 @@ const readTok = (t, step) => {
 };
 
 /** What stands in place of a verdict on a flop that is not stored. */
+const OWN_FLOP = "This device solved your flop well enough to judge the turn and river, but not your play on the flop itself.";
 export const NO_VERDICT = "This flop was not solved, so your play on it is not judged.";
 
 export class HandSolve {
@@ -139,7 +140,7 @@ export class HandSolve {
 
   async work() {
     if (!this.spots.length) return;
-    if (await this.solvedHere().catch(() => false)) for (const x of this.spots) if (x.street > 1 && x.state === "done" && (x.hint || x.from === "solver")) Object.assign(x, { state: "wait", kept: undefined, hint: undefined, said: undefined, why: "", g: null, from: undefined });
+    if (await this.solvedHere().catch(() => false)) for (const x of this.spots) if (x.street > 1 && x.state === "done" && (x.hint || x.from === "solver")) Object.assign(x, { state: "wait", kept: undefined, hint: undefined, said: undefined, forced: undefined, why: "", g: null, from: undefined });
     if (this.hand.straddle) return this.spots.forEach((x) => this.none(x, "This hand had a straddle, which the solver was not trained on."));
     this.say("Looking at the charts");
     const s = await shrink(this.hand, this.chart);
@@ -184,7 +185,7 @@ export class HandSolve {
       if (first.seats.filter((q) => !q.folded).length === 2) {
         if (street === 1 && hand.n >= CHART) await this.library().catch((e) => console.warn("library", e));
         // A stored flop judges the play on it. Nothing else does (menu.js): no verdict and no numbers from a poorer solve.
-        if (street === 1 && !deviceFlops()) for (const x of open()) this.none(x, NO_VERDICT);
+        if (street === 1 && !deviceFlops()) for (const x of open()) this.none(x, this.flop ? OWN_FLOP : NO_VERDICT);
         if (street > 1 && this.flop && open().length) await this.own().catch((e) => (this.trouble = String(e?.message || e)));
         if (open().length) await this.exact(street).catch((e) => (this.trouble = String(e?.message || e)));
       }

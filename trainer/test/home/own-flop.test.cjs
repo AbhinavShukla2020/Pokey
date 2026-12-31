@@ -21,7 +21,7 @@ const held = (pid) => {
   const p = await ctx.newPage();
   p.setDefaultTimeout(60000);
   const errs = [];
-  p.on("pageerror", (e) => errs.push(e.stack));
+  p.on("pageerror", (e) => !/localStorage/.test(e.message) && errs.push(e.stack)); // the empty page has none
   p.on("dialog", (d) => d.accept());
   const shot = async (n, full) => process.env.SHOTS && (await p.waitForTimeout(350), await p.screenshot({ path: `${process.env.SHOTS}/of-${kind}-${n}.png`, fullPage: !!full }));
   const page = (id) => p.evaluate((x) => import("/js/app.js").then((m) => m.go("more", { page: x })), id);
@@ -43,7 +43,7 @@ const held = (pid) => {
     await fast("$5");
     await tap("text=Everyone folds to you");
     await opt("Call");
-    await pick("K", "spades"); await pick("8", "hearts"); await pick("3", "clubs");
+    await pick("K", "spades"); await pick("7", "hearts"); await pick("3", "clubs"); // not among the stored ones
     await opt("Check"); await shot("bet"); await fast("$4"); await opt("Call");
     await pick("2", "spades");
     await opt("Check"); await opt("Check");
@@ -97,7 +97,7 @@ const held = (pid) => {
     ok(!(await p.locator(".of-panel:not([hidden])").count()), "it is not offered again after a reload");
     const t = await p.innerText(".hh-after");
     console.log(t.replace(/\n+/g, "\n     "));
-    ok(/this device solved for your hand/.test(t), "turn and river are judged behind it");
+    ok(/this device solved for your hand/.test(t) && !/put into its range/.test(t), "turn and river are judged behind it");
     await p.locator(".hh-after").scrollIntoViewIfNeeded();
     await shot("graded", true);
   }

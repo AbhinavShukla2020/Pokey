@@ -72,7 +72,7 @@ export function flopPanel(hand, solved) {
     if (s.state === "checking") return fill(el, head, h("p", { role: "status" }, "Trying how fast this device is, about ten seconds."));
     if (s.state === "waiting") return fill(el, head, h("p", "It waits for the other flop that is being solved."), button(".quiet.small", "Do not solve it", () => stop(id)));
     if (s.state === "failed") return fill(el, h("h3", "This flop could not be solved"), h("p", s.why), button(".small", "Try again", () => ask((q) => begin(id, q, (r) => arrived(id, r)))));
-    if (s.mb) return fill(el, head, h("p.of-time", `On this device: ${span(s)}.`), h("p", `It takes about ${Math.round(s.mb / 50) * 50 || 50} MB of memory, more for a short time, and most of the processor. On battery, plug it in first.`),
+    if (s.mb) return fill(el, head, h("p.of-time", `On this device: ${span(s)}.`), h("p", `It takes about ${Math.round(s.mb / 50) * 50 || 50} MB of memory, at times twice that, and most of the processor. On battery, plug it in first.`),
       h("p.soft", "Keep Pokey open until it is done. You can practise meanwhile. The solved flop stays on this device."), h("div.wrap", button(".main", "Start", () => ask((q) => begin(id, q, (r) => arrived(id, r))))));
     fill(el, head, s.cut > 0 && h("p", s.cut > 1 ? "Pokey was closed twice while this ran. If you did not do that, this device probably has too little memory for it." : "Pokey was closed before this was done, so it has to start again."),
       h("p", `This flop is not in our library, but this device can solve it. Then ${what()} can be judged, where the answer is clear. About half of all plays are.`),
