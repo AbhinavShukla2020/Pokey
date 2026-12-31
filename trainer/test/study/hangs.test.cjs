@@ -70,14 +70,16 @@ const ok = (x, t) => { if (!x) bad++; console.log(x ? "ok  " : "FAIL", t); };
       }
       await p.context().close();
     }
-    // A hand solved ahead has a way out of its own: when its file does not come, the app looks for a hand and solves it here.
-    const r = await start(1500);
+    // A hand solved ahead has a way out of its own: when its file is slow, the app looks for a hand here as well (drills.js eitherDeal), long before the file is given up.
+    const r = await start();
     let asked = 0;
     await r.route(/data\/late\/\d+\.json/, () => void asked++);
     await r.evaluate(async () => (await import("/js/late-ready.js")).readyList());
+    const from = Date.now();
     await go(r, "practice", { drill: "river-catch" });
-    const dealt = await r.locator(".pr-dock .act >> visible=true").first().waitFor({ timeout: 120000 }).then(() => true, () => false);
-    ok(asked > 0 && dealt, `${kind}: hands solved ahead do not come (${asked} asked for): one is solved here in their place`);
+    const dealt = await r.locator(".pr-dock .act >> visible=true").first().waitFor({ timeout: 60000 }).then(() => true, () => false);
+    const took = (Date.now() - from) / 1000;
+    ok(asked > 0 && dealt && took > 3.5 && took < 25, `${kind}: a hand solved ahead does not come: one solved here is dealt after ${took.toFixed(1)} s`);
     if (!dealt) console.log((await r.innerText("#main")).replace(/\s+/g, " ").slice(0, 300));
     await r.context().close();
     // Once with the real waiting time.

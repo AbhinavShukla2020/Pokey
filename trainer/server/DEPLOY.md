@@ -106,7 +106,7 @@ accounts, each with a tutor share of its own. The list is safer.
 
     fly deploy . --config server/fly.toml --dockerfile server/Dockerfile --ignorefile server/Dockerfile.dockerignore --remote-only --ha=false
 
-It sends about 140 MB from your computer and then compresses all of it over there, so the first time takes a while. Keep the lid open and the window as it is.
+It sends about 165 MB from your computer and then compresses all of it over there, so the first time takes a while. Keep the lid open and the window as it is.
 *You see* it build, make a volume `pokey_data` and one machine, and end without an error. From now on it costs what the table says. Then type `fly logs --config server/fly.toml` (Ctrl-C ends it). *You see*:
 
     Pokey is at https://anas-pokey.fly.dev
