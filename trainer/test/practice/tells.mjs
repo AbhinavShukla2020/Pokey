@@ -1,5 +1,6 @@
 // Can a drill be answered without poker? What each drill deals, with its own code, and how far one answer for everything gets, or a rule that knows only what nobody has to think about.
 //   nice node test/practice/tells.mjs deal OUT.jsonl SEED SECONDS [easy|hard] [drill,drill]      deals, for at most so long each
+//   nice node test/practice/tells.mjs pool drill,drill                                            before the flop: how many sure hard hands and look-alikes there are, by the plays that are right
 //   node test/practice/tells.mjs table FILES...                                                   the table, worst first
 // Limits, fixed on 1 January 2027 before anything was counted, for Hard: no single answer right in more than 65% of the hands, no rule without poker in more than 70%. Ordinary practice is
 // shown beside it, without a limit: there a hand may be easy.
@@ -20,11 +21,13 @@ if (job === "deal") {
   const [D, M, X, B] = [await load("drills.js"), await load("model.js"), await load("mix.js"), await load("bb-exact.js")];
   await D.listsIn;
   await B.loadBB?.();
-  const all = [...D.DRILLS, ...D.byName()];
+  const Q = await load("which-hand.js");
+  const which = { id: "which-hand", ask: true, make: ({ avoid }) => Q.whichQuestion({ avoid: [...avoid].map((x) => String(x).split(" ")) }) };
+  const all = [...new Set([...D.DRILLS, ...D.byName(), ...D.lateDrills()]), which];
   if (only === "list") { console.log(all.map((d) => `${d.id}${X.canHard(d) ? "" : "(no hard)"}`).join(" ")); process.exit(0); }
   const pr = D.profile([]);
   const lines = [];
-  for (const d of all.filter((x) => (!only || only.split(",").includes(x.id)) && (how !== "hard" || X.canHard(x)))) {
+  for (const d of all.filter((x) => (!only || only.split(",").includes(x.id)) && (how !== "hard" || (!x.ask && X.canHard(x))))) {
     const [avoid, flops, turns] = [[], [], new Set()];
     const t0 = Date.now();
     let [n, bad, why] = [0, 0, ""];
@@ -34,7 +37,7 @@ if (job === "deal") {
         avoid.push(x.sig);
         if (x.flop) flops.push(x.flop);
         const q = x.kind === "question" ? x : null;
-        if (q) lines.push({ d: d.id, how, q: true, right: q.options.map((_, i) => `option ${i + 1}`).filter((_, i) => i === q.right || q.ok?.[i]), kinds: q.options.map((_, i) => `option ${i + 1}`) });
+        if (q) lines.push({ d: d.id, how, q: true, right: q.options.map((_, i) => `option ${i + 1}`).filter((_, i) => i === q.right), kinds: q.options.map((_, i) => `option ${i + 1}`) });
         else {
           const g = M.byKind(x).map((k) => [k.kind, M.grade(x, k.i, { simple: true })]);
           const b = x.board;
@@ -43,7 +46,7 @@ if (job === "deal") {
           const card = b.length < 3 ? "" : b.length === 3 ? (new Set(b.map(r)).size < 3 ? "paired" : new Set(b.map(s)).size === 1 ? "one suit" : new Set(b.map(s)).size === 2 ? "two suits" : "rainbow")
             : before.some((c) => r(c) === r(last)) ? "pairs" : before.filter((c) => s(c) === s(last)).length >= 2 ? "suit" : before.every((c) => r(c) < r(last)) ? "over" : "low";
           const z = x.toCall > 0 && x.street ? x.toCall / Math.max(0.01, x.pot - x.toCall) : 0;
-          lines.push({ d: d.id, how, s: x.street, k: x.key, c: x.hero.cards, right: g.filter(([, y]) => M.counts(y) && y.score === 100).map(([k]) => k), wrong: g.filter(([, y]) => M.counts(y) && y.score < 100).map(([k]) => k), kinds: g.map(([k]) => k),
+          lines.push({ d: d.id, how, t: x.look?.twin ? 1 : 0, h: x.look?.hard ? 1 : 0, s: x.street, k: x.key, c: x.hero.cards, right: g.filter(([, y]) => M.counts(y) && y.score === 100).map(([k]) => k), wrong: g.filter(([, y]) => M.counts(y) && y.score < 100).map(([k]) => k), kinds: g.map(([k]) => k),
             best: M.kindOf(x.acts[M.mainOf(x)]), seat: x.street ? (x.view?.player === 1 ? "last" : "first") : `${x.seats[x.hero.seat].name}`, face: x.street ? (x.toCall > 0 ? (z < 0.4 ? "small" : z < 0.85 ? "middle" : "big") : "none") : `${Math.round(2 * Math.max(...x.seats.map((y) => y.bet))) / 2}`, card });
         }
         n++;
@@ -52,6 +55,36 @@ if (job === "deal") {
     console.log(d.id, how, n, `${Math.round((Date.now() - t0) / 1000)} s`, bad ? `${bad} failed: ${why}` : "");
   }
   fs.appendFileSync(out, lines.map((l) => JSON.stringify(l) + "\n").join(""));
+  process.exit(0);
+}
+
+if (job === "pool") {
+  const { nested, rng } = await import("../core/shim.mjs");
+  globalThis.pokeyAllSpots = false;
+  Math.random = rng(1);
+  nested.cores = 2;
+  const { load } = await import("../tutor/app.mjs");
+  const [D, B] = [await load("drills.js"), await load("bb-exact.js")];
+  await D.listsIn;
+  await B.loadBB?.();
+  const book = await D.bookOfPre(6);
+  const fits = (plan, line) => plan.length === line.length && plan.every((t, i) => (t === "R" ? line[i][0] === "r" : t === line[i]));
+  for (const id of rest[0].split(",")) {
+    const d = D.ALL_DRILLS?.find((x) => x.id === id) || D.byName().find((x) => x.id === id);
+    const pages = book.filter((s) => d.lines.some((l) => l.hero === s.hero && fits(l.line, s.line)));
+    for (const kind of ["hard", "twin"]) {
+      const c = {};
+      for (const s of pages) {
+        const lures = new Set(s.hands.filter((l) => l?.hard).map((l) => l.look));
+        s.hands.forEach((l, k) => {
+          if (!l || !(kind === "hard" ? l.hard : l.plain && !l.hard && (lures.has(l.look) || s.turns[k]))) return;
+          const r = Object.keys(l.marks).filter((x) => l.marks[x] === true).join("/");
+          c[r] = (c[r] || 0) + 1;
+        });
+      }
+      console.log(id, kind, `${pages.length} spots`, JSON.stringify(c));
+    }
+  }
   process.exit(0);
 }
 
