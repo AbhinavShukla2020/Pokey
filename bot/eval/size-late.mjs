@@ -12,11 +12,11 @@ globalThis.pokeyAllSpots = false;
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 install({ library: "bare" });
 nested.cores = +(process.env.CORES || 2);
-const D = await import(new URL("web/js/drills.js", web));
+const D = process.argv[2] === "deal" ? await import(new URL("web/js/drills.js", web)) : null;
 const { Tree } = await import(new URL("web/js/tree.js", web));
 const { RARE, isAggro } = await import(new URL("web/js/model.js", web));
 const { names, combo, COMBOS } = await import(new URL("web/js/cards.js", web));
-const { canon } = await import(new URL("web/js/flop-pool.js", web));
+const { canon } = D ? await import(new URL("web/js/flop-pool.js", web)) : {};
 
 export const FINE = {
   turn: { sizes: { turnBet: [0.33, 0.5, 0.75, 1, 1.5, 2], turnRaise: [0.75, 1.25], riverBet: [0.33, 0.75, 1.3], riverRaise: [0.75] }, how: { target: 0.0005, maxMs: 600000, maxMb: 3000, allinSpr: 3 } },
