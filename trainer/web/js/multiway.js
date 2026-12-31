@@ -75,7 +75,7 @@ function places(pot, plan, only) {
     if (plan.street && !plan.street.includes(st)) continue;
     if (x.in.reduce((t, q) => t + q, 0) < 3 || x.acts.length < 2 || x.odds < 0.01) continue;
     const v = pot.node(s.k, x.s)?.priced();
-    if (!v || v.doubt === null) continue;
+    if (!v || v.doubt === null || v.veiled) continue; // a turn that is not shown is not asked about either
     const { ups, called } = scene(v);
     if (plan.facing === "check" && ups) continue;
     if (plan.facing === "bet" && ups !== 1) continue;
