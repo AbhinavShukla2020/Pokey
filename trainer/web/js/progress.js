@@ -334,7 +334,7 @@ export async function show(el) {
       h("p.pg-tag", { class: l ? (early ? "early" : "sure") : "" }, chosen ? "The goal you chose for this week" : early ? "Worth watching, not proven" : lean ? "What your score does not show" : !l ? "What to work on this week" : l === a.leaks[0] ? "Your biggest weakness" : "This week's weakness"),
       h("h2", l ? l.title : chosen ? f.title : lean ? lean.head : about ? f.title : few ? "Too early to name one" : "Nothing stands out"),
       l ? [plain ? h("p", early ? `It may be that ${lower(plain.what)}` : plain.what, " ", plain.why) : h("p", l.detail), plain && l.figure && h("p.soft.pg-fig", l.figure, early && " Early signs often turn out to be chance.")]
-        : lean ? [h("p", lean.count), h("p.soft", lean.why)] : f && (about || chosen) ? h("p", up.plan.why) : h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."),
+        : lean ? [h("p", lean.count), h("p.soft", lean.why)] : f && (about || chosen) ? h("p", f.why) : h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."),
       example(miss, l ? "One of yours" : "Your costliest miss lately"),
       (l || lean) && h("p.pg-do", h("b", "Do this instead: "), (l || lean).fix),
       h("button.btn.main", { type: "button", onclick: first.open }, firstWords(first)),
