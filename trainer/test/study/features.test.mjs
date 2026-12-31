@@ -181,3 +181,14 @@ test("lines on actions: off by default, and as wide as each share when on", asyn
     root.dataset.marks = "off";
   }
 });
+
+test("where the other player never comes, the plays stand and no value is made up; a caller is named", async () => {
+  const [{ totals, everyCombo }, { openFlop }, { spotName }] = await Promise.all(["study-view", "tree", "study-kit"].map(at));
+  const v = await (await openFlop("co-btn-AcJsTs")).node([1]); // the cutoff never makes this bet
+  const t = totals(v, v.reach[v.player], everyCombo);
+  assert.ok(t.alone && t.ev === null && t.evs === null);
+  t.freq.forEach((f, i) => assert.ok(Math.abs(f - v.mix[i]) < 1e-6));
+  assert.equal(spotName(["f", "f", "f", "r2.5", "c"], 6), "BB vs BTN open, SB call");
+  assert.equal(spotName(["f", "f", "f", "r2.5", "f"], 6), "BB vs BTN open");
+  assert.equal(spotName(["f", "f", "r2.5", "c", "c"], 6), "BB vs CO open, BTN and SB call");
+});

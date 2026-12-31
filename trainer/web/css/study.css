@@ -446,3 +446,5 @@ summary.why-top{min-height:44px}
 @media(max-width:760px){.wk.post>.wk-main>.cost-says{order:0}}
 /* Which cards matter (study-blockers.js). */
 .study{--cards-good:light-dark(#0b7280,#14808e);--cards-bad:light-dark(#c2500c,#bb5a10);--cards-none:light-dark(#e3e9ef,#1c1c1c)}.cards-says{display:grid;gap:6px}.cards-says :is(h3,p){margin:0}
+/* two charts leave the tiles little room: "283 combos" ran over the edge */
+@media(min-width:761px){.wk.both>.wk-acts .tile{padding-inline:6px}}
