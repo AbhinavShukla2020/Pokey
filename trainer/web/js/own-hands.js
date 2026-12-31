@@ -76,7 +76,7 @@ export const waiting = (hands = kept()) => hands.filter((x) => !held(x) && solva
 /* ---------- as answers ---------- */
 
 /** The street from which on a hand rests on a size the player did not remember, or 9. A forgotten suit changes the price of nothing. */
-const guessedFrom = (x) => Math.min(9, ...(x.unsure || []).map((t) => (/^The suit/.test(t) ? 9 : /before the flop/.test(t) ? 0 : /on the flop/.test(t) ? 1 : /on the turn/.test(t) ? 2 : /on the river/.test(t) ? 3 : 0)));
+export const guessedFrom = (x) => Math.min(9, ...(x.unsure || []).map((t) => (/^The suit/.test(t) ? 9 : /before the flop/.test(t) ? 0 : /on the flop/.test(t) ? 1 : /on the turn/.test(t) ? 2 : /on the river/.test(t) ? 3 : 0)));
 const potOf = (x) => {
   const pre = x.acts.filter((a) => a.s === 0);
   const first = pre.findIndex((a) => a.t === "r");
