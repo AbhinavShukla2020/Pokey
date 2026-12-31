@@ -3,7 +3,8 @@
 import { SEATS } from "./model.js";
 import { parse } from "./cards.js";
 import * as store from "./store.js";
-import { analyse, analysisFacts } from "./leaks.js";
+import { analyse, analysisFacts, flatten } from "./leaks.js";
+import { reasoning, reasoningFacts } from "./reasoning.js";
 import { plans, plansFor, spotOf } from "./playbook.js";
 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -14,12 +15,12 @@ export function resultsTool(chat) {
   if (chat.facts?.some((f) => /^\d[\d,]* answered spots? in total/.test(f))) return null;
   return {
     name: "my_results",
-    description: "What the player's own practice shows: score, proven leaks, early signs, results by street, seat and drill, and the costliest mistakes. Call it for \"what should I work on\", \"what are my leaks\", \"am I getting better\" and before you say anything about their habits. It says itself when there are too few hands to conclude anything.",
+    description: "What the player's own practice shows: score, proven leaks, which kind of wrong reasoning comes back, early signs, results by street, seat and drill, and the costliest mistakes. Call it for \"what should I work on\", \"what are my leaks\", \"am I getting better\" and before you say anything about their habits. It says itself when there are too few hands to conclude anything.",
     inputSchema: { type: "object", properties: {} },
     execute() {
       const a = analyse(store.all("sessions"));
       if (!a.hands) return { results: [], note: "No practice answers yet, so nothing is known about this player's habits. Say so, name no weakness, and suggest what to practise first." };
-      return { results: analysisFacts(a) };
+      return { results: [...analysisFacts(a), ...reasoningFacts(reasoning(flatten(store.all("sessions"))))] };
     },
   };
 }

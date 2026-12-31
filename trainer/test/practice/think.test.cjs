@@ -76,6 +76,7 @@ const claude = () => {
   }
 
   await test("off: one tap answers, as ever", { on: false }, async (p) => {
+    await p.click(".pr-door:has-text('Options')");
     assert.match(await p.innerText(".pr-seatrow:has-text('Say why first')"), /Off/);
     await p.start();
     await p.waitForTimeout(400);
@@ -85,6 +86,7 @@ const claude = () => {
   });
 
   await test("the switch on the Practice screen", { on: false }, async (p) => {
+    await p.click(".pr-door:has-text('Options')");
     await p.locator(".pr-seatrow:has-text('Say why first') button", { hasText: "On" }).click();
     await p.start();
     await p.pick();
@@ -225,7 +227,7 @@ const claude = () => {
       await p.start();
       await p.pick();
       await p.evaluate((r) => ((window.answer = () => ({})), (window.raw = r)), raw);
-      await p.type("it is too expensive");
+      await p.type("it felt wrong to go on");
       const said = await p.said();
       assert.match(said, /could not be used/);
       assert.doesNotMatch(said, /Wrong\.|Right\.|True, but/);
@@ -241,7 +243,7 @@ const claude = () => {
     await p.start();
     await p.pick();
     await p.evaluate(() => (window.failWith = "rate_limited"));
-    await p.type("it is too expensive");
+    await p.type("it felt wrong to go on");
     const said = await p.said();
     assert.match(said, /no verdict on your own words/);
     assert.doesNotMatch(said, /Wrong\.|Right\.|True, but/);
@@ -249,8 +251,13 @@ const claude = () => {
     await p.shot("think-limited");
     await p.next();
     await p.pick();
-    assert.match(await p.innerText(".th-own"), /resting|Tap a reason/);
-    assert.equal(await p.locator(".th-own textarea").count(), 0);
+    assert.match(await p.innerText(".th-own"), /resting/);
+    // A plain statement is matched to what the app can check; the rest gets no verdict, and says so.
+    await p.type("too expensive, and I feel lucky");
+    const plain = await p.said();
+    assert.match(plain, /checked as: The price alone is too high/);
+    assert.match(plain, /cannot tell whether that is right|answer is uncertain/);
+    await p.shot("think-offline");
   });
 
   await test("without Claude the reasons to tap do", { claude: false }, async (p) => {

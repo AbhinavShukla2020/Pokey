@@ -20,6 +20,8 @@ import { noted, resting } from "./coach.js";
 import { why } from "./why.js";
 import { flatten } from "./leaks.js";
 import * as store from "./store.js";
+import { kindSay, reasoning } from "./reasoning.js";
+import { sortWords } from "./own-words.js";
 import { HABIT, VERDICTS, catalogue, judge, known, matters, noVerdict, offered, sumUp, tally, textOf } from "./reasons.js";
 
 const MOST = 2; // reasons to tap
@@ -48,7 +50,8 @@ export function whyPanel(d, i, { word, onDone, onBack }) {
   const send = () => !main.disabled && !gone && onDone({ ids: picked, text: input.value.trim().slice(0, LONG) });
   const title = h("h2.th-q", { tabindex: "-1" }, `${word}. Why?`);
   const own = h("div.th-own", input);
-  const off = (t) => !gone && fill(own, h("p.soft", { role: "status" }, t, " Tap a reason instead."));
+  // Without Claude the app reads only plain statements in the player's own words (own-words.js), and says so before anybody types.
+  const off = (t) => !gone && fill(own, input, h("p.soft", { role: "status" }, t, " Without it only simple statements in your own words can be checked, so tapping a reason is surer."));
   ready();
   if (resting()) off("Typed reasons need Claude, which is resting after a usage limit.");
   else aiReady().then((r) => !r.ok && off(`Typed reasons need Claude. ${r.why}`), () => {});
@@ -145,6 +148,7 @@ export function readReply(reply, d, i, text, how) {
 /* ---------- after the answer ---------- */
 
 const NOT = "Your reason was not checked.";
+const ALONE = "Without Claude the app cannot tell whether that is right.";
 const LOOK = { main: ["ok", "check"], minor: ["warn", "near"], mixed: ["warn", "near"], wrong: ["bad", "cross"], none: ["bad", "cross"], unknown: ["soft", "near"] };
 const WORD = { main: "Right.", minor: "True, but not what matters.", wrong: "Wrong.", unknown: "Can't tell." };
 /** One line for the play and the reason together. It never reads like a success when one of them was wrong. */
@@ -166,7 +170,7 @@ export function headline(v, d, i, how, items = []) {
   return v === "wrong" ? `The ${act} is ${bad}, and ${bad === "wrong" ? "so is your reason" : "your reason is wrong"}.` : `Your reason is true. The ${act} is ${near ? "" : "still "}${bad}.`;
 }
 /** As it is kept with the answer. */
-const packed = (items, more) => ({ r: items.map((x) => ({ i: x.id, v: x.v, ...(x.x && { x: x.x }), ...(x.q && { q: x.q }) })), v: sumUp(items), ...more });
+const packed = (items, more) => ({ r: items.map((x) => ({ i: x.id, v: x.v, ...(x.x && { x: x.x }), ...(x.v === "wrong" && x.say && { s: x.say }), ...(x.off && { o: 1 }), ...(x.q && { q: x.q }) })), v: sumUp(items), ...more });
 
 export function verdictOf(e, { how, save: keep = () => {} } = {}) {
   const { d, i } = e;
@@ -201,7 +205,7 @@ export function verdictOf(e, { how, save: keep = () => {} } = {}) {
     if (stop.signal.aborted) return;
     const of = (ids) => ids.filter(known).map((id) => judge(d, i, id, how));
     if (!now) {
-      const items = old.r.filter((x) => x && (x.i === null || known(x.i))).map((x) => ({ ...(x.i ? judge(d, i, x.i, how) : { id: null, v: "unknown", say: "The solver's data does not settle that." }), ...(typeof x.q === "string" && { q: x.q }) }));
+      const items = old.r.filter((x) => x && (x.i === null || known(x.i))).map((x) => ({ ...(x.i ? judge(d, i, x.i, how) : { id: null, v: "unknown", say: x.o ? ALONE : "The solver's data does not settle that." }), ...(typeof x.q === "string" && { q: x.q }) }));
       return show(items, { late: old.late && items.length > 0, ...(old.v === null && { v: "unknown", head: NOT, after: line("Your own words got no verdict.") }) });
     }
     const tapped = of(now.ids);
@@ -233,6 +237,12 @@ export function verdictOf(e, { how, save: keep = () => {} } = {}) {
       save(packed(items, { t: text }));
       return show(items, { missed: got.missed });
     }
+    const own = sortWords(text, catalogue(d, i));
+    if (own.some((x) => x.id)) {
+      const items = [...tapped, ...own.filter((x) => !tapped.some((y) => y.id && y.id === x.id)).map(({ id, q }) => (id ? { ...judge(d, i, id, how), q } : { id: null, v: "unknown", say: ALONE, off: 1, q }))];
+      save(packed(items, { t: text }));
+      return show(items, { after: line(`${trouble} So the app matched your words to reasons it can check${own.some((x) => !x.id) ? ", and gives no verdict on the rest" : ""}.`) });
+    }
     save(packed(tapped, { t: text, ...(!tapped.length && { v: null }) }));
     const said = line(`${trouble} So there is no verdict on your own words.`);
     if (tapped.length) return show(tapped, { after: said });
@@ -257,11 +267,11 @@ export function reasonsPanel(all, list) {
   if (!t.given) return null;
   const row = (text, l, n) => (l.length ? h("details.th-row", h("summary", h("span", text), h("b.num", n ? `${l.length} of ${n}` : String(l.length))), list(l.map((a) => of.get(a)))) : n > 0 && h("p.th-row", h("span", text), h("b.num", `0 of ${n}`)));
   // A habit takes more than one run, so it is looked for in everything that is stored.
-  const ever = tally(flatten(store.all("sessions"))).habit;
+  const ever = reasoning(flatten(store.all("sessions"))).lead;
   const few = t.habit;
   return h("div.stackv.th-sum", h("h2", "Your reasons"),
     t.plays ? row("Right play, wrong reason", t.slips, t.plays) : h("p.soft", "No right play here had a reason that the solver's data could judge."),
     row("Right play, reason true but not what matters", t.beside, t.plays && t.beside.length && t.plays), row("Wrong play from a true reason", t.sound, 0),
-    ever?.sure ? h("p", h("b", "A habit: "), `${ever.text}. That was so ${ever.n} of the ${ever.of} times you gave this reason.`)
-      : few && h("p.soft", `${few.text}. That is too few to call it a habit: it takes at least ${HABIT}.`));
+    ever ? h("p", h("b", `A habit: ${ever.title}. `), kindSay(ever))
+      : few && h("p.soft", few.n < HABIT ? `${few.text}. That is too few to call it a habit: it takes at least ${HABIT}.` : `${few.text}, out of ${few.of}. That can still be chance.`));
 }
