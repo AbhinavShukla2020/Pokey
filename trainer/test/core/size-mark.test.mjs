@@ -82,6 +82,10 @@ test("grade() itself: another size of a river bet is neither right nor wrong, be
   for (const i of [2, 3]) assert.ok(grade(d, i).anySize && grade(d, i).loss === null);
   assert.ok(counts(grade(d, 0)) && grade(d, 0).score < 60, "a check that loses 20% of the pot");
   assert.ok(counts(grade(spot([1, 0, 0, 0], [6, 4, 3, 2], river), 2)), "a bet that should be a check");
+  // Whether to bet is in doubt, 5% behind a check. A size far behind the check is wrong as a play, as before.
+  const near = spot([1, 0, 0, 0], [6, 5.5, 4, 2], river);
+  assert.ok(!counts(grade(near, 1)) && !grade(near, 1).anySize);
+  assert.ok(counts(grade(near, 3)) && grade(near, 3).score < 60);
   const turn = { ...d, street: 2, board: parse("Kd8c5h2s"), view: { exploit: 0.001, mix: [0.4, 0.2, 0.2, 0.2] } };
   assert.ok(counts(grade(turn, 3)) && grade(turn, 3).score < 100, "a turn size 14% behind");
   // An answer from the bot table, stored with a grade for its size.

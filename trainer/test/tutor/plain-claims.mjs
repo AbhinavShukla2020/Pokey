@@ -1079,7 +1079,7 @@ export function verdictFault(p, d, i) {
  * One voice: the words never doubt what the grade above them has decided, and where there is no grade they say so. Else one reads
  * "Best" and right under it "we are not sure which is better".
  */
-const DOUBTS = /gets no grade|does not count either way|not graded either|not sure|cannot (?:say|tell)|not swear|uncertain|no sure answer|too little to call|too close|too rough to say|hard to say|\bmaybe\b|\bperhaps\b/i;
+const DOUBTS = /gets no grade|is best cannot be told|does not count either way|not graded either|not sure|cannot (?:say|tell)|not swear|uncertain|no sure answer|too little to call|too close|too rough to say|hard to say|\bmaybe\b|\bperhaps\b/i;
 export function voiceFault(p, d, i) {
   const g = model.grade(d, i);
   // An open too close to call has its own words (NEAR, held against the measurement), and the heading over those calls it close as well.

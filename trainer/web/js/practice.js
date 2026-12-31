@@ -42,7 +42,7 @@ import { hint, why as reasonsOf } from "./why.js";
 import { SPOTS, layout } from "./retest.js";
 import { foldsBySeat, leanIn, leanOf, leanSay, leanWord, seatsSum } from "./lean.js";
 import { reasonsPanel, verdictOf, whyPanel } from "./think.js";
-import { gradeAnswer, playOnly, sizeKept, wrongSize } from "./size-mark.js";
+import { gradeAnswer, gradeStored, playOnly, sizeKept, wrongSize } from "./size-mark.js";
 import { sizeReason, sizeRows, sizesOffer } from "./size-view.js";
 import { focusOn, testView } from "./retest-view.js";
 import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, whole } from "./practice-open.js";
@@ -693,14 +693,14 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     h("div.pr-grade", { role: "status", class: sized ? "sized" : "" },
       !sized && h("span.pr-mark", { class: tone(g) }, icon(gradeMark(g))),
       sized || h("h3", { class: tone(g) }, label),
-      sized ? h("span.num", !wrongSize(g) && (onTile ? h("span.pr-ontile", cost1) : cost1), looksEl) : e.since ? h("span.num", "This is the grade from when you played it. ", counts(e.since) ? `${d.freq.words ? `Since then ${byCheck(d).replace("By ", "")} found the ${kindOf(d.acts[top])} better` : `The solver's numbers have changed since: today ${word(mine)} is its play ${pct(share(mine))} of the time`}, and the grade would be ${GRADES[e.since.grade].label}.`
-        : e.since.tied === "rough" ? "Since then we found that this hand is not measured well enough to call that wrong, so it would not be graded now." : e.since.tied ? "Since then this hand was measured to be close, so it would not be graded now." : "The solver's answer for this hand looks uncertain today, so it would not be graded now.")
+      sized ? h("span.num", !wrongSize(g) && (onTile ? h("span.pr-ontile", cost1) : cost1), looksEl) : e.since ? h("span.num", wrongSize(g) && counts(e.since) && e.since.score === 100 ? "This is the verdict from when you played it. Worked out again, the bet is still right, but your size comes too close to the best one to be called wrong." : ["This is the grade from when you played it. ", counts(e.since) ? `${d.freq.words ? `Since then ${byCheck(d).replace("By ", "")} found the ${kindOf(d.acts[top])} better` : `The solver's numbers have changed since: today ${word(mine)} is its play ${pct(share(mine))} of the time`}, and the grade would be ${GRADES[e.since.grade].label}.`
+        : e.since.tied === "rough" ? "Since then we found that this hand is not measured well enough to call that wrong, so it would not be graded now." : e.since.tied ? "Since then this hand was measured to be close, so it would not be graded now." : "The solver's answer for this hand looks uncertain today, so it would not be graded now."])
         : h("span.num", g.score < 100 && best !== mine && !d.marks && ["Better: ", h("b", [best, ...betterThan(d, i, { simple: kinds }).map((j) => groups.find((x) => x.all.includes(j)))].filter((x, k, l) => x !== mine && l.indexOf(x) === k && (k === 0 || kindOf(d.acts[x.i]) !== kindOf(d.acts[top]))).map(word).join(" or ")), ". "], onTile ? h("span.pr-ontile", cost1) : cost1, looksEl)),
     lead && h("p.pr-soon", h("b", lead), rough && [" ", h("span.soft", rough)]),
     turned && h("p.pr-better.pr-turned", unit().text(turned)),
     planned,
     thinking?.el,
-    sizeReason(e), sizesOffer(e),
+    !e.since && sizeReason(e), sizesOffer(e),
     d.pair && pairView(d, answers),
     sizes && h("p.pr-better", sizes),
     !lead && rough && h("p.soft", rough),
@@ -1993,7 +1993,7 @@ async function review(el, a, exit, back = "Back to practice") {
     // that is said: the charts are trained again now and then.
     const same = !d.then;
     const loss = typeof a.l === "number" ? a.l : null;
-    const e = { d, i, a, g: same ? now : { grade: a.g, loss, share: loss === null ? null : loss / Math.max(d.pot, d.street ? 1 : 5), score: GRADES[a.g].score }, since: !same && now };
+    const e = { d, i, a, g: same ? now : gradeStored(a) || { grade: a.g, loss, share: loss === null ? null : loss / Math.max(d.pot, d.street ? 1 : 5), score: GRADES[a.g].score }, since: !same && now };
     fill(el, h("div.pr.split.done", h("div.pr-bar", h("b.pr-name", "Hand from your history")), h("div.pr-stage", h("div.pr-spot", h("b", d.title), h("span.soft", story(d))), pokerTable(d)), h("div.pr-side.split-side", feedback(e)), h("div.pr-dock", told(e), h("div.pr-on", btn(".main", back, exit)))));
   } catch (e) {
     fill(el, h("div.load", h("h2", "This hand cannot be opened"), h("p", e.message), btn("", back, exit)));

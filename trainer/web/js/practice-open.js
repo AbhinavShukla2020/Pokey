@@ -1,10 +1,10 @@
 // A run of practice that was left in the middle of a question: by another tab, the back button, a reload, or a phone that ended the app.
 // Kept in the player's own store: the question, as an answer would be stored but without one, and which sessions the run's answers are
 // in. Coming back brings the same question and the same count. The day's session has a place of its own, since its plan goes on anyway.
-import { gradeStored } from "./size-mark.js";
+import { gradeAnswer, gradeStored } from "./size-mark.js";
 import * as store from "./store.js";
 import { inWords, tiedBy } from "./close-opens.js";
-import { GRADES, attempt, counts, grade, readAct } from "./model.js";
+import { GRADES, attempt, counts, readAct } from "./model.js";
 import { UNGRADED, noLonger } from "./guessed-answers.js";
 import { replay, withAnswer } from "./drills.js";
 
@@ -50,5 +50,5 @@ export async function whole(e) {
   const d = withAnswer(await replay(e.a), e.a);
   const i = d.did ?? Math.min(e.i, d.acts.length - 1);
   // As in the history: an old answer keeps its grade, and where today's numbers would give another one that is said.
-  return Object.assign(e, { d, i, bare: false, since: d.then && grade(d, i, { simple: e.a.sm }) });
+  return Object.assign(e, { d, i, bare: false, since: d.then && gradeAnswer(d, i, { simple: e.a.sm }) });
 }

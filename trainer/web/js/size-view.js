@@ -27,7 +27,9 @@ export function sizeRows(e, { amount, value }) {
     return h("div.sz-rows", play, (told[k] ??= e) === e && h("p.soft.sz-quiet", UNSURE[k]));
   }
   if (!wrongSize(g)) return h("div.sz-rows", play, row("ok", "check", "Size:", "right"));
-  return h("div.sz-rows", play, row("bad", "cross", "Size:", `too ${tooWhat(d, i, g.size)}`, [g.size.never ? ". The solver never bets this size here" : g.size.loss >= 0.005 && `, costs ${value(g.size.loss)}`, h("span.sz-better", "Better: ", h("b", amount(d.acts[g.size.best])))]));
+  // Two sizes can be worth the same: the one the solver takes most is named as well, or the screen would mark another one as best.
+  const better = sizesOf(d, i).filter((j) => j !== i && (j === g.size.best || sizeMark(d, j).mark === "fine"));
+  return h("div.sz-rows", play, row("bad", "cross", "Size:", `too ${tooWhat(d, i, g.size)}`, [g.size.never ? ". The solver never bets this size here" : g.size.loss >= 0.005 && `, costs ${value(g.size.loss)}`, h("span.sz-better", "Better: ", h("b", better.map((j) => amount(d.acts[j])).join(" or ")))]));
 }
 
 /** The nearest size that is wrong where the player's own is right, or null where every size is about as good. */

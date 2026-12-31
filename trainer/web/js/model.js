@@ -471,7 +471,12 @@ export function grade(d, i, opt = {}) {
 /** Whether to bet, and how much: where the kind of play is right, a size of it is judged only by the rule that was tested for sizes. Elsewhere it is neither right nor wrong (`anySize`), but for the size the solver takes most. */
 function bySize(d, i, g) {
   const play = gradeAll(d, i, { simple: true });
-  if (!(counts(play) && play.score === 100)) return counts(play) ? g : play;
+  if (!right(play)) {
+    if (counts(play) || !counts(g) || g.score === 100) return g;
+    // Whether to bet is in doubt: this bet is still wrong where the check or call alone beats it by enough, and never for what another size earns.
+    const rest = Math.max(...d.ev.filter((_, j) => kindOf(d.acts[j]) !== kindOf(d.acts[i])));
+    return rest - d.ev[i] >= wrongLine(d, i) * Math.max(1, d.toCall > 0 && d.seats ? price(d).win : d.pot) ? g : play;
+  }
   const open = { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, anySize: true };
   const deep = deepOnes(d); // an all-in of many pots is set aside here as well
   const usual = !deep.includes(i) && d.freq[i] >= Math.max(...sizesLike(d, i).filter((j) => !deep.includes(j)).map((j) => d.freq[j])) - 1e-6;
