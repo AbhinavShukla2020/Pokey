@@ -149,3 +149,6 @@ is paid for it. Rivers that the other two reach less than 0.05% of the time keep
 4. Prices on the turn must then come from the rivers solved again as well, or none are shown. That is a judgement of its own.
 
 **Memory.** T13 with 250 million numbers for the river in place of a browser's 40 million, 1, 4 and 16 times the rounds: does it go on falling?
+
+The unseen turns for step 3, fixed before any joined figure was known (pot, turn card, whether the flop was bet and called twice): btn-sb-bb Kd8c5h 7h,
+9s8s6d Ac, AhJd3d Ks bet, KcTc7d Qc, Js8s4c 2h, JhTh9c Td bet, KhJsTd 9c; utg-btn-bb Kd8c5h 5c; limp3 Kd8c5h Js; co-btn-bb Kd8c5h 4c bet. Seeds 1 and 2.
