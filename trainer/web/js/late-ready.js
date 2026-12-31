@@ -40,7 +40,7 @@ const NONE = -32768;
  * {exploit, value, sum, nodes} of tree.fill() as an object of plain values. How often as a 250th, the last action being what is left, and values as a hundredth of a big blind, as in the files
  * of the flops; high and low bytes apart, which packs better.
  */
-export function packStreet({ exploit, value, sum, nodes }) {
+export function packStreet({ exploit, value, sum, nodes, why }) {
   const h = [0, 1].map((p) => [...new Set(nodes.filter((n) => n.player === p).flatMap((n) => [...n.hands.keys()]))].sort((a, b) => a - b));
   const size = nodes.reduce((t, n) => t + (3 * n.acts.length - 1) * h[n.player].length, 0);
   const out = new Uint8Array(size);
@@ -53,7 +53,55 @@ export function packStreet({ exploit, value, sum, nodes }) {
     for (const s of [8, 0]) for (const r of v) for (const x of r) out[o++] = (x >> s) & 255;
   }
   const near = (l) => l.map((c, i) => c - (i ? l[i - 1] : 0));
-  return { e: exploit, v: value, w: sum, h: h.map(near), n: nodes.map((n) => [n.s.join("."), n.player, n.acts.map(({ t, to }) => (to === undefined ? t : t + to)).join(" ")]), d: text64(out) };
+  return { e: exploit, v: value, w: sum, h: h.map(near), n: nodes.map((n) => [n.s.join("."), n.player, n.acts.map(({ t, to }) => (to === undefined ? t : t + to)).join(" ")]), d: text64(out), ...(why && { y: why }) };
+}
+/* `y`, on a turn only: {"steps in the street:combo": text}, what each play of that hand is worth against every hand of the other player, by the answer (why-parts.js). It rests on every river,
+   and those are not kept. How often a hand answers so is in the street already. Plays the range hardly makes are left out: nothing is ever said of them.
+   For each play: its number, how much of the other range was not worked out (in 500ths), how many answers; for each answer its letter, its lowest worth and how far the highest is from it, in
+   hundredths of a big blind, and unless that is 0, a byte for each hand between the two (255: none), in the order of `h` without those that share a card with the hand. */
+const REPLIES = ["end", "fold", "check", "call", "bet", "raise"];
+const against = (l, c) => l.filter((x) => !COMBOS[x].some((y) => COMBOS[c].includes(y)));
+/** `parts` of turnParts() for combo `c`, `hands`: the other player's in the street, `mix`: how often the range makes each play. Null where there is nothing worth keeping. */
+export function packWhy(parts, c, hands, mix) {
+  const l = against(hands, c);
+  const at = new Map(parts.foe.map(([x], k) => [x, k]));
+  const out = [];
+  const word = (x) => out.push((x >> 8) & 255, x & 255);
+  parts.acts.forEach((a, i) => {
+    if (!a || a.loose > 0.05 || (mix[i] < 0.05 && (!a.by.end || a.deals))) return;
+    const by = Object.entries(a.by);
+    out.push(i, Math.ceil(a.loose * 500), by.length);
+    for (const [r, { p, v }] of by) {
+      const row = l.map((x) => ((k) => (k === undefined || !(p[k] > 0) ? null : Math.round(v[k] * 100)))(at.get(x)));
+      const some = row.filter((x) => x !== null);
+      const [lo, hi] = some.length ? [some.reduce((x, y) => Math.min(x, y)), some.reduce((x, y) => Math.max(x, y))] : [0, 0];
+      out.push(REPLIES.indexOf(r));
+      word(lo);
+      word(hi - lo);
+      if (hi > lo) for (const x of row) out.push(x === null ? 255 : Math.round((254 * (x - lo)) / (hi - lo)));
+    }
+  });
+  return out.length ? text64(Uint8Array.from(out)) : null;
+}
+/** -> [{i, loose, by: {answer: Map(combo -> worth)}}] */
+function openWhy(text, c, hands) {
+  const l = against(hands, c);
+  const b = bytes64(text);
+  const out = [];
+  let o = 0;
+  while (o < b.length) {
+    const a = { i: b[o], loose: b[o + 1] / 500, by: {} };
+    let n = b[o + 2];
+    o += 3;
+    for (; n > 0; n--) {
+      const [r, lo, far] = [REPLIES[b[o]], ((b[o + 1] << 24) >> 16) | b[o + 2], (b[o + 3] << 8) | b[o + 4]];
+      o += 5;
+      a.by[r] = new Map(l.flatMap((x, k) => (!far ? [[x, lo / 100]] : b[o + k] === 255 ? [] : [[x, (lo + (far * b[o + k]) / 254) / 100]])));
+      if (far) o += l.length;
+    }
+    out.push(a);
+  }
+  return out;
 }
 export function openStreet(x) {
   const b = bytes64(x.d);
@@ -75,7 +123,8 @@ export function openStreet(x) {
       const t = freq.reduce((y, z) => y + z, 0) || 1;
       hands.set(c, { freq: freq.map((y) => y / t), ev: ev.map((y) => y / 100) });
     });
-    return { s: s ? s.split(".").map(Number) : [], player, acts: as, hands };
+    const why = Object.entries(x.y || {}).filter(([k]) => k.split(":")[0] === s).map(([k, t]) => ((c) => [c, openWhy(t, c, h[1 - player])])(+k.split(":")[1]));
+    return { s: s ? s.split(".").map(Number) : [], player, acts: as, hands, ...(why.length && { why: new Map(why) }) };
   });
   return { exploit: x.e, value: x.v, sum: x.w, nodes };
 }
@@ -133,7 +182,9 @@ export function give(tree, streets, p) {
     const key = steps.map((s) => card(p, s)).join(".");
     // One that is there already stays: two hands of one street may each bring other parts of it.
     const old = tree.given.get(key);
-    const mine = g.nodes.map((n) => ({ ...n, hands: new Map([...n.hands].map(([c, h]) => [hold(p, c), h])) }));
+    const mine = g.nodes.map((n) => ({ ...n, hands: new Map([...n.hands].map(([c, h]) => [hold(p, c), h])), ...(n.why && { why: new Map([...n.why].map(([c, l]) => [hold(p, c), l.map((a) => ({ ...a, by: Object.fromEntries(Object.entries(a.by).map(([r, m]) => [r, new Map([...m].map(([x, v]) => [hold(p, x), v]))])) }))])) }) }));
+    // What another hand of the same street brings along is kept, also where the street itself is there already and has been read.
+    for (const n of mine) if (n.why) for (const o of [old?.nodes.find((q) => q.s.join() === n.s.join()), tree.cache.get([key, ...n.s].join("."))]) if (o) o.why = new Map([...(o.why || []), ...n.why]);
     const more = old ? mine.filter((n) => !old.nodes.some((o) => o.s.join() === n.s.join())) : mine;
     if (old && !more.length) continue;
     tree.given.set(key, { ...g, nodes: [...(old?.nodes || []), ...more].sort((a, b) => a.s.length - b.s.length) });

@@ -271,11 +271,11 @@ export class Tree {
   /** A street solved ahead (late-ready.js), read as if it had just been solved here. `g`: {exploit, value, nodes: [{s: actions from its start, player, acts, hands}]}, parents first. */
   fill(g, steps, from) {
     const seen = new Map();
-    for (const { s, player, acts, hands } of g.nodes) {
+    for (const { s, player, acts, hands, why } of g.nodes) {
       const up = seen.get(s.slice(0, -1).join("."));
       const i = s.at(-1);
       const f = s.length ? { ...up.after(i), reach: up.reachAfter(i), board: up.board } : from;
-      seen.set(s.join("."), this.keep([...steps, ...s].join("."), f, { player, acts, hands: new Map([...hands].map(([c, h]) => [c, { freq: [...h.freq], ev: [...h.ev] }])) }, { source: "live", exploit: g.exploit, value: g.value, frame: from, frameSteps: steps }));
+      seen.set(s.join("."), this.keep([...steps, ...s].join("."), f, { player, acts, hands: new Map([...hands].map(([c, h]) => [c, { freq: [...h.freq], ev: [...h.ev] }])) }, { source: "live", exploit: g.exploit, value: g.value, frame: from, frameSteps: steps, ...(why && { why }) }));
     }
     return seen.get("");
   }
@@ -321,7 +321,7 @@ export class Tree {
       const v = this.keep(st.join("."), f, {
         player: r.player, acts: r.acts,
         hands: new Map(r.hands.map(([c, , freq, ev]) => [c, { freq, ev }])),
-      }, { source: "live", exploit: info.exploit, value: info.ev, frame: from, frameSteps: steps });
+      }, { source: "live", exploit: info.exploit, value: info.ev, frame: from, frameSteps: steps, solvedAs: id });
       for (let i = 0; i < v.acts.length; i++) if (v.next(i) === "node") await read([...st, i], { ...v.after(i), reach: v.reachAfter(i), board: v.board });
       return v;
     };

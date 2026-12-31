@@ -19,6 +19,7 @@ import { explainWords, stepPanel, stepWatch } from "./beginner-view.js";
 import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, averaged, evOf, evOfRun, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
+import { turnParts } from "./why-parts.js";
 import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, drill, flops, isSure, tableNow, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { dealWhole, wholeFrom } from "./whole-hand.js";
 import { goesOn, lessonOf, lowGame, storyOf } from "./hand-line.js";
@@ -168,6 +169,7 @@ class Feed {
   }
   take(d) {
     if (this.fits && !this.fits(d)) return; // the player has chosen something else meanwhile
+    if (d.view) turnParts(d); // where a turn play's gain comes from is asked while the turn is still in the solver
     this.avoid.push(d.sig);
     if (this.avoid.length > (hardness() === "hard" ? 4000 : this.keep || 60)) this.avoid.shift(); // hard hands are few, and one that comes again is easy
     sawBoard(d);

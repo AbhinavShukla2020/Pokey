@@ -7,7 +7,7 @@ import { afterLead } from "./after-lead.mjs";
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 import { cards as C, drills, engine, facts, load, model, stop } from "./app.mjs";
-import { playedOut } from "./parts-truth.mjs";
+import { playedOut, turnPlayedOut } from "./parts-truth.mjs";
 
 const { strength } = await load("dealer.js");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
@@ -43,7 +43,7 @@ export async function truth(d) {
   const t = {
     does, at, gap: other === undefined ? null : (d.ev[at] - d.ev[bestOf[other]]) / pot, other, noise: Math.max(0.005, d.exploit || 0), pot,
     theirs, ahead: (c) => ahead.get(c), equity: eqOf(theirs), beats: beats(theirs), ties, need: d.toCall > 0 ? model.price(d).need : null, bets: {}, river: d.street === 3, made: C.read(mine, d.board), sure: share(does),
-    open, eqAt: (c) => eq.get(c) ?? 0.5, play: await playedOut(d).catch(() => null), // on rivers: what each play brings against each single hand
+    open, eqAt: (c) => eq.get(c) ?? 0.5, play: await (d.street !== 2 ? playedOut(d) : d.meet?.parts ? turnPlayedOut(d) : Promise.resolve(null)).catch(() => null), // on turns and rivers: what each play brings against each single hand
   };
   // From here on a gap is more than nothing. On a turn or river, for a play the solver seldom makes, any gap is (LATE_LINE in model.js).
   t.low = d.street > 1 && !d.limits && other !== undefined && d.freq[bestOf[other]] < 0.15 ? 0.009 / pot : t.noise;
