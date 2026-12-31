@@ -2049,7 +2049,7 @@ export async function show(el, opts = {}) {
   if (opts.mode === "warmup" || s?.mode === "warmup") startWarm(el, exit, s?.mode === "warmup" ? s : undefined);
   else if (s?.mode === "daily" && today().todo.length) startDaily(el, exit, s);
   else if (o && o.mode === s.mode && o.d?.id === s.drill) start(el, { ...o, exit, shows: s });
-  else if (opts.attempt) review(el, opts.attempt, exit);
+  else if (opts.attempt) opts.from === "progress" ? review(el, opts.attempt, () => go("progress"), "Back to Progress") : review(el, opts.attempt, exit);
   else if (opts.mode === "daily") startDaily(el, exit);
   else if (opts.mode === "skill") skill(el, exit);
   else if (opts.mode === "daily10") daily10(el, exit);

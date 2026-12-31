@@ -276,7 +276,10 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   `fixed` former ones that seem gone (too unreliable to show: 10% of simulated players who changed nothing get it, 15% of those who improved); `moods` haste and late hours. Each leak has `sure`, `fix`, `topic`, `drills`.
 * `js/finding-words.js`: a finding in plain words, `plainly(id) -> {what, why}`, and `examples(id, all)`, the player's own hands of that kind. A new entry in `LIST` of
   `patterns.js` or in `crowd.js` needs words there (`test/progress/words.test.mjs`). `what` never says how often or how sure: `figure` and `detail` of the finding do.
-* Progress: the first screen of a phone (390 x 844) holds how it goes, the weakness with one hand, and one button; everything else is a row to open. `test/progress/screen.test.cjs` checks it.
+* `js/top-leaks.js`: "Your three biggest leaks", the card on Progress. `topLeaks(a, all, every)` takes proven leaks only, in the order of `costFirst()`, and the lean last (it has no price). Early signs are never
+  named there, only as what the week is about. One is open at a time: the habit, the reason in words, two of the player's own hands (`go("practice", {attempt, from: "progress"})`) and a drill on just that, or
+  a line that there is none practice may deal (`trust.js`). Figures and "Do this instead" are in the row below. With nothing proven it names nothing.
+* Progress: the first screen of a phone (390 x 844) holds how it goes, a leak with the player's hands, and the day's next step; everything else is a row to open. `test/progress/screen.test.cjs` checks it.
 * `js/how-exact.js`: how far to trust a pot with three or more players, `howExact(v) -> {id, tag, say}`, the same four words in Study, Practice and More. The figure behind it is `exactness()`.
 * `js/patterns.js` decides what is proven: a kind of mistake made clearly more often than the player's others, spots of the same price compared.
   `compareSets(now, before)` compares like with like; use it wherever the app says better or worse, never two plain averages.
