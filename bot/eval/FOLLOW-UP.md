@@ -41,3 +41,62 @@ seed, priced with as many deals as `multiStreet` takes. River ranges come from t
 
 **The mend** is priced the same way on the same spots. It counts as good if wrong marks are at most 1.5% on each street, and no single
 spot has more than with today's prices.
+
+## Result (31 December, one solve seed)
+
+`pokey-exact follow` (bot/exact/src/follow.rs), built with `FAST_HELD=40000000`. The way to T6's turn is check, check, bet, two calls.
+Errors come from leaving out one spot at a time. "Wrong": the true cost is under 1% of the pot with the best follow-up.
+
+| | Marks | Wrong | Truly under the line |
+|---|---|---|---|
+| Turns, as shown today | 52,517 | 1.10% ± 0.29 | 1.87% |
+| Turns, mended | 45,529 | 0.17% ± 0.08 | 0.34% |
+| Rivers, as shown today | 60,145 | 0.02% ± 0.01 | 2.08% |
+| Rivers, mended | 59,770 | 0.01% ± 0.01 | 0.53% |
+
+| Wrong marks by spot | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| Turns, today | 1.85% | 0.74% | 0.55% | 0.88% | 2.31% | 0.53% |
+| Turns, mended | 0.69% | 0.08% | 0.03% | 0.13% | 0.27% | 0.05% |
+| Rivers, today | 0.02% | 0.00% | 0.01% | 0.03% | 0.02% | 0.02% |
+| Rivers, mended | 0.02% | 0.00% | 0.00% | 0.03% | 0.02% | 0.00% |
+
+| Wrong marks on turns by how often the play is made | never | to 5% | to 20% | more |
+|---|---|---|---|---|
+| Share of all marks, by weight | 97.6% | 2.1% | 0.3% | 0.1% |
+| Today | 0.80% | 12.1% | 20.6% | 33.1% |
+| Mended | 0.11% | 3.3% | 3.6% | 1.8% |
+
+- Neither street is over the 1.5% of the plan with today's prices. Two turns of six are by themselves.
+- Held against the hand going on as it learned, practically no mark on a turn was wrong: the whole error is what the plan suspected.
+- The mend meets both conditions of the plan. A turn price is still 3% of the pot off on average (4.7% today): later play is learned by
+  groups of hands and picked by regret, not worked out card by card. The line for a mark is there for that.
+- On rivers the mend changes little for wrong marks and takes away three quarters of the marks that cost less than the line says.
+- Not looked at: other seeds, turns after bigger pots or raises, four players, and the stored rivers themselves, which had many more rounds.
+
+## Plan for opening the turns again, written before any of these boards was solved
+
+Turns with three players are closed in the app in the meantime. The mend is judged once more, unchanged, on ten turns that nobody has
+looked at, by the same program and the same counts. The ranges come from the stored flops as before.
+
+| | Flop, pot | Turn card | Line on the flop | River |
+|---|---|---|---|---|
+| T7 | AhTh6s, button and both blinds | 2c | checks | 9d |
+| T8 | Qs9c4c, button and both blinds | Jh | bet, two calls | 3s |
+| T9 | JhTh9c, button and both blinds | 4d | checks | Ks |
+| T10 | JcTd4c, button and both blinds | 9s | bet, two calls | 2h |
+| T11 | KhJsTd, button and both blinds | 3h | checks | 7c |
+| T12 | Kd8c5h, UTG, button and big blind | Qs | checks | 4h |
+| T13 | Kd8c5h, limped | 6c | checks | Jd |
+| T14 | Kd8c5h, button and both blinds | Ah | bet, two calls | Tc |
+| T15 | Kd8c5h, CO, button and big blind | 8h | checks | As |
+| T16 | 9s8s6d, button and both blinds | Ts | checks | 2c |
+
+Two solve seeds each (1 and 2). Limit for turns: the wrong marks of all boards and both seeds together, plus one standard error (from
+leaving out one board at a time), at most 1.5%; and no board over 3% with either seed. If either fails, turns stay closed. Rivers are
+counted by the same limit. If a line is not stored, the flop is checked through, and the result says so. A board that cannot be solved or
+exported is named and not replaced.
+
+**The stored pots.** Of the ten older ones the rivers of the pots with three and more players are graded (Kd8c5h2sTh, 9s8s6d3d2h). Their raw
+solves are not kept, but a river can be priced from the stored play alone, since nothing is played after it: everybody is held to it, and
+the prices are worked out again both as before and with the best follow-up. Same limits, for all these rivers together and for each.
