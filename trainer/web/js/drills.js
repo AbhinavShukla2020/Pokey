@@ -68,7 +68,7 @@ export const listsIn = Promise.all([flopsIn, potsIn.then(() => offer())]);
 pots.then(() => offer(), () => {}); // also when it comes later than that
 /** Resolves once all flops on hand are known. */
 const opened = Promise.all([ownFlops, flopsIn]);
-flopsIn.then(() => readyList()); // hands of turns and rivers solved ahead
+readyList(); // hands of turns and rivers solved ahead: a small list, asked for beside that of the flops
 /** Is it known that there is no solved flop at all? */
 export const noFlops = () => known && !flops().length;
 /** Every flop there is to deal from: the library, then those solved on this device where menu.js allows them. Nothing else is dealt, and nothing is solved for it. */

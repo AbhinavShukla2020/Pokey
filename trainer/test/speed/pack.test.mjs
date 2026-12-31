@@ -111,7 +111,7 @@ function worker(files) {
   let hear;
   const back = new Map();
   const g = {
-    WebAssembly, performance, TextEncoder, TextDecoder, Response, crypto, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 20)), clearTimeout, navigator: {},
+    WebAssembly, AbortController, performance, TextEncoder, TextDecoder, Response, crypto, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 20)), clearTimeout, navigator: {},
     fetch: async (u, how) => {
       asked.push(u + (how?.cache ? " " + how.cache : ""));
       const f = files[u + " " + how?.cache] ?? files[u];
