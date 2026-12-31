@@ -390,15 +390,18 @@ function timesSaid(text, x) {
 
 /** [kind, pattern, (match, truth, decision, bet, chosen) -> true or false]. Every sentence about a turn, a flop or a river. */
 /** Where a play's gain comes from (parts-truth.mjs), for the two plays the words weigh: the bet, raise or call the text is about against the other choice. */
+class Unseen extends Error {}
 function weighed(t, d, i, call) {
-  if (!t.play) return null;
+  if (!t.play && d.street !== 2) return null;
   const k = kind(d.acts[i]);
   const best = (q) => d.acts.map((_, j) => j).filter((j) => kind(d.acts[j]) === q && !(model.deepOnes(d).includes(j) && j !== i && j !== t.at)).sort((a, b) => d.ev[b] - d.ev[a])[0];
   // "A call would win against ..." speaks of the call and the fold, whatever the third choice is worth.
   const other = call && "cf".includes(t.does) ? best(t.does === "c" ? "f" : "c") : k !== t.does ? i : best(t.other);
   const [a, b] = (call ? kind(d.acts[t.at]) === "c" : t.does === "r") ? [t.at, other] : [other, t.at];
   if (a === undefined || b === undefined || kind(d.acts[a]) !== (call ? "c" : "r") || [a, b].some((j) => d.view.mix[j] < 0.05 && d.view.next(j) === "node")) return null;
-  const s = against(d, t.play, a, b);
+  const s = t.play && against(d, t.play, a, b);
+  // On a turn each play has to come out at the solution's value by itself: where asking cannot follow a bet to the end both can lack the same, and the difference does not show it.
+  if (d.street === 2 && (!s || [a, b].some((j, k) => !(Math.abs(s.own[k] - d.ev[j]) <= 0.002 * d.pot + 0.02)))) throw new Unseen();
   return s && Math.abs(s.gap - (d.ev[a] - d.ev[b])) <= 0.011 * d.pot + 0.04 ? { ...s, up: s.gap > 0, base: kind(d.acts[b]), sized: d.acts[a].t } : null;
 }
 const PART = /(worse hands|better hands|hands as good as yours) that (fold|call|raise)(?:, like (.*?))?(?=\.$|, but that is )/;
@@ -461,6 +464,7 @@ const PARTS = [
     const side = m[1] ? -1 : 1;
     return within(m[1] ? s.costs / s.gains : s.gains / s.costs, LESS[m[3]]) && named(`hands${m[2]}.`, s.of[`end ${side}`].hands, s.foes, d, (c) => t.ahead(c) === side);
   }],
+  ["parts: behind, and still a call", /^You still win often enough for this price, so just call\.$/, (m, t, d) => t.does === "c" && t.river && t.beats < 0.51 && t.equity > t.need + 0.01 && d.ev[t.at] > 0],
   ["parts: what to do", /^(Just call|So check)\.$/, (m, t) => t.does === (m[1] === "So check" ? "x" : "c")],
 ];
 export const POST = [
@@ -921,7 +925,7 @@ const pairOf = (d, a, b) => has(d, a) && has(d, b) && kind(d.acts[model.mainOf(d
 const ups = (d, m) => has(d, "r") && has(d, { check: "x", "just call": "c", fold: "f" }[/, (check|just call|fold) against someone/.exec(m)[1]]);
 /** Rules of plain.js itself. The others come from because.js and preflop-why.js and are checked by TIPS there. */
 const OWN_TIPS = [
-  ["plain rule: both sides of a bet", /^Look at both sides of a bet: which hands put more money in for you, and which take it\. The bigger side decides\.$/, (t) => t.river && ["r", "x", "c"].includes(t.does)],
+  ["plain rule: both sides of a bet", /^Look at both sides of a bet: which hands put more money in for you, and which take it\. The bigger side decides\.$/, (t, d) => (t.river || (d.street === 2 && !!d.meet?.parts)) && ["r", "x", "c"].includes(t.does)],
   ["plain rule: a missed draw to bluff with", /^A draw that missed wins nothing when the cards are shown\./, (t, d, b) => t.does === "r" && t.river && t.equity < 0.162 && own(d).group < 2 && b.foldsBetter > 0.24 && C.read(d.hero.cards, d.board.slice(0, 4)).draws.some((x) => x.k !== "backdoor")],
   ["plain rule: hands to bluff with", /^On the river, bluff with hands that cannot win by checking/, (t, d, b) => t.does === "r" && t.river && t.equity < 0.162 && b.foldsBetter > 0.24],
   ["plain rule: the right bet, far too big", /^When a bet is right, the size still has to be\. Ask which worse hands pay this much, and what you risk for it\.$/, (t, d, b) => t.does === "r"],
@@ -1239,7 +1243,7 @@ function run(rules, text, ...how) {
     const m = re.exec(text);
     if (!m) continue;
     let ok = false;
-    try { ok = !!f(m, ...how); } catch (e) { if (!(e instanceof TypeError)) throw e; }
+    try { ok = !!f(m, ...how); } catch (e) { if (e instanceof Unseen) return { kind: k, ok: null, text }; if (!(e instanceof TypeError)) throw e; } // neither true nor false: it could not be worked out in the other way
     hit = { kind: k, ok, text };
     if (ok) return hit;
   }
