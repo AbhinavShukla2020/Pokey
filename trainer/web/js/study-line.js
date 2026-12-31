@@ -5,6 +5,7 @@
 //   walkLine(o)                          plays to such a decision: {steps, n}, or null where this flop does not go that way. node(steps) opens a place, solving what is needed;
 //                                        enough(n, p, more): has player p hands enough left there for Practice to ask, or `more` times as many
 //   bothSides()                          chooses among the hands of a place so that neither giving up every time nor going on every time does well
+//   stillSolving(study, street), quickOnes(study, street, facing)   what is being solved when a hand takes long, and drills whose hands are here already, the nearest first
 //   keepInMind(o)                        what to think of first there, in words, from general reasoning; `lesson` comes from the report
 // Practice deals and grades it by its own rules: only pots it is sure of (trust.js), nothing where an answer is doubtful. No figure of a report is a grade.
 import { deckWithout, name, parse, prettyAll } from "./cards.js";
@@ -34,6 +35,13 @@ export function lineSpec(o) {
     study: { match, line, ...(street > 2 && { way }), ...(card ? { card } : kind && { kind }), ...(flop && { flop }) },
   };
 }
+/** `street`, `facing` as in the description. */
+export function stillSolving(study, street) {
+  const size = Math.round(SIZES[study.line] * 100), flop = size ? `a ${size}% bet and a call on the flop` : "a checked flop", card = study.card ? "that very card" : study.kind ? inside(study.kind) : "any card";
+  return street === "river" ? `Still solving on this device: a turn after ${flop}, then rivers behind it (${card}). Not many hands get this far, so it can take more than one flop.`
+    : `Still solving on this device: a turn after ${flop} (${card}).`;
+}
+export const quickOnes = (study, street, facing) => [street === "river" ? (facing === "bet" ? "river-call" : "river-bet") : facing === "bet" ? "turn-defence" : study.line === "0.0" ? "turn-probe" : "turn-barrel", facing === "bet" ? "vs-cbet" : "cbet-ip"];
 const cardsOk = (t, n) => { if (typeof t !== "string") return false; try { const l = parse(t); return l.length === n && new Set(l).size === n && l.every((c) => c >= 0 && c < 52); } catch { return false; } };
 export function lineOf(x, street, facing) {
   if (!x || !(street === "turn" || street === "river") || !(facing === "check" || facing === "bet")) return null;
