@@ -93,6 +93,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
 
     await open({ mode: "flops", match: "utg-bb" });
     await p.waitForSelector(".lib-bar");
+    await tap('.lib-bar [data-more]');
     await tap('.lib-bar button:has-text("Compare the seats")');
     await p.waitForSelector(".os-one");
     ok((await p.locator(".os-table >> nth=0").locator("tbody tr").count()) === 4 && /for all four seats/.test(await text(".os")), at("four seats side by side"));

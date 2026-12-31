@@ -29,6 +29,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     ok(await p.evaluate((l) => +getComputedStyle(document.body).backgroundColor.match(/\d+/)[0] > 200 === !!l, light), at("the theme asked for"));
 
     await open({ mode: "flops", match: "btn-bb" });
+    await tap('.lib-bar [data-more]');
     await tap('.lib-bar button:has-text("Turn cards")');
     await p.waitForSelector(".tr-row");
     await p.waitForSelector(".tr-grid .run");
