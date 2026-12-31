@@ -134,7 +134,7 @@ body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
 /* the first tool has no line above it: the entry before it is on phones only */
 @media(min-width:981px){.mo-tile.phone-only:not(#x)+.mo-tile>span::before{display:none}.mo-tile.mo-tile{min-height:56px;padding-block:8px}.mo-top>.mo-hands{min-height:200px;border-radius:var(--r);box-shadow:var(--sh1)}.mo-hands.mo-hands>b{font-size:24px}.mo-hands.mo-hands>span:last-child{font-size:15px}}
 /* in the dark a card and the buttons on it need two different greys */
-@media(min-width:981px){:is(.pg-lead,.pg-leak,.gt,.prog .wk,.sk-detail,.pg-sheet){background:var(--panel)}.dot{stroke:var(--panel)}}
+@media(min-width:761px){:is(.pg-lead,.pg-leak,.gt,.prog .wk,.sk-detail,.pg-sheet){background:var(--panel)}.dot{stroke:var(--panel)}}
 
 /* ---------- one calm surface ---------- */
 @media(min-width:981px){
@@ -144,3 +144,7 @@ body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
 .tform .tsend.tsend{height:44px;min-height:44px}
 /* the three rows under Progress stand side by side, not two and a gap */
 .pg-more.pg-more{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* the first question turns the Tutor's front into a page for the talk alone: a new page that opens, not two columns that jump */
+@media(min-width:981px){.docked:not(.at-front,.has-hand)>:is(.thead,.tlog,.tchips,.tform){animation:open .26s ease-out}}
+/* a low window has no room for the table of Study before the flop: it was cut in half. The line above has every seat, stack and play */
+@media(min-width:981px) and (max-height:860px){.study .wk.pf>.wk-felt.whole{display:none}}

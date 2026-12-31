@@ -460,7 +460,7 @@ function openRoom(root, leave) {
     const to = pile.getBoundingClientRect();
     bets.forEach((b) => {
       const at = b.getBoundingClientRect();
-      b.animate({ translate: `${to.x + to.width / 2 - at.x - at.width / 2}px ${to.y - at.y}px`, opacity: [1, 0.2] }, { duration: 160, easing: "ease-in", fill: "forwards", composite: "add" });
+      b.animate({ translate: `${to.x + to.width / 2 - at.x - at.width / 2}px ${to.y - at.y}px`, opacity: [1, 0.2] }, { duration: 180, easing: "ease-in", fill: "forwards", composite: "add" });
     });
     await pause(160);
   }
@@ -478,7 +478,7 @@ function openRoom(root, leave) {
       if (!at) continue;
       const pile = h("span.award", { "aria-hidden": "true", style: { left: `${from.x - box.x}px`, top: `${from.y - box.y}px` } }, chips(30));
       stage.append(pile);
-      pile.animate({ translate: ["-50% -50%", `calc(${at.x - from.x}px - 50%) calc(${at.y - from.y}px - 50%)`], opacity: [1, 1, 0] }, { duration: 300, delay: 60, easing: "cubic-bezier(.4,0,.2,1)", fill: "both" }).finished.then(() => pile.remove(), () => {});
+      pile.animate({ translate: ["-50% -50%", `calc(${at.x - from.x}px - 50%) calc(${at.y - from.y}px - 50%)`], opacity: [1, 1, 0] }, { duration: 260, delay: 60, easing: "cubic-bezier(.4,0,.2,1)", fill: "both" }).finished.then(() => pile.remove(), () => {});
     }
   }
   /** Folded cards go to the middle. */
@@ -486,7 +486,7 @@ function openRoom(root, leave) {
     const row = stage.querySelectorAll(".seat")[seat]?.querySelector(".cards");
     if (g.skip || still.matches || document.hidden || !row) return;
     const [at, to] = [centre(row), centre(stage.querySelector(".pot"))];
-    if (at && to) row.animate({ translate: `${(to.x - at.x) * 0.45}px ${(to.y - at.y) * 0.45}px`, scale: 0.7, opacity: 0 }, { duration: 150, easing: "ease-in", fill: "forwards" });
+    if (at && to) row.animate({ translate: `${(to.x - at.x) * 0.45}px ${(to.y - at.y) * 0.45}px`, scale: 0.7, opacity: 0 }, { duration: 180, easing: "ease-in", fill: "forwards" });
   }
 
   async function botMove(g, seat) {

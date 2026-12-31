@@ -107,10 +107,10 @@ export async function planCard(_, ctx, env) {
 export function planStrip(d) {
   const a = aheadOf(d);
   if (!a) return null;
-  const say = h("p.ta-short");
+  const say = h("p.ta-short", h("span.soft", "Looking at the cards to come...")); // its room is there from the start: what stands below must not move when the words come
   const room = h("div.ta-room");
   const btn = h("button.btn.small", { type: "button", "aria-expanded": "false", onclick: () => toggle() }, "See every card");
-  const el = h("section.co-plan", { hidden: true, "aria-label": "The rest of the hand" }, h("div.ta-top", h("h4", "The rest of the hand"), btn), say, room);
+  const el = h("section.co-plan", { "aria-label": "The rest of the hand" }, h("div.ta-top", h("h4", "The rest of the hand"), btn), say, room);
   let gone = false;
   let body = null;
   let timer;
@@ -131,12 +131,12 @@ export function planStrip(d) {
   }
   const off = a.watch(() => !gone && draw());
   a.chances(() => !gone).then((ok) => {
-    if (!ok || gone) return;
-    el.hidden = false;
+    if (gone) return;
+    if (!ok) return void (el.hidden = true);
     draw();
     // Later than the coach begins to speak, so that whoever goes straight on to the next hand costs nothing.
     if (!handheld()) timer = setTimeout(() => !gone && a.solve(), 2500);
-  }).catch(() => {});
+  }).catch(() => (el.hidden = true));
   return { el, stop: () => ((gone = true), clearTimeout(timer), off(), body?.stop(), a.stop()) };
 }
 

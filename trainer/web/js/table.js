@@ -231,7 +231,7 @@ export function glide(el) {
   const box = (e) => e.getBoundingClientRect();
   const was = [...el.querySelectorAll(".tt, .pot, .card, .plate, .bet, .seat .button")].map((e) => [e, box(e)]);
   const f = box(el);
-  const how = { duration: 240, easing: "cubic-bezier(.3,.7,.2,1)" };
+  const how = { duration: 260, easing: "cubic-bezier(.3,.7,.2,1)" };
   // Once settle() has found the new places, before they are painted.
   el.settled = () => {
     el.settled = null;
@@ -262,7 +262,7 @@ export function gather(was) {
       const go = h("div.going", { "aria-hidden": "true", style: { left: x * 100 + "%", top: y * 100 + "%", "font-size": size } }, [...b.childNodes].map((n) => n.cloneNode(true)));
       el.append(go);
       const [dx, dy] = [(pot.left + pot.right) / 2 - t.left - x * t.width, (pot.top + pot.bottom) / 2 - t.top - y * t.height];
-      go.animate([{ translate: "0 0", opacity: 1 }, { translate: `${dx * 0.85}px ${dy * 0.85}px`, opacity: 1, offset: 0.75 }, { translate: `${dx}px ${dy}px`, opacity: 0 }], { duration: 340, easing: "cubic-bezier(.4,0,.3,1)", fill: "both" }).finished.then(() => go.remove(), () => go.remove());
+      go.animate([{ translate: "0 0", opacity: 1 }, { translate: `${dx * 0.85}px ${dy * 0.85}px`, opacity: 1, offset: 0.75 }, { translate: `${dx}px ${dy}px`, opacity: 0 }], { duration: 260, easing: "cubic-bezier(.4,0,.3,1)", fill: "both" }).finished.then(() => go.remove(), () => go.remove());
     }
   };
 }

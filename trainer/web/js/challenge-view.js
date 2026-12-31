@@ -249,7 +249,7 @@ export function startChallenge(el, { words, review, keep, exit, code }) {
     const sent = answers ? pack({ what: doc.what, hands: unpack(doc.code).hands, picks: picksOf(doc.hands) }) : doc.code;
     const link = linkTo(sent);
     return [h("p", answers ? "Your answers go with the hands. Pokey shows them to your friend after their tenth hand." : "Best play them first: then your answers go along, and your friend sees both results at the end."),
-      copyBox(`Ten poker hands, ${nameOfWhat(doc.what).toLowerCase()}. ${answers ? "I have played them, now you. " : "Let us both play them. "}${link ? `Open this:\n${link}` : `Open Pokey, Practice, Challenge a friend, and paste this:\n${sent}`}`, answers ? "" : ".quiet"),
+      copyBox(`Ten poker hands, ${nameOfWhat(doc.what).toLowerCase()}. ${answers ? "I have played them, now you. " : "Let us both play them. "}${link ? `Open this:\n${link}` : `Open Pokey, Practice, Challenge a friend, and paste this:\n${sent}`}`, ""),
       h("p.soft", "Only the hands and answers are in it, nothing about you.")];
   }
   function copyBox(text, cls = "") {

@@ -356,7 +356,7 @@ export function show(root, { key, open, close, exit = close }) {
 /** The same hand in the tutor, one own decision after the other. Hands the solver cannot follow have no button. */
 function walk(hand) {
   const r = fromHistory(hand);
-  return r.hand && h("button.btn.main", { type: "button", onclick: () => openPlayed(r.hand) }, "Walk me through this hand");
+  return r.hand && h("button.btn", { type: "button", onclick: () => openPlayed(r.hand) }, "Walk me through this hand");
 }
 
 function askTutor(decision, chosen) {

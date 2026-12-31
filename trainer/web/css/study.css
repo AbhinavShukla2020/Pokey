@@ -295,7 +295,7 @@ button.combo[aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}
 .combo.none{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:0;padding:5px 0}.combo.none .cc{font-size:15px}.combo.none>*{padding-inline:9px}.combo:not(.none)+.combo.none{grid-column-start:1}
 .why-cmp{width:100%;table-layout:fixed;border-collapse:collapse;font-size:15px}.why-cmp caption{text-align:start;font-weight:600;padding-bottom:4px}.why-cmp :is(th,td){padding:7px 0 7px 10px;text-align:end;border-top:1px solid var(--line);font-weight:400}.why-cmp thead th{border:0;color:var(--soft);font-size:14px;padding-block:2px}.why-cmp :is(th,td):first-child{text-align:start;padding-inline-start:0}.why-cmp tbody th{font-weight:600}.why-cmp .top{font-weight:700}
 details.why-row{display:block}details.why-row>*+*{margin-top:6px}summary.why-top{cursor:pointer;min-height:32px;align-items:center;list-style:none;position:relative;padding-inline-end:24px}summary.why-top::-webkit-details-marker{display:none}
-summary.why-top::after{content:"";position:absolute;inset-inline-end:4px;top:50%;width:8px;height:8px;margin-top:-6px;border:solid var(--soft);border-width:0 1.8px 1.8px 0;rotate:45deg;transition:rotate .16s var(--ease)}details[open]>summary.why-top::after{rotate:225deg;margin-top:-1px}
+summary.why-top::after{content:"";position:absolute;inset-inline-end:4px;top:50%;width:8px;height:8px;margin-top:-6px;border:solid var(--soft);border-width:0 1.8px 1.8px 0;rotate:45deg;transition:rotate .18s var(--ease)}details[open]>summary.why-top::after{rotate:225deg;margin-top:-1px}
 @container (min-width:700px){.study .wk.post:not(.both){grid-template-areas:"line line" "main felt" "main acts" "main more";grid-template-rows:auto auto auto 1fr}}
 /* both ranges: charts and details next to each other while there is room for three columns, else the details below */
 @container (min-width:700px) and (max-width:999px){.study .wk.post.both{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"line line" "main main" "acts more" "felt more";grid-template-rows:auto auto auto 1fr}.wk.post.both>.wk-main{position:static}.wk.post.both .pair{justify-content:center}}
@@ -349,7 +349,7 @@ summary.why-top{min-height:44px}
 .board13.wait{display:grid;grid-template-columns:minmax(0,1fr)}.board13.wait>*{grid-area:1/1}.board13.wait>.grid13{opacity:.5}
 .board13.wait>.solving{place-self:center;z-index:1;display:flex;flex-wrap:wrap;gap:8px;width:min(372px,calc(100% - 24px));padding:16px 18px;border-radius:16px;background:var(--panel);box-shadow:var(--sh2)}
 .board13.wait>.solving>*{width:100%}.board13.wait>.solving>.btn{width:auto;flex:1 1 auto;min-height:44px}.board13.wait>.solving h2{font-size:19px}.board13.wait>.solving .off{display:flex;align-items:baseline;gap:8px;margin:0;font-size:15px;line-height:1.2}.board13.wait>.solving .off b{font-size:36px;min-width:2.4em;flex:none}.board13.wait>.solving p{margin:0}
-.solving>:is(.off,svg){transition:opacity .2s}.solving.fresh>:is(.off,svg){opacity:0}.board13.wait>.fresh>:is(.off,svg){order:1}.board13.wait>.fresh>.btn{order:2}
+.solving>:is(.off,svg){transition:opacity .18s}.solving.fresh>:is(.off,svg){opacity:0}.board13.wait>.fresh>:is(.off,svg){order:1}.board13.wait>.fresh>.btn{order:2}
 .to-come i{height:88px;border-radius:12px;background:var(--track)}
 @media(prefers-reduced-motion:no-preference){.board13.wait>.grid13,.to-come i{animation:to-come 1.6s ease-in-out infinite}@keyframes to-come{50%{opacity:.25}}}
 /* the line of the hand stays in view while the page scrolls */
