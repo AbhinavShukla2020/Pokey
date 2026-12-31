@@ -323,3 +323,113 @@ What decides is the count with the lines the app will have: 2.0% for the big bli
 - All six btn-bb flops together, 1.5% for all: 38,514 marks, 0.34% wrong, 0.00% large, 2.26% of the "wrong" ones fine.
 - In the drill "Playing draws", the only one of Practice's own that can deal the first player's first bet, the new line touches 0.32% of the btn-bb hands with a draw.
 - Parts four and five used $1.27 by the own count of every start, everything together $4.37, billed $0.00.
+
+---
+
+# Sixth part: 3-bet pots
+
+Written on 31 December 2026, 11:15, before any of them was solved. Only the draw and the size of the trees were looked at. So far one 3-bet flop after a usual raise was checked (btn-bb3 Jc7d6d, second part) of 814 stored.
+
+**The draw** (`outside-draw-3bet.mjs`). The drill "3-bet pots" deals btn-sb3, btn-bb3 and co-btn3 most (`w` in MATCHUPS), so each of them is a group. The ten others after a raise to 2.5 bb are the fourth group.
+Seeds 4007 to 4010, three flops a group; each has a high card of a kind the group has not had yet (Jc7d6d counts as had), and in the fourth group also another pot. None is exchanged. In this order:
+
+| | btn-sb3 | co-btn3 | another pot | btn-bb3 |
+|---|---|---|---|---|
+| first | QdJs7s | Ts7c6d | hj-bb3 KhKc8c | Tc7s7h |
+| then | 3c2d2c | AhJh6h | co-bb3 Ad8c5c | Ad8c5c |
+| then | Kc3s2h | Qh8s3s | utg-bb3 9d8h6h | Kd7h6s |
+
+Each needs 1.6 to 2.7 GB. They are solved in this order until the next one could pass $1.50 together; the results do not decide where it stops. One at a time, at most two starts each, the second only after a slow machine; stop at $216 metered, billed $0.00.
+What the money does not reach is named.
+
+**Solved and counted** as in the fourth part: GTOpen to 0.1% of the pot, every play followed up well, all plays counted, the app's marks as in next3 at efb784f5 (1.5% for all 3-bet pots). An answer that stops between 0.1 and 0.11% counts and is named;
+a rougher one does not count.
+
+**Limits:** at most 1% of the marks wrong, at most 0.3% at a large cost, at most 5% of the marks "wrong" fine by GTOpen.
+1. **btn-sb3, co-btn3, btn-bb3:** each pot over its flops of this part together; every flop is also shown by itself. For btn-bb3 the count together with Jc7d6d is shown beside it and does not decide, because that flop was known.
+2. **hj-bb3, co-bb3, utg-bb3:** each by its one flop.
+3. **Missed, any one of the three:** the marks of that pot on the flop come off until more is known. No other line is tried on these flops. About pots that were not looked at the main session decides.
+4. **Met:** nothing is changed. A few flops can show a fault but not prove a pot good.
+
+## Results of the sixth part (31 December 2026)
+
+All twelve flops were solved, one start each, all to under 0.1% of the pot. $0.50 by the own count of every start, everything together $4.87, billed $0.00.
+
+| Pot | Flop | GTOpen's gap | Value apart | Marks | All wrong (large) | "Wrong" but fine |
+|---|---|---|---|---|---|---|
+| btn-sb3 | QdJs7s | 0.092% | 0.022% | 5,654 | 0.24% (0.00%) | 1.04% |
+| btn-sb3 | 3c2d2c | 0.087% | 0.012% | 4,648 | 0.52% (0.00%) | 2.98% |
+| btn-sb3 | Kc3s2h | 0.096% | 0.009% | 2,486 | 0.29% (0.00%) | 1.04% |
+| **btn-sb3** | **all three, which decides** | | | 12,788 | 0.35% (0.00%) | 1.56% |
+| co-btn3 | Ts7c6d | 0.089% | 0.007% | 2,905 | 0.00% (0.00%) | 0.03% |
+| co-btn3 | AhJh6h | 0.089% | 0.007% | 2,025 | **1.54%** (0.00%) | **8.48%** |
+| co-btn3 | Qh8s3s | 0.091% | 0.001% | 2,674 | 0.04% (0.00%) | 0.11% |
+| **co-btn3** | **all three, which decides** | | | 7,604 | 0.48% (0.00%) | 2.47% |
+| btn-bb3 | Tc7s7h | 0.092% | 0.001% | 3,258 | 0.16% (0.00%) | 0.52% |
+| btn-bb3 | Ad8c5c | 0.098% | 0.020% | 4,435 | 0.05% (0.00%) | 0.34% |
+| btn-bb3 | Kd7h6s | 0.092% | 0.000% | 6,670 | 0.03% (0.00%) | 0.19% |
+| **btn-bb3** | **all three, which decides** | | | 14,363 | 0.08% (0.00%) | 0.38% |
+| btn-bb3 | with Jc7d6d, does not decide | | | 18,863 | 0.12% (0.00%) | 0.56% |
+| **hj-bb3** | KhKc8c | 0.097% | 0.008% | 1,612 | 0.91% (**0.44%**) | 3.30% |
+| **co-bb3** | Ad8c5c | 0.099% | 0.004% | 3,854 | 0.00% (0.00%) | 0.01% |
+| **utg-bb3** | 9d8h6h | 0.088% | 0.008% | 3,018 | 0.00% (0.00%) | 0.00% |
+
+- **hj-bb3 misses the limit for large mistakes**, 0.44% of 0.3%. By the plan its flop has no grades any more, right or wrong, until more is known (branch `hj-3bet`). Everything that turned there is one kind of play: the hijack raises,
+  which our solution does with under 0.1% of the range. The large ones are ace-four to ace-ten suited against the bigger bet: 4 to 5% behind by us, 0.6 to 1.4% followed up well.
+- **The other five pots meet all limits.** Nothing is changed for them. AhJh6h by itself misses two: there it is one hand, a pair of fives betting first, 1.6% by us and just under 1.5% there.
+- One mark that said right turned, the only one on all 30 flops and it hardly weighs anything: on btn-sb3 QdJs7s folding 6d6s to the small bet, 1.8% behind there.
+
+## Are the marks that turn those of plays that are never made?
+
+Counted on all 30 stored flops solved so far, with the marks of today (`outside-never.mjs`). "Never made": under 0.1% of the range makes the play, all sizes together. By weight, every flop the same.
+
+| | Turned marks | of them never made | Of all "wrong" marks never made |
+|---|---|---|---|
+| All | 222 | **26%** (54 marks) | 17.6% |
+| The first player's first bet | 18, 39% | 0% | 5.0% |
+| A bet after a check | 15, 8% | 0% | 0.0% |
+| **A raise** | 140, 48% | **25%** | 12.5% |
+| A check, call or fold | 49, 5% | 1% | 0.1% |
+| **Those at a large cost** | 27 | **100%** (26 marks, all raises) | |
+
+- **No, most of them are not.** With the marks from before the line of 2.0% it is 24% of 276. Three quarters are close calls: said to cost 1.5 to 1.9%, there just under the line of 1.5%.
+- **But of the mistakes at a large cost nearly every one is**, and all of these are raises: 22 marks on hj-bb3 KhKc8c, 2 on btn-bb34 KsJh4c and 2 on btn-bb Ad8d4d. There the cause looks the same as on three-way flops: our solve hardly works out the answer to a raise that never comes, so its price is poorly known.
+  GTOpen's price for it is not proven either: its solution never gets there as well.
+- **Most marks of such raises are right all the same.** Six of the 30 flops have any. Of their marks the share that turned is 5.8% (hj-bb3 KhKc8c), 2.7% (btn-bb Ad8d4d), 0.7% (btn-bb34 KsJh4c) and none on the other three.
+
+---
+
+# Plan: raises the solution never makes
+
+Written on 31 December 2026, 11:55. **Not started; the main session decides.** The idea comes from the flops above, so they do not count for it.
+
+**The line.** On the flop with two players: where under 0.1% of the range raises, all sizes together, a raise has no grade. It only takes away marks that say "wrong"; nothing becomes right. One line, no second try with another share or cost.
+Not for first bets: what is left of them since the line of 2.0% did not turn.
+If it comes, its words are `rareBet` in `trainer/web/js/how-exact.js` (branch `rare-words`), the same as on three-way flops, and the grade carries its own reason.
+
+**What it would take away** (`outside-never-count.mjs`, all 2,424 stored flops, 510 of which have such a raise, none counted in hj-bb3):
+
+| | Of all marks | Of the "wrong" ones | Questions facing a bet where the raise loses its mark | All questions |
+|---|---|---|---|---|
+| btn-bb | 0.06% | 0.36% | 0.63% | 0.14% |
+| utg-bb, hj-bb, co-bb | 0.01 to 0.06% | 0.2 to 0.7% | 0.1 to 0.6% | up to 0.15% |
+| sb-bb | 0.86% | 6.5% | 9.1% | 2.3% |
+| btn-sb3, btn-bb3, co-btn3 | 0.6 to 2.2% | 2.8 to 10.7% | 3.5 to 9.4% | 1.1 to 3.6% |
+| the eight other 3-bet pots with 33 flops, without hj-bb3 | 0.4 to 7.6% | 1.7 to 32.8% | 2.7 to 27.9% | 0.8 to 12.6% |
+
+So what Practice deals by itself (the first two rows) hardly changes. The drill "3-bet pots" does. A question keeps its other marks: call and fold are not touched.
+
+**The test, on fresh flops only.** `outside-draw-never.mjs`: of the stored flops with such a raise that GTOpen has not solved,
+- seed 4011, twelve from 3-bet pots after a usual raise, at most two of a pot, without hj-bb3: btn-sb3 Js4c3d and Tc4s4h, utg-btn3 AhJs5s, btn-bb3 AsAc9d and Qh7d4c, co-bb3 Jh5d3c, utg-co3 Qs7s2s, utg-bb3 Kd7h6s, utg-hj3 Kd6s3s and Kd7h6s, co-sb3 KhKc8c, co-btn3 AhTs6s;
+- seed 4012, one of sb-bb and one of btn-bb: KcJc6c and Ah4d3c.
+
+Solved and counted as in the sixth part. What decides are only the marks the line would take away, all flops together, each flop the same:
+1. **The line comes** if more than 5% of them are fine by GTOpen, or if more than 1% are fine though we say they cost 2.5% of the stake or more.
+2. **Otherwise it does not come**, and such raises keep their marks. hj-bb3 stays without grades all the same, because it missed its own limit.
+3. The usual three limits are counted for every pot as well, as in the sixth part, with the same consequence for a pot that misses one.
+
+On the six flops that gave the idea the share is about 1.5% fine and 0.6% dear, so by this rule they would not have asked for the line. It is well possible that the test says no.
+
+**Cost:** the twelve 3-bet flops took $0.02 to $0.06 each, so about $0.50 for twelve. The two others need about 21 GB and took $0.15 to $0.70 before, so $0.30 to $0.80. Together about $1.00; a limit of $1.50 would do. About an hour and a half, one at a time.
+
+**The other way** would be to mend the price itself: solve the answers to such raises further in our own solver. That would keep the marks and make them right, but every stored flop with such a raise would have to be solved again. Not looked at.
