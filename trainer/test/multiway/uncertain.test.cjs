@@ -1,7 +1,7 @@
 // NODE_PATH=<playwright>/node_modules APP=http://localhost:PORT/ node uncertain.test.cjs [folder for pictures]
 // Pots with three or more players in Practice: an answer closer than the solution can tell is "Uncertain", the text says why in one
 // sentence, and nothing is graded where DOUBT (multiway-lib.js) has no line: flops with three or four players, limped pots,
-// a bet to answer or none, and stored turns with three.
+// a bet to answer or none. A stored turn with three players has no answer to grade at all: it says so and names the plays, and practice cannot ask it.
 const { chromium } = require("playwright");
 const url = process.env.APP || process.env.URL || "http://localhost:8123/";
 const dir = process.argv[2];
@@ -11,7 +11,6 @@ const FLOP = /Uncertain: with three players on the flop, our solution is too rou
 const CASES = [
   ["close", "co-btn-bb-Kd8c5h", "2.0.0", 3, /Too close to call: .* With three players on the river, this solution cannot tell differences under [\d.]+ bb/],
   ["four", "co-btn-sb-bb-Kd8c5h", "0", 4, /Uncertain: with four players on the flop, our solution is too rough to say which choice is right\. It would|With four players on the flop, this solution cannot tell/],
-  ["turn", "co-btn-bb-Kd8c5h", "1.0.0", 3, /Uncertain: with three players on the turn, our solution is too rough to say which choice is right\. It would|With three players on the turn, this solution cannot tell/],
   ["three", "btn-sb-bb-Kd8c5h", "0.0.0", 3, FLOP],
   ["limped", "limp3-Kd8c5h", "0", 3, FLOP],
   ["facing", "btn-sb-bb-Kd8c5h", "0.0.0.1", 3, FLOP],
@@ -66,6 +65,23 @@ const CASES = [
     if (dir) await p.screenshot({ path: `${dir}/mm-${name}-${width}-${theme}.png` });
     await p.close();
   }
+  // Turns with several players are hidden on purpose: no share, no price and no grade can come out of one, and what is said names the plays only.
+  const p = await b.newPage();
+  await p.goto(url + "#practice");
+  await p.waitForSelector(".pr-day");
+  const turn = await p.evaluate(async () => {
+    const [L, W, C] = await Promise.all(["multiway-lib", "multiway", "cards"].map((f) => import(`/js/${f}.js`)));
+    const v = (await L.openPot("co-btn-bb-Kd8c5h")).place("1.0.0");
+    let said = null;
+    try {
+      W.decision(v, [...C.COMBOS[C.combo(44, 25)]].reverse(), { drill: "mw-bet" });
+    } catch (e) {
+      said = { ungraded: e.ungraded, text: e.message };
+    }
+    return { street: v.street, many: v.many, plays: v.acts?.length || 0, said };
+  });
+  ok(turn.street === 2 && turn.many === 3 && turn.plays > 1, `the turn with three is stored, with its plays (${turn.plays})`);
+  ok(turn.said?.ungraded === true && /not exact enough/.test(turn.said.text) && /no solution here/.test(turn.said.text), "and there is nothing to answer or to grade on it, in plain words");
   await b.close();
   process.exit(bad ? 1 : 0);
 })();

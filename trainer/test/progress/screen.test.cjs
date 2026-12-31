@@ -70,10 +70,10 @@ const shots = process.argv[2];
       await p.locator("#pg-why summary").click();
       assert.match(await p.innerText("#pg-why"), /almost no chance to catch up/);
       assert.equal(await p.locator("#pg-why .pg-eg").count(), 3);
-      await p.waitForFunction(() => /not a play but a reason/.test(document.querySelector(".pg-pieces")?.innerText || ""));
+      await p.waitForFunction(() => /not a play but a reason/.test(document.querySelector(".pg-pieces")?.textContent || ""));
       await p.fits("the reasons");
       await p.locator("#pg-why").scrollIntoViewIfNeeded();
-      if (shots) await p.locator("#pg-why").screenshot({ path: `${shots}/reasons-${size[0]}.png` }), await p.locator(".pg-pieces").screenshot({ path: `${shots}/reasons-week-${size[0]}.png` });
+      if (shots) await p.locator("#pg-why").screenshot({ path: `${shots}/reasons-${size[0]}.png` });
       await p.end();
     }
     const p = await open("progress", { size: [390, 844], hands: 60 });
@@ -87,7 +87,7 @@ const shots = process.argv[2];
     for (const size of [[1280, 800], [390, 844]]) {
       const p = await open("progress", { size, ...worked(true) });
       await p.locator(".gt-better").waitFor({ state: "attached" });
-      if (size[0] < 700) await p.locator(".morerow", { hasText: "Is the work paying off?" }).click();
+      await p.locator(".morerow", { hasText: "Is the work paying off?" }).click();
       await p.waitForSelector(".gt-better");
       const text = await p.locator(".gt").innerText();
       assert.match(text, /36 of 60/);
@@ -107,9 +107,11 @@ const shots = process.argv[2];
     const sessions = { old: { start: at, drill: "turn-barrel", mode: "endless", hands: [...good, old(1), old(2), old(3, { l: 0.5, g: "mistake" }), old(4, { off: 0.0005, l: 0.5, g: "mistake" })] } };
     for (const [size, dark] of [[[1280, 800], false], [[390, 844], true]]) {
       const p = await open("progress", { size, dark, sessions });
-      const note = p.locator(".pg-regraded");
+      const note = p.locator(".pg-regraded").first(); // turns told in the second line, for another reason
       await note.waitFor();
-      assert.match(await note.innerText(), /^2 older answers no longer count as wrong\. .* Nothing was deleted\.$/);
+      assert.match(await note.innerText(), /^2 older answers no longer count as wrong\.$/, "one line, and why is a tap away");
+      await note.locator("summary").click();
+      assert.match(await note.innerText(), /Nothing was deleted\.$/);
       await p.fits("the note");
       await p.shot(`regraded-${size[0]}`);
       await p.evaluate(async () => (await import("./js/app.js")).go("home"));
@@ -226,7 +228,7 @@ const shots = process.argv[2];
     const plan = { topic: "opening", title: "Opening the pot", why: "Kept from before.", made: Date.now() - 864e5, base: null, answers: 40, ticked: {}, past: [], note: "", steps: [{ id: "drill", kind: "drill", drill: "open", text: "Play", goal: 20, min: 10, go: ["practice", { drill: "open" }] }] };
     const p = await open("progress", { hands: 3, sessions: { few: { start: Date.now() - 1e6, drill: "open", mode: "drill", hands: Object.values(made(12))[0].hands.slice(0, 3) } }, meta: { plan: { kind: "plan", plan } } });
     await p.waitForSelector(".pg-leak h2");
-    assert.match(await p.locator(".pg-leak").innerText(), /Kept from before/);
+    assert.match(await p.locator(".pg-focus").textContent(), /Kept from before/);
     for (const [at, see] of [["home", ".hm-lead, .ld-play"], ["practice", ".pr-day"], ["learn", "main h1, main h2"], ["tutor", ".tf-side"]]) await p.evaluate((x) => (location.hash = x), at), await p.waitForSelector(see);
     await p.click("text=All topics");
     await p.waitForSelector(".tm-steps li");
@@ -244,10 +246,11 @@ const shots = process.argv[2];
     const text = await p.locator(".pg-leak").innerText();
     assert.match(text, /Your one proven leak\s+Folding too much to bets/);
     assert.match(text, /You let go of hands (on the river )?that are good enough to call/);
-    assert.match(text, /You folded\s+Solver calls/);
+    assert.match(text, /You folded\. Solver calls\./);
     assert.doesNotMatch(text, /\d%/);
-    await p.locator(".tl-go .btn").waitFor();
-    assert.equal(await p.locator(".pg-leak .btn:visible").count(), 2, "a drill on the leak, and the day's next step");
+    assert.equal(await p.locator(".pg-leak .btn:visible").count(), 1, "one button");
+    assert.equal(await p.locator(".pg-leak .btn.main").innerText(), "Work on exactly this");
+    assert.equal(await p.locator(".tl-hand:visible").count(), 1, "one hand");
     const y = await p.evaluate(() => { const b = document.querySelector(".pg-leak .btn.main").getBoundingClientRect(); const x = b.left + b.width / 2; return { bottom: b.bottom, clear: document.elementFromPoint(x, b.bottom - 3)?.closest(".btn.main") !== null, scroll: scrollY }; });
     assert.ok(y.clear && y.scroll === 0 && y.bottom < size[1], JSON.stringify(y));
     await p.shot(`first-${size[0]}${dark ? "-dark" : ""}`);
@@ -257,42 +260,66 @@ const shots = process.argv[2];
     await p.fits("the first screen");
     await p.end();
   });
-  for (const size of [[1280, 800], [390, 844], [360, 740]]) await test(`progress: three leaks, one open at a time, each with hands and a drill, ${size[0]}`, async () => {
+  for (const size of [[1280, 800], [390, 844], [360, 740]]) await test(`progress: the biggest of three leaks with one hand and one button, the others a tap away, ${size[0]}`, async () => {
     const p = await open("progress", { size, sessions: require("./three-habits.cjs")() });
-    await p.waitForSelector(".tl-head");
-    assert.equal(await p.locator(".pg-leak h2").innerText(), "Your three biggest leaks");
-    assert.equal(await p.locator(".tl-head").count(), 3);
+    await p.waitForSelector(".pg-leak .btn.main");
+    const title = () => p.locator(".pg-leak h2").innerText();
+    const tag = () => p.locator(".pg-tag").innerText();
+    assert.equal(await tag(), "Your biggest proven leak");
     await p.shot(`leaks-${size[0]}`);
-    if (size[0] < 700) assert.ok((await p.evaluate(() => document.documentElement.scrollHeight)) < 2100, "short on a phone: " + (await p.evaluate(() => document.documentElement.scrollHeight)));
-    for (let i = 0; i < 3; i++) {
-      // On a short phone all are shut to begin with, so that the names and the day's button are on the first screen.
-      if (!i && size[1] === 740) {
-        assert.equal(await p.locator(".tl-in").count(), 0, "shut on a short phone");
-        const low = await p.evaluate(() => { const b = document.querySelector(".pg-leak .btn.main").getBoundingClientRect(); return [b.bottom, document.elementFromPoint(b.left + b.width / 2, b.bottom - 3)?.closest(".btn.main") !== null]; });
-        assert.ok(low[1] && low[0] < 684, "the button is on the first screen: " + low);
-      }
-      if (i || size[1] === 740) await p.locator(".tl-head").nth(i).click();
-      assert.equal(await p.locator(".tl-in").count(), 1, "one is open");
-      assert.equal(await p.locator(".tl-head").nth(i).getAttribute("aria-expanded"), "true");
-      assert.equal(await p.locator(".tl-hand").count(), 2);
-      assert.doesNotMatch(await p.locator(".tl-in").innerText(), /\d%|undefined|NaN/);
-      await p.locator(".tl-go .btn").waitFor();
-      await p.fits(`leak ${i + 1}`);
+    const at = await p.evaluate(() => { const b = document.querySelector(".pg-leak .btn.main").getBoundingClientRect(); return { bottom: b.bottom, clear: document.elementFromPoint(b.left + b.width / 2, b.bottom - 3)?.closest(".btn.main") !== null, all: document.documentElement.scrollHeight }; });
+    assert.ok(at.clear, "the button is on the first screen: " + JSON.stringify(at));
+    if (size[0] < 700) assert.ok(at.all < 1400, "short on a phone: " + at.all);
+    await p.waitForTimeout(1500); // drawn again as the drills and the measured lists come
+    const seen = new Set([await title()]);
+    for (let i = 0; i < 2; i++) {
+      assert.equal(await p.locator(".tl-head").count(), 2, "the two others");
+      const next = await p.locator(".tl-head").nth(i).innerText();
+      await p.locator(".tl-head").nth(i).click();
+      assert.equal(await title(), next);
+      assert.equal(await tag(), "Another proven leak");
+      seen.add(next);
+      await p.waitForSelector(".pg-leak .btn.main");
+      assert.equal(await p.locator(".tl-hand:visible").count(), 1);
+      assert.doesNotMatch(await p.locator(".pg-leak").innerText(), /\d%|undefined|NaN/);
+      await p.fits(`leak ${i + 2}`);
     }
-    const pre = p.locator(".tl-head", { hasText: "before the flop" }); // these hands are real ones, so they can be opened again
-    if ((await pre.getAttribute("aria-expanded")) === "false") await pre.click();
-    await p.locator(".tl-hand").first().click();
+    assert.equal(seen.size, 3, [...seen].join());
+    if (!/before the flop/.test(await title())) await p.locator(".tl-head", { hasText: "before the flop" }).click(); // these hands are real ones, so they can be opened again
+    const was = await title();
+    await p.locator(".tl-hand:visible").click();
     await p.locator(".pr-bar", { hasText: "Hand from your history" }).waitFor();
     await p.getByRole("button", { name: "Back to Progress" }).click();
     await p.waitForSelector(".tl-hand");
-    assert.equal(await pre.getAttribute("aria-expanded"), "true", "the same one is open");
-    await p.locator(".tl-go .btn").click();
+    assert.equal(await title(), was, "the same one is shown");
+    await p.locator(".morerow", { hasText: "Days played" }).click();
+    await p.evaluate(() => import("/js/app.js").then((m) => m.go("home")));
+    await p.waitForFunction(() => !document.querySelector(".prog"));
+    await p.evaluate(() => import("/js/app.js").then((m) => m.go("progress")));
+    await p.waitForSelector(".pg-leak .btn.main");
+    assert.equal(await p.locator(".morerow", { hasText: "Days played" }).getAttribute("aria-expanded"), "true", "a row stays as it was left");
+    await p.locator(".pg-leak .btn.main").click();
     await p.waitForFunction(() => location.hash.startsWith("#practice"));
+    await p.waitForSelector(".pr-dock .acts button");
+    await p.end();
+  });
+  for (const size of [[390, 844], [1280, 800]]) await test(`home: how it goes, the biggest leak with a hand, a button on just that, ${size[0]}`, async () => {
+    const p = await open("home", { size, sessions: rivers, settings: { game: "online" } });
+    await p.waitForSelector(".hm-leak .btn");
+    const text = await p.locator(".hm-leak").innerText();
+    assert.match(text, /Your biggest leak\s+Folding too much to bets/);
+    assert.match(text, /you folded, solver calls/);
+    assert.match(await p.locator(".hm-how").innerText(), /steady|better|Harder|early/i);
+    assert.equal(await p.locator(".hm-plan .btn.main").count(), 1, "the day still has one main button");
+    await p.fits("home");
+    await p.shot(`home-leak-${size[0]}`);
+    await p.locator(".hm-leak .btn").click();
     await p.waitForSelector(".pr-dock .acts button");
     await p.end();
   });
   await test("progress: the week is changed in place", async () => {
     const p = await open("progress", { hands: 200 });
+    await p.locator(".morerow", { hasText: "Days played" }).click();
     await p.locator(".wk-top .btn").click();
     await p.waitForSelector(".wk-step");
     const was = await p.locator(".wk-step b").last().innerText();

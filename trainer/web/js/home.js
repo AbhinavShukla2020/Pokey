@@ -5,6 +5,7 @@ import { challengeNews } from "./challenge-card.js";
 import * as store from "./store.js";
 import { noLonger } from "./guessed-answers.js";
 import { asking, setupCard, unit } from "./setup.js";
+import { prettyAll } from "./cards.js";
 import { card, cardRow, tableTop } from "./table.js";
 import { settings } from "./settings.js";
 import { motif, ring } from "./motif.js";
@@ -43,10 +44,11 @@ function lastMiss() {
 
 const DATE = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
 /** The ring is today's session, the one thing a day asks for. Hands beyond it are told in words. */
-function head(s, hands) {
+function head(s, hands, how) {
   const done = s.state === "done";
   const played = `${hands} spot${hands === 1 ? "" : "s"} today`;
-  return h("header.hm-head", h("div", h("h1", "Today"), h("p.soft", DATE.format(new Date()))),
+  return h("header.hm-head", h("div", h("h1", "Today"), !how && h("p.soft", DATE.format(new Date()))),
+    how && h("p.hm-how", { class: how.tone }, how.head),
     // Before the session has begun the card below says all there is to say about it.
     s.state === "waiting" ? hands > 0 && h("div.hm-goal", h("span", h("span.soft", played))) : h("div.hm-goal", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(s.size), "aria-valuenow": String(s.done), "aria-label": "Today's session" },
       h("span.num", h("b", done ? "Session done" : `${s.done} of ${s.size} spots`), h("span.soft", hands ? played : "Today's session")), ring(s.done / Math.max(1, s.size), done ? icon("check") : String(s.done), { cls: "goal" })),
@@ -104,18 +106,35 @@ function week({ plan: w, p, focus: f }) {
     h("span.hm-pips", { role: "img", "aria-label": `${p.done} of ${p.of} pieces done` }, p.steps.map((s) => h("i", { style: { "--n": `${s.done ? 100 : (100 * s.n) / s.goal}%` } }))), icon("next"));
 }
 
+/** The dearest proven leak, as Progress names it, with one of the player's own hands and a drill on just that. Null while nothing is proven, or while the player works on a goal of their own. */
+async function biggest(L, drills, w) {
+  if (!L || !drills || w?.wish) return null;
+  const T = await import("./top-leaks.js");
+  const all = flatten(store.all("sessions"));
+  const x = T.topLeaks(L.analyse(store.all("sessions")), all, flatten(store.all("sessions"), { all: true }), (m) => !onlySure() || !drills.isSure || drills.isSure(m))[0];
+  return x && { x, says: x.hands[0] && T.handSays(x.hands[0]), drill: await T.leakDrill(x, drills) };
+}
+function leakCard({ x, says, drill }) {
+  const m = x.hands[0];
+  return h("section.hm-leak", { "aria-label": "Your biggest leak" },
+    h("button.hm-week", { type: "button", onclick: () => go("progress") }, h("span", h("small.soft", "Your biggest leak"), h("b", x.title), m && h("span.soft", `${prettyAll(m.c)}: ${says.map((t) => t[0].toLowerCase() + t.slice(1)).join(", ")}`)), m && h("span.hm-lkc", { "aria-hidden": "true" }, cardRow(m.c, { small: true })), icon("next")),
+    drill && h("button.btn", { type: "button", "aria-label": `Work on it: ${x.title}`, onclick: () => go("practice", drill) }, "Work on it"));
+}
+
 /** Draws the day. `quick`: what is known at once, before the week's plan has been looked up. */
 async function plan(el, alive, quick, setup, after) {
   const up = await nextUp({ make: !quick });
   const [leaks, drills] = quick ? [] : await Promise.all([import("./leaks.js").catch(() => null), import("./drills.js").catch(() => null)]);
+  const leak = quick ? null : await biggest(leaks, drills, up.plan).catch((e) => console.warn("leak", e));
   if (!alive()) return;
   const act = leaks?.activity(store.all("sessions"), day, undefined, rangeTimes());
   const first = dress(up.list.find((x) => !quick || x.id !== "lesson"), (id) => id && drills?.DRILLS?.find((d) => d.id === id));
-  const about = week(up);
+  const about = leak ? leakCard(leak) : week(up);
   if (!about && first.id === "session" && first.session.state === "waiting" && up.focus && !common(first.session)) first.text += " Some are for this week's focus.";
-  const sign = !about && going();
+  const how = going();
+  const sign = !about && !up.focus && how;
   // One next step, then the doors. What the week is about stands between the two; while there is no plan a line at the end says how it goes. Both lead to Progress.
-  fill(el, head(up.session, act?.today ?? 0),
+  fill(el, head(up.session, act?.today ?? 0, up.focus && how),
     challengeNews(), // while a friend waits, the news under it is not shown (home.css)
     newsLine(),
     tonight(),
