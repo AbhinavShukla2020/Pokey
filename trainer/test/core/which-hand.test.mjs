@@ -23,10 +23,37 @@ test("every order is that of the measured values, by at least 0.2 bb, and nothin
     if (p.kind !== "turned") assert.notEqual(l.mark, "fold");
   }
 });
+const opens = new Map(table("opens-marks.tsv").flatMap((r) => Object.entries({ utg: "8, 7: LJ; 6: UTG", hj: "HJ", co: "CO", btn: "BTN" }).filter(([, n]) => n === r.seat).map(([s]) => [`${s} ${r.hand}`, r])));
+test("the lists for one drill: sure orders of the right spots, and as many easier pairs as hard ones", () => {
+  const FITS = { open: /^(utg|hj|co|btn)$/, three: /b3$|n3$/, big3: /-3$/ };
+  assert.deepEqual(Object.keys(file.parts).sort(), Object.keys(FITS).sort());
+  for (const [part, l] of Object.entries(file.parts)) {
+    assert.ok(l.filter((p) => p.kind === "hard").length >= 20 && l.filter((p) => p.kind === "hard").length * 2 === l.length, part);
+    for (const p of l) for (const s of p.s) {
+      assert.match(s[0], FITS[part]);
+      const [w, x] = [p.h[s[1]], p.h[1 - s[1]]].map((h) => (part === "open" ? opens : known).get(`${s[0]} ${h}`));
+      assert.ok(w.mark !== "fold" && x.mark !== "fold", `${p.h} ${s[0]}`);
+      const [d, e] = part === "open" ? [w.value_bb - x.value_bb, 1.4 * (+w.error_bb + +x.error_bb)] : [w.call_value_bb - x.call_value_bb, 0.199];
+      assert.ok(d > e && d > 0.099 && Math.abs(d - s[2]) < 0.012, `${p.h} ${s[0]} ${d} ${e}`);
+    }
+  }
+});
+test("a drill's list is asked once through, and then there is none left", async () => {
+  for (const [part, l] of Object.entries(file.parts)) {
+    const seen = new Set();
+    for (let q; (q = await W.whichQuestion({ avoid: [...seen], part })); ) {
+      assert.ok(!seen.has(q.sig) && q.hands[q.right] && q.note && q.after.length, q.sig);
+      assert.equal(q.ask, part === "open" ? "Which is the better open?" : "Which is the better call?");
+      seen.add(q.sig);
+    }
+    assert.equal(seen.size, l.length);
+  }
+});
 test("a hand is in at most six pairs of a kind, and looks give nothing away", () => {
+  for (const pairs of [file.pairs, ...Object.values(file.parts)]) {
   for (const kind of ["hard", "easy"]) {
     const n = {};
-    for (const h of file.pairs.filter((p) => p.kind === kind).flatMap((p) => p.h)) n[h] = (n[h] || 0) + 1;
+    for (const h of pairs.filter((p) => p.kind === kind).flatMap((p) => p.h)) n[h] = (n[h] || 0) + 1;
     assert.ok(Math.max(...Object.values(n)) <= 6);
   }
   const rank = (c) => "23456789TJQKA".indexOf(c);
@@ -35,13 +62,14 @@ test("a hand is in at most six pairs of a kind, and looks give nothing away", ()
   const players = { high, sum: (h) => hi(h) + lo(h), pair: (h) => pair(h) * 1e3 + high(h), ace: (h) => (pair(h) || hi(h) === 12) * 2e3 + (h[2] === "s") * 1e3 + high(h), suited: (h) => st(h) * 1e3 + high(h), pretty: (h) => (2 * pair(h) + (h[2] === "s") + (hi(h) - lo(h) === 1) + (lo(h) >= 8)) * 1e3 + high(h) };
   for (const [name, f] of Object.entries(players)) {
     let [right, wrong] = [0, 0];
-    for (const p of file.pairs) {
+    for (const p of pairs) {
       // A pair whose answer turns with the spot is dealt either way equally often.
       const sides = p.kind === "turned" ? [0, 1] : [p.s[0][1]];
       for (const s of sides) { const x = f(p.h[s]) - f(p.h[1 - s]); right += (x > 0) / sides.length; wrong += (x < 0) / sides.length; }
     }
     const share = right / (right + wrong);
     assert.ok(share >= 0.4 && share <= 0.6, `${name} ${share}`);
+  }
   }
 });
 test("a question: two hands without a shared card, the right one marked, and a cause only where the file has one", async () => {
