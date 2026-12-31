@@ -348,7 +348,7 @@ function thought(d, t, i, best) {
     const raise = d.toCall > 0;
     const did = raise ? "raised" : "bet";
     const need = (d.acts[i].to - d.multi.node.bets[d.multi.node.p]) / (d.acts[i].to - d.multi.node.bets[d.multi.node.p] + d.pot);
-    if (!weak) return b?.better >= SAY.calls && b.called >= 0.05 ? `If you ${did} because ${ahead} often ahead: when somebody goes on, it is mostly with a better hand.` : t.ahead < SAY.more ? `If you ${did} because ${me[0]} looked good enough: ${verb(me, "it is", "they are")} ahead of ${crowd(d, t)} only about half the time.` : "";
+    if (!weak) return b?.better >= SAY.calls && b.called >= 0.05 ? `If you ${did} because ${ahead} often ahead: when somebody goes on, it is mostly with a better hand.` : b?.better >= 0.45 && b.called >= 0.05 ? `If you ${did} because ${ahead} often ahead: when somebody goes on, that is with a better hand about half the time.` : t.ahead < SAY.more ? `If you ${did} because ${me[0]} looked good enough: ${verb(me, "it is", "they are")} ahead of ${crowd(d, t)} only about half the time.` : "";
     if (pair && b?.better >= SAY.calls && b.called >= 0.05) return `If you ${did} because ${me[0]} looked good enough: when somebody goes on, it is mostly with a better hand.`;
     if (b && b.all !== null && b.all < need - SAY.spare) return `If you ${did} to make ${many ? "them all" : names(d, t.foes)} fold: that works ${times(b.all)}, and to pay by itself it has to work ${times(need)}.`;
     if (pair) return `If you ${did} because ${me[0]} looked good enough: ${else_}`;

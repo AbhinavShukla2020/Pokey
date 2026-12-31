@@ -83,7 +83,7 @@ test("a wrong raise is told what is wrong with the raise, not the price of a cal
         const p = about(x, i);
         if (!["price", "rake", "later", "implied"].includes(p?.code)) continue;
         x === d ? n++ : blind++;
-        assert.match(p.text, /[Aa] raise|going all-in|Going all-in/, p.text);
+        assert.match(p.text, /[Aa] raise|[Gg]oing all-in|If you raised/, p.text);
         assert.doesNotMatch(p.text, /you need to win|house takes|folding would give up|more bets are coming/, p.text);
         assert.match(p.tip, /raise/, p.tip);
       }
@@ -182,11 +182,24 @@ test("a wrong choice is answered, a right one is not told off", async () => {
   assert.doesNotMatch(why(d, r).plain.text, /Folding|feels safe/);
   let wrong = 0;
   for (const { d, t } of all.filter((x) => !seldom(x.d))) for (const i of d.acts.keys()) {
-    const slip = /(?:^|\. )(It throws|Folding throws|You are behind right now|A fold (feels|looks)|It is tempting|A call (hopes|looks)|Just calling|Checking (is too|gives)|A check looks|A raise looks|Raising a decent|Betting (a hand|this draw)|Your hand is good enough to bet|A bluff only|A bet looks)/.test(why(d, i).plain?.text);
+    const slip = /(?:^|\. )(If you (?:bet|raised|called|folded|checked) (?:because|to |so that|for )|It throws|Folding throws|You are behind right now|A fold (feels|looks)|It is tempting|A call (hopes|looks)|Just calling|Checking (is too|gives)|A check looks|A raise looks|Raising a decent|Betting (a hand|this draw)|Your hand is good enough to bet|A bluff only|A bet looks)/.test(why(d, i).plain?.text);
     if (i === t.at) assert.ok(!slip, why(d, i).plain?.text);
     else wrong += slip;
   }
   assert.ok(wrong >= 20, `${wrong} wrong choices answered`);
+});
+
+test("a surely wrong choice is told first what was wrong with the idea behind it, as an if", () => {
+  let [n, said] = [0, 0];
+  for (const { d, t } of all.filter((x) => !seldom(x.d))) for (const i of d.acts.keys()) {
+    const g = model.grade(d, i);
+    const p = why(d, i).plain;
+    if (!p || !model.counts(g) || g.score >= 100 || model.kindOf(d.acts[i]) === model.kindOf(d.acts[t.at])) continue;
+    n++;
+    said += /mistake here\. (?:A smaller [^.]*\. )?If you (?:bet|raised|called|folded|checked) (?:because|to|so that|for) [^.:]*:/.test(p.text);
+    assert.ok(p.text.length <= 420, p.text);
+  }
+  assert.ok(n > 40 && said >= 0.7 * n, `${said} of ${n}`);
 });
 
 test("a price is said as at the table", () => {
@@ -197,7 +210,7 @@ test("a price is said as at the table", () => {
 });
 
 /** Sentences that say where the hand stands or how close it is, and not why. */
-const EMPTY = /^plain: (?:where the hand stands|a draw|equally good|the solver's play|as often one|which way it leans|both are fine|another size, too|a little ahead|no clear reason|the verdict)|^plain (?:slip|idea|rule)/;
+const EMPTY = /^plain: (?:where the hand stands|a draw|equally good|the solver's play|as often one|which way it leans|both are fine|another size, too|a little ahead|no clear reason|the verdict)|^plain (?:slip|idea|rule|thought)/;
 test("a river bet and a second barrel come with a reason, or the words say that there is none", () => {
   let [bets, bare] = [0, 0];
   for (const { d, t } of all.filter((x) => x.d.street > 1 && !(x.d.toCall > 0) && x.t.does === "r" && !seldom(x.d))) {
