@@ -20,7 +20,7 @@ export const simplified = (s) => !(s?.turnBet?.length > 1 && s.turnRaise?.length
 
 /**
  * How a stored flop is graded (`graded` in model.js):
- *   Sizes are never graded: all bets of a hand are one play and all raises are one. The size is shown as a detail.
+ *   Sizes do not count for this grade: all bets of a hand are one play and all raises are one. The size of a bet has a mark of its own, sizeMark below.
  *   Right: the hand's favourite play, and one made at least 15% of the time.
  *   No grade, neither right nor wrong: a play made less often than that which loses under this share of the pot, also when it loses next to nothing.
  *   Wrong: such a play when it loses more.
@@ -61,11 +61,12 @@ export const wrongFromKey = (key) => {
  *   Wrong: a size the hand gives under 15% of its bets, at least TOO_BIG of the pot behind its best size, and that is a smaller one. A bet that is too small is never called wrong: that did not hold.
  *   Fine: a size the hand gives at least a quarter of its bets.
  *   Unsure: every other size, every raise (there is one size), a hand that should not bet, lines the solver seldom takes, other pots than the four it was tried on, files with other sizes.
- * With other good preflop ranges both held on 17 flops nobody had looked at (30 December 2026): 0.13% of the wrong turned and 1.16% of the fine. Against finer sizes the test on fresh flops is still to come.
- * So both are off. FLOP_SIZES turns each on by itself.
+ * Both passed two tests on flops nobody had looked at (limits: 1.5% turned, 0.3% at a large cost), 30 and 31 December 2026. With other good preflop ranges, 17 flops: 0.13% of the wrong turned and
+ * 1.16% of the fine. With four sizes on every street, a half pot among them, 8 flops: none of either. So both are on; FLOP_SIZES turns each off by itself.
+ * Wrong is rare, 2.5% of the sizes a hand could choose where betting is right: on most flops the size costs little.
  */
 export const TOO_BIG = 0.03;
-export const FLOP_SIZES = Object.freeze({ wrong: false, fine: false });
+export const FLOP_SIZES = Object.freeze({ wrong: true, fine: true });
 const flopSizes = () => globalThis.pokeyFlopSizes ?? FLOP_SIZES; // tests look at both
 /** A raise to at most 3.5 bb by one of the four seats before the blinds that only the big blind called, 100 bb deep: told by the key of the decision. */
 const sizedPot = (key) => {
