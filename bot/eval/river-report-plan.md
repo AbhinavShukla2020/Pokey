@@ -113,6 +113,8 @@ Written before any river was solved for this. Program: `river-exact.mjs`. **The 
 5. Sizes are told only as how often each is used, if they pass by themselves. Single flops are not shown with figures.
 6. Cells the job has fewer than 6 flops for are not judged, so not shown.
 
+**The first job ran on 31 December (24 flops, 2,304 rivers, twice, $0.04) and passes.** How often the raiser bets the river moves by 0.0, 0.1, 0.0 and 0.3 points on average for the four ways (limit 3), 1.0 on the worst single flop. How often the big blind leads moves by at most 0.4, the folds by at most 0.4 on average (3.9 on one flop), the gap between one kind of river and the others by at most 0.2. So every figure may be shown from 8 flops on, as far as the turn's exactness goes. A line with the 130% bet was not in the job, so rivers behind it are not shown. The averages and the error of the draw: `river-averages.mjs`.
+
 **Turns after a raise.** The solver of a flop spends little on lines that come in 2 to 4% of the cases, so these ranges are the roughest we would use.
 **Checked on 31 December, no solve** (`raise-ranges.mjs`, 130 lines on the flops of the five pots that are stored twice, with two bet sizes and with three): after bet, raise, call the share of strong hands moves by 1.0 points for the big blind and 1.1 for the raiser on average, 6.2 and 4.6 at most; how often the bet is raised by 0.6, 3.0 at most; equity by 0.3. After a plain call it is 0.4, 0.6 and 0.2. The limit was 5. **So the ranges after a raise are exact enough to solve turns from.** The turns wait all the same. How the check was planned:
 

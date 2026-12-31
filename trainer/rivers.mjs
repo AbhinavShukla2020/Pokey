@@ -87,7 +87,7 @@ if (process.argv[1]?.endsWith("/rivers.mjs")) {
     const [folder, to, ...ids] = rest;
     const list = new Map((await T.libraryIndex()).map((x) => [x.id, x]));
     const out = {};
-    for (const f of fs.readdirSync(folder).filter((f) => f.endsWith(".bin") && (!ids.length || ids.includes(f.slice(0, -4)))).sort()) { const [id, l] = await picks(folder, f, list); if (l.length) out[id] = l; }
+    for (const f of fs.readdirSync(folder).filter((f) => f.endsWith(".bin") && (!ids.length || ids.some((x) => f.startsWith(x + ".") || f.startsWith(x + "-")))).sort()) { const [id, l] = await picks(folder, f, list); if (l.length) out[id] = l; }
     fs.writeFileSync(to, JSON.stringify(out));
     const w = Object.values(out).flat().flatMap((x) => x.ways);
     console.log(Object.keys(out).length, "flops", w.length, "ways", w.reduce((s, x) => s + x.rivers.length, 0), "rivers");
