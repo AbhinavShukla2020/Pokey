@@ -817,7 +817,9 @@ impl LiveSolver {
     /// Memory needed once every board has been seen, in bytes.
     pub fn memory(&self) -> usize {
         let boards: usize = self.cards.iter().map(|c| c.rivers.len()).sum();
-        self.cards.len() * KINDS * self.river_size * self.cfg.buckets * W * 4
+        // Only the kinds of river that a turn card leaves: without two of a suit there is no flush card.
+        let kinds: usize = self.cards.iter().map(|c| (0..KINDS).filter(|&k| c.rivers.iter().any(|r| r.kind == k)).count()).sum();
+        kinds * self.river_size * self.cfg.buckets * W * 4
             + self.cards.len() * self.turn.size * 4
             + 1176.min(boards) * (self.hands[0].len() + self.hands[1].len()) * 13
             + (self.flop.slots + 2 * self.turn.slots + 2 * W * self.blocks.len()) * self.hands[0].len().max(self.hands[1].len()) * 4
@@ -880,6 +882,39 @@ impl LiveSolver {
             *v = vec![];
         }
         out
+    }
+    /// The same without giving it away, for a solve that is written down half way.
+    pub fn copy(&self, card: usize) -> Vec<f32> {
+        let c = &self.cards[card];
+        let all = || std::iter::once(&c.regret).chain(c.shared.iter().map(|s| &s.0));
+        let mut out = Vec::with_capacity(all().map(|v| v.len() + 1).sum());
+        for v in all() {
+            out.push(!v.is_empty() as u8 as f32);
+            out.extend_from_slice(v);
+        }
+        out
+    }
+    /// Everything learned on the flop itself. With [`LiveSolver::copy`] of every turn card and the number of iterations that is the whole solve.
+    pub fn notes(&self) -> Vec<f32> {
+        [&[self.weight, self.slips][..], &self.regret, &self.avg, &self.leaf[0], &self.leaf[1]].concat()
+    }
+    /// Go on from there: for a solver of the same spot that has done nothing yet, before its cards are given. The decks are shuffled as
+    /// often as they were, so the rounds that follow are the very ones that would have followed. False if the notes are of another spot.
+    pub fn resume(&mut self, iters: u32, notes: &[f32]) -> bool {
+        let sizes = [self.regret.len(), self.avg.len(), self.leaf[0].len(), self.leaf[1].len()];
+        if self.iters > 0 || notes.len() != 2 + sizes.iter().sum::<usize>() {
+            return false;
+        }
+        (self.weight, self.slips) = (notes[0], notes[1]);
+        let mut from = &notes[2..];
+        let [a, b] = &mut self.leaf;
+        for v in [&mut self.regret, &mut self.avg, a, b] {
+            let (x, rest) = from.split_at(v.len());
+            v.copy_from_slice(x);
+            from = rest;
+        }
+        (0..iters).for_each(|_| self.advance());
+        true
     }
     pub fn give(&mut self, card: usize, mut from: &[f32]) {
         let c = &mut self.cards[card];
@@ -1293,6 +1328,28 @@ mod tests {
         assert_eq!(one.iters, team[0].iters);
         assert!((one.gap() - team[0].gap()).abs() < 2e-3, "{} {}", one.gap(), team[0].gap());
         (0..2).for_each(|p| assert!((one.ev(p) - team[0].ev(p)).abs() < 3.0, "{} {}", one.ev(p), team[0].ev(p)));
+    }
+
+    /// A solve that is written down, thrown away and taken up again ends where it would have ended, to the last bit.
+    #[test]
+    fn taken_up_again_it_is_the_same_solve() {
+        let new = || {
+            let sp = spot("Td9d4h", "99+,AJs+,KQs,76s", "88+,ATs+,AQo,KQs,JTs", 2000, 5000);
+            LiveSolver::new(sp, &Sizes::default(), &[], Config { budget: 20_000_000, ..Default::default() }).unwrap()
+        };
+        let mut whole = new();
+        whole.solve(20, Duration::MAX);
+        let mut first = new();
+        first.solve(9, Duration::MAX);
+        let (notes, cards) = (first.notes(), (0..first.turns()).map(|c| first.copy(c)).collect::<Vec<_>>());
+        let mut then = new();
+        assert!(!then.resume(first.iters, &notes[1..]));
+        assert!(then.resume(first.iters, &notes));
+        cards.iter().enumerate().for_each(|(c, x)| then.give(c, x));
+        assert_eq!((then.iters, then.gap().to_bits()), (9, first.gap().to_bits()));
+        then.solve(11, Duration::MAX);
+        assert_eq!(then.notes(), whole.notes());
+        assert!((0..whole.turns()).all(|c| then.copy(c) == whole.copy(c)));
     }
 
     /// Spots that begin facing a bet, and bets of an odd size that were really made.

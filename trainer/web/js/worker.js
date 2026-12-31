@@ -269,7 +269,7 @@ function boot(m) {
    Every helper is this same script holding the same spot, and does some of the next cards. They only send
    each other messages, because shared memory needs page headers that the hosted page cannot set. */
 
-const [CARDS, OWN, BEGIN, WORK, ADD, END, ADVANCE, PART, TAKE, GIVE] = Array(10).keys();
+const [CARDS, OWN, BEGIN, WORK, ADD, END, ADVANCE, PART, TAKE, GIVE, COPY, NOTES, RESUME] = Array(13).keys();
 /** One step of the engine's `share`; takes and gives bytes holding floats. */
 function share(op, a = 0, b = 0, data) {
   const p = data ? put(new Uint8Array(data)) : 0;
@@ -293,7 +293,8 @@ function help({ op, a, b, data }) {
 let crew; // helpers, kept for the next flop
 let alone = false; // set once they have failed
 /** Turns are shared on computers only: every helper takes memory of its own, and a phone has little. The answer is the same, digit for digit. */
-const phone = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+/** An iPad calls itself a Mac, and only the page can tell (`tablet`). */
+const phone = () => !!from?.tablet || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
 const SHARED_MB = 300; // a turn bigger than this is solved here alone: at the end all of it is here, beside the helpers' parts
 /** Enough helpers for this device, leaving some of it to the page. */
 const wanted = () => Math.min(6, Math.ceil((navigator.hardwareConcurrency || 2) * 0.6)) - 1;
@@ -435,12 +436,105 @@ async function together(q, target, spentMs, maxMs, each) {
   }
 }
 
+/* ----- a long solve that outlives the page -----
+   A phone ends a page whenever it wants its memory, and that must not cost half an hour. So a flop solved by this worker alone is written down every
+   few minutes and goes on from there, bit for bit as if nothing had happened (`taken_up_again...` in bot/src/live.rs). It goes straight from the
+   engine's memory into a file of the page's own (OPFS): through IndexedDB the same took the page 900 MB more. Two files take turns, and the head of a file is written
+   last, so a page that ends in the middle still has the one before. flop-job.js throws them away when the solve is over.
+   A file: 1024 bytes of JSON {id, of, iters, ms, at, sizes}, then the flop and every turn card. */
+
+const EVERY = 180000; // of time lived through, between two copies: one is as large as the solve, a few hundred MB
+const FIRST = 45000;
+const HEAD = 1024;
+let hurry = false; // the page is about to be put away
+const digits = (b) => { let [h, k] = [7, 11]; for (const v of b) (h = (Math.imul(h, 31) + v) | 0), (k = (Math.imul(k, 1000003) ^ v) | 0); return `${b.length}.${h}.${k}`; };
+function notebook(id, q) {
+  // Another engine may lay its numbers out in another way, and another question has another answer.
+  const of = digits(code || []) + "|" + digits(enc.encode(JSON.stringify(q)));
+  const open = async (n) => (await (await navigator.storage.getDirectory()).getFileHandle("pokey-flop-going-" + n, { create: true })).createSyncAccessHandle();
+  const headOf = async (h) => {
+    try {
+      const b = new Uint8Array(HEAD);
+      h.read(b, { at: 0 });
+      const v = JSON.parse(dec.decode(b).replace(/[\0 ]+$/, ""));
+      return v.sizes.reduce((x, y) => x + y, HEAD) === (await h.getSize()) ? v : null;
+    } catch {
+      return null;
+    }
+  };
+  let next = 0; // the file that may be written over
+  const use = async (n, fn) => {
+    const h = await open(n);
+    try {
+      return await fn(h);
+    } finally {
+      await h.close();
+    }
+  };
+  return {
+    /** Takes up what is written down for this very question; gives {iters, ms} or null. The spot has just been set up. */
+    async read() {
+      const heads = [await use(0, headOf), await use(1, headOf)].map((v) => (v?.id === id && v.of === of ? v : null));
+      const best = heads[0] && !(heads[1]?.iters > heads[0].iters) ? 0 : heads[1] ? 1 : -1;
+      if (best < 0) return null;
+      const v = heads[best];
+      next = 1 - best;
+      await use(best, (h) => {
+        let at = HEAD;
+        for (const [i, n] of v.sizes.entries()) {
+          const p = x.alloc(n);
+          h.read(new Uint8Array(x.memory.buffer, p, n), { at });
+          const r = BigInt.asUintN(64, i ? x.share(GIVE, i - 1, 0, p, n) : x.share(RESUME, v.iters, 0, p, n));
+          x.free(p, n);
+          if (!r) throw new Error("the notes do not fit");
+          x.free(Number(r >> 32n), Number(r & 0xffffffffn));
+          at += n;
+        }
+      });
+      return { iters: v.iters, ms: v.ms };
+    },
+    async write(iters, ms) {
+      const cards = new Float32Array(share(CARDS))[0];
+      await use(next, async (h) => {
+        await h.truncate(0);
+        let at = HEAD;
+        const sizes = [];
+        for (let c = -1; c < cards; c++) {
+          const r = BigInt.asUintN(64, c < 0 ? x.share(NOTES, 0, 0, 0, 0) : x.share(COPY, c, 0, 0, 0));
+          const [q, n] = [Number(r >> 32n), Number(r & 0xffffffffn)];
+          const put = h.write(new Uint8Array(x.memory.buffer, q, n), { at });
+          x.free(q, n);
+          if (!r || put !== n) throw new Error("no room");
+          sizes.push(n);
+          at += n;
+        }
+        await h.flush();
+        h.write(enc.encode(JSON.stringify({ id, of, iters, ms, at: Date.now(), sizes }).padEnd(HEAD)), { at: 0 });
+        await h.flush();
+      }).catch(async (e) => {
+        await use(next, (h) => h.truncate(0)).catch(() => {}); // what is half written only takes room
+        throw e;
+      });
+      next = 1 - next;
+      await use(next, (h) => h.truncate(0)).catch(() => {});
+    },
+  };
+}
+/** Makes room for a solve in one piece, or fails before anything is begun (`reserve` in engine/src/lib.rs). */
+function reserve(mb) {
+  if (!x.reserve(Math.ceil(mb * 1.05e6) + 16e6)) throw new Error("not enough memory");
+}
+
 let stopped = 0;
 onmessage = async ({ data: m }) => {
   if (m.boot) {
     from = m;
     ready = boot(m);
     ready.then(() => postMessage({ id: 0, res: true }), (e) => postMessage({ id: 0, error: String(e.message || e) }));
+    return;
+  }
+  if (m.hurry) {
+    hurry = true;
     return;
   }
   if (m.stop) {
@@ -463,12 +557,28 @@ onmessage = async ({ data: m }) => {
     }
     if (m.req.op === "solveTo") {
       // Solve in slices so progress can be shown and a newer request can take over.
-      const { target = 0.006, maxMs = 20000, ...q } = m.req;
-      const spent = stopwatch();
+      // `alone`: by this worker only, in as little memory as it takes; `id`: written down under this name, and taken up again if it was left half done.
+      const { target = 0.006, maxMs = 20000, alone: single = false, id: name, ...q } = m.req;
+      const lived = stopwatch();
+      let before = 0; // what was lived through on earlier pages
+      const spent = () => before + lived();
       const info = call({ ...q, op: "solve" });
+      const book = single && name ? notebook(name, q) : null;
       let r = { exploit: 1, iters: 0 };
-      const tell = (r) => postMessage({ id: m.id, progress: { ...r, ms: spent(), target } });
-      const shared = q.board.length === 6 || (q.board.length === 8 && !phone() && info.mb <= SHARED_MB);
+      let saved = 0; // the time up to which it is written down; null when this browser does not keep it
+      let due = FIRST;
+      const tell = (r) => postMessage({ id: m.id, progress: { ...r, ms: spent(), target, ...(book && { saved }) } });
+      if (single) {
+        reserve(info.mb);
+        const had = await book?.read().catch(() => (call({ ...q, op: "solve" }), null)); // what cannot be read is begun again
+        if (had) {
+          before = saved = had.ms;
+          due = saved + EVERY;
+          r = { ...r, ...call({ op: "more", iters: 0 }) };
+          tell(r);
+        }
+      }
+      const shared = !single && (q.board.length === 6 || (q.board.length === 8 && !phone() && info.mb <= SHARED_MB));
       if (shared && !alone && typeof Worker === "function" && wanted() > 0) {
         try {
           r = await together(q, target, spent, maxMs, (r) => {
@@ -492,6 +602,13 @@ onmessage = async ({ data: m }) => {
         tell(r);
         await new Promise((k) => setTimeout(k));
         if (stopped >= m.id) throw new Error("stopped");
+        if (book && r.exploit > target && spent() > (hurry ? saved + 10000 : due)) {
+          const now = spent();
+          due = now + EVERY;
+          saved = await book.write(r.iters, now).then(() => now, () => saved || null);
+          tell(r);
+        }
+        hurry = false;
       };
       let was;
       while (r.exploit > target && spent() < maxMs) {

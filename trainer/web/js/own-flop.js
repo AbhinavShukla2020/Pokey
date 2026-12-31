@@ -22,7 +22,7 @@ import { spread } from "./hhparse.js";
 import { LATE, TURN, Tree } from "./tree.js";
 
 export const POTS = ["btn-bb", "co-bb", "hj-bb", "utg-bb", "sb-bb"];
-/** The solve of the measurement. `maxMb` is how fine it may be, not what it takes: about 150 to 340 MB. It stops by its own distance, never by a clock, but for one hour. */
+/** The solve of the measurement. `maxMb` is how fine it may be, not what it takes: 210 to 420 MB with these pots, and less would be a rougher solve. It stops by its own distance, never by a clock, but for one hour. */
 export const GOAL = { target: 0.0014, maxMs: 3600000, maxMb: 3000 };
 export const LINE = 0.04;
 const NEAR = 0.12; // a bet this close to one of the tree, by ratio, was that bet: the same as for stored flops

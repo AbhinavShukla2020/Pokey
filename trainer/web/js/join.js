@@ -93,11 +93,28 @@ export function mend(k, doc) {
   return { ...rest, dropped: most(doc.dropped, gone) };
 }
 
+/**
+ * Were two answers worked out with the same rules and charts? `v` is "rules|names of the chart files", and a page whose files have no such names (our own server,
+ * the iPhone app) says nothing about them: that is no reason to throw away what a computer has worked out.
+ */
+export const sameRules = (a, b) => {
+  const [[r, x], [q, y]] = [a, b].map((v) => [String(v).split("|")[0], String(v).split("|").slice(1).join("|").replace(/,/g, "")]);
+  return r === q && (x === y || !x || !y);
+};
+/** What was found out about a hand: verdicts behind a flop that one device has solved stay, though another device without that flop looked at the hand later. */
+function judged(a, b) {
+  if (a.kind !== "solved" || b.kind !== "solved" || a.of !== b.of || !sameRules(a.v, b.v)) return null;
+  const own = list(b.spots).filter((x) => x?.from === "own" && !list(a.spots).some((y) => y?.at === x.at && y.from === "own"));
+  if (!own.length) return null;
+  const at = new Set(own.map((x) => x.at));
+  return { ...a, spots: [...list(a.spots).filter((x) => x && !at.has(x.at)), ...own].sort((x, y) => x.at - y.at) };
+}
 /** What becomes of the version here (or none) when another one arrives: the joined document, or null when the later one stands. */
 export function join(k, mine, doc) {
-  if (!JOIN[k] || !mine || doc.gone === true) return null;
+  const how = JOIN[k] || (k.startsWith("meta/hs-") && judged);
+  if (!how || !mine || doc.gone === true) return null;
   const newer = (doc.at || 0) > (mine.at || 0) ? doc : mine;
-  const out = JOIN[k](newer, newer === doc ? mine : doc);
+  const out = how(newer, newer === doc ? mine : doc);
   return out && { ...out, at: Math.max(mine.at || 0, doc.at || 0) + 1 };
 }
 

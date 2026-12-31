@@ -423,7 +423,7 @@ function solved(x, hand, jump) {
       y.why && h("p.soft", u.text(y.why)), doubtSay(y) && h("p.soft", doubtSay(y)),
       h("div.wrap", see, to && h("button.btn.quiet.small", { type: "button", onclick: () => go("study", to) }, "Open in Study"), drill, !y.kept && askTutor(d, y.chosen)));
   }
-  const panel = many === 2 && flopPanel(hand, () => {
+  const panel = many === 2 && flopPanel(hand, keyOf(x), () => {
     if (!going) return;
     going.leave();
     cards.clear();
