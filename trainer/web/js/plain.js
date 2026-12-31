@@ -216,7 +216,7 @@ const RULES = {
   raise: { r: [["raise for calls", "Raise a good hand when worse ones will still pay. Otherwise just call."]] },
   bluff: { r: [["who folds", "Before you bluff, name the better hands that will fold. If you cannot name any, do not bet."]] },
   semi: { r: [["two ways", "Bluff with hands that can win in two ways: they fold now, or you improve later."]] },
-  neither: { x: [["what does it do", "Ask what a bet does. If worse hands fold and better ones call, check."]] },
+  neither: { x: [["what does it do", "Ask what a bet does. If mostly better hands call, and few better ones fold, check."]] },
   folds: { x: [["no fold", "You cannot bluff someone who is not folding. Name the hands that give up before you bet."]] },
   wait: { x: [["no danger", "Bet to stop hands that can catch up. When few of them do, there is no hurry."]] },
   noEdge: { x: [["what does it do", "Ask what a bet does. Being ahead now is not enough when the hands that call win more often in the end."]] },
@@ -529,8 +529,11 @@ function missed(d, i, x, m, b) {
   return "";
 }
 
-/** Before the river: the hands that fold are worse now, but could often still have won. That they fold is then the good side of a bet, never what speaks against it. */
-const lively = (m, b) => !m.river && b.foldEq >= SAY.already;
+/**
+ * Before the river a worse hand that folds gives up the pot and the cards it had to come: that is the good side of a bet, not what speaks against it. Counted on
+ * 80 bets and raises on the turn that were worse than a check or call: it spoke for the bet in 75 and against it in none. For a hand that wants more than the pot, "chase", "keep" and "trap" say so.
+ */
+const lively = (m) => !m.river;
 /**
  * The first word after "is a mistake here": what may have been behind the player's own choice, as an "if" and never as if it were known, and what breaks
  * that idea in this very spot, counted from the solution. "" where nothing that can be counted answers it; then missed() has the word.
@@ -559,11 +562,11 @@ function thought(d, i, x, m, sizeOnly = false) {
     if (x.code === "trap" && !raise && !sizeOnly && m.check.beats >= CLEAR && m.check.bets >= SAY.most) return `If you bet to get paid: you do not have to. After a check ${o} bets most of the time, and mostly with worse hands.`;
     if (!m.river && !sizeOnly && m.beats >= 0.44 && b.beats >= CLEAR && b.eq <= 0.48) return `If you ${did} because ${me[0]} ${verb(me, "is", "are")} often ahead: right now that is true, but by the end the hands that ${stay} win more often than you do.`;
     if (m.beats >= 0.44 && !sizeOnly) {
-      const why = b.beats <= 1 - CLEAR ? (top === "fold" ? `it is mostly better hands${better(b.stay)} that ${stay}, and ${o} folds too seldom to make up for that.` : b.worseFold >= CLEAR && !lively(m, b) ? `most of the worse hands${worse(b.folds)} fold, and mostly better hands${better(b.stay)} ${stay}.` : `it is mostly better hands${better(b.stay)} that ${stay}.`)
+      const why = b.beats <= 1 - CLEAR ? (top === "fold" ? `it is mostly better hands${better(b.stay)} that ${stay}, and ${o} folds too seldom to make up for that.` : b.worseFold >= CLEAR && !lively(m) ? `most of the worse hands${worse(b.folds)} fold, and mostly better hands${better(b.stay)} ${stay}.` : `it is mostly better hands${better(b.stay)} that ${stay}.`)
         : b.beats < CLEAR ? `about half of the hands that ${stay} beat you.` : b.worseFold >= CLEAR && top !== "fold" ? `most of the hands you beat fold to it${worse(b.folds) && `, hands${worse(b.folds)}`}.` : "";
       return why && `If you ${did} because ${me[0]} ${verb(me, "is", "are")} often ahead: ${why}`;
     }
-    if (!sizeOnly && top !== "fold" && !lively(m, b) && r.group >= 2 && b.better < SAY.better && b.beats <= 1 - CLEAR && b.fold >= SAY.few) return `If you ${did} so that ${o} folds: what folds is mostly hands you beat already${worse(b.folds) && `, hands${worse(b.folds)}`}, and mostly better hands${better(b.stay)} ${stay}.`;
+    if (!sizeOnly && top !== "fold" && !lively(m) && r.group >= 2 && b.better < SAY.better && b.beats <= 1 - CLEAR && b.fold >= SAY.few) return `If you ${did} so that ${o} folds: what folds is mostly hands you beat already${worse(b.folds) && `, hands${worse(b.folds)}`}, and mostly better hands${better(b.stay)} ${stay}.`;
     if (b.fold < b.need - 0.01) return times(b.fold) === times(b.need) ? `If you ${did} to make ${o} fold: it does so a little too seldom for a ${raise ? "raise" : "bet"} of this size.` : `If you ${did} to make ${o} fold: that works ${times(b.fold)}, and to pay by itself it has to work ${times(b.need)}.`;
     if (!sizeOnly && r.group >= 2 && b.beats <= 1 - CLEAR) return `If you ${did} because ${me[0]} looked good enough: it is mostly better hands${better(b.stay)} that ${stay}.`;
     const quiet = d.acts[x.top].t; // it pays by itself, and yet the other play is worth more
@@ -855,7 +858,7 @@ function say(d, m, x, o, best, b, did = "", i = -1) {
     case "neither": {
       const [f, c] = [b.fold >= SAY.few ? worse(b.folds) : "", better(b.stay)];
       const end = m.river ? (last ? "So check and show your hand." : "So a bet gains nothing. Check.") : m.beats >= SAY.half ? told(d, "plain neither end", [["end bigger", "So a bet only makes the pot bigger when you are behind."], ["end wrong hands", "So a bet builds the pot against the wrong hands."], ["end small", "So a bet gains nothing. Check and keep the pot small."]])[1] : "So a bet gains nothing. Check and keep the pot small.";
-      if (b.fold >= SAY.few && lively(m, b)) return join([stand(d, m, did === "raise" && m.beats >= 0.5 ? ", so a bet looks natural" : ""), b.beats > 1 - CLEAR ? `Ask who calls a bet: about half of those hands beat you.` : `Ask who calls a bet: mostly better hands${c}.`, end]);
+      if (b.fold >= SAY.few && lively(m)) return join([stand(d, m, did === "raise" && m.beats >= 0.5 ? ", so a bet looks natural" : ""), b.beats > 1 - CLEAR ? `Ask who calls a bet: about half of those hands beat you.` : `Ask who calls a bet: mostly better hands${c}.`, b.beats > 1 - CLEAR ? "So a bet gains nothing. Check and keep the pot small." : end]);
       // Hardly more than half of what calls is better: then a bet is not "behind when called", it only gains nothing.
       if (b.beats > 1 - CLEAR) return join([stand(d, m, did === "raise" && m.beats >= 0.5 ? ", so a bet looks natural" : ""), b.fold < SAY.few ? `${o} hardly ever folds to a bet here, and about half of what calls beats you.` : `${did === "raise" && m.beats >= 0.5 ? "But if" : "If"} you bet, the worse hands${f} fold, and about half of what calls beats you.`, m.river && last ? end : m.river ? "So a bet gains nothing. Check." : "So a bet gains nothing. Check and keep the pot small."]);
       if (b.fold < SAY.few) return join([stand(d, m), `${o} hardly ever folds to a bet here, and it is mostly better hands${c} that call.`, end]);
@@ -870,7 +873,7 @@ function say(d, m, x, o, best, b, did = "", i = -1) {
       if (best.t === "c") return join([story(d, m), m.equity >= m.need && m.equity < 0.5 ? `${priced(d)}, and you do${m.later ? " if nobody bets again" : ""}.` : stand(d, m), `A raise would need a lot of folds, and ${o} does not fold enough.`]);
       return join([stand(d, m), `So a bet needs folds, and ${o} does not fold often enough: ${b.beats < 0.5 && better(b.stay) ? `hands${better(b.stay)} call` : "too many hands call"}.`, hurts(d, m, b), m.river ? (last && m.equity >= SAY.few ? "So check and show your hand." : "Check and give up the pot if you have to.") : "Check and see what the next card brings."]);
     case "free": return join([stand(d, m), `You act last, so a check shows you the next card for free. ${b.raise >= 0.1 ? `If you bet, ${o} can raise and make you pay for it.` : `A bet does not win the pot often enough to be worth more than that.`}`]);
-    case "raised": return join([stand(d, m), `The trouble with a bet is the raise: when ${o} raises, you are usually beaten.`, m.river && last ? "So check and show your hand." : "A check keeps the pot small and keeps you in the hand."]);
+    case "raised": return join([stand(d, m), lively(m) && b.beats <= 0.5 && better(b.stay) ? `When you bet, mostly better hands${better(b.stay)} stay in, and some of them raise.` : `The trouble with a bet is the raise: when ${o} raises, you are usually beaten.`, m.river && last ? "So check and show your hand." : "A check keeps the pot small and keeps you in the hand."]);
     case "showdown": return `${S} can still win if you both check, because ${o} also gets here with worse hands${worse(from)}. A bluff gives that up: when it is called, you ${b.eq < SAY.few ? "nearly always" : "mostly"} lose.`;
     case "giveUp": return join([`${S} still ${verb(me, "wins", "win")} some of the time if you check.`, `A bet risks that for little: ${o} folds only about as often as the bet needs, and when it is called you seldom win.`]);
     case "price": case "rake": case "later":
@@ -878,7 +881,7 @@ function say(d, m, x, o, best, b, did = "", i = -1) {
     // falls through
     case "implied": return calling(d, m, x, o);
     case "raiseCosts": return join([story(d, m), `Folding and calling come to about the same, so either is fine. Only a raise goes wrong${effect(d, m, b) ? ":" : "."}`, only(effect(d, m, b)).replace(/^A/, "a").replace(/^Going/, "going")]);
-    case "callOnly": return join([stand(d, m), `Raise, and worse hands${b.better < 0.5 ? worse(b.folds) : ""} fold while better ones${better(b.stay)} stay.`, m.river ? "Just call, and you still win against the worse ones." : "Just call, and the worse ones stay in too."]);
+    case "callOnly": return lively(m) ? join([stand(d, m), `After a raise, mostly better hands${better(b.stay)} stay in.`, "Just call."]) : join([stand(d, m), `Raise, and worse hands${b.better < 0.5 ? worse(b.folds) : ""} fold while better ones${better(b.stay)} stay.`, m.river ? "Just call, and you still win against the worse ones." : "Just call, and the worse ones stay in too."]);
     case "keep": return join([stand(d, m), `A raise would make ${most(b.worseFold)} of the hands you beat fold${worse(b.folds) && `, hands${worse(b.folds)}`}.`, m.river ? "Call, and they still pay you what they have bet." : "Call, and they stay in and may bet again."]);
     case "bluffRaise": return join([stand(d, m), `A call is good enough by itself, so do not turn this hand into a bluff: after a raise, mostly better hands${better(b.stay)} stay.`]);
     case "favourite": return join([stand(d, m), `Even when a ${act} is called, you win more often than not by the end.`, b.better >= SAY.better && b.fold >= SAY.few ? `And some better hands${better(b.folds)} fold right away.` : ""]);

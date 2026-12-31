@@ -287,7 +287,7 @@ function others(d, x) {
   }
   if (x.code === "none" && x.gap > 0 && x.gap / x.stake < 0.03) out.push(["small gap", `The difference here is ${pct(x.gap / x.stake, 1)} of the pot. Small gaps matter less than getting the clear spots right.`]);
   if (x.code === "neither" && m.beats >= 0.3 && m.beats <= 0.7) out.push(["middle", "Hands in the middle check: too good to bluff with, not good enough to be called by worse."]);
-  if (x.code === "callOnly") out.push(["favour", "With a hand in the middle a raise does the other player a favour: worse hands fold and better ones stay."]);
+  if (x.code === "callOnly") out.push(["favour", "With a hand in the middle a raise does the other player a favour: " + (m.river ? "worse hands fold and better ones stay." : "mostly better ones stay.")]);
   if (x.code === "later") out.push(["next bet", "Before the river you often pay more than once. Before you call this bet, ask what you will do against the next one."]);
   if (x.code === "bluff" && b && best.t === "b" && b.better >= 0.25) out.push(["name folds", `Before you bluff, name better hands that fold. Here they are ${pct(b.better)} of the folds.`]);
   return out;
