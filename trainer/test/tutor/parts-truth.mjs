@@ -68,7 +68,8 @@ export async function playedOut(d) {
   };
 }
 
-/** A turn solved ahead comes without its rivers: the same decision with the turn solved once more, as late-pack.mjs does it, so that it can be played out. Null where it does not come out the same. */
+/** A turn solved ahead comes without its rivers: the same decision with the turn solved once more, as finely as late-pack.mjs does it, so that it can be played out. Dealt in other suits the solver
+ * stops at slightly other figures (24 turns: mostly 0 to 0.03 bb apart, once 0.19). Null where they are further apart than a play may be off its value anyway. */
 const twice = new WeakMap();
 export async function solvedAgain(d) {
   if (d.view.solvedAs) return d;
@@ -81,7 +82,8 @@ export async function solvedAgain(d) {
   const view = await tree.node(d.steps).finally(() => Object.assign(LATE.turn, { target, maxMs }));
   twice.set(d.view, { tree, solvedAs: view.solvedAs });
   const ev = view.at(C.combo(...d.hero.cards))?.ev;
-  return ev?.every((x, i) => Math.abs(x - d.view.at(C.combo(...d.hero.cards)).ev[i]) < 0.011) ? { ...d, tree, view, ev } : null;
+  const far = ev ? Math.max(...ev.map((x, i) => Math.abs(x - d.view.at(C.combo(...d.hero.cards)).ev[i]))) : Infinity;
+  return far < 0.002 * d.pot + 0.02 ? { ...d, tree, view, ev } : null;
 }
 /**
  * The same for a turn that is in the solver now, by asking it one decision after another, rivers included: hundreds of questions. (play, hand) as in playedOut().

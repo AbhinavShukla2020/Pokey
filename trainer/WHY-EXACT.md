@@ -70,3 +70,12 @@ same parts. `plain-claims.mjs` (`PARTS`) holds every sentence against `parts-tru
 `why-turn.test.mjs`: on turns solved in the test the parts add up to the engine's values, and asking it one decision after another, hundreds of times, finds the same parts. Where the player
 could as well go on in another way, single hands bring more or less while the sum stays, so there the part has to lie between the two. Asking that way cannot see how bets are answered that
 the player's range never makes; the engine's own request can. The last test puts the same turns into the form of a pack and reads them back in other suits.
+
+Turns solved ahead come without their rivers. `AGAIN=1 words-look.mjs` solves such a turn once more (`solvedAgain`) and checks the sentences on it. A sentence counts as "not checkable", neither true nor false, where the
+second method does not bring each play to the value the solution gives.
+
+## Rivers: do the words already say what decides?
+
+Counted on 200 river hands of the pack (Dec 31): with the exact parts beside the text, the side that decides (worse hands that call or bet, better hands that fold or call) was named in 52 of 52 bets and checks that could be
+compared, and facing a bet in 94 of 98 texts after a right answer and 91 of 98 after a wrong one. So nothing was added there but one sentence, for a call with a hand that is mostly behind. In the other 48 bets and checks no
+comparison is possible, for 33 of them because the range hardly ever makes the other play; the other 15 were not looked into.
