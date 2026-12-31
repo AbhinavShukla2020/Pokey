@@ -5,7 +5,7 @@
 // nothing new goes unchecked. The figures are worked out from the solution once more (truth() of claims.mjs, and below).
 import { pathToFileURL } from "node:url";
 import { cards as C, drills, load, model, stop, engine } from "./app.mjs";
-import { sample, show, verdicts } from "./claims.mjs";
+import { sample, show, unsettled, verdicts } from "./claims.mjs";
 
 const { strength } = await load("dealer.js");
 const { reasons } = await load("tutor-why.js");
@@ -78,7 +78,9 @@ const FACTS = [
     const tied = /; (\d+)% ties with it\.$/.exec(m.input);
     return near(pc(m[1]), t.equity) && (tied ? near(pc(tied[1]), t.ties) && near(pc(m[2]), t.beats - t.ties / 2) : t.ties < 0.035 && near(pc(m[2]), t.beats));
   }],
-  [/^Margin: (.*) is worth ([\d.]+) bb more than (.*), ([\d.]+)% of the pot/, (m, t, d) => near(+m[2], gapOf(d), 0.011) && near(pc(m[4]), gapOf(d) / d.pot, 0.002) && (!/clear difference/.test(m.input) || gapOf(d) > 2 * t.noise * d.pot)],
+  [/^Margin: (.*) is worth ([\d.]+) bb more than (.*), ([\d.]+)% of the pot/, (m, t, d) => near(+m[2], gapOf(d), 0.011) && near(pc(m[4]), gapOf(d) / d.pot, 0.002) && (!/clear difference/.test(m.input) || gapOf(d) > 2 * t.noise * d.pot)
+    // Between what the solution can be off and the line for a mistake, the reason is that other ranges or bet sizes could change it.
+    && (!/less than this solution can be off/.test(m.input) || !unsettled(gapOf(d) / t.pot, d)) && (!/other ranges or more bet sizes/.test(m.input) || unsettled(gapOf(d) / t.pot, d))],
   [/^Margin: .* worth nearly the same \(([\d.]+) bb/, (m, t, d) => near(+m[1], gapOf(d), 0.011)],
   [/^(.*): \S+ folds (<?\d+)% \(a bluff with no equity needs (\d+)%\)/, (m, t, d, x) => {
     const i = Object.keys(t.bets).find((q) => near(pc(m[3]), t.bets[q].need) && near(pc(m[2].replace("<", "")), t.bets[q].fold));
