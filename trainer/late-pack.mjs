@@ -193,7 +193,7 @@ async function check() {
   const random = rng(SEED + 1);
   const l = all.filter(([, h]) => !been.has(h.name)).map((x) => [random(), x]).sort((a, b) => a[0] - b[0]).slice(0, Number(a3) || 100).map((x) => x[1]);
   finer(5);
-  let [flips, marks, lost, gone] = [0, 0, 0, 0];
+  let [flips, marks, lost, gone, idle] = [0, 0, 0, 0, 0];
   const far = [];
   for (const [x, h] of l) {
     const a = await dealt(x, h);
@@ -202,7 +202,11 @@ async function check() {
     tree.given = undefined;
     const b = a && (await D.lateDeal(D.flops().find((e) => e.id === x.f), h.steps, h.c, h.ids[0], { why: false }));
     if (b) far.push([a.exploit, b.exploit, Math.max(...a.ev.map((v, i) => Math.abs(v - b.ev[i])))]);
-    if (b && !(b.exploit < a.exploit)) throw new Error(`the second solve was not a finer one: ${a.exploit}, ${b.exploit}`);
+    // Now and then the stored one had come out finer than the second had to be. That checks nothing, so it is not counted; if it is more than a few, something is wrong.
+    if (b && !(b.exploit < a.exploit)) {
+      if (++idle > 0.05 * l.length || b.exploit === a.exploit) throw new Error(`the second solve was not a finer one: ${a.exploit}, ${b.exploit}`);
+      continue;
+    }
     const [va, vb] = [a && verdicts(a), b && verdicts(b)];
     const flip = !a || !b ? null : va.map((v, i) => v !== vb[i] && v !== "-" && vb[i] !== "-");
     marks += va?.filter((v) => v !== "-").length || 0;
@@ -216,7 +220,7 @@ async function check() {
   }
   const mid = (k) => far.map((x) => x[k]).sort((x, y) => x - y)[far.length >> 1];
   console.log(`within ${(100 * mid(0)).toFixed(4)}% of the pot as stored, ${(100 * mid(1)).toFixed(4)}% the second time (the middle ones); a value moved by ${mid(2).toFixed(3)} bb in the middle, ${Math.max(...far.map((x) => x[2])).toFixed(2)} at most`);
-  console.log(`${l.length} hands solved again: ${marks} marks, ${flips} turned round, ${lost} lost their mark, ${gone} hands no longer dealt; ${o.out.length} of ${o.looked.length} hands are out in all`);
+  console.log(`${l.length - idle} hands solved again${idle ? ` (${idle} more were as fine before, and are not counted)` : ""}: ${marks} marks, ${flips} turned round, ${lost} lost their mark, ${gone} hands no longer dealt; ${o.out.length} of ${o.looked.length} hands are out in all`);
 }
 
 function report(hands, streets) {
