@@ -3,7 +3,7 @@
 // player. A sentence that fits no kind is "unknown" and counts as false, and so does a percent sign or a word the player may not know.
 // Called by multi-claims.mjs for every choice of every decision.
 import { cards as C, load, model as M } from "./app.mjs";
-import { BANNED, SIZE, WRONG, cardsSaid, flushSaid, sizeWrong, calledWrong, fineFault, sentences, verdictFault, voiceFault } from "./plain-claims.mjs";
+import { BANNED, SIZE, WRONG, cardsSaid, flushSaid, sizeWrong, calledWrong, fineFault, sentences, unbeaten, verdictFault, voiceFault } from "./plain-claims.mjs";
 
 const { strength } = await load("dealer.js");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
@@ -185,7 +185,8 @@ const RULES = [
   ["the third player: not against all", /^With (.+) in as well you do not\.$/, (m, t, d) => third(m[1], d) && t.eq[0] < M.price(d).need + 3 * t.eq[1] - 0.01],
   ["the third player: less often", /^With (.+) in as well you win less often than against (\S+) alone, but still often enough for this price\.$/, (m, t, d) => third(m[1], d) && m[2] === bettor(d) && t.eq[0] > M.price(d).need && against(d, m[2]) - t.eq[0] > 0.08],
   ["ahead of all of them", /^(?:Right now y|Y)our .* (?:is|are) ahead of (.*) more often than not\.$/, (m, t, d, i, x) => mine(m.input, d) && who(m[1], t) && x.best > 0.56 - E],
-  ["almost always best", /^(?:Right now y|Y)our .* (?:is|are) almost always the best hand\.$/, (m, t, d, i, x) => mine(m.input, d) && x.best > 0.88 - E],
+  ["nothing beats it", /^No hand beats (your .*) (?:here|right now)\.$/, (m, t, d) => unbeaten(m[0], d) && mine(`${m[1][0].toUpperCase()}${m[1].slice(1)} is`, d)],
+  ["almost always best", /^(?:Right now y|Y)our .* (?:is|are) almost always the best hand\.$/, (m, t, d, i, x) => mine(m.input, d) && x.best > 0.88 - E && !(x.best > 0.985 && unbeaten(d.street < 3 ? "right now" : "", d))],
   ["about half the time", /^(?:Right now y|Y)our .* (?:is|are) ahead of (.*) about half the time\.$/, (m, t, d, i, x) => mine(m.input, d) && who(m[1], t) && Math.abs(x.best - 0.5) < 0.06 + E],
   ["seldom ahead", /^(?:Right now y|Y)our .* (?:is|are) seldom ahead of (.*)\.$/, (m, t, d, i, x) => mine(m.input, d) && who(m[1], t) && x.best < 0.18 + E],
   ["seldom ahead", /^(?:Right now y|Y)our .* (?:is|are) seldom the best hand(?: with (\w+) opponents still in)?\.$/, (m, t, d, i, x) => mine(m.input, d) && (m[1] ? NUM[m[1]] : 1) === t.foes.length && x.best < 0.18 + E],
@@ -240,7 +241,7 @@ const RULES = [
   ["two ways to win", /^If (they all fold|(\S+) folds), you win right away, and if somebody goes on, you can still improve\.$/, (m, t, d, i, x) => (m[2] ? who(m[2], t) : t.foes.length > 1) && d.street < 3 && !!drawOf(d) && does(d) === "r" && !d.acts[betOf(d, i)].allin && x.best < 0.56 + E && t.foes.every((q) => t.v.stacks[q] > 0.005)
     && !((met(d, betOf(d, i))?.all ?? 1) < 0.14)], // known to be seldom, it is no reason; not known, the sentence only says what can happen,
   ["somebody bets behind", /^(.+) can still bet after your check, and often (does|one of them does)\.$/, (m, t, d) => list(m[1]) === list(t.names(t.behind)) && (m[2] === "does") === (t.behind.length === 1) && does(d) === "x" && later(d) > 0.44],
-  ["can still raise behind", /^(.+) can still raise behind you, so a call may cost more than it looks\.$/, (m, t) => t.pay > 0 && t.behind.length > 0 && list(m[1]) === list(t.names(t.behind))],
+  ["can still raise behind", /^(.+) can still raise behind you, so a call may cost more than it looks\.$/, (m, t, d, i) => !M.isAggro(d.acts[i]) && t.pay > 0 && t.behind.length > 0 && list(m[1]) === list(t.names(t.behind))],
   ["the price", /^(?:Y|But y)ou put in ([\d.]+) bb to win ([\d.]+) bb, so you need to win (.*?), and (even )?against (.*) (you do not get there|you do)\.$/, (m, t, d, i, x) =>
     Math.abs(m[1] - t.pay) < 0.06 && Math.abs(m[2] - t.win) < 0.06 && timesOk(m[3], t.need) && !near(d) && who(m[5], t) && (m[6] === "you do" ? does(d) !== "f" && (!/^But/.test(m[0]) || x.best < 0.44 + E) && t.eq[0] > t.need - 4 * t.eq[1] - 0.01 : does(d) === "f" && t.eq[0] < t.need + 4 * t.eq[1] + 0.01)],
   ["price good, call loses", /^The price looks good enough, but more bets are still to come, and with them a call loses money\.$/, (m, t, d) => t.pay > 0 && !t.over && t.eq[0] > t.need && d.ev[d.acts.findIndex((a) => a.t === "c")] < 0],
@@ -310,7 +311,7 @@ const judged = (list, text, ...how) => {
   return hit || { kind: "unknown", ok: false, text };
 };
 /** What a solution that can say nothing must not be used for: a reason or a slip. */
-const ONLY_SEEN = /: (uncertain|ahead of all of them|almost always best|about half the time|seldom ahead|behind the only one|good against one, not against all|somebody has better|the third player: [\w ]+|behind, with a draw|can still raise behind)$/;
+const ONLY_SEEN = /: (uncertain|ahead of all of them|almost always best|nothing beats it|about half the time|seldom ahead|behind the only one|good against one, not against all|somebody has better|the third player: [\w ]+|behind, with a draw|can still raise behind)$/;
 /** One sentence that rests on the cards and the ranges alone, or one rule, held against hands dealt here. For flops with marks, where there are no values. */
 export const seenSay = (s, d, i, t) => judged(RULES, s, t, d, i, seenNow(d, t, t.rnd));
 export const tipSay = (s, d, t) => judged(TIPS, s, t, d);

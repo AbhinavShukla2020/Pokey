@@ -84,7 +84,7 @@ export function against(d, play, a, b) {
       t.sum += (w / all) * f * (e - base);
       t.met += (w / all) * f;
       t.worth += (w / all) * f * e;
-      t.hands.push([c, (w / all) * f]);
+      t.hands.push([c, (w / all) * f, (w / all) * f * (e - base)]);
     }
   }
   const sums = Object.values(of).map((t) => t.sum);

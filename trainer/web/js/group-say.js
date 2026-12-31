@@ -10,8 +10,8 @@ import { LINE, STEP, closeCall, some, strong } from "./flop-notes.js";
 import { dealt, kindOn } from "./range-score.js";
 import { rankWord } from "./study-parts.js";
 
-/** From so many points on a card held changes how often the other player is strong; and how much of the group needs others to stand next to. */
-export const GROUP = { block: 0.02, few: 0.01, like: 0.5 };
+/** From so many points on a card held changes how often the other player is strong; and how much of the group needs others to stand next to. Under `even` two shares are called the same. */
+export const GROUP = { block: 0.02, few: 0.01, like: 0.5, even: 0.08 };
 const pc = (x) => `${Math.round(x * 100)}%`;
 
 /** How often the other player holds a strong hand, by the combination held. */
@@ -78,7 +78,7 @@ export function groupSays({ v, eq, names, fits, base, filter }) {
   let reason = "";
   if (!moved) {
     if (held.length && Math.abs(b) >= GROUP.block) (reason = "block"), (why = `${blocks}, but that does not change the play much.`);
-    else if (Math.abs(e) >= STEP.eq) (reason = "eq"), (why = `${wins}, but as a group that does not change how often ${who} ${does}.`);
+    else if (Math.abs(e) >= STEP.eq) (reason = "eq"), (why = Math.abs(d) < GROUP.even ? `${wins}, but as a group that hardly changes how often ${who} ${does}.` : e * d > 0 ? `${wins}, and that shows only a little in the play.` : `${wins}, yet ${who} ${does} ${d > 0 ? "a little more" : "a little less"} often with them.`);
   } else if (near[0] >= 0.5) (reason = "near"), (why = "Both plays are worth nearly the same with most of them, so this is no rule to learn.");
   else if (held.length && Math.abs(b) >= GROUP.block && b * d < 0) (reason = "block"), (why = `${blocks}, and that fits.`);
   else if (Math.abs(e) >= STEP.eq && e * d > 0) (reason = "eq"), (why = `${wins}, and that fits.`);
