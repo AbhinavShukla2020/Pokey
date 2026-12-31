@@ -47,7 +47,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForSelector(".hm-lead");
     ok(await p.evaluate(() => { const r = document.querySelector(".hm-jot").getBoundingClientRect(); return r.top >= 0 && r.bottom < innerHeight * 0.45; }), `it stands near the top of Home ${at}`);
     await shot("home");
-    await sound(".hm-note", "Home's row");
+    await sound(".hm-doors", "Home's row");
     let taps = 0;
     let model = 0;
     let app = 0;

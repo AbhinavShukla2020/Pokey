@@ -320,6 +320,10 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   classes of its own (`LURE`), so habits are found on hard hands too, but like is held against like. To measure: `test/practice/hard-deal.mjs` and `hard-table.mjs`; `hard.test.mjs` and `hard.test.cjs` test it.
 * `js/flop-pool.js` (practice): flops by name, in any suits, and those solved on this device where `js/menu.js` allows them, for any seats and stacks, kept in IndexedDB `pokey-flops` (at most 48, dropped when the preflop
   ranges change). Ids look like `f:f-f-f-r2.5-f-c:100:Kd8c5h` (actions before the flop, stack, board) and stand where a library id stands in an answer's `k`.
+* **Finding the right thing.** Home (`js/home.js`) is one next step and at most four doors (`doors()`, `MOST`): another door takes the place of one of them. Status (a session that runs, hands to finish) and
+  the week's plan are no doors; the plan's place is between the two, where `.hm-going` stands in for it. The lower part of Practice is `js/chooser.js`: "Again" (the last three drills, read from `sessions`), a search and
+  up to six doors with one sentence each. A new drill needs a place in its `GOALS`, whatever is not a drill a row in `whole()` or `skills()`; the search then finds it. Ids of drills and `go("practice", ...)` know nothing of it.
+  `js/news.js` is the "New" line: put the newest entry first in `NEWS`; the setting `newsSeen` has the id of the last one closed. Test: `test/home/find-way.test.cjs`.
 * `js/next.js` decides what comes first, for every screen: starting check, today's session, the plan's next step, a proven lesson due for a check, the course, endless.
   Home, Practice, Learn, Tutor and Progress ask it (`nextUp`, `session`, `focus`, `nextLesson`, `going`) and never make an order of their own.
   The week's `focus()` is in every session: `daily.plan(pr)` takes its drill as `pr.focus`.

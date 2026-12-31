@@ -157,7 +157,11 @@ const shots = process.argv[2];
   await test("home: a proven lesson comes back once, as four questions", async () => {
     const old = Date.now() - 30 * 864e5;
     const p = await open("home", { hands: 200, settings: { game: "live12" }, meta: { check: { skipped: true, when: 1 }, lessons: { done: { cbet: 1, odds: 1 }, mastery: { cbet: { at: old, right: 7, of: 8 }, odds: { at: old + 9e7, right: 8, of: 8 } } } } });
-    await p.locator(".hm-row", { hasText: "Still know it" }).click();
+    // Today's session comes first; once it is done the check is the next step.
+    const done = () => p.evaluate(() => Promise.all([import("/js/store.js"), import("/js/util.js")]).then(([m, u]) => m.put("meta", "daily", { day: u.day(), size: 16, todo: [], done: 16, right: 12, why: [] })));
+    await done();
+    for (let i = 0; i < 12 && !(await p.locator(".hm-lead", { hasText: "Still know it" }).count()); i++) await p.waitForTimeout(250);
+    await p.locator(".hm-lead", { hasText: "Still know it" }).locator(".btn.main").click();
     for (let i = 0; i < 4; i++) {
       await p.locator(".acts .act, .answers .btn").first().click();
       await p.waitForSelector(".said");
@@ -168,9 +172,9 @@ const shots = process.argv[2];
     assert.ok(mastery.cbet.seen && mastery.cbet.at === old && mastery.cbet.right === 7, "the proof stays");
     assert.equal(mastery.odds.seen, undefined);
     await p.goto(APP + "#home");
-    await p.waitForSelector(".hm-list .hm-row");
+    await p.waitForSelector(".hm-doors");
     await p.waitForTimeout(600);
-    assert.equal(await p.locator(".hm-row", { hasText: "Still know it" }).count(), 0, "one a day");
+    assert.equal(await p.locator(".hm-lead", { hasText: "Still know it" }).count(), 0, "one a day");
     await p.end();
   });
   await test("progress: practise from the map", async () => {

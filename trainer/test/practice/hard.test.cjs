@@ -59,6 +59,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 
   const p = await open();
   const pressed = () => p.textContent(`.pr-hardrow [aria-label='How hard the hands are'] [aria-pressed=true]`);
+  await p.click(".pr-door:has-text('Hard hands')");
   ok((await pressed()) === "Adapts", "Adapts to begin with");
   await p.click(".pr-hardrow button >> text=Hard");
   ok((await p.$(".pr-endless")) && /^Hard hands, with a score of their own/.test(await p.textContent(".pr-big > span:last-child")), "choosing Hard does not start a run, and the card says what comes");
@@ -72,6 +73,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   });
   await p.reload();
   await p.waitForSelector(".pr-endless");
+  await p.click(".pr-door:has-text('Hard hands')");
   ok((await pressed()) === "Hard", "the choice is remembered");
 
   await p.click(".pr-big");
