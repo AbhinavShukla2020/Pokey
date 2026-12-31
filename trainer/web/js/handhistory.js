@@ -262,7 +262,7 @@ export function show(root, { key, open, close, exit = close }) {
       take(files.length ? (await Promise.all(files.map((f) => f.text()))).join("\n\n") : e.dataTransfer.getData("text"));
     });
     // A hand from tonight comes first; pasting is for those who also play online.
-    const first = h("section.hh-enter", h("h2", hands.length ? "Another hand?" : "A hand from tonight"), h("p.soft", "Tap it in from memory, about half a minute. What they held and the exact bets can be left out."),
+    const first = h("section.hh-enter", h("h2", hands.length ? "Another hand?" : "A hand from tonight"), h("p.soft", hands.length ? "From memory, in about half a minute. Exact bets can be left out." : "Tap it in from memory, about half a minute. What they held and the exact bets can be left out."),
       h("div.wrap", h("button.btn.main", { type: "button", onclick: enter(false) }, "Enter a hand"), h("button.btn", { type: "button", onclick: () => quickNote(null, () => list()) }, "Quick note"), h("button.btn", { type: "button", onclick: enter(true) }, "Tell it in words")));
     const undone = toFinish();
     const unfinished = undone.length > 0 && h("section.nt-todo", { "aria-label": "To finish" }, h("h2", "To finish"), h("p.soft", "Tap one to tell the rest. Then it is graded like any other hand."), noteRows(undone, { finish: (x) => finishNote(x, open).catch(() => toast("That could not be loaded. Check the connection.")), changed: () => list() }));
@@ -280,8 +280,8 @@ export function show(root, { key, open, close, exit = close }) {
     const solvingNow = flopLine();
     stop?.();
     stop = solvingNow.leave;
-    fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "My hands"))), solvingNow.el, first, unfinished, log, hands.length > 0 && said,
-      hands.length > 0 && [twice, found.bar, found.sum, habits, chores, talk, rows, found.more], adding, paste, hands.length > 0 && wipe));
+    fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "My hands"))), solvingNow.el, first, unfinished, (now || !hands.length) && log, hands.length > 0 && said,
+      hands.length > 0 && [twice, found.bar, found.sum, habits, chores, talk, rows, found.more, !now && log], adding, paste, hands.length > 0 && wipe));
     if (hands.length) begun(), found.start().then((ok) => ok && look().then(deal));
   }
 

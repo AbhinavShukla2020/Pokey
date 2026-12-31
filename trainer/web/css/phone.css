@@ -189,3 +189,10 @@ details>summary:not(.ck-list *)::after{content:"";flex:none;width:8px;height:8px
 @media(max-width:760px) and (min-height:701px){.pr:not(.over) .pr-spot.pr-spot{height:38px}.pr:not(.over) .pr-spot b{font-size:18px;line-height:1.15}.pr:not(.over) .pr-spot span{font-size:14px;line-height:1.2}}
 /* the name of the drill stays on one line once there is a score beside it: what was lost stands in the summary */
 @media(max-width:480px){.pr-bar .pr-stats :is(.pr-lost,small){display:none}}
+
+@media(max-width:760px){.pr-streets>li{grid-template-columns:70px minmax(0,1fr)}.pr-streets ol li.me:not(:first-child)>b{text-transform:lowercase}.pr-dock .pr-opts.duo .btn{justify-content:center}.pr-dock .pr-opts.duo .card{--w:34px}
+.wk-links{display:flex;flex-wrap:wrap}.wk-links>*{flex:1 1 40%}.wk-links>.link-slot>.btn{width:100%}
+.pr-stop{margin:0}.combo>*{padding-inline:8px}.cb-act{font-size:13px;gap:4px}
+.wk-acts .tiles:has(.tile:nth-child(5):last-child){grid-template-columns:repeat(6,minmax(0,1fr))}.wk-acts .tiles:has(.tile:nth-child(5):last-child) .tile{grid-column:span 2}.wk-acts .tiles .tile:nth-child(4):nth-last-child(2),.wk-acts .tiles .tile:nth-child(5):last-child{grid-column:span 3!important}
+.tl>li{scroll-margin-bottom:calc(var(--nav,0px) + 16px)}}
+@media(max-width:380px){.pr-name{font-size:15px;letter-spacing:-.01em}.pr-bar .btn{padding-inline:6px;min-width:44px}}
