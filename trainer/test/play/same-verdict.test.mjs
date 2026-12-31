@@ -57,6 +57,16 @@ test("too big in Practice is too big at the table and in My hands, with the same
     assert.match(said.text, /smaller|bigger|size/);
   }
 });
+test("the same flop in other suits gets the same verdict, whatever is played", async () => {
+  const other = (c) => (c & ~3) | [2, 0, 3, 1][c & 3];
+  for (const { d, cards, board } of spots) for (const [j, a] of d.acts.entries()) {
+    if (a.t !== "b") continue;
+    const { g, x } = table(cards.map(other), board.map(other), a.to);
+    const m = B.matchFlop(g.h, await T.libraryIndex());
+    B.gradeFlop(g, x, await B.walkFlop(g.h, m, await T.openFlop(m.entry.id)), m, T.NodeView);
+    assert.equal(M.labelOf(x), M.labelOf(Z.gradeAnswer(d, j)), `${d.key} bet ${a.to}`);
+  }
+});
 test("a smaller bet that a stored size stands for gets no word about its size", async () => {
   const { d, i, cards, board } = spots[0];
   const { g, x } = table(cards, board, Math.round(d.acts[i].to * 8.5) / 10);
