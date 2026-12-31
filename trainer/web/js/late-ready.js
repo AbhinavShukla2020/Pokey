@@ -1,0 +1,140 @@
+// Turn and river hands solved ahead and shipped with the app (late-pack.mjs writes them into data/late/). A hand comes with its whole street as the solver left it, so that question,
+// grade, explanation, Study and tutor read the very decision they would have read had it been solved here: tree.js takes such a street in place of a solve (`given`, `fill`).
+//   readyList()                 the list, fetched once: [{name, ids: drills, f: flop, p: seat 0 or 1, steps, c: combo, hard, plain, best, n: file, at: [streets in that file]}], or [] where there is none
+//   readyIds()                  the drills that have some, as far as the list is here
+//   readyFor(list, id)          those of one drill
+//   readyStreets(x)             -> the streets a hand needs, the turn first. Fails with `missing: true` when the file cannot be had
+//   give(tree, streets, perm)   puts them into a tree of the flop, in other suits (perm of flop-pool.js between())
+//   turned(perm, x)             {steps, c} in those suits
+//   nameOf(line, cards, path, hand)   one name for the same hand in any suits: cards of the board in order, path: actions
+//   packStreet() / openStreet() a street as text and back. listText() / openList() the same for the list
+import { COMBOS, combo, name, parse } from "./cards.js";
+
+const PERMS = (() => {
+  const out = [];
+  for (let i = 0; i < 256; i++) {
+    const p = [i & 3, (i >> 2) & 3, (i >> 4) & 3, i >> 6];
+    if (new Set(p).size === 4) out.push(p);
+  }
+  return out;
+})();
+const swap = (p, c) => (c & ~3) | p[c & 3];
+const two = (c) => String(c).padStart(2, "0");
+export function nameOf(line, cards, path, hand) {
+  const up = (l) => [...l].sort((a, b) => b - a).map(two).join("");
+  const l = PERMS.map((p) => ((s) => `${up(s(cards.slice(0, 3)))}${s(cards.slice(3)).map(two).join("")}:${up(s(hand))}`)((x) => x.map((c) => swap(p, c))));
+  return `${line}|${path.join(".")}|${l.sort()[0]}`;
+}
+
+/* ---------- a street as text ---------- */
+
+const text64 = (b) => {
+  let s = "";
+  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
+  return btoa(s);
+};
+const bytes64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+const NONE = -32768;
+/**
+ * The form is kept: other lists written weeks ahead (data/day/) use it too.
+ * {exploit, value, sum, nodes} of tree.fill() as an object of plain values. How often as a 250th, the last action being what is left, and values as a hundredth of a big blind, as in the files
+ * of the flops; high and low bytes apart, which packs better.
+ */
+export function packStreet({ exploit, value, sum, nodes }) {
+  const h = [0, 1].map((p) => [...new Set(nodes.filter((n) => n.player === p).flatMap((n) => [...n.hands.keys()]))].sort((a, b) => a - b));
+  const size = nodes.reduce((t, n) => t + (3 * n.acts.length - 1) * h[n.player].length, 0);
+  const out = new Uint8Array(size);
+  let o = 0;
+  for (const n of nodes) {
+    const l = h[n.player];
+    const a = n.acts.length;
+    for (let i = 0; i < a - 1; i++) for (const c of l) out[o++] = Math.round((n.hands.get(c)?.freq[i] ?? 0) * 250);
+    const v = n.acts.map((_, i) => l.map((c) => ((x) => (x ? Math.max(-32767, Math.min(32767, Math.round(x.ev[i] * 100))) : NONE) & 0xffff)(n.hands.get(c))));
+    for (const s of [8, 0]) for (const r of v) for (const x of r) out[o++] = (x >> s) & 255;
+  }
+  const near = (l) => l.map((c, i) => c - (i ? l[i - 1] : 0));
+  return { e: exploit, v: value, w: sum, h: h.map(near), n: nodes.map((n) => [n.s.join("."), n.player, n.acts.map(({ t, to }) => (to === undefined ? t : t + to)).join(" ")]), d: text64(out) };
+}
+export function openStreet(x) {
+  const b = bytes64(x.d);
+  const h = x.h.map((l) => ((t) => l.map((d) => (t += d)))(0));
+  let o = 0;
+  const nodes = x.n.map(([s, player, acts]) => {
+    const as = acts.split(" ").map((t) => (t.length > 1 ? { t: t[0], to: +t.slice(1) } : { t }));
+    const l = h[player];
+    const [a, m] = [as.length, l.length];
+    const [f, hi] = [o, o + (a - 1) * m];
+    const lo = hi + a * m;
+    o = lo + a * m;
+    const hands = new Map();
+    l.forEach((c, i) => {
+      const ev = as.map((_, k) => ((b[hi + k * m + i] << 24) >> 16) | b[lo + k * m + i]);
+      if (ev[0] === NONE) return;
+      const freq = as.map((_, k) => (k < a - 1 ? b[f + k * m + i] / 250 : 0));
+      freq[a - 1] = Math.max(0, 1 - freq.reduce((y, z) => y + z, 0));
+      const t = freq.reduce((y, z) => y + z, 0) || 1;
+      hands.set(c, { freq: freq.map((y) => y / t), ev: ev.map((y) => y / 100) });
+    });
+    return { s: s ? s.split(".").map(Number) : [], player, acts: as, hands };
+  });
+  return { exploit: x.e, value: x.v, sum: x.w, nodes };
+}
+
+const steps_ = (s) => s.split(".").map((x) => (/^\d+$/.test(x) ? +x : x));
+const KIND = ["fold", "check", "call", "raise"];
+/** {flops: [id], drills: [id], hands: [[drills, flop, seat, steps, combo, 1 hard + 2 plain + 4 * kind of play, file, streets, name]]} */
+export function listText(l) {
+  const [flops, drills] = [[...new Set(l.map((x) => x.f))], [...new Set(l.flatMap((x) => x.ids))]];
+  return `{"flops":${JSON.stringify(flops)},"drills":${JSON.stringify(drills)},"hands":[\n${l.map((x) => JSON.stringify([x.ids.map((d) => drills.indexOf(d)), flops.indexOf(x.f), x.p, x.steps.join("."), x.c, (x.hard ? 1 : 0) + (x.plain ? 2 : 0) + 4 * KIND.indexOf(x.best), x.n, x.at, x.name])).join(",\n")}\n]}\n`;
+}
+export const openList = (j) => j.hands.map(([d, f, p, s, c, k, n, at, nm]) => ({ ids: d.map((i) => j.drills[i]), f: j.flops[f], p, steps: steps_(s), c, hard: !!(k & 1), plain: !!(k & 2), best: KIND[k >> 2], n, at, name: nm }));
+
+/* ---------- fetching ---------- */
+
+// On the hosted copy the files have names made from their content, and the list says which is which (pack.mjs).
+const kit = () => globalThis.window?.pokeyData?.late;
+const get = (f) => fetch(new URL(`../${f}`, import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing"))));
+let list;
+let files;
+const ids = new Set();
+export const readyIds = () => ids;
+export const readyList = () => (list ??= get(kit() || "data/late/index.json").then((j) => {
+  files = j.files;
+  const l = openList(j);
+  for (const x of l) x.ids.forEach((d) => ids.add(d));
+  return l;
+}).catch((e) => {
+  if (e.message !== "missing") list = undefined; // no connection: asked again with the next hand
+  return [];
+}));
+export const readyFor = (l, id) => l.filter((x) => x.ids.includes(id));
+const had = new Map();
+export async function readyStreets(x) {
+  if (!had.has(x.n)) {
+    const p = get(files?.[x.n] || `data/late/${x.n}.json`);
+    had.set(x.n, p);
+    p.catch(() => had.delete(x.n));
+    if (had.size > 4) had.delete(had.keys().next().value);
+  }
+  const l = await had.get(x.n).catch((e) => { throw Object.assign(e, { missing: true }); });
+  return x.at.map((i) => ({ steps: steps_(l[i].k), ...openStreet(l[i]) }));
+}
+
+/* ---------- into a tree ---------- */
+
+const card = (p, s) => (typeof s === "string" ? name(swap(p, parse(s)[0])) : s);
+const hold = (p, c) => combo(swap(p, COMBOS[c][0]), swap(p, COMBOS[c][1]));
+export const turned = (p, x) => ({ steps: x.steps.map((s) => card(p, s)), c: hold(p, x.c) });
+export function give(tree, streets, p) {
+  tree.given ??= new Map();
+  for (const { steps, ...g } of streets) {
+    const key = steps.map((s) => card(p, s)).join(".");
+    // One that is there already stays: two hands of one street may each bring other parts of it.
+    const old = tree.given.get(key);
+    const mine = g.nodes.map((n) => ({ ...n, hands: new Map([...n.hands].map(([c, h]) => [hold(p, c), h])) }));
+    const more = old ? mine.filter((n) => !old.nodes.some((o) => o.s.join() === n.s.join())) : mine;
+    if (old && !more.length) continue;
+    tree.given.set(key, { ...g, nodes: [...(old?.nodes || []), ...more].sort((a, b) => a.s.length - b.s.length) });
+    if (tree.cache.has(key) && tree.cache.get(key).source === "live") for (const n of more) if (!tree.cache.has([key, ...n.s].join("."))) { tree.cache.delete(key); break; } // read again, with what is new
+  }
+}

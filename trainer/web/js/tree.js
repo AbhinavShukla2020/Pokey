@@ -266,7 +266,23 @@ export class Tree {
     return me.run;
   }
 
+  /** A street solved ahead (late-ready.js), read as if it had just been solved here. `g`: {exploit, value, nodes: [{s: actions from its start, player, acts, hands}]}, parents first. */
+  fill(g, steps, from) {
+    const seen = new Map();
+    for (const { s, player, acts, hands } of g.nodes) {
+      const up = seen.get(s.slice(0, -1).join("."));
+      const i = s.at(-1);
+      const f = s.length ? { ...up.after(i), reach: up.reachAfter(i), board: up.board } : from;
+      seen.set(s.join("."), this.keep([...steps, ...s].join("."), f, { player, acts, hands: new Map([...hands].map(([c, h]) => [c, { freq: [...h.freq], ev: [...h.ev] }])) }, { source: "live", exploit: g.exploit, value: g.value, frame: from, frameSteps: steps }));
+    }
+    return seen.get("");
+  }
+
   async solveNow(key, steps, from, onProgress, again) {
+    // `given`: such streets by their steps. Asked `again` for a decision that they leave out, the street is solved here after all.
+    const g = !again && !this.lean && this.given?.get(key);
+    // Only for the very ranges it was solved with: the flop may be a newer solution than the street.
+    if (g && from.reach.every((r, p) => Math.abs(sum(Array.from(r)) - g.sum[p]) <= 0.002 * g.sum[p] + 0.01)) return this.fill(g, steps, from);
     const flop = from.board.length === 3;
     const turn = from.board.length === 4;
     if (flop && !deviceFlops()) throw noFlop(NOT_STORED);

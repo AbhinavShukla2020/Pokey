@@ -126,6 +126,16 @@ export async function prepare(dir) {
     gone.push(list);
     page = page.replaceAll(list, names[kind]); // it is asked for ahead
   }
+  // Turns and rivers solved ahead for Practice (late-pack.mjs): text already. The list says which file is which.
+  if (fs.existsSync(at("data/late/index.json"))) {
+    const list = JSON.parse(fs.readFileSync(at("data/late/index.json"), "utf8"));
+    const files = fs.readdirSync(at("data/late")).filter((x) => /^\d+\.json$/.test(x)).sort((a, b) => parseInt(a) - parseInt(b)).map((f) => {
+      gone.push(`data/late/${f}`);
+      return put(`late/${parseInt(f)}`, ".json", fs.readFileSync(at(`data/late/${f}`)));
+    });
+    names.late = put("late/index", ".json", `${JSON.stringify({ ...list, files })}\n`);
+    gone.push("data/late/index.json");
+  }
   const engine = fs.readFileSync(at("data/engine.wasm"));
   names.engine = put("engine", ".wasm", engine);
   names.first = engine.length + Buffer.byteLength(charts[0]); // what has to arrive before the first chart can be shown

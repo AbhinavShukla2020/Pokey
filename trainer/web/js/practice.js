@@ -244,7 +244,7 @@ function drillFeed(d) {
     // Give the drill itself a moment first; only a real wait is worth filling with something else.
     await new Promise((r) => setTimeout(r, 1200));
     // Who has chosen one decision of the river came for that one: a few seconds of waiting are better than a hand before the flop.
-    if (d.quick || d.picks) await new Promise((r) => setTimeout(r, d.picks ? 18800 : 4800));
+    if (d.quick || d.picks || d.ready) await new Promise((r) => setTimeout(r, d.picks ? 18800 : 4800));
     return waiting() ? leadUp(d).make(opt) : null;
   } : null, (signal) => stock(d, { signal }));
   return Object.assign(feed, { keep: d.own || isBeginner() ? 60 : 200, fits: (x) => !canHard(d) || !!x.picked === hard() });

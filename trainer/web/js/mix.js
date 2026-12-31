@@ -159,7 +159,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     if (old >= 0) later.splice(old, 1);
     const back = later.findIndex((x) => x.card);
     if (back >= 0) return later.splice(back, 1)[0];
-    const from = after().filter((x) => (x.multi ? x.quick : atOnce(x, { wide: false })) || later.some((y) => y.drill === x.id));
+    const from = after().filter((x) => (x.multi ? x.quick : x.ready || atOnce(x, { wide: false })) || later.some((y) => y.drill === x.id));
     if (!from.length) return c === "both" ? before(opt) : null;
     const d = next.after(pr, from);
     const i = later.findIndex((x) => x.drill === d.id);
@@ -215,7 +215,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
       return true;
     }
     // New turns and rivers on the flops there are. Flops are never solved here: they are stored or not dealt (menu.js).
-    const more = () => after().filter((x) => !x.multi && !atOnce(x, { wide: false }) && onHandFor(x, { wide: false }) && !poor.has(x.id) && !later.some((y) => y.drill === x.id));
+    const more = () => after().filter((x) => !x.multi && !x.ready && !atOnce(x, { wide: false }) && onHandFor(x, { wide: false }) && !poor.has(x.id) && !later.some((y) => y.drill === x.id));
     const street = async () => {
       // What is behind its share and waits for solving goes first, so that rivers are ready when their turn comes.
       const d = choose(pr, recent, owed(pr, [...next.past, ...later.map(drillOf).filter(Boolean)], more(), random));
