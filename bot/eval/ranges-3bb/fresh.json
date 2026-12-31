@@ -1,0 +1,45 @@
+{
+ "seed": 20261230,
+ "flops": [
+  {
+   "kind": "paired, high",
+   "id": "hj-bb-Jh9s9h",
+   "of": 15
+  },
+  {
+   "kind": "paired, low",
+   "id": "hj-bb-7s5s5h",
+   "of": 8
+  },
+  {
+   "kind": "rainbow, high",
+   "id": "btn-bb-AdKh5s",
+   "of": 119
+  },
+  {
+   "kind": "rainbow, low",
+   "id": "utg-bb-Ts5c4d",
+   "of": 12
+  },
+  {
+   "kind": "two-suited, high",
+   "id": "co-bb-AdJc2c",
+   "of": 34
+  },
+  {
+   "kind": "two-suited, low",
+   "id": "btn-bb-Th9s4s",
+   "of": 78
+  },
+  {
+   "kind": "one suit",
+   "id": "utg-bb-Ad8d4d",
+   "of": 21
+  },
+  {
+   "kind": "jack or ten high, not paired",
+   "id": "co-bb-Ts7h6h",
+   "of": 25
+  }
+ ]
+}

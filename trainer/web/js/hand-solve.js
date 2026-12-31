@@ -23,7 +23,7 @@ import { borrowed } from "./seats.js";
 import { NodeView, Tree, libraryIndex, openFlop } from "./tree.js";
 import { actions, follow, inChipsOf, money, says, stakesOf } from "./hand.js";
 import { rakeWords } from "./table-money.js";
-import { flopSteps, planOf, ruled, sameAct, settled, treeOf } from "./own-flop.js";
+import { flopSteps, loadMore, planOf, ruled, sameAct, settled, treeOf } from "./own-flop.js";
 import { recordFor } from "./flop-job.js";
 
 const CHART = 6; // the largest table the charts were made for, until a bigger one shows up in them
@@ -204,6 +204,7 @@ export class HandSolve {
     if (this.hand.straddle || this.hand.board.length < 4) return false;
     const s = this.small || (await shrink(this.hand, this.chart));
     if (s.why) return false;
+    await loadMore();
     const plan = planOf(s.hand, await libraryIndex());
     const rec = plan.ok && (await recordFor(plan.id));
     return (this.flop = rec ? { plan, rec } : null);
