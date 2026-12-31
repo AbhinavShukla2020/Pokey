@@ -34,7 +34,7 @@ const lost = async () => [...new Set((await call("__log")).filter((x) => x.statu
         return p;
       };
       const stands = (p, s) => p.waitForFunction((x) => {
-        const m = document.querySelector("#main .screen." + x);
+        const m = document.querySelector("#main .screen." + (x === "tutor" ? "tutor-host" : x));
         return m?.firstElementChild && !m.querySelector(":scope > .waiting") && !/could not open|could not be loaded/.test(m.innerText) && m.innerText.trim().length > 20;
       }, s, { timeout: 40000 }).then(() => true, () => false);
       const to = (p, s) => p.evaluate((h) => { location.hash = h; }, s);
