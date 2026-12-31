@@ -21,6 +21,7 @@ import * as drills from "./drills.js";
 import { nearWord, openOf } from "./close-opens.js";
 import { quiz, why } from "./why.js";
 import { ON_SCREEN } from "./plain.js";
+import { fold, show } from "./study-fold.js";
 import { worthWords } from "./defend.js";
 import { JUDGEMENT, isOff, lowStakes, meetLow } from "./low-stakes.js";
 import { remember, FEW, howSure, nearWords, review, runFacts, tenFor } from "./coach-notes.js";
@@ -222,7 +223,14 @@ function talk(chat, { first, ready, key, wants, chips, onOpen }) {
 
 let said = false; // whether it was said in this visit that the part on low stakes is a judgement
 const alike = new Set(); // which "play it like the solver" were said in this visit: once each is enough after a right answer
-let numbers = false; // whether "The numbers" are open, for this visit
+/** Sentences of a reason that can wait, in a row under it, when it has more than three: each stands alone, and the verdict and what argues for it are whole without them. */
+const WAITS = /^(?:Watch the next card: |You act last on the next card too, |This hand wants a cheap showdown, |This is your last chance to get paid\.|If you check, (?:only the river is left to get paid|\S+ mostly checks too, and a chance to get paid is gone)\.|A check would let \S+ see the next card for free\.|What folds was mostly beaten already\.|Your \S+ (?:helps|works against) )/;
+export function parted(text) {
+  const l = text.split(/(?<=[.!?]) (?=[A-Z])/);
+  const later = [];
+  for (let k = l.length - 1; k > 0 && l.length > 3; k--) if (WAITS.test(l[k]) && !/^(?:But|And|So|It|That|This|They|Against)\b/.test(l[k + 1] || "")) later.unshift(...l.splice(k, 1));
+  return [l.join(" "), later.join(" ")];
+}
 export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   const { decision: d, chosen } = ctx;
   const opt = settings();
@@ -243,7 +251,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
     if (!x || (x.same && !x.wrong && alike.has(x.text))) return;
     if (x.same) alike.add(x.text);
     low.hidden = false;
-    fill(low, h("h4", "At low stakes"), h("p", unit().text(x.text)), !said && h("p.soft.co-judge", JUDGEMENT));
+    fill(low, h("p", h("b", "At low stakes: "), unit().text(x.text)), !said && h("p.soft.co-judge", JUDGEMENT));
     explainWords([low]);
     said = true;
   }).catch(() => {});
@@ -262,8 +270,9 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
     if (p) {
       // First what a coach would say, then the rule. The figures behind it are one tap away and stay open once opened.
       reasons.classList.toggle("long", p.text.length + p.tip.length > 230);
-      const nums = h("details.co-nums", { open: numbers, ontoggle: () => (numbers = nums.open) }, h("summary", "The numbers"), h("div", w.lines.map((t) => h("p", text(t))), d.worth && !d.unsure && h("p", text(worthWords(d, chosen))), w.tip !== p.tip && h("p", text(w.tip)), flip));
-      return fill(reasons, h("p.co-lead", text(p.text)), p.tip && h("p.co-tip", h("b", "Remember: "), text(p.tip)), nums);
+      const [lead, later] = parted(p.text);
+      const nums = fold("numbers-hand", "The numbers", h("div.co-nums", w.lines.map((t) => h("p", text(t))), d.worth && !d.unsure && h("p", text(worthWords(d, chosen))), w.tip !== p.tip && h("p", text(w.tip)), flip));
+      return fill(reasons, h("p.co-lead", text(lead)), p.tip && h("p.co-tip", h("b", "Remember: "), text(p.tip)), later && fold("more", "More on this hand", h("p.co-later", text(later))), nums);
     }
     // The words need a moment longer than the figures. Showing the figures first and swapping them would only confuse.
     if (!met && !d.multi && !d.proxy) return fill(reasons, h("p.soft", { role: "status" }, "Thinking it through..."));
@@ -277,6 +286,14 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
     const late = size > 420; // both would push the rule off a phone, so the rule goes first
     fill(reasons, h("p.co-lead", text(w.lines[lead])), !late && more, h("p.co-tip", h("b", "Remember: "), text(w.tip)), late && more, h("div.co-rest", w.lines.filter((_, k) => k !== lead && k !== next).map((t) => h("p", text(t))), flip));
   };
+  /** The talk with the tutor in a row. What it says by itself is not hidden: then the row is open. */
+  const tutorRow = (el) => {
+    const row = fold("tutor", "Ask the tutor", el);
+    const heard = () => el.querySelector(".co-log")?.childElementCount && show(row);
+    heard();
+    new MutationObserver(heard).observe(el, { childList: true, subtree: true });
+    return row;
+  };
   function tell() {
     say();
     const chat = chatFor(ctx);
@@ -289,7 +306,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
       key: asked ? null : spotKey(ctx), wants, onOpen, chips: () => suggestions(ctx).filter((q) => !/drill/i.test(q)),
       first: () => opening(ctx, asked), ready,
     });
-    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Right. ") : h("b.warn", "Wrong. "), unit().text(asked.after)), reasons, low, plan?.el, onMatch && understood(ctx, { onMatch, chat }), part.el);
+    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Right. ") : h("b.warn", "Wrong. "), unit().text(asked.after)), reasons, low, plan && fold("plan", "The rest of the hand", plan.el), onMatch && understood(ctx, { onMatch, chat }), tutorRow(part.el));
   }
   ready.then(() => !gone && part && say());
   drills.flips(d).then((t) => t && (flip.textContent = unit().text(t))).catch(() => {});

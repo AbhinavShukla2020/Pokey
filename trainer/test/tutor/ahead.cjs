@@ -29,6 +29,8 @@ const shots = process.argv[2];
       sessionStorage.done = 1;
       for (const [k, v] of Object.entries(d)) localStorage.setItem(k, JSON.stringify(v));
     }, data);
+    // Under an answer the rest of the hand and the tutor stand in closed rows (js/study-fold.js): here they are opened as they come.
+    await p.addInitScript(() => new MutationObserver(() => document.querySelectorAll(".cf:not([open])").forEach((x) => (x.open = true))).observe(document, { childList: true, subtree: true }));
     await theme.choose(p, dark);
     p.shot = (n) => shots && p.screenshot({ path: `${shots}/${n}.png` });
     try {

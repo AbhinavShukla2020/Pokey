@@ -42,24 +42,24 @@ const shots = process.argv[2];
         return "";
       };
       const first = await until("vs-3bet");
-      assert.match(first, /^At low stakes\n/);
+      assert.match(first, /^At low stakes: /);
       assert.match(first, /judgement, not a solver result/);
       const at = await p.evaluate(() => {
         const box = (s) => document.querySelector(s).getBoundingClientRect();
         const next = box(".pr-next").top;
         const sizes = [...document.querySelectorAll(".co-low *")].map((e) => parseFloat(getComputedStyle(e).fontSize));
-        return { tip: (document.querySelector(".co-tip") || document.querySelector(".co-lead")).getBoundingClientRect().bottom, low: box(".co-low").top, next, small: Math.min(...sizes), wide: document.documentElement.scrollWidth - innerWidth };
+        return { lead: box(".co-lead").bottom, tip: (document.querySelector(".co-tip") || document.querySelector(".cf")).getBoundingClientRect().top, low: box(".co-low").top, said: box(".co-low p").bottom, end: box(".pr-dock").top, next, small: Math.min(...sizes), wide: document.documentElement.scrollWidth - innerWidth };
       });
       if (shots) await p.screenshot({ path: `${shots}/low-${name}.png` });
-      assert.ok(at.low >= at.tip - 1, "below the rule");
-      assert.ok(at.tip <= at.next || size[0] > 700, `the rule stands above Next: ${JSON.stringify(at)}`);
+      assert.ok(at.low >= at.lead - 1 && at.tip >= at.said - 1, "right under the reason, before the rule");
+      assert.ok(at.said <= at.end || size[0] !== 390, `in view without scrolling: ${JSON.stringify(at)}`);
       assert.ok(at.small >= 13 && at.wide <= 0, JSON.stringify(at));
       if (shots) {
         await p.evaluate(() => document.querySelector(".co-low").scrollIntoView({ block: "center" }));
         await p.screenshot({ path: `${shots}/low-${name}-at.png` });
       }
       const second = await until("river-bet");
-      assert.match(second, /^At low stakes\n/);
+      assert.match(second, /^At low stakes: /);
       assert.doesNotMatch(second, /judgement/, "said once in a visit");
       if (shots) await p.screenshot({ path: `${shots}/low-${name}-river.png` });
       await p.evaluate(() => import("/js/settings.js").then((m) => m.setSetting("lowStakes", false)));
