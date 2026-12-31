@@ -234,6 +234,7 @@ const TELLING_POST = [
   }],
   ["plain: half of them, and a draw", /^(Your .* beats? about half of .*), and (another .*)\.$/, (m, t, d, b, i) => !t.river && run(POST, `${m[1]}.`, t, d, b, i).ok && flushSaid(m.input, d)],
   ["plain: a deep all-in the solver likes", /^The solver often goes all-in here, but nobody knows whether so big an all-in is right, so it is left out\.$/, (m, t, d, b, i) => t.river && !model.deepOnes({ ...d, deep: undefined }).includes(i) && model.deepOnes({ ...d, deep: undefined }).length > 0],
+  ["size: beside a deep all-in", /^(Betting|Raising) is right, and which of the smaller sizes is best cannot be told\.$/, (m, t, d, b, i) => !!model.grade(d, i).anySize && (m[1] === "Betting") === (d.acts[i].t === "b")],
   ["plain: a deep all-in", /^The solver (?:goes all-in here too|often goes all-in here|hardly ever makes this all-in, though it comes out about as good as its own play)(?:, for more than two and a half pots)?\.$|^It is for more than two and a half pots\.$|^Whether that is right depends on hands that nobody knows exactly, so it does not count either way\.$|^That is not settled, so leaving it out does not count against you\.$|^Your play is not graded either\.$/, (m, t, d, b, i) => {
     const deep = model.deepOnes(d);
     const often = sum(deep.map((j) => d.freq[j]));

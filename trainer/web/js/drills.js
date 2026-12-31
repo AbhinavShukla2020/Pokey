@@ -1135,7 +1135,7 @@ async function readyDeal(d, opt) {
       const t = turned(p, x);
       const q = await lateDeal(entry, t.steps, t.c, d.id, { how: opt.now ? { now: true, signal: opt.signal } : { signal: opt.signal } });
       const l = q && lookOf(q);
-      if (!q || l.best !== x.best || !l.clear || l.trivial || (d.picks && Object.keys(d.even[q.toCall > 0 ? "facing" : "own"]).some((k) => k !== l.best && l.marks[k] !== false))) {
+      if (!q || (!d.sizes && (l.best !== x.best || !l.clear || l.trivial || (d.picks && Object.keys(d.even[q.toCall > 0 ? "facing" : "own"]).some((k) => k !== l.best && l.marks[k] !== false))))) {
         x.off = true; // it no longer is what it was when it was solved: the flop or the rules are newer
         continue;
       }
