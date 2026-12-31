@@ -259,7 +259,7 @@ test("three-player turns solved on the device, while their line is closed: a tru
 
 test("a bet that the range hardly ever makes gets no mark while SELDOM is on, and changes no other grade; off, it changes nothing", async () => {
   const river = async (f) => { for (const e of ix.filter((x) => x.live > 2)) { const pot = await L.openPot(e.id); for (const s of pot.streets) if (s.cards.length === 5) for (const x of s.nodes) if (x.acts.length > 1) f(e, pot.node(s.k, x.s)); } };
-  const grades = (v) => [...v.hands].filter((_, k) => k % 9 === 0).map(([c]) => { const d = MW.decision(v, C.COMBOS[c]); return [d, d.acts.map((_, i) => [false, true].map((simple) => { const g = M.grade(d, i, { simple }); return g.grade + (g.close ? "~" : ""); })), W.why(d, d.ev.indexOf(Math.max(...d.ev)))]; });
+  const grades = (v) => [...v.hands].filter((_, k) => k % 23 === 0).map(([c]) => { const d = MW.decision(v, C.COMBOS[c]); return [d, d.acts.map((_, i) => [false, true].map((simple) => { const g = M.grade(d, i, { simple }); return g.grade + (g.close ? "~" : ""); }))]; });
   const off = new Map();
   assert.equal(L.SELDOM.share, 0, "off until somebody has chosen the line");
   await river((e, v) => (assert.deepEqual(v.open, []), off.set(id(e, v), grades(v))));

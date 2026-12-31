@@ -251,7 +251,8 @@ fn spot(file: &str, tabs: &mut [Tab; 2]) {
 }
 
 /// `pokey-exact follow stored SPEC..`: the marks the app gives on a stored river, held against exact prices of the same river solved again.
-/// SPEC as above without `river`, then a line `marks` and for each mark `path(0.1 or -) combo action weight shown`, the loss in shares of the pot.
+/// SPEC as above without `river`, then a line `marks` and for each mark `path(0.1 or -) combo action weight shown room`, the loss in shares
+/// of the pot and what is left of it after two standard errors: a mark stays with a wider line if `room` is over it.
 fn stored(files: &[String]) {
     let mut all = vec![];
     for file in files {
@@ -275,9 +276,9 @@ fn stored(files: &[String]) {
         let s = table(3, pot, &stacks, &put, u8::try_from(agg).ok());
         ranges.resize(s.n as usize, vec![0.0; NC]);
         let bk = Buckets::near(&board);
-        let mut list: Vec<(Vec<usize>, usize, usize, f64, f64)> = marks.lines().map(|l| {
+        let mut list: Vec<(Vec<usize>, usize, usize, f64, f64, f64)> = marks.lines().map(|l| {
             let x: Vec<&str> = l.split(' ').collect();
-            (if x[0] == "-" { vec![] } else { x[0].split('.').map(|x| x.parse().unwrap()).collect() }, x[1].parse().unwrap(), x[2].parse().unwrap(), x[3].parse().unwrap(), x[4].parse().unwrap())
+            (if x[0] == "-" { vec![] } else { x[0].split('.').map(|x| x.parse().unwrap()).collect() }, x[1].parse().unwrap(), x[2].parse().unwrap(), x[3].parse().unwrap(), x[4].parse().unwrap(), x[5].parse().unwrap())
         }).collect();
         list.sort_by(|a, b| a.0.cmp(&b.0));
         for seed in [1, 2] {
@@ -291,7 +292,9 @@ fn stored(files: &[String]) {
             let play = Fast::new(&x, &m, &bk);
             let (mut at, mut v) = (None, vec![]);
             let mut sum = [0.0f64; 6];
-            for (path, combo, a, w, shown) in &list {
+            let wider = [0.04, 0.05, 0.06, 0.08, 0.1];
+            let mut left = [[0.0f64; 5]; 5];
+            for (path, combo, a, w, shown, room) in &list {
                 if at.as_ref() != Some(path) {
                     v = match &sampled {
                         Some(w) => {
@@ -311,8 +314,15 @@ fn stored(files: &[String]) {
                 }
                 let y = [*w, w * (truth < 0.01) as u8 as f64, w * (truth < LINE[1]) as u8 as f64, 1.0, (truth < 0.01) as u8 as f64, w * (shown - truth).abs()];
                 (0..6).for_each(|j| sum[j] += y[j]);
+                for (k, line) in wider.iter().enumerate().filter(|x| room > x.1) {
+                    let y = [1.0, *w, w * (truth < 0.01) as u8 as f64, w * (truth < 0.04) as u8 as f64, w * (truth < *line) as u8 as f64];
+                    (0..5).for_each(|j| left[k][j] += y[j]);
+                }
             }
             println!("{name} seed {seed}: {:.0} marks, wrong {:.2}% ({:.0}), under the line {:.2}%, cost off by {:.2}% of the pot; {n} players{}, solved in {solved:.0?}, all {:.0?}", sum[3], 100.0 * sum[1] / sum[0], sum[4], 100.0 * sum[2] / sum[0], 100.0 * sum[5] / sum[0], if sampled.is_some() { " (truth sampled)" } else { "" }, t.elapsed());
+            for (l, x) in wider.iter().zip(&left) {
+                println!("    line {:.0}%: {:.0} marks, {:.1}% of their weight; truly under 1% {:.2}%, under 4% {:.2}%, under the line {:.2}%", l * 100.0, x[0], 100.0 * x[1] / sum[0], 100.0 * x[2] / x[1], 100.0 * x[3] / x[1], 100.0 * x[4] / x[1]);
+            }
             std::io::stdout().flush().unwrap();
             all.push(sum);
         }
@@ -411,7 +421,9 @@ fn outside(costs: &str, ranges: &str) {
                             ten += wt * (truth < 0.1) as u8 as f64;
                             one += wt * (truth < 0.01) as u8 as f64;
                             if truth < 0.1 {
-                                list.push((wt, format!("{at} {} {}: {:.1} and {:.1}, outside {:.1}", combo_name(c), say(act, &t), x.0 / pot as f64 * 100.0, y.0 / pot as f64 * 100.0, truth * 100.0)));
+                                let whole = |r: &Multi| combos.iter().map(|&c| { let g = them.get(&(at.clone(), c, say(act, &t))).map_or(0.0, |x| x.0); (g, g * r.strategy(&path, c).unwrap()[a] as f64) }).fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
+                                let part = |r: &Multi| { let x = whole(r); 100.0 * x.1 / x.0 };
+                                list.push((wt, format!("{at} {} {} (made by {:.2} and {:.2}% of the range): {:.1} and {:.1}, outside {:.1}", combo_name(c), say(act, &t), part(&runs[0].0), part(&runs[1].0), x.0 / pot as f64 * 100.0, y.0 / pot as f64 * 100.0, truth * 100.0)));
                             }
                         }
                     }
