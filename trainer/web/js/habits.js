@@ -164,7 +164,7 @@ const AS = { fold: "a fold", check: "a check", call: "a call", raise: "a raise" 
 function firstSight(c, up) {
   const h = seen(c);
   const good = [h.pair && "it is a pair", h.x === 12 && !h.pair && "it has an ace", !h.pair && h.x < 12 && h.y >= 8 && "both cards are high", h.suited && "the cards share a suit", !h.pair && h.x - h.y === 1 && "the cards are next to each other"].filter(Boolean);
-  const bad = [!h.pair && !h.suited && "the suits differ", !h.pair && h.y <= 6 && `the ${h.y < 6 ? "smaller" : "second"} card is low`, h.pair && h.x <= 6 && "the pair is small"].filter(Boolean);
+  const bad = [!h.pair && !h.suited && "the suits differ", !h.pair && h.y <= 6 && (h.x <= 6 ? "both cards are low" : h.y < 6 ? "the smaller card is low" : "the second card is only an 8"), h.pair && h.x <= 6 && "the pair is small"].filter(Boolean);
   return (up ? good : bad).slice(0, 2).join(" and ");
 }
 /**
