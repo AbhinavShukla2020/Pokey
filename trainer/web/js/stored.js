@@ -1,6 +1,6 @@
 // The solved flops (data/flops) and multiway pots (data/multi), wherever the app was opened. Our own server and the iPhone app have each one
 // as a packed file, id.bin. The hosted copy has them as JSON that anybody can read (trainer/plain.mjs), under names that change with their content:
-// a pot in a file of its own, flops of one kind of pot several to a file. Its list says which. A file is fetched
+// several to a file. Its list says which. A file is fetched
 // when something in it is opened and then kept on the device (js/kept-files.js). All ways end in the same bytes, which Tree (tree.js) and
 // Pot (multiway-lib.js) read.
 import { drop, keep, take } from "./kept-files.js";
@@ -28,7 +28,7 @@ async function bytes(kind, id, list) {
     if (!file) throw sorry();
     const text = await textOf(file, sorry);
     try {
-      return kind === "flops" ? flopOf(text, id) : bytesOf(text);
+      return kind === "flops" ? flopOf(text, id) : bytesOf(partOf(text, id));
     } catch {
       throw sorry(); // where nothing can be checked by its sum
     }
@@ -53,14 +53,18 @@ function textOf(file, sorry) {
   }
   return texts.get(file);
 }
-/** The bytes of one flop out of a file of several (`packText` in trainer/plain.mjs says how it is laid out). Only what belongs to it is read. */
-export function flopOf(text, id) {
+/** What belongs to one flop or pot in a file of several, in the form of a file of its own. */
+export function partOf(text, id) {
   const from = text.indexOf(`\n{"id":${JSON.stringify(id)},\n"head":`);
   const to = text.indexOf("\n]}", from + 1);
   if (from < 0 || to < 0) throw new Error("not in this file");
-  const { same, ranges, trees } = JSON.parse(text.split("\n", 2)[1].slice('"shared":'.length, -1));
-  const { head: own, nodes } = JSON.parse(text.slice(from + 1, to + 3));
-  const { tree, ...head } = { ...same, ...own };
+  return text.slice(from + 1, to + 3);
+}
+/** The bytes of one flop out of a file of several (`packText` in trainer/plain.mjs says how it is laid out). Only what belongs to it is read. */
+export function flopOf(text, id) {
+  const { head: { group = 0, tree, ...own }, nodes } = JSON.parse(partOf(text, id));
+  const { same, ranges, trees } = JSON.parse(text.split("\n", 2)[1].slice('"shared":'.length, -1))[group];
+  const head = { ...same, ...own };
   if (!head.hands) {
     const on = new Set(parse(head.board));
     const both = ranges.map(({ hands, weights }) => {

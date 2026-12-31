@@ -2,7 +2,7 @@
 //
 //   groupsOf(k, board)              the suits of a hand that matter on a board of four: [{key, combos}], the order the files go by
 //   pack(cards) / unpack(text)      the turns of one way through the flop, as trainer/next-card.mjs writes them into data/next/
-//   listed()                        data/next/index.json: {pots: {match: [board, ...]}}, in the hosted copy with files: {name: its place}
+//   listed()                        data/next/index.json: {pots: {match: [board, ...]}}, in the hosted copy with files: {name: [[the first flop in it, its place], ...]}
 //   load(x)                         {lines: [{key, steps, bet, eq, cards: [a turn card]}]} of a flop of the library, or null where no turns are stored for this solution of it
 //   bySort(l), rangeSays(l, o)      the cards by what they do to the board, and what they show about both ranges
 //   handOn(l, combo, ...)           what one hand does on every card, and where that changes
@@ -13,7 +13,7 @@
 import { CLASS, COMBOS, RANKS, classFrom, className, deckWithout, parse, pretty, rank, suit } from "./cards.js";
 import { RARE } from "./model.js";
 import { KINDS, kindOn } from "./range-score.js";
-import { CARDS, cardKind, markOf, placeIn } from "./turns.js";
+import { CARDS, cardKind, markOf } from "./turns.js";
 import { about, some } from "./flop-notes.js";
 import { sum } from "./util.js";
 
@@ -129,23 +129,28 @@ export function unpack(flop, [hands, ...l]) {
 
 /** One word for a solution of a flop, see markOf() in turns.js. */
 export const sealOf = (x) => { let n = 2166136261; for (const c of markOf(x)) n = Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0; return n.toString(36); };
-/** So many flops share a file: about 30 files in all, since a hosted copy may have 512. */
+/** So many flops share a file. (The hosted copy cuts them anew, trainer/pack.mjs: its list says under files which flop is where.) */
 export const PART = 30;
 const had = new Map();
-const placeOf = placeIn("next", () => get("index"));
-/** A file that did not arrive is asked for again the next time. */
+const at = (f) => new URL(`../${f}`, import.meta.url);
+/** A file, by its place. One that did not arrive is asked for again the next time. */
 function get(f) {
-  if (!had.has(f)) had.set(f, placeOf(f).then((u) => fetch(u)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).catch((e) => (had.delete(f), Promise.reject(e))));
+  if (!had.has(f)) had.set(f, fetch(at(f)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).catch((e) => (had.delete(f), Promise.reject(e))));
   return had.get(f);
 }
-export const listed = () => get("index");
+/** The file of the `i`th flop of a pot; `name` is the pot, or bb- and the pot. */
+async function fileOf(name, i) {
+  const { files } = await listed();
+  return get(files ? files[name].findLast(([first]) => first <= i)[1] : `data/next/${name}-${Math.floor(i / PART) + 1}.json`);
+}
+export const listed = () => get(globalThis.window?.pokeyData?.next || "data/next/index.json");
 /** Is there anything to show for this flop? Never fails: without the list there is no link. */
 export const hasNext = (x) => (x.live ? Promise.resolve(false) : listed().then((l) => !!l.pots[x.match]?.includes(x.board), () => false));
 
 export async function load(x) {
   const i = ((await listed()).pots[x.match] || []).indexOf(x.board);
   if (i < 0 || x.live || !x.root || !x.reply) return null;
-  const o = (await get(`${x.match}-${Math.floor(i / PART) + 1}`))[x.board];
+  const o = (await fileOf(x.match, i))[x.board];
   if (!o || o.is !== sealOf(x)) return null; // solved again since: these turns no longer belong to it
   const flop = parse(x.board);
   return { lines: Object.entries(o.lines).map(([key, [eq, ...l]]) => {
@@ -157,7 +162,7 @@ export async function load(x) {
 /** The big blind's side of the same flop: Map key -> unpackBB(), or null where it is not stored. */
 export async function loadBB(x) {
   const i = ((await listed()).pots[x.match] || []).indexOf(x.board);
-  const o = i < 0 ? null : (await get(`bb-${x.match}-${Math.floor(i / PART) + 1}`))[x.board];
+  const o = i < 0 ? null : (await fileOf(`bb-${x.match}`, i))[x.board];
   return o && o.is === sealOf(x) ? new Map(Object.entries(o.lines).map(([key, l]) => [key, unpackBB(parse(x.board), l)])) : null;
 }
 /** The three questions on a turn card. `does`: the play that is counted, `not`: the other one, `verb` for more or less of it. */
