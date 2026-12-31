@@ -3,10 +3,14 @@
 //
 //   sheetOf(n, lines, ask)   -> [{line, key, seat, to, hero, hands: 169 x look or null, turns: 169 x turn or null}]: `lines` as in seats.js, `ask(line, k)` gives the decision for a hand, or null where no grade counts
 //                               a turn: the nearest other spot in which the clear answer for this hand is the other way round, {seat, to, best: kinds that are right}
+//   lately(sigs)             -> a Set of them, by when each came up last
 //   turnSay(turn)            -> the same in words, with the reason
 import { SEATS } from "./model.js";
 import { CHECKED_RAISES } from "./trust.js";
 import { lookOf } from "./habits.js";
+
+/** The names of hands dealt, oldest first, each where it came up last: a Set by itself would keep the first time, and a hand that came again would still count as long ago. */
+export const lately = (list) => new Set([...new Set([...list].reverse())].reverse());
 
 const sheets = new Map();
 const breath = () => new Promise((r) => setTimeout(r, 0));

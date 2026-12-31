@@ -117,7 +117,7 @@ test("nothing is said that a player who thinks would not agree with", () => {
 
 /* ---------- before the flop, kept to the sure spots as in the app ---------- */
 
-const { turnSay } = await import("../../web/js/pre-sheet.js");
+const { lately, turnSay } = await import("../../web/js/pre-sheet.js");
 const { sureLine } = await import("../../web/js/trust.js");
 /** A run as the app deals it: only sure spots, and what came up before is not dealt again (`keep` hands long). */
 const run = async (id, n, opt, keep = 4000) => {
@@ -127,7 +127,7 @@ const run = async (id, n, opt, keep = 4000) => {
   try {
     for (let i = 0; i < n && !end; i++) {
       seeded(i * 104729 + 11);
-      await drills.drill(id).make({ stored: true, wide: false, avoid: new Set(seen.slice(-keep)), ...opt }).then((d) => (l.push(d), seen.push(d.sig)), (e) => { if (!e.spent) throw e; end = e; });
+      await drills.drill(id).make({ stored: true, wide: false, avoid: lately(seen.slice(-keep)), ...opt }).then((d) => (l.push(d), seen.push(d.sig)), (e) => { if (!e.spent) throw e; end = e; });
     }
   } finally {
     globalThis.pokeyAllSpots = true;
@@ -155,12 +155,13 @@ test("opens: every hard one is dealt before it says that there are no more, how 
   assert.ok(l.every((d) => !d.before && !d.round));
   globalThis.pokeyAllSpots = false;
   try {
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 100; i++) {
       seeded(i + 1);
-      const d = await drills.drill("open").make({ hard: true, back: true, avoid: new Set(l.seen) });
+      const d = await drills.drill("open").make({ hard: true, back: true, avoid: lately(l.seen) });
       assert.ok(d.round && (d.look.hard || d.look.twin));
       assert.equal(!!d.before, l.seen.includes(d.sig));
       assert.ok(!l.seen.slice(-20).includes(d.sig), "none of the latest");
+      l.seen.push(d.sig);
     }
   } finally {
     globalThis.pokeyAllSpots = true;

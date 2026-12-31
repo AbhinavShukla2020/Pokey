@@ -354,7 +354,9 @@ async function preflopDeal(what, opt) {
   if (blind && aim === "live" && Math.random() < 0.4) aim = Math.random() < 0.3 ? "hard" : "twin";
   // All the sure spots of this drill, looked through as a whole: what is left of the hard hands, and where the answer for a hand turns.
   const book = only && aim ? (await bookOfPre(n)).filter((s) => lines.some((l) => l.hero === s.hero && fitsLine(l.line, s.line))) : null;
-  const old = new Set(book && (opt.back || !opt.hard) ? [...(opt.avoid || [])].slice(0, -AGAIN) : []);
+  // Of a drill with few hands half are enough to wait for, or there would be nothing to play again.
+  const had = book && (opt.back || !opt.hard) ? [...(opt.avoid || [])].filter((sig) => !opt.back || book.some((s) => sig.startsWith(`${s.key}:`))) : [];
+  const old = new Set(had.slice(0, Math.max(0, had.length - (opt.back ? Math.min(AGAIN, Math.floor(had.length / 2)) : AGAIN))));
   let round = false; // are hands of before let in?
   const gone = (sig) => !!opt.avoid?.has(sig) && !(round && old.has(sig));
   const mine = (s, k) => !!s.hands[k] && (!hands || classCombos(k).some((c) => hands(COMBOS[c], [])));

@@ -27,7 +27,7 @@ import { inOrder, nextCard, putOff } from "./review-cards.js";
 import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, HARDNESS, canHard, choice, endlessMix, fits, hardness, suits } from "./mix.js";
 import { hardSay, lookOf } from "./habits.js";
-import { turnSay } from "./pre-sheet.js";
+import { lately, turnSay } from "./pre-sheet.js";
 import { holding } from "./multiway-lib.js";
 import { hint, why as reasonsOf } from "./why.js";
 import { SPOTS, layout } from "./retest.js";
@@ -142,7 +142,7 @@ class Feed {
     this.pump();
   }
   opt(hurry) {
-    return { avoid: new Set(this.avoid), flops: boards(), signal: this.abort.signal, fast: hurry, ...(this.back && { back: true }) }; // `back`: the player goes through the hard hands once more
+    return { avoid: lately(this.avoid), flops: boards(), signal: this.abort.signal, fast: hurry, ...(this.back && { back: true }) }; // `back`: the player goes through the hard hands once more
   }
   take(d) {
     if (this.fits && !this.fits(d)) return; // the player has chosen something else meanwhile

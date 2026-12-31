@@ -10,6 +10,7 @@ nested.cores = 2;
 const { load } = await import("../tutor/app.mjs");
 const [D, X, S, C, M, H] = await Promise.all(["drills.js", "mix.js", "store.js", "cards.js", "model.js", "habits.js"].map(load));
 await D.flopsIn;
+const { lately } = await import("../../web/js/pre-sheet.js");
 
 /** A rule of thumb for how good a starting hand is (Chen), so that a player who knows about seats and prices, and nothing of our charts, can be made up. */
 const chen = (c) => {
@@ -47,7 +48,7 @@ for (const how of hows.split(",")) for (const id of what.split(",")) for (let se
   const stop = new AbortController();
   let end = null;
   for (let i = 0; i < +length && !end; i++) {
-    const opt = { avoid: new Set(how === "hard" ? avoid : avoid.slice(-200)), flops: [], signal: stop.signal };
+    const opt = { avoid: lately(how === "hard" ? avoid : avoid.slice(-200)), flops: [], signal: stop.signal };
     let d = null;
     for (let go = 0; !d && go < 3; go++) d = await (mix ? mix.source(opt) : drill.make({ ...opt, ...D.tuned(pr, drill), wide: false, stored: true, ...(how === "hard" && { hard: true }) })).catch((e) => ((end = e.spent ? "spent" : e.message), e.spent && (go = 9), null));
     if (!d) break;
