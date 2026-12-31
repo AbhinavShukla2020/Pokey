@@ -411,6 +411,8 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  *   against the stored play and against a second solve: 0.16% of 66,376 were wrong. The line rests on those two rivers. A pot with four or more
  *   players that is added to the library needs its own check first; `test/multiway/pots.test.mjs` fails until then.
  * - Turns and rivers solved on the device, 4 and more players: NOT GRADED. Never held against an exact price.
+ *   What a player could still win was sampled on eight rivers with four players (two pots, all Kd8c5h2s): 0.29 to 0.74% of the pot after the app's 877
+ *   rounds. That says how good the play is on average, and nothing about single prices.
  * - Turns solved on the device, 3 players: seven raised ones with the app's own engine, two seeds: 0.44 and 1.13% of the marks wrong, 5.0% on the
  *   worst board, where the limits are 5 and 7.5%. All followed a checked flop. The line is wide there: twice `gain`, near 20%.
  * - Rivers: nearly exact, but with no floor a river 0.2% from the end marked 5.6% of answers wrongly by a longer solve.
@@ -611,6 +613,7 @@ export const holding = (r) => and([r.text, ...r.draws.filter((x) => x.k !== "bac
 export const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
 const one = (x) => (x < 0.1 ? x.toFixed(2) : x.toFixed(1)) + "%";
 /** How exact a street is, in plain words: what was measured, and on what. */
+const FEW_TESTED = (many) => ` Most of those test spots had three players. ${many > 4 ? "With five or more, how exact a river is has not been measured" : "With four only eight rivers were tried, all after the same flop and turn"}, so nothing is graded on it.`;
 export function exactness(v) {
   // More work on this device makes a turn better, but by how much differs: a limped one went from 8.2 to only 7.8% of the pot with a browser's
   // memory, where 6.8% was expected. So the figure of the first answer (`held`) is the one that is said.
@@ -618,7 +621,7 @@ export function exactness(v) {
   const cost = far * v.start;
   const most = `${one(far * 100)} of the pot (${cost < 0.005 ? "under 0.01" : cost.toFixed(2)} bb)`;
   if (v.marked) return `Two solutions were made for this flop. In neither did a check over eight turn cards find a player who could win more than ${most} extra by changing only their flop play. That is an average over all hands. A single play can be off by more.`;
-  if (v.solvedHere) return `Solved on this device. After as much work on test spots, a check found that a player could win at most ${most} more by changing only their own play.${far > v.gain ? " It has been solved further since, which helps some turns more than others." : ""}${v.settled ? "" : " That is too rough to grade answers by, so take it as a first impression."}${v.street === 3 && v.many > 3 ? " Those test spots had three players. With more, how exact a river is has not been measured, so nothing is graded on it." : ""}`;
+  if (v.solvedHere) return `Solved on this device. After as much work on test spots, a check found that a player could win at most ${most} more by changing only their own play.${far > v.gain ? " It has been solved further since, which helps some turns more than others." : ""}${v.settled ? "" : " That is too rough to grade answers by, so take it as a first impression."}${v.street === 3 && v.many > 3 ? FEW_TESTED(v.many) : ""}`;
   if (v.ref && !(v.found > v.ref)) return v.street === 1
     ? `On test flops solved with as much work, an exact check found that a player could win up to ${most} more by changing only their flop play. The turns and rivers it expects are rougher still, so read a flop as a guide.${v.live.length > 3 ? " That check covers three players. With more it is probably rougher." : ""}`
     : `On test spots solved with as much work, a check found that a player could win at most ${most} more by changing only their own play.`;
