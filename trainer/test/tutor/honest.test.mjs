@@ -87,6 +87,17 @@ test("a short run proves nothing, and says so", () => {
   assert.match(R.reviewText({ n: 3, right: 3, lost: 0, worst: [], pattern: null }), /^No mistakes in the 3 decisions of this run\. That is too few to prove/);
 });
 
+test("the biggest problem is the one that cost most, not the one with most grade points", () => {
+  const e = (acts, freq, i, score, loss) => ({ i, g: { grade: score ? "inaccuracy" : "blunder", score, loss }, d: { acts: acts.map((t) => ({ t })), freq, toCall: acts[0] === "f" ? 3 : 0, street: 2, drill: acts[0] === "f" ? "turn-defence" : "turn-barrel" } });
+  const check = (loss) => e(["x", "b"], [0.1, 0.9], 0, 40, loss);
+  const run = [check(0.15), check(0.14), e(["f", "c"], [0, 1], 0, 0, 1.26)];
+  const r = notes.review(run);
+  assert.deepEqual([r.pattern.id, r.pattern.n, r.pattern.lost], ["facing-f", 1, 1.26], "120 points for 0.29 bb against 100 for 1.26 bb");
+  assert.match(notes.runFacts(run, r)[0].join(" "), /the pattern that gave up most \(1\.26 bb where the cost is known\)/);
+  const none = notes.review([check(null), check(null), e(["f", "c"], [0, 1], 0, 0, null)]);
+  assert.equal(none.pattern.id, "first-x", "without a price the grades decide");
+});
+
 test("what a run gave up after the flop leaves out the folds before it, which have a price too", () => {
   const e = (street, loss) => ({ i: 0, g: { grade: "blunder", score: 0, loss }, d: { acts: [{ t: "f" }, { t: "r", x: 2.5 }], freq: [0, 1], toCall: 1, street, drill: street ? "vs-cbet" : "open" } });
   const facts = (l) => notes.runFacts(l, notes.review(l))[0][0];
