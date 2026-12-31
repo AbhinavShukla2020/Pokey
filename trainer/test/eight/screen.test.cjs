@@ -1,7 +1,7 @@
 // NODE_PATH=<playwright>/node_modules URL=... node screen.test.cjs   Tables of seven and eight on the real screens, and
 // money in Study and Play. Knows both states: charts trained for seven and eight seats, and charts that borrow them from six.
 const { chromium } = require("playwright");
-const { LINES, put, clashes } = require("./tables.cjs");
+const { LINES, put, clashes, clashesAt } = require("./tables.cjs");
 const url = process.env.URL || "http://localhost:8123/";
 let failed = 0;
 const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
@@ -73,10 +73,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const typed = least ? least + 10 : 60;
     if (least) await p.fill(".playsize input", String(typed));
     ok((await p.innerText(".playacts")).includes("$" + typed), `a size typed in dollars is that size ($${typed}): ` + (await p.innerText(".playacts")).replace(/\s+/g, " "));
+    await p.locator(".playsize input").blur(); // or the keys below are typed into the box, and nobody plays
   }
   // A whole orbit, with whatever happens in it.
   const t0 = Date.now();
-  for (let hands = 0; hands < (big ? 9 : 3) && Date.now() - t0 < 150000;) {
+  const orbit = big ? 9 : 3;
+  let hands = 0;
+  while (hands < orbit && Date.now() - t0 < 150000) {
     await p.waitForSelector(".playacts, .nexthand, .playdock .btn.main.big", { timeout: 60000 });
     if (await p.locator(".nexthand").count()) hands++, await p.keyboard.press("n");
     else if (await p.locator(".playacts").count()) await p.keyboard.press("c");
@@ -84,6 +87,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForTimeout(80);
   }
   ok(!(await p.innerText(".playroom")).includes("The table stopped"), "a round is played");
+  ok(hands >= orbit, `every hand of it to its end${hands >= orbit ? "" : `: only ${hands} of ${orbit}`}`);
   await p.context().close();
 
   // Full tables: nothing lies on anything else. The drawing does not depend on the charts, so it is checked in both states.
@@ -104,11 +108,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       // no fixed one on a phone: every height from the smallest to a tall one.
       if (w < 480) for (const l of LINES) {
         await put(q, l);
-        for (let tall = 224; tall <= 600; tall += 3) {
-          await q.evaluate((x) => Object.assign(document.querySelector(".felt").style, { flex: "none", height: `${x}px` }), tall);
-          const r = await clashes(q);
-          if (r.out.length || r.small < 13) bad.push(`${l[0]}, ${tall} px high: ${r.out.join("; ")} ${r.small}`);
-        }
+        const tall = Array.from({ length: 126 }, (_, i) => 224 + 3 * i); // to 599
+        (await clashesAt(q, tall)).forEach((r, i) => (r.out.length || r.small < 13) && bad.push(`${l[0]}, ${tall[i]} px high: ${r.out.join("; ")} ${r.small}`));
       }
       ok(!bad.length, `full tables at ${w} px in ${money ? "dollars" : "big blinds"}${bad.length ? "\n       " + bad.join("\n       ") : ""}`);
     }
