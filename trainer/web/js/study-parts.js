@@ -152,3 +152,15 @@ export const readCombo = (x) => {
   return Array.isArray(c) && c.length === 2 ? comboOf(c[0], c[1]) : null;
 };
 
+/** Where a line's card for the street looked at stands among its steps, or -1 on the street the tree begins with. */
+export const cardAt = (steps, at) => steps.slice(0, at).findLastIndex(isCard);
+/** The next card up (dir 1) or down (-1) in the same suit that is not in `taken`, or null at the end of the suit. */
+export function nextCard(c, dir, taken) {
+  for (let x = c + 4 * dir; x >= 0 && x < 52; x += 4 * dir) if (!taken.includes(x)) return x;
+  return null;
+}
+/** The action that is the same as `a` in another list: the same kind, the nearest size. -1 where there is none. */
+export function sameAct(acts, a) {
+  const l = acts.map((y, i) => [i, y.t === a.t ? Math.abs((y.to ?? 0) - (a.to ?? 0)) : Infinity]).sort((x, y) => x[1] - y[1]);
+  return l[0]?.[1] < Infinity ? l[0][0] : -1;
+}

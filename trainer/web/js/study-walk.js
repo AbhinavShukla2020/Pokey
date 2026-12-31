@@ -6,7 +6,7 @@ import { stopSolve } from "./engine.js";
 import { rangeGrid } from "./grid.js";
 import { card, cardRow } from "./table.js";
 import { actLabel, amount, bringUp, classes, combosIn, count, covered, drillLink, equities, ev2, evs, families, members, num, onlyRow, plain, progressPanel, seg, share, strip, tiles, tilesToCome, trail, tutorLink } from "./study-kit.js";
-import { equityBar, equityCurve, isCard, reachAfter, readCombo, tableau, versus } from "./study-parts.js";
+import { cardAt, equityBar, equityCurve, isCard, nextCard, reachAfter, readCombo, sameAct, tableau, versus } from "./study-parts.js";
 import { runouts } from "./study-runouts.js";
 import { canSimplify, simplePanel, spotOf } from "./study-simple.js";
 import { whyPanel } from "./study-why.js";
@@ -29,6 +29,7 @@ export { deckPicker } from "./study-parts.js";
  *   open(opts), drill(node) -> description of a drill for "Practise this", or null
  *   plan(node, steps) -> the spot for a plan of the player's (playbook.js studySpot()), or a promise of it
  *   extra(node, steps, toLine) -> element shown under the overview, or null
+ *   note(spot, steps) -> the panel for a note of the player's own at a decision, or null; spot as toolbar() has it
  *   shown() is told whenever a point has been reached and drawn
  *   quizId  the library's name for this flop, when answers in the quiz can be dealt again by Practice
  *   onBoard() what tapping the first board does; tools([board, toolbar]) puts the board and the buttons for the spot somewhere
@@ -78,6 +79,7 @@ export function walk(el, o) {
   /** The parts of the filter that make sense at another decision. */
   const loose = () => ({ ...pos.filter, act: null, ev: null });
   const set = (x) => {
+    dropStep();
     Object.assign(pos, { only: null }, x);
     past.push(pos.steps);
     bar.update();
@@ -85,6 +87,97 @@ export function walk(el, o) {
   };
   const toLine = (steps) => set({ steps, at: steps.length, who: null, filter: loose() });
   const goTo = (at) => set({ at, who: null, filter: loose() });
+
+  /* One card higher or lower: the line, the hand and the open panel stay, and what is on the screen stays until the other card is worked out. */
+  let step = null; // the one being worked out: {c: the card}
+  let from = null; // where the last one came from and led to: {tree, was, now: steps, cards: [left, new]}
+  const cardStep = h("div.card-says", { role: "status", hidden: true });
+  const dropStep = () => {
+    if (!step) return;
+    step = null;
+    halt();
+  };
+  /** The card that can be stepped and its neighbours, or null: {j: its place in the line, c, to(dir) -> a card or null}. From the card being worked out, if there is one. */
+  const stepper = () => {
+    const j = cardAt(pos.steps, pos.at);
+    if (j < 0 || (o.tree.lock && isCard(o.tree.lock[j]))) return null;
+    const c = step?.c ?? parse(pos.steps[j])[0];
+    const taken = [...o.tree.board, ...pos.steps.filter((x, i) => isCard(x) && i !== j).flatMap((x) => parse(x)), ...(pos.combo !== null ? COMBOS[pos.combo] : [])];
+    return { j, c, to: (dir) => nextCard(c, dir, taken) };
+  };
+  /** The same line with another card at j. Every street up to where we are is solved on the way. */
+  async function carry(j, c, live) {
+    const { steps, at } = pos;
+    const tree = o.tree;
+    const out = [...steps.slice(0, j), name(c)];
+    let end = false; // the actions there are not the same, so what comes later is left out
+    for (let i = j + 1; i < at; i++) {
+      if (isCard(steps[i])) out.push(steps[i]);
+      else {
+        const [was, now] = [await tree.node(steps.slice(0, i)), await tree.node(out)];
+        const k = sameAct(now.acts, was.acts[steps[i]]);
+        if (k < 0) throw new Error("The solver does not play this line on that card.");
+        end ||= k !== steps[i] || now.acts.length !== was.acts.length;
+        out.push(k);
+      }
+      if (!live()) return null;
+    }
+    const here = out.length;
+    await place(out);
+    return { steps: end ? out : [...out, ...steps.slice(at)], at: here };
+  }
+  async function stepCard(dir) {
+    const x = stepper();
+    const c = x?.to(dir) ?? null;
+    if (c === null) return;
+    if (busy) return set({ steps: pos.steps.map((y, i) => (i === x.j ? name(c) : y)) }); // nothing to keep on the screen yet
+    dropStep();
+    const left = parse(pos.steps[x.j])[0];
+    const me = c === left ? null : (step = { c });
+    drawStrip(run);
+    if (!me) return; // back at the card on the screen
+    const was = pos.steps.slice(0, pos.at);
+    const live = () => step === me;
+    try {
+      if (halted) {
+        await halted;
+        if (!live()) return;
+        halted = null;
+      }
+      const job = carry(x.j, c, live);
+      under = job.catch(() => {});
+      const to = await job;
+      if (!to || !live()) return;
+      step = null;
+      from = { tree: o.tree, was, now: to.steps.slice(0, to.at), cards: [left, c] };
+      set(to);
+    } catch (e) {
+      if (!live()) return;
+      step = null;
+      drawStrip(run);
+      if (String(e?.message || e) !== "stopped") toast(plain(e));
+    }
+  }
+  /** What the other card changes, for as long as the decision it led to is on the screen. */
+  async function sayStep(v, st, k, one) {
+    const f = from;
+    const mine = f && f.tree === o.tree && f.now.join(".") === st.join(".") && f.tree.has(f.was) && !v.unpriced ? {} : null;
+    cardStep.asked = mine;
+    if (!mine) return fill(cardStep), void (cardStep.hidden = true);
+    const live = () => cardStep.asked === mine;
+    if (!f.pair) cardStep.hidden = true; // what stands there is about the card before
+    try {
+      const a = await f.tree.node(f.was);
+      if (a.player !== v.player || a.unpriced) throw 0;
+      f.pair ??= Promise.all([import("./flop-notes.js"), equities(a.reach, a.board), equities(v.reach, v.board)]).then(async ([m, p, q]) => ({ m, p: await m.cardPair(a, v, f.cards, [p, q], names) }));
+      const { m, p } = await f.pair;
+      if (!live()) return;
+      cardStep.hidden = false;
+      fill(cardStep, h("h3", `${pretty(f.cards[1])} instead of ${pretty(f.cards[0])}`), m.cardSays(p, k, one).map((x) => h("div", h("p", x.text), x.figures && h("p.soft.small.num", x.figures))));
+    } catch {
+      if (live()) cardStep.hidden = true;
+    }
+  }
 
   /** What stands at a point in the line: a decision, a card to come, or the end of the hand. */
   async function place(steps, onProgress) {
@@ -100,6 +193,8 @@ export function walk(el, o) {
 
   async function drawStrip(id) {
     const items = [...(o.before || []), { board: cardRow(o.tree.board, { small: true }), title: STREETS[o.tree.board.length - 2], sub: num(o.tree.start.pot), hint: o.onBoard ? "Choose another board" : "Pot at the start", onView: o.onBoard || (() => goTo(0)) }];
+    const by = stepper();
+    const ends = by && [-1, 1].map((dir) => { const c = by.to(dir); return c === null ? null : pretty(c); });
     let missing = false;
     let open = null; // the decision the line ends in
     for (let j = 0; j <= pos.steps.length; j++) {
@@ -130,13 +225,17 @@ export function walk(el, o) {
         });
       } else if (p.kind === "card") {
         const c = pos.steps[j];
-        items.push({ board: c ? [card(parse(c)[0], { small: true })] : h("span.slot", "?"), title: STREETS[p.prev.street + 1], sub: num(finalPot(p)), hint: "Pick the card", now, onView: view });
+        items.push({ board: c ? [card(parse(c)[0], { small: true })] : h("span.slot", "?"), title: STREETS[p.prev.street + 1], sub: num(finalPot(p)), hint: "Pick the card", now, onView: view, ...(c && by?.j === j && { step: { lower: ends[0], higher: ends[1], go: stepCard, busy: step ? `${pretty(step.c)}\u2026` : "" } }) });
       } else items.push({ end: p.kind === "fold" ? "Fold" : p.prev.board.length === 5 ? "Showdown" : "All-in", sub: `Pot ${num(finalPot(p))}`, now, onView: view });
     }
     // One tap to the next card when nobody bets any more, as the seats still to act are before the flop.
     const way = open && passive(open, pos.steps);
     if (way) items.push({ wait: STREETS[open.street + 1], hint: `${way.say[0].toUpperCase()}${way.say.slice(1)}, then pick the card`, onView: () => toLine(way.steps) });
-    if (id === run) fill(line, strip(items, line.firstChild?.scrollLeft ?? 0));
+    if (id === run) {
+      const held = line.contains(document.activeElement) && document.activeElement.dataset.by;
+      fill(line, strip(items, line.firstChild?.scrollLeft ?? 0));
+      if (held) line.querySelector(`[data-by="${held}"]`)?.focus({ preventScroll: true });
+    }
     return !missing;
   }
 
@@ -314,7 +413,8 @@ export function walk(el, o) {
         v.hint ? h("p.notice", HINT_SAY) : offLine({ street: v.street, view: v }) && h("p.notice", RARE_SAYS),
         !t ? h("p.notice", hand ? `The filter leaves no ${className(pos.k)}.` : "No hand fits the filter.")
           : hand ? h("div.act-foot", h("p.soft.small.num", [has > 0 && `${pct(has)} equity`, ...(v.unpriced ? [] : [`worth ${evs(t.ev)}`])].filter(Boolean).join(", ")), tutorLink(async () => says.told(await topic(v, st, pos.k)), `Ask about ${className(pos.k)}`))
-            : picked && h("p.soft.small", `${names[me]} never has ${className(pos.k)} here, so these are the numbers of the whole range.`)), says.el);
+            : picked && h("p.soft.small", `${names[me]} never has ${className(pos.k)} here, so these are the numbers of the whole range.`)), cardStep, says.el);
+      sayStep(v, st, hand ? pos.k : null, one);
       says.show({ v, names, tree: o.tree, steps: st, title: o.title, ...(o.quizId && { id: `${o.quizId}|${st.join(".")}` }) }, hand ? pos.k : null, one, () => topic(v, st, hand ? pos.k : undefined));
     };
     /** What there is to say and to do about the decision as a whole. */
@@ -322,6 +422,7 @@ export function walk(el, o) {
       const hand = pos.k !== null && acting;
       return h("div.stackv",
         !o.tree.lock ? o.extra?.(v, st, toLine, o.tree) : v.unpriced ? null : compareWith(o.tree.origin, o.tree, v, st, { title: "What changes", labels: ["Perfect", "Now"], note: "The EV of perfect play is against a perfect opponent, so part of the change is the other player's own mistakes." }),
+        o.note?.(bar.spot(), st),
         h("div.wrap.wk-links", !hand && tutorLink(async () => says.told(await topic(v, st))), o.drill && drillLink(o.drill(v)), o.plan && !hand && planLink(() => o.plan(v, st)), canSet(o.tree, v) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")),
         !hand && h("p.soft.small", v.unpriced ? "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it." : "EV is the average of the hands that take the action, counted from here on, so folding is 0."), h("p.soft.small", source(v)));
     };
@@ -547,6 +648,7 @@ export function walk(el, o) {
   const onKey = (e) => {
     if (e.target.closest?.("input,select,textarea,dialog") || e.metaKey || e.ctrlKey || e.altKey) return;
     if (bar.key(e)) return e.preventDefault();
+    if (["-", "+", "="].includes(e.key) && stepper()) return e.preventDefault(), void stepCard(e.key === "-" ? -1 : 1);
     keys(e);
   };
   addEventListener("keydown", onKey);
@@ -554,11 +656,13 @@ export function walk(el, o) {
   return {
     stop() {
       says.stop();
+      step = null;
       run++;
       stopSolve();
       removeEventListener("keydown", onKey);
     },
     swap(tree) {
+      dropStep();
       o.tree = tree;
       render();
     },

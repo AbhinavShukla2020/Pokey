@@ -34,7 +34,7 @@ const URL = process.env.URL || process.env.APP;
   });
   await ok("nothing is wider than the phone", async () => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)));
   // hands played on, until one with two decisions has ended
-  await p.evaluate(async () => { (await import("/js/settings.js")).setSetting("playOn", true); (await import("/js/app.js")).go("practice", { mode: "hand" }); });
+  await p.evaluate(async () => { (await import("/js/settings.js")).setSetting("playOn", true); (await import("/js/settings.js")).setSetting("handSay", "now"); (await import("/js/app.js")).go("practice", { mode: "hand" }); });
   let lesson = "";
   for (let k = 0; k < 40 && !lesson; k++) {
     await p.waitForFunction(() => document.querySelector(".pr-review") || (document.querySelector(".act") && !document.querySelector(".pr-next")));
