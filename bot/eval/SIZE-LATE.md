@@ -25,8 +25,8 @@ A size mark is only given where (1) is right and there are at least two sizes of
 
 | | App | Finer |
 |---|---|---|
-| Turn bets | .5 / 1 / 1.5 | .25 / .5 / .75 / 1 / 1.25 / 1.5 / 2 |
-| Turn raises | .75 | .5 / .75 / 1.25 |
+| Turn bets | .5 / 1 / 1.5 | .33 / .5 / .75 / 1 / 1.5 / 2 |
+| Turn raises | .75 | .75 / 1.25 |
 | River bets behind the turn | .5 / 1.3 | .33 / .75 / 1.3 |
 | Turn all-in offered up to | 1.5 pots | 3 pots |
 | Turn goal | 0.2% of the pot | 0.05% |
@@ -68,3 +68,7 @@ The share of answers with a size mark is reported and has no limit; below 20% I 
 ## Not tested, whatever comes out
 
 Opponents far from the solution, ranges before the flop, ranges of other flop solutions (marks as a whole turned at 1.5 to 3% by those), bets the app does not offer, a device that stops a solve early, pots with three or more players.
+
+## Changed before anything was counted
+
+- The finer turn has six bets and two raises, not seven and three: one turn took four minutes. These are the sizes `turn-sizes.mjs` uses for the same purpose. Only times had been looked at.
