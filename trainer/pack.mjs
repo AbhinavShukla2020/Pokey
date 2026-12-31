@@ -5,6 +5,7 @@
 // other stack sizes. All of these files and the engine get names that change with their content, and index.html says which ones belong to
 // it, so a page never meets files of another version. The figures for the turn (data/turns/, data/next/) get such names, too. Nothing is written unless the very code of the app (js/worker.js, js/stored.js) makes
 // the same bytes of them again. files.json lists every script and style sheet by its content (js/start.js).
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -12,6 +13,7 @@ import zlib from "node:zlib";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import { texts } from "./loads.mjs";
 import { chartsText, flopLines, listText, packPots, packText, potText } from "./plain.mjs";
 
 const HANDS = 169;
@@ -153,6 +155,23 @@ export function recut(texts, most = NEXT) {
   return files;
 }
 
+/** The modules in fewer files (bundle.mjs), the style sheets of the page in one. Returns the page that asks for them. */
+function joinCode(dir, page) {
+  console.log(execFileSync(process.execPath, ["--expose-internals", fileURLToPath(new URL("./bundle.mjs", import.meta.url)), dir], { encoding: "utf8" }).trim());
+  const map = path.join(dir, "where.json");
+  const where = new Map(Object.entries(JSON.parse(fs.readFileSync(map, "utf8"))));
+  fs.rmSync(map);
+  const { "js/loads.js": loads, "index.html": next } = texts(dir, where, page);
+  fs.writeFileSync(path.join(dir, "js/loads.js"), loads);
+  const sheets = [...next.matchAll(/<link rel="stylesheet" href="(css\/[\w-]+\.css)">\n/g)];
+  if (sheets.length < 2) return next;
+  const css = sheets.map(([, f]) => `/* ${f} */\n${fs.readFileSync(path.join(dir, f), "utf8")}`);
+  if (css.some((t) => /@import|@charset|@namespace/.test(t))) throw new Error("a style sheet that has to stand alone");
+  sheets.forEach(([, f]) => fs.rmSync(path.join(dir, f)));
+  fs.writeFileSync(path.join(dir, sheets[0][1]), css.join("\n"));
+  return sheets.slice(1).reduce((t, [l]) => t.replace(l, ""), next);
+}
+
 export async function prepare(dir, switched = SWITCHED) {
   const at = (f) => path.join(dir, f);
   const raw = fs.readFileSync(at("data/preflop.bin"));
@@ -223,6 +242,7 @@ export async function prepare(dir, switched = SWITCHED) {
   for (const [f, b] of later) fs.writeFileSync(at(f), b);
   for (const f of gone) fs.rmSync(at(f));
 
+  page = joinCode(dir, page);
   const files = {};
   for (const d of ["js", "css"]) for (const f of fs.readdirSync(at(d)).sort()) files[`${d}/${f}`] = sha(fs.readFileSync(at(`${d}/${f}`))).slice(0, 16);
   names.set = sha(JSON.stringify([files, names])).slice(0, 12);
