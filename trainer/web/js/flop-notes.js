@@ -7,6 +7,7 @@
 //   alike(x, all)            the flops of the pot, those that look most like it first
 //   pairOf(x, y, job, all)   the figures of two flops for one decision: "bet" or "answer"
 //   pairSays(p)              [{id, head, text}]: what changes from one to the other, and what goes with it
+//   kindsWhy(p)              {kind: sentence}: why the kinds whose play changes most do so, as far as the figures show it; playsOf(p, s) what one side does, with its usual size
 //   changes(p), handOn(p, k) the same by kind of hand, and for one hand
 //   cardPair(a, b, eqs, names), cardSays(p, k, combo)   the same for one decision on two turn or river cards: what the other card changes, and why (Study's step to the next card)
 //
@@ -17,7 +18,7 @@ import { sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, className, names as cardNames, parse, pretty, prettyAll, rank, read, suit } from "./cards.js";
 import { RARE, isAggro, seatsOf } from "./model.js";
 import { equity } from "./engine.js";
-import { FACETS, readLine } from "./study-kit.js";
+import { FACETS, equities, readLine } from "./study-kit.js";
 import { FEW, sizeOf } from "./facing.js";
 import { KINDS, dealt, manyOf } from "./range-score.js";
 import { listSay } from "./hands.js";
@@ -362,6 +363,54 @@ export function pairSays(p) {
   if (k) out.push({ id: "kind", kind: k.id, head: `Watch the ${manyOf(k.id)}`, text: `They ${tellOf(p, k.go[0])} ${on(s)} and ${tellOf(p, k.go[1])} ${on(t)}.${k.either ? ` ${p.job === "bet" ? "A bet and a check are" : "Going on and folding are"} mostly both right with them, so this is a habit of the solver and no rule to learn.` : ""}` });
   else out.push({ id: "none", head: "No kind of hand changes sides", text: "The common kinds of hands that both have are mostly played the same way." });
   return out;
+}
+
+/** So many kinds of hand get a reason: more than a few nobody takes along. */
+export const REASONS = 4;
+/** {kind: sentence} for the kinds whose play clearly changes. A cause is named only where a figure of both flops points the same way as the play; else it says that there is none. */
+export async function kindsWhy(p) {
+  const l = changes(p).filter((k) => k.gap >= LINE.play).slice(0, REASONS);
+  if (!l.length) return {};
+  const { kindOn } = await import("./range-score.js");
+  const eqs = await Promise.all(p.sides.map(async (s) => {
+    const by = (await equities(s.v.reach, s.v.board)).by[s.v.player];
+    const out = {};
+    dealt(s.v).forEach((w, c) => {
+      if (!(w > 0) || !by.has(c)) return;
+      const o = (out[kindOn(COMBOS[c], s.v.board)] ??= { w: 0, e: 0 });
+      (o.w += w), (o.e += w * by.get(c));
+    });
+    return (id) => (out[id] ? out[id].e / out[id].w : null);
+  }));
+  const all = p.sides[1].go - p.sides[0].go;
+  return Object.fromEntries(l.map((k) => {
+    const hi = k.go[1] > k.go[0] ? 1 : 0;
+    const there = `${p.same ? "on" : "after"} ${p.sides[hi].name}`;
+    const [e, f] = [eqs[hi](k.id), eqs[1 - hi](k.id)];
+    const up = e === null || f === null ? 0 : e - f;
+    const along = Math.abs(all) >= LINE.sure && (all > 0 ? 1 : 0) === hi;
+    const bet = p.job === "bet";
+    // Other kinds that mostly stay in: with more of them on one flop, a middling kind has less to do there.
+    const [more, less] = [1 - hi, hi].map((i) => sum(Object.entries(p.sides[i].kinds).filter(([id, o]) => id !== k.id && 1 - o.p >= LINE.mostly).map(([, o]) => o.w)));
+    return [k.id, k.either ? "Both plays are mostly right with them on both, so this is no rule to learn."
+      : up >= STEP.eq ? (!bet ? `They win more often against the bet ${there}.` : e >= 0.5 ? `They win more often ${there}, so more of them can bet for value.` : `They win more often ${there}, and that fits.`)
+        : bet && up <= -STEP.eq && e < 0.4 ? `They win less often ${there}. Checking is worth less, so more of them bet as a bluff.`
+          : !bet && p.sides[1 - hi].need - p.sides[hi].need >= 0.02 ? `The bet is smaller ${there}, so going on costs less.`
+            : !bet && more - less >= LINE.share ? `${cap(`${p.same ? "on" : "after"} ${p.sides[1 - hi].name}`)} there are more other hands that go on, so fewer of these have to.`
+            : along ? `The whole range ${bet ? "bets" : "goes on"} more ${there}, and they go along.`
+              : "Neither how often they win nor the rest of the range explains it, so there is no reason to learn here."];
+  }));
+}
+/** What a side does in this decision: the shares of a check or a fold, a call, a bet or raise, and the size most of the bets have, as a share of the pot (null where none has half of them). */
+export function playsOf(p, s) {
+  const [stop, up] = [totalOf(s, "p"), totalOf(s, "a")];
+  const w = dealt(s.v);
+  const by = s.v.acts.map(() => 0);
+  for (const [c, q] of s.v.hands) { const t = sum(q.freq) || 1; q.freq.forEach((f, i) => (by[i] += ((w[c] || 0) * f) / t)); }
+  const l = s.v.acts.map((a, i) => ({ a, f: by[i] })).filter((o) => isAggro(o.a));
+  const top = l.reduce((x, y) => (y.f > (x?.f ?? -1) ? y : x), null);
+  const main = top && top.f >= 0.5 * sum(l.map((o) => o.f)) ? (top.a.allin ? "all-in" : (top.a.to - s.v.bets[s.v.player]) / s.v.pot) : null;
+  return { stop, call: Math.max(0, 1 - stop - up), up, main };
 }
 
 /** What one starting hand is on each and what is done with it: [{w: combos held, go, freq by action, acts, what: ["Top pair", ...]} or null]. */

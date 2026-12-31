@@ -11,7 +11,7 @@ import { sheet } from "./study-saved.js";
 import { unjudged } from "./menu.js";
 import { styles } from "./range-style.js";
 import { asked } from "./hands-report.js";
-import { about, alike, bettor, carefulOf, changes, contrast, handOn, others, pairOf, pairSays, some } from "./flop-notes.js";
+import { about, alike, bettor, carefulOf, changes, contrast, handOn, others, pairOf, pairSays, kindsWhy, playsOf, some } from "./flop-notes.js";
 
 const ACTS = { bet: [{ t: "x" }, { t: "b" }], answer: [{ t: "f" }, { t: "c" }] };
 const FIRST = 24;
@@ -64,6 +64,8 @@ export async function show(el, opt, ctx, ix) {
     let p;
     try {
       p = await pairOf(x, y, job);
+      // Without the reasons the rest still stands.
+      p.why = p.sides.every(Boolean) ? await kindsWhy(p).catch((e) => (console.error(e), {})) : {};
     } catch (e) {
       if (gone || opt.job !== job) return;
       console.error(e);
@@ -80,7 +82,7 @@ export async function show(el, opt, ctx, ix) {
     fill(box, top(p), h("div.fp-main.wide", h("div.fp-says.hr-says", h("ul", says.map((s) => h("li", { "data-id": s.id }, h("h4", s.head), h("p", s.text)))),
       tutorLink(() => asked({ kind: "topic", title: `${x.who}: ${p.sides.map((s) => s.name).join(" and ")}`, opener: "What should I learn from the difference between these two?", facts: [
         `No-limit hold'em, 100 bb, two players. ${p.sides.map((s) => `${s.x.who}, ${s.x.pot_type}, flop ${prettyAll(s.cards)}: ${p.job === "bet" ? `${seat(s.x, b)} bets ${some(s.go)}` : `${seat(s.x, 1 - b)} stays in ${some(s.go)} against a bet of ${s.size?.name}`}, ${seat(s.x, b)} has ${pct(s.eq)} equity and ${pct(s.strong[0])} strong hands against ${pct(s.strong[1])}`).join(". ")}. Strong is a good top pair or better.`,
-        ...changes(p).filter((c) => c.gap >= 0).map((c) => `${c.name}: ${c.go.map(about).join(" and ")}.`), ...says.map((s) => `${s.head}: ${s.text}`)] }, says))), chart(p, opt), kinds(p)),
+        ...changes(p).filter((c) => c.gap >= 0).map((c) => `${c.name}: ${c.go.map(about).join(" and ")}.${p.why[c.id] ? ` ${p.why[c.id]}` : ""}`), ...says.map((s) => `${s.head}: ${s.text}`)] }, says))), chart(p, opt), kinds(p)),
     h("p.soft.small", `Both are stored solutions, each within ${pct(Math.max(x.exploit || 0, y.exploit || 0), 1)} of the pot of perfect play. How often a player bets is known only roughly, so shares are shown to the nearest 5%, and a gap under about 10 points for the whole range or 20 for one hand is not called a difference. All bet sizes count as one play.`), rough.map((t) => h("p.soft.small", t)));
   }
 
@@ -89,10 +91,18 @@ export async function show(el, opt, ctx, ix) {
     const verb = opt.job === "bet" ? "Bets" : "Stays in";
     return [h("div.fp-two", [x, y].map((z, i) => {
       const s = p?.sides[i];
-      return h("section", { "data-side": i }, h("span.baize", cardRow(parse(z.board))), h("div.fp-name", h("i", { class: `s${i}` }), h("b", z.who), z.note && h("span.soft.small", z.note)),
-        s ? [stack([1 - s.go, s.go], ACTS[opt.job], `${verb} ${some(s.go)}`), h("p.num", `${verb} `, h("b", about(s.go)), s.size && h("small.soft", ` against ${s.size.name}`))] : h("p.soft", "\u00a0"),
+      return h("section", { "data-side": i }, h("span.baize", cardRow(parse(z.board))), h("div.fp-name", h("i", { class: `s${i}` }), h("b", z.who), z.note && h("span.soft.small", z.note)), h("p.fp-look-of.small", cap(flopLabel(parse(z.board)))),
+        s ? [stack([1 - s.go, s.go], ACTS[opt.job], `${verb} ${some(s.go)}`), h("p.num", `${verb} `, h("b", about(s.go)), s.size && h("small.soft", ` against ${s.size.name}`)), h("p.fp-plays.small.soft.num", plays(p, s))] : h("p.soft", "\u00a0"),
         h("div.wrap", h("button.btn.small", { type: "button", "aria-label": `Change ${prettyAll(parse(z.board))}`, onclick: () => choose(i) }, "Change"), h("button.btn.quiet.small", { type: "button", "aria-label": `Open ${prettyAll(parse(z.board))}`, onclick: () => ctx.open("flops", { id: z.id, steps: s?.steps || (b ? [0] : []) }) }, "Open")));
     })), seg([["bet", `${seat(x, b) === seat(y, b) ? seat(x, b) : "Raiser"}'s first bet`], ["answer", `${seat(x, 1 - b)}'s answer to it`]], opt.job, (v) => { opt.job = v; draw(); }, "Which decision")];
+  }
+
+  /** The rest of the plays: how much is a raise, or which size the bets mostly have. */
+  function plays(p, s) {
+    const o = playsOf(p, s);
+    if (p.job === "answer") return `Calls ${about(o.call)}, raises ${about(o.up)}`;
+    if (o.up < 0.05) return "Hardly any bets";
+    return o.main === null ? "Bets with several sizes" : o.main === "all-in" ? "Bets are mostly all-in" : `Bets are mostly ${pct(o.main)} of the pot`;
   }
 
   draw();
@@ -147,5 +157,5 @@ export function kinds(p) {
   const l = changes(p);
   const bar = (k, i) => h("div", k.go[i] === null || k.w[i] < 0.005 ? h("span.soft.small", "hardly any") : [stack([1 - k.go[i], k.go[i]], ACTS[p.job], `${p.sides[i].name}: ${some(k.go[i])}`), h("b.num", about(k.go[i])), h("small.soft.num", `${pct(k.w[i])} of hands`)]);
   return h("section.fp-kinds", h("h3", "By kind of hand"), h("p.soft.small", p.job === "bet" ? "How often each kind bets. The biggest change is on top." : "How often each kind stays in, by a call or a raise. The biggest change is on top."),
-    h("div.hr-kinds", h("div.fp-kind.fp-khead", h("span"), p.sides.map((s, i) => h("span.small", h("i", { class: `s${i}` }), s.name))), l.map((k) => h("div.fp-kind", { "data-kind": k.id }, h("div.fp-kname", h("b", k.name), k.gap >= 0 && k.gap < CLEAR ? h("small.soft", "No clear difference") : k.either && h("small.soft", "Either is mostly right")), bar(k, 0), bar(k, 1)))));
+    h("div.hr-kinds", h("div.fp-kind.fp-khead", h("span"), p.sides.map((s, i) => h("span.small", h("i", { class: `s${i}` }), s.name))), l.map((k) => h("div.fp-kind", { "data-kind": k.id }, h("div.fp-kname", h("b", k.name), k.gap >= 0 && k.gap < CLEAR ? h("small.soft", "No clear difference") : k.either && !p.why?.[k.id] && h("small.soft", "Either is mostly right")), bar(k, 0), bar(k, 1), p.why?.[k.id] && h("p.fp-why.small", p.why[k.id])))));
 }

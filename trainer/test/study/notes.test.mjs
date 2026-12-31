@@ -274,7 +274,35 @@ async function checkPair(x, y, job) {
     } else assert.fail(`no rule for ${s.id}`);
     r.done(`${x.id} and ${y.id}, ${job}, ${s.id}`);
   }
+  if (process.env.EVERY || turn++ % 2 === 0) await checkReasons(p, T, x, y, job); // every second comparison: each reason asks the engine twice
   return l;
+}
+/** The reasons by kind of hand: equity of the kind alone, asked of the engine by itself, and never a reason that points the other way. */
+const reasons = {};
+let turn = 0;
+async function checkReasons(p, T, x, y, job) {
+  const why = await N.kindsWhy(p);
+  const bets = (o) => (job === "bet" ? o.bet : o.w - o.stop) / o.w;
+  assert.ok(Object.keys(why).length <= 4);
+  for (const [id, text] of Object.entries(why)) {
+    const [a, b] = T.map((t) => bets(t.d.by[id]));
+    assert.ok(Math.abs(a - b) >= 0.1999, `${id}: played alike`);
+    const [t, u] = a > b ? T : [T[1], T[0]];
+    if (/^Both plays are mostly right/.test(text)) { assert.ok(sureEntry(x) && sureEntry(y) && T.every((z) => z.d.by[id].both / z.d.by[id].w >= 0.5)); reasons.either = (reasons.either || 0) + 1; continue; }
+    const [e, f] = await Promise.all([t, u].map(async ({ d: { v } }) => {
+      const list = (r, ok) => [...r].map((w, c) => [c, w]).filter(([c, w]) => w > 0 && !COMBOS[c].some((z) => v.board.includes(z)) && ok(c));
+      return (await equity({ a: list(v.reach[v.player], (c) => kindOn(COMBOS[c], v.board) === id), b: list(v.reach[1 - v.player], () => true), board: names(v.board) })).equity;
+    }));
+    const others = (z) => add(Object.entries(z.d.by).filter(([i, o]) => i !== id && (o.w - o.stop) / o.w >= 0.65).map(([, o]) => o.w));
+    const say = `${x.id} ${y.id} ${job} ${id}: ${text} (${e}, ${f})`;
+    const rule = [[/^They win more often against the bet /, job === "answer" && e - f >= 0.039], [/^They win more often .+, so more of them can bet for value\.$/, job === "bet" && e - f >= 0.039 && e >= 0.499], [/^They win more often .+, and that fits\.$/, job === "bet" && e - f >= 0.039 && e < 0.501],
+      [/^They win less often .+\. Checking is worth less, so more of them bet as a bluff\.$/, job === "bet" && f - e >= 0.039 && e < 0.401], [/^The bet is smaller .+, so going on costs less\.$/, job === "answer" && u.need - t.need >= 0.0199],
+      [/^(?:On|After) .+ there are more other hands that go on, so fewer of these have to\.$/, job === "answer" && others(u) - others(t) >= 0.0795],
+      [/^The whole range (bets|goes on) more .+, and they go along\.$/, t.go - u.go >= 0.0999], [/^Neither how often they win nor the rest of the range explains it, so there is no reason to learn here\.$/, t.go - u.go < 0.1001 && e - f < 0.041]].findIndex(([re, fits]) => re.test(text) && (assert.ok(fits, say), true));
+    assert.ok(rule >= 0, `no rule: ${say}`);
+    if (rule < 7) assert.ok(text.toLowerCase().includes((rule === 5 ? u : t).on.toLowerCase()), say);
+    reasons[rule] = (reasons[rule] || 0) + 1;
+  }
 }
 
 const pots = Object.values(all.reduce((o, x) => ((o[x.match] ??= []).push(x), o), {}));
@@ -303,7 +331,8 @@ test("so is every sentence about two flops, or two seats", async () => {
     } catch (e) { bad.push(`${x.id} ${y.id} ${job}: ${e.message}`); }
   }
   assert.deepEqual(bad, []);
-  console.log(`${pairs} comparisons`, n);
+  console.log(`${pairs} comparisons`, n, "reasons", reasons);
+  assert.ok(["either", 0, 1, 2, 3, 4, 5, 6, 7].filter((k) => reasons[k]).length >= 6, "hardly any kind of reason was tried");
   assert.ok(["gap", "why", "price", "mix", "kind", "none", "open"].every((k) => n[k]), "a kind of sentence was never tried");
 });
 test("a flop that looks alike is of the same pot, close in rank and bet differently", () => {
