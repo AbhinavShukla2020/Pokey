@@ -165,6 +165,7 @@ export function walk(el, o) {
     cardStep.asked = mine;
     if (!mine) return fill(cardStep), void (cardStep.hidden = true);
     const live = () => cardStep.asked === mine;
+    if (!f.pair) cardStep.hidden = true; // what stands there is about the card before
     try {
       const a = await f.tree.node(f.was);
       if (a.player !== v.player || a.unpriced) throw 0;

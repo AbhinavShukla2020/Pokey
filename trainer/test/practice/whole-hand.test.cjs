@@ -50,6 +50,36 @@ const HANDS = 90; // checking was named after 40 hands when it was counted
     await p.locator(".pr-next").click();
     await p.waitForTimeout(80);
   }
+  // Left on the flop and opened again: the same hand, still without a word, and at its end the answer before the flop is told too.
+  let came = null;
+  for (let go = 0; go < 25 && !came; go++) {
+    await p.waitForSelector(".acts .act");
+    await p.waitForTimeout(320);
+    const acts = await p.locator(".acts .act").allInnerTexts();
+    await p.locator(".acts .act").nth(Math.max(0, acts.findIndex((x) => /^(Raise to 2|Call)/.test(x)))).click();
+    await p.waitForTimeout(80);
+    await p.waitForFunction(() => document.querySelector(".acts .act") || document.querySelector(".pr-next"));
+    if (await p.locator(".pr-next").count()) { await p.locator(".pr-next").click(); await p.waitForTimeout(80); continue; }
+    const was = await p.innerText(".pr-stats");
+    await p.waitForTimeout(800);
+    await p.reload();
+    await p.waitForSelector("#rail");
+    await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { mode: "hand", resume: true })));
+    await p.waitForSelector(".acts .act");
+    came = { was, now: await p.innerText(".pr-stats") };
+    for (let k = 0; k < 12 && !(await p.locator(".pr-next").count()); k++) {
+      await p.waitForTimeout(320);
+      const l = await p.locator(".acts .act").allInnerTexts();
+      await p.locator(".acts .act").nth(Math.max(0, l.findIndex((x) => /^(Check|Fold)/.test(x)))).click();
+      await p.waitForTimeout(80);
+      await p.waitForFunction(() => document.querySelector(".acts .act") || document.querySelector(".pr-next"));
+    }
+    came.rows = await p.locator(".pr-review .pr-list button").count();
+    came.after = await p.evaluate(() => import("/js/store.js").then((s) => s.get("meta", "practice-open").q));
+  }
+  ok("a hand left on the flop comes back with the same figures", () => assert.equal(came?.now, came?.was));
+  ok("and its end tells the answers from before, too", () => assert.ok(came?.rows > 1, JSON.stringify(came)));
+  ok("a hand that is over is not asked again", () => assert.equal(came?.after, null));
   ok("nothing is told before the hand is over", () => assert.deepEqual(leaks, []));
   ok(`always checking is said at the end of a hand (${lean?.hands})`, () => assert.match(lean?.text || "", /check/i));
   ok("and its first line is in sight on a phone", () => assert.ok(lean && lean.at.y >= 0 && lean.at.y + 40 < lean.dock.y, JSON.stringify(lean)));
