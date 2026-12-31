@@ -479,3 +479,46 @@ test("the reasons under a mark are true for the hand, by hands dealt out here", 
   assert.deepEqual([...bad], []);
   assert.ok(kinds["often enough"] > 20 && kinds["too seldom"] > 20 && kinds.behind > 5);
 });
+
+test("the sentence about a bet hardly anybody makes stands only at such bets, and is no verdict", async () => {
+  const Ch = await load("tutor-choices.js");
+  // Bets that both solutions make under 1% of the time (bot/eval/gtopen-three/rare-bets.txt on the branch gtopen-three), on the flops where such a bet gets no mark.
+  // Not Js8s4c and JcTd4c after a check, 9.37: about 1%, and the file has it as 1.0. Not AhTh6s and AhJd3d, where another solver's own solve agreed on such bets.
+  const HERE = { JhTh9c: ["0 9.37", "0.0 9.37"], KhJsTd: [" 5.62", " 9.37", "0 5.62", "0 9.37"], Qs9c4c: ["0 9.37"] };
+  const SAYS = /[Hh]ardly any hand makes this/;
+  let n = 0;
+  for (const f of FLOPS) {
+    const pot = await open(f);
+    for (const y of pot.streets[0].nodes) {
+      const v = pot.node(0, y.s);
+      const want = v.acts.map((a) => (HERE[f] || []).includes(`${v.path.join(".")} ${a.to}`));
+      const name = (a) => L.label(v, a);
+      const line = H.rareLine(v, name);
+      assert.equal(!!line, want.includes(true), `${f} ${v.key}`);
+      if (line) assert.match(line, /^Bet [^.]*: hardly any hand makes this bet here, and what it costs depends on which hands the others think are making it\.$/);
+      const c = [...v.hands.keys()].find((x) => v.reach[v.p][x] > 0.05);
+      const d = MW.decision(v, [...C.COMBOS[c]]);
+      for (const i of v.acts.keys()) {
+        assert.equal(SAYS.test(H.rareSay(v, i)), want[i], `${f} ${v.key} ${i}`);
+        assert.equal(SAYS.test(T.markLine(d, i)), want[i]);
+        // It is about the bet: what the app says of the hand stays "Not marked".
+        if (want[i]) n++, assert.ok([...v.hands.values()].every((h) => !h.marks.includes(i))), assert.equal(M.labelOf(M.grade(d, i)), "Not marked");
+        const j = (i + 1) % v.acts.length;
+        const t = (await Ch.sideBySide(d, i, j)).verdict;
+        assert.equal(SAYS.test(t), want[i] || want[j], t);
+        assert.doesNotMatch(plainOf(t), PRAISE);
+      }
+      assert.doesNotMatch(plainOf(T.markLine(d)), SAYS);
+    }
+  }
+  assert.equal(n, 7);
+  // No verdict and no advice in the words themselves, for two players either.
+  for (const t of [H.rareBet({ t: "b" }), H.rareBet({ t: "r" }, 2)]) assert.doesNotMatch(t, /mistake|wrong|right|good|bad|should|never|avoid|\d/i);
+  assert.match(H.rareBet({ t: "r" }, 2), /this raise .* the other player thinks are making it/);
+  // Every other stored pot has grades or none at all for another reason: no such sentence.
+  for (const x of ix.filter((y) => !y.marks)) { const p = await L.openPot(x.id); for (const s of p.streets) for (const y of s.nodes) { const v = p.node(s.k, y.s); for (const i of v.acts.keys()) assert.equal(H.rareSay(v, i), ""); } }
+  // The flops without the sentence are the ones three-flops.mjs clears.
+  const cleared = /const CLEARED = new Set\((\[.*?\])\)/;
+  const read = (p) => JSON.parse(cleared.exec(fs.readFileSync(new URL(p, import.meta.url), "utf8"))[1]);
+  assert.deepEqual(read("../../web/js/how-exact.js"), read("../../three-flops.mjs"));
+});
