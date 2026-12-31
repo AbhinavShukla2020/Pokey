@@ -6,7 +6,7 @@
 
 **The gap.** Everything stored after the flop starts from 100 bb. Live players also sit on 40 to 60 and on 150 to 200 bb. How often, nobody publishes; rooms' buy-in limits only show that both are ordinary.
 
-**What the trials say.** With the same starting hands, the flop is played almost the same at every stack. In 11 small solves, playing our 100 bb answer at 40, 60, 150 or 200 bb
+**What the trials say.** With the same starting hands, the flop is played almost the same at every stack. In 12 small solves, playing our 100 bb answer at 40, 60, 150 or 200 bb
 cost at most 0.2% of the pot in any flop decision compared. That is two pots and two flops, so a strong hint and not proof. What the stack changes most must then lie on the turn and river, or before the flop.
 
 **So: do not buy flops yet. First a small test, $3 to $4.** Two flops from each of the four pots below, solved at 60 and at 200 bb, and compared with the ones we have. Limits are those of `trust.js`: at most 1.5% of the marks turn,
