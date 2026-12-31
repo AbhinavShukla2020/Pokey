@@ -6,6 +6,7 @@ import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { tooClose } from "./close-opens.js";
 import { leanFact } from "./lean.js";
+import { evOfRun } from "./leaks.js";
 import { reasonFacts } from "./reasons.js";
 import { STREETS, counts, isAggro } from "./model.js";
 
@@ -99,7 +100,7 @@ export const nearWords = (p) => (!p?.near ? "" : p.near === p.n ? ` ${p.n === 1 
 /** The run in lines for Claude. */
 export function runFacts(all, r, lean = null) {
   all = all.filter((e) => counts(e.g)); // where the solver itself is in doubt there is nothing to say about the player
-  const lost = sum(all.map((e) => e.g.loss || 0));
+  const lost = evOfRun(all).evLost;
   const out = [`A practice run of ${all.length} spots has just ended: ${all.filter((e) => e.g.score === 100).length} answers were the solver's own play${lost > 0.005 ? `, and the postflop answers gave up ${lost.toFixed(2)} bb in total` : ""}.`];
   if (lean) out.push(leanFact(lean));
   if (r.pattern) out.push(`${r.pattern.near === r.pattern.n ? "What went against the solver most, by the app's count, and no problem yet" : "Biggest problem, the most costly pattern as counted by the app"}: ${r.pattern.text} (${r.pattern.n} of ${r.pattern.of} spots).${nearWords(r.pattern)}${r.once ? " That is a single hand, so it may be chance." : ""}`);

@@ -68,11 +68,13 @@ function groupBy(l, f) {
   }
   return m;
 }
-const evOf = (l) => {
-  // Preflop answers may carry a value too, but every text built on this says "after the flop".
+/** What answers {s: street, l: bb lost} gave up after the flop. Those before it may carry a value too, but every text built on this says "after the flop". */
+export const evOf = (l) => {
   const e = l.filter((h) => h.s > 0 && typeof h.l === "number");
   return { evLost: sum(e.map((h) => h.l)), evHands: e.length };
 };
+/** The same for a run that is on the screen: [{d, g}]. */
+export const evOfRun = (all) => evOf(all.map((e) => ({ s: e.d.street, l: e.g.loss })));
 const stat = (l) => ({ n: l.length, score: Math.round(mean(averaged(l), (h) => h.score)), ...evOf(averaged(l)) });
 
 /** Kinds of hands worth telling apart: starting hands before the flop, made hands after it. */

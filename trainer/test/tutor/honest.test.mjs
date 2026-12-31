@@ -87,6 +87,13 @@ test("a short run proves nothing, and says so", () => {
   assert.match(R.reviewText({ n: 3, right: 3, lost: 0, worst: [], pattern: null }), /^No mistakes in the 3 decisions of this run\. That is too few to prove/);
 });
 
+test("what a run gave up after the flop leaves out the folds before it, which have a price too", () => {
+  const e = (street, loss) => ({ i: 0, g: { grade: "blunder", score: 0, loss }, d: { acts: [{ t: "f" }, { t: "r", x: 2.5 }], freq: [0, 1], toCall: 1, street, drill: street ? "vs-cbet" : "open" } });
+  const facts = (l) => notes.runFacts(l, notes.review(l))[0][0];
+  assert.match(facts([e(0, 9.17), e(1, 0.4), e(3, 0.35)]), /the postflop answers gave up 0\.75 bb in total/);
+  assert.doesNotMatch(facts([e(0, 9.17), e(0, null)]), /postflop/, "a run before the flop only");
+});
+
 test("a pattern that names a street counts only the spots of that street", () => {
   const e = (street, i, best, size = 5) => ({ i, g: { grade: i === best ? "best" : "mistake", score: i === best ? 100 : 25, loss: 0 }, d: { acts: [{ t: "x" }, { t: "b", to: size }], freq: best ? [0, 1] : [1, 0], toCall: 0, street, drill: "cbet-ip" } });
   const p = notes.review([e(1, 0, 1), e(1, 0, 1), e(1, 1, 1), e(2, 1, 1), e(3, 1, 1), e(3, 0, 0)]).pattern;
