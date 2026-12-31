@@ -125,13 +125,14 @@ function leaning(d, m) {
   const to = e > n + 0.05 ? `That speaks ${m.later ? "against a fold" : "for a call"}, but take it as uncertain.` : e < n - 0.05 ? "That speaks for a fold, but take it as uncertain." : "So take this one as uncertain.";
   return `${priced(d)}. Against the hands the solver expects, you win ${how}${m.later ? " if nobody bets again" : ""}. ${to}`;
 }
+const FULL = new Set(["full house", "quads", "straight flush"]);
 /** Shares of what the other player holds: two pair or better, top pair, lower pairs, and the rest with or without a draw. */
 function shares(list, board) {
   const t = { full: 0, big: 0, top: 0, weak: 0 };
   const all = W(list);
   for (const [c, w] of list) {
-    const g = read(COMBOS[c], board).group;
-    if (g >= 7) t.full += w / all;
+    const { group: g, cat } = read(COMBOS[c], board);
+    if (FULL.has(cat) && g >= 7) t.full += w / all; // the nut flush has the highest group too, and loses to a full house
     if (g >= 5) t.big += w / all;
     else if (g === 4) t.top += w / all;
     else if (g < 2) t.weak += w / all;

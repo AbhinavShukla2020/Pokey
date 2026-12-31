@@ -366,7 +366,7 @@ export const POST = [
     const n = new Set((d.trail || []).filter((x) => x.a && x.p !== d.view.player && model.isAggro(x.a)).map((x) => x.street)).size;
     const did = m[1] === "raises" ? reraised(d) : !reraised(d) && (m[1] === "has bet every street" ? n === 3 : m[1] === "has bet twice now" ? n === 2 : n < 2);
     const trips = d.board.some((c) => d.board.filter((x) => C.rank(x) === C.rank(c)).length === 3);
-    const what = /full house/.test(m[2]) ? group(t, d, (g) => g >= 7) > 0.49 : /mostly with a pair/.test(m[2]) ? weak > 0.11 && weak < 0.26 : /two pair/.test(m[2]) ? !trips && group(t, d, (g) => g >= 5) > 0.49 : /top pair/.test(m[2]) ? group(t, d, (g) => g >= 4) > 0.59 : /more than half/.test(m[2]) ? weak > 0.49 : /plenty/.test(m[2]) ? weak > 0.24 : weak < 0.13;
+    const what = /full house/.test(m[2]) ? W(t.theirs.filter(([c]) => /^(full house|quads|straight flush)$/.test(C.read(C.COMBOS[c], d.board).cat))) / W(t.theirs) > 0.49 : /mostly with a pair/.test(m[2]) ? weak > 0.11 && weak < 0.26 : /two pair/.test(m[2]) ? !trips && group(t, d, (g) => g >= 5) > 0.49 : /top pair/.test(m[2]) ? group(t, d, (g) => g >= 4) > 0.59 : /more than half/.test(m[2]) ? weak > 0.49 : /plenty/.test(m[2]) ? weak > 0.24 : weak < 0.13;
     return did && what && (/yet/.test(m[2]) ? !t.river : !/no pair/.test(m[2]) || t.river);
   }],
   ["plain: what a bet does", /^(?:A bet|A raise|a raise|[Gg]oing all-in) (still gets called by worse hands|is mostly called by better hands|is called by better and worse hands about equally)(.*?)(, and \S+ hardly ever folds|, (?:and|but) it also makes better hands(.*?) fold|, and what folds was mostly beaten already|, and some of the hands that fold would have beaten you by the end)?\.$/, (m, t, d, b, i) => {

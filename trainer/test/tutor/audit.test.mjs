@@ -20,6 +20,7 @@ const FOUND = [
   ["f:f-r2.5-f-f-f-c:100:QhJd7d|0", "3d3c", "HJ", 5.5],
   ["f:f-r2.5-c-f-f-f:100:AsAh9c|0.0.Ad.0.1.1.6s", "AcTc", "HJ", 13],
   ["f:f-f-f-r2.5-f-c:100:QdJh7h|0.0.8s.0.0.3d.0", "QcTd", "BTN", 5.5],
+  ["f:f-f-f-r2.5-f-c:100:Ad9d4d|2.1.2h.2.1.Ah.0.2", "6h4h", "BB", 72.13],
 ];
 async function* spots() {
   yield* sample(dir, 1);
@@ -46,6 +47,7 @@ const FAULTS = [
   ["a weak hand is not called strong", (x) => group(x.d) < 4, (x) => /^A strong hand does not have to raise/.test(x.p.tip)],
   ["nearly always with a pair means that", (x) => share(x.t.theirs, (c) => C.read(C.COMBOS[c], x.d.board).group < 2) > 0.13, (x) => /nearly always with a pair or better/.test(x.p.text)],
   ["with three of a kind on the board two pair says nothing", (x) => x.d.board.some((c) => x.d.board.filter((y) => C.rank(y) === C.rank(c)).length > 2), (x) => /mostly two pair or better/.test(x.p.text)],
+  ["the nut flush is no full house", (x) => share(x.t.theirs, (c) => /full house|quads|straight flush/.test(C.read(C.COMBOS[c], x.d.board).cat)) < 0.49, (x) => /mostly a full house or better/.test(x.p.text)],
   ["a call worth nothing is not a good call", (x) => x.t.call && x.t.call.ev < 0.019 * x.t.pot, (x) => /this hand has a good call/.test(x.p.text)],
   ["a hand that nearly always wins is not only ahead more often than not", (x) => x.t.beats > 0.86, (x) => /better hand more often than not/.test(x.p.text)],
   ["a hand that beats next to nothing does not lose the calls of worse ones", (x) => x.t.river && x.t.beats < 0.29, (x) => x.p.code === "noGain"],
