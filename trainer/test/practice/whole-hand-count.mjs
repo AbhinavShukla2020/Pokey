@@ -3,6 +3,7 @@
 //   hands that saw a flop and end without a graded turn or river   best 27% -> 15%, checks and folds 43% -> 30%, always bets 67% -> 45%
 //   hands with a turn or river that a simple player gets wrong     best 39 -> 55, always calls 63 -> 75, always bets 18 -> 35, checks and folds 35 -> 45
 //   score on the turn    always calls 83 -> 75, always bets 72 -> 65, checks and folds 76 -> 70; on the river no higher than 60 for calls and checks (52, 53)
+// Reached (150 hands each): the turn score for always bets misses (74), checks and folds 62; hands with a trap per 100: 43, 71, 27, 40, all missed; without one: 29%, 44%, 52%, all missed.
 //   the solver's own play stays at 100, and nobody waits longer than half a second more for a river
 //   late-tells.mjs: knowing the kind of the last card helps to guess the right play by at most 5 points; no answer is right in more than 65% of these decisions
 import { load, stop } from "../tutor/app.mjs";
