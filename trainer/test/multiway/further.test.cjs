@@ -14,6 +14,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     if (ONLY && !ONLY.split(",").includes(`${w}-${theme}`)) continue;
     const phone = w < 700;
     const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone });
+    // Turns solved on the device are not shown for now (hidden-turns.test.cjs); here they are, to see that solving them works.
+    await ctx.route(/\/js\/multiway-lib\.js/, async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, body: (await x.text()).replace("shown: false", "shown: true") }); });
     if (SLOW) await slow(ctx, +SLOW);
     const p = await ctx.newPage();
     p.setDefaultTimeout(120000);

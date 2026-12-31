@@ -9,6 +9,7 @@ import { cardRow } from "./table.js";
 import { GRADES, actLabel, readAct, toneOf } from "./model.js";
 import { noLonger } from "./guessed-answers.js";
 import { gradeStored, wrongSize } from "./size-mark.js";
+import { shutTurn } from "./multiway-lib.js";
 import { analyse } from "./leaks.js";
 import {} from "./drills.js"; // the names of drills, for the leaks
 import { waitShape, notHere } from "./waiting.js";
@@ -29,7 +30,7 @@ const fig = (value, words) => h("span.fr-fig", h("b", value), h("small", words))
 function read(a) {
   const cards = (v, most) => (Array.isArray(v) ? v.filter((c) => Number.isInteger(c) && c >= 0 && c < 52).slice(0, most) : []);
   const acts = Array.isArray(a.acts) ? a.acts.slice(0, 12).filter((x) => typeof x === "string" && /^[fxcbr][\d.]*!?$/.test(x)).map(readAct) : [];
-  const f = Array.isArray(a.f) ? a.f.slice(0, 12).map((x) => num(x) ?? 0) : [];
+  const f = Array.isArray(a.f) && !shutTurn(a) ? a.f.slice(0, 12).map((x) => num(x) ?? 0) : [];
   // As in their own Progress: a right bet whose size is open is right, and a wrong size is called that.
   const own = Array.isArray(a.acts) && Array.isArray(a.f) ? gradeStored(a) : null;
   return { t: num(a.t), c: cards(a.c, 2), b: cards(a.b, 5), p: text(a.p, 12), n: text(a.n) || text(a.d), g: !Object.hasOwn(GRADES, a.g) ? null : noLonger(a) ? "unsure" : own ? own.grade : a.g, off: !noLonger(a) && wrongSize(own), l: noLonger(a) ? null : num(own ? own.loss : a.l), acts, a: Number.isInteger(a.a) ? a.a : -1, f };

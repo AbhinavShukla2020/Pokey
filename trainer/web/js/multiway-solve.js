@@ -18,7 +18,13 @@
 // The two lanes are workers of their own: "front" for what somebody is waiting for, "back" for what may be wanted later.
 import { solving, start } from "./engine.js";
 import { name, parse } from "./cards.js";
+import { TURNS, noTurn } from "./multiway-lib.js";
 import { handheld, resting, spent } from "./spare.js";
+
+/** Would the street after street `k` be a turn that is not shown? */
+export const hidden = (pot, k) => !TURNS.shown && pot.streets[k].cards.length === 3;
+/** No solution rather than a rough one. `ungraded`: practice deals another spot instead of this one. */
+const refused = (pot) => Object.assign(new Error(noTurn(pot.names.length)), { ungraded: true, noTurn: true });
 
 export const SLICE = 400; // ms between looks at whether to stop
 const lanes = {};
@@ -91,6 +97,7 @@ async function keep(key, street, data) {
 
 /** Take in the next cards that were solved here on an earlier day, all of them or one. Solves nothing. Returns how many came. */
 export async function keptStreets(pot, k, path, only = null) {
+  if (hidden(pot, k)) return 0;
   const top = keyOf(pot, k, path, 0).slice(0, -2);
   const keys = ((await shelf("readonly", (s) => s.getAllKeys())) || []).filter((x) => x.startsWith(top) && x.length === top.length + 2);
   let n = 0;
@@ -129,6 +136,7 @@ export const bytes = (t) => {
 };
 
 export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, onProgress, lane: id = "front", more = false, spare = false, patient: calm = false } = {}) {
+  if (hidden(pot, k)) return Promise.reject(refused(pot));
   const patient = calm && !handheld();
   const had = pot.live(k, path, card);
   if (had !== undefined && (!more || pot.streets[had].settled)) return Promise.resolve(had);
@@ -178,7 +186,7 @@ const LOOK = 200; // ms between looks at whether to stop: shorter, since nobody 
 /** Can more work on this street be of use? Not once something has been solved on top of it: that began with these ranges. */
 export const canGoOn = (pot, k) => {
   const s = pot.streets[k];
-  return !!s?.live && s.settled && !s.over && (s.times || 1) < FURTHER && s.cards.length === 4 && s.nodes[0].in.reduce((a, b) => a + b, 0) < 5 && !pot.streets.some((x) => x.from?.[0] === k);
+  return TURNS.shown && !!s?.live && s.settled && !s.over && (s.times || 1) < FURTHER && s.cards.length === 4 && s.nodes[0].in.reduce((a, b) => a + b, 0) < 5 && !pot.streets.some((x) => x.from?.[0] === k);
 };
 /** A better solution must still know every decision that anybody may be looking at. */
 const covers = (s, old) => old.nodes.every((x) => x.odds < 0.01 || s.nodes.some((y) => y.s.join() === x.s.join() && y.acts.length === x.acts.length));

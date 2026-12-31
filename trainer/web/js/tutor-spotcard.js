@@ -11,7 +11,7 @@ import { settings } from "./settings.js";
 import { roughness } from "./tutor-facts.js";
 import { crowdRough } from "./tutor-crowd.js";
 import { MARKED_PLAYS, MARK_SAY, NO_MARK } from "./how-exact.js";
-import { faced, potOf } from "./multiway-lib.js";
+import { faced, noTurn, potOf, shutTurn } from "./multiway-lib.js";
 import { UNGRADED, hinted, noLonger } from "./guessed-answers.js";
 
 /** The icons live with the app's frame, which this file must not start by itself (tests draw cards without a page). */
@@ -111,6 +111,7 @@ export function costWords(q, i) {
 export function spotSay(q, i) {
   const l = labels(q);
   const base = `${q.n}, ${STREETS[q.s].toLowerCase()}: the player holds ${prettyAll(q.c)}${q.b.length ? ` on ${prettyAll(q.b)} (${read(q.c, q.b).label})` : ""} in ${q.p}, pot ${bb(q.pot)} bb${q.call > 0 ? `, ${bb(q.call)} to call` : ""}`;
+  if (shutTurn(q) && i !== undefined && i !== null) return `${base}. The player chose ${low(l[i])}. ${noTurn()} So say nothing about what the solver does here`;
   if (i === undefined || i === null) return `${base}. Options: ${l.join(", ")}`;
   const g = gradeOf(q, i);
   if (q.mk) return `${base}. The player chose ${low(l[i])}, which is ${counts(g) ? `marked as a big mistake. ${MARK_SAY}` : `not marked. ${NO_MARK}`} Marked here: ${marksOf(q).map((k) => low(l[k])).join(", ") || "none"}. Which play is best is not known`;
@@ -154,7 +155,7 @@ export function spotCard(q, { title, chosen = null, onPick, rough, more, foot, k
     h("div.tm-hand", h("div", h("small", `You, ${q.p}`), cardRow(q.c, { small: true })), q.b.length > 0 && h("div", h("small", STREETS[q.s]), cardRow(q.b, { small: true })),
       h("dl.tm-figs", h("div", h("dt", "Pot"), h("dd", `${bb(q.pot)} bb`)), q.call > 0 ? h("div", h("dt", "To call"), h("dd", `${bb(q.call)} bb`)) : num(q.st) && h("div", h("dt", "Stack"), h("dd", `${bb(q.st)} bb`)))),
     story(q), rough,
-    done
+    done && shutTurn(q) ? h("p.tm-line", { role: "status" }, `You chose to ${low(l[chosen])}. ${noTurn()}`) : done
       ? [h("div.tm-verdict", { role: "status", class: tone }, icon(markOf(g)), h("b", labelOf(g)), h("span", costWords(q, chosen))),
         toldActs(acts, told(q), { ev: settings().showEv && q.ev, pot: q.s ? q.pot : undefined, chosen }),
         g.score < 100 && chosen !== best && !q.mk && h("p.tm-line", "Better: ", h("b", [...new Set([best, ...betterThan(thin(q), chosen)])].filter((j) => j === best || kindOf(acts[j]) !== kindOf(acts[best])).map((j) => low(l[j])).join(" or ")), ".")]
