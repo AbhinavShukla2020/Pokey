@@ -23,9 +23,17 @@ const write = (list, dropped = store.get("meta", DOC)?.dropped || {}) => store.p
 const drop = (ids) => write(notes().filter((x) => !ids.includes(x.id)), { ...store.get("meta", DOC)?.dropped, ...Object.fromEntries(ids.map((id) => [id, Date.now()])) });
 export const dropNote = (id) => drop([id]);
 export const dropNotes = () => drop(notes().map((x) => x.id));
+/** Does a note rest on exceptions among the hands solved ahead (odd-hands.js)? The run it was made after is counted again without them, by the rule of remember(). The note itself stays as it is. */
+export function restsOnOdd(note, sessions = store.all("sessions")) {
+  const run = sessions.map((s) => [s, Math.max(0, ...(s.hands || []).map((a) => a.t || 0).filter((t) => t <= note.t))]).reduce((x, y) => (y[1] > x[1] ? y : x), [null, 0])[0];
+  const [, id, street] = /^(.*?)(\d?)$/.exec(note.id);
+  const wrong = flatten(run ? [run] : []).filter((h) => h.t <= note.t && h.score < 100 && (!street || h.s === +street) && `${!h.s ? "pre" : h.x.some((a) => a.t === "f") ? "facing" : "first"}-${kind(h.x[h.a])}` === id && kind(h.x[h.f.indexOf(Math.max(...h.f))]) !== kind(h.x[h.a]));
+  const left = wrong.filter((h) => !h.od).length;
+  return left < wrong.length && left < 2;
+}
 /** For the first message of a chat: what the tutor may know about this player. */
 export const noteLines = () => {
-  const l = notes().slice(0, 6);
+  const l = notes().filter((x) => !restsOnOdd(x)).slice(0, 6);
   const first = settings().socratic ? ["The player likes to be asked first. When they bring a decision or a hand, open with one short question that leads to the point (who has more strong hands here, what are they getting paid by), then stop and wait. React to their reply before explaining. Skip this for plain factual questions, when they already answered one, or when the app asks for an explanation."] : [];
   // Only what is proven about the player's reasoning: the rest stands in my_results.
   const r = reasoning(flatten(store.all("sessions")));
