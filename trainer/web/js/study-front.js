@@ -9,6 +9,7 @@ import { libraryIndex } from "./tree.js";
 import { settings } from "./settings.js";
 import { FACETS, resolve, seatNames, seg } from "./study-kit.js";
 import { handFinder, recentSpots, savedSpots } from "./study-saved.js";
+import { spotNotes } from "./spot-note.js";
 import { byWords, findFlops, findSpots, heard, potName, potsOf, read } from "./study-find.js";
 import { multiIndex } from "./multiway-lib.js";
 
@@ -60,10 +61,13 @@ export async function show(el, opt, ctx) {
   /* what was open last */
   const seen = recentSpots();
   const mine = savedSpots();
-  const last = (seen.length > 0 || mine.length > 0) && h("section.sf-last", { "aria-label": "Opened last" },
+  const notes = spotNotes();
+  const last = (seen.length > 0 || mine.length > 0 || notes.length > 0) && h("section.sf-last", { "aria-label": "Opened last" },
     seen[0] && h("ul.sf-rows", row(seen[0].name, seen[0].sub, () => visit(seen[0]), h("span.sf-tag", "Go on"), ".sf-on")),
-    (seen.length > 1 || mine.length > 0) && h("div.sf-chips", seen.slice(1, 4).map((x) => h("button.chip-btn", { type: "button", title: x.sub, onclick: () => visit(x) }, h("span", x.name))),
-      mine.length > 0 && h("button.chip-btn.sf-kept", { type: "button", "aria-expanded": "false", onclick: (e) => { const on = savedAt.hidden; savedAt.hidden = !on; e.currentTarget.setAttribute("aria-expanded", String(on)); } }, `Saved, ${mine.length}`)));
+    (seen.length > 1 || mine.length > 0 || notes.length > 0) && h("div.sf-chips", seen.slice(1, 4).map((x) => h("button.chip-btn", { type: "button", title: x.sub, onclick: () => visit(x) }, h("span", x.name))),
+      mine.length > 0 && h("button.chip-btn.sf-kept", { type: "button", "aria-expanded": "false", onclick: (e) => { const on = savedAt.hidden; savedAt.hidden = !on; e.currentTarget.setAttribute("aria-expanded", String(on)); } }, `Saved, ${mine.length}`),
+      notes.length > 0 && h("button.chip-btn.sf-kept.sf-note", { type: "button", "aria-expanded": "false", onclick: (e) => { const on = notesAt.hidden; notesAt.hidden = !on; e.currentTarget.setAttribute("aria-expanded", String(on)); } }, `Your notes, ${notes.length}`)));
+  const notesAt = h("ul.sf-rows.sf-saved", { hidden: true, "aria-label": "Your notes" }, notes.map((x) => row(x.name, x.text, () => visit(x))));
   const savedAt = h("ul.sf-rows.sf-saved", { hidden: true, "aria-label": "Saved spots" }, mine.map((x) => row(x.name, x.sub, () => visit(x))));
 
   /* the way through a hand */
@@ -120,7 +124,7 @@ export async function show(el, opt, ctx) {
   /* the search */
   const note = h("p.sf-heard.soft", { role: "status" });
   const hits = h("div.sf-hits", { hidden: true });
-  const front = h("div.sf-front", h("div.sf-main", last, savedAt, walk), rest);
+  const front = h("div.sf-front", h("div.sf-main", last, savedAt, notesAt, walk), rest);
   const find = h("input", { type: "search", placeholder: "K72 rainbow, button vs big blind", "aria-label": "Search in Study", autocomplete: "off", autocapitalize: "off", spellcheck: "false", enterkeyhint: "search", value: at.q, oninput: () => ((at.q = find.value), search()),
     onkeydown: (e) => { if (e.key === "Enter") hits.querySelector(".sf-row")?.click(); } });
   const seats = () => (seatNames(settings().seats)?.length >= 6 ? settings().seats : 6);

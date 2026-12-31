@@ -29,6 +29,7 @@ export { deckPicker } from "./study-parts.js";
  *   open(opts), drill(node) -> description of a drill for "Practise this", or null
  *   plan(node, steps) -> the spot for a plan of the player's (playbook.js studySpot()), or a promise of it
  *   extra(node, steps, toLine) -> element shown under the overview, or null
+ *   note(spot, steps) -> the panel for a note of the player's own at a decision, or null; spot as toolbar() has it
  *   shown() is told whenever a point has been reached and drawn
  *   quizId  the library's name for this flop, when answers in the quiz can be dealt again by Practice
  *   onBoard() what tapping the first board does; tools([board, toolbar]) puts the board and the buttons for the spot somewhere
@@ -322,6 +323,7 @@ export function walk(el, o) {
       const hand = pos.k !== null && acting;
       return h("div.stackv",
         !o.tree.lock ? o.extra?.(v, st, toLine, o.tree) : v.unpriced ? null : compareWith(o.tree.origin, o.tree, v, st, { title: "What changes", labels: ["Perfect", "Now"], note: "The EV of perfect play is against a perfect opponent, so part of the change is the other player's own mistakes." }),
+        o.note?.(bar.spot(), st),
         h("div.wrap.wk-links", !hand && tutorLink(async () => says.told(await topic(v, st))), o.drill && drillLink(o.drill(v)), o.plan && !hand && planLink(() => o.plan(v, st)), canSet(o.tree, v) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")),
         !hand && h("p.soft.small", v.unpriced ? "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it." : "EV is the average of the hands that take the action, counted from here on, so folding is 0."), h("p.soft.small", source(v)));
     };

@@ -3,7 +3,7 @@
 //   factsOf(x, all)          the figures of one flop: who is ahead, the first bet, the answer to the bet the solver uses most
 //   notes(f)                 [{id, head, text, figures, rows, steps}]: at most five things to take along from it, each with its reason
 //   contrast(x, all)         the stored flop of the same pot that looks most like this one and is played most differently, or null
-//   others(x, all)           the same flop after a raise from another seat and a call from the same one: [{x, by: the seat}]
+//   others(x, all)           the same flop with one thing changed before it: [{x, by: what to call it, what: "raiser" | "caller" | "size"}]
 //   alike(x, all)            the flops of the pot, those that look most like it first
 //   pairOf(x, y, job, all)   the figures of two flops for one decision: "bet" or "answer"
 //   pairSays(p)              [{id, head, text}]: what changes from one to the other, and what goes with it
@@ -26,7 +26,7 @@ import { sureLine } from "./trust.js";
 import { times } from "./plain.js";
 
 /** From where on something is said. */
-export const LINE = { free: 0.6, ahead: 0.54, strong: 0.04, usual: 0.08, rank: 0.25, kind: 0.01, mostly: 0.65, lead: 0.15, wrong: 0.5, cost: 0.02, small: 0.25, behind: 0.45, bet: 0.05, more: 0.1, much: 0.25, unlike: 0.15, near: 6, eq: 0.02, share: 0.08, play: 0.2 };
+export const LINE = { free: 0.6, ahead: 0.54, strong: 0.04, usual: 0.08, rank: 0.25, kind: 0.01, mostly: 0.65, lead: 0.15, wrong: 0.5, cost: 0.02, small: 0.25, behind: 0.45, much: 0.25, unlike: 0.15, near: 6, sure: 0.1, eq: 0.02, share: 0.08, play: 0.2 };
 const STRONG = new Set(["big", "set", "two", "over", "top"]);
 /** To the nearest 5%: how often a player bets is known only roughly. */
 export const about = (x) => (x < 0.025 ? "<5%" : x > 0.975 ? ">95%" : `${Math.round(x * 20) * 5}%`);
@@ -254,10 +254,19 @@ export function contrast(x, all) {
 export const others = (x, all) => {
   const b = bettor(x);
   const limped = (y) => y.line.findIndex((t) => t === "c") >= 0 && y.line.findIndex((t) => t === "c") < y.line.findIndex((t) => /^[ra]/.test(t));
-  // Only the raiser's seat may differ: another caller, another size or limpers before it would change more than one thing at a time.
-  return all.filter((y) => y.id !== x.id && !y.live && y.root && y.reply && y.board === x.board && y.pot_type === x.pot_type && bettor(y) === b && nameOf(y, 1 - b) === nameOf(x, 1 - b) && nameOf(y, b) !== nameOf(x, b)
-    && (y.players || 6) === (x.players || 6) && (y.note || "") === (x.note || "") && limped(y) === limped(x)).map((y) => ({ x: y, by: nameOf(y, b) }));
+  // Only one thing may differ, the raiser's seat, the caller's or the first raise: with two at a time nobody could say what a difference comes from. Who acts first stays the same, too.
+  return all.filter((y) => y.id !== x.id && !y.live && y.root && y.reply && y.board === x.board && y.pot_type === x.pot_type && bettor(y) === b && (y.players || 6) === (x.players || 6) && limped(y) === limped(x)).map((y) => {
+    const [raiser, caller] = [b, 1 - b].map((p) => nameOf(y, p) !== nameOf(x, p));
+    const size = openOf(y) !== openOf(x);
+    // (The small blind opens to 3 bb where the others open to 2.5: that is its usual size and not another one.)
+    const what = raiser + caller + size !== 1 || (!size && (y.note || "") !== (x.note || "")) ? null : raiser ? "raiser" : caller ? "caller" : "size";
+    return what && { x: y, by: callIt(y, what), what };
+  }).filter(Boolean);
 };
+const openOf = (x) => +x.line.find((t) => /^r/.test(t))?.slice(1) || 0;
+const callIt = (x, what) => (what === "raiser" ? `${nameOf(x, bettor(x))}'s raise` : what === "caller" ? `${nameOf(x, 1 - bettor(x))}'s call` : `a ${openOf(x)} bb open`);
+/** What is not the same before these two flops: "raiser", "caller" or "size", "" for two flops of one pot. */
+const whatOf = (x, y) => (lineKey(x) === lineKey(y) ? "" : nameOf(x, bettor(x)) !== nameOf(y, bettor(y)) ? "raiser" : nameOf(x, 1 - bettor(x)) !== nameOf(y, 1 - bettor(y)) ? "caller" : "size");
 /** Flops of the same pot, those that look most like this one first. */
 export function alike(x, all) {
   const [me, r] = [looks(parse(x.board)), suitless(parse(x.board))];
@@ -273,7 +282,8 @@ export async function pairOf(x, y, job) {
   const { kindOn } = await import("./range-score.js");
   const b = bettor(x);
   if (bettor(y) !== b) throw new Error("These two pots have different roles, so there is nothing to compare.");
-  const same = lineKey(x) === lineKey(y);
+  const what = whatOf(x, y);
+  const same = !what;
   let bets = null;
   if (job === "answer") {
     // The same size on both, where the solver uses one on both; otherwise the usual size of each.
@@ -293,13 +303,13 @@ export async function pairOf(x, y, job) {
     const h = [b, 1 - b].map((p) => held(reach, p, board, kindOn));
     const bettors = held(d.v.reach, b, board, kindOn);
     return {
-      x: z, cards: parse(z.board), steps, ...d, eq, strong: h.map(strong), size: bets?.[i]?.size, name: same ? prettyAll(parse(z.board)) : `${nameOf(z, b)}'s raise`,
+      x: z, cards: parse(z.board), steps, ...d, eq, strong: h.map(strong), size: bets?.[i]?.size, name: same ? prettyAll(parse(z.board)) : callIt(z, what),
       go: job === "bet" ? totalOf(d, "a") : 1 - totalOf(d, "p"), risk: strong(bettors), need: d.v.toCall / (d.v.pot + d.v.toCall),
     };
   };
   const { sureEntry } = await import("./drills.js");
   const sides = [await side(x, 0), await side(y, 1)];
-  return { sure: sureEntry(x) && sureEntry(y), job, same, b, names, sides, who: job === "bet" ? (same ? names[0] : "The raiser") : same ? names[1] : nameOf(x, 1 - b) === nameOf(y, 1 - b) ? names[1] : "The caller" };
+  return { sure: sureEntry(x) && sureEntry(y), job, same, what, b, names, sides, who: job === "bet" ? (what === "raiser" ? "The raiser" : names[0]) : what === "caller" ? "The caller" : names[1] };
 }
 
 const tellOf = (p, x) => (p.job === "bet" ? (x >= LINE.mostly ? "mostly bet" : x <= 1 - LINE.mostly ? "mostly check" : "do some of each") : x >= LINE.mostly ? "mostly stay in" : x <= 1 - LINE.mostly ? "mostly fold" : "do some of each");
@@ -320,14 +330,15 @@ export function pairSays(p) {
   const on = (z) => (p.same ? `on ${z.name}` : `after ${z.name}`);
   const does = p.job === "bet" ? "bets" : "stays in";
   const out = [];
-  const clear = d >= LINE.bet;
-  out.push({ id: "gap", head: clear ? `${p.who} ${does} ${d >= LINE.much ? "far more often" : d >= LINE.more ? "more often" : "a little more often"} ${on(hi)}` : `${p.who} ${does} about equally often on both`, text: `${cap(some(s.go))} ${on(s)}, ${some(t.go)} ${on(t)}.` });
+  // How often a player bets is known to about 5 points on one flop, so to about 10 between two.
+  const clear = d >= LINE.sure;
+  out.push({ id: "gap", head: clear ? `${p.who} ${does} ${d >= LINE.much ? "far more often" : "more often"} ${on(hi)}` : `No clear difference in how often ${p.who.replace(/^The/, "the")} ${does}`, text: `${cap(some(s.go))} ${on(s)}, ${some(t.go)} ${on(t)}.${clear ? "" : " A gap this small can come from the solving itself."}` });
   if (p.job === "bet") {
     const e = hi.eq - lo.eq;
     const g = hi.strong[0] - hi.strong[1] - (lo.strong[0] - lo.strong[1]);
     const [ue, ug] = [e >= LINE.eq, g >= LINE.strong];
-    const A = p.same ? p.names[0] : "the raiser";
-    const D = p.same ? p.names[1] : "the caller";
+    const A = p.what === "raiser" ? "the raiser" : p.names[0];
+    const D = p.what === "caller" ? "the caller" : p.names[1];
     if (clear) out.push(ue || ug ? { id: "why", head: "What goes with it", text: `${cap(on(hi))} ${A} ${[ue && "is further ahead overall", ug && `has a bigger edge over ${D} in strong hands`].filter(Boolean).join(" and ")}.` }
       : e <= -LINE.eq || g <= -LINE.strong ? { id: "why", head: "It is not about being stronger", text: `${cap(on(hi))} ${A} is, if anything, less strong against ${D}. More betting does not have to mean more strength.` }
         : { id: "why", head: "It is not about who is ahead", text: "That is about the same on both. Look at the hands one by one." });
@@ -337,6 +348,7 @@ export function pairSays(p) {
     else if (clear) out.push(lo.risk - hi.risk >= LINE.strong ? { id: "why", head: "What goes with it", text: `The bet means less ${on(hi)}: fewer of the hands behind it are strong. The price is the same on both.` }
       : { id: "why", head: "The bet is not weaker there", text: `The price is the same and the hands behind the bet are not clearly weaker ${on(hi)}. So look at what the caller holds.` });
   }
+  if (p.what === "size") out.push({ id: "open", head: "What a bigger open changes", text: `Both come to the flop with other hands, and there is ${p.sides[0].x.pot > p.sides[1].x.pot ? `more in the pot ${on(p.sides[0])}` : `more in the pot ${on(p.sides[1])}`} (${[...p.sides].map((z) => z.x.pot).sort((q, r) => q - r).join(" against ")} bb). So this is about the whole hand and not about the flop alone.` });
   const mix = KINDS.map(([id]) => ({ id, d: (s.kinds[id]?.w || 0) - (t.kinds[id]?.w || 0) })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
   if (Math.abs(mix.d) >= LINE.share) {
     const [m, l] = mix.d > 0 ? [s, t] : [t, s];
