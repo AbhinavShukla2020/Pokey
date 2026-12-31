@@ -805,9 +805,18 @@ export async function lateHands(d, drills, entry, p) {
   const [street] = d.plan.street;
   const found = await playTo(d, tree, p, street, {});
   if (!found) return null;
+  const all = new Map();
+  for (const q of drills.filter((x) => x.plan.street.includes(street))) for (const x of await around(q.plan, tree, found, p)) all.set(x.steps.join("."), x);
+  return { found, places: await latePlaces(drills, entry, p, [...all.values()].map((x) => x.steps)) };
+}
+/** The hands that these drills may ask about at each of these decisions. */
+export async function latePlaces(drills, entry, p, list) {
+  const tree = await bookOf(entry);
   const places = [];
   const full = total(tree.start.reach[1 - p]);
-  for (const q of drills.filter((x) => x.plan.street.includes(street))) for (const x of await around(q.plan, tree, found, p)) {
+  for (const steps of list) for (const q of drills) {
+    const x = { steps, n: await tree.node(steps) };
+    if (!q.plan.street.includes(x.n.street)) continue;
     if (!fits(q.plan, x.n, await walkTrail(tree, x.steps), p)) continue;
     const reach = x.n.reach[p];
     if (total(x.n.reach[1 - p]) < THIN * full || reach.reduce((y, w) => y + (w > 0), 0) < 8) continue;
@@ -824,7 +833,7 @@ export async function lateHands(d, drills, entry, p) {
       at.hands.get(c).ids.push(q.id);
     });
   }
-  return { found, places: places.map((x) => ({ ...x, hands: [...x.hands.values()] })).filter((x) => x.hands.length) };
+  return places.map((x) => ({ ...x, hands: [...x.hands.values()] })).filter((x) => x.hands.length);
 }
 async function walkTrail(tree, steps) {
   const trail = [];
@@ -1089,7 +1098,7 @@ async function readyDeal(d, opt) {
   const all = readyFor(await readyList(), d.id);
   if (!all.length) return null;
   const had = hadNow();
-  for (let go = 0; go < (d.sizes ? 12 : 4) && !opt.signal?.aborted; go++) {
+  for (let go = 0; go < 12 && !opt.signal?.aborted; go++) {
     const by = new Map(flops().map((e) => [e.id, e]));
     const here = all.filter((x) => !x.off && by.has(x.f) && !had.has(x.name) && dealtAt(by.get(x.f), tableNow()));
     if (!here.length && d.sizes) {
@@ -1125,7 +1134,8 @@ async function readyDeal(d, opt) {
       give(await bookOf(entry), streets, p);
       const t = turned(p, x);
       const q = await lateDeal(entry, t.steps, t.c, d.id, { how: opt.now ? { now: true, signal: opt.signal } : { signal: opt.signal } });
-      if (!q || (keeps(d) && lookOf(q).best !== x.best)) {
+      const l = q && lookOf(q);
+      if (!q || l.best !== x.best || !l.clear || l.trivial || (d.picks && Object.keys(d.even[q.toCall > 0 ? "facing" : "own"]).some((k) => k !== l.best && l.marks[k] !== false))) {
         x.off = true; // it no longer is what it was when it was solved: the flop or the rules are newer
         continue;
       }
