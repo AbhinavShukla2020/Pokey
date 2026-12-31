@@ -67,8 +67,8 @@ test("every mark, and only those, is one that both solutions give by the tested 
 
 test("only the flops that passed have marks, and the table of what is graded stands as it was", async () => {
   assert.deepEqual(ix.filter((x) => x.marks).map((x) => x.id).sort(), FLOPS.map((f) => `btn-sb-bb-${f}`));
-  // Tested and failed: none of them may come in.
-  for (const f of ["8s6s3s", "Kh7c3s", "JsJh7s", "Th8s2s"]) assert.ok(!ix.some((x) => x.board === f), f);
+  // Tested and failed, or not finished: none of them may come in.
+  for (const f of ["8s6s3s", "Kh7c3s", "JsJh7s", "Th8s2s", "As9h3c", "KhKd7h", "5c3h2s", "9d4s3c", "KsTc2c"]) assert.ok(!ix.some((x) => x.board === f), f);
   assert.equal(L.DOUBT.stored[1][3], null);
   for (const x of ix) {
     const pot = await L.openPot(x.id);
@@ -171,7 +171,8 @@ test("Study says what is marked and what a missing mark means, also for the whol
     assert.equal(hand.mark, H.NO_MARK);
     assert.ok(hand.uncertain && !hand.low && !hand.change);
     assert.match(hand.text, /big mistake/);
-    assert.match(L.exactness(v), /Two solutions.*(0\.9|1\.1)% of the pot/);
+    const most = +/^Two solutions.* more than ([\d.]+)% of the pot/.exec(L.exactness(v))[1];
+    assert.ok(Math.abs(most - 100 * ix.find((x) => x.board === f).worst[0]) < 0.051 && most <= 1.5, `${f} ${most}`);
   }
   assert.ok(!G.UNGRADED.open);
 });

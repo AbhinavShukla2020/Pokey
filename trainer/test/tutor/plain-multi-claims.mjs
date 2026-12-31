@@ -134,6 +134,7 @@ const mine = (text, d) => {
   if (!m) return false;
   const [head, , tail] = m[1].split(/( with a )/);
   if (tail === "weak kicker" ? !/weak kicker/.test(r.text) : tail && drawOf(d) !== tail) return false;
+  if (head === "flush and straight draw") return r.group < 2 && ["flush draw", "straight draw"].every((k) => r.draws.some((x) => x.k === k));
   if (["flush draw", "straight draw", "gutshot"].includes(head)) return r.group < 2 && drawOf(d) === head;
   if (head === "hand") return true;
   if (/^pocket /.test(head)) return r.text.startsWith(head);
