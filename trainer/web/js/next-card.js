@@ -2,7 +2,7 @@
 //
 //   groupsOf(k, board)              the suits of a hand that matter on a board of four: [{key, combos}], the order the files go by
 //   pack(cards) / unpack(text)      the turns of one way through the flop, as trainer/next-card.mjs writes them into data/next/
-//   listed()                        data/next/index.json: {part, pots: {match: [board, ...]}}
+//   listed()                        data/next/index.json: {pots: {match: [board, ...]}}, in the hosted copy with files: {name: its place}
 //   load(x)                         {lines: [{key, steps, bet, eq, cards: [a turn card]}]} of a flop of the library, or null where no turns are stored for this solution of it
 //   bySort(l), rangeSays(l, o)      the cards by what they do to the board, and what they show about both ranges
 //   handOn(l, combo, ...)           what one hand does on every card, and where that changes
@@ -88,9 +88,11 @@ export const sealOf = (x) => { let n = 2166136261; for (const c of markOf(x)) n 
 /** So many flops share a file: about 30 files in all, since a hosted copy may have 512. */
 export const PART = 30;
 const had = new Map();
+/** Where a file is: in the hosted copy names change with the content (pack.mjs), the page knows that of the list and the list all others. */
+const placeOf = async (f) => { const kit = globalThis.window?.pokeyData; return new URL(`../${kit?.next ? (f === "index" ? kit.next : (await listed()).files[f]) : `data/next/${f}.json`}`, import.meta.url); };
 /** A file that did not arrive is asked for again the next time. */
 function get(f) {
-  if (!had.has(f)) had.set(f, fetch(new URL(`../data/next/${f}.json`, import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).catch((e) => (had.delete(f), Promise.reject(e))));
+  if (!had.has(f)) had.set(f, placeOf(f).then((u) => fetch(u)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).catch((e) => (had.delete(f), Promise.reject(e))));
   return had.get(f);
 }
 export const listed = () => get("index");
