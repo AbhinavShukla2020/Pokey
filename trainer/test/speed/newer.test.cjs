@@ -45,9 +45,14 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
   const b = await pw[process.env.ENGINE || "chromium"].launch().catch((e) => (host.kill(), Promise.reject(e)));
   const set = (x) => call("__set", { rtt: 0, mbps: 0, cache: "no-cache", cut: "", miss: "", stall: "", swap: {}, root: old, ...x });
   const NEW = /There is a new version of Pokey\. Load the page again/;
-  const open = async () => {
+  /** `list`: another files.json, there before the page looks at it for the first time. */
+  const open = async (list) => {
+    if (list) await set({ swap: { "files.json": list } });
     const c = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: "reduce" });
     await c.addInitScript(() => (window.pokeyAllSpots = true));
+    // The page's own look at the list comes some time after its start, sooner or later as the computer is busy. Unless it is what is tested it has
+    // been before, so that it does not load the page again in the middle of what is.
+    if (!list) await c.addInitScript(() => (window.requestIdleCallback = () => 0));
     const p = await c.newPage();
     p.setDefaultTimeout(60000);
     p.errs = [];
@@ -126,6 +131,15 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
     await p.waitForSelector("#main .screen > *");
     await go(p, "play");
     ok(await p.waitForSelector(".playsit", { timeout: 20000 }).then(() => true, () => false), "a list that does not fit the page keeps nobody out after one more load");
+    await c.close();
+
+    // The same found by the page's own look after its start, before the player has touched anything: it loads itself again, and that was the once.
+    await set({});
+    [c, p] = await open(odd);
+    ok(await p.waitForFunction(() => sessionStorage.getItem("pokey-tried")).then(() => true, () => false), "a page that sees such a list by itself loads itself again");
+    await p.waitForSelector("#main .screen > *");
+    await go(p, "play");
+    ok(await p.waitForSelector(".playsit", { timeout: 20000 }).then(() => true, () => false), "  and then opens the next screen without asking");
     await c.close();
 
     // Without a connection it is the connection.
