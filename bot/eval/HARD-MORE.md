@@ -54,3 +54,15 @@ The mix is made while dealing: hard or easier by a coin, and out of several such
 **C. Which one of these three do you open?, and: Which one of these three do you fold?** The same as B for the seats UTG, HJ, CO and BTN, everybody before out, with *in* and *out* of A for call and fold, and the players of B in the big blind. Enough: at least 30 different hard trios and at least 8 different odd hands, for each seat by itself; a seat that falls short is left out.
 
 **D. "Which is the better call?" inside the two drills.** The pairs of WHICH-HAND.md whose spot belongs to the drill: the 3-bet pots for Facing a 3-bet, raises to 3 bb for Big blind defence. The pairs and their orders are sure as they are. Here the limit is that no one of the seven players there is right in more than 60% inside the drill, which holds for the whole list but was never asked of a part. Enough: at least 20 hard pairs.
+
+## Second count of B and C, and E, written before E was counted
+
+- **C is not built.** UTG, HJ and CO have 0, 12 and 4 hard trios in 150. The button has enough, but the player who opens anything loose is right in 89% and the one who goes by looks in 63%.
+- **B in the big blind against 3 bb is not built either:** with the mix chosen as well as it goes, the player who goes by looks is right in 70 to 100% there. Many trios are only hard for a player who throws the lowest card away (82s beside AJs and 44), which fools nobody.
+
+What this says: with three hands the odd one is mostly plain. Two hands near each other are the harder question.
+
+**E. Which is the better open?** Two hands in one seat (UTG, HJ, CO, BTN), everybody before out, raise to 2.5 bb. From `opens-marks.tsv` of the branch `live-preflop`, the source of `close-opens.json`.
+- The difference of the two values is clear when it is more than 1.4 times the two errors *added* (no values by flop were kept, so nothing is taken for granted between them), at least 0.1 bb (openings are worth less than calls; 0.05 bb is what the app calls nothing), and has the same sign with the check for the big blind's calls and with the charts' own play after the flop.
+- Neither hand is a clear fold, and both are not opens that every one of the players of WHICH-HAND.md orders rightly by itself: that is what easier means, and easier ones come only for the mix.
+- Players, hard, at most six pairs a hand, and the mix (every player right in 40 to 60%): as in WHICH-HAND.md. Enough: 20 different hard pairs.
