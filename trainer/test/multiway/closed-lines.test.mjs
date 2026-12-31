@@ -334,3 +334,44 @@ test("the wider line of 9s8s6d never makes a play look better than no grade", as
     }
   }
 });
+
+test("three-player rivers: a play that longer solves did not repeat has no grade, and neither the reasons nor the figures call it wrong", async () => {
+  const RANK = { blunder: 0, mistake: 1, inaccuracy: 2 };
+  let [plays, gone] = [0, 0];
+  for (const e of ix) {
+    const pot = await L.openPot(e.id);
+    const some = pot.streets.some((s) => s.nodes.some((x) => x.wide));
+    const three = pot.streets.some((s) => s.cards.length === 5) && e.live === 3;
+    assert.equal(some, three, `${e.id}: every river of three players was looked at, and no other`);
+    for (const s of pot.streets) for (const x of s.nodes) {
+      if (!x.wide) continue;
+      const v = pot.node(s.k, x.s);
+      assert.equal(x.wide.length, x.acts.length);
+      for (const [c, h] of v.hands) {
+        if (!h.wide) continue;
+        const cards = C.COMBOS[c];
+        const d = MW.decision(v, cards);
+        const now = [{}, { simple: true }].map((opt) => d.acts.map((_, i) => M.grade(d, i, opt)));
+        for (const i of h.wide) {
+          assert.ok(!M.counts(now[0][i]), `${id(e, v)} ${c} ${i}: ${now[0][i].grade}`);
+          assert.ok(!L.judge(d.ev, d.limits, i).sure);
+          const say = P.plainMulti(d, i);
+          assert.ok(["again", "unseen"].includes(say.code), `${id(e, v)} ${c} ${i}: ${say.code} ${say.text}`);
+          assert.ok(!/very likely a mistake|the gap is|probably a mistake/.test(MW.why(d, i).lines.join(" ")));
+          plays++;
+        }
+        const { wide } = h;
+        delete h.wide;
+        const was = [{}, { simple: true }].map((opt) => { const y = MW.decision(v, cards); return y.acts.map((_, i) => M.grade(y, i, opt)); });
+        h.wide = wide;
+        was.forEach((l, k) => l.forEach((g, i) => {
+          const to = now[k][i].grade;
+          assert.ok(to === g.grade || to === "unsure" || (g.grade in RANK && RANK[to] > RANK[g.grade]), `${id(e, v)} ${c} ${i}: ${g.grade} became ${to}`);
+          if (to === "unsure" && M.counts(g)) gone++;
+        }));
+      }
+    }
+  }
+  console.log(`   ${plays} plays with a line of their own, ${gone} grades gone, sizes and kinds counted`);
+  assert.ok(gone > 0);
+});

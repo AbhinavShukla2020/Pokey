@@ -8,7 +8,7 @@
 // an action cannot be told from the best one with this solution (DOUBT in multiway-lib.js). model.js calls such an answer uncertain.
 import { h, fill, bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, classOf, combo, deckWithout, name, read } from "./cards.js";
-import { actColor, actLabel, counts, grade, isAggro, kindOf as playOf, price, rival } from "./model.js";
+import { actColor, actLabel, AGAIN, counts, grade, isAggro, kindOf as playOf, price, rival } from "./model.js";
 import { told } from "./told.js";
 import { sayings } from "./habits.js";
 import { MARK_SAY, NO_MARK, howExact } from "./how-exact.js";
@@ -16,7 +16,7 @@ import { hintMulti } from "./hints-multi.js";
 import { and, betShare, byKind, CROWD_DRILLS, doubtOf, exactness, foldShare, gradedStreets, history, judge, kindNames, kindOf, makeup, multiIndex, NUMBERS, openPot, seatsAt, turnSay } from "./multiway-lib.js";
 import { canGoOn, goOn, placeAt, solveStreet } from "./multiway-solve.js";
 import { mixFill, rangeGrid } from "./grid.js";
-import { KIND, against, closest, ends, raisers, scene, side } from "./multiway-read.js";
+import { another, KIND, against, closest, ends, raisers, scene, side } from "./multiway-read.js";
 
 export { against, closest, ends, scene, side };
 
@@ -345,7 +345,7 @@ export function decision(at, cards, extra = {}) {
   const d = {
     kind: "postflop", key, street: v.street, board: v.board, pot: v.pot, toCall: Math.min(v.toCall, v.stacks[v.p]),
     title: v.from.title, seats: seatsAt(v), hero: { seat: v.from.seats[v.p], cards }, history: history(v.from, v.k, v.path),
-    acts: v.acts, freq: x.freq, ev: v.marked ? null : x.ev, limits: x.ev.map((_, i) => v.margin(x, i)), ...(v.ownDoubt && { usual: v.usual(x) }), ...(v.open.length && { open: v.open }), eq: null, sig: `${key}:${cardsText(cards)}`,
+    acts: v.acts, freq: x.freq, ev: v.marked ? null : x.ev, limits: x.ev.map((_, i) => v.margin(x, i)), ...((v.ownDoubt || x.wide) && { usual: v.usual(x) }), ...(x.wide && v.doubt !== null && { again: x.wide }), ...(v.open.length && { open: v.open }), eq: null, sig: `${key}:${cardsText(cards)}`,
     // Only mistakes can be marked, so an average over such answers would say nothing fair about the player: they are not kept (`rough`).
     ...(v.marked && { marks: x.marks, rough: true }), ...extra,
   };
@@ -538,6 +538,7 @@ export function why(d, i) {
   if (d.marks) out.push(`${counts(grade(d, i)) ? MARK_SAY : NO_MARK} The first of the two solutions ${{ fold: "folds", check: "checks", call: "calls", raise: d.toCall > 0 ? "raises" : "bets" }[KIND(d.acts[top])]} this hand ${pct(d.acts.reduce((t, a, k) => t + (KIND(a) === KIND(d.acts[top]) ? d.freq[k] : 0), 0))} of the time. That is what it does, not proof that it is right.`);
   else if (v.doubt === null) out.push(`Uncertain${v.notYet ? `. ${v.notYet} ` : `: with ${NUMBERS[v.many].toLowerCase()} players on the ${STREET[v.street]}, our solution is too rough to say which choice is right. `}It would ${KIND(d.acts[top]) === "raise" && !(d.toCall > 0) ? "bet" : KIND(d.acts[top])} ${pct(d.acts.reduce((t, a, k) => t + (KIND(a) === KIND(d.acts[top]) ? d.freq[k] : 0), 0))} of the time.`);
   else if (j.sure) out.push(`${cap(say(best))} is worth ${two(d.ev[best])} bb, ${say(i)} ${two(d.ev[i])}. This solution can tell actions apart from about ${two(j.limit)} bb, so ${v.street === 1 ? (d.acts[i].t === "r" ? "this is probably a mistake; raises are the least certain here" : "this is very likely a mistake, though not a certain one") : j.loss > SURE * j.limit ? "the gap is real" : "the gap is very likely real, though not for certain"}.`);
+  else if (near >= 0 && another(d, near)) out.push(`${AGAIN}, so ${ING[d.acts[near].t]} has no grade.`);
   // No limit at all: the action hardly came up while solving, so its number may be far off, and "close" would be a wrong word for it.
   else if (near >= 0 && !(d.limits[near] < 1e3)) out.push(`This solution hardly looked at ${ING[d.acts[near].t]}, so it cannot be judged. Its rough estimate is ${two(d.ev[near])} bb, against ${two(d.ev[best])} for ${ING[d.acts[best].t]}.`);
   else if (near >= 0) out.push(`Too close to call: ${ING[d.acts[best].t]} is worth ${two(d.ev[best])} bb and ${ING[d.acts[near].t]} ${two(d.ev[near])}. With ${NUMBERS[v.many].toLowerCase()} players on the ${STREET[v.street]}, this solution cannot tell differences under ${two(d.limits[near])} bb.`);
@@ -566,8 +567,8 @@ export function facts(d) {
   }
   if (d.toCall > 0) out.push(`Calling ${bb(d.toCall)} to win ${bb(price(d).win)} needs ${pct(price(d).need)} if no more bets follow. The range folds ${pct(foldShare(v))}.`);
   if (d.marks) return [...out, exactness(v), `${MARK_SAY.replace("this play", "a marked play")} ${NO_MARK}`];
-  const less = d.limits.filter((_, i) => d.ev[i] < Math.max(...d.ev));
-  out.push(exactness(v), v.notYet || (v.doubt === null ? "This solution is too rough to say which choice is right for a single hand." : less.length ? `For this hand, a difference under ${two(Math.min(...less))} bb cannot be told from none.` : "For this hand, every choice is worth the same."));
+  const less = d.limits.filter((_, i) => d.ev[i] < Math.max(...d.ev) && !d.again?.includes(i));
+  out.push(exactness(v), v.notYet || (v.doubt === null ? "This solution is too rough to say which choice is right for a single hand." : less.length ? `For this hand, a difference under ${two(Math.min(...less))} bb cannot be told from none.` : d.again ? `${AGAIN}, so not every choice has a grade.` : "For this hand, every choice is worth the same."));
   return out;
 }
 

@@ -10,9 +10,9 @@
 import { under, verdict as judged } from "./honest.js";
 import { sum } from "./util.js";
 import { COMBOS, combo, rank, read } from "./cards.js";
-import { isAggro, price, counts, grade } from "./model.js";
+import { AGAIN, isAggro, price, counts, grade } from "./model.js";
 import { draw, hope, nuts, own, priced, times, verb } from "./plain.js";
-import { against, closest, ends, markedPlays, raisers, scene, side } from "./multiway-read.js";
+import { against, another, closest, ends, markedPlays, raisers, scene, side } from "./multiway-read.js";
 import { and, byKind, CHECKING, judge, kindOf, NUMBERS } from "./multiway-lib.js";
 import { strength } from "./dealer.js";
 import { told } from "./told.js";
@@ -490,6 +490,7 @@ export function plainMulti(d, i, opt = {}) {
   // Behind by exactly as much as the solution can be off is not graded either (values are rounded), so it is said here too.
   const near = closest(d, i) < 0 && KIND(d.acts[i]) !== KIND(d.acts[best]) && !counts(grade(d, i, opt)) ? i : closest(d, i);
   if (near >= 0) {
+    if (another(d, near)) return out("again", [`${AGAIN}, so neither ${ING[d.acts[best].t]} nor ${ING[d.acts[near].t]} counts as a mistake.`, stand(d, t), behind(d, i)], null);
     if (!(d.limits[near] < 1e3)) return out("unseen", [`Our solver hardly looked at ${ING[d.acts[near].t]} here, so we cannot say how good it is.`, stand(d, t), behind(d, i)], null);
     return out("near", [`${cap(ING[d.acts[best].t])} and ${ING[d.acts[near].t]} are too close here for our solution to tell apart, so neither counts as a mistake.`, stand(d, t), behind(d, i)], null);
   }

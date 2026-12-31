@@ -215,6 +215,7 @@ export class PotNode {
     this.key = [street.tag, ...path].join(".");
     this.data = street;
     this.off = x.off;
+    this.wide = x.wide;
   }
   get hands() {
     if (this.map) return this.map;
@@ -225,6 +226,8 @@ export class PotNode {
     const at = at0 + this.off;
     this.map = new Map();
     const { marked } = this;
+    const wide = new Map();
+    this.wide?.forEach((l, a) => l.forEach((c) => wide.set(c, [...(wide.get(c) || []), a])));
     list.forEach((c, i) => {
       if (this.reach[this.p][c] <= 0) return;
       const freq = [];
@@ -243,7 +246,7 @@ export class PotNode {
       if (marked) return void this.map.set(c, { freq, ev: this.acts.map(() => NaN), noise: this.acts.map(() => Infinity), eq: q === 255 ? null : q / 200, marks: this.acts.map((_, a) => a).filter((a) => data.getInt16(at + na * n + 2 * (a * n + i), true) === 1) });
       if (ev.some(Number.isNaN)) return;
       const t = sum(freq) || 1;
-      this.map.set(c, { freq: freq.map((f) => f / t), ev, noise, eq: q === 255 ? null : q / 200 });
+      this.map.set(c, { freq: freq.map((f) => f / t), ev, noise, eq: q === 255 ? null : q / 200, ...(wide.has(c) && { wide: wide.get(c) }) });
     });
     return this.map;
   }
@@ -313,9 +316,9 @@ export class PotNode {
   get live() {
     return this.in.map((x, q) => (x ? q : -1)).filter((q) => q >= 0);
   }
-  /** The limits that DOUBT alone would give (`usual` of a decision), where the pot has a wider line of its own, else undefined. What is wrong by these and not by the wider ones has no grade (gradeAll() in model.js). */
+  /** The limits that DOUBT alone would give (`usual` of a decision), where the pot or the hand (`wide`) has a wider line of its own, else undefined. What is wrong by these and not by the wider ones has no grade (gradeAll() in model.js). */
   usual(h) {
-    const line = this.ownDoubt && doubtOf(this.street, this.many, false, this.from.kind, faced(this.acts));
+    const line = (this.ownDoubt || h.wide) && doubtOf(this.street, this.many, false, this.from.kind, faced(this.acts));
     return line ? h.ev.map((_, i) => margin(Math.max(this.held, line / 2) * this.start, h.noise[i])) : undefined;
   }
   /** The bets and raises that get no mark here, by SELDOM. */
@@ -327,7 +330,9 @@ export class PotNode {
     if (this.doubt !== null && this.open.includes(i)) return Infinity;
     if (this.doubt === null) return NEVER * this.start;
     // A wider line of a pot's own only takes marks away or softens them. What loses exactly as much as the line has no grade: without this hair it came out as "good".
-    return margin(Math.max(this.held, this.doubt / 2) * this.start, h.noise[i]) + (this.ownDoubt ? 2e-6 : 0);
+    const line = margin(Math.max(this.held, this.doubt / 2) * this.start, h.noise[i]) + (this.ownDoubt || h.wide ? 2e-6 : 0);
+    // Plays of a hand whose verdict longer solves did not repeat (`wide` of a stored decision, made by bot/eval/river-steady/keep.mjs): their line is as wide as what they lose, so nothing is said against them.
+    return h.wide?.includes(i) ? Math.max(line, Math.max(...h.ev) - h.ev[i] + 0.002) : line;
   }
   /**
    * This decision with values fit to grade by. While a turn gets better, Study may show it with quicker, rougher ones for a while
