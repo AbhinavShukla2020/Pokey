@@ -8,7 +8,7 @@ import { h, fill } from "./util.js";
 import { icon } from "./app.js";
 import { fair, isAggro } from "./model.js";
 import { playOnly, sizeMark, sizesOf, tooWhat, wrongSize } from "./size-mark.js";
-import { ON_SCREEN, sizeLine } from "./plain.js";
+import { sizeLine } from "./plain.js";
 import { rangeEquity } from "./drills.js";
 import { setSetting, settings } from "./settings.js";
 import { unit } from "./setup.js";
@@ -40,30 +40,24 @@ export function besideIt(d, i) {
 }
 export function sizeReason(e) {
   const { d, i, g } = e;
-  // On a flop the words in the usual place are about betting only, so a wrong size has its reason here as well.
-  const off = wrongSize(g) && d.street === 1;
-  const other = g.size?.mark === "fine" ? besideIt(d, i) : off ? i : null;
-  // A wrong size on a later street: the usual place says why, or else it is said here that no reason stands out.
-  if (wrongSize(g) && !off) {
+  // Why a wrong size is wrong stands in the usual place, after the word that betting is right (rightBet in plain.js). Only where there is no text it is said here.
+  if (wrongSize(g)) {
     const el = h("p.sz-why", { hidden: true });
     rangeEquity(d).catch(() => null).then(() => {
-      const t = why(d, i, { simple: playOnly(d, i, g) }).plain?.text;
-      if (!t || ON_SCREEN.test(t)) return;
+      if (why(d, i, { simple: playOnly(d, i, g), sized: g.size.mark }).plain?.text) return;
       const x = d.meet && sizeLine(fair(d, g.size.best), g.size.best, i);
-      if (x) return fill(el, h("b", "The size: "), unit().text([x.text, x.more].filter(Boolean).join(" "))), (el.hidden = false);
-      fill(el, h("b", "The size: "), `no single reason stands out. ${g.size.never ? "The solver just never bets it here" : `The solver simply wins more with the ${tooWhat(d, i, g.size) === "big" ? "smaller" : "bigger"} one`}.`);
+      fill(el, h("b", "The size: "), x ? unit().text([x.text, x.more].filter(Boolean).join(" ")) : `no single reason stands out. ${g.size.never ? "The solver just never bets it here" : `The solver simply wins more with the ${tooWhat(d, i, g.size) === "big" ? "smaller" : "bigger"} one`}.`);
       el.hidden = false;
     });
     return el;
   }
+  const other = g.size?.mark === "fine" ? besideIt(d, i) : null;
   if (other === null) return null;
-  const best = off ? g.size.best : i;
   const el = h("p.sz-why", { hidden: true });
   rangeEquity(d).catch(() => null).then(() => {
-    const x = d.meet && sizeLine(fair(d, i), best, other);
-    if (!x && off) fill(el, h("b", "The size: "), "the solver wins more with the smaller one, but no single reason stands out."), (el.hidden = false);
+    const x = d.meet && sizeLine(fair(d, i), i, other);
     if (!x) return;
-    fill(el, h("b", off ? "The size: " : d.acts[other].to > d.acts[i].to ? "Why not bigger? " : "Why not smaller? "), unit().text([x.text, x.more].filter(Boolean).join(" ")));
+    fill(el, h("b", d.acts[other].to > d.acts[i].to ? "Why not bigger? " : "Why not smaller? "), unit().text([x.text, x.more].filter(Boolean).join(" ")));
     el.hidden = false;
   });
   return el;

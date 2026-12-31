@@ -10,7 +10,7 @@ import { h, fill, ago, bb, pct } from "./util.js";
 import { icon } from "./app.js";
 import { GRADES, SEATS, STREETS, actColor, counts, labelOf, readAct, toneOf } from "./model.js";
 import { noLonger } from "./guessed-answers.js";
-import { storedAs } from "./size-mark.js";
+import { markOfStored, storedAs } from "./size-mark.js";
 import { shutTurn } from "./multiway-lib.js";
 import { card, cardRow, pokerTable, tableTop } from "./table.js";
 import { seg } from "./tools.js";
@@ -219,7 +219,7 @@ export function spotStrip(chat) {
       h("div.hs-step", h("p", h("b", title), h("small", unit().text(story) || (a?.t ? ago(a.t) : "")))),
       small && list.length > 0 && tiles(inShort(list), { small: true }),
       !small && h("div.hs-more", h("div.hs-table", table),
-        list.length > 0 && h("div.hs-dock", g && h("div.hs-say", h("p", h("b.hs-mark", { class: toneOf(was) }, labelOf(was) + ". "), h("small.soft", counts(was) && lost >= 0.005 ? `It cost ${unit().money ? unit().say(lost) : `${lost.toFixed(2)} bb`}.` : "", a.t ? ` You played this ${ago(a.t)}.` : ""))), tiles(list))));
+        list.length > 0 && h("div.hs-dock", g && h("div.hs-say", h("p", h("b.hs-mark", { class: toneOf(was) }, labelOf(was) + ". "), h("small.soft", counts(was) && lost >= 0.005 ? `It cost ${unit().money ? unit().say(lost) : `${lost.toFixed(2)} bb`}.` : "", counts(was) && markOfStored(a)?.mark === "unsure" ? "Which size is best cannot be told here." : "", a.t ? ` You played this ${ago(a.t)}.` : ""))), tiles(list))));
   }
   for (const m of [wide, phone]) m.addEventListener("change", () => el.isConnected && draw());
   draw();

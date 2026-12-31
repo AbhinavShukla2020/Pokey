@@ -18,6 +18,20 @@ const MODES = {
 const visits = new Map();
 let count = 0;
 let last = { mode: FRONT };
+// A reload keeps the history's entries but not what they stood for, so that is laid by for this tab. A page that holds more than plain values (a solve of the player's own) is left out and opens as the front page.
+const LAID = "pokey-study-pages";
+let base = null; // what the page before the first step inside Study showed
+const plain = (x, deep = 0) => x === null || x === undefined || ["string", "number", "boolean"].includes(typeof x) || (deep < 6 && typeof x === "object" && (Array.isArray(x) || Object.getPrototypeOf(x) === Object.prototype) && Object.values(x).every((y) => plain(y, deep + 1)));
+function layBy() {
+  try {
+    if (base || visits.size) sessionStorage.setItem(LAID, JSON.stringify({ count, base: plain(base) ? base : null, visits: [...visits].filter(([, o]) => plain(o)) }));
+  } catch { /* no storage: a reload begins at the front page */ }
+}
+try {
+  const x = JSON.parse(sessionStorage.getItem(LAID));
+  if (x) (count = x.count), (base = x.base), x.visits.forEach(([k, o]) => visits.set(k, o));
+} catch { /* as above */ }
+addEventListener("pagehide", layBy);
 let whole = false; // in beginner mode: whether everything has been asked for, for this visit
 
 /** opts: {mode: "preflop", line, players, stack} | {mode: "flops", id, steps, combo} | {mode: "solver", ...}, or nothing for the front page */
@@ -83,7 +97,7 @@ export async function show(el, opts = {}) {
   }
   /** Go to another mode, or another place in this one, as a step the back button undoes. */
   function open(mode, more = {}) {
-    if (!visits.has(pg.now())) root = last;
+    if (!visits.has(pg.now())) root = base = last;
     const key = "s" + ++count;
     visits.set(key, { ...more, mode });
     if (visits.size > 40) visits.delete(visits.keys().next().value);
@@ -101,11 +115,12 @@ export async function show(el, opts = {}) {
   const pg = pages("study", (key) => draw(visits.get(key) || root));
   const asked = opts.mode || opts.id || opts.line ? { ...opts, mode: MODES[opts.mode] ? opts.mode : opts.id ? "flops" : "preflop" } : null;
   // The tab leads to the front page; a new player sees the chart first (beginner.js). A step back from another screen finds what was open there.
-  root = asked || visits.get(pg.now()) || { mode: isBeginner() && !whole ? "preflop" : FRONT };
+  const here = asked || visits.get(pg.now()) || { mode: isBeginner() && !whole ? "preflop" : FRONT };
+  root = (!asked && visits.has(pg.now()) && base) || here; // steps back beyond the first one inside Study lead to where they began
   // Called for from outside while a deeper page is open: that entry of the history now stands for what was asked.
   if (asked && visits.has(pg.now())) visits.set(pg.now(), asked);
   else if (asked) mark(asked);
-  await draw(root);
+  await draw(here);
   return () => {
     run++;
     el.classList.remove("bg-study");
