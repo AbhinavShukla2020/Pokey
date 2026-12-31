@@ -4,10 +4,11 @@
 // when something in it is opened and then kept on the device (js/kept-files.js). All ways end in the same bytes, which Tree (tree.js) and
 // Pot (multiway-lib.js) read.
 import { drop, keep, take } from "./kept-files.js";
-import { NEWER } from "./menu.js";
+import { NEWER, notHere } from "./menu.js";
 import { COMBOS, parse } from "./cards.js";
 import { Rows, cellsOf, flat, order } from "./rows.js";
 
+const LONG = 30000; // a phone between two networks may never answer
 const WORDS = { flops: ["flop", "solved flops"], multi: ["pot", "multiway pots"] };
 const at = (f) => new URL("../" + f, import.meta.url).href;
 /** The address of a list; `kind` is "flops" or "multi". */
@@ -33,7 +34,8 @@ async function bytes(kind, id, list) {
       throw sorry(); // where nothing can be checked by its sum
     }
   }
-  const r = await fetch(at(`data/${kind}/${id}.bin`)).catch(() => null);
+  const r = await fetch(at(`data/${kind}/${id}.bin`), { signal: AbortSignal.timeout?.(LONG) }).catch(() => null);
+  if (!r) throw Object.assign(new Error(notHere(`That ${WORDS[kind][0]}`)), { lost: true, away: true });
   if (!r?.ok) throw Object.assign(sorry(), { gone: r?.status === 410 }); // sw.js: the server has another one by now
   const b = await r.arrayBuffer();
   const [x, y] = new Uint8Array(b, 0, 2);
@@ -42,7 +44,6 @@ async function bytes(kind, id, list) {
   return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer().catch(() => Promise.reject(sorry()));
 }
 
-const LONG = 30000; // a phone between two networks may never answer; then the flop is solved here
 const texts = new Map(); // the last files, since the next flop is often in the same one; two asked for at once are fetched once
 function textOf(file, sorry) {
   if (!texts.has(file)) {

@@ -510,7 +510,7 @@ async function bookOf(entry) {
   await opened;
   if (!onHand(entry)) throw noFlop(GONE);
   return openBook(entry).catch((e) => {
-    throw e.lost ? Object.assign(noFlop(e.newer ? NEWER : OFFLINE), { lost: true, newer: e.newer }) : e.message === "unsolved" ? noFlop(GONE) : e;
+    throw e.lost ? Object.assign(noFlop(e.newer ? NEWER : OFFLINE), { lost: true, newer: e.newer, away: e.away }) : e.message === "unsolved" ? noFlop(GONE) : e;
   });
 }
 
@@ -913,6 +913,7 @@ async function postflopDeal(what, opt) {
   let sighted = 0; // places without a hand of the kind that is wanted
   let looked = 0;
   const { clear } = opt;
+  let asked = false; // what is on this device, once there is no connection
   let sought = 0; // places without a hand clear enough for the step (beginner.js)
   for (let go = 0; go < last; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
@@ -1038,6 +1039,10 @@ async function postflopDeal(what, opt) {
         // Another stored flop instead. Trying one costs nothing, so it does not count.
         why = "lost";
         sides = sides.filter((s) => s.entry.id !== it.entry.id);
+        // Without a connection only those kept on this device are left, and trying thousands of others would take long.
+        const here = e.away && !asked && (await (await import("./keep-all.js")).onDevice());
+        asked ||= !!e.away;
+        if (here) sides = sides.filter((s) => here.has(s.entry.base || s.entry.id));
         go--;
         continue;
       }
@@ -1186,7 +1191,7 @@ async function readyDeal(d, opt) {
       return withLook(Object.assign(q, { ready: true, pack: x, ...(again && { again }) }), opt, aim);
     } catch (e) {
       if (opt.signal?.aborted) throw new Error("cancelled");
-      if (e.missing) return null; // no connection: the search here goes on
+      if (e.missing || e.lost) return null; // no connection: the search here goes on
       x.off = true;
     }
   }

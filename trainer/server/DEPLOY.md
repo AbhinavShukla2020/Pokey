@@ -130,7 +130,7 @@ Once it runs, `fly secrets import` restarts it by itself.
 1. Open your address, **Continue with Google**, with the address in `OWNER_EMAILS`. *You see* what the owner can see, agree, and are in. **Friends** is in the menu (on a phone under More).
 2. Ask the tutor something. *You see* an answer, and its cost on Friends.
 3. In a private window sign in with a friend's address, or ask one friend. *They see* the notice first, and no Friends page. An address that is not listed is turned away.
-4. On a phone, open the address, sign in, then add it to the home screen: in Safari Share, **Add to Home Screen**; in Chrome the three dots, **Add to home screen**. From then on it opens without a connection too.
+4. On a phone, open the address, sign in, then add it to the home screen: in Safari Share, **Add to Home Screen**; in Chrome the three dots, **Add to home screen**. From then on it opens without a connection too. For a trip without one: Settings, **Keep all hands on this device**.
 5. Send your friends the address. Tell them yourself, too, that you can see their hands and what they write to the tutor.
 
 ## 7. Bring your history from claude.ai
