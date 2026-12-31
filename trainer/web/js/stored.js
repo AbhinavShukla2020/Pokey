@@ -6,7 +6,7 @@
 import { drop, keep, take } from "./kept-files.js";
 import { NEWER } from "./menu.js";
 import { COMBOS, parse } from "./cards.js";
-import { Rows, flat, order } from "./rows.js";
+import { Rows, cellsOf, flat, order } from "./rows.js";
 
 const WORDS = { flops: ["flop", "solved flops"], multi: ["pot", "multiway pots"] };
 const at = (f) => new URL("../" + f, import.meta.url).href;
@@ -91,13 +91,8 @@ export function flopOf(text, id) {
     const na = x.acts.length;
     const at = base + x.off;
     if (freq.length !== na - 1 || ev.length !== na) throw new Error("a stored solution is not whole");
-    let cells = places[x.p];
-    if (hands) {
-      let k = 0;
-      cells = hands.flatMap((many, j) => cells.slice(k, (k += many)).filter(() => j % 2 === 0));
-      if (k !== n) throw new Error("a stored solution is not whole");
-      for (let j = 0; j < na * n; j++) see.setInt16(at + na * n + 2 * j, NEVER, true);
-    }
+    const cells = cellsOf(places[x.p], hands);
+    if (hands) for (let j = 0; j < na * n; j++) see.setInt16(at + na * n + 2 * j, NEVER, true);
     const [rounds, freqs, evs] = kinds[x.p];
     const first = rounds.read(cells, round).map((v) => 200 - v);
     freq.forEach((text, a) => freqs.read(cells, text).forEach((v, j) => (see.setUint8(at + (a + 1) * n + cells[j], v), (first[j] -= v))));
@@ -153,48 +148,55 @@ export function entries(list) {
 }
 
 const NEVER = -32768; // the value of a hand that does not get there
-/** The JSON of a pot (`solvedText` in trainer/plain.mjs, which can write a flop that way too) as the unpacked .bin file has it, to the last byte (engine/src/bin/library.rs and multilib.rs say how that is laid out). */
+/** The JSON of a multiway pot (`potText` in trainer/plain.mjs) as the unpacked .bin file has it, to the last byte (engine/src/bin/multilib.rs says how that is laid out). */
 export function bytesOf(text) {
-  const { head, ranges = [], nodes } = JSON.parse(text);
+  const { head, ranges, nodes } = JSON.parse(text);
   const lead = new TextEncoder().encode(text.split("\n", 2)[1].slice('"head":'.length, -1)); // as it was written: 4.0 stays 4.0
-  const pot = !!head.streets;
-  const places = pot ? head.streets.flatMap((s) => s.ranges) : [];
-  const spots = pot ? head.streets.flatMap((s) => s.nodes.map((x) => [x, s.ranges[x.p].n])) : head.nodes.map((x) => [x, head.hands[x.p].length]);
   const base = 4 + lead.length;
   let size = 0;
-  for (const r of places) size += 4 * r.n;
-  for (const [x, n] of spots) size += pot ? (4 * x.acts.length + 1) * n : 3 * x.acts.length * n;
+  for (const s of head.streets) {
+    for (const r of s.ranges) size += 4 * r.n;
+    for (const x of s.nodes) size += (4 * x.acts.length + 1) * s.ranges[x.p].n;
+  }
   const out = new ArrayBuffer(base + size);
   const see = new DataView(out);
   see.setUint32(0, lead.length, true);
   new Uint8Array(out).set(lead, 4);
-  const each = (row, list, put) => {
-    if (row.length !== list.length) throw new Error("a stored solution is not whole");
-    for (let j = 0; j < row.length; j++) put(list[j], row[j]);
+  const lines = nodes.values();
+  const lists = ranges.values();
+  const next = (all) => {
+    const { value, done } = all.next();
+    if (done) throw new Error("a stored solution is not whole");
+    return value;
   };
-  const all = new Map();
-  const upTo = (n) => all.get(n) || (all.set(n, Array.from({ length: n }, (_, i) => i)), all.get(n));
-  places.forEach(({ n, off }, i) => {
-    each(ranges[i].hands, upTo(n), (k, v) => see.setUint16(base + off + 2 * k, v, true));
-    each(ranges[i].weights, upTo(n), (k, v) => see.setUint16(base + off + 2 * (n + k), v, true));
-  });
-  spots.forEach(([x, n], i) => {
-    const { hands = upTo(n), round, freq, ev, noise, eq } = nodes[i];
-    const at = base + x.off;
-    const na = x.acts.length;
-    if (hands.length < n) for (let j = 0; j < na * n; j++) {
-      see.setInt16(at + na * n + 2 * j, NEVER, true);
-      if (pot) see.setUint8(at + 3 * na * n + j, 255);
+  for (const s of head.streets) {
+    const seats = s.ranges.map(({ n, off }) => {
+      const { hands, weights } = next(lists);
+      const list = Array.from(new Rows(n).read([...Array(n).keys()], hands));
+      const sorted = order(s.board, list);
+      list.forEach((c, i) => see.setUint16(base + off + 2 * i, c, true));
+      new Rows(n).read(sorted, weights).forEach((w, j) => see.setUint16(base + off + 2 * (n + sorted[j]), w, true));
+      return { n, sorted, rows: Array.from({ length: 5 }, () => new Rows(n)) };
+    });
+    for (const x of s.nodes) {
+      const { hands, round, freq, ev, noise, eq } = next(lines);
+      const { n, sorted, rows } = seats[x.p];
+      const at = base + x.off;
+      const na = x.acts.length;
+      if (freq.length !== na - 1 || ev.length !== na || noise.length !== na) throw new Error("a stored solution is not whole");
+      const cells = cellsOf(sorted, hands);
+      if (hands) {
+        for (let j = 0; j < na * n; j++) see.setInt16(at + na * n + 2 * j, NEVER, true), see.setUint8(at + 3 * na * n + j, 255);
+        for (let j = 0; j < n; j++) see.setUint8(at + 4 * na * n + j, 255);
+      }
+      const first = rows[0].read(cells, round).map((v) => 200 - v); // the first action was played as often as the others leave
+      freq.forEach((r, a) => rows[1].read(cells, r).forEach((v, j) => (see.setUint8(at + (a + 1) * n + cells[j], v), (first[j] -= v))));
+      first.forEach((v, j) => see.setUint8(at + cells[j], v));
+      ev.forEach((r, a) => rows[2].read(cells, r).forEach((v, j) => see.setInt16(at + na * n + 2 * (a * n + cells[j]), v, true)));
+      noise.forEach((r, a) => rows[3].read(cells, r).forEach((v, j) => see.setUint8(at + 3 * na * n + a * n + cells[j], v)));
+      rows[4].read(cells, eq).forEach((v, j) => see.setUint8(at + 4 * na * n + cells[j], v));
     }
-    if (hands.length < n && pot) for (let j = 0; j < n; j++) see.setUint8(at + 4 * na * n + j, 255);
-    // The first action was played as often as the others leave.
-    each(round, hands, (k, v) => see.setUint8(at + k, 200 - v));
-    for (let a = 0; a < na; a++) {
-      if (a) each(freq[a - 1], hands, (k, v) => (see.setUint8(at + a * n + k, v), see.setUint8(at + k, see.getUint8(at + k) - v)));
-      each(ev[a], hands, (k, v) => see.setInt16(at + na * n + 2 * (a * n + k), v ?? NEVER, true));
-      if (pot) each(noise[a], hands, (k, v) => see.setUint8(at + 3 * na * n + a * n + k, v));
-    }
-    if (pot) each(eq, hands, (k, v) => see.setUint8(at + 4 * na * n + k, v));
-  });
+  }
+  if (!lines.next().done || !lists.next().done) throw new Error("a stored solution is not whole");
   return out;
 }

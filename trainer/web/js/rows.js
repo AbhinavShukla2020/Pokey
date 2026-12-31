@@ -1,4 +1,4 @@
-// How the numbers of a solved flop stand in the hosted copy: plain JSON, every number exact, but nothing said twice. trainer/plain.mjs writes it with
+// How the numbers of a solved flop or multiway pot stand in the hosted copy: plain JSON, every number exact, but nothing said twice. trainer/plain.mjs writes it with
 // this file and js/stored.js reads it. The hands stand in an order in which neighbours play alike, a row says how it differs from one before it,
 // and equal numbers next to each other are counted. That takes 40% of the text of a list of all numbers, and 55% of its way through the network.
 import { COMBOS, parse } from "./cards.js";
@@ -24,6 +24,25 @@ export function order(board, hands) {
   };
   const key = hands.map(place);
   return [...hands.keys()].sort((x, y) => key[x] - key[y]);
+}
+
+/** Who of a sorted list is there (`here`: true or false for each), told in turns: so many are, so many of the next are not, and so on. */
+export function turnsOf(here) {
+  const out = [];
+  for (let k = 0, is = true; k < here.length; is = !is) {
+    const from = k;
+    while (k < here.length && here[k] === is) k++;
+    out.push(k - from);
+  }
+  return out;
+}
+/** And back: those of `sorted` who are there; without `turns` all of them. */
+export function cellsOf(sorted, turns) {
+  if (!turns) return sorted;
+  let k = 0;
+  const out = turns.flatMap((many, j) => sorted.slice(k, (k += many)).filter(() => j % 2 === 0));
+  if (k !== sorted.length) throw new Error("a stored solution is not whole");
+  return out;
 }
 
 /** A list with its runs counted: [n] is n times 0, [n, x] is n times x. */
