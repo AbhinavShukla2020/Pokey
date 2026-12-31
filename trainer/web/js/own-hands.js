@@ -108,7 +108,7 @@ export async function answersOf(x) {
     add(0, () => ({ ...attempt(d, v.chosen, { src: "chart" }), g: v.grade.grade, l: v.grade.loss, t: t + v.i, at: v.i, n: spotName(x, v.i) }));
   }
   for (const y of later(x) || []) {
-    if (!y.g || !counts(y.g) || unsure(y)) continue;
+    if (!y.g || !(counts(y.g) || (y.g.anySize && !y.g.lost)) || unsure(y)) continue; // `anySize`: a right play, as in Practice
     const foe = y.step.seats.find((s, p) => !s.folded && p !== x.hero);
     add(y.street, () => {
       const a = attempt(y.d, y.chosen, { src: y.from === "library" ? "library" : "live", off: y.exploit ?? 0, ...(y.m && { ac: y.m }) });

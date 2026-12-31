@@ -177,9 +177,10 @@ export function layout(id, random = Math.random) {
 const num = (x) => (x < 0.095 ? x.toFixed(2) : x.toFixed(1)).replace(/^0\.00$/, "0");
 /**
  * Why a weakness may go for months without a verdict, or "". Of the bets a simulated player with one bet size made in six weeks only a handful could show it: the
- * size of a bet on the flop is never marked, and later two sizes are mostly worth about the same.
+ * size of a bet on the flop is never marked, and later two sizes are mostly worth about the same. A check that should be a bluff is wrong only from lateLine() in model.js on:
+ * of 24 simulated players who stopped never bluffing 3 were told within 60 days; with the old line of 1.5% of the pot it was 15 within 40.
  */
-export const slowSay = (id) => (/^sizing-/.test(id) ? "This one is slow to prove. We never mark the size of a bet on the flop, and on the turn and river two sizes are often worth about the same. So few of your bets can show it. Until a re-test says better, we do not know whether it has gone." : "");
+export const slowSay = (id) => (/^sizing-/.test(id) ? "This one is slow to prove. We never mark the size of a bet on the flop, and on the turn and river two sizes are often worth about the same. So few of your bets can show it. Until a re-test says better, we do not know whether it has gone." : id === "bluff-check" ? "This one is slow to prove. On the turn and river we call a check wrong only when it clearly costs too much, so few of your hands can show it. Until a re-test says better, we do not know whether it has gone." : "");
 /** A result in plain sentences: {cost, sure, other}, each "" where there is nothing to say. */
 export function saysOf(r) {
   const cost = r.was === null ? "" : `Played the old way, these spots would have cost about ${num(r.was)} bb each. They cost you ${num(r.is)} bb.${r.better || r.is >= r.was ? "" : " Less, but not by enough to be sure."}`;

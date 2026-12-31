@@ -6,7 +6,7 @@ import { follow, fromHistory } from "./hand.js";
 import { shrink } from "./hand-solve.js";
 import { matchFlop } from "./playbot.js";
 import { libraryIndex } from "./tree.js";
-import { plainFlop, planOf, rangesOf, requestOf } from "./own-flop.js";
+import { loadMore, plainFlop, planOf, rangesOf, requestOf } from "./own-flop.js";
 import { ELSEWHERE, begin, busy, check, half, has, listen, phone, ready, roomFor, stateOf, stop } from "./flop-job.js";
 import { again, known } from "./hand-results.js";
 import * as store from "./store.js";
@@ -29,7 +29,7 @@ async function lookAt(hand) {
   if (hand.straddle) return null; // said already
   const s = await shrink(hand);
   if (s.why) return null;
-  const index = await libraryIndex();
+  const [index] = await Promise.all([libraryIndex(), loadMore()]);
   const near = matchFlop({ ...follow(s.hand).h, board: s.hand.board }, index);
   if (near && !near.near) return null;
   const plan = planOf(s.hand, index);

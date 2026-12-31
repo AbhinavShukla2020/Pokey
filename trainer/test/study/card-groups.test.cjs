@@ -1,0 +1,50 @@
+// NODE_PATH=<playwright>/node_modules URL=http://localhost:8123/ node card-groups.test.cjs   Runouts by kind of card: equity at once, the plan once all rivers are solved. SHOTS=folder keeps pictures.
+const { chromium } = require("playwright");
+const url = process.env.URL || "http://localhost:8123/";
+let failed = 0;
+const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
+(async () => {
+  const b = await chromium.launch();
+  for (const [w, height, light] of [[390, 844], [1280, 800, true]]) {
+    const phone = w < 700;
+    const c = await b.newContext({ viewport: { width: w, height }, hasTouch: phone, isMobile: phone });
+    const p = await c.newPage();
+    const errs = [];
+    p.on("console", (m) => m.type() === "error" && !/404|Failed to load/.test(m.text()) && errs.push(m.text()));
+    p.on("pageerror", (e) => errs.push(e.stack));
+    const at = (n) => `${n} at ${w}`;
+    const tap = (s) => (phone ? p.tap(s) : p.click(s));
+    const has = (s, t = 150000) => p.waitForSelector(s, { timeout: t }).then(() => true, () => false);
+    const said = () => p.locator(".run-say").innerText();
+    const wide = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    const shot = (n) => process.env.SHOTS && p.screenshot({ path: `${process.env.SHOTS}/cg-${n}-${w}.png`, fullPage: true });
+    await p.goto(url + "#study");
+    await has(".sf-find");
+    if (light) await p.evaluate(() => import("/js/settings.js").then((m) => m.setSetting("theme", "light")));
+    await p.evaluate(() => import("/js/app.js").then((m) => m.go("study", { mode: "flops", id: "btn-bb-Kh8s7s", steps: [0, 0, "2h", 0] })));
+    await has('.tabs button:has-text("Runouts")');
+    await tap('.tabs button:has-text("Runouts")');
+    ok(await has(".run-say p", 60000), at(`equity alone: ${(await said().catch(() => "")).replace(/\n+/g, " ")}`));
+    ok(/who is ahead|No kind of river/.test(await said()), at("it speaks of who is ahead, not of the plan"));
+    await tap(".run-kind.pick");
+    const [aside, on] = await p.evaluate(() => [document.querySelectorAll(".run.aside").length, document.querySelectorAll('.run-kind.pick[aria-pressed="true"]').length]);
+    ok(aside > 10 && on === 1, at(`a kind shows its cards (${aside} step back)`));
+    await tap(".run-kind.pick");
+    ok((await p.locator(".run.aside").count()) === 0, at("and lets go again"));
+    ok(await wide(), at("it fits"));
+    await shot("equity");
+    await tap('.runouts .seg button:has-text("Strategy")');
+    await tap('.run-tools .btn:has-text("Solve")');
+    ok(await p.waitForFunction(() => /Once all river cards/.test(document.querySelector(".run-groups")?.textContent || ""), null, { timeout: 90000 }).then(() => true, () => false), at("while they are solved it says that it waits"));
+    ok(await p.waitForFunction(() => document.querySelector(".run-say") && !document.querySelector(".run-tools .btn"), null, { timeout: 400000 }).then(() => true, () => false), at(`all solved: ${(await said().catch(() => "")).replace(/\n+/g, " ")}`));
+    ok(/changes the plan most|No clear difference/.test(await said()), at("now it speaks of the plan"));
+    ok(await wide(), at("it still fits"));
+    if (phone) ok(await p.evaluate(() => [...document.querySelectorAll(".run-kind.pick")].every((e) => e.getBoundingClientRect().height >= 43.5)), at("rows are large enough for a finger"));
+    await shot("plan");
+    ok(!errs.length, at("no errors " + errs.slice(0, 2).join(" | ")));
+    await c.close();
+  }
+  await b.close();
+  console.log(failed ? `${failed} FAILED` : "all fine");
+  process.exit(failed ? 1 : 0);
+})();

@@ -7,6 +7,7 @@ import { crowdPot } from "./crowd-pot.mjs";
 const E = await load("study-multi-equity.js");
 const C = await load("cards.js");
 const L = await load("multiway-lib.js");
+L.TURNS.shown = true; // turns solved on the device are not shown for now (hidden-turns.test.mjs); this is about how they are solved
 const S = await load("multiway-solve.js");
 const R = await load("study-multi-runouts.js");
 const P = await load("rangepicker.js");
