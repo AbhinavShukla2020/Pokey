@@ -249,7 +249,8 @@ button.combo[aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}
 .dec{grid-template-columns:minmax(0,1fr) auto}.dec>div{grid-column:1/-1}.dec-says{text-align:start}
 }
 
-.wk-tab{scroll-margin-top:60px}
+.wk-tab{scroll-margin-top:60px}.subs-box:empty{display:none}.subs{justify-self:start}.fn>.btn{justify-self:start}
+@media(max-width:760px){.wk.post .tabs{gap:0;margin-inline:0}.wk.post .tabs button{flex:1}.wk.post .tabs button[aria-pressed=true]::after{inset-inline:0}.subs{display:flex}.subs button{flex:1 0 auto;padding-inline:6px;font-size:14px}}
 #main:has(.study){max-width:1720px}
 .study .pair .noted b{font-size:clamp(9px,.8vw,13px)}.study .pair .noted small{font-size:clamp(9px,.7vw,12px);bottom:1px}
 

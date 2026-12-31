@@ -15,6 +15,7 @@ import { crowd, crowdFacts, isCrowd } from "./crowd.js";
 import { overcome } from "./retest.js";
 import { guessedIn } from "./guessed-answers.js";
 import { gradeStored, wrongSize } from "./size-mark.js";
+import { isOdd } from "./odd-hands.js";
 
 /** Only the latest answers in each group count, so a leak that has been fixed goes away. */
 const RECENT = 150;
@@ -43,18 +44,18 @@ export function flatten(sessions, { all = false } = {}) {
     const score = own ? own.score : GRADES[a.g].score;
     if (!all && (bare || !counts(g))) continue;
     const acts = a.acts.map(readAct);
-    out.push({ ...a, s: a.s || 0, t: a.t || s.start || 0, d: a.d || s.drill || "other", x: acts, kind: kindOf(acts[a.a].t), ...(own && { g, l: own.loss }), score, lost: 1 - score / 100, ...(bare && { guess: true }) });
+    out.push({ ...a, s: a.s || 0, t: a.t || s.start || 0, d: a.d || s.drill || "other", x: acts, kind: kindOf(acts[a.a].t), ...(own && { g, l: own.loss }), score, lost: 1 - score / 100, ...(bare && { guess: true }), ...(isOdd(a) && { od: 1 }) });
   }
   return out.sort((p, q) => p.t - q.t);
 }
 
 /**
- * Does an answer count in an average? Not on a hand that most habits get wrong, and not on one of the player's own choice "Hard" (`hc`): Practice deals more of them to
+ * Does an answer count in an average? Not on a hand that most habits get wrong or an exception among those solved ahead (`od`), and not on one of the player's own choice "Hard" (`hc`): Practice deals more of them to
  * whoever does well, so an average with them in it would fall as somebody gets better. They have a score of their own (`tough` of analyse()), and count for habits, where like
  * is held against like. Old answers are told apart in the same way. Where next to nothing else is there, all count: the first plain answer of somebody who has only played Hard would
  * otherwise turn an average of 55 into 100.
  */
-export const rated = (h) => !h.hc && !isTough(h);
+export const rated = (h) => !h.hc && !h.od && !isTough(h);
 const FEW_RATED = 10;
 /** Are there plain answers enough to leave the hard ones out? */
 const restsOnPlain = (l, x) => x.length >= FEW_RATED || 2 * x.length >= l.length;
@@ -127,7 +128,7 @@ export function compare(hands, kinds) {
 /** How the player's mix of actions compares, with `over` only where patterns.js finds a clear habit behind the difference. */
 function tendencies(hands, leaks) {
   return PLACES.map((p) => {
-    const l = hands.filter(p.has).slice(-RECENT * 2);
+    const l = hands.filter((h) => !h.od && p.has(h)).slice(-RECENT * 2);
     const rows = compare(l, p.kinds).filter((r) => r.you > 0 || r.solver > 0.002);
     const top = leaks.find((x) => x.focus.place === p.id && x.focus.act)?.focus.act;
     return { id: p.id, label: p.label, where: p.where, n: l.length, rows, over: rows.some((r) => r.kind === top && r.you > r.solver) ? top : null };

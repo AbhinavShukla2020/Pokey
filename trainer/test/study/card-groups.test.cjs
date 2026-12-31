@@ -22,8 +22,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await has(".sf-find");
     if (light) await p.evaluate(() => import("/js/settings.js").then((m) => m.setSetting("theme", "light")));
     await p.evaluate(() => import("/js/app.js").then((m) => m.go("study", { mode: "flops", id: "btn-bb-Kh8s7s", steps: [0, 0, "2h", 0] })));
-    await has('.tabs button:has-text("Runouts")');
-    await tap('.tabs button:has-text("Runouts")');
+    await has('.wk-more .tabs button:has-text("More")');
+    await tap('.wk-more .tabs button:has-text("More")');
+    await tap('.subs button:has-text("Runouts")');
     ok(await has(".run-say p", 60000), at(`equity alone: ${(await said().catch(() => "")).replace(/\n+/g, " ")}`));
     ok(/who is ahead|No kind of river/.test(await said()), at("it speaks of who is ahead, not of the plan"));
     await tap(".run-kind.pick");

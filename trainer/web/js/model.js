@@ -190,19 +190,24 @@ const reach = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot
   : Math.max(reached(d), d.street === 1 && d.view?.source === "live" ? LIVE_FLOP : 0) * (SPREAD[d.street] || 1));
 /** How often the solver makes this kind of play: on a stored flop all bets are one play. */
 const oftenKind = (d, i) => (roughSizes(d) ? sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === kindOf(d.acts[i]))) : d.freq[i]);
+/** Is play `i`, or without it any, a first bet of the first player that has a line of its own (LEAD in menu.js)? */
+const leads = (d, i) => d.street === 1 && !d.limits && d.view?.lead > 0 && (i === undefined || d.acts[i].t === "b");
 /** From here on play `i` is called wrong: margin(), but for a seldom play in three pots on the flop (`wrong` in menu.js) and on turns and rivers (lateLine), which has to lose more. Without `i`: for any seldom play. */
-export const wrongLine = (d, i) => (d.street > 1 && !d.limits && (i === undefined || seldomPlay(d.freq, i)) ? Math.max(margin(d), lateLine(d.street)) : roughSizes(d) && d.view.wrong > 0 && (i === undefined || oftenKind(d, i) < 0.15) ? Math.max(margin(d), d.view.wrong) : margin(d));
+export const wrongLine = (d, i) => (d.street > 1 && !d.limits && (i === undefined || seldomPlay(d.freq, i)) ? Math.max(margin(d), lateLine(d.street)) : roughSizes(d) && (d.view.wrong > 0 || leads(d, i)) && (i === undefined || oftenKind(d, i) < 0.15) ? Math.max(margin(d), d.view.wrong || 0, leads(d, i) ? d.view.lead : 0) : margin(d));
+/** wrongLine() for any seldom play, but where only the first player's bets have a line of their own (LEAD) that of a check is margin(). */
+const openLine = (d, i) => (d.street === 1 && i !== undefined && d.view?.lead > 0 && !leads(d, i) ? margin(d) : wrongLine(d));
 /**
  * Has such a play no grade though it loses more than the solution can be off? On a flop it is the ranges that are not known so well; on a turn or river other ranges or more
  * bet sizes turned some of these marks (TURN_WRONG). `share` is what it loses. Then nothing may be said of a loss that is small or that the solution cannot tell: rangesSay() is the reason.
  */
-export const byRanges = (d, share) => !d.limits && share >= margin(d) && share < wrongLine(d);
+export const byRanges = (d, share, i) => !d.limits && share >= margin(d) && share < openLine(d, i);
 export const RANGES_SAY = "other good preflop ranges could change";
 export const LATE_SAY = "other ranges or more bet sizes could change";
+export const LEAD_SAY = "a different answer by the other player could change";
 /** Is a grade withheld for that reason on a turn or river? */
 export const lateOpen = (g) => g?.ranges === "late";
 /** The reason inside a sentence, for a decision or for a grade with `ranges`. */
-export const rangesSay = (x) => (x.street > 1 || lateOpen(x) ? LATE_SAY : RANGES_SAY);
+export const rangesSay = (x) => (x.street > 1 || lateOpen(x) ? LATE_SAY : x.ranges === "lead" || x.view?.lead > 0 ? LEAD_SAY : RANGES_SAY);
 /** Is this a flop whose bet sizes are not reliable (menu.js)? Then sizes are not graded, and a play the solver seldom makes is never right for losing little. */
 export const roughSizes = (d) => d.street === 1 && !d.limits && d.view?.close > 0;
 /** What the tutor has to know about such a flop. */
@@ -216,8 +221,10 @@ export const slight = (d, i) => (roughSizes(d) ? 0 : d.street > 1 && !d.limits &
 const WAS = [0, 0.005, 0.005, 0.0015];
 export const tooFine = (a) => a?.s > 0 && a.off === undefined && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && !(a.np > 2) && !/^mw/.test(a.k)
   && a.l / a.pot < SPREAD[a.s] * Math.max(WAS[a.s], (a.d !== "play" && a.ac) || 0);
+/** Of a hand with plays whose verdict longer solves of a river did not repeat (`d.again`, from `wide` in multiway-lib.js; bot/eval/RIVER-STEADY.md). How far such a play is behind is then not known, so it is neither close nor wrong. */
+export const AGAIN = "Solved again for longer, this hand came out differently";
 /** What is said instead of a cost where there is no grade. `say` writes an amount of big blinds. */
-export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.under ? `A ${g.under} is right here, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and we cannot tell well enough which size is right, so this` : g.anySize ? "Which size is best cannot be told here, so this" : g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.led ? "After this turn it is not sure enough who holds what on the river, so this" : g.thin ? "The solver does this only now and then with this hand: too seldom to call it right, and it loses too little to call it wrong, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${rangesSay(g)}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
+export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.again ? `${AGAIN}, so this` : g.under ? `A ${g.under} is right here, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and we cannot tell well enough which size is right, so this` : g.anySize ? "Which size is best cannot be told here, so this" : g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.led ? "After this turn it is not sure enough who holds what on the river, so this" : g.thin ? "The solver does this only now and then with this hand: too seldom to call it right, and it loses too little to call it wrong, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${rangesSay(g)}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
 /** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
 export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 /** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
@@ -495,6 +502,7 @@ export function fair(d, i) {
  */
 export function grade(d, i, opt = {}) {
   const g = gradeAll(d, i, opt);
+  if (d.again && !counts(g)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, again: true };
   return opt.simple || !(d.street > 1) || !d.ev || d.limits || d.marks || d.multi || g.deep || !isAggro(d.acts[i]) || sizesLike(d, i).length < 2 ? g : bySize(d, i, g);
 }
 /** Whether to bet, and how much: where the kind of play is right, a size of it is judged only by the rule that was tested for sizes. Elsewhere it is neither right nor wrong (`anySize`), but for the size the solver takes most. `wrongSize`: the grade is about the size alone, the play was right. */
@@ -609,8 +617,8 @@ function graded(d, i, { simple = false } = {}) {
     const tell = (k) => (limits ? (limits[k] + 1e-6) / base : margin(d));
     const m = tell(i);
     // Behind, but by less than the solution can be off: neither right nor wrong. `near` is what it comes out behind.
-    const line = limits ? m : Math.max(m, wrongLine(d));
-    if (f < Math.min(0.15, top - 1e-6) && share < line && share >= slight(simple ? { ...d, freq } : d, i)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: loss, ...(!limits && byRanges(d, share) && { ranges: d.street > 1 ? "late" : true }) };
+    const line = limits ? m : Math.max(m, openLine(d, first));
+    if (f < Math.min(0.15, top - 1e-6) && share < line && share >= slight(simple ? { ...d, freq } : d, i)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: loss, ...(!limits && byRanges(d, share, first) && { ranges: d.street > 1 ? "late" : d.view?.lead > 0 ? "lead" : true }) };
     let g = f >= top - 1e-6 ? "best" : f >= 0.15 || share < m ? "good" : share < Math.max(0.025, 2 * m) ? "inaccuracy" : share < Math.max(0.08, 3 * m) ? "mistake" : "blunder";
     if (g === "best" && share > Math.max(0.01, m)) g = "good";
     if (d.street === 3 && !limits && GRADES[g].score === 100 && thinRight(d.freq, d.acts, first)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, thin: true };
@@ -662,7 +670,7 @@ export function attempt(d, i, extra = {}) {
     t: Date.now(), k: d.key, d: d.drill, s: d.street, c: d.hero.cards, b: d.board, p: d.seats[d.hero.seat].name,
     a: i, acts: d.acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")), f: d.freq.map((x) => Math.round(x * 100)), e: d.ev && d.ev.map((x) => Math.round(x * 100) / 100),
     g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: d.pot, n: d.title,
-    ...(d.street && margin(d) > 0.005 && { ac: Math.round(margin(d) * 1e4) / 1e4 }), ...(d.street > 0 && !d.limits && { off: Math.round(reached(d) * 1e4) / 1e4 }), ...(g.close && { cl: 1 }), ...(isHint(d) && { hint: 1 }), ...(d.opened && { opened: d.opened }), ...(d.hard !== undefined && { hd: d.hard }), ...(d.worth && { fi: fineOf(d) }), ...(d.step && { st: d.step }), ...openKept(d, i, g), ...(d.street && d.toCall > 0 && { tc: Math.round(d.toCall * 100) / 100 }), ...extra,
+    ...(d.street && margin(d) > 0.005 && { ac: Math.round(margin(d) * 1e4) / 1e4 }), ...(d.street > 0 && !d.limits && { off: Math.round(reached(d) * 1e4) / 1e4 }), ...(g.close && { cl: 1 }), ...(isHint(d) && { hint: 1 }), ...(d.opened && { opened: d.opened }), ...(d.hard !== undefined && { hd: d.hard }), ...(d.worth && { fi: fineOf(d) }), ...(d.step && { st: d.step }), ...(d.odd && { od: 1 }), ...openKept(d, i, g), ...(d.street && d.toCall > 0 && { tc: Math.round(d.toCall * 100) / 100 }), ...extra,
   };
 }
 /** What a stored answer says where the play was right and nobody can tell which size is best (size-mark.js). "unsure" alone counts for nothing, then and later. */

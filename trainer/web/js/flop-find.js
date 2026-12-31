@@ -59,8 +59,9 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 export function patterns(rows, want, known) {
   const pool = find(rows, { pot: want.pot, seat: want.seat, tex: want.does?.length ? want.tex : [] });
   const pots = [...new Set(pool.map((r) => r.x.match))].map((m) => pool.filter((r) => r.x.match === m));
+  const least = want.least ?? FEW.kind; // flops of a kind that a pot needs to count
   const against = (inside, f, gap) => {
-    const l = pots.map((p) => [p.filter(inside), p.filter((r) => !inside(r))]).filter(([a, b]) => a.length >= FEW.kind && b.length >= FEW.kind).map(([a, b]) => [mean(a, f), mean(b, f)]);
+    const l = pots.map((p) => [p.filter(inside), p.filter((r) => !inside(r))]).filter(([a, b]) => a.length >= least && b.length >= least).map(([a, b]) => [mean(a, f), mean(b, f)]);
     if (l.length < APART.pots) return null;
     const [a, b] = [0, 1].map((i) => sum(l.map((y) => y[i])) / l.length);
     const same = l.filter(([y, z]) => (y - z) * (a - b) > 0).length;

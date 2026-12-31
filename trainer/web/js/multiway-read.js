@@ -48,6 +48,8 @@ export function closest(d, i) {
   return rival(d, i) < 0 ? -1 : KIND(d.acts[i]) === KIND(d.acts[best]) ? rival(d, i)
     : d.ev.reduce((m, e, k) => (KIND(d.acts[k]) === KIND(d.acts[i]) && d.ev[best] - e <= d.limits[k] + 1e-6 && e > d.ev[m] ? k : m), i);
 }
+/** Is this a kind of play whose verdict longer solves did not repeat (`d.again`)? Then "too close" would be a wrong word for it. */
+export const another = (d, j) => !!d.again?.some((k) => KIND(d.acts[k]) === KIND(d.acts[j]));
 /** The plays marked as big mistakes for this hand, in words: "folding", "calling and raising", "betting 75% and 125%". Sizes only where another size has no mark. */
 export function markedPlays(d) {
   const out = [];

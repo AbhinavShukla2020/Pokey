@@ -4,7 +4,7 @@ import { threeBetOf } from "./bb-exact.js";
 import { nearly } from "./close-opens.js";
 import { never, verdict } from "./honest.js";
 import { why } from "./why.js";
-import { deepSay, isHint, actLabel, counts, grade, kindOf, lateOpen, mainOf, rangesSay } from "./model.js";
+import { AGAIN, deepSay, isHint, actLabel, counts, grade, kindOf, lateOpen, mainOf, rangesSay } from "./model.js";
 import { settled } from "./tutor-crowd.js";
 import { unit } from "./setup.js";
 import { taught } from "./beginner-words.js";
@@ -32,7 +32,8 @@ function aim(d, chosen, simple) {
   if (close?.v === "close" && close.rough) return `The app shows "Not sure" and gives no grade: the chart seldom does this, but we could not measure the hand well enough to call it wrong. The first sentence says so, as the app does: "${verdict(d, chosen, { simple })}" Do not call it wrong and do not say that it loses money, and do not call it just as good either: nobody knows. Then say why the chart leans the way it does.`;
   if (close?.v === "close") return `The app shows "Close" and gives no grade: the hand was measured by itself and came out close. The first sentence says so, as the app does: "${verdict(d, chosen, { simple })}" Do not call it wrong and do not say that it loses money. Then say why the better side is a little better, if one is, and that nothing much hangs on it.`;
   if (lateOpen(g)) return `The app gives no grade: the player's choice comes out ${g.near.toFixed(2)} bb behind, but ${rangesSay(g)} that. Say that the solver's play is the better one here, and that the player's gets no grade for this reason. Do not call it a mistake, and do not call the two close.`;
-  if (g?.near !== undefined) return `The app gives no grade: the player's choice comes out ${g.near.toFixed(2)} bb behind, ${g.ranges ? "but good preflop ranges other than ours could change that" : "less than this solution can be off"}. Say that it is too close to call right or wrong, and which way it leans. Do not call it a mistake.`;
+  if (g?.again) return `The app gives no grade: ${AGAIN.toLowerCase()}. Say that first. Do not call the player's choice right or wrong, do not call the plays close, and name no cost.`;
+  if (g?.near !== undefined) return `The app gives no grade: the player's choice comes out ${g.near.toFixed(2)} bb behind, ${g.ranges === "lead" ? `but ${rangesSay(g)} that` : g.ranges ? "but good preflop ranges other than ours could change that" : "less than this solution can be off"}. Say that it is too close to call right or wrong, and which way it leans. Do not call it a mistake.`;
   if (d.multi?.node.doubt === null) return "Spots like this one are not graded, because the solution is too rough. Say that first. Do not call the player's choice right or wrong and do not say which choice is better. Then say what there is to think about here: the hand, the price if there is one, and who can still act.";
   if (g?.under) return `The app gives no grade: a ${g.under} is right here, but this very size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and which size is right cannot be told well enough. Say exactly that first, then why a ${g.under} is right. Do not call the player's play right or wrong, and name no better size.`;
   if (g?.anySize) return `${d.acts[chosen].t === "b" ? "Betting" : "Raising"} is right here: say that first, then why. Which size is best cannot be told, so call the player's size neither right nor wrong and name no better one.`;

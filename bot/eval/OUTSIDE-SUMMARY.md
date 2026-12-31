@@ -2,8 +2,9 @@
 
 31 December 2026. Details and limits: `OUTSIDE-CHECK.md` (two players), `GTOPEN-THREE.md` on branch `gtopen-three` (three players).
 
-**In short.** We gave the same hands to GTOpen, a free solver written by other people that shares no code with ours. Everything two-player that we tried agrees: of the plays the app calls wrong, at most 1 in 80
-turned out to be fine on nine of the ten flops, and 1 in 44 on the tenth. No play it calls right was wrong on any flop. But these are samples: 10 of the app's 2,424 stored two-player flops, plus 6 turns and 6 rivers. Most kinds of pot have never been checked.
+**In short.** We gave the same hands to GTOpen, a free solver written by other people that shares no code with ours. On two-player hands it agrees with ours almost everywhere. No play the app calls right was wrong on any flop.
+Of the plays it calls wrong, a few were really fine: at most 1 in 40 on 17 of the 18 flops, and 1 in 13 on one of them. Nearly all of those were close calls, and we now leave most of them without a grade.
+But these are samples: 18 of the app's 2,424 stored two-player flops, plus 6 turns and 6 rivers. Many kinds of pot have never been checked.
 
 **What this can and cannot show.** GTOpen got our starting hands and our bet sizes. So it checks whether our solver works out the answer correctly. It does not check whether the starting hands themselves are right.
 
@@ -13,12 +14,12 @@ Pots are named by who raised and who called. "Wrong marks" means marks of the ap
 
 | Kind of pot | Stored | Checked | Result |
 |---|---|---|---|
-| Button raises, big blind calls | 582 | 2 | Good. 0.23% wrong marks, none a big mistake. All were ace-jack betting into the raiser on Qh8h4s, a close call |
-| Cutoff raises, big blind calls | 133 | **0** | **Not checked yet.** Only one turn and one river were, both good. Two flops are chosen and wait for computer time |
+| Button raises, big blind calls | 582 | 6 | Good. 0.34% wrong marks, no big mistakes. On one flop, Ad8d4d, it was 1.2%, more than we allow for the pot as a whole. Three of the six have all three cards of one suit |
+| Cutoff raises, big blind calls | 133 | 2 | Good. No wrong marks |
 | Hijack raises, big blind calls | 136 | 2 | Good. No wrong marks |
 | Under the gun raises, big blind calls | 137 | 2 | Good. No wrong marks |
-| Small blind raises, big blind calls | 114 | 0 | Never as a flop. One turn and one river were good |
-| Someone else than the big blind calls a raise | 207 | 0 | **Never** |
+| Small blind raises, big blind calls | 114 | 1 | Good. 0.05% wrong marks, none big. One turn and one river were good too |
+| Someone else than the big blind calls a raise (ten pots) | 207 | 1 | Good on that one flop (under the gun raises, cutoff calls): 0.53% wrong marks, none big. The other nine pots: **never** |
 | Pots after a big raise to 5 bb | 180 | 0 | **Never** |
 | A raise over a player who limped | 48 | 0 | **Never** |
 | Button raises, big blind 3-bets, button calls | 174 | 1 | Good. 0.23% wrong marks, none big |
@@ -27,7 +28,13 @@ Pots are named by who raised and who called. "Wrong marks" means marks of the ap
 | 3-bet pots after a raise to 4.2 bb | 60 | 2 | Good. 0.23% wrong marks on one (nearly all of it one hand, a pair of aces, and there we were off by a lot), none on the other |
 | 4-bet pots | 13 | 1 | Good. 0.17% wrong marks, none big |
 
-Practice by itself deals only the first four kinds after the flop. Of those, the cutoff's raise is the gap.
+Practice by itself deals only the first four kinds after the flop. The button's pot rests on six flops, the other three on two each. That can show a fault but cannot prove the hundreds of other flops.
+
+**Decided after we had seen these figures.** Most of the marks that GTOpen contradicted were one decision: the first player bets the flop at once, with a hand that never does. We said such a bet loses 1.5 to 1.7% of the pot, GTOpen 1.0 to 1.5%.
+So in the button's pot and in the ten pots where somebody other than the big blind calls, such a bet is now called wrong only from 2% on. Below that it gets no grade. It never becomes right.
+This touches at most 1.6% of the questions of any of these pots, and next to none of those Practice deals. Because we chose it after seeing the flops, they do not prove that it is the right line. For the ten pots it rests on a single flop.
+
+**Decided before.** Because Ad8d4d stood out, we checked two more flops of one suit and wrote down first what would follow. Both were good, so nothing was changed there.
 
 ## Two players, turns and rivers
 
@@ -73,6 +80,6 @@ Nine example hands whose values GTOpen publishes: ours came within 0.02% of the 
 
 ## What to check next
 
-1. The two cutoff flops, because Practice deals that pot.
-2. More button flops: 2 of 582 is thin, and it is the pot with the most stored flops.
-3. One flop where the small blind raises, and one where somebody other than the big blind calls.
+1. The biggest gaps: a 3-bet pot from another seat than the button's, and a pot after a 5 bb raise.
+2. One more pot where somebody other than the big blind calls, because the new line there rests on one flop.
+3. More turns and rivers: twelve is few for something the app works out new every time.

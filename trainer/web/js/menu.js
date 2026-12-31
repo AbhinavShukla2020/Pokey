@@ -57,6 +57,31 @@ export const wrongFromKey = (key) => {
   return line ? wrongFromLine(line.split("-")) : wrongFrom(/^([a-z]+-bb)-(?:[2-9TJQKA][cdhs]){3}$/.exec(k)?.[1]);
 };
 /**
+ * The first player's first bet on the flop, where the big blind called the button's raise or somebody other than the big blind called a raise: wrong only from this share of the pot, below it has no grade.
+ * What a bet costs that nearly nobody makes there hangs on how the other player answers it. Another solver, with every play followed up well, put most of the marks that turned at this decision, between 1.5 and 2%
+ * (bot/eval/OUTSIDE-CHECK.md, fourth part). Decided after those flops were seen, so it is a doubt that takes grades away and no measured line. It touches 0.5 to 1.6% of the questions of these pots.
+ * Not in sb-bb, though it has the 1.5% line too: on its flop none of the marks that turned was a first bet, and there it would take grades from the raiser's continuation bet for no reason.
+ * LEADS: the pots, with the places of the raise and of the call before the flop (0 is the first of six, 5 the big blind).
+ */
+export const LEAD = 0.02;
+const LEADS = { "btn-bb": [3, 5], "utg-hj": [0, 1], "utg-co": [0, 2], "utg-btn": [0, 3], "utg-sb": [0, 4], "hj-co": [1, 2], "hj-btn": [1, 3], "hj-sb": [1, 4], "co-btn": [2, 3], "co-sb": [2, 4], "btn-sb": [3, 4] };
+export const leadFrom = (match) => (Object.hasOwn(LEADS, match ?? "") ? LEAD : 0);
+/** The same for the betting before the flop, tokens as in wrongFromLine(). With `seat` (as in SEATS of model.js): 0 unless that player acts first on the flop. */
+export const leadFromLine = (line, seat) => {
+  const [l, more] = [line.slice(-6), line.slice(0, -6)];
+  if (l.length !== 6 || more.length > 2 || more.some((t) => t !== "f")) return 0;
+  const pot = Object.values(LEADS).find(([up, call]) => l.every((t, i) => (i === up ? /^r[\d.]+$/.test(t) && +t.slice(1) <= 3.5 : t === (i === call ? "c" : "f"))));
+  // Seats are counted from the small blind, tokens from the first to act before the flop. After it the lowest seat acts first.
+  return pot && (seat === undefined || seat === Math.min(...pot.map((i) => (more.length + i + 2) % line.length))) ? LEAD : 0;
+};
+/** The same for the key of an answer. Only the first decision has nothing behind the stroke: "btn-bb-Kd8c5h|". */
+export const leadFromKey = (key) => {
+  const [k, way] = String(key || "").replace(/^play-/, "").split("|");
+  if (way !== "") return 0;
+  const [, line] = /^f:([^:]+):100(?:x\d)?:/.exec(k) || [];
+  return line ? leadFromLine(line.split("-")) : leadFrom(/^([a-z]+-[a-z]+)-(?:[2-9TJQKA][cdhs]){3}$/.exec(k)?.[1]);
+};
+/**
  * Is the size of a bet right on a stored flop? A mark of its own, beside that for betting at all, which it never changes. Plan, rule and counts: bot/eval/SIZE-FLOP.md.
  *   Wrong: a size the hand gives under 15% of its bets, at least TOO_BIG of the pot behind its best size, and that is a smaller one. A bet that is too small is never called wrong: that did not hold.
  *   Fine: a size the hand gives at least a quarter of its bets.

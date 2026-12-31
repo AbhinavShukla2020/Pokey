@@ -2,8 +2,12 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { stopWorkers } from "../core/shim.mjs";
-import { text } from "../../first-spots.mjs";
+import { text, words } from "../../first-spots.mjs";
 
 const want = await text();
 after(stopWorkers);
@@ -12,6 +16,30 @@ const [{ FIRST, chartOf }, S, M, W, C] = await Promise.all(["first-spots", "seat
 
 test("the charts Home brings along are the solver's (else: node trainer/first-spots.mjs)", () => {
   assert.equal(fs.readFileSync(new URL("../../web/js/first-spots.js", import.meta.url), "utf8"), want);
+});
+
+test("the reasons it brings along are word for word what the app says once the solver is here (else: node trainer/first-spots.mjs)", async () => {
+  const WHY = JSON.parse(fs.readFileSync(new URL("../../web/data/first-why.json", import.meta.url), "utf8"));
+  // One hand in six, or all of them with ALL=1 (two minutes): they are made of the same sentences. Each has to be there, with the same words.
+  for (const [line, hands] of Object.entries(await words(process.env.ALL ? 1 : 6))) for (const [k, said] of Object.entries(hands)) assert.deepEqual(WHY[line][k], said, `${k} in "${line}"`);
+  assert.ok(WHY["f f f"].JTo.every(([lead, tip]) => lead && tip), "the hand of the first screen has them for both answers");
+});
+
+test("a copy with other words is not packed, and the message names the command", () => {
+  const web = fileURLToPath(new URL("../../web/", import.meta.url));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "first-"));
+  try {
+    fs.symlinkSync(web + "js", path.join(dir, "js"));
+    fs.mkdirSync(path.join(dir, "data"));
+    const own = JSON.parse(fs.readFileSync(web + "data/first-why.json", "utf8"));
+    for (const said of Object.values(own["f f f"])) said[1][0] += " Changed."; // a sentence of the button's raises, as a new wording would be
+    fs.writeFileSync(path.join(dir, "data/first-why.json"), JSON.stringify(own));
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL("../../first-spots.mjs", import.meta.url)), "check", dir], { encoding: "utf8" });
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /first-why\.json.*\n  node trainer\/first-spots\.mjs/);
+  } finally {
+    fs.rmSync(dir, { recursive: true });
+  }
 });
 
 test("every hand of them gets the same grade before and after the solver is here", async () => {

@@ -7,6 +7,8 @@ out="$1"
 mkdir -p "$out"
 cd "$(dirname "$0")/.."
 git archive HEAD:trainer/web | tar -x -C "$out"
+# The first hands on Home and their reasons are written ahead: they have to be what this very copy would say.
+node trainer/first-spots.mjs check "$out" || exit 1
 rm -r "$out/icons" "$out/sw.js" "$out/manifest.webmanifest" "$out/package.json"
 grep -vE 'rel="(manifest|icon|apple-touch-icon)"|apple-mobile-web-app-title|js/install\.js' "$out/index.html" > "$out/index.tmp"
 mv "$out/index.tmp" "$out/index.html"
@@ -14,4 +16,6 @@ sh trainer/no-paths.sh "$out" || { echo "a file names a folder on this computer;
 # Charts, flops and pots go out as readable JSON in place of .bin files, under names that change with their content (pack.mjs says why).
 node trainer/loads.mjs "$out"
 node trainer/pack.mjs "$out"
+# The host reads every file before others may open the page: nothing encoded goes out.
+node trainer/encoded.mjs "$out" || { echo "the copy has something in it that nobody can read"; exit 1; }
 cd "$out" && find . -type f | sed 's|^\./||' | sort

@@ -40,6 +40,7 @@ const doors = (open) => [
     { name: "Facing a bet", text: "Fold, call and raise against each size", find: "defend defence big blind answer check-raise", go: () => open("flops", { facing: true }) },
     { name: "What each hand does", text: "Top pair, draws, nothing: who bets and who checks", find: "by hand kinds value bluff", go: () => open("flops", { hands: true }) },
     { name: "Compare the seats", text: "The same flop after an early and a late raise", find: "by seat position openers utg button", go: () => open("flops", { seats: true }) },
+    { name: "Kinds of board", text: "Which flops the raiser bets, 3-bet pots too", find: "texture high card paired monotone 3-bet cbet", go: () => open("flops", { boards: true }) },
     { name: "Turn cards", text: "Which turns the raiser bets again", find: "barrel next card runouts second", go: () => open("flops", { turns: true }) },
     { name: "River cards", text: "Whom each river helps, after a checked or a bet turn", find: "last card runouts scare flush completes", go: () => open("flops", { rivers: true }) },
   ]],

@@ -178,7 +178,7 @@ test("a wrong choice is answered, a right one is not told off", async () => {
   const d = await decision("pf|f f f|100", "AhAd");
   await drills.rangeEquity(d);
   const [f, r] = ["f", "r"].map((k) => d.acts.findIndex((a) => a.t === k));
-  assert.match(why(d, f).plain.text, /^Folding is a big mistake here\. It throws away/);
+  assert.match(why(d, f).plain.text, /^Folding is a big mistake here\. If you folded for fear of a better hand: /);
   assert.doesNotMatch(why(d, r).plain.text, /Folding|feels safe/);
   let wrong = 0;
   for (const { d, t } of all.filter((x) => !seldom(x.d))) for (const i of d.acts.keys()) {
@@ -200,6 +200,16 @@ test("a surely wrong choice is told first what was wrong with the idea behind it
     assert.ok(p.text.length <= 420, p.text);
   }
   assert.ok(n > 40 && said >= 0.7 * n, `${said} of ${n}`);
+});
+
+test("before the flop too, and short enough for a phone", async () => {
+  for (const [key, hole, i, say] of [["pf|r2.5 f f f f", "5h4h", "f", /^Folding is .*mistake here\. If you folded because 54s looks weak: you win .*, and this price needs only /], ["pf|r2.5 f f f", "KhTd", "c", /mistake here\. If you called because KTo looks good enough: when UTG has a king or a ten too/]]) {
+    const d = await decision(key, hole);
+    await drills.rangeEquity(d);
+    const text = why(d, d.acts.findIndex((a) => a.t === i)).plain.text;
+    assert.match(text, say);
+    assert.ok(text.length <= 305, text);
+  }
 });
 
 test("a price is said as at the table", () => {
@@ -278,4 +288,34 @@ test("a wrong fold first in is not answered with a rule that asks for better han
   assert.ok(tips.fold.size > 0);
   for (const t of tips.fold) assert.doesNotMatch(t, /the better your hand must be/);
   assert.ok([...tips.raise].some((t) => /the better your hand must be|from (?:UTG|every seat)/.test(t)), "after a raise it is about seats: " + [...tips.raise].join(" | "));
+});
+
+test("a right answer on a hand the habits get wrong begins with the play they make, and a plain one is one sentence", async () => {
+  const at = async (line, cards) => { const d = await decision(line, cards); await drills.rangeEquity(d); return [d, await preTruth(d), model.mainOf(d)]; };
+  const [d, t, i] = await at("pf|f f", "Kd9d");
+  const p = why(d, i).plain;
+  assert.equal(p.lure, "fold");
+  assert.match(p.text, /^Folding feels safe because K9s looks weak, but a raise wins the blinds right there /);
+  const ok = (text) => plainPre({ ...p, text }, t, d, i)[0].ok;
+  assert.ok(ok(p.text));
+  assert.equal(ok("Folding feels safe because K9s looks weak, but a raise wins the blinds right there nine times in ten."), false);
+  assert.equal(ok("Calling is tempting because K9s looks good enough, but it is mostly better hands that go on."), false);
+  const [e, , j] = await at("pf|", "7d2c");
+  assert.equal(why(e, j).plain.short, "", "nobody opens 72");
+  assert.ok(why(e, j).plain.text.length > 40, "the whole reason is still there");
+});
+
+test("a price that is missed by less than the count can tell is not the reason", async () => {
+  const d = await decision("pf|f f r4 f", "Ts9s");
+  await drills.rangeEquity(d);
+  for (const i of d.acts.keys()) assert.doesNotMatch(why(d, i).plain.text + why(d, i).lines.join(" "), /not win often enough|too little for a call/);
+});
+
+test("the talk knows what stands under the answer and what breaks the other plays", async () => {
+  const { gather } = await load("tutor-facts.js");
+  const d = await decision("pf|f f r4 f", "Ts9s");
+  const call = d.acts.findIndex((a) => a.t === "c");
+  const facts = (await gather(d, call)).join("\n");
+  assert.ok(facts.includes(why(d, call).plain.text));
+  assert.match(facts, /If you raised because T9s looks good enough: /);
 });

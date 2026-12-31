@@ -99,7 +99,8 @@ test("a pot with three players, stored and on the screen", async (t) => {
 
 test("an answer is explained with no network and no key", async (t) => {
   const a = await open(t);
-  await a.until(`document.querySelector(".ld-play")?.click(); const b = document.querySelector("#main button.act"); b?.click(); return !!b`);
+  // The hand on the first page can be answered as it stands.
+  await a.until(`const b = document.querySelector("#main button.act"); b?.click(); return !!b`);
   const words = await a.until(`const t = document.querySelector("#main .hm-after")?.innerText || ""; return /Remember:/.test(t) && t`);
   t.diagnostic(words.split("\n").filter((x) => x.length > 60).slice(0, 2).join(" / "));
 });
@@ -244,7 +245,9 @@ test("a hand after the flop is dealt and graded, a turn is solved, River cards o
     const tree = await openFlop(x.id);
     const card = ["2c", "2d", "3h", "4s"].find((c) => !x.board.includes(c));
     const at = performance.now();
-    const n = await tree.node([0, 0, card]);
+    let n;
+    // Practice may still be solving ahead and take the solver back: the app's own screens ask again then, too.
+    for (let go = 0; !n; go++) n = await tree.node([0, 0, card]).catch((e) => { if (e.message !== "stopped" || go > 8) throw e; return new Promise((r) => setTimeout(r, 300)); });
     return { id: x.id, card, street: n.street, acts: n.acts.length, ms: performance.now() - at };`);
   assert.equal(v.street, 2);
   assert.ok(v.acts >= 2);
