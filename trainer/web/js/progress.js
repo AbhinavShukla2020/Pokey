@@ -30,6 +30,7 @@ import { taught } from "./beginner-words.js";
 import { drillCard, drillHelp, drillsReady, drillTool, liveView, openTutor } from "./tutor.js";
 import { closeOpens, inWords } from "./close-opens.js";
 import { reasoning, reasoningFacts, weekLine } from "./reasoning.js";
+import { thenLine } from "./leak-then.js";
 import { reasoningSay, reasoningView } from "./reasoning-view.js";
 
 /** Weaknesses practice deals spots for now: see trust.js. */
@@ -329,7 +330,7 @@ export async function show(el) {
     return h("div.pg-leak",
       list.length === 1 && h("p.pg-tag.sure", headOf(1)),
       h("h2", list.length > 1 ? headOf(list.length) : x ? x.title : few ? "Too few answers to name a leak" : "No leak is proven"),
-      x ? leaksView(list, shut ? "" : x.id, { open: (m) => go("practice", { attempt: m, from: "progress" }), turn, drill: drillOf, icon })
+      x ? leaksView(list, shut ? "" : x.id, { open: (m) => go("practice", { attempt: m, from: "progress" }), turn, then: (l) => thenLine(l, all), drill: drillOf, icon })
         : [h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."), example(miss, "Your costliest miss lately")],
       h("button.btn.main", { type: "button", onclick: first.open }, firstWords(first)),
       h("p.soft.pg-focus", first.id === "session" ? `${first.text} ` : "", f && [chosen ? "The goal you chose for this week: " : "This week's focus: ", h("b", f.title), own?.sure === "early" ? ". That is an early sign, not proven." : ".", !x && ` ${f.why}`]),
