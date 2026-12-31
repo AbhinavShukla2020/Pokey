@@ -46,7 +46,9 @@ test("a real habit is found, named exactly, and becomes the plan", () => {
   // theirs is the wrong one in at most two of them. So the app finds nothing, rightly; the drill "How much to bet" is for that. What was known before that:
   // "One bet size" was asked of five players at 40% and 60%. With 84 players it is named for 51% and shows some sign for 71%, and with EARLY (menu.js) for 46% and 68%:
   // five players miss that by chance alone. So twelve play, and the lines are where such a rate falls under them about once in fifty.
-  for (const [name, clear, seen, n, days] of [["calls from the blinds", 1, 1, 3, 18], ["never bluffs", 0.5, 0.8, 12, 28], ["one pair with many in", 0.4, 0.6, 5, 28]]) {
+  // "Calls from the blinds" is named for 38 of 40 (39 with the hands before 31 December 2026) and shows some sign for all. All of three was asked, which one in seven sets of hands misses by chance; ten of twelve is missed by one in fifty,
+  // and a real fall to 70% passes less often than with three.
+  for (const [name, clear, seen, n, days] of [["calls from the blinds", 0.8, 1, 12, 18], ["never bluffs", 0.5, 0.8, 12, 28], ["one pair with many in", 0.4, 0.6, 5, 28]]) {
     const l = some(name, n, { days });
     const got = `${name}: ${JSON.stringify(l.map((r) => [last(r).leaks.map((x) => x.title), last(r).signTitles]))}`;
     assert.ok(share(l, (r) => last(r).says.includes(2)) >= clear, got);

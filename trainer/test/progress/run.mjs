@@ -55,7 +55,8 @@ export function priced(x) {
 const gone = (a) => String(a.k).startsWith("mw|") && noLonger(a);
 const readAll = (file) => readPool((/gz$/.test(String(file)) ? zlib.gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file)).toString().trim().split("\n").map((l) => JSON.parse(l)).filter((p) => !gone(p.a)).map((p) => JSON.stringify(today(priced(p)))).join("\n"));
 /** Rivers with several players as they are graded now: a play that lost its mark since (RIVERS in model.js) has none here either, and the rest are answers of today.
- * Where the best play has none, Practice does not deal the hand (`gradable` in multiway.js), so it is not in here. */
+ * Where the best play has none, Practice does not deal the hand (`gradable` in multiway.js), so it is not in here.
+ * Those in pool.jsonl.gz were dealt anew on 31 December 2026 (180 for each of the four drills), so this matters for older files. */
 export async function poolOf(file = new URL("pool.jsonl.gz", import.meta.url)) {
   const pool = readAll(file);
   await riversToday(pool.all.map((p) => p.a));

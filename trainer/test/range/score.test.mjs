@@ -10,7 +10,7 @@ const { explain, codesOf, WHY } = await import("../../web/js/range-words.js");
 const { Tree, openFlop } = await import("../../web/js/tree.js");
 const { stored } = await import("../../web/js/stored.js");
 const { COMBOS, CLASS, combo, name, parse } = await import("../../web/js/cards.js");
-const { RARE, SEATS, isAggro, kindOf } = await import("../../web/js/model.js");
+const { RARE, SEATS, grade, isAggro, kindOf } = await import("../../web/js/model.js");
 const { stopWorkers } = await import("../core/shim.mjs");
 after(stopWorkers);
 
@@ -63,6 +63,16 @@ test("what the solution cannot settle counts neither way", () => {
   const r = S.judge(S.lineup(d), { [c("AsKs")]: 1, [c("7h7d")]: 0 });
   assert.equal(r.lost, 0);
   assert.ok(Math.abs(r.open - 0.5) < 1e-9 && Math.abs(r.right - 0.5) < 1e-9);
+});
+test("a turn: a right bet of a size that cannot be judged is right, as in Practice", () => {
+  // Betting is clearly right, and the two sizes are worth nearly the same.
+  const turn = made([["AsKs", [0, 0.9, 0.1], [2, 6, 5.8]]], act, { source: "live", street: 2, board: parse("Kd8c5h2s") });
+  Object.assign(turn.d, { street: 2, board: turn.d.view.board });
+  assert.equal(grade(S.withHand(turn.d, turn.c("AsKs")), 2).grade, "unsure", "neither right nor wrong by itself");
+  const l = S.lineup(turn.d);
+  const r = S.judge(l, { [turn.c("AsKs")]: 2 });
+  assert.deepEqual([r.right, r.open, r.wrong, r.lost], [1, 0, 0, 0]);
+  assert.equal(S.judge(l, { [turn.c("AsKs")]: 0 }).wrong, 1);
 });
 test("blocked cards", () => {
   // AsKh shares a card with AhKh of the other range, so it is dealt half as often as 7h7d. A hand with a card of the board is not dealt at all.

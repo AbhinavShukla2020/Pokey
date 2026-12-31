@@ -140,7 +140,7 @@ async function main() {
       // First-in hands that are too close to call are not among the graded ones, and are named beside them for that reason.
       const n = +/\b(\d+)\s*spots/i.exec((await p.innerText(".pr-sum")).replace(/\s+/g, " "))?.[1];
       const [, more, why] = /(\d+) more answers? (?:is|are) not graded and not counted: ([^.]+)\./.exec(await p.innerText(".pr.over")) || [, 0, ""];
-      ok(n + +more === 20 && (!+more || /too close to call wrong/.test(why)), `and its summary has all of them ${at}: ${n} graded, ${more} not ${why}`);
+      ok(n + +more === 20 && (!+more || /too close to call wrong|not measured well enough/.test(why)), `and its summary has all of them ${at}: ${n} graded, ${more} not ${why}`);
     }
     ok(!errs.length, `no errors ${at} ${errs.slice(0, 2)}`);
     await ctx.close();

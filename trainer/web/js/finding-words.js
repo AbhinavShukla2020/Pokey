@@ -3,6 +3,7 @@
 //
 // `what` has to be true of every finding with that id, proven or not: it names the kind of mistake and never how often it happens.
 // `why` is general advice about the game, not something measured on the player.
+import { kindOf } from "./model.js";
 import { finding, traps } from "./patterns.js";
 
 const ON = { flop: " on the flop", turn: " on the turn", river: " on the river" };
@@ -11,7 +12,7 @@ const ON = { flop: " on the flop", turn: " on the turn", river: " on the river" 
 const POST = {
   "facing-fold": (at, river) => [`You let go of hands${at} that are good enough to call a bet.`, `The other player then wins the pot without having to show anything. ${river ? "The pot is at its biggest here, so a wrong fold gives up the most." : "If a bet is all it takes, they can bet any hand at you."}`],
   "facing-call": (at, river) => [`You pay off bets${at} with hands that should be folded.`, river ? "There is no card left to save you. If your hand beats only a bluff, you lose the call every time they have it." : "You lose the call, and often a second and bigger one on the next street, with a hand that was behind all along."],
-  "facing-raise": (at) => [`You raise bets${at} with hands that would do better by calling or folding.`, "The hands you beat fold and the ones that beat you stay in. You end up in a bigger pot with the worse hand."],
+  "facing-raise": (at) => [`You raise bets${at} with hands that would do better by calling or folding.`, "Mostly the hands that beat you stay in. You end up in a bigger pot with the worse hand."],
   "first-check": (at, river) => [`You check hands${at} that should bet.`, river ? "It is your last chance to be paid by a worse hand, or to make a better one fold." : "Worse hands get to see the next card for free, and better ones are never asked to fold."],
   "first-raise": (at) => [`You bet hands${at} that should check.`, "The hands you beat fold and the ones that beat you call. So the bet wins little when it works and loses a whole bet when it does not."],
 };
@@ -58,15 +59,28 @@ const AREA = {
   "pre-limpers": ["spots behind limpers", "They come up a lot in live games, so small mistakes add up."],
 };
 
-/** {what, why} of a finding by its id, or null for one that is not known here. */
-export function plainly(id) {
+/** Why such a raise costs, where one other play was right in all the hands: against a fold it is no fault of the raise that worse hands fold, for then it wins the pot. Nor is it before the river, where they still have cards to come. */
+const RAISED = {
+  call: "The hands you beat fold and the ones that beat you stay in. You end up in a bigger pot with the worse hand.",
+  fold: "Mostly the hands that beat you stay in, and the others do not fold often enough to make up for that.",
+};
+/** What was right in all of these answers, "fold" or "call", or "" where it differs or there are none. */
+function rightIn(hands) {
+  const all = new Set(hands.map((h) => {
+    const by = Array.isArray(h.e) && h.e.length === h.x.length && h.e.every((v) => typeof v === "number") ? h.e : h.f;
+    return kindOf(h.x[by.indexOf(Math.max(...by))]);
+  }));
+  return all.size === 1 ? [...all][0] : "";
+}
+/** {what, why} of a finding by its id, or null for one that is not known here. `hands`: the answers it rests on, where they are at hand, so that the reason fits all of them. */
+export function plainly(id, hands = []) {
   const crowd = /^crowd-(facing|first)-(fold|check|call|raise)(?:-(flop|turn|river))?$/.exec(id);
   const post = crowd || /^(facing|first)-(fold|check|call|raise)(?:-(flop|turn|river))?$/.exec(id);
   if (post) {
     const make = POST[`${post[1]}-${post[2]}`];
     if (!make) return null;
     const [what, why] = make(ON[post[3]] || "", post[3] === "river");
-    return { what: crowd ? `With three or more players in, ${what[0].toLowerCase()}${what.slice(1, -1)}, and more so than against one player.` : what, why: crowd ? CROWD[`${post[1]}-${post[2]}`] : why };
+    return { what: crowd ? `With three or more players in, ${what[0].toLowerCase()}${what.slice(1, -1)}, and more so than against one player.` : what, why: crowd ? CROWD[`${post[1]}-${post[2]}`] : (post[1] === "facing" && post[2] === "raise" && (post[3] === "river" || rightIn(hands) === "fold") && RAISED[rightIn(hands)]) || why };
   }
   if (id.startsWith("area-")) {
     const x = AREA[id.slice(5)];

@@ -282,7 +282,9 @@ export function spotName(line, n) {
   // A raise over a limp opens nothing, and the limper's raise is no 3-bet.
   const up = line.findIndex((t) => /^[ra]/i.test(t));
   const bet = up > 0 && line.slice(0, up).includes("c") ? ["", "raise", "re-raise", "third raise"] : BET;
-  if (raises) return `${who} vs ${names[last]} ${bet[raises] || "raise"}`;
+  // Who called the raise on the way: against two players it is another spot than against the raiser alone.
+  const callers = raises === 1 && line.length < n ? line.flatMap((t, i) => (i > up && t === "c" ? [names[(i + 2) % n]] : [])) : [];
+  if (raises) return `${who} vs ${names[last]} ${bet[raises] || "raise"}${callers.length ? `, ${callers.join(" and ")} call` : ""}`;
   return line.some((t) => t === "c") ? `${who} vs a limp` : n === 2 ? `${who} first in` : who === "BB" ? "BB" : `${who} first in`;
 }
 export const potType = (raises) => ["Limped pot", "Raised pot", "3-bet pot", "4-bet pot"][raises] || "5-bet pot";

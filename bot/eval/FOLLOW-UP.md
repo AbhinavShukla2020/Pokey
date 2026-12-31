@@ -152,3 +152,143 @@ is paid for it. Rivers that the other two reach less than 0.05% of the time keep
 
 The unseen turns for step 3, fixed before any joined figure was known (pot, turn card, whether the flop was bet and called twice): btn-sb-bb Kd8c5h 7h,
 9s8s6d Ac, AhJd3d Ks bet, KcTc7d Qc, Js8s4c 2h, JhTh9c Td bet, KhJsTd 9c; utg-btn-bb Kd8c5h 5c; limp3 Kd8c5h Js; co-btn-bb Kd8c5h 4c bet. Seeds 1 and 2.
+
+### Joined play: the first two turns, and memory (31 December, seed 1)
+
+Worst-off player, % of the pot. "Turn part" is what a player wins by changing the turn alone, "river part" by changing the river alone.
+
+| | Rounds on the turn | Rough rivers of the turn solve | Joined, rivers solved again | Turn part | River part | Left out at most |
+|---|---|---|---|---|---|---|
+| T17 | 1x | 4.13 | 0.84 | 0.54 | 0.28 | 0.02 |
+| T17 | 4x | 2.19 | **0.53** | 0.25 | 0.29 | 0.02 |
+| T13 | 1x | 10.82 | 1.53 | 1.15 | 0.32 | 8.12 |
+| T13 | 4x | 6.86 | 1.07 | 0.70 | 0.32 | 8.19 |
+| T13, lines down to 1 in 10 million | 4x | 6.73 | **1.18** | 0.81 | 0.32 | 0.01 |
+
+- At 1x T13 fails (1.53%), by its turn part. At 4x both pass, so the other turns of the first twenty follow, at 4x.
+- "Left out" bounds what the rough play behind rare lines can hide. With rivers under 0.05% left out it was 8% on T13, which decides nothing. **From here
+  on all turns are measured with lines down to 1 in 10 million**, on T17 too if it is to count for the verdict. Written before any other turn was read.
+- Memory, T13 at 1, 4 and 16x, rough rivers: 11.3, 7.2, 6.1% with a browser's 40 million numbers, 11.1, 6.5, 2.9% with 250 million. The browser's memory
+  holds a wide turn back, not only its rounds. T17, narrow, falls with 40 million too: 3.9, 2.1, 0.8%.
+- 4x is 62 s of processor time on T13 and 28 s on T17, natively; a browser was not timed. The rivers solved again come on top.
+
+### Joined play: the other turns at 4x (31 December, seed 1, lines down to 1 in 10 million)
+
+| | T18 | T19 | T20 | T7 | T10 | T15 | T9 | T12 |
+|---|---|---|---|---|---|---|---|---|
+| Rough rivers | 1.65 | 1.59 | 1.92 | 5.00 | 4.14 | 4.75 | 4.96 | 4.45 |
+| **Joined** | 0.73 | 0.55 | 0.65 | 1.44 | 1.36 | 1.32 | 1.24 | **1.51** |
+| Turn part, same player | 0.46 | 0.33 | 0.39 | 1.07 | 0.98 | 0.93 | 0.93 | 1.02 |
+| River part, same player | 0.26 | 0.18 | 0.25 | 0.31 | 0.34 | 0.29 | 0.28 | 0.42 |
+
+**T12 is over the limit (1.51%, the limit is under 1.5%), so 4x has failed**, by its turn part. The four turns with 15 to 30 bb behind (T17 to T20) are far
+under it, the others lie between 1.2 and 1.5 (T13: 1.18). Measured after this was written: T8 1.34 (turn part 1.06), **T11 1.51** (1.11), a second one over it. The ten unseen turns are not touched with this setting. T14, T16 and T1 to
+T6 were not measured.
+
+### What brings the turn part down: plan (written before any of these runs)
+
+Known: at 4x the turn part of the joined play (the most any player wins by changing the turn alone) is 1.05% on T12 and 1.07% on T7. Suspected cause:
+the turn is learned against rough rivers. River hands share 200 groups for each of 4 kinds of river card. A spot visited 1,000 times gets a play for every
+single hand and card, but only while fewer than 40 million numbers (160 MB) are held, the limit in a browser.
+
+One change at a time, T12 and T7, seed 1, rivers again 877, lines down to 1 in 10 million:
+
+1. **Rounds:** 8x and 16x, nothing else changed.
+2. **Groups:** 4x, with 200 groups for every single river card (`FAST_SPLIT=card`, 48 kinds and not 4) under the same 40 million. The numbers held are given.
+   If the groups alone need more than 40 million, a coarser split that fits is taken instead, and named here.
+
+**Counted on T12 at 4x, before any figure of play was read:** today 2.7 million numbers for groups and 37.3 for single hands; with groups for every card 42.4 million
+for groups and none left for single hands. That does not fit, so its runs are for information only. What is compared instead is `FAST_SPLIT=rank`: 200 groups for every
+rank of the river card, and apart where it is at least the third of its suit (13 kinds without two of a suit on the turn, more with them).
+
+Measured: how far the turn part falls, mean of the two turns, for each second of processor time more than at 4x. A change that costs no more time and lowers it wins
+outright. The better one decides the next setting. That setting then has to pass the seen turns before the ten unseen ones are touched.
+
+The rest of the first twenty at 4x stops after T8 and T11.
+
+### What brings the turn part down: result (31 December, seed 1)
+
+Turn part and joined total are of the worst-off player, % of the pot. Processor time is of the turn solve alone, natively, two threads on a shared Mac.
+
+| | T12 turn part | T12 total | T12 rough rivers | T12 time | T7 turn part | T7 total | T7 rough rivers | T7 time |
+|---|---|---|---|---|---|---|---|---|
+| 4x, as today | 1.05 | 1.51 | 4.45 | 36 s | 1.07 | 1.44 | 5.00 | 53 s |
+| **8x** | 0.81 | 1.32 | 2.94 | 72 s | 0.89 | 1.26 | 3.98 | 112 s |
+| 16x | 0.74 | 1.26 | 2.18 | 155 s | 0.79 | 1.15 | 3.44 | 216 s |
+| 4x, groups by rank | 1.47 | 1.96 | 8.07 | 48 s | 1.21 | 1.61 | 6.48 | 63 s |
+| 4x, groups by card (does not fit) | 1.78 | 2.34 | 7.80 | 45 s | 1.65 | 2.08 | 8.22 | 62 s |
+
+- **More rounds win; finer groups make it worse** and cost more time. 8x takes 0.21 points off the turn part for 48 s more, on average. From 8x to 16x it is 0.09 for 94 s.
+- Finer groups are visited less often each and take the place of single hands (by rank 16.5 and 3.2 million numbers were left for those, by card none, today
+  37.3). The two effects are not told apart here.
+- In all five rows of each turn worse rough rivers go with a worse turn part, but for T12 by rank and by card. That fits the suspicion and does not prove it.
+- The river part stays at about 0.3 to 0.4 whatever the turn does: those are the 877 rounds of the river.
+
+**Next setting: 8x.** The other seen turns first (T11, T13, T10, T15, T9, T8, T17 to T20), then the ten unseen ones, with the limit as it stands.
+
+**Added before the unseen turns are touched, and before 8x was read on any turn but T12 and T7:**
+
+1. *Time.* One wide turn (T7, the slowest of the two) is solved with 8x in a real browser, with the app's own engine and the threads the app gives such a solve, with the Mac on
+   mains and its load under 12. Over about 5 minutes on this Mac, Study offers only stored turns; under that it may solve them, with an honest progress line.
+   In Practice three-player turns come only from solves done ahead, whatever the time.
+2. *What a pass allows.* If all ten unseen turns pass with both seeds, turns with three players may be shown in Study. **Nothing on them is graded by that.** The limit
+   speaks of the play as a whole, not of what a single play costs. Marks need a test of their own that counts wrong ones, as the rivers had.
+
+### The seen turns at 8x (31 December, seed 1)
+
+Worst-off player, % of the pot; times are of the turn solve alone, natively.
+
+| | T7 | T8 | T9 | T10 | T11 | T12 | T13 | T15 | T17 | T18 | T19 | T20 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 4x | 1.44 | 1.34 | 1.24 | 1.36 | 1.51 | 1.51 | 1.18 | 1.32 | 0.53 | 0.73 | 0.55 | 0.65 |
+| **8x** | 1.26 | 1.18 | 1.06 | 1.21 | **1.50** | 1.32 | 1.04 | 1.24 | 0.47 | 0.59 | 0.51 | 0.74 |
+| Turn part at 8x, same player | 0.89 | 0.89 | 0.76 | 0.81 | 1.09 | 0.81 | 0.61 | 0.77 | 0.18 | 0.31 | 0.26 | 0.49 |
+| Processor time at 8x | 112 s | 56 s | 115 s | 71 s | 110 s | 72 s | 160 s | 94 s | 59 s | 27 s | 39 s | 32 s |
+
+- Eleven of twelve are under 1.5%. **T11 is on the line:** 1.50% as printed, so "under 1.5%" is not shown. It counts as not passed. Its turn part hardly moved from 4x
+  to 8x (1.11 to 1.09). T1 to T6, T14 and T16 were not measured with joined play.
+- T20 went from 0.65 to 0.74 with twice the work: one seed, so differences of 0.1 are not to be read into.
+- By the rule above ("the other seen turns first") 8x has therefore not earned the unseen turns yet. Three turns with 1.24 to 1.32 are not far from the line either.
+
+## The test that is left
+
+Work stopped here on 31 December 2026. **Three-player turns stay hidden and ungraded.** The ten unseen turns have not been solved by anybody, so they still count.
+
+- *Frozen setting:* turn 31,736 rounds (8 x 3,967), every river solved again from the ranges the turn leaves with 877 rounds and the app's own sizes, 40 million numbers held.
+- *Before it is started:* settle T11. Solve it again with seeds 1 and 2 (the checker now compares the unrounded figure and says yes or no). If it is not under
+  the limit, the setting has to change first, and be measured on the seen turns again. More rounds are the known way: 16x took T12 to 1.26 and T7 to 1.15.
+- *Limits:* the ten turns in `bot/eval/unseen-turns`, seeds 1 and 2. It passes only if **every player on every turn and seed is under 1.5% of the pot**, lines down to
+  1 in 10 million included. One miss is a fail. After it, these turns are seen: another setting needs new ones.
+- *Start:* `bot/exact/unseen-turns.sh`, from anywhere. It builds the checker, runs all twenty and says PASSED or NOT PASSED; expect 3 to 5 hours on two
+  threads. It was tried on T18 only. For turns already seen: `SPECS=../eval/seen-turns/T11.txt SEEDS="1 2" TIMES=8 bot/exact/unseen-turns.sh`. The seen ones are in `bot/eval/seen-turns`.
+- *What a pass allows:* showing such turns in **Study only**, as play without prices, or with prices taken from the rivers solved again once those have been judged. To show them,
+  `TURNS.shown` (multiway-lib.js) and the rounds of a turn solve have to change together. Practice would take them only from solves done ahead.
+- *Time in a browser:* T7 at 8x took 148 s in Chromium on this Mac, 124 for the rounds and 24 for the whole answer, with the app's engine and its one worker. The load was 11.7
+  at the start and up to 20 in between, so it may be quicker on a quiet Mac. That is under the 5 minutes, so Study could solve them. The rivers come on top, and T13 needs
+  1.4 times the work of T7. Phones were not timed.
+- *Grading needs its own test* of wrong marks, as the rivers had. Before that the rule for bets hardly anybody makes (`SELDOM`, off, 3% proposed) has to be settled: the
+  count from four beginnings was planned above and never finished.
+
+### Stored river 9s8s6d3d2h: a line of its own
+
+Marks truly under the line, against two solves: at 4% 16.4 and 9.6%, at 6% 7.1 and 0.9%. It has 6% now (`OWN_DOUBT`, multiway-lib.js); 89% of its marks
+stay by count, 66% by how often their spots come up.
+
+### Rivers with four players, as a device solves them (31 December, seed 1)
+
+What the worst-off player can still win, % of the pot. Sampled best reply. On two rivers with three players it was held against the exact one: 0.30 and 0.28,
+0.34 and 0.33 at 1x; 0.10 and 0.12, 0.10 and 0.10 at 4x. The ranges come from a turn solved as on a device.
+
+| Kd8c5h2s and | 6s | 8d | Ah | Jc |
+|---|---|---|---|---|
+| Four limp, 877 rounds | 0.29 | 0.46 | 0.36 | 0.35 |
+| Four limp, 4x | 0.11 | 0.18 | 0.12 | 0.13 |
+| Raise and three calls, 877 rounds | 0.40 | 0.74 | 0.45 | 0.38 |
+| Raise and three calls, 4x | 0.17 | 0.20 | 0.14 | 0.16 |
+
+- All are under the 1.0% the app gives for a river. Three players: 0.23 to 0.53% on 25 rivers.
+- One flop, one turn, two pots, one seed. Prices of single plays were not judged, so nothing is graded there.
+
+### For later, not built
+
+The pots stored to compare with (`solo`) have two players on the flop, turn and river. The exact two-player solver could do them.

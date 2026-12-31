@@ -79,3 +79,25 @@ second method does not bring each play to the value the solution gives.
 Counted on 200 river hands of the pack (Dec 31): with the exact parts beside the text, the side that decides (worse hands that call or bet, better hands that fold or call) was named in 52 of 52 bets and checks that could be
 compared, and facing a bet in 94 of 98 texts after a right answer and 91 of 98 after a wrong one. So nothing was added there but one sentence, for a call with a hand that is mostly behind. In the other 48 bets and checks no
 comparison is possible, for 33 of them because the range hardly ever makes the other play; the other 15 were not looked into.
+
+## Turns: worse hands that fold
+
+110 turn hands of the pack, read beside their exact parts (Dec 31). In 80 bets and raises that were worse than a check or call, the folding of worse hands spoke for the bet in 75, for neither in 5 and
+against it in none: a hand that folds gives up the cards it had to come. "Most of the worse hands fold" as the fault was therefore the wrong lesson (it stood in 27 answers), and before the river the words now name only who
+stays in (`lively` in `plain.js`; the rules in `plain-claims.mjs` allow the old words on rivers only). The same holds for the general words about raises in `finding-words.js` and `coach-notes.js`.
+
+## Flops where nobody has bet
+
+The stored flops do not hold what the same hands do after a check, so `why bet` and `why check` cannot be taken apart in the app. As a sample, stored flops were solved again with the same ranges, sizes and rounds, by a program that
+is kept as `engine/flopwhy.patch` (`against.rs` stretched over two streets, and a small binary around it; `patch -p1` in the root, made against b40ee213, not for the app).
+
+Three flops were solved, and only one gave anything to compare: co-sb3 9d8h6h, 16 hands, 40 answers, all of them "check" spots for the player acting first. What decides there is better hands that call a bet (about 5 bb of a
+21 bb pot), ahead of those that raise (about 2.3 bb). "A bet needs folds" said so in 26 of 26. "The trouble with a bet is the raise" named the smaller cause in 14 of 14, so before the river it now says that mostly better hands
+stay in and some of them raise. On the other two flops the range plays one of the two ways hardly ever, and then nothing can be compared.
+
+Open, for whoever goes on:
+
+- Only 3-bet pots were solved again: they need 2 to 5 GB, single raised pots 9 to 20 GB, too much for a Mac with 16.
+- `why bet` was not tested on a flop, nor "chase", "keep", "wait", "trap" and "raisedOften" before the river. By the count on turns, the ones that name worse hands folding are the first to look at.
+- The range must both bet and check there: utg-hj3 Ad8c5c, btn-sb3 9d8h6h and btn-sb3 8d7c5c look good; flops that are always bet or never bet give nothing. Take hands where bet and check are more than 1.5% of the pot apart; elsewhere the app says nothing to compare.
+- What the range plays in under 5% of cases must be left out, by the range's mix and not the hand's own.

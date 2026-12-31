@@ -47,7 +47,7 @@ const says = (leak, lean) => leak.focus?.act === (lean.act === "bet" ? "raise" :
  */
 export function topLeaks(a, all, every = all, sure) {
   const out = a.leaks.slice(0, MOST).map((l) => {
-    const p = plainly(l.id);
+    const p = plainly(l.id, examples(l.id, all, 900));
     return { id: l.id, title: l.title, what: p?.what || l.detail, why: p?.why || "", fix: l.fix, figure: p ? l.figure : null, detail: l.detail, hands: twoOf(examples(l.id, all), sure), leak: l };
   });
   if (a.lean && out.length < MOST && !a.leaks.some((l) => says(l, a.lean))) {

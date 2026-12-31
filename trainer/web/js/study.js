@@ -77,6 +77,7 @@ export async function show(el, opts = {}) {
   async function draw(o) {
     const id = ++run;
     off();
+    document.querySelectorAll("dialog[open]").forEach((d) => d.close()); // the back button leaves a dialog too: what stands in it is about the place before
     last = o;
     top.classList.toggle("front", o.mode === FRONT);
     if (o.mode !== FRONT) tabs.set(o.mode);

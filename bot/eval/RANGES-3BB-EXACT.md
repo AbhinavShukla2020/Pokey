@@ -60,4 +60,4 @@ On the Mac, 04:25 to 06:07, two cores, other work beside it; all six solves to u
 ## What it means for the big blind's marks in the app (a hint, no measurement)
 
 Menu a is that of `BB-SIZES.md` and of the marks at 2.5 bb. If its lean per family on these two boards held on every flop, no mark at 2, 2.5 or 3 bb would turn round; 7 of 477, 19 of 289 and 16 of 487 would lose their margin and become *close*. No small pair has a "fold" mark at 3 bb (they are *close* or *call*), and small pairs lean most, by about -0.5 bb.
-Two boards say little about every flop. *Decided by the main session on 31 December: a doubt never keeps a mark, so these 42 are close now (`leant()` in `trainer/bb-exact.mjs`); no value was changed.*
+Two boards say little about every flop. Nothing was changed.

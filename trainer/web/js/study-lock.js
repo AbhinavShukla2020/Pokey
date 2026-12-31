@@ -5,7 +5,7 @@ import { actColor } from "./model.js";
 import { solveSpot, solvedNode, live } from "./engine.js";
 import { NOT_STORED, deviceFlops, noFlop } from "./menu.js";
 import { mixFill, rangeGrid } from "./grid.js";
-import { FLOP, LATE, TURN, Tree } from "./tree.js";
+import { ENOUGH, FLOP, LATE, TURN, Tree } from "./tree.js";
 import { actLabel, classes, families, members, mixLine, plain, seg, share } from "./study-kit.js";
 
 /** Whether a decision can be set: not where an opponent's leanings already bend the solution, and not on a flop, whose answers would have to be solved here (menu.js). */
@@ -19,7 +19,7 @@ export const canSet = (tree, v) => !tree.lean && (v.street > 1 || deviceFlops())
 export class SetTree extends Tree {
   constructor(base, steps, hands) {
     super({ board: base.board, pot: base.start.pot, stacks: base.start.stacks, ranges: base.start.reach });
-    const own = { cache: new Map(), busy: new Map(), start: base.start, id: "set" + Math.random(), origin: base, lock: steps };
+    const own = { cache: new Map(), busy: new Map(), newest: [], start: base.start, id: "set" + Math.random(), origin: base, lock: steps };
     Object.assign(this, base, own);
     const key = steps.join(".");
     const under = key ? key + "." : "";
@@ -53,11 +53,12 @@ export class SetTree extends Tree {
     };
     const req = {
       board: from.board.map(name).join(""), pot: from.pot - from.bets[0] - from.bets[1], stack: from.stacks, bets: from.bets, ...from.mid, ranges: from.reach.map(list),
-      rake: this.rake, sizes: (!flop && this.late?.[from.board.length - 2]) || this.sizes || (turn ? TURN : undefined), ...(turn ? LATE.turn : LATE.river), maxMb: 700,
+      rake: this.rake, sizes: (!flop && this.late?.[from.board.length - 2]) || this.sizes || (turn ? TURN : undefined), ...(turn ? LATE.turn : LATE.river), ...(this.patience && { maxMs: this.patience }), maxMb: 700,
       ...(flop && FLOP),
     };
     const id = JSON.stringify(req);
     const info = await solveSpot(id, req, onProgress);
+    if (this.strict && !(info.exploit <= ENOUGH)) throw noFlop(`This device did not get the answer to your strategy solved well enough in the time it has. It came within ${Math.round(info.exploit * 1000) / 10}% of the pot, and it takes ${ENOUGH * 100}%.`);
     const read = async (st, f) => {
       if (live.key !== id) throw new Error("stopped");
       const r = await solvedNode(st.slice(steps.length));

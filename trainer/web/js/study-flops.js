@@ -21,7 +21,7 @@ import { carefulOf } from "./flop-notes.js";
 import { notesPanel } from "./flop-notes-view.js";
 import { fold } from "./study-fold.js";
 import { hasNext } from "./next-card.js";
-import { NEWER, deviceFlops, noFlop, notHere, recorded, ungraded, unjudged } from "./menu.js";
+import { NEWER, deviceFlops, noFlop, notHere, recorded, shutPot, ungraded, unjudged } from "./menu.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const seats = (x) => x.seats.map((s) => seatsOf(x)[s]);
@@ -276,7 +276,7 @@ function library(el, opt, ctx, ix) {
   const reports = () => {
     const to = (text, o) => h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { ...o, match: all[0].match }) }, text), own = HANDS.includes(all[0].match);
     // Three stand there at once, the others behind one button. Two flops: the first one shown that has a flop to stand beside.
-    const sound = (x) => !x.live && x.root && x.reply && !ungraded(recorded(x.betting)), two = all.filter(sound).length > 1 && (known.find((r) => sound(r.x))?.x || all.find(sound));
+    const sound = (x) => !x.live && x.root && x.reply && !unjudged(x), two = all.filter(sound).length > 1 && (known.find((r) => sound(r.x))?.x || all.find(sound));
     const first = [own && to("What each hand does", { hands: true }), to("Facing a bet", { facing: true }), to("Kinds of board", { boards: true })].filter(Boolean);
     const rest = [own && to("Compare the seats", { seats: true }), own && to("Turn cards", { turns: true }), own && to("River cards", { rivers: true }), to("Find a pattern", { find: true, tex: [...opt.tex] }), two && to("Two flops side by side", { pair: [two.id] })].filter(Boolean);
     if (rest.length < 2) return [...first, ...rest];
@@ -290,7 +290,7 @@ function library(el, opt, ctx, ix) {
       known.length > 1 && seg([["table", "Flop by flop"], ["groups", "By texture"]], opt.view, (v) => again({ view: v }), "View"),
       reports()),
     facets, list,
-    h("div.wrap", known.length > 0 && tutorLink(facts), drillLink(postSpec({ street: 1, player: p, toCall: 0, bets: [0, 0] }, names, all[0].pot_type, all[0].players)),
+    h("div.wrap", known.length > 0 && tutorLink(facts), !shutPot(all[0].match) && drillLink(postSpec({ street: 1, player: p, toCall: 0, bets: [0, 0] }, names, all[0].pot_type, all[0].players)),
       h("button.btn.small", { type: "button", onclick: () => ctx.open("solver") }, "Solve another board")),
     h("p.soft.small", `Solved for ${tableSay(all[0])} at ${depthOf(all[0])} bb${all.some((x) => x.live) ? `, ${all.filter((x) => x.live).length} of them on this device while you practised` : ""}, each within ${pct(Math.max(...all.map((x) => x.exploit || 0)), 1)} of the pot of perfect play. EV is ${names[p]}'s average share of the pot, in ${evIn()}. Realised is EV as a share of equity times the pot. Which size a flop gets is not settled, so nothing is graded by size.`), careful() && h("p.soft.small", careful()))));
   return null;
@@ -329,7 +329,8 @@ async function flop(el, opt, ctx, x) {
   const book = notebook();
   const note = (s, st) => book.at({ key: `${x.base || x.id}|${st.join(".")}`, group: x.base || x.id, name: s.name, sub: s.sub, opts: { ...s.opts, k: null }, open: (y) => ctx.open(y.mode, structuredClone(y)) });
   const paint = !x.live && !unjudged(x) && ownFirst(x, (steps) => screen("range", { id: x.id, steps, from: "study" }));
-  const w = walk(el, { note, before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, sure, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), plan: (v, st) => spotAt(tree, x, v, st), facts: [doubt].filter(Boolean), extra: (v, st, toLine) => ({
+  // No "Practise this" on a flop without grades: Practice asks nothing there.
+  const w = walk(el, { note, before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, sure, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => (v.street === 1 && shutPot(x.match) ? null : postSpec(v, seats(x), x.pot_type, x.players)), plan: (v, st) => spotAt(tree, x, v, st), facts: [doubt].filter(Boolean), extra: (v, st, toLine) => ({
     top: doubt && h("p.notice.odd-size", doubt),
     range: v.street === 1 && remember && fold("remember", "Remember from this flop", remember.at(st, toLine)),
     practise: paint && paint(st),
