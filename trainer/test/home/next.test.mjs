@@ -114,6 +114,6 @@ test("a session of common spots, made before there were results, is not said to 
   today({ todo, why: [{ id: "open", fresh: true }, { id: "vs-cbet", fresh: true }] });
   assert.match(await text(), /mixed spots/);
   today({ todo, why: [{ id: "open", fresh: true }, { id: "vs-cbet", text: "missed" }] });
-  assert.match(await text(), /chosen from your results/);
+  assert.match(await text(), /from your results/);
   store.remove("sessions", "words");
 });

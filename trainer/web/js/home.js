@@ -1,5 +1,5 @@
 // Home: where to start today, with one main action, and a quick hand to play on the side. Who has never played sees home-land.js instead.
-import { h, fill, day, pct, sum } from "./util.js";
+import { h, fill, day } from "./util.js";
 import { go, icon } from "./app.js";
 import { challengeNews } from "./challenge-card.js";
 import * as store from "./store.js";
@@ -8,12 +8,12 @@ import { asking, setupCard, unit } from "./setup.js";
 import { card, cardRow, tableTop } from "./table.js";
 import { settings } from "./settings.js";
 import { motif, ring } from "./motif.js";
+import { newsLine } from "./news.js";
 import { common, going, nextUp, session } from "./next.js";
 import { skipCheck } from "./check.js";
 import { onlySure } from "./trust.js";
 import { rangeTimes } from "./range-progress.js";
 import { waitShape } from "./waiting.js";
-import { toDo } from "./model.js";
 import { flatten } from "./leaks.js";
 import { keyOf, reviewList } from "./skills.js";
 import { liveHand } from "./home-hand.js";
@@ -22,10 +22,6 @@ import { PEN, quickNote } from "./quick-note.js";
 import { lookUpNow } from "./playbook-link.js";
 import { covered } from "./sheet.js";
 import { current, hours, lasted, notes, sessions, toFinish } from "./notes.js";
-
-/** Something to do next: a drawing or a mark, what it is, and where it leads. The whole row is the button. */
-const row = ({ art, title, text, go: onclick }) => h("li", h("button.hm-row", { type: "button", onclick },
-  art instanceof Node ? art : h("span.hm-mark", icon(art)), h("span", h("b", title), h("span.soft", text)), icon("next")));
 
 /** The one thing to start with: large, with its own picture and the page's only main button. */
 const lead = ({ art, scene, title, text, label, go: onclick, skip }) => h("section.hm-lead", { "aria-label": "Start here" },
@@ -39,21 +35,10 @@ const cellsOf = (s) => h("span.hm-cells", { style: { "--n": Math.ceil(Math.sqrt(
 /** Hands as they lie: a sample of what is asked. */
 const waiting = (cards) => h("span.hm-due", cards.map((c) => cardRow(c)));
 
-/** Hands per day over two weeks, today last. */
-function fortnight(act) {
-  const n = Array.from({ length: 14 }, (_, i) => act.days[act.back(13 - i)] || 0);
-  const top = Math.max(...n, 1);
-  return h("section.hm-chart", h("h2", "Last 14 days"), h("div.hm-days", { role: "img", "aria-label": `Spots per day in the last 14 days: ${n.join(", ")}` }, n.map((x, i) => h("i", { style: { height: pct(x / top), "--i": i } }))),
-    h("p.soft.num", `${sum(n)} spot${sum(n) === 1 ? "" : "s"}${act.streak > 1 ? `, ${act.streak} days in a row` : ""}`));
-}
-
-/** The newest hand that went wrong and has not been marked as understood, one tap from being played again. */
+/** The newest hand that went wrong and has not been marked as understood: one tap plays it again. */
 function lastMiss() {
   const done = store.get("meta", "review")?.done;
-  const [m] = reviewList(flatten(store.all("sessions")), { order: "new", hide: new Set(Array.isArray(done) ? done : []) }).filter((x) => x.c?.length === 2 && !/^play/.test(x.k));
-  if (!m) return null;
-  const low = (i) => toDo(unit().act(m.x[i], { pot: m.s ? m.pot : undefined }));
-  return h("button.hm-miss", { type: "button", onclick: () => go("practice", { spot: m }) }, cardRow(m.c), h("span", h("b", "Your last miss"), h("span.soft", `${m.n || "A hand"}. You chose to ${low(m.a)}, the solver would ${low(m.f.indexOf(Math.max(...m.f)))}.`)), h("span.hm-again", "Try again"));
+  return reviewList(flatten(store.all("sessions")), { order: "new", hide: new Set(Array.isArray(done) ? done : []) }).find((x) => x.c?.length === 2 && !/^play/.test(x.k));
 }
 
 const DATE = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
@@ -68,15 +53,33 @@ function head(s, hands) {
 }
 
 const BOOK = "M6.5 3.5H18a1 1 0 011 1v15a1 1 0 01-1 1H6.5A1.5 1.5 0 015 19V5a1.5 1.5 0 011.5-1.5zM5 17.5h14M9 8h6M9 11.5h4";
-/** Between two hands at a real table: a note in one tap, and what else tonight needs. `after()` draws the page again. */
-function tonight(after) {
+/** What is going on at a real table, only while there is something: hands noted and not finished, a session that runs. */
+function tonight() {
   const now = current();
   const left = toFinish().length;
   const to = (page) => () => go("more", { page });
-  return h("div.hm-note", h("button.hm-jot", { type: "button", onclick: () => quickNote(null, after) }, icon(PEN), h("span", h("b", "Quick note"), h("span.soft", "A hand you just played"))),
-    left > 0 && h("button.hm-side", { type: "button", onclick: to("hands") }, h("b", String(left)), h("span", "to finish")),
-    now && h("button.hm-side", { type: "button", "aria-label": `Session running, ${lasted(hours(now))}`, onclick: to("live") }, h("b", lasted(hours(now))), h("span", "session")),
-    h("button.hm-book", { type: "button", "aria-label": "Look up my playbook", onclick: () => lookUpNow() }, icon(BOOK), h("span", "Playbook")));
+  return (left > 0 || now) && h("div.hm-note",
+    left > 0 && h("button.hm-side", { type: "button", "aria-label": `${left} ${left === 1 ? "hand" : "hands"} to finish`, onclick: to("hands") }, h("b", String(left)), h("span", "to finish")),
+    now && h("button.hm-side", { type: "button", onclick: to("live") }, h("b", lasted(hours(now))), h("span", "session running")));
+}
+
+const MOST = 4;
+/**
+ * The doors of Home: what there is besides the one next step, never more than four. Another one has to take the place of one of these; the tabs,
+ * Progress and the Practice page are no doors. `after()` draws the page again. A door: {cls, art, name, text (computer only), label, go}
+ */
+function doors(after) {
+  const miss = lastMiss();
+  const list = [
+    { cls: ".hm-jot", art: PEN, name: "Note a hand", text: "One you just played", go: () => quickNote(null, after) },
+    { art: "play", name: "Play bots", text: "A cash table against the computer", go: () => go("play") },
+    miss ? { cls: ".hm-miss", art: "review", name: "Last miss", text: `${miss.n || "A hand"}: try it again`, label: `Last miss: ${miss.n || "a hand"}. Try it again`, go: () => go("practice", { spot: miss }) }
+      : { cls: ".hm-own", art: "paste", name: "My hands", text: "Hands you played, against the solver", go: () => go("more", { page: "hands" }) },
+    // Before a live session its warm-up and its log; at the table, once it runs, the plans to look up. Those are always in Practice as well.
+    /^live/.test(settings().stakes) && !current() ? { cls: ".hm-live", art: "goal", name: "Live tonight", text: "Ten hands to warm up, then a log", go: () => go("more", { page: "live" }) }
+      : { cls: ".hm-book", art: BOOK, name: "Playbook", text: "Look up your own plans", label: "Playbook: look up your own plans", go: () => lookUpNow() },
+  ];
+  return h("nav.hm-doors", { "aria-label": "Also here" }, list.slice(0, MOST).map((d, i) => h("button.hm-door" + (d.cls || ""), { type: "button", style: { "--i": i }, "aria-label": d.label, onclick: d.go }, icon(d.art), h("b", d.name), h("span.soft", d.text))));
 }
 
 /** What each entry of next.js looks like here. */
@@ -105,14 +108,20 @@ async function plan(el, alive, quick, setup, after) {
   const [leaks, drills] = quick ? [] : await Promise.all([import("./leaks.js").catch(() => null), import("./drills.js").catch(() => null)]);
   if (!alive()) return;
   const act = leaks?.activity(store.all("sessions"), day, undefined, rangeTimes());
-  const [first, ...rest] = up.list.filter((x) => !quick || x.id !== "lesson").map((x) => dress(x, (id) => id && drills?.DRILLS?.find((d) => d.id === id)));
-  if (first.id === "session" && first.session.state === "waiting" && up.focus && !common(first.session)) first.text += " Some are for this week's focus.";
-  const own = !quick && !act?.today && !Object.keys(act?.days || {}).length && { art: "paste", title: "A hand you played", text: "Tap it in from memory and compare it with the solver.", go: () => go("more", { page: "hands" }) };
-  const sign = going();
-  const seat = /^live/.test(settings().stakes) && !current() && { art: "practice", title: "Playing live tonight?", text: "Ten hands to warm up, then a log for the table.", go: () => go("more", { page: "live" }) };
-  fill(el, head(up.session, act?.today ?? 0), tonight(after), asking() && setup(), challengeNews(), lead(first), week(up), lastMiss(), h("h2.hm-also", "Also today"), h("ul.hm-list", rest.slice(0, 3).map(row), seat && row(seat), own && row(own)),
-    sign && h("button.hm-going", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", { class: sign.tone }, sign.text), icon("next")),
-    act && Object.keys(act.days).length > 0 && fortnight(act));
+  const first = dress(up.list.find((x) => !quick || x.id !== "lesson"), (id) => id && drills?.DRILLS?.find((d) => d.id === id));
+  const about = week(up);
+  if (!about && first.id === "session" && first.session.state === "waiting" && up.focus && !common(first.session)) first.text += " Some are for this week's focus.";
+  const sign = !about && going();
+  // One next step, then the doors. What the week is about stands between the two; while there is no plan a line at the end says how it goes. Both lead to Progress.
+  fill(el, head(up.session, act?.today ?? 0),
+    challengeNews(), // while a friend waits, the news under it is not shown (home.css)
+    newsLine(),
+    tonight(),
+    asking() && setup(),
+    lead(first),
+    about,
+    doors(after),
+    sign && h("button.hm-going", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", { class: sign.tone }, sign.text), icon("next")));
 }
 
 const played = () => store.all("sessions").some((x) => x.hands?.length);

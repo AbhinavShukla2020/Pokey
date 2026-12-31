@@ -6,8 +6,9 @@ import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { tooClose } from "./close-opens.js";
 import { leanFact } from "./lean.js";
-import { evOfRun } from "./leaks.js";
+import { evOfRun, flatten } from "./leaks.js";
 import { reasonFacts } from "./reasons.js";
+import { reasoning, reasoningFacts } from "./reasoning.js";
 import { STREETS, counts, isAggro } from "./model.js";
 
 const DOC = "coach-notes";
@@ -25,7 +26,9 @@ export const dropNotes = () => drop(notes().map((x) => x.id));
 export const noteLines = () => {
   const l = notes().slice(0, 6);
   const first = settings().socratic ? ["The player likes to be asked first. When they bring a decision or a hand, open with one short question that leads to the point (who has more strong hands here, what are they getting paid by), then stop and wait. React to their reply before explaining. Skip this for plain factual questions, when they already answered one, or when the app asks for an explanation."] : [];
-  return [...first, ...(l.length ? [`Notes from this player's earlier practice, to mention only where they bear on the question: ${l.map((x) => `${x.text} (${day(x.t)})`).join("; ")}.`] : [])];
+  // Only what is proven about the player's reasoning: the rest stands in my_results.
+  const r = reasoning(flatten(store.all("sessions")));
+  return [...first, ...(r.lead ? reasoningFacts(r).slice(0, 2) : []), ...(l.length ? [`Notes from this player's earlier practice, to mention only where they bear on the question: ${l.map((x) => `${x.text} (${day(x.t)})`).join("; ")}.`] : [])];
 };
 
 const placeOf = (d) => (!d.street ? "pre" : d.toCall > 0.001 ? "facing" : "first");

@@ -27,6 +27,9 @@ export const BORROWED = "The solver was not trained at this table size yet and b
 
 /** Did a seat that six players do not have get further than a fold, or is it the one to act? Only there does the borrowed chart not fit. */
 export const beforeLojack = (line, n) => n > 6 && (line.length < n - 6 || line.slice(0, n - 6).some((t) => t !== "f"));
+/** Whether a borrowed chart would have to judge such a seat: nobody's decision is graded then. `line` is what was done before it, hero the seat that decides. */
+export const unfit = async (line, n, hero, ask = preflop) => n > 6 && ((hero >= 2 && hero < n - 4) || beforeLojack([...line, "f", "f", "f"], n)) && borrowed(n, 100, ask).catch(() => true);
+export const UNFIT = "One of the first seats is in this hand. Our charts know tables of six, and that seat has to play tighter. So this is not judged.";
 /** The same said over such a chart. names: the seats, me: who is to act, foe: who raised last, if anybody did. */
 export function tighter(line, names, me, foe) {
   const say = "Six-handed chart, play tighter here.";

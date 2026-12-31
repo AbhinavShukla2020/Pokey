@@ -57,6 +57,7 @@ const half = (s, i) => s.endsWith("plain") || i % 2 === 0;
   await test("a part, left and gone on with", {}, async ({ p, shot, fits, targets, doc }) => {
     await p.goto(url + "#practice");
     const row = p.locator(".tz-row");
+    await p.click(".pr-door:has-text('Work on a weakness')");
     await row.waitFor();
     await row.scrollIntoViewIfNeeded();
     await shot("front-390");
@@ -105,6 +106,7 @@ const half = (s, i) => s.endsWith("plain") || i % 2 === 0;
 
   await test("keys on a computer", { size: [1280, 800] }, async ({ p, shot, fits, doc }) => {
     await p.goto(url + "#practice");
+    await p.click(".pr-door:has-text('Work on a weakness')");
     await p.locator(".tz-row").click();
     await p.getByRole("button", { name: "Start part 1" }).click();
     let last = await hand(p);
@@ -124,6 +126,7 @@ const half = (s, i) => s.endsWith("plain") || i % 2 === 0;
   for (const [w, h, light] of [[390, 844], [360, 740], [1280, 800], [390, 844, true], [1280, 800, true]]) {
     await test(`result ${w}${light ? " light" : ""}`, { size: [w, h], light, docs: [old, mid] }, async ({ p, shot, fits, targets }) => {
       await p.goto(url + "#practice");
+      await p.click(".pr-door:has-text('Work on a weakness')");
       await p.locator(".tz-row").click();
       await p.getByRole("heading", { name: "Do this next" }).waitFor();
       assert.equal(await p.locator(".btn.main:visible").count(), 1);
@@ -142,6 +145,7 @@ const half = (s, i) => s.endsWith("plain") || i % 2 === 0;
   }
   await test("everything right, and the drill", { docs: [good] }, async ({ p, shot }) => {
     await p.goto(url + "#practice");
+    await p.click(".pr-door:has-text('Work on a weakness')");
     await p.locator(".tz-row").click();
     await p.getByRole("heading", { name: "Strong on these spots", exact: true }).waitFor();
     assert.equal(await p.getByRole("heading", { name: "Your most costly mistakes" }).count(), 0);
