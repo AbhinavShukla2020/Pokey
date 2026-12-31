@@ -61,7 +61,7 @@ C1 to C4 missed: that opener stays without ranges and own hands at 3 bb without 
 ## Order, time, power
 
 1. Program, C0, and one round by the clock. **The hours for the whole are reported before the long run starts.** Over about 40 hours: say what can be cut without weakening it. In this step only times, memory and distances are printed, and no hand's value but those of C0.
-2. The rounds, in one place of the queue (`slot.sh`), two flops at a time on one core each. Every finished flop is a file of its own; a stop costs at most the flops in work. Before each flop: on the charger, lid open, no heat warning, else it waits.
+2. The rounds, in one place of the queue (`slot.sh`), two flops at a time on one core each. Every finished flop is a file of its own; a stop costs at most the flops in work. Before each flop: on the charger, lid open, no heat warning, else it waits. *Changed on 30 December by the user's wish: on battery too, down to 10%. Asked every 25 rounds; a solve under way waits in memory.*
 3. The judging set, C1 to C4. Then the plan for C5.
 4. 2 bb only after that.
 
@@ -90,3 +90,13 @@ It is written below and committed before step 3.
 Not passed: this engine is out for this work.
 
 **Order of the openers after it** (each is judged by itself, so no limit changes): BTN, then CO; HJ and UTG later.
+
+**Which opener matters most, roughly.** `test/home/live-hands.mjs` (next2) has 30 lines of live hands. *They are made up: a rough weight between openers, no share of real hands.* Of its 28 flop decisions a board, those where only the big blind called one raise:
+| | Lines | Flop | Turn | River |
+|---|---|---|---|---|
+| CO, 3 bb | 2 | 3 | 3 | 1 |
+| BTN, 2.5 bb | 1 | 1 | 1 | 0 |
+| CO, 5 bb | 1 | 1 | 1 | 1 |
+| HJ, 5 bb | 1 | 2 | 1 | 2 |
+
+No line has BTN at 3 bb, so passing BTN alone would not move that count. BTN stays first: it has the most stored flops for the test in `RULE-3BB.md`, which is the plan for C5.
