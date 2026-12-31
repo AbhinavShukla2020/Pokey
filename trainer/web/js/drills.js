@@ -828,7 +828,7 @@ async function postflopDeal(what, opt) {
     const p = it.p;
     // Dealt in new suits each time: the same problem, so the same solution, but not the same picture.
     const entry = recolour(it.entry);
-    const street = pick(plan.street);
+    const street = opt.street || pick(plan.street); // `opt.street`: only that one of the drill (two-flop.js)
     try {
       const tree = await bookOf(entry);
       const found = what.steps ? { steps: what.steps(it.entry), n: await solved(tree, what.steps(it.entry), how) } : await playTo(what, tree, p, street, how, opt.fast && go < 8 ? "hurry" : opt.fast ? "fast" : "");

@@ -32,3 +32,54 @@ For a call the whole lead is what the call is worth: it is said when the better 
 **The mix:** hard and easier by a coin. No order right in more than 60% or less than 40% of the questions where it votes, over at least 400 dealt ones in each kind.
 
 **Enough:** a kind of question is built for a decision when at least 30% of the flops of every seat pair have a hard pair with a reason. The three decisions with the fewest hard hands today come first.
+
+## Changed after a first look at 12 decisions of each kind
+
+- **Which hands may be the better bluff or check-raise:** the plan asked that every other play is graded wrong too. That left 9 bluffs in 12 decisions and 4 check-raises. Now the bet or raise has to be the best play and right by `grade()`, while with the other hand it is graded wrong. That is still an order between two grades of today. For calls nothing changed.
+- **Hard:** by the five orders "K-Q over A-8 on K-T-5" was hard, which it is not. Now the five players of `habits.js` answer: each by what it would do with either hand, and where that is the same it takes the stronger one now. Hard is when most of them are wrong. The five orders stay as the measure of the mix.
+
+## Counted: what Hard had
+
+`trainer/flop-hard-count.mjs 10`: every tenth flop, 101 in all (59 for the button, 14 for each other seat). Single hands with their suits, over all bet and raise sizes that are played, so one hand can count once for each size. "Most of the people wrong": at least three of the five of the table.
+
+| Pot and decision | hands per flop | clear | hard | flops with a hard one | most people wrong (of the clear) |
+|---|---|---|---|---|---|
+| btn-bb bet | 661 | 14.9 | 1.0 (7%) | 22 of 59 | 26% |
+| btn-bb face | 742 | 647.6 | 86.3 (13%) | 59 of 59 | 13% |
+| btn-bb check-raise | 67 | 63.6 | 19.7 (31%) | 45 of 57 | 33% |
+| btn-bb raised | 750 | 546.1 | 59.8 (11%) | 54 of 57 | 11% |
+| co-bb bet | 478 | 2.9 | 0.2 (8%) | 1 of 14 | 0% |
+| co-bb face | 470 | 297.0 | 30.8 (10%) | 13 of 14 | 10% |
+| co-bb check-raise | 48 | 35.8 | 7.5 (21%) | 8 of 14 | 22% |
+| co-bb raised | 495 | 205.5 | 17.9 (9%) | 12 of 14 | 9% |
+| hj-bb bet | 343 | 1.4 | 0.0 (0%) | 0 of 14 | 0% |
+| hj-bb face | 530 | 357.6 | 29.0 (8%) | 13 of 14 | 8% |
+| hj-bb check-raise | 60 | 49.7 | 13.1 (26%) | 12 of 14 | 27% |
+| hj-bb raised | 438 | 199.2 | 20.5 (10%) | 14 of 14 | 10% |
+| utg-bb bet | 272 | 0.7 | 0.0 (0%) | 0 of 14 | 0% |
+| utg-bb face | 367 | 249.1 | 12.5 (5%) | 13 of 14 | 5% |
+| utg-bb check-raise | 51 | 44.8 | 12.3 (27%) | 12 of 14 | 27% |
+| utg-bb raised | 334 | 128.4 | 14.0 (11%) | 12 of 14 | 11% |
+
+- **The flop bet is the thinnest by far.** After a check nearly every hand may bet or check: from UTG, HJ and CO there are 1 to 3 clear hands per flop and hardly a hard one, on the button 15 and 1.
+- Then the check-raise: hard hands on 78% of the flops, on 57% against the cutoff. Being raised has more, facing a bet the most.
+
+## What was built, and what was not
+
+- **"Which is the better bluff?" is not built.** In 40 flop decisions of the button and the others there were three with a no-pair hand for which a bet is graded wrong. Without such a hand no order between two bluffs is sure. The plan asked for 30% of the flops. The thinnest decision so stays thin: the solver finds both plays fine there, and Hard cannot make that hard.
+- **Built:** the better call against a bet, the better check-raise, the better call against a check-raise. In 40 decisions 34 had a hard pair for a call and 37 for a check-raise.
+- **Which reasons came up:** already ahead of more of the hands that bet; more ways to get better, by name; for a raise also value (worse hands go on), its cards take calling hands away, and the other hand does well enough with a call.
+
+**Decided after seeing results:** the bigger draw was right in 77 to 90% at first, so in nine of ten easier questions the other hand has the bigger draw, and of up to four pairs the one is asked that keeps the five orders near half. Pairs with a lead of more than 35 points of equity (calls) or 60 points of worse hands that go on (raises) are left out: a set against nothing is no question. "More ways to get better" can be no more than a backdoor draw with a gutshot.
+
+**The mix, over about 300 dealt questions of each kind** (the plan asked for 400; shares of the ones where the order has a preference):
+
+| Question | Asked | Hard | stronger now | bigger draw | higher cards | more connected | suited |
+|---|---|---|---|---|---|---|---|
+| better call against a bet | 305 | 161 | 49% | 55% | 49% | 59% | 49% |
+| better check-raise | 294 | 155 | 48% | 60% | 45% | 51% | 51% |
+| better call against a raise | 300 | 151 | 50% | 56% | 50% | 51% | 51% |
+
+The bigger draw for a check-raise is just at the limit. One order was not measured: "take the draw when the other hand has no pair, else the pair". In most hard pairs the draw is right and in most easier ones the hand that is ahead, so somebody who tells the two apart is right more often. That is the skill the question is for.
+
+"Hard" means that most of five simple players are wrong; no real player was measured. The grades rest on the ranges and flop solutions of the app, as every other flop answer does.

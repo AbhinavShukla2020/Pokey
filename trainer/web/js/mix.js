@@ -9,6 +9,7 @@ import { flopOf, onHand } from "./flop-pool.js";
 import { analyse } from "./leaks.js";
 import { isBeginner, narrow, opening, within } from "./beginner.js";
 import { pairOf } from "./flop-pairs.js";
+import { flopNow, flopQuestion } from "./two-flop.js";
 import { endlessPart, whichNow, whichQuestion } from "./which-hand.js";
 
 export const CHOICES = [["both", "All streets"], ["pre", "Preflop"], ["post", "Postflop"]];
@@ -152,6 +153,12 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     // Now and then two hands to compare. The same on Hard: its easier pairs belong to it (which-hand.js).
     if (n > 3 && whichNow(c, random)) {
       const q = (await whichQuestion({ ...opt, random, part: endlessPart(random) })) || (await whichQuestion({ ...opt, random }));
+      if (q) return q;
+    }
+    const two = n > 3 && flopNow(c, random);
+    const from2 = two && DRILLS.find((x) => x.id === two);
+    if (from2 && atOnce(from2, { wide: false })) {
+      const q = await flopQuestion(from2, { ...opt, random, wide: false, stored: true });
       if (q) return q;
     }
     if (hardness() === "hard") {
