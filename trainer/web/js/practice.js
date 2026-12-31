@@ -706,7 +706,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     tools.append(s);
   }
   const planned = planNote(e);
-  const looks = !fresh && !e.since && !d.howMuch && !d.marks && !d.proxy && !d.rough && !!(d.view || d.multi) && counts(g) && !(d.meet && /looks natural/.test(reasonsOf(d, i).plain?.text)) ? hardSay(d, holding, d.look || undefined) : ""; // not where the reason says already what looks natural
+  const looks = !fresh && !e.since && !d.howMuch && !d.marks && !d.proxy && !d.rough && !!(d.view || d.multi) && counts(g) && !((p) => p?.lure || /looks natural/.test(p?.text))((d.meet || d.multi) && reasonsOf(d, i).plain) ? hardSay(d, holding, d.look || undefined) : ""; // not where the reason says already what looks natural
   // Looks and is stands with the verdict. On a phone it takes the place of how often the solver does it (.pr-ontile): the tile above has that share.
   const looksEl = looks && (([, say, why]) => h("span.pr-looks", { class: g.score < 100 && (d.look || lookOf(d)).seems === kindOf(d.acts[i]) ? "twice" : "" }, say, why && h("span", why), "."))(/^([^:]*)(: .*)?\.$/.exec(looks));
   const onTile = looks && Math.abs((simple ? 0 : share(mine) - d.freq[i])) < 0.01 && [`The solver does this ${pct(share(mine))} of the time`, `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`, `${cap(word(mine))} is almost never the solver's play`].includes(cost1);

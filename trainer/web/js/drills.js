@@ -37,7 +37,7 @@ import { oneSize } from "./size-mark.js";
 import { sizeLine as sizeSay } from "./plain.js";
 import { give, nameOf, readyFor, readyIds, readyList, readyStreets, readyTold, turned } from "./late-ready.js";
 import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
-import { lookOf, raiserOf, sayings } from "./habits.js";
+import { isException, lookOf, raiserOf, sayings } from "./habits.js";
 import { sheetOf } from "./pre-sheet.js";
 import { leanIn } from "./lean.js";
 import { bothSides, lineFits, lineOf as studyLine, walkLine } from "./study-line.js";
@@ -1216,7 +1216,7 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
         }
         q.howMuch = s.of;
       }
-      const out = withLook(Object.assign(q, { ready: true, pack: x, ...(again && { allHad: true }) }), opt, aim);
+      const out = withLook(Object.assign(q, { ready: true, pack: x, ...(isException(q) && { odd: true }), ...(again && { allHad: true }) }), opt, aim);
       if (!mine()) return null;
       had.add(x.name);
       return out;

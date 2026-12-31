@@ -212,7 +212,7 @@ export function trends(all, most = 10) {
 export function habits(all, every = all) {
   const clear = patterns(all, drillWeights).found.filter((p) => p.sure === "sure" && p.act);
   return [0, 1, 2, 3].map((s) => {
-    const l = all.filter((h) => h.s === s);
+    const l = all.filter((h) => h.s === s && !h.od);
     const canFold = (h) => h.x.some((a) => a.t === "f");
     const part = (has, kinds) => {
       const x = l.filter(has).slice(-RECENT * 2);
