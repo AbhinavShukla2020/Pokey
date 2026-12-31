@@ -54,6 +54,35 @@ const shots = process.argv[2];
     if (test) s.test = { start: Date.now() - 2 * D, drill: "retest", mode: "retest", focus: "pre-open-fold", since: Date.now() - 30 * D, hands: from(2, all(20, 0)) };
     return { sessions: s, meta: { plan: { kind: "plan", plan: { topic: "opening", title: "Opening", why: "A test.", made: Date.now() - D, base: null, steps: [{ id: "drill", kind: "drill", drill: "open", text: "Play", goal: 20, go: ["practice", { drill: "open" }] }], ticked: {}, past: [], focuses: [{ id: "pre-open-fold", title: "Folding too much when nobody has opened", at: Date.now() - 30 * D }] } } } };
   };
+  await test("progress: your reasons, with the hands that prove it", async () => {
+    // Right plays only, so no weakness in the plays: 6 of 14 for a reason that does not hold, all of one kind.
+    const hands = Array.from({ length: 14 }, (_, i) => ({ t: Date.now() - 864e5 + i * 6e4, k: `btn-bb-x|0.${i}`, d: "cbet-ip", s: 1, c: [48 - i, 20], b: [1, 6, 11], p: "BTN", a: 1, acts: ["x", "b3"], f: [10, 90], e: [1, 2], g: "best", l: 0, pot: 6, n: "Raised pot", off: 5e-4,
+      why: { r: [i < 8 ? { i: "worse-call", v: "main" } : { i: "protect", v: "wrong", x: "dead", s: "The hands that fold had almost no chance to catch up." }], v: i < 8 ? "main" : "wrong" } }));
+    for (const size of [[1280, 800], [390, 844]]) {
+      const p = await open("progress", { size, sessions: { r: { start: Date.now() - 864e5, drill: "mixed", mode: "endless", hands } } });
+      const row = p.locator(".morerow", { hasText: "Your reasons" });
+      await row.waitFor();
+      assert.match(await row.innerText(), /to protect/);
+      await row.click();
+      const text = await p.innerText("#pg-why");
+      assert.match(text, /Of 14 right plays, 6 came from a reason that does not hold/);
+      assert.match(text, /6 of the last 6 times/);
+      await p.locator("#pg-why summary").click();
+      assert.match(await p.innerText("#pg-why"), /almost no chance to catch up/);
+      assert.equal(await p.locator("#pg-why .pg-eg").count(), 3);
+      await p.waitForFunction(() => /not a play but a reason/.test(document.querySelector(".pg-pieces")?.innerText || ""));
+      await p.fits("the reasons");
+      await p.locator("#pg-why").scrollIntoViewIfNeeded();
+      if (shots) await p.locator("#pg-why").screenshot({ path: `${shots}/reasons-${size[0]}.png` }), await p.locator(".pg-pieces").screenshot({ path: `${shots}/reasons-week-${size[0]}.png` });
+      await p.end();
+    }
+    const p = await open("progress", { size: [390, 844], hands: 60 });
+    await p.locator(".morerow", { hasText: "Your reasons" }).click();
+    if (shots) await p.locator("#pg-why").screenshot({ path: `${shots}/reasons-none.png` });
+    await p.click("#pg-why .btn");
+    await p.waitForFunction(() => import("/js/settings.js").then((m) => m.settings().thinkFirst === true));
+    await p.end();
+  });
   await test("progress: a weakness that went shows before, now and how sure", async () => {
     for (const size of [[1280, 800], [390, 844]]) {
       const p = await open("progress", { size, ...worked(true) });
