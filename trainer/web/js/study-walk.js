@@ -413,7 +413,14 @@ export function walk(el, o) {
         mode(pos.both, "Both ranges", "M4 5h6.5v14H4zM13.5 5H20v14h-6.5z", () => { pos.both = !pos.both; render(); }));
     };
     drawTools();
-    const only = shown.some((s) => s.mine && s.lens === "mix") && onlyRow(v.acts, { pot: v.pot, value: pos.only ?? null, onPick: (i) => { pos.only = i; shown.forEach((s) => (s.work(), s.grid.paint())); } });
+    const only = shown.some((s) => s.mine && s.lens === "mix") && onlyRow(v.acts, { pot: v.pot, value: pos.only ?? null, onPick: (i) => {
+      pos.only = i;
+      shown.forEach((s) => (s.work(), s.grid.paint()));
+      only.classList.toggle("on", i !== null);
+      // On a phone the row stands below the reason (study.css), so the chart it changes is brought back.
+      if (innerWidth <= 760 && i !== null) own.box.querySelector(".grid13")?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
+    } });
+    if (only) only.classList.toggle("on", (pos.only ?? null) !== null);
 
     const against = h("div");
     const chips = h("div");
