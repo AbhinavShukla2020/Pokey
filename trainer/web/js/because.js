@@ -10,10 +10,11 @@
 // sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, combo, listed, name, read } from "./cards.js";
-import { counts, grade, deepSay, fair, isHint, HINT_SAY, byPrice, byRanges, mainOf, noisy, offLine, isAggro, kindOf, margin, price, roughSizes, slight, wrongLine, RANGES_SAY } from "./model.js";
+import { counts, grade, deepSay, fair, isHint, HINT_SAY, byPrice, byRanges, mainOf, noisy, offLine, isAggro, kindOf, margin, price, roughSizes, slight, turnDoubt, wrongLine, RANGES_SAY, TURN_SAYS } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
+import { partsOf } from "./why-parts.js";
 
 const node = (d) => (d.view && typeof d.view.at === "function" && d.view.reach ? d.view : null);
 const W = (l) => sum(l.map((x) => x[1]));
@@ -136,6 +137,7 @@ async function look(d, v) {
     out.behind = theirs.filter(([x]) => lose.get(x) > 0.5);
   }
   out.theirs = theirs;
+  out.parts = partsOf(d); // where one play's gain over another comes from, on rivers (why-parts.js)
   // With the hands the player's own cards rule out: all of them, those ahead of the player's hand and those behind it.
   out.open = open;
   out.overOpen = open.filter(([x]) => lose.get(x) < 0.5);
@@ -323,6 +325,7 @@ export function because(d, i) {
     return out("clear", `You win ${pct(sure.equity)} of the time against the hands the solver has for ${o} here, and the price asks for ${pct(sure.need)}. The solver seldom takes this line, so those hands are only roughly known. But if two out of three of the ${lost ? "worse" : "better"} ones were missing, and ${o} had never let go of a ${lost ? "better" : "worse"} one, you would still win ${pct(sure.edge)}.${d.acts.some(isAggro) ? " Whether a raise does better still is not known." : ""}`, TIP.clear);
   }
   if (offLine(d)) return out("noise", "There is no sure answer here, because the solver seldom takes this line. So take this answer as uncertain." + figures(m, m.bets[top] || m.bets[alt], o, true), TIP.unsure);
+  if (turnDoubt(d)) return out("noise", TURN_SAYS + figures(m, m.bets[top] || m.bets[alt], o, true), TIP.unsure);
   // Another size of the right idea: say what the size changes.
   if (i !== top && !roughSizes(d) && kindOf(took) === kindOf(best) && (d.ev[top] - d.ev[i]) / stake >= margin(d)) {
     const [x, y] = [m.bets[top], m.bets[i]];

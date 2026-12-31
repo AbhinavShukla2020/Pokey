@@ -37,6 +37,7 @@ import { dropTags } from "./hand-tags.js";
 import { drillsOf, entryOf } from "./hand-filter.js";
 import { MOST as SEATS_MOST, bigNow, bigTables } from "./seats.js";
 import { openOf, turnedSay } from "./close-opens.js";
+import { againCard } from "./own-again.js";
 
 const PER_DOC = 40;
 /**
@@ -49,7 +50,7 @@ const ROOM = `Only ${MOST.toLocaleString("en")} hands are kept, and none is dele
 const FULL = "This browser has no room left, so not every hand could be kept. Nothing was deleted. Sign in under Account and data, or delete hands you no longer need.";
 export { kept };
 /** Amounts as the hand was told: dollars for one the player entered, big blinds for one from a site. */
-const unitOf = (x) => writer(x.site === OWN && x.cur === "$" ? x.bb : 0, null, wholeDollars(x) && x);
+export const unitOf = (x) => writer(x.site === OWN && x.cur === "$" ? x.bb : 0, null, wholeDollars(x) && x);
 /** Keep a hand the player entered. Returns the key it opens under, or "" when there is no room. `session`: the live session it belongs to, the one running now if nothing is said, "" for none. */
 export function keepOwn(hand, { when = Date.now(), session = current()?.id } = {}) {
   const x = { ...toHistory(hand, { id: uid(), when }), ...(session && { session }) };
@@ -174,6 +175,8 @@ export function show(root, { key, open, close, exit = close }) {
     const { rows } = found;
     /** What goes wrong again and again in these hands, or how far that is from being known. */
     const habits = h("section.hh-habits", { "aria-label": "Patterns in your hands", hidden: true });
+    const twice = h("div"); // "Your own spots again", once there is something to deal
+    const deal = () => againCard(hands, () => open("again", true)).then((c) => alive && fill(twice, c), (e) => console.warn("own again", e));
     async function look() {
       const own = await ownLeaks(hands).catch((e) => console.warn("own hands", e));
       if (!alive || !rows.isConnected || !own) return;
@@ -278,8 +281,8 @@ export function show(root, { key, open, close, exit = close }) {
     stop?.();
     stop = solvingNow.leave;
     fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "My hands"))), solvingNow.el, first, unfinished, log, hands.length > 0 && said,
-      hands.length > 0 && [found.bar, found.sum, habits, chores, talk, rows, found.more], adding, paste, hands.length > 0 && wipe));
-    if (hands.length) begun(), found.start().then((ok) => ok && look());
+      hands.length > 0 && [twice, found.bar, found.sum, habits, chores, talk, rows, found.more], adding, paste, hands.length > 0 && wipe));
+    if (hands.length) begun(), found.start().then((ok) => ok && look().then(deal));
   }
 
   /* ---------- one hand ---------- */

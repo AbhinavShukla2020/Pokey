@@ -11,7 +11,7 @@
 import { mixSaid, nearly, openOf, turnedSay } from "./close-opens.js";
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
-import { GRADES, HINT_SAY, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, labelOf, offLine, price, toneOf } from "./model.js";
+import { GRADES, HINT_SAY, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, labelOf, offLine, price, toneOf, turnDoubt, TURN_SAYS } from "./model.js";
 import { inBB, publicLog, token } from "./dealer.js";
 import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkFlop } from "./playbot.js";
 import { flopSizesOf, nearest, sizesOf } from "./hhparse.js";
@@ -129,6 +129,7 @@ export class HandSolve {
     // The ranges after the flop come from the same charts, so a raise size they do not know is said on every street.
     if (x.street && this.doubt && !d.doubt) Object.assign(d, { doubt: this.doubt }), extra = { ...extra, why: [extra.why, this.doubt].filter(Boolean).join(" ") };
     if (from !== "own" && offLine(d) && !(i !== null && counts(grade(d, i)))) extra = { ...extra, why: [extra.why, RARE_SAYS].filter(Boolean).join(" ") };
+    else if (!offLine(d) && from !== "own" && turnDoubt(d)) extra = { ...extra, why: [extra.why, TURN_SAYS].filter(Boolean).join(" ") };
     if (extra.hint) d.hint = true;
     Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, bare: !!(this.guess || this.bare) && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra });
     this.tell();

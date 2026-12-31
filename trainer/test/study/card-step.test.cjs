@@ -35,7 +35,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     // Two at once: only the last one counts, and it is measured against what was on the screen.
     await p.keyboard.press("+");
     await p.keyboard.press("+");
-    await told("J♣ instead of 9♣");
+    await told("J♣ instead of"); // of the 9, or of the 10 where that was quick enough to be on the screen
     ok(true, at("a further step takes the place of the waiting one"));
     await p.evaluate(() => import("/js/app.js").then((m) => m.go("study", { mode: "flops", id: "btn-bb-Qs7h4h", steps: [0, 0, "9c", 0, 0, "Kd", 0] })));
     await p.waitForSelector(`.wk-acts .tile`);
