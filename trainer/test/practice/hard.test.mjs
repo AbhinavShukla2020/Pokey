@@ -115,6 +115,112 @@ test("nothing is said that a player who thinks would not agree with", () => {
   assert.ok(sayings(d).filter((x) => x.kind === "raise").length >= 4);
 });
 
+/* ---------- before the flop, kept to the sure spots as in the app ---------- */
+
+const { turnSay } = await import("../../web/js/pre-sheet.js");
+const { sureLine } = await import("../../web/js/trust.js");
+/** A run as the app deals it: only sure spots, and what came up before is not dealt again (`keep` hands long). */
+const run = async (id, n, opt, keep = 4000) => {
+  globalThis.pokeyAllSpots = false;
+  const [l, seen] = [[], []];
+  let end = null;
+  try {
+    for (let i = 0; i < n && !end; i++) {
+      seeded(i * 104729 + 11);
+      await drills.drill(id).make({ stored: true, wide: false, avoid: new Set(seen.slice(-keep)), ...opt }).then((d) => (l.push(d), seen.push(d.sig)), (e) => { if (!e.spent) throw e; end = e; });
+    }
+  } finally {
+    globalThis.pokeyAllSpots = true;
+  }
+  return Object.assign(l, { end, seen });
+};
+const looks = (l) => ((g) => share(g, (d) => right(d, sayings(d)[0].kind)))(l.filter((d) => typeof lookOf(d).marks[sayings(d)[0].kind] === "boolean"));
+const cls = (d) => d.sig.split(":").at(-1);
+const readLine = (d) => M.readPreKey(d.key);
+
+test("opens: looks alone are right about half of the time, on Hard and on Adapts, and so is always raising or folding", async () => {
+  for (const [opt, n] of [[{ hard: true }, 45], [{ level: 2 }, 80], [{ level: 3 }, 80]]) {
+    const l = await run("open", n, opt, opt.hard ? 4000 : 200);
+    assert.ok(l.length >= 35, `${JSON.stringify(opt)}: ${l.length}`);
+    for (const [what, x] of [["looks", looks(l)], ["raise", share(l, (d) => right(d, "raise"))], ["fold", share(l, (d) => right(d, "fold"))]]) assert.ok(x > 0.35 && x < 0.65, `${JSON.stringify(opt)}, ${what}: ${x}`);
+    assert.ok(share(l, (d) => lookOf(d).trivial) < 0.25);
+  }
+});
+
+test("opens: every hard one is dealt before it says that there are no more, how many there were, and only then, if asked, they come again, long after", async () => {
+  const l = await run("open", 120, { hard: true });
+  const hard = l.filter((d) => d.look.hard);
+  assert.ok(l.end && l.end.again && new RegExp(`all ${hard.length} hard hands`).test(l.end.message), l.end?.message);
+  assert.equal(new Set(l.seen).size, l.length);
+  assert.ok(l.every((d) => !d.before && !d.round));
+  globalThis.pokeyAllSpots = false;
+  try {
+    for (let i = 0; i < 12; i++) {
+      seeded(i + 1);
+      const d = await drills.drill("open").make({ hard: true, back: true, avoid: new Set(l.seen) });
+      assert.ok(d.round && (d.look.hard || d.look.twin));
+      assert.equal(!!d.before, l.seen.includes(d.sig));
+      assert.ok(!l.seen.slice(-20).includes(d.sig), "none of the latest");
+    }
+  } finally {
+    globalThis.pokeyAllSpots = true;
+  }
+});
+
+test("a hand that turns: both answers are clear, both spots are sure ones, and the words fit", async () => {
+  const l = await run("bb-defend", 120, { hard: true });
+  const turned = l.filter((d) => d.turn);
+  assert.ok(turned.length > 25, `${turned.length} of ${l.length}`);
+  let said = 0;
+  for (const d of turned) {
+    const { line, players = 6, stack } = readLine(d);
+    assert.ok(sureLine(line, { n: players, stack }) && sureLine(d.turn.line, { n: players }));
+    const other = lookOf(await drills.replay({ k: M.preKey(d.turn.line, 100, players), c: d.hero.cards }));
+    const me = lookOf(d);
+    assert.ok(me.clear && other.clear && (me.best === "fold") !== (other.best === "fold"), d.sig);
+    for (const k of d.turn.best) assert.equal(other.marks[k], true, `${d.sig}: ${k} there`);
+    const s = turnSay(d.turn);
+    if (!s) continue;
+    said++;
+    assert.match(s, /^Against a raise( from [A-Z0-9]+)?( to [\d.]+ bb)? the same hand is a (fold|call|3-bet)( or a (call|3-bet))?: [a-z ]+(, and [a-z ]+)?\.$/);
+    assert.equal(/costs less|more weak/.test(s), other.best !== "fold", s);
+    assert.equal(/costs more|fewer weak/.test(s), other.best === "fold", s);
+  }
+  assert.ok(said > 15);
+  // Neither the size of the raise nor what was right the last time gives the answer away.
+  const by = (f) => ((g) => share(g, (d) => right(d, f(d))))(l.filter((d) => typeof lookOf(d).marks[f(d)] === "boolean"));
+  const price = by((d) => (/r3/.test(d.key) ? "fold" : /r2( |$)/.test(d.key) ? "call" : sayings(d)[0].kind));
+  assert.ok(price < 0.7, `by price alone ${price}`);
+  const last = new Map();
+  const met = l.flatMap((d) => { const was = last.get(cls(d)); last.set(cls(d), bestOf(d)); return was ? [(was === "fold") === (bestOf(d) === "fold")] : []; });
+  assert.ok(met.length > 10 && share(met, Boolean) > 0.25 && share(met, Boolean) < 0.8, `the same answer again for ${share(met, Boolean)} of ${met.length}`);
+});
+
+test("a missed hand comes back in another sure spot, with a clear answer that is as often the other one", async () => {
+  const l = (await run("bb-defend", 60, { hard: true })).filter((d) => d.look.hard);
+  let [moved, turned] = [0, 0];
+  globalThis.pokeyAllSpots = false;
+  try {
+    for (const [i, d] of l.entries()) {
+      seeded(i + 77);
+      const a = { ...M.attempt(d, 0), d: "bb-defend" };
+      const x = await drills.similar(a, { other: true, avoid: new Set([d.sig]) });
+      const { line, players = 6, stack } = readLine(x);
+      assert.ok(sureLine(line, { n: players, stack }));
+      if (!x.moved) continue;
+      moved++;
+      assert.equal(cls(x), cls(d));
+      assert.notEqual(x.key, d.key);
+      assert.notDeepEqual([...x.hero.cards].sort(), [...d.hero.cards].sort());
+      assert.ok(lookOf(x).clear && !lookOf(x).trivial);
+      turned += (bestOf(x) === "fold") !== (bestOf(d) === "fold");
+    }
+  } finally {
+    globalThis.pokeyAllSpots = true;
+  }
+  assert.ok(moved > l.length / 2 && turned > moved / 6 && turned < (5 * moved) / 6, `${turned} of ${moved} turned, ${l.length} missed`);
+});
+
 /* ---------- scores ---------- */
 
 const DAY = 864e5;
