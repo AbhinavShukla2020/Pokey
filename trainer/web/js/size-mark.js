@@ -75,10 +75,18 @@ export const sizeKept = (d, i, g) => (!g?.size ? {} : { sz: g.size.mark[0], ...(
 
 /** A stored answer from the time before sizes were kept, as far as it can be judged again: a turn or river of two players from Practice, answered with a size. */
 const spot = (a) => {
-  if (!(a.s > 1) || a.sm || a.sz || a.hint || a.d === "play" || a.np > 2 || /^(mw|play)\|/.test(a.k || "") || a.off === undefined || !Array.isArray(a.e) || a.e.length !== a.acts?.length || !Array.isArray(a.f)) return null;
+  if (!(a.s > 1) || a.sm || a.hint || a.d === "play" || a.np > 2 || /^(mw|play)\|/.test(a.k || "") || a.off === undefined || !Array.isArray(a.e) || a.e.length !== a.acts?.length || !Array.isArray(a.f)) return null;
   const all = a.f.reduce((x, y) => x + y, 0) || 1;
   return { street: a.s, board: a.b || [], pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), freq: a.f.map((x) => x / all), ev: a.e, hero: { cards: a.c || [], seat: 0 }, view: { exploit: a.off } };
 };
+/** Of a stored turn or river bet: could a size have been too big or too small there, and was it? {big, small, was: "big" | "small" | ""}, or null where that cannot be told. */
+export function roomOf(a) {
+  const m = markOfStored(a);
+  const d = m && m.mark !== "unsure" && spot(a);
+  if (!d) return null;
+  const all = sizesOf(d, a.a).map((i) => tooWhat(d, i, sizeMark(d, i)));
+  return { big: all.includes("big"), small: all.includes("small"), was: m.mark === "wrong" && m.best !== null ? tooWhat(d, a.a, m) : "" };
+}
 const again = (a) => { const d = spot(a); return d && sizesOf(d, a.a).length > 1 ? gradeAnswer(d, a.a) : null; };
 /** The size mark of a stored answer: {mark, best, loss}, or null where there was no question of size. */
 export const markOfStored = (a) => (a.sz ? { mark: { w: "wrong", f: "fine", u: "unsure" }[a.sz], best: a.sb ?? null, loss: a.sl ?? null } : again(a)?.size || null);

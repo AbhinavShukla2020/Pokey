@@ -685,6 +685,8 @@ function either(d, m, b, best, alt, x) {
 }
 /** A size that the solver uses often is graded right though it earns less: then the words for the right idea at another size call it fine first. */
 const fineSize = (text) => text.replace(/^The right idea, but (?:too (big|small)|another size earns more with this hand)\./, (_, w) => `This size is fine too, but ${w ? `a ${w === "big" ? "smaller" : "bigger"} one` : "another one"} earns a little more.`);
+/** How a text on a wrong size begins. The verdict in Practice says this right above, so there it is left out (coach.js, size-view.js). */
+export const ON_SCREEN = /^(?:The right idea, but too (?:big|small)|This size is a mistake here, but (?:betting|raising) itself is not)\. /;
 /** Why the size `best` is better than `other` with this hand: {code, text, more, tip} from size-mark.js, or null. It names no size as wrong, so it stands after a right answer as well. */
 export const sizeLine = (d, best, other) => (d.meet ? sizeWhy(d, best, other, { like: (l, from, better) => like(l, from, d, better), own: own(d) }) : null);
 /** The right idea at another size. */

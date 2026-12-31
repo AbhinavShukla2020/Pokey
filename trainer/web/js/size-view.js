@@ -8,13 +8,14 @@ import { h, fill } from "./util.js";
 import { icon } from "./app.js";
 import { fair, isAggro } from "./model.js";
 import { sizeMark, sizesOf, tooWhat, wrongSize } from "./size-mark.js";
-import { sizeLine } from "./plain.js";
+import { ON_SCREEN, sizeLine } from "./plain.js";
 import { rangeEquity } from "./drills.js";
 import { setSetting, settings } from "./settings.js";
 import { unit } from "./setup.js";
+import { why } from "./why.js";
 
 const told = {}; // the answer under which it was said that a size cannot be judged: once a visit, for flops and for later streets
-const UNSURE = { flop: "On this flop we grade that you bet, not how much.", late: "We do not grade the size here: another one comes out too close to yours." };
+const UNSURE = { flop: "On this flop we grade that you bet, not how much.", late: "The size is not graded here: the solver is not sure enough which one is best." };
 
 export function sizeRows(e, { amount, value }) {
   const { d, i, g } = e;
@@ -39,6 +40,17 @@ export function sizeReason(e) {
   // On a flop the words in the usual place are about betting only, so a wrong size has its reason here as well.
   const off = wrongSize(g) && d.street === 1;
   const other = g.size?.mark === "fine" ? besideIt(d, i) : off ? i : null;
+  // A wrong size on a later street: the usual place says why, or else it is said here that no reason stands out.
+  if (wrongSize(g) && !off) {
+    const el = h("p.sz-why", { hidden: true });
+    rangeEquity(d).catch(() => null).then(() => {
+      const t = why(d, i, {}).plain?.text;
+      if (!t || ON_SCREEN.test(t)) return;
+      fill(el, h("b", "The size: "), `no single reason stands out. The solver simply wins more with the ${tooWhat(d, i, g.size) === "big" ? "smaller" : "bigger"} one.`);
+      el.hidden = false;
+    });
+    return el;
+  }
   if (other === null) return null;
   const best = off ? g.size.best : i;
   const el = h("p.sz-why", { hidden: true });
