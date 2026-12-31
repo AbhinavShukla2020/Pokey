@@ -7,13 +7,13 @@ let failed = 0;
 const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
 (async () => {
   const b = await chromium.launch();
-  // `lone`: without the list of pairs. Where it is there, a drill that has no hard hands left goes on with pairs, and says that it is over only after all of them (drillFeed in practice.js).
-  const open = async (init, lone) => {
+  /** `pairs: false`: without the two-hand questions a drill goes on with when its hard hands are used up (which-hand.js). */
+  const open = async (init, { pairs = true } = {}) => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce", serviceWorkers: "block" });
     await ctx.addInitScript(() => (globalThis.pokeyAllSpots = false));
     if (init) await ctx.addInitScript(init);
+    if (!pairs) await ctx.route("**/data/which-hand.json*", (x) => x.fulfill({ status: 404, body: "" }));
     const p = await ctx.newPage();
-    if (lone) await p.route(/\/which-hand\.json/, (x) => x.fulfill({ status: 404, body: "" }));
     p.setDefaultTimeout(90000);
     p.errs = [];
     p.on("pageerror", (e) => p.errs.push(e.stack));
@@ -29,9 +29,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       const said = [];
       for (let i = 0; i < n; ) {
         await p.waitForSelector(".act, .pr-review, .pr-opts button");
-        // Between the hands comes a question about two hands or a range now and then. It is no hand played and does not count.
-        if (await p.$(".pr-opts button:enabled")) {
-          await p.click(".pr-opts button:enabled");
+        // Now and then two hands are compared instead: answered, but no hand that counts here.
+        if (!(await p.$(".act, .pr-review"))) {
+          await p.keyboard.press("1");
           await p.waitForSelector(".pr-next");
           await p.keyboard.press("Space");
           await p.waitForFunction(() => !document.querySelector(".pr-next"));
@@ -111,27 +111,32 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok((await p.hands()).slice(-4).every((a) => !a.hc), "after the change no chosen hard hands come");
   ok(!p.errs.length, "no errors " + p.errs.slice(0, 2));
 
+  // The opens have few hard hands. With all of them had the drill goes on with two hands to compare; with those had as well it says that there are no more, and Adapts is one button away.
+  const used = async (x) => {
+    await x.set("hardness", "hard");
+    await x.evaluate(() => import("/js/drills.js").then(async (m) => {
+      const d = m.drill("open");
+      const make = d.make;
+      d.make = (o) => (o.hard ? make({ ...o, avoid: { has: () => true, add() {}, [Symbol.iterator]: function* () {} } }) : make(o));
+    }));
+    await x.go({ drill: "open" });
+  };
+  await used(p);
+  await p.waitForSelector(".pr-opts button");
+  ok(!(await p.$(".act")), "with the hard opens used up it goes on with two hands to compare");
   await p.context().close();
-
-  // A drill with few hard hands: it says that there are no more, and Adapts is one button away.
-  const e = await open(null, true);
-  await e.set("hardness", "hard");
-  await e.evaluate(() => import("/js/drills.js").then(async (m) => {
-    const d = m.drill("open");
-    const make = d.make;
-    d.make = (o) => (o.hard ? make({ ...o, avoid: { has: () => true, add() {}, [Symbol.iterator]: function* () {} } }) : make(o));
-  }));
-  await e.go({ drill: "open" });
-  await e.waitForSelector(".pr-stage >> text=No more hard hands for now");
-  ok(!(await e.$(".act")) && (await e.isVisible("text=Switch to Adapts")), "it says so, and deals nothing twice");
-  await e.click("text=Switch to Adapts");
-  await e.waitForSelector(".act");
+  const u = await open(undefined, { pairs: false });
+  await used(u);
+  await u.waitForSelector(".pr-stage >> text=No more hard hands for now");
+  ok(!(await u.$(".act")) && (await u.isVisible("text=Switch to Adapts")), "it says so, and deals nothing twice");
+  await u.click("text=Switch to Adapts");
+  await u.waitForSelector(".act");
   ok(true, "Adapts deals at once");
-  ok(!e.errs.length, "no errors " + e.errs.slice(0, 2));
-  await e.context().close();
+  ok(!u.errs.length, "no errors " + u.errs.slice(0, 2));
+  await u.context().close();
 
   // Before the flop: where the same hand is the other way round is said after the answer, and never before it.
-  const r = await open();
+  const r = await open(undefined, { pairs: false });
   await r.set("hardness", "hard");
   await r.go({ drill: "bb-defend" });
   let told = 0;
@@ -149,13 +154,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await r.waitForFunction(() => !document.querySelector(".pr-next"));
   }
   ok(told > 1, `${told} of 16 hands in the big blind had such a sentence`);
-  ok(!r.errs.length, "no errors " + r.errs.slice(0, 2));
-  await r.context().close();
-
   // All the hard opens answered: it says how many there were, offers the big blind, and deals them again only when asked.
-  const z = await open(null, true);
-  await z.set("hardness", "hard");
-  const n = await z.evaluate(async () => {
+  const n = await r.evaluate(async () => {
     const [D, M, S] = await Promise.all(["drills", "model", "store"].map((x) => import(`/js/${x}.js`)));
     const [hands, seen] = [[], new Set()];
     for (let i = 0; i < 200; i++) {
@@ -167,20 +167,20 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     S.put("sessions", "all-opens", { start: Date.now() - 2e6, mode: "drill", hands });
     return hands.length;
   });
-  await z.go({ drill: "open" });
-  await z.waitForSelector(".load[role=alert]");
-  const none = await z.textContent(".load[role=alert]");
+  await r.go({ drill: "open" });
+  await r.waitForSelector(".load[role=alert]");
+  const none = await r.textContent(".load[role=alert]");
   ok(n > 30 && /all \d+ hard hands/.test(none), `after ${n} opens: ${none}`); // how many look-alikes come between the 25 hard ones is chance: 40 to 68 in 20 tries, 37 once
-  await pictures(z, "spent", async (w, c) => ok((await z.wide()) && (await z.evaluate(() => [...document.querySelectorAll(".pr-dock button, .dock button")].every((x) => { const b = x.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth + 1; }))), `${w} px, ${c}: the buttons fit`));
-  ok(await z.$("button >> text=Hard hands in the big blind"), "the big blind is offered");
-  await z.click("button >> text=Play them again");
-  await z.waitForSelector(".act");
-  ok(await z.$(".pr-round"), "it says that hands come round again");
-  if (out) await z.screenshot({ path: `${out}/hard-round.png` });
-  await z.answer(3);
-  ok((await z.hands()).slice(-3).every((a) => a.hc === 1 && a.d === "open"), "and they are dealt");
-  ok(!z.errs.length, "no errors " + z.errs.slice(0, 2));
-  await z.context().close();
+  await pictures(r, "spent", async (w, c) => ok((await r.wide()) && (await r.evaluate(() => [...document.querySelectorAll(".pr-dock button, .dock button")].every((x) => { const b = x.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth + 1; }))), `${w} px, ${c}: the buttons fit`));
+  ok(await r.$("button >> text=Hard hands in the big blind"), "the big blind is offered");
+  await r.click("button >> text=Play them again");
+  await r.waitForSelector(".act");
+  ok(await r.$(".pr-round"), "it says that hands come round again");
+  if (out) await r.screenshot({ path: `${out}/hard-round.png` });
+  await r.answer(3);
+  ok((await r.hands()).slice(-3).every((a) => a.hc === 1 && a.d === "open"), "and they are dealt");
+  ok(!r.errs.length, "no errors " + r.errs.slice(0, 2));
+  await r.context().close();
 
   // Beginner mode has steps of its own.
   const q = await open();
