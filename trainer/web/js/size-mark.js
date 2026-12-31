@@ -16,36 +16,13 @@ import { sum } from "./util.js";
 import { COMBOS, read } from "./cards.js";
 import { strength } from "./dealer.js";
 import { sizeMark as flopMark } from "./menu.js";
-import { GRADES, counts, deepOnes, grade, isAggro, margin, readAct } from "./model.js";
+import { GRADES, counts, deepOnes, grade, isAggro, lateSize, margin, readAct } from "./model.js";
 
 const NONE = Object.freeze({ mark: "unsure", best: null, loss: null });
 export const sizesOf = (d, i) => (d.acts?.[i] && isAggro(d.acts[i]) ? d.acts.map((_, j) => j).filter((j) => d.acts[j].t === d.acts[i].t).sort((a, b) => d.acts[a].to - d.acts[b].to) : []);
 const right = (g) => counts(g) && g.score === 100;
 
-/**
- * Turns. Plan, limits and counts: bot/eval/SIZE-LATE.md. For bets where betting is right; a raise has no size mark, nor has a bet where betting itself is wrong or in doubt.
- *   wrong    the hand picks the size less than 15% of the time and it loses at least LATE_SIZE.wrong of the pot against the hand's best size
- *   fine     the best size, where every other one loses at least LATE_SIZE.clear; also a size that the hand picks for a quarter of its bets
- *   unsure   the rest, which is most answers: with more sizes to choose from another one can be a little better
- * Rivers have no size mark: the rule for them failed its one judgement (right with these ranges, too often wrong with those of a finer turn). Do not switch it on without new spots.
- * An all-in for more than two and a half pots (deepOnes) is never fine and never the best size. `never`: nobody in the range makes this size, so that it is not made is sure, but not what it costs.
- */
-export const LATE_SIZE = Object.freeze({ 2: Object.freeze({ wrong: 0.04, clear: 0.015, often: 0.25 }) });
-export function lateSize(d, i) {
-  const line = LATE_SIZE[d.street];
-  if (!line || !d.ev || d.acts?.[i]?.t !== "b" || !right(grade(d, i, { simple: true }))) return NONE;
-  const all = sizesOf(d, i);
-  const deep = deepOnes(d);
-  const own = all.filter((j) => !deep.includes(j));
-  if (all.length < 2 || !own.length) return NONE;
-  const best = own.reduce((x, y) => (d.ev[y] > d.ev[x] ? y : x));
-  const behind = (j) => (d.ev[best] - d.ev[j]) / Math.max(1, d.pot);
-  const loss = Math.max(0, d.ev[best] - d.ev[i]);
-  if (d.freq[i] < 0.15 && behind(i) >= Math.max(line.wrong, margin(d))) return { mark: "wrong", best, loss, ...(d.view?.mix?.[i] < 0.001 && { never: true }) };
-  if (!own.includes(i)) return NONE;
-  const clear = i === best && own.length > 1 && own.every((j) => j === i || behind(j) >= line.clear);
-  return clear || (d.freq[i] >= 0.15 && d.freq[i] >= line.often * sum(all.map((j) => d.freq[j]))) ? { mark: "fine", best, loss } : NONE;
-}
+export { LATE_SIZE, lateSize } from "./model.js"; // the rule for turns and rivers, where grade() uses it too
 
 export function sizeMark(d, i) {
   if (!(d.street > 0) || d.multi || d.limits || d.marks || d.proxy) return NONE;
@@ -124,6 +101,15 @@ function stored(a) {
   // Nothing was lost by a play that was right with a size that cannot be judged, and no number is given where nobody bets that size.
   const loss = size.mark === "unsure" ? (typeof a.l === "number" ? 0 : null) : size.never ? null : wrong ? size.loss : a.l ?? null;
   return { grade, loss, share: null, score: wrong ? half(GRADES[grade].score) : 100, ...(a.cl && { close: true }), size };
+}
+/**
+ * An answer from another page than Practice (the bot table, a hand played elsewhere) or a card, whose stored grade is about the size alone where grade() says today that no size can be told: it has no grade.
+ * What is stored stays.
+ */
+export function sizeOpen(a) {
+  if (!(a?.s > 1) || a.sm || a.sz || a.np > 2 || /^mw/.test(a.k || "") || !counts(a.g) || !Array.isArray(a.e) || !Array.isArray(a.f) || !Array.isArray(a.acts) || a.e.length !== a.acts.length || !/^[br]/.test(a.acts[a.a] || "")) return false;
+  const all = a.f.reduce((x, y) => x + y, 0) || 1;
+  return !!grade({ street: a.s, board: a.b || [], pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), freq: a.f.map((x) => x / all), ev: a.e, hero: { cards: a.c || [], seat: 0 }, view: { exploit: a.off || 0 } }, a.a).anySize;
 }
 /** The size mark of a stored answer: {mark, best, loss}, or null where there was no question of size. */
 export const markOfStored = (a) => gradeStored(a)?.size || null;

@@ -205,6 +205,7 @@ function betsWith(d, risk, t) {
 }
 const split = (z) => z.mid < 0.21 && z.strong > 0.14 && z.weak > 0.14;
 const SIZES = [
+  ["size: cannot be told", /^The play is right\.$|^Which size is best cannot be told here\.$/, (m, t, d, b, i) => !!model.grade(d, i).anySize],
   ["size: worse hands pay the bigger one", /^Most of the worse hands that call the smaller (?:bet|raise) pay the bigger one too(?:, such as .*)?\.$/, (m, t, d, b, i) => { const z = two(t, i); return z?.up && W(behind(z.x.stay, t)) > 0.59 * W(behind(z.y.stay, t)) && (!/such as/.test(m[0]) || named(eg(m), behind(z.x.stay, t), t.theirs, d, (c) => t.ahead(c) > 0)); }],
   ["size: money left behind", /^The small one leaves money behind\.$/, (m, t, d, b, i) => { const z = two(t, i); return z?.up && W(behind(z.x.stay, t)) * z.x.risk > W(behind(z.y.stay, t)) * z.y.risk; }],
   ["size: fewer pay, but more", /^Fewer worse hands call the bigger (?:bet|raise), but those that do pay so much more that it earns more\.$/, (m, t, d, b, i) => { const z = two(t, i); const [x, y] = z ? [W(behind(z.x.stay, t)), W(behind(z.y.stay, t))] : []; return z?.up && x < y && x * z.x.risk > y * z.y.risk && d.ev[t.at] > d.ev[i]; }],

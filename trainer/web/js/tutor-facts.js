@@ -234,6 +234,7 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   if (d.board.length) out.push(`Board: ${prettyAll(d.board)} (${texture(d.board).join(", ")}).`);
   if (d.history?.length) out.push(`Action so far: ${d.history.join("; ")}.`);
   if (roughSizes(d)) out.push(SIZES_SAY);
+  if (!d.multi && (d.street === 3 || (d.street === 2 && d.toCall > 0)) && d.acts?.filter(isAggro).length > 1) out.push(`Which size is best ${d.street === 3 ? "on the river" : "for a raise"} cannot be told reliably from this solution. Judge whether to ${d.toCall > 0 ? "raise" : "bet"} at all, and never call a size wrong, right or better.`);
   let pot = `The pot is ${bb(d.pot)} bb including all bets, and the player has ${bb(d.seats[d.hero.seat].stack)} bb behind.`;
   if (d.toCall > 0 && d.acts?.some((a) => a.t === "c")) pot += ` It costs ${bb(d.toCall)} bb to call, ${price(d).win < d.pot - 0.01 ? `and only ${bb(price(d).win)} bb of the pot can be won, because the bet is larger than the stack, ` : ""}so a call needs ${pct(price(d).need)} equity to break even${d.street === 3 || others.every((s) => s.stack < 0.01) ? "" : " before later streets are counted"}.`;
   if (d.street && left > 0.01) pot += ` Stack-to-pot ratio ${(left / d.pot).toFixed(1)}.`;

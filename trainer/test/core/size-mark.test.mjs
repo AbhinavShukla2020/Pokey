@@ -2,8 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
-const { attempt, grade, labelOf, toneOf } = await import("../../web/js/model.js");
-const { gradeAnswer, markOfStored, scoreOf, sizeKept, sizeMark, sizesOf, tooWhat, wrongSize } = await import("../../web/js/size-mark.js");
+const { attempt, counts, grade, labelOf, toneOf } = await import("../../web/js/model.js");
+const { gradeAnswer, markOfStored, scoreOf, sizeKept, sizeMark, sizeOpen, sizesOf, tooWhat, wrongSize } = await import("../../web/js/size-mark.js");
+const { noLonger } = await import("../../web/js/guessed-answers.js");
 const { flatten } = await import("../../web/js/leaks.js");
 const { parse } = await import("../../web/js/cards.js");
 
@@ -73,4 +74,17 @@ test("turns: the measured lines, and what has no mark", () => {
 test("rivers: no size mark, and the answer is as good as the play", () => {
   const d = spot([0, 1, 0, 0], [4, 6, 5.6, 4.6], { street: 3, board: parse("Kd8c5h2s9c") });
   for (const i of [1, 2, 3]) assert.deepEqual([sizeMark(d, i).mark, sizeMark(d, i).best, gradeAnswer(d, i).score], ["unsure", null, 100]);
+});
+test("grade() itself: another size of a river bet is neither right nor wrong, betting or not is judged as before", () => {
+  const d = spot([0, 1, 0, 0], [4, 6, 5.6, 4.6]);
+  assert.equal(grade(d, 1).score, 100, "the usual size");
+  for (const i of [2, 3]) assert.ok(grade(d, i).anySize && grade(d, i).loss === null);
+  assert.ok(counts(grade(d, 0)) && grade(d, 0).score < 60, "a check that loses 20% of the pot");
+  assert.ok(counts(grade(spot([1, 0, 0, 0], [6, 4, 3, 2]), 2)), "a bet that should be a check");
+  const turn = { ...d, street: 2, board: parse("Kd8c5h2s"), view: { exploit: 0.001, mix: [0.4, 0.2, 0.2, 0.2] } };
+  assert.ok(counts(grade(turn, 3)) && grade(turn, 3).score < 100, "a turn size 14% behind");
+  // An answer from the bot table, stored with a grade for its size.
+  const a = { ...attempt(d, 3), g: "blunder", l: 1.4, d: "play", k: "play|f", x: { rg: 1 } };
+  assert.ok(sizeOpen(a) && noLonger(a));
+  assert.ok(!sizeOpen({ ...a, a: 0 }));
 });

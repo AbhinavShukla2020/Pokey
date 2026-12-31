@@ -635,6 +635,7 @@ function level(d, i, x, best, g) {
 }
 /** An answer without a grade because of a size alone. */
 function sized(d, i, best, x, g) {
+  if (g.anySize) return "The play is right. Which size is best cannot be told here.";
   if (counts(g) || x.code === "noise") return "";
   if (x.code === "clear") { const s = byPrice(d); return `${cap(ing(d.acts[s.right]))} is better than ${ing(d.acts[s.wrong])} here, that much is sure. Whether a raise does better still, we cannot say.`; }
   const top = d.ev.indexOf(Math.max(...d.ev));

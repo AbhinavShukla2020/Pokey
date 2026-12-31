@@ -726,7 +726,7 @@ Tests: `test/tutor/teach.test.mjs`, `test/tutor/teach.cjs` (browser), `test/tuto
 ## Play and size, a verdict each (`js/size-mark.js`, `js/size-view.js`)
 
 A bet or raise after the flop between several sizes is two answers. The play (bet at all) is graded by `grade(d, i, { simple: true })`, the size by `sizeMark(d, i)` -> `{mark: "wrong" | "fine" | "unsure", best, loss}`.
-No page says anything about a size that this function does not give. `best` and `loss` are null for "unsure", and then no better size is named. Turn bets: `lateSize()`, by the rule judged in `bot/eval/SIZE-LATE.md`. **Rivers and all raises: always "unsure"**; their rule failed on spots nobody had looked at, so no other page may mark a river size either.
+No page says anything about a size that this function does not give. `best` and `loss` are null for "unsure", and then no better size is named. Turn bets: `lateSize()`, by the rule judged in `bot/eval/SIZE-LATE.md`. **Rivers and all raises: always "unsure"**; their rule failed on spots nobody had looked at, so no page marks a river size. `grade()` itself goes by this (`bySize` in `js/model.js`, where `lateSize()` stands): another size than the usual one is `anySize`, neither right nor wrong, wherever the rule says "unsure"; whether to bet at all is judged as before. Stored answers of other pages are read the same way (`sizeOpen` in `noLonger`, `hand-results.js`); nothing stored is rewritten.
 Flops: `sizeMark` of `js/menu.js`, off until its test is passed (`FLOP_SIZES`).
 
 * **What counts** (`gradeAnswer`): a wrong play is graded as before and nothing is said about its size. A right play of a fine size: 100. A right play of a size that cannot be judged: 100, the answer is as good as the play.
