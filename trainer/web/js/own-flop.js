@@ -35,7 +35,7 @@ export function takeMore(pots) {
 }
 /** The solve of the measurement. `maxMb` is how fine it may be, not what it takes: about 150 to 340 MB. It stops by its own distance, never by a clock, but for one hour. */
 export const GOAL = { target: 0.0014, maxMs: 3600000, maxMb: 3000 };
-export const LINE = 0.04;
+export const LINE = 0.04; // rivers have 8% from grade() (lateLine in model.js)
 const NEAR = 0.12; // a bet this close to one of the tree, by ratio, was that bet: the same as for stored flops
 const SIZES = { 1: { b: MENU.flopBet, r: MENU.flopRaise }, 2: { b: TURN.turnBet, r: MENU.turnRaise }, 3: { b: MENU.riverBet, r: MENU.riverRaise } };
 const WORD = { 1: "flop", 2: "turn", 3: "river" };
@@ -246,7 +246,7 @@ function mark(d, i) {
 const WHY = {
   rare: "The solver seldom takes the line that led here, so it has hardly worked out what follows. There is no verdict.",
   deep: "An all-in for more than two and a half pots is not settled.",
-  small: `The solver seldom does this with your hand, but it loses less than ${pc(LINE)} of the pot. On a flop solved on this device that is too close to call right or wrong.`,
+  small: `The solver seldom does this with your hand, but it loses too little. On a flop solved on this device that is too close to call right or wrong.`,
   shift: "If they check and call with some strong hands on the flop instead of betting them, the answer changes. So we cannot say.",
 };
 /** The grade of play `i`, with `d2` and `i2` the same decision behind the shifted flop. A grade without a verdict has `own`, the reason in words. */

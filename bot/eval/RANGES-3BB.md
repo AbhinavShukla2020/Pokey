@@ -100,3 +100,22 @@ Not passed: this engine is out for this work.
 | HJ, 5 bb | 1 | 2 | 1 | 2 |
 
 No line has BTN at 3 bb, so passing BTN alone would not move that count. BTN stays first: it has the most stored flops for the test in `RULE-3BB.md`, which is the plan for C5.
+
+## The clock (30 December 2026)
+
+Solves of one flop, Jh7s4s, to 0.14%, one core each and two side by side, **on battery and with other work on the Mac (load about 20)**, so a quiet Mac may be quicker:
+| | Called pot | 3-bet pot | 4-bet pot | Together |
+|---|---|---|---|---|
+| UTG | 1475 s, 303 MB | 1027 s, 126 MB | 237 s, 48 MB | 2739 s |
+| BTN | 1629 s, 323 MB | 739 s, 134 MB | 159 s, 52 MB | 2527 s |
+
+BTN alone, two laps (96 flops) and the judging set (36): 132 x 2527 s = 93 hours of one core, **46 hours in one place of the queue**; four laps 80 hours. One flop only, so rough. A setting that needs twice the rounds doubles it.
+
+## Attempt 2, step 1, as it comes in
+
+- S (`steady: 150`): **not good.** TT to AA still -0.158 bb (big blind) and -0.061 (BTN), as before (-0.155 and -0.063). Rarer slips are not the cause.
+
+## A stand-in for question F of RULE-3BB.md (decides nothing)
+
+Marks of one opener's 2.5 bb flop used for the next opener's, 12 flops stored for all four, no limits set before: with a line of 6%, 2.3 to 5.2% of the marks given are wrong, with 1.5% 5.2 to 9.0%. The big blind's ranges there overlap by 65 to 76%; the stored 2.5 bb ranges and my guess at 3 bb by 68 to 73%.
+The limit of F is 1.5%, so this speaks **against** a pass.

@@ -3,7 +3,7 @@
 Plan and limits, 30 December 2026, before any solve. **Nothing here starts before the opener's ranges have passed C1 to C4 of `RANGES-3BB.md`.** BTN first; another opener needs its own flops.
 Nothing is switched on by a hint, by a part of the test or by another opener.
 
-**Question R** (C5): do turn and river marks behind the device's flop solve at 3 bb keep the limits of `LATER-STREETS.md`, with the 4% line?
+**Question R** (C5): do turn and river marks behind the device's flop solve at 3 bb keep the limits of `LATER-STREETS.md`, with the app's lines, 4% on turns and 8% on rivers?
 **Question F**: may the stored 2.5 bb flop grade a *flop* decision after a raise to 3 bb, where only the big blind called?
 
 ## Flops and solves
@@ -15,7 +15,8 @@ Nothing is switched on by a hint, by a part of the test or by another opener.
 
 ## R: limits
 
-Those of `LATER-STREETS.md`, unchanged, turns and rivers each, against the final ranges and against each half: at most 1% of the marks wrong, also with one standard error over flops added; no group above 2%, groups under 4 flops without a verdict; a grade only where it stays with the shifted ranges; device limits as there. The line is 4% and is not chosen again.
+Those of `LATER-STREETS.md`, unchanged, turns and rivers each, against the final ranges and against each half: at most 1% of the marks wrong, also with one standard error over flops added; no group above 2%, groups under 4 flops without a verdict; a grade only where it stays with the shifted ranges; device limits as there. The lines are those of the app since 30 December (`lateLine` in `model.js`): 4% on turns, 8% on rivers; not chosen again, and if the app's lines change before the first solve this test takes the new ones. What is false stays as it was: marked wrong, but the favourite, made at least 15%, or losing under 1.5%.
+`SIZE-LATE.md` found that rivers do not pass even at 8% behind ranges from a finer turn. So turns and rivers pass or fail here each by itself.
 
 ## F: rule and limits
 
