@@ -177,17 +177,20 @@ export async function turnPlayedOut(d, { second } = {}) {
   }));
 }
 
-/** {gap, of: "reply side" -> {sum, met, worth, hands: [[combo, how often]]}, gains, costs, foes}: a against b. */
+/** {own: what a and b are worth in all, gap, of: "reply side" -> {sum, met, worth, hands: [[combo, how often]]}, gains, costs, foes}: a against b. */
 export function against(d, play, a, b) {
   const me = d.view.player;
   const most = strength([...d.hero.cards, ...d.board]);
   const foes = [...d.view.reach[1 - me]].map((w, c) => [c, w]).filter(([c, w]) => w > 0 && !C.COMBOS[c].some((x) => d.hero.cards.includes(x)));
   const all = foes.reduce((s, x) => s + x[1], 0);
   const of = {};
+  const own = [0, 0];
   for (const [c, w] of foes) {
     const [x, y] = [play(a, c), play(b, c)];
     if (!x || !y) return null;
     const base = Object.values(y).reduce((s, [f, e]) => s + f * e, 0);
+    own[0] += (w / all) * Object.values(x).reduce((s, [f, e]) => s + (f ? f * e : 0), 0);
+    own[1] += (w / all) * base;
     for (const [reply, [f, e]] of Object.entries(x)) {
       const t = (of[`${reply} ${Math.sign(most - strength([...C.COMBOS[c], ...d.board]))}`] ??= { sum: 0, met: 0, worth: 0, hands: [] });
       t.sum += (w / all) * f * (e - base);
@@ -198,5 +201,5 @@ export function against(d, play, a, b) {
   }
   const sums = Object.values(of).map((t) => t.sum);
   const add = (l) => l.reduce((s, x) => s + x, 0);
-  return { of, gap: add(sums), gains: add(sums.filter((x) => x > 0)), costs: -add(sums.filter((x) => x < 0)), foes: foes.map(([c, w]) => [c, w / all]) };
+  return { of, own, gap: add(sums), gains: add(sums.filter((x) => x > 0)), costs: -add(sums.filter((x) => x < 0)), foes: foes.map(([c, w]) => [c, w / all]) };
 }

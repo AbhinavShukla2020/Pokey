@@ -13,7 +13,7 @@ after(stop);
 const parse = (b) => (typeof b === "string" ? C.parse(b) : b);
 const starts = (await lateBook()).spots.flatMap((s) => s.starts).filter((s) => parse(s.board).length === 4);
 const weights = (s) => s.reach.map((t) => Float32Array.from(atob(t), (x) => x.charCodeAt(0) / 255));
-const real = [0.2, 0.6].map((x) => starts[Math.floor(x * starts.length)]).map((s) => ({ ...s, board: parse(s.board), ranges: weights(s) }));
+const real = [0.2, 0.4, 0.6, 0.8].map((x) => starts[Math.floor(x * starts.length)]).map((s) => ({ ...s, board: parse(s.board), ranges: weights(s) }));
 // None of them leaves two suits alike, where most rivers are solved as the mirror image of another. So one more, on a board of one suit, every suit of a hand as likely as the next.
 const board = C.parse("Th9h4h2h");
 const even = (r) => {
@@ -91,8 +91,9 @@ test("asked decision by decision, the engine gives the same parts", () => {
     const s = split(d.parts, a, b);
     const t = s && against(d, play, a, b);
     if (!t) return;
-    // A node leaves out hands that hardly get there, so an answer asked for can lack some: then the asked sum is off as a whole, and its parts prove nothing.
-    if (Math.abs(t.gap - s.gap) > 0.002 * d.pot + 0.02) return void lacking++;
+    // Asking cannot follow every bet: a node leaves out hands that hardly get there, and where too many are missing the bet is skipped (`blind`), even one that this hand always makes. Then a play
+    // comes out worth less than the solution says, and its parts prove nothing. Each play has to be right by itself: what both lack does not show in the difference.
+    if ([a, b].some((i, k) => Math.abs(t.own[k] - d.ev[i]) > 0.002 * d.pot + 0.02)) return void lacking++;
     n++;
     const u = against(d, other, a, b);
     // Between the two, where the player could as well go on in another way.
