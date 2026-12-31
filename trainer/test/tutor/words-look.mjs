@@ -20,6 +20,8 @@ const pre = process.env.CHECK !== "0" && (await import("./pre-claims.mjs"));
 const [n = "150", seed = "1"] = process.argv.slice(2);
 await D.flopsIn;
 const all = D.DRILLS.filter((d) => SURE.has(d.id));
+// DRILLS=river-catch,turn-again deals only those, the ones that are not in Endless too, in turn.
+const asked = process.env.DRILLS?.split(",").map((id) => [...D.DRILLS, ...D.lateDrills()].find((x) => x.id === id) || (console.log(`no drill ${id}`), process.exit(1)));
 const [before, after] = [all.filter((d) => !d.street), all.filter((d) => d.street)];
 const p = (x) => (x === null || x === undefined ? "-" : Math.round(x * 100));
 export function kinds(l, board, most = 5) {
@@ -40,7 +42,7 @@ const only = process.env.ONLY?.split(",").map(Number);
 for (let k = 0; k < +n; k++) {
   if (only && !only.includes(k)) continue;
   seeded(+seed * 1000003 + k * 7919);
-  const drill = k % 3 === 2 ? before[Math.floor(k / 3) % before.length] : after[(k - Math.floor(k / 3)) % after.length];
+  const drill = asked ? asked[k % asked.length] : k % 3 === 2 ? before[Math.floor(k / 3) % before.length] : after[(k - Math.floor(k / 3)) % after.length];
   let d;
   try { d = await drill.make({ wide: false }); } catch (e) { console.log(`#${k} ${drill.id} not dealt: ${e.message}`); continue; }
   await D.rangeEquity(d);

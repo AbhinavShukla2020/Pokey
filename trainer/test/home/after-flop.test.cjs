@@ -78,7 +78,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const all = await side();
   const flop = all.slice(all.indexOf("Flop: "), all.indexOf("Turn: "));
   const turn = all.slice(all.indexOf("Turn: "), all.indexOf("River: "));
-  ok(/Not graded/.test(flop) && /equity/.test(flop) && !/Best|Mistake|Blunder/.test(flop), "the flop is an estimate with what can be said");
+  ok(/No verdict/.test(flop) && /A rough estimate/.test(flop) && !/you would win about/.test(flop) && !/Best|Mistake|Blunder/.test(flop), "the flop has no verdict, and the guessed equity is folded away");
+  ok(/you would win about/.test(await p.locator(".hh-rough").first().textContent()), "the estimate is there to open");
   ok(/solved for two players/i.test(all) || /not graded/i.test(turn), "the turn with two players is solved: " + turn.replace(/\s+/g, " ").slice(0, 200));
   await shot("after-three");
   ok(!errs.length, "no errors " + errs.join("\n"));

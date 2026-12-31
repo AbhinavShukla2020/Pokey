@@ -47,7 +47,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   // Every screen has one main heading, also in the middle of a run.
   const go = (...x) => p.evaluate(([s, o]) => import("/js/app.js").then((m) => m.go(s, o)), x);
   const heads = () => p.evaluate(() => [...document.querySelectorAll("h1, [role=heading][aria-level='1'], h2[aria-level='1']")].filter((e) => e.offsetParent).length);
-  for (const [name, opt, wait] of [["tutor", null, ".thead"], ["study", null, ".grid13"], ["play", { n: 6 }, ".playtable"], ["practice", { drill: "vs-3bet" }, ".act"]]) {
+  for (const [name, opt, wait] of [["tutor", null, ".thead"], ["study", { mode: "preflop" }, ".grid13"], ["play", { n: 6 }, ".playtable"], ["practice", { drill: "vs-3bet" }, ".act"]]) {
     await go(name, opt);
     await p.waitForSelector(".screen " + wait + ", .tutor-host " + wait);
     ok((await heads()) === 1, "one main heading: " + name + " " + (await heads()));

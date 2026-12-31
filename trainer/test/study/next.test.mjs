@@ -165,7 +165,7 @@ test("the big blind's side: the same flops, a digit for every hand, and sentence
       if (l[3] !== 50) assert.equal(c.hasLead, l[3] > 50, id);
       if (n++ % 5) continue;
       const w = C.COMBOS.map((_, i) => c.answer(i)).filter((q) => q !== null);
-      if (c.fold !== null) assert.ok(w.length > 50 && w.every((q) => q >= 0 && q <= 6), id);
+      if (c.fold !== null) assert.ok(w.length > 50 && w.every((q) => q >= 0 && q <= 7), id);
       if (c.fold > 0.05 && c.fold < 0.95) assert.ok(new Set(w).size > 1, id);
     }
     for (const job of ["lead", "answer"]) {
@@ -186,8 +186,8 @@ test("the big blind's side: the same flops, a digit for every hand, and sentence
         if (/just about the price/.test(g.text)) assert.ok(Math.abs(v - price) < 0.0201, id);
         if (/has the price/.test(g.text)) assert.ok(v >= price, id);
         if (/too seldom for the price|less than the price/.test(g.text)) assert.ok(v < price, id);
-        if (/It raises|often raises/.test(g.text)) assert.ok(g.cards.filter((y) => y.x.code(i) >= 5).length > g.cards.length / 2, id);
-        assert.ok(g.cards.every((y) => (g.play === "bet" ? y.x.code(i) >= 3 : y.x.code(i) <= 1)), id);
+        if (/It raises|often raises/.test(g.text)) assert.ok(g.cards.filter((y) => [5, 6].includes(y.x.code(i))).length > g.cards.length / 2, id);
+        assert.ok(g.cards.every((y) => (g.play === "bet" ? y.x.code(i) >= 3 && y.x.code(i) !== 7 : y.x.code(i) <= 1)), id);
       }
     }
   }

@@ -24,7 +24,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     const shot = async (n, full = true) => process.env.SHOTS && (await p.waitForTimeout(700), await p.screenshot({ path: path.join(process.env.SHOTS, `drill-${n}-${w}${light ? "-light" : ""}.png`), fullPage: full }));
     const answers = () => p.evaluate(() => import("/js/store.js").then((m) => m.all("sessions").flatMap((s) => s.attempts || s.hands || [])));
     await p.goto(url + "#study");
-    await p.waitForSelector(".study .grid13");
+    await p.waitForSelector(".sf-find");
     await p.evaluate((l) => import("/js/settings.js").then((m) => (m.setSetting("playOut", false), l && m.setSetting("theme", "light"))), light);
 
     await open({ hands: true, match: "btn-bb", job: "75", kind: "gut" });

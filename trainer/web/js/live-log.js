@@ -16,6 +16,7 @@ import { noteRows, whenSay, wonSay } from "./note-rows.js";
 import { quickNote } from "./quick-note.js";
 import { HANDS, warmLeft, warmed } from "./warmup.js";
 import { handSay, luckSay, playOf, playSay } from "./live-after.js";
+import { openSpot, worthStudy } from "./study-list.js";
 import { catchUp, catching } from "./hand-results.js";
 
 const STAKES = [[1, 2], [1, 3], [2, 5], [5, 10]];
@@ -115,6 +116,29 @@ export function show(root, { id, open, close }) {
     queueMicrotask(look);
     return el;
   }
+  /** The spots of these sessions to look at in Study, each one tap away. Fills itself; nothing stands there while there are none. */
+  function studyList(list) {
+    const el = h("section.nt-todo.nt-study", { hidden: true });
+    const hands = list.flatMap((s) => handsOf(s.id));
+    hands.length > 0 && queueMicrotask(async () => {
+      const rows = await worthStudy(hands).catch(() => []);
+      if (!alive || !el.isConnected || !rows.length) return;
+      el.hidden = false;
+      fill(el, h("h2", "Worth a look in Study"), h("p.soft", rows.some((r) => r.wrong) ? "What cost you the most comes first." : "Nothing here was wrong. These were the biggest pots."), h("ul.nt-list", rows.map((r) => {
+        const say = h("span.soft", r.text);
+        const b = h("button.nt-row", { type: "button", onclick: async () => {
+          b.disabled = true;
+          say.textContent = "Opening it in Study";
+          const ok = await openSpot(r, (to) => alive && goTo("study", to)).catch(() => false);
+          b.disabled = false;
+          say.textContent = r.text;
+          if (!ok && alive) toast("Study has no picture of this spot. Here is the hand."), open("hand:" + r.key);
+        } }, cardRow(r.cards, { small: true }), h("span", h("b", r.name), say), h("span.num", { class: r.wrong ? "bad" : "ok" }, !r.wrong ? "Right" : r.loss > 0.05 ? dollars(-Math.max(1, Math.round(r.loss * r.hand.bb))) : ""));
+        return h("li", b);
+      })));
+    });
+    return el;
+  }
   const wonOf = (x) => noteOf(keyOf(x))?.won ?? (x.net === null ? null : Math.round(x.net * x.bb));
   const finishing = (x) => finishNote(x, (k) => open("hand:" + k)).catch(() => toast("That could not be loaded. Check the connection."));
   function handList(s, lines) {
@@ -171,7 +195,7 @@ export function show(root, { id, open, close }) {
     const list = sessions();
     const open1 = openSession();
     const past = list.filter((s) => s.end);
-    page(open1 ? running(open1) : [before(), startForm()], sum(list),
+    page(open1 ? running(open1) : [before(), startForm()], !open1 && studyList(past.filter((s) => handsOf(s.id).length).slice(0, 3)), sum(list),
       past.length > 0 && h("section.nt-todo", h("h2", "Past sessions"), h("ul.nt-list", past.map((s) => h("li", h("button.nt-row.nt-past", { type: "button", onclick: () => open("live:" + s.id) },
         h("span", h("b", whenSay(s.start)), h("span.soft", `${stakesSay(s)}, ${lasted(hours(s))}, ${count(handsOf(s.id).length + notesOf(s.id).length, "hand")}`)), wonSay(net(s))))))));
   }
@@ -184,7 +208,7 @@ export function show(root, { id, open, close }) {
     fill(wipe, del);
     const lines = new Map();
     page(played(s, lines), h("section.nt-card.nt-money", h("h2", "The money"), h("p.soft", whenSay(s.start)), h("p", `${stakesSay(s)}, ${s.n === 8 ? "8 or 9" : s.n} players, ${lasted(hours(s))}. In for ${dollars(s.in)}, out with ${dollars(s.out)}: `, wonSay(net(s)), "."),
-      h("p.soft", luckSay(s)), h("div.wrap", btn("", "Correct it", () => page(endForm(s, draw))))), handList(s, lines), wipe);
+      h("p.soft", luckSay(s)), h("div.wrap", btn("", "Correct it", () => page(endForm(s, draw))))), studyList([s]), handList(s, lines), wipe);
   }
   draw();
   return () => ((alive = false), clearInterval(timer));

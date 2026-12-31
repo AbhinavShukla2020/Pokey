@@ -28,6 +28,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const wide = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
     await p.goto(url + "#study");
+    await p.click(".sf-row:has-text('Preflop')");
     await p.waitForSelector(".study .grid13");
     ok(await fits(), at("the whole preflop chart is on the first screen"));
     await tap('.tile:has-text("Raise")');

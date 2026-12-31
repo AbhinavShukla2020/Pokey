@@ -152,8 +152,38 @@ const E = 0.03; // the words come from each range on its own, these figures from
 const sureWorse = (t, d, i) => !t.rough && d.ev[bestOf(d)] - d.ev[i] > t.limits[i] + 1e-6; // the very line of the grade: a gap as large as the limit is not graded, and values are rounded
 const slip = (t, d, i, chose, best) => sureWorse(t, d, i) && kind(d.acts[i]) === chose && (!best || does(d) === best) && does(d) !== chose;
 
+/** The hand's share against one seat's range alone, by dealing. */
+const single = new WeakMap();
+function against(d, name) {
+  const of = single.get(d.multi.hand) || {};
+  single.set(d.multi.hand, of);
+  if (of[name] !== undefined) return of[name];
+  const v = d.multi.node;
+  const q = v.live.find((y) => v.from.names[y] === name);
+  const seen = [...d.hero.cards, ...d.board];
+  const l = [...v.reach[q]].map((w, c) => [c, w]).filter(([c, w]) => w > 5e-4 && !C.COMBOS[c].some((y) => seen.includes(y)));
+  const all = W(l);
+  let a = 99;
+  const rnd = () => ((a = (Math.imul(a, 1664525) + 1013904223) >>> 0), a / 2 ** 32);
+  let won = 0;
+  for (let n = 0; n < 6000; n++) {
+    let x = rnd() * all;
+    const h = C.COMBOS[(l.find((y) => (x -= y[1]) <= 0) || l.at(-1))[0]];
+    const board = [...d.board];
+    while (board.length < 5) { const c = Math.floor(rnd() * 52); if (![...seen, ...h, ...board].includes(c)) board.push(c); }
+    const [me, foe] = [strength([...d.hero.cards, ...board]), strength([...h, ...board])];
+    won += me > foe ? 1 : me === foe ? 0.5 : 0;
+  }
+  return (of[name] = won / 6000);
+}
+const bettor = (d) => lastUp(d).name;
+const third = (names, d) => names === "the others" ? d.multi.node.live.length > 3 : d.multi.node.live.length === 3 && d.multi.node.live.some((q) => q !== d.multi.node.p && d.multi.node.from.names[q] === names) && names !== bettor(d);
+
 /** [kind, pattern, (match, truth, decision, choice, what is on the table) -> is it so?] */
 const RULES = [
+  ["the third player: enough against one", /^Against (\S+) alone you would win often enough for this price\.$/, (m, t, d) => m[1] === bettor(d) && d.street < 3 && against(d, m[1]) > M.price(d).need + 0.01],
+  ["the third player: not against all", /^With (.+) in as well you do not\.$/, (m, t, d) => third(m[1], d) && t.eq[0] < M.price(d).need + 3 * t.eq[1] - 0.01],
+  ["the third player: less often", /^With (.+) in as well you win less often than against (\S+) alone, but still often enough for this price\.$/, (m, t, d) => third(m[1], d) && m[2] === bettor(d) && t.eq[0] > M.price(d).need && against(d, m[2]) - t.eq[0] > 0.08],
   ["ahead of all of them", /^(?:Right now y|Y)our .* (?:is|are) ahead of (.*) more often than not\.$/, (m, t, d, i, x) => mine(m.input, d) && who(m[1], t) && x.best > 0.56 - E],
   ["almost always best", /^(?:Right now y|Y)our .* (?:is|are) almost always the best hand\.$/, (m, t, d, i, x) => mine(m.input, d) && x.best > 0.88 - E],
   ["about half the time", /^(?:Right now y|Y)our .* (?:is|are) ahead of (.*) about half the time\.$/, (m, t, d, i, x) => mine(m.input, d) && who(m[1], t) && Math.abs(x.best - 0.5) < 0.06 + E],
@@ -242,6 +272,7 @@ const RULES = [
   ["no single reason", /^Beyond that, no single reason for (\w+) stands out\.$/, (m, t, d) => !t.rough && NAMED[m[1]] === d.acts[bestOf(d)].t],
 ];
 const TIPS = [
+  ["rule: the third player and the price", /^A price that is good against one player can be too high against two\. Count everybody who is still in\.$/, (t, d) => d.street < 3 && t.foes.length > 1 && against(d, bettor(d)) > M.price(d).need + 0.01 && t.eq[0] < M.price(d).need],
   ["rule: only the least", /^While others can still bet, the price is only the least/, (t, d) => t.pay > 0 && !t.over && t.eq[0] > t.need && d.ev[d.acts.findIndex((a) => a.t === "c")] < 0],
   ["rule: raise strong hands", /^With several players in, raise your strong hands\./, (t, d) => does(d) === "r" && t.pay > 0 && t.kind === "strong" && t.foes.length > 1 && t.does.strong.raise > t.does.all.raise + 0.09],
   ["rule: a strong hand may call", /^A strong hand does not have to raise every time\.$/, (t, d) => does(d) === "c" && t.kind === "strong" && t.does.strong.call > 0.49],
@@ -279,7 +310,7 @@ const judged = (list, text, ...how) => {
   return hit || { kind: "unknown", ok: false, text };
 };
 /** What a solution that can say nothing must not be used for: a reason or a slip. */
-const ONLY_SEEN = /: (uncertain|ahead of all of them|almost always best|about half the time|seldom ahead|behind the only one|good against one, not against all|somebody has better|behind, with a draw|can still raise behind)$/;
+const ONLY_SEEN = /: (uncertain|ahead of all of them|almost always best|about half the time|seldom ahead|behind the only one|good against one, not against all|somebody has better|the third player: [\w ]+|behind, with a draw|can still raise behind)$/;
 /** One sentence that rests on the cards and the ranges alone, or one rule, held against hands dealt here. For flops with marks, where there are no values. */
 export const seenSay = (s, d, i, t) => judged(RULES, s, t, d, i, seenNow(d, t, t.rnd));
 export const tipSay = (s, d, t) => judged(TIPS, s, t, d);

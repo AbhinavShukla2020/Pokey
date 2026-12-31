@@ -24,7 +24,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     const fits = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(700), await p.screenshot({ path: path.join(process.env.SHOTS, `${n}-${w}${light ? "-light" : ""}.png`), fullPage: true }));
     await p.goto(url + "#study");
-    await p.waitForSelector(".study .grid13");
+    await p.waitForSelector(".sf-find");
     if (light) await p.evaluate(() => import("/js/settings.js").then((m) => m.setSetting("theme", "light")));
     ok(await p.evaluate((l) => +getComputedStyle(document.body).backgroundColor.match(/\d+/)[0] > 200 === !!l, light), at("the theme asked for"));
 
@@ -93,7 +93,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     await p2.route("**/data/turns/index.json", async (r) => { const j = await (await r.fetch()).json(); delete j.pots["co-bb"]; await r.fulfill({ json: j }); });
     await p2.route("**/data/turns/utg-bb.json", (r) => r.abort());
     await p2.goto(url + "#study");
-    await p2.waitForSelector(".study .grid13");
+    await p2.waitForSelector(".sf-find");
     const open2 = (m) => p2.evaluate((x) => import("/js/app.js").then((a) => a.go("study", x)), { mode: "flops", turns: true, match: m });
     await open2("utg-bb");
     ok(await p2.waitForFunction(() => /did not arrive/.test(document.querySelector(".study")?.innerText || "")).then(() => true, () => false), at("a file that is lost: the page says so"));

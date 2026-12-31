@@ -122,3 +122,5 @@
 .pg-leak.is-wait{min-height:min(560px,68dvh);align-content:center;justify-items:center}
 /* one pair of columns all the way down the page */
 @media(min-width:1001px){.pg-more{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}}
+/* the reasons behind the plays */
+.pg-why{padding:4px 2px 12px}.pg-why p,.pg-why h3{margin:0;line-height:1.45}.pg-reason{gap:8px;padding:16px 0;border-top:1px solid var(--line)}.pg-reason .pg-ways{margin-bottom:0}.pg-reason .pg-eg{margin-top:8px}

@@ -13,7 +13,7 @@
 import { CLASS, COMBOS, RANKS, classFrom, className, deckWithout, parse, pretty, rank, suit } from "./cards.js";
 import { RARE } from "./model.js";
 import { KINDS, kindOn } from "./range-score.js";
-import { CARDS, cardKind, markOf } from "./turns.js";
+import { CARDS, cardKind, markOf, placeIn } from "./turns.js";
 import { about, some } from "./flop-notes.js";
 import { sum } from "./util.js";
 
@@ -55,10 +55,10 @@ export function pack(flop, cards) {
     return w > 0 ? Math.round((sum(q.map((y) => y[0] * y[1])) / w) * STEPS) : NONE;
   })).join("")])];
 }
-/** What the big blind does with a hand against a bet, in one digit: see ABOUT_BB. */
-export const answerOf = (f, c, r) => (r >= 0.65 ? 6 : r >= 0.25 ? 5 : f >= 0.9 ? 0 : f >= 0.65 ? 1 : f > 0.35 ? 2 : f > 0.1 ? 3 : 4);
+/** What the big blind does with a hand against a bet, in one digit: see ABOUT_BB. How often it folds goes first: a hand that raises a quarter of the time and folds the rest does not stay in. */
+export const answerOf = (f, c, r) => (r >= 0.65 ? 6 : r >= 0.25 && f <= 0.35 ? 5 : r >= 0.25 && f < 0.65 ? 7 : f >= 0.9 ? 0 : f >= 0.65 ? 1 : f > 0.35 ? 2 : f > 0.1 ? 3 : 4);
 export const ABOUT_BB = "What the big blind does on every turn card behind a stored flop. For each flop: is (which solution of it), and for each way through the flop a list: which bet of the raiser it answers (1 half the pot, 2 the pot, 3 one and a half pots: the one taken most), the big blind's hands, then for every turn card in the order of the other files four things. "
-  + "First, how each hand bets before the raiser acts: one digit a hand, in sevenths, 8 where it cannot be held, or 0 alone where the big blind bets first in under 5% of the cases. Second and third, how often it folds and raises against that bet, in thousandths. Fourth, one digit a hand: 0 folds, 1 mostly folds, 2 both, 3 mostly stays in, 4 stays in, 5 raises a quarter of the time or more, 6 mostly raises, 8 cannot be held; or 0 alone where the raiser bets so in under 5% of the cases.";
+  + "First, how each hand bets before the raiser acts: one digit a hand, in sevenths, 8 where it cannot be held, or 0 alone where the big blind bets first in under 5% of the cases. Second and third, how often it folds and raises against that bet, in thousandths. Fourth, one digit a hand: 0 folds, 1 mostly folds, 2 both, 3 mostly stays in, 4 stays in, 5 raises a quarter of the time or more and seldom folds, 6 mostly raises, 7 raises a quarter of the time or more and folds about half of it, 8 cannot be held; or 0 alone where the raiser bets so in under 5% of the cases.";
 /** `cards`: [{c, lead: at(combo) -> [weight, share] or null, or null; fold, raise, answer: at(combo) -> [weight, fold, raise] or null, or null}]. */
 export function packBB(flop, size, hands, cards) {
   const has = Array.from({ length: 169 }, (_, k) => k).filter((k) => MEMBERS[k].some(hands));
@@ -132,8 +132,7 @@ export const sealOf = (x) => { let n = 2166136261; for (const c of markOf(x)) n 
 /** So many flops share a file: about 30 files in all, since a hosted copy may have 512. */
 export const PART = 30;
 const had = new Map();
-/** Where a file is: in the hosted copy names change with the content (pack.mjs), the page knows that of the list and the list all others. */
-const placeOf = async (f) => { const kit = globalThis.window?.pokeyData; return new URL(`../${kit?.next ? (f === "index" ? kit.next : (await listed()).files[f]) : `data/next/${f}.json`}`, import.meta.url); };
+const placeOf = placeIn("next", () => get("index"));
 /** A file that did not arrive is asked for again the next time. */
 function get(f) {
   if (!had.has(f)) had.set(f, placeOf(f).then((u) => fetch(u)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).catch((e) => (had.delete(f), Promise.reject(e))));
@@ -167,7 +166,7 @@ export const JOBS = {
   lead: { does: "bets", not: "checks", do: "bet", dont: "check" },
   answer: { does: "stays in", not: "folds", do: "stay", dont: "fold" },
 };
-const STAYS = [0, 0.2, 0.5, 0.8, 1, 1, 1];
+const STAYS = [0, 0.2, 0.5, 0.8, 1, 0.9, 0.9, 0.5];
 /** One of those questions as a line of its own, so that bySort(), rangeSays() and handOn() serve them all: `bet` and at() are how often the player who is asked bets first, or stays in. */
 export function askedOf(line, bb, job) {
   if (job === "bet") return { ...line, job };
@@ -298,7 +297,7 @@ function answered(g, s, price, id) {
  * {cards: [{x, play, bets, share}] , usual: "bet" | "check" | "both", n: {bet, check, both}, changes: [{play, id, cards, text, figures}]}; null for a hand that does not get here.
  */
 export function handOn(line, combo, flop, { who, foe, share, before }) {
-  const cards = line.cards.map((x) => ({ x, bets: x.known ? x.at(combo) : null })).filter((o) => o.bets !== null).map((o) => ({ ...o, play: playOf(o.bets), share: share.get(o.x.c), ...(line.job === "answer" && { raises: o.x.code(combo) >= 5 }) }));
+  const cards = line.cards.map((x) => ({ x, bets: x.known ? x.at(combo) : null })).filter((o) => o.bets !== null).map((o) => ({ ...o, play: playOf(o.bets), share: share.get(o.x.c), ...(line.job === "answer" && { raises: [5, 6].includes(o.x.code(combo)) }) }));
   if (!cards.length) return null;
   const n = { bet: 0, check: 0, both: 0 };
   cards.forEach((o) => n[o.play]++);
