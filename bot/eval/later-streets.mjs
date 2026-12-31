@@ -148,7 +148,7 @@ async function dump(t, start, only) {
   const rows = [];
   const walk = async (steps, said) => {
     const v = await t.node([...start, ...steps]);
-    if (only.has(said.join(" "))) rows.push({ at: said.join(" "), p: v.player, acts: v.acts.map(say), pot: v.pot, call: v.toCall, stacks: v.stacks, bets: v.bets, came: 1, rare: +(v.rare ?? 1).toFixed(4),
+    if (only.has(said.join(" "))) rows.push({ at: said.join(" "), p: v.player, acts: v.acts.map(say), pot: v.pot, call: v.toCall, stacks: v.stacks, bets: v.bets, came: 1, rare: +(v.rare ?? 1).toFixed(4), exploit: v.exploit,
       hands: [...v.hands].filter(([c]) => v.reach[v.player][c] > 1e-4).map(([c, h]) => [c, +v.reach[v.player][c].toFixed(4), h.freq.map((f) => Math.round(f * 1e3) / 1e3), h.ev.map((e) => Math.round(e * 1e3) / 1e3)]) });
     for (let i = 0; i < v.acts.length; i++) if (v.next(i) === "node") { const next = [...said, say(v.acts[i])]; if ([...only].some((k) => `${k} `.startsWith(next.join(" ") + " "))) await walk([...steps, i], next); }
   };
@@ -175,6 +175,7 @@ async function sources(r, which) {
   if (/X/.test(which)) out.X = await written(app, r.flop.X);
   if (/s/.test(which)) out.s = await shifted(out.S);
   if (/d/.test(which)) out.d = await shifted(out.D);
+  for (const t of Object.values(out)) t.patience = 90000; // a busy machine must not end a solve by the clock
   return out;
 }
 function power() {

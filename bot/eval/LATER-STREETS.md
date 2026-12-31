@@ -1,5 +1,49 @@
 # Can turns and rivers be graded after a flop that is not stored?
 
+## Result, 30 December 2026: not today. Nothing was opened
+
+`d.hint` and "Estimate" stay everywhere they were. Raw counts: `later-streets/`. 36 flops, 144 turns, 105 rivers, each held against the stored flop.
+
+Marks that were wrong, of those given, with the shift rule (a grade only where the shifted ranges give the same):
+
+| Ranges from | Street | line 1.5% (today) | line 2.5% | line 4% | graded at 4% | Verdict |
+|---|---|---|---|---|---|---|
+| **S** similar stored flops, at no cost | turn | 4.46 +- 0.56 | 1.96 +- 0.38 | 0.86 +- 0.24 | 52% | only just, and hj-bb at 2.03 |
+| **S** | river | 4.53 +- 0.46 | 2.70 +- 0.42 | 1.61 +- 0.35 | 53% | **fails**; five groups over 2%, the worst 3.21 |
+| **D** the device's flop solve | turn | 1.38 +- 0.14 | 0.17 +- 0.07 | 0.05 +- 0.03 | 52% | meets limits 1, 2, 3 and 5 |
+| **D** | river | 2.31 +- 0.21 | 0.73 +- 0.12 (half that did not choose: only just) | 0.31 +- 0.06 | 55% | meets 1, 2, 3 and 5 at 4% |
+
+- **S fails.** Its ranges at the turn are 12.8% apart from the true ones, against 5.9% for D and 2.6% for the exact program at 0.3%. Small blind against big blind alone looks good (0.37 and 0.63), but that is one pot of five picked after the count, and limit 5 asks for all 36. Not opened.
+- **D is accurate enough and too slow.** Limit 4: 180 seconds. On two cores of Modal 3 of 18 flops of "one raise, big blind calls" were done by then and 0 of 6 blind against blind; the middle was 5 minutes, the longest 20. A phone or a browser will not be quicker.
+  In 3-bet pots 8 of 12 were done by then, and the kind meets the limits as a whole. But there is one flop for each pot, so no pot has a verdict (limit 2: at least 4), and what each needed of memory was not written down (of 8 tried in December 2 needed over 300 MB).
+- With today's line of 1.5% no way passes, not even X on rivers (2.16%): most of that is a loss just over the line that is just under it by the true ranges. By the harder truth (right only under 0.5%) D has 0.34% on turns and 0.91% on rivers there, with the shift rule.
+
+**What could open it**: let an own hand wait 5 to 20 minutes for its flop, on a computer, with line 4% and the shift rule. That changes limit 4, so it is a decision and not a finding. Or four flops for each 3-bet pot, with time and memory in a real browser.
+
+**Not tested**: a browser or a phone; bet sizes the tree does not have; opponents far from the solution; ranges before the flop (all ways begin with the same). This is no blind test: December's averages were known, and D's flops are the ones from then.
+The new solves ran on a busy Mac and could end by the clock of 15 s. The slowest of the first 24 flops was solved again with 90 s: marks wrong 0.59 and 0.49% on its rivers, 0.16 and 0.15% on its turns, so that does not carry the result. D's times are Modal's and not touched by it.
+
+## The alternative: what Practice deals
+
+| | Measured | Limit |
+|---|---|---|
+| turns and rivers among questions after the flop (new player, 2,000 spots) | 75% (45% of all spots) | at least 30%: met |
+| flop and turn that were there before, in 1,000 turn and river questions | **7.4%**, at most 8.9% | under 2%: **missed** |
+| the same with the change below | 0% | met |
+
+There is no shortage: 835 stored flops of the sure pots, 3,575 ways to a turn, 140,839 different turns, about 82 million questions at each player's first decision on the turn alone. So this gives more *different* hands, not a larger share of turns.
+
+**Built**: Practice remembers the flop and turn of the last 1,500 turn and river answers and draws another turn card on that flop (`opt.turns`, `turnName()`; `drills.js`, `mix.js`, `practice.js`). Tests: `test/practice/turn-again.test.mjs` and `.cjs`; the browser test fails without the change (5 of 24 came again on two flops).
+The simulation takes every spot as ready; a player who answers faster than turns are solved gets fewer of them.
+
+**Where grades are missing** is own hands and the bot table. Of the flops real cards bring, stored: BTN against BB 42%, UTG 7.7%, HJ and SB 4.9%, CO 2.8%. More stored flops of CO, HJ and UTG give grades there at the full standard.
+
+To do it again: `later-streets.mjs solve` (needs the raw files of 27 December), then `later-streets-count.mjs`, and `later-streets-deal.mjs`.
+
+---
+
+# The plan, as it was written before the count
+
 Plan, 30 December 2026. Written and committed before anything below was counted.
 
 **Seen before this was written**, so nobody takes it for a blind test: the averages in `typed-flops.md` (branch `typed-flops`, 27 December). They say that behind the device's own flop solve
