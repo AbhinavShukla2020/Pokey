@@ -157,7 +157,9 @@ const shots = process.argv[2];
   await test("home: a proven lesson comes back once, as four questions", async () => {
     const old = Date.now() - 30 * 864e5;
     const p = await open("home", { hands: 200, settings: { game: "live12" }, meta: { check: { skipped: true, when: 1 }, lessons: { done: { cbet: 1, odds: 1 }, mastery: { cbet: { at: old, right: 7, of: 8 }, odds: { at: old + 9e7, right: 8, of: 8 } } } } });
-    await p.locator(".hm-row", { hasText: "Still know it" }).click();
+    // Home shows only the first entry of the list, so the check is opened from the list itself.
+    const recall = (open) => p.evaluate((o) => import("/js/next.js").then((m) => m.nextUp()).then(({ list }) => ((x) => (o && x?.open(), x?.title || null))(list.find((x) => x.id === "recall"))), open);
+    assert.match(await recall(true), /Still know it/);
     for (let i = 0; i < 4; i++) {
       await p.locator(".acts .act, .answers .btn").first().click();
       await p.waitForSelector(".said");
@@ -168,9 +170,9 @@ const shots = process.argv[2];
     assert.ok(mastery.cbet.seen && mastery.cbet.at === old && mastery.cbet.right === 7, "the proof stays");
     assert.equal(mastery.odds.seen, undefined);
     await p.goto(APP + "#home");
-    await p.waitForSelector(".hm-list .hm-row");
+    await p.waitForSelector(".hm-doors");
     await p.waitForTimeout(600);
-    assert.equal(await p.locator(".hm-row", { hasText: "Still know it" }).count(), 0, "one a day");
+    assert.equal(await recall(false), null, "one a day");
     await p.end();
   });
   await test("progress: practise from the map", async () => {

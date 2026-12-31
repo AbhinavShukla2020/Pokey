@@ -56,6 +56,7 @@ async function play(p, choose, name) {
 /* ---------- without accounts ---------- */
 const open = await up({});
 const a = await person(open.url + "#practice");
+await a.click(".pr-door:has-text('Whole hands')");
 await a.locator(".cg-row").click();
 await a.waitForSelector(".cg-kinds");
 await shot(a, "front");
@@ -107,10 +108,12 @@ const join = async (name, size) => {
   await p.evaluate((email) => fetch("api/signup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "correct horse battery", accept: true }) }).then((r) => r.json()), `${name}@example.com`);
   await p.goto(door.url + "#practice");
   await p.reload();
+  await p.click(".pr-door:has-text('Whole hands')");
   await p.waitForSelector(".cg-row");
   return p;
 };
 const [ana, ben] = [await join("ana"), await join("ben", [1280, 800])];
+await ana.click(".pr-door:has-text('Whole hands')");
 await ana.locator(".cg-row").click();
 await kindOf(ana, "Preflop");
 await press(ana, "Deal ten hands");

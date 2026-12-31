@@ -96,9 +96,7 @@ body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
 .hm-plan{gap:20px;padding-block:clamp(24px,3vw,40px)}.hm-head h1{font-size:28px}.hm-head p{font-size:15px;margin-top:2px}
 .hm-lead{min-height:204px;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);box-shadow:var(--sh1);border-radius:var(--r)}.hm-lead>div:first-child{padding:22px 24px}.hm-lead h2{font-size:22px}.hm-lead p{font-size:16px;margin-bottom:8px}.hm-lead .btn{min-height:44px;min-width:132px;font-size:16px}
 .hm-art .mine .card{--w:72px}
-.hm-list{border-radius:var(--r)}.hm-row{min-height:64px;padding-block:9px;grid-template-columns:44px minmax(0,1fr) 20px}.hm-row b{font-size:16px}.hm-row .soft{font-size:14px}.hm-mark,.hm-row .motif{width:44px;height:44px;border-radius:var(--r2)}.hm-mark .ico{width:22px;height:22px}
-.hm-list li+li{margin-inline-start:76px}.hm-list li+li .hm-row{width:calc(100% + 76px);margin-inline-start:-76px}
-.hm-going{font-size:15px}.hm-chart h2{font-size:16px}.hm-chart p{font-size:14px}.hm-days{height:64px}
+.hm-going{font-size:15px}
 .hm-top{padding:16px 20px 12px;min-height:0}.hm-top p{font-size:15px}.hm-top h2{font-size:18px}.hm-dock .act{min-height:60px}
 }
 

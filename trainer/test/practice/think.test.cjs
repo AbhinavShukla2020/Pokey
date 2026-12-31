@@ -76,6 +76,7 @@ const claude = () => {
   }
 
   await test("off: one tap answers, as ever", { on: false }, async (p) => {
+    await p.click(".pr-door:has-text('Options')");
     assert.match(await p.innerText(".pr-seatrow:has-text('Say why first')"), /Off/);
     await p.start();
     await p.waitForTimeout(400);
@@ -85,6 +86,7 @@ const claude = () => {
   });
 
   await test("the switch on the Practice screen", { on: false }, async (p) => {
+    await p.click(".pr-door:has-text('Options')");
     await p.locator(".pr-seatrow:has-text('Say why first') button", { hasText: "On" }).click();
     await p.start();
     await p.pick();
