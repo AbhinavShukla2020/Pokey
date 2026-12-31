@@ -39,3 +39,31 @@ solves of another solver, among them. Taking marks out can only lower this. The 
 - **App:** the mark by `grade()` for every kind of play of every hand, at places dealt (three still in, at least 1% of the time, facing a bet). **Truth:** right if it is the favourite, made at least 15% of the time, or loses under 0.5% of the pot at
   the decision; else wrong. Weights: how often place and hand come up. A river is one unit for the standard error.
 - **Verdict:** limits of point 2, for the four together. Each river is shown alone. No other line or group is tried afterwards. If it fails, these rivers stay out of default Endless and out of the daily session.
+
+## Result: the rivers fail 2, nothing comes into default Endless
+
+Share of the marks, mean of the three other sources (`three-sure/count.mjs`; every solve had at most 0.2% of the pot left for one player):
+
+| River | turned | at a large cost | "wrong" that is false |
+|---|---|---|---|
+| btn-sb-bb 9s8s6d3d2h | 0.74% | 0.73% | 0.9% |
+| btn-sb-bb Kd8c5h2sTh | 3.61% | 3.26% | 4.3% |
+| co-btn-bb Kd8c5h2sTh | 3.79% | 3.67% | 4.7% |
+| utg-btn-bb Kd8c5h2sTh | 3.80% | 3.69% | 4.8% |
+| **all four** | **2.98 ± 0.75%** | **2.84 ± 0.71%** | 3.7 ± 0.9% |
+| limit | 1.5% | 0.3% | 10% |
+
+By source, turned / large: December 23 3.80 / 3.54, next 3.42 / 3.35, night4 1.73 / 1.63. Each source fails alone, in the test that was made easier than the true one.
+9s8s6d3d2h is the best (its marks have the wider line of 6%), but it too is over the limit for large ones, and it is a single river.
+
+- **Not done as planned:** with the app's own ranges 0.31% turned, just over the 0.3% at which the rounds were to be doubled once. They were not: that noise is a tenth of the result and could not turn the verdict.
+- **"Large" is counted strictly:** for a play called wrong that is fine, the cost is what the app says it loses. The first limit fails without it.
+- **Found on the way:** co-btn-bb Kd8c5h2sTh, place 2.0.2, raising with 33, 44, 66, 77 or 99. The stored solve has it 3 to 4% of the pot behind folding, and the app calls it wrong; four times the rounds with the same ranges
+  has it 0.3 to 0.5% behind. That is most of the 0.94% that turn on that river with its own ranges.
+
+| | 1 solve | 2 ranges | 3 enough said | default Endless |
+|---|---|---|---|---|
+| eight marked flops | by GTOpen, AhTh6s and AhJd3d in free solves too | not tested | fails (0% of right answers) | out |
+| rivers before a bet | | not tested | fails | out |
+| rivers after a bet | yes, but for the place above | **fails** | meets it | out |
+| four and more players, limped pots | | not tested | not looked at for four and more | out |
