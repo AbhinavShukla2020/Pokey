@@ -10,7 +10,7 @@ const WEB = fileURLToPath(new URL("./web/", import.meta.url));
 export const SCREENS = {
   home: ["app.js", "home.js", "drills.js", "tutor-plan-view.js"],
   practice: ["practice.js"],
-  study: ["study.js", "study-preflop.js"],
+  study: ["study.js", "study-front.js", "study-preflop.js"],
   learn: ["learn.js"],
   tutor: ["tutor-screen.js"],
   progress: ["progress.js"],

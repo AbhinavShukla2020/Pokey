@@ -1,4 +1,4 @@
-// The daily challenge: the same ten hands for everybody on one day (web/js/daily-ten.js). The server knows nothing of the hands, only who answered what.
+// The daily challenge: the same ten hands for everybody on one day (web/js/daily-view.js). The server knows nothing of the hands, only who answered what.
 //
 // Who may read what: once a player's own answers for a day are in, those of everybody else who has agreed to the notice. Before that only how many there are.
 // The first answers stand, so nobody can change theirs after seeing the others'.

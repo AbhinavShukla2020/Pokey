@@ -67,7 +67,7 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
       }
       const [flop, pot] = await p.evaluate(async () => {
         const at = (f) => import(new URL("js/" + f, document.baseURI).href);
-        return [(await (await at("tree.js")).libraryIndex())[0], (await (await at("multiway-lib.js")).multiIndex())[0].id];
+        return [(await (await at("tree.js")).libraryIndex())[0], (await (await at("multiway-lib.js")).multiIndex())[0].file];
       });
       await go("study", { mode: "flops", id: flop.id });
       await there(".study .grid13 [data-k]:not(.off)", "Study opens a stored flop");
@@ -75,7 +75,7 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
       await p.locator(".mw-pot").first().click();
       await there(".mw-study .grid13 [data-k]:not(.off)", "Study opens a multiway pot");
       const log = await call("__log");
-      ok(log.some((x) => x.path === flop.file) && log.some((x) => x.path.includes(`multi/${pot}-`)), "  both from their JSON files");
+      ok(log.some((x) => x.path === flop.file) && log.some((x) => x.path === pot), "  both from their JSON files");
       ok(!log.some((x) => /\.bin$/.test(x.path)), "  no .bin file is asked for " + log.filter((x) => /\.bin$/.test(x.path)).map((x) => x.path).join());
       const lost = log.filter((x) => x.status >= 400 && x.path !== "api/me").map((x) => x.path); // (that one asks whether this is our own server)
       ok(!lost.length && !errs.length, `  nothing is missing, no errors ${lost.join()} ${errs.join()}`);

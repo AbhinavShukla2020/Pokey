@@ -116,7 +116,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     await go("practice", { drill: "open" });
     await p.waitForSelector(".pr-dock .acts:not(.told) .act");
     ok(/Raise to|to 2/.test((await p.locator(".pr-dock .act").allInnerTexts()).join(" ")), at + "buttons have their sizes again");
-    await go("study");
+    await go("study", { mode: "preflop" });
     await p.waitForSelector(".board13");
     ok((await p.locator(".bg-top").count()) === 0 && (await p.locator(".bg-study").count()) === 0, at + "and Study is whole");
     ok(!errs.length, at + `no errors ${errs.join(" ").slice(0, 300)}`);

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 globalThis.pokeyAllSpots = false;
 const { load, stop } = await import("../tutor/app.mjs");
-const [C, D, R, L] = [await load("challenge.js"), await load("challenge-deal.js"), await load("late-ready.js"), await load("daily-ten.js")];
+const [C, D, R, L] = [await load("challenge.js"), await load("challenge-deal.js"), await load("late-ready.js"), await load("daily-view.js")];
 const { workers } = await import("../core/shim.mjs");
 const solves = () => workers.reduce((n, w) => n + w.sent.filter((m) => m.req?.op === "solveTo").length, 0);
 after(stop);

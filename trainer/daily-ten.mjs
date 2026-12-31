@@ -1,4 +1,4 @@
-// The daily challenge: ten hands for each day, the same for everybody, written some weeks ahead into web/data/day/, which web/js/daily-ten.js reads.
+// The daily challenge: ten hands for each day, the same for everybody, written some weeks ahead into web/data/day/, which web/js/daily-view.js reads.
 //   node daily-ten.mjs [DAYS] [FIRST DAY]    adds the days that are missing, DAYS (42) from today or from FIRST DAY (YYYY-MM-DD) on. Stop it at any time: it goes on with the next missing day
 //   node daily-ten.mjs check                 opens every day from today on as the app does and says which hands it would leave out now. Run it when flops, charts or grading have changed
 //

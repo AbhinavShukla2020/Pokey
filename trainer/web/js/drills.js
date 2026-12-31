@@ -9,12 +9,14 @@
 // Actions keep their index in the solved tree, so a key means the same hand for as long as the flop is in the
 // library. `replay` turns both kinds back into a full decision.
 import { holding } from "./multiway-lib.js";
+import { alone } from "./third-man.js";
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
 import { deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine } from "./model.js";
 import { because, mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
+import { fitsFacets } from "./flop-kinds.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { recorded, ungraded } from "./menu.js";
@@ -1132,10 +1134,12 @@ const specLines = (s) => {
 };
 const specPlan = (s) => ({
   table: s.seats || 6,
-  plan: { street: [STREETS.findIndex((x) => x.toLowerCase() === s.street)], facing: s.facing || "any", pots: s.pot?.map((x) => POTS[x]), stacks: s.stacks },
-  extra: (e, p) => (!s.hero || s.hero.includes(seatName(e, p))) && (!s.villain || s.villain.includes(seatName(e, 1 - p))),
-  board: s.texture && ((b) => s.texture.some((t) => boardIs(b, t))),
+  plan: { street: [STREETS.findIndex((x) => x.toLowerCase() === s.street)], facing: s.facing || "any", pots: s.pot?.map((x) => POTS[x]), stacks: s.stacks, ...(s.study?.flops && { role: s.study.role }) },
+  extra: (e, p) => (!s.study?.seat || [0, 1].some((i) => seatName(e, i) === s.study.seat)) && (!s.hero || s.hero.includes(seatName(e, p))) && (!s.villain || s.villain.includes(seatName(e, 1 - p))),
+  board: s.study?.flops ? (b) => fitsFacets(parse(b), s.study.flops) : s.texture && ((b) => s.texture.some((t) => boardIs(b, t))),
 });
+/** The stored flops a description could be dealt from today by what is sure enough to be graded, whatever the player has chosen. */
+export const gradable = (input) => flopsIn.then(() => { const { spec } = validateSpec(input); return spec ? [...new Map(sidesNow({ ...specPlan(spec), only: () => true }).map((x) => [x.entry.id, x.entry])).values()] : []; });
 const specHas = (s) => !known || sidesNow(specPlan(s)).length > 0;
 
 /**
@@ -1163,10 +1167,11 @@ export function validateSpec(input) {
     return { ok: false, error: e.message, spec: null };
   }
 }
-/** The part of a description that only Study writes ("Practise this" in hands.js), so it is not in SPEC_HELP: {match, job, kind, tex} or {seats, tex}. null when it is none. */
+/** The part of a description that only Study writes ("Practise this" in hands.js), so it is not in SPEC_HELP: {match, job, kind, tex}, {seats, tex}, or {flops: kinds of flops, role, seat} ("Practise this pattern", flop-why.js), which is dealt like any other drill. null when it is none. */
 function studyOf(x) {
   const words = (l) => Array.isArray(l) && l.length > 0 && l.every((w) => typeof w === "string" && /^[a-z0-9-]+$/.test(w));
   const tex = words(x.tex) ? { tex: [...x.tex] } : {};
+  if (words(x.flops)) return { flops: [...x.flops], role: x.role === "def" ? "def" : "agg", ...(/^[A-Z]{2,3}$/.test(x.seat) && { seat: x.seat }) };
   if (words(x.seats)) return x.seats.length > 1 ? { seats: [...x.seats], ...tex } : null;
   return words([x.match, x.job, x.kind]) ? { match: x.match, job: x.job, kind: x.kind, ...tex } : null;
 }
@@ -1256,7 +1261,8 @@ export function customDrill(input, uid, { everything = false } = {}) {
   const street = STREETS.findIndex((x) => x.toLowerCase() === s.street);
   const lv = (opt) => ({ ...opt, level: s.difficulty || opt.level });
   const sure = sureOf(s);
-  const whole = !onlyFolded(s); // may the player ask for the rest of it?
+  // May the player ask for the rest of it? Not with a pattern: it was found to hold in the pots that gradable() counts.
+  const whole = !onlyFolded(s) && !s.study?.flops;
   const only = () => !whole || (onlySure() && !everything && sure !== "none");
   const all = { ...base, name: s.name, spec: s, street, blurb: s.blurb || describe(s), available: true, sure, everything, whole, only };
   if (!street) {
@@ -1266,7 +1272,7 @@ export function customDrill(input, uid, { everything = false } = {}) {
   }
   const d = { id, only, ...specPlan(s), hands };
   let next;
-  if (s.study) return Object.defineProperty({ ...all, ...specPlan(s), make: async (opt = {}) => studyDeal(d, s.study, await (next ??= flopsIn.then(() => import("./hands.js")).then((m) => m.dealFrom(s.study, flops())).catch((e) => ((next = undefined), Promise.reject(e)))), lv(opt)) }, "quick", { get: () => atOnce(d) });
+  if (s.study && !s.study.flops) return Object.defineProperty({ ...all, ...specPlan(s), make: async (opt = {}) => studyDeal(d, s.study, await (next ??= flopsIn.then(() => import("./hands.js")).then((m) => m.dealFrom(s.study, flops())).catch((e) => ((next = undefined), Promise.reject(e)))), lv(opt)) }, "quick", { get: () => atOnce(d) });
   return Object.defineProperty({ ...all, ...specPlan(s), make: (opt = {}) => deal(d, lv(opt)) }, "quick", { get: () => atOnce(d) });
 }
 /** Is every play wrong that gives the hand up, by a fold or a check ("on"), or every one that goes on with it ("off")? */
@@ -1924,7 +1930,7 @@ export function villainOf(d) {
  */
 export async function rangeEquity(d, still) {
   const e = await eqOf(d);
-  await (d.street ? meet(d) : meetPre(d, still)); // what why.js needs for its reasons, from the same solution
+  await (d.multi ? alone(d) : d.street ? meet(d) : meetPre(d, still)); // what why.js needs for its reasons, from the same solution
   return e;
 }
 async function eqOf(d) {

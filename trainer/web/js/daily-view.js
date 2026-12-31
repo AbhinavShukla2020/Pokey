@@ -1,15 +1,70 @@
-// The daily challenge on the screen: before the ten hands, the hands, the result, and what the other players of this server answered. daily-ten.js has the lists and the documents,
-// challenge-run.js the hands and the rows of a result. practice.js opens it (mode "daily10") and lends its words.
+// The daily challenge: ten hands for one day, the same for everybody. The lists are written weeks ahead by daily-ten.mjs into data/day/ and never change afterwards, so every device and every version
+// of the app has the same ten on one day.
+//
+// A day is the player's own: it begins at midnight where they are. A run belongs to the day it was begun on.
+// One document for each day: meta/ten-<YYYY-MM-DD>, {id, kind: "ten", v: 1, day, code, what: "all", start, end?, hands: as in a challenge (challenge-view.js)}. In no average and no streak.
 //
 // With an account the answers go to the server when the tenth is given, and only then does it hand out those of the others (server/src/daily.js). They are not stored on this side.
-import { h, fill, toast, troubleSay } from "./util.js";
+// practice.js opens it (mode "daily10") and lends its words; the hands and the rows of a result are those of challenge-view.js.
+import { day, h, fill, toast, troubleSay } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
-import { LENGTH, compare, picksOf } from "./challenge.js";
+import { LENGTH, compare, picksOf, unpack } from "./challenge.js";
 import { isHardHand, openHand } from "./challenge-deal.js";
-import { btn, copyBox, handRow, many, runHands, saver, styles } from "./challenge-run.js";
+import { btn, copyBox, handRow, many, runHands, saver, styles } from "./challenge-view.js";
 import { online } from "./challenge-card.js";
-import { docOf, docs, newDoc, save, say, shareText, tenOf, toGo, today } from "./daily-ten.js";
+import { readStreet } from "./late-ready.js";
+
+/* ---------- the lists and the results ---------- */
+
+const get = (f) => fetch(new URL(`../${f}`, import.meta.url)).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error("The hands could not be loaded. Check your connection and try again."))));
+/** A file asked for once; again after it failed. */
+const asked = new Map();
+const once = (f) => {
+  if (!asked.has(f)) {
+    asked.set(f, get(f));
+    asked.get(f).catch(() => asked.delete(f));
+  }
+  return asked.get(f);
+};
+/** The file of a day. The hosted copy has many days in one, and its page says which: [[first day, last day, file]] (pack.mjs). */
+async function fileOf(d) {
+  const kit = globalThis.window?.pokeyData;
+  if (!kit) return (await once("data/day/index.json"))?.days.includes(d) ? once(`data/day/${d}.json`) : null;
+  const at = kit.day?.find(([from, to]) => from <= d && d <= to);
+  return at ? (await once(at[2]))?.[d] : null;
+}
+const had = new Map();
+/** The ten of a day: {day, code, hands, streets(q)}, or null where there is no list for it. `streets(q)`: what openHand() needs for a turn or river. */
+export async function tenOf(d) {
+  if (had.has(d)) return had.get(d);
+  const x = await fileOf(d);
+  if (!x) return null;
+  const { code, hands } = unpack(x.code);
+  const out = { day: d, code, hands, streets: (q) => x.streets[q]?.map(readStreet) };
+  had.set(d, out);
+  return out;
+}
+
+const today = () => day();
+const docs = () => store.all("meta").filter((d) => d.kind === "ten" && Array.isArray(d.hands) && typeof d.code === "string" && /^\d{4}-\d\d-\d\d$/.test(d.day)).sort((a, b) => (a.day < b.day ? 1 : -1));
+const docOf = (d) => docs().find((x) => x.day === d);
+const save = (doc) => store.put("meta", doc.id, doc);
+const newDoc = (ten) => ({ id: "ten-" + ten.day, kind: "ten", v: 1, day: ten.day, code: ten.code, what: "all", start: Date.now(), hands: [] });
+/** How many are still to play. */
+const toGo = (doc) => (doc.end ? 0 : LENGTH - doc.hands.length);
+/** "31 December" */
+const say = (d, how = { day: "numeric", month: "long" }) => new Date(`${d}T12:00`).toLocaleDateString("en-GB", how);
+
+/** Right or wrong, hard hands as squares: nothing in it says what the hands were or what was answered. */
+const marks = (rows) => rows.map((r) => (r.out || !r.mine ? "–" : (r.hard ? "■□" : "●○")[r.mine.ok ? 0 : 1])).join(" ");
+/** x: compare() of the player's own answers. */
+export function shareText(d, x, address) {
+  const part = (s, name) => (s.n ? `${name} ${s.mine} of ${s.n}` : "");
+  return [`Pokey, daily challenge of ${say(d, { day: "numeric", month: "long", year: "numeric" })}`, `${x.plain.mine + x.hard.mine} of ${x.left} right. ${[part(x.plain, "Plain hands"), part(x.hard, "hard hands")].filter(Boolean).join(", ")}.`, marks(x.rows), "● ■ right, ○ □ wrong, squares are hard hands", address].filter(Boolean).join("\n");
+}
+
+/* ---------- on the screen ---------- */
 
 const NAME = "Daily challenge";
 /** The page's own address, where anybody can open it: not on claude.ai, in the phone app or behind a sign-in. */
@@ -77,7 +132,7 @@ export function startDaily10(el, { words, review, keep, exit }) {
     }
     if (gone || mine !== turn) return;
     save(doc);
-    const { hands } = ten || (await import("./challenge.js")).unpack(doc.code);
+    const { hands } = ten || unpack(doc.code);
     table = runHands({ el, title: NAME, doc, save, words, open: (q, how) => openHand(hands[q], { ...how, streets: ten?.streets(q) }), isHard: (d) => isHardHand(d, "all"), onStop: front, onEnd: () => {
       doc.end ||= Date.now();
       save(doc);

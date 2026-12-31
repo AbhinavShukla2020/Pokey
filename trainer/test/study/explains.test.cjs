@@ -33,8 +33,10 @@ const fake = (o) => {
       p.on("pageerror", (e) => p.errs.push(e.stack));
       await p.addInitScript(fake, { text: LONGER, ...o });
       await p.goto(url + "#study");
-      await p.waitForSelector(".study .grid13");
+      await p.waitForSelector(".sf-find");
       if (o.set) await p.evaluate((v) => import("/js/settings.js").then((m) => m.setSetting("studyExplain", v)), o.set);
+      await p.click(".sf-row:has-text('Preflop')");
+      await p.waitForSelector(".study .grid13");
       return p;
     };
     const go = (p, o) => p.evaluate((x) => import("/js/app.js").then((m) => m.go("study", x)), o);

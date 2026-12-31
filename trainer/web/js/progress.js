@@ -15,7 +15,6 @@ import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, sugg
 import { leanOf, leanSay, leanWord } from "./lean.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
 import { crowdSay } from "./crowd.js";
-import { loadBB } from "./bb-exact.js";
 import { GRADES, STREETS, kindOf, mainOf, tooFine } from "./model.js";
 import { guessedIn, noLonger, otherRaise } from "./guessed-answers.js";
 import { crowdView, date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
@@ -28,7 +27,9 @@ import { aiReady, ask } from "./ai.js";
 import { RULES, decisionFacts, toolSay, toolsFor } from "./tutor-facts.js";
 import { taught } from "./beginner-words.js";
 import { drillCard, drillHelp, drillsReady, drillTool, liveView, openTutor } from "./tutor.js";
-import { inWords } from "./close-opens.js";
+import { closeOpens, inWords } from "./close-opens.js";
+import { reasoning, reasoningFacts, weekLine } from "./reasoning.js";
+import { reasoningSay, reasoningView } from "./reasoning-view.js";
 
 /** Weaknesses practice deals spots for now: see trust.js. */
 const sureOf = (l) => !onlySure() || !l.drill || SURE.has(l.drill);
@@ -291,15 +292,16 @@ export async function show(el) {
     const size = did === right && m.x[best].to && m.x[m.a].to; // the same action in another size
     const share = size ? m.f[best] : sum(m.f.filter((_, i) => kindOf(m.x[i]) === kindOf(m.x[best])));
     const often = share >= 85 ? "" : share > 50 ? "mostly " : "most often ";
+    const fine = m.g === "best" || m.g === "good"; // a right play can stand here for its wrong reason
     return h("div.pg-eg", h("p.soft", label), h("div.pg-cards", cardRow(m.c, { small: true }), m.b?.length > 0 && cardRow(m.b, { small: true })),
-      h("p", h("b", size ? `You ${did[0]} ${size > m.x[m.a].to ? "small" : "big"}. The solver ${often}goes ${size > m.x[m.a].to ? "bigger" : "smaller"}.` : `You ${did[0]}. The solver ${often}${right[1]}.`), h("small", `${STREETS[m.s]}${m.n ? `, ${m.n}` : ""}`)));
+      h("p", h("b", fine ? `You ${did[0]}. The play was right.` : size ? `You ${did[0]} ${size > m.x[m.a].to ? "small" : "big"}. The solver ${often}goes ${size > m.x[m.a].to ? "bigger" : "smaller"}.` : `You ${did[0]}. The solver ${often}${right[1]}.`), h("small", `${STREETS[m.s]}${m.n ? `, ${m.n}` : ""}`)));
   }
   const firstWords = (first) => (first.id === "session" ? (first.session.state === "waiting" ? "Start today's session" : "Carry on with today's session") : first.id === "retest" ? first.label
     : first.id === "plan" && !first.done ? STEP_DO[first.step.kind] : first.title);
 
   function next() {
     const talk = (title, facts) => {
-      const ctx = opened.get(title + a.hands) || { kind: "topic", title, facts: [...facts, ...analysisFacts(a), ...skillFacts(all)], opener: "Why is this costing me, and how do I fix it?" };
+      const ctx = opened.get(title + a.hands) || { kind: "topic", title, facts: [...facts, ...analysisFacts(a), ...skillFacts(all), ...reasoningFacts(thought)], opener: "Why is this costing me, and how do I fix it?" };
       opened.set(title + a.hands, ctx);
       openTutor(ctx);
     };
@@ -324,6 +326,7 @@ export async function show(el) {
     const rest = a.leaks.filter((x) => x !== l);
     const more = h("details.pg-ways", { open: seen.more, ontoggle: (e) => (seen.more = e.currentTarget.open) }, h("summary", l ? "The numbers, and more ways to work on it" : "More ways to work on it"),
       l && h("p.soft", l.detail),
+      up.plan && weekCost(up.plan) && h("p.soft", weekCost(up.plan)), // which answers it comes from; the week below only names the sum
       h("div.wrap", f && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
         miss && !/^play/.test(miss.k) && h("button.btn", { type: "button", onclick: () => go("practice", { spot: miss }) }, "Play that hand again"),
         h("button.btn.quiet", { type: "button", onclick: () => talk(l?.title || f?.title || "My results", [l ? `Shown to the player as ${early ? "worth watching, not proven" : "their biggest weakness"}: ${l.title}. ${l.detail}` : "No weakness is proven yet.", f && `This week's focus, chosen by the app from the player's results: ${f.title}. ${f.why}`].filter(Boolean)) }, "Talk it through"),
@@ -361,10 +364,12 @@ export async function show(el) {
     piecesBox.hidden = !up?.p;
     if (!up?.p) return;
     const done = up.p.done === up.p.of;
-    fill(piecesBox, h("div.tm-plan-top", h("h2", "This week"), h("span.soft", weekDone(up.p))), up.plan.note && h("p.tm-note", up.plan.note), up.plan.cost && h("p.soft", weekCost(up.plan)), pieces(up.plan, up.p), weekEnd(up.plan, up.p),
+    fill(piecesBox, h("div.tm-plan-top", h("h2", "This week"), h("span.soft", weekDone(up.p))), up.plan.note && h("p.tm-note", up.plan.note), weekCost(up.plan, true) && h("p.soft", weekCost(up.plan, true)), weekLine(thought, a.leaks) && h("p", weekLine(thought, a.leaks)), pieces(up.plan, up.p), weekEnd(up.plan, up.p),
       done && h("button.btn.main", { type: "button", onclick: () => currentPlan(true).then(look) }, "Plan the next week"));
   }
   /** Is the work paying off: a card where there is room, else a row that opens by itself when a re-test waits. */
+  let thought = reasoning([]);
+  const whyBox = h("section.pg-why", { id: "pg-why", hidden: true, "aria-label": "Your reasons" });
   const workBox = h("div.pg-work", { id: "pg-work" });
   let workRow = null;
   function paintWork() {
@@ -657,6 +662,7 @@ export async function show(el) {
     a = analyse(sessions);
     all = flatten(sessions);
     skills = skillMap(all);
+    thought = reasoning(all);
     if (job?.live) seen.coach = true; // something is being written there
     if (!a.hands) {
       fill(body, starting ? h("div.load", { role: "status" }, h("p", "Opening your results.")) : [rangeRow(), ownRow, tests().done.length > 0 && skillRow(), empty()]);
@@ -676,6 +682,7 @@ export async function show(el) {
         workRow, !ROOM() && workBox,
         !ROOM() && [fold("week", week, "Days played", weekSay(act)), week],
         !ROOM() && a.hands >= ENOUGH && crowdRow(),
+        fold("why", whyBox, "Your reasons", reasoningSay(thought)), whyBox,
         rangeRow(), ownRow,
         skillRow(),
         fold("nums", numbers, "All the numbers", "Every situation, your habits, missed hands and drills"), numbers,
@@ -683,6 +690,7 @@ export async function show(el) {
       habit(act));
     paintWork();
     paintPieces();
+    fill(whyBox, reasoningView(thought, { example, on: !!settings().thinkFirst, start: () => (setSetting("thinkFirst", true), go("practice")) }));
     own();
     if (seen.nums) drawNumbers();
     look();
@@ -692,7 +700,7 @@ export async function show(el) {
   const stop = store.watch(draw);
   watchers.add(drawCoach);
   draw();
-  loadBB().then(() => ((listed = true), (sig = ""), draw()));
+  closeOpens().then(() => ((listed = true), (sig = ""), draw()));
   drillsReady().then((m) => ((drills = m), draw()));
   aiReady().then((r) => ((why = r.ok ? null : r.why), drawCoach()));
   return () => {

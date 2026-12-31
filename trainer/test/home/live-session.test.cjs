@@ -19,7 +19,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const live = () => p.evaluate(() => import("/js/app.js").then((m) => m.go("more", { page: "live" })));
 
     await p.goto(url + "#home");
-    await p.click(".hm-row:has-text('Playing live tonight?')");
+    await p.click(".hm-live");
     await p.waitForSelector(".nt-warm");
     await shot("before");
     await wide("the page before a session");
@@ -63,6 +63,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       const [{ keepOwn }, { blank }] = await Promise.all([import("/js/handhistory.js"), import("/js/hand.js")]);
       const x = blank({ n: 6, hero: 3, cards: [50, 7], live: true, sb: 1, bb: 2 });
       x.acts = ["f", "f", "f", "f"];
+      // Aces folded on the button, and four players on a flop: the first is for Study, the second has no verdict.
+      keepOwn({ ...blank({ n: 6, hero: 5, cards: [50, 51], live: true, sb: 1, bb: 2 }), acts: ["f", "f", "f", "f"] });
+      window.many = keepOwn({ ...blank({ n: 8, hero: 1, cards: [45, 28], live: true, sb: 1, bb: 2 }), board: [44, 25, 14], acts: ["f", "r4", "f", "f", "c", "f", "c", "c", "b8", "f"] });
       return keepOwn(x);
     });
     await p.evaluate((k) => import("/js/app.js").then((m) => m.go("more", { page: "hand:" + k })), key);
@@ -77,10 +80,29 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.click(".nt-card .btn.main");
     await p.waitForFunction(() => /graded|judged/i.test(document.querySelector(".nt-play")?.innerText || "") && !/Looking/.test(document.querySelector(".nt-play").innerText));
     ok(/luck alone/.test(await p.innerText(".nt-money")) && !/\$/.test(await p.innerText(".nt-play")), `afterwards the play and the money stand apart ${at}`);
-    ok(/mistake|graded/i.test(await p.innerText(".nt-list")), `each hand says how it was played ${at} ${(await p.innerText(".nt-list")).replace(/\s+/g, " ")}`);
+    ok(/A mistake/.test(await p.innerText(".nt-todo:not(.nt-study)")) && /No mistake found/.test(await p.innerText(".nt-todo:not(.nt-study)")), `each hand says how it was played ${at}`);
     await shot("after");
     await wide("the page after a session");
-    await p.click(".nt-list .nt-row");
+    /* what is worth a look, one tap from Study */
+    await p.waitForSelector(".nt-study .nt-row");
+    ok((await p.locator(".nt-study .nt-row").count()) <= 3 && /You folded, the solver mostly raises/.test(await p.innerText(".nt-study")), `the aces that were folded are on the list for Study ${at}`);
+    await p.click(".nt-study .nt-row");
+    await p.waitForFunction(() => location.hash === "#study");
+    await p.waitForSelector(".grid13");
+    ok(true, `one tap opens it there ${at}`);
+    await shot("study");
+
+    /* three and more players: no verdict, but what is certain */
+    const many = await p.evaluate(() => window.many);
+    await p.evaluate((k) => import("/js/app.js").then((m) => m.go("more", { page: "hand:" + k })), many);
+    await p.waitForFunction(() => document.querySelector(".hh-after .hh-sure-of"), null, { timeout: 90000 });
+    const sure = await p.innerText(".hh-after");
+    ok(/No verdict/.test(sure) && /\$16 to win \$48/.test(sure) && /Rule of thumb/.test(sure) && !/Mistake|Good|Best/.test(sure), `a pot of four has no verdict, and says what is certain ${at} ${sure.replace(/\s+/g, " ").slice(0, 500)}`);
+    await shot("many");
+    await wide("the hand with four players");
+    await p.evaluate(() => import("/js/app.js").then((m) => m.go("more", { page: "live" })));
+    await p.click(".nt-past");
+    await p.click(".nt-todo:not(.nt-study) .nt-row");
     await p.waitForSelector(".hh-side .judged");
     ok(!(await p.locator(".hh-held").count()), `and its answers are there now ${at}`);
     await ctx.close();

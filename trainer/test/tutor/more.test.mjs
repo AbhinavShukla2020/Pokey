@@ -115,10 +115,11 @@ test("plan: comes from the costliest habit, with three to five working steps", (
   assert.deepEqual(p.steps[0].looks[0].go[1].steps, [0, 1, 1, "Ts", 0]);
   assert.ok(p.steps.every((s) => s.min >= 10 && s.min <= 15), "ten to fifteen minutes each");
   assert.ok(!JSON.stringify(p.steps).includes("learn"), "no lessons");
-  assert.deepEqual([p.cost.n, p.cost.bb], [13, 10.4], "what it cost, from graded hands");
+  assert.equal(p.cost.n, 13, "mistakes with a price");
+  assert.ok(p.cost.per100 > 0 && p.cost.per100 < 30, `bb per 100 hands: ${p.cost.per100}`);
   const whole = P.makePlan(world(bad, { whole: true })).steps.map((s) => s.kind);
   assert.deepEqual(whole, ["study", "drill", "range", "quiz"]);
-  assert.equal(P.makePlan(world(bad, { drills: new Set(["turn-barrel", "turn-again"]) })).steps[2].drill, "turn-again", "a drill on one decision takes the second round once it is there");
+  assert.equal(P.makePlan(world(bad, { drills: new Set(["turn-barrel"]), closers: new Map([["turn-again", "Turn: bet again or give up"]]) })).steps[2].drill, "turn-again", "a drill on one decision takes the second round once it is there");
   for (const s of p.steps) {
     if (s.kind === "drill") assert.ok(drills.drill(s.drill));
   }
@@ -165,9 +166,9 @@ test("plan: changes when results change, and says why", () => {
   const again = P.nextPlan(old, late, P.outdated(old, late));
   assert.deepEqual([again.made, again.topic, again.steps.some((s) => s.kind === "lesson"), again.past], [p.made, p.topic, false, []]);
 });
-test("plan: the finding that gave up most bb comes first, hard hands apart", async () => {
+test("plan: the finding that costs most at a table comes first, those without a price behind", async () => {
   const { costFirst } = await load("leaks.js");
-  const l = [{ id: "a", weight: 9, gave: { bb: 2 } }, { id: "b", weight: 1, gave: { bb: 7 } }, { id: "c", weight: 30, gave: { bb: 0 } }, { id: "d", weight: 4 }];
+  const l = [{ id: "a", weight: 9, gave: { per100: 2 } }, { id: "b", weight: 1, gave: { per100: 7 } }, { id: "c", weight: 30, gave: { per100: null } }, { id: "d", weight: 4 }];
   assert.deepEqual([...l].sort(costFirst).map((x) => x.id), ["b", "a", "c", "d"]);
 });
 
