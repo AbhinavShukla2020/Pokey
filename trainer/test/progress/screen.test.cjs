@@ -117,7 +117,7 @@ const shots = process.argv[2];
       await p.evaluate(async () => (await import("./js/app.js")).go("progress"));
       await p.waitForSelector(".find");
       assert.equal(await note.count(), 0, "once is enough");
-      assert.equal(await p.evaluate(async () => (await import("./js/store.js")).get("sessions", "old").hands.filter((x) => x.g === "inaccuracy").length), 3, "nothing is deleted");
+      assert.equal(await p.evaluate(async () => (await import("./js/store.js")).get("sessions", "old").hands.filter((x) => x.g !== "best").length), 4, "nothing is deleted");
       await p.end();
     }
   });

@@ -8,7 +8,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 /** 60 live hands: big blind calls and button opens, some gone wrong on the flop or turn; 12 from a site, without a word from the solver; practice answers. The solver's answers are made up. */
 const seed = (p) => p.evaluate(async () => {
   const [store, { blank, toHistory, fromHistory }, { parse }] = await Promise.all(["store.js", "hand.js", "cards.js"].map((f) => import("/js/" + f)));
-  const v = `3|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
+  const v = `3t|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
   const cards = ["KhQd", "QhJh", "KsTs", "AhTd", "Jh9h", "AdQs"];
   const boards = ["Kc8d5s2h", "Qc7s3d2c", "Td8c4h2s", "8c8h5d3s", "Js6c4d2h"];
   const g = (w, loss) => ({ grade: w, score: { best: 100, unsure: 100, inaccuracy: 60, mistake: 25, blunder: 0 }[w], loss });
