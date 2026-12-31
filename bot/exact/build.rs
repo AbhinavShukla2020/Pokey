@@ -28,6 +28,34 @@ fn main() {
     } else {
         text
     };
+    // The trainer's prices of actions, to hold them against exact ones. FAST_HELD=40000000 keeps to a browser's memory.
+    println!("cargo:rerun-if-env-changed=FAST_HELD");
+    let text = match env::var("FAST_HELD") {
+        Ok(n) => {
+            let old = "const MAX_HELD: usize = 250_000_000;";
+            assert_eq!(text.matches(old).count(), 1, "MAX_HELD changed");
+            text.replace(old, &format!("const MAX_HELD: usize = {n};"))
+        }
+        _ => text,
+    };
+    // Ends every lock, for solves that begin from a fixed play: what was locked keeps a head start, as if each play had been better by a tenth of
+    // the pot in all rounds so far, as far as it was made.
+    let text = format!("{text}\n{}", r#"
+impl Multi {
+    pub fn unlock(&mut self) {
+        let t = self.iterations() as f32;
+        let ahead = 0.1 * self.base.pot() as f32 * t * t / 2.0;
+        for n in &mut self.nodes {
+            if let Some(l) = n.lock.take() {
+                l.iter().enumerate().for_each(|(i, x)| self.regret[n.at + i].store((x * ahead).to_bits(), Relaxed));
+            }
+        }
+    }
+}
+"#);
+    let values = src.join("../../trainer/engine/src/multi_values.rs");
+    println!("cargo:rerun-if-changed={}", values.display());
+    let text = format!("{text}\n{}", fs::read_to_string(&values).unwrap());
     // Newer versions can be read as they are.
     let reader = if text.contains("pub fn later_play") { "" } else { r#"
 impl Multi {

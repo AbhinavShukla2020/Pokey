@@ -60,6 +60,9 @@ const same = (what, a, b) => {
 /* ---------- what Practice asks ---------- */
 install({ library: "bare", data: { "engine.wasm": old } });
 globalThis.pokeyAllSpots = false;
+// Without the hands solved ahead (data/late): Practice takes its rivers from there, and then none is solved that could be compared.
+const { fetch: read } = globalThis;
+globalThis.fetch = (u) => read(String(u).includes("/data/late/") ? new URL("none", web) : u);
 nested.cores = 3;
 Math.random = rng(11);
 const D = await import("../../web/js/drills.js");
