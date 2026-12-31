@@ -39,15 +39,17 @@ test("an estimate is never graded, whatever the figures say", () => {
   assert.doesNotMatch(facts, /Grade: |Solver play/);
 });
 
-test("a river play that is seldom made and loses under 1.5% has no grade; of sizes only those on the turn have one", () => {
+test("a river play that is seldom made and loses under 1.5% has no grade, and of sizes only those on the turn have one", () => {
   const g = (freq, ev, i) => M.grade(river(freq, ev), i);
   assert.equal(g([0.98, 0.02, 0], [10, 9.8, 5], 1).grade, "unsure", "1% behind");
   assert.ok(Math.abs(g([0.98, 0.02, 0], [10, 9.8, 5], 1).near - 0.2) < 1e-9);
   assert.equal(g([0.98, 0.02, 0], [10, 9.99, 5], 1).grade, "unsure", "a tenth of that as well");
-  assert.equal(g([0.98, 0.02, 0], [10, 10, 5], 1).grade, "good", "level");
+  assert.equal(g([0.98, 0.02, 0], [10, 10, 5], 1).thin, true, "level, but made too seldom to be called right on a river (RIVER_RIGHT)");
   assert.equal(g([0.98, 0.02, 0], [10, 7.2, 5], 1).grade, "blunder", "14% behind");
-  assert.equal(g([0.8, 0.2, 0], [10, 9.8, 5], 1).grade, "good", "made often enough");
-  assert.equal(g([0.02, 0.98, 0], [9.99, 10, 7.2], 2).grade, "unsure", "the size of a river bet is not judged (size-mark.js)");
+  assert.equal(g([0.8, 0.2, 0], [10, 9.8, 5], 1).thin, true, "one time in five as well");
+  assert.equal(g([0.65, 0.35, 0], [10, 9.8, 5], 1).grade, "good", "made often enough");
+  const size = g([0.02, 0.98, 0], [9.99, 10, 7.2], 2);
+  assert.deepEqual([size.grade, size.under], ["unsure", "bet"], "a bet is right, but this size earns less than a check: not wrong, since river sizes are not graded, and not right");
   assert.equal(M.grade({ ...river([0.02, 0.98, 0], [9.99, 10, 7.2]), street: 2, board: parse("Ks8c5h2s") }, 2).grade, "blunder", "that of a turn bet is");
   assert.equal(M.grade({ ...river([0.98, 0.02, 0], [10, 9.8, 5]), street: 2, board: parse("Ks8c5h2s") }, 1).grade, "unsure", "a turn by the same line");
   assert.equal(M.grade({ ...river([0.98, 0.02, 0], [10, 9, 5]), street: 2, board: parse("Ks8c5h2s") }, 1).grade, "mistake", "over it as before");
