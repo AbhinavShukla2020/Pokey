@@ -120,3 +120,14 @@ of the two boards was paired and shallow. None of the four was solved before thi
 - For all fourteen, checks and calls are also counted alone, and a second rule is added, for all marks and for checks and calls:
   of the plays shown at more than 20% of the pot, at most 5% by weight may truly cost less than 10%. If it fails, turns stay closed.
 - The two turns of the outside solver (Kh7d2c4s, 9s9d5hKc) are solved with the app's engine and held against its figures by the same second rule.
+
+**Added after the fourteen boards and GTOpen's two turns were read, before the count it describes.** On Kh7d2c4s the mend takes away the dear calls, but
+Q-T suited betting after a check costs 21% in ours and 7 to 8% there: a bet that nearly nobody makes in the solution, so that the answers to it are open.
+Our own exact price keeps the answers of the solve that made the mark, so it cannot see this. Counted now, on the fourteen turns and their rivers:
+
+- each solved four times: as on a device, and from three other beginnings (a tenth of the rounds with everybody mostly passive, mostly betting big, or
+  doing everything alike, which then keeps a head start). Costs are exact, with the best follow-up, against each solve;
+- bets and raises by the share of the whole range that makes them in the first solve or, if that is less, in any other: under 1%, 1 to 3%, 3 to 10%, more; and every
+  other play by whether such a bet of another player is on the way to it;
+- for each group: its share of the marks (mended prices, first solve), how far the exact costs lie apart between the first solve and each other one, and
+  the marks that cost under 1% and under 10% of the pot in the cheapest of the other three. That last one is a hard test on purpose.

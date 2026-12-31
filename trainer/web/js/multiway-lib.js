@@ -312,8 +312,13 @@ export class PotNode {
   get live() {
     return this.in.map((x, q) => (x ? q : -1)).filter((q) => q >= 0);
   }
+  /** The bets and raises that get no mark here, by SELDOM. */
+  get open() {
+    return this.acts.map((_, i) => i).filter((i) => isAggro(this.acts[i]) && this.mix[i] < SELDOM.share);
+  }
   /** How much an action must lose, in bb, before the solution can be sure that it is worse: see `sure`. */
   margin(h, i) {
+    if (this.doubt !== null && this.open.includes(i)) return Infinity;
     return this.doubt === null ? NEVER * this.start : margin(Math.max(this.held, this.doubt / 2) * this.start, h.noise[i]);
   }
   /**
@@ -398,6 +403,12 @@ export const DOUBT = {
   stored: { 1: { 2: 0.2, 3: null, 4: null, limped: null, facing: null }, 2: { 2: 0.05, 3: null, 4: null }, 3: { 2: 0.04, 3: 0.04, 4: 0.04 } },
   device: { 1: { 2: null, 3: null, 4: null }, 2: { 2: 0.05, 3: null, 4: null }, 3: { 2: 0.04, 3: 0.04, 4: null } },
 };
+/**
+ * A bet or raise that less than this share of the whole range makes gets no mark: the solution has no reason to work out how the others answer a bet that
+ * nobody makes, so what it costs is open. Another solver with the same values of the game put such a bet at 2 to 10% of the pot where ours had 20%
+ * (bot/eval/GTOPEN-THREE.md). It never stands in the way of the grade of another play. 0: off. It holds wherever three or more players are graded.
+ */
+export const SELDOM = { share: 0 };
 export const LIMPED = "limped pot";
 /** Is a bet faced? By the choices, as they are or as they are stored ("f", "c", "r9"): only then is there a fold among them. */
 export const faced = (acts) => !!acts?.some((a) => (a?.t ?? a) === "f");

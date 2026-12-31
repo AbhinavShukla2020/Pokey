@@ -1,7 +1,7 @@
 //! `pokey-exact follow SPEC..`: a turn with three players solved as on a device, then a river after everybody checked. Every action the
 //! trainer would show is priced three ways and held against exact prices of the same play. See bot/eval/FOLLOW-UP.md.
 //! Build with FAST_HELD=40000000. SPEC: lines `name T1`, `board Kd8c5h2s`, `river 9h`, `pot 7.5`, `agg 2` (-1: none), `seats 3`, then
-//! for each seat `stack in combo:weight combo:weight ..`, all in bb. ROWS=file adds one line for each marked action, SEED=2 another solve.
+//! for each seat `stack in combo:weight combo:weight ..`, all in bb. ROWS=file adds one line for each action, SEED=2 another solve.
 
 use pokey_bot::{buckets::Buckets, cards::*, game::*};
 use pokey_exact::{fast::{Multi, Then, Worth}, judge::Judge, later_menu, Exact, Fast};
@@ -12,6 +12,10 @@ const ENOUGH: [(u32, f64); 2] = [(3967, 0.0998), (877, 0.01)];
 /// The line for a mark, as a share of the pot the street began with (`DOUBT` in multiway-lib.js).
 const LINE: [f64; 2] = [0.05, 0.04];
 const RARE: f64 = 0.004;
+/// OFTEN=0.00001 writes down rarer decisions too.
+fn often() -> f64 {
+    std::env::var("OFTEN").map_or(RARE, |x| x.parse().unwrap())
+}
 
 struct Seat {
     path: Vec<usize>,
@@ -80,6 +84,14 @@ fn hold(name: &str, m: &Multi, bk: &Buckets, s: &State, list: &[Seat], tab: &mut
         let w = m.combos(node.player).len();
         assert_eq!(m.combos(node.player), d.hands.iter().map(|x| x.0).collect::<Vec<_>>());
         let fold = |a: usize| node.acts[a] == Action::Fold;
+        // How much of the range takes each action here, and the least taken bet or raise on the way here (1: none).
+        let share_of = |path: &[usize]| -> Vec<f64> {
+            let x = list.iter().find(|x| x.path == path).unwrap();
+            let t: f64 = x.hands.iter().map(|h| h.1).sum();
+            (0..m.at(path).acts.len()).map(|a| x.hands.iter().map(|h| h.1 * m.strategy(path, h.0).unwrap()[a] as f64).sum::<f64>() / t).collect()
+        };
+        let mix = share_of(&d.path); // decisions on the way are in the list, since they come up more often
+        let way = (0..d.path.len()).filter(|&k| matches!(m.at(&d.path[..k]).acts[d.path[k]], Action::RaiseTo(_))).map(|k| share_of(&d.path[..k])[d.path[k]]).fold(1.0, f64::min);
         for (i, &(c, share)) in d.hands.iter().enumerate().filter(|x| x.1 .1 > 0.0) {
             let freq = m.strategy(&d.path, c).unwrap();
             let shown = |x: &Worth| -> Vec<(f64, bool)> {
@@ -123,8 +135,8 @@ fn hold(name: &str, m: &Multi, bk: &Buckets, s: &State, list: &[Seat], tab: &mut
                         off[j] += weight * if j == 3 { x } else { x.abs() };
                     }
                 }
-                if let (Some(f), true) = (&mut rows, now[a].1 || new[a].1) {
-                    writeln!(f, "{name} {:?} {} {} {:.5} {:.3} {:?} shown {:.4}{} mended {:.4}{} learned {:.4} best {:.4}", d.path, d.seat, combo_name(c), weight, freq[a], node.acts[a], now[a].0 / pot, if now[a].1 { "*" } else { "" }, new[a].0 / pot, if new[a].1 { "*" } else { "" }, own[a], best[a]).unwrap();
+                if let Some(f) = &mut rows {
+                    writeln!(f, "{name} {:?} {} {} {:.3e} {:.3} {:?} shown {:.4}{} mended {:.4}{} learned {:.4} best {:.4} mix {:.5} way {:.5}", d.path, d.seat, combo_name(c), weight, freq[a], node.acts[a], now[a].0 / pot, if now[a].1 { "*" } else { "" }, new[a].0 / pot, if new[a].1 { "*" } else { "" }, own[a], best[a], mix[a], way).unwrap();
                 }
             }
         }
@@ -138,6 +150,23 @@ fn hold(name: &str, m: &Multi, bk: &Buckets, s: &State, list: &[Seat], tab: &mut
 fn combo_name(c: usize) -> String {
     let n = |c: Card| format!("{}{}", b"23456789TJQKA"[c as usize / 4] as char, b"cdhs"[c as usize % 4] as char);
     n(COMBOS[c].1) + &n(COMBOS[c].0)
+}
+
+/// START: for the first rounds everybody plays the street in one fixed way: 1 mostly checks and calls, 2 mostly the biggest bet, 3 everything alike.
+/// The work a device does comes after that. Two seeds begin alike, so that they agree says little about bets nobody makes.
+fn begin(m: &mut Multi, bk: &Buckets, rounds: u32, seed: u64) -> u32 {
+    let how: usize = std::env::var("START").map_or(0, |x| x.parse().unwrap());
+    if how == 0 {
+        return 0;
+    }
+    for (path, _) in m.states() {
+        let acts = m.at(&path).acts.clone();
+        let to = if how == 1 { acts.iter().position(|a| *a == Action::Call).unwrap() } else { acts.len() - 1 };
+        m.lock(&path, |_, a| if how == 3 { 1.0 } else if a == to { 0.9 } else { 0.1 / (acts.len() - 1).max(1) as f32 });
+    }
+    m.solve(bk, rounds, Duration::from_secs(36_000), seed);
+    m.unlock();
+    rounds
 }
 
 fn spot(file: &str, tabs: &mut [Tab; 2]) {
@@ -162,9 +191,10 @@ fn spot(file: &str, tabs: &mut [Tab; 2]) {
     ranges.resize(s.n as usize, vec![0.0; NC]);
     let seed: u64 = std::env::var("SEED").map_or(1, |x| x.parse().unwrap());
     let bk = Buckets::near(&board);
-    let m = Multi::new(s, &board, &ranges, Rake::MICRO, &[]).unwrap();
+    let mut m = Multi::new(s, &board, &ranges, Rake::MICRO, &[]).unwrap();
     let t = Instant::now();
-    m.solve(&bk, ENOUGH[0].0, Duration::from_secs(36_000), seed);
+    let first = begin(&mut m, &bk, ENOUGH[0].0 / 10, seed);
+    m.solve(&bk, first + ENOUGH[0].0, Duration::from_secs(36_000), seed);
     let solved = t.elapsed();
     let mut j = Judge::new(s, &board, &ranges, Rake::MICRO, &bk);
     j.least = 1e-5;
@@ -172,7 +202,7 @@ fn spot(file: &str, tabs: &mut [Tab; 2]) {
     let done: Vec<_> = (0..52).filter(|c| !board.contains(c)).map(|x| c.deal(x)).collect();
     let v = c.verdict(&done.iter().collect::<Vec<_>>());
     println!("\n{name} {} hands {:?}, {} decisions, solved in {solved:.0?}, judged in {:.0?}, most to win {:.2}% of the pot", file, (0..n).map(|p| m.combos(p).len()).collect::<Vec<_>>(), m.nodes.len(), t.elapsed() - solved, v.iter().map(|v| v.total).fold(0.0, f64::max) / s.pot() as f64 * 100.0);
-    let list: Vec<Seat> = c.prices(&done.iter().collect::<Vec<_>>(), RARE).into_iter().map(|p| Seat { path: p.path, seat: p.seat, odds: p.odds, hands: p.hands, own: p.own, best: p.best }).collect();
+    let list: Vec<Seat> = c.prices(&done.iter().collect::<Vec<_>>(), often()).into_iter().map(|p| Seat { path: p.path, seat: p.seat, odds: p.odds, hands: p.hands, own: p.own, best: p.best }).collect();
     hold(&name, &m, &bk, &s, &list, &mut tabs[0]);
 
     // The river after three checks.
@@ -195,8 +225,9 @@ fn spot(file: &str, tabs: &mut [Tab; 2]) {
         }
     });
     let bk = Buckets::near(&board);
-    let m = Multi::new(s, &board, &ranges, Rake::MICRO, &[]).unwrap();
-    m.solve(&bk, ENOUGH[1].0, Duration::from_secs(36_000), seed);
+    let mut m = Multi::new(s, &board, &ranges, Rake::MICRO, &[]).unwrap();
+    let first = begin(&mut m, &bk, ENOUGH[1].0 / 10, seed);
+    m.solve(&bk, first + ENOUGH[1].0, Duration::from_secs(36_000), seed);
     let x = Exact::new(s, &board, &ranges, Rake::MICRO, &|_, p| m.at(p).acts.clone(), &later_menu);
     let play = Fast::new(&x, &m, &bk);
     let mut list = vec![];
@@ -210,7 +241,7 @@ fn spot(file: &str, tabs: &mut [Tab; 2]) {
             let mut r = reach.clone();
             hands.iter().for_each(|&c| r[p][c] *= m.strategy(&path, c).unwrap()[i]);
             let odds = odds * hands.iter().map(|&c| r[p][c] as f64).sum::<f64>() / all;
-            if odds >= RARE && m.has(&path, i) {
+            if odds >= often() && m.has(&path, i) {
                 todo.push(([&path[..], &[i]].concat(), r, odds));
             }
         }
@@ -254,13 +285,22 @@ fn stored(files: &[String]) {
             let m = Multi::new(s, &board, &ranges, Rake::MICRO, &[]).unwrap();
             m.solve(&bk, 60_000, Duration::from_secs(36_000), seed);
             let solved = t.elapsed();
+            // With four players and wide ranges the exact price takes hours. There the mended price stands in for it, from 60,000 deals of its own.
+            let sampled = (n > 3).then(|| m.worth_then(&bk, 60_000, 11, Then::Best));
             let x = Exact::new(s, &board, &ranges, Rake::MICRO, &|_, p| m.at(p).acts.clone(), &later_menu);
             let play = Fast::new(&x, &m, &bk);
             let (mut at, mut v) = (None, vec![]);
             let mut sum = [0.0f64; 6];
             for (path, combo, a, w, shown) in &list {
                 if at.as_ref() != Some(path) {
-                    v = x.actions(path, &play, true);
+                    v = match &sampled {
+                        Some(w) => {
+                            let w = &w[m.ids()[path]];
+                            let k = m.combos(m.at(path).player).len();
+                            m.at(path).acts.iter().zip(w.ev.chunks(k)).map(|(a, v)| if *a == Action::Fold { vec![0.0; k] } else { v.iter().map(|&x| x as f64).collect() }).collect()
+                        }
+                        None => x.actions(path, &play, true),
+                    };
                     at = Some(path.clone());
                 }
                 let i = m.combos(m.at(path).player).iter().position(|c| c == combo).unwrap();
@@ -272,7 +312,7 @@ fn stored(files: &[String]) {
                 let y = [*w, w * (truth < 0.01) as u8 as f64, w * (truth < LINE[1]) as u8 as f64, 1.0, (truth < 0.01) as u8 as f64, w * (shown - truth).abs()];
                 (0..6).for_each(|j| sum[j] += y[j]);
             }
-            println!("{name} seed {seed}: {:.0} marks, wrong {:.2}% ({:.0}), under the line {:.2}%, cost off by {:.2}% of the pot; {n} players, solved in {solved:.0?}, all {:.0?}", sum[3], 100.0 * sum[1] / sum[0], sum[4], 100.0 * sum[2] / sum[0], 100.0 * sum[5] / sum[0], t.elapsed());
+            println!("{name} seed {seed}: {:.0} marks, wrong {:.2}% ({:.0}), under the line {:.2}%, cost off by {:.2}% of the pot; {n} players{}, solved in {solved:.0?}, all {:.0?}", sum[3], 100.0 * sum[1] / sum[0], sum[4], 100.0 * sum[2] / sum[0], 100.0 * sum[5] / sum[0], if sampled.is_some() { " (truth sampled)" } else { "" }, t.elapsed());
             std::io::stdout().flush().unwrap();
             all.push(sum);
         }
@@ -281,7 +321,115 @@ fn stored(files: &[String]) {
     println!("ALL: {:.0} marks, wrong {:.2}% ({:.0}), under the line {:.2}%", t(3), 100.0 * t(1) / t(0), t(4), 100.0 * t(2) / t(0));
 }
 
+/// `pokey-exact follow outside COSTS RANGES..`: a turn of `gtopen-three` solved by the trainer's engine with the same bets on the turn, and its marks held
+/// against what another solver says they cost. COSTS: a line `# board .. | pot N | behind [a, b, c] |`, then `path combo action weight learned best`,
+/// path and action as x, c, f or chips put in on the street, costs in % of the pot. RANGES: a file whose second line is `# ranges: a | b | c`.
+fn outside(costs: &str, ranges: &str) {
+    let text = std::fs::read_to_string(costs).unwrap();
+    let head = text.lines().next().unwrap();
+    let part = |k: &str| head.split('|').find_map(|x| x.trim().trim_start_matches("# ").strip_prefix(k)).unwrap().trim().to_string();
+    let board = parse_cards(&part("board")).unwrap();
+    let pot: i32 = part("pot").parse().unwrap();
+    let behind: Vec<i32> = part("behind").trim_matches(|c| c == '[' || c == ']').split(',').map(|x| x.trim().parse().unwrap()).collect();
+    let rs = std::fs::read_to_string(ranges).unwrap();
+    let ranges: Vec<Range> = rs.lines().nth(1).unwrap().strip_prefix("# ranges:").unwrap().split('|').map(|x| parse_range(x.trim()).unwrap()).collect();
+    // Other solver's cost by path, combo and action.
+    let mut them = std::collections::HashMap::new();
+    let mut acts: std::collections::HashMap<String, Vec<String>> = Default::default();
+    for l in text.lines().skip(1) {
+        let x: Vec<&str> = l.split(' ').collect();
+        them.insert((x[0].to_string(), x[1].parse::<usize>().unwrap(), x[2].to_string()), (x[3].parse::<f64>().unwrap(), x[5].parse::<f64>().unwrap() / 100.0));
+        let v = acts.entry(x[0].to_string()).or_default();
+        if !v.iter().any(|y| y == x[2]) {
+            v.push(x[2].to_string());
+        }
+    }
+    let put = pot / 3;
+    let mut s = State::new(&behind.iter().map(|x| x + put).collect::<Vec<_>>());
+    s.apply(Action::RaiseTo(put));
+    while s.street < 2 {
+        s.apply(Action::Call);
+    }
+    assert_eq!(s.pot(), pot);
+    let say = |a: &Action, s: &State| match a { Action::Fold => "f".to_string(), Action::Call => if s.to_call() > 0 { "c" } else { "x" }.into(), Action::RaiseTo(x) => x.to_string() };
+    let name = |hist: &[Action]| {
+        let (mut t, mut v) = (s, vec![]);
+        for a in hist {
+            v.push(say(a, &t));
+            t.apply(*a);
+        }
+        if v.is_empty() { "-".to_string() } else { v.join(".") }
+    };
+    let menu = |t: &State, hist: &[Action]| -> Vec<Action> {
+        match acts.get(&name(hist)) {
+            Some(v) => v.iter().map(|x| match x.as_str() { "f" => Action::Fold, "x" | "c" => Action::Call, x => Action::RaiseTo(x.parse().unwrap()) }).collect(),
+            None => if t.to_call() > 0 { vec![Action::Fold, Action::Call] } else { vec![Action::Call] },
+        }
+    };
+    let bk = Buckets::near(&board);
+    let deals = (ENOUGH[0].0 as usize / 8).max(120);
+    let runs: Vec<_> = [1, 2].iter().map(|&seed| {
+        let m = Multi::with_menu(s, &board, &ranges, Rake::MICRO, 4000, &menu).unwrap();
+        m.solve(&bk, ENOUGH[0].0, Duration::from_secs(36_000), seed);
+        let (a, b) = (m.worth_then(&bk, deals, 5, Then::Average), m.worth_then(&bk, deals, 5, Then::Best));
+        (m, a, b)
+    }).collect();
+    println!("{} {} decisions, {} without outside figures", part("board"), runs[0].0.nodes.len(), runs[0].0.states().iter().filter(|(p, _)| { let mut t = vec![]; (0..p.len()).for_each(|i| t.push(runs[0].0.at(&p[..i]).acts[p[i]])); !acts.contains_key(&name(&t)) }).count());
+    for (what, best) in [("today", false), ("mended", true)] {
+        for (which, calls) in [("all", false), ("checks and calls", true)] {
+            for rule in ["the app's line, one solve", "over 20% in both solves"] {
+                let (mut n, mut w, mut ten, mut one, mut lost) = (0, 0.0, 0.0, 0.0, 0);
+                let mut list = vec![];
+                for (path, _) in runs[0].0.states() {
+                    let mut hist = vec![];
+                    (0..path.len()).for_each(|i| hist.push(runs[0].0.at(&path[..i]).acts[path[i]]));
+                    let mut t = s;
+                    hist.iter().for_each(|a| t.apply(*a));
+                    let node = runs[0].0.at(&path);
+                    let combos = runs[0].0.combos(node.player);
+                    let at = name(&hist);
+                    let loss = |r: &(Multi, Vec<Worth>, Vec<Worth>), a: usize, i: usize| {
+                        let x = &(if best { &r.2 } else { &r.1 })[r.0.ids()[&path]];
+                        let ev = |a: usize| if node.acts[a] == Action::Fold { 0.0 } else { x.ev[a * combos.len() + i] as f64 };
+                        let line = (2.0 * ENOUGH[0].1.max(LINE[0] / 2.0) * pot as f64 + 2.0 * x.noise[a * combos.len() + i] as f64).max(5.0);
+                        ((0..node.acts.len()).map(ev).fold(f64::MIN, f64::max) - ev(a), line)
+                    };
+                    let ls: Vec<Vec<Vec<(f64, f64)>>> = runs.iter().map(|r| (0..node.acts.len()).map(|a| (0..combos.len()).map(|i| loss(r, a, i)).collect()).collect()).collect();
+                    for (a, act) in node.acts.iter().enumerate().filter(|x| !calls || *x.1 == Action::Call) {
+                        for (i, &c) in combos.iter().enumerate() {
+                            let (x, y) = (ls[0][a][i], ls[1][a][i]);
+                            let marked = if rule.starts_with("over") { x.0.min(y.0) > 0.2 * pot as f64 } else { x.0 > x.1 };
+                            if !marked {
+                                continue;
+                            }
+                            let Some(&(wt, truth)) = them.get(&(at.clone(), c, say(act, &t))) else { lost += 1; continue };
+                            if wt < 1e-6 {
+                                continue;
+                            }
+                            n += 1;
+                            w += wt;
+                            ten += wt * (truth < 0.1) as u8 as f64;
+                            one += wt * (truth < 0.01) as u8 as f64;
+                            if truth < 0.1 {
+                                list.push((wt, format!("{at} {} {}: {:.1} and {:.1}, outside {:.1}", combo_name(c), say(act, &t), x.0 / pot as f64 * 100.0, y.0 / pot as f64 * 100.0, truth * 100.0)));
+                            }
+                        }
+                    }
+                }
+                println!("  {what:<7} {which:<17} {rule:<27} {n} marks, truly under 10% {:.2}%, under 1% {:.2}%; {lost} without a figure", 100.0 * ten / w, 100.0 * one / w);
+                list.sort_by(|a, b| b.0.total_cmp(&a.0));
+                if rule.starts_with("over") {
+                    list.iter().take(5).for_each(|x| println!("      {:.1e} {}", x.0, x.1));
+                }
+            }
+        }
+    }
+}
+
 pub fn run(files: &[String]) {
+    if files.first().is_some_and(|x| x == "outside") {
+        return files[1..].chunks(2).for_each(|x| outside(&x[0], &x[1]));
+    }
     if files.first().is_some_and(|x| x == "stored") {
         return stored(&files[1..]);
     }
