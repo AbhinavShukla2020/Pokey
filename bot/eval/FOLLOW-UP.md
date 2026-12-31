@@ -103,3 +103,20 @@ nobody makes. (An earlier version of this paragraph overlooked that. Nothing had
 from its stored ranges with the work it had, 60,000 rounds, with seeds 1 and 2, and every mark the app gives on it by the stored
 prices is held against the exact price with the best follow-up, against each solve. Same limits, for all these rivers together and for
 each. If they hold, the files stay as they are; if not, those rivers are priced again or closed.
+
+**Added after the ten turns were solved with both seeds and seed 1 had been read**, because an outside solver (`GTOPEN-THREE.md`, branch
+`gtopen-three`) found the dear marks of the older flop solver on two turns to be mostly checks and calls that a hand seldom makes, and one
+of the two boards was paired and shallow. None of the four was solved before this was written:
+
+| | Flop, pot | Turn card | Line on the flop | Behind | River |
+|---|---|---|---|---|---|
+| T17 | 9s8s6d, button and both blinds | 9h | checks | 20 bb | Qc |
+| T18 | Qs9c4c, button and both blinds | Qd | bet, two calls | 25 bb | 5h |
+| T19 | JcTd4c, button and both blinds | 4h | checks | 15 bb | 8s |
+| T20 | AhTh6s, button and both blinds | Tc | bet, two calls | 30 bb | 2d |
+
+- The limits above hold for these four by themselves too (1.5% with one standard error added, no board over 3% with either seed), and for
+  the fourteen together.
+- For all fourteen, checks and calls are also counted alone, and a second rule is added, for all marks and for checks and calls:
+  of the plays shown at more than 20% of the pot, at most 5% by weight may truly cost less than 10%. If it fails, turns stay closed.
+- The two turns of the outside solver (Kh7d2c4s, 9s9d5hKc) are solved with the app's engine and held against its figures by the same second rule.
