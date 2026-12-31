@@ -71,7 +71,7 @@ export function start(files, lost) {
     stop: () => w.postMessage({ stop: id }),
     /** The page is about to be put away: a solve that is written down (`id` in solveTo) does so now. */
     hurry: () => w.postMessage({ hurry: true }),
-    /** The charts wait while `on`, if they have not begun to come (worker.js). */
+    /** The engine and the charts wait while `on`, unless most of them is here (worker.js). */
     hold: (on) => w.postMessage({ hold: on }),
     end: () => w.terminate(),
   };

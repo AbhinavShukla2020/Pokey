@@ -68,7 +68,7 @@ export const listsIn = Promise.all([flopsIn, potsIn.then(() => offer())]);
 pots.then(() => offer(), () => {}); // also when it comes later than that
 /** Resolves once all flops on hand are known. */
 const opened = Promise.all([ownFlops, flopsIn]);
-flopsIn.then(() => readyList()); // hands of turns and rivers solved ahead
+readyList(); // hands of turns and rivers solved ahead: a small list, asked for beside that of the flops
 /** Is it known that there is no solved flop at all? */
 export const noFlops = () => known && !flops().length;
 /** Every flop there is to deal from: the library, then those solved on this device where menu.js allows them. Nothing else is dealt, and nothing is solved for it. */
@@ -210,6 +210,8 @@ const asDealt = (w, best) => w.reduce((m, x, i) => (x > 0 && best[i] && (m[best[
 const NOTHING_HARD = "You have seen the different hard hands we have here. More come up in other drills, or choose Adapts for every kind of hand.";
 /** `n`: how many hard hands the drill had, where that is known; `first`: opens. `again`: can the same ones be dealt once more? */
 const spent = (n, first) => Object.assign(new Error(n ? `You have had ${n === 1 ? "the one hard hand" : `all ${n} hard hands`} we have here, and hands that look like ${n === 1 ? "it" : "them"}.${first ? " There are so few because most opens are either plain or too close to grade." : ""}` : NOTHING_HARD), { spent: true, ...(n && { again: true }) });
+/** The same for the drills in which a fold is wrong half the time (`half`): the hands to go on with run out first. */
+const onlyFolds = () => Object.assign(new Error("You have had the hard hands we have here in which folding is a mistake. Nearly all that are left are folds, and you would soon know the answer without looking. Play them again, switch to Adapts for ordinary hands, or choose another drill."), { spent: true, again: true });
 /** What practice keeps with a decision of how hard it is. */
 export const withLook = (d, opt, aim) => Object.assign(d, { look: d.multi ? null : Object.assign(lookOf(d), aim === "twin" && { twin: true }), ...(opt?.hard && { picked: true }) });
 
@@ -379,9 +381,10 @@ async function preflopDeal(what, opt) {
   // All the sure spots of this drill, looked through as a whole: what is left of the hard hands, and where the answer for a hand turns.
   const book = only && aim ? (await bookOfPre(n)).filter((s) => lines.some((l) => l.hero === s.hero && fitsLine(l.line, s.line))) : null;
   // Of a drill with few hands half are enough to wait for, or there would be nothing to play again.
-  const had = book && (opt.back || !opt.hard) ? [...(opt.avoid || [])].filter((sig) => !opt.back || book.some((s) => sig.startsWith(`${s.key}:`))) : [];
+  const over = !book && what.half && opt.hard && opt.back; // once more through a drill that has no such list
+  const had = over ? [...(opt.avoid || [])] : book && (opt.back || !opt.hard) ? [...(opt.avoid || [])].filter((sig) => !opt.back || book.some((s) => sig.startsWith(`${s.key}:`))) : [];
   const old = new Set(had.slice(0, Math.max(0, had.length - (opt.back ? Math.min(AGAIN, Math.floor(had.length / 2)) : AGAIN))));
-  let round = false; // are hands of before let in?
+  let round = !!over; // are hands of before let in?
   const gone = (sig) => !!opt.avoid?.has(sig) && !(round && old.has(sig));
   const mine = (s, k) => !!s.hands[k] && (!hands || classCombos(k).some((c) => hands(COMBOS[c], [])));
   const sigAt = (s, k) => `${s.key}:${className(k)}`;
@@ -453,7 +456,7 @@ async function preflopDeal(what, opt) {
         // Rather a hand of the other kind, a hard one or a look-alike, than the other answer.
         else if (++tries % 12 === 0) aim = aim === "hard" ? "twin" : "hard";
         // Against a big open there are some seventy hands to go on with: once they are used up only folds would come, and that is said instead.
-        if (stay && tries === 36 && opt.avoid?.size >= 60) throw spent();
+        if (stay && tries === 36 && opt.avoid?.size >= 60) throw onlyFolds();
         continue;
       }
       const even = balance(w, ok, best, aim === "live" ? asDealt(w, looks.map((l) => l?.best)) : evenOf(pf.acts, !pf.raises));
@@ -471,7 +474,7 @@ async function preflopDeal(what, opt) {
     if (easy) d.step = clear.n;
     if (seek && d && !fitsAim(aim, lookOf(d))) continue; // what the answers are worth is known only now
     if (d) withLook(d, opt, aim);
-    if (d && page) Object.assign(d, { turn: page.turns[k] }, round && { round, before: !!opt.avoid?.has(d.sig) });
+    if (d && (page || over)) Object.assign(d, page && { turn: page.turns[k] }, round && { round, before: !!opt.avoid?.has(d.sig) });
     if (d && ((go > 12 && !only) || !doubtful(d))) return Object.assign(d, { hard: hard[k] }); // nobody learns from an uncertain answer
   }
   if (opt.hard && reached) throw spent();
@@ -1182,7 +1185,11 @@ async function fromReady(lib, x, id, opt, why, wait = (p) => p) {
   const p = suitsOf(parse(lib.board), parse(entry.board));
   give(await book, streets, p);
   const t = turned(p, x);
-  return lateDeal(entry, t.steps, t.c, id, { why, how: opt.now ? { now: true, signal: opt.signal } : { signal: opt.signal } });
+  const how = opt.now ? { now: true, signal: opt.signal } : { signal: opt.signal };
+  // Every hand of the list had a clear reason when it was made. That is looked at again where the engine is here; the first hand on a slow line does not wait for it.
+  const d = await lateDeal(entry, t.steps, t.c, id, { why: why ?? able, how });
+  if (d && !able && why === undefined) meet(d); // for the words after the answer, as soon as it can be worked out
+  return d;
 }
 /** One of the places solved ahead for this drill, for who wants the whole decision and no certain hand (two-flop.js), or null. Counts for nothing that was dealt. */
 export async function readyPlace(d, opt = {}, ids = [d.id]) {
@@ -1298,14 +1305,24 @@ function eitherDeal(d, opt) {
     readyDeal(d, opt, wait, mine).then((x) => (x ? (stop.abort(), end(res)(x)) : won || search().catch(end(rej))), end(rej));
   });
 }
-/** The first hand of a drill whose hands are all solved ahead needs no chart, so on a slow line it comes before them. */
+let able = false; // has the engine answered in this visit?
+const engineHere = () => engine().call({ op: "names" }).then(() => (able = true), () => {});
+let begun = false; // has such a hand been dealt?
+/** The first hand of a drill whose hands are all solved ahead needs neither the engine nor a chart, so on a slow line it comes before them. The next ones leave the line to the engine first, which the words after an answer need. */
 async function beforeCharts(make, signal) {
+  const here = able || engineHere();
+  if (begun) {
+    await Promise.race([here, sleep(6000)]);
+    return make();
+  }
   const go = () => engine().hold(false);
   if (signal?.aborted) return make();
   engine().hold(true);
   signal?.addEventListener("abort", go, { once: true }); // the player went elsewhere, where the charts may be waited for
   try {
-    return await make();
+    const d = await make();
+    begun = true;
+    return d;
   } finally {
     signal?.removeEventListener("abort", go);
     go();

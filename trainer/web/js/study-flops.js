@@ -275,9 +275,10 @@ function library(el, opt, ctx, ix) {
   /** The reports of this pot in the order of the questions: this hand, the board, the seat, the cards to come. */
   const reports = () => {
     const to = (text, o) => h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { ...o, match: all[0].match }) }, text), own = HANDS.includes(all[0].match);
-    // Three stand there at once, the others behind one button.
+    // Three stand there at once, the others behind one button. Two flops: the first one shown that has a flop to stand beside.
+    const sound = (x) => !x.live && x.root && x.reply && !ungraded(recorded(x.betting)), two = all.filter(sound).length > 1 && (known.find((r) => sound(r.x))?.x || all.find(sound));
     const first = [own && to("What each hand does", { hands: true }), to("Facing a bet", { facing: true }), to("Kinds of board", { boards: true })].filter(Boolean);
-    const rest = [own && to("Compare the seats", { seats: true }), own && to("Turn cards", { turns: true }), own && to("River cards", { rivers: true }), to("Find a pattern", { find: true, tex: [...opt.tex] })].filter(Boolean);
+    const rest = [own && to("Compare the seats", { seats: true }), own && to("Turn cards", { turns: true }), own && to("River cards", { rivers: true }), to("Find a pattern", { find: true, tex: [...opt.tex] }), two && to("Two flops side by side", { pair: [two.id] })].filter(Boolean);
     if (rest.length < 2) return [...first, ...rest];
     const more = h("button.btn.small.quiet", { type: "button", "data-more": "", "aria-expanded": "false", onclick: () => { more.replaceWith(...rest); rest[0].focus({ preventScroll: true }); } }, "More reports");
     return [...first, more];

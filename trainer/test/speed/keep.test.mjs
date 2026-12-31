@@ -26,7 +26,7 @@ function visit(files, caches) {
   let hear;
   const back = new Map();
   const g = {
-    WebAssembly, performance, TextEncoder, TextDecoder, Response, crypto, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 20)), clearTimeout, navigator: {},
+    WebAssembly, AbortController, performance, TextEncoder, TextDecoder, Response, crypto, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 20)), clearTimeout, navigator: {},
     fetch: async (u, how) => {
       asked.push(u);
       const f = files[u + " " + how?.cache] ?? files[u];

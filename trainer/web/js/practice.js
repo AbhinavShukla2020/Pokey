@@ -34,7 +34,6 @@ import { begin as beginWarm, rest as warmRest, tick as tickWarm, warmLeft, warmP
 import { current as playingLive } from "./notes.js";
 import { questionOf, record } from "./range-questions.js";
 import { inOrder, nextCard, putOff } from "./review-cards.js";
-import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, HARDNESS, canHard, choice, endlessMix, fits, hardness, suits } from "./mix.js";
 import { hardSay, lookOf } from "./habits.js";
 import { threeSum } from "./three-sum.js";
@@ -45,7 +44,6 @@ import { holding } from "./multiway-lib.js";
 import { hint, why as reasonsOf } from "./why.js";
 import { SPOTS, layout } from "./retest.js";
 import { foldsBySeat, habitOf, habitSay, leanIn, leanOf, leanSay, leanWord, seatsSum } from "./lean.js";
-import { reasonsPanel, verdictOf, whyPanel } from "./think.js";
 import { gradeAnswer, gradeStored, playOnly, sizeKept, wrongSize } from "./size-mark.js";
 import { fold } from "./study-fold.js";
 import { sizeReason, sizeRows, sizesOffer } from "./size-view.js";
@@ -82,6 +80,30 @@ const SHEET = "(max-width:760px),(max-width:980px) and (max-height:500px)"; // w
 let coaching = null; // the tutor under the answer on screen
 let thinking = null; // the verdict on the player's reason beside it
 const hush = () => (coaching?.stop(), thinking?.stop(), (coaching = thinking = null));
+/**
+ * The words under an answer, the tutor and the look back (coach.js, think.js) bring a third of all the code with them, and nobody needs them before the first answer. So they are asked for once a hand
+ * is on the table: on a slow line that hand comes the sooner.
+ */
+let words = null;
+let bringing = null;
+const bringWords = () => (bringing ??= Promise.all([import("./coach.js"), import("./think.js")]).then(([a, b]) => (words = { ...a, ...b }), (e) => { bringing = null; throw e; }));
+/** A panel of theirs, {el, stop}: at once if they are here, else its place, which it takes when they are. `make(words)` may give null. `say`: what stands there meanwhile. */
+function panel(make, say) {
+  if (words) return make(words);
+  let real = null;
+  let off = false;
+  const el = h("div.co");
+  const go = () => {
+    fill(el, say && h("p.soft", { role: "status" }, say));
+    bringWords().then((w) => {
+      if (off) return;
+      real = make(w);
+      real?.el ? el.replaceWith(real.el) : el.remove();
+    }, () => off || fill(el, say && h("p.soft", { role: "alert" }, "The reasons did not arrive. Check your connection. "), say && btn(".small", "Try again", go)));
+  };
+  go();
+  return { el, stop: () => ((off = true), real?.stop()) };
+}
 const btn = (cls, text, onclick, extra = {}) => h("button.btn" + cls, { type: "button", onclick, ...extra }, text);
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const lower = (s) => s[0].toLowerCase() + s.slice(1);
@@ -172,6 +194,7 @@ class Feed {
   }
   take(d) {
     if (this.fits && !this.fits(d)) return; // the player has chosen something else meanwhile
+    bringWords().catch(() => {}); // there is a hand: now the words for its answer
     if (d.view) turnParts(d); // where a turn play's gain comes from is asked while the turn is still in the solver
     this.avoid.push(d.sig);
     if (this.avoid.length > (hardness() === "hard" ? 4000 : this.keep || 60)) this.avoid.shift(); // hard hands are few, and one that comes again is easy
@@ -690,8 +713,8 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   const talk = playOnly(d, i, g); // the words are about the play alone where the size is not called wrong or has its reason apart
   const marked = g.size?.mark || (d.street > 0 && isAggro(d.acts[i]) && counts(g) && g.score === 100 && !d.marks ? "unsure" : ""); // a right bet: then its words are for betting (rightBet in plain.js)
   hush();
-  const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i, ...((simple || talk) && { sm: 1 }), ...(marked && { sized: marked }) }, { score: g.score, auto: !brief && !e.think?.text, onMatch })); // one question to Claude at a time
-  thinking = verdictOf(e, { how: { simple: simple || talk }, save: e.keep });
+  const coach = (coaching = panel((w) => w.coachPanel({ kind: "decision", decision: d, chosen: i, ...((simple || talk) && { sm: 1 }), ...(marked && { sized: marked }) }, { score: g.score, auto: !brief && !e.think?.text, onMatch }), "Thinking it through...")); // one question to Claude at a time
+  thinking = e.think || Array.isArray(e.a.why?.r) ? panel((w) => w.verdictOf(e, { how: { simple: simple || talk }, save: e.keep })) : null;
   // Verdict, cost, the reason and the rule come first; the other reasons are one tap away, and stay open once asked for.
   const rest = h("button.btn.small.quiet.pr-rest", { type: "button", "aria-expanded": String(allReasons), onclick: () => {
     allReasons = !allReasons;
@@ -1060,7 +1083,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const text = troubleSay(e);
     fill(stage, h("div.load", { role: "alert" }, h("h2", e?.offLine ? "This hand ends here" : e?.spent ? "No more hard hands for now" : "No spot this time"), h("p", text)));
     fill(fb);
-    fill(dock, e?.spent ? (mode === "drill" && chosen.id === "open" ? [toBlind(), toAdapts("")] : toAdapts()) : e?.newer ? btn(".main", "Load the page again", () => (window.pokeyLoad || (() => location.reload()))((x) => toast(x))) : btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), e?.again && onceMore(), mode === "endless" && (choice() === "post" || (e?.spent && choice() === "pre")) && toBoth(), partly() && chosen.whole && btn("", "Deal all of it", dealAll), btn("", "Choose another drill", finish));
+    fill(dock, e?.spent ? (mode === "drill" && chosen.id === "open" ? [toBlind(), toAdapts("")] : toAdapts()) : e?.newer ? btn(".main", "Load the page again", () => (window.pokeyLoad || (() => location.reload()))((x) => toast(x))) : btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), e?.again && onceMore(), mode === "endless" && (choice() === "post" || (e?.spent && choice() === "pre")) && toBoth(), partly() && chosen.whole && btn("", "Deal all of it", dealAll), btn("", e?.spent && count ? "Summary, then another drill" : "Choose another drill", finish));
   };
 
   /** A custom drill of which only the reliable part is dealt (trust.js), and the way to the rest. */
@@ -1306,6 +1329,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   function askWhy(i, extra = {}) {
     if (!settings().thinkFirst) return answer(i, extra);
     if (!now?.d || now.e || now.why) return;
+    if (!words) {
+      const me = now;
+      return void bringWords().then(() => now === me && askWhy(i, extra), () => now === me && !me.e && answer(i, extra)); // without them nobody can be asked
+    }
     clearInterval(clock);
     const { d, at } = now;
     const ms = Math.round(performance.now() - at);
@@ -1319,7 +1346,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       dock.querySelector(".act")?.focus({ preventScroll: true });
     };
     now.pick = i;
-    now.why = whyPanel(d, i, { word: choices(d).find((x) => x.i === i)?.text || actLabel(d.acts[i], { pot: potOf(d) }), onBack: back, onDone: (said) => {
+    now.why = words.whyPanel(d, i, { word: choices(d).find((x) => x.i === i)?.text || actLabel(d.acts[i], { pot: potOf(d) }), onBack: back, onDone: (said) => {
       if (quick({ detail: 1 })) return; // the second half of a double tap on the action
       now.why.stop();
       answer(i, { ...extra, ms, said });
@@ -1583,6 +1610,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       w.stop();
       dealt.add(x.state.decision.sig);
       take(x);
+      bringWords().catch(() => {});
     } catch (e) {
       w.stop();
       trouble(e);
@@ -1725,7 +1753,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   }
   let onSpace = null;
 
-  function finish() {
+  function finish(anyway) {
     calm();
     ticket++;
     feed?.stop();
@@ -1736,6 +1764,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       if (test && !count && feed.done) toast("No spots of this kind could be dealt just now. The re-test stays on offer.");
       return;
     }
+    if (!words && anyway !== true) return void bringWords().catch(() => {}).then(() => gone || over || finish(true)); // the look back is one of them; without a connection the summary stands without it
     over = true;
     now = null;
     root.className = "pr split over";
@@ -1781,7 +1810,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const narrow = matchMedia("(max-width:760px)").matches;
     // A day played in parts is summed up by the day (workOn), one played in one go by the look back, never by both.
     const inOne = mode === "daily" && part.length > 0 && part.length === fresh().filter(scored).length;
-    lookBack = inOne || !(mode === "daily" || mode === "warmup" || chosen?.again) ? sessionPanel(fresh(), { lean, habit: habit || (mode === "hand" && lean) || null, list: (es) => list(es), onTen: (x) => go("practice", { ...x, most: 10 }) }) : null;
+    lookBack = inOne || !(mode === "daily" || mode === "warmup" || chosen?.again) ? words?.sessionPanel(fresh(), { lean, habit: habit || (mode === "hand" && lean) || null, list: (es) => list(es), onTen: (x) => go("practice", { ...x, most: 10 }) }) : null;
     if (mode === "daily" && !lookBack?.ideas.length) lookBack = (lookBack?.stop(), null);
     fill(stage, test && testView(about.id), habitPanel, lean && !(habit?.free && habit.act === lean.act && habit.street === lean.street) && leanPanel(lean), mode === "warmup" && h("div.panel.pr-work", h("h2", one ? "One thing to take to the table" : "Ready"), h("p", one ? unit().text(`${nameOf(one.drill)}: ${lower(one.text)}`) : "Nothing went wrong that is worth thinking about tonight."), h("p.soft", "Ten hands are a warm-up, not a test. The score says nothing about how tonight will go.")),
       mode === "daily" && !lookBack && !(lean && !one) && workOn(one, length && count >= length, { graded: rows.length, open: unsure > 0 || !run.all.every(judged), harder }), h("div.pr-sum",
@@ -1800,7 +1829,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       !narrow && byDrill);
     // One verdict is enough when the session above already says that nothing stood out.
     const quiet = mode === "daily" && !wrong.length && length && count >= length;
-    fill(fb, lookBack?.el, reasonsPanel(run.all, (es) => list(es), { told: lookBack?.ideas.some((x) => x.reason) }), !quiet && h("div.stackv", h("h2", wrong.length ? (shows.length && wrong.length > shows.length ? "Also worth another look" : "Worth another look") : !graded ? "Nothing was graded" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : lean ? "No single answer to fix" : "Nothing to fix"),
+    fill(fb, lookBack?.el, words?.reasonsPanel(run.all, (es) => list(es), { told: lookBack?.ideas.some((x) => x.reason) }), !quiet && h("div.stackv", h("h2", wrong.length ? (shows.length && wrong.length > shows.length ? "Also worth another look" : "Worth another look") : !graded ? "Nothing was graded" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : lean ? "No single answer to fix" : "Nothing to fix"),
       wrong.length > 10 && h("p.soft", `The ten worst of ${wrong.length}. The others come back in Review mistakes.`),
       wrong.length > 0 && btn(".small.pr-replay", wrong.length > 1 ? `Play ${wrong.length > 10 ? "these ten" : wrong.length > 2 ? `these ${wrong.length}` : "both"} again` : "Play it again", () => playAgain(wrong.slice(0, 10))),
       wrong.length ? list(wrong.slice(0, 10).filter((e) => !shows.includes(e))) : h("p.soft", lean ? "No single answer was marked as a mistake. How often you do it is what to work on: see above." : `${flawless(graded, graded < run.all.length)} ${graded ? "Try a harder drill" : "Try another drill"} or the endless mix.`)), narrow && byDrill);

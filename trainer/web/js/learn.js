@@ -1,5 +1,5 @@
 // Learn: the course as a drawn path, and one lesson at a time, a step per screen. The words are in
-// lessons.js, the pictures in lesson-live.js.
+// lessons.js, the pictures in lesson-show.js.
 import { h, feel, fill, markdown, clamp } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
@@ -8,7 +8,7 @@ import { BASIC_ART } from "./basics-lessons.js";
 import { MULTI_ART } from "./multiway-lessons.js";
 import { LATE_ART } from "./late-lessons.js";
 import { LESSONS, PARTS, lesson, minutes } from "./lessons.js";
-import { LIVE, actTiles, cardsOf, liveQuestion } from "./lesson-live.js";
+import { LIVE, actTiles, cardsOf, liveQuestion } from "./lesson-show.js";
 import { cardRow, tableTop } from "./table.js";
 import { PROOF, nextQuestion } from "./lesson-spots.js";
 import { glossaryPage, linkTerms } from "./glossary.js";

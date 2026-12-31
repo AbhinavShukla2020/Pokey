@@ -15,7 +15,7 @@ import { cardJob, crowdRunouts, quietWay, stopCards } from "./study-multi-runout
 import { FURTHER, canGoOn, goOn, hidden, keptStreets, readKey, solveStreet } from "./multiway-solve.js";
 import { FROM_TURN, TURNS, and, betShare, checkedTo, exactness, gradedStreets, label, margin, multiIndex, noTurn, notGraded, openPot, turnSay } from "./multiway-lib.js";
 import { TRY } from "./menu.js";
-import { NO_MARK, howExact, ungraded } from "./how-exact.js";
+import { NO_MARK, howExact, rareLine, ungraded } from "./how-exact.js";
 import { explains } from "./study-explain.js";
 import { crowdSays } from "./study-tutor.js";
 
@@ -459,6 +459,7 @@ async function view(el, opt, ctx, x, ix) {
         tiles(v.acts, none ? null : t ? t.freq : v.mix, { pot: v.pot, chosen: cards?.i, onPick: pick, ...(hand && t && (v.marked ? { notes: marksOf(members(picked)).map((x) => ["", "Some suits", "Mistake"][x]) } : { ev: t.evs })), onPeek: (i) => { peek = i; redo(); grid.paint(); } }),
         none && h("p.soft.small", hand ? `${className(picked)} is not in ${v.name}'s range here, or the filter leaves none of it.` : "No hand fits the filter."),
         v.marked && h("p.small.mw-nomark", hand && t && h("b", markedSay(), " "), h("span.soft", NO_MARK)),
+        rareLine(v, (a) => label(v, a)) && h("p.soft.small.mw-rare", rareLine(v, (a) => label(v, a))),
         hand && t && !v.marked && h("p.soft.small", `EV with this hand is counted from here on, so folding is 0. ${v.doubt === null ? ungraded(v) : `Values can be off by about ${evs(off)}, so smaller gaps say nothing.`}`)];
     };
     /** Every suit combination of the hand picked, or the hands that the filter leaves. */

@@ -204,6 +204,13 @@ impl<'a> River<'a> {
         ([&w.solver, &w.now, &w.best].map(|v| v.iter().zip(&self.hands[p]).map(|(v, h)| v * h.1).sum::<f64>() / met), seen)
     }
 
+    /// What the play `ours` of `p` is worth against `foe`: by decision of `p`, for every hand, as in [`Worth`].
+    pub fn holding(&self, p: usize, ours: &Plays, foe: &Plays) -> (f64, HashMap<Path, Seen>) {
+        let r = River { s: self.s, hands: self.hands.clone(), rank: Default::default(), meet: self.meet.clone(), plays: ours.clone() };
+        let ([x, ..], seen) = r.against(p, foe);
+        (x, seen)
+    }
+
     /// What is left of `p`'s hands after `at` when they play `plays`.
     pub fn reach(&self, p: usize, plays: &Plays, at: &[usize]) -> Vec<f64> {
         let mut r = self.weights(p);
@@ -418,6 +425,43 @@ mod tests {
         let mut n = Solver::new(s.spot.clone(), &Sizes { allin_spr: 1000.0, ..Default::default() }, &[]).unwrap();
         n.solve(400, LONG, 0.002);
         n
+    }
+
+    /// The best play against one player, held against others: the value is the solver's own with both of them locked. It wins most against the player it was made for, less against half of the change,
+    /// and nothing against the solution.
+    #[test]
+    fn a_play_held_against_others() {
+        for mut s in rivers() {
+            for foe in 0..2 {
+                let r = River::new(&s).unwrap();
+                let made = r.strays(foe, How::Folds, 0.5);
+                let ([solver, now, _], seen) = r.against(1 - foe, &made);
+                let ours: Plays = seen.into_iter().map(|(at, x)| (at, x.now)).collect();
+                assert!((r.holding(1 - foe, &ours, &made).0 - now).abs() < 1e-6);
+                let full = now - solver;
+                let less = |plays: &Plays| r.holding(1 - foe, &ours, plays).0 - r.against(1 - foe, plays).0[0];
+                let (half, none) = (less(&r.strays(foe, How::Folds, 0.25)), less(&r.plays));
+                // The solution is only solved so far: what can still be won against it is twice its distance.
+                assert!(none <= 2.0 * s.exploitability() as f64 + 0.05, "{none}");
+                // On one of these rivers one player has no call left to fold: nothing changes, and all three are the same.
+                if full > 0.01 * s.spot.pot as f64 {
+                    assert!(half < full && half > none && none < 0.0, "{full} {half} {none}");
+                } else {
+                    assert!((half - full).abs() < 1e-6 && (none - full).abs() < 1e-6, "{full} {half} {none}");
+                }
+                let theirs = r.strays(foe, How::Folds, 0.25);
+                let value = r.holding(1 - foe, &ours, &theirs).0;
+                let hands = r.hands.clone();
+                let mut list = vec![];
+                nodes(&s.root, &mut vec![], &mut |p, n| list.push((p.to_vec(), n.player)));
+                for (at, p) in list {
+                    let l = if p == foe { &theirs[&at] } else { &ours[&at] };
+                    s.lock(&at, |c, a| l[a][hands[p].iter().position(|h| h.0 == c).unwrap()] as f32);
+                }
+                assert!((s.ev(1 - foe) as f64 - value).abs() < 0.03, "{} {value}", s.ev(1 - foe));
+                unlock(&mut s);
+            }
+        }
     }
 
     /// The share is what it says, the right hands move, and the answer goes the way it must.

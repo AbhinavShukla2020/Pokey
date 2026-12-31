@@ -5,7 +5,7 @@
 //
 //   canAsk(tree, v)                          is this a decision on a river solved here?
 //   answer(tree, v, how, share, onProgress)  what the engine says, see `locked` in engine/src/lib.rs
-//   changes(r), reasons(r, x)                the hands that change, and why, out of that. No page.
+//   changes(r), reasons(r, x), depends(r, x) the hands that change, why, and how much of the gain depends on being right about them, out of that. No page.
 //   askOther({tree, v, steps, names})        the dialog
 import { h, fill, pct } from "./util.js";
 import { CLASS, className } from "./cards.js";
@@ -127,9 +127,26 @@ export function reasons(r, x, l, how, { foe }, pot, label) {
   if (gain < 0.005 * pot) out.push("This hardly matters here: the solver's own play earns nearly as much against them.");
   return out;
 }
+/** From how much of our range on, and from what gain on (part of the pot), it is said how much depends on being right about them. */
+const MUCH = 0.1, WORTH = 0.005;
+/** One or two sentences for a best play far from the solver's: what is left of the gain if they do it only half as much, and what it costs against the solver's own play. Null where little changes.
+ *  Both are worked out by the engine: the same play of ours, held against those players. */
+export function depends(r, x, foe, pot) {
+  const [gain, half, none] = [r.here.worth, r.here.half, r.here.none].map(([a, b]) => b - a);
+  if (x.moved < MUCH || gain < WORTH * pot) return null;
+  const left = Math.round((half / gain) * 100);
+  const out = [half <= -WORTH / 2 * pot ? `If ${foe} does this only half as much, the gain is gone and this play earns ${evs(-half)} less than the solver's.`
+    : left < 3 ? `If ${foe} does this only half as much, nothing of the gain is left.`
+    : `If ${foe} does this only half as much, ${left >= 97 ? "nearly all" : `${left}%`} of the gain is left (${evs(half)}).`];
+  if (none <= -WORTH / 2 * pot) out.push(`Against somebody who plays like the solver it earns ${evs(-none)} less than the solver's play.`);
+  return out.join(" ");
+}
+
 /** The dialog. `steps`: the whole line to `v` in `tree`. */
 export function askOther({ tree, v, steps, names }) {
   const [me, foe] = [names[v.player], names[1 - v.player]];
+  // Who holds what here is in doubt: said on top, and once more in short beside the figures, where the top is out of sight on a phone.
+  const doubt = v.hint ? HINT_SAY : offLine({ street: v.street, view: v }) ? RARE_SAYS : null;
   const at = steps.slice(v.frameSteps.length);
   let how = null, part = 0, run = 0;
   const kept = new Map(); // answers by way and step
@@ -187,12 +204,15 @@ export function askOther({ tree, v, steps, names }) {
     const more = l.slice(3);
     const row = (y) => { const w = views.get(y.steps.join(".")); return h("div.other-row", h("b.small", place(y)), bar("Solver", y.mix[0], w), bar(foe, y.mix[1], w)); };
     const gain = Math.max(0, x.worth[1] - x.worth[0]);
+    const risk = depends(r, x, foe, v.pot);
     const why = reasons(r, x, l, how, { me, foe }, v.pot, (i) => label(v, i));
     return [
       h("section.stackv", h("h3", `What ${foe} does now`), l.slice(0, 3).map(row), more.length > 0 && h("details", h("summary.small", `${more.length} more`), more.map(row))),
       h("section.stackv.other-ours", h("h3", `What ${me} does`),
         [["Solver's play", 0], [`Best against this player`, 1]].map(([t, i]) => h("div.other-play", { class: i ? "now" : "" }, h("div.other-top", h("b", t), h("span.num", evs(x.worth[i]))), mixLine(x.mix[i], v.acts, v.pot))),
         h("p.num", gain >= 0.005 ? [h("b", `+${evs(gain)}`), ` a hand from here on, ${pct(gain / v.pot, 1)} of the pot. Both figures are against this player.`] : "Both earn the same against this player."),
+        doubt && h("p.soft.other-doubt", v.hint ? "All of this rests on estimated hands, so take the figures as rough." : "The solver seldom gets here, so take the figures as rough."),
+        risk && h("p.other-risk", risk),
         h("p.soft.small.other-key", v.acts.map((a) => h("span", h("i.key-dot", { style: { background: actColor(a, v.acts) } }), actLabel(a, { pot: v.pot }))))),
       why.length > 0 && h("section.stackv", h("h3", "Why"), h("p", why.join(" "))),
       h("section.stackv", h("h3", "Hands that change most"),
@@ -204,7 +224,7 @@ export function askOther({ tree, v, steps, names }) {
   const dlg = h("dialog.sheet.other", { "aria-label": `What if ${foe} plays differently?` },
     h("div.spot-head", h("h2", `What if ${foe} plays differently?`), h("button.btn.small", { type: "button", onclick: () => dlg.close() }, "Close")),
     h("p.soft.small", `Only against a player who really does this. It is not the solver's play, and nothing here is graded.`),
-    v.hint ? h("p.notice", HINT_SAY) : offLine({ street: v.street, view: v }) && h("p.notice", RARE_SAYS),
+    doubt && h("p.notice", doubt),
     choice, stepsBox, body);
   dlg.addEventListener("close", () => (run++, dlg.remove()));
   dlg.addEventListener("click", (e) => e.target === dlg && dlg.close());
