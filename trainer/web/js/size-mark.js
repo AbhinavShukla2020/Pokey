@@ -8,6 +8,7 @@
 //   gradeAnswer(d, i, {simple}) -> what grade() says, with play and size apart: `size` is the mark where there was a question of size and the play was right.
 //                         A right play of a wrong size gets half of the points for the play and the other half by what the size costs
 //   sizeKept(d, i, g)  -> what is kept with a stored answer: {sz: "w" | "f" | "u", sb: index of the best size, sl: bb behind it, pg: grade of the play}
+//   storedAs(a)        -> a stored answer for labelOf() and toneOf(): "Wrong size" there as well
 //   scoreOf(a)         -> the points of a stored answer by the same rule, old ones too, or null where it counts for nothing
 //
 // Turns: lateSize(), a rule of its own, chosen and judged against solves with twice as many sizes. Rivers: always "unsure", since their rule failed.
@@ -119,6 +120,8 @@ export function sizeOpen(a) {
   const g = grade({ street: a.s, board: a.b || [], pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), freq: a.f.map((x) => x / all), ev: a.e, hero: { cards: a.c || [], seat: 0 }, view: { exploit: a.off || 0 } }, a.a);
   return !!(g.anySize || g.under) || (!a.sz && GRADES[a.g].score < 100 && (!counts(g) || g.score === 100));
 }
+/** What a stored answer is called and in which colour, as in Practice: labelOf() and toneOf() of model.js take it. */
+export const storedAs = (a) => gradeStored(a) || { grade: a.g };
 /** The size mark of a stored answer: {mark, best, loss}, or null where there was no question of size. */
 export const markOfStored = (a) => gradeStored(a)?.size || null;
 export const scoreOf = (a) => gradeStored(a)?.score ?? (GRADES[a.g] && counts(a.g) ? GRADES[a.g].score : null);
