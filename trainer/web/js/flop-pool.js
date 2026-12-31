@@ -440,9 +440,10 @@ export async function solveFlop(e, run = (t, s) => t.node(s), sizes) {
   return entry;
 }
 
-/** The same flop in other suits, as an entry of its own. */
-export function recolour(e, random = Math.random) {
-  const p = PERMS[Math.floor(random() * 24)];
+/** The same flop in other suits, as an entry of its own. `keep(swapped)`: only suits for which that holds; `swapped(card)` is what a card becomes. */
+export function recolour(e, random = Math.random, keep) {
+  const some = keep ? PERMS.filter((p) => keep((c) => swap(p, c))) : PERMS;
+  const p = some[Math.floor(random() * some.length)];
   const board = high(parse(e.board).map((c) => swap(p, c))).map(name).join("");
   return { ...e, id: idOf(e.line.map(String), depthOf(e), board, e.players), live: true, depth: depthOf(e), board, base: e.base || e.id };
 }
