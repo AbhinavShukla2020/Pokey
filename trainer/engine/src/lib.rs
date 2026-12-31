@@ -552,7 +552,7 @@ impl Engine {
     /// The river that is solved, against a player who does one thing differently (locked.rs): `{op: "locked", foe: 0 or 1, how: "folds" | "calls" | "bluffs" | "strong", share: 0..1,
     /// steps: [action numbers]}` for a decision of ours. Our values are in bb from that decision on, as in [`Engine::node`]; those of the whole river from its start.
     /// `{river: [the solution's play, the play shown, the best play] against them, foe: [{steps, came: [share of their hands that gets there: solution, now], acts, mix: [solution, now], ways: how often we lead there}],
-    /// here: {came, acts, worth: [solution's play, play shown], hands: [[combo, weight, [solution], [now], [worth of each action], [solution's play, play shown]]]}}`.
+    /// here: {came, acts, worth: [solution's play, play shown], hands: [[combo, weight, [solution], [now], [worth of each action], [solution's play, play shown], how much of their range here in the solution it beats]]}}`.
     /// Null when no river is solved, or it was bent against an opponent.
     fn locked(&self, v: &Value) -> Res<Value> {
         let Some(s) = self.solver.as_ref().filter(|_| !self.leant) else { return Ok(Value::Null) };
@@ -579,6 +579,7 @@ impl Engine {
         let n = s.at(&at);
         let mine = r.reach(me, &r.plays, &at);
         let paid = n.put[me] as f64;
+        let beats: Vec<f64> = r.split(me, &r.reach(foe, &r.plays, &at)).iter().map(|[w, t, l]| (w + t / 2.0) / (w + t + l).max(1e-12)).collect();
         let bbs = |y: f64, i: usize| round(((y / x.meets[i].max(1e-12) + paid) / BB as f64) as f32, 1e3);
         let dealt: f64 = mine.iter().zip(&x.meets).map(|(a, b)| a * b).sum();
         let mean = |l: &[f64]| round(((l.iter().zip(&mine).map(|(a, b)| a * b).sum::<f64>() / dealt.max(1e-12) + paid) / BB as f64) as f32, 1e3);
@@ -594,7 +595,7 @@ impl Engine {
                     r.plays[&at].iter().map(|a| round(a[i] as f32, 1e3)).collect::<Vec<_>>(),
                     x.now.iter().map(|a| round(a[i] as f32, 1e3)).collect::<Vec<_>>(),
                     x.acts.iter().map(|a| bbs(a[i], i)).collect::<Vec<_>>(),
-                    [bbs(x.worth.solver[i], i), bbs(x.worth.now[i], i)],
+                    [bbs(x.worth.solver[i], i), bbs(x.worth.now[i], i)], round(beats[i] as f32, 1e3),
                 ])).collect::<Vec<_>>(),
             },
         }))

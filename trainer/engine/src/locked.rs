@@ -121,7 +121,7 @@ impl<'a> River<'a> {
     }
 
     /// For every hand of `p`: the weight of `other` that it beats, ties and loses to.
-    fn split(&self, p: usize, other: &[f64]) -> Vec<[f64; 3]> {
+    pub fn split(&self, p: usize, other: &[f64]) -> Vec<[f64; 3]> {
         let n1 = self.hands[1].len();
         let mut out = vec![[0.0; 4]; self.hands[p].len()];
         for i in 0..self.hands[0].len() {

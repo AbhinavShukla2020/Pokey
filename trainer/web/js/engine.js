@@ -234,4 +234,6 @@ const ask = (req) => {
 export const solvedNode = (steps) => ask({ op: "node", steps });
 /** What every play of one hand is worth against each hand of the other player, on the turn or river that `key` names; null once another spot is in the solver. */
 export const solvedAgainst = (key, steps, hand) => (live.key === key && live.info ? ask({ op: "why", steps, hand }) : Promise.resolve(null));
+/** The river that `key` names against a player who does one thing differently (study-other.js); null once another spot is in the solver. */
+export const solvedLocked = (key, q) => (live.key === key && live.info ? ask({ op: "locked", ...q }) : Promise.resolve(null));
 export const leanAgainst = (q) => ask({ op: "exploit", ...q });

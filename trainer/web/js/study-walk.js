@@ -20,6 +20,7 @@ import { CARDS_KEY, groundOf, handSay } from "./study-blockers.js";
 import { otherBets } from "./menu.js";
 import { toolbar, visited } from "./study-saved.js";
 import { SetTree, canSet, compareWith, editStrategy } from "./study-lock.js";
+import { askOther, canAsk } from "./study-other.js";
 import { icon } from "./app.js";
 import { planLink } from "./playbook-link.js";
 import { explains } from "./study-explain.js";
@@ -600,7 +601,7 @@ export function walk(el, o) {
       e.preventDefault();
     };
     lay([pos.both ? h("div.pair", shown.map((s) => h("section", h("h3", `${names[s.q]}${s.mine ? ", to act" : ""}`), s.box))) : own.box, only, costBox, cardsKey, tools, readout],
-      [h("div.spot-head.hush", h("h2", `${names[me]} to act on the ${STREETS[v.street].toLowerCase()}`)), locked(), against, pickTab, innerBox, chips, tab], !!pos.both, says.el);
+      [h("div.spot-head.hush", h("h2", `${names[me]} to act on the ${STREETS[v.street].toLowerCase()}`)), locked(), against, canAsk(o.tree, v) && h("button.btn.small.other-open", { type: "button", onclick: () => askOther({ tree: o.tree, v, steps: st, names }) }, `What if ${names[1 - me]} plays differently?`), pickTab, innerBox, chips, tab], !!pos.both, says.el);
     drawActs();
   }
 
