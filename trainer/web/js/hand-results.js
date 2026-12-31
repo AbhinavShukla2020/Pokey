@@ -40,7 +40,7 @@ const loose = (y, x, doc) => (!!y.hint && y.from !== "own") || (x.street > 1 && 
 function long(y, x, hand, doc) {
   if (loose(y, x, doc)) y = { ...y, hint: true, said: undefined, g: null };
   else if (x.street > 1 && y.from === "solver" && y.g) {
-    const g = lateGrade(y.g, y.f, y.i);
+    const g = lateGrade(y.g, y.f, y.i, x.street);
     if (g !== y.g) y = { ...y, g, said: undefined };
   }
   // A flop graded before its pot had a line of its own (EARLY in menu.js).

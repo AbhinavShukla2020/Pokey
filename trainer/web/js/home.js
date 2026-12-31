@@ -49,7 +49,9 @@ function head(s, hands) {
   return h("header.hm-head", h("div", h("h1", "Today"), h("p.soft", DATE.format(new Date()))),
     // Before the session has begun the card below says all there is to say about it.
     s.state === "waiting" ? hands > 0 && h("div.hm-goal", h("span", h("span.soft", played))) : h("div.hm-goal", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(s.size), "aria-valuenow": String(s.done), "aria-label": "Today's session" },
-      h("span.num", h("b", done ? "Session done" : `${s.done} of ${s.size} spots`), h("span.soft", hands ? played : "Today's session")), ring(s.done / Math.max(1, s.size), done ? icon("check") : String(s.done), { cls: "goal" })));
+      h("span.num", h("b", done ? "Session done" : `${s.done} of ${s.size} spots`), h("span.soft", hands ? played : "Today's session")), ring(s.done / Math.max(1, s.size), done ? icon("check") : String(s.done), { cls: "goal" })),
+    // On a phone Progress has no tab.
+    h("button.hm-prog", { type: "button", onclick: () => go("progress") }, icon("progress"), "Progress"));
 }
 
 const BOOK = "M6.5 3.5H18a1 1 0 011 1v15a1 1 0 01-1 1H6.5A1.5 1.5 0 015 19V5a1.5 1.5 0 011.5-1.5zM5 17.5h14M9 8h6M9 11.5h4";
@@ -98,7 +100,7 @@ function week({ plan: w, p, focus: f }) {
   const c = w.cost;
   const title = w.leakTitle && !w.early && !w.wish ? w.leakTitle : f.title;
   return h("button.hm-week", { type: "button", onclick: () => go("progress") }, h("span", h("small.soft", "What to work on this week"), h("b", title),
-    h("span.soft", p.done === p.of ? p.verdict.text : c ? `It gave up about ${unit().say(c.bb)} in ${c.n} of your hands.` : w.wish ? "The goal you chose." : w.early ? "An early sign. This week shows whether it is real." : w.leak ? "From your own mistakes." : "Until your hands show one thing that costs you most.")),
+    h("span.soft", p.done === p.of ? p.verdict.text : c?.per100 >= 0.05 ? `At a table it costs you about ${unit().say(c.per100)} in every 100 hands.` : w.wish ? "The goal you chose." : w.early ? "An early sign. This week shows whether it is real." : w.leak ? "From your own mistakes." : "Until your hands show one thing that costs you most.")),
     h("span.hm-pips", { role: "img", "aria-label": `${p.done} of ${p.of} pieces done` }, p.steps.map((s) => h("i", { style: { "--n": `${s.done ? 100 : (100 * s.n) / s.goal}%` } }))), icon("next"));
 }
 
@@ -110,7 +112,7 @@ async function plan(el, alive, quick, setup, after) {
   const act = leaks?.activity(store.all("sessions"), day, undefined, rangeTimes());
   const first = dress(up.list.find((x) => !quick || x.id !== "lesson"), (id) => id && drills?.DRILLS?.find((d) => d.id === id));
   const about = week(up);
-  if (!about && first.id === "session" && first.session.state === "waiting" && up.focus && !common(first.session)) first.text += ` This week's focus, ${up.focus.name}, is among them.`;
+  if (!about && first.id === "session" && first.session.state === "waiting" && up.focus && !common(first.session)) first.text += " Some are for this week's focus.";
   const sign = !about && going();
   // One next step, then the doors. What the week is about stands between the two; while there is no plan a line at the end says how it goes. Both lead to Progress.
   fill(el, head(up.session, act?.today ?? 0),

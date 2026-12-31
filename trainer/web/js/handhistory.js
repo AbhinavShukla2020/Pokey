@@ -20,6 +20,7 @@ import { catchUp, catching, follow, forget, reason, refresh, stopCatching } from
 import { flopLine, flopPanel } from "./own-flop-view.js";
 import { HandSolve, doubtSay, howSureAll, unsure, verdict } from "./hand-solve.js";
 import { ownLesson } from "./hand-story.js";
+import { THUMB, factLines, knownOf, thumb } from "./no-verdict.js";
 import { JUDGEMENT } from "./low-stakes.js";
 import { CASES, docs, forgetJudged, judge, kept, keyOf, mine, ownLeaks, rankOf, waiting } from "./own-hands.js";
 import { plainly } from "./finding-words.js";
@@ -356,7 +357,7 @@ export function show(root, { key, open, close, exit = close }) {
 /** The same hand in the tutor, one own decision after the other. Hands the solver cannot follow have no button. */
 function walk(hand) {
   const r = fromHistory(hand);
-  return r.hand && h("button.btn.main", { type: "button", onclick: () => openPlayed(r.hand) }, "Walk me through this hand");
+  return r.hand && h("button.btn", { type: "button", onclick: () => openPlayed(r.hand) }, "Walk me through this hand");
 }
 
 function askTutor(decision, chosen) {
@@ -369,12 +370,23 @@ function askTutor(decision, chosen) {
 const because = (said, u) => said?.text && [h("p.hh-why", u.text(said.text)), said.tip && h("p.hh-rule", h("b", "Remember: "), u.text(said.tip))];
 const often = (f) => (f >= 0.85 ? "nearly always does that" : f >= 0.55 ? "mostly does that" : f >= 0.3 ? "often does that" : f >= 0.1 ? "sometimes does that" : f >= 0.02 ? "seldom does that" : "does not do that");
 
+/** Under a decision without a verdict: what is certain about it, and a rule of thumb that is called one. `i`: the action, as in the kept hand. */
+function certain(hand, i, u) {
+  const own = fromHistory(hand).hand;
+  const step = own && play(own).steps[i];
+  if (!step?.act) return null;
+  const pre = hand.acts.slice(0, i).filter((a) => a.s === 0);
+  const f = knownOf(step, hand.cards, pre.some((a) => a.t === "c") && !pre.some((a) => a.t === "r" || a.t === "b"));
+  const [l, rule] = [factLines(f, u.chips), thumb(f)];
+  return (l.length > 0 || rule) && h("div.hh-sure-of.stackv", l.length > 0 && [h("h4", "What is certain"), l.map((t) => h("p", t))], rule && h("p.hh-rule", h("b", "Rule of thumb: "), u.text(rule), h("span.soft", ` ${THUMB}`)));
+}
+
 function preBlock(hand, x, jump) {
   const did = hand.acts[x.i];
   const title = h("h3", spotName(hand, x.i));
   const see = h("button.btn.quiet.small", { type: "button", onclick: jump }, "Show on the table");
   const u = unitOf(hand);
-  if (!x.grade) return h("div.stackv.judged", title, h("p", x.why), x.need && h("p", `Calling closed the action, so the price is exact: you needed ${pct(x.need, 1)} equity.`), see);
+  if (!x.grade) return h("div.stackv.judged", title, h("p", x.why), x.need && h("p", `Calling closed the action, so the price is exact: you needed ${pct(x.need, 1)} equity.`), certain(hand, x.i, u), see);
   const d = x.decision;
   const drill = h("span.link-slot");
   if (rankOf[x.grade.grade] > 0) drillFor(drillsOf(entryOf(hand), { at: x.i }))
@@ -421,12 +433,13 @@ function solved(x, hand, jump, hear = () => {}) {
     fill(sure, !open.length && !spots.some((y) => y.thinking) && howSureAll(spots, hand));
     hear();
   }
+  const didSay = (a) => ({ f: "folded", x: "checked", c: "called", b: `bet ${u.chips(a.to || 0)}`, r: `raised to ${u.chips(a.to || 0)}` })[a.t];
   function answer(y) {
     const s = y.step;
     const title = h("h3", `${STREETS[y.street]}: ${s.toCall > 0.005 ? `facing ${u.chips(s.toCall)}` : "no bet yet"}`);
     if (y.state === "wait" || y.thinking) return h("div.stackv.judged.is-wait", title, h("p.soft", "The answer comes here."));
     const see = h("button.btn.quiet.small", { type: "button", onclick: () => jump(y.at) }, "Show on the table");
-    if (y.state !== "done") return h("div.stackv.judged", title, h("p", y.why), see);
+    if (y.state !== "done") return h("div.stackv.judged", title, h("p", h("b", "No verdict. "), y.why), certain(x, y.at, u), see);
     const { d } = y;
     const a = x.acts[y.at];
     const rough = unsure(y);
@@ -434,9 +447,13 @@ function solved(x, hand, jump, hear = () => {}) {
     const to = studyOpts(y, hand);
     const drill = h("span.link-slot");
     if (!rough && rankOf[y.g?.grade] > 0) drillFor(drillsOf(entryOf(x), { at: y.at })).then((k) => k && fill(drill, h("button.btn.small", { type: "button", title: k.name, onclick: () => go("practice", { drill: k.id }) }, "Practise this")));
+    // With three and more players the engine only samples. That is no answer to learn from, so what is certain comes first and the estimate is folded away.
+    if (y.from === "sampled") return h("div.stackv.judged", title, h("p", h("b", "No verdict. "), `You ${didSay(a)}. ${y.players > 2 ? `Nobody can solve ${y.players} players exactly.` : "This cannot be solved exactly here."}`), certain(x, y.at, u),
+      h("details.hh-rough", h("summary", "A rough estimate"), Number.isFinite(y.equity) && h("p", `If nobody bet again you would win about ${pct(y.equity)} against the hands this betting suggests. Who holds what is a guess, and later bets cost more, so this alone is no reason to call.`), mixBars(d.acts, d.freq, { own: u, chosen: y.chosen ?? undefined, pot: d.toCall ? undefined : d.pot }), y.forced && h("p.soft", "The solver would rarely get here with your hand, so it was put into its range."), y.why && h("p.soft", u.text(y.why)), doubtSay(y) && h("p.soft", doubtSay(y))),
+      h("div.wrap", see, !y.kept && askTutor(d, y.chosen)));
     return h("div.stackv.judged", title,
       rough ? v && h("p", h("b", `${v.text}. `), y.from !== "own" && h("span.soft", "Not graded.")) : y.g && gradeTop(y.g, u),
-      h("p", `You ${{ f: "folded", x: "checked", c: "called", b: `bet ${u.chips(a.to || 0)}`, r: `raised to ${u.chips(a.to || 0)}` }[a.t]}. ${rough && y.from !== "own" ? "The estimate" : "The solver"} ${y.chosen === null ? "has no action like it." : `${often(d.freq[y.chosen])} with this hand.`}`), !rough && because(y.said, u),
+      h("p", `You ${didSay(a)}. ${rough && y.from !== "own" ? "The estimate" : "The solver"} ${y.chosen === null ? "has no action like it." : `${often(d.freq[y.chosen])} with this hand.`}`), !rough && because(y.said, u),
       mixBars(d.acts, d.freq, { own: u, ev: settings().showEv && !rough && d.ev ? d.ev : undefined, chosen: y.chosen ?? undefined, pot: d.toCall ? undefined : d.pot }),
       rough && Number.isFinite(y.equity) && h("p", `You have about ${pct(y.equity)} equity ${y.players > 2 ? `against ${y.players === 3 ? "both" : `all ${y.players - 1}`} of them at once` : "against the range this betting suggests"}${y.need ? `, and a call needs ${pct(y.need)}` : ""}.`),
       y.forced && h("p.soft", "The solver would rarely get here with your hand, so it was put into its range."),
@@ -452,7 +469,7 @@ function solved(x, hand, jump, hear = () => {}) {
     draw();
   });
   going = follow(hand, keyOf(x), draw);
-  fill(el, many > 2 && x.acts.some((a) => a.s === 1 && a.p === x.hero) && h("p", `${many} players saw the flop. No exact solution exists for that, so the flop is not graded. An estimate shows which way it leans.${[2, 3].some((s) => saw(s) === 2 && x.acts.some((a) => a.s === s && a.p === x.hero)) ? " Once only two are left, the hand is solved and graded again." : ""}`), panel?.el, live, list, sure);
+  fill(el, many > 2 && x.acts.some((a) => a.s === 1 && a.p === x.hero) && h("p", `${many} players saw the flop. No exact solution exists for that, so the flop is not graded. What is certain stands under each decision.${[2, 3].some((s) => saw(s) === 2 && x.acts.some((a) => a.s === s && a.p === x.hero)) ? " Once only two are left, the hand is solved and graded again." : ""}`), panel?.el, live, list, sure);
   draw();
   return { el, spots: () => going?.solve.spots, leave: () => (panel?.leave?.(), going.leave()) };
 }

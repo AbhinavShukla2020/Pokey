@@ -52,7 +52,7 @@
 .ta-out{display:grid;gap:12px}
 .ta-pairs{display:grid;gap:10px}.ta-pair{display:grid;grid-template-columns:minmax(0,128px) minmax(0,1fr);gap:10px;align-items:center;font-size:14px;line-height:1.25}.ta-pair>div{display:grid;gap:3px}
 .ta-meter{display:flex;align-items:center;gap:6px;height:14px;font-size:13px}.ta-meter i{height:10px;border-radius:3px;min-width:2px;max-width:calc(100% - 42px)}
-.co-plan{display:grid;gap:8px}.co-plan[hidden]{display:none}.ta-top{display:flex;gap:8px 12px;align-items:center;justify-content:space-between}.ta-top h4{margin:0;font-size:15px}.ta-top .btn{min-height:44px}.co-plan .ta-short{margin:0;font-size:15px;line-height:1.4;text-wrap:pretty}.co-plan .ta-short[hidden],.ta-room:empty{display:none}
+.co-plan{display:grid;gap:8px}.co-plan[hidden]{display:none}.ta-top{display:flex;gap:8px 12px;align-items:center;justify-content:space-between}.ta-top h4{margin:0;font-size:15px}.ta-top .btn{min-height:44px}.co-plan .ta-short{min-height:2.8em;margin:0;font-size:15px;line-height:1.4;text-wrap:pretty}.co-plan .ta-short[hidden],.ta-room:empty{display:none}
 .ta-acts{list-style:none;margin:0;padding:0;display:grid;gap:7px;align-content:start}.ta-acts li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;font-size:14px}.ta-acts b{font-weight:500}.ta-acts .top :is(span,b){font-weight:700}.ta-acts i{grid-column:1/-1;height:5px;border-radius:3px;min-width:2px}
 .co-plan .btn.btn,.ta-pick.ta-pick{min-height:44px}
 /* "This week": the bar of a piece, how it went, and the same list as a card in Progress and in short on Home */

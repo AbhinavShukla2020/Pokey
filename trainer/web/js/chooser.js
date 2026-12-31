@@ -22,6 +22,8 @@ export const GOALS = [
   { id: "face", name: "Facing a bet", find: "raise call fold defend bluff-catch", has: ONLY("vs-cbet", "vs-raise", "draws", "turn-defence", "river-call") },
   // Turn and river drills by decision (late-drills.js).
   { id: "late", name: "Turn and river", find: "bluff catch call fold barrel give up thin value medium hand", has: () => false, more: () => (!D.noFlops() && !narrow() && D.lateDrills()) || [] },
+  // One hand with all its decisions (whole-hand.js): not a drill, a mode of its own. It stands under "Whole hands" too.
+  { id: "hand", name: "The whole hand", has: () => false, mode: { mode: "hand", title: "Play the hand out" }, say: "From before the flop to the river. You hear at the end what each street was worth" },
   { id: "multi", name: "Three or more players", find: "pots multiway callers live", has: (d) => d.multi },
   { id: "deep", name: "Big pots, short stacks", find: "all-in stack depth", has: ONLY("3bet-pots", "4bet-pots", "short") },
 ];
@@ -29,11 +31,14 @@ export const GOALS = [
 /** Kept while this visit lasts. */
 const at = { door: null, goal: null, q: "" };
 
+/** Practice opens with this kind of decision unfolded: go("practice", {goal: "late"}). */
+export const lookAt = (goal) => Object.assign(at, { door: "one", goal, q: "" });
+
 /** What was played last, newest first and each once: [{name, go}]. Endless and today's session have their own place above. */
 export function lately(o, most = 3) {
   const out = [];
   const had = new Set();
-  const modes = { hand: "Full hand", ranges: "Think in ranges" };
+  const modes = { hand: "Play the hand out", ranges: "Think in ranges", "which-hand": "Which is the better call" };
   for (const s of store.all("sessions").filter((x) => x.hands?.length || x.asks?.length).sort((a, b) => b.start - a.start)) {
     const id = modes[s.mode] ? s.mode : s.mode === "drill" && s.drill;
     if (!id || had.has(id)) continue;
@@ -57,14 +62,15 @@ export function chooser(o) {
   const goals = () => [
     ...GOALS.map((g) => ({ ...g, drills: [...(g.id === "face" ? o.pairs() : []), ...(g.more?.() || []), ...D.DRILLS.filter(g.has)] })),
     { id: "own", name: "Your own drills", own: true, drills: D.customDrills(), foot: () => [!D.customDrills().length && h("p.soft", "Build one here, or ask the tutor to make one for you."), h("div", build), form] },
-  ].filter((g) => g.own || g.drills.length);
+  ].filter((g) => g.own || g.drills.length || (g.mode && !D.noFlops()));
   const whole = () => [
-    !D.noFlops() && ["Play a full hand", "From before the flop to the river, one opponent", () => begin({ mode: "hand", title: "Full hand" }), "whole hand streets"],
+    !D.noFlops() && ["Play the hand out", "One hand from before the flop to the river. You hear at the end what each street was worth", () => begin({ mode: "hand", title: "Play the hand out" }), "whole full hand streets"],
     SCREENS.play && ["Play against bots", "A cash table for as long as you like", () => go("play"), "table game computer"],
   ].filter(Boolean);
   const skills = () => [
     hasRanges(D.flops()) && ["Play the whole range", "Bet, check or both, for every kind of hand you hold. On a flop or a turn, in a minute", () => go("range"), "range paint build"],
     ["Think in ranges", "Questions about everything a player can hold", () => begin({ mode: "ranges", title: "Whole ranges" }), "range"],
+    !narrow() && ["Which is the better call?", "Two hands in the same spot before the flop. Pick the one worth more", () => begin({ mode: "which-hand", title: "Which is the better call" }), "preflop compare two hands domination suited hard"],
     SCREENS.quickfire && ["Quickfire skill games", "Pot odds, outs, reading boards, against the clock", () => go("quickfire"), "odds equity math games"],
   ].filter(Boolean);
   const lines = (l) => l.length > 0 && h("ul.pr-lines", l);
@@ -76,7 +82,7 @@ export function chooser(o) {
     const all = goals();
     const now = all.find((g) => g.id === at.goal) || all[0];
     fill(nav, all.map((g) => h("button", { type: "button", "aria-pressed": String(g === now), onclick: () => ((at.goal = g.id), drawGoals(), nav.querySelector("[aria-pressed=true]")?.focus({ preventScroll: true })) }, g.name)));
-    fill(list, h("h3.sr", now.name), lines(now.drills.map((d) => row(d, d.custom && o.remover(d, drawGoals)))), now.foot?.());
+    fill(list, h("h3.sr", now.name), now.mode ? lines([line(now.mode.title, now.say, null, () => begin(now.mode))]) : lines(now.drills.map((d) => row(d, d.custom && o.remover(d, drawGoals)))), now.foot?.());
   }
 
   const hardText = () => (o.isHard() ? "On now, for Endless and drills. Switch it off here." : "Mostly hands that simple rules get wrong, with a score of their own.");

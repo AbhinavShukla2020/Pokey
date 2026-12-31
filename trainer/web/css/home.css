@@ -172,3 +172,5 @@ body:has(.ck) #main{max-width:none}
 /* a friend's challenge, on the day's page and above the first one (js/challenge-card.js) */
 .hm-news .ico{rotate:none}.home>.hm-news{padding:20px clamp(16px,5vw,96px) 0}.home>.hm-news .morerow{max-width:560px}
 @media(max-width:760px){.home>.hm-news{padding:calc(env(safe-area-inset-top) + 12px) 0 12px}}
+/* Progress, one tap from Home on a phone, where it has no tab */
+.hm-prog{display:none}@media(max-width:760px),(max-width:980px) and (max-height:500px){.hm-prog{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 14px 4px 11px;border:1px solid var(--line);border-radius:99px;background:var(--raise);color:inherit;font-size:15px;font-weight:600;cursor:pointer}.hm-prog .ico{width:20px;height:20px;color:var(--brand)}.hm-head:has(.hm-prog){gap:10px}.hm-head .hm-goal{margin-inline-start:auto;gap:8px}}
