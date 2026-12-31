@@ -3,6 +3,7 @@ import { h, fill, pct, sum } from "./util.js";
 import { COMBOS, SUITS, className, parse, pretty, rank, suit } from "./cards.js";
 
 import { mixFill } from "./grid.js";
+import { costCell } from "./study-cost.js";
 import { cardsText, holder, holdsOf, rankWord } from "./study-parts.js";
 import { actLabel, amount, classes, count, DRAWS, ev2, evIn, evs, evShort, families, FAMILIES, handKinds, members, mixLine, num, shade, share } from "./study-kit.js";
 
@@ -150,8 +151,8 @@ export function filterChips(f, v, change) {
 
 /* ---------- the chart ---------- */
 
-/** Everything the chart of player p shows under a view and a filter: {cells, cls, reach, span, top, match}. only: the one action to show, or null. */
-export function chart(v, p, { lens, filter, eq, only = null }) {
+/** Everything the chart of player p shows under a view and a filter: {cells, cls, reach, span, top, match}. only: the one action to show, or null. `cost`: costs() of study-cost.js, for the view of that name, which prices `only`. */
+export function chart(v, p, { lens, filter, eq, only = null, cost }) {
   const acting = p === v.player;
   const node = acting ? v : null;
   const on = filtered(filter) > 0;
@@ -174,6 +175,8 @@ export function chart(v, p, { lens, filter, eq, only = null }) {
       if (only !== null && x.freq && x.freq[only] < 0.005) out.dim = true;
       if (lens === "mixev" && x.ev !== null) out.note = evShort(x.ev);
       out.title = x.freq ? v.acts.map((a, i) => `${actLabel(a, { pot: v.pot })} ${share(x.freq[i])}`).join(", ") + (lens === "mixev" ? `, EV ${ev2(x.ev)}` : "") : "not solved";
+    } else if (lens === "cost") {
+      Object.assign(out, costCell(members(k).filter((c) => (y ? reach : v.reach[p])[c] > 0).map((c) => [v.reach[p][c], cost(c, only)])));
     } else if (lens === "ev") {
       if (x.ev !== null) (out.fill = shade((x.ev - span[0]) / (span[1] - span[0] || 1))), (out.note = evShort(x.ev)), (out.title = `EV ${evs(x.ev)}`);
     } else if (lens === "eq") {

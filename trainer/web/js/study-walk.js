@@ -2,7 +2,7 @@
 import { fold } from "./study-fold.js";
 import { h, fill, bb, pct, pick, sum, toast } from "./util.js";
 import { CLASS, COMBOS, className, name, parse, pretty, prettyAll, texture } from "./cards.js";
-import { HINT_SAY, RARE_SAYS, STREETS, actLabel as bareLabel, actSay as bareSay, offLine } from "./model.js";
+import { HINT_SAY, RARE_SAYS, STREETS, actLabel as bareLabel, actSay as bareSay, isAggro, kindOf, offLine, roughSizes, toDo } from "./model.js";
 import { stopSolve } from "./engine.js";
 import { rangeGrid } from "./grid.js";
 import { card, cardRow } from "./table.js";
@@ -15,6 +15,7 @@ import { onward, storyPanel } from "./hand-river.js";
 import { suitsOf } from "./study-say.js";
 import { comboOf, postDealer, quizPanel } from "./study-quiz.js";
 import { bucketsPanel, chart, comboTile, everyCombo, filterChips, filterPanel, filtered, handSays, hoverCard, kindsPanel, madeKey, madeOf, matcher, noFilter, totals, viewSays, viewsFor } from "./study-view.js";
+import { NOT_SURE, STEPS, costGate, costHand, costSay, costs, doing, plays } from "./study-cost.js";
 import { otherBets } from "./menu.js";
 import { toolbar, visited } from "./study-saved.js";
 import { SetTree, canSet, compareWith, editStrategy } from "./study-lock.js";
@@ -33,6 +34,7 @@ export { deckPicker } from "./study-parts.js";
  *   plan(node, steps) -> the spot for a plan of the player's (playbook.js studySpot()), or a promise of it
  *   extra(node, steps, toLine) -> element shown under the overview, or null
  *   note(spot, steps) -> the panel for a note of the player's own at a decision, or null; spot as toolbar() has it
+ *   sure    may Practice grade this pot? Where given, the chart can also show what a mistake costs (study-cost.js)
  *   shown() is told whenever a point has been reached and drawn
  *   quizId  the library's name for this flop, when answers in the quiz can be dealt again by Practice
  *   onBoard() what tapping the first board does; tools([board, toolbar]) puts the board and the buttons for the spot somewhere
@@ -363,20 +365,27 @@ export function walk(el, o) {
     table({ names, stacks: v.stacks, bets: v.bets, board: v.board, pot: v.pot, toAct: me, view: p, onView: look });
 
     let peek = null; // the action a mouse rests on: the chart shows it alone for as long
+    // What a mistake costs: one play at a time, at first the range's own favourite, which is what somebody does who always does the same.
+    const priceable = o.sure !== undefined && !v.unpriced;
+    const cost = priceable ? costs(v, { sure: o.sure, tree: o.tree, names }) : null;
+    const choices = priceable ? plays(v) : [];
+    const bare = (a) => (isAggro(a) && roughSizes({ street: v.street, view: v }) ? (a.t === "b" ? "Bet" : "Raise") : actLabel(a, { pot: v.pot }));
+    const priced = () => (choices.includes(pos.only) ? pos.only : choices.reduce((a, b) => (v.mix[b] > v.mix[a] ? b : a)));
     // One chart per player shown. Each keeps what it was drawn from, so that a new filter or view only repaints it.
     const side = (q) => {
       const mine = q === me;
-      const views = viewsFor(v, mine);
+      const views = [...viewsFor(v, mine), ...(mine && priceable ? [["cost", "Cost of a mistake"]] : [])];
       const lens = views.some(([k]) => k === pos.lens) ? pos.lens : views[0][0] === "mix" && pos.lens !== "weight" ? "mix" : "weight";
       const s = { q, mine, lens, views };
-      s.work = () => (s.c = chart(v, q, { lens: s.lens, filter: mine ? pos.filter : loose(), eq, only: mine ? peek ?? pos.only ?? null : null }));
+      s.work = () => (s.c = chart(v, q, { lens: s.lens, filter: mine ? pos.filter : loose(), eq, only: mine ? peek ?? (lens === "cost" ? priced() : pos.only ?? null) : null, cost }));
       s.work();
       s.grid = rangeGrid({
         cells: (k) => s.c.cells(k), picked: pos.k ?? undefined, tips: false, label: `${names[q]}'s hands`,
         onPick: (k) => choose(pos.k === k ? null : k),
         onHover: (k) => (k === null || k === pos.k ? s.tip.hide() : s.tip.show(k, s.grid.querySelector(`[data-k="${k}"]`))),
       });
-      s.grid.classList.toggle("noted", !["mix", "weight"].includes(s.lens));
+      s.grid.classList.toggle("noted", !["mix", "weight", "cost"].includes(s.lens));
+      s.grid.classList.toggle("costs", s.lens === "cost");
       s.box = h("div.board13", s.grid);
       s.tip = hoverCard(s.box, (k) => handSays(v, s.c, k, mine));
       return s;
@@ -392,7 +401,8 @@ export function walk(el, o) {
       shown.forEach((s) => (s.grid.mark(k), s.tip.hide()));
       drawTab();
       drawActs();
-      if (k !== null) bringUp(acts);
+      drawCost();
+      if (k !== null && !pricing) bringUp(acts);
     };
     const refilter = (f) => {
       pos.filter = f;
@@ -413,14 +423,30 @@ export function walk(el, o) {
         mode(pos.both, "Both ranges", "M4 5h6.5v14H4zM13.5 5H20v14h-6.5z", () => { pos.both = !pos.both; render(); }));
     };
     drawTools();
-    const only = shown.some((s) => s.mine && s.lens === "mix") && onlyRow(v.acts, { pot: v.pot, value: pos.only ?? null, onPick: (i) => {
-      pos.only = i;
+    const pricing = shown.some((s) => s.mine && s.lens === "cost");
+    const only = (pricing || shown.some((s) => s.mine && s.lens === "mix")) && onlyRow(pricing ? choices.map((i) => v.acts[i]) : v.acts, { pot: v.pot, ...(pricing && { all: false, label: bare }), value: pricing ? choices.indexOf(priced()) : pos.only ?? null, onPick: (i) => {
+      pos.only = pricing ? choices[i] : i;
       shown.forEach((s) => (s.work(), s.grid.paint()));
+      if (pricing) return drawCost();
       only.classList.toggle("on", i !== null);
       // On a phone the row stands below the reason (study.css), so the chart it changes is brought back.
       if (innerWidth <= 760 && i !== null) own.box.querySelector(".grid13")?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
     } });
-    if (only) only.classList.toggle("on", (pos.only ?? null) !== null);
+    if (only) only.classList.toggle("on", pricing || (pos.only ?? null) !== null);
+    /** Under the chart: what the colours mean, the range in a sentence, and of the hand picked the figure. */
+    const costBox = pricing && h("section.cost-says", { "aria-label": "What it costs" });
+    const drawCost = () => {
+      if (!pricing) return;
+      const i = priced(), label = actLabel(v.acts[i], { pot: v.pot }), all = costSay(v, i, cost, label), shut = costGate(v, { sure: o.sure, tree: o.tree });
+      const l = pos.k === null || shut ? [] : costHand(v, pos.k, i, cost);
+      fill(costBox,
+        !shut && h("p.cost-key", STEPS.map(([t, says], n) => all.n[n] > 0 && h("span", { title: says }, h("i", { style: { background: `var(--cost-${n})` } }), t)), all.n[4] > 0 && h("span", h("i", { style: { background: "var(--cost-none)" } }), NOT_SURE)),
+        pos.k === null || shut ? h("p", all.text) : !l.length ? h("p", `${className(pos.k)} is not in ${names[p]}'s range here.`)
+          : l.map((x) => h("p", { "data-step": x.cost.step ?? "none" }, l.length > 1 && h("b", `${x.cards.length > 4 ? `${x.cards.slice(0, 4).join(", ")} and ${x.cards.length - 4} more` : x.cards.join(", ")}: `), x.cost.step === null ? [h("b", `${NOT_SURE}. `), x.cost.why]
+            : !x.cost.step ? [h("b", "Costs nothing. "), kindOf(v.acts[x.best]) === kindOf(v.acts[i]) ? `${doing(v, i, label)} is what the solver does most.` : "As good as the best play, as far as we can tell."]
+              : [h("b", `${STEPS[x.cost.step][0]} mistake. `), `${doing(v, i, label)} gives up about ${evs(Math.max(0.1, Math.round(x.loss * 10) / 10)).replace(/(\.\d)0(?= bb$)/, "$1")}, ${pct(x.share)} of ${v.toCall > 0 ? "what is at stake" : "the pot"}. Better: ${toDo(bare(v.acts[x.best]))}.`])),
+        !shut && pos.k === null && h("p.soft.small", "Tap a hand for the figure. The steps are the marks Practice gives. Striped hands are not good, and not bad: we cannot tell."));
+    };
 
     const against = h("div");
     const chips = h("div");
@@ -454,10 +480,10 @@ export function walk(el, o) {
       const worth = (x) => (v.unpriced ? [] : [`EV ${evs(x)}`]);
       fill(acts, h("div.stackv.over",
         h("div.wk-say", { class: hand || own.c.on ? "" : "whole" }, h("h3", hand ? `${names[me]} ${what}` : `${names[me]}, ${what}`), hand ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : h("span.soft.num", t ? [count(t.n), ...worth(own.c.on ? t.ev : v.ev)].join(", ") : "")),
-        tiles(v.acts, t ? t.freq : null, { ev: v.unpriced || !t ? null : hand ? t.evs : t.taken, combos: hand ? undefined : t?.n ?? 0, pot: v.pot, chosen: pos.steps[st.length], onPick: follow, onPeek: own.mine && ((i) => { peek = i; own.work(); own.grid.paint(); }) }),
+        tiles(v.acts, t ? t.freq : null, { ev: v.unpriced || !t || pricing ? null : hand ? t.evs : t.taken, combos: hand ? undefined : t?.n ?? 0, pot: v.pot, chosen: pos.steps[st.length], onPick: follow, onPeek: own.mine && ((i) => { peek = i; own.work(); own.grid.paint(); }) }),
         v.hint ? h("p.notice", HINT_SAY) : offLine({ street: v.street, view: v }) && h("p.notice", RARE_SAYS),
         !t ? h("p.notice", hand ? `The filter leaves no ${className(pos.k)}.` : "No hand fits the filter.")
-          : hand ? h("div.act-foot", h("p.soft.small.num", [has > 0 && `${pct(has)} equity`, ...(v.unpriced ? [] : [`worth ${evs(t.ev)}`])].filter(Boolean).join(", ")), tutorLink(async () => says.told(await topic(v, st, pos.k)), `Ask about ${className(pos.k)}`))
+          : hand ? h("div.act-foot", h("p.soft.small.num", [has > 0 && `${pct(has)} equity`, ...(v.unpriced || pricing ? [] : [`worth ${evs(t.ev)}`])].filter(Boolean).join(", ")), tutorLink(async () => says.told(await topic(v, st, pos.k)), `Ask about ${className(pos.k)}`))
             : picked && h("p.soft.small", `${names[me]} never has ${className(pos.k)} here, so these are the numbers of the whole range.`)), groupBox, cardStep, says.el);
       sayGroup(hand);
       sayStep(v, st, hand ? pos.k : null, one);
@@ -483,7 +509,7 @@ export function walk(el, o) {
       return h("div.stackv",
         !o.tree.lock ? o.extra?.(v, st, toLine, o.tree) : v.unpriced ? null : compareWith(o.tree.origin, o.tree, v, st, { title: "What changes", labels: ["Perfect", "Now"], note: "The EV of perfect play is against a perfect opponent, so part of the change is the other player's own mistakes." }),
         o.note?.(bar.spot(), st),
-        h("div.wrap.wk-links", !hand && tutorLink(async () => says.told(await topic(v, st))), o.drill && drillLink(o.drill(v)), o.plan && !hand && planLink(() => o.plan(v, st)), canSet(o.tree, v) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")),
+        h("div.wrap.wk-links", !hand && tutorLink(async () => says.told(await topic(v, st))), o.drill && drillLink(o.drill(v)), priceable && !pricing && h("button.btn.small", { type: "button", onclick: () => { pos.only = null; pos.who = null; pos.lens = "cost"; render(); if (innerWidth <= 760) scrollTo(0, 0); } }, "What a mistake costs"), o.plan && !hand && planLink(() => o.plan(v, st)), canSet(o.tree, v) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")),
         !hand && v.unpriced && h("p.soft.small", "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it."),
         // That a solve is rough is said without a tap.
         isRough(v) ? h("p.soft.small", source(v)) : (!hand && !v.unpriced) || source(v) ? fold("numbers", "About these numbers", h("div.stackv", !hand && !v.unpriced && h("p.soft.small", "EV is the average of the hands that take the action, counted from here on, so folding is 0."), h("p.soft.small", source(v)))) : null);
@@ -504,6 +530,7 @@ export function walk(el, o) {
     const spreadOut = () => h("div.stackv", eq ? [h("p.soft.num", `${names[0]} has ${count(n[0])} here, ${names[1]} ${count(n[1])}.`), bucketsPanel({ v, p, names, eq, filter: pos.filter, refilter }), h("h3", "From the weakest hand to the strongest"), equityCurve(names, v.reach, eq)] : h("p.soft", failed || "Working out equity"));
 
     drawTab();
+    drawCost();
     fill(against, versus(names, v, null));
     equities(v.reach, v.board).then((e) => {
       eq = e;
@@ -520,7 +547,7 @@ export function walk(el, o) {
     keys = (e) => {
       const k = e.key.toLowerCase();
       if (pos.tab === "quiz" && asked?.key(e)) return e.preventDefault();
-      const lens = { s: "mix", e: "ev", q: "eq", r: "weight" }[k];
+      const lens = { s: "mix", e: "ev", q: "eq", r: "weight", c: priceable && "cost" }[k];
       if (e.key === "Backspace" && pos.at) goTo(pos.at - 1);
       else if (/^[1-9]$/.test(k) && v.acts[+k - 1]) toLine([...st, +k - 1]);
       else if (e.key === "Escape" && pos.k !== null) choose(null);
@@ -531,7 +558,7 @@ export function walk(el, o) {
       else return;
       e.preventDefault();
     };
-    lay([pos.both ? h("div.pair", shown.map((s) => h("section", h("h3", `${names[s.q]}${s.mine ? ", to act" : ""}`), s.box))) : own.box, only, tools, readout],
+    lay([pos.both ? h("div.pair", shown.map((s) => h("section", h("h3", `${names[s.q]}${s.mine ? ", to act" : ""}`), s.box))) : own.box, only, costBox, tools, readout],
       [h("div.spot-head.hush", h("h2", `${names[me]} to act on the ${STREETS[v.street].toLowerCase()}`)), locked(), against, pickTab, chips, tab], !!pos.both, says.el);
     drawActs();
   }
@@ -690,6 +717,11 @@ export function walk(el, o) {
       `${v.unpriced ? "Strategy set by the player, not the solver's" : "Solver"}, whole range: ${v.acts.map((a, i) => `${bareLabel(a, { pot: v.pot })} ${pct(v.mix[i], 1)}`).join(", ")}.${v.unpriced ? " It has no EV." : ` Average EV ${v.ev.toFixed(2)} bb.`}`);
     if (o.tree.lock && !v.unpriced) facts.push(`${names[o.tree.set.player]}'s play on the ${STREETS[o.tree.set.street].toLowerCase()} was set by the player, not by the solver. What follows it is the best answer to that strategy, not equilibrium play.`);
     if (o.tree.lean) facts.push(`This is not equilibrium play: ${names[o.tree.lean.foe]} is modelled as straying from it and ${names[1 - o.tree.lean.foe]} plays the best answer.`);
+    if (pos.lens === "cost" && o.sure !== undefined && !v.unpriced && (pos.who ?? v.player) === v.player) {
+      const at = costs(v, { sure: o.sure, tree: o.tree, names }), i = v.acts[pos.only] ? pos.only : v.mix.indexOf(Math.max(...v.mix)), label = bareLabel(v.acts[i], { pot: v.pot });
+      const l = k === undefined || k === null ? [] : costHand(v, k, i, at);
+      facts.push(`The player looks at what a mistake costs, for this play: ${label}. ${costSay(v, i, at, label).text}`, ...l.map((x) => `${x.cards.join(", ")}: ${x.cost.step === null ? `not sure. ${x.cost.why} Name no price for it and do not call it right or wrong.` : !x.cost.step ? "costs nothing." : `${STEPS[x.cost.step][0].toLowerCase()} mistake, gives up about ${x.loss.toFixed(1)} bb; better: ${bareLabel(v.acts[x.best], { pot: v.pot })}.`}`));
+    }
     const e = await equities(v.reach, v.board).catch(() => null);
     if (e) facts.push(`Equity: ${names[0]} ${pct(e.avg[0], 1)}, ${names[1]} ${pct(e.avg[1], 1)}.`);
     const g = families({ reach: v.reach[v.player], board: v.board, node: v, eq: e?.by[v.player] });

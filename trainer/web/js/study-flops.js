@@ -293,6 +293,7 @@ async function flop(el, opt, ctx, x) {
   const says = h("p", { role: "status" }, `Opening ${prettyAll(x.cards)}`);
   fill(el, h("div.load", says));
   const turns = hasNext(x);
+  const drills = import("./drills.js").catch(() => null); // for one question: may Practice grade this pot
   const tree = await bookOr(x);
   if (opt.lines && !x.live) return (await import("./line-pair.js")).show(el, opt, ctx, x, tree, seats(x));
   const title = `${x.who}, ${x.pot_type}${x.note ? `, ${x.note}` : ""}`;
@@ -317,9 +318,10 @@ async function flop(el, opt, ctx, x) {
   const toNext = (v, st) => next && v.street === 1 && h("section.fn.nc-link", h("h3", "What the next card changes"), h("p", "Which turn cards are good for whom, and what one hand does on each of the 49."), h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { next: x.id, ...(v.player === 0 && st.length > 1 && { job: "answer" }), ...(st.length > 1 && st[0] === 0 && { line: st[1] ? `0.${st[1]}.1` : "0.0" }), ...(opt.combo !== null && opt.combo !== undefined && { hand: opt.combo }) }) }, "Every turn card"));
   /** The same cards and the same decision after another line: from the turn on. */
   const otherLine = (v, st) => !x.live && !ungraded(recorded(x.betting)) && v.street > 1 && h("section.fn.nc-link.lp-link", h("h3", "The same card after another line"), h("p", "What changes here if an earlier street had been checked, or bet, and why."), h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { id: x.id, lines: [st], k: opt.k ?? undefined }) }, "Compare two lines"));
+  const sure = !x.live && !ungraded(recorded(x.betting)) && !!(await drills)?.sureEntry(x);
   const book = notebook();
   const note = (s, st) => book.at({ key: `${x.base || x.id}|${st.join(".")}`, group: x.base || x.id, name: s.name, sub: s.sub, opts: { ...s.opts, k: null }, open: (y) => ctx.open(y.mode, structuredClone(y)) });
   const paint = !x.live && !ungraded(recorded(x.betting)) && ownFirst(x, (steps) => screen("range", { id: x.id, steps, from: "study" }));
-  const w = walk(el, { note, before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), plan: (v, st) => spotAt(tree, x, v, st), facts: [doubt].filter(Boolean), extra: (v, st, toLine) => [doubt && h("p.notice.odd-size", doubt), v.street === 1 && [paint && fold("own", "How would you play it?", paint(st)), remember && fold("remember", "Remember from this flop", remember.at(st, toLine)), fold("next", "What the next card changes", toNext(v, st))], fold("line", "The same card after another line", otherLine(v, st))] });
+  const w = walk(el, { note, before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, sure, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), plan: (v, st) => spotAt(tree, x, v, st), facts: [doubt].filter(Boolean), extra: (v, st, toLine) => [doubt && h("p.notice.odd-size", doubt), v.street === 1 && [paint && fold("own", "How would you play it?", paint(st)), remember && fold("remember", "Remember from this flop", remember.at(st, toLine)), fold("next", "What the next card changes", toNext(v, st))], fold("line", "The same card after another line", otherLine(v, st))] });
   return () => w.stop();
 }

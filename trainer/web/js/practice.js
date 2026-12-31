@@ -20,6 +20,7 @@ import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, averaged, evOf, evOfRun, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
 import { turnParts } from "./why-parts.js";
+import { quickOnes, stillSolving } from "./study-line.js";
 import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, drill, flops, isSure, tableNow, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, relive, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { dealWhole, wholeFrom } from "./whole-hand.js";
 import { goesOn, lessonOf, lowGame, storyOf } from "./hand-line.js";
@@ -1495,6 +1496,13 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     dropHand();
     const mine = !!given && given === back;
     const w = wait(mine ? "Bringing back your question" : (test && !count) || (mode === "drill" && chosen.street && !chosen.own && !chosen.quick) ? solves() : "Finding a spot");
+    // One line chosen in Study: a rare one can take a minute. After five seconds it says what is being solved, and offers the nearest drill whose hands are here already.
+    const line = !given && mode === "drill" && chosen.spec?.study?.line ? chosen.spec : null;
+    const long = line && setTimeout(() => {
+      if (me !== ticket || gone) return;
+      const other = quickOnes(line.study, line.street, line.facing).map(drill).find((d) => d && d.available !== false && (d.street > 1 ? d.ready : d.quick));
+      w.say(stillSolving(line.study, line.street), [other && btn(".main", `Meanwhile: ${other.name}`, () => go("practice", { drill: other.id })), btn("", "Choose another drill", finish)]);
+    }, 5000);
     bringing = !mine ? null : (x) => me === ticket && !gone && (w.tell(`Bringing back your question. ${left.q.a.s > 1 ? `${["", "", "The turn is", "The turn and the river are"][left.q.a.s] || "It is"} being solved again on this device` : "The flop is being opened"}`), w.progress(x));
     if (feed?.mix) {
       // Postflop only, and the first turn or river is still being worked out: say so, and leave a way out.
@@ -1515,6 +1523,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     } catch (e) {
       w.stop();
       if (me === ticket) trouble(e);
+    } finally {
+      clearTimeout(long);
     }
   }
   const like = (e) => next(similar(e.a, { now: true, avoid: new Set([e.d.sig]), signal: feed.abort.signal }));
