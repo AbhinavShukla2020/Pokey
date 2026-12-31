@@ -96,3 +96,14 @@ deals the best there is. Only more solved rivers could change that.
 players is on it: 0 of 56 hands in a run of Endless on Hard after the flop. They come up there only when the player has asked for every kind of spot, and otherwise when a drill is chosen by name. That rule
 was left alone. One seed of 100 hands: a share of 50% can be off by about 10 points by chance.
 Rivers solved on the device are dealt the same way but were not measured.
+
+## Marked flops again, with the marks of 4d1ae19a (December 31)
+
+25,718 marked hands at the places dealt, 17,412 of them fool no habit. On Hard (with those of 7304aa09 in between, within one point of this):
+
+| | checks or folds wrong | always calls | always bets | solver | fools no habit | fools most |
+|---|---|---|---|---|---|---|
+| 100 hands, seed 1 | 42% | 58% | 53% | 0% | 0% | 54% |
+| 200 hands, seed 2 | 56% | 45% | 46% | 0% | 0% | **43.5%** |
+
+No hand came twice. The second seed is just under the 45% of target 2, the two together (300 hands) are at 47%.
