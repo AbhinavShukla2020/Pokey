@@ -48,7 +48,7 @@ export function challengeRow() {
 }
 /** On Home only when a friend is waiting for an answer. */
 export function challengeNews() {
-  const at = h("div", { hidden: true });
+  const at = h("div.hm-news", { hidden: true });
   onWaiting((l) => {
     at.replaceChildren(h("button.morerow", { type: "button", onclick: open }, h("span", h("b", says(l)), h("small", "Ten hands, the same for both of you.")), icon("next")));
     at.hidden = false;

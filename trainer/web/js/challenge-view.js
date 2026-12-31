@@ -414,7 +414,7 @@ export function startChallenge(el, { words, review, keep, exit, code }) {
       review(el, a, () => (again(), scrollTo(0, at)), "Back to the challenge");
     } },
       h("span.cg-cards", cardRow(a.c, { small: true }), a.b?.length > 0 && cardRow(a.b, { small: true })),
-      h("span.cg-say", h("small", `${STREETS[a.s]}, ${a.s ? prettyAll(a.c) : className(CLASS[combo(...a.c)])}, ${a.p}${r.hard ? ". Hard hand" : ""}`), who("You", r.mine), theirs && (r.theirs ? who(name, r.theirs) : h("span.soft", "Not compared: this hand was different for them.")),
+      h("span.cg-say", h("small", `${STREETS[a.s]}, ${a.s ? prettyAll(a.c) : className(CLASS[combo(...a.c)])}, ${a.s ? a.p : a.n}${r.hard ? ". Hard hand" : ""}`), who("You", r.mine), theirs && (r.theirs ? who(name, r.theirs) : h("span.soft", "Not compared: this hand was different for them.")),
         h("small", `Right: ${list2(r.right.map((k) => say(k).toLowerCase()))}.`)),
       icon("next")));
   }
