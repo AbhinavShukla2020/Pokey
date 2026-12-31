@@ -1,6 +1,6 @@
 // The daily challenge: ten hands for each day, the same for everybody, written some weeks ahead into web/data/day/, which web/js/daily-view.js reads.
 //   node daily-ten.mjs [DAYS] [FIRST DAY]    adds the days that are missing, DAYS (42) from today or from FIRST DAY (YYYY-MM-DD) on. Stop it at any time: it goes on with the next missing day
-//   node daily-ten.mjs check                 opens every day from today on as the app does and says which hands it would leave out now. Run it when flops, charts or grading have changed
+//   node daily-ten.mjs check [FIRST DAY]     opens every day from today or from FIRST DAY on as the app does and says which hands it would leave out now. Run it when flops, charts or grading have changed
 //   node daily-ten.mjs replace [FIRST DAY] [MINUTES]   deals new hands in place of just those, the others keep their place. Saved after every hand. After MINUTES it ends with code 2: there is more to do,
 //                                            and the same line goes on. FIRST DAY is the day after tomorrow if not given, since somebody may be playing the days before. Works in small parts:
 //                                            while node daily-ten.mjs replace DAY 8; [ $? = 2 ]; do :; done
@@ -131,11 +131,20 @@ async function mend(d, had, end) {
     if (!x) out.push(q);
     else so.avoid.add(x.sig), (so.hards += lookOf(x).hard);
   }
+  // What a grade on the river takes is still moving, so a river hand that fails gives way to a turn or a flop, whichever the day has fewer of.
+  const streetOf = (h) => (h.k.startsWith("pf") ? "pre" : ["flop", "turn", "river"][(h.k.split("|")[1].match(/[2-9TJQKA][shdc]/g) || []).length]);
+  const count = (s) => hands.filter((h, q) => !out.includes(q) && streetOf(h) === s).length;
+  const wants = new Map();
+  for (const q of out) {
+    const of = (s) => count(s) + [...wants.values()].filter((x) => x === s).length;
+    const was = D.MAKE.all[q];
+    wants.set(q, was !== "river" ? was : of("turn") < of("flop") ? "turn" : "flop");
+  }
   for (const [i, q] of out.entries()) {
     if (Date.now() > end) return false;
     const t = Date.now();
     seed(`${d} ${q} ${hands[q].k}`);
-    const x = await deal(d, D.MAKE.all[q], so, had);
+    const x = await deal(d, wants.get(q), so, had);
     hands[q] = x.h;
     delete streets[q];
     if (x.streets) streets[q] = x.streets;
@@ -155,11 +164,11 @@ const had = { hands: new Set(), flops: [] };
 if (a1 !== "check") for (const d of written()) for (const h of C.unpack(read(d).code).hands) had.hands.add(h.k + h.c);
 if (a1 === "check") {
   let bad = 0;
-  for (const d of written().filter((x) => x >= day())) {
+  for (const d of written().filter((x) => x >= (a2 || day()))) {
     const x = read(d);
     for (const [q, h] of C.unpack(x.code).hands.entries()) if (!(await again(h, x.streets[q]))) bad++, console.log(`${d}, hand ${q + 1}: left out now (${h.k})`);
   }
-  console.log(`${written().filter((x) => x >= day()).length} days looked at, ${bad} hands left out`);
+  console.log(`${written().filter((x) => x >= (a2 || day())).length} days looked at, ${bad} hands left out`);
   code = bad ? 1 : 0;
 } else if (a1 === "replace") {
   finer(2);
