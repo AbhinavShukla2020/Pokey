@@ -125,8 +125,8 @@ The three players of the plan are now at 45 to 58%. **Not everything is under 60
 ## Not covered
 
 - 3-bet pots: only counted, nothing built.
-- Turns after a bet flop and rivers got no such question. The count says pairs are there: at least 104 of 138 turn decisions after a bet flop have a hard one with a reason.
-- Endless does not ask the turn question, only the drill does.
+- (Until the second part below:) Turns after a bet flop and rivers got no such question. The count says pairs are there: at least 104 of 138 turn decisions after a bet flop have a hard one with a reason.
+- (Until the second part below:) Endless does not ask the turn question, only the drill does.
 - "Hard" is measured with five simple players, no real one.
 
 ## Second part: betting again, and a check with new questions (plan, written before that check)
@@ -156,3 +156,22 @@ The players who put two things together hold: none is over 58%. But by the rule 
 **The change:** the counts of these two kinds no longer begin at nothing but as if those orders had already been right too often (`LEAN` in `two-flop.js`), tried out on seeds 1 to 99. Then the check for these two with seed 20270103. The long run (seed 20270102) had not started and is made with the final mix.
 
 That alone left the higher cards at 66% on a tuning seed. So in four of ten easier calls against a bet the hand with the higher cards is now wrong (`EVEN.lower`). This was fixed before the check with seed 20270103.
+
+### Checked again
+
+Seed 20270103, 300 each, visits of ten: the call against a bet was in order (highest: connected 62%). In the call against a raise the bigger draw was still at 65%, right at the limit, and the stronger hand at 36%. The cause was a mistake in the choice of easier pairs: "who takes every draw is wrong" also let pairs through where both hands have a draw and the bigger one is right. For calls it now has to be the bigger draw that is wrong. That changed both kinds of call, so both were counted once more.
+
+**The final mix, seed 20270105, never used before,** 300 each, visits of ten:
+
+| Question | Hard | stronger | bigger draw | higher cards | connected | suited | draw over nothing | draw over a small pair | ladder | any draw first |
+|---|---|---|---|---|---|---|---|---|---|---|
+| call against a bet | 162 | 46 | 54 | 55 | 64 | 54 | 51 | 47 | 48 | 50 |
+| call against a raise | 139 | 53 | 47 | 61 | 59 | 56 | 59 | 54 | 55 | 50 |
+
+The check-raise and both bets on the turn are as in the table of seed 20270101; their choice was not changed after it. In all five kinds together no player is over 64%. Between 60 and 65%: the more connected hand for the call against a bet (64) and for the bet after a checked flop (61), the bigger draw for the second bet (63, over 126 questions), the higher cards for the call against a raise (61). By the rule these are left alone. For the check-raise the higher cards are right in 38%, so who always took the lower cards would get 62%.
+
+**Different from the plan:**
+- The call against a raise was also counted on seed 20270104 (highest: higher cards 59%). That run overlapped with an edit of the code, so it does not count here.
+- The long run for comparison (seed 20270102) was not made: the older table it was meant for belongs to a mix that is gone.
+
+**In Endless:** of the questions with two hands after the flop three in ten are now about a turn. They come in 11% of the deals after the flop, on Hard in 22% (5.5% and 11% where Endless deals both). Before it was 8% and 4%, on Hard too. A turn is asked only where it is solved ahead.
