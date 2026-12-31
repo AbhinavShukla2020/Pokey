@@ -93,6 +93,8 @@ export function readConfig(given = process.env) {
       tutorPerUser: [30, 60e3],
       ownerPerUser: [600, 60e3],
       exportPerUser: [10, 60e3],
+      challengePerUser: [120, 60e3],
+      newChallengePerUser: [30, 24 * 60 * 60e3],
     },
     /** How many of one person's requests may be under way at once, each held in memory. The app itself sends four documents at a time. */
     atOnce: { sync: 8, doc: 12, tutor: 4, export: 1 },

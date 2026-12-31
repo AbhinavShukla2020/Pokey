@@ -3,7 +3,8 @@
 import crypto from "node:crypto";
 import { isWrong } from "./tally.js";
 
-export const NOTICE = 1; // raise it when the notice says something new, and ask again
+/** Raise it when the notice (noticeText in web/js/account.js) says something new: everybody is asked again. 2: other players see the name, and the answers to a challenge. */
+export const NOTICE = 2;
 const print = (s) => crypto.createHash("sha256").update("pokey barred " + s).digest("base64url");
 const parse = (s) => {
   try {
@@ -15,7 +16,7 @@ const parse = (s) => {
 const whole = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const text = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
 
-export function people(db, cfg, coach) {
+export function people(db, cfg, coach, duels) {
   /** Is the notice part of this server? It is as soon as somebody could be looking. */
   const notice = cfg.requireAccount || cfg.ownerEmails.length > 0;
   /**
@@ -26,7 +27,7 @@ export function people(db, cfg, coach) {
   /** Fingerprints of a person: of the address, and of Google's number for them. */
   const prints = (u) => [print(u.google_email || u.email), ...(u.google ? [print("google " + u.google)] : [])];
   /** What still stands between this person and the app: "off", "notice" or "". */
-  const waits = (u) => (u.off && !isOwner(u) ? "off" : notice && !u.accepted ? "notice" : "");
+  const waits = (u) => (u.off && !isOwner(u) ? "off" : notice && !(u.accepted && u.notice >= NOTICE) ? "notice" : "");
 
   const PAGE = 50;
   const TODAY = () => new Date().toISOString().slice(0, 10);
@@ -56,7 +57,7 @@ export function people(db, cfg, coach) {
       const now = Date.now();
       if (now - (u.seen || 0) > 5 * 60e3) db.q("UPDATE users SET seen = ? WHERE id = ?").run(now, u.id);
     },
-    accept: (u) => db.q("UPDATE users SET accepted = coalesce(accepted, ?) WHERE id = ?").run(Date.now(), u.id),
+    accept: (u) => db.q("UPDATE users SET accepted = coalesce(accepted, ?), notice = ? WHERE id = ?").run(Date.now(), NOTICE, u.id),
     isBarred: (email, google = "") => !!db.q("SELECT 1 FROM barred WHERE email = ? OR google = ?").get(print(email), print(google || "-")),
     /** The account and all it holds. Somebody switched off leaves a fingerprint of the address, so that a new account does not switch them on. */
     remove(u) {
@@ -87,7 +88,8 @@ export function people(db, cfg, coach) {
       const own = db.q("SELECT id, email, google_email, name, created, accepted, seen FROM users WHERE id = ?").get(u.id);
       const day = (t) => t && new Date(t).toISOString();
       const head = JSON.stringify({ app: "pokey", saved: day(Date.now()), account: { ...own, created: day(own.created), accepted: day(own.accepted), seen: day(own.seen) }, tutor: db.q("SELECT day, questions, tokens FROM usage WHERE user = ? ORDER BY day").all(u.id) });
-      yield `${head.slice(0, -1)},"docs":[\n`;
+      // Challenges as this person may see them: a friend's answers are only in there once their own are.
+      yield `${head.slice(0, -1)},"challenges":${JSON.stringify(duels.list(u.id))},"docs":[\n`;
       // One document at a time, as fast as it is read: a full account is 50 MB, which a small machine must not hold at once.
       let first = true;
       for (const { kind, id } of db.q("SELECT kind, id FROM docs WHERE user = ? ORDER BY kind, at").all(u.id)) {

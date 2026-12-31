@@ -47,6 +47,7 @@ import { notHere, tellCharts, waitShape } from "./waiting.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 import { followed, planBehind, runSay, spotOf } from "./playbook.js";
 import { skillRow } from "./skill-card.js";
+import { challengeRow } from "./challenge-card.js";
 import { lookUpNow, planLink, planNote } from "./playbook-link.js";
 
 const RUN_MAX = 100; // answers per stored session document
@@ -1834,7 +1835,7 @@ function picker(el) {
       !kept && !noReview() && SCREENS.play ? h("button.pr-again", { type: "button", onclick: bots[2] }, icon("play"), h("b", bots[0]), h("span", bots[1]))
       : h("button.pr-again", { type: "button", onclick: () => (kept ? begin({ mode: "review", title: "Review" }) : toast(noReview() || "Nothing to review yet. Missed spots collect here.")) }, icon("review"),
         h("b", "Review mistakes"), h("span", !kept ? noReview() || "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
-    !isBeginner() && hardRow(sayEndless), !onlySure() && seatsRow(), whyRow(), toggle, panel, !narrow() && skillRow());
+    !isBeginner() && hardRow(sayEndless), !onlySure() && seatsRow(), whyRow(), toggle, panel, challengeRow(), !narrow() && skillRow());
   bigReady().then((ok) => ok && more.open && panel.isConnected && drawMore());
   if (more.open) listsIn.then(() => panel.isConnected && drawMore());
   warm(plan.todo, [left?.mode !== "retest" && left?.from, plan.todo.length > 0 && dayOpen(plan)].filter((x) => x?.q).sort((a, b) => b.t - a.t)[0]);
@@ -1977,23 +1978,26 @@ async function review(el, a, exit, back = "Back to practice") {
     fill(el, h("div.load", h("h2", "This hand cannot be opened"), h("p", e.message), btn("", back, exit)));
   }
 }
-/** The skill test (skill-view.js), which stores its answers apart from all others. */
-function skill(el, exit) {
+/** A part of its own that runs its hands itself and stores its answers apart from all others: the skill test, a challenge. */
+function apart(el, mode, name, begin) {
   warming?.abort();
   reopening?.stop.abort();
   reopening = null;
   current?.stop();
   let gone = false;
-  const mine = (current = { place: () => ({ mode: "skill" }), stop: () => (gone = true) });
-  fill(el, waitShape("Skill test", "Opening the test."));
-  import("./skill-view.js").then((m) => {
-    if (gone || current !== mine) return;
-    current = m.startSkill(el, { words: { way, story }, review, keep: (a) => remember({}, a, GRADES[a.g].score), exit });
-  }).catch((e) => gone || fill(el, notHere("The skill test did not open", troubleSay(e), () => skill(el, exit))));
+  const mine = (current = { place: () => ({ mode }), stop: () => (gone = true) });
+  fill(el, waitShape(name, "Opening."));
+  begin({ words: { way, story }, review, keep: (a) => remember({}, a, GRADES[a.g].score) }).then((run) => {
+    if (gone || current !== mine) return run.stop();
+    current = run;
+  }).catch((e) => gone || fill(el, notHere(`${name} did not open`, troubleSay(e), () => apart(el, mode, name, begin))));
 }
+const skill = (el, exit) => apart(el, "skill", "Skill test", (o) => import("./skill-view.js").then((m) => m.startSkill(el, { ...o, exit })));
+/** Ten hands against a friend (challenge-view.js). `code`: out of a friend's link. */
+const challenge = (el, exit, code) => apart(el, "challenge", "Challenge a friend", (o) => import("./challenge-view.js").then((m) => m.startChallenge(el, { ...o, exit, code })));
 
 /**
- * opts: {mode: "daily"} for today's session | {mode: "ranges"} | {mode: "skill"} for the skill test | {mode: "retest", focus: id of a weakness} | {drill: id, everything: of a custom one also what the solver is less sure of} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
+ * opts: {mode: "daily"} for today's session | {mode: "ranges"} | {mode: "skill"} for the skill test | {mode: "challenge", code?} for ten hands against a friend | {mode: "retest", focus: id of a weakness} | {drill: id, everything: of a custom one also what the solver is less sure of} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
  */
 export async function show(el, opts = {}) {
   offer(); // the choice may have come from another device
@@ -2014,6 +2018,7 @@ export async function show(el, opts = {}) {
   else if (opts.attempt) review(el, opts.attempt, exit);
   else if (opts.mode === "daily") startDaily(el, exit);
   else if (opts.mode === "skill") skill(el, exit);
+  else if (opts.mode === "challenge") challenge(el, exit, opts.code);
   else if (opts.resume && leftOpen()) start(el, { ...leftOpen(), exit });
   else if (opts.spot && noLonger(opts.spot)) {
     picker(el);

@@ -90,6 +90,12 @@ export async function unopened(el, e, title, again) {
 
 async function route() {
   if (closed) return;
+  // A friend's link with ten hands in it (challenge.js). Behind the #, so that no server ever sees it; taken out of the address at once.
+  const sent = /^#challenge=([\w.-]{1,1400})$/.exec(location.hash);
+  if (sent) {
+    history.replaceState(null, "", "#practice");
+    args = { mode: "challenge", code: sent[1] };
+  }
   const id = location.hash.slice(1);
   const name = SCREENS[id] ? id : "home";
   const opt = args;

@@ -46,12 +46,14 @@ const SEEN = [
   "Your practice hands: what you chose, how it was graded, and your results. Hands already on this device, or brought here from another place, count too if you add them.",
   "The spots you study or save, and the hands you enter from real games.",
   "Everything you write to the tutor, and what it answers.",
+  "The challenges you play with friends.",
   "Your name and email address, and when you last used the site.",
 ];
 export const noticeText = () => h("div.stackv.nt-who",
   h("p", "The person who runs this site can see what you do in Pokey:"),
   h("ul", SEEN.map((x) => h("li", x))),
-  h("p", "They cannot see your password. Other players see nothing of yours. What you ask the tutor also goes to Anthropic, whose AI, Claude, answers it."),
+  h("p", "They cannot see your password. What you ask the tutor also goes to Anthropic, whose AI, Claude, answers it."),
+  h("p", h("b", "Other players here"), " see your name, or the part of your email before the @ if you have none, so that they can challenge you. In a challenge both of you get the same ten hands. When you have both finished, each sees what the other answered in those ten. They see nothing else of yours: no other hands, no chats, no progress."),
   h("p", "You can take a copy of your data or delete your account at any time, in More under Account and data. Safety copies of the site may still hold what you deleted for some weeks; they are only for repairing the site."));
 export const agreeBox = () => h("label.nt-agree", h("input", { type: "checkbox", name: "accept", required: true }), h("span", "I understand that the person who runs this site can see this, and I agree."));
 

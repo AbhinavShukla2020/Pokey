@@ -12,7 +12,8 @@ import { tutor, TutorError } from "./tutor.js";
 import { Limiter, ipKey } from "./limits.js";
 import { hasGoogle } from "./config.js";
 import { GoogleError, flows, google } from "./google.js";
-import { people } from "./people.js";
+import { NOTICE, people } from "./people.js";
+import { challenges, ChallengeError } from "./challenges.js";
 
 class HttpError extends Error {
   constructor(status, message, code, retry) {
@@ -44,7 +45,8 @@ export async function createApp(cfg, { claude } = {}) {
   const files = statics(cfg.webDir, cfg.packDir);
   let hinted = false;
   const coach = tutor(db, cfg.tutor, claude);
-  const folk = people(db, cfg, coach);
+  const duels = challenges(db, NOTICE);
+  const folk = people(db, cfg, coach, duels);
   const goog = hasGoogle(cfg) ? google(cfg.google) : null;
   const flow = flows();
   const lim = Object.fromEntries(Object.entries(cfg.limits).map(([k, v]) => [k, new Limiter(v)]));
@@ -246,6 +248,12 @@ export async function createApp(cfg, { claude } = {}) {
     "owner/runs": ({ res, url }) => found(res, folk.owner.runs(url.searchParams.get("id"))),
     "owner/chats": ({ res, url }) => found(res, folk.owner.chats(url.searchParams.get("id"), skipOf(url))),
     "owner/chat": ({ res, url }) => found(res, folk.owner.chat(url.searchParams.get("id"), url.searchParams.get("chat"))),
+    /** Who can be challenged, and the challenges this player is part of. */
+    challenges: ({ req, res, user }) => {
+      sameUser(req, user);
+      allow(lim.challengePerUser, user.id);
+      json(res, 200, { on: folk.notice, people: folk.notice ? duels.people(user.id) : [], list: duels.list(user.id) });
+    },
     sync: ({ req, res, user, url }) => {
       sameUser(req, user);
       allow(lim.syncPerUser, user.id);
@@ -277,7 +285,7 @@ export async function createApp(cfg, { claude } = {}) {
       const hash = await hashPassword(pw);
       if (folk.isFull()) throw new HttpError(403, FULL, "full"); // others may have come in while this one was hashed
       const id = crypto.randomUUID();
-      const made = db.q("INSERT INTO users (id, email, pw, created, accepted) VALUES (?,?,?,?,?) ON CONFLICT (email) DO NOTHING").run(id, mail, hash, Date.now(), yes);
+      const made = db.q("INSERT INTO users (id, email, pw, created, accepted, notice) VALUES (?,?,?,?,?,?) ON CONFLICT (email) DO NOTHING").run(id, mail, hash, Date.now(), yes, NOTICE);
       if (!made.changes) throw new HttpError(409, "An account cannot be made with that email. If it is yours, sign in instead.", "email_unavailable");
       folk.welcome(id);
       if (user) seats.end(user.hash);
@@ -394,8 +402,8 @@ export async function createApp(cfg, { claude } = {}) {
       if (folk.isFull() && !cfg.ownerEmails.includes(f.who.email)) throw new HttpError(403, FULL, "full");
       flow.take(req);
       const id = crypto.randomUUID();
-      const made = db.q("INSERT INTO users (id, email, pw, created, accepted, google, google_email, name) VALUES (?,?,'',?,?,?,?,?) ON CONFLICT DO NOTHING")
-        .run(id, f.who.email, Date.now(), yes, f.who.sub, f.who.email, f.who.name || null);
+      const made = db.q("INSERT INTO users (id, email, pw, created, accepted, notice, google, google_email, name) VALUES (?,?,'',?,?,?,?,?,?) ON CONFLICT DO NOTHING")
+        .run(id, f.who.email, Date.now(), yes, NOTICE, f.who.sub, f.who.email, f.who.name || null);
       if (!made.changes) throw new HttpError(409, "That did not work. Press Continue with Google again.", "expired");
       folk.welcome(id);
       if (user) seats.end(user.hash);
@@ -418,6 +426,18 @@ export async function createApp(cfg, { claude } = {}) {
       lim.loginPerAccount.clear(key);
       if (user) seats.end(user.hash);
       json(res, 200, { user: folk.me(userOf(f.to)) }, { "Set-Cookie": [flow.clearCookie(secure), seats.start(f.to, secure, Date.now())] });
+    },
+
+    /** One thing done to a challenge: {do: "new", to, code} | {do: "accept" | "decline" | "remove", id} | {do: "answer", id, picks}. Gives the list as it is then. */
+    async challenge({ req, res, user }) {
+      allow(lim.challengePerUser, user.id);
+      const b = await readJson(req, AUTH_BODY);
+      sameUser(req, user);
+      // Without the notice nobody here has been told that others would see their name.
+      if (!folk.notice) throw new HttpError(404, "There is nothing here.", "not_found");
+      if (b.do === "new") allow(lim.newChallengePerUser, user.id);
+      duels.act(user.id, b);
+      json(res, 200, { list: duels.list(user.id) });
     },
 
     async "owner/person"({ req, res, user }) {
@@ -492,7 +512,7 @@ export async function createApp(cfg, { claude } = {}) {
       if (sent) return;
       throw new HttpError(404, "There is nothing here.", "not_found");
     } catch (e) {
-      const known = e instanceof HttpError || e instanceof DocError || e instanceof TutorError;
+      const known = e instanceof HttpError || e instanceof DocError || e instanceof TutorError || e instanceof ChallengeError;
       if (!known && !req.destroyed) console.error("request failed:", req.method, req.url.split("?")[0], e);
       if (res.headersSent) return res.destroy();
       // An unread body would otherwise be taken for the next request on this connection.
