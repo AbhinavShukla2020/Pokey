@@ -53,3 +53,28 @@ test("a solved flop never holds a card of the two in the pot, and an unsolved po
   assert.equal(S.pickFlop(h, [entry]), false);
   assert.deepEqual(h.board, C.parse("7c8c9c"));
 });
+
+test("on a stored flop the buttons are its own sizes, and a bot is kept to them and out of bets the solver never makes", async () => {
+  const T = await app("tree.js");
+  const B = await app("playbot.js");
+  const index = await T.libraryIndex();
+  const hole = ["2c2d", "AhKh", "3c3d", "4c4d", "5c5d", "QsQd"];
+  const deck = [...hole.flatMap((t) => C.parse(t)), ...C.parse("7c8c9cTcJc")];
+  const h = D.deal(Array(6).fill(10000), { deck });
+  "f f f r2.5 f c".split(" ").forEach((w) => D.act(h, D.fromToken(h, w)));
+  assert.ok(S.pickFlop(h, index, () => 0.4));
+  const m = B.matchFlop(h, index);
+  const lib = { m, tree: await T.openFlop(m.entry.id) };
+  const pot = D.pot(h);
+  assert.deepEqual((await S.flopSizes(h, lib)).map((x) => Math.round((100 * x) / pot)), [33, 75, 130]);
+  assert.equal(await S.flopWord(h, lib, "x"), "x");
+  const root = await lib.tree.node([]);
+  const share = root.acts.map((_, i) => m.entry.root.mix[i]);
+  const i = root.acts.findIndex((a) => a.t === "b");
+  const did = await S.flopWord(h, lib, "b" + (pot * 0.4) / 100);
+  assert.equal(did, share[i] < 0.05 ? "x" : `b${root.acts[i].to}`, "40% of the pot becomes 33%, or a check where hardly any hand leads");
+  D.act(h, "x");
+  const next = await lib.tree.node([root.acts.findIndex((a) => a.t === "x")]);
+  const bet = await S.flopWord(h, lib, "b" + (pot * 0.5) / 100);
+  assert.ok(["x", ...next.acts.filter((a) => a.to).map((a) => "b" + Math.round(a.to * 100) / 100)].includes(bet), bet);
+});
