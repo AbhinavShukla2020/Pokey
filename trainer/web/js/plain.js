@@ -362,18 +362,20 @@ function fromParts(d, m, x, best, main) {
   const [lead, other, all, less] = won ? [s.gain, s.cost, s.gains, s.costs] : [s.cost, s.gain, s.costs, s.gains];
   if (!lead || Math.abs(lead.sum) <= Math.max(margin(d), 0.01) * x.stake) return null;
   if ([lead, other].some((t) => t && !(t.reply in ANSWER))) return null;
+  // A plain bet for value: the old words say the same, and livelier.
+  if (won && less < 0.1 * all && lead.side === 1 && lead.reply === "call" && ["value", "thin", "raise"].includes(x.code)) return null;
   const side = new Map(m.parts.foe.map(([c], k) => [c, m.parts.side[k]]));
   const who = (t) => whose({ ...t, at: (c) => side.get(c) }, d, m.parts.foe);
   const it = d.acts[bet].t === "b" ? "bet" : "raise";
   const most = Math.abs(lead.sum) >= 0.6 * all ? "mostly" : "above all";
-  const first = won ? `What the ${it} earns${base === "fold" ? "" : ` beyond a ${base}`} comes ${most} from ${who(lead)}.` : `What speaks against a ${it} is ${most} ${who(lead)}.`;
+  const first = won ? `What the ${it} earns${base === "fold" ? "" : ` over a ${base}`} comes ${most} from ${who(lead)}.` : `What speaks against a ${it} is ${most} ${who(lead)}.`;
   const far = lesser(less / all);
   const second = !other || less < 0.1 * all ? (won ? `Against that it loses next to nothing.` : `Against that it gains next to nothing.`)
     : won ? `It ${other.worth < 0 ? "loses money to" : "gives something up against"} ${who(other)}, but that is ${far}.` : `It does gain something ${other.side < 0 && other.reply === "call" ? "against" : "from"} ${who(other)}, but that is ${far}.`;
   // What the old words had beside the reason: how the hand stands, a card that helps, and what to do.
   const keep = main.match(/(?:^|(?<=\. ))(?:Your [^.]* (?:helps|works against a bluff): [^.]*\.|Your own cards help: [^.]*\.)/)?.[0];
   const bluff = won && x.code === "bluff" && main.match(/^[^.]* at showdown\./)?.[0];
-  const text = join([bluff || stand(d, m), first, after(lead, base), second, keep, won ? "" : best.t === "c" ? "Just call." : m.last ? "So check and show your hand." : "So check."]);
+  const text = join([bluff || stand(d, m), first, after(lead, base), second, after(lead, base) || !other || less < 0.1 * all ? "" : after(other, base), keep, won ? "" : best.t === "c" ? "Just call." : m.last ? "So check and show your hand." : "So check."]);
   return { text, tip: x.code === "none" ? BOTH : "" };
 }
 /** A call on the river against a fold: beside the reason and its price, what stands on the other side. */

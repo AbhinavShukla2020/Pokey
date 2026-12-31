@@ -348,7 +348,7 @@ function partOf(text, s, t, d, gain) {
   return !m[3] || named(`hands like ${m[3]}.`, p.hands, s.foes, d, (c) => t.ahead(c) === side) ? p : null;
 }
 const PARTS = [
-  ["parts: where the gain comes from", /^What the (bet|raise) earns(?: beyond a (check|call))? comes (mostly|above all) from .*\.$/, (m, t, d, b, i) => {
+  ["parts: where the gain comes from", /^What the (bet|raise) earns(?: over a (check|call))? comes (mostly|above all) from .*\.$/, (m, t, d, b, i) => {
     const s = weighed(t, d, i);
     const p = s?.up && partOf(m.input, s, t, d, true);
     return !!p && real(t) && (s.sized === "b") === (m[1] === "bet") && s.base === ({ check: "x", call: "c" }[m[2]] || "f") && (m[3] === "mostly" ? p.sum >= 0.59 * s.gains : p.sum <= 0.61 * s.gains) && p.sum > 0.0095 * t.pot;
