@@ -1127,6 +1127,21 @@ function upCount(d) {
   return { solved: true, behind: both(down, 0), firm: both(down, 0) && both(down, more), leads: both(up, 0), pays: up(a, af, ac), ahead: both(up, 0) && both(up, more) && both(up, -more), trail: Math.min(Math.max(-a, call - a), Math.max(-b, call - b)), share };
 }
 const UP_UNSURE = /^Our chart (never|seldom) 3-bets this hand, but (?:we could not check a 3-bet well enough to call it wrong|our own check could not show that a 3-bet is wrong)\.$/;
+/** Call against fold is settled and only the raise is open: first what is right, then that. */
+const SETTLED = /^(Calling|Folding) is right here\.$/;
+const STAYS_OPEN = /^(?:(Our own check could not show that a 3-bet is worse|How a 3-bet compares was not measured well enough)|How a 4-bet compares was not measured), so it does not count\.$/;
+function calledSettled(text, d, i) {
+  const k = SETTLED.exec(text)[1].slice(0, 4).toLowerCase();
+  const g = (t) => model.grade(d, d.acts.findIndex((a) => a.t === t));
+  const [mine, rest] = k === "call" ? ["c", "f"] : ["f", "c"];
+  const r = measuredBB(d);
+  return model.isAggro(d.acts[i]) && model.grade(d, i).tied === "rough" && model.counts(g(mine)) && g(mine).score === 100 && model.counts(g(rest)) && g(rest).score < 100 && (!r || (r[0] === k && !r[7]));
+}
+function calledOpen(text, d, i) {
+  const own = STAYS_OPEN.exec(text)[1];
+  const t = seldomUp(d);
+  return model.isAggro(d.acts[i]) && model.grade(d, i).tied === "rough" && (own ? !!t && !t.wrong && !t.ahead && /^Our own/.test(own) === t.solved : !t);
+}
 const UP_GOOD = /^Our chart (never|seldom) 3-bets this hand, but by our own check a 3-bet is a good play here too\.$/;
 const UP_OFF = /^Our chart (mostly 3-bets this hand|3-bets this hand now and then), but by our own check that falls behind, so we call it neither right nor wrong\.$/;
 /** A hand the chart 3-bets where the call is right as well. */
@@ -1212,7 +1227,7 @@ export function fineFault(p, d, i) {
 }
 export const WRONG = /^(Folding|Checking|Calling|Raising|Betting) is (?:(?:very likely |probably )?a (?:small |big )?mistake here|wrong here most of the time)\.$/;
 /** Do the first words call the hand close, first in or in the big blind? */
-const nearFirst = (p) => { const s = sentences(p.text)[0]; return NEAR.test(s) || BB_NEAR.test(s) || UP_UNSURE.test(s) || UP_OFF.test(s); };
+const nearFirst = (p) => { const s = sentences(p.text)[0]; return NEAR.test(s) || BB_NEAR.test(s) || UP_UNSURE.test(s) || UP_OFF.test(s) || (SETTLED.test(s) && STAYS_OPEN.test(sentences(p.text)[1])); };
 /** A choice of another kind that the app grades as wrong is called wrong in the first sentence; what is uncertain is not. */
 export function verdictFault(p, d, i) {
   const [g, all] = [model.grade(d, i), model.grade(d, i, { simple: true })];
@@ -1272,6 +1287,8 @@ function run(rules, text, ...how) {
   if (SIZE.test(text)) return { kind: "plain: the verdict", ok: sizeWrong(text, how[1], how.at(-1)), text };
   if (NEAR.test(text)) return { kind: "plain: an open too close to call", ok: calledNear(text, how[1], how.at(-1)), text };
   if (UP_UNSURE.test(text)) { const [t, a] = [seldomUp(how[1]), how[1].acts[how.at(-1)]]; return { kind: "plain: a 3-bet nobody can call wrong", ok: !!t && !t.wrong && !t.ahead && a?.t === "r" && model.grade(how[1], how.at(-1)).tied === "rough" && (UP_UNSURE.exec(text)[1] === "never") === (t.share < 0.5) && /could not check/.test(text) === !t.solved, text }; }
+  if (SETTLED.test(text)) return { kind: "plain: call or fold is settled", ok: calledSettled(text, how[1], how.at(-1)), text };
+  if (STAYS_OPEN.test(text)) return { kind: "plain: a raise that stays open", ok: calledOpen(text, how[1], how.at(-1)), text };
   if (UP_GOOD.test(text)) { const [t, a] = [seldomUp(how[1]), how[1].acts[how.at(-1)]]; return { kind: "plain: a 3-bet that is good too", ok: !!t && t.ahead && a?.t === "r" && model.grade(how[1], how.at(-1)).grade === "good" && (UP_GOOD.exec(text)[1] === "never") === (t.share < 0.5), text }; }
   if (LEVEL.test(text)) return { kind: "plain: 3-bet and call level", ok: calledLevel(text, how[1]), text };
   if (UP_OFF.test(text)) { const [t, a] = [upCount(how[1]), how[1].acts[how.at(-1)]]; return { kind: "plain: a 3-bet that chart and check disagree on", ok: !!t && t.behind && t.share >= 10 && a?.t === "r" && model.grade(how[1], how.at(-1)).tied === "rough" && /mostly/.test(text) === (t.share >= 50), text }; }

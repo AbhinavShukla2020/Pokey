@@ -175,8 +175,10 @@ for (const s in SEATS) test(`a 3-bet the chart seldom makes: a mistake or good o
     if (Object.values(n).reduce((x, y) => x + y) % 8 === 1 || want === "Good") { // the words take a while; test/tutor/pre-claims.mjs can read them all
       await D.rangeEquity(d);
       await W.meetPre(d);
+      const settled = ((r) => (r && r[0] !== "close" && !r[7] ? r : null))(file.marks[s][h]); // call against fold is sure: that is said first
       const [first, ...rest] = Y.why(d, j).plain.text.split(/(?<=\.) /);
-      assert.match(first, want === "Mistake" ? /^Raising is a (small )?mistake here\.$|^Raising is probably a mistake here\.$/ : want === "Good" ? /^Our chart (never|seldom) 3-bets this hand, but by our own check a 3-bet is a good play here too\.$/ : v ? /^Our chart (never|seldom) 3-bets this hand, but our own check could not show that a 3-bet is wrong\.$/ : /^Our chart (never|seldom) 3-bets this hand, but we could not check a 3-bet well enough to call it wrong\.$/, name);
+      assert.match(first, want === "Mistake" ? /^Raising is a (small )?mistake here\.$|^Raising is probably a mistake here\.$/ : want === "Good" ? /^Our chart (never|seldom) 3-bets this hand, but by our own check a 3-bet is a good play here too\.$/ : settled ? (settled[0] === "call" ? /^Calling is right here\.$/ : /^Folding is right here\.$/) : v ? /^Our chart (never|seldom) 3-bets this hand, but our own check could not show that a 3-bet is wrong\.$/ : /^Our chart (never|seldom) 3-bets this hand, but we could not check a 3-bet well enough to call it wrong\.$/, name);
+      if (settled && want === "Not sure") assert.equal(rest[0], v ? "Our own check could not show that a 3-bet is worse, so it does not count." : "How a 3-bet compares was not measured well enough, so it does not count.", name);
       assert.ok(rest.length && !/not a 3-bet/.test(rest.join(" ")), name);
     }
     const numbers = F.worthWords(d, j);

@@ -3,6 +3,7 @@ import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, troubleSay, uid 
 import { without } from "./join.js";
 import { CLASS, classOf, className, combo, name, pretty } from "./cards.js";
 import { headingOf, never } from "./honest.js";
+import { openRaise } from "./bb-exact.js";
 import { byCheck, checked, tooClose } from "./close-opens.js";
 import { AGAIN, RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, betterThan, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, margin, wrongLine, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
 import { card, gather, glide, pokerTable as tableOf, stepTable, tableTop, toldActs } from "./table.js";
@@ -674,7 +675,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   const rival = !g.close ? null : groups.filter((x) => x !== mine).sort((x, y) => (d.ev ? value(y) - value(x) : share(y) - share(x)))[0];
   // The share is that of betting or raising, whatever the size. Where a size was picked and the tiles show how that one does, the words say so.
   const does = kinds && !simple && isAggro(d.acts[i]) && share(mine) - d.freq[i] >= 0.01 ? `The solver ${d.acts[i].t === "b" ? "bets" : "raises"} ${pct(share(mine))} of the time, in several sizes` : `The solver does this ${pct(share(mine))} of the time`;
-  const cost = d.marks ? (counts(g) ? MARK_SAY : NO_MARK) : checked(d.freq, i) && !g.tied && counts(g) ? `${byCheck(d)}${d.freq.words && byCheck(d).includes("count") ? ", not by our chart" : " than our chart"}` : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? (g.near !== undefined ? `${g.near < 0.005 ? "A hair" : value2(g.near)} behind: does not count` : `${g.again && reasonsOf(d, i, { simple }).plain?.text.includes(AGAIN) ? "This" : unsureSay(g, value2)} does not count for or against you` /* the reason below begins with why */) : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
+  const cost = d.marks ? (counts(g) ? MARK_SAY : NO_MARK) : checked(d.freq, i) && !g.tied && counts(g) ? `${byCheck(d)}${d.freq.words && byCheck(d).includes("count") ? ", not by our chart" : " than our chart"}` : g.tied && openRaise(d, i) ? "" : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? (g.near !== undefined ? `${g.near < 0.005 ? "A hair" : value2(g.near)} behind: does not count` : `${g.again && reasonsOf(d, i, { simple }).plain?.text.includes(AGAIN) ? "This" : unsureSay(g, value2)} does not count for or against you` /* the reason below begins with why */) : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
     : g.loss === null ? g.score === 100 ? does
       : share(mine) < 0.005 ? `${cap(word(mine))} is almost never the solver's play` : `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`
     : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : does
@@ -709,6 +710,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   // Looks and is stands with the verdict. On a phone it takes the place of how often the solver does it (.pr-ontile): the tile above has that share.
   const looksEl = looks && (([, say, why]) => h("span.pr-looks", { class: g.score < 100 && (d.look || lookOf(d)).seems === kindOf(d.acts[i]) ? "twice" : "" }, say, why && h("span", why), "."))(/^([^:]*)(: .*)?\.$/.exec(looks));
   const onTile = looks && Math.abs((simple ? 0 : share(mine) - d.freq[i])) < 0.01 && [`The solver does this ${pct(share(mine))} of the time`, `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`, `${cap(word(mine))} is almost never the solver's play`].includes(cost1);
+  const onTiles = onTile || (looks && g.size?.mark === "unsure"); // a right bet whose size has no verdict: two lines at most
   const turned = !fresh && !e.since && counts(g) && turnSay(d.turn); // where the same hand is the other way round
   // One idea that comes back and a word on how rough the answer is: one paragraph.
   const rough = d.wide && !d.proxy && !d.doubt && WIDE;
@@ -722,7 +724,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     h("div.pr-grade", { role: "status", class: sized ? "sized" : "" },
       !sized && h("span.pr-mark", { class: tone(g) }, icon(gradeMark(g))),
       sized || h("h3", { class: tone(g) }, label),
-      sized ? h("span.num", !wrongSize(g) && (onTile ? h("span.pr-ontile", cost1) : cost1), looksEl) : e.since ? h("span.num", wrongSize(g) && counts(e.since) && e.since.score === 100 ? "This is the verdict from when you played it. Worked out again, the bet is still right, but your size comes too close to the best one to be called wrong." : ["This is the grade from when you played it. ", counts(e.since) ? `${d.freq.words ? `Since then ${byCheck(d).replace("By ", "")} found the ${kindOf(d.acts[top])} better` : `The solver's numbers have changed since: today ${word(mine)} is its play ${pct(share(mine))} of the time`}, and the grade would be ${GRADES[e.since.grade].label}.`
+      sized ? h("span.num", !wrongSize(g) && (onTiles ? h("span.pr-ontile", cost1) : cost1), looksEl) : e.since ? h("span.num", wrongSize(g) && counts(e.since) && e.since.score === 100 ? "This is the verdict from when you played it. Worked out again, the bet is still right, but your size comes too close to the best one to be called wrong." : ["This is the grade from when you played it. ", counts(e.since) ? `${d.freq.words ? `Since then ${byCheck(d).replace("By ", "")} found the ${kindOf(d.acts[top])} better` : `The solver's numbers have changed since: today ${word(mine)} is its play ${pct(share(mine))} of the time`}, and the grade would be ${GRADES[e.since.grade].label}.`
         : e.since.tied === "rough" ? "Since then we found that this hand is not measured well enough to call that wrong, so it would not be graded now." : e.since.tied ? "Since then this hand was measured to be close, so it would not be graded now." : "The solver's answer for this hand looks uncertain today, so it would not be graded now."])
         : h("span.num", g.score < 100 && best !== mine && !d.marks && ["Better: ", h("b", [best, ...betterThan(d, i, { simple: kinds }).map((j) => groups.find((x) => x.all.includes(j)))].filter((x, k, l) => x !== mine && l.indexOf(x) === k && (k === 0 || kindOf(d.acts[x.i]) !== kindOf(d.acts[top]))).map(word).join(" or ")), ". "], onTile ? h("span.pr-ontile", cost1) : cost1, looksEl)),
     lead && h("p.pr-soon", h("b", lead), rough && [" ", h("span.soft", rough)]),
@@ -1089,6 +1091,18 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     begin(d);
   }
   const spot = (d, text) => h("div.pr-spot", h("b", d.title), h("span.soft", text));
+  /** On a short phone the answer needs the room of the table: what lies on it in one row, and a tap brings the table back. */
+  const inShort = (d) => {
+    const u = unit().num;
+    const bets = d.seats.map((s, i) => ({ s, i })).filter(({ s, i }) => i !== d.hero.seat && !s.folded && s.bet > (d.street ? 0 : 1));
+    const top = bets.sort((x, y) => y.s.bet - x.s.bet)[0]?.s;
+    const el = h("button.pr-strip", { type: "button", "aria-expanded": "false", "aria-label": `Your hand ${d.hero.cards.map((c) => name(c)).join(" ")}${d.board.length ? `, board ${d.board.map((c) => name(c)).join(" ")}` : ""}, pot ${u(d.pot)}${top ? `, ${top.name} ${u(top.bet)}` : ""}. Show the table`, onclick: () => el.setAttribute("aria-expanded", String(stage.classList.toggle("whole"))) },
+      h("span.cards", d.hero.cards.map((c) => card(c, { small: true }))), h("span.cards", d.board.map((c) => card(c, { small: true }))),
+      h("span.num", h("span", "Pot ", h("b", u(d.pot))), top && h("span", `${top.name} `, h("b", u(top.bet)))), h("i"));
+    stage.classList.remove("whole");
+    stage.querySelector(".pr-strip")?.remove();
+    stage.append(el);
+  };
   /** Said once ever, after three replays skipped in a row: they can stay away. The same setting stands in the menu. */
   function offerSkip() {
     setSetting("playOutAsked", true);
@@ -1345,6 +1359,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     root.classList.remove("asking");
     glide(stage.querySelector(".felt"));
     root.classList.add("done");
+    inShort(d);
     paintBar();
     const stand = steps(!!d.step);
     const l = !leant && !test && d.street > 0 && !(d.toCall > 0) && leaning();
@@ -1692,6 +1707,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     now = on ? { d: e.d, e } : null;
     root.className = "pr split done";
     fill(stage, h("div.pr-spot", h("b", e.d.title), h("span.soft", story(e.d))), pokerTable(e.d));
+    inShort(e.d);
     fill(fb, feedback(e, { answers: run.all, onStar: e.d.proxy || e.d.rough ? null : () => run.star(e) }));
     fill(dock, told(e), h("div.pr-on", btn(".main.pr-next", [on ? "Next spot" : "Back", h("kbd", "space")], (onSpace = () => {
       onSpace = null;

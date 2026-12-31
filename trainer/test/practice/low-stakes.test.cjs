@@ -32,7 +32,7 @@ const shots = process.argv[2];
           await p.waitForTimeout(400); // a tap right after a change is taken for the second half of a double tap
           await p.locator(".pr-dock .act").first().click();
           await p.waitForSelector(".pr.done .pr-next");
-          await p.waitForSelector(".co-why .co-lead");
+          await p.waitForSelector(".co-why :is(.co-lead, .co-tip)");
           await p.waitForTimeout(500);
           const text = await p.evaluate(() => { const e = document.querySelector(".co-low"); return e && !e.hidden ? e.innerText : ""; });
           if (text) return text;
@@ -48,7 +48,7 @@ const shots = process.argv[2];
         const box = (s) => document.querySelector(s).getBoundingClientRect();
         const next = box(".pr-next").top;
         const sizes = [...document.querySelectorAll(".co-low *")].map((e) => parseFloat(getComputedStyle(e).fontSize));
-        return { lead: box(".co-lead").bottom, tip: (document.querySelector(".co-tip") || document.querySelector(".cf")).getBoundingClientRect().top, low: box(".co-low").top, said: box(".co-low p").bottom, end: box(".pr-dock").top, next, rule: document.querySelector(".co-tip")?.getBoundingClientRect().bottom || 0, small: Math.min(...sizes), wide: document.documentElement.scrollWidth - innerWidth };
+        return { lead: box(document.querySelector(".co-lead") ? ".co-lead" : ".pr-grade").bottom, tip: (document.querySelector(".co-tip") || document.querySelector(".cf")).getBoundingClientRect().top, low: box(".co-low").top, said: box(".co-low p").bottom, end: box(".pr-dock").top, next, rule: document.querySelector(".co-tip")?.getBoundingClientRect().bottom || 0, small: Math.min(...sizes), wide: document.documentElement.scrollWidth - innerWidth };
       });
       if (shots) await p.screenshot({ path: `${shots}/low-${name}.png` });
       const first1 = await p.evaluate(() => document.querySelector(".pr-fb").classList.contains("rule-first"));

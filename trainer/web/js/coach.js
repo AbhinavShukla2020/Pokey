@@ -243,15 +243,21 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   const ready = drills.rangeEquity(d, () => !gone).catch(() => {}).then(() => (met = true));
   // Against the players one meets at low stakes: a part of its own under the solver's reason, never mixed with it.
   const low = h("section.co-low", { hidden: true, "aria-label": "At low stakes" });
+  // On a short phone it is one line, and the rest one tap away (css/practice.css). What stands there unread was not said.
+  const seen = () => { const j = low.querySelector(".co-judge"); if (j && getComputedStyle(j).display !== "none") said = true; };
+  const more = h("button.co-all", { type: "button", "aria-expanded": "false", onclick: () => { more.setAttribute("aria-expanded", String(low.classList.toggle("open"))); more.textContent = low.matches(".open") ? "Less" : "More"; seen(); } }, "More");
   if (!isOff()) ready.then(() => !gone && meetLow(d)).then(() => {
     const x = !gone && lowStakes(d, chosen, { simple: !!ctx.sm });
     if (!x || (x.same && !x.wrong && alike.has(x.text))) return;
     const again = x.same && alike.has(x.text) && /^Play it like the solver\. /.test(x.text); // its reason was read before
     if (x.same) alike.add(x.text);
     low.hidden = false;
-    fill(low, h("p", h("b", "At low stakes: "), again ? "Play it like the solver." : unit().text(x.text)), !said && h("p.soft.co-judge", JUDGEMENT));
+    low.classList.toggle("other", !x.same); // another play than the solver's: its condition is not cut off
+    fill(low, h("p", h("b", "At low stakes: "), again ? "Play it like the solver." : unit().text(x.text)), !said && h("p.soft.co-judge", JUDGEMENT), more);
     explainWords([low]);
-    said = true;
+    seen();
+    // "More" only where there is more: words that are cut off, or the word on judgement.
+    requestAnimationFrame(() => { const p = low.querySelector("p"); low.classList.toggle("more", p.scrollWidth > p.clientWidth + 1 || p.scrollHeight > p.clientHeight + 4 || (!x.same && !!low.querySelector(".co-judge"))); });
   }).catch(() => {});
   const fresh = isBeginner();
   const plan = fresh ? null : planStrip(d); // the rest of the hand, after a flop or a turn

@@ -122,7 +122,7 @@ export function costWords(q, i) {
   const g = gradeOf(q, i);
   if (q.mk) return (counts(g) ? MARK_SAY : NO_MARK).replace(/\.$/, "");
   const near = nearly(g, q, i);
-  if (near) return `${near.say}${g.tied ? " It does not count" : ""}`;
+  if (near) return `${near.say}${g.tied && !/does not count\.$/.test(near.say) ? " It does not count" : ""}`;
   if (!counts(g)) return `${unsureSay(g)} does not count`;
   if (g.loss === null && checked(told(q), i)) return turnedSay(openOf(thin(q))).replace(/\.$/, "");
   if (g.loss === null) return `The solver does this ${q.fr[i] < 0.005 ? "almost never" : pct(q.fr[i]) + " of the time"}`;
