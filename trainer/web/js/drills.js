@@ -396,7 +396,7 @@ async function preflopDeal(what, opt) {
     const from = left && book.filter((s) => left.get(s));
     const often = (s) => (s.to === 2.5 ? 2 : 1) * (opt.pos?.[names[s.hero]] ?? 1) * sum(lines.map((l) => (l.hero === s.hero && fitsLine(l.line, s.line) ? l.w : 0)));
     const spot = from?.length ? from[draw(from.map(often))] : null;
-    const plan = spot || lines[draw(lines.map((l) => ((opt.wide === false && loosely(l.line, n)) || (only && !sureLine(l.line, { n })) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
+    const plan = spot || lines[draw(lines.map((l) => ((only ? !sureLine(l.line, { n }) : opt.wide === false && loosely(l.line, n)) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
     const stack = only ? 100 : pick(stacks || [100, 100, 100, 100, 100, 100, 60, 150]);
     const line = spot ? [...spot.line] : await sizeLine(plan.line, stack, n, what.live);
     const pf = line && (await openingChart(line, preOpt(stack, n)));

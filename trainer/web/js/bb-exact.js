@@ -176,6 +176,7 @@ export function mayDeal(q) {
   return !!o && o.how === "clear" && o.three.up < OFTEN;
 }
 export function unmeasured(q, i) {
+  if (q?.ev ?? q?.e) return ""; // values for every action are better than this
   const { pot, k } = placeOf(q) ?? {};
   const act = pot && q.acts?.[i];
   if (!act) return "";

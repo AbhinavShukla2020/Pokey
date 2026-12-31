@@ -60,7 +60,7 @@ test("the drill deals clear hands only, both answers, at six and eight seats", a
   for (const seats of [6, 8]) {
     const n = { call: 0, fold: 0 };
     for (let go = 0; go < 40; go++) {
-      const d = await drill.make({ seats, level: 2 });
+      const d = await drill.make({ seats, level: 2, wide: false });
       assert.ok(B.mayDeal(d) && T.sureLine(d.line, { n: seats }), d.key);
       assert.ok(!d.wide && !d.doubt, "no doubt is shown on a measured hand");
       n[M.kindOf(d.acts[M.mainOf(d)])]++;

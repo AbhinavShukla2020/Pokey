@@ -857,7 +857,7 @@ function preWords(d, i, opt) {
   const x = becausePre(d);
   const m = d.meet;
   const o3 = openOf(d);
-  if (o3?.three && m) return threeWords(d, i, m, o3, opt);
+  if (o3?.three && m && !d.ev) return threeWords(d, i, m, o3, opt);
   if (!x) return m?.pre ? unknown(d, i, m, opt) : null;
   const hand = className(classOf(...d.hero.cards));
   const r = m.raise;
