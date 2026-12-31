@@ -17,6 +17,13 @@
 //
 // At seven and eight seats the same spots count once the extra first seats have folded: what is left has the very same charts and
 // ranges as at six, for all 169 hands (test/eight/same.test.mjs fails when that is no longer so). Pots an extra seat plays stay out.
+//
+// What a drill must show to be on SURE (put together from bot/eval/pot-trust-plan.md, RIVER-RIGHT.md and SIZE-LATE.md; all three points):
+//   1. the solve is close: it is exact, or its marks were held against an exact one
+//   2. the starting ranges do not decide it: solved again with those of three other sources, at most 1.5% of the grades turn and at most 0.3% turn at a cost of 2.5% of the
+//      pot or more (both also with one standard error added), and at most 10% of the "wrong" are false
+//   3. enough is said: at least 40% of the plays have a grade, and the solver's own play can be called right, so that a right answer does not go without one
+// A check by another solver that was given our ranges shows 1 only. Drills with three players, point by point: bot/eval/THREE-SURE.md.
 import * as store from "./store.js";
 
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
