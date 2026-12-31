@@ -28,7 +28,7 @@ async function bytes(kind, id, list) {
     if (!file) throw sorry();
     const text = await textOf(file, sorry);
     try {
-      return kind === "flops" ? flopOf(text, id) : bytesOf(partOf(text, id));
+      return kind === "flops" ? flopOf(text, id) : bytesOf(text.includes(',\n"pots":[\n') ? partOf(text, id) : text);
     } catch {
       throw sorry(); // where nothing can be checked by its sum
     }
@@ -63,7 +63,7 @@ export function partOf(text, id) {
 /** The bytes of one flop out of a file of several (`packText` in trainer/plain.mjs says how it is laid out). Only what belongs to it is read. */
 export function flopOf(text, id) {
   const { head: { group = 0, tree, ...own }, nodes } = JSON.parse(partOf(text, id));
-  const { same, ranges, trees } = JSON.parse(text.split("\n", 2)[1].slice('"shared":'.length, -1))[group];
+  const { same, ranges, trees } = [JSON.parse(text.split("\n", 2)[1].slice('"shared":'.length, -1))].flat()[group];
   const head = { ...same, ...own };
   if (!head.hands) {
     const on = new Set(parse(head.board));

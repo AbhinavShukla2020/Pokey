@@ -103,7 +103,11 @@ export function potText(b) {
 /** Several pots in one file. `list`: [{id, text: potText}]. */
 export const packPots = (list) => `{"about":${JSON.stringify(`Several pots. Each has its id, then what follows. ${POT}`)},\n"pots":[\n${list.map(({ id, text }) => `{"id":${JSON.stringify(id)}${text.slice(text.indexOf(",\n"))}`).join(",\n")}\n]}`;
 
-const PACK = `Flops solved by Pokey for two players. ${CARDS} shared: what the flops of a kind of pot have in common, once for each kind in the file. same belongs to every head. ranges: for each player their hands and weights in thousandths; on a flop those without its cards. `
+const PACK = `Flops of one kind of pot, solved by Pokey for two players. ${CARDS} shared: what the flops have in common. same belongs to every head. ranges: for each player their hands and weights in thousandths; on a flop those without its cards. `
+  + "trees: lists of decisions, where s is the way there, p the player, acts what they can do. A flop has its id, a head (the board, tree: which of those lists, nodes: how often each action is taken there and what it is worth on average) and one line for each decision. "
+  + `${ROWS}flop. ${FREQ}`
+  + "ev: what each action is worth in hundredths of a big blind, money already in the pot not counted (-32768: not known).";
+const PACKS = `Flops solved by Pokey for two players. ${CARDS} shared: what the flops of a kind of pot have in common, once for each kind in the file. same belongs to every head. ranges: for each player their hands and weights in thousandths; on a flop those without its cards. `
   + "trees: lists of decisions, where s is the way there, p the player, acts what they can do. A flop has its id, a head (the board, group: which of the shared ones, left out for the first, tree: which of those lists, nodes: how often each action is taken there and what it is worth on average) and one line for each decision. "
   + `${ROWS}flop. ${FREQ}`
   + "ev: what each action is worth in hundredths of a big blind, money already in the pot not counted (-32768: not known).";
@@ -128,12 +132,13 @@ export function flopLines(b) {
     });
   }).join(",\n");
 }
-/** Several flops in one file, those of a kind of pot one behind the other. `list`: [{match, id, raw: the unpacked .bin, text: its flopLines}]. */
+/** Several flops in one file, those of a kind of pot one behind the other. `list`: [{match, id, raw: the unpacked .bin, text: its flopLines}]. With one kind only, shared is no list. */
 export function packText(list) {
   const J = JSON.stringify;
   const pots = [...new Set(list.map((x) => x.match))];
   const parts = pots.map((m, k) => shared(list.filter((x) => x.match === m), k));
-  return `{"about":${J(PACK)},\n"shared":[${parts.map((x) => x.said).join()}],\n"flops":[\n${parts.flatMap((x) => x.lines).join(",\n")}\n]}`;
+  const one = parts.length === 1;
+  return `{"about":${J(one ? PACK : PACKS)},\n"shared":${one ? parts[0].said : `[${parts.map((x) => x.said).join()}]`},\n"flops":[\n${parts.flatMap((x) => x.lines).join(",\n")}\n]}`;
 }
 /** Flops of one kind of pot, the `at`th in the file: what they have in common, and each with the rest. */
 function shared(list, at) {

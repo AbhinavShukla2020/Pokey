@@ -102,6 +102,13 @@ export function together(list, most = TOGETHER) {
   return out;
 }
 
+/**
+ * The folders of data/ whose files are of that size already. The others are cut as they were before, to the last byte, so that their names stay. A folder that comes in here
+ * gets new names for all its files, and a version holds old and new ones together while it is published: one or two folders a release ("next", "multi", "flops"; HANDOFF.md).
+ */
+export const SWITCHED = ["next"];
+const BEFORE = 800e3;
+
 /** The last files of the pots, where they are far from full, go together: what comes in here has flops of one pot in each file. */
 export function joined(packs, most = TOGETHER) {
   const out = [];
@@ -144,7 +151,7 @@ export function recut(texts, most = NEXT) {
   return files;
 }
 
-export async function prepare(dir) {
+export async function prepare(dir, switched = SWITCHED) {
   const at = (f) => path.join(dir, f);
   const raw = fs.readFileSync(at("data/preflop.bin"));
   const charts = pack(raw, reader(at("js/worker.js")));
@@ -171,9 +178,12 @@ export async function prepare(dir) {
       return kind === "flops" ? flopFor(x.match, x.id, b) : { match: x.match, id: x.id, text: packSolved(b, bytesOf) };
     });
     const file = {};
-    const packs = kind === "flops" ? joined(together(texts)) : together(texts.map((x) => ({ ...x, match: "pots" })));
+    const large = switched.includes(kind);
+    const packs = kind === "flops" ? (large ? joined(together(texts)) : together(texts, BEFORE))
+      : large ? together(texts.map((x) => ({ ...x, match: "pots" }))) : texts.map((x) => ({ match: x.id, flops: [x] }));
     for (const { match, flops } of packs) {
-      const name = put(`${kind}/${match}-${flops.length}`, ".json", kind === "flops" ? packFlops(flops, flopOf) : packSeveral(flops, partOf));
+      const name = kind === "flops" ? put(`${kind}/${match}-${flops.length}`, ".json", packFlops(flops, flopOf))
+        : large ? put(`${kind}/${match}-${flops.length}`, ".json", packSeveral(flops, partOf)) : put(`${kind}/${match}`, ".json", flops[0].text);
       for (const x of flops) file[x.id] = name;
     }
     const l = plain.map((x) => ({ ...x, file: file[x.id] }));
@@ -183,12 +193,12 @@ export async function prepare(dir) {
     gone.push(list);
     page = page.replaceAll(list, names[kind]); // it is asked for ahead
   }
-  // The turn over the flops of a pot (turns.mjs) and the turn cards behind single flops (next-card.mjs) are plain numbers already and keep every byte. Only their names change, and their list says which file is which.
+  // The turn over the flops of a pot (turns.mjs) and the turn cards behind single flops (next-card.mjs) are plain numbers already and keep every line. Their list says which file is which.
   for (const kind of ["turns", "next"]) {
     if (!fs.existsSync(at(`data/${kind}/index.json`))) continue;
     const list = JSON.parse(fs.readFileSync(at(`data/${kind}/index.json`), "utf8"));
     const files = {};
-    if (kind === "next") {
+    if (kind === "next" && switched.includes(kind)) {
       for (const m of Object.keys(list.pots)) for (const stem of [m, `bb-${m}`]) {
         const own = fs.readdirSync(at("data/next")).filter((f) => f.startsWith(`${stem}-`) && /^\d{1,3}\.json$/.test(f.slice(stem.length + 1))).map((f) => `data/next/${f}`).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
         if (!own.length) continue;

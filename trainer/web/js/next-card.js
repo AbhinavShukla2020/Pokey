@@ -141,7 +141,8 @@ function get(f) {
 /** The file of the `i`th flop of a pot; `name` is the pot, or bb- and the pot. */
 async function fileOf(name, i) {
   const { files } = await listed();
-  return get(files ? files[name].findLast(([first]) => first <= i)[1] : `data/next/${name}-${Math.floor(i / PART) + 1}.json`);
+  const part = `${name}-${Math.floor(i / PART) + 1}`;
+  return get(files?.[name]?.findLast(([first]) => first <= i)[1] || files?.[part] || `data/next/${part}.json`);
 }
 export const listed = () => get(globalThis.window?.pokeyData?.next || "data/next/index.json");
 /** Is there anything to show for this flop? Never fails: without the list there is no link. */
