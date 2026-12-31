@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { install, stopWorkers } from "../core/shim.mjs";
 import { TOGETHER, flopFor, packFlops, sameFlop, together } from "../../pack.mjs";
 import { listText } from "../../plain.mjs";
-import { batches, liveOf, plan } from "../../batches.mjs";
+import { CALL, VERSION, liveOf, plan } from "../../batches.mjs";
 
 /* ---------- a small IndexedDB: enough for js/kept-files.js, with a disk that can be full ---------- */
 const disk = { files: new Map(), notes: new Map(), room: Infinity };
@@ -229,39 +229,46 @@ test("the list that ships says what its pots have in common once, and names ever
   assert.equal(listText(l), text);
   assert.deepEqual(l.map((x) => x.id + ".bin").sort(), fs.readdirSync(dir).filter((f) => f.endsWith(".bin")).sort());
 });
-test("publishing in several calls: the app comes last and whole", () => {
-  const data = Array.from({ length: 600 }, (_, i) => [`data/flops/p-${i.toString(16).padStart(12, "0")}.json`, 5e5]);
-  const app = [["index.html", 1e5], ["js/app.js", 1e5], ["data/worth.json", 1e5]];
-  const calls = batches([...data, ...app], new Set([data[0][0]]));
-  assert.equal(calls.flat().length, 602);
-  assert.ok(calls.every((c) => c.length <= 250 && c.filter((f) => f.startsWith("data/flops")).length * 5e5 <= 60 * 2 ** 20));
-  assert.ok(app.every(([f]) => calls.at(-1).includes(f)));
-  assert.deepEqual(batches(app), [app.map(([f]) => f)]);
-  assert.throws(() => batches([["data/a-0123456789ab.json", 40 * 2 ** 20]]), /bigger/);
-});
-test("publishing: no version on the way holds more than 512 files, and old files stay until the last call where they can", () => {
+test("publishing: no call has more than its paths and bytes, no version more than 512 files, and neither the live page nor the new one ever lacks a file", () => {
   const data = (x, n, size) => Array.from({ length: n }, (_, i) => [`data/flops/${x}-${i.toString(16).padStart(12, "0")}.json`, size]);
-  const app = Array.from({ length: 90 }, (_, i) => [`js/a${i}.js`, 1e4]);
-  const steps = (oldN, newN, size) => {
-    const files = [...data("new", newN, size), ...app];
-    const live = new Set([...data("old", oldN, size), ...app].map(([f]) => f));
-    const sizes = new Map(files);
+  const app = (n) => [["index.html", 1e5], ...Array.from({ length: n }, (_, i) => [`js/a${i}.js`, 1e4])];
+  /** Goes through the calls as the host does. `was`, `now`: [[name, bytes]] of the live and the new version. */
+  const steps = (was, now, opt) => {
+    const live = new Set(was.map(([f]) => f));
+    const sizes = new Map(now);
     const have = new Set(live);
-    const calls = plan(files, live);
+    const calls = plan(now, live, opt);
+    let fresh = false;
     for (const c of calls) {
-      assert.ok(c.add.length <= 250 && c.add.reduce((s, f) => s + sizes.get(f), 0) <= 60 * 2 ** 20);
+      assert.ok(c.add.length + c.remove.length <= 256 && c.add.reduce((s, f) => s + sizes.get(f), 0) <= 64 * 2 ** 20);
       assert.ok(c.remove.every((f) => have.has(f) && !sizes.has(f)));
       c.remove.forEach((f) => have.delete(f)), c.add.forEach((f) => have.add(f));
-      assert.ok(have.size <= 512, `${have.size} files`);
+      assert.ok(have.size <= VERSION, `${have.size} files`);
+      fresh ||= c.add.includes("index.html");
+      if (!fresh) assert.ok(!c.add.some((f) => live.has(f)), "nothing of the live page is written over before index.html");
+      if (!opt?.early) assert.ok((fresh ? [...sizes.keys()] : [...live]).every((f) => have.has(f)), "a file is missing on the way");
     }
     assert.deepEqual([...have].sort(), [...sizes.keys()].sort());
-    assert.ok(app.every(([f]) => calls.at(-1).add.includes(f)));
     return calls;
   };
-  assert.ok(steps(100, 200, 5e5).every((c) => !c.early), "room for both");
-  assert.ok(steps(300, 270, 1e5).every((c) => !c.early), "the rest goes along with the app");
-  assert.ok(steps(400, 400, 1e5).some((c) => c.early), "too many for both: said so");
-  assert.throws(() => plan([...data("new", 500, 1), ...app]), /holds 512/);
+  assert.equal(steps([], app(5)).length, 1);
+  assert.equal(steps([...data("old", 20, 1e5), ...app(90)], [...data("new", 20, 1e5), ...app(90)]).length, 1, "with little data one call does for everything");
+  // Room for both; 200 new ones and 150 old ones that leave are too many paths for one call.
+  const roomy = steps([...data("old", 150, 5e5), ...app(90)], [...data("new", 200, 5e5), ...app(90)]);
+  assert.ok(roomy.length > 2);
+  // The live version is nearly full: some data comes with index.html, and as many leave there.
+  const full = steps([...data("old", 330, 1e5), ...app(80)], [...data("new", 150, 6e5), ...app(80)]);
+  const turn = full.find((c) => c.add.includes("index.html"));
+  assert.ok(turn.add.some((f) => f.startsWith("data/")) && turn.remove.length);
+  // A great many old files leave after the app, in calls of their own.
+  const many = steps([...data("old", 400, 1e4), ...app(20)], [...data("new", 10, 1e4), ...app(20)]);
+  assert.ok(many.length > 1 && many.slice(1).every((c) => !c.add.length && c.remove.length <= CALL.files));
+  // No way without a gap: refused, or said so.
+  const [was, now] = [[...data("old", 400, 1e5), ...app(90)], [...data("new", 400, 1e5), ...app(90)]];
+  assert.throws(() => plan(now, new Set(was.map(([f]) => f))), /no room.*--early/);
+  assert.ok(steps(was, now, { early: true }).some((c) => c.early));
+  assert.throws(() => plan([...data("new", 500, 1), ...app(90)]), /holds 512/);
+  assert.throws(() => plan([["data/a-0123456789ab.json", 40 * 2 ** 20]]), /bigger/);
 });
 test("publishing: what is there with the same content is not sent again, and an app of more files than one call takes goes out by its changes", () => {
   const sum = (x) => createHash("sha256").update(x).digest("hex");

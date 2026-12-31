@@ -12,7 +12,7 @@ import zlib from "node:zlib";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { chartsText, flopLines, listText, packText, solvedText } from "./plain.mjs";
+import { chartsText, flopLines, listText, packText, potText } from "./plain.mjs";
 
 const HANDS = 169;
 const sha = (b) => createHash("sha256").update(b).digest("hex");
@@ -57,7 +57,7 @@ const unpacked = (b) => (b[0] === 0x1f && b[1] === 0x8b ? zlib.gunzipSync(b) : b
 /** A pot as text, checked. `b`: its .bin file. */
 export function packSolved(b, bytesOf) {
   const raw = unpacked(b);
-  const text = solvedText(raw);
+  const text = potText(raw);
   if (!raw.equals(Buffer.from(bytesOf(text)))) throw new Error("a solution does not come out the same: nothing was written");
   return text;
 }
