@@ -9,7 +9,7 @@ import { pct, sum } from "./util.js";
 import { combo, read } from "./cards.js";
 import { isHint, doubtful, isAggro, mainOf, price } from "./model.js";
 import { MARK_SAY, NO_MARK } from "./how-exact.js";
-import { and, byKind, doubtOf, faced, kindNames, kindOf, notYet } from "./multiway-lib.js";
+import { and, byKind, CHECKING, doubtOf, faced, kindNames, kindOf, notYet } from "./multiway-lib.js";
 import { optionNames } from "./tutor-facts.js";
 
 const NAMES = ["", "", "two", "three", "four", "five", "six", "seven", "eight"];
@@ -100,7 +100,7 @@ export function markLine(d, i) {
 }
 /** The line about the doubt, with what is not in doubt. */
 export function openLine(d) {
-  if (d.multi.node.doubt === null) return "Spots like this one are not graded: the solution is too rough to say that a single play is right or wrong. Say so once. Do not call the player's choice right or wrong, name no choice as the better one, and do not read a gap between the EVs as a mistake. What the hand is, what it wins against everybody and what the price asks for hold all the same.";
+  if (d.multi.node.doubt === null) return `${d.multi.node.notYet === CHECKING ? CHECKING : "Spots like this one are not graded: the solution is too rough to say that a single play is right or wrong."} Say so once. Do not call the player's choice right or wrong, name no choice as the better one, and do not read a gap between the EVs as a mistake. What the hand is, what it wins against everybody and what the price asks for hold all the same.`;
   const s = settled(d);
   if (s) return `Not in doubt: folding is wrong here. Dealt out, the hand wins ${pct(s.eq)} and a call asks for ${pct(s.need)}, and in the solution going on is worth ${(Math.max(...d.ev)).toFixed(2)} bb against 0 for a fold. In doubt: which of the other choices is best. With this many players the solution cannot rank them, so call none of those better.`;
   return `With this many players the solution cannot tell the best choices apart here, so its answer for this hand is uncertain. Say so, and do not call the player's choice a mistake.${leansFold(d) ? ` Every figure leans to folding, though: the hand wins ${pct(d.multi.hand.eq)} against everybody, the price asks for ${pct(price(d).need)}, and every other choice loses in the solution. Call that a lean, not a proof.` : ""}`;
