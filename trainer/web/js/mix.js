@@ -24,8 +24,8 @@ export const fits = (street, c = choice()) => c === "both" || (c === "pre") === 
 export const HARDNESS = [["adapts", "Adapts"], ["hard", "Hard"]];
 /** "adapts": as hard as the player does well. "hard": only hands that simple rules get wrong, and some that look the same and are not (AIMS in drills.js). Beginner mode has steps of its own. */
 export const hardness = () => (!isBeginner() && store.get("meta", "settings")?.hardness === "hard" ? "hard" : "adapts");
-/** Can a drill be asked for hard hands only? Not one that chooses its hands by itself, as the pairs of flops do. Those with three or more players have a way of their own (dealHard in multiway.js). */
-export const canHard = (d) => !!d && !d.own && !d.pairs && !d.sizes && (!d.spec?.study || !!d.spec.study.flops);
+/** Can a drill be asked for hard hands only? Not one that chooses its hands by itself, as the pairs of flops do. Those with three or more players have a way of their own (dealHard in multiway.js), but for `thin` ones: too few hands there fool anybody. */
+export const canHard = (d) => !!d && !d.own && !d.pairs && !d.sizes && !d.thin && (!d.spec?.study || !!d.spec.study.flops);
 /** Was a spot dealt for the choice as it stands? */
 export const suits = (d) => d.kind === "question" || !!d.picked === (hardness() === "hard");
 const ALL_SEEN = "You have had all the hard hands we have ready for this choice.";
@@ -107,7 +107,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     if (e.spent) done.add(d.id);
     throw e;
   });
-  const left = (l) => (hardness() === "hard" ? l.filter((d) => canHard(d) && !d.thin && !done.has(d.id)) /* thin: too few hands there fool anybody */ : l);
+  const left = (l) => (hardness() === "hard" ? l.filter((d) => canHard(d) && !done.has(d.id)) : l);
   const note = (d) => {
     next.note(drillOf(d) || d);
     return d;

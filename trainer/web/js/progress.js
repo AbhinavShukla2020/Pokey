@@ -19,7 +19,7 @@ import { leanOf, leanSay, leanWord } from "./lean.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
 import { crowdSay } from "./crowd.js";
 import { GRADES, STREETS, tooFine } from "./model.js";
-import { guessedIn, noLonger, otherRaise } from "./guessed-answers.js";
+import { guessedIn, noLonger, otherRaise, riversKept } from "./guessed-answers.js";
 import { crowdView, date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
 import { whenLine, wonLine, worksView } from "./retest-view.js";
 import { skillRow, tests } from "./skill-card.js";
@@ -736,6 +736,7 @@ export async function show(el) {
   const stop = store.watch(draw);
   watchers.add(drawCoach);
   draw();
+  riversKept(store).then((n) => n && ((sig = ""), draw())); // old river answers count once the file of today was asked
   closeOpens().then(() => ((listed = true), (sig = ""), draw()));
   drillsReady().then((m) => ((drills = m), draw()));
   aiReady().then((r) => ((why = r.ok ? null : r.why), drawCoach()));

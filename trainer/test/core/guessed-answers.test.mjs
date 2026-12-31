@@ -65,8 +65,9 @@ test("the table's running totals leave the same answers out, once", async () => 
 test("answers on streets that are not graded any more count no more and are shown as uncertain; the others stay", async () => {
   const { UNGRADED, noLonger } = await import("../../web/js/guessed-answers.js");
   const { DOUBT } = await import("../../web/js/multiway-lib.js");
+  const { RIVERS } = await import("../../web/js/model.js"); // of today: older ones are looked up in the file first (test/multiway/steady.test.mjs)
   const shut = (s, n) => s === 1 || DOUBT.stored[s][n] === null; // flops with several players always are
-  const mw = (id, s, more) => later(undefined, s, "BTN limps, SB calls, BB checks", { d: "mw-limp", k: `mw|${id}|${s - 1}.0`, x: undefined, ...more });
+  const mw = (id, s, more) => later(undefined, s, "BTN limps, SB calls, BB checks", { d: "mw-limp", k: `mw|${id}|${s - 1}.0`, x: undefined, rv: RIVERS, ...more });
   const hands = [mw("limp3-Kd8c5h", 1), mw("limp3-Kd8c5h", 2), mw("limp3-Kd8c5h", 3), mw("btn-sb-bb-Kd8c5h", 1), mw("limp3-9s8s6d", 1, { g: "best", l: 0 })];
   const was = JSON.stringify(hands);
   const gone = hands.map((a) => shut(a.s, 3));

@@ -271,6 +271,7 @@ if (atOnce) {
 }
 async function start() {
   const opening = store.open();
+  opening.then(() => import("./guessed-answers.js")).then((m) => m.riversKept(store)).catch((e) => console.warn("rivers", e)); // a file is asked for only where old answers need it
   store.watch(applyTheme);
   applyTheme();
   const solver = () => engine().ready.catch(() => {});
