@@ -245,6 +245,7 @@ function post(d, i, opt) {
   if (beaten) main = join([stand(d, m), "When this bet is called, you are beaten more often than not.", m.last ? "So check and show your hand." : "So a bet gains nothing. Check."]);
   const near = ["lean", "same"].includes(x.code);
   const g = grade(d, i, opt);
+  if (x.code === "size" && counts(g) && g.score === 100) main = fineSize(main);
   // Folding and raising can be close and this size of raise a mistake all the same.
   // The best play in a size that is graded wrong: usually because() speaks about the size (x.code "size"), and where it does not, the verdict does.
   const whole = grade(d, i, { simple: true });
@@ -596,6 +597,8 @@ function either(d, m, b, best, alt, x) {
   const more = !m.later ? "" : gap > 0.05 && m.kept < m.equity ? `You would win often enough for this bet alone, but more bets can follow, and they eat up the difference.` : gap < -0.05 && m.kept > m.equity ? "You are short of the price for now, but you can win more later when you improve." : "";
   return join([story(d, m), more || (Math.abs(gap) <= 0.05 ? `${priced(d)}, and that is about how often you do.` : stand(d, m))]);
 }
+/** A size that the solver uses often is graded right though it earns less: then the words for the right idea at another size call it fine first. */
+const fineSize = (text) => text.replace(/^The right idea, but (?:too (big|small)|another size earns more with this hand)\./, (_, w) => `This size is fine too, but ${w ? `a ${w === "big" ? "smaller" : "bigger"} one` : "another one"} earns a little more.`);
 /** The right idea at another size. */
 function size(d, x, o, act) {
   if (/worse hands are only/.test(x.lead)) return `The right idea, but too big. The bigger ${act} drives out worse hands you want to be called by, so better hands make up more of what is left.`;
