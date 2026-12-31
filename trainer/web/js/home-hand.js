@@ -34,7 +34,7 @@ const SPOTS = [
 ];
 /** The same at a bigger table, where the first seats fold to them, and some that only such a table has. */
 const spotsAt = (n) => n === 6 ? SPOTS : [
-  ...SPOTS.map((x) => ({ ...x, line: `${"f ".repeat(n - 6)}${x.line}`.trim(), title: x.title.replace("UTG, first to act", "LJ, folded to you") })),
+  ...SPOTS.map((x) => ({ ...x, line: `${"f ".repeat(n - 6)}${x.line}`.trim(), title: x.title.replace("UTG, first to act", "LJ, folded to you"), plain: x.plain?.replace("You're first to act", "The first seats folded, now it's on you") })),
   { line: "", title: "UTG, first to act", drill: "open" },
   ...(n > 7 ? [{ line: "f", title: "UTG1, UTG has folded", drill: "open" }] : []),
   { line: `R ${"f ".repeat(n - 4)}`.trim(), title: "BTN against a UTG raise", drill: "vs-open" },
@@ -189,7 +189,7 @@ export function liveHand(onPlayed, { wait, ask } = {}) {
   function draw() {
     changed = performance.now();
     const { d, spot } = cur;
-    const title = (wait && d.seats.length === 6 && spot.plain) || spot.title;
+    const title = (wait && spot.plain) || spot.title;
     const top = h("div.hm-top", h("h2", chosen === null ? "A quick hand" : labelOf(grade(d, chosen))), h("p", chosen === null && title !== spot.plain ? `${title}. ${d.toCall > 0 && d.history.some((x) => /raises/.test(x)) ? `${unit().say(d.toCall)} to call.` : `${unit().say(100)}, ${d.seats.length} players.`}` : `${title}.`));
     if (chosen !== null) top.firstChild.className = toneOf(grade(d, chosen));
     top.setAttribute("role", "status");

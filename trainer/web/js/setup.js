@@ -95,7 +95,7 @@ export function setupCard({ alone, quick, done }) {
       return fill(el, h("h2", "How do you play?"), h("p.soft", "One tap sets your stakes, table and bet sizes. You can change it later in More, under Settings."),
         // Only on a first visit: who has a history here is not new. One tap answers both questions, for a new player has no game yet.
         alone && [h("button.su-new", { type: "button", onclick: () => ((answered = true), choose("unsure"), setBeginner(true), draw(true)) }, h("b", "New to poker"), h("span", "Clear hands first, and poker words explained")), h("p.su-or.soft", "I know the game. I play:")],
-        h("div.su-games", GAMES.map((g) => h("button.su-game", { type: "button", onclick: () => (choose(g.id), quick ? (toast(`${titleOf(g)}: ${said()}.`), done()) : ((answered = true), draw(true))) }, h("b", g.name), h("span", g.words)))));
+        h("div.su-games", GAMES.map((g) => h("button.su-game", { type: "button", onclick: () => (choose(g.id), quick ? (toast(`${titleOf(g)}. ${g.set.seats} players, amounts in ${g.set.money ? "dollars" : "big blinds"}.`), done()) : ((answered = true), draw(true))) }, h("b", g.name), h("span", g.words)))));
     }
     const s = settings();
     const live = isLive(s);
