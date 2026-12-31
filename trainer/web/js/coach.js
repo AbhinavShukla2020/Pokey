@@ -115,6 +115,11 @@ function talk(chat, { first, ready, key, wants, chips, onOpen }) {
   const stop = () => chat.stop();
   const grow = () => ((input.style.height = "auto"), (input.style.height = Math.min(input.scrollHeight + 2, 120) + "px"));
   input.addEventListener("input", grow);
+  // While a question is typed the way on steps aside (phone.css). It comes back only when no button is held any more: pressing one
+  // takes the focus from the box, and the way on would slide under the finger and swallow the tap.
+  const away = () => document.activeElement !== input && (document.querySelector(".pr-fb :active") ? setTimeout(away, 100) : input.classList.remove("is-typing"));
+  input.addEventListener("focus", () => input.classList.add("is-typing"));
+  input.addEventListener("blur", () => setTimeout(away, 100));
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) e.preventDefault(), chat.live || ask(input.value);
     e.stopPropagation();
@@ -281,7 +286,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   /** The talk with the tutor in a row. What it says by itself is not hidden: then the row is open. */
   const tutorRow = (el) => {
     const row = fold("tutor", "Ask the tutor", el);
-    const heard = () => el.querySelector(".co-log")?.childElementCount && show(row);
+    const heard = () => el.querySelector(".co-log > *, .co-line > [role=status]") && show(row); // an answer, or why there is none
     heard();
     new MutationObserver(heard).observe(el, { childList: true, subtree: true });
     return row;

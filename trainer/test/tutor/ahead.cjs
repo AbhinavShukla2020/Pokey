@@ -78,6 +78,7 @@ const shots = process.argv[2];
     await test(`plan ${tag}`, { size, dark, data: { "pokey:meta:settings": { coach: "all" } } }, async (p) => {
       await drill(p, "cbet-ip");
       await planned(p);
+      await p.waitForFunction(() => !/^Looking/.test(document.querySelector(".ta-short").textContent), null, { timeout: 20000 }); // the chances take a moment
       assert.match(await p.locator(".ta-short").innerText(), /turn cards?/);
       await p.locator(".co-plan").scrollIntoViewIfNeeded();
       await p.waitForTimeout(250);
