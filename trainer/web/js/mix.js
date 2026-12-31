@@ -155,9 +155,9 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
       const q = (await whichQuestion({ ...opt, random, part: endlessPart(random) })) || (await whichQuestion({ ...opt, random }));
       if (q) return q;
     }
-    const two = n > 3 && flopNow(c, random);
+    const two = n > 3 && flopNow(c, random, hardness() === "hard");
     const from2 = two && DRILLS.find((x) => x.id === two);
-    if (from2 && atOnce(from2, { wide: false })) {
+    if (from2 && (from2.ready || atOnce(from2, { wide: false }))) { // a turn only where it is solved ahead
       const q = await flopQuestion(from2, { ...opt, random, wide: false, stored: true });
       if (q) return q;
     }

@@ -1,5 +1,5 @@
 // Two hands in the same decision on the same solved flop: "Which is the better call?" and "Which is the better check-raise?". No page.
-// And on a turn solved ahead after a flop nobody bet: "Which is the better bet?" (bot/eval/HARD-LATE.md). Without those turns (late-ready.js) there is no such question.
+// And on a turn solved ahead, after a flop nobody bet or a flop bet that got called: which is the better hand to bet (bot/eval/HARD-LATE.md). Without those turns (late-ready.js) there is no such question.
 // There is none about the flop bet: a bet there is hardly ever graded wrong, so no order between two bluffs is sure.
 //
 //   sidesOf(d, ask)            -> {yes, no}: the hands for which that play is right, and those for which it is graded wrong itself
@@ -22,16 +22,25 @@ import { pct } from "./util.js";
 const ASKS = {
   call: { ask: "Which is the better call?", note: "One of these hands can call here, the other should not.", play: "call", noun: "a call" },
   raise: { ask: "Which is the better check-raise?", note: "One of these hands is worth a raise here, the other is not.", play: "raise", noun: "a raise", does: "raises", rest: "just calling" },
-  bet: { ask: "Which is the better bet?", note: "One of these hands is worth a bet here, the other should check.", play: "raise", noun: "a bet", does: "bets", rest: "after a check" },
+  bet: { ask: "Which is the better bet?", note: "One of these hands is worth a bet here, the other should check.", play: "raise", noun: "a bet", does: "bets", rest: "after a check", late: true },
+  again: { ask: "Which is the better hand to bet again?", note: "Your flop bet got called. One of these hands is worth a second bet, the other should check.", play: "raise", noun: "a bet", does: "bets", rest: "after a check", late: true },
   recall: { ask: "Which is the better call against the raise?", note: "One of these hands can call here, the other should not.", play: "call", noun: "a call" },
 };
-const OF = { "vs-cbet": ["raise", "call"], "vs-raise": ["recall"], "turn-probe": ["bet"] };
+const OF = { "vs-cbet": ["raise", "call"], "vs-raise": ["recall"], "turn-probe": ["bet"], "turn-barrel": ["again"] };
+/** Drills whose turns solved ahead have such a decision, for those that ask on turns: which hand of it is in the list does not matter. */
+const PLACES = { bet: ["turn-probe"], again: ["turn-barrel", "turn-again"] };
 export const asksOf = (id) => OF[id] || [];
 /** How often a drill on Hard puts one instead of a hand. */
-export const SHARE = { "vs-cbet": 0.3, "vs-raise": 0.4, "turn-probe": 0.4 };
-/** The same in Endless, by what it deals. Of ten, seven are about the bet and three about the raise after it, which comes up less often. */
-const ENDLESS = { both: 0.04, post: 0.08 };
-export const flopNow = (c, random = Math.random) => (!isBeginner() && !narrow() && random() < (ENDLESS[c] || 0) ? (random() < 0.7 ? "vs-cbet" : "vs-raise") : null);
+export const SHARE = { "vs-cbet": 0.3, "vs-raise": 0.4, "turn-probe": 0.4, "turn-barrel": 0.3 };
+/** The same in Endless, by what it deals, and on Hard. Of ten, five are about the flop bet, two about the raise after it, and three about a turn. */
+const ENDLESS = { both: 0.055, post: 0.11 };
+const HARDER = 2;
+const WHICH = [[0.5, "vs-cbet"], [0.7, "vs-raise"], [0.85, "turn-probe"], [1, "turn-barrel"]];
+export const flopNow = (c, random = Math.random, hard = false) => {
+  if (isBeginner() || narrow() || !(random() < (ENDLESS[c] || 0) * (hard ? HARDER : 1))) return null;
+  const x = random();
+  return WHICH.find(([y]) => x < y)[1];
+};
 
 const as = (d, c, x) => {
   const t = x.freq.reduce((a, b) => a + b, 0) || 1;
@@ -167,28 +176,29 @@ export async function pairOn(d, ask, { hard, want, random = Math.random, tries =
   }
   return found.length > 1 ? found.reduce((a, b) => (rate(b) < rate(a) ? b : a)) : found[0] || null;
 }
-const EVEN = { draw: 0.9, ladder: 0.95, over: 0.8, any: { call: 0.7, recall: 0.7, raise: 0.2, bet: 0.4 } };
+const EVEN = { draw: 0.9, ladder: 0.95, over: 0.8, any: { call: 0.7, recall: 0.7, raise: 0.2, bet: 0.4, again: 0.55 } };
 /** How often each simple order was right and wrong in the questions of this visit, by kind: of several pairs the one that keeps them all near half is asked. */
 const tally = {};
 const tallied = (t, votes) => Object.entries(votes).reduce((a, [k, v]) => { const [r, w] = t[k] || [0, 0]; return a + (v ? ((r + (v > 0) + 1) / (r + w + 3) - 0.5) ** 2 : ((r + 1) / (r + w + 2) - 0.5) ** 2); }, 0);
 const enter = (t, votes) => Object.entries(votes).forEach(([k, v]) => v && ((t[k] ??= [0, 0])[v > 0 ? 0 : 1]++));
-export async function flopQuestion(drill, { random = Math.random, ...opt } = {}) {
+export async function flopQuestion(drill, { random = Math.random, count = tally, ...opt } = {}) {
   const asks = asksOf(drill.id);
   const had = new Set(opt.avoid || []);
   const hard = random() < 0.5;
   const ask = one(asks, random);
-  const t = (tally[ask] ??= {});
+  const t = (count[ask] ??= {});
+  const late = ASKS[ask]?.late;
   // `any`: an easier pair where a pair beats a draw, which goes against who takes every draw.
   // An easier pair is one that the ladder gets right, so a hard one is nearly always one that it gets wrong. In most of those the hand with the bigger draw is right:
   // in most easier pairs of the flop it is wrong, or going by draws would be a trick. On the turn there are hard pairs of both kinds.
-  const over = ask !== "bet" && random() < EVEN.over;
+  const over = !late && random() < EVEN.over;
   const any = random() < EVEN.any[ask];
-  const want = hard ? random() < EVEN.ladder && ((v) => v.ladder < 0 && (!over || v.over < 0)) : any ? (v) => v.any < 0 : ask !== "bet" && random() < EVEN.draw && ((v) => v.draw < 0);
+  const want = hard ? random() < EVEN.ladder && ((v) => v.ladder < 0 && (!over || v.over < 0)) : any ? (v) => v.any < 0 : !late && random() < EVEN.draw && ((v) => v.draw < 0);
   // Where 14 flops have no such pair, one that is hard, or not, will do: about 1 question in 30.
   for (let go = 0; asks.length && go < 24; go++) {
     if (opt.signal?.aborted) return null;
     // Dealt as the drill deals without a wish for hard hands: what is hard here is the pair.
-    const make = () => (ask === "bet" ? readyPlace(drill, opt) : drill.make({ ...opt, street: 1, hard: undefined, avoid: undefined }));
+    const make = () => (late ? readyPlace(drill, opt, PLACES[ask]) : drill.make({ ...opt, street: 1, hard: undefined, avoid: undefined }));
     const d = await make().catch((e) => (e.lost || e.newer || e.message === "cancelled" ? Promise.reject(e) : null));
     if (!d || d.street !== drill.street || !d.view?.hands || d.multi) continue;
     const x = await pairOn(d, ask, { hard, want: go < 14 && want, random, rate: (x) => tallied(t, x.votes) });

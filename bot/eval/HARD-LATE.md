@@ -128,3 +128,13 @@ The three players of the plan are now at 45 to 58%. **Not everything is under 60
 - Turns after a bet flop and rivers got no such question. The count says pairs are there: at least 104 of 138 turn decisions after a bet flop have a hard one with a reason.
 - Endless does not ask the turn question, only the drill does.
 - "Hard" is measured with five simple players, no real one.
+
+## Second part: betting again, and a check with new questions (plan, written before that check)
+
+**1. "Which is the better hand to bet again?"** The turn after a flop bet that got called, in the drill `turn-barrel`, by the same rules as the turn after a checked flop. Its settings may be tried out on seeds 1 to 99. After that nothing is changed.
+
+**2. The check.** `trainer/two-hand-count.mjs`, 300 questions of each of the five kinds, seed 20270101, which no setting was ever tried on. All nine simple players. Counted twice:
+- in visits of ten questions, after each of which the counts that keep the mix even start again. This is what a player gets, and it is the one that decides. All tables above come from one long run, which flatters the mix;
+- in one long run, to compare with the table above (seed 20270102).
+
+**The rule:** a player right in more than 65% of one kind, in visits of ten, means that the mix of that kind is changed and checked again with yet another seed. Between 60 and 65% it is reported and left alone. With 300 questions a share can be off by about 6 points either way.
