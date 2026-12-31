@@ -345,7 +345,9 @@ export class PotNode {
   }
   /** The line of DOUBT for this decision, as a share of the pot, or null where nothing is graded. */
   get doubt() {
-    return this.marked ? null : doubtOf(this.street, this.many, this.solvedHere, this.from.kind, faced(this.acts));
+    const line = this.marked ? null : doubtOf(this.street, this.many, this.solvedHere, this.from.kind, faced(this.acts));
+    const own = this.solvedHere ? undefined : OWN_DOUBT[this.from.id]?.[this.street];
+    return line === null || !own ? line : Math.max(line, own);
   }
   /** Why nothing is graded here where that is only the kind of pot or the bet to answer, or "". */
   get notYet() {
@@ -407,6 +409,13 @@ export const DOUBT = {
   stored: { 1: { 2: 0.2, 3: null, 4: null, limped: null, facing: null }, 2: { 2: 0.05, 3: null, 4: null }, 3: { 2: 0.04, 3: 0.04, 4: 0.04 } },
   device: { 1: { 2: null, 3: null, 4: null }, 2: { 2: 0.05, 3: null, 4: null }, 3: { 2: 0.04, 3: 0.04, 4: null } },
 };
+/**
+ * Stored pots with a wider line of their own on a street, {pot: {street: line}}. It can only be more careful than DOUBT, and opens nothing.
+ * The river of 9s8s6d3d2h (button and both blinds): with the best play after it, 16.4 and 9.6% of the marks at 4% truly cost less than that, held against
+ * two solves. At 6% it is 7.1 and 0.9%. Of the marks 89% stay, or 66% counted by how often their
+ * spots come up.
+ */
+export const OWN_DOUBT = { "btn-sb-bb-9s8s6d": { 3: 0.06 } };
 /**
  * A bet or raise that less than this share of the whole range makes gets no mark: the solution has no reason to work out how the others answer a bet that
  * nobody makes, so what it costs is open. Another solver with the same values of the game put such a bet at 2 to 10% of the pot where ours had 20%

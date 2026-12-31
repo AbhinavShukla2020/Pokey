@@ -289,3 +289,26 @@ test("a bet that the range hardly ever makes gets no mark while SELDOM is on, an
   console.log(`   ${gone} marks gone, ${kept} answers as before, ${freed} answers clearer`);
   assert.ok(gone > 0 && kept > 1000);
 });
+
+test("the river of 9s8s6d has a wider line of its own: marks can only go, and no other pot changes", async () => {
+  const ID = "btn-sb-bb-9s8s6d";
+  const own = L.OWN_DOUBT[ID];
+  assert.deepEqual(L.OWN_DOUBT, { [ID]: { 3: 0.06 } });
+  const wrong = (v) => [...v.hands].map(([c]) => { const d = MW.decision(v, C.COMBOS[c]); return d.acts.map((_, i) => /^(inacc|mist|blund)/.test(M.grade(d, i).grade)); });
+  const all = async (see) => { for (const e of ix) { const pot = await L.openPot(e.id); for (const s of pot.streets) for (const x of s.nodes) see(e, pot.node(s.k, x.s)); } };
+  const river = [];
+  await all((e, v) => {
+    const table = L.doubtOf(v.street, v.many, false, e.kind, L.faced(v.acts));
+    if (e.id === ID && v.street === 3) (assert.equal(v.doubt, 0.06, id(e, v)), v.acts.length > 1 && river.push([v, wrong(v)]));
+    else assert.equal(v.doubt, table, id(e, v));
+  });
+  let [stay, gone] = [0, 0];
+  delete L.OWN_DOUBT[ID];
+  try {
+    for (const [v, now] of river) wrong(v).forEach((was, h) => was.forEach((w, i) => (assert.ok(w || !now[h][i], `${v.key}: a new mark`), w && (now[h][i] ? stay++ : gone++))));
+  } finally {
+    L.OWN_DOUBT[ID] = own;
+  }
+  console.log(`   ${stay} marks stay, ${gone} go`);
+  assert.ok(stay > 0 && gone > 0);
+});

@@ -188,7 +188,7 @@ test("streets with three players or more that are closed: nothing is graded, wha
     for (const s of pot.streets) for (const x of s.nodes) {
       const v = pot.node(s.k, x.s);
       if (!v || x.acts.length < 2) continue;
-      const line = v.street === 1 ? null : L.DOUBT.stored[v.street][Math.min(v.many, 4)];
+      const line = v.street === 1 ? null : Math.max(L.DOUBT.stored[v.street][Math.min(v.many, 4)], L.OWN_DOUBT[e.id]?.[v.street] || 0) || null;
       assert.equal(v.doubt, line, `${e.id} ${v.key}`);
       if (line !== null) { graded++; continue; }
       v.street > 1 ? later++ : flops++;
