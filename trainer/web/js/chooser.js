@@ -121,7 +121,8 @@ export function chooser(o) {
     doors.hidden = words.length > 0;
     hitsBox.hidden = !words.length;
     if (!words.length) return void ((note.textContent = ""), fill(hitsBox));
-    const fits = (...t) => words.every((w) => t.join(" ").toLowerCase().includes(w));
+    const plain = (t) => t.replaceAll("-", ""); // "3bet" finds a 3-bet
+    const fits = (...t) => words.every((w) => plain(t.join(" ").toLowerCase()).includes(plain(w)));
     const hits = [
       ...goals().flatMap((g) => g.drills.filter((d) => fits(d.name, d.blurb, g.name, g.find || "")).map((d) => row(d))),
       ...[...whole(), ...skills(), ["Skill test", "How good are you, honestly?", () => go("practice", { mode: "skill" }), "level exam"]].filter(([t, w, , more]) => fits(t, w, more)).map(extra),
