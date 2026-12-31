@@ -115,9 +115,14 @@ BTN alone, two laps (96 flops) and the judging set (36): 132 x 2527 s = 93 hours
 
 - S (`steady: 150`): **not good.** TT to AA still -0.158 bb (big blind) and -0.061 (BTN), as before (-0.155 and -0.063). Rarer slips are not the cause.
 
-- G (128 groups of river hands): **not good.** TT to AA -0.112 bb (big blind) and -0.063 (BTN). The grouping is not the main cause.
+- G (128 groups of river hands): **not good.** TT to AA -0.112 bb (big blind) and -0.063 (BTN). *(I first wrote here that the grouping is not the main cause. That was too quick, see R.)*
 - *Found while looking* (31 December, before the results of R): both players come out low, together by 0.014 bb on Jh7s4s and 0.034 on 8c5s3h. Same rake, sizes and all-ins on both sides, so it is how a value is read. The engine gives the average over all its rounds, early play and slips included (`read` and `leaf` in `bot/src/live.rs`);
   a stored file gives what a hand earns by its best play against the final play of the other (`"values": "best"`). The first is lower by construction, and more so for hands that win big pots. More rounds should shrink it, which is what R asks. The rule for the choice stays.
+- R with 2 times the rounds: **not good.** TT to AA -0.155 bb (big blind) and -0.059 (BTN); the big blind's 77 to 99 (-0.053) and A6s to A9s (+0.052) are over 0.05 too. BTN's lean over all hands fell by about half (-0.009 and -0.015), so the reading explains a part, not the big pairs.
+- R with 4 times the rounds: **not measured**, stopped at 02:10. It could not be used: about $19 on Modal (limit $9) or 180 hours on the Mac for BTN alone. From 1 to 2 times the big pairs moved by 0.000 and 0.004 bb.
+- *Hand by hand*: sets and small pairs agree. What is off, alike in all settings, is one big pair on a low board: QQ to AA on Jh7s4s (-0.08 to -0.11), 99 and TT on 8c5s3h (-0.08 to -0.22). Finer groups move TT there from -0.22 to -0.15 and more rounds do not. The likeliest cause is how river hands are grouped. Not proven.
+
+**Attempt 2 of 2: NOT PASSED** (31 December). No setting was good, so the eight new flops were not touched and are still unseen. This engine is out for this work. Nothing ran on Modal.
 
 ## A stand-in for question F of RULE-3BB.md (decides nothing)
 
