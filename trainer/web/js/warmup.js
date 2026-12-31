@@ -37,6 +37,8 @@ export function warmPlan(pr, cards, drills, alike, own = [], random = Math.rando
 const read = () => ((d) => (d?.kind === "warm" && Array.isArray(d.todo) ? d : null))(store.get("meta", "warmup"));
 /** The warm-up that can go on, or null. */
 export const warmLeft = (now = Date.now()) => ((d) => (d && d.todo.length && now - d.t < GOES_ON ? d : null))(read());
+/** What is left of it however long ago it was: a hand that lay open for hours still counts for this one only. */
+export const rest = () => read()?.todo || [];
 /** When the last whole one was finished, or 0. */
 export const warmed = () => ((d) => (d && !d.todo.length ? d.t : 0))(read());
 export const begin = ({ todo, why }, now = Date.now()) => ((d) => (store.put("meta", "warmup", d), d))({ kind: "warm", start: now, t: now, size: todo.length, todo, why });

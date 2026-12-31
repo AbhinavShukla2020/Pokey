@@ -24,7 +24,7 @@ import { goesOn, lessonOf, storyOf } from "./hand-line.js";
 import { boardName as ranksOf, pairDrill } from "./flop-pairs.js";
 import { handSum, oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
-import { begin as beginWarm, tick as tickWarm, warmLeft, warmPlan } from "./warmup.js";
+import { begin as beginWarm, rest as warmRest, tick as tickWarm, warmLeft, warmPlan } from "./warmup.js";
 import { current as playingLive } from "./notes.js";
 import { questionOf, record } from "./range-questions.js";
 import { inOrder, nextCard, putOff } from "./review-cards.js";
@@ -1142,7 +1142,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     if (settings().autoNext && e.right && !last) auto = setTimeout(onward, 1600);
   }
   /** Today's list gets shorter with every answer, so a session can be left and picked up again. */
-  const note = (d, right) => mode === "warmup" ? d.item && tickWarm(without(warmLeft()?.todo || [], d.item)) : mode === "daily" && d.item && tickOff(d.item, right, date);
+  const note = (d, right) => mode === "warmup" ? d.item && tickWarm(without(warmRest(), d.item)) : mode === "daily" && d.item && tickOff(d.item, right, date);
   /** While the player thinks: the figures that matter, how it came to this, and how the day is going. */
   const wideHint = (d) => {
     const me = d.seats[d.hero.seat];

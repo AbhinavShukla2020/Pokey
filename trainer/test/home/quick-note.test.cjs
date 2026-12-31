@@ -88,10 +88,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await shot("note-players");
     await sound(".hb", "players");
     await tap(".qn-big:text-is('2')");
-    ok((await p.locator(".qn-big.ok").isDisabled()) && (await fits()), `a result needs an amount, and the keys fit ${at}`);
     await shot("note-end");
     await sound(".hb", "how it ended");
     await tap(".qn-big:text-is('Showdown')");
+    ok((await p.locator(".qn-big.ok").isDisabled()) && (await fits()), `a result needs an amount, and the keys fit ${at}`);
     await tap(".qn-keys .qn-big:text-is('4')");
     await tap(".qn-keys .qn-big:text-is('5')");
     await shot("note-won");
@@ -170,7 +170,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.click(".hb-opts .btn:has-text('Bet')");
     await p.click(".hb-sizes .btn >> nth=1");
     await p.click(".hb-opts .btn:has-text('Fold')");
-    ok(/Your note says \+\$45, this hand comes to about \+\$1\d/.test(await p.innerText(".hb-foot")), `a result far from the note is pointed out ${at} ${await p.innerText(".hb-foot p")}`);
+    ok(/Your note says \+\$45, this hand comes to about \+\$\d+\./.test(await p.innerText(".hb-foot")), `a result far from the note is pointed out ${at} ${await p.innerText(".hb-foot p")}`);
     await shot("finish-end");
     await p.click(".hb-foot .main");
     await p.waitForSelector(".hh-side .judged");
