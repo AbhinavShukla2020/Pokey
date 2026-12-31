@@ -66,3 +66,11 @@ No verdict, but not to be hidden: "fine" in hj-bb alone turned 1.89 (4 flops), a
 
 **Judged on sizes: not done.** The 16 solves do not exist. Until then both marks stay off (`FLOP_SIZES` in trainer/web/js/menu.js, function `sizeMark`).
 The four flops with four sizes (B) agree with both marks without a fault, but they helped to choose the rule and are no test.
+
+## Part 3: the judgement on sizes, changed by the main session and committed before any of its solves exists (30 December 2026)
+
+1. **8 flops instead of 16**, the first two of each pot in the seeded draw: btn-bb AsTc5d 4s3h2h; co-bb 8h5d5c 8d6h3h; hj-bb AhJsTh QsJh6c; utg-bb Qd9h8s 9s6c2d. Money: $6 at the very most. If the price of the first shows that 8 do not fit, nothing more is solved; sizes and exactness are not cut to make it fit.
+2. Limits as before, 1.5% turned and 0.3% large, with one standard error added, judged once, "fine" and "wrong" apart. With fewer than 30 marks "wrong" in all, "wrong" counts as not tested and stays off.
+   A mark is counted here as one hand class (such as KQo) with one size at one decision of one flop, not as every combination of suits. All 8 flops have to be there.
+3. The 5% line of part 1 is about usefulness and not about truth. The main session decided before the result: a "wrong" that is true but rare may go on, because the user asked for sizes to be graded.
+4. None of the 8 was used or looked at before with other sizes or other ranges. What was counted on stored flops of these pots was only how often marks appear, from their own files.
