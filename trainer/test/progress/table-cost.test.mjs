@@ -30,15 +30,16 @@ test("what was not measured has no price", () => {
   for (const [what, h] of [["a 3-bet", pre(fold[0], 2, "mistake")], ["a 3-bet instead of a call", pre(call[0], 2, "mistake")], ["an open of another size", pre(call[0], 0, "mistake", { opened: 5 })],
     ["a raise to 4 bb", pre(call[0], 0, "mistake", { k: "pf|f f f r4 f" })], ["a spot without a list", pre(call[0], 0, "mistake", { k: "pf|f f r2.5", p: "BTN" })]]) assert.equal(X.priceOf(flat([h])[0], "pre"), null, what);
 });
-const late = (o) => ({ t: 1, k: "btn-bb-Kd8c5h|0.1.1.Ts.0", d: "river-call", s: 3, c: C.parse("Ac4c"), b: C.parse("Kd8c5hTs2d"), p: "BB", a: 0, acts: ["f", "c"], f: [2, 98], e: [0, 2], g: "blunder", l: 2, off: 1e-4, pot: 20, n: "BTN vs BB, raised pot", ...o });
+// 15% of the pot: over the line from which a seldom river play is wrong (lateLine in model.js).
+const late = (o) => ({ t: 1, k: "btn-bb-Kd8c5h|0.1.1.Ts.0", d: "river-call", s: 3, c: C.parse("Ac4c"), b: C.parse("Kd8c5hTs2d"), p: "BB", a: 0, acts: ["f", "c"], f: [2, 98], e: [0, 3], g: "blunder", l: 3, off: 1e-4, pot: 20, n: "BTN vs BB, raised pot", ...o });
 test("a finding is counted by how often its spots come up, not by how often they were dealt", () => {
   const right = (n, h) => Array.from({ length: n }, () => ({ ...h, a: 1, g: "best", l: 0 }));
   const cost = (l) => { const x = flat(l); return X.tableCost(x, (y) => y, () => "raised").of(x.filter((h) => h.lost)); };
   const [few, many] = [cost([...right(15, late()), ...Array(5).fill(late())]), cost([...right(150, late()), ...Array(50).fill(late())])];
   assert.equal(few.per100, many.per100, "ten times the drill, the same share of mistakes, the same cost");
   const cell = X.priceOf(flat([late()])[0], "raised").cell;
-  assert.ok(Math.abs(few.per100 - (RATES[cell] * 5 * 2) / 20) < 0.01);
-  assert.equal(cost([late()]).per100, Math.round((100 * RATES[cell] * 2) / 10) / 100, "one unlucky hand is held against ten");
+  assert.ok(Math.abs(few.per100 - (RATES[cell] * 5 * 3) / 20) < 0.01);
+  assert.equal(cost([late()]).per100, Math.round((100 * RATES[cell] * 3) / 10) / 100, "one unlucky hand is held against ten");
   assert.equal(X.priceOf(flat([late()])[0], "multi"), null, "three or more players: how often is not known");
 });
 test("hard hands and those without a price are told apart", () => {

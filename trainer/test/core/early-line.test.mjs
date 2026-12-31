@@ -46,5 +46,5 @@ test("the files themselves: a flop of such a pot carries the line, its turns do 
 });
 test("answers from before: such a mark is gone, larger ones and those of other pots stay", () => {
   const a = (o) => ({ t: 1, d: "cbet-ip", k: "co-bb-Kd8c5h|0", s: 1, off: 0.001, ac: 0.015, a: 1, acts: ["x", "b3", "b7"], f: [92, 4, 4], e: [1, 0.7, 0.7], g: "mistake", l: 0.3, pot: 10, ...o });
-  assert.deepEqual([a(), a({ k: "f:r2.5-f-f-f-f-c:100:Kd8c5h|0" }), a({ k: "btn-bb-Kd8c5h|0" }), a({ l: 0.7 }), a({ f: [80, 4, 16] }), a({ g: "best", l: 0 }), a({ s: 2, l: 0.5 })].map(noLonger), [true, true, false, false, false, false, false]);
+  assert.deepEqual([a(), a({ k: "f:r2.5-f-f-f-f-c:100:Kd8c5h|0" }), a({ k: "btn-bb-Kd8c5h|0" }), a({ l: 0.7 }), a({ f: [80, 4, 16] }), a({ g: "best", l: 0 }), a({ s: 2, l: 0.5, e: [1, 0.5, 0.5] })].map(noLonger), [true, true, false, false, false, false, false]);
 });
