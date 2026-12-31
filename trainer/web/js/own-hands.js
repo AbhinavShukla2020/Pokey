@@ -14,6 +14,7 @@ import { judgeFairly, lineTo, nearest, spotName } from "./hhparse.js";
 import { classOf } from "./cards.js";
 import { OWN, fromHistory } from "./hand.js";
 import { unsure } from "./hand-solve.js";
+import { sizeKept, wrongSize } from "./size-mark.js";
 import { known } from "./hand-results.js";
 import { analyse, compare, drillWeights, flatten } from "./leaks.js";
 import { patterns } from "./patterns.js";
@@ -59,14 +60,15 @@ export const later = (x) => {
   return hand ? known(hand, keyOf(x)) : null;
 };
 export const rankOf = { unsure: -1, best: 0, good: 0, inaccuracy: 1, mistake: 2, blunder: 3 };
+const rank = (g) => (g.anySize ? 0 : rankOf[g.grade]); // a right bet whose size nobody can judge is a right play, as in Practice
 /** Every graded decision: [{at, street, grade, loss, wrongSize where only the size of a bet was wrong}]. An estimate is not one, and a hand of the session still being played has none yet. */
 export async function grades(x) {
   if (held(x)) return [];
   const pre = (await judge(x).catch(() => [])).filter((v) => v.grade).map((v) => ({ at: v.i, street: 0, grade: v.grade.grade, loss: v.grade.loss, ...(v.grade.tied && { tied: v.grade.tied }) }));
-  return [...pre, ...(later(x) || []).filter((y) => y.g && !unsure(y)).map((y) => ({ at: y.at, street: y.street, grade: y.g.grade, loss: y.g.loss, ...(y.g.wrongSize && { wrongSize: true }) }))];
+  return [...pre, ...(later(x) || []).filter((y) => y.g && !unsure(y)).map((y) => ({ at: y.at, street: y.street, grade: y.g.grade, loss: y.g.loss, ...(y.g.wrongSize && { wrongSize: true }), ...(y.g.anySize && !y.g.lost && { anySize: true }), ...(y.g.under && { under: y.g.under }), ...(y.g.tied && { tied: y.g.tied }) }))];
 }
 /** The worst one; of two just as bad the dearer one, then the earlier one. */
-export const worst = (list) => [...list].sort((a, b) => rankOf[b.grade] - rankOf[a.grade] || (b.loss || 0) - (a.loss || 0) || a.at - b.at)[0] || null;
+export const worst = (list) => [...list].sort((a, b) => rank(b) - rank(a) || (b.loss || 0) - (a.loss || 0) || a.at - b.at)[0] || null;
 
 /** Is there a decision after the flop that could be graded? Only pots with two players left are, without a straddle or an ante. */
 export function solvable(x) {
@@ -112,7 +114,7 @@ export async function answersOf(x) {
     const foe = y.step.seats.find((s, p) => !s.folded && p !== x.hero);
     add(y.street, () => {
       const a = attempt(y.d, y.chosen, { src: y.from === "library" ? "library" : "live", off: y.exploit ?? 0, ...(y.m && { ac: y.m }) });
-      return { ...a, g: y.g.grade, l: y.g.loss, t: t + y.at, at: y.at, n: `${SEATS[x.n][x.hero]} vs ${foe?.name || SEATS[x.n].find((_, p) => p !== x.hero)}, ${potOf(x)}` };
+      return { ...a, ...(y.street === 1 && wrongSize(y.g) && sizeKept(y.d, y.chosen, y.g)), g: y.g.grade, l: y.g.loss, t: t + y.at, at: y.at, n: `${SEATS[x.n][x.hero]} vs ${foe?.name || SEATS[x.n].find((_, p) => p !== x.hero)}, ${potOf(x)}` };
     });
   }
   return { list, guessed };

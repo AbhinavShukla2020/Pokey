@@ -13,7 +13,9 @@ import { SEATS, STREETS, counts, grade, isAggro, kindOf, margin, lateGrade, LATE
 import { leadFromLine, shutLine, wrongFromLine } from "./menu.js";
 import { HandSolve, unsure } from "./hand-solve.js";
 import { follow as steps } from "./hand.js";
+import { inBB } from "./dealer.js";
 import { sameRules } from "./join.js";
+import { sizedFor, withFlopSize } from "./size-mark.js";
 
 const RULES = 3; // goes up when hands are solved or graded another way
 const FULL = 6; // hands kept with their whole solutions
@@ -61,6 +63,11 @@ function long(y, x, hand, doc) {
   const d = { ...(led && { led }), kind: "postflop", key: "hand|" + x.at, drill: "hand", title: `${SEATS[hand.n][hand.hero]}, ${STREETS[x.street].toLowerCase()}`, street: x.street, board: x.step.board, pot: y.pot, toCall: y.call, seats: x.step.seats, hero: x.step.hero, history: x.step.history, acts: y.acts, freq: y.f, ev: y.e, view: null, ...(y.est && { estimate: true }) };
   if (y.hint) d.hint = true;
   if (y.shut) d.shut = true;
+  // A flop bet kept before the size had a verdict here as in Practice.
+  if (x.street === 1 && y.from === "library" && y.g && !y.g.size && y.m) {
+    const g = withFlopSize({ ...d, stored: `f:${hand.acts.slice(0, hand.n).join("-")}:100:`, view: { close: y.m } }, y.i, y.g, inBB(x.step.act?.to ?? 0));
+    if (g !== y.g) y = { ...y, g, said: undefined };
+  }
   if (fresh && y.g && isAggro(d.acts[y.i])) { const g = grade(d, y.i); const [was, now] = [y.g.score === 100, !counts(g) ? "open" : g.score === 100];
     if (now === "open") y = { ...y, g: { ...g, ...(!was && { lost: true }) }, said: undefined };
     else if (now && !was) y = { ...y, g: { ...NONE, lost: true }, said: undefined };
@@ -101,10 +108,10 @@ export function known(hand, key) {
  * of the whole hand needs of this decision (hand-line.js): `about`, and `low` where the note on low-stakes players says something else than the solver. It is read out of the
  * whole solution, so it is worked out while that is there. Nothing is said where plain.js cannot prove it, or about an estimate.
  */
-export async function reason(d, i) {
+export async function reason(d, i, g = null) {
   const [{ rangeEquity }, { plain }] = await Promise.all([import("./drills.js"), import("./plain.js")]);
   await rangeEquity(d);
-  const p = plain(d, i);
+  const p = plain(d, i, sizedFor(d, g));
   if (!p) return p;
   const [about, low] = await import("./hand-line.js").then((m) => Promise.all([m.gist(d, i), m.noteFor(d, i)])).catch(() => [null, null]);
   return { text: p.text, tip: p.tip, ...(about && { about: { ...about, beats: r4(about.beats), made: r4(about.made) } }), ...(low && { low }) };
@@ -136,7 +143,7 @@ function begin(hand, key, opt) {
     for (const x of solve.spots.filter(speaks)) {
       x.said = null; // asked once
       x.thinking = true;
-      last = last.then(() => reason(x.d, x.chosen)).then((p) => (x.said = p), () => {}).then(() => {
+      last = last.then(() => reason(x.d, x.chosen, x.g)).then((p) => (x.said = p), () => {}).then(() => {
         delete x.thinking;
         save();
         if (job === me) me.hear?.();

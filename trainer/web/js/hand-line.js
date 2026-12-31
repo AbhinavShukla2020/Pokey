@@ -69,8 +69,9 @@ export async function gist(d, i) {
 export function entry({ street, did, bet, d = null, i, g, sure, facing = false, near = false, rough = false, gist: about = {}, said = null, low = null }) {
   const ok = !!sure && !!d;
   const top = ok ? mainOf(d) : -1;
+  const size = ok && (g.wrongSize || g.size?.mark === "wrong"); // the play was right, only its size was wrong: then the better play is the same one
   return {
-    street, did, bet, facing, sure: ok, near: !ok && near, best: ok ? kindOf(d.acts[top]) : "", wants: ok && d.acts[top].t === "b", wrong: ok && g.score < 100, score: ok ? g.score : null, pot: ok ? d.pot : 0, loss: ok ? g.loss || 0 : 0, known: ok && g.loss !== null && g.loss !== undefined,
+    street, did, bet, facing, sure: ok, near: !ok && near, best: size ? did : ok ? kindOf(d.acts[top]) : "", wants: size ? bet : ok && d.acts[top].t === "b", wrong: ok && g.score < 100, score: ok ? g.score : null, pot: ok ? d.pot : 0, loss: ok ? g.loss || 0 : 0, known: ok && g.loss !== null && g.loss !== undefined,
     rough: !ok && rough, small: ok && g.score < 100 && g.share !== null && g.share !== undefined && g.share < SAY.small, hangs: ok ? hangs(d) : null, beats: null, made: null, group: 0, me: null, foe: "", aim: "", ...about, why: ok ? said?.text || "" : "", tip: ok ? said?.tip || "" : "", low: ok ? low : null,
   };
 }
@@ -180,7 +181,7 @@ export function lessonOf(story, { won = 0 } = {}) {
     if (bad.length > 1 && big.length && bad.every((x) => dir(x) < 0)) return out("timid", "Too careful more than once", `${cap(where)} you held back where the solver puts money in.${most}${luck(true)}`, "A good hand that never bets wins small pots. Ask who would pay you, or whether the price is good, before you hold back.", worst);
     const k = story.indexOf(worst);
     const before = story.slice(0, k);
-    if (worst.small && !big.length) return out("slip", `${bad.length > 1 ? "Small slips, the biggest" : "One small slip"} ${on(worst.street)}`, `The ${does(worst)} ${on(worst.street)} was not the best play, but it cost little.${why}`, worst.tip, worst);
+    if (worst.small && !big.length) return out("slip", `${bad.length > 1 ? "Small slips, the biggest" : "One small slip"} ${on(worst.street)}`, `${worst.did === worst.best ? `The ${does(worst)} ${on(worst.street)} was right. Its size was not the best, but that` : `The ${does(worst)} ${on(worst.street)} was not the best play, but it`} cost little.${why}`, worst.tip, worst);
     const size = worst.did === worst.best;
     // Where only the size is wrong, the reason says so itself.
     const idea = size && /^ The right idea, but too (big|small)\./.exec(why);

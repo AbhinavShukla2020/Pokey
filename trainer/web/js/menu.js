@@ -124,7 +124,7 @@ const sizedPot = (key) => {
 export function sizeMark(d, i) {
   const none = { mark: "unsure", best: null, loss: null };
   const v = d.view;
-  if (d.street !== 1 || v?.close !== THREE || d.limits || d.marks || d.multi || !d.ev || d.acts[i]?.t !== "b" || !sizedPot(d.key)) return none;
+  if (d.street !== 1 || v?.close !== THREE || d.limits || d.marks || d.multi || !d.ev || d.acts[i]?.t !== "b" || !sizedPot(d.stored || d.key)) return none; // `stored`: which stored flop answered, where the key is that of a hand of the player's own
   if (d.hint || v.hint || d.unsure || v.simple || v.ungraded || d.rough || v.rare < 0.05) return none;
   const all = d.acts.map((_, j) => j).filter((j) => d.acts[j].t === "b");
   const f = all.reduce((a, j) => a + d.freq[j], 0);
