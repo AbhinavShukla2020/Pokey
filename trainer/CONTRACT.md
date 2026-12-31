@@ -196,6 +196,9 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   hands it on as `plain`, and the panel under an answer shows it first, with `lines` and `tip` closed under "The numbers"; Claude is told what was read there.
   Pots of three or more have `js/plain-multi.js` for it (`plainMulti(d, i)`, checked by `test/tutor/plain-multi-claims.mjs`): what the hand is against all of them at once,
   whom a bet has to get past, who acts behind. It follows the limits of the grade: what cannot be told apart, or is not graded, is said to be so and not explained.
+  Beside a river check where the solution's own bets say nothing, `quiet()` there looks for more: as many better hands as worse ones pay a bet, the better half of their hands beats
+  this one, a bluff has to get past somebody with at least a pair, nobody bets behind (or seldom does). A free showdown is no full reason for a hand that is usually ahead, nor is
+  "nearly all your hands check": after those the words still say that no single reason stands out.
   It is null for a hand that never gets here, and until `meet` is there: then the figures are shown as before.
   A river bet that is neither value nor bluff has two more reasons, worked out by `helps(d, m, b)` in `because.js`: "first" (a check lets better hands bet, while more worse hands
   call than would bet themselves) and "few" (the better hands that fold are worth more than the calls lose). Where neither holds the words say that we see no clear reason; nothing is made up.
