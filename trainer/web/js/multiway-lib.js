@@ -392,10 +392,11 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  *   with the player's own play on the river, 0.7% with the best play there.
  *   With three times the work a turn measured 6.8% from the end instead of 10%, but only with more memory than a browser has. It is NOT
  *   graded by (`held` keeps the first figure): on that limped turn 0.8 and 1.4% of the marks were then wrong.
+ * - Until a price counts the hand going on as well as it can (bot/eval/FOLLOW-UP.md), three-player TURNS solved on the device are NOT GRADED.
  */
 export const DOUBT = {
   stored: { 1: { 2: 0.2, 3: null, 4: null, limped: null, facing: null }, 2: { 2: 0.05, 3: null, 4: null }, 3: { 2: 0.04, 3: 0.04, 4: 0.04 } },
-  device: { 1: { 2: null, 3: null, 4: null }, 2: { 2: 0.05, 3: 0.05, 4: null }, 3: { 2: 0.04, 3: 0.04, 4: null } },
+  device: { 1: { 2: null, 3: null, 4: null }, 2: { 2: 0.05, 3: null, 4: null }, 3: { 2: 0.04, 3: 0.04, 4: null } },
 };
 export const LIMPED = "limped pot";
 /** Is a bet faced? By the choices, as they are or as they are stored ("f", "c", "r9"): only then is there a fold among them. */
