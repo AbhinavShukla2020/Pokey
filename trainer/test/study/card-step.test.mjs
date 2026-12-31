@@ -46,7 +46,7 @@ function counted(v) {
 }
 
 test("what is said about two cards is what the two solutions show", async () => {
-  // Rivers from the ranges a stored flop is checked through with: a few hundredths of a second each. TURN=1 adds a turn, which takes some seconds.
+  // Rivers from the ranges a stored flop is checked through with: a few hundredths of a second each. TURN=1 adds a turn, which takes some seconds; TURN=only leaves out the rivers.
   const x = list.find((y) => y.id.startsWith("btn-bb-") && y.root && y.reply && y.root.mix[0] > 0.5 && (process.env.BOARD ? y.board === process.env.BOARD : true));
   const flop = await T.openFlop(x.id);
   const v = await flop.node([0]);
@@ -58,11 +58,12 @@ test("what is said about two cards is what the two solutions show", async () => 
     return trees.get(key);
   };
   const free = Array.from({ length: 52 }, (_, c) => c).filter((c) => !v.board.includes(c));
-  const turn = free.find((c) => C.rank(c) === 5) ?? free[20];
+  const turn = process.env.CARD ? card(process.env.CARD) : free.find((c) => C.rank(c) === 5) ?? free[20];
   const on = [...v.board, turn];
   const jobs = [];
   for (let r = card("2c"), n; (n = P.nextCard(r, 1, on)) !== null; r = n) if (!on.includes(r)) for (const end of [[], [0], [0, 1]]) jobs.push([[...on, r], [...on, n], end]);
   if (process.env.TURN) jobs.push([on, [...v.board, P.nextCard(turn, 1, v.board)], []]);
+  if (process.env.TURN === "only") jobs.splice(0, jobs.length - 1);
   const ids = {};
   for (const [from, to, end] of jobs) {
     const p = await pair(await treeOf(from).node(end), await treeOf(to).node(end), [from.at(-1), to.at(-1)]);
@@ -85,6 +86,7 @@ test("what is said about two cards is what the two solutions show", async () => 
           for (const [, n, who] of y.text.matchAll(/The (\S+) (?:completes|makes)[^.]*?(BB|BTN) has/g)) { // the player named has such hands more often, and it is why the card helps who it helps
             const z = p.sides.findIndex((q) => q.name === n);
             assert.ok(z >= 0);
+            assert.ok(y.helps, y.text); // nobody is named where neither side gains
             if (y.helps) assert.equal(who === p.who ? 1 : -1, z ? y.helps : -y.helps);
           }
           if (y.move) assert.ok(Math.sign(b.go - a.go) === y.move && Math.abs(b.go - a.go) > 0.095);
@@ -94,5 +96,5 @@ test("what is said about two cards is what the two solutions show", async () => 
     }
   }
   console.log(ids);
-  assert.ok(ids.card && (ids.none || ids.kind));
+  if (process.env.TURN !== "only") assert.ok(ids.card && (ids.none || ids.kind));
 });
