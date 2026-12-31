@@ -517,10 +517,10 @@ const NEVER = 99; // times the pot: no action loses that much
  */
 export const margin = (gain, noise) => Math.max(0.05, 2 * gain + 2 * noise);
 
-/** What an answer gave up and whether that says anything: {loss, limit, sure}. */
+/** What an answer gave up and whether that says anything: {loss, limit, sure}. A loss as large as the limit, up to rounding, is not sure: grade() and rival() in model.js draw the same line. */
 export function judge(ev, limits, i) {
   const loss = Math.max(0, Math.max(...ev) - ev[i]);
-  return { loss, limit: limits[i], sure: loss > limits[i] };
+  return { loss, limit: limits[i], sure: loss > limits[i] + 1e-6 };
 }
 
 /* ---------- counting ---------- */

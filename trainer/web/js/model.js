@@ -341,7 +341,7 @@ export function noisy(d, i) {
  */
 export function rival(d, i) {
   const best = Math.max(...d.ev);
-  const near = (j) => best - d.ev[j] <= d.limits[j];
+  const near = (j) => best - d.ev[j] <= d.limits[j] + 1e-6; // values are rounded: the line of grade()
   if (!d.acts[i] || !near(i)) return -1;
   return d.ev.reduce((m, e, j) => (kindOf(d.acts[j]) !== kindOf(d.acts[i]) && near(j) && !d.open?.includes(j) && (m < 0 || e > d.ev[m]) ? j : m), -1);
 }
