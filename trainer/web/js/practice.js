@@ -1179,7 +1179,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     // In today's session the session is what there is to finish; elsewhere the player's own daily goal.
     const own = mode === "daily";
     const done = own ? earlier + count : doneToday + fresh().length;
-    const mark = averaged([...(known.get(d.drill) || []), ...flatten([{ hands: fresh().filter((e) => e.d.drill === d.drill && scored(e)).map((e) => e.a) }])]).map((a) => a.score);
+    // Of a hand whose verdicts wait for its end nothing shows here either.
+    const shut = held && hand ? run.all.slice(hand.from) : [];
+    const open = run.all.filter((e) => !shut.includes(e));
+    const mark = averaged([...(known.get(d.drill) || []).filter((a) => !shut.some((e) => e.a.t === a.t && e.a.k === a.k)), ...flatten([{ hands: fresh().filter((e) => e.d.drill === d.drill && scored(e) && !shut.includes(e)).map((e) => e.a) }])]).map((a) => a.score);
     const skill = mark.length ? mastery(mark) : null;
     const goal = own ? earlier + length : settings().dailyGoal || 16;
     const clue = h("div.pr-clue", btn(".small.quiet", "Give me a hint", () => (fill(clue, h("p", { role: "status" }, worded(unit().text(hint(d))))), explainWords([clue]))));
@@ -1199,7 +1202,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
         h("div", h("h3", nameOf(d.drill)), h("p.soft", mark.length ? `Your score over ${plural(mark.length, "spot")}` : d.marks ? "No score here: only big mistakes are marked" : "Your first spot of this kind")),
         ring(done / goal, String(done), { label: `${done} of ${goal} spots today`, cls: "goal" }),
         h("div", h("h3", done >= goal ? (own ? "Last one done" : "Goal reached today") : `${goal - done} to go ${own ? "in this session" : "today"}`),
-          run.all.length > 0 ? h("div.pr-marks", { role: "img", "aria-label": `${run.all.filter((e) => counts(e.g) && e.g.score === 100).length} right of ${run.all.filter(scored).length}` }, run.all.slice(-20).map((e) => h("i", { class: tone(e.g) }))) : h("p.soft", "This run starts now."))),
+          open.length > 0 ? h("div.pr-marks", { role: "img", "aria-label": `${open.filter((e) => counts(e.g) && e.g.score === 100).length} right of ${open.filter(scored).length}` }, open.slice(-20).map((e) => h("i", { class: tone(e.g) }))) : h("p.soft", "This run starts now."))),
       h("p.pr-wide.pr-keys.soft", "Keys: ", h("kbd", "1"), " to ", h("kbd", String(choices(d).length)), " for an action, or ", h("kbd", "f"), " ", h("kbd", "c"), " ", h("kbd", "r")));
   };
 
@@ -1263,6 +1266,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       // The hand goes on without a word: what every answer was worth is told when it is over.
       root.classList.remove("asking");
       keep(null); // it is answered: whoever leaves now is not asked it again
+      paintBar(); // the hand is counted from its first answer on; the figures stay those from before it
       goAhead(i);
       return void goOnHand();
     }

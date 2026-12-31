@@ -23,6 +23,7 @@ const HANDS = 90; // checking was named after 40 hands when it was counted
   let hands = 0;
   for (; hands < HANDS && !(lean && stopped); hands++) {
     let bar = null;
+    let side = null;
     for (let k = 0; k < 14; k++) {
       await p.waitForFunction(() => document.querySelector(".acts .act") || document.querySelector(".pr-next"));
       if (await p.locator(".pr-next").count()) break;
@@ -30,6 +31,10 @@ const HANDS = 90; // checking was named after 40 hands when it was counted
       const figures = now.replace(/^\d+ hands?/, "");
       if (bar !== null && figures !== bar) leaks.push(`${bar} -> ${figures}`);
       bar = figures;
+      // The score and the marks that a wide screen shows beside the table (they are there, unseen, on a phone too).
+      const run = await p.evaluate(() => [document.querySelector(".pr-run p")?.textContent, document.querySelector(".pr-marks")?.innerHTML].join(" "));
+      if (side !== null && run !== side) leaks.push(`beside the table: ${side} -> ${run}`);
+      side = run;
       if (await p.locator(".pr-fb .pr-grade").count()) leaks.push("a verdict before the end");
       await p.waitForTimeout(320); // the second half of a double tap does nothing
       const acts = await p.locator(".acts .act").allInnerTexts();
