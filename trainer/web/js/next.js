@@ -4,10 +4,10 @@
 //   1. First visit: a two-minute check, which can be skipped.
 //   2. Today's session until it is done. Missed hands that are due and the week's focus are already mixed into it.
 //   3. A re-test that is due (retest.js): a few minutes that show whether the work on a weakness has paid off.
-//   4. The next open step of this week's plan. The plan has the one focus of the week; a goal the player sets in Progress becomes it.
+//   4. The next open piece of "This week" (tutor-plan.js), the one answer to what to work on; a goal the player sets in Progress becomes it.
 //   5. One proven lesson that is due for a short check (lesson-checks.js), at most one a day.
-//   6. The course, then endless practice, for as long as there is time.
-// A lesson to read next is the plan's own if it has one, else the course in its order. Nothing here touches the page.
+//   6. Endless practice, for as long as there is time. The course is named only while there is no plan: it would be a second answer.
+// Nothing here touches the page.
 import { leanIn, leanSay } from "./lean.js";
 import { day, sum } from "./util.js";
 import * as store from "./store.js";
@@ -88,8 +88,8 @@ const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const SPOTS = 8;
 /** What a step of the plan asks for, on a button. */
 /** The same as a whole sentence, for a button that stands without the step beside it. */
-export const STEP_DO = { lesson: "Read the lesson", drill: "Play the drill", study: "Look at a spot in Study", quiz: "Answer five questions", review: "Replay missed hands" };
-export const STEP = { lesson: "Read", drill: "Play", study: "Look", quiz: "Answer", review: "Replay" };
+export const STEP_DO = { drill: "Play the drill", study: "Look at your hands in Study", range: "Play whole ranges", quiz: "Answer the questions", review: "Replay missed hands" };
+export const STEP = { drill: "Play", study: "Look", range: "Play", quiz: "Answer", review: "Replay" };
 
 const stepName = () => `Step ${standing().n} of ${STEPS.length}: ${standing().step.name.toLowerCase()}`;
 const endless = (text) => ({ id: "endless", title: "Endless practice", text, label: "Start", open: () => go("practice", { mode: "endless" }) });
@@ -129,12 +129,12 @@ export async function nextUp({ make = true } = {}) {
   const test = works.find((w) => w.state === "ready");
   if (test) list.push({ id: "retest", focus: test.id, title: "Re-test: has it got better?", text: `${test.title}. You have worked on this since ${new Date(test.at).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}. ${TEST} spots, about six minutes.`, label: "Take the re-test", open: () => go("practice", { mode: "retest", focus: test.id }) });
   const step = p?.steps.find((x) => !x.done);
-  if (step) list.push({ id: "plan", step, drill: step.drill || null, title: step.text, text: `Step ${p.steps.indexOf(step) + 1} of ${p.of} on this week's focus, ${f?.name || plan.title}.${step.goal > 1 && step.n ? ` ${step.n} of ${step.goal} done.` : ""}`, label: STEP[step.kind] || "Open", open: () => openStep(step) });
-  else if (p) list.push({ id: "plan", done: true, title: "This week's plan is done", text: "Pick the next focus with the tutor.", label: "See the plan", open: () => go("tutor", { topics: true }) });
+  if (step) list.push({ id: "plan", step, drill: step.drill || null, title: step.text, text: `Piece ${p.steps.indexOf(step) + 1} of ${p.of} on this week's focus, ${f?.name || plan.title}. ${step.n ? `${step.n} of ${step.goal} done.` : `About ${step.min} minutes.`}`, label: STEP[step.kind] || "Open", open: () => openStep(step) });
+  else if (p) list.push({ id: "plan", done: true, title: "This week's plan is done", text: p.verdict.text, label: "See how it went", open: () => go("progress") });
   const c = !first && checkToday();
   if (c) list.push({ id: "recall", lesson: c.lesson, title: `Still know it? ${c.lesson.name}`, text: `${c.missed ? "It did not hold last time" : `You proved it ${Math.max(1, Math.round(c.waited / 7))} weeks ago`}. ${CHECK.of} questions, two minutes.`, label: "Check", open: () => go("learn", { lesson: c.lesson.id, check: true }) });
   const l = nextLesson();
-  if (l.lesson && step?.lesson !== l.lesson.id) list.push({ id: "lesson", lesson: l.lesson, title: l.lesson.name, text: l.prove ? "You have read it. Eight questions show whether it stuck." : "The next lesson of the course.", label: l.prove ? "Prove it" : "Read", open: () => go("learn", { lesson: l.lesson.id, prove: l.prove }) });
+  if (l.lesson && !p) list.push({ id: "lesson", lesson: l.lesson, title: l.lesson.name, text: l.prove ? "You have read it. Eight questions show whether it stuck." : "The next lesson of the course.", label: l.prove ? "Prove it" : "Read", open: () => go("learn", { lesson: l.lesson.id, prove: l.prove }) });
   if (!(first && fresh)) list.push(endless(fresh ? `${stepName()}.` : `${{ pre: "Spots before the flop", post: "Flop, turn and river spots" }[store.get("meta", "settings")?.endless] || "Mixed spots"} that lean on what you miss most.`));
   return { list, plan, p, better, works, step, focus: f, session: s };
 }

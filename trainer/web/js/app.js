@@ -278,8 +278,14 @@ async function start() {
   args = SCREENS[before?.name] && before.opt;
   // Back from Google while signed in: it was to confirm who this is, or it did not work.
   const how = new URLSearchParams(location.search).get("signin");
-  if (how !== null) import("./account.js").then((m) => {
+  if (how !== null) import("./account.js").then(async (m) => {
     m.cameBack();
+    if (how === "join" || how === "link") { // the iPhone app: there is no door that would ask
+      const p = await store.server.call("google/pending").catch(() => null);
+      if (!p?.kind) return toast(m.BACK.expired);
+      m.pend(p);
+      return go("more", { page: "account", sub: "google" });
+    }
     if (how !== "proved") return m.BACK[how] && toast(m.BACK[how]);
     m.proved();
     go("more", { page: "account", sub: "delete" });

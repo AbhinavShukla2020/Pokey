@@ -80,12 +80,22 @@ function tonight(after) {
 
 /** What each entry of next.js looks like here. */
 const MARK = { check: "goal", session: "practice", retest: "progress", plan: "goal", recall: "review", lesson: "learn", endless: "practice" };
-const STEP_MARK = { lesson: "learn", study: "study", quiz: "tutor", review: "review" };
+const STEP_MARK = { range: "practice", study: "study", quiz: "tutor", review: "review" };
 function dress(x, find) {
   const d = x.id === "plan" && find(x.drill);
   const art = d ? motif(d) : x.id === "plan" ? STEP_MARK[x.step?.kind] || "goal" : MARK[x.id];
   const scene = x.id === "session" ? cellsOf(x.session) : x.id === "check" ? waiting([[50, 45], [34, 33], [23, 18]]) : art instanceof Node ? null : ownTable([51, 47]);
   return { ...x, art, scene, go: x.open, ...(x.id === "check" && { skip: skipCheck }) };
+}
+
+/** The week in one card: what to work on, why, and how much of it is done. The same plan as in Progress, where it leads. */
+function week({ plan: w, p, focus: f }) {
+  if (!w || !p || !f) return false;
+  const c = w.cost;
+  const title = w.leakTitle && !w.early && !w.wish ? w.leakTitle : f.title;
+  return h("button.hm-week", { type: "button", onclick: () => go("progress") }, h("span", h("small.soft", "What to work on this week"), h("b", title),
+    h("span.soft", p.done === p.of ? p.verdict.text : c ? `It gave up about ${unit().say(c.bb)} in ${c.n} of your hands.` : w.wish ? "The goal you chose." : w.early ? "An early sign. This week shows whether it is real." : w.leak ? "From your own mistakes." : "Until your hands show one thing that costs you most.")),
+    h("span.hm-pips", { role: "img", "aria-label": `${p.done} of ${p.of} pieces done` }, p.steps.map((s) => h("i", { style: { "--n": `${s.done ? 100 : (100 * s.n) / s.goal}%` } }))), icon("next"));
 }
 
 /** Draws the day. `quick`: what is known at once, before the week's plan has been looked up. */
@@ -94,12 +104,12 @@ async function plan(el, alive, quick, setup, after) {
   const [leaks, drills] = quick ? [] : await Promise.all([import("./leaks.js").catch(() => null), import("./drills.js").catch(() => null)]);
   if (!alive()) return;
   const act = leaks?.activity(store.all("sessions"), day, undefined, rangeTimes());
-  const [first, ...rest] = up.list.map((x) => dress(x, (id) => id && drills?.DRILLS?.find((d) => d.id === id)));
+  const [first, ...rest] = up.list.filter((x) => !quick || x.id !== "lesson").map((x) => dress(x, (id) => id && drills?.DRILLS?.find((d) => d.id === id)));
   if (first.id === "session" && first.session.state === "waiting" && up.focus && !common(first.session)) first.text += ` This week's focus, ${up.focus.name}, is among them.`;
   const own = !act?.today && !Object.keys(act?.days || {}).length && { art: "paste", title: "A hand you played", text: "Tap it in from memory and compare it with the solver.", go: () => go("more", { page: "hands" }) };
   const sign = going();
   const seat = /^live/.test(settings().stakes) && !current() && { art: "practice", title: "Playing live tonight?", text: "Ten hands to warm up, then a log for the table.", go: () => go("more", { page: "live" }) };
-  fill(el, head(up.session, act?.today ?? 0), tonight(after), asking() && setup(), lead(first), lastMiss(), h("h2.hm-also", "Also today"), h("ul.hm-list", rest.slice(0, 3).map(row), seat && row(seat), own && row(own)),
+  fill(el, head(up.session, act?.today ?? 0), tonight(after), asking() && setup(), lead(first), week(up), lastMiss(), h("h2.hm-also", "Also today"), h("ul.hm-list", rest.slice(0, 3).map(row), seat && row(seat), own && row(own)),
     sign && h("button.hm-going", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", { class: sign.tone }, sign.text), icon("next")),
     act && Object.keys(act.days).length > 0 && fortnight(act));
 }
