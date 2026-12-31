@@ -309,10 +309,11 @@ export function analyse(sessions) {
   };
 }
 
-/** Answers per calendar day and the run of days up to today. `dayOf` maps a time to YYYY-MM-DD. */
-export function activity(sessions, dayOf, now = Date.now()) {
+/** `more`: times of what else counts as one answer, such as a whole range played. Answers per calendar day and the run of days up to today. `dayOf` maps a time to YYYY-MM-DD. */
+export function activity(sessions, dayOf, now = Date.now(), more = []) {
   const days = {};
   for (const h of flatten(sessions, { all: true })) days[dayOf(h.t)] = (days[dayOf(h.t)] || 0) + 1;
+  for (const t of more) days[dayOf(t)] = (days[dayOf(t)] || 0) + 1;
   const back = (i) => {
     const d = new Date(now);
     d.setDate(d.getDate() - i);

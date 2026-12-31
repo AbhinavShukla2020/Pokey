@@ -41,6 +41,7 @@ import { pace, playout } from "./playout.js";
 import { SURE, onlySure } from "./trust.js";
 import { MARK_SAY, NO_MARK } from "./how-exact.js";
 import { hasRanges } from "./range-spots.js";
+import { rangeTimes } from "./range-progress.js";
 import { coming as charts, onComing, preflop } from "./engine.js";
 import { notHere, tellCharts, waitShape } from "./waiting.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
@@ -827,7 +828,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const earlier = mode === "daily" ? today().done : 0; // done before the session was left and opened again
   let count = test ? run.hands.length : left?.count || 0; // spots so far; the later streets of a hand played on belong to the spot it began with
   const before = store.all("sessions");
-  const doneToday = activity(before, day).today;
+  const doneToday = activity(before, day, undefined, rangeTimes()).today;
   const fresh = () => run.all.filter((e) => !e.old); // the ones since the run was taken up again; the others are in `before`
   const steps = stepWatch();
   const known = new Map(); // earlier answers by drill
@@ -1764,7 +1765,7 @@ function picker(el) {
     SCREENS.play && bots,
   ].filter(Boolean);
   const skills = () => [
-    hasRanges(flops()) && ["Play the whole range", "Say what every hand does on a flop, and see what you misunderstand", () => go("range"), "range paint build"],
+    hasRanges(flops()) && ["Play the whole range", "Bet, check or both, for every kind of hand you hold. On a flop or a turn, in a minute", () => go("range"), "range paint build"],
     ["Think in ranges", "Questions about everything a player can hold", () => begin({ mode: "ranges", title: "Whole ranges" }), "range"],
     SCREENS.quickfire && ["Quickfire skill games", "Pot odds, outs, reading boards, against the clock", () => go("quickfire"), "odds equity math games"],
   ].filter(Boolean);

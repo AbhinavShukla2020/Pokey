@@ -1,7 +1,7 @@
 // Which decisions a whole range can be painted for (range-practice.js): only flops of the library, solved by the full solver, with two players. A flop
 // solved on this device is never used here, and neither is one solved in place of a file that did not arrive: then there is no question.
-import { COMBOS, parse, rank } from "./cards.js";
-import { RARE, seatsOf } from "./model.js";
+import { COMBOS, deckWithout, name, parse, rank } from "./cards.js";
+import { RARE, isAggro, seatsOf } from "./model.js";
 import { byShare } from "./flop-pool.js";
 import { openFlop } from "./tree.js";
 import { replay, sureEntry } from "./drills.js";
@@ -10,15 +10,60 @@ import { FACETS } from "./study-kit.js";
 import { recorded, ungraded } from "./menu.js";
 import { spotsOf } from "./range-score.js";
 
+/* ---------- the turn after a stored flop ---------- */
+
+const pickBy = (l, w, random) => {
+  let t = random() * l.reduce((a, x) => a + w(x), 0);
+  return l.find((x) => (t -= w(x)) < 0) || l.at(-1);
+};
+/**
+ * The decisions on one turn card of this flop: [{e, s: {steps, side, facing, mix, acts, before, card}}], none where the way there is one the solver seldom takes. The flop
+ * went bet and call, or was checked through (`before`: the bet, or null). The turn is solved on the device, as after a flop played on in Practice.
+ * `like`: a decision of before, for another card of the same way.
+ */
+export async function turnsOf(e, { like, random = Math.random, avoid = [] } = {}) {
+  const tree = await openFlop(e.id);
+  const [root, reply] = [await tree.node([]), await tree.node([0])];
+  if (!(root.mix[0] >= RARE)) return [];
+  const ways = [];
+  for (const [i, a] of reply.acts.entries()) {
+    if (!(reply.mix[i] >= RARE)) continue;
+    if (!isAggro(a)) ways.push({ steps: [0, i], w: reply.mix[i], before: null });
+    else if (!a.allin && tree.has([0, i])) {
+      const v = await tree.node([0, i]);
+      const c = v.acts.findIndex((x) => x.t === "c");
+      if (v.mix[c] >= RARE) ways.push({ steps: [0, i, c], w: reply.mix[i], before: a });
+    }
+  }
+  const same = like && ways.filter((w) => w.steps.join() === like.steps.slice(0, w.steps.length).join() && w.steps.length === like.steps.findIndex((x) => typeof x === "string"));
+  const way = pickBy(same?.length ? same : ways, (w) => w.w, random);
+  if (!way) return [];
+  const cards = deckWithout(parse(e.board)).map(name);
+  const fresh = cards.filter((c) => !avoid.includes(c));
+  const card = pickBy(fresh.length ? fresh : cards, () => 1, random);
+  const first = [...way.steps, card];
+  const a = await tree.node(first);
+  const out = [];
+  const put = (v, steps, facing) => v && out.push({ e, s: { steps, side: v.player, facing, mix: v.mix, acts: v.acts, before: way.before, card, pot: a.pot } });
+  if (!way.before) put(a, first, null);
+  if (a.mix[0] >= RARE) {
+    const b = await tree.node([...first, 0]);
+    put(b, [...first, 0], null);
+    for (const [j, x] of b.acts.entries()) if (isAggro(x) && !x.allin && b.mix[j] >= RARE) put(await tree.node([...first, 0, j]), [...first, 0, j], x);
+  }
+  return out.filter((x) => worthIt(x.s));
+}
+
 /** A decision there with one of the hands that get this far, as Practice makes it. Fails where the stored solution is not there. */
 export async function spotAt(e, steps) {
   const tree = await openFlop(e.id);
-  if (!tree.has(steps)) throw new Error("This decision is not in the stored solution.");
+  const turn = steps.some((s) => typeof s === "string");
+  if (!turn && !tree.has(steps)) throw new Error("This decision is not in the stored solution.");
   const v = await tree.node(steps);
   const [c] = v.hands.keys();
-  if (c === undefined || v.source !== "library") throw new Error("This decision is not in the stored solution.");
+  if (c === undefined || (!turn && v.source !== "library")) throw new Error("This decision is not in the stored solution.");
   const d = await replay({ k: `${e.id}|${steps.join(".")}`, c: COMBOS[c], p: seatsOf(e)[e.seats[v.player]] });
-  if (d.view.source !== "library") throw new Error("This flop could not be loaded.");
+  if (!turn && d.view.source !== "library") throw new Error("This flop could not be loaded.");
   return d;
 }
 
