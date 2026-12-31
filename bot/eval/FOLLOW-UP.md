@@ -152,3 +152,31 @@ is paid for it. Rivers that the other two reach less than 0.05% of the time keep
 
 The unseen turns for step 3, fixed before any joined figure was known (pot, turn card, whether the flop was bet and called twice): btn-sb-bb Kd8c5h 7h,
 9s8s6d Ac, AhJd3d Ks bet, KcTc7d Qc, Js8s4c 2h, JhTh9c Td bet, KhJsTd 9c; utg-btn-bb Kd8c5h 5c; limp3 Kd8c5h Js; co-btn-bb Kd8c5h 4c bet. Seeds 1 and 2.
+
+### Joined play: the first two turns, and memory (31 December, seed 1)
+
+Worst-off player, % of the pot. "Turn part" is what a player wins by changing the turn alone, "river part" by changing the river alone.
+
+| | Rounds on the turn | Rough rivers of the turn solve | Joined, rivers solved again | Turn part | River part | Left out at most |
+|---|---|---|---|---|---|---|
+| T17 | 1x | 4.13 | 0.84 | 0.54 | 0.28 | 0.02 |
+| T17 | 4x | 2.19 | **0.53** | 0.25 | 0.29 | 0.02 |
+| T13 | 1x | 10.82 | 1.53 | 1.15 | 0.32 | 8.12 |
+| T13 | 4x | 6.86 | 1.07 | 0.70 | 0.32 | 8.19 |
+| T13, lines down to 1 in 10 million | 4x | 6.73 | **1.18** | 0.81 | 0.32 | 0.01 |
+
+- At 1x T13 fails (1.53%), by its turn part. At 4x both pass, so the other turns of the first twenty follow, at 4x.
+- "Left out" bounds what the rough play behind rare lines can hide. With rivers under 0.05% left out it was 8% on T13, which decides nothing. **From here
+  on all turns are measured with lines down to 1 in 10 million**, on T17 too if it is to count for the verdict. Written before any other turn was read.
+- Memory, T13 at 1, 4 and 16x, rough rivers: 11.3, 7.2, 6.1% with a browser's 40 million numbers, 11.1, 6.5, 2.9% with 250 million. The browser's memory
+  holds a wide turn back, not only its rounds. T17, narrow, falls with 40 million too: 3.9, 2.1, 0.8%.
+- 4x is 62 s of processor time on T13 and 28 s on T17, natively; a browser was not timed. The rivers solved again come on top.
+
+### Stored river 9s8s6d3d2h: a line of its own
+
+Marks truly under the line, against two solves: at 4% 16.4 and 9.6%, at 6% 7.1 and 0.9%. It has 6% now (`OWN_DOUBT`, multiway-lib.js); 89% of its marks
+stay by count, 66% by how often their spots come up.
+
+### For later, not built
+
+The pots stored to compare with (`solo`) have two players on the flop, turn and river. The exact two-player solver could do them.
