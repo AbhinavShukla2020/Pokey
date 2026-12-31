@@ -6,7 +6,7 @@
 //   bare(list, d)          of a list of hands: {none: without a pair, draw: how many of those have a real draw, over: how many of those beat the
 //                          player's hand all the same}
 //   kindOfAll(list, d)     "a flush" where 55 in 100 or more of a list are one kind of strong hand, else ""
-//   blocks(d, all, part)   {card, kind} for the card of the player's that takes most from `part` of the hands `all`, or null where that is little
+//   blocks(d, all, part)   {card, kind, took, of: so many of the hands of that kind in `part`, or of all of them where `kind` is ""} for the card of the player's that takes most from `part` of the hands `all`, or null where that is little
 //   passes(d)              does nearly every hand check here, because the other player bet or raised last and is still to act? {before: before the
 //                          flop, strong: the good hands too} or null
 //   seatsSay(d)            from which seats the hand is a raise and from which a fold, or against whose raise the big blind plays it, or ""
@@ -56,7 +56,8 @@ export function blocks(d, all, part) {
     const by = {};
     for (const [c, w] of l) { const k = read(COMBOS[c], d.board).cat; by[k] = (by[k] || 0) + w; }
     const k = Object.keys(by).sort((a, b) => by[b] - by[a])[0];
-    return { card, share: W(l) / t, more: W(l) / t - W(on(all, card)) / n, kind: k && by[k] >= 0.6 * W(l) && MANY[k] ? MANY[k] : "" };
+    const kind = k && by[k] >= 0.6 * W(l) && MANY[k] ? MANY[k] : "";
+    return { card, share: W(l) / t, more: W(l) / t - W(on(all, card)) / n, kind, took: kind ? by[k] : W(l), of: kind ? W(part.filter(([c]) => read(COMBOS[c], d.board).cat === k)) : t };
   }).sort((a, b) => b.more - a.more)[0];
   return of.share >= TAKES && of.more >= MORE ? of : null;
 }
