@@ -9,7 +9,7 @@ import { FEW } from "./facing.js";
 import { potsOf } from "./range-spots.js";
 import { styles } from "./range-style.js";
 import { POTS } from "./hands.js";
-import { about, asked } from "./hands-report.js";
+import { about, asked, practiseLine } from "./hands-report.js";
 import { CARDS, cardsFor, listed, load, sentences } from "./turns.js";
 
 const BETS = [{ t: "x" }, { t: "b", to: 1 }, { t: "b", to: 2 }, { t: "b", to: 3 }];
@@ -113,7 +113,8 @@ export async function show(el, opt, ctx, ix) {
 
     const down = box.querySelector(".tr-list")?.scrollTop;
     fill(box, bar, h("p.fr-say", say), !enough ? h("div.load", h("h3", "Too few flops for this"), h("p", `Only ${flopsSay(line.flops.length)} of the ${line.of} with solved turns ${line.flops.length === 1 ? "goes" : "go"} this way often enough. An average needs ${FEW.all}.`))
-      : [h("div.hr-top", h("div", key, kinds), h("div.hr-says", h("h3", "What the pattern teaches"), said.length ? h("ul", said.map((s) => h("li", h("h4", s.head), h("p", s.text)))) : h("p", "No kind of card stands out clearly here. Do not learn a rule by card from this: ask what your hand wants to do."), h("p.soft.small", basis))), part()],
+      : [h("div.hr-top", h("div", key, kinds), h("div.hr-says", h("h3", "What the pattern teaches"), said.length ? h("ul", said.map((s) => h("li", h("h4", s.head), h("p", s.text)))) : h("p", "No kind of card stands out clearly here. Do not learn a rule by card from this: ask what your hand wants to do."), h("p.soft.small", basis))), part(),
+        practiseLine({ match: pot.match, line: line.key, kind: kind || undefined, street: 2, who, foe, lesson: said.find((s) => s.id === kind && s.kind === "bet") })],
       enough && h("div.wrap", tutorLink(facts)));
     if (down && look?.startsWith("[data-flop")) box.querySelector(".tr-list").scrollTop = down;
     if (look) box.querySelector(look)?.focus({ preventScroll: true });
