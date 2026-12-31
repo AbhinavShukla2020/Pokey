@@ -7,10 +7,12 @@ let failed = 0;
 const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
 (async () => {
   const b = await chromium.launch();
-  const open = async (init) => {
+  /** `pairs: false`: without the two-hand questions a drill goes on with when its hard hands are used up (which-hand.js). */
+  const open = async (init, { pairs = true } = {}) => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce", serviceWorkers: "block" });
     await ctx.addInitScript(() => (globalThis.pokeyAllSpots = false));
     if (init) await ctx.addInitScript(init);
+    if (!pairs) await ctx.route("**/data/which-hand.json*", (x) => x.fulfill({ status: 404, body: "" }));
     const p = await ctx.newPage();
     p.setDefaultTimeout(90000);
     p.errs = [];
@@ -109,24 +111,32 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok((await p.hands()).slice(-4).every((a) => !a.hc), "after the change no chosen hard hands come");
   ok(!p.errs.length, "no errors " + p.errs.slice(0, 2));
 
-  // A drill with few hard hands: it says that there are no more, and Adapts is one button away.
-  await p.set("hardness", "hard");
-  await p.evaluate(() => import("/js/drills.js").then(async (m) => {
-    const d = m.drill("open");
-    const make = d.make;
-    d.make = (o) => (o.hard ? make({ ...o, avoid: { has: () => true, add() {}, [Symbol.iterator]: function* () {} } }) : make(o));
-  }));
-  await p.go({ drill: "open" });
-  await p.waitForSelector(".pr-stage >> text=No more hard hands for now");
-  ok(!(await p.$(".act")) && (await p.isVisible("text=Switch to Adapts")), "it says so, and deals nothing twice");
-  await p.click("text=Switch to Adapts");
-  await p.waitForSelector(".act");
-  ok(true, "Adapts deals at once");
-  ok(!p.errs.length, "no errors " + p.errs.slice(0, 2));
+  // The opens have few hard hands. With all of them had the drill goes on with two hands to compare; with those had as well it says that there are no more, and Adapts is one button away.
+  const used = async (x) => {
+    await x.set("hardness", "hard");
+    await x.evaluate(() => import("/js/drills.js").then(async (m) => {
+      const d = m.drill("open");
+      const make = d.make;
+      d.make = (o) => (o.hard ? make({ ...o, avoid: { has: () => true, add() {}, [Symbol.iterator]: function* () {} } }) : make(o));
+    }));
+    await x.go({ drill: "open" });
+  };
+  await used(p);
+  await p.waitForSelector(".pr-opts button");
+  ok(!(await p.$(".act")), "with the hard opens used up it goes on with two hands to compare");
   await p.context().close();
+  const u = await open(undefined, { pairs: false });
+  await used(u);
+  await u.waitForSelector(".pr-stage >> text=No more hard hands for now");
+  ok(!(await u.$(".act")) && (await u.isVisible("text=Switch to Adapts")), "it says so, and deals nothing twice");
+  await u.click("text=Switch to Adapts");
+  await u.waitForSelector(".act");
+  ok(true, "Adapts deals at once");
+  ok(!u.errs.length, "no errors " + u.errs.slice(0, 2));
+  await u.context().close();
 
   // Before the flop: where the same hand is the other way round is said after the answer, and never before it.
-  const r = await open();
+  const r = await open(undefined, { pairs: false });
   await r.set("hardness", "hard");
   await r.go({ drill: "bb-defend" });
   let told = 0;
