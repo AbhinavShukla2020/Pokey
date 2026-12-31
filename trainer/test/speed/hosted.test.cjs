@@ -21,6 +21,9 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
   let app = process.env.COPY && path.resolve(process.env.COPY);
   if (!app) {
     fs.cpSync(web, (app = path.join(tmp, "app")), { recursive: true });
+    // As hosted.sh does it: that page has no home-screen install, so nothing of it is asked for by index.html.
+    const page = path.join(app, "index.html");
+    fs.writeFileSync(page, fs.readFileSync(page, "utf8").split("\n").filter((l) => !/rel="(manifest|icon|apple-touch-icon)"|apple-mobile-web-app-title|js\/install\.js/.test(l)).join("\n"));
     await (await import("../../pack.mjs")).prepare(app);
   }
   const files = fs.readdirSync(app, { recursive: true }).filter((f) => fs.statSync(path.join(app, f)).isFile());

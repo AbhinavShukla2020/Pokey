@@ -86,6 +86,7 @@ const url = process.env.URL || "http://localhost:8123/";
     }, [id, post ? n1 : n0, post ? 25000 : 10000]);
     bad += r.bad.length;
     console.log(`${id}: ${r.n} spots, ${r.uniq} different, ${r.titles} titles, ${r.med} ms median, ${r.max} ms worst, easy/mid/hard ${r.hard}, ${r.bad.length} bad`, r.bad.slice(0, 4));
+    console.log(`${r.bad.length ? "FAIL" : "ok  "} ${id}: every spot dealt is in order`);
     if (process.env.SHOW) console.log("      " + r.samples.join("\n"));
   }
   // Whole hands, with choices the solver would never make mixed in, and look-alikes of old answers.
@@ -140,6 +141,7 @@ const url = process.env.URL || "http://localhost:8123/";
   });
   bad += r.bad.length;
   console.log("full hands and look-alikes:", JSON.stringify(r.n), r.bad.length, "bad", r.bad.slice(0, 5));
+  console.log(`${r.bad.length ? "FAIL" : "ok  "} full hands and look-alikes`);
   if (noise.length) console.log("console:", noise.slice(0, 5));
   await browser.close();
   console.log(bad || noise.length ? "FAILED" : "all good");
