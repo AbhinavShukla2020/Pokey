@@ -1,9 +1,10 @@
 // Turns and rivers for Practice, solved ahead: web/data/late/, read by web/js/late-ready.js.
-//   node late-pack.mjs build WORK [HOURS] [STREETS]   goes on in WORK/hands.jsonl where it stopped; end it at any time. The same seed gives the same hands. STREETS "old": only look through WORK/old.jsonl again
+//   node late-pack.mjs build WORK [HOURS] [STREETS] [DRILL]   goes on in WORK/hands.jsonl where it stopped; end it at any time. The same seed gives the same hands. STREETS "old": only look through WORK/old.jsonl again
 //   node late-pack.mjs check WORK [HANDS]             solves a sample again about 2.5 times as finely and compares every verdict; hands that flip go into WORK/out.json
 //   node late-pack.mjs write WORK [FILES]             chooses the hands and writes web/data/late/: all of them, or with at most so many files the drills of FIRST
 //   node late-pack.mjs players                        how players with one habit do on the pack, and one who counts
 //   node late-pack.mjs count WORK
+//   node late-pack.mjs hard WORK NEW                  chooses the hands that face a bet again, on the same streets, so that no habit of HABITS is right too often; into NEW/hands.jsonl, WORK stays as it is
 //   node late-pack.mjs sizes                          adds the hands of the drill "How much?" to the list that is there, from the streets in the files: nothing is solved (write does it as well)
 //   node late-pack.mjs habits                         how always the smallest, the middle and the biggest size do in that drill
 // Turns and rivers are solved as the app does it (LATE in tree.js), but to half the distance. Which hands fit a drill, what is sure and whether there is a clear reason is asked of the app's own code (drills.js), nothing of it is told here.
@@ -38,7 +39,7 @@ const DRILLS = {
   "river-call": even({ fold: 0.45, call: 0.33, raise: 0.22 }), "river-bet": even({ check: 0.5, raise: 0.5 }),
 };
 
-const [, , job, work, a3, a4] = process.argv;
+const [, , job, work, a3, a4, a5] = process.argv;
 globalThis.pokeyAllSpots = false;
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 install({ library: "bare" });
@@ -49,7 +50,7 @@ const M = await import("./web/js/model.js");
 const R = await import("./web/js/late-ready.js");
 const P = await import("./web/js/flop-pool.js");
 const { COMBOS, read } = await import("./web/js/cards.js");
-const { lookOf } = await import("./web/js/habits.js");
+const { lookOf, sight } = await import("./web/js/habits.js");
 const { sum } = await import("./web/js/util.js");
 const LIVE = structuredClone(T.LATE);
 const finer = (by) => { for (const k of ["turn", "river"]) Object.assign(T.LATE[k], { target: LIVE[k].target / by, maxMs: 120000 }); };
@@ -115,7 +116,7 @@ async function build() {
     const short = (d) => sum(Object.entries(DRILLS[d]).map(([k, w]) => Math.max(0, w * wants(d) - (t[d][k] || 0)))) / WANT * (AIM[d] ?? 1);
     // Thin bets come last: no time goes to them before the other new drills are nearly full. The ones met on the way are kept all the same.
     const later = FIRST.some((d) => !FEWER[d] && short(d) > 0.2);
-    const need = drills.map((d) => (later && FEWER[d.id] ? 0 : short(d.id)));
+    const need = drills.map((d) => ((a5 && d.id !== a5) || (!a5 && later && FEWER[d.id]) ? 0 : short(d.id)));
     if (!(sum(need) > 0.02)) break;
     const old = before[n];
     if (old && !old.hands) continue;
@@ -252,6 +253,7 @@ async function players() {
       for (const a of Object.keys(k.marks)) note(`always ${a}`, a, k.marks);
       for (const s of k.say) note(s.id, s.kind, k.marks);
       const seems = k.say[0].kind;
+      if (!own) for (const id of Object.keys(HABITS)) note(id, "is", { is: fooled(q, k).includes(id) });
       note("opposite of the look", own ? (seems === "check" ? "raise" : "check") : seems === "fold" ? "call" : "fold", k.marks);
       const worth = (b) => { const put = b.a.to - q.view.bets[q.view.player]; return tenth(b.fold) * q.pot + (1 - tenth(b.fold)) * (tenth(b.eq ?? 0) * (q.pot + 2 * put) - put); };
       const bet = bets.length ? Math.max(...bets.map(worth)) : -1e9;
@@ -277,6 +279,118 @@ function count() {
   const raw = l.flatMap((x) => Object.values(x.streets)).map((s) => JSON.stringify(s));
   console.log(`${all.length} tries, ${all.filter((x) => x.error).length} failed, ${(ms / 60000).toFixed(1)} minutes, ${(ms / 1000 / l.length).toFixed(1)} s a street; ${(sum(raw.map((x) => x.length)) / 1e6).toFixed(2)} MB of text, ${(gzipSync(raw.join("\n")).length / 1e6).toFixed(2)} MB on the way`);
   for (const e of new Set(all.filter((x) => x.error).map((x) => x.error))) console.log("   ", e);
+}
+
+/* ---------- hands that face a bet, so that habits fail ---------- */
+
+const FACING = ["river-catch", "river-call", "turn-defence"];
+/** Players who go by their own cards or by the size alone. None of these drills teaches one of them. */
+const HABITS = {
+  "any pair": (s) => (s.pair ? "call" : "fold"),
+  "top pair or better": (s) => (s.top ? "call" : "fold"),
+  "calls up to half the pot": (s, size) => (size <= 0.55 ? "call" : "fold"),
+  "calls up to the pot": (s, size) => (size <= 1.05 ? "call" : "fold"),
+};
+/** The habits that are right with this decision, those of habits.js too. */
+function fooled(q, k = lookOf(q)) {
+  const s = sight(q.hero.cards, q.board);
+  const size = q.toCall / (q.pot - q.toCall);
+  const does = { ...Object.fromEntries(k.say.map((x) => [x.id, x.kind])), "opposite of the look": k.say[0].kind === "fold" ? "call" : "fold", ...Object.fromEntries(Object.entries(HABITS).map(([id, f]) => [id, f(s, size)])) };
+  return Object.keys(does).filter((id) => k.marks[does[id]] === true);
+}
+/** Where the choice aims, a little under HABIT, since a few hands may still go. */
+const SURELY = 0.58;
+/** And the plain rules stay right this often: a drill where good habits always fail teaches the wrong ones. */
+const SOUND = 0.4;
+async function hard() {
+  const to = a3;
+  if (!to || path.resolve(to) === path.resolve(work)) throw new Error("name another folder");
+  fs.mkdirSync(to, { recursive: true });
+  const { CLASS } = await import("./web/js/cards.js");
+  const facing = (h) => h.ids.some((d) => FACING.includes(d));
+  const all = lines();
+  const kept = path.join(to, "cand.jsonl");
+  const been = new Map(fs.existsSync(kept) ? fs.readFileSync(kept, "utf8").split("\n").filter((x) => x.endsWith("}")).map((x) => JSON.parse(x)).map((x) => [x.i, x.l]) : []);
+  const three = drills.filter((d) => FACING.includes(d.id));
+  for (const x of all) {
+    const mine = (x.hands || []).filter(facing);
+    if (!mine.length || been.has(x.i)) continue;
+    const entry = D.flops().find((e) => e.id === x.f);
+    const tree = await T.openFlop(x.f);
+    tree.cache.clear();
+    tree.given = undefined;
+    R.give(tree, Object.values(x.streets).map(R.readStreet), [0, 1, 2, 3]);
+    const random = rng(SEED + 31 * x.i);
+    const l = [];
+    for (const like of new Map(mine.map((h) => [h.steps.join("."), h])).values()) for (const q of await D.latePlaces(three, entry, x.p, [like.steps])) {
+      // Of every answer and first sight some, one of a kind (KJ of any suits is one).
+      const by = new Map();
+      const now = new Set(mine.filter((h) => h.steps.join(".") === q.steps.join(".")).map((h) => h.c));
+      for (const h of q.hands.map((h) => [now.has(h.c) ? -1 : random(), h]).sort((a, b) => a[0] - b[0]).map((y) => y[1])) {
+        const kind = read(COMBOS[h.c], q.n.board).cat;
+        const g = `${h.look.best} ${h.look.look} ${kind}`;
+        const got = by.get(g) || by.set(g, []).get(g);
+        if (got.length >= 3 || got.some((c) => CLASS[c] === CLASS[h.c])) continue;
+        const d = await D.lateDeal(entry, q.steps, h.c, h.ids[0]);
+        if (!d || d.trail.some((y) => y.a && y.mix < WAY)) continue;
+        got.push(h.c);
+        l.push({ p: x.p, steps: q.steps, c: h.c, ids: h.ids, hard: h.look.hard, plain: h.look.plain, best: h.look.best, seems: h.look.say[0].kind, look: h.look.look, kind, at: like.at, name: R.nameOf(P.lineKey(entry), q.n.board, q.steps.filter((s) => typeof s === "number"), COMBOS[h.c]), right: fooled(d), ...(now.has(h.c) && { now: true }) });
+      }
+    }
+    been.set(x.i, l);
+    fs.appendFileSync(kept, `${JSON.stringify({ i: x.i, l })}\n`);
+  }
+  // Two hands a street at most, as before. Changed one at a time, for the better or now and then for the worse, until every habit is under the line.
+  const out = new Set(outs().out);
+  const rows = all.filter((x) => been.has(x.i)).map((x) => ({ x, l: been.get(x.i).filter((h) => !out.has(h.name)), room: OF_STREET - x.hands.filter((h) => !facing(h)).length, on: [] })).filter((r) => r.l.length && r.room > 0);
+  const names = [...new Set(rows.flatMap((r) => r.l.flatMap((h) => h.right)))];
+  const now = Object.fromEntries(FACING.map((d) => [d, { n: 0, hard: 0, best: {}, right: {} }]));
+  const add = (h, by) => { for (const d of h.ids) { const t = now[d]; t.n += by; t.hard += h.hard ? by : 0; t.best[h.best] = (t.best[h.best] || 0) + by; for (const r of h.right) t.right[r] = (t.right[r] || 0) + by; } };
+  const most = (d, k) => 1.08 * sum(Object.entries(DRILLS[d]).filter(([c]) => c.split(" ")[0] === k).map(([, w]) => w));
+  const cost = () => sum(FACING.map((d) => {
+    const t = now[d];
+    const over = sum(names.map((r) => Math.max(0, (t.right[r] || 0) - SURELY * t.n))) + sum(["fold", "call", "raise"].map((k) => Math.max(0, (t.best[k] || 0) - most(d, k) * t.n))) + Math.max(0, SOUND * t.n - (t.right.rules || 0));
+    return 6 * over - Math.min(t.n, 360) - 0.3 * t.hard;
+  }));
+  const flop = new Map();
+  for (const r of rows) for (const h of r.l.filter((y) => y.now).slice(0, r.room)) r.on.push(h), add(h, 1), flop.set(r.x.f, (flop.get(r.x.f) || 0) + 1);
+  const tell = (say) => { for (const d of FACING) { const t = now[d]; console.log(`${d}, ${say}: ${t.n} hands, ${t.hard} hard, ${JSON.stringify(t.best)}; ${names.map((r) => `${r} ${Math.round((100 * (t.right[r] || 0)) / t.n)}%`).join(", ")}`); } };
+  tell("before");
+  const random = rng(SEED + 5);
+  let c = cost();
+  const STEPS = 400000;
+  for (let i = 0; i < STEPS; i++) {
+    const heat = 3 * (1 - i / STEPS) ** 2 + 0.01;
+    const r = rows[Math.floor(random() * rows.length)];
+    const h = r.l[Math.floor(random() * r.l.length)];
+    const has = r.on.includes(h);
+    const off = has ? h : r.on.length >= r.room || (r.on.length && random() < 0.5) ? r.on[Math.floor(random() * r.on.length)] : null;
+    const rest = r.on.filter((y) => y !== off);
+    if (!has && (rest.some((y) => CLASS[y.c] === CLASS[h.c] || (y.best === h.best && y.kind === h.kind)) || (!off && (flop.get(r.x.f) || 0) >= OF_FLOP))) continue;
+    if (off) add(off, -1);
+    if (!has) add(h, 1);
+    const then = cost();
+    if (then <= c || random() < Math.exp((c - then) / heat)) {
+      flop.set(r.x.f, (flop.get(r.x.f) || 0) + (has ? -1 : off ? 0 : 1));
+      r.on = has ? rest : [...rest, h];
+      c = then;
+    } else {
+      if (off) add(off, 1);
+      if (!has) add(h, -1);
+    }
+  }
+  tell("chosen");
+  const pool = Object.fromEntries(FACING.map((d) => [d, rows.reduce((n, r) => n + r.l.filter((h) => h.ids.includes(d)).length, 0)]));
+  console.log(`from ${JSON.stringify(pool)} hands on ${rows.length} streets; ${sum(rows.map((r) => r.on.filter((h) => !h.now).length))} of ${sum(rows.map((r) => r.on.length))} are new`);
+  const chosen = new Map(rows.map((r) => [r.x.i, r.on]));
+  fs.writeFileSync(path.join(to, "hands.jsonl"), all.map((x) => {
+    if (!x.hands) return x;
+    const hands = [...x.hands.filter((h) => !facing(h)), ...(chosen.get(x.i) || []).map(({ now: _, ...h }) => h)];
+    return hands.length ? { ...x, hands } : { ...x, hands: undefined, streets: undefined };
+  }).map((x) => `${JSON.stringify(x)}\n`).join(""));
+  const hers = new Set(all.flatMap((x) => (x.hands || []).map((h) => h.name)));
+  const o = outs();
+  if (!fs.existsSync(path.join(to, "out.json"))) fs.writeFileSync(path.join(to, "out.json"), JSON.stringify({ looked: o.looked.filter((n) => hers.has(n)), out: o.out }));
 }
 
 /** A file has about this much text, a third of it on the way, with hands of one drill together. */
@@ -432,6 +546,6 @@ async function habits() {
   for (const [k, [n, r]] of Object.entries(t)) console.log(`${k.padEnd(60)} ${r} of ${n}`);
 }
 
-await { build, check, count, habits, players, sizes: addSizes, write }[job]();
+await { build, check, count, habits, hard, players, sizes: addSizes, write }[job]();
 await stopWorkers();
 process.exit(0);
