@@ -47,10 +47,13 @@ if (HOLD) {
 /** A Mac that is hot slows itself down, and tests fail for no fault of their own. */
 const hot = () => (process.platform !== "darwin" ? false : new Promise((r) => execFile("notifyutil", ["-g", "com.apple.system.thermalpressurelevel"], (e, o) => r(!e && +o.trim().split(/\s+/)[1] > 0))));
 
+let waited = 0;
 async function queue() {
   if (!QUEUE) return;
   fs.mkdirSync(QUEUE, { recursive: true });
-  for (const i of [1, 2]) for (const f = path.join(QUEUE, String(i)); ; ) {
+  const from = Date.now();
+  // Both at the same time: whichever comes free first is taken, or others would go on using it.
+  await Promise.all([1, 2].map(async (i) => { for (const f = path.join(QUEUE, String(i)); ; ) {
     try {
       fs.writeFileSync(f, String(process.pid), { flag: "wx" });
       clean.push(() => fs.rmSync(f, { force: true }));
@@ -59,9 +62,10 @@ async function queue() {
       let p = 0;
       try { p = +fs.readFileSync(f, "utf8"); } catch { continue; } // given back this moment
       if (p && !alive(p)) { fs.rmSync(f, { force: true }); continue; }
-      await new Promise((r) => setTimeout(r, 1000));
+      await new Promise((r) => setTimeout(r, 200));
     }
-  }
+  } }));
+  waited = secs(Date.now() - from);
 }
 
 const log = (j, again) => path.join(out, `${j.name.replace(/[ /]/g, "_")}${again ? ".try2" : ""}.log`);
@@ -143,6 +147,7 @@ const bad = all.filter(([, r]) => !r.good);
 for (const [j, r] of bad) table.push(`\n${j.name}, first try${r.second.good ? " (the second passed)" : ""}:`, ...r.bad, ...(r.second.good ? [] : ["second try:", ...r.second.bad]));
 const lost = bad.filter(([, r]) => !r.second.good).length;
 table.push(`\n${all.length} suites, ${all.reduce((n, [, r]) => n + r.checks, 0)} checks, ${lost} failed, ${bad.length - lost} passed on second try. ${(first / 60000).toFixed(1)} min (browser part ${(browsersDone / 60000).toFixed(1)}), with second tries ${((Date.now() - t0) / 60000).toFixed(1)} min.`);
+if (waited > 5) table.push(`The browser part first waited ${waited} s for the browser jobs of others to end.`);
 table.push(`Load of the Mac, minute by minute: ${loads.join(" ")}${rested ? `; lanes rested ${rested} s in all because it was over ${CALM} or the Mac hot` : ""}`);
 console.log(table.join("\n"));
 fs.writeFileSync(path.join(out, "table.txt"), table.join("\n") + "\n");
