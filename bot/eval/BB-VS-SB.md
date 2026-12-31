@@ -32,3 +32,23 @@ So this asks another question: *which of the big blind's answers are the same wh
 **The pot stays closed** if one of these fails, if more than 30% of what the chart calls is a clear fold, or if AA, KK, QQ, AKs, AQs, JJ or TT, as far as they are in it, are not worth a call. It is graded but not dealt if fewer than five hands are clear calls or fewer than five clear folds, among those that may be dealt.
 
 **Hard hands** are counted by the three simple players that answer one raise today, two of three wrong, nothing changed. Whatever comes out is reported, zero too.
+
+## Result, December 30, 2026: the pot stays closed
+
+85 stored flops, 122 hands. Nothing in the app changed. Scripts: `bb-vs-sb/` (`redo.sh`); figures, not for grading: `bb-vs-sb-marks.tsv`.
+
+| Test | Limit | Found | |
+|---|---|---|---|
+| Equity on the chosen flops against all flops | 0.01 off on average | 0.0143 (hardly any lean: +0.0004 with its sign; at most 0.043) | **fails** |
+| Halves of the flops | 5% of hands apart | 0 of 122 | passes |
+| Half as many flops | no call becomes a fold | none; clear marks 43 and 55 with a half, 62 with all | passes |
+| Ten flops never used | off by at most twice the standard error | +0.076 bb, standard error 0.032 | **fails**, narrowly |
+| Stand-in for another raiser | misses at most half of the move | misses 82%; 0.256 of 0.319 bb for December 23, 0.080 of 0.089 for `long` | counts double |
+| Chart calls that are clear folds | 30% | 0% | passes |
+
+- **No hand is a clear fold.** 62 would be clear calls, 60 are close, none a fold. The lowest value of all is -0.08 bb, and the 2% of the pot alone allows 0.12. So even with every test passed this pot would not be dealt: "always call" would be right every time.
+- **More flops will not change that.** They could mend the two tests that failed. They do not make folds, because the hands that are surely folds (those the chart never calls) are not in the solved range, and the weakest hands in it come out about even.
+- **Who the small blind is matters more than the flops**, as `PREFLOP-EXACT.md` had found: against the range of December 23 the same hands lose 0.26 bb on average on the ten flops solved for it, small pairs and 54 gain up to 0.9. Equity does not see that.
+- *Hard hands:* none, since nothing is dealt. Of the 62 would-be calls 25 fool two of the three simple players (16 of them seldom 3-bet), all of them hands to call.
+
+What would open it: solved flops against two or three of the other raising ranges, with every hand in the big blind's range, the ones the chart folds too. That is new solving.
