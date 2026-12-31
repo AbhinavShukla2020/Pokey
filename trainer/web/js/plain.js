@@ -1224,7 +1224,7 @@ function thoughtPre(d, i, x, m) {
     if (m.equity < m.need - 0.005) return win === need ? "" : `If you called because the price is good: you win ${win}, and this price needs ${need}.`;
     if (suited && !(d.stackSize < 100)) return "If you called because your cards are suited: a flush draw comes on only about one flop in nine.";
     const o = openOf(d);
-    if (o?.bb && o.side === "fold" && o.how === "clear" && o.value < 0 && !m.behind.length && !m.inn.length && firstAfter(d, m)) return "If you called because the price is good: played to the end, first to act on every street, this call loses money.";
+    if (o?.bb && o.side === "fold" && o.how === "clear" && o.value < 0 && !m.behind.length && !m.inn.length && firstAfter(d, m) && m.equity > m.need + 0.005) return "If you called because the price is good: played to the end, first to act on every street, this call loses money.";
     return range?.behind >= SAY.most ? `If you called because the price is good: most of what ${m.foe} ${raises} here is ahead of ${hand}.` : "";
   }
   if ((k === "call" || k === "check") && top === "raise") {
