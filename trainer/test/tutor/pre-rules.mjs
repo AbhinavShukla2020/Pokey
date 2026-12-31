@@ -14,6 +14,12 @@ const old = (k) => OLD.find((x) => x[0] === k);
 const others = (t, d, text) => t.inn.map((s) => d.seats[s].name).filter((x) => x !== t.foe).every((x) => text.includes(x));
 
 export const rough = (d) => disorder(d.view) > 0.1;
+/** "What speaks against a call": who can still raise, who is in as well and who acts first, all of it as it is at this table. */
+const speaks = (said, t, d) => {
+  const still = /(\S+|\d+ players) can still raise/.exec(said);
+  const o = d.seats.findIndex((s) => s.name === t.foe);
+  return (still ? t.behind.length === (+still[1].split(" ")[0] || 1) : !t.behind.length) && (/in as well/.test(said) ? others(t, d, said) : t.inn.length <= 1) && /act first/.test(said) === d.hero.seat < o;
+};
 export const LINES = [
   ["out of order: uncertain", /^Take this answer as uncertain\. The chart mostly (plays|folds) (\S+) and (plays|folds) (\S+), (a better|a weaker|the same)/, (m, t, d) => {
     const pf = d.view;
@@ -38,12 +44,11 @@ export const LINES = [
   ["a call that ends the betting", /^A call ends the betting here/, (m, t) => clear(t) && t.closed && same(m.input, t.equity, t.need) && (t.does === "f" ? t.equity < t.need + 0.025 : t.does === "c" && t.equity > t.need - 0.025) && /close/.test(m.input) === Math.abs(t.equity - t.need) <= 0.02],
   ["against the price at the end: uncertain", /^Take this answer as uncertain\. A call ends the betting here/, (m, t) => t.closed && same(m.input, t.equity, t.need) && (t.does === "f" ? t.equity > t.need + 0.015 : t.does === "c" && t.equity < t.need - 0.015)],
   ["no open", /^An open would win the pot at once/, (m, t) => clear(t) && t.does === "f" && !t.foe && same(m.input, t.raise.fold, t.raise.need, t.raise.eq)],
+  ["price: about even", /^You have .* By itself that is about even\. What speaks against a call: /, (m, t, d) => clear(t) && t.does === "f" && same(m.input, t.equity, t.need) && Math.abs(t.equity - t.need) < 0.013 && speaks(m.input, t, d)],
   ["price: fold", /^You have .* That is too little for a call by itself/, (m, t) => clear(t) && t.does === "f" && same(m.input, t.equity, t.need) && t.equity < t.need + 0.002],
   ["price allows, yet it folds", /^You have .* So the price is not the reason to fold/, (m, t, d) => {
     if (!clear(t) || t.closed || t.does !== "f" || !same(m.input, t.equity, t.need) || t.equity < t.need - 0.002) return false;
-    const still = /(\S+|\d+ players) can still raise/.exec(m.input);
-    const o = d.seats.findIndex((s) => s.name === t.foe);
-    return (still ? t.behind.length === (+still[1].split(" ")[0] || 1) : !t.behind.length) && (/in as well/.test(m.input) ? others(t, d, m.input) : t.inn.length <= 1) && /act first/.test(m.input) === d.hero.seat < o && !(t.ev || d.worth?.[d.acts.findIndex((a) => a.t === "c")] != null) === /do not say/.test(m.input);
+    return speaks(m.input, t, d) && !(t.ev || d.worth?.[d.acts.findIndex((a) => a.t === "c")] != null) === /do not say/.test(m.input);
   }],
   ["price: call", /^You have [^.]*, and the price asks for \d+%\.(?: A raise would leave the better hands in: against those you have \d+%\.)?$/, (m, t) => clear(t) && t.does === "c" && same(m.input, t.priced ?? t.equity, t.need) && (t.priced ?? t.equity) >= t.need - 0.002 && (!/A raise/.test(m.input) || (near(figs(m.input)[2], t.raise.eq) && t.raise.eq < 0.455 && t.share("r") < 0.151))],
   ["call short of the price", /so a call only pays if the betting after the flop makes up for it/, (m, t) => clear(t) && !t.closed && t.does === "c" && same(m.input, t.priced ?? t.equity, t.need) && (t.priced ?? t.equity) < t.need + 0.002 && (!t.ev) === /do not say/.test(m.input)],

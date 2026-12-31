@@ -374,7 +374,8 @@ function folding(d, m, r, out, all) {
   if (m.equity === null || m.need === null) return null;
   const facts = `You have ${pct(m.equity)} equity against ${m.foe}'s range, and the price asks for ${pct(m.need)}`;
   const price = ["price", `Compare your equity with the price. A call of ${bb(d.toCall)} bb for a final pot of ${bb(price_(d))} bb needs ${pct(m.need)}.`];
-  if (m.equity < m.need) return out("price", `${facts}. That is too little for a call by itself.`, [price]);
+  // By less than the count can tell, the price decides nothing: what follows the call does.
+  if (m.equity < m.need) return out("price", m.equity > m.need - 0.01 && troubles(d, m).length ? `${facts}. By itself that is about even. What speaks against a call: ${and(troubles(d, m))}.` : `${facts}. That is too little for a call by itself.`, [price]);
   const call = d.acts.findIndex((a) => a.t === "c");
   if (d.ev && call >= 0 && d.ev[call] < -TELL) return out("loses", `${facts}. Yet played to the end a call loses ${two(d.ev[call])} bb: with betting still to come, this hand does not win its full share.`, [["share", "Equity is what you would win if nobody bet again. Weak hands that act first win less than that."], price].slice(actsFirst(d, m) ? 0 : 1));
   const but = troubles(d, m);
