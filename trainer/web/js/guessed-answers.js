@@ -7,6 +7,7 @@ import { otherSize, usualRaise } from "./trust.js";
 import { recordOf, threeBetOf } from "./bb-exact.js";
 import { GRADES, LEVEL, SEATS, kindOf, lateLine, readAct, readPreKey, tooFine } from "./model.js";
 import { wrongFromKey } from "./menu.js";
+import { gradeStored, sizeOpen } from "./size-mark.js";
 import { doubtOf, faced, potOf } from "./multiway-lib.js";
 
 /**
@@ -46,7 +47,7 @@ function stands(a) {
  * wrong for less than its solution can have been off. How many saw a turn or river that was solved on the device is not kept with every
  * answer. Where it could have been a number that is not graded, the answer is left out.
  */
-export const noLonger = (a) => hinted(a) || underLine(a) || early(a) || otherRaise(a) || before(a);
+export const noLonger = (a) => hinted(a) || ((underLine(a) || sizeOpen(a)) && !gradeStored(a)) || early(a) || otherRaise(a) || before(a); // in Practice play and size have a grade each (gradeStored)
 /** The rules of the time before `otherRaise`. */
 const sized = (a) => hinted(a) || underLine(a) || early(a) || before(a);
 /** The same by the rules from before `hinted` and `underLine`: totals that were cleaned by them (playbot.js) are not cleaned of these again. */

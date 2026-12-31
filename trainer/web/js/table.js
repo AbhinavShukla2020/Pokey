@@ -88,7 +88,7 @@ export function settle(el, tight = false) {
   const taken = [];
   const owns = seats.map((s) => [...s.querySelectorAll(".plate, .cards .card")].map(box).filter((r) => r.width));
   const near = (r, i) => Math.min(...owns[i].map((q) => far(r, q)));
-  seats.forEach((s, i) => s.querySelectorAll(".plate, .plate :is(.did, .pr-did), .cards .card").forEach((e) => taken.push({ r: box(e), seat: i, plate: e.matches(".plate") })));
+  seats.forEach((s, i) => s.querySelectorAll(".plate, .plate :is(.did, .pr-did), .cards .card").forEach((e) => taken.push({ r: box(e), seat: i, plate: e.matches(".plate"), word: e.matches(".did, .pr-did") })));
   // A long pot beside five cards on the small table under an answer: both a little smaller, in the middle.
   const middle = el.querySelector(".middle");
   middle?.classList.remove("snug");
@@ -136,7 +136,8 @@ export function settle(el, tight = false) {
     const deep = high + hi - Math.min(hi * 0.26, high * 0.07);
     const at = middle ? [[wide + w + 4, 0], [-wide - w - 4, 0]] : [[out * wide, deep], [0, deep], [-out * wide, deep], [out * wide, -deep], [-out * (wide + w + 3), 0], [-out * wide, -deep]];
     for (let far = 0; far <= 60; far += 4) for (const [dx, dy] of at) {
-      const [cx, cy] = [x + dx + Math.sign(dx) * far, y + dy + Math.sign(dy) * far];
+      // Never at the very edge of the screen, where a round button looks cut off.
+      const [cx, cy] = [Math.max(all.left + w + 4, Math.min(all.right - w - 4, x + dx + Math.sign(dx) * far)), y + dy + Math.sign(dy) * far];
       const q = { left: cx - w, right: cx + w, top: cy - hi, bottom: cy + hi, width: r.width };
       if (free(q, 1)) return [Math.round(q.left - r.left), Math.round(q.top - r.top)];
     }
@@ -147,8 +148,9 @@ export function settle(el, tight = false) {
     const seat = button ? seats.indexOf(e.closest(".seat")) : +e.dataset.seat;
     e.style.translate = "";
     e.classList.toggle("bare", bare && !button);
-    // The button lies on the rim of its own plate: there only the writing counts.
-    const others = taken.filter((t) => t.r.width && !(button && t.plate && t.seat === seat));
+    // The button lies on the rim of its own plate: there only the writing counts. The word of an action is gone a step later, so it does not push the button away:
+    // "Fold" over the small blind did, across the whole seat of the dealer.
+    const others = taken.filter((t) => t.r.width && !(button && (t.word || (t.plate && t.seat === seat))));
     if (button) seats[seat].querySelectorAll(".plate > b, .plate > span:not(.did, .pr-did)").forEach((t) => others.push({ r: textOf(t) }));
     const free = (q, by, pad = true) => within(q, Math.min(by, 0.5)) && !others.some((t) => (pad || !t.pad) && hits(q, t.r, by));
     const find = () => {

@@ -20,7 +20,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.goto(url + "#home");
     await p.evaluate(async () => (await import("/js/store.js")).put("meta", "settings", { game: "live12", stakes: "live $1/$2", seats: 8, money: true, opens: 4 }));
     await p.evaluate(() => (location.hash = "more"));
-    await p.click(".mo-tile:has-text('Opening hands on one page')");
+    if (phone) await p.click(".mo-tile:visible:has-text('Calculators and charts')");
+    await p.click(".mo-tile:visible:has-text('Opening hands on one page')");
     await p.waitForSelector(".op-seat .grid13 >> visible=true");
     await p.evaluate(() => document.fonts?.ready);
     ok((await p.locator(".op-seat:visible").count()) === (phone ? 1 : 4), at(phone ? "one seat at a time" : "all four seats together"));

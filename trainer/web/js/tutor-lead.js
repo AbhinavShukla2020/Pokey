@@ -34,6 +34,7 @@ function aim(d, chosen, simple) {
   if (lateOpen(g)) return `The app gives no grade: the player's choice comes out ${g.near.toFixed(2)} bb behind, but ${rangesSay(g)} that. Say that the solver's play is the better one here, and that the player's gets no grade for this reason. Do not call it a mistake, and do not call the two close.`;
   if (g?.near !== undefined) return `The app gives no grade: the player's choice comes out ${g.near.toFixed(2)} bb behind, ${g.ranges ? "but good preflop ranges other than ours could change that" : "less than this solution can be off"}. Say that it is too close to call right or wrong, and which way it leans. Do not call it a mistake.`;
   if (d.multi?.node.doubt === null) return "Spots like this one are not graded, because the solution is too rough. Say that first. Do not call the player's choice right or wrong and do not say which choice is better. Then say what there is to think about here: the hand, the price if there is one, and who can still act.";
+  if (g?.anySize) return `${d.acts[chosen].t === "b" ? "Betting" : "Raising"} is right here: say that first, then why. Which size is best cannot be told, so call the player's size neither right nor wrong and name no better one.`;
   if (!g || !counts(g)) return "The solver's answer is in doubt here, so do not call the player's choice right or wrong. Say which way the facts lean, if they do, and make up no story for the answer.";
   const top = mainOf(d);
   const same = kindOf(d.acts[top]) === kindOf(d.acts[chosen]);

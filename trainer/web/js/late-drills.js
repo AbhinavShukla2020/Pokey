@@ -33,7 +33,8 @@ export function beaten(v, combos) {
   return combos.map((c) => at(strength([...COMBOS[c], ...v.board])));
 }
 
-const kinds = (...k) => (l) => l.clear && k.includes(l.best);
+/** One of these is the answer, and the other one is graded wrong: a hand where only a raise is wrong asks nothing about calling or folding. */
+const kinds = (...k) => (l) => l.clear && k.includes(l.best) && k.every((x) => x === l.best || l.marks[x] === false);
 /** Hands of the river by how much they beat, from `lo` to `hi`. */
 const between = (lo, hi, ok) => (v, list, looks) => ((b) => list.map((_, i) => b[i] >= lo && b[i] <= hi && ok(looks[i])))(beaten(v, list.map(([c]) => c)));
 /**
@@ -44,15 +45,20 @@ const KEEP = 0.4;
 const fewerChecks = (f) => (v, list, looks) => ((ok) => (looks.some((l, i) => ok[i] && !l.trivial && l.best === "raise") || Math.random() < KEEP ? ok : ok.map(() => false)))(f(v, list, looks));
 const own = { own: { check: 0.5, raise: 0.5 }, facing: { fold: 0.5, call: 0.5 } };
 
+/** Medium hands: the same without the chance, for who looks through every river (late-pack.mjs). */
+const THIN = between(0.5, 0.88, kinds("check", "raise"));
 export const LATE_DRILLS = [
   { id: "river-catch", name: "River: call or fold", weight: 1.1, street: 3, blurb: "They bet, and your hand beats only some of what they hold. Which worse hands would bet like this?",
     plan: { street: [3], facing: "bet" }, even: own,
-    // Never the hands that want to raise, nor those that beat nothing or nearly everything: there is nothing to ask there.
-    picks: between(0.05, 0.85, kinds("fold", "call")) },
+    // Never the hands that want to raise, nor those that beat nothing or most of what is bet: there is nothing to ask there.
+    picks: between(0.05, 0.7, kinds("fold", "call")) },
   { id: "river-bluff", name: "River: which hands to bluff", weight: 1, street: 3, blurb: "Your hand will seldom win when the cards are shown. Bluff with it, or give up?",
     plan: { street: [3], facing: "check" }, even: own, picks: between(0, 0.4, kinds("check", "raise")) },
   { id: "turn-again", name: "Turn: bet again or give up", weight: 1.1, street: 2, blurb: "Your flop bet got called and you hold less than top pair. Fire again, or stop here?",
     plan: { street: [2], facing: "check", barrel: true }, even: own, picks: (v, list, looks) => list.map(([c], i) => kinds("check", "raise")(looks[i]) && ((r) => r.group < 4 && r.cat !== "top pair")(read(COMBOS[c], v.board))) },
   { id: "river-thin", name: "River: bet a medium hand for value", weight: 0.9, street: 3, blurb: "You are probably ahead, but not by much. Will enough worse hands pay a bet?",
-    plan: { street: [3], facing: "check" }, even: own, picks: fewerChecks(between(0.5, 0.88, kinds("check", "raise"))) },
+    plan: { street: [3], facing: "check" }, even: own, picks: fewerChecks(THIN), all: THIN },
+  // Only hands solved ahead, whose best size is in the list (late-pack.mjs): that is how small, middle and big ones come equally often. `sizes`: the bet is given, the size is the question.
+  { id: "how-much", name: "How much to bet", weight: 1, street: 2, blurb: "You bet this hand on the turn. Which size? Only hands where one size is clearly best.",
+    plan: { street: [2], facing: "check" }, sizes: true },
 ];

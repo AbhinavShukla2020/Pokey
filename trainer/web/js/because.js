@@ -10,7 +10,7 @@
 // sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, combo, listed, name, read } from "./cards.js";
-import { counts, grade, deepSay, fair, isHint, HINT_SAY, byPrice, byRanges, mainOf, noisy, offLine, isAggro, kindOf, margin, price, roughSizes, slight, wrongLine, rangesSay } from "./model.js";
+import { counts, grade, deepSay, fair, isHint, HINT_SAY, byPrice, byRanges, mainOf, noisy, offLine, isAggro, kindOf, lateSize, margin, price, roughSizes, slight, wrongLine, rangesSay } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
@@ -327,7 +327,7 @@ export function because(d, i) {
   }
   if (offLine(d)) return out("noise", "There is no sure answer here, because the solver seldom takes this line. So take this answer as uncertain." + figures(m, m.bets[top] || m.bets[alt], o, true), TIP.unsure);
   // Another size of the right idea: say what the size changes.
-  if (i !== top && !roughSizes(d) && kindOf(took) === kindOf(best) && (d.ev[top] - d.ev[i]) / stake >= margin(d)) {
+  if (i !== top && !roughSizes(d) && kindOf(took) === kindOf(best) && (d.ev[top] - d.ev[i]) / stake >= margin(d) && (d.street < 2 || lateSize(d, i).mark === "wrong")) {
     const [x, y] = [m.bets[top], m.bets[i]];
     if (x && y) {
       const big = y.risk > x.risk;

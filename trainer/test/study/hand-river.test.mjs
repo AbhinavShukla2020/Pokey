@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 process.env.FLOPS = fileURLToPath(new URL("../tutor/claims/", import.meta.url));
 const { truth } = await import("../tutor/claims.mjs");
+const { against } = await import("../tutor/parts-truth.mjs");
 const { cards: C, load, stop, model } = await import("../tutor/app.mjs");
 const [R, T] = [await load("hand-river.js"), await load("tree.js")];
 after(stop);
@@ -108,7 +109,19 @@ test("what is said about a hand on each street is what the solution shows", asyn
             else if (/even a call is good/.test(why)) assert.ok(v.street < 3 && b.called > v.pot, at);
             else if (/often bets worse/.test(why)) assert.ok(t.check.bets >= 0.39 && t.check.beats >= 0.54 && why.startsWith(names[1 - p]), at);
             else if (/too few hands would fold/.test(why)) assert.ok(t.beats < 0.41 && others.some((x) => x.fold < x.need), at);
-            else if (/often enough/.test(why)) assert.ok(t.equity > t.need && model.kindOf(v.acts[main]) === "call", at);
+            else if (/gains? most against|give up most against/.test(why)) {
+              // Counted again hand by hand: what the bet brings against each of theirs, less what the other play brings against the same one.
+              const won = /gains most/.test(why);
+              const [, who, reply] = /against (worse hands|better hands|hands as good as yours) that (fold|call|raise)$/.exec(why);
+              const top = (ok) => v.acts.map((a, j) => j).filter((j) => ok(model.kindOf(v.acts[j]))).reduce((a, j) => (a < 0 || d.ev[j] > d.ev[a] ? j : a), -1);
+              const [bet, rest] = won ? [main, top((k) => k !== "raise")] : [top((k) => k === "raise"), main];
+              assert.ok(v.street === 3 && t.play, at);
+              const sides = against(d, t.play, bet, rest);
+              const sum = sides.of[`${reply} ${{ "worse hands": 1, "better hands": -1, "hands as good as yours": 0 }[who]}`].sum;
+              const sums = Object.values(sides.of).map((q) => q.sum);
+              assert.ok(won ? sides.gap > 0 && sum >= Math.max(...sums) - 1e-3 : sides.gap < 0 && sum <= Math.min(...sums) + 1e-3, `${at} (${JSON.stringify(sums)})`);
+              assert.ok(Math.abs(sum) > 0.0095 * t.pot, at);
+            } else if (/often enough/.test(why)) assert.ok(t.equity > t.need && model.kindOf(v.acts[main]) === "call", at);
             else if (/too seldom/.test(why)) assert.ok(t.equity < t.need && model.kindOf(v.acts[main]) === "fold", at);
             else assert.fail(`unknown reason: ${at}`);
             if (/price/.test(why)) assert.equal(/if nobody bets again/.test(why), v.street < 3 && v.stacks.every((s, q) => s - (q === p ? v.toCall : 0) > 0.01), at);
