@@ -1854,7 +1854,7 @@ const KEEN = 0.4;
  * tries: other cards on the turn and the river. ms: with the player waiting no further card is begun after so long. `slow`: nor when the last one took longer than that.
  * folds: how often a hand of theirs that would fold is changed for one that goes on, so that more hands get to a turn; mixed: how often a play is chosen that suits, among those their whole range makes at least `share` of the time.
  */
-const LATE_PLAY = { tries: [0, 3, 10], ms: 500, slow: 400, folds: 0.5, mixed: 0.6, share: 0.15 };
+const LATE_PLAY = { tries: [0, 3, 10], ms: 500, slow: 400, folds: 0.5, mixed: 0.8, share: 0.15 };
 /** What a decision of turn or river asks: {sure: the solver's play has a grade, right: its kind, trap: another kind of play is surely wrong}. */
 function askOf(d) {
   const top = grade(d, mainPlay(d), { simple: true });
@@ -1895,10 +1895,10 @@ function playFrom(entry, p, hc, at, fair = false, via = null, late = false) {
     const h = n.player === p && n.at(hc);
     return !!h && !looksAt(entry, n, [[hc, h]])[0].trivial;
   };
-  /** The same for `late`: does it suit, with a line to it that the solver knows well? */
+  /** The same for `late`: how well does it suit? */
   const fitting = (n) => {
     const h = n.player === p && n.at(hc);
-    return !!h && worth(looksAt(entry, n, [[hc, h]], true)[0][1]) === 3;
+    return h ? worth(looksAt(entry, n, [[hc, h]], true)[0][1]) : 0;
   };
 
   const finish = async (n, i, trail, foe) => {
@@ -1937,8 +1937,11 @@ function playFrom(entry, p, hc, at, fair = false, via = null, late = false) {
         const often = n.acts.map((_, k) => k).filter((k) => n.mix[k] >= LATE_PLAY.share);
         let to = i;
         if (n.street > 1 && roll < LATE_PLAY.mixed) {
-          const good = [];
-          for (const k of often) if (leads(k) && fitting(await w.tree.node([...w.local, k]))) good.push(k);
+          // What is looked for first, then any other sure trap. Most of them come when the other player bets.
+          const all = [];
+          for (const k of often) all.push([k, leads(k) ? fitting(await w.tree.node([...w.local, k])) : 0]);
+          const most = Math.max(...all.map((x) => x[1]));
+          const good = most > 1 ? all.filter((x) => x[1] === most).map((x) => x[0]) : [];
           if (good.length && !good.includes(i)) to = good[draw(good.map((k) => n.mix[k]))];
         }
         if (to === i && n.acts[i].t === "f" && n.street < 3 && rolls[(steps.length + 10) % 40] < LATE_PLAY.folds) {
