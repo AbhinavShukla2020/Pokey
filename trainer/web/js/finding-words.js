@@ -59,7 +59,7 @@ const AREA = {
   "pre-limpers": ["spots behind limpers", "They come up a lot in live games, so small mistakes add up."],
 };
 
-/** Why such a raise costs, where one other play was right in all the hands: against a fold it is no fault of the raise that worse hands fold, for then it wins the pot. */
+/** Why such a raise costs, where one other play was right in all the hands: against a fold it is no fault of the raise that worse hands fold, for then it wins the pot. Nor is it before the river, where they still have cards to come. */
 const RAISED = {
   call: "The hands you beat fold and the ones that beat you stay in. You end up in a bigger pot with the worse hand.",
   fold: "Mostly the hands that beat you stay in, and the others do not fold often enough to make up for that.",
@@ -80,7 +80,7 @@ export function plainly(id, hands = []) {
     const make = POST[`${post[1]}-${post[2]}`];
     if (!make) return null;
     const [what, why] = make(ON[post[3]] || "", post[3] === "river");
-    return { what: crowd ? `With three or more players in, ${what[0].toLowerCase()}${what.slice(1, -1)}, and more so than against one player.` : what, why: crowd ? CROWD[`${post[1]}-${post[2]}`] : (post[1] === "facing" && post[2] === "raise" && RAISED[rightIn(hands)]) || why };
+    return { what: crowd ? `With three or more players in, ${what[0].toLowerCase()}${what.slice(1, -1)}, and more so than against one player.` : what, why: crowd ? CROWD[`${post[1]}-${post[2]}`] : (post[1] === "facing" && post[2] === "raise" && (post[3] === "river" || rightIn(hands) === "fold") && RAISED[rightIn(hands)]) || why };
   }
   if (id.startsWith("area-")) {
     const x = AREA[id.slice(5)];

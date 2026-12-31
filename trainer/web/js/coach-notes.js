@@ -67,7 +67,7 @@ const LOOK = {
   "facing-f": ["giving up hands that should have stayed in", "You do not have to be ahead most of the time to stay in. A fold throws away everything the hand could still win."],
   "facing-c-f": ["calling bets that were better let go", "A call has to earn back what it costs by the end of the hand. These did not."],
   "facing-c-raise": ["only calling where a raise was better", "Just calling leaves the next move to them, with a hand that wanted to make it."],
-  "facing-raise": ["raising where a raise was too much", "A raise often chases away what you beat and keeps in what beats you."],
+  "facing-raise": ["raising where a raise was too much", "A raise makes the pot big, and mostly what beats you stays in it."],
   "first-x": ["checking hands that wanted to bet", "A check lets them see the next card, or your hand, for nothing."],
   "first-raise": ["betting hands that wanted to check", "A bet needs a worse hand that calls or a better one that folds. Without them it only builds the pot for somebody else."],
   size: ["the right play in the wrong size", "The size decides which hands stay in against you."],

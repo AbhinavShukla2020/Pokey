@@ -34,6 +34,7 @@ test("that the hands you beat fold is said of a raise only where calling was rig
   const why = (l) => plainly("facing-raise-river", l).why;
   assert.match(why([call, call]), /^The hands you beat fold/);
   assert.match(why([fold]), /do not fold often enough/);
+  assert.doesNotMatch(plainly("facing-raise-turn", [call]).why, /fold/);
   for (const l of [[], [call, fold]]) assert.doesNotMatch(why(l), /fold/);
 });
 
