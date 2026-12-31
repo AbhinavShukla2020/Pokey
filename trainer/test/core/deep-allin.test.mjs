@@ -24,17 +24,19 @@ test("which all-ins are meant", () => {
 });
 test("a play is not wrong only because the all-in is better, and stays wrong where another play is", () => {
   const d = spot([0, 0.05, 0.25, 0.7], [6, 8.6, 9, 11]);
-  assert.deepEqual(grades(d), ["blunder", "mistake", "good", "unsure"]);
+  assert.deepEqual(grades(d), ["blunder", "unsure", "good", "unsure"]);
+  assert.equal(M.grade(d, 1).anySize, true, "a river size is neither right nor wrong");
   assert.ok(Math.abs(M.grade(d, 0).loss - 3) < 1e-9, "held against the best of the others");
   assert.equal(M.grade(d, 3).deep, true);
-  assert.equal(M.grade({ ...d, acts: d.acts.map((a) => ({ ...a, allin: undefined })) }, 2).grade === "good", true);
+  assert.equal(M.grade({ ...d, acts: d.acts.map((a) => ({ ...a, allin: undefined })) }, 2).anySize, true, "an all-in that is not set aside is the usual size");
   assert.match(M.unsureSay(M.grade(d, 3)), /two and a half pots is not settled/);
   // The solver makes the play seldom, and only the all-in is better: neither right nor wrong.
-  assert.deepEqual(grades(spot([0, 0, 0.05, 0.95], [6, 8, 9, 11])), ["blunder", "blunder", "unsure", "unsure"]);
+  assert.deepEqual(grades(spot([0, 0, 0.05, 0.95], [6, 8, 9, 11])), ["blunder", "unsure", "unsure", "unsure"]);
 });
 test("such an all-in called wrong is wrong", () => {
   const d = spot([0.1, 0.9, 0, 0], [8, 9, 8.9, 5]);
-  assert.deepEqual([M.grade(d, 3).grade, M.grade(d, 1).grade], ["blunder", "best"]);
+  assert.deepEqual([M.grade(d, 3).grade, M.grade(d, 1).grade], ["blunder", "best"], "behind the check as well, so it is no question of size");
+  assert.equal(M.grade(spot([1, 0, 0, 0], [9, 7, 6, 3]), 3).grade, "blunder");
   assert.equal(M.deepSay(d, 1), "");
 });
 test("the words, the tutor and the card go by the same", () => {
@@ -42,7 +44,7 @@ test("the words, the tutor and the card go by the same", () => {
   assert.match(explain(d, 3).join(" "), /goes all-in here too.*does not count either way/);
   assert.match(explain(spot([0, 0, 1, 0], [6, 8, 9, 9]), 3).join(" "), /hardly ever makes this all-in/);
   assert.match(explain(d, 2).join(" "), /does not count against you\. Among the other plays yours is a good one/);
-  assert.match(explain(d, 1).join(" "), /Another size is still better/);
+  assert.match(explain(d, 1).join(" "), /Betting is right, and which of the smaller sizes is best cannot be told/);
   assert.match(explain(d, 0).join(" "), /Betting is still better than what you did/);
   assert.match(decisionFacts(d, 0).join(" "), /never call it the right play/);
   const card = JSON.parse(JSON.stringify(pack(d)));

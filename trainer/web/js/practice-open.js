@@ -1,9 +1,10 @@
 // A run of practice that was left in the middle of a question: by another tab, the back button, a reload, or a phone that ended the app.
 // Kept in the player's own store: the question, as an answer would be stored but without one, and which sessions the run's answers are
 // in. Coming back brings the same question and the same count. The day's session has a place of its own, since its plan goes on anyway.
+import { gradeAnswer, gradeStored } from "./size-mark.js";
 import * as store from "./store.js";
 import { inWords, tiedBy } from "./close-opens.js";
-import { GRADES, attempt, counts, grade, readAct } from "./model.js";
+import { GRADES, attempt, counts, readAct } from "./model.js";
 import { UNGRADED, noLonger } from "./guessed-answers.js";
 import { replay, withAnswer } from "./drills.js";
 
@@ -37,7 +38,7 @@ export async function openQuestion(o, how) {
 export function earlier(o) {
   const docs = o.ids.map((id) => [id, store.get("sessions", id)]).filter(([, s]) => s);
   const all = docs.flatMap(([run, s]) => (s.hands || []).filter((a) => GRADES[a?.g] && Array.isArray(a.acts) && a.acts[a.a] && Array.isArray(a.f)).map((a) => ({
-    a, i: a.a, run, old: true, bare: true, g: noLonger(a) ? { ...UNGRADED } : !counts(a.g) ? { ...UNGRADED, ...(tiedBy(a, a.a) && { tied: tiedBy(a, a.a) }) } : { grade: a.g, loss: a.l ?? null, share: null, score: GRADES[a.g].score, ...(a.cl && { close: true }) },
+    a, i: a.a, run, old: true, bare: true, g: noLonger(a) ? { ...UNGRADED } : gradeStored(a) || (!counts(a.g) ? { ...UNGRADED, ...(tiedBy(a, a.a) && { tied: tiedBy(a, a.a) }) } : { grade: a.g, loss: a.l ?? null, share: null, score: GRADES[a.g].score, ...(a.cl && { close: true }) }),
     d: { key: a.k, drill: a.d, title: a.n, street: a.s || 0, board: a.b || [], pot: a.pot, acts: a.acts.map(readAct), freq: a.f.map((x) => x / 100), ev: a.e || null, hero: { seat: 0, cards: a.c }, seats: [{ name: a.p }], history: [] },
   })));
   for (const { d } of all) d.freq = inWords(d);
@@ -49,5 +50,5 @@ export async function whole(e) {
   const d = withAnswer(await replay(e.a), e.a);
   const i = d.did ?? Math.min(e.i, d.acts.length - 1);
   // As in the history: an old answer keeps its grade, and where today's numbers would give another one that is said.
-  return Object.assign(e, { d, i, bare: false, since: d.then && grade(d, i, { simple: e.a.sm }) });
+  return Object.assign(e, { d, i, bare: false, since: d.then && gradeAnswer(d, i, { simple: e.a.sm }) });
 }

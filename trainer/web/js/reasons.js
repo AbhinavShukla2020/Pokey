@@ -331,7 +331,7 @@ export const catalogue = (d, i) => {
 export function noVerdict(d, i, how) {
   if (d.proxy) return "The solver has no answer for this exact hand.";
   if (d.marks) return "Only plays are marked on this flop, not reasons.";
-  if (d.rough || [grade(d, i, how)].some((g) => !counts(g) && !g.tied)) return "The solver's own answer is uncertain here.";
+  if (d.rough || [grade(d, i, how)].some((g) => !counts(g) && !g.tied && !g.anySize)) return "The solver's own answer is uncertain here.";
   if (!d.multi && !d.meet) return "The solver's data for this hand is not detailed enough.";
   return "";
 }
