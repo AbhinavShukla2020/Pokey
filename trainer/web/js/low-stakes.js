@@ -165,7 +165,7 @@ function postAdvice(f) {
       const to = f.facing ? (f.ev[best(f, "call")] > 0 ? best(f, "call") : best(f, "fold")) : best(f, "check");
       // A bluff that earns the solver a lot is not given up on a guess about how often they call.
       if (to < 0 || f.ev[f.main] - f.ev[to] >= 0.1 * f.pot) return null;
-      return f.facing ? is("bluff raise", to, ["calls"], `${f.acts[to].k === "call" ? "Just call" : "Fold"}. A raise is a bluff here, and low-stakes players often do not fold a pair.`)
+      return f.facing ? is("bluff raise", to, ["calls"], `${f.acts[to].k === "call" ? "Just call" : "Fold"}. A raise is a bluff here, and low-stakes players often ${f.trips ? "call anyway" : "do not fold a pair"}.`)
         : is("bluff", to, ["calls"], `${f.street === 3 ? "Check and give up" : "Check more often"}. A bet needs folds, and players here often call ${f.trips ? "anyway" : "with any pair"}.`, { but: "Keep betting against a tight player who folds too much." });
     }
     return null;

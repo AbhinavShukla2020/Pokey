@@ -635,7 +635,8 @@ export async function show(el) {
     const will = (d, t, x) => h("li", icon(d), h("div", h("b", t), h("p.soft", x)));
     return h("div.empty",
       h("div.pg-hello", h("span.cards.mine", { "aria-hidden": "true" }, card(46), card(37)),
-        h("div", h("h2", "Your results start with the first hand"), h("p", "Every decision you practise is graded against the solver and kept here."),
+        every.length ? h("div", h("h2", "Nothing graded yet"), h("p", `You have answered ${count(every.length, "spot")}. None has a grade: too close, too uncertain, or a guess. They are kept, but they say nothing about your play.`),
+          h("button.btn.main", { type: "button", onclick: () => go("practice") }, "Play on")) : h("div", h("h2", "Your results start with the first hand"), h("p", "Every decision you practise is graded against the solver and kept here."),
           h("button.btn.main", { type: "button", onclick: () => go("practice") }, "Play your first hands"))),
       h("section", h("h2", "What this page will tell you"), h("ul.pg-will",
         will("progress", "If you are getting better", "Hard and easy spots apart, so an easy week does not pass for progress."),
@@ -684,7 +685,7 @@ export async function show(el) {
     const sessions = store.all("sessions");
     const chats = store.all("chats");
     const starting = store.status.state === "starting";
-    const now = `${sessions.length}|${sum(sessions.map((s) => s.hands?.length || 0))}|${Math.max(0, ...chats.map((c) => c.at || 0))}|${chats.length}|${settings().dailyGoal}|${!!drills}|${starting}|${reports().length > 0}|${settings().weekDays}|${goalDoc()?.start}`;
+    const now = `${sessions.length}|${sum(sessions.map((s) => s.hands?.length || 0))}|${Math.max(0, ...chats.map((c) => c.at || 0))}|${chats.length}|${settings().dailyGoal}|${!!drills}|${starting}|${reports().length > 0}|${settings().weekDays}|${goalDoc()?.start}|${day()}`;
     if (now === sig) return drawCoach();
     sig = now;
     a = analyse(sessions);

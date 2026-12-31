@@ -27,7 +27,7 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
     p.setDefaultTimeout(120000);
     p.on("pageerror", (e) => errs.push(e.stack || e.message));
     await p.goto(url + hash);
-    await p.waitForSelector("#main .screen > *");
+    await p.waitForSelector("#main .screen > :not([hidden])");
     return p;
   }
   const go = (p, name, o) => p.evaluate(([n, x]) => import("/js/app.js").then((m) => m.go(n, x)), [name, o]);
@@ -119,6 +119,45 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
     ok(css.touch === "manipulation", "two quick taps do not zoom");
     if (kind === "chromium") ok(css.text === "100%", "text keeps its size when the phone is turned");
     ok(!css.hover && css.loose.every((x) => /:is\(:hover,/.test(x)), "no hover style can stick after a tap: " + css.loose.join(" "));
+    await p.context().close();
+  }
+  {
+    const p = await open("iPhone 15", { hash: "#play" });
+    await p.waitForSelector(".playonly");
+    const r = await p.evaluate(async () => {
+      const { linkTerms } = await import("/js/glossary.js");
+      const alone = [];
+      for (let w = 120; w < 330; w += 3) {
+        const el = document.createElement("p");
+        Object.assign(el.style, { width: w + "px", fontSize: "18px" });
+        el.textContent = "Remember: here you do not have enough equity. So let the hand go.";
+        document.getElementById("main").append(el);
+        linkTerms([el]);
+        const t = el.querySelector(".term");
+        const dot = document.createRange();
+        const n = t.nextSibling || t.parentElement.nextSibling;
+        dot.setStart(n, 0), dot.setEnd(n, 1);
+        if (dot.getBoundingClientRect().left < t.getBoundingClientRect().right - 2) alone.push(w);
+        el.remove();
+      }
+      return { alone, select: document.querySelector(".playonly").getBoundingClientRect().height };
+    });
+    ok(!r.alone.length, "a full stop stays with the explained word before it: " + r.alone);
+    ok(r.select >= 44, `a list to choose from is as high as a finger: ${r.select}`);
+    await p.context().close();
+  }
+  {
+    const p = await open("iPhone 15", { claude: true });
+    const e = await p.evaluate(async () => {
+      const { Chat } = await import("/js/tutor.js");
+      const c = new Chat({ kind: "topic", title: "Bet sizes", facts: [] });
+      c.facts = null; // as with a hand whose facts are still being looked up
+      c.prepare = () => new Promise(() => {});
+      const s = c.send("Why bet small?");
+      setTimeout(() => c.control.abort(), 50);
+      return s.then(() => c.error);
+    });
+    ok(e.message === "Stopped." && e.retry, "the tutor stopped before it had its facts: " + JSON.stringify(e));
     await p.context().close();
   }
   const small = (p) => p.evaluate(() => [...document.querySelectorAll("input,select,textarea")].filter((e) => e.getBoundingClientRect().width > 1 && !/range|checkbox|radio|file/.test(e.type) && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => e.outerHTML.slice(0, 90)));

@@ -155,8 +155,8 @@ test("the hands drawn next to each other do what the text beside them says", asy
 /** What a sentence about "hands like this one" may be said of, by the hand's own words and nothing else. */
 const FITS = [
   [/^Low pairs here/, /bottom pair|low pair|below (two|three|four|five) of the board cards/],
-  [/^Weaker top pairs and second pairs here/, /top pair, (middling|weak) kicker|second pair|under the top card/],
-  [/^Strong top pairs and overpairs here/, /top pair, (top|good) kicker|overpair/],
+  [/^Weaker top pairs and second pairs here/, /top pair, (middling|weak) kicker|top pair, the kicker does not play|second pair|under the top card/],
+  [/^Strong top pairs and overpairs here/, /top pair, (top|good) kicker|top pair, the kicker does not play|overpair/],
   [/^Two pair and trips here/, /^two pair, |^trip /],
   [/^Sets, straights and flushes here/, /^a set|straight(?! draw)|^a flush/],
   [/^Full houses here/, /full house/],

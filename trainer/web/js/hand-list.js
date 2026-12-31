@@ -3,7 +3,7 @@
 import { h, fill, add, ago, day, signed, toast } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
-import { STREETS, counts, toDo } from "./model.js";
+import { STREETS, toDo } from "./model.js";
 import { cardRow } from "./table.js";
 import { mixBars } from "./grid.js";
 import { inWords } from "./close-opens.js";
@@ -18,7 +18,7 @@ import { unit } from "./setup.js";
 import { held } from "./notes.js";
 import { grades, later, mine, rankOf, solvable } from "./own-hands.js";
 import { openPlayed } from "./tutor-played.js";
-import { PARTS, SORTS, SUGGESTED, TAGS_MOST, TAG_MOST, TIMES, WRONG, drillsFor, drillsOf, entryOf, find, fits, flip, handsIn, isEmpty, needsGrades, practisedOf, said, sameTag, tidyTag, verdictOf, without } from "./hand-filter.js";
+import { PARTS, SORTS, SUGGESTED, TAGS_MOST, TAG_MOST, TIMES, WRONG, drillsFor, drillsOf, entryOf, find, fits, flip, handsIn, isEmpty, judged as judgedOne, needsGrades, practisedOf, said, sameTag, tidyTag, verdictOf, without } from "./hand-filter.js";
 import { allTags, setTags, tagsOf, usedTags } from "./hand-tags.js";
 
 const PAGE = () => (innerWidth < 760 ? 15 : 40); // how many are shown at once: a phone has other things below them
@@ -187,7 +187,7 @@ export function handList(all, { kit, changed = () => {}, work, back = null }) {
 
   function totals(found) {
     const real = found.filter((r) => r.e.from !== "bots"); // of those only the hands with a mistake are kept, so a sum of them would mislead
-    const judged = real.filter((r) => r.e.list?.some((d) => counts(d.grade)));
+    const judged = real.filter((r) => r.e.list?.some(judgedOne));
     const off = judged.filter((r) => WRONG.includes(verdictOf(r.e.list)));
     const told = real.filter((r) => r.e.net !== null); // nobody can say who won when the other cards were not remembered
     const net = told.reduce((t, r) => t + r.e.net, 0);

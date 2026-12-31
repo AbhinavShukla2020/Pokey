@@ -7,6 +7,7 @@ import { guessed, sizeDoubt } from "./engine.js";
 import { openingChart } from "./seats.js";
 import { GRADES, HINT_SAY, isHint, isShut, SHUT_SAY, OPEN_LIMP, RARE_SAYS, SEATS, STREETS, actSay, attempt, byKind, counts, grade, ledTurn, offLine, potName, preflopDecision, seatedAt, turnDoubt, TURN_SAYS } from "./model.js";
 import { guessedIn } from "./guessed-answers.js";
+import { sizeKept, withFlopSize } from "./size-mark.js";
 import { Pot, doubtOf, notYet } from "./multiway-lib.js";
 import { SLICE, bytes } from "./multiway-solve.js";
 import { act, alive, deal, inBB, legal, pot, publicLog, token } from "./dealer.js";
@@ -297,20 +298,20 @@ export function closest(acts, did, tol = 0.45) {
   });
   return best;
 }
-function graded(x, d, i, log = null) {
+function graded(x, d, i, log = null, { sizes = false } = {}) {
   if (d.street === 3 && log && ledTurn(log)) d.led = true;
-  const g = grade(d, i);
-  const rare = offLine(d) ? RARE_SAYS : "";
   const real = say(x.did);
+  const g = sizes ? withFlopSize(d, i, grade(d, i), real.to) : grade(d, i);
+  const rare = offLine(d) ? RARE_SAYS : "";
   if (isHint(d)) return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: null, hint: true, why: HINT_SAY });
   const near = real.to !== undefined && d.acts[i].to !== undefined && off(real.to, d.acts[i].to) > 0.12;
-  return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: g.loss, tied: g.tied, ...(g.anySize && { anySize: true }), ...(g.under && { under: g.under }), ...(g.wrongSize && { wrongSize: true }), why: rare || (isShut(d) ? SHUT_SAY : "") || (turnDoubt(d) ? TURN_SAYS : "") || (near ? `Your size was graded as ${inWords(d.acts[i])}, the nearest one solved.` : "") });
+  return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: g.loss, tied: g.tied, ...(g.anySize && { anySize: true }), ...(g.under && { under: g.under }), ...(g.wrongSize && { wrongSize: true, size: g.size }), why: rare || (isShut(d) ? SHUT_SAY : "") || (turnDoubt(d) ? TURN_SAYS : "") || (near ? `Your size was graded as ${inWords(d.acts[i])}, the nearest one solved.` : "") });
 }
 const inWords = (a) => (a.allin ? "all-in" : `${Math.round(a.to * 10) / 10} bb`);
 
 /** What a stored attempt keeps. `rg`: a turn or river whose ranges come from a stored flop, `tq`: a river after a turn that leaves no doubt who holds what (guessed-answers.js). Null when there was nothing to grade against. */
 export function toAttempt(x, id) {
-  return x.state === "graded" ? attempt({ ...x.d, drill: "play" }, x.i, { x: { hand: id, line: x.line, did: x.did, ...(x.street > 1 && !x.hint && { rg: 1 }), ...(x.street === 3 && !x.d.led && { tq: 1 }) } }) : null;
+  return x.state === "graded" ? attempt({ ...x.d, drill: "play" }, x.i, { x: { hand: id, line: x.line, did: x.did, ...(x.street > 1 && !x.hint && { rg: 1 }), ...(x.street === 3 && !x.d.led && { tq: 1 }) }, ...(x.size && sizeKept(x.d, x.i, x)) }) : null;
 }
 
 /* ---------- before the flop ---------- */
@@ -480,7 +481,7 @@ export function gradeFlop(g, x, w, m, NodeView) {
   const hands = new Map([...v.hands].map(([c, y]) => [combo(swap(COMBOS[c][0], m.back), swap(COMBOS[c][1], m.back)), { ...y, ev: y.ev.map(real) }]));
   const view = new NodeView({ ...v, acts, pot: real(v.pot), stacks: v.stacks.map(real), bets: v.bets.map(real), board: x.d.board, reach: v.reach.map((r) => turned(r, m)), hands });
   const d = { ...x.d, kind: "postflop", drill: "play", key: `play-${m.entry.id}|${at.steps.join(".")}`, acts, freq: h.freq, ev: h.ev.map(real), view };
-  graded(x, d, at.i);
+  graded(x, d, at.i, null, { sizes: !m.near }); // a flop of another pot is close, not exact: no word on the size
   if (m.near) x.why = [x.why, `Judged by a flop solved for ${m.near}, with the same ranges. That is close, not exact.`].filter(Boolean).join(" ");
   return x;
 }

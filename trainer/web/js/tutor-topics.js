@@ -22,14 +22,14 @@ export const TOPICS = [
   { id: "second-bet", name: "which hands call a second bet", lesson: "secondbet", drills: ["turn-defence"], words: /\bcall\w*\b.{0,16}\b(second bet|second barrel)|\b(second|top|low|bottom|middle) pair\b.{0,24}\bturn/ },
   { id: "thin-river", name: "betting medium hands on the river", term: "thin value", lesson: "thinriver", drills: ["river-bet"], words: /\bthin(ly)?\b|medium hands on the river/ },
   { id: "river-bluffs", name: "choosing river bluffs", lesson: "betterbluff", drills: ["river-bet"], words: /\bbluff(s|ing)?\b(?!-?\s?catch).{0,24}\briver|\briver\b.{0,8}\bbluff(s|ing)?\b(?!-?\s?catch)|\bmissed (flush |straight )?draws?/ },
-  { id: "late-sizes", name: "bet sizes on the turn and river", lesson: "howbig", drills: ["turn-barrel", "river-bet"], words: /\b(how (big|much)|(what|which) size)\b.{0,30}\bbet\w*\b.{0,20}\b(turn|river)|\bbet siz\w+\b.{0,20}\b(turn|river)|\b(turn|river) bet siz/ },
+  { id: "late-sizes", name: "bet sizes on the turn and river", lesson: "howbig", drills: ["how-much", "turn-barrel"], words: /\b(how (big|much)|(what|which) size)\b.{0,30}\bbet\w*\b.{0,20}\b(turn|river)|\bbet siz\w+\b.{0,20}\b(turn|river)|\b(turn|river) bet siz/ },
   { id: "river-price", name: "calling the river by the price", lesson: "rivercall", drills: ["river-call"], words: /\briver\b.{0,24}\b(price|size)|\b(price|size)\b.{0,24}\briver (call|bet)/ },
   { id: "turn-probe", name: "the turn after a checked flop", lesson: "quiet", then: ["checkedflop"], drills: ["turn-probe"], words: /\bprob(e|es|ing)\b|delayed|checked flop|flop (goes|went|was|is) check|checks? through/ },
   { id: "turn-defence", name: "facing a turn bet", lesson: "turndefence", then: ["secondbet"], drills: ["turn-defence"], words: /\b(facing|against|vs\.?|call\w*|fold\w* to|defend\w*)\b.{0,16}\b(turn|barrels?|second bet)/ },
   { id: "turn-barrel", name: "betting again on the turn", term: "second barrel", lesson: "turn", then: ["turncard"], drills: ["turn-barrel"], words: /barrel|second bet|\bturns?\b(?! out)/ },
   { id: "river-call", name: "calling river bets", term: "bluff-catching", lesson: "river", then: ["rivercall"], drills: ["river-call"], words: /bluff-?\s?catch|hero call|blockers?\b|\b(facing|call\w*|fold\w*|defend\w*)\b.{0,16}\briver/ },
   { id: "river-bet", name: "river value and bluffs", lesson: "bluffs", then: ["betterbluff", "thinvalue", "thinriver"], drills: ["river-bet"], words: /\brivers?\b|thin value|value bet/ },
-  { id: "sizing", name: "bet sizes", lesson: "sizing", then: ["howbig"], drills: ["turn-barrel", "river-bet"], words: /\bsiz(e|es|ing)\b|how (big|much) (to|should i) bet/ },
+  { id: "sizing", name: "bet sizes", lesson: "sizing", then: ["howbig"], drills: ["how-much", "turn-barrel"], words: /\bsiz(e|es|ing)\b|how (big|much) (to|should i) bet/ },
   { id: "facing-cbet", name: "facing a flop bet", term: "c-bet", lesson: "facing", drills: ["vs-cbet"], words: /\b(facing|against|vs\.?|call\w*|fold\w* to|defend\w*)\b.{0,16}\b(c-?\s?bets?|flop|continuation)/ },
   { id: "cbet", name: "betting the flop after you raised", term: "c-bet", lesson: "cbet", drills: ["cbet-ip", "cbet-oop"], words: /\bc-?\s?bet|continuation bet|\bflops?\b(?! helps)/ },
   { id: "advantage", name: "whose hands the flop helps", term: "range advantage", lesson: "advantage", drills: ["cbet-ip", "cbet-oop"], words: /(range|nut) advantage|hands the flop helps/ },
@@ -50,7 +50,7 @@ export const topicOf = (text) => {
 };
 /** The lessons on an idea, the first one first. */
 export const lessonsOf = (t) => [t?.lesson, ...(t?.then || [])].filter(Boolean);
-const HOME = { "turn-barrel": "turn-barrel", "turn-defence": "turn-defence", "mw-limp": "multiway", "vs-open": "threebet", squeeze: "threebet", "river-bet": "river-bet", "cbet-ip": "cbet", "cbet-oop": "cbet", "vs-cbet": "facing-cbet", "river-call": "river-call", "river-catch": "river-call", "river-bluff": "river-bet", "river-thin": "river-bet", "turn-again": "turn-barrel", open: "opening", "bb-defend": "bb-defence" };
+const HOME = { "turn-barrel": "turn-barrel", "how-much": "turn-barrel", "turn-defence": "turn-defence", "mw-limp": "multiway", "vs-open": "threebet", squeeze: "threebet", "river-bet": "river-bet", "cbet-ip": "cbet", "cbet-oop": "cbet", "vs-cbet": "facing-cbet", "river-call": "river-call", "river-catch": "river-call", "river-bluff": "river-bet", "river-thin": "river-bet", "turn-again": "turn-barrel", open: "opening", "bb-defend": "bb-defence" };
 export const topicOfDrill = (id) => topic(HOME[id]) || TOPICS.find((t) => t.drills[0] === id) || TOPICS.find((t) => t.drills.includes(id)) || null;
 
 /** The idea behind a situation of the map in Progress (skills.js), for a goal chosen there. */

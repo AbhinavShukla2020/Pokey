@@ -1151,7 +1151,7 @@ function openRoom(root, leave) {
         T.cfg.only && h("p.soft.playwhich", steer.TABLES[T.cfg.only].name),
         h("p.playsaid", said.play),
         first ? h("section.playlead", h("h3", first.cost === null ? "The mistake to look at first" : more.length ? "What cost you most" : "What cost you"), costly(first, true), !more.length && unknown)
-          : learnt && h("p", "No graded decision here needs another look."),
+          : learnt && h("p", s.graded > (s.by?.best || 0) + (s.by?.good || 0) ? "The hands with the mistakes can no longer be replayed: they were too long ago, or the page was loaded again since." : "No graded decision here needs another look."),
         wait,
         h("div.playrows",
           more.length > 0 && fold("play-more", more.length > 1 ? `${more.length} more mistakes` : "One more mistake", h("div", more.map((q) => costly(q)), unknown, from)),
@@ -1302,6 +1302,7 @@ function openRoom(root, leave) {
       : `Solved for this hand, within ${(d.view.exploit * 100).toFixed(1)}% of the pot. It assumes both sides reached this street with solver-like ranges.`;
     return h("div.panel.stackv", h("div.wrap", gradeTag(x), h("span.soft", d.title)),
       mixBars(d.acts, d.freq, { ev: d.ev, pot: d.street ? d.pot : undefined, chosen: x.i, own: unit() }),
+      x.wrongSize && h("p", `${d.acts[x.i].t === "b" ? "Betting" : "Raising"} is right here. Only this size is wrong.`),
       x.why && h("p.soft", h("small", unit().text(x.why))), h("p.soft", h("small", note)),
       h("button.btn.main", { type: "button", onclick: () => ask({ kind: "decision", decision: d, chosen: x.i }) }, "Ask the tutor"));
   }

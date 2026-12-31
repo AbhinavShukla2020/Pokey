@@ -301,6 +301,7 @@ export class Chat {
     const control = (this.control = new AbortController());
     const live = (this.live = { text: "", status: "", drills: [], shown: {}, since: Date.now() });
     this.tell();
+    this.save(); // a chat that is kept already keeps this question too, whatever becomes of the page before the answer is there
     const question = this.turns.at(-1);
     const keep = (text, extra) => {
       const said = followUps(text);
@@ -313,6 +314,7 @@ export class Chat {
     let at = null; // the quiz question or step of a hand this is about
     try {
       await Promise.race([this.prepare(), new Promise((r) => control.signal.addEventListener("abort", r, { once: true }))]);
+      if (control.signal.aborted) throw { code: "cancelled" }; // stopped before the facts were there
       if (!note && !control.signal.aborted) {
         at = await limit(more.aside(this), 9000, null);
         if (at?.note) note = at.note;
@@ -509,7 +511,9 @@ function build() {
     el.classList.toggle("at-front", !!blank);
     input.placeholder = chat.placeholder || (chat.ctx.kind === "topic" ? "Ask about this" : "Ask about this hand");
     live = chat.live ? liveView(chat, leaving, { keep, leave }) : null;
-    const e = chat.error;
+    // An old chat may end with a question that never got its answer: the page was closed, or nothing came.
+    const open = !chat.live && !chat.error && chat.turns.length > 1 && chat.turns.at(-1).role === "user" && !chat.turns.at(-1).off;
+    const e = open ? { message: "This question was not answered.", retry: true } : chat.error;
     fill(log,
       chat.facts?.length > 0 && h("details.tfacts", h("summary", "What the tutor has been told"), h("ul", chat.facts.map((f) => h("li", f)))),
       !blank && chat.before?.(),

@@ -39,5 +39,5 @@ export function ownLesson(hand, spots, { pre = null, won = 0 } = {}) {
   return lessonOf(ownStory(hand, spots, pre), { won });
 }
 export async function reasoned(spots) {
-  for (const x of spots) if (x.said === undefined && judged(x) && x.d.view) x.said = await reason(x.d, x.chosen).catch(() => null);
+  for (const x of spots) if (x.said === undefined && judged(x) && x.d.view) x.said = await reason(x.d, x.chosen, x.g).catch(() => null);
 }

@@ -322,6 +322,7 @@ const claude = (opt) => {
   const data = Object.fromEntries(Object.entries(sessions()).map(([k, v]) => ["sessions:" + k, v]));
   for (const [who, opt] of [["who has played before", { data }], ["on a first visit", {}]]) await test(`the hand on Home is coached the same way, for somebody ${who}`, opt, async (p) => {
     if (!opt.data) await p.click("text=Deal me a hand"), await p.waitForSelector(".home .hm-hand .hm-top"); // the show has answer buttons of its own, and stays until the hand is there
+    await p.waitForSelector(".hm-top"); // the hand itself: the buttons before it are drawn anew when it comes
     await p.waitForSelector(".home button.act:visible"); // not the empty places that stand there before the hand
     await p.waitForTimeout(350); // a tap right after a change is taken for a slip
     await p.locator(".home button.act:visible").first().click();

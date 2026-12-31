@@ -55,6 +55,9 @@ function check(hole, board) {
     const paired = hole.some((c) => board.some((b) => C.rank(b) === C.rank(c))) || C.rank(hole[0]) === C.rank(hole[1]);
     if (!paired) assert.ok(k || (all === 0 && r.text === `${WORDS[hi]} high` && hi > Math.max(...board.map(C.rank))), at);
   }
+  // A kicker is said not to play just where the hand is as good without it.
+  const pair = river && /^(top|second) pair, /.test(r.text) && [...hole].sort((a, b) => C.rank(b) - C.rank(a)).find((c) => board.some((b) => C.rank(b) === C.rank(c)));
+  if (typeof pair === "number") assert.equal(/the kicker does not play/.test(r.text), strength([pair, ...board]) === strength([...hole, ...board]), at);
   return r.text;
 }
 

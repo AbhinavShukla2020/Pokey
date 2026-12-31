@@ -133,7 +133,7 @@ export function oneThing(answers, drills) {
 export function handSum({ all, graded, lost, worst }, value = (x) => `${x.toFixed(2)} bb`) {
   if (worst) {
     const only = lost - worst.loss < 0.005;
-    return { title: `Most lost on the ${worst.street}`, text: `You chose to ${worst.did}, the solver mostly chooses to ${worst.best}. That cost about ${value(worst.loss)}${only ? ". Nothing else in this hand cost anything" : ` of the ${value(lost)} given up in this hand`}.` };
+    return { title: worst.street === "preflop" ? "Most lost before the flop" : `Most lost on the ${worst.street}`, text: `You chose to ${worst.did}, the solver mostly chooses to ${worst.best}. That cost about ${value(worst.loss)}${only ? ". Nothing else in this hand cost anything" : ` of the ${value(lost)} given up in this hand`}.` };
   }
   if (!graded) return { title: "Nothing was graded", text: "Every decision was too close or too uncertain to grade." };
   if (lost < 0.005) return { title: "Nothing lost", text: `Every ${graded < all ? "graded " : ""}decision was as good as the solver's.` };
