@@ -90,3 +90,7 @@
 .oa-card{margin-bottom:16px}
 .oa .hh-stage .felt{height:clamp(270px,46dvh,460px)}.oa-dock>.btn.main{scroll-margin-bottom:calc(var(--nav,0px) + 24px)}
 .oa-list .cards{flex:none;flex-wrap:nowrap;display:flex}.oa-list .oa-mark .ico{color:inherit;stroke-width:2.6}
+@media(max-width:760px){.mo-front{display:none}.mo-tile.phone-only+.mo-tile.phone-only>span::before{display:block}
+.oa .hh-bar{padding:0;gap:4px 10px;flex-wrap:nowrap}.oa .hh-bar .back{margin-inline-start:-12px;padding-inline:8px}.oa .hh-bar .hand-title{flex:1;white-space:nowrap}.oa .hh-bar .num{white-space:nowrap}
+.hh-enter:not(.oa-card) .wrap>.btn.main{flex-basis:100%}}
+.hh-habits>h2:not(:first-child){border-top:1px solid var(--line);padding-top:18px;margin-top:6px}
