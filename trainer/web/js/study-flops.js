@@ -16,8 +16,8 @@ import { spotAt } from "./playbook-link.js";
 import { asDealt, canon, depthOf, kept, lineKey, openBook, opened } from "./flop-pool.js";
 import { FEW, betFindings, betSentences } from "./facing.js";
 import { POTS as HANDS } from "./hands.js";
-import { roughness } from "./tutor-facts.js";
-import { sureLine } from "./trust.js";
+import { carefulOf } from "./flop-notes.js";
+import { notesPanel } from "./flop-notes-view.js";
 import { NEWER, deviceFlops, noFlop, recorded, ungraded } from "./menu.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -90,6 +90,7 @@ export async function show(el, opt, ctx) {
   if (opt.facing) return (await import("./facing-report.js")).show(el, opt, ctx, ix);
   if (opt.hands) return (await import("./hands-report.js")).show(el, opt, ctx, ix);
   if (opt.seats) return (await import("./openers-report.js")).show(el, opt, ctx, ix);
+  if (opt.pair) return (await import("./flop-pair.js")).show(el, opt, ctx, ix);
   if (opt.turns) return (await import("./turns-report.js")).show(el, opt, ctx, ix);
   if (opt.report) Object.assign(opt, { match: opt.report });
   return library(el, opt, ctx, ix);
@@ -197,8 +198,7 @@ function library(el, opt, ctx, ix) {
       said.length ? said.map((t) => h("p", t)) : h("p", `No kind of flop stands out clearly for ${names[p]} here. Do not learn a rule by flop from this list: ask what your hand wants to do.`));
   }
   /** What to be careful about with this pot, as elsewhere in Study. */
-  const careful = () => roughness({ key: `${all[0].id}|`, entry: all[0], title: all[0].pot_type, street: 1 })
-    || (sureLine(all[0].line, { n: all[0].players || 6, stack: depthOf(all[0]), flop: true }) ? "" : "Rougher than pots the big blind called: with other good charts before the flop more of these answers would change. Take the main idea, not the exact figure.");
+  const careful = () => carefulOf(all[0]);
   const REAL = () => h("p.soft.small.wideonly", "Realised is how much of its fair share of the pot the range really wins. 100% is exactly its equity; more means it also wins from later bets.");
   function table(l) {
     const order = (s) => (s === "All-in" ? 1e4 : parseFloat(s));
@@ -282,6 +282,7 @@ async function flop(el, opt, ctx, x) {
   const slot = h("div.tool-slot");
   ctx.head({ title: x.players ? `${title}, ${tableSay(x)}` : title, back: "All solved flops", onBack: () => ctx.open("flops", { match: x.match }), tools: [all.length > 1 && h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("flops", { report: x.match }) }, "Compare flops"), !x.live && !ungraded(recorded(x.betting)) && h("button.btn.small.desk", { type: "button", onclick: () => screen("range", { id: x.id, steps: (opt.steps || []).filter((s) => typeof s === "number").slice(0, 3), from: "study" }) }, "Play the whole range"), slot] });
   if (!opt.steps) opt.steps = attacker(x) ? [0] : [];
-  const w = walk(el, { before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), plan: (v, st) => spotAt(tree, x, v, st), facts: [doubt].filter(Boolean), extra: () => doubt && h("p.notice.odd-size", doubt) });
+  const remember = !x.live && !ungraded(recorded(x.betting)) && notesPanel(x, await everyFlop(), { compare: (y, choose) => ctx.open("flops", { pair: [x.id, y?.id], job: "bet", choose }) });
+  const w = walk(el, { before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), plan: (v, st) => spotAt(tree, x, v, st), facts: [doubt].filter(Boolean), extra: (v, st, toLine) => [doubt && h("p.notice.odd-size", doubt), remember && v.street === 1 && remember.at(st, toLine)] });
   return () => w.stop();
 }

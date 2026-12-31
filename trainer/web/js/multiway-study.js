@@ -55,14 +55,14 @@ function list(el, ctx, ix) {
   const marked = ix.filter((x) => x.marks);
   const kinds = [...new Set(ix.map((x) => x.kind))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   fill(el, h("div.mw-list",
-    h("p.soft.mw-lead", "Pots with three or more players, solved beforehand. Pick a flop to open it."), h("p.soft.mw-lead", h("b", "How far to trust them: "), trustSay(), marked.length > 0 && ` Only on ${and(marked.map((x) => prettyAll(parse(x.board))))} are big mistakes marked. ${NO_MARK}`),
+    h("p.soft.mw-lead", "Pots with three or more players, solved beforehand. Pick a flop to open it."), h("p.soft.mw-lead", h("b", "How far to trust them: "), trustSay(), marked.length > 0 && ` Only on the ${marked.length} flops that say "Marks" are big mistakes marked. ${NO_MARK}`),
     kinds.map((k) => {
       const mine = ix.filter((x) => x.kind === k);
       return h("section", h("h2", NAMES[k] || cap(k) + "s"), [...new Set(mine.map((x) => x.match))].map((m) => {
         const l = mine.filter((x) => x.match === m);
         return h("div.mw-match", h("div.mw-what", h("b", l[0].title), h("span.soft", `${l[0].live} players, ${amount(l[0].pot)} in the pot, ${num(l[0].stack)} behind`)),
-          h("div.mw-pots", l.map((x) => h("button.mw-pot", { type: "button", "aria-label": `${x.title}, flop ${x.board}`, onclick: () => ctx.open("multi", { id: x.id }) },
-            cardRow(parse(x.board), { small: true })))));
+          h("div.mw-pots", l.map((x) => h("button.mw-pot", { type: "button", "aria-label": `${x.title}, flop ${x.board}${x.marks ? ", big mistakes are marked" : ""}`, onclick: () => ctx.open("multi", { id: x.id }) },
+            cardRow(parse(x.board), { small: true }), x.marks && h("small", "Marks")))));
       }));
     }), h("p.soft.small.mw-lead", "Turns and rivers that are not stored are solved on this device when you get there.")));
 }

@@ -64,7 +64,8 @@ const NO_MARK = /No mark does not mean right: about half of the big mistakes her
       // Study: the list, a decision after a bet, one hand.
       await p.evaluate(async () => (await import("/js/app.js")).go("study", { mode: "multi" }));
       await p.waitForSelector(".mw-pot");
-      ok(/Only on A\S+ ?J\S+ ?3\S+ and K\S+ ?J\S+ ?10\S+ are big mistakes marked/.test((await p.innerText(".mw-list")).replace(/\s+/g, " ")), at("Study says on which flops"));
+const tagged = await p.locator(".mw-pot", { hasText: "Marks" }).count();
+      ok(tagged > 1 && (await p.innerText(".mw-list")).includes(`Only on the ${tagged} flops that say "Marks" are big mistakes marked.`), at("Study says on which flops, and they are the ones with the word on them"));
       const hand = await p.evaluate(async () => {
         const [L, C, A] = await Promise.all(["multiway-lib", "cards", "app"].map((f) => import(`/js/${f}.js`)));
         const pot = await L.openPot("btn-sb-bb-KhJsTd");
