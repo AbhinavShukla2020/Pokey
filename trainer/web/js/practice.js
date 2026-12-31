@@ -823,7 +823,7 @@ function leftOpen() {
   const about = o.mode === "retest" ? layout(o.focus) && focusOn(o.focus) : undefined;
   // A re-test is one go: it waits half an hour, as after an answer (cutShort).
   if (o.mode === "retest" && (!about || about.at !== o.since || !o.q || Date.now() - o.t > 30 * 60000)) return null;
-  return { mode: o.mode, d, about, title: d ? (d.book ? "My plan" : d.name) : NAMES[o.mode], from: o };
+  return { mode: o.mode, d, about, most: o.most > 0 ? o.most : 0, title: d ? (d.book ? "My plan" : d.name) : NAMES[o.mode], from: o };
 }
 /** Keep the one thing to work on with the day. A later part of the same day only replaces it with something of its own. */
 function closeDay(one, run, date) {
@@ -1037,12 +1037,12 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
 
   /** A custom drill of which only the reliable part is dealt (trust.js), and the way to the rest. */
   const partly = () => !!chosen?.sure && !chosen.everything && chosen.sure === "some" && sureSays(chosen.sure);
-  const dealAll = () => (gone = true, start(el, { mode, d: wider(chosen), title, exit }));
+  const dealAll = () => (gone = true, start(el, { mode, d: wider(chosen), title, exit, most }));
   /** The run as it stands, with the question on screen, for whoever leaves now. A hand from the tutor or the history cannot be named. */
   function keep(d) {
     if (chosen?.own || mode === "warmup") return; // a warm-up keeps what is left of it (warmup.js)
     if (run.hands.length || run.asks.length) ids.add(run.id);
-    keepOpen({ mode, count, streak: run.streak, ids: [...ids], ...(mode === "hand" && d && inHand(d) && { hand: { n: run.all.slice(hand.from).filter((e) => e.run).length, held, ...(d.went && { went: d.went }), ...(d.checked && { checked: true }), ...(hand.state.turned && { turned: true, wents: hand.wents || [] }) } }), ...(mode === "drill" && { drill: chosen.id, ...(chosen.everything && { everything: true }) }), ...(test && { focus: about.id, since: about.at }), ...(date && { date }) }, d);
+    keepOpen({ mode, count, streak: run.streak, ids: [...ids], ...(mode === "hand" && d && inHand(d) && { hand: { n: run.all.slice(hand.from).filter((e) => e.run).length, held, ...(d.went && { went: d.went }), ...(d.checked && { checked: true }), ...(hand.state.turned && { turned: true, wents: hand.wents || [] }) } }), ...(mode === "drill" && { drill: chosen.id, ...(chosen.everything && { everything: true }), ...(most && { most }) }), ...(test && { focus: about.id, since: about.at }), ...(date && { date }) }, d);
   }
   const inHand = (d) => !!hand && hand.state?.decision === d;
   function ask(d) {

@@ -305,7 +305,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
 
 /* ---------- after a run ---------- */
 
-/** `lean`: what lean.js says about the player on these streets; nothing is praised then that it speaks against. */
+/** `habit`: what the screen names above (habitOf() or leanOf() in lean.js): no other problem is named under it, and the hands to train are its own. `lean`: what lean.js says about the player on these streets; nothing is praised then that it speaks against. */
 export function sessionPanel(all, { onTen, list, lean = null, habit = null } = {}) {
   const r = review(all, lean, habit);
   if (!r.n) return { el: h("div"), stop() {}, ideas: [] };
@@ -330,7 +330,7 @@ export function sessionPanel(all, { onTen, list, lean = null, habit = null } = {
   const el = h("div.co.co-run", h("h2", "What to take from it"),
     top ? lookAt(r, top, next, list)
       : p && !told && p.near === p.n ? h("p.co-tip", h("b", "Against the chart: "), `${p.text} (${p.n} of ${p.of} spots).${nearWords(p)}`)
-        : h("p", habit ? "What stands above the score is what to work on. The single mistakes come after it." : lean ? `How often you ${lean.act} is the thing to work on, not a single hand.` : r.good < r.n ? "Some answers were wrong, but they have nothing in common." : `Nothing wrong in this run.${r.n < FEW ? ` ${r.n} ${r.n === 1 ? "spot is" : "spots are"} too few to prove that you play this well.` : ""}`),
+        : h("p", r.same?.most ? "The habit you just read about is what to work on. It is also what cost most." : habit ? "What stands above the score is what to work on. The single mistakes come after it." : lean ? `How often you ${lean.act} is the thing to work on, not a single hand.` : r.good < r.n ? "Some answers were wrong, but they have nothing in common." : `Nothing wrong in this run.${r.n < FEW ? ` ${r.n} ${r.n === 1 ? "spot is" : "spots are"} too few to prove that you play this well.` : ""}`),
     r.well.length > 0 && h("ul.co-well", r.well.map((t) => h("li", icon("check"), h("span", worded(t))))),
     top && ((t) => t && h("p.soft", t))(howSure(r)),
     ten && h("div.co-ten", h("button.btn.main", { type: "button", onclick: () => onTen(ten) }, "Ten hands on exactly this"), h("p.soft", worded(ten.say || `From the drill "${drills.drill(ten.drill).name}".`))),

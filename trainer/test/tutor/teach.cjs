@@ -69,6 +69,7 @@ const DATA = { "pokey:sessions:r1": run };
 
   for (const [tag, size, dark] of LOOKS) {
     await test(`walk ${tag}`, { size, dark, data: DATA, at: "#tutor" }, async (p) => {
+      await p.locator(".morerow", { hasText: "All topics" }).click();
       await p.locator(".tf-ask", { hasText: "Walk through a whole hand" }).waitFor();
       await p.shot("front-" + tag);
       await p.locator(".tf-ask", { hasText: "Walk through a whole hand" }).click();
@@ -109,6 +110,7 @@ const DATA = { "pokey:sessions:r1": run };
       const cards = () => p.locator(".tm-card.is-walk");
       const mine = () => cards().last().locator(".card").evaluateAll((l) => l.slice(0, 2).map((x) => x.getAttribute("aria-label") || x.textContent));
       const back = p.locator(".tf-ask", { hasText: "Go on with your hand" });
+      await p.locator(".morerow", { hasText: "All topics" }).click();
       await p.locator(".tf-ask", { hasText: "Walk through a whole hand" }).click();
       await cards().locator(".act").first().waitFor({ timeout: 60000 });
       const held = await mine();
@@ -191,6 +193,7 @@ const DATA = { "pokey:sessions:r1": run };
   }
 
   await test("no Claude: choices, a lesson and a whole hand still work", { size: PHONE, claude: { none: true }, data: DATA, at: "#tutor" }, async (p) => {
+    await p.locator(".morerow", { hasText: "All topics" }).click();
     await p.locator(".tf-ask", { hasText: "Walk through a whole hand" }).click();
     await step(p, 1);
     await chip(p, "Show both choices").click();

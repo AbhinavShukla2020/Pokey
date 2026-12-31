@@ -215,6 +215,7 @@ export function review(all, lean = null, habit = null) {
   if (thought.length >= 10 && named / thought.length >= 0.8) well.unshift(`Your thinking: in ${named} of ${thought.length} hands you named what really decides them.`);
   // Under a habit the only idea is that habit: it is not told again, but it can be practised (`same`).
   const same = habit && here.length ? ideasOf(here).ideas.find((x) => !x.reason) || null : null;
+  if (same) same.most = ideasOf(list).ideas[0]?.id === same.id;
   const { ideas: found, both } = habit ? { ideas: [], both: "" } : ideasOf(list);
   const ideas = found.filter((x) => x.id !== (lean && (lean.act === "bet" ? "first-raise" : "first-x"))); // the screen says at its top how often they bet or check
   return { ideas, both, ...(same && { same }), n: list.length, good: list.filter((e) => e.g.score === 100).length, well, pattern, once: pattern?.n === 1, drills: pattern?.drill ? [pattern.drill] : [] };

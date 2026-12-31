@@ -152,4 +152,6 @@ test("under a habit the look back tells no idea of its own, and still offers han
   assert.deepEqual([r.ideas, r.both, r.same.id, r.same.n], [[], "", "first-raise", 2]);
   const none = N.review(run, null, { act: "fold", street: 1, free: false });
   assert.deepEqual([none.ideas, none.same], [[], undefined]);
+  assert.equal(r.same.most, false, "it is not what cost most here, so that is not said");
+  assert.equal(N.review(run.slice(0, 3), null, { act: "bet", street: 1, free: true }).same.most, true);
 });
