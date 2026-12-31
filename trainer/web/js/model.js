@@ -2,7 +2,7 @@
 import { bb, sum } from "./util.js";
 import { openOf, roleOf, tiedBy } from "./close-opens.js";
 import { judged } from "./defend.js";
-import { recordOf, threeBetOf } from "./bb-exact.js";
+import { recordOf, threeBetOf, unmeasured } from "./bb-exact.js";
 import { COMBOS, classOf, classSize, combo } from "./cards.js";
 import { strength } from "./dealer.js";
 
@@ -476,7 +476,7 @@ export function grade(d, i, opt = {}) {
     return g.grade === "best" && mine < shareOf(d, deep) ? { ...g, grade: "good" } : g;
   }
   const g = graded(d, i, opt);
-  const tied = g.score < 100 && tiedBy(d, i);
+  const tied = (g.score < 100 || unmeasured(d, i)) && tiedBy(d, i);
   if (tied) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, tied };
   const fold = d.acts?.[i]?.t === "f";
   if (g.score < 60 && ((d.lean === "tight" && fold) || (d.lean === "loose" && !fold))) return { ...g, grade: "inaccuracy", score: 60 };

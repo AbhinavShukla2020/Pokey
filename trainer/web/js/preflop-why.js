@@ -14,6 +14,7 @@ import { chartPreflop, equity, preflop } from "./engine.js";
 import { attachWorth, doubtSmallBlind } from "./defend.js";
 import { modelLimper } from "./tutor-facts.js";
 import { closeOpens, openOf } from "./close-opens.js";
+import { recordOf } from "./bb-exact.js";
 import { tooBig } from "./open-limit.js";
 import { preOpt } from "./seats.js";
 import { doesThere } from "./telling.js";
@@ -103,6 +104,7 @@ async function weighUp(d) {
   if (d.line.every((t) => t === "f")) {
     if (openOf(d)) return (d.unsure = null), d; // the hand itself was measured: that settles what the checks below can only suspect
   }
+  if (recordOf(d)?.three) return (d.unsure = null), d; // the same: a call against a fold was measured on solved flops
   await attachWorth(d);
   if (sizesDisagree(d)) d.unsure = "sizes disagree";
   if (d.unsure) return d;
@@ -180,6 +182,54 @@ async function elsewhere(d, m, opt) {
     const pf = here ? d.view : await preflop(m.first ? Array(j).fill("f") : [...Array(j).fill("f"), up[0], ...Array(n - j - 2).fill("f")], opt);
     return { name: d.seats[s].name, does: outOfOrder(pf, k) === null ? doesThere(pf, k) : null, here, gain: pf.measured?.[k]?.value, far: j < n - 6 };
   }));
+}
+/**
+ * What separates the hand from its neighbours in this very spot, said only of hands whose side is clear (doesThere() in telling.js):
+ *   {plays, twin}   the same two cards suited, or offsuit, go the other way
+ *   {below, close}  the hand is played, and the next kicker or two down is a fold like all under it, or the very next one is close
+ *   {from, kind, high, only}  the hand is a fold, and from this one up every hand of its kind is played
+ *   {even, close}   the hand is a fold, and so is this better one of its kind, or it is close
+ * Only first in, and for the big blind against one raise: those charts were trained most, and most of their hands measured one by one.
+ */
+export function beside(d) {
+  const m = d.meet;
+  const pf = d.view;
+  if (!m?.pre || d.unsure || m.odd !== null || m.rough || !(m.first || (m.raises === 1 && !m.behind.length && !m.inn.length && d.seats[d.hero.seat].name === "BB"))) return null;
+  const mine = classOf(...d.hero.cards);
+  const at = (k) => (k === undefined || outOfOrder(pf, k) !== null ? null : doesThere(pf, k));
+  const here = at(mine);
+  if (here !== (kindOf(d.acts[mainOf(d)]) === "fold" ? "fold" : "play")) return null;
+  const [a, b] = d.hero.cards.map((c) => Math.floor(c / 4)).sort((x, y) => y - x);
+  const suited = d.hero.cards[0] % 4 === d.hero.cards[1] % 4;
+  const of = (x, y, s) => classOf(4 * x, 4 * y + (s ? 0 : 1));
+  const plays = here === "play";
+  const twin = a === b ? null : of(a, b, !suited);
+  if (plays) {
+    if (twin !== null && suited && at(twin) === "fold") return { plays, twin };
+    const low = a === b ? Array.from({ length: a }, (_, x) => of(x, x)) : Array.from({ length: b }, (_, y) => of(a, y, suited));
+    const near = low.slice(-2).filter((k) => at(k) === "fold").at(-1);
+    return near !== undefined && low.slice(0, low.indexOf(near)).every((k) => at(k) === "fold") ? { below: near } : low.length && at(low.at(-1)) === "close" ? { below: low.at(-1), close: true } : null;
+  }
+  // From which hand on every better one of the same kind is played. A hand below that is played too would make it no line.
+  const from = (list) => {
+    const j = Math.max(-1, ...list.map((k, i) => (at(k) === "play" ? -1 : i)));
+    if (j >= 0 && at(list[j]) === null) return null; // not known whether the line runs one hand lower
+    return j < list.length - 1 && !list.slice(0, j + 1).some((k) => at(k) === "play") ? { from: list[j + 1], only: j === list.length - 2 } : null;
+  };
+  const up = (l) => Array.from({ length: Math.max(0, l) }, (_, y) => y + 1);
+  const steps = !suited && a !== b ? [] : up(12 - a).map((y) => of(a + y, b + y, suited)); // pairs, and suited cards as far apart
+  const kin = a === b ? [] : up(a - b - 1).map((y) => of(a, b + y, suited));
+  const s = a === b || a - b <= 2 ? from(steps) : null;
+  if (s) return { ...s, kind: a === b ? "pair" : a - b === 1 ? "row" : "gap" };
+  const x = from(kin);
+  if (x) return { ...x, kind: suited ? "suited" : "offsuit", high: a };
+  if (twin !== null && !suited && at(twin) === "play") return { plays, twin };
+  // No clear line: then how far even better hands of the kind fall short.
+  const near = kin.length ? kin : a - b <= 2 ? steps : [];
+  if (at(near[0]) === "close") return { even: near[0], close: true };
+  let top = -1;
+  while (top + 1 < near.length && at(near[top + 1]) === "fold") top++;
+  return top >= 0 ? { even: near[top], close: false } : null;
 }
 /** By the charts themselves: seats are compared with each other, and only some were measured hand by hand. */
 async function playShare(line, opt) {

@@ -13,7 +13,7 @@ import { roughness } from "./tutor-facts.js";
 import { notAllWon } from "./realise.js";
 import { Gone, matchAct } from "./tutor-spot.js";
 import { frame } from "./tutor-pictures.js";
-import { levelOf, recordOf, sayUp, threeBetOf } from "./bb-exact.js";
+import { levelOf, recordOf, sayUp, threeBetOf, unmeasured } from "./bb-exact.js";
 import { MARK_SAY, NO_MARK } from "./how-exact.js";
 import { byCheck, openOf, openSay, roleOf, saidShare, turnedSay } from "./close-opens.js";
 
@@ -103,6 +103,9 @@ export async function sideBySide(d, i, j) {
   } else if (two.some((k) => doubtful(d, k))) {
     close = true;
     verdict = isHint(d) ? `${HINT_SAY} Neither of the two is called right or wrong.` : "The solver's own answer is in doubt here, so neither of the two is called right or wrong.";
+  } else if (two.some((k) => unmeasured(d, k))) {
+    close = true;
+    verdict = two.map((k) => unmeasured(d, k)).find(Boolean);
   } else if (recordOf(d)?.side === "raise" && two.every((k) => !isAggro(d.acts[k]))) {
     // The chart 3-bets this hand; a call against a fold was measured all the same.
     const o = recordOf(d);

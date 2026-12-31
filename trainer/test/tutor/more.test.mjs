@@ -34,13 +34,10 @@ test("topics: every drill and lesson named exists, words lead to the right idea"
   for (const [d, id] of [["turn-barrel", "turn-barrel"], ["turn-defence", "turn-defence"], ["river-bet", "river-bet"], ["river-call", "river-call"], ["turn-probe", "turn-probe"]]) assert.equal(T.topicOfDrill(d).id, id);
   for (const t of T.TOPICS) for (const l of T.lessonsOf(t)) assert.ok(LESSONS.some((x) => x.id === l), l);
 });
-test("plan: every lesson on the turn and the river can be the week's lesson", async () => {
+test("every lesson on the turn and the river belongs to an idea", async () => {
   const { PARTS } = await load("lessons.js");
   const late = PARTS.find((x) => x.name === "Turn and river").ids;
   assert.deepEqual(late.filter((id) => !T.TOPICS.some((t) => T.lessonsOf(t).includes(id))), []);
-  const step = (lessons) => P.makePlan(world(bad, { lessons })).steps.find((s) => s.kind === "lesson")?.lesson;
-  assert.deepEqual([step({}), step({ turn: 1 })], ["turn", "turncard"]);
-  assert.equal(step({ turn: 1, turncard: 1 }), undefined, "both are read: this week has no lesson");
 });
 
 test("quiz: what counts as asking for one", () => {
@@ -110,42 +107,68 @@ test("a chat answers a quiz request itself, and Claude never sees the open answe
 const world = (hands, o = {}) => ({ sessions: [{ start: NOW, hands }], analysis: analyse([{ start: NOW, hands }]), lessons: {}, flops: [{ id: "btn-bb-Kd8c5h", who: "BTN vs BB", pot_type: "raised pot", board: "Kd8c5h" }], due: 0, now: NOW + 1000, ...o });
 const bad = Array.from({ length: 20 }, (_, i) => turn({ t: NOW - 1000 + i, g: i % 3 ? "mistake" : "best", l: i % 3 ? 0.8 : 0, a: i % 3 ? 0 : 1 }));
 test("plan: comes from the costliest habit, with three to five working steps", () => {
-  const p = P.makePlan(world(bad, { due: 6 }));
+  const p = P.makePlan(world(bad, { due: 9 }));
   assert.equal(p.topic, "turn-barrel");
   assert.ok(p.steps.length >= 3 && p.steps.length <= 5);
-  assert.deepEqual(p.steps.map((s) => s.kind), ["lesson", "drill", "study", "quiz", "review"]);
+  assert.deepEqual(p.steps.map((s) => s.kind), ["study", "drill", "drill", "review", "quiz"]);
   assert.ok(P.soundPlan(JSON.parse(JSON.stringify(p))));
-  assert.deepEqual(p.steps[2].go[1].steps, [0, 1, 1, "Ts", 0]);
+  assert.deepEqual(p.steps[0].looks[0].go[1].steps, [0, 1, 1, "Ts", 0]);
+  assert.ok(p.steps.every((s) => s.min >= 10 && s.min <= 15), "ten to fifteen minutes each");
+  assert.ok(!JSON.stringify(p.steps).includes("learn"), "no lessons");
+  assert.deepEqual([p.cost.n, p.cost.bb], [13, 10.4], "what it cost, from graded hands");
+  const whole = P.makePlan(world(bad, { whole: true })).steps.map((s) => s.kind);
+  assert.deepEqual(whole, ["study", "drill", "range", "quiz"]);
+  assert.equal(P.makePlan(world(bad, { drills: new Set(["turn-barrel", "turn-again"]) })).steps[2].drill, "turn-again", "a drill on one decision takes the second round once it is there");
   for (const s of p.steps) {
-    if (s.kind === "lesson") assert.ok(LESSONS.some((l) => l.id === s.lesson));
     if (s.kind === "drill") assert.ok(drills.drill(s.drill));
   }
 });
-test("plan: a beginner gets the course, and every lesson finished still leaves three steps", () => {
+test("plan: with too few answers it says so and takes common spots", () => {
   const p = P.makePlan(world([]));
   assert.equal(p.topic, "opening");
-  assert.match(p.why, /0 answers so far/);
-  assert.ok(P.makePlan(world([], { lessons: Object.fromEntries(LESSONS.map((l) => [l.id, 1])) })).steps.length >= 3);
+  assert.match(p.why, /0 answers so far, too few to show/);
+  assert.ok(p.steps.length >= 3);
 });
 test("plan: steps are ticked by what is stored", () => {
   const p = P.makePlan(world(bad));
   const at = NOW + 5000;
   const sessions = [{ start: at, mode: "drill", hands: Array.from({ length: 20 }, (_, i) => turn({ t: at + i, a: 1, g: "best", l: 0 })) }, { start: at, mode: "quiz", topic: "turn-barrel", hands: [turn({ t: at + 30 }), turn({ t: at + 31 })] }];
-  const r = P.progress(p, { sessions, lessons: { turn: at } });
-  assert.deepEqual(r.steps.map((s) => [s.id, s.n, s.done]), [["lesson", 1, true], ["drill", 20, true], ["study", 0, false], ["quiz", 2, false]]);
+  const r = P.progress(p, { sessions });
+  assert.deepEqual(r.steps.map((s) => [s.id, s.n, s.done]), [["study", 0, false], ["drill", 20, true], ["again", 0, false], ["quiz", 2, false]]);
   assert.equal(r.now.n, 22);
-  assert.equal(P.progress({ ...p, ticked: { study: at } }, { sessions, lessons: {} }).steps[2].done, true);
+  const looked = P.progress({ ...p, ticked: { "study.0": at } }, { sessions }).steps[0];
+  assert.deepEqual([looked.n, looked.done], [1, looked.goal === 1]);
+  assert.equal(P.progress({ ...p, ticked: { study: at } }, { sessions }).steps[0].done, true);
+  assert.match(r.verdict.text, /better|clear change/);
+  assert.equal(P.verdict(p, { sessions: [{ start: at, hands: [turn({ t: at + 1 })] }] }).say, "few");
+  assert.match(P.verdict(p, { sessions: [{ start: at, hands: [turn({ t: at + 1 })] }] }).text, /Too few hands to say.*1 so far.*20/);
+  // An idea that shares its drill with a wider one still sees its own answers.
+  assert.equal(P.verdict({ ...p, topic: "late-sizes" }, { sessions: [{ start: at, hands: [turn({ t: at + 1 })] }] }).text.includes("1 so far"), true);
+  const g = P.makePlan(world(bad, { whole: true }));
+  assert.equal(P.progress(g, { sessions, ranges: [{ t: at, s: 2 }, { t: at, s: 1 }, { t: 1, s: 2 }] }).steps[2].n, 1, "turns since the plan was made");
 });
 test("plan: changes when results change, and says why", () => {
   const w = world(bad);
   const p = P.makePlan(w);
   assert.equal(P.outdated(p, w), null);
-  assert.match(P.outdated(p, { ...w, now: NOW + 9 * 864e5 }), /week has passed/);
+  assert.match(P.outdated(p, { ...w, now: NOW + 9 * 864e5 }), /new week/);
   const fixed = [...bad, ...Array.from({ length: 160 }, (_, i) => turn({ t: NOW + 2000 + i, a: 1, g: "best", l: 0 }))];
   assert.match(P.outdated(p, world(fixed)), /no longer (stands out|a weak spot)|have cleared/);
   const n = P.nextPlan(p, world(fixed), "why");
   assert.equal(n.note, "why");
   assert.equal(n.past[0].title, "Betting again on the turn");
+  assert.equal(n.past[0].say, "up");
+  assert.match(n.past[0].end, /^It got better/);
+  // A plan from before the pieces is made anew once, on the same idea, and keeps its start.
+  const old = { ...p, steps: [{ id: "lesson", kind: "lesson", lesson: "turn", text: "Read", goal: 1 }, { id: "drill", kind: "drill", drill: "turn-barrel", text: "Play", goal: 20 }] };
+  const late = { ...w, now: NOW + 864e5 };
+  const again = P.nextPlan(old, late, P.outdated(old, late));
+  assert.deepEqual([again.made, again.topic, again.steps.some((s) => s.kind === "lesson"), again.past], [p.made, p.topic, false, []]);
+});
+test("plan: the finding that gave up most bb comes first, hard hands apart", async () => {
+  const { costFirst } = await load("leaks.js");
+  const l = [{ id: "a", weight: 9, gave: { bb: 2 } }, { id: "b", weight: 1, gave: { bb: 7 } }, { id: "c", weight: 30, gave: { bb: 0 } }, { id: "d", weight: 4 }];
+  assert.deepEqual([...l].sort(costFirst).map((x) => x.id), ["b", "a", "c", "d"]);
 });
 
 test("look back: known costs first, preflop only fills up, one hand once", () => {

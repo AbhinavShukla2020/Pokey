@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { install, stopWorkers } from "../core/shim.mjs";
 install({ library: "bare" });
 const { libraryIndex } = await import("../../web/js/tree.js");
-const { planOf, plainFlop } = await import("../../web/js/own-flop.js");
+const { planOf, ruled, plainFlop } = await import("../../web/js/own-flop.js");
 const { blank } = await import("../../web/js/hand.js");
 const { parse } = await import("../../web/js/cards.js");
 const index = await libraryIndex();
@@ -21,14 +21,26 @@ for (const [why, acts, o, says] of [
   ["a 3-bet pot", "f f f r2.5 f r11 c x x x x", {}, /raised again/],
   ["a limped pot", "f f f c f x x x x x", {}, /limped/],
   ["a caller in between", "f f r2.5 c f f x x x x", { hero: 5 }, /big blind/],
-  ["an open to 5 bb", "f f f r5 f c x x x x", {}, /5 bb/],
-  ["short stacks", `${BTN} x x x x`, { stacks: Array(6).fill(40) }, /40 bb/],
+  ["an open to 5 bb", "f f f r5 f c x x x x", { cur: "" }, /5 bb/],
+  ["short stacks", `${BTN} x x x x`, { cur: "", stacks: Array(6).fill(40) }, /40 bb/],
   ["a flop bet of half the pot", `${BTN} x b2.75 c x x`, {}, /50%/],
   ["a hand that ended on the flop", `${BTN} x b4.1 f`, {}, /ended on the flop/],
 ]) test(`not for ${why}`, () => { const p = planOf(hand(acts, o), index); assert.equal(p.ok, false); assert.match(p.why, says); });
+test("the reason is told in the money of the hand: $15 at $2/$5", () => {
+  const live = { cur: "$", live: true, sb: 2, bb: 5 };
+  const why = planOf(hand("f f f r3 f c x x x x", live), index).why;
+  assert.match(why, /\$12\.50\. Here it was \$15,/);
+  assert.doesNotMatch(why + planOf(hand(`${BTN} x x x x`, { ...live, stacks: Array(6).fill(40) }), index).why, /\d bb/);
+});
 test("an odd bet ends it from there on, not before", () => {
   const p = planOf(hand(`${BTN} x x x b2.75 c x b20 c`), index);
   assert.deepEqual([p.can, p.not.map((x) => x.at)], [[8, 10, 11], [13]].map((x) => x), JSON.stringify(p));
+});
+test("a line that is rare only behind the shifted flop has no mark, and that is the reason told", () => {
+  const d = (rare) => ({ kind: "postflop", key: "x|", street: 2, board: [], pot: 10, toCall: 0, history: [], hero: { seat: 0, cards: parse("KcQc") }, exploit: 0.001, seats: [0, 1].map(() => ({ stack: 90, bet: 0, folded: false })), acts: [{ t: "x" }, { t: "b", to: 5 }], freq: [1, 0], ev: [5, 2], view: { rare, stacks: [90, 90], bets: [0, 0], player: 0 } });
+  assert.equal(ruled(d(0.06), 0, d(0.06), 0).score, 100);
+  assert.equal(ruled(d(0.06), 0, d(0.06), 0).own, undefined);
+  assert.match(ruled(d(0.06), 0, d(0.049), 0).own, /seldom takes the line/);
 });
 test("the same flop in other suits has one name", () => assert.equal(plainFlop(parse("AhKh2s")).cards.join(), plainFlop(parse("2dKcAc")).cards.join()));
 test.after(() => stopWorkers());

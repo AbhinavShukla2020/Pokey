@@ -9,25 +9,36 @@ import { LATE, libraryIndex, openFlop, NodeView } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { bigNow, bigTables } from "./seats.js";
 import { settings } from "./settings.js";
-import { unit } from "./setup.js";
+import { unit as usualUnit } from "./setup.js";
+import { blinds, wholeDollars, writer } from "./table-money.js";
 import { cardRow, chips, pokerTable, settle } from "./table.js";
 import { go as open, icon } from "./app.js";
 import * as store from "./store.js";
 import { act, alive, deal, finalStacks, fromToken, inBB, legal, pot, publicLog, strength } from "./dealer.js";
 import * as bot from "./playbot.js";
+import * as review from "./play-review.js";
 
 const BUYIN = 10000;
 const HANDS_KEPT = 40;
-/** Table sizes on offer: seven and eight once the charts are trained for them. */
-const tables = () => [...(bigNow() ? [[8, "8 seats"], [7, "7 seats"]] : []), [6, "6-max"], [2, "Heads-up"]];
-const usual = () => (bigNow() ? clamp(settings().seats || 6, 6, 8) : 6);
+/** Table sizes on offer: seven only once the charts are trained for it. What is not judged at eight until then is said (play-review.js). */
+const tables = () => [[6, "6 seats"], ...(bigNow() ? [[7, "7 seats"]] : []), [8, "8 seats"], [2, "Heads-up"]];
+const usual = () => ((n) => (n === 7 && !bigNow() ? 8 : n))(clamp(settings().seats || 6, 6, 8));
+/** How amounts are written at this table: as everywhere in the app, or as the player picked here. The cards and the solver do not change with it. */
+const MONEY = [["", "As usual"], ["bb", "In bb"], ["live $1/$2", "$1/$2"], ["live $2/$5", "$2/$5"]];
+let money = ""; // of the table on the screen, also while it is being set up
+const unit = () => {
+  if (!money) return usualUnit();
+  const b = blinds(money);
+  return writer(b?.bb || 0, null, b && wholeDollars({ ...b, live: true }) && b);
+};
 const RUN_KEPT = 1000;
 const ICON = { list: "M4 6h16M4 12h16M4 18h10", gear: "M4 7h10M18 7h2M4 17h2M10 17h10M16 4.5v5M8 14.5v5", back: "M15 5l-7 7 7 7", fwd: "M9 5l7 7-7 7", close: "M6 6l12 12M18 6L6 18" };
 
 /** The table in play. It outlives the screen, so leaving and coming back carries on. */
 let T = null;
-/** Finished hands of this visit, newest first: {no, g, notes, net}. */
+/** Finished hands of this visit, newest first: {no, g, net}. */
 let recent = [];
+let last = null; // how the table was set that the player has just left
 let judge = null; // solves the player's turns and rivers in the background
 let queue = Promise.resolve();
 let waiting = 0;
@@ -62,6 +73,8 @@ const tempo = () => SPEEDS[T?.cfg.speed] ?? 1;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 /** A finger, not a mouse: sums get a number pad of their own, since the phone's keyboard would cover the buttons. */
 const finger = matchMedia("(pointer: coarse)");
+/** A new table. On a phone a fold deals the next hand at once. */
+const fresh = () => ({ n: usual(), kind: "mix", fast: finger.matches, auto: true, speed: "normal" });
 /** On a phone's narrow table the seats stay where table.js puts them; its styles for phones are made for those places. */
 const roomy = (at) => (at?.clientWidth || innerWidth) > 480;
 /** The five cards that make a hand. */
@@ -161,7 +174,7 @@ export async function show(el, opts = {}) {
   if (!T && (T = load())) [T.g, ...recent.map((r) => r.g)].forEach((g) => g && (g.table ??= T));
   if (opts.n > 6) await bigTables().catch(() => false); // whether such a table can be offered
   if (opts.n || opts.kind) {
-    const cfg = { fast: false, auto: true, speed: "normal", ...T?.cfg, n: tables().some(([v]) => v === opts.n) ? opts.n : opts.n ? 6 : usual(), kind: bot.KINDS[opts.kind] ? opts.kind : "mix" };
+    const cfg = { ...fresh(), ...T?.cfg, n: tables().some(([v]) => v === opts.n) ? opts.n : opts.n ? 6 : usual(), kind: bot.KINDS[opts.kind] ? opts.kind : "mix" };
     T = newTable(cfg);
     recent = [];
   }
@@ -170,7 +183,8 @@ export async function show(el, opts = {}) {
   // Sitting at the table, a phone gives the whole screen to it.
   let close = T ? room(root) : lobby(root);
   function lobby(at) {
-    const cfg = { n: usual(), kind: "mix", fast: false, auto: true, speed: "normal", ...T?.cfg };
+    const cfg = { ...fresh(), ...(last || T?.cfg) };
+    money = cfg.money || "";
     at.classList.remove("on");
     fill(at, lobbyView(cfg, () => {
       T = newTable({ ...cfg });
@@ -182,8 +196,10 @@ export async function show(el, opts = {}) {
   }
   function room(at) {
     at.classList.add("on");
+    money = T.cfg.money || "";
     return openRoom(at, () => {
       close();
+      last = T.cfg;
       T = null;
       store.remove("meta", "play");
       close = lobby(at);
@@ -242,7 +258,8 @@ export function spread(el, d) {
 
 function lobbyView(cfg, sit) {
   const kinds = h("div.playkinds", { role: "radiogroup", "aria-label": "Opponents" });
-  const paint = () => [...kinds.children].forEach((b) => b.setAttribute("aria-checked", b.dataset.k === cfg.kind));
+  const model = h("p.soft.small", bot.MODEL);
+  const paint = () => ([...kinds.children].forEach((b) => b.setAttribute("aria-checked", b.dataset.k === cfg.kind)), (model.hidden = cfg.kind === "balanced"));
   Object.entries(bot.KINDS).forEach(([k, v]) => kinds.append(h("button", { type: "button", role: "radio", "data-k": k, onclick: () => ((cfg.kind = k), paint()) }, h("b", v.name), h("span", v.text))));
   paint();
   // The table as it will be set, seen before sitting down.
@@ -254,11 +271,14 @@ function lobbyView(cfg, sit) {
     fill(art, el);
   };
   set();
+  const words = () => `Play money, ${unit().money ? `${amount(100)} stacks (100 bb)` : "100 bb stacks"}, topped up after every hand. Rake is 5% up to ${amount(4)}.`;
+  const terms = h("small", words());
   let picked = false;
   const size = h("div.playsize-pick");
   // Whoever plays with seven or eight is told why that table is not here.
-  const fewer = () => bigNow() === false && settings().seats > 6 && h("p.soft.small", `You play with ${settings().seats}. Our charts for that table are not ready, so Play seats six.`);
-  const drawSizes = () => fill(size, seg(tables(), cfg.n, (v) => ((picked = true), (cfg.n = v), set()), "Table size"), fewer());
+  const early = h("p.soft.small");
+  const warn = () => fill(early, bigNow() !== true && cfg.n > 6 && "Our charts are made for six seats. So a hand is judged only once the first two seats have folded. In those two seats you are not judged.");
+  const drawSizes = () => (warn(), fill(size, seg(tables(), cfg.n, (v) => ((picked = true), (cfg.n = v), set(), warn()), "Table size"), early));
   drawSizes();
   if (bigNow() === undefined) bigTables().then((ok) => {
     if (!size.isConnected) return;
@@ -268,12 +288,13 @@ function lobbyView(cfg, sit) {
   return h("div.playlobby.split", art, h("div.playform.split-side",
     h("div", h("h1", "Play"), h("p.soft", "A cash table against bots, for as long as you like. Your decisions are checked against the solver where an exact answer exists.")),
     h("section", h("h3", "Table"), size),
-    h("section", h("h3", "Opponents"), kinds),
+    h("section", h("h3", "Opponents"), kinds, model),
+    h("section", h("h3", "Amounts"), seg(MONEY, cfg.money || "", (v) => ((cfg.money = money = v), fill(terms, words())), "Amounts")),
     h("section", h("h3", "Speed"), pace(cfg, () => {})),
     h("section.playopts", ...options(cfg, () => {})),
     record0(),
     h("div.playgo", h("button.btn.main.playsit", { type: "button", onclick: sit }, "Take a seat")),
-    h("p.soft", h("small", `Play money, ${unit().money ? `${amount(100)} stacks (100 bb)` : "100 bb stacks"}, topped up after every hand. Rake is 5% up to ${amount(4)}.`))));
+    h("p.soft", terms)));
 }
 const pace = (cfg, done) => seg([["relaxed", "Relaxed"], ["normal", "Normal"], ["quick", "Quick"]], cfg.speed || "normal", (v) => ((cfg.speed = v), done()), "Speed");
 /** The result at all tables so far, with what it is worth. */
@@ -284,7 +305,7 @@ function record0() {
 const rateNote = (l) => l.hands < 100 ? "Far too few hands to say anything about your play." : Math.abs(l.rate) <= l.swing ? `That is ${signed(l.rate, 0)} bb per 100 hands. Luck alone moves a sample this size by about ${Math.round(l.swing)} either way, so it could still be chance.`
   : `That is ${signed(l.rate, 0)} bb per 100 hands, more than the ${Math.round(l.swing)} that luck alone usually explains.`;
 const options = (cfg, done) => [
-  toggle("Fast fold", "Skip to the next hand when you fold", cfg.fast, (v) => ((cfg.fast = v), done())),
+  toggle("Fold and on", "A fold deals the next hand at once", cfg.fast, (v) => ((cfg.fast = v), done())),
   toggle("Deal by itself", "The next hand starts after a short pause", cfg.auto, (v) => ((cfg.auto = v), done())),
 ];
 
@@ -474,14 +495,14 @@ function openRoom(root, leave) {
     if (g.lib && hand.street === 1 && kind === "balanced" && !g.skip) {
       const w = await bot.walkFlop(hand, g.lib.m, g.lib.tree).catch(() => null);
       const t = w && bot.flopAction(w, g.lib.m, hand.holes[seat]);
-      if (t) return fromToken(hand, t);
+      if (t) return fromToken(hand, T.cfg.kind === "mix" ? bot.meek(hand, seat, t) : t);
     }
     // Once the player is out nothing is graded any more, so quick play will do.
     const quick = g.skip || (hand.folded[g.hero] && hand.street === 0);
     if (hand.street > 0 && kind !== "balanced" && !hand.folded[g.hero] && !g.skip) await deskCall({ ...bot.publicView(g), do: "think", ms: time(hand) });
     const r = await deskCall(bot.askSeat(g, seat, quick && kind === "balanced" && hand.street > 0 ? "quick" : kind, time(hand)));
     if (r.from === "solver" || r.from === "sampled") timing(g, r);
-    return fromToken(hand, r.act);
+    return fromToken(hand, T.cfg.kind === "mix" ? bot.meek(hand, seat, r.act) : r.act);
   }
 
   /** Look things up as a street begins: a stored flop, or the ranges for a background solve. */
@@ -555,7 +576,8 @@ function openRoom(root, leave) {
   function judgeNow(g, x) {
     const done = () => (settled(x, g), refresh());
     const n = x.d.seats.filter((s) => !s.folded).length;
-    if (x.street === 0) bot.gradePreflop(g, x, preflop).then(async () => {
+    if (review.earlySeat(g.h, g.hero, x.at)) Object.assign(x, { state: "none", why: review.EARLY }), done();
+    else if (x.street === 0) bot.gradePreflop(g, x, preflop).then(async () => {
       const doubt = x.state === "graded" && (await sizeDoubt(x.line, { stacks: g.h.start.map(inBB) }).catch(() => null));
       if (!doubt) return;
       const fair = grade(Object.assign(x.d, { doubt: doubt.text, lean: doubt.lean }), x.i);
@@ -761,7 +783,7 @@ function openRoom(root, leave) {
     if (!r) return null;
     const bad = r.g.notes.filter((x) => x.state === "graded" && GRADES[x.grade].score < 100).sort((a, b) => GRADES[a.grade].score - GRADES[b.grade].score)[0];
     if (!bad) return null;
-    return h("button.playlast", { type: "button", class: GRADES[bad.grade].score < 50 ? "bad" : "warn", onclick: () => openHand(r, bad.at) }, `Last hand: ${GRADES[bad.grade].label.toLowerCase()}`);
+    return h("button.playlast", { type: "button", class: GRADES[bad.grade].score < 50 ? "bad" : "warn", onclick: () => openReview(r) }, `Last hand: ${GRADES[bad.grade].label.toLowerCase()}`);
   }
 
   function waitingFor(hand) {
@@ -907,7 +929,7 @@ function openRoom(root, leave) {
     const hand = g.h;
     const net = inBB(hand.result.net[g.hero]);
     fill(say, h("b.playnet", { class: net > 0 ? "ok" : "" }, `${gainIn(net)}`), h("span", bot.outcome(hand, g.hero, (p) => read(hand.holes[p], hand.board).text)));
-    fill(dock, h("div.playover", noteList({ g, no: T.no, net })), h("button.btn.main.big.nexthand", { type: "button", onclick: dealNext }, h("span", "Next hand")));
+    fill(dock, h("div.playover", noteList({ g, no: T.no, net })), h("div.playafter", g.notes.length > 0 && h("button.btn.big.lookhand", { type: "button", onclick: () => openReview({ g, no: T.no, net }) }, "Look back"), h("button.btn.main.big.nexthand", { type: "button", onclick: dealNext }, h("span", "Next hand"))));
   }
 
   /* ----- reviews ----- */
@@ -970,30 +992,91 @@ function openRoom(root, leave) {
   function summary() {
     const s = T.stats;
     const k = bot.luck(s);
-    const look = bot.worthALook(recent);
+    const look = bot.worthALook(recent, 2);
+    const priced = look.every(({ x }) => typeof x.loss === "number");
+    const said = review.sessionOf(s, k, { gain: (x) => (unit().money ? unit().num(x) : `${bb(x)} bb`), cost: (x) => (unit().money ? cost(x) : `${x.toFixed(1)} bb`) });
     const solving = recent.some((r) => r.g.notes.some((x) => x.state === "wait"));
     return h("div.playlog.playsummary",
       h("h2", "Your session"),
       h("div.playtotal", h("b", { class: s.won > 0 ? "ok" : "" }, `${gainIn(s.won)}`), h("span", `over ${plural(s.hands, "hand")}`)),
       T.run.length > 1 && runChart(T.run),
-      h("p.soft", s.hands < 30 ? "A result over so few hands is nearly all luck. Look at the decisions." : `That is ${signed(k.rate, 0)} bb per 100. Luck alone moves a sample this size by about ${Math.round(k.swing)} either way.`),
-      s.graded > 0 && gradeBar(s),
-      s.evLost >= 0.05 && h("p", `The decisions whose cost is known gave up ${unit().money ? cost(s.evLost) : `${s.evLost.toFixed(1)} bb`} against the solver.`),
+      h("section.playtwo", h("h3", "The money"), h("p", said.money, s.hands >= 100 && h("span.soft", ` ${signed(k.rate, 0)} bb per 100, and luck alone moves it by about ${Math.round(k.swing)} either way.`))),
+      h("section.playtwo", h("h3", "How you played"), h("p", said.play), s.graded > 0 && gradeBar(s)),
+      T.cfg.kind !== "balanced" && h("p.soft", h("small", bot.MODEL)),
       s.seen > 0 && h("p.soft", `You played ${share(s.vp, s.seen)} of your hands and raised ${share(s.pf, s.seen)} before the flop.`),
-      look.length > 0 && h("h3", look.length > 1 ? `${["", "", "Two", "Three"][look.length]} decisions worth another look` : "One decision worth another look"),
-      look.length > 0 && lookList(look),
+      look.length > 0 && h("h3", look.length > 1 ? (priced ? "Your two costliest decisions" : "Two decisions to work on") : priced ? "Your costliest decision" : "One decision to work on"),
+      look.length > 0 && !priced && h("p.soft", h("small", "What a mistake before the flop costs is mostly not known, so these are picked by how wrong they were.")),
+      look.map(({ r, x }) => costly(r, x)),
       look.length === 0 && s.graded > 0 && h("p", "No graded decision here needs another look."),
       recent.length < s.hands && h("p.soft", h("small", `Chosen from the last ${plural(recent.length, "hand")}, the ones still open to replay.`)),
       solving && h("p.soft", h("small", "The solver is still working on some decisions.")),
-      h("div.playends", h("button.btn", { type: "button", onclick: () => closePanel() }, "Keep playing"), h("button.btn.main", { type: "button", onclick: () => (closePanel(), leave()) }, "Leave the table")),
+      keptLine(),
+      h("div.playends", h("button.btn", { type: "button", onclick: () => (closePanel(), T.g?.over && dealNext()) }, "Keep playing"), h("button.btn.main", { type: "button", onclick: () => (closePanel(), leave()) }, "Leave the table")),
       s.graded > 0 && h("p.soft", h("small", "Graded decisions count towards your progress.")));
   }
+
+  /** One of the dearest decisions: what was done, why it was wrong, and the way to practise it. */
+  function costly(r, x) {
+    const why = h("p", { role: "status" }, h("span.soft", "Working out why"));
+    review.lessonOf(x).then((l) => fill(why, l ? unit().text(l.text) : bot.solverDoes(x.d, unit().act)));
+    return h("section.playcostly", lookList([{ r, x }]), why, practise(x));
+  }
+  /** "Practise this": the table waits, and coming back carries on with it. */
+  function practise(x) {
+    const slot = h("div.wrap", { hidden: true });
+    review.drillOf(x).then((d) => d && ((slot.hidden = false), fill(slot, h("button.btn", { type: "button", onclick: () => (closePanel(), open("practice", { drill: d.id })) }, `Practise this: ${d.name}`))), () => {});
+    return slot;
+  }
+  /** At the end of a session the hands with a mistake are kept, each once. */
+  function keptLine() {
+    const l = review.toKeep(recent);
+    if (!l.length) return null;
+    const at = h("p.playkept", { role: "status" });
+    review.keepHands(l).then((k) => fill(at, k.n > 0 && [`${k.n === 1 ? "The hand with a mistake is" : `${k.n} hands with a mistake are`} kept in My hands. `, h("button.btn.quiet.small", { type: "button", onclick: () => (closePanel(), open("more", { page: "hands" })) }, "Open My hands")], k.full && " There is no room for more hands."), () => fill(at, "The hands could not be kept."));
+    return at;
+  }
+
+  /** A finished hand looked back at: what could be judged, what was right, and one thing to remember. */
+  function openReview(r) {
+    const body = h("div.playlog.playreview");
+    const paint = () => {
+      const c = review.countOf(r.g.notes);
+      const x = review.pickOf(r.g.notes);
+      const luck = review.luckOf(r.net, c);
+      const learn = h("section.playlesson", { role: "status" });
+      if (x && !c.wait) review.lessonOf(x).then((l) => l && fill(learn,
+        l.tip && [h("h3", "Remember"), h("p.playtip", unit().text(l.tip))],
+        h("h3", `Why, ${STREETS[x.street].toLowerCase()}`), h("p", unit().text(l.text)),
+        l.low && T.cfg.kind !== "balanced" && [h("h3", "Against players like these"), h("p", unit().text(l.low), " ", h("span.soft", "That is a judgement, not the solver's answer."))],
+        GRADES[x.grade].score < 100 && practise(x)));
+      fill(body, h("div.head", h("h2", `Hand ${r.no}`), h("b", { class: r.net > 0 ? "ok" : "" }, gainIn(r.net))),
+        h("p.playverdict", review.verdictOf(c, (v) => (unit().money ? cost(v) : `${v.toFixed(2)} bb`))),
+        luck && h("p.soft", luck),
+        h("ol.playlooks", r.g.notes.map((q) => h("li", h("button", { type: "button", onclick: () => openHand(r, q.at) },
+          h("span.playst", STREETS[q.street]),
+          h("span", h("b", wordOf(q)), h("small", q.state === "wait" ? "The solver is still working on this one." : q.state === "graded" && !q.hint ? bot.solverDoes(q.d, unit().act) : unit().text(q.why || "Not judged."))), gradeTag(q))))),
+        learn,
+        h("div.playends", h("button.btn", { type: "button", onclick: (e) => keepOne(e.currentTarget, r) }, "Keep in My hands"), h("button.btn.main", { type: "button", onclick: () => (closePanel(), T.g?.over && dealNext()) }, T.g?.over ? "Next hand" : "Back to the table")));
+    };
+    paint();
+    panel(body, true);
+    let was = JSON.stringify(review.countOf(r.g.notes));
+    redraw = () => {
+      const now = JSON.stringify(review.countOf(r.g.notes));
+      if (sheet?.contains(body) && now !== was) (was = now), paint();
+    };
+  }
+  const keepOne = (b, r) => {
+    b.disabled = true;
+    review.keepHands([r]).then((k) => fill(b, k.n ? "Kept" : "No room left"), () => ((b.disabled = false), toast("That could not be kept.")));
+  };
 
   function optionsView() {
     return h("div.playlog",
       h("h2", "Table options"),
       h("p.soft", `${(tables().find(([n]) => n === T.cfg.n) || [0, T.cfg.n + " seats"])[1]}, ${bot.KINDS[T.cfg.kind].name.toLowerCase()}. 100 bb stacks, topped up after every hand.`),
       h("section", h("h3", "Speed"), pace(T.cfg, save)),
+      h("section", h("h3", "Amounts"), seg(MONEY, T.cfg.money || "", (v) => ((T.cfg.money = money = v), save(), drawBar(), draw(), T.g.h.toAct === T.g.hero && !T.g.over && mine && controls()), "Amounts")),
       h("div.playopts", options(T.cfg, save)),
       h("p.soft", "You can close the app at any point. The hand waits for you."),
       h("div.playends", h("button.btn", { type: "button", onclick: () => (closePanel(), open("practice")) }, "Back to practice"), h("button.btn", { type: "button", onclick: () => (closePanel(), finishSession()) }, "Finish and change table")));

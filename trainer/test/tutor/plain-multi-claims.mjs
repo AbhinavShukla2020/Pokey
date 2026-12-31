@@ -3,7 +3,7 @@
 // player. A sentence that fits no kind is "unknown" and counts as false, and so does a percent sign or a word the player may not know.
 // Called by multi-claims.mjs for every choice of every decision.
 import { cards as C, load, model as M } from "./app.mjs";
-import { BANNED, SIZE, WRONG, flushSaid, sizeWrong, calledWrong, fineFault, sentences, verdictFault, voiceFault } from "./plain-claims.mjs";
+import { BANNED, SIZE, WRONG, cardsSaid, flushSaid, sizeWrong, calledWrong, fineFault, sentences, verdictFault, voiceFault } from "./plain-claims.mjs";
 
 const { strength } = await load("dealer.js");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
@@ -260,6 +260,9 @@ const TIPS = [
   ["rule: count or name them", /^Before you bet, count the players who|^Before you bet into several players, name the worse hands/, (t) => !t.pay && t.foes.length > 1],
 ];
 const judged = (list, text, ...how) => {
+  const d = how.find((x) => x?.hero);
+  const plain = d?.street ? cardsSaid(text, d) : text;
+  if (plain !== text) return plain === null ? { kind: "the cards that make a straight", ok: false, text } : { ...judged(list, plain, ...how), text };
   if (BANNED.test(text)) return { kind: "plain: a word or figure that does not belong", ok: false, text };
   let hit = null;
   const wrong = list === RULES && WRONG.exec(text);

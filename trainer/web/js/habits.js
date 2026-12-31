@@ -7,7 +7,7 @@
 // A decision is `clear` when today's rules (grade() in model.js) call the solver's play right and at least one other kind of play wrong.
 // It is `hard` when it is clear and at least half of those players are graded wrong, `trivial` when none of them is wrong.
 import { classOf, rank, read, suit } from "./cards.js";
-import { byKind, counts, grade, kindOf, mainOf } from "./model.js";
+import { byKind, counts, grade, kindOf, mainOf, readPreKey } from "./model.js";
 
 const has = (r, ...k) => r.draws.some((x) => k.includes(x.k));
 
@@ -44,7 +44,25 @@ const BEFORE = [
   { id: "careful", say: "plays only strong hands", plays: LOOKS.tight, up: big },
   { id: "loose", say: "plays any ace, any two high cards and most suited ones", plays: LOOKS.loose, up: () => false },
 ];
-export const HABITS = { before: BEFORE, after: AFTER };
+/** The opener against one 3-bet with nobody else in: they have picked the hand to raise with already, and have other habits (written down in bot/eval/VS-THREEBET.md before anything was counted). `last`: they act last after the flop. */
+const FINEST = (h) => (h.pair ? h.x >= 8 : h.x === 12 && h.y >= 10);
+const PRETTY = (h) => h.y >= 8 || (h.suited && (h.x === 12 || h.x - h.y <= 2));
+const AGAINST3 = [
+  BEFORE[0],
+  { id: "attached", say: "calls with whatever they opened that is suited or a pair", plays: (h) => h.pair || h.suited, up: big },
+  { id: "scared", say: "folds all but the best hands", plays: FINEST, up: big },
+  { id: "pairs", say: "never folds a pair", plays: (h) => h.pair || FINEST(h), up: big },
+  { id: "pretty", say: "calls with pretty hands when they act last", plays: (h, last) => (last ? !h.pair || h.x >= 8 ? PRETTY(h) : false : FINEST(h)), up: big },
+];
+export const HABITS = { before: BEFORE, against3: AGAINST3, after: AFTER };
+/** Is the opener to answer one 3-bet, with nobody else in? Then whether they act last after the flop, else null. */
+export function lastAgainst3(line, n = 6) {
+  const l = (line || []).map(String);
+  const ups = l.flatMap((t, i) => (/^r/.test(t) ? [i] : []));
+  if (l.length !== n || ups.length !== 2 || l.some((t, i) => t !== "f" && !ups.includes(i))) return null;
+  const [me, foe] = ups.map((i) => (i + 2) % n);
+  return me > foe;
+}
 
 /** What each of them does, as a kind of play that is on offer. `x`: {street, cards, board, kinds, facing, raiser, open}. */
 function plays(x) {
@@ -52,18 +70,19 @@ function plays(x) {
   const can = (k) => (kinds.has(k) ? k : k === "raise" && kinds.has("call") ? "call" : k === "fold" && kinds.has("check") ? "check" : k === "call" && kinds.has("check") ? "check" : k === "call" ? "raise" : "fold");
   if (!x.street) {
     const h = seen(x.cards);
-    return BEFORE.map((p) => ({ id: p.id, kind: can(!p.plays(h) ? "fold" : x.open || p.up(h) ? "raise" : "call") }));
+    return (typeof x.last === "boolean" ? AGAINST3 : BEFORE).map((p) => ({ id: p.id, kind: can(!p.plays(h, x.last) ? "fold" : x.open || p.up(h) ? "raise" : "call") }));
   }
   const s = sight(x.cards, x.board);
   return AFTER.map((p) => ({ id: p.id, kind: can(x.facing ? p.facing(s) : p.first(s, x)) }));
 }
-export const sayings = (d) => plays({ street: d.street, cards: d.hero.cards, board: d.board, kinds: d.acts.map(kindOf), facing: d.toCall > 0, raiser: d.raiser ?? raiserOf(d.entry) === d.hero.seat, open: !d.view?.raises });
+export const sayings = (d) => plays({ street: d.street, cards: d.hero.cards, board: d.board, kinds: d.acts.map(kindOf), facing: d.toCall > 0, raiser: d.raiser ?? raiserOf(d.entry) === d.hero.seat, open: !d.view?.raises, last: d.street ? null : lastAgainst3(d.line, d.seats?.length) });
 /** The same for a stored answer (leaks.flatten). Who raised before the flop is not kept with it: in the pots that are dealt by default it was never the big blind. */
 export function sayingsOf(h) {
   if (h.c?.length !== 2 || h.np > 2 || /^mw/.test(h.k || "") || (h.s > 0 && (h.b?.length || 0) < 3)) return [];
   const kinds = h.x.map((a) => kindOf(a));
   const line = String(h.k || "").split("|")[1] || "";
-  return plays({ street: h.s, cards: h.c, board: h.b, kinds, facing: kinds.includes("fold"), raiser: h.p !== "BB", open: !/\b[ra]/.test(line) });
+  const at = h.s ? null : readPreKey(h.k);
+  return plays({ street: h.s, cards: h.c, board: h.b, kinds, facing: kinds.includes("fold"), raiser: h.p !== "BB", open: !/\b[ra]/.test(line), last: at ? lastAgainst3(at.line, at.players) : null });
 }
 /** The seat that raised last before the flop, or null in a limped pot. */
 export function raiserOf(e) {

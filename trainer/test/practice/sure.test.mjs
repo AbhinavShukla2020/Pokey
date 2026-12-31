@@ -49,7 +49,7 @@ test("the list has only such drills, and all of them deal nothing else", async (
     const x = await d.make({ wide: false });
     assert.ok(T.sureLine(x.line, { n: x.seats.length, stack: x.stackSize }), `${d.id}: ${x.key}`);
     assert.ok(!isOdd(x), x.key);
-    assert.ok(D.isSure({ k: x.key }), x.key);
+    assert.ok(D.isSure({ k: x.key, c: x.hero.cards, acts: x.acts }), x.key); // of the 3-bets only some hands are sure
   }
 });
 test("the big blind against a raise that was never checked: not dealt, not graded, and old answers count for nothing", async () => {

@@ -1,7 +1,8 @@
 // Which spots the solver is sure of today. Practice deals only these unless the player asks for all.
 //
 // Left out, with what was measured:
-//   3-bet and 4-bet pots, and facing a 3-bet   callers may go on with too many hands, not settled (trainer/threebets.mjs)
+//   3-bet and 4-bet pots, and facing a 3-bet   callers may go on with too many hands, not settled (trainer/threebets.mjs). But the button that opened to 2.5 bb and is
+//                                              3-bet by a blind to 10 bb was measured hand by hand (bot/eval/VS-THREEBET.md): only the clear hands of it are dealt (mayDeal in bb-exact.js)
 //   the small blind first in, and limped pots  it limps far more than other solvers do
 //   a raise faced outside the big blind        what most calls are worth cannot be told yet, and some lose (bot/eval)
 //   a raise called outside the big blind       with three other sources of ranges 5 to 6% of the grades on the flop turn around, 2 to 3% at a
@@ -12,14 +13,14 @@
 //     three-way flops solved for a few minutes are about 2 to 3% of the pot off in flop play alone, measured on three flops
 //     on the flops that passed a test of their own big mistakes are marked all the same (trainer/three-flops.mjs): a drill of its own, only with every kind of spot, and not in any score
 //   stacks other than 100 bb                   not measured
-// What stays: opens before the small blind, the big blind's answer to one raise, and two-player pots after the big blind's call.
+// What stays: opens before the small blind, the big blind's answer to one raise, two-player pots after the big blind's call, and the button against a blind's 3-bet.
 //
 // At seven and eight seats the same spots count once the extra first seats have folded: what is left has the very same charts and
 // ranges as at six, for all 169 hands (test/eight/same.test.mjs fails when that is no longer so). Pots an extra seat plays stay out.
 import * as store from "./store.js";
 
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
-export const SURE = new Set(["open", "bb-defend", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise"]);
+export const SURE = new Set(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise"]);
 /** Is practice kept to them? Browser and node tests of the other drills set `pokeyAllSpots`. */
 export const onlySure = () => !globalThis.pokeyAllSpots && store.get("meta", "settings")?.allSpots !== true;
 
@@ -43,6 +44,15 @@ export function asSix(line, n) {
   if (!(extra >= 0 && extra <= 2) || line.length < extra || line.slice(0, extra).some((t) => t !== "f")) return null;
   return line.slice(extra);
 }
+/** The 3-bets the opener's answers were checked for, at these sizes only. */
+const THREES = ["f f f r2.5 f r10", "f f f r2.5 r10 f"].map((l) => l.split(" "));
+/** The one of them that a line is, with its sizes, or null. The line may leave the sizes open ("R"). */
+export function checkedThree(line, n = 6, stack = 100) {
+  const l = Math.abs(stack - 100) <= 0.5 ? asSix(line.map(String), n) : null;
+  const same = (t, x) => t === x || (x[0] === "r" && (t === "R" || (/^r[\d.]+$/.test(t) && Math.abs(t.slice(1) - x.slice(1)) <= 0.1)));
+  const at = l && THREES.find((x) => x.length === l.length && x.every((y, i) => same(l[i], y)));
+  return at ? [...Array(n - 6).fill("f"), ...at] : null;
+}
 /**
  * Is a line one the solver is sure of: tokens as in drills.js ("f", "c", "x", "R" or "r2.5", "a")? Before the flop it ends where the player
  * is to act; with `flop` it is a whole round of betting that led to one.
@@ -50,6 +60,7 @@ export function asSix(line, n) {
 export function sureLine(line, { n = 6, stack = 100, flop = false } = {}) {
   const l = asSix(line.map(String), n);
   if (!l || stack !== 100) return false;
+  if (!flop && checkedThree(line, n, stack)) return true; // of these only some hands: mayDeal() in bb-exact.js
   const up = l.findIndex((t) => t !== "f");
   if (up < 0) return !flop && l.length < 4; // folded to a seat before the small blind
   if (up > 3 || !/^(R|r[\d.]+)$/.test(l[up]) || +l[up].slice(1) > 3.5) return false; // one raise of the usual size, not from a blind
