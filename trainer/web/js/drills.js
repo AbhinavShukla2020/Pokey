@@ -18,7 +18,7 @@ import { because, mainOf as mainPlay, meet } from "./because.js";
 import { turnParts } from "./why-parts.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { fitsFacets } from "./flop-kinds.js";
-import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
+import { engine, equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { recorded, ungraded } from "./menu.js";
 import { MATCHUPS, between as suitsOf, bigOpen, byShare, canon, depthOf, flopOf, inLibrary, kept, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, plainLine, recolour, tellAt, useLibrary } from "./flop-pool.js";
@@ -641,6 +641,7 @@ async function postDecision(entry, steps, cards, w, extra = {}) {
     proxy = [...COMBOS[c]].reverse();
   }
   const own = plainLine(entry);
+  if (!own) engine().hold(false); // this one does need a chart
   const pf = own || (await preflop(entry.line.map(String), optAt(entry)));
   const names = seatsOf(entry);
   const seats = names.map((nm, i) => {
@@ -1266,7 +1267,21 @@ function eitherDeal(d, opt) {
     readyDeal(d, opt, wait, mine).then((x) => (x ? (stop.abort(), end(res)(x)) : won || search().catch(end(rej))), end(rej));
   });
 }
-const deal = (d, opt) => flopsIn.then(() => !(d.street > 1) ? solveDeal(d, opt) : !d.packed ? eitherDeal(d, opt) : readyDeal(d, opt).then((x) => x || Promise.reject(new Error("These hands could not be loaded. Check the connection and try again."))));
+/** The first hand of a drill whose hands are all solved ahead needs no chart, so on a slow line it comes before them. */
+async function beforeCharts(make, signal) {
+  const go = () => engine().hold(false);
+  if (signal?.aborted) return make();
+  engine().hold(true);
+  signal?.addEventListener("abort", go, { once: true }); // the player went elsewhere, where the charts may be waited for
+  try {
+    return await make();
+  } finally {
+    signal?.removeEventListener("abort", go);
+    go();
+  }
+}
+const deal = (d, opt) => d.packed ? beforeCharts(() => dealing(d, opt), opt.signal) : dealing(d, opt);
+const dealing = (d, opt) => flopsIn.then(() => !(d.street > 1) ? solveDeal(d, opt) : !d.packed ? eitherDeal(d, opt) : readyDeal(d, opt).then((x) => x || Promise.reject(new Error("These hands could not be loaded. Check the connection and try again."))));
 for (const d of [...ALL, ...LATE]) {
   if (d.multi) continue; // these bring their own make()
   d.make = d.lines ? (opt = {}) => preflopDeal(d, opt) : (opt = {}) => deal(d, opt);
