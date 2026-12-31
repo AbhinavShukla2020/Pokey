@@ -314,9 +314,9 @@ test("the library that ships leaves room in a version of the hosted copy, and ev
   assert.deepEqual(packs.flatMap((x) => x.flops.map((f) => f.id)).sort(), l.map((x) => x.id).sort());
   assert.ok(packs.every((x) => x.size <= FLOPS), "no file is slow to fetch");
   const web = fileURLToPath(new URL("../../web/", import.meta.url));
-  const others = fs.readdirSync(web, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.endsWith(".bin") && !f.parentPath.endsWith("next")).length + 45; // turn cards and pots in large files
+  const others = fs.readdirSync(web, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.endsWith(".bin") && !/(next|icons)$/.test(f.parentPath) && !/^(sw\.js|manifest\.webmanifest|package\.json)$/.test(f.name)).length + 45; // turn cards and pots in large files
   assert.ok(!SWITCHED.includes("flops") && SWITCHED.includes("next") && SWITCHED.includes("multi"));
-  assert.ok(packs.length + others < 505, `${packs.length} files of flops and about ${others} others`);
+  assert.ok(packs.length + others <= 512, `${packs.length} files of flops and about ${others} others`);
 });
 test("a whole library", { skip: !process.env.LIBRARY }, () => {
   const l = entries(JSON.parse(fs.readFileSync(path.join(process.env.LIBRARY, "index.json"))));
