@@ -378,6 +378,8 @@ summary.why-top{min-height:44px}
 .mw-study .mw-seats:has(.mw-seat:nth-child(5)) .mw-seat{grid-template-columns:minmax(0,1fr);justify-items:center;padding:4px 2px 5px;line-height:1.2}.mw-study .mw-seats:has(.mw-seat:nth-child(5)) .mw-did{text-align:center!important;max-width:100%;grid-row:3}
 .mw-study .mw-seats:has(.mw-seat:nth-child(4)) .mw-seat{padding-inline:6px;gap:0 2px}.mw-study .mw-seats:has(.mw-seat:nth-child(4)) :is(b,.mw-eq){font-size:14px}
 .mw-study .mw-side>.mw-seats:has(.mw-seat:nth-child(7)){flex-wrap:wrap}.mw-study .mw-seats:has(.mw-seat:nth-child(7)) .mw-seat{flex-basis:22%}}
+/* Two columns with the tutor beside them: the side is too narrow for a name, a share and a stack in one box. */
+@container (min-width:700px) and (max-width:860px){.mw-study .mw-side>.mw-seats.mw-seats{display:flex;flex-wrap:wrap;gap:5px}.mw-study .mw-seat.mw-seat{flex:1 1 72px;min-width:0;padding:6px 7px;gap:0 2px}.mw-study .mw-seat.mw-seat :is(b,.mw-eq){font-size:14px}.mw-study .mw-seat>small.num{display:none}.mw-study .mw-did{grid-column:1/-1;font-size:13px;text-align:start!important}.mw-behind{display:block}}
 /* a tap is seen at once */
 :is(.st-act,button.st-head,.run,.mw-step,.mw-pre,.mw-pot,.mw-seat,.mw-card,button.mw-row,.combo,.flop-btn,.kind):not([disabled]):active{filter:brightness(.9)}.study .grid13 button:active{filter:brightness(.85)}
 /* a short phone: the chart gives up some height, so that the answers stand on the same screen */

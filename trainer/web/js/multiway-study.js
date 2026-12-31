@@ -114,7 +114,7 @@ async function view(el, opt, ctx, x, ix) {
   let who = null; // whose chart is open; null follows whoever acts
   let cards = null; // {k, path, i, list} once an action has ended the street
   let work = null; // the solve under way, to give it up
-  let picked = opt.hand ?? null; // the hand looked at, kept from one decision to the next
+  let picked = members(opt.hand) ? opt.hand : null; // the hand looked at, kept from one decision to the next
   let lens = "mix";
   let only = null; // the one action the chart shows
   let tab = "over";

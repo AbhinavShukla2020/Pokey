@@ -248,7 +248,7 @@ function far(d, i) {
     scene(d.multi.node).ups > 1 && d.multi.node.bets[d.multi.node.p] < 0.005 && ["far raised", "There has been a bet and a raise already, so you pay for both at once."],
   ].filter(Boolean);
   const any = [["far price", "You win far too seldom to pay for it."], ["far no bet", "Even if nobody bet again, this call would lose money."], ["far back", "You would win too few of these pots to get your chips back."]];
-  return told(d, "plain multi far", own.length > 1 ? own : [...own, ...any.filter(([id]) => id !== "far no bet" || !isAggro(d.acts[i]))])[1];
+  return told(d, "plain multi far", own.length > 1 ? own : [...own, ...any.filter(([id]) => id !== "far no bet" || !(isAggro(d.acts[i]) || ends(d)))])[1];
 }
 const MANY = ["deuces", "threes", "fours", "fives", "sixes", "sevens", "eights", "nines", "tens", "jacks", "queens", "kings", "aces"];
 const CARD = ["a deuce", "a three", "a four", "a five", "a six", "a seven", "an eight", "a nine", "a ten", "a jack", "a queen", "a king", "an ace"];

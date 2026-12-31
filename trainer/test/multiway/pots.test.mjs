@@ -32,6 +32,23 @@ test("every decision in a stored pot can be led up to by the hand itself", async
   }
 });
 
+test("who folded a blind before the flop has paid it", async () => {
+  const pot = await L.openPot("co-btn-bb-Kd8c5h");
+  const v = pot.node(2);
+  const at = L.seatsAt(v);
+  assert.deepEqual([at[0].folded, at[0].stack, at[2].stack], [true, 99.5, 100]);
+  const l = PO.playout({ street: v.street, board: v.board, pot: v.pot, seats: at, history: L.history(pot, v.k, v.path) });
+  assert.deepEqual([l[0].seats[0].stack, l[0].seats[0].bet], [99.5, 0.5], "the hand begins with a blind of 0.5 out of 100");
+});
+
+test("a hand is dealt only where betting as a whole can be told from the best play, not only each size of it", () => {
+  const v = { acts: [{ t: "x" }, { t: "b", to: 2.5 }, { t: "b", to: 5.6 }], open: [], margin: (_, i) => [0.3, 0.41, 0.44][i] };
+  const d = (small) => ({ acts: v.acts, freq: [1, 0, 0], ev: [1.14, small, 0.48], limits: [0.3, 0.41, 0.44], pot: 7.5, street: 3, board: [], multi: {} });
+  assert.equal(M.grade(d(0.71), 1, { simple: true }).score < 100, false, "0.43 behind: betting is not called wrong");
+  assert.equal(MW.gradable(v, d(0.71)), false, "so the hand is not dealt");
+  assert.equal(MW.gradable(v, d(0.69)), true);
+});
+
 test("how exact a stored pot is, in the words of its list", async () => {
   // The list says it once for all of them: flops are a rough guide, and so is a street on which nothing is graded; else turns a good one, rivers nearly exact.
   const H = await load("how-exact.js");

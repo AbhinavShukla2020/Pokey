@@ -8,6 +8,7 @@ const S = await load("tutor-spot.js");
 const { crowdRough } = await load("tutor-crowd.js");
 const { openPot, DOUBT, TURNS } = await load("multiway-lib.js");
 TURNS.shown = true; // turns are not shown for now (hidden-turns.test.mjs); what is tested here has to hold once they are again
+const { RIVERS } = await load("model.js");
 const { toolsFor } = await load("tutor-facts.js");
 const { manyway } = await load("tutor-why.js");
 after(stop);
@@ -27,6 +28,7 @@ test("how rough: three or more on a flop are not graded, two only above a fifth 
   for (const street of [2, 3]) for (const many of [3, 4, 6]) assert.match(crowdRough({ street, many }), sure(street, many));
   assert.match(crowdRough({ street: 3, many: 3 }), /more than 4% of the pot/);
   assert.match(crowdRough({ street: 3, many: 3, here: true, gain: 0.03 }), /more than 6% of the pot/, "twice what the solution is off by, where that is more");
+  assert.match(crowdRough({ street: 3, many: 3, own: 0.06 }), /river: nearly exact\. .*more than 6% of the pot/, "a pot with a wider line of its own");
   assert.match(crowdRough({ street: 1 }), /much rougher/);
   // The same facing a bet; later streets are left alone.
   for (const many of [3, 4]) assert.match(crowdRough({ street: 1, many, facing: true }), /too rough to grade/);
@@ -51,7 +53,17 @@ test("a spot in such a pot: ranges of everybody still in, and only of those", as
     assert.match(S.crowdSay(s), /players on the flop/);
     assert.equal((await S.studyLink(s)).mode, "multi");
     assert.equal((await S.studyLink(s)).at, v.key);
+    assert.equal((await S.studyLink(s, C.combo(...d.hero.cards))).hand, C.classOf(...d.hero.cards), "Study marks a square of the grid, not one of the 1326 hands");
   }
+});
+
+test("a card of a river with four players keeps the betting from the start", async () => {
+  const { pack } = await load("tutor-spotcard.js");
+  const v = (await openPot("co-btn-sb-bb-Kd8c5h")).place("2.0.0");
+  const c = [...v.hands.keys()].find((x) => v.reach[v.p][x] > 0.5);
+  const d = await drills.replay({ k: `mw|co-btn-sb-bb-Kd8c5h|${v.key}`, c: [...C.COMBOS[c]].reverse() });
+  assert.deepEqual(pack(d).h, d.history.filter((x) => !/ folds$/.test(x)));
+  assert.match(pack(d).h[0], /^CO raises/);
 });
 
 test("walking on in such a pot, and a player who has folded", async () => {
@@ -114,7 +126,7 @@ test("a limped flop: every word for the tutor says that it is not graded, also o
     assert.match(card.costWords(x, 0), /does not count/);
   }
   for (const s of [2, 3]) {
-    const later = { ...old, s, np: 3, b: [...old.b, 0, 1].slice(0, s + 2), was: { a: 0, g: "blunder", l: 2 } };
+    const later = { ...old, s, np: 3, b: [...old.b, 0, 1].slice(0, s + 2), was: { a: 0, g: "blunder", l: 2 }, rv: RIVERS }; // kept since the rivers were solved again
     assert.equal(card.gradeOf(later, 0).grade, DOUBT.stored[s][3] === null ? "unsure" : "blunder", "later streets keep theirs where they are graded");
     assert.match(card.exactWords(later), sure(s, 3));
   }
