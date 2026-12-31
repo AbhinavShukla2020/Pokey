@@ -28,6 +28,62 @@ test("the play is read only where one play can be meant", () => {
   ]) assert.deepEqual(A.readPlay(text, d), want, text);
 });
 
+test("words about the others or about a reason are no play, and a number is read as the buttons say it", () => {
+  for (const [d, text, want] of [
+    [face, "weaker aces call", null], [face, "he's a calling station", null], [face, "to make a better hand fold", null], [face, "fold equity", null], [face, "should I call", null], [face, "easy call", { i: 1 }],
+    [bet, "I bet a third, he will never shove", { i: 1 }], [bet, "bet 75", { i: 2 }], [bet, "I bet 3.3 bb because he folds", { i: 1 }],
+    [{ ...face, acts: [...face.acts, { t: "r", to: 40, allin: true }] }, "I raise to 12 because he'll shove", { i: 2 }],
+  ]) assert.deepEqual(A.readPlay(text, d), want, text);
+});
+
+/** A chat with an open question that the player can answer. */
+async function open(turns = []) {
+  const d = await decision("co-bb-TsTd6c|0", "Ac4c", "CO");
+  const chat = { turns, ctx: { kind: "topic" } };
+  const say = (text) => { const r = more.reply(text, chat); chat.turns.push({ role: "user", text }, ...(r ? [{ role: "assistant", text: r.text, shown: {} }] : [])); return r; };
+  say("Ask me about a hand");
+  chat.coach.now = { q: S.pack(d), d, ask: "", kind: "", trunk: true };
+  return { chat, say, d, w: chat.coach };
+}
+
+test("a reason typed after the play was chosen never changes the play, and keeps its words", async () => {
+  const a = await open();
+  a.say("check");
+  a.say("betting folds out worse and only better hands call");
+  assert.deepEqual([a.w.steps[0].i, a.w.steps[0].think.text], [0, "betting folds out worse and only better hands call"]);
+  a.w.next?.stop.abort();
+  const b = await open();
+  b.say("I check they bluff a lot");
+  assert.equal(b.w.steps[0].think.text, "they bluff a lot");
+  b.w.next?.stop.abort();
+});
+
+test("the end comes also when the app is asked twice for it, as without Claude", async () => {
+  const { chat, w } = await open();
+  w.steps.push({ ...w.now, i: 0, g: model.grade(w.now.d, 0), tip: "" });
+  w.now = null;
+  const first = more.reply("End this hand", chat);
+  assert.match(first.text, /n="end"/);
+  assert.deepEqual(more.reply("End this hand", chat), first);
+  chat.turns.push({ role: "assistant", text: first.text });
+  assert.equal(A.coachAsk("End this hand", chat), null);
+});
+
+test("a talk that is loaded again goes on where it was", async () => {
+  const { w, d } = await open();
+  const src = (n, more = "") => `coach hand="${w.id}" n="${n}"${more}`;
+  const said = (n, more, x) => ({ role: "assistant", text: `[[${src(n, more)}]]`, shown: { [src(n, more)]: x } });
+  const q = S.pack(d);
+  const turns = [said(1, "", { q, trunk: true }), said(1, ' told="1"', { q, a: 0, gave: true }), said(2, "", { say: "A question is being worked out." })];
+  const chat = { turns, ctx: { kind: "topic" } };
+  assert.deepEqual(A.coachChips(chat), ["End this hand"]);
+  assert.deepEqual([chat.coach.n, chat.coach.steps.length, chat.coach.steps[0].gave, chat.coach.over], [2, 1, true, false]);
+  assert.match(more.reply("I call because he bluffs", chat).text, /still being worked out/, "nothing for Claude before the question is there");
+  const gone = { turns: [said(1, "", { q, trunk: true }), { role: "assistant", text: "Ended before an answer, so nothing was counted." }], ctx: { kind: "topic" } };
+  A.coachChips(gone);
+  assert.equal(gone.coach.over, true);
+});
+
 test("the hand comes from the kept plan first, then from what is proven, and nothing twice", () => {
   const plan = { ...P.makePlan({ analysis: analyse([]), sessions: [] }), topic: "facing-cbet", leak: "x", early: false };
   const leak = (drill, title) => ({ drill, drills: [drill], title });

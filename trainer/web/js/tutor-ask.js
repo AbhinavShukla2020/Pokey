@@ -18,7 +18,7 @@
 //   readPlay(text, d)                     -> {i} | {kind, sizes} | null   the play in the player's own words
 import { h, fill, toast, uid, bb } from "./util.js";
 import { cardRow, toldActs } from "./table.js";
-import { actColor, actLabel, betterThan, counts, grade, isAggro, kindOf, labelOf, markOf, readAct, toneOf, STREETS, attempt, isHint, mainOf, preKey, readPreKey } from "./model.js";
+import { actColor, actLabel, betterThan, counts, grade, isAggro, kindOf, labelOf, toDo, markOf, readAct, toneOf, STREETS, attempt, isHint, mainOf, preKey, readPreKey } from "./model.js";
 import { why, hint } from "./why.js";
 import { textOf } from "./reasons.js";
 import { answered, costWords, exactWords, gradeOf, labels, pack, reasonBlock, reasonOf, restWords, roughLine, sound, spotSay, story, thin, told } from "./tutor-spotcard.js";
@@ -52,9 +52,13 @@ const num = (x) => typeof x === "number" && Number.isFinite(x);
 
 /* ---------- the hand under way ---------- */
 
-/** {id, n, steps: [{q, d?, i, why, kind, trunk, ask, tip, g}], now: the open question, over} */
+const NOTHING = "Ended before an answer, so nothing was counted.";
+const lastMark = (turns) => turns.findLastIndex((t) => t.role === "assistant" && MARK.test(t.text));
+/** Does the talk itself say that the last hand has ended? */
+const closed = (turns) => ((k) => k >= 0 && (MARK.exec(turns[k].text)[2] === "end" || turns.slice(k).some((t) => t.role === "assistant" && t.text === NOTHING)))(lastMark(turns));
+/** {id, n, steps: [{q, d?, i, why, gave, kind, trunk, ask, tip, g}], now: the open question, over} */
 function rebuilt(turns) {
-  const at = turns.findLast((t) => t.role === "assistant" && MARK.test(t.text));
+  const at = turns[lastMark(turns)];
   if (!at) return null;
   const id = MARK.exec(at.text)[1];
   const memo = (src) => turns.map((t) => t.shown?.[src]).findLast(Boolean);
@@ -63,16 +67,21 @@ function rebuilt(turns) {
   let n = 0;
   for (let k = 1; k <= MOST; k++) {
     const q = memo(`coach hand="${id}" n="${k}"`);
-    if (!q) break;
+    if (!q?.q) {
+      // Reloaded while this question was being worked out: it is still the one to come, and its card works it out anew.
+      const [, , of, answered] = MARK.exec(at.text);
+      if (of === String(k) && !answered && !q?.none) n = k;
+      break;
+    }
     n = k;
     if (!sound(q.q)) return null;
     const a = memo(`coach hand="${id}" n="${k}" told="1"`);
     const x = { q: q.q, ask: String(q.ask || ""), kind: String(q.kind || ""), trunk: !!q.trunk };
-    if (a && Number.isInteger(a.a) && q.q.acts[a.a]) steps.push({ ...x, i: a.a, why: a.why || null, tip: String(a.tip || ""), g: gradeOf(q.q, a.a) });
+    if (a && Number.isInteger(a.a) && q.q.acts[a.a]) steps.push({ ...x, i: a.a, why: a.why || null, gave: !!a.gave, tip: String(a.tip || ""), g: gradeOf(q.q, a.a) });
     else now = x;
   }
   if (!n) return null;
-  return { id, n, steps, now, over: MARK.exec(at.text)[2] === "end" };
+  return { id, n, steps, now, over: closed(turns) };
 }
 const handOf = (chat) => (chat.coach ??= rebuilt(chat.turns) || undefined);
 /** The decision of a step; after a reload it is worked out again. */
@@ -104,17 +113,19 @@ export function coachAsk(text, chat) {
     chat.coach = { id: uid().slice(0, 6), n: 1, steps: [], now: null, over: false };
     return { text: mark(chat.coach) };
   }
-  if (!w || w.over) return null;
+  if (!w) return null;
   const end = (said = "") => {
     w.next?.stop.abort();
     w.over = true;
-    return { text: w.steps.length ? `${said}${mark(w, "end")}` : "Ended before an answer, so nothing was counted." };
+    return { text: w.steps.length ? `${said}${mark(w, "end")}` : NOTHING };
   };
+  // Asked twice in a row (without Claude tutor.js looks first whether the app has an answer), the end is the same end.
+  if (w.over) return STOP.test(t) && !closed(chat.turns) ? end() : null;
   if (STOP.test(t)) return end();
   if (w.now) {
     const { d } = w.now;
     if (t === HINT) return { text: w.hint || "There is no hint for this one." };
-    if (!d) return ON.test(t) ? { text: "The question is still being worked out." } : null;
+    if (!d) return ON.test(t) || playIn(t) ? { text: WORKING } : null;
     if (w.pending) {
       const { i, ids, said } = w.pending;
       w.pending = null;
@@ -122,18 +133,30 @@ export function coachAsk(text, chat) {
     }
     const plain = /\?\s*$/.test(t); // a question of the player's own is for the talk, not an answer
     if (plain) return null;
-    const p = readPlay(t, d);
+    // "75%" after "How big?" goes with the bet that was named before it, and so does the reason given then.
+    const { big, pick } = w.now;
+    const full = big && !playIn(t) && SIZE.test(t) ? `${big.word} ${t}` : t;
+    let p = readPlay(full, d);
+    let rest = reasonIn(full) || (full !== t && big.said) || "";
+    if (Number.isInteger(pick) && p && p.i !== pick && rest) {
+      // The play is chosen already and this is about the reason. "Calling with worse hands" is no call of the player's own.
+      if ("i" in p && /^\W*(?:no|nah|actually|wait|rather|sorry|i|i['\u2019](?:d|ll)|id)\b/i.test(t)) return { text: `You had chosen to ${toDo(labels(w.now.q)[pick])}. If you want to ${toDo(labels(w.now.q)[p.i])} instead, write only that. Otherwise give me the reason in other words.` };
+      p = null;
+      rest = t;
+    }
     if (p && "i" in p && !asked(d).includes(p.i)) return { text: `${left(d)} So this question is only: ${plays(d)}?` };
     if (p && "i" in p) {
-      const rest = reasonIn(t);
       if (rest) return take(w, p.i, [], rest);
       w.now.pick = p.i;
       w.redraw?.();
       return { text: "And why? The reason counts as much as the play. Write it here, or tap one on the card." };
     }
-    if (p?.sizes) return { text: `How big? You can choose ${p.sizes.map((i) => low(labels(w.now.q)[i])).join(" or ").replace(/ or (?=.* or )/g, ", ")}.` };
+    if (p?.sizes) {
+      w.now.big = { word: d.acts[p.sizes[0]].t === "b" ? "bet" : "raise to", said: rest };
+      return { text: `How big? You can choose ${p.sizes.map((i) => low(labels(w.now.q)[i])).join(" or ").replace(/ or (?=.* or )/g, ", ")}.` };
+    }
     if (p?.none) return { text: `You cannot ${p.none} here. You can ${plays(d)}.` };
-    if (Number.isInteger(w.now.pick)) return take(w, w.now.pick, [], t);
+    if (Number.isInteger(pick)) return take(w, pick, [], t);
     return { text: `First the play: ${plays(d)}. Then tell me why.` };
   }
   if (ON.test(t)) {
@@ -142,11 +165,15 @@ export function coachAsk(text, chat) {
     w.n = w.steps.length + 1;
     return { text: mark(w) };
   }
+  // An answer to a question that is not there yet is not for Claude, who would talk about it before the player has answered.
+  if (w.n > w.steps.length && playIn(t) && !/\?\s*$/.test(t)) return { text: WORKING };
   return null;
 }
-/** What is left of the words when the play is taken off; "" when that is all there was. */
+const WORKING = "The question is still being worked out. Answer once it is there.";
+/** What is left of the words when the play is taken off; "" when that is all there was. Only after a bet or a raise can a size follow. */
 function reasonIn(t) {
-  const rest = t.replace(/^\W*(?:i(?:'d| would|'ll| will)?|let me|just)?\s*(?:probably |just |go |would |want to )*(?:fold|check|call|raise|bet|all[- ]?in|shove|jam|open)\w*(?:\s+(?:it|here|again))?(?:\s+(?:to|for|with)?\s*(?:a |about |around )?(?:[\d.]+\s?(?:%|percent|bb|big blinds?|of)?|half|third|two[- ]thirds|three[- ]quarters|the|pot|small|big))*/i, "").replace(/^[\s.,;:!-]*(?:because|cause|since|as)?\s*/i, "").trim();
+  const rest = t.replace(/\u2019/g, "'").replace(OWN, (all, up) => (up ? "\u0001" : "")).replace(/^\u0001(?:\s+(?:to\s+)?(?:(?:a|about|around)\s+)?(?:[\d.]+\s?(?:%|(?:percent|bb|big blinds?|x)\b)?(?!\w|\s*outs)|(?:half|third|two[- ]thirds|three[- ]quarters|of|(?:the )?pot(?! odds| is| was| has)|small|big)\b))*/i, "")
+    .replace(/^[\s.,;:!-]*(?:(?:because|cause|since|as)\b)?\s*/i, "").trim();
   return /\p{L}{2}/u.test(rest) ? rest : "";
 }
 function take(w, i, ids, said) {
@@ -280,10 +307,12 @@ async function question(a, env) {
     }
   } else if (isNow()) begin();
   else fill(box, h("p.tv-gone", "This question was not kept."));
-  return { el: box, say: at().say || "A question is being worked out." };
+  // Read when the card is in place: a question that was ready beforehand has put its own words there by then.
+  return { el: box, get say() { return at().say || "A question is being worked out."; } };
 }
 const NONE = "The solver has no sure answer for another question on this hand, so I ask none.";
-const topOf = (q) => q.fr.indexOf(Math.max(...q.fr));
+/** The solver's play as the hand goes on with it: the kind it takes most, then the size. Check 40%, bet 30% and bet 30% is a bet. */
+const topOf = (q) => mainOf(thin(q));
 const runs = () => store.all("sessions").filter((x) => x.topic === "coach").length;
 
 async function verdict(a, env) {
@@ -304,23 +333,24 @@ async function verdict(a, env) {
     fill(box, frame(`Question ${a.n}`, "",
       h("div.tm-verdict", { role: "status", class: toneOf(g) }, icon(markOf(g)), h("b", labelOf(g)), h("span", costWords(q, i))),
       g.score < 100 && i !== best && h("p.tm-line", "Better: ", h("b", [...new Set([best, ...betterThan(thin(q), i)])].filter((j) => j === best || kindOf(acts[j]) !== kindOf(acts[best])).map((j) => low(l[j])).join(" or ")), "."),
-      said?.el || (kept ? h("div.th-said", { class: kept.t }, h("div.th-words", h("h3", kept.h), kept.l.map((t) => h("p", String(t))))) : h("p.tm-line.soft", "You gave no reason, so only the play is judged. A right play for no reason does not help you in the next hand.")),
+      said?.el || (kept ? h("div.th-said", { class: kept.t }, h("div.th-words", h("h3", kept.h), kept.l.map((t) => h("p", String(t))))) : at().gave || at().why ? h("p.tm-line.soft", "There is no verdict on your reason yet. If you left while it was being checked, it stays without one.") : h("p.tm-line.soft", "You gave no reason, so only the play is judged. A right play for no reason does not help you in the next hand.")),
       reasonBlock({ lines, tip, nums }), toldActs(acts, told(q), { ev: settings().showEv && q.ev, pot: q.s ? q.pot : undefined, chosen: i }), restWords(q),
       isLast() && w.steps.length < MOST && h("div.tm-foot", h("button.btn.small.main", { type: "button", onclick: () => chat.live || !isLast() || chat.send(DEEPER) }, DEEPER)),
       isLast() && w.steps.length >= MOST && h("div.tm-foot", h("button.btn.small.main", { type: "button", onclick: () => chat.live || !isLast() || chat.send(END) }, "What to take along"))));
   };
+  if (s) s.draw = draw;
   if (isLast()) w.tail = draw; // drawn again without its button, once the next question or the end is there
   if (s?.d && at().a === undefined) {
     const rec = { ...answered(s.q, s.i) };
-    env.note({ q: s.q, a: s.i, say: `The tutor's question ${a.n}, answered. ${spotSay(s.q, s.i)}.` });
+    env.note({ q: s.q, a: s.i, gave: !!s.think, say: `The tutor's question ${a.n}, answered. ${spotSay(s.q, s.i)}.` });
     keep(chat, rec, "coach").catch((e) => console.warn("coach", e));
     const [{ verdictOf }, dr] = await Promise.all([import("./think.js"), import("./drills.js")]);
     if (s.think) {
       const e = { d: s.d, i: s.i, a: rec, think: s.think };
       const grab = () => {
         const el = said?.el;
-        const words = el && { t: [...el.classList].find((c) => /^is-/.test(c)) || "", h: el.querySelector("h3")?.textContent || "", l: [...el.querySelectorAll(".th-words>p")].map((p) => p.textContent) };
-        if (words && !/^(?:Checking your|Claude is)/.test(words.h)) env.note({ said: words }), chat.save?.();
+        const words = el && { t: [...el.classList].find((c) => /^is-/.test(c)) || "", h: el.querySelector("h3")?.textContent || "", l: [...el.querySelectorAll(".th-words>p")].map((p) => p.textContent).filter((t) => !/^(?:Claude is reading|Which of these comes closest)/.test(t)) };
+        if (words && !/^(?:Checking your|Claude is)/.test(words.h)) env.note({ said: words }), chat.save?.(), s.draw !== draw && s.draw?.(); // the card may have been opened anew meanwhile
       };
       said = verdictOf(e, { save: (why) => {
         rec.why = s.why = why;
@@ -358,8 +388,8 @@ function icon(name) {
 /** What the end shows, as plain data. */
 async function endOf(w) {
   const rows = w.steps.map((x, k) => {
-    const v = x.why?.v;
-    return { n: k + 1, did: labels(x.q)[x.i], best: labels(x.q)[topOf(x.q)], play: labelOf(x.g), ok: counts(x.g) && x.g.score === 100, reason: { main: "right", minor: "true, not what matters", mixed: "half right", wrong: "wrong", none: "no reason", unknown: "not judged" }[v] || "none given" };
+    const v = x.why?.late ? null : x.why?.v; // one picked with the answer in sight does not count
+    return { n: k + 1, did: labels(x.q)[x.i], best: labels(x.q)[topOf(x.q)], play: labelOf(x.g), ok: counts(x.g) && x.g.score === 100, reason: { main: "right", minor: "true, not what matters", mixed: "half right", wrong: "wrong", none: "no reason", unknown: "not judged" }[v] || (x.think || x.gave || x.why ? "not judged" : "none given") };
   });
   await Promise.all(w.steps.map((x) => alive(x).catch(() => null)));
   const s = sentence(w.steps.filter((x) => x.d));
@@ -609,7 +639,7 @@ async function before(m, d, done) {
   }
   if (!done.includes("same")) {
     const x = neighbour(d, { same: true });
-    if (x) await put({ c: x.cards }, () => ({ kind: "same", ask: `And with ${x.name} in the same seat?` }));
+    if (x) await put({ c: x.cards }, () => ({ kind: "same", ask: `Same seat, but you hold ${x.name}. What now?` }));
   }
   return out;
 }
@@ -624,7 +654,8 @@ export async function nextStep(steps, { signal, random = Math.random } = {}) {
   const at = steps.findLastIndex((x) => x.trunk);
   const here = steps.slice(at + 1).map((x) => x.kind);
   const seen = new Set(steps.map((x) => `${x.d.key} ${x.d.hero.cards}`));
-  const fine = (x) => x?.d && !seen.has(`${x.d.key} ${x.d.hero.cards}`) && sureStep(x.d, m.isSure);
+  const off = quiet();
+  const fine = (x) => x?.d && !off.has(classOf(...x.d.hero.cards)) && !seen.has(`${x.d.key} ${x.d.hero.cards}`) && sureStep(x.d, m.isSure);
   let plain = null;
   const take = (x, trunk) => {
     if (!fine(x)) return null;
@@ -665,23 +696,38 @@ export async function nextStep(steps, { signal, random = Math.random } = {}) {
 /* ---------- the play in the player's words ---------- */
 
 const PLAYS = [["fold", /\b(?:fold(?:ing)?|muck|give (?:it )?up|let it go|lay (?:it )?down)\b/], ["check", /\bcheck(?:ing)?\b(?! ?-?rais)/], ["call", /\bcall(?:ing)?\b/], ["raise", /\b(?:rais(?:e|ing)|re-?rais(?:e|ing)|bet(?:ting)?|shov(?:e|ing)|jam(?:ming)?|all[- ]?in|check-?rais(?:e|ing)|[34]-?bet(?:ting)?|open(?:ing)?)\b/]];
-const NOT = /\b(?:not|never|no|don't|dont|won't|wouldn't|can't|cannot|isn't|instead of|rather than|than|if|he|she|they|villain|people|opponents?|nobody|everybody|hands|to)\s+(?:\w+\s+){0,2}$/;
-const REASON = /[,.;:!\n]|\b(?:because|cause|cuz|since|as|so that|to (?:get|make|protect|see|win))\b/;
+const NOT = /\b(?:not|never|no|don't|dont|won't|wouldn't|can't|cannot|isn't|instead of|rather than|than|if|he|she|they|villain|people|opponents?|nobody|everybody|hands|to)(?:'\w+)?\s+(?:\w+\s+){0,2}$/;
+const REASON = /[,;:!\n]|\.(?!\d)|\b(?:because|cause|cuz|since|as|so that|to (?:get|make|protect|see|win))\b/;
+/** Words that may stand before a play of one's own. Anything else, as in "weaker aces call" or "he's a calling station", speaks of somebody else. */
+const BEFORE = "^\\W*(?:(?:i|i'd|i'll|i'm|id|ill|im|my|play|answer|is|it's|its|that's|a|an|easy|clear|simple|snap|probably|just|go|going|with|think|guess|would|will|want|like|so|then|still|rather|prefer|definitely|always|maybe|ok|okay|well|hmm|let|me|small|big|min|no|nah|yes|actually|wait|sorry|and)\\W+)*";
+const LEAD = new RegExp(`${BEFORE}$`);
+const NOUN = /^\s+(?:is|are|was|looks?|seems?|would|equity|ranges?|stations?|frequency)\b/;
+const OWN = new RegExp(`${BEFORE}(?:(?:fold(?:ing)?|muck|give (?:it )?up|check(?:ing)?(?! ?-?rais)|call(?:ing)?)|((?:re-?|check-?)?rais(?:e|ing)|[34]-?bet(?:ting)?|bet(?:ting)?|all[- ]?in|shov(?:e|ing)|jam(?:ming)?|open(?:ing)?))\\b(?!${NOUN.source.slice(1)})(?:\\s+(?:it|here|again)\\b)?`, "i");
+/** A number or a word for a size and little else: the answer to "How big?". */
+const SIZE = /^\W*(?:(?:to|about|around|a|the)\s+)*(?:\d|half\b|third\b|two[- ]thirds\b|three[- ]quarters\b|pot\b)/i;
+/** {kind, said}: the player's own play and the part of the words it stands in; null where there is none or more than one. */
+function playIn(text) {
+  for (const said of String(text).toLowerCase().replace(/\u2019/g, "'").split(REASON)) {
+    const hits = PLAYS.flatMap(([kind, re]) => [...said.matchAll(new RegExp(re, "g"))].filter((x) => !NOT.test(said.slice(0, x.index))).map((x) => ({ kind, x })));
+    if (!hits.some(({ x }) => LEAD.test(said.slice(0, x.index)) && !NOUN.test(said.slice(x.index + x[0].length)))) continue;
+    return new Set(hits.map((x) => x.kind)).size === 1 ? { kind: hits[0].kind, said } : null;
+  }
+  return null;
+}
 /** Where there is one play that can be meant and nothing else, it is taken; everything else is asked back. */
 export function readPlay(text, d) {
-  const t = String(text).toLowerCase().replace(/’/g, "'");
-  const find = (s) => [...new Set(PLAYS.flatMap(([k, re]) => [...s.matchAll(new RegExp(re, "g"))].filter((x) => !NOT.test(s.slice(0, x.index))).map(() => k)))];
-  const head = t.split(REASON)[0];
-  const l = find(head);
-  const kinds = l.length ? l : find(t);
-  if (kinds.length !== 1) return null;
-  const all = d.acts.map((a, i) => ({ a, i })).filter(({ a }) => kindOf(a) === kinds[0]);
-  if (!all.length) return { none: kinds[0] };
+  const { kind, said } = playIn(text) || {};
+  if (!kind) return null;
+  const all = d.acts.map((a, i) => ({ a, i })).filter(({ a }) => kindOf(a) === kind);
+  if (!all.length) return { none: kind };
   if (all.length === 1) return { i: all[0].i };
-  if (/\b(?:shov|jam|all[- ]?in)/.test(t)) return all.find(({ a }) => a.allin) || { sizes: all.map((x) => x.i) };
+  if (/\b(?:shov|jam|all[- ]?in)/.test(said)) return all.find(({ a }) => a.allin) || { sizes: all.map((x) => x.i) };
   const pot = d.pot;
-  const share = /(\d+(?:\.\d+)?)\s?(?:%|percent)/.exec(head)?.[1] / 100 || (/\b(?:third|1\/3)\b/.test(head) ? 0.33 : /\bhalf\b|\b1\/2\b/.test(head) ? 0.5 : /\b(?:two[- ]thirds|2\/3)\b/.test(head) ? 0.67 : /\b(?:three[- ]quarters|3\/4)\b/.test(head) ? 0.75 : /\bpot\b/.test(head) ? 1 : 0);
-  const to = +(/(\d+(?:\.\d+)?)\s?(?:bb|big blinds?)\b/.exec(head)?.[1] || 0) || (share && all.every(({ a }) => a.t === "b") ? share * pot : 0);
+  // A bare number means what the buttons say: "raise to 12" is big blinds, "bet 75" is percent of the pot.
+  const bare = +(/\b(?:bet(?:ting)?|rais(?:e|ing)|open(?:ing)?)(?: to)? (\d+(?:\.\d+)?)(?![\d.]|\s?(?:%|percent|bb|big|x\b|outs|times))/.exec(said)?.[1] || 0);
+  const bets = all.every(({ a }) => a.t === "b");
+  const share = /(\d+(?:\.\d+)?)\s?(?:%|percent)/.exec(said)?.[1] / 100 || (bets && bare / 100) || (/\b(?:third|1\/3)\b/.test(said) ? 0.33 : /\bhalf\b|\b1\/2\b/.test(said) ? 0.5 : /\b(?:two[- ]thirds|2\/3)\b/.test(said) ? 0.67 : /\b(?:three[- ]quarters|3\/4)\b/.test(said) ? 0.75 : /\bpot\b/.test(said) ? 1 : 0);
+  const to = +(/(\d+(?:\.\d+)?)\s?(?:bb|big blinds?)\b/.exec(said)?.[1] || 0) || (bets ? share * pot : bare);
   if (!to) return { sizes: all.map((x) => x.i) };
   const best = all.filter(({ a }) => a.to).sort((x, y) => Math.abs(Math.log(x.a.to / to)) - Math.abs(Math.log(y.a.to / to)))[0];
   return best && Math.abs(Math.log(best.a.to / to)) < 0.3 ? { i: best.i } : { sizes: all.map((x) => x.i) };
