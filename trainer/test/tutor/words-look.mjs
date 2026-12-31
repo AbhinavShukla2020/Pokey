@@ -3,7 +3,7 @@
 // The drills are dealt in turn, a third of them before the flop. Two answers in three are wrong ones, and among those the play that many other hands
 // make here comes up most, for that is the mistake people make. Each spot is explained for that one answer only, so that the choice of words among several
 // (told.js) is what a player would get in a run. JSONL=file keeps everything. Every sentence for every answer is held against the solution or the
-// charts too (claims.mjs, pre-claims.mjs); CHECK=0 leaves that out. ONLY=19,177 deals just those of a run.
+// charts too (claims.mjs, pre-claims.mjs); CHECK=0 leaves that out. AGAIN=1 solves turns that came ready once more, so that what is said of their gain can be checked. ONLY=19,177 deals just those of a run.
 import fs from "node:fs";
 globalThis.pokeyAllSpots = false;
 const { cards: C, drills: D, load, model: M, stop } = await import("./app.mjs");
@@ -38,6 +38,7 @@ export function kinds(l, board, most = 5) {
 }
 const out = process.env.JSONL && fs.createWriteStream(process.env.JSONL);
 let [wrong, said] = [0, 0];
+const parts = [0, 0, 0];
 const only = process.env.ONLY?.split(",").map(Number);
 for (let k = 0; k < +n; k++) {
   if (only && !only.includes(k)) continue;
@@ -68,14 +69,16 @@ for (let k = 0; k < +n; k++) {
   out?.write(JSON.stringify(row) + "\n");
   console.log(`\n#${k} ${row.id} | ${row.cards}${d.street ? ` on ${row.board} (${row.made})` : ` ${row.title}`} pot ${d.pot.toFixed(1)} call ${d.toCall.toFixed(1)}\n ${row.history}${process.env.FACTS === "0" ? "" : "\n F " + facts.join("\n F ")}\n YOU ${row.answer} [${row.head}] (solver ${row.best}) {${row.code}}\n >> ${row.text ?? "NONE: " + row.num.join(" / ")}\n RULE ${row.tip}\n LOW ${row.low ?? "-"}`);
   if (!post) continue;
+  if (process.env.AGAIN) d.again = true;
   const t = d.street ? m && (await post.truth(d)) : null;
   const l = t ? (await post.verdicts(d, t, false)).r : !d.street ? await pre.preTruth(d).then((y) => (y ? pre.preVerdicts(d, y) : [])).then((y) => y.r || y) : [];
   said += l.length;
   const untrue = l.filter((z) => z.ok === false);
+  for (const z of l) if (/^parts: /.test(z.kind)) parts[z.ok === null ? 2 : z.ok === false ? 1 : 0]++;
   for (const y of untrue) wrong++, console.log(` FALSE ${y.kind}: ${y.text}`);
   if (untrue.length && d.street) console.log(` FACTS gap ${t.gap?.toFixed(4)} low ${t.low.toFixed(4)} noise ${t.noise.toFixed(4)} close ${d.view.close} exploit ${d.exploit} pot ${t.pot} limits ${d.limits} | ${d.acts.map((a, j) => { const q = M.grade(d, j); return `${name(j)} f${d.freq[j].toFixed(3)} ev${d.ev[j].toFixed(3)} ${q.grade}/${q.score}${q.tied ? " tied" : ""}${q.close ? " close" : ""}${q.ranges ? " ranges" : ""}: ${why(d, j).plain?.text.slice(0, 90)}`; }).join("\n   ")}`);
 }
-if (post) console.log(`\n${said} sentences, ${wrong} false or unknown`);
+if (post) console.log(`\n${said} sentences, ${wrong} false or unknown; where the gain comes from: ${parts[0]} true, ${parts[1]} false, ${parts[2]} not checkable`);
 out?.end();
 await stop();
 process.exit(0);

@@ -186,6 +186,7 @@ const STUDY = lib && listed(lib).find((x) => x.match === "btn-bb").id;
 
       /* from Study, on the sample flop */
       await go("study", { mode: "flops", id: STUDY });
+      await p.click(".wk-more .tabs button:has-text('Practise')");
       await p.click(".wk-links .btn:has-text('Plan for this spot')");
       await p.waitForSelector(".pb-form");
       ok(/BTN against BB/.test(await p.textContent(".pb-said")), at + "from Study: " + (await p.textContent(".pb-said .pb-where")));

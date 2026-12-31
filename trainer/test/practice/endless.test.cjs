@@ -127,9 +127,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok((await p.textContent(".pr-name")) === "Preflop", "and the name follows");
   // Nothing outside trust.js, hands and questions alike.
   const dealt = await p.evaluate(async () => {
-    const [S, D, T] = await Promise.all([import("/js/store.js"), import("/js/drills.js"), import("/js/trust.js")]);
+    const [S, D, T, M, W] = await Promise.all([import("/js/store.js"), import("/js/drills.js"), import("/js/trust.js"), import("/js/model.js"), import("/js/which-hand.js")]);
+    // A question about two hands was measured as a pair and has no hand of its own to look up: there the three 3-bets measured that way decide (bot/eval/WHICH-HAND.md).
     const l = S.all("sessions").flatMap((s) => [...s.hands, ...(s.asks || [])]);
-    return { n: l.length, only: T.onlySure(), odd: l.filter((a) => !D.isSure(a)).map((a) => `${a.d || a.y} ${a.k}`) };
+    return { n: l.length, only: T.onlySure(), odd: l.filter((a) => !(D.isSure(a) || (a.y === "which" && a.k.startsWith("pf|") && ["btn-bb3", "btn-sb3", "co-btn3"].some((x) => W.spotOf(x).line.join(" ") === M.readPreKey(a.k).line.join(" "))))).map((a) => `${a.d || a.y} ${a.k}`) };
   });
   ok(dealt.only && dealt.n >= 40 && !dealt.odd.length, `all ${dealt.n} spots are ones the solver is sure of ${dealt.odd.slice(0, 3).join("; ")}`);
   ok(!p.errs.length, "no errors " + p.errs.slice(0, 2));

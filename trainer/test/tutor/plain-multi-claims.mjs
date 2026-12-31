@@ -173,7 +173,7 @@ function upper(d) {
 }
 const NAMED = { Betting: "b", Raising: "r", Checking: "x", Calling: "c", Folding: "f", betting: "b", raising: "r", checking: "x", calling: "c", folding: "f" };
 const E = 0.03; // the words come from each range on its own, these figures from hands dealt out together
-const sureWorse = (t, d, i) => !t.rough && d.ev[bestOf(d)] - d.ev[i] > t.limits[i] + 1e-6; // the very line of the grade: a gap as large as the limit is not graded, and values are rounded
+const sureWorse = (t, d, i) => !t.rough && d.ev[bestOf(d)] - d.ev[i] > t.limits[i] + 1e-6 && !t.x.wide?.includes(i); // the very line of the grade: a gap as large as the limit is not graded, and values are rounded
 const slip = (t, d, i, chose, best) => sureWorse(t, d, i) && kind(d.acts[i]) === chose && (!best || does(d) === best) && does(d) !== chose;
 
 /** The hand's share against one seat's range alone, by dealing. */
@@ -322,6 +322,7 @@ const RULES = [
   ["slip: raised", /^A raise puts even more money in with a hand that is better let go\.$|^A raise feels strong, but this hand does better with a call\.$/, (m, t, d, i) => t.pay > 0 && slip(t, d, i, "r", /let go/.test(m[0]) ? "f" : "c")],
   ["slip: bet", /^A bet has to get past (.*), and one good hand among them is enough to spoil it\.$|^A bet feels strong, but this hand does better with a check\.$/, (m, t, d, i) => !t.pay && slip(t, d, i, "r", "x") && (!m[1] || (t.foes.length > 1 && who(m[1], t)))],
   ["uncertain", /^Take this answer as uncertain\.$|^(?:In a spot like this|With this many players) our solution is too rough to say which choice is right\.$/, (m, t) => t.rough],
+  ["solved again", /^Solved again for longer, this hand came out differently, so neither (\w+) nor (\w+) counts as a mistake\.$/, (m, t, d) => NAMED[m[1]] === d.acts[bestOf(d)].t && d.acts.some((a, j) => a.t === NAMED[m[2]] && t.x.wide?.includes(j)) && [m[1], m[2]].every((w) => d.acts.some((a, j) => a.t === NAMED[w] && !(M.counts(M.grade(d, j)) && M.grade(d, j).score < 100)))],
   ["too close", /^(\w+) and (\w+) are too close here for our solution to tell apart, so neither counts as a mistake\.$/, (m, t, d) => !t.rough && [m[1], m[2]].every((w) => d.acts.some((a, j) => a.t === NAMED[w] && d.ev[bestOf(d)] - d.ev[j] <= t.limits[j] + 1e-6)) && NAMED[m[1]] === d.acts[bestOf(d)].t],
   ["hardly looked at", /^Our solver hardly looked at (\w+) here, so we cannot say how good it is\.$/, (m, t, d) => !t.rough && d.acts.some((a, j) => a.t === NAMED[m[1]] && !Number.isFinite(t.limits[j]))],
   ["roughly solved", /^Flops with this many players are solved roughly, so this is very likely, not certain\.$/, (m, t, d, i) => d.street === 1 && sureWorse(t, d, i)],
