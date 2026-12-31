@@ -64,3 +64,13 @@ C1 to C4 missed: that opener stays without ranges and own hands at 3 bb without 
 2. The rounds, in one place of the queue (`slot.sh`), two flops at a time on one core each. Every finished flop is a file of its own; a stop costs at most the flops in work. Before each flop: on the charger, lid open, no heat warning, else it waits.
 3. The judging set, C1 to C4. Then the plan for C5.
 4. 2 bb only after that.
+
+# Results
+
+## C0, the engine: NOT PASSED (30 December 2026)
+
+Jh7s4s and 8c5s3h for each opener, 2.5 bb, against the stored exact flops. The value of a hand is 0.031 bb apart on average (limit 0.05: kept), at most 0.29. By family 20 of 22 keep the 0.05 bb in one direction;
+**TT to AA do not: 0.060 bb too low for the big blind, 0.063 for the opener.** Nearly every family is a little too low. By the plan it ends here with this engine as it is set. The limit stays, and no round was started.
+
+- It is two boards, each seen four times, so the size of the lean is known only roughly.
+- Not tested: why. The engine puts river hands into 64 groups by strength and lets a small share of slips into the flop play; `steady: 150` in `typed.rs` makes those rarer. Either could cost the best hands. A change of setting would need this check again, on flops it has not seen, with the same limits.
