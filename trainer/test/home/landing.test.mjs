@@ -32,7 +32,7 @@ test("a copy with other words is not packed, and the message names the command",
     fs.symlinkSync(web + "js", path.join(dir, "js"));
     fs.mkdirSync(path.join(dir, "data"));
     const own = JSON.parse(fs.readFileSync(web + "data/first-why.json", "utf8"));
-    Object.values(own[""])[0][0][0] += " Changed.";
+    for (const said of Object.values(own["f f f"])) said[1][0] += " Changed."; // a sentence of the button's raises, as a new wording would be
     fs.writeFileSync(path.join(dir, "data/first-why.json"), JSON.stringify(own));
     const r = spawnSync(process.execPath, [fileURLToPath(new URL("../../first-spots.mjs", import.meta.url)), "check", dir], { encoding: "utf8" });
     assert.equal(r.status, 1, r.stderr);
