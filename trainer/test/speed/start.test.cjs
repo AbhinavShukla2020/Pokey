@@ -92,7 +92,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
       await c.close();
     }
     c = await context({ fresh: true });
-    await set({ stall: "data/(?!first-why)" }); // all but the words the page brings along
+    await set({ stall: "data/(charts|engine)" }); // only these: a browser asks for six files at a time, and the words of the first answer must not wait behind five others
     p = await visit(c);
     await p.click(".ld-play");
     ok(await p.waitForSelector(".playing .hm-hand button.act", { timeout: 5000 }).then(() => true, () => false), "a first visit plays a hand before the solver has arrived");

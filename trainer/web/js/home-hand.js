@@ -18,7 +18,6 @@ import { mayDeal } from "./bb-exact.js";
 import { chartWait, notHere } from "./waiting.js";
 import { clothOf } from "./chart-cloth.js";
 import { FIRST, chartOf } from "./first-spots.js";
-import { parted } from "./study-fold.js";
 
 /** Common preflop decisions: line (R is the solver's own raise size), what to call it (`plain` for a first visit), its drill. */
 const SPOTS = [
@@ -214,7 +213,7 @@ export function liveHand(onPlayed, { wait, ask } = {}) {
     if (count === 1 && !settings().game) mine.words?.then((l) => {
       if (!here() || coach || !l?.[chosen]) return;
       const [text, tip] = l[chosen];
-      said = h("div.co", h("div.co-body", h("div.co-why", { class: text.length + tip.length > 230 ? "long" : "" }, h("p.co-lead", parted(text)[0]), tip && h("p.co-tip", h("b", "Remember: "), tip))));
+      said = h("div.co", h("div.co-body", h("div.co-why", { class: text.length + tip.length > 230 ? "long" : "" }, h("p.co-lead", text), tip && h("p.co-tip", h("b", "Remember: "), tip))));
       arriving("The tutor and the numbers are loading");
     });
     const reasons = () => Promise.all([import("./coach.js"), import("./drills.js"), mine.solver?.()]).then(([m, { rangeEquity }]) => rangeEquity(d).catch(() => {}).then(() => m)).then((m) => {

@@ -50,7 +50,7 @@ export function chartOf({ pf, fold, up }) {
 /** What data/first-why.json holds, or only every `step`-th hand of it: the words under the first answer of somebody who has read nothing yet, by the very code that writes them later. */
 export async function words(step = 1) {
   await text(); // the page's surroundings
-  const [{ FIRST }, { openingChart, preOpt }, { preflopDecision }, { weigh }, { className, classCombos, COMBOS }, { why }, { lowStakes, meetLow }, { rangeEquity }, { forget }] = await Promise.all(["first-spots", "seats", "model", "preflop-why", "cards", "why", "low-stakes", "drills", "told"].map((m) => import(`./web/js/${m}.js`)));
+  const [{ FIRST }, { openingChart, preOpt }, { preflopDecision }, { weigh }, { className, classCombos, COMBOS }, { why }, { lowStakes, meetLow }, { rangeEquity }, { forget }, { parted }] = await Promise.all(["first-spots", "seats", "model", "preflop-why", "cards", "why", "low-stakes", "drills", "told", "study-fold"].map((m) => import(`./web/js/${m}.js`)));
   const out = {};
   let n = 0;
   for (const x of FIRST) {
@@ -67,7 +67,7 @@ export async function words(step = 1) {
         forget();
         d.told = undefined;
         const { plain } = why(d, i, { simple: false });
-        return plain && !lowStakes(d, i, { simple: false }) ? [plain.text, plain.tip] : null; // a note on low stakes belongs beside the reason, so such a hand waits for all of it
+        return plain && !lowStakes(d, i, { simple: false }) ? [parted(plain.text)[0], plain.tip] : null; // a note on low stakes belongs beside the reason, so such a hand waits for all of it
       });
     }
   }
