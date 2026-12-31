@@ -303,7 +303,7 @@ function graded(x, d, i) {
   const real = say(x.did);
   if (isHint(d)) return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: null, hint: true, why: HINT_SAY });
   const near = real.to !== undefined && d.acts[i].to !== undefined && off(real.to, d.acts[i].to) > 0.12;
-  return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: g.loss, tied: g.tied, why: rare || (near ? `Your size was graded as ${inWords(d.acts[i])}, the nearest one solved.` : "") });
+  return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: g.loss, tied: g.tied, ...(g.anySize && { anySize: true }), ...(g.under && { under: g.under }), ...(g.wrongSize && { wrongSize: true }), why: rare || (near ? `Your size was graded as ${inWords(d.acts[i])}, the nearest one solved.` : "") });
 }
 const inWords = (a) => (a.allin ? "all-in" : `${Math.round(a.to * 10) / 10} bb`);
 

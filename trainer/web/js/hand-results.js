@@ -37,6 +37,7 @@ const fits = (y, x) => y && x.street > 0 && Array.isArray(y.acts) && y.acts.leng
 const loose = (y, x, doc) => (!!y.hint && y.from !== "own") || (x.street > 1 && y.from === "solver" && !doc.spots.some((s) => s?.from === "library"));
 /** The answer again, without the solution behind it (`view` is null). Its grade goes by the rules of today; what is stored stays as it is. */
 function long(y, x, hand, doc) {
+  // `lost`: called wrong in its time and without a grade today, so it counts neither way (own-hands.js).
   let fresh = false; // a turn or river graded before sizes had a rule of their own (bySize in model.js)
   if (loose(y, x, doc)) y = { ...y, hint: true, said: undefined, g: null };
   else if (x.street > 1 && y.from === "solver" && y.g) {
@@ -51,7 +52,7 @@ function long(y, x, hand, doc) {
     y = { ...y, g: { grade: "unsure", loss: null, share: null, score: 100, near: y.g.loss, ranges: true }, said: undefined };
   const d = { kind: "postflop", key: "hand|" + x.at, drill: "hand", title: `${SEATS[hand.n][hand.hero]}, ${STREETS[x.street].toLowerCase()}`, street: x.street, board: x.step.board, pot: y.pot, toCall: y.call, seats: x.step.seats, hero: x.step.hero, history: x.step.history, acts: y.acts, freq: y.f, ev: y.e, view: null, ...(y.est && { estimate: true }) };
   if (y.hint) d.hint = true;
-  if (fresh && isAggro(d.acts[y.i])) { const g = grade(d, y.i); if (g.anySize || g.under) y = { ...y, g, said: undefined }; }
+  if (fresh && isAggro(d.acts[y.i])) { const g = grade(d, y.i); if (g.anySize || g.under) y = { ...y, g: { ...g, ...(y.g.score < 100 && { lost: true }) }, said: undefined }; else if (g.wrongSize && y.g.score < 100) y = { ...y, g: { ...y.g, wrongSize: true } }; }
   return { state: "done", d, from: y.from, chosen: y.i, g: y.i === null ? null : y.g || grade(d, y.i), kept: true, ...Object.fromEntries(EXTRA.filter((k) => y[k] !== undefined).map((k) => [k, y[k]])) };
 }
 const kept = (hand, key) => ((doc) => (doc?.kind === "solved" && doc.v === charts(hand.n) && doc.of === same(hand) && Array.isArray(doc.spots) ? doc : null))(store.get("meta", idOf(key)));

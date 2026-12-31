@@ -1065,7 +1065,7 @@ function openRoom(root, leave) {
 
   /* ----- reviews ----- */
   const gradeTag = (x) => x.state === "wait" ? h("span.tag", "Solving") : x.state === "none" ? h("span.tag", "Not graded")
-    : h("span.tag", { class: toneOf(x.grade) }, labelOf(x), x.loss > 0.005 ? ` \u2212${unit().money ? cost(x.loss) : `${x.loss.toFixed(2)} bb`}` : "");
+    : h("span.tag", { class: toneOf(x) }, labelOf(x), x.loss > 0.005 ? ` \u2212${unit().money ? cost(x.loss) : `${x.loss.toFixed(2)} bb`}` : "");
   const wordOf = (x, label = unit().act) => {
     const t = x.did;
     const to = t.length > 1 ? parseFloat(t.slice(1)) : undefined;
