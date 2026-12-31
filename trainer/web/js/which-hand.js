@@ -1,7 +1,10 @@
 // "Which is the better call?": two hands in one spot before the flop, and the player picks the one whose call is worth more. No page.
 //
 //   loadWhich()                  -> the list of pairs, or null where it is not there or belongs to other charts
-//   whichQuestion({avoid})       -> a question for askRange() in practice.js: {kind: "question", type: "which", d, ask, options, right, ok, after, hands}
+//   whichQuestion({avoid, part}) -> a question for askRange() in practice.js: {kind: "question", type: "which", d, ask, options, right, ok, after, hands}
+//                                   `part`: "open" (which is the better open?), "three" or "big3" for one drill each, then null once all were had. bot/eval/HARD-MORE.md
+//   whichHad(sessions)           -> the names of the pairs asked in the last 30 days, for `avoid`
+//   partFor(drill)               -> {part, share}: how often a drill on Hard asks one, or null. Its own hard hands are too few
 //   whichNow(random)             -> should Endless ask one now? A small share, and never somebody new
 //
 // The pairs, the rule for them and what each cause means: bot/eval/WHICH-HAND.md; data/which-hand.json is made by trainer/which-hand.mjs. Hard pairs and easier ones come
@@ -18,19 +21,29 @@ const FOLDS = { utg: 0, hj: 1, co: 2, btn: 3 };
 const THREE = { "btn-bb3": ["f", "f", "f", "r2.5", "f", "r10"], "btn-sb3": ["f", "f", "f", "r2.5", "r10", "f"], "co-btn3": ["f", "f", "r2.5", "r7.5", "f", "f"] };
 const SEAT = { utg: "UTG", hj: "HJ", co: "CO", btn: "BTN", sb: "SB", bb: "BB" };
 export const isThree = (spot) => spot in THREE;
+export const partFor = (id) => (isBeginner() || narrow() ? null : { open: { part: "open", share: 0.4 }, "vs-3bet": { part: "three", share: 0.5 }, "bb-defend": { part: "big3", share: 0.15 } }[id] || null);
+/** The share of Endless' questions that is about opening. */
+const OPEN = 0.25;
+export const endlessPart = (random = Math.random) => (random() < OPEN ? "open" : undefined);
 /** A spot of the list as a line of actions, and who is who. */
 export function spotOf(spot) {
   const [a, b] = spot.split("-");
   if (isThree(spot)) return { line: THREE[spot], me: SEAT[a], foe: SEAT[b.slice(0, -1)], did: "3-bet" };
+  if (!b) return { line: Array(FOLDS[a]).fill("f"), me: SEAT[a], did: "first" };
   const line = [...Array(FOLDS[a]).fill("f"), `r${b}`];
   return { line: [...line, ...Array(5 - line.length).fill("f")], me: "BB", foe: SEAT[a], did: "open" };
 }
 
 let list = null;
+let parts = {};
 let asked;
 export const loadWhich = () => (asked ??= fetch(new URL("../data/which-hand.json", import.meta.url))
   .then((r) => (r.ok ? r.json() : null))
-  .then(async (m) => (list = m?.pairs && m.charts === (await (await import("./seats.js")).openPrint()) ? m.pairs : null))
+  .then(async (m) => {
+    const ok = m?.pairs && m.charts === (await (await import("./seats.js")).openPrint());
+    parts = (ok && m.parts) || {};
+    return (list = ok ? m.pairs : null);
+  })
   .catch(() => ((asked = undefined), (list = null))));
 export const whichNow = (c, random = Math.random) => !isBeginner() && !narrow() && random() < (SHARE[c] || 0);
 
@@ -41,13 +54,14 @@ export function whichSay(pair, [spot, best, d, cause]) {
   const { foe, did } = spotOf(spot);
   const other = pair.s.find((x) => x[1] !== best);
   return [
-    `${w} is worth more as a call than ${l} here, ${much(d)}.`,
+    did === "first" ? `${w} is worth more as an open than ${l} here, ${much(d)}.` : `${w} is worth more as a call than ${l} here, ${much(d)}.`,
     cause === "dominated" && `The trouble with ${l} is domination. Too many of the hands ${foe} ${did === "open" ? "opens" : "3-bets"} hold one of its cards with a better one beside it, or are a pair of one. That makes up at least half of the difference.`,
     cause === "suited" && `The shared suit is worth at least half of that lead: ${w.slice(0, 2)}o would be that much closer.`,
     other && ((o) => `${o.did === "open" ? `Against a raise from ${o.foe}` : `Against a 3-bet from ${o.foe}`} it is the other way round: there ${l} is the better call.`)(spotOf(other[0])),
   ].filter(Boolean);
 }
 const pick = (l, random) => l[Math.floor(random() * l.length)];
+const CLASS_OF = Object.fromEntries(CLASS.map((k) => [className(k), k]));
 const combosOf = (name) => COMBOS.filter((_, i) => className(CLASS[i]) === name);
 /** Two hands without a card in common. */
 function dealTwo([a, b], random) {
@@ -55,12 +69,17 @@ function dealTwo([a, b], random) {
   return [x, pick(combosOf(b).filter((c) => !c.some((k) => x.includes(k))), random)].map((c) => [...c].reverse());
 }
 
-export async function whichQuestion({ avoid = [], random = Math.random } = {}) {
+/** The names of the pairs asked in the last 30 days, from stored sessions: a drill on Hard does not bring them again. */
+export const whichHad = (sessions) => sessions.flatMap((s) => (s.asks || []).filter((r) => r.y === "which" && r.h && r.t > Date.now() - 30 * 864e5).map((r) => r.h.split(" "))).flatMap(([a, b]) => [`which:${a}-${b}`, `which:${b}-${a}`]);
+
+export async function whichQuestion({ avoid = [], part, random = Math.random } = {}) {
   if (!(await loadWhich())) return null;
+  const from = part ? parts[part] || [] : list;
   const had = new Set(avoid);
   const name = (p) => `which:${p.h.join("-")}`;
-  const fresh = list.filter((p) => !had.has(name(p)));
-  const p = pick(fresh.length ? fresh : list, random);
+  const fresh = from.filter((p) => !had.has(name(p)));
+  if (part && !fresh.length) return null;
+  const p = pick(fresh.length ? fresh : from, random);
   // Where the answer turns round with the spot, both ways come up equally often.
   const side = random() < 0.5 ? 0 : 1;
   const s = pick(p.s.some((x) => x[1] === side) ? p.s.filter((x) => x[1] === side) : p.s, random);
@@ -70,7 +89,12 @@ export async function whichQuestion({ avoid = [], random = Math.random } = {}) {
   const hands = dealTwo(p.h, random);
   const order = flip ? [1, 0] : [0, 1];
   const right = order.indexOf(s[1]);
-  const title = `${me} vs ${foe} ${did}`;
+  const open = did === "first";
+  const title = open ? `${me}, first in` : `${me} vs ${foe} ${did}`;
   const d = preflopDecision(pf, line, hands[order[0]], { key: preKey(line, 100, 6), title, drill: "which-hand", stackSize: 100 });
-  return { kind: "question", type: "which", street: 0, d, title, sig: name(p), ask: "Which is the better call?", options: order.map((i) => ({ cards: hands[i] })), right, ok: [right], after: whichSay(p, s), hands: order.map((i) => p.h[i]) };
+  const said = whichSay(p, s);
+  // How the weaker one stands by itself, where that was measured well enough to say (close-opens.js).
+  const low = p.h[1 - s[1]];
+  if (open && ["lean", "even"].includes(pf.measured?.[CLASS_OF[low]]?.how)) said.push(`${low} by itself is close: whether you raise or fold it hardly matters.`);
+  return { kind: "question", type: "which", street: 0, d, title, sig: name(p), ask: open ? "Which is the better open?" : "Which is the better call?", note: open ? "A raise to 2.5 bb, everybody before you folded. Even if you would open both, one is worth more." : "Calls only, no raise. Even if you would fold both, or call with both, one call is worth more.", options: order.map((i) => ({ cards: hands[i] })), right, ok: [right], after: said, hands: order.map((i) => p.h[i]) };
 }

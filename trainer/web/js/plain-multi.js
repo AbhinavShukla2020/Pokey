@@ -13,7 +13,7 @@ import { COMBOS, combo, rank, read } from "./cards.js";
 import { isAggro, price, counts, grade } from "./model.js";
 import { draw, hope, own, priced, times, verb } from "./plain.js";
 import { against, closest, ends, markedPlays, scene, side } from "./multiway-read.js";
-import { and, byKind, judge, kindOf, NUMBERS } from "./multiway-lib.js";
+import { and, byKind, CHECKING, judge, kindOf, NUMBERS } from "./multiway-lib.js";
 import { strength } from "./dealer.js";
 import { told } from "./told.js";
 import { crowded } from "./third-man.js";
@@ -367,7 +367,7 @@ export function plainMulti(d, i, opt = {}) {
   };
   if (d.marks) return out("marked", markedText(d, i, t, opt), null);
   const best = d.ev.indexOf(Math.max(...d.ev));
-  if (v.doubt === null) return out("rough", [`Take this answer as uncertain. ${v.notYet || v.many < 3 ? "In a spot like this" : "With this many players"} our solution is too rough to say which choice is right.`, stand(d, t), behind(d)], null);
+  if (v.doubt === null) return out("rough", [v.notYet === CHECKING ? CHECKING : `Take this answer as uncertain. ${v.notYet || v.many < 3 ? "In a spot like this" : "With this many players"} our solution is too rough to say which choice is right.`, stand(d, t), behind(d)], null);
   // Behind by exactly as much as the solution can be off is not graded either (values are rounded), so it is said here too.
   const near = closest(d, i) < 0 && KIND(d.acts[i]) !== KIND(d.acts[best]) && !counts(grade(d, i, opt)) ? i : closest(d, i);
   if (near >= 0) {

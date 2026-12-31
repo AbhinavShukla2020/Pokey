@@ -30,6 +30,7 @@ test("a choice the text calls about the same is never graded an inaccuracy", () 
 test("after the flop a loss the solution can be off by is neither right nor wrong, in the grade, the text, the record and the card", async () => {
   const { pack, gradeOf, costWords, answered } = await A.load("tutor-spotcard.js");
   const seen = { good: 0, unsure: 0, wrong: 0 };
+  const settled = { 2: 0, 3: 0 }; // without a grade, though the solution is surer than that
   for (const [street, exploit] of [[1, 0.0045], [1, 0.02], [2, 0.002], [2, 0.01], [3, 0.0005], [3, 0.0025]]) for (let gap = 1; gap < 160; gap++) {
     const d = { ...spot([5, Math.round(500 - gap) / 100, 1], undefined, 10, exploit), street, view: { exploit, source: "live" }, history: [], key: "k", drill: "x", title: "t" };
     d.board = C.parse(["", "Kd8c5h", "Kd8c5h2s", "Kd8c5h2s3c"][street]);
@@ -41,16 +42,25 @@ test("after the flop a loss the solution can be off by is neither right nor wron
     const say = `street ${street}, exploit ${exploit}, ${gap / 100} bb behind: ${g.grade}, ${because(d, 1).lead}`;
     assert.equal(g.grade === "unsure" ? "unsure" : g.score === 100 ? "good" : "wrong", want, say);
     assert.equal(because(d, 1).code === "same", want === "good", say);
-    assert.equal(/less than this solution can be off/.test(because(d, 1).lead), want === "unsure", say);
-    assert.equal(/^Too close to count/.test(D.explain(d, 1)[0]), want === "unsure", D.explain(d, 1)[0]);
+    // On a turn or river the solution can be off by less than it takes for a mistake. In between other ranges or more bet sizes are the reason, and nothing may call the two close.
+    const own = Math.max(street > 1 ? 0.015 : 0.005, [0, 3.5, 7, 7][street] * Math.max(exploit, street === 1 ? 0.005 : 0));
+    if (Math.abs(loss - own) < 1e-9) continue;
+    const open = want === "unsure" && loss > own;
+    assert.equal(/less than this solution can be off/.test(because(d, 1).lead), want === "unsure" && !open, say);
+    assert.equal(/Other ranges or more bet sizes could change that, so /.test(because(d, 1).lead), open, say);
+    assert.equal(/this close/.test(because(d, 1).tip), want === "unsure" && !open, because(d, 1).tip);
+    assert.equal(/^Too close to count/.test(D.explain(d, 1)[0]), want === "unsure" && !open, D.explain(d, 1)[0]);
+    assert.equal(/^No grade, because other ranges or more bet sizes/.test(D.explain(d, 1)[0]), open, D.explain(d, 1)[0]);
     assert.equal(M.counts(g), want !== "unsure");
     const card = JSON.parse(JSON.stringify(pack(d)));
     assert.equal(gradeOf(card, 1).grade, g.grade, "the card says the same: " + say);
-    if (want === "unsure") assert.match(costWords(card, 1), new RegExp(`${(gap / 100).toFixed(2).replace(".", "\\.")} bb behind, less than this solution can be off, so this does not count$`));
+    if (want === "unsure") assert.match(costWords(card, 1), new RegExp(`${(gap / 100).toFixed(2).replace(".", "\\.")} bb behind, ${open ? "which other ranges or more bet sizes could change" : "less than this solution can be off"}, so this does not count$`));
     for (const a of [M.attempt(d, 1), answered(card, 1)]) assert.deepEqual([a.g, a.off, a.l === null], [g.grade, exploit, want === "unsure"]);
     assert.equal(M.grade(d, 0).score, 100, "the solver's own play stays right");
     seen[want]++;
+    if (open) settled[street]++;
   }
+  assert.ok(settled[2] > 15 && settled[3] > 15, JSON.stringify(settled));
   assert.ok(Object.values(seen).every((n) => n > 15), JSON.stringify(seen));
 });
 test("old answers after the flop that cost less than their solution could be off count for nothing", async () => {

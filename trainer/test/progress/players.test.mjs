@@ -60,8 +60,8 @@ test("mistakes without a pattern are not called a weakness", () => {
 
 test("a usual rate that rests on few answers proves less", () => {
   const fold = { s: 1, k: "btn-bb-Kd8c5h|1", d: "vs-cbet", c: [40, 33], b: [46, 24, 13], p: "BB", acts: ["f", "c", "r12"], f: [2, 95, 3], e: [0, 0.3, 0.2], pot: 10, n: "BB vs BTN, raised pot" };
-  const turn = { ...fold, s: 2, d: "turn-defence", b: [46, 24, 13, 2] };
-  const run = (n, h, wrong) => Array.from({ length: n }, (_, i) => ({ ...h, a: i % wrong ? 1 : 0, g: i % wrong ? "best" : "mistake", l: i % wrong ? 0 : 0.3 }));
+  const turn = { ...fold, s: 2, d: "turn-defence", b: [46, 24, 13, 2], e: [0, 0.6, 0.5] }; // over the line of a turn
+  const run = (n, h, wrong) => Array.from({ length: n }, (_, i) => ({ ...h, a: i % wrong ? 1 : 0, g: i % wrong ? "best" : "mistake", l: i % wrong ? 0 : h.e[1] }));
   // One in five is about where everybody starts, so only the doubt differs.
   const z = (other) => patterns(flatten([{ start: 1, hands: [...run(other, turn, 5), ...run(40, fold, 2)].map((h, i) => ({ ...h, t: i + 1 })) }])).found.find((x) => /^facing-fold/.test(x.id))?.z ?? 0;
   assert.ok(z(200) > z(15) + 0.3, `${z(200)} and ${z(15)}`);
@@ -122,12 +122,12 @@ test("traps: the wrong kinds of action, and only those", () => {
   assert.doesNotThrow(() => traps({ ...base, e: null, hd: undefined }));
 });
 test("a chance counts only where going wrong would have counted", () => {
-  // From CO against BB a seldom play on the flop is wrong from 6% of the pot (EARLY in menu.js), on turns and rivers from 1.5%.
+  // From CO against BB a seldom play on the flop is wrong from 6% of the pot (EARLY in menu.js), on turns and rivers from lateLine() in model.js.
   const at = (o, loss) => traps({ ...base, f: [2, 95, 3], e: [0, loss * 10, loss * 10 - 3], ...o }).some((t) => t.kind === "fold");
   const flop = { s: 1, b: [46, 24, 13] };
   assert.deepEqual([0.04, 0.07].map((x) => at({ ...flop, k: "co-bb-Kd8c5h|0" }, x)), [false, true]);
   assert.deepEqual([0.04, 0.07].map((x) => at({ ...flop, k: "btn-bb-Kd8c5h|0" }, x)), [true, true]);
-  assert.deepEqual([0.01, 0.02].map((x) => at({}, x)), [false, true], "also in answers from before that line");
+  assert.deepEqual([0.03, 0.15].map((x) => at({}, x)), [false, true], "also in answers from before that line");
 });
 test("an equal record compares as equal", () => {
   const l = Array.from({ length: 60 }, (_, i) => (i % 3 ? base : { ...base, a: 0, kind: "fold", lost: 1 }));

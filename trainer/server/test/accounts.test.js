@@ -567,7 +567,7 @@ test("a turn or river of the bot table whose flop was not stored counts as answe
   const play = (s, x, g = "blunder") => ({ t: 1000, d: "play", k: "play|Kd8c5h2s", s, g, x });
   const t = tallyOf("sessions", { hands: [play(2, { hand: "a" }), play(3, { hand: "a" }, "best"), play(2, { hand: "b", rg: 1 }), play(1, undefined), play(0, undefined, "best")] });
   assert.deepEqual([t.n, t.graded, t.good, t.wrong], [5, 3, 1, 2]);
-  assert.deepEqual([isWrong(play(3, { hand: "a" })), isWrong(play(3, { hand: "b", rg: 1 }))], [false, true]);
+  assert.deepEqual([isWrong(play(3, { hand: "a" })), isWrong(play(3, { hand: "b", rg: 1, tq: 1 }))], [false, true]);
 });
 
 test("Google in the iPhone app: the code from the sheet works once, and only with the app's own secret", async (t) => {
@@ -667,4 +667,26 @@ test("Google in the iPhone app: a code is worth nothing after two minutes", asyn
   Date.now = () => real() + 121e3;
   t.after(() => (Date.now = real));
   assert.equal((await d.post("google/app", { code, verifier: "mine" })).code, "expired");
+});
+
+test("answers are counted by the app's rules: sizes, what has no grade any more, and nothing a browser sends stops a save", async () => {
+  const { tallyOf, isWrong } = await import("../src/tally.js");
+  const { flatten } = await import("../../web/js/leaks.js");
+  const bet = { t: 1000, k: "btn-bb-Kd8c5h|0.1.1.2s.0", d: "turn-barrel", s: 2, c: [47, 43], b: [46, 24, 13, 3], p: "BTN", acts: ["x", "b3.3", "b7.5", "b13"], f: [0, 100, 0, 0], e: [4, 6, 5.9, 4.6], pot: 10, off: 0.001, n: "BTN vs BB, raised pot" };
+  const river = { ...bet, s: 3, b: [46, 24, 13, 3, 22] };
+  const hands = [
+    { ...bet, a: 1, g: "best", l: 0 },
+    { ...bet, a: 3, g: "blunder", l: 1.4, sz: "w", pg: "blunder", sb: 1, sl: 1.4 }, // a wrong size
+    { ...bet, a: 3, g: "blunder", l: 1.4 }, // the same from before sizes were kept
+    { ...bet, a: 2, g: "unsure", l: null, sz: "u", pg: "best" }, // right, and its size open
+    { ...river, a: 2, g: "blunder", l: 0.9 }, // marked down for the size of a river bet
+    { ...bet, a: 0, g: "blunder", l: 2 },
+  ];
+  const t = tallyOf("sessions", { hands });
+  const app = hands.map((a) => flatten([{ start: 1, hands: [a] }])[0]?.score ?? null);
+  assert.deepEqual([t.n, t.graded, t.good, t.wrong], [6, app.filter((x) => x !== null).length, app.filter((x) => x === 100).length, app.filter((x) => x !== null && x < 100).length]);
+  assert.deepEqual(hands.map(isWrong), app.map((x) => x !== null && x < 100));
+  assert.deepEqual(hands.slice(0, 4).map(isWrong), [false, true, true, false]);
+  const odd = [null, 7, "x", {}, { g: "toString" }, { g: "best", sz: "w", pg: "constructor" }, { g: "blunder", s: 2, acts: [1, 2], f: [1, 2], e: [1, 2], a: 1, off: 0, pot: 0, b: "zz", c: [1] }];
+  assert.equal(tallyOf("sessions", { hands: odd }).n, odd.length);
 });

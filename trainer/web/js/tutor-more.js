@@ -3,6 +3,7 @@
 import { quizAsk, quizCard, quizChips, quizSpot, running } from "./tutor-quiz.js";
 import { choicesCard } from "./tutor-choices.js";
 import { WALK, walkAsk, walkCard, walkChips, walkSpot } from "./tutor-walk.js";
+import { COACH, coachAsk, coachCard, coachChips, coachSpot } from "./tutor-ask.js";
 import { PLAYED, playedAsk, playedCard, playedChips } from "./tutor-played.js";
 import { LESSON, lessonAsk } from "./tutor-lesson.js";
 import { factsFor, noteTalk } from "./tutor-memory.js";
@@ -11,7 +12,7 @@ import { planCard, versusCard, whatifCard } from "./tutor-ahead-card.js";
 import { momentCard } from "./tutor-review.js";
 
 /** Markers drawn here, for CARDS in tutor-cards.js. */
-export const MORE_CARDS = { quiz: quizCard, spots: compareCard, moment: momentCard, choices: choicesCard, walk: walkCard, played: playedCard, plan: planCard, whatif: whatifCard, against: versusCard };
+export const MORE_CARDS = { quiz: quizCard, spots: compareCard, moment: momentCard, choices: choicesCard, walk: walkCard, coach: coachCard, played: playedCard, plan: planCard, whatif: whatifCard, against: versusCard };
 
 export const COMPARE = "Compare with a spot that plays differently";
 const WHY = "Why do these two spots differ?";
@@ -33,9 +34,11 @@ export function ownAsks(d, chat) {
 /** Asked for when an answer was cut off. */
 export const FINISH = "Go on where you stopped";
 /** The quiz question or the step of a hand that was answered last, when the talk is about it. */
-const spotOf = (chat) => (running(chat) ? quizSpot(chat) || walkSpot(chat) : walkSpot(chat) || quizSpot(chat));
+const spotOf = (chat) => coachSpot(chat) || (running(chat) ? quizSpot(chat) || walkSpot(chat) : walkSpot(chat) || quizSpot(chat));
 /** An answer the app gives by itself, without Claude: {text, shown?, about?}, or null. */
 export function reply(text, chat) {
+  const asked = coachAsk(text, chat);
+  if (asked) return asked;
   // With a hand of the player's own on the table, "go on" means that one.
   const own = playedAsk(text, chat) || (running(chat) ? quizAsk(text, chat) || walkAsk(text, chat) : walkAsk(text, chat) || quizAsk(text, chat));
   if (own) return own;
@@ -75,13 +78,13 @@ export function after(chat) {
 }
 /** The buttons under a chat. A running quiz has its own; otherwise two offers join the usual list. `front`: over the list of the front page, which has the walk itself. */
 export function chips(chat, usual, off, front) {
-  const own = playedChips(chat, off) || (running(chat) ? quizChips(chat) || walkChips(chat, off) : walkChips(chat, off) || quizChips(chat));
+  const own = coachChips(chat) || playedChips(chat, off) || (running(chat) ? quizChips(chat) || walkChips(chat, off) : walkChips(chat, off) || quizChips(chat));
   const end = chat.turns.at(-1);
   if (own) return end?.cut && !off ? [FINISH, ...own] : own;
   const last = end?.text || "";
   const said = (t) => chat.turns.some((x) => x.text === t);
   const both = !!(chat.ctx.decision || chat.attempt) && !chat.versions && !chat.turns.some((t) => /\[\[choices/.test(t.text));
-  if (off) return (chat.versions ? [!said(PLAYED) && PLAYED] : chat.ctx.decision ? [both && CHOICES, ...ownAsks(chat.ctx.decision, chat).slice(0, 2), ...away(chat)] : [both && CHOICES, !said(LESSON) && LESSON, !front && WALK]).filter(Boolean);
+  if (off) return (chat.versions ? [!said(PLAYED) && PLAYED] : chat.ctx.decision ? [both && CHOICES, ...ownAsks(chat.ctx.decision, chat).slice(0, 2), ...away(chat)] : [both && CHOICES, !said(LESSON) && LESSON, !front && COACH, !front && WALK]).filter(Boolean);
   if (end?.cut) return [FINISH, ...usual().slice(0, 2)];
   // What fits the last answer comes first, then one thing the app can show.
   const next = (end?.role === "assistant" && end.next) || [];

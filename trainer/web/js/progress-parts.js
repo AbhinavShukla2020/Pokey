@@ -1,7 +1,8 @@
 // The parts of Progress that draw what skills.js finds: the trend, the map of situations, habits against the
 // solver, the hands to look at again, and the week. Each returns an element; what a tap does comes in from progress.js.
 import { h, fill, pct, clamp, ago } from "./util.js";
-import { STREETS, GRADES, toDo } from "./model.js";
+import { STREETS, labelOf, toDo } from "./model.js";
+import { storedAs, wrongSize } from "./size-mark.js";
 import { mixBars } from "./grid.js";
 import { cardRow } from "./table.js";
 import { icon } from "./app.js";
@@ -270,8 +271,8 @@ export function reviewView(all, act, state) {
     const loss = lossOf(m);
     return h("li", { class: on ? "open" : "" }, h("button.missrow", { type: "button", "aria-expanded": String(on), onclick: () => ((state.open = on ? null : id), draw(on ? ".missrow" : ".open .missrow")) },
       m.c?.length === 2 && cardRow(m.c, { small: true }),
-      h("span.grow", h("b", m.n || "A hand"), h("small.soft", `You chose to ${low(m.a)}, the solver would ${low(best)}`)),
-      h("span.misscost", h("b", { class: m.score < 100 ? "bad" : "" }, loss ? unit().say(loss) : GRADES[m.g].label), h("small.soft", ago(m.t)))),
+      h("span.grow", h("b", m.n || "A hand"), h("small.soft", `${wrongSize(storedAs(m)) ? "Wrong size. " : ""}You chose to ${low(m.a)}, the solver would ${low(best)}`)),
+      h("span.misscost", h("b", { class: m.score < 100 ? "bad" : "" }, loss ? unit().say(loss) : labelOf(storedAs(m))), h("small.soft", ago(m.t)))),
     on && h("div.missmore",
       m.b?.length > 0 && h("div.wrap", h("span.soft", "Board"), cardRow(m.b, { small: true })),
       mixBars(m.x, inWords(m, m.f.map((x) => x / 100)), { ev: m.e, pot, chosen: m.a, own: unit() }),

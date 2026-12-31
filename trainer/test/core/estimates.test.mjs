@@ -39,17 +39,19 @@ test("an estimate is never graded, whatever the figures say", () => {
   assert.doesNotMatch(facts, /Grade: |Solver play/);
 });
 
-test("a river play that is seldom made and loses under 1.5% has no grade; sizes are graded", () => {
+test("a river play that is seldom made and loses under 1.5% has no grade, and a river size has none", () => {
   const g = (freq, ev, i) => M.grade(river(freq, ev), i);
   assert.equal(g([0.98, 0.02, 0], [10, 9.8, 5], 1).grade, "unsure", "1% behind");
   assert.ok(Math.abs(g([0.98, 0.02, 0], [10, 9.8, 5], 1).near - 0.2) < 1e-9);
   assert.equal(g([0.98, 0.02, 0], [10, 9.99, 5], 1).grade, "unsure", "a tenth of that as well");
-  assert.equal(g([0.98, 0.02, 0], [10, 10, 5], 1).grade, "good", "level");
-  assert.equal(g([0.98, 0.02, 0], [10, 9.6, 5], 1).grade, "inaccuracy", "2% behind");
-  assert.equal(g([0.8, 0.2, 0], [10, 9.8, 5], 1).grade, "good", "made often enough");
-  assert.equal(g([0.02, 0.98, 0], [9.99, 10, 9.6], 2).grade, "inaccuracy", "the wrong size of the right play");
+  assert.equal(g([0.98, 0.02, 0], [10, 10, 5], 1).thin, true, "level, but made too seldom to be called right on a river (RIVER_RIGHT)");
+  assert.equal(g([0.98, 0.02, 0], [10, 7.2, 5], 1).grade, "blunder", "14% behind");
+  assert.equal(g([0.8, 0.2, 0], [10, 9.8, 5], 1).thin, true, "one time in five as well");
+  assert.equal(g([0.65, 0.35, 0], [10, 9.8, 5], 1).grade, "good", "made often enough");
+  const size = g([0.02, 0.98, 0], [9.99, 10, 7.2], 2);
+  assert.deepEqual([size.grade, size.under], ["unsure", "bet"], "a bet is right, but this size earns less than a check: not wrong, since river sizes are not graded, and not right");
   assert.equal(M.grade({ ...river([0.98, 0.02, 0], [10, 9.8, 5]), street: 2, board: parse("Ks8c5h2s") }, 1).grade, "unsure", "a turn by the same line");
-  assert.equal(M.grade({ ...river([0.98, 0.02, 0], [10, 9.6, 5]), street: 2, board: parse("Ks8c5h2s") }, 1).grade, "inaccuracy", "over it as before");
+  assert.equal(M.grade({ ...river([0.98, 0.02, 0], [10, 9, 5]), street: 2, board: parse("Ks8c5h2s") }, 1).grade, "mistake", "over it as before");
 });
 
 const line = { n: 6, hero: 5, cards: parse("AhKd"), acts: ["f", "f", "f", "r5", "f", "c", "x", "b6", "c", "x", "x", "x", "b16", "c"] };
@@ -86,7 +88,9 @@ test("after a stored flop kept marks stay, but for a river play that is seldom m
   const k = keep("92", [flop, spot(9, 2, mark("mistake", 0.047)), spot(12, 3, mark("inaccuracy", 0.012))]);
   assert.deepEqual(known(k.h, k.key).map((y) => y.g.grade), ["best", "mistake", "unsure"]);
   assert.equal(known(k.h, k.key)[2].said, undefined, "nor the reason why it was wrong");
-  const j = keep("93", [flop, spot(12, 3, mark("mistake", 0.04))]);
+  const river14 = spot(12, 3, mark("mistake", 0.14));
+  river14.d.ev = [10, 7]; // 14% behind by its own figures as well
+  const j = keep("93", [flop, river14]);
   assert.deepEqual(known(j.h, j.key).map((y) => y.g.grade), ["best", "mistake"]);
 });
 
@@ -115,8 +119,8 @@ test("answers from the bot table: those from an estimate, and all from before th
   assert.deepEqual(flatten([{ start: 1, hands: [old(), known, flop] }]).map((a) => a.k + a.s).sort(), [flop.k + 1, known.k + 2].sort());
   // Practice, a river from before the line: 1% behind and seldom made. With today's margin noted it keeps what it was given.
   const r = old({ d: "river-bet", k: "btn-bb-Kd8c5h|0.2s.7d", s: 3, l: 0.09, x: undefined, off: 0.0001, g: "inaccuracy" });
-  assert.deepEqual([r, { ...r, l: 0.3 }, { ...r, f: [30, 70] }, { ...r, ac: 0.015 }].map(noLonger), [true, false, false, false]);
-  assert.deepEqual([{ ...r, s: 2 }, { ...r, s: 2, l: 0.3 }].map(noLonger), [true, false], "a turn too");
+  assert.deepEqual([r, { ...r, l: 1.3 }, { ...r, f: [30, 70] }, { ...r, ac: 0.15 }].map(noLonger), [true, false, false, false]);
+  assert.deepEqual([{ ...r, s: 2 }, { ...r, s: 2, l: 0.5 }].map(noLonger), [true, false], "a turn too");
 });
 test("the totals of a table that was cleaned once lose these marks too, and only once", () => {
   const s = [{ start: 1, play: { n: 6, kind: "mix", hands: 5, won: 0, sq: 1, evLost: 3 }, hands: [old(), old({ x: { hand: "h2", did: "x", rg: 1 }, l: 1, g: "mistake" })] }];

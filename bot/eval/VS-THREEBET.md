@@ -69,3 +69,19 @@ QQ or better and AK they raise again, as today.
 
 **None of the 27 is hard.** Each hand catches at most two of the five players: the pairs and the pretty calls catch *scared* and one other, the folds catch *attached*, and 75s and 86s *pretty* as well. Only one hand (AQs v BB) now catches nobody, where 16 did before, so the drill deals fewer dull hands on Adapts. Nothing was changed after the count.
 Why: the clear hands are the ends of the range. Those that would fool most players are close, and close hands are not graded.
+
+## All flops of the library, December 31, 2026
+
+The same rule and limits, with every flop the thin-pots run solved: `redo.sh` again. The hands of both players, the equities and the charts are the same as before, so only the values moved. The two sections above are the state of December 30.
+
+| Pot | Flops | Call | Fold | Close | Chart calls that are clear folds | Halves of the flops apart |
+|---|---|---|---|---|---|---|
+| BTN v BB | 95 -> 174 | 12 -> 15 | 11 -> 11 | 36 -> 33 | 18% (limit 30%) | 0 of 59 (limit 5%) |
+| BTN v SB | 99 -> 180 | 14 -> 14 | 10 -> 12 | 30 -> 28 | 19% | 0 of 54 |
+| CO v BTN | 88 -> 157 | 6 -> 7 | 2 -> 3 | 22 -> 20 | 7% | 0 of 30 |
+
+- **Values** moved by 0.10 to 0.13 bb on average and by 0.43 at most, none by more than its old error. The errors fell by about a tenth, not by a quarter as flops alone would give: the other 3-bettor and the share of the pot do not shrink with more flops.
+- **What the app says** (the line of 1.4 included) changed for 8 hands, each from no verdict to one. No verdict turned round and none was withdrawn. Now a call: AJs, KQs, 54s v BB, 44 v SB, 44 in CO v BTN. Now a fold: 97s, T8s, T7s v SB.
+- In the table alone JTs in CO v BTN went from fold to close. The app never called it wrong there, for it was under the 1.4 line.
+- **Dealt:** 34 hands, 27 before. CO v BTN still has too few (2 calls, 1 fold) and is only graded.
+- **Hard:** one hand, 54s v BB. Three of the five players fold it. The players are as they were written down.

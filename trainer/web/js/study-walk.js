@@ -10,8 +10,10 @@ import { cardAt, equityBar, equityCurve, isCard, nextCard, reachAfter, readCombo
 import { runouts } from "./study-runouts.js";
 import { canSimplify, simplePanel, spotOf } from "./study-simple.js";
 import { whyPanel } from "./study-why.js";
+import { onward, storyPanel } from "./hand-river.js";
+import { suitsOf } from "./study-say.js";
 import { comboOf, postDealer, quizPanel } from "./study-quiz.js";
-import { bucketsPanel, chart, comboTile, everyCombo, filterChips, filterPanel, filtered, handSays, hoverCard, kindsPanel, madeKey, madeOf, noFilter, totals, viewSays, viewsFor } from "./study-view.js";
+import { bucketsPanel, chart, comboTile, everyCombo, filterChips, filterPanel, filtered, handSays, hoverCard, kindsPanel, madeKey, madeOf, matcher, noFilter, totals, viewSays, viewsFor } from "./study-view.js";
 import { otherBets } from "./menu.js";
 import { toolbar, visited } from "./study-saved.js";
 import { SetTree, canSet, compareWith, editStrategy } from "./study-lock.js";
@@ -158,6 +160,41 @@ export function walk(el, o) {
       if (String(e?.message || e) !== "stopped") toast(plain(e));
     }
   }
+  /** The hand `c` of player `p` on to its next decision: a street of the line that is not solved yet, or a new card after the usual plays. */
+  async function dealOn(p, c, open) {
+    dropStep();
+    const me = (step = { on: true });
+    const live = () => step === me;
+    const tree = o.tree;
+    const { steps, at } = pos;
+    const run = async () => {
+      if (open < steps.length) return await tree.node(steps.slice(0, open + 1)), { steps, at };
+      const x = await onward(tree, steps, p, c, live);
+      if (x.end || !live()) return x;
+      const out = [...x.steps];
+      if (x.over) return { steps: out, at: out.length };
+      let v = await tree.node(out.slice(0, -1));
+      out.push(name(pick(tree.deck(v.board).filter((y) => !COMBOS[c].includes(y)))));
+      for (v = await tree.node(out); v.player !== p && live(); v = await tree.node(out)) out.push(v.acts.reduce((a, y, i) => (y.t !== "f" && (a < 0 || v.mix[i] > v.mix[a]) ? i : a), -1));
+      return { steps: out, at: out.length };
+    };
+    try {
+      if (halted) await halted, (halted = null);
+      if (!live()) return;
+      const job = run();
+      under = job.catch(() => {});
+      const x = await job;
+      if (!live()) return;
+      step = null;
+      if (x.end) return toast(x.end), void render();
+      set({ ...x, k: CLASS[c], combo: c, who: null, filter: loose() });
+    } catch (e) {
+      if (!live()) return;
+      step = null;
+      render();
+      if (String(e?.message || e) !== "stopped") toast(plain(e));
+    }
+  }
   /** What the other card changes, for as long as the decision it led to is on the screen. */
   async function sayStep(v, st, k, one) {
     const f = from;
@@ -225,7 +262,7 @@ export function walk(el, o) {
         });
       } else if (p.kind === "card") {
         const c = pos.steps[j];
-        items.push({ board: c ? [card(parse(c)[0], { small: true })] : h("span.slot", "?"), title: STREETS[p.prev.street + 1], sub: num(finalPot(p)), hint: "Pick the card", now, onView: view, ...(c && by?.j === j && { step: { lower: ends[0], higher: ends[1], go: stepCard, busy: step ? `${pretty(step.c)}\u2026` : "" } }) });
+        items.push({ board: c ? [card(parse(c)[0], { small: true })] : h("span.slot", "?"), title: STREETS[p.prev.street + 1], sub: num(finalPot(p)), hint: "Pick the card", now, onView: view, ...(c && by?.j === j && { step: { lower: ends[0], higher: ends[1], go: stepCard, busy: step?.c !== undefined ? `${pretty(step.c)}\u2026` : "" } }) });
       } else items.push({ end: p.kind === "fold" ? "Fold" : p.prev.board.length === 5 ? "Showdown" : "All-in", sub: `Pot ${num(finalPot(p))}`, now, onView: view });
     }
     // One tap to the next card when nobody bets any more, as the seats still to act are before the flop.
@@ -392,7 +429,7 @@ export function walk(el, o) {
       const x = pos.k === null ? null : own.c.all[pos.k];
       fill(readout, pos.k !== null && acting ? null : pos.k === null ? [viewSays(own.lens, own.c, names[p]), own.lens === "weight" && madeKey([p, 1 - p].map((q) => [names[q], v.reach[q]]), v.board)] : [h("b", className(pos.k)), " ", !x ? `is not in ${names[p]}'s range` : [x.freq && v.acts.map((a, i) => [x.freq[i], a]).filter(([f]) => f >= 0.005).map(([f, a]) => `${actLabel(a, { pot: v.pot })} ${share(f)}`).join(", "), x.ev !== null && !v.unpriced && `EV ${ev2(x.ev)}`, x.eq !== null && `equity ${pct(x.eq)}`].filter(Boolean).join(", ")]);
       fill(chips, filterChips(pos.filter, v, refilter));
-      fill(tab, { over, hands: () => hands(v, st, own, eq, choose, () => (drawTab(), drawActs())), kinds, eq: spreadOut, next: () => cards(v, v.reach, p, passive(v, st)), simple: () => simplePanel({ tree: o.tree, v, st, names, open: (row) => o.open({ mode: "solver", solve: true, tree: row.tree, spot: spotOf(row, o.title, names) }) }), quiz, filter: () => filterPanel(pos.filter, { v, acting, span: own.c.span, change: refilter }) }[pos.tab]());
+      fill(tab, { over, hands: () => hands(v, st, own, eq, choose, () => (drawTab(), drawActs())), kinds, eq: spreadOut, next: () => cards(v, v.reach, p, passive(v, st)), simple: () => simplePanel({ tree: o.tree, v, st, names, open: (row) => o.open({ mode: "solver", solve: true, tree: row.tree, spot: spotOf(row, o.title, names) }) }), quiz, filter: () => filterPanel(pos.filter, { v, acting, span: own.c.span, change: refilter, blockers: true }) }[pos.tab]());
     };
 
     const follow = (i) => (pos.steps[st.length] === i ? goTo(st.length + 1) : toLine([...st, i]));
@@ -413,9 +450,24 @@ export function walk(el, o) {
         v.hint ? h("p.notice", HINT_SAY) : offLine({ street: v.street, view: v }) && h("p.notice", RARE_SAYS),
         !t ? h("p.notice", hand ? `The filter leaves no ${className(pos.k)}.` : "No hand fits the filter.")
           : hand ? h("div.act-foot", h("p.soft.small.num", [has > 0 && `${pct(has)} equity`, ...(v.unpriced ? [] : [`worth ${evs(t.ev)}`])].filter(Boolean).join(", ")), tutorLink(async () => says.told(await topic(v, st, pos.k)), `Ask about ${className(pos.k)}`))
-            : picked && h("p.soft.small", `${names[me]} never has ${className(pos.k)} here, so these are the numbers of the whole range.`)), cardStep, says.el);
+            : picked && h("p.soft.small", `${names[me]} never has ${className(pos.k)} here, so these are the numbers of the whole range.`)), groupBox, cardStep, says.el);
+      sayGroup(hand);
       sayStep(v, st, hand ? pos.k : null, one);
       says.show({ v, names, tree: o.tree, steps: st, title: o.title, ...(o.quizId && { id: `${o.quizId}|${st.join(".")}` }) }, hand ? pos.k : null, one, () => topic(v, st, hand ? pos.k : undefined));
+    };
+    /** What the filter leaves, in a sentence: how it is played next to the others, and why. */
+    const groupBox = h("div.group-says", { role: "status", hidden: true });
+    let groupAsk = 0;
+    const sayGroup = async (hand) => {
+      const id = ++groupAsk;
+      const f = pos.filter;
+      if (hand || !own.mine || !own.c.on || !eq) return void (groupBox.hidden = true);
+      const { groupSays } = await import("./group-say.js");
+      if (id !== groupAsk) return;
+      const m = eq.by[me];
+      const x = groupSays({ v, eq, names, filter: f, fits: matcher(f, v, v, m), base: f.holds?.length ? matcher({ ...f, holds: [] }, v, v, m) : () => true }); // without a card held, everything else in the range is the other side
+      fill(groupBox, x && [h("h3", "How these hands are played"), h("p", x.text), x.figures && h("p.soft.small.num", x.figures)]);
+      groupBox.hidden = !x;
     };
     /** What there is to say and to do about the decision as a whole. */
     const over = () => {
@@ -524,7 +576,9 @@ export function walk(el, o) {
     const only = alone && pos.combo !== null && CLASS[pos.combo] === k && reach[pos.combo] > 0 ? pos.combo : null;
     const tile = (x) => comboTile({ combo: x, board: v.board, w: reach[x], f: acting ? v.at(x) : null, acts: v.acts, pot: v.pot, eq: eq?.by[p].get(x), each: alone, ev: !v.unpriced, dim: !c.reach[x], pressed: alone && acting ? only === x : undefined,
       onPick: () => (alone ? acting && ((pos.combo = only === x ? null : x), again()) : choose(CLASS[x])) });
-    return h("div.stackv", h("div.wk-say", h("h3", alone ? `${className(k)} by suit` : "Hands in the filter"), h("span.soft.num", count(has))),
+    const one = acting && alone && t ? suitsOf(v, reach, k, only)?.c ?? null : null;
+    return h("div.stackv", one !== null && storyPanel({ tree: o.tree, steps: pos.steps, names, title: o.title, p, c: one, at: st.length, goTo, on: (c2, open) => dealOn(p, c2, open) }),
+      h("div.wk-say", h("h3", alone ? `${className(k)} by suit` : "Hands in the filter"), h("span.soft.num", count(has))),
       !alone && t && !v.unpriced && h("p.soft.num", `On average EV ${evs(t.ev)}.`),
       h("div.combo-tiles", list.map(tile)),
       pool.length > list.length && h("p.soft.small", `The ${list.length} most common of ${pool.length}.`),

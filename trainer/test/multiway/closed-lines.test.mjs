@@ -5,10 +5,14 @@ import assert from "node:assert/strict";
 import { load, stop } from "../tutor/app.mjs";
 
 const [L, D, M, W, MW, C, G, H, R, X, Live, S, Card, F, Lead, T] = await Promise.all(["multiway-lib", "drills", "model", "why", "multiway", "cards", "guessed-answers", "how-exact", "retest", "crowd", "multiway-live", "lesson-spots", "tutor-spotcard", "tutor-facts", "tutor-lead", "tutor-spot"].map((f) => load(`${f}.js`)));
+L.TURNS.shown = true; // turns are not shown for now (hidden-turns.test.mjs); what is tested here has to hold once they are again
 const { MULTI_LESSONS } = await load("multiway-lessons.js");
 const { LESSONS } = await load("lessons.js");
 const { endlessMix } = await load("mix.js");
 const { openQuestion } = await load("practice-open.js");
+const P = await load("plain-multi.js");
+const Crowd = await load("tutor-crowd.js");
+const Bot = await load("playbot.js");
 after(stop);
 // Flops with marks are closed in the table like the others; what is said there instead has its own test (marked.test.mjs).
 const ix = (await L.multiIndex()).filter((e) => !e.marks);
@@ -189,5 +193,67 @@ test("an answer on a turn solved on the device goes by the device's lines, with 
     assert.deepEqual([a, { ...a, np: 3 }, { ...a, np: 4 }].map(G.noLonger), [true, false, true]);
   } finally {
     Object.assign(row, was[0]), Object.assign(kept, was[1]);
+  }
+});
+
+test("three-player turns solved on the device, while their line is closed: a true reason everywhere, no grade, and none is solved or dealt", async () => {
+  const row = L.DOUBT.device[2];
+  const was = row[3];
+  try {
+    row[3] = null;
+    assert.equal(L.doubtOf(2, 3, true), null);
+    assert.equal(L.notYet(2, 3, true), L.CHECKING);
+    for (const [s, n, here] of [[2, 3, false], [2, 4, true], [3, 3, true], [2, 2, true], [1, 3, true]]) assert.notEqual(L.notYet(s, n, here), L.CHECKING);
+    // A stored turn taken for one solved on the device: the same data, only where it comes from differs.
+    let n = 0;
+    for (const e of ix.filter((x) => x.live === 3)) {
+      const pot = new L.Pot((await L.openPot(e.id)).data.buffer);
+      const s = pot.streets.find((x) => x.cards.length === 4);
+      if (!s) continue;
+      Object.assign(s, { live: true, settled: true });
+      const v = pot.node(s.k);
+      assert.deepEqual([v.street, v.many, v.solvedHere, v.doubt, v.notYet], [2, 3, true, null, L.CHECKING]);
+      const c = [...v.hands.keys()].find((y) => v.reach[v.p][y] > 0.3);
+      const d = MW.decision(v, [...C.COMBOS[c]].reverse());
+      assert.ok(H.howExact(v).say.endsWith(L.CHECKING));
+      assert.ok(Crowd.openLine(d).startsWith(L.CHECKING) && Crowd.roughAt(v).startsWith(L.CHECKING));
+      d.acts.forEach((_, i) => {
+        assert.equal(M.grade(d, i).grade, "unsure");
+        assert.equal(M.grade(d, i, { simple: true }).grade, "unsure");
+        const w = W.why(d, i);
+        assert.ok(w.lines[0].includes(L.CHECKING) && w.plain.text.startsWith(L.CHECKING), w.plain.text);
+        assert.ok(P.plainMulti(d, i).text.startsWith(L.CHECKING));
+        const said = plain([...w.lines, w.tip, w.plain.text, w.plain.tip, W.hint(d), ...d.multi.facts()].join("\n"));
+        assert.doesNotMatch(said, JUDGES, said);
+        assert.doesNotMatch(said, /too rough to say/);
+      });
+      n++;
+    }
+    assert.ok(n >= 3, `${n} turns`);
+    // Older answers: neither right nor wrong any more, whatever they were graded.
+    for (const g of ["best", "good", "mistake", "blunder"]) for (const np of [3, undefined]) assert.equal(G.noLonger({ s: 2, k: "mw|co-btn-bb-Kd8c5h|0.0.0~2s.1", acts: ["x", "b4"], g, l: 3, pot: 10, np }), true);
+    // Practice solves ahead rivers only, and deals no such turn.
+    const late = D.drill("mw-late");
+    assert.deepEqual(L.gradedStreets(late.plan, { saw: [3], here: true }), [3]);
+    const signal = new AbortController().signal;
+    for (let i = 0; i < 3; i++) await D.stock(late, { signal });
+    let here = 0;
+    const look = (d) => {
+      const v = d.multi?.node;
+      if (!v || d.marks) return;
+      assert.notEqual(v.doubt, null, d.key);
+      if (v.solvedHere) (here++, assert.equal(v.street, 3, d.key));
+    };
+    for (let i = 0; i < 40; i++) look(await late.make({ level: 1 + (i % 3) }));
+    assert.ok(here > 0, "some were solved here");
+    const mix = endlessMix({ solve: async () => false });
+    for (let i = 0; i < 40; i++) look(await mix.source({ avoid: new Set(), signal }));
+    // The bot table: said, and nothing is solved for it.
+    const notes = [{ street: 2, at: 0, state: "wait" }];
+    let asked = 0;
+    await Bot.gradeCrowd({}, { street: 2, from: 0, known: true, seats: [0, 1, 2] }, notes, async () => asked++, 1000);
+    assert.deepEqual([asked, notes[0].state, notes[0].why], [0, "none", L.CHECKING]);
+  } finally {
+    row[3] = was;
   }
 });

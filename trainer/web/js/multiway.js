@@ -12,7 +12,7 @@ import { actColor, actLabel, counts, grade, isAggro, price, rival } from "./mode
 import { told } from "./told.js";
 import { MARK_SAY, NO_MARK, howExact } from "./how-exact.js";
 import { hintMulti } from "./hints-multi.js";
-import { and, betShare, byKind, CROWD_DRILLS, doubtOf, exactness, foldShare, gradedStreets, history, judge, kindNames, kindOf, makeup, multiIndex, NUMBERS, openPot, seatsAt } from "./multiway-lib.js";
+import { and, betShare, byKind, CROWD_DRILLS, doubtOf, exactness, foldShare, gradedStreets, history, judge, kindNames, kindOf, makeup, multiIndex, NUMBERS, openPot, seatsAt, turnSay } from "./multiway-lib.js";
 import { canGoOn, goOn, placeAt, solveStreet } from "./multiway-solve.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { KIND, against, closest, ends, scene, side } from "./multiway-read.js";
@@ -252,6 +252,7 @@ async function dealMarked(d, opt = {}) {
 /** A decision (model.js) from a place in a stored pot. */
 export function decision(at, cards, extra = {}) {
   const v = at.priced();
+  if (v?.veiled) throw Object.assign(new Error(turnSay(v)), { ungraded: true });
   const x = v?.at(combo(...cards));
   if (!x) throw new Error("This hand no longer comes this way in the stored solution.");
   const key = `mw|${v.from.id}|${v.key}`;

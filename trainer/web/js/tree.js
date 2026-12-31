@@ -4,7 +4,7 @@ import { sum } from "./util.js";
 import { CLASS, COMBOS, name, parse } from "./cards.js";
 import { leanAgainst, live, solveSpot, solvedNode } from "./engine.js";
 import { entries, listOf, stored } from "./stored.js";
-import { RARE } from "./model.js";
+import { RARE, isAggro } from "./model.js";
 import { closeUnder, MENU, NOT_STORED, OLD_FLOP, deviceFlops, noFlop, recorded, simplified, ungraded, wrongFrom } from "./menu.js";
 
 const NC = 1326;
@@ -234,7 +234,7 @@ export class Tree {
     return { player: s.p, acts: s.acts, hands };
   }
 
-  /** {rare, seldom, then} on the way to `key`, see NodeView. model.RARE is the line below which nothing is graded. */
+  /** {rare, seldom, then, led} on the way to `key`, see NodeView; `led`: on the turn the player who acts first bet, or somebody raised (turnDoubt in model.js). model.RARE is the line below which nothing is graded. */
   way(key) {
     const steps = key ? key.split(".") : [];
     while (/[cdhs]/.test(steps.at(-1) || "")) steps.pop();
@@ -244,7 +244,8 @@ export class Tree {
     if (!v) return { rare: 1 };
     const share = v.mix[i] ?? 1;
     const seldom = v.seldom?.map((x, p) => (p === v.player ? Math.min(x, share) : x));
-    return { rare: Math.min(v.rare ?? 1, share), seldom, then: v.then || (share < RARE ? v.reach : undefined) };
+    const led = v.led || (v.street === 2 && isAggro(v.acts[i]) && (v.player === 0 || v.toCall > 0)) || undefined;
+    return { rare: Math.min(v.rare ?? 1, share), seldom, then: v.then || (share < RARE ? v.reach : undefined), led };
   }
   keep(key, from, n, extra) {
     const p = n.player;

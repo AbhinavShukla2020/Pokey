@@ -22,6 +22,7 @@ function load(out, run) {
 /**
  * What each kind of hand does on average over many solved spots, one column at a time: rule names one in late-rules.json, part a table inside it.
  * does: "bets", "folds" or "sizes" (then the figures are shares of the pot, drawn against one and a half pots); held: [[sentence, its name under `held`]] with how often it was so.
+ * `short`: names for the columns; those after the last name are not shown.
  */
 export function measured({ rule, part, does = "bets", held = [], intro, short }) {
   const out = h("div.stackv");
@@ -47,7 +48,7 @@ export function measured({ rule, part, does = "bets", held = [], intro, short })
       fill(say, `${does === "sizes" ? "The bets of each kind as a share of the pot" : `How often each kind ${does}`}, averaged over ${t.columns[k][1]} spots.${last !== null && last !== k ? ` The thin line: ${short ? short[last].toLowerCase() : t.columns[last][0].toLowerCase()}.` : ""}`);
       last = k;
     };
-    const el = [seg(t.columns.map(([n], i) => [i, short ? short[i] : n]), 0, show, "Situation"), h("div.lm-rows", rows.map((r) => r.el)), say,
+    const el = [seg((short ? t.columns.slice(0, short.length) : t.columns).map(([n], i) => [i, short ? short[i] : n]), 0, show, "Situation"), h("div.lm-rows", rows.map((r) => r.el)), say,
       held.length > 0 && h("ul.lm-held", held.map(([words, k]) => h("li", h("b.num", `${all.held[k][0]} of ${all.held[k][1]}`), h("span", words))))];
     show(0);
     return el;

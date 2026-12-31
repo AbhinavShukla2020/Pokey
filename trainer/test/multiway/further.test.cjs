@@ -14,6 +14,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     if (ONLY && !ONLY.split(",").includes(`${w}-${theme}`)) continue;
     const phone = w < 700;
     const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone });
+    // Turns solved on the device are not shown for now (hidden-turns.test.cjs); here they are, to see that solving them works.
+    await ctx.route(/\/js\/multiway-lib\.js/, async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, body: (await x.text()).replace("shown: false", "shown: true") }); });
     if (SLOW) await slow(ctx, +SLOW);
     const p = await ctx.newPage();
     p.setDefaultTimeout(120000);
@@ -76,6 +78,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const first = await said();
     ok(/Solved on this device/.test(first), at("the first answer is there, and the device goes on"));
     await look("going-on");
+    const closed = await p.evaluate(() => import("/js/multiway-lib.js").then((L) => L.doubtOf(2, 3, true) === null && L.CHECKING));
+    if (closed) {
+      ok(first.includes(closed), at("it says why nothing is graded there"));
+      ok(/\d+%/.test(await p.locator(".mw .tile").first().innerText()) && (await p.locator(".grid13 [data-k]").count()) === 169, at("the solution itself is shown"));
+    }
     // The player looks at a hand meanwhile: the better result must leave it open.
     await tap(p.locator(".grid13 [data-k]").nth(15));
     const picked = await p.locator(".mw-play h3").first().innerText();

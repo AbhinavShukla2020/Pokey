@@ -225,6 +225,7 @@ function solverPage() {
     h("p", "The solver subtracts rake of 5% of the pot, up to 4 bb. Your site's rake may be higher or lower, which matters most for weak hands in small pots."),
     h("h2", "How answers are graded"),
     h("p", "After the flop the grade follows how many big blinds you lost compared with the best action. Before the flop, where most lines have no such value, an answer is graded by how often the solver picks your action. Many decisions are close, and two good solutions can mix them differently. An action the solver takes often is never marked wrong."),
+    h("p", "How much you bet has a verdict of its own only where we tested one: on turns, and on some flops where a bet is far too big. On the river, and for raises, only the play itself is graded."),
     h("h2", "What it does not know"),
     h("p", "It does not know who you play against. A balanced answer limits what a strong opponent can take from you. Against a weak one, straying on purpose earns more. The last lesson shows how. Advice about how low-stakes players tend to play is common opinion among coaches. We found no good measurements for the smallest games."));
 }
@@ -242,6 +243,8 @@ export async function show(el, opt = {}) {
   let leave = null;
   let run = 0;
   const pg = pages("more", (id) => draw(id));
+  /** The calculators and the page of opening hands: in front on a wide screen, one level down on a phone, where they made More two screens long. */
+  const tools = () => [TOOLS.map((t) => tile(pg, t.id, t.name, t.blurb, t.icon)), link("study", "Opening hands on one page", "Four seats to learn by heart, or to print from a computer", () => go("opening", { from: "more" }))];
   const back = () => h("button.btn.quiet.small.back", { type: "button", onclick: () => pg.close() }, icon("M15 5l-7 7 7 7"), "More");
   async function draw(id) {
     const me = ++run;
@@ -249,12 +252,20 @@ export async function show(el, opt = {}) {
     leave = null;
     const tool = TOOLS.find((t) => t.id === id);
     if (tool) return void fill(el, back(), h("div.head", h("div", h("h1", tool.name), h("p.soft", tool.blurb + "."))), tool.make());
+    if (id === "tools") return void fill(el, back(), h("div.head", h("h1", "Calculators and charts")), h("div.mo-tiles", tools()));
     if (id === "solver") return void fill(el, back(), solverPage());
     if (id === "hands" || id?.startsWith("hand:")) {
       const at = h("div");
       fill(el, at);
       const m = await import("./handhistory.js");
       if (me === run) leave = m.show(at, { exit: () => pg.close(), key: id.slice(5), open: (k, page) => pg.open(page ? k : "hand:" + k), close: () => pg.close() });
+      return;
+    }
+    if (id === "again") {
+      const at = h("div");
+      fill(el, at);
+      const [m, { unitOf }] = await Promise.all([import("./own-again.js"), import("./handhistory.js")]);
+      if (me === run) leave = m.show(at, { unitOf, icon, open: (k) => pg.open(k), close: () => pg.close() });
       return;
     }
     if (id === "live" || id?.startsWith("live:")) {
@@ -274,9 +285,9 @@ export async function show(el, opt = {}) {
           h("div.mo-tiles", link("progress", "Progress", "How it is going and your biggest weakness", () => go("progress"), ".phone-only"),
             tile(pg, "hands", "My hands", "The ones you entered, or import from a poker site", CARDS),
             tile(pg, "live", "Session log", "Your live sessions: hours, results, and a warm-up before", CLOCK),
-            link(BOOK, "My playbook", "Your own plans, checked and drilled", () => go("playbook")))),
-        h("h2.mo-also", "Look up and work out"), h("div.mo-tiles.mo-tools", TOOLS.map((t) => tile(pg, t.id, t.name, t.blurb, t.icon)),
-          link("study", "Opening hands on one page", "Four seats to learn by heart, or to print from a computer", () => go("opening", { from: "more" }))),
+            link(BOOK, "My playbook", "Your own plans, checked and drilled", () => go("playbook")),
+            h("button.mo-tile.phone-only", { type: "button", onclick: () => pg.open("tools") }, icon(TOOLS[0].icon), h("span", h("b", "Calculators and charts"), h("small", "Equity, pot odds, combinations, opening hands"))))),
+        h("h2.mo-also.mo-front", "Look up and work out"), h("div.mo-tiles.mo-tools.mo-front", tools()),
         h("h2.mo-also", "Pokey itself"), h("div.mo-tiles.mo-tools", tile(pg, "settings", "Settings", "Your game, light or dark, practice and the tutor", GEAR),
           tile(pg, "account", "Account and data", "Where your history is kept, and Pokey on your phone", PERSON),
           tile(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO),
