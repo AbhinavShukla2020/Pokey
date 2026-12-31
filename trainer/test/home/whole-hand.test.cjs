@@ -1,4 +1,4 @@
-// NODE_PATH=<playwright>/node_modules URL=http://localhost:8171/ node whole-hand.test.cjs   The whole hand in one paragraph, on the page of an own hand and in what the tutor is told.
+// NODE_PATH=<playwright>/node_modules URL=http://localhost:8171/ node whole-hand.test.cjs   The whole hand in one paragraph, on the page of an own hand and in what the tutor is told. WIDE=1: computer width.
 const { chromium } = require("playwright");
 const url = process.env.URL || "http://localhost:8123/";
 const SHOTS = process.env.SHOTS;
@@ -7,7 +7,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 (async () => {
   const b = await chromium.launch();
   const errs = [];
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2 });
+  const ctx = await b.newContext({ viewport: process.env.WIDE ? { width: 1280, height: 800 } : { width: 390, height: 844 }, hasTouch: !process.env.WIDE, deviceScaleFactor: 2 });
   await ctx.addInitScript(() => {
     if (!localStorage["pokey:meta:settings"]) localStorage["pokey:meta:settings"] = JSON.stringify({ theme: "dark", game: "live12", stakes: "live $1/$2", seats: 8, money: true, opens: 0 });
   });

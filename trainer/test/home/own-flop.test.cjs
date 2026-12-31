@@ -100,6 +100,14 @@ const held = (pid) => {
     ok(/this device solved for your hand/.test(t) && !/put into its range/.test(t), "turn and river are judged behind it");
     await p.locator(".hh-after").scrollIntoViewIfNeeded();
     await shot("graded", true);
+    // The paragraph on the whole hand stands behind the solved flop, too: no street is left out for want of a stored flop.
+    for (const [w, hh] of [[390, 844], [1280, 800]]) {
+      await p.setViewportSize({ width: w, height: hh });
+      await p.waitForSelector(".hh-whole:not([hidden])");
+      if (process.env.SHOTS) await p.locator(".hh-whole").screenshot({ path: `${process.env.SHOTS}/of-whole-${w}.png` });
+      ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `the whole hand fits at ${w}`);
+    }
+    console.log("     " + (await p.innerText(".hh-whole")).replace(/\n+/g, "\n     "));
   }
   ok(!errs.length, "no errors" + (errs.length ? ": " + errs.join("\n") : ""));
   await b.close();
