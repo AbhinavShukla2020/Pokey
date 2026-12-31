@@ -91,7 +91,7 @@ test("what is said about a hand on each street is what the solution shows", asyn
           // Why. A reason needs a lead over every other kind of play that is more than the solution can be off.
           const why = row.text.split(": ").at(-1).replace(/\.$/, "").replace(/, (for a small gain|and the gain is small) at most$/, "");
           const small = /small( gain)? at most\.$/.test(row.text);
-          if (!/more than one way/.test(why)) assert.equal(small, v.acts.some((a, i) => model.kindOf(a) !== was0(d) && (v.at(c).ev[model.mainOf(d)] - v.at(c).ev[i]) / t.pot < model.wrongLine(d, i)), at);
+          if (!/more than one way/.test(why)) assert.equal(small, v.acts.some((a, i) => model.kindOf(a) !== was0(d) && (v.at(c).ev[model.mainOf(d)] - v.at(c).ev[i]) / t.pot < model.margin(d)), at);
           tally[why.replace(/ (Ann|Bob)/, "")] = (tally[why.replace(/ (Ann|Bob)/, "")] || 0) + 1;
           if (/more than one way/.test(why)) assert.ok(Object.values(by).every((x) => x < 0.6), at);
           else if (why !== "no single reason stands out") {

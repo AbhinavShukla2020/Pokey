@@ -8,11 +8,11 @@
 //   storyPanel({...})          the panel
 //
 // Nothing is graded and no costs are named. A reason is given only where the other player's answers show it. Unless the play is ahead of every other
-// kind of play by what would make those wrong (wrongLine), it is called a small gain at most. That a play is close, or within what the solution can be off, is never said.
+// kind of play by more than one play can be off (margin() in model.js), it is called a small gain at most. That a play is close, or within what the solution can be off, is never said.
 // Every sentence is counted again from the solution in test/study/hand-river.test.mjs.
 import { h, fill } from "./util.js";
 import { COMBOS, parse, pretty, prettyAll, rank, read } from "./cards.js";
-import { STREETS, isAggro, kindOf, mainOf, offLine, price, wrongLine } from "./model.js";
+import { STREETS, kindOf, mainOf, margin, offLine, price } from "./model.js";
 import { SAY, draw, own, verb } from "./plain.js";
 import { meet } from "./because.js";
 import { NOT_GRADED, STRAYS, kinds, limitOf, postDecision } from "./study-say.js";
@@ -22,7 +22,7 @@ import { cardRow } from "./table.js";
 const isCard = (x) => typeof x === "string";
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const NONE = "no single reason stands out";
-const LITTLE = ", for a small gain at most"; // under wrongLine(), which is never more than some percent of the pot
+const LITTLE = ", for a small gain at most"; // under margin()
 const MIXED = "the solver plays it in more than one way";
 const SHARED = /on the board|the board's|counterfeited/;
 
@@ -92,7 +92,7 @@ export function reason(d, i) {
 export function clearly(d) {
   const i = mainOf(d);
   const base = Math.max(1, d.toCall > 0 ? price(d).win : d.pot);
-  return d.acts.every((a, j) => kindOf(a) === kindOf(d.acts[i]) || (d.ev[i] - d.ev[j]) / base >= wrongLine(d, j));
+  return d.acts.every((a, j) => kindOf(a) === kindOf(d.acts[i]) || (d.ev[i] - d.ev[j]) / base >= margin(d));
 }
 
 /* ---------- words ---------- */
