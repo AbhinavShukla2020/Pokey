@@ -3,6 +3,7 @@
 const engine = require("playwright")[process.env.ENGINE || "chromium"];
 const url = process.env.URL || "http://localhost:8123/";
 let failed = 0;
+const NUMS = '.pr details:is(.co-nums, [data-fold="numbers-hand"])'; // the row with the numbers, before and since the rows under an answer
 const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
 
 (async () => {
@@ -31,8 +32,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     };
     const onward = () => p.evaluate(() => (document.querySelector(".pr-on .quiet") || document.querySelector(".pr-next")).click());
     await go({ drill: "open" });
-    const backs = [];
-    for (let i = 0; i < 40 && !backs.length; i++) {
+    const backs = []; // about one open in ten is a real miss, so 40 hands were too few once in 25 runs
+    for (let i = 0; i < 100 && !backs.length; i++) {
       await answer(-1);
       const line = await p.evaluate(() => document.querySelector(".pr-soon")?.textContent || "");
       if (line) backs.push({ i, line, now: (await stored()).at(-1), low: await p.evaluate(() => document.querySelector(".pr-soon").getBoundingClientRect().bottom > innerHeight) });
@@ -73,7 +74,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const [stood, long] = [await spot(), await sums()];
     await row.evaluate((x) => x.click());
     await p.waitForSelector(".pr.done .pr-next");
-    await p.locator(".co-nums > summary").first().click();
+    await p.locator(NUMS).locator("> summary").first().click();
     await p.waitForTimeout(400);
     await down();
     await p.waitForTimeout(200);
@@ -84,7 +85,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.goBack();
     await p.waitForSelector(".pr.done .pr-next");
     await p.waitForTimeout(400);
-    ok((await cards()) === answerLeft && (await p.locator(".co-nums[open]").count()) === 1 && (await spot()) === there && /[1-9]/.test(there), `back from Study the answer from the summary stands as it was ${at}: ${there} ${await spot()}`);
+    ok((await cards()) === answerLeft && (await p.locator(NUMS).first().getAttribute("open")) !== null && (await spot()) === there && /[1-9]/.test(there), `back from Study the answer from the summary stands as it was ${at}: ${there} ${await spot()}`);
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/back-${process.env.ENGINE || "chromium"}-${w}.png` });
     await p.locator(".pr-next").click();
     await p.waitForSelector(".pr.over .pr-replay");
