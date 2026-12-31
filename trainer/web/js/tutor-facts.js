@@ -308,6 +308,12 @@ export async function gather(d, chosen) {
     await m.meetLow(d);
     return m.lowLines(d, chosen);
   })).catch(() => []);
+  // Before the flop: the hand next to it that goes the other way, where the charts are sure of both. The model may not work that out by itself.
+  const line = d.street || d.multi ? [] : await within(import("./plain.js").then(async (m) => {
+    await Promise.resolve(d.meet === undefined && import("./drills.js").then((x) => x.rangeEquity(d)));
+    const t = m.lineSay(d);
+    return t ? [`Where the line runs in this very spot: ${t}`] : [];
+  })).catch(() => []);
   // The line on exactness holds these words already.
   const exact = d.multi ? exactness(d) : "";
   const said = (l) => (d.multi ? !exact.includes(l) && !/^Calling .* needs/.test(l) : !why.length || /whole range here|gets here with/.test(l));
@@ -339,7 +345,7 @@ export async function gather(d, chosen) {
   for (const f of parts) await f().catch(() => {});
   // "BTN gets here with 40% of hands" is said by the line that also names them.
   const named = new Set(out.map((l) => /^(\S+)'s range here is /.exec(l)?.[1]).filter(Boolean));
-  return [...new Set([...out.filter((l) => !named.has(/^(\S+) gets here with /.exec(l)?.[1])), ...why, ...rest, ...low])];
+  return [...new Set([...out.filter((l) => !named.has(/^(\S+) gets here with /.exec(l)?.[1])), ...why, ...line, ...rest, ...low])];
 }
 
 /* ---------- how the tutor should teach ---------- */
