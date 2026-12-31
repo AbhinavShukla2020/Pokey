@@ -9,42 +9,12 @@
 import { day, h, fill, toast, troubleSay } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
-import { LENGTH, compare, picksOf, unpack } from "./challenge.js";
-import { isHardHand, openHand } from "./challenge-deal.js";
+import { LENGTH, compare, dayName, picksOf, shareText, unpack } from "./challenge.js";
+import { isHardHand, openHand, tenOf } from "./challenge-deal.js";
 import { btn, copyBox, handRow, many, runHands, saver, styles } from "./challenge-view.js";
 import { online } from "./challenge-card.js";
-import { readStreet } from "./late-ready.js";
 
-/* ---------- the lists and the results ---------- */
-
-const get = (f) => fetch(new URL(`../${f}`, import.meta.url)).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error("The hands could not be loaded. Check your connection and try again."))));
-/** A file asked for once; again after it failed. */
-const asked = new Map();
-const once = (f) => {
-  if (!asked.has(f)) {
-    asked.set(f, get(f));
-    asked.get(f).catch(() => asked.delete(f));
-  }
-  return asked.get(f);
-};
-/** The file of a day. The hosted copy has many days in one, and its page says which: [[first day, last day, file]] (pack.mjs). */
-async function fileOf(d) {
-  const kit = globalThis.window?.pokeyData;
-  if (!kit) return (await once("data/day/index.json"))?.days.includes(d) ? once(`data/day/${d}.json`) : null;
-  const at = kit.day?.find(([from, to]) => from <= d && d <= to);
-  return at ? (await once(at[2]))?.[d] : null;
-}
-const had = new Map();
-/** The ten of a day: {day, code, hands, streets(q)}, or null where there is no list for it. `streets(q)`: what openHand() needs for a turn or river. */
-export async function tenOf(d) {
-  if (had.has(d)) return had.get(d);
-  const x = await fileOf(d);
-  if (!x) return null;
-  const { code, hands } = unpack(x.code);
-  const out = { day: d, code, hands, streets: (q) => x.streets[q]?.map(readStreet) };
-  had.set(d, out);
-  return out;
-}
+/* ---------- the results ---------- */
 
 const today = () => day();
 const docs = () => store.all("meta").filter((d) => d.kind === "ten" && Array.isArray(d.hands) && typeof d.code === "string" && /^\d{4}-\d\d-\d\d$/.test(d.day)).sort((a, b) => (a.day < b.day ? 1 : -1));
@@ -53,17 +23,6 @@ const save = (doc) => store.put("meta", doc.id, doc);
 const newDoc = (ten) => ({ id: "ten-" + ten.day, kind: "ten", v: 1, day: ten.day, code: ten.code, what: "all", start: Date.now(), hands: [] });
 /** How many are still to play. */
 const toGo = (doc) => (doc.end ? 0 : LENGTH - doc.hands.length);
-/** "31 December" */
-const say = (d, how = { day: "numeric", month: "long" }) => new Date(`${d}T12:00`).toLocaleDateString("en-GB", how);
-
-/** Right or wrong, hard hands as squares: nothing in it says what the hands were or what was answered. */
-const marks = (rows) => rows.map((r) => (r.out || !r.mine ? "–" : (r.hard ? "■□" : "●○")[r.mine.ok ? 0 : 1])).join(" ");
-/** x: compare() of the player's own answers. */
-export function shareText(d, x, address) {
-  const part = (s, name) => (s.n ? `${name} ${s.mine} of ${s.n}` : "");
-  return [`Pokey, daily challenge of ${say(d, { day: "numeric", month: "long", year: "numeric" })}`, `${x.plain.mine + x.hard.mine} of ${x.left} right. ${[part(x.plain, "Plain hands"), part(x.hard, "hard hands")].filter(Boolean).join(", ")}.`, marks(x.rows), "● ■ right, ○ □ wrong, squares are hard hands", address].filter(Boolean).join("\n");
-}
-
 /* ---------- on the screen ---------- */
 
 const NAME = "Daily challenge";
@@ -103,9 +62,9 @@ export function startDaily10(el, { words, review, keep, exit }) {
     const late = docs().find((x) => x.day < d && !x.end && x.hands.length && Date.now() - new Date(`${x.day}T12:00`) < 1.5 * DAY);
     const old = earlier(d);
     page(quit, h("div.tz-body",
-      late && h("section.cg-in", h("h2", `${say(late.day)} is not finished`), h("p", `${many(toGo(late), "hand")} to go. It still counts for that day.`), h("div.tz-go", btn("", "Finish it", () => play(late)))),
+      late && h("section.cg-in", h("h2", `${dayName(late.day)} is not finished`), h("p", `${many(toGo(late), "hand")} to go. It still counts for that day.`), h("div.tz-go", btn("", "Finish it", () => play(late)))),
       ten || doc ? [
-        h("p.tz-lead", doc ? `${say(d)}: ${many(toGo(doc), "hand")} to go.` : `Ten hands for ${say(d)}, the same for everybody.`),
+        h("p.tz-lead", doc ? `${dayName(d)}: ${many(toGo(doc), "hand")} to go.` : `Ten hands for ${dayName(d)}, the same for everybody.`),
         h("ul.tz-facts", h("li", h("b", "One go."), " What you answer stands, and you see what was right after the tenth hand."), h("li", h("b", "New at midnight."), " Your own midnight, where you are. Hands you have begun can be finished after it."),
           h("li", h("b", "Not in your averages."), " It is a game to compare. What Pokey wants you to practise is in Today's session."),
           online() && h("li", h("b", "Others here see your answers"), " to these ten once they have played them too, and you see theirs.")),
@@ -117,7 +76,7 @@ export function startDaily10(el, { words, review, keep, exit }) {
     const l = docs().filter((x) => x.end && x.day !== not).slice(0, 7);
     return l.length > 0 && h("section", h("h2", "Earlier days"), h("ul.tz-hands", l.map((x) => {
       const c = compare(x.hands, null);
-      return h("li", h("button.cg-line", { type: "button", onclick: () => result(x) }, h("span", h("b", say(x.day)), h("small", `${c.plain.mine + c.hard.mine} of ${c.left} right`)), icon("next")));
+      return h("li", h("button.cg-line", { type: "button", onclick: () => result(x) }, h("span", h("b", dayName(x.day)), h("small", `${c.plain.mine + c.hard.mine} of ${c.left} right`)), icon("next")));
     })));
   };
 
@@ -159,7 +118,7 @@ export function startDaily10(el, { words, review, keep, exit }) {
     const people = h("div.cg-part");
     const verdict = who && (x.winner === "me" ? `You did better than ${who.name}.` : x.winner === "them" ? `${who.name} did better.` : x.winner === "level" ? `Level with ${who.name}.` : "Too few hands to compare.");
     page(who ? () => result(doc, got) : doc.day === today() ? quit : front, h("div.tz-body.tz-result",
-      h("section.tz-head", h("p.soft", say(doc.day)), h("h2", verdict || (own.left ? `You got ${own.plain.mine + own.hard.mine} of ${own.left} right.` : "No hand could be opened")),
+      h("section.tz-head", h("p.soft", dayName(doc.day)), h("h2", verdict || (own.left ? `You got ${own.plain.mine + own.hard.mine} of ${own.left} right.` : "No hand could be opened")),
         x.left > 0 && h("table.cg-score", h("thead", h("tr", h("td"), h("th", { scope: "col" }, "You"), who && h("th", { scope: "col" }, who.name))), h("tbody", score("Plain hands", x.plain, "They are what they look like."), score("Hard hands", x.hard, "Common habits get them wrong."))),
         !who && out > 0 && h("p", { role: "note" }, h("b", `${many(out, "hand")} left out. `), "This version of Pokey asks or grades ", out === 1 ? "it" : "them", " differently now, or the hand could not be opened.")),
       !who && people,

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 globalThis.pokeyAllSpots = false;
 const { load, stop } = await import("../tutor/app.mjs");
-const [C, D, R, L] = [await load("challenge.js"), await load("challenge-deal.js"), await load("late-ready.js"), await load("daily-view.js")];
+const [C, D, R] = [await load("challenge.js"), await load("challenge-deal.js"), await load("late-ready.js")];
 const { workers } = await import("../core/shim.mjs");
 const solves = () => workers.reduce((n, w) => n + w.sent.filter((m) => m.req?.op === "solveTo").length, 0);
 after(stop);
@@ -39,8 +39,13 @@ test("a day opens on the device as it was written, and nothing is solved for it"
   await D.openHand(h);
   assert.ok(solves() > 0, "without the stored street it is solved, so the count above means something");
 });
+test("the app finds a day by its date, and a day that was never written is none", async () => {
+  const x = await D.tenOf(days[0]);
+  assert.deepEqual([x.day, x.hands.length], [days[0], 10]);
+  assert.equal(await D.tenOf("2099-01-01"), null);
+});
 test("the text to send says how it went and nothing about the hands", () => {
   const ks = [{ kind: "fold", cost: 0 }, { kind: "call", cost: 0.1 }];
   const hands = Array.from({ length: 10 }, (_, q) => (q === 9 ? { q, out: true } : { q, ks, did: q % 3 ? 0 : 1, hard: q > 6 }));
-  assert.equal(L.shareText("2027-01-05", C.compare(hands, null), ""), "Pokey, daily challenge of 5 January 2027\n6 of 9 right. Plain hands 4 of 7, hard hands 2 of 2.\n○ ● ● ○ ● ● ○ ■ ■ –\n● ■ right, ○ □ wrong, squares are hard hands");
+  assert.equal(C.shareText("2027-01-05", C.compare(hands, null), ""), "Pokey, daily challenge of 5 January 2027\n6 of 9 right. Plain hands 4 of 7, hard hands 2 of 2.\n○ ● ● ○ ● ● ○ ■ ■ –\n● ■ right, ○ □ wrong, squares are hard hands");
 });
