@@ -2,9 +2,10 @@
 //   node bot/eval/size-late-count.mjs today FILE...        today's size marks against the finer solves
 //   node bot/eval/size-late-count.mjs choose FILE...       the family of rules, on the choosing half only
 //   node bot/eval/size-late-count.mjs rehearse FILE...     the same as judge, on the choosing half
+//   WEB=... node bot/eval/size-late-count.mjs river FILE...   marks for the PLAY on rivers as grade() gives them, on all spots of the files (RIVER-RIGHT.md)
 //   node bot/eval/size-late-count.mjs judge FILE...        the rule in the app (trainer/web/js/size-mark.js), on the judging half only
 import fs from "node:fs";
-const web = new URL("../../trainer/web/js/", import.meta.url);
+const web = new URL(process.env.WEB || "../../trainer/web/js/", import.meta.url); // WEB=file:///.../trainer/web/js/ : the rules of another version of the app
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const M = await import(new URL("model.js", web));
 const { COMBOS, parse } = await import(new URL("cards.js", web));
@@ -18,6 +19,7 @@ const pct = (x, n = 2) => (Number.isFinite(x) ? `${(100 * x).toFixed(n)}%` : "-"
 export function decisionOf(r, row, [c, , freq, ev]) {
   const t = sum(freq) || 1;
   return { street: r.street, board: parse(r.board), pot: row.pot, toCall: Math.min(row.call, row.stacks[row.p]), acts: row.a, freq: freq.map((x) => x / t), ev, exploit: row.exploit,
+    ...(r.turnActs && { trail: r.turnActs.map((a, k) => ({ street: 2, p: k % 2, a })) }),
     view: { exploit: row.exploit, rare: row.rare, player: row.p, street: r.street, source: "live" }, seats: [0, 1].map((p) => ({ stack: row.stacks[p], bet: row.bets[p] })), hero: { seat: row.p, cards: COMBOS[c] } };
 }
 /** Sizes of the same play that count: an all-in too, but for one deeper than DEEP on a river, which is no best size. */
@@ -154,6 +156,30 @@ export const ruleOf = ([W, F, Q]) => (x) => {
 };
 
 const [, me, job, ...files] = process.argv;
+if (process.argv[1]?.endsWith("size-late-count.mjs") && job === "river") {
+  const recs = read(files).filter((r) => r.street === 3);
+  const way = (r) => r.turnActs.map((a) => a.t).join("");
+  const led = (r) => !["xx", "xbc"].includes(way(r));
+  console.log(recs.length, "rivers;", recs.filter(led).length, "after a turn bet of the first player or a raise");
+  for (const ref of ["A", "B"]) {
+    const xs = marks(recs, ref, false);
+    const say = (n, l) => { const c = count(l, (x) => x.today); console.log(ref, n.padEnd(24), line(c), c.bad[0] + c.bad[1] <= 0.015 && c.large[0] <= 0.003 ? "within the limits" : "OVER"); };
+    say("ALL MARKS GIVEN", xs);
+    const c = count(xs, (x) => (x.today !== "unsure" && ((M.kindOf(x.d.acts[x.i]) === "raise" && x.d.toCall > 0) || (x.today === "fine" && x.freq < 0.4)) ? "unsure" : x.today));
+    console.log(ref, "THE FALLBACK".padEnd(24), line(c), c.bad[0] + c.bad[1] <= 0.015 && c.large[0] <= 0.003 ? "within the limits" : "OVER");
+    say("  after such a turn", xs.filter((x) => led(x.r)));
+    say("  after other turns", xs.filter((x) => !led(x.r)));
+    for (const [n, f] of [["no bet yet", (x) => !(x.d.toCall > 0)], ["facing a bet", (x) => x.d.toCall > 0]]) say("  " + n, xs.filter((x) => !led(x.r) && f(x)));
+    for (const k of ["fold", "check", "call", "raise"]) say("  " + k, xs.filter((x) => !led(x.r) && M.kindOf(x.d.acts[x.i]) === k));
+    if (ref === "B") {
+      const hands = new Map();
+      for (const x of xs) if (!led(x.r)) { const h = hands.get(x.row.dealt && x.d) || { w: 0, top: 0, is: "" }; h.w += x.w; if (x.freq >= h.top) (h.top = x.freq), (h.is = x.today); hands.set(x.d, h); }
+      const l = [...hands.values()];
+      console.log("the solver's favourite play has a mark for", pct(sum(l.filter((h) => h.is !== "unsure").map((h) => h.w)) / sum(l.map((h) => h.w)), 1), "of the hands");
+    }
+  }
+  process.exit(0);
+}
 if (process.argv[1]?.endsWith("size-late-count.mjs")) {
   const recs = read(files, { choose: "choose", judge: "judge", rehearse: "choose", today: process.env.HALF || "choose" }[job]);
   for (const [street, ref] of [[2, "A"], [3, "A"], [3, "B"]]) {

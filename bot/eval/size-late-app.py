@@ -13,7 +13,7 @@ import json, pathlib, re, subprocess, sys, time
 import modal
 
 LOCAL = modal.is_local()
-NAME, ACCOUNT = "size-late", 170.0
+NAME, ACCOUNT = "size-late", 200.0
 CORES, GIB, RATE = 2, 2, 2 * 0.0473 + 2 * 0.0080
 SECONDS, BATCH = 900, 60
 PACK = pathlib.Path(sys.argv[1]).resolve() if LOCAL and len(sys.argv) > 1 else pathlib.Path("/none")
@@ -51,7 +51,7 @@ def deal(job):
     t = time.time()
     out = pathlib.Path("/tmp/dealt.jsonl")
     out.unlink(missing_ok=True)
-    r = subprocess.run(["node", "bot/eval/size-late.mjs", "deal", str(out), half, str(street), str(b), seed], cwd="/pack", env={"PATH": "/usr/local/bin:/usr/bin:/bin", "ELSEWHERE": "1", "CORES": "2", "FROM": str(a), "PART": str((SECONDS - 200) * 1000)}, capture_output=True, text=True)
+    r = subprocess.run(["node", "bot/eval/size-late.mjs", "deal", str(out), half, str(street), str(b), seed], cwd="/pack", env={"PATH": "/usr/local/bin:/usr/bin:/bin", "ELSEWHERE": "1", "CORES": "2", "USED": "bot/eval/size-late-out/used-flops.json" if seed != "one" else "", "FROM": str(a), "PART": str((SECONDS - 200) * 1000)}, capture_output=True, text=True)
     return {"tag": f"{half}-{street}-{a}", "text": out.read_text() if out.exists() else "", "said": (r.stdout + r.stderr)[-300:], "seconds": time.time() - t}
 
 
@@ -63,7 +63,7 @@ def account():
 
 if __name__ == "__main__":
     opt = lambda k, d: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
-    src, ref, limit = pathlib.Path(sys.argv[2]), sys.argv[3], min(4.0, float(opt("--limit", 4)))
+    src, ref, limit = pathlib.Path(sys.argv[2]), sys.argv[3], min(5.6, float(opt("--limit", 5.6)))  # $1.62 of it was used for the sizes
     to = src.with_suffix(f".{ref}.jsonl")
     note = PACK.parent / "used.json"
     used = json.loads(note.read_text())["dollars"] if note.exists() else 0.0

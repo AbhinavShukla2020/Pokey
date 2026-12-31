@@ -2,6 +2,7 @@
 //   PRIO=1 slot.sh nice node bot/eval/size-late.mjs deal OUT.jsonl HALF STREET DEALS SEED     HALF: choose | judge | dry   STREET: 2 | 3
 //   PRIO=1 slot.sh nice node bot/eval/size-late.mjs fine OUT.jsonl REF [SHARE OF]             REF: A | B; the finer solves of what was dealt, to OUT.REF.jsonl; the part SHARE of OF
 // Deals as Practice does (its own drills, only the sure pots), then solves the street a second time with about twice as many sizes and a finer goal.
+//   REF T0, T1, T2: not a finer solve but the app's river after another turn (DEVICE), to see what a better turn on the device would mend
 //   A  the ranges the app has at the start of the street        B  rivers only: ranges out of a turn that was itself solved the finer way
 // One line for each deal, written at once. What is there is not dealt again: the seed of a deal goes by its number. Stops with the lid closed or in heat.
 import fs from "node:fs";
@@ -13,7 +14,7 @@ globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {}
 install({ library: "bare" });
 nested.cores = +(process.env.CORES || 2);
 const D = process.argv[2] === "deal" ? await import(new URL("web/js/drills.js", web)) : null;
-const { Tree } = await import(new URL("web/js/tree.js", web));
+const { LATE, TURN, Tree } = await import(new URL("web/js/tree.js", web));
 const { RARE, isAggro } = await import(new URL("web/js/model.js", web));
 const { names, combo, COMBOS } = await import(new URL("web/js/cards.js", web));
 const { canon } = D ? await import(new URL("web/js/flop-pool.js", web)) : {};
@@ -22,6 +23,12 @@ export const FINE = {
   turn: { sizes: { turnBet: [0.33, 0.5, 0.75, 1, 1.5, 2], turnRaise: [0.75, 1.25], riverBet: [0.33, 0.75, 1.3], riverRaise: [0.75] }, how: { target: 0.0005, maxMs: 600000, maxMb: 3000, allinSpr: 3 } },
   river: { sizes: { riverBet: [0.2, 0.33, 0.5, 0.75, 1, 1.3, 1.75, 2.5], riverRaise: [0.5, 0.75, 1.25] }, how: { target: 0.00003, maxMs: 120000, maxMb: 3000, allinSpr: 1000 } },
 };
+/** Turns a device could solve before it asks about a river: the app's sizes to a finer goal, and more sizes. The river after them is the app's own. */
+const DEVICE = {
+  T0: { sizes: TURN, how: LATE.turn },
+  T1: { sizes: TURN, how: { target: 0.0005, maxMs: 120000, maxMb: 3000 } },
+  T2: { sizes: { turnBet: [0.33, 0.5, 0.75, 1, 1.5], turnRaise: [0.75], riverBet: [0.5, 1.3] }, how: { target: 0.001, maxMs: 120000, maxMb: 3000 } },
+};
 const DRILLS = { 2: ["turn-barrel", "turn-again", "turn-probe", "turn-defence"], 3: ["river-bet", "river-bluff", "river-thin", "river-call", "river-catch"] };
 const fit = () => !/"AppleClamshellState" = Yes/.test(execFileSync("ioreg", ["-r", "-k", "AppleClamshellState", "-d", "1"], { encoding: "utf8" }))
   && +execFileSync("notifyutil", ["-g", "com.apple.system.thermalpressurelevel"], { encoding: "utf8" }).trim().split(/\s+/)[1] === 0;
@@ -29,7 +36,9 @@ const hash = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0
 /** Flops of one half never come in the other, in whatever suits or pot. */
 const halves = new Map();
 const halfOf = (board) => halves.get(board) ?? (halves.set(board, half1(board)), halves.get(board));
-const half1 = (board) => ["choose", "judge", "choose", "judge", "choose", "judge", "choose", "judge", "choose", "dry"][hash("size-late" + canon(board)) % 10];
+/** Flops that were looked at before: never dealt again (RIVER-RIGHT.md). */
+const USED = new Set(process.env.USED ? JSON.parse(fs.readFileSync(process.env.USED, "utf8")) : []);
+const half1 = (board) => USED.has(canon(board)) ? "used" : ["choose", "judge", "choose", "judge", "choose", "judge", "choose", "judge", "choose", "dry"][hash("size-late" + canon(board)) % 10];
 const n4 = (x) => Math.round(x * 1e4) / 1e4;
 
 const [, , job, out, ...rest] = process.argv;
@@ -109,8 +118,9 @@ export async function finer(r, ref) {
   const ms = {};
   let t = Date.now();
   let reach = full(r.start.reach);
-  if (ref === "B") {
-    const F = treeOf(full(r.turnStart.reach), r.turnStart, FINE.turn, r.rake);
+  const device = DEVICE[ref];
+  if (ref === "B" || device) {
+    const F = treeOf(full(r.turnStart.reach), r.turnStart, device || FINE.turn, r.rake);
     const end = await follow(F, [], r.turnActs.slice(0, -1));
     const last = end ? end.v.acts.findIndex((b) => same(r.turnActs.at(-1), b)) : -1;
     if (last < 0) throw new Error("the finer turn lacks the way there");
@@ -118,13 +128,13 @@ export async function finer(r, ref) {
     reach = end.v.reachAfter(last).map((x) => x.map((w, c) => (COMBOS[c].includes(card) ? 0 : w)));
     ms.turn = Date.now() - t, t = Date.now();
   }
-  const T = treeOf(reach, r.start, r.street === 2 ? FINE.turn : FINE.river, r.rake);
+  const T = treeOf(reach, r.start, device ? { how: LATE.river } : r.street === 2 ? FINE.turn : FINE.river, r.rake);
   await T.node([]);
   ms.street = Date.now() - t;
   const rows = [];
   for (const row of r.rows) {
     const f = await follow(T, [], row.acts).catch(() => null);
-    rows.push(f && { rare: n4(f.v.rare ?? 1), exploit: f.v.exploit, a: short(f.v.acts), hands: handsOf(f.v, new Set(row.app.map((h) => h[0]))) });
+    rows.push(f && { ...(device && { pot: f.v.pot, call: f.v.toCall }), rare: n4(f.v.rare ?? 1), exploit: f.v.exploit, a: short(f.v.acts), hands: handsOf(f.v, new Set(row.app.map((h) => h[0]))) });
   }
   return { key, ref, ms, rows };
 }
@@ -134,7 +144,7 @@ async function fine() {
   const seen = new Set(lines(to).map((r) => r.key));
   for (const [n, r] of lines(out).entries()) {
     const key = [r.seed, r.half, r.street, r.i].join("|");
-    if (n % +of !== +share || seen.has(key) || (ref === "B" && r.street !== 3)) continue;
+    if (n % +of !== +share || seen.has(key) || (ref !== "A" && r.street !== 3)) continue;
     if (!process.env.ELSEWHERE && !fit()) { console.log("lid closed or heat, stopped before", key); break; }
     try {
       const x = await finer(r, ref);
