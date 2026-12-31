@@ -18,6 +18,8 @@ export const ends = (d) => {
   const v = d.multi.node;
   return !v.behind.length && (v.street === 3 || v.live.filter((q) => (q === v.p ? v.stacks[q] - d.toCall : v.stacks[q]) > 0.005).length < 2);
 };
+/** Who is behind and could still raise: with chips beyond the bet to call. Against an all-in the others can only call or fold. */
+export const raisers = (v) => v.behind.filter((q) => v.stacks[q] + v.bets[q] > Math.max(...v.bets) + 0.005);
 /**
  * Does the hand win often enough for the price? 1 yes, -1 no, 0 too near to say: dealt figures (turns, flops, rivers with more
  * players) can be off by two points. null without a price.

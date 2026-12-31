@@ -41,6 +41,7 @@ const doors = (open) => [
     { name: "What each hand does", text: "Top pair, draws, nothing: who bets and who checks", find: "by hand kinds value bluff", go: () => open("flops", { hands: true }) },
     { name: "Compare the seats", text: "The same flop after an early and a late raise", find: "by seat position openers utg button", go: () => open("flops", { seats: true }) },
     { name: "Turn cards", text: "Which turns the raiser bets again", find: "barrel next card runouts second", go: () => open("flops", { turns: true }) },
+    { name: "River cards", text: "Whom each river helps, after a checked or a bet turn", find: "last card runouts scare flush completes", go: () => open("flops", { rivers: true }) },
   ]],
   ["Other pots and your own", [
     { name: "Multiway", text: "Three and four players in the pot", find: "three-way callers live crowd several", go: () => open("multi") },

@@ -78,6 +78,9 @@ pub struct Multi {
     hold: bool,
     /// Only the attacker of [`Multi::gain`] learns: no averages, and every iteration counts the same.
     plain: bool,
+    /// Pricing only: a player's own later decisions take the best action by regret, which `still` has written
+    /// where the averages were. The others go on as they do on average.
+    follow: bool,
     /// Opponents' later decisions met while measuring, and how many of them nobody had trained.
     met: [std::sync::atomic::AtomicU64; 2],
 }
@@ -131,6 +134,21 @@ impl Later {
             let near = (0..far).find_map(|d| rows.get(i + d).and_then(|x| x.as_ref()).or_else(|| rows.get(i.wrapping_sub(d)).and_then(|x| x.as_ref())));
             if let Some(x) = near {
                 (0..na).for_each(|a| out.v[a * w + i].store(x[a].to_bits(), Relaxed));
+            }
+        }
+        out
+    }
+
+    /// [`Later::settled`], with the best action by regret of every row where the averages were: what its owner does when
+    /// it goes on as well as it can. Rows never visited go on as `settled` has them.
+    #[allow(dead_code)]
+    fn both(&self) -> Later {
+        let (out, n) = (self.settled(), self.acts * self.width);
+        let best = top(&self.v, self.width, self.acts, self.width);
+        for i in 0..self.width {
+            let none = (0..self.acts).all(|a| get(&self.v[a * self.width + i]) == 0.0);
+            for a in (0..self.acts).map(|a| a * self.width + i) {
+                out.v[n + a].store(if none { out.v[a].load(Relaxed) } else { best[a].to_bits() }, Relaxed);
             }
         }
         out
@@ -342,6 +360,7 @@ impl Multi {
             iter: AtomicU32::new(0),
             hold: false,
             plain: false,
+            follow: false,
             met: Default::default(),
         })
     }
@@ -655,7 +674,8 @@ impl Multi {
         // Strategy by action, then row.
         let mut sig = vec![0.0f32; na * width];
         let mut sum = vec![0.0f32; width];
-        for (sig, reg) in sig.chunks_exact_mut(width).zip(block.v.chunks_exact(width)) {
+        let from = if self.follow { na * width } else { 0 };
+        for (sig, reg) in sig.chunks_exact_mut(width).zip(block.v[from..].chunks_exact(width)) {
             for ((x, sum), reg) in sig.iter_mut().zip(&mut sum).zip(reg) {
                 *x = get(reg).max(0.0);
                 *sum += *x;
@@ -942,6 +962,7 @@ impl Multi {
             iter: AtomicU32::new(0),
             hold: false,
             plain: true,
+            follow: false,
             met: Default::default(),
         };
         let samples = 1 << 10;

@@ -337,13 +337,13 @@ export function noisy(d, i) {
 }
 /**
  * With several players (`limits`): an action of another kind that cannot be told from this answer, or -1. An answer that loses more
- * than its limit is wrong for certain, so it has none.
+ * than its limit is wrong for certain, so it has none. A play whose cost is open (`d.open`, SELDOM in multiway-lib.js) is no rival of another one.
  */
 export function rival(d, i) {
   const best = Math.max(...d.ev);
   const near = (j) => best - d.ev[j] <= d.limits[j];
   if (!d.acts[i] || !near(i)) return -1;
-  return d.ev.reduce((m, e, j) => (kindOf(d.acts[j]) !== kindOf(d.acts[i]) && near(j) && (m < 0 || e > d.ev[m]) ? j : m), -1);
+  return d.ev.reduce((m, e, j) => (kindOf(d.acts[j]) !== kindOf(d.acts[i]) && near(j) && !d.open?.includes(j) && (m < 0 || e > d.ev[m]) ? j : m), -1);
 }
 /**
  * After the flop with two players: a line the solver seldom takes. An action below this share of the range that takes it is hardly
@@ -571,6 +571,8 @@ function gradeAll(d, i, opt = {}) {
   const g = graded(d, i, opt);
   const tied = (g.score < 100 || unmeasured(d, i)) && tiedBy(d, i);
   if (tied) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, tied };
+  // A pot with a wider line of its own (OWN_DOUBT in multiway-lib.js): more doubt never makes a wrong play a good one, it only takes the mark away.
+  if (d.usual && g.score === 100 && graded({ ...d, limits: d.usual }, i, opt).score < 100) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: g.loss };
   const fold = d.acts?.[i]?.t === "f";
   if (g.score < 60 && ((d.lean === "tight" && fold) || (d.lean === "loose" && !fold))) return { ...g, grade: "inaccuracy", score: 60 };
   return g;
@@ -585,13 +587,15 @@ export function closeSize(d, i, g) {
 function graded(d, i, { simple = false } = {}) {
   simple ||= roughSizes(d);
   const first = i;
-  let { freq, ev, limits } = d; // limits: multiway pots know for every action how far, in bb, its value can be trusted
+  let { freq, ev, limits, open } = d; // limits: multiway pots know for every action how far, in bb, its value can be trusted
   if (simple) {
     const groups = byKind(d);
     i = groups.findIndex((x) => x.all.includes(i));
     freq = groups.map((x) => sum(x.all.map((j) => d.freq[j])));
-    ev = ev && groups.map((x) => Math.max(...x.all.map((j) => d.ev[j])));
-    limits = limits && groups.map((x) => Math.max(...x.all.map((j) => d.limits[j])));
+    const known = (x) => (d.open && x.all.some((j) => !d.open.includes(j)) ? x.all.filter((j) => !d.open.includes(j)) : x.all);
+    ev = ev && groups.map((x) => Math.max(...known(x).map((j) => d.ev[j])));
+    limits = limits && groups.map((x) => Math.max(...known(x).map((j) => d.limits[j])));
+    open = d.open && groups.flatMap((x, k) => (x.all.every((j) => d.open.includes(j)) ? [k] : []));
   }
   const f = freq[i];
   const top = Math.max(...freq);
@@ -611,7 +615,7 @@ function graded(d, i, { simple = false } = {}) {
     if (g === "best" && share > Math.max(0.01, m)) g = "good";
     if (d.street === 3 && !limits && GRADES[g].score === 100 && thinRight(d.freq, d.acts, first)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, thin: true };
     const same = (k) => (limits ? tell(k) : slight(d));
-    const close = GRADES[g].score === 100 && share < same(i) && ev.filter((x, k) => (best - x) / base < same(k)).length > 1;
+    const close = GRADES[g].score === 100 && share < same(i) && ev.filter((x, k) => (k === i || !open?.includes(k)) && (best - x) / base < same(k)).length > 1;
     return { grade: g, loss, share, score: GRADES[g].score, ...(close && { close }) };
   }
   // First in, where the hand was measured: that decides and not how often the chart does it. The lines are those above.

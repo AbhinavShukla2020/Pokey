@@ -131,6 +131,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await p.hover('.grid13 [data-k="154"]');
       ok(/KK[\s\S]*EV[\s\S]*Equity/.test(await text(".hover")), at("hovering tells a hand's numbers"));
       await p.mouse.move(1, 1);
+      await p.evaluate(() => scrollTo(0, 0)); // the filters above scrolled down; from there a hand shows its numbers in the Hands tab beside the chart, and the page does not jump
     }
     await tap('.grid13 [data-k="154"]');
     ok((await p.locator(".combo-tiles .combo").count()) === 6, at("a hand shows its suit combinations"));

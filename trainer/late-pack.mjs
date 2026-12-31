@@ -1,6 +1,7 @@
 // Turns and rivers for Practice, solved ahead: web/data/late/, read by web/js/late-ready.js.
 //   node late-pack.mjs build WORK [HOURS] [STREETS]   goes on in WORK/hands.jsonl where it stopped; end it at any time. The same seed gives the same hands. STREETS "old": only look through WORK/old.jsonl again
 //   node late-pack.mjs check WORK [HANDS]             solves a sample again about 2.5 times as finely and compares every verdict; hands that flip go into WORK/out.json
+//   node late-pack.mjs why WORK [HANDS]               solves the turns again and keeps where each play's gain comes from (WORK/why.jsonl); goes on where it stopped. A turn that comes out otherwise is left without
 //   node late-pack.mjs write WORK [FILES]             chooses the hands and writes web/data/late/: all of them, or with at most so many files the drills of FIRST
 //   node late-pack.mjs players                        how players with one habit do on the pack, and one who counts
 //   node late-pack.mjs count WORK
@@ -23,6 +24,8 @@ const OF_STREET = 2;
 const LEAST = 40;
 /** Drills that cannot have as many: a thin bet on the river seldom wins or loses the 12% of what is at stake that a grade needs there (RIVER_WRONG in model.js). 15 hands came of 605 streets. */
 const FEWER = { "river-thin": 60 };
+/** Where the tries go first: bluffs and bets after a check that was not used have the fewest hands left once every answer is about as frequent as the others. */
+const AIM = { "river-bluff": 5, "turn-probe": 4, "turn-again": 2, "river-catch": 1.5 };
 const wants = (d) => FEWER[d] ?? WANT;
 const OF_FLOP = 6;
 /**
@@ -110,7 +113,7 @@ async function build() {
     Math.random = random;
     const t0 = Date.now();
     const t = tally(hands);
-    const short = (d) => sum(Object.entries(DRILLS[d]).map(([k, w]) => Math.max(0, w * wants(d) - (t[d][k] || 0)))) / WANT * (FIRST.includes(d) ? 2 : 1);
+    const short = (d) => sum(Object.entries(DRILLS[d]).map(([k, w]) => Math.max(0, w * wants(d) - (t[d][k] || 0)))) / WANT * (AIM[d] ?? 1);
     // Thin bets come last: no time goes to them before the other new drills are nearly full. The ones met on the way are kept all the same.
     const later = FIRST.some((d) => !FEWER[d] && short(d) > 0.2);
     const need = drills.map((d) => (later && FEWER[d.id] ? 0 : short(d.id)));
@@ -183,6 +186,58 @@ async function dealt(x, h) {
   R.give(tree, l.map(R.readStreet), [0, 1, 2, 3]);
   return D.lateDeal(D.flops().find((e) => e.id === x.f), h.steps, h.c, h.ids[0]);
 }
+/** What turn hands are to be explained by (why-parts.js) rests on every river, which the pack leaves out: the turn is solved once more, exactly as by build. */
+async function why() {
+  const { turnParts } = await import("./web/js/why-parts.js");
+  const to = path.join(work, "why.jsonl");
+  const had = new Set(whys().map((x) => x.id));
+  const out = fs.openSync(to, "a");
+  if (fs.statSync(to).size && !fs.readFileSync(to, "utf8").endsWith("\n")) fs.writeSync(out, "\n");
+  finer(2);
+  let [n, none, other, bytes] = [0, 0, 0, 0];
+  const cpu = process.cpuUsage();
+  for (const x of lines().filter((l) => l.hands)) for (const h of x.hands) {
+    const [root, more] = roots(h.steps);
+    if (more || had.has(idOf(x, h)) || n >= (Number(a3) || Infinity)) continue;
+    n++;
+    const line = { id: idOf(x, h), at: h.at[0], e: x.streets[h.at[0]].e, key: `${h.steps.slice(root.length).join(".")}:${h.c}` };
+    try {
+      const tree = await T.openFlop(x.f);
+      if (![...tree.cache.keys()].some((k) => k === root.join(".") && tree.cache.get(k).solvedAs)) tree.cache.clear();
+      tree.given = undefined;
+      const d = await D.lateDeal(D.flops().find((e) => e.id === x.f), h.steps, h.c, h.ids[0], { why: false });
+      const { y, ...was } = x.streets[h.at[0]];
+      if (!d || !alike(part(tree, root, h.steps, true), was)) line.not = d ? "comes out otherwise" : "not dealt";
+      else {
+        const parts = await turnParts(d);
+        const s = R.openStreet(was);
+        line.y = parts && R.packWhy(parts, h.c, handsOf(was)[1 - s.nodes.find((q) => q.s.join() === h.steps.slice(root.length).join()).player], d.view.mix);
+      }
+    } catch (e) {
+      line.not = String(e.message || e);
+    }
+    if (line.not) other++;
+    else if (!line.y) none++;
+    else bytes += line.y.length;
+    fs.writeSync(out, JSON.stringify(line) + "\n");
+  }
+  const t = process.cpuUsage(cpu);
+  console.log(`${n} hands: ${n - none - other} kept, ${Math.round(bytes / Math.max(1, n - none - other))} letters each; ${none} with nothing to say, ${other} left out as not the same; ${((t.user + t.system) / 1e6 / Math.max(1, n)).toFixed(1)} s of processor time a hand`);
+}
+/** The same solution: to the letter in how exact it is, in the values and the ranges. Of each hand's numbers the last digit may differ: streets taken over from an earlier run were rounded twice. */
+function alike(a, b) {
+  if (["k", "e", "v", "w", "h"].some((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])) || a.n.length !== b.n.length) return false;
+  const at = new Map(R.openStreet(b).nodes.map((n) => [n.s.join("."), n]));
+  return R.openStreet(a).nodes.every((n) => {
+    const o = at.get(n.s.join("."));
+    return o && JSON.stringify(o.acts) === JSON.stringify(n.acts) && o.hands.size === n.hands.size && [...n.hands].every(([c, x]) => ((y) => y && x.freq.every((v, i) => Math.abs(v - y.freq[i]) < 0.0085) && x.ev.every((v, i) => Math.abs(v - y.ev[i]) < 0.011))(o.hands.get(c)));
+  });
+}
+/** Not its name: that is the same for a hand in other suits. */
+const idOf = (x, h) => `${x.f}|${h.steps.join(".")}|${h.c}`;
+const whys = () => (fs.existsSync(path.join(work, "why.jsonl")) ? fs.readFileSync(path.join(work, "why.jsonl"), "utf8").split("\n").filter((x) => x.endsWith("}")).map((x) => JSON.parse(x)) : []);
+const handsOf = (s) => s.h.map((l) => ((t) => l.map((d) => (t += d)))(0));
+
 async function check() {
   const all = lines().filter((x) => x.hands).flatMap((x) => x.hands.map((h) => [x, h]));
   const o = outs();
@@ -302,19 +357,27 @@ function chosen(l, most) {
   }
   return out;
 }
-/** No answer of a drill much more often than its share in DRILLS, or always giving that one would win: a drill leaves out what it has too much of, first where that also is the opposite of the look. */
+/** The most that the plain rules of habits.js, or always the opposite of them, may be right in a drill. */
+const HABIT = 0.6;
+/** No answer of a drill much more often than its share in DRILLS, and neither the look of a hand nor its opposite right more often than HABIT: a drill leaves out what it has too much of. */
 function evened(l) {
   const random = rng(SEED + 2);
   const hands = l.flatMap((x) => x.hands).map((h) => [random(), h]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  const as = (h) => h.best === h.seems;
   for (const [d, cells] of Object.entries(DRILLS)) {
     const share = {};
     for (const [k, w] of Object.entries(cells)) share[k.split(" ")[0]] = (share[k.split(" ")[0]] || 0) + w;
-    const by = Object.fromEntries(Object.keys(share).map((k) => [k, hands.filter((h) => h.ids.includes(d) && h.best === k)]));
-    const whole = Math.min(...Object.entries(share).map(([k, w]) => by[k].length / w));
-    for (const [k, w] of Object.entries(share)) {
-      const over = by[k].length - Math.ceil(1.1 * w * whole);
-      const off = by[k].sort((a, b) => (a.best === a.seems) - (b.best === b.seems)).slice(0, Math.max(0, over));
-      for (const h of off) h.ids = h.ids.filter((id) => id !== d);
+    let mine = hands.filter((h) => h.ids.includes(d));
+    while (mine.length) {
+      const over = Object.entries(share).map(([k, w]) => [mine.filter((h) => h.best === k).length / mine.length / w, k]).sort((a, b) => b[0] - a[0]);
+      const looks = mine.filter(as).length / mine.length;
+      const side = looks > HABIT ? true : 1 - looks > HABIT ? false : null;
+      if (over[0][0] <= 1.1 && side === null) break;
+      // Of the answer that is most over its share; where the look decides, of the side that is.
+      const from = over.map(([, k]) => mine.filter((h) => h.best === k && as(h) === (side ?? looks > 0.5))).find((x) => x.length);
+      const off = over[0][0] > 1.1 ? mine.filter((h) => h.best === over[0][1]).sort((a, b) => (as(b) === (looks > 0.5)) - (as(a) === (looks > 0.5)))[0] : from[0];
+      off.ids = off.ids.filter((id) => id !== d);
+      mine = mine.filter((h) => h !== off);
     }
   }
   return l.map((x) => ({ ...x, hands: x.hands.filter((h) => h.ids.length) }));
@@ -324,6 +387,11 @@ async function write() {
   const most = Number(a3) || Infinity;
   const every = lines().filter((x) => x.hands).map((x) => ({ ...x, hands: x.hands.filter((h) => !o.has(h.name)) })).filter((x) => x.hands.length);
   const l = evened(most < Infinity ? chosen(every, most) : every).filter((x) => x.hands.length);
+  const kept = new Map(whys().filter((w) => w.y).map((w) => [w.id, w]));
+  for (const x of l) for (const h of x.hands) {
+    const w = kept.get(idOf(x, h));
+    if (w && x.streets[w.at]?.e === w.e) x.streets[w.at] = { ...x.streets[w.at], y: { ...x.streets[w.at].y, [w.key]: w.y } };
+  }
   const names = new Set();
   const dir = new URL("./web/data/late/", import.meta.url);
   const own = [];
@@ -422,6 +490,6 @@ async function habits() {
   for (const [k, [n, r]] of Object.entries(t)) console.log(`${k.padEnd(60)} ${r} of ${n}`);
 }
 
-await { build, check, count, habits, players, sizes: addSizes, write }[job]();
+await { build, check, why, count, habits, players, sizes: addSizes, write }[job]();
 await stopWorkers();
 process.exit(0);

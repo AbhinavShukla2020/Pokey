@@ -257,3 +257,80 @@ test("three-player turns solved on the device, while their line is closed: a tru
     row[3] = was;
   }
 });
+
+test("a bet that the range hardly ever makes gets no mark while SELDOM is on, and changes no other grade; off, it changes nothing", async () => {
+  const river = async (f) => { for (const e of ix.filter((x) => x.live > 2)) { const pot = await L.openPot(e.id); for (const s of pot.streets) if (s.cards.length === 5) for (const x of s.nodes) if (x.acts.length > 1) f(e, pot.node(s.k, x.s)); } };
+  const grades = (v) => [...v.hands].filter((_, k) => k % 23 === 0).map(([c]) => { const d = MW.decision(v, C.COMBOS[c]); return [d, d.acts.map((_, i) => [false, true].map((simple) => { const g = M.grade(d, i, { simple }); return g.grade + (g.close ? "~" : ""); }))]; });
+  const off = new Map();
+  assert.equal(L.SELDOM.share, 0, "off until somebody has chosen the line");
+  await river((e, v) => (assert.deepEqual(v.open, []), off.set(id(e, v), grades(v))));
+  let [gone, kept, freed] = [0, 0, 0];
+  L.SELDOM.share = 0.01;
+  try {
+    await river((e, v) => {
+      const was = off.get(id(e, v));
+      for (const i of v.open) assert.ok(["b", "r"].includes(v.acts[i].t) && v.mix[i] < 0.01);
+      grades(v).forEach(([d, g], n) => g.forEach(([full, simple], i) => {
+        const [a, b] = was[n][1][i];
+        if (v.open.includes(i)) {
+          if (d.freq[i] < 0.15) assert.ok(full === "unsure" || /^(best|good)/.test(full), `${id(e, v)} ${full}`);
+          if (/^(inacc|mist|blund)/.test(a) && full === "unsure") gone++;
+          return;
+        }
+        // Every other mark stays; an answer that was only in doubt because of such a bet may become clear.
+        if (/^(inacc|mist|blund)/.test(a)) assert.equal(full, a, `${id(e, v)} ${i}`);
+        if (full === a) kept++; else (assert.ok(a === "unsure" || a.endsWith("~"), `${a} to ${full}`), freed++);
+        if (/^(inacc|mist|blund)/.test(b) && simple !== b) assert.ok(v.open.length, `${id(e, v)} ${b} to ${simple}`);
+      }));
+    });
+  } finally {
+    L.SELDOM.share = 0;
+  }
+  console.log(`   ${gone} marks gone, ${kept} answers as before, ${freed} answers clearer`);
+  assert.ok(gone > 0 && kept > 1000);
+});
+
+test("the river of 9s8s6d has a wider line of its own: marks can only go, and no other pot changes", async () => {
+  const ID = "btn-sb-bb-9s8s6d";
+  const own = L.OWN_DOUBT[ID];
+  assert.deepEqual(L.OWN_DOUBT, { [ID]: { 3: 0.06 } });
+  const wrong = (v) => [...v.hands].map(([c]) => { const d = MW.decision(v, C.COMBOS[c]); return d.acts.map((_, i) => /^(inacc|mist|blund)/.test(M.grade(d, i).grade)); });
+  const all = async (see) => { for (const e of ix) { const pot = await L.openPot(e.id); for (const s of pot.streets) for (const x of s.nodes) see(e, pot.node(s.k, x.s)); } };
+  const river = [];
+  await all((e, v) => {
+    const table = L.doubtOf(v.street, v.many, false, e.kind, L.faced(v.acts));
+    if (e.id === ID && v.street === 3) (assert.equal(v.doubt, 0.06, id(e, v)), v.acts.length > 1 && river.push([v, wrong(v)]));
+    else assert.equal(v.doubt, table, id(e, v));
+  });
+  let [stay, gone] = [0, 0];
+  delete L.OWN_DOUBT[ID];
+  try {
+    for (const [v, now] of river) wrong(v).forEach((was, h) => was.forEach((w, i) => (assert.ok(w || !now[h][i], `${v.key}: a new mark`), w && (now[h][i] ? stay++ : gone++))));
+  } finally {
+    L.OWN_DOUBT[ID] = own;
+  }
+  console.log(`   ${stay} marks stay, ${gone} go`);
+  assert.ok(stay > 0 && gone > 0);
+});
+
+test("the wider line of 9s8s6d never makes a play look better than no grade", async () => {
+  const ID = "btn-sb-bb-9s8s6d", own = L.OWN_DOUBT[ID];
+  const pot = await L.openPot(ID);
+  const nodes = pot.streets.flatMap((s) => s.nodes.map((x) => pot.node(s.k, x.s))).filter((v) => v?.street === 3 && v.acts.length > 1);
+  const marks = (v, opt) => [...v.hands].map(([c]) => { const d = MW.decision(v, C.COMBOS[c]); return d.acts.map((_, i) => M.grade(d, i, opt).grade); });
+  const RANK = { blunder: 0, mistake: 1, inaccuracy: 2 };
+  assert.equal(nodes.length, 21);
+  for (const opt of [{}, { simple: true }]) {
+    const now = nodes.map((v) => marks(v, opt));
+    delete L.OWN_DOUBT[ID];
+    try {
+      nodes.forEach((v, n) => marks(v, opt).forEach((was, h) => was.forEach((g, i) => {
+        const to = now[n][h][i];
+        const ok = to === g || to === "unsure" || (g in RANK && to in RANK && RANK[to] > RANK[g]); // gone, or a step milder and still wrong
+        assert.ok(ok, `${v.key} ${i}: ${g} became ${to}`);
+      })));
+    } finally {
+      L.OWN_DOUBT[ID] = own;
+    }
+  }
+});

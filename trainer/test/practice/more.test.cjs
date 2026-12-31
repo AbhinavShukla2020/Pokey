@@ -201,14 +201,12 @@ async function main() {
   await p.click(".pr-form .seg >> text=\"Flop\"");
   const chip = (t) => p.click(`.pr-form .chip-btn >> text="${t}"`);
   await chip("3-bet");
-  ok(/from the blinds/.test(await p.textContent(".pr-loose")), "pots with a 3-bet from the blinds come with a warning");
+  ok(/not among the most reliable/.test(await p.textContent(".pr-loose")), "spots the solver is not sure of come with a warning");
   await shot("builder");
-  await chip("Raised");
   await chip("3-bet");
-  ok((await p.textContent(".pr-loose")) === "", "which goes away");
-  await chip("Raised");
   await chip("4-bet"); // the pot of the stored flop
   await p.click("text=Save and play");
+  await p.click("text=Deal them anyway"); // asked first, since Practice deals only sure spots by itself
   await ready(".pr-dock .act", 20000);
   ok((await p.locator(".board .deal").count()) >= 3, "a stored flop is dealt");
   await shot("lead-up");

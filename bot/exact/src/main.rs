@@ -11,8 +11,11 @@
 //!                                     EST=0 skips the solver's own estimate;
 //!                                     KEEP=n leaves n random hands in each range;
 //!                                     MENU=small keeps the flop to one bet size and one raise; NAME= picks a spot
+//!   pokey-exact follow SPEC..         the trainer's prices of actions against exact ones (see follow.rs)
 //!
 //! Gains are the most one player could win by changing only their own play, in % of the pot.
+
+mod follow;
 
 use pokey_bot::{buckets::Buckets, cards::*, game::*};
 use pokey_exact::{fast::Multi, judge::Verdict, *};
@@ -96,6 +99,9 @@ fn compare(bk: &Buckets, sp: &Spot, secs: &[f32], solve: f64) {
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
+    if a[1] == "follow" {
+        return follow::run(&a[2..]); // needs only the buckets of its boards
+    }
     let bk = Buckets::load_or_build(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/cache"));
     let secs: Vec<f32> = a.get(2).filter(|_| a[1] != "wide").map_or("1,5,30", |x| x).split(',').map(|x| x.parse().unwrap()).collect();
     let solve: f64 = a.get(3).filter(|_| a[1] != "wide").map_or(120.0, |x| x.parse().unwrap());
