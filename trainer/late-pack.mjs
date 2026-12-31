@@ -572,7 +572,7 @@ async function odd() {
   const at = new URL("./web/js/odd-list.js", import.meta.url);
   const all = new Set(Object.entries((await import(at)).ODD).flatMap(([k, l]) => l.split(" ").map((x) => `${k}|${x}`)));
   const count = {};
-  for (const x of await R.readyList()) {
+  for (const x of R.openList(JSON.parse(fs.readFileSync(new URL("./web/data/late/index.json", import.meta.url), "utf8")))) {
     const entry = D.flops().find((e) => e.id === x.f);
     if (!entry) continue;
     const tree = await T.openFlop(x.f);
