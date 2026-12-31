@@ -325,13 +325,15 @@ function post(d, i, opt) {
 /* ---------- where the gain comes from, hand by hand (why-parts.js) ---------- */
 
 /** Reasons that speak about the play itself, so that the parts can say it more exactly. */
-const EXACT = new Set(["value", "thin", "raise", "bluff", "first", "few", "neither", "folds", "raised", "showdown", "trap", "noGain", "evenCalls", "callOnly", "keep", "worth", "bluffRaise", "none"]);
+const EXACT = new Set(["value", "thin", "raise", "bluff", "first", "few", "neither", "folds", "raised", "showdown", "trap", "noGain", "evenCalls", "callOnly", "keep", "worth", "bluffRaise", "none", "semi", "twoWays", "take", "deny", "chase", "free", "raisedOften", "wait", "favourite"]);
 const SIDE = { 1: "worse hands", 0: "hands as good as yours", "-1": "better hands" };
 const ANSWER = { fold: "fold", call: "call", raise: "raise" };
 /** What a part is about where the answer alone does not explain the money: what the same hands do after a check. "" where it does. */
-function after(t, base) {
+function after(t, base, river) {
   const won = t.sum > 0;
   if (base !== "check") return "";
+  // Before the river the same hands can also catch up, so less is known of why.
+  if (!river) return t.side !== 1 || t.reply !== "fold" ? "" : won ? "If they stay, they still win the pot some of the time." : "If they stay, they pay you more later.";
   if (t.side === 1 && t.reply === "fold") return won ? "After a check, some of them bluff and you fold." : "After a check, they put in more by themselves.";
   if (t.side === 1 && t.reply === "call" && !won) return "After a check, they pay you more.";
   if (t.side === -1 && t.reply === "call" && won) return "After a check, they bet more and you pay it.";
@@ -346,7 +348,7 @@ function whose(t, d, from) {
   return `${SIDE[t.side]} that ${ANSWER[t.reply]}${n && t.side ? `,${n}` : ""}`;
 }
 /**
- * A river bet or raise against the check or call it is weighed against, with the largest part on each side, or null: where the split is not known, where the
+ * A turn or river bet or raise against the check or call it is weighed against, with the largest part on each side, or null: where the split is not known, where the
  * largest part is no more than the solution can be off, or where a part would need words that are not here. {text, tip}
  */
 function fromParts(d, m, x, best, main) {
@@ -362,6 +364,8 @@ function fromParts(d, m, x, best, main) {
   const [lead, other, all, less] = won ? [s.gain, s.cost, s.gains, s.costs] : [s.cost, s.gain, s.costs, s.gains];
   if (!lead || Math.abs(lead.sum) <= Math.max(margin(d), 0.01) * x.stake) return null;
   if ([lead, other].some((t) => t && !(t.reply in ANSWER))) return null;
+  // Money from better hands that stay in, or lost by their folding, comes from cards that are still to fall: a draw. The words for that are the old ones.
+  if (!m.river && (won ? lead.side < 0 && lead.reply !== "fold" : lead.side < 0 && lead.reply === "fold")) return null;
   // A plain bet for value: the old words say the same, and livelier.
   if (won && less < 0.1 * all && lead.side === 1 && lead.reply === "call" && ["value", "thin", "raise"].includes(x.code)) return null;
   const side = new Map(m.parts.foe.map(([c], k) => [c, m.parts.side[k]]));
@@ -375,10 +379,10 @@ function fromParts(d, m, x, best, main) {
   // What the old words had beside the reason: how the hand stands, a card that helps, and what to do.
   const keep = main.match(/(?:^|(?<=\. ))(?:Your [^.]* (?:helps|works against a bluff): [^.]*\.|Your own cards help: [^.]*\.)/)?.[0];
   const bluff = won && x.code === "bluff" && main.match(/^[^.]* at showdown\./)?.[0];
-  const text = join([bluff || stand(d, m), first, after(lead, base), second, after(lead, base) || !other || less < 0.1 * all ? "" : after(other, base), keep, won ? "" : best.t === "c" ? "Just call." : m.last ? "So check and show your hand." : "So check."]);
+  const text = join([bluff || stand(d, m), first, after(lead, base, m.river), second, after(lead, base, m.river) || !other || less < 0.1 * all ? "" : after(other, base, m.river), keep, won ? "" : best.t === "c" ? "Just call." : m.last && m.river ? "So check and show your hand." : "So check."]);
   return { text, tip: x.code === "none" ? BOTH : "" };
 }
-/** A call on the river against a fold: beside the reason and its price, what stands on the other side. */
+/** A call against a fold: beside the reason and its price, what stands on the other side. */
 function bothSides(d, m, x, best, main) {
   const [c, f] = [best.t === "c" ? x.top : x.alt, best.t === "c" ? x.alt : x.top].map((i) => (d.acts[i] ? i : -1));
   if (d.acts[c]?.t !== "c" || d.acts[f]?.t !== "f" || main.length > 260) return null;
@@ -386,7 +390,7 @@ function bothSides(d, m, x, best, main) {
   const won = best.t === "c";
   if (!s?.gain || !s.cost || s.gap > 0 !== won || Math.abs(s.gap) <= margin(d) * x.stake) return null;
   const t = won ? s.cost : s.gain;
-  if (!t.side) return null;
+  if (s.gain.side !== 1 || s.cost.side !== -1) return null; // a draw is paid by better hands
   const how = won ? s.costs / s.gains : s.gains / s.costs;
   const names = like(t.hands.map(([h, , w]) => [h, w]), m.parts.foe.filter((_, k) => m.parts.side[k] === t.side), d, t.side < 0);
   return names ? { text: join([main, `A call ${won ? "loses to better" : "would win against worse"} hands${names}, but that is ${lesser(how)} than it ${won ? "wins" : "loses"}.`]) } : null;

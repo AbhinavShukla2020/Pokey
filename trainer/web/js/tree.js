@@ -303,7 +303,7 @@ export class Tree {
       const v = this.keep(st.join("."), f, {
         player: r.player, acts: r.acts,
         hands: new Map(r.hands.map(([c, , freq, ev]) => [c, { freq, ev }])),
-      }, { source: "live", exploit: info.exploit, value: info.ev, frame: from, frameSteps: steps });
+      }, { source: "live", exploit: info.exploit, value: info.ev, frame: from, frameSteps: steps, solvedAs: id });
       for (let i = 0; i < v.acts.length; i++) if (v.next(i) === "node") await read([...st, i], { ...v.after(i), reach: v.reachAfter(i), board: v.board });
       return v;
     };

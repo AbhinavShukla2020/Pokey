@@ -1,6 +1,6 @@
 // Where a river play's gain over another one comes from, worked out a second time and in another way than web/js/why-parts.js does it: the player's best way on
 // is settled first, then the hand is played out against each single hand of the other player. Used by claims.mjs and why-parts.test.mjs.
-import { cards as C, load, model } from "./app.mjs";
+import { cards as C, engine, load, model } from "./app.mjs";
 
 const { strength, RAKE } = await load("dealer.js");
 
@@ -66,6 +66,101 @@ export async function playedOut(d) {
     });
     return out;
   };
+}
+
+/**
+ * The same for a turn that is in the solver now, by asking it one decision after another, rivers included: hundreds of questions. (play, hand) as in playedOut().
+ * Rivers solved only as the mirror image of another suit are asked for with the suits changed.
+ */
+export async function turnPlayedOut(d) {
+  const v = d.view;
+  const [me, frame] = [v.player, v.frame];
+  const deep = Math.min(...frame.stacks);
+  const SUITS = [0, 1, 2, 3].flatMap((a) => [0, 1, 2, 3].filter((b) => b > a).map((b) => [a, b]));
+  const turned = (c, s) => (!s ? c : (c & 3) === s[0] ? c - s[0] + s[1] : (c & 3) === s[1] ? c - s[1] + s[0] : c);
+  const hand = (c, s) => (s ? C.combo(...C.COMBOS[c].map((x) => turned(x, s))) : c);
+  const swaps = SUITS.filter((s) => d.board.every((c) => d.board.includes(turned(c, s))));
+  const nodes = new Map();
+  const get = async (st) => {
+    const key = st.join(".");
+    if (!nodes.has(key)) nodes.set(key, await engine.solvedNode(st).then((r) => ({ ...r, at: new Map(r.hands.map((h) => [h[0], h[2]])) }), () => null));
+    return nodes.get(key);
+  };
+  const share = (put, won) => { const m = Math.min(...put); const pot = frame.pot + 2 * m; return won * (d.tree.rake === "none" ? pot : pot - Math.min(pot * RAKE.pct, RAKE.cap / 100)) - m; };
+  const foes = [...v.reach[1 - me]].map((w, c) => [c, w]).filter(([c, w]) => w > 0 && !C.COMBOS[c].some((x) => d.hero.cards.includes(x)));
+  const root = await get(d.steps.slice(v.frameSteps.length));
+  const spent = root.put[me];
+  /** Every hand's worth after action i of n; `s`: the suits changed on the way. */
+  const after = async (st, n, i, reach, board, s, put) => {
+    const a = n.acts[i];
+    const mine = strength([...d.hero.cards, ...board]);
+    if (a.t === "f") return new Map(reach.map(([c]) => [c, n.player === me ? -put[me] : share(put, 1)]));
+    const now = [...put];
+    if (a.to !== undefined) now[n.player] = n.before + a.to;
+    else if (a.t === "c") now[n.player] = now[1 - n.player];
+    if (a.to !== undefined || (a.t === "x" && n.player === 0)) return worth([...st, i], reach, board, s, now);
+    if (board.length === 5) return new Map(reach.map(([c]) => [c, share(now, (1 + Math.sign(mine - strength([...C.COMBOS[c], ...board]))) / 2)]));
+    const out = new Map(reach.map(([c]) => [c, 0]));
+    for (let c = 0; c < 52; c++) {
+      if (board.includes(c) || d.hero.cards.includes(c)) continue;
+      const five = [...board, c];
+      const left = reach.filter(([x]) => !C.COMBOS[x].includes(c));
+      let r;
+      if (Math.min(...now) >= deep - 0.011) r = new Map(left.map(([x]) => [x, share(now, (1 + Math.sign(strength([...d.hero.cards, ...five]) - strength([...C.COMBOS[x], ...five]))) / 2)]));
+      else {
+        let t = null;
+        let to = [...st, i, C.name(c)];
+        for (const q of swaps) if (!(await get(to))) { t = q; to = [...st, i, C.name(turned(c, q))]; }
+        r = await worth(to, left, five, t, now);
+      }
+      r.forEach((x, k) => out.set(k, out.get(k) + x / 44));
+    }
+    return out;
+  };
+  const worth = async (st, reach, board, s, put) => {
+    const n = await get(st);
+    if (!n) throw new Error("no answers");
+    if (n.player === me) {
+      let best;
+      for (let i = 0; i < n.acts.length; i++) {
+        const x = await after(st, n, i, reach, board, s, put);
+        const sum = reach.reduce((t, [c, w]) => t + w * x.get(c), 0);
+        if (!best || sum > best[0]) best = [sum, x];
+      }
+      return best[1];
+    }
+    const out = new Map(reach.map(([c]) => [c, 0]));
+    for (let i = 0; i < n.acts.length; i++) {
+      const q = (c) => n.at.get(hand(c, s))?.[i] || 0;
+      const x = await after(st, n, i, reach.map(([c, w]) => [c, w * q(c)]), board, s, put);
+      x.forEach((y, c) => out.set(c, out.get(c) + q(c) * y));
+    }
+    return out;
+  };
+  const plays = [];
+  for (let i = 0; i < root.acts.length; i++) {
+    const by = {};
+    const a = root.acts[i];
+    if (v.next(i) !== "node") by.end = [() => 1, await after(d.steps.slice(v.frameSteps.length), root, i, foes, d.board, null, root.put)];
+    else {
+      const st = [...d.steps.slice(v.frameSteps.length), i];
+      const n = await get(st);
+      const put = [...root.put];
+      if (a.to !== undefined) put[me] = root.before + a.to;
+      for (let j = 0; j < n.acts.length; j++) {
+        const q = (c) => n.at.get(c)?.[j] || 0;
+        const x = await after(st, n, j, foes.map(([c, w]) => [c, w * q(c)]), d.board, null, put);
+        const name = model.isAggro(n.acts[j]) ? (a.t === "x" ? "bet" : "raise") : { f: "fold", c: "call", x: "check" }[n.acts[j].t];
+        (by[name] ??= []).push([q, x]);
+      }
+    }
+    plays.push(by);
+  }
+  return (i, c) => Object.fromEntries(Object.entries(plays[i]).map(([name, l]) => {
+    if (name === "end") return [name, [1, l[1].get(c) + spent]];
+    const f = l.reduce((s, [q]) => s + q(c), 0);
+    return [name, [f, f ? l.reduce((s, [q, x]) => s + q(c) * x.get(c), 0) / f + spent : 0]];
+  }));
 }
 
 /** {gap, of: "reply side" -> {sum, met, worth, hands: [[combo, how often]]}, gains, costs, foes}: a against b. */

@@ -15,6 +15,7 @@ import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
 import { deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine } from "./model.js";
 import { because, mainOf as mainPlay, meet } from "./because.js";
+import { turnParts } from "./why-parts.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { fitsFacets } from "./flop-kinds.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
@@ -1930,7 +1931,9 @@ export function villainOf(d) {
  */
 export async function rangeEquity(d, still) {
   const e = await eqOf(d);
+  const turn = d.street === 2 && !d.multi && turnParts(d); // asked at once: the solver may go on to another spot
   await (d.multi ? alone(d) : d.street ? meet(d) : meetPre(d, still)); // what why.js needs for its reasons, from the same solution
+  if (turn && d.meet) d.meet.parts ??= await turn;
   return e;
 }
 async function eqOf(d) {

@@ -357,7 +357,9 @@ impl Lean {
     }
 }
 
+mod against;
 mod share;
+pub use against::{Against, Play, Reply};
 
 /// One decision, with its rows in the tables of its street. Rows of reach are numbered separately for
 /// each player being updated: that player's own choices do not change the other's reach, so all

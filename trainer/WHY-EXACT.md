@@ -46,7 +46,7 @@ The words are used only when the largest part is more than the solution can be o
 |---|---|---|
 | River solved on the device | **yes, built** | every decision of the street is read out after the solve (`Tree.solveNow`) |
 | River of a late-street pack (branch late-pack) | **should be; not tested** | a pack keeps the whole street, and `Tree.fill` puts it in the same place. Shares are kept to 1/250, values to 0.01 bb. The stored rivers in `test/tutor/claims/`, kept to 1/200, are at most 1% of the pot off, 0.01% in the middle; the limit above refuses the worst |
-| Turn solved on the device | **possible, not built** | what a check is worth against one hand depends on the river. The engine still holds the rivers while the turn is in it and gives them one decision at a time |
+| Turn solved on the device | **written, not yet built or measured** | one request to the engine (`why`, `bot/src/solver/against.rs`) walks the solved turn once, rivers included, while the turn is still in it; `turnParts` in why-parts.js. Once another spot is there, the old words stay |
 | Turn of a pack, turn report | no | the rivers behind it are not stored |
 | Stored flop | no | first decisions only, nothing of what follows. How the value splits by answer is known, but not what the same hands would have done after a check |
 | Three or more players | no | what one player's fold brings cannot be told from what the other one's does |
@@ -54,8 +54,8 @@ The words are used only when the largest part is more than the solution can be o
 
 **Turns, measured.** For one hand and two plays, following only the hand's own best play, it takes 365 to 983 questions to the engine and 0.4 to 1.8 s on the laptop (five turns, a busy
 machine; a phone was not measured). Two things speak against doing it like that: by the time a player answers, the engine mostly holds the next spot already, so the turn would have to
-be solved again; and cards solved as the mirror image of another suit are refused and have to be turned over first. One request inside the engine that walks the same tree once would avoid
-the questions and could be asked while the turn is still there. That is a change to the engine and was not made.
+be solved again; and cards solved as the mirror image of another suit are refused and have to be turned over first. So the engine has one request of its own that walks
+the same tree once. It is asked when Practice has a spot ready, before the solver goes on. `test/tutor/why-turn.test.mjs` compares it with the questions one by one.
 
 ## How exact it is
 
