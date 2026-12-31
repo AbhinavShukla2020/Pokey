@@ -1,0 +1,447 @@
+36 flops, 144 lines, 105 rivers
+X turn  line 1.5% all: 36 flops, graded 75.84+-0.95, WRONG 1.27+-0.12 misses, large 0.08+-0.03, by the harder truth 0.29+-0.03, of the marks "wrong" false 2.90+-0.24
+    facing a bet                       36 flops  0.80+-0.09  ok
+    flop line: 130% called              1 flops  0.34+-99.00  too few
+    flop line: 33% called              26 flops  1.61+-0.17  ok
+    flop line: 75% called              13 flops  1.01+-0.34  ok
+    flop line: checked through         29 flops  1.28+-0.23  ok
+    flop line: raised                   8 flops  1.18+-0.30  ok
+    high card: 9 or lower               4 flops  1.23+-0.18  ok
+    high card: A                       13 flops  0.98+-0.15  ok
+    high card: J or T                  10 flops  1.59+-0.34  ok
+    high card: K or Q                   9 flops  1.34+-0.09  ok
+    kind: 3-bet pots                   12 flops  1.69+-0.27  ok
+    kind: blind against blind           6 flops  0.76+-0.11  ok
+    kind: raised, big blind calls      18 flops  1.13+-0.09  ok
+    no bet yet                         36 flops  1.40+-0.14  ok
+    not paired                         29 flops  1.32+-0.14  ok
+    paired                              7 flops  1.06+-0.17  ok
+    pot btn-bb                          6 flops  1.23+-0.20  ok
+    pot btn-bb3                         1 flops  0.92+-99.00  too few
+    pot btn-sb3                         1 flops  0.36+-99.00  too few
+    pot co-bb                           4 flops  1.27+-0.19  ok
+    pot co-bb3                          1 flops  0.77+-99.00  too few
+    pot co-btn3                         1 flops  1.65+-99.00  too few
+    pot co-sb3                          1 flops  1.51+-99.00  too few
+    pot hj-bb                           4 flops  1.02+-0.23  ok
+    pot hj-bb3                          1 flops  1.73+-99.00  too few
+    pot hj-btn3                         1 flops  1.05+-99.00  too few
+    pot sb-bb                           6 flops  0.76+-0.11  ok
+    pot utg-bb                          4 flops  0.98+-0.15  ok
+    pot utg-bb3                         1 flops  2.46+-99.00  too few
+    pot utg-btn3                        1 flops  1.95+-99.00  too few
+    pot utg-co3                         1 flops  3.36+-99.00  too few
+    pot utg-hj3                         1 flops  3.10+-99.00  too few
+    pot utg-sb3                         1 flops  1.48+-99.00  too few
+    suits: one                         15 flops  1.56+-0.23  ok
+    suits: three                        9 flops  1.12+-0.18  ok
+    suits: two                         12 flops  1.01+-0.13  ok
+X turn  line 2.5% all: 36 flops, graded 69.68+-0.96, WRONG 0.09+-0.03 meets, large 0.09+-0.03, by the harder truth 0.27+-0.03, of the marks "wrong" false 0.23+-0.07
+    facing a bet                       36 flops  0.12+-0.05  ok
+    flop line: 130% called              1 flops  0.06+-99.00  too few
+    flop line: 33% called              26 flops  0.12+-0.04  ok
+    flop line: 75% called              13 flops  0.13+-0.10  ok
+    flop line: checked through         29 flops  0.04+-0.01  ok
+    flop line: raised                   8 flops  0.10+-0.04  ok
+    high card: 9 or lower               4 flops  0.05+-0.04  ok
+    high card: A                       13 flops  0.04+-0.01  ok
+    high card: J or T                  10 flops  0.16+-0.09  ok
+    high card: K or Q                   9 flops  0.11+-0.03  ok
+    kind: 3-bet pots                   12 flops  0.19+-0.07  ok
+    kind: blind against blind           6 flops  0.03+-0.01  ok
+    kind: raised, big blind calls      18 flops  0.04+-0.01  ok
+    no bet yet                         36 flops  0.09+-0.03  ok
+    not paired                         29 flops  0.11+-0.04  ok
+    paired                              7 flops  0.04+-0.01  ok
+    pot btn-bb                          6 flops  0.05+-0.02  ok
+    pot btn-bb3                         1 flops  0.12+-99.00  too few
+    pot btn-sb3                         1 flops  0.00+-99.00  too few
+    pot co-bb                           4 flops  0.04+-0.04  ok
+    pot co-bb3                          1 flops  0.05+-99.00  too few
+    pot co-btn3                         1 flops  0.10+-99.00  too few
+    pot co-sb3                          1 flops  0.27+-99.00  too few
+    pot hj-bb                           4 flops  0.06+-0.02  ok
+    pot hj-bb3                          1 flops  0.01+-99.00  too few
+    pot hj-btn3                         1 flops  0.20+-99.00  too few
+    pot sb-bb                           6 flops  0.03+-0.01  ok
+    pot utg-bb                          4 flops  0.02+-0.01  ok
+    pot utg-bb3                         1 flops  0.10+-99.00  too few
+    pot utg-btn3                        1 flops  0.01+-99.00  too few
+    pot utg-co3                         1 flops  0.45+-99.00  too few
+    pot utg-hj3                         1 flops  0.89+-99.00  too few
+    pot utg-sb3                         1 flops  0.13+-99.00  too few
+    suits: one                         15 flops  0.14+-0.07  ok
+    suits: three                        9 flops  0.07+-0.03  ok
+    suits: two                         12 flops  0.05+-0.01  ok
+X turn  line 2.5% half that did not choose it: 18 flops, graded 69.19+-1.64, WRONG 0.07+-0.03 meets, large 0.07+-0.03, by the harder truth 0.29+-0.05, of the marks "wrong" false 0.16+-0.06
+X turn  line 4% all: 36 flops, graded 63.26+-0.92, WRONG 0.02+-0.01 meets, large 0.01+-0.01, by the harder truth 0.29+-0.04, of the marks "wrong" false 0.04+-0.02
+    facing a bet                       36 flops  0.06+-0.03  ok
+    flop line: 130% called              1 flops  0.04+-99.00  too few
+    flop line: 33% called              26 flops  0.03+-0.01  ok
+    flop line: 75% called              13 flops  0.02+-0.01  ok
+    flop line: checked through         29 flops  0.01+-0.00  ok
+    flop line: raised                   8 flops  0.04+-0.03  ok
+    high card: 9 or lower               4 flops  0.01+-0.00  ok
+    high card: A                       13 flops  0.01+-0.01  ok
+    high card: J or T                  10 flops  0.03+-0.02  ok
+    high card: K or Q                   9 flops  0.01+-0.01  ok
+    kind: 3-bet pots                   12 flops  0.04+-0.02  ok
+    kind: blind against blind           6 flops  0.01+-0.00  ok
+    kind: raised, big blind calls      18 flops  0.01+-0.00  ok
+    no bet yet                         36 flops  0.01+-0.00  ok
+    not paired                         29 flops  0.02+-0.01  ok
+    paired                              7 flops  0.00+-0.00  ok
+    pot btn-bb                          6 flops  0.01+-0.00  ok
+    pot btn-bb3                         1 flops  0.05+-99.00  too few
+    pot btn-sb3                         1 flops  0.01+-99.00  too few
+    pot co-bb                           4 flops  0.00+-0.00  ok
+    pot co-bb3                          1 flops  0.05+-99.00  too few
+    pot co-btn3                         1 flops  0.06+-99.00  too few
+    pot co-sb3                          1 flops  0.01+-99.00  too few
+    pot hj-bb                           4 flops  0.01+-0.01  ok
+    pot hj-bb3                          1 flops  0.01+-99.00  too few
+    pot hj-btn3                         1 flops  0.00+-99.00  too few
+    pot sb-bb                           6 flops  0.01+-0.00  ok
+    pot utg-bb                          4 flops  0.00+-0.00  ok
+    pot utg-bb3                         1 flops  0.00+-99.00  too few
+    pot utg-btn3                        1 flops  0.00+-99.00  too few
+    pot utg-co3                         1 flops  0.23+-99.00  too few
+    pot utg-hj3                         1 flops  0.06+-99.00  too few
+    pot utg-sb3                         1 flops  0.01+-99.00  too few
+    suits: one                         15 flops  0.03+-0.02  ok
+    suits: three                        9 flops  0.01+-0.00  ok
+    suits: two                         12 flops  0.02+-0.01  ok
+X turn  line 4% half that did not choose it: 18 flops, graded 62.71+-1.54, WRONG 0.02+-0.01 meets, large 0.02+-0.01, by the harder truth 0.31+-0.05, of the marks "wrong" false 0.05+-0.04
+X river line 1.5% all: 35 flops, graded 78.38+-1.57, WRONG 2.16+-0.18 misses, large 0.43+-0.07, by the harder truth 0.52+-0.09, of the marks "wrong" false 3.58+-0.29
+    facing a bet                       35 flops  1.93+-0.30  ok
+    flop line: 33% called              24 flops  1.99+-0.15  ok
+    flop line: 75% called               7 flops  3.30+-1.41  OVER 2%
+    flop line: checked through         25 flops  2.26+-0.43  OVER 2%
+    flop line: raised                   5 flops  3.66+-0.17  OVER 2%
+    high card: 9 or lower               4 flops  2.83+-0.65  OVER 2%
+    high card: A                       13 flops  1.90+-0.22  ok
+    high card: J or T                  10 flops  2.20+-0.49  OVER 2%
+    high card: K or Q                   8 flops  2.22+-0.17  OVER 2%
+    kind: 3-bet pots                   12 flops  2.46+-0.46  OVER 2%
+    kind: blind against blind           6 flops  1.60+-0.17  ok
+    kind: raised, big blind calls      17 flops  2.16+-0.18  OVER 2%
+    no bet yet                         35 flops  2.22+-0.18  OVER 2%
+    not paired                         28 flops  2.18+-0.22  OVER 2%
+    paired                              7 flops  2.08+-0.23  OVER 2%
+    pot btn-bb                          6 flops  2.38+-0.36  OVER 2%
+    pot btn-bb3                         1 flops  2.18+-99.00  too few
+    pot btn-sb3                         1 flops  0.77+-99.00  too few
+    pot co-bb                           3 flops  1.67+-0.21  too few
+    pot co-bb3                          1 flops  0.78+-99.00  too few
+    pot co-btn3                         1 flops  3.03+-99.00  too few
+    pot co-sb3                          1 flops  2.28+-99.00  too few
+    pot hj-bb                           4 flops  2.11+-0.24  OVER 2%
+    pot hj-bb3                          1 flops  4.23+-99.00  too few
+    pot hj-btn3                         1 flops  1.61+-99.00  too few
+    pot sb-bb                           6 flops  1.60+-0.17  ok
+    pot utg-bb                          4 flops  2.24+-0.50  OVER 2%
+    pot utg-bb3                         1 flops  6.22+-99.00  too few
+    pot utg-btn3                        1 flops  1.52+-99.00  too few
+    pot utg-co3                         1 flops  1.93+-99.00  too few
+    pot utg-hj3                         1 flops  2.72+-99.00  too few
+    pot utg-sb3                         1 flops  2.35+-99.00  too few
+    suits: one                         15 flops  2.47+-0.35  OVER 2%
+    suits: three                        8 flops  1.53+-0.17  ok
+    suits: two                         12 flops  2.17+-0.22  OVER 2%
+X river line 2.5% all: 35 flops, graded 72.22+-1.47, WRONG 0.49+-0.09 meets, large 0.47+-0.08, by the harder truth 0.34+-0.06, of the marks "wrong" false 0.82+-0.14
+    facing a bet                       35 flops  0.49+-0.12  ok
+    flop line: 33% called              24 flops  0.45+-0.09  ok
+    flop line: 75% called               7 flops  0.74+-0.47  ok
+    flop line: checked through         25 flops  0.54+-0.21  ok
+    flop line: raised                   5 flops  1.01+-0.40  ok
+    high card: 9 or lower               4 flops  0.86+-0.57  ok
+    high card: A                       13 flops  0.39+-0.09  ok
+    high card: J or T                  10 flops  0.43+-0.16  ok
+    high card: K or Q                   8 flops  0.58+-0.12  ok
+    kind: 3-bet pots                   12 flops  0.61+-0.22  ok
+    kind: blind against blind           6 flops  0.24+-0.06  ok
+    kind: raised, big blind calls      17 flops  0.51+-0.08  ok
+    no bet yet                         35 flops  0.50+-0.09  ok
+    not paired                         28 flops  0.48+-0.10  ok
+    paired                              7 flops  0.56+-0.16  ok
+    pot btn-bb                          6 flops  0.50+-0.15  ok
+    pot btn-bb3                         1 flops  0.34+-99.00  too few
+    pot btn-sb3                         1 flops  0.03+-99.00  too few
+    pot co-bb                           3 flops  0.22+-0.03  too few
+    pot co-bb3                          1 flops  0.00+-99.00  too few
+    pot co-btn3                         1 flops  0.20+-99.00  too few
+    pot co-sb3                          1 flops  0.69+-99.00  too few
+    pot hj-bb                           4 flops  0.86+-0.12  ok
+    pot hj-bb3                          1 flops  2.36+-99.00  too few
+    pot hj-btn3                         1 flops  0.26+-99.00  too few
+    pot sb-bb                           6 flops  0.24+-0.06  ok
+    pot utg-bb                          4 flops  0.36+-0.09  ok
+    pot utg-bb3                         1 flops  1.75+-99.00  too few
+    pot utg-btn3                        1 flops  0.15+-99.00  too few
+    pot utg-co3                         1 flops  0.19+-99.00  too few
+    pot utg-hj3                         1 flops  0.71+-99.00  too few
+    pot utg-sb3                         1 flops  0.67+-99.00  too few
+    suits: one                         15 flops  0.64+-0.17  ok
+    suits: three                        8 flops  0.28+-0.10  ok
+    suits: two                         12 flops  0.45+-0.11  ok
+X river line 2.5% half that did not choose it: 18 flops, graded 73.73+-1.36, WRONG 0.59+-0.15 meets, large 0.55+-0.14, by the harder truth 0.45+-0.10, of the marks "wrong" false 0.99+-0.25
+X river line 4% all: 35 flops, graded 65.64+-1.40, WRONG 0.21+-0.06 meets, large 0.18+-0.05, by the harder truth 0.30+-0.05, of the marks "wrong" false 0.34+-0.10
+    facing a bet                       35 flops  0.27+-0.08  ok
+    flop line: 33% called              24 flops  0.19+-0.05  ok
+    flop line: 75% called               7 flops  0.27+-0.22  ok
+    flop line: checked through         25 flops  0.25+-0.14  ok
+    flop line: raised                   5 flops  0.57+-0.26  ok
+    high card: 9 or lower               4 flops  0.55+-0.46  ok
+    high card: A                       13 flops  0.13+-0.04  ok
+    high card: J or T                  10 flops  0.17+-0.08  ok
+    high card: K or Q                   8 flops  0.24+-0.08  ok
+    kind: 3-bet pots                   12 flops  0.31+-0.16  ok
+    kind: blind against blind           6 flops  0.07+-0.03  ok
+    kind: raised, big blind calls      17 flops  0.20+-0.05  ok
+    no bet yet                         35 flops  0.20+-0.06  ok
+    not paired                         28 flops  0.21+-0.07  ok
+    paired                              7 flops  0.23+-0.08  ok
+    pot btn-bb                          6 flops  0.24+-0.10  ok
+    pot btn-bb3                         1 flops  0.04+-99.00  too few
+    pot btn-sb3                         1 flops  0.00+-99.00  too few
+    pot co-bb                           3 flops  0.06+-0.01  too few
+    pot co-bb3                          1 flops  0.00+-99.00  too few
+    pot co-btn3                         1 flops  0.09+-99.00  too few
+    pot co-sb3                          1 flops  0.00+-99.00  too few
+    pot hj-bb                           4 flops  0.34+-0.04  ok
+    pot hj-bb3                          1 flops  1.82+-99.00  too few
+    pot hj-btn3                         1 flops  0.08+-99.00  too few
+    pot sb-bb                           6 flops  0.07+-0.03  ok
+    pot utg-bb                          4 flops  0.07+-0.03  ok
+    pot utg-bb3                         1 flops  0.79+-99.00  too few
+    pot utg-btn3                        1 flops  0.03+-99.00  too few
+    pot utg-co3                         1 flops  0.10+-99.00  too few
+    pot utg-hj3                         1 flops  0.44+-99.00  too few
+    pot utg-sb3                         1 flops  0.25+-99.00  too few
+    suits: one                         15 flops  0.31+-0.12  ok
+    suits: three                        8 flops  0.09+-0.06  ok
+    suits: two                         12 flops  0.17+-0.05  ok
+X river line 4% half that did not choose it: 18 flops, graded 67.16+-1.36, WRONG 0.28+-0.10 meets, large 0.24+-0.09, by the harder truth 0.38+-0.08, of the marks "wrong" false 0.44+-0.17
+D turn  line 1.5% all: 36 flops, graded 74.71+-1.08, WRONG 2.11+-0.16 misses, large 0.24+-0.06, by the harder truth 0.58+-0.07, of the marks "wrong" false 4.76+-0.32
+    facing a bet                       36 flops  1.45+-0.11  ok
+    flop line: 130% called              1 flops  0.00+-0.00  too few
+    flop line: 33% called              26 flops  2.13+-0.17  OVER 2%
+    flop line: 75% called              13 flops  2.92+-0.62  OVER 2%
+    flop line: checked through         29 flops  1.89+-0.16  ok
+    flop line: raised                   8 flops  3.55+-0.49  OVER 2%
+    high card: 9 or lower               4 flops  2.05+-0.34  OVER 2%
+    high card: A                       13 flops  1.90+-0.22  ok
+    high card: J or T                  10 flops  2.01+-0.42  OVER 2%
+    high card: K or Q                   9 flops  2.56+-0.23  OVER 2%
+    kind: 3-bet pots                   12 flops  2.50+-0.35  OVER 2%
+    kind: blind against blind           6 flops  1.56+-0.30  ok
+    kind: raised, big blind calls      18 flops  2.03+-0.17  OVER 2%
+    no bet yet                         36 flops  2.30+-0.19  OVER 2%
+    not paired                         29 flops  2.21+-0.19  OVER 2%
+    paired                              7 flops  1.69+-0.17  ok
+    pot btn-bb                          6 flops  2.17+-0.24  OVER 2%
+    pot btn-bb3                         1 flops  1.57+-99.00  too few
+    pot btn-sb3                         1 flops  0.83+-99.00  too few
+    pot co-bb                           4 flops  1.93+-0.55  ok
+    pot co-bb3                          1 flops  2.30+-99.00  too few
+    pot co-btn3                         1 flops  3.70+-99.00  too few
+    pot co-sb3                          1 flops  2.89+-99.00  too few
+    pot hj-bb                           4 flops  2.20+-0.39  OVER 2%
+    pot hj-bb3                          1 flops  1.40+-99.00  too few
+    pot hj-btn3                         1 flops  2.06+-99.00  too few
+    pot sb-bb                           6 flops  1.56+-0.30  ok
+    pot utg-bb                          4 flops  1.77+-0.22  ok
+    pot utg-bb3                         1 flops  3.55+-99.00  too few
+    pot utg-btn3                        1 flops  2.83+-99.00  too few
+    pot utg-co3                         1 flops  2.22+-99.00  too few
+    pot utg-hj3                         1 flops  4.80+-99.00  too few
+    pot utg-sb3                         1 flops  1.71+-99.00  too few
+    suits: one                         15 flops  2.18+-0.27  OVER 2%
+    suits: three                        9 flops  2.29+-0.35  OVER 2%
+    suits: two                         12 flops  1.89+-0.21  ok
+D turn  line 2.5% all: 36 flops, graded 68.63+-1.07, WRONG 0.28+-0.07 meets, large 0.26+-0.07, by the harder truth 0.47+-0.05, of the marks "wrong" false 0.66+-0.17
+    facing a bet                       36 flops  0.26+-0.06  ok
+    flop line: 130% called              1 flops  0.00+-0.00  too few
+    flop line: 33% called              26 flops  0.36+-0.10  ok
+    flop line: 75% called              13 flops  0.47+-0.20  ok
+    flop line: checked through         29 flops  0.13+-0.03  ok
+    flop line: raised                   8 flops  0.59+-0.19  ok
+    high card: 9 or lower               4 flops  0.13+-0.02  ok
+    high card: A                       13 flops  0.25+-0.11  ok
+    high card: J or T                  10 flops  0.33+-0.21  ok
+    high card: K or Q                   9 flops  0.32+-0.06  ok
+    kind: 3-bet pots                   12 flops  0.55+-0.18  ok
+    kind: blind against blind           6 flops  0.10+-0.03  ok
+    kind: raised, big blind calls      18 flops  0.15+-0.03  ok
+    no bet yet                         36 flops  0.29+-0.08  ok
+    not paired                         29 flops  0.31+-0.09  ok
+    paired                              7 flops  0.12+-0.04  ok
+    pot btn-bb                          6 flops  0.15+-0.04  ok
+    pot btn-bb3                         1 flops  0.45+-99.00  too few
+    pot btn-sb3                         1 flops  0.03+-99.00  too few
+    pot co-bb                           4 flops  0.07+-0.06  ok
+    pot co-bb3                          1 flops  0.27+-99.00  too few
+    pot co-btn3                         1 flops  1.41+-99.00  too few
+    pot co-sb3                          1 flops  0.62+-99.00  too few
+    pot hj-bb                           4 flops  0.20+-0.07  ok
+    pot hj-bb3                          1 flops  0.08+-99.00  too few
+    pot hj-btn3                         1 flops  0.12+-99.00  too few
+    pot sb-bb                           6 flops  0.10+-0.03  ok
+    pot utg-bb                          4 flops  0.18+-0.09  ok
+    pot utg-bb3                         1 flops  0.65+-99.00  too few
+    pot utg-btn3                        1 flops  0.41+-99.00  too few
+    pot utg-co3                         1 flops  0.05+-99.00  too few
+    pot utg-hj3                         1 flops  2.02+-99.00  too few
+    pot utg-sb3                         1 flops  0.23+-99.00  too few
+    suits: one                         15 flops  0.31+-0.14  ok
+    suits: three                        9 flops  0.23+-0.07  ok
+    suits: two                         12 flops  0.28+-0.12  ok
+D turn  line 2.5% half that did not choose it: 18 flops, graded 68.13+-1.83, WRONG 0.25+-0.09 meets, large 0.23+-0.09, by the harder truth 0.49+-0.08, of the marks "wrong" false 0.58+-0.21
+D turn  line 4% all: 36 flops, graded 62.27+-1.00, WRONG 0.07+-0.03 meets, large 0.05+-0.03, by the harder truth 0.49+-0.06, of the marks "wrong" false 0.15+-0.08
+    facing a bet                       36 flops  0.09+-0.03  ok
+    flop line: 130% called              1 flops  0.00+-0.00  too few
+    flop line: 33% called              26 flops  0.07+-0.03  ok
+    flop line: 75% called              13 flops  0.18+-0.11  ok
+    flop line: checked through         29 flops  0.02+-0.01  ok
+    flop line: raised                   8 flops  0.22+-0.09  ok
+    high card: 9 or lower               4 flops  0.03+-0.01  ok
+    high card: A                       13 flops  0.06+-0.04  ok
+    high card: J or T                  10 flops  0.11+-0.10  ok
+    high card: K or Q                   9 flops  0.06+-0.02  ok
+    kind: 3-bet pots                   12 flops  0.16+-0.09  ok
+    kind: blind against blind           6 flops  0.01+-0.00  ok
+    kind: raised, big blind calls      18 flops  0.04+-0.01  ok
+    no bet yet                         36 flops  0.07+-0.03  ok
+    not paired                         29 flops  0.08+-0.04  ok
+    paired                              7 flops  0.03+-0.02  ok
+    pot btn-bb                          6 flops  0.04+-0.02  ok
+    pot btn-bb3                         1 flops  0.03+-99.00  too few
+    pot btn-sb3                         1 flops  0.02+-99.00  too few
+    pot co-bb                           4 flops  0.03+-0.02  ok
+    pot co-bb3                          1 flops  0.06+-99.00  too few
+    pot co-btn3                         1 flops  0.47+-99.00  too few
+    pot co-sb3                          1 flops  0.13+-99.00  too few
+    pot hj-bb                           4 flops  0.05+-0.02  ok
+    pot hj-bb3                          1 flops  0.01+-99.00  too few
+    pot hj-btn3                         1 flops  0.00+-99.00  too few
+    pot sb-bb                           6 flops  0.01+-0.00  ok
+    pot utg-bb                          4 flops  0.02+-0.01  ok
+    pot utg-bb3                         1 flops  0.00+-99.00  too few
+    pot utg-btn3                        1 flops  0.06+-99.00  too few
+    pot utg-co3                         1 flops  0.00+-99.00  too few
+    pot utg-hj3                         1 flops  0.97+-99.00  too few
+    pot utg-sb3                         1 flops  0.07+-99.00  too few
+    suits: one                         15 flops  0.09+-0.07  ok
+    suits: three                        9 flops  0.05+-0.02  ok
+    suits: two                         12 flops  0.08+-0.04  ok
+D turn  line 4% half that did not choose it: 18 flops, graded 61.88+-1.73, WRONG 0.05+-0.03 meets, large 0.04+-0.03, by the harder truth 0.50+-0.09, of the marks "wrong" false 0.11+-0.08
+D river line 1.5% all: 35 flops, graded 77.78+-1.72, WRONG 3.59+-0.30 misses, large 1.13+-0.17, by the harder truth 1.63+-0.24, of the marks "wrong" false 5.73+-0.47
+    facing a bet                       35 flops  3.66+-0.38  OVER 2%
+    flop line: 33% called              24 flops  3.41+-0.26  OVER 2%
+    flop line: 75% called               7 flops  4.32+-0.82  OVER 2%
+    flop line: checked through         25 flops  3.77+-0.64  OVER 2%
+    flop line: raised                   5 flops  5.88+-1.05  OVER 2%
+    high card: 9 or lower               4 flops  3.74+-0.59  OVER 2%
+    high card: A                       13 flops  3.15+-0.35  OVER 2%
+    high card: J or T                  10 flops  4.18+-0.89  OVER 2%
+    high card: K or Q                   8 flops  3.55+-0.35  OVER 2%
+    kind: 3-bet pots                   12 flops  4.25+-0.78  OVER 2%
+    kind: blind against blind           6 flops  2.34+-0.23  OVER 2%
+    kind: raised, big blind calls      17 flops  3.62+-0.25  OVER 2%
+    no bet yet                         35 flops  3.58+-0.31  OVER 2%
+    not paired                         28 flops  3.57+-0.36  OVER 2%
+    paired                              7 flops  3.68+-0.46  OVER 2%
+    pot btn-bb                          6 flops  3.28+-0.42  OVER 2%
+    pot btn-bb3                         1 flops  3.66+-99.00  too few
+    pot btn-sb3                         1 flops  2.31+-99.00  too few
+    pot co-bb                           3 flops  2.96+-0.47  too few
+    pot co-bb3                          1 flops  1.06+-99.00  too few
+    pot co-btn3                         1 flops  5.12+-99.00  too few
+    pot co-sb3                          1 flops  2.25+-99.00  too few
+    pot hj-bb                           4 flops  4.15+-0.47  OVER 2%
+    pot hj-bb3                          1 flops  3.88+-99.00  too few
+    pot hj-btn3                         1 flops  2.94+-99.00  too few
+    pot sb-bb                           6 flops  2.34+-0.23  OVER 2%
+    pot utg-bb                          4 flops  4.16+-0.49  OVER 2%
+    pot utg-bb3                         1 flops  10.48+-99.00  too few
+    pot utg-btn3                        1 flops  3.64+-99.00  too few
+    pot utg-co3                         1 flops  3.21+-99.00  too few
+    pot utg-hj3                         1 flops  6.98+-99.00  too few
+    pot utg-sb3                         1 flops  4.51+-99.00  too few
+    suits: one                         15 flops  3.90+-0.59  OVER 2%
+    suits: three                        8 flops  2.96+-0.39  OVER 2%
+    suits: two                         12 flops  3.62+-0.40  OVER 2%
+D river line 2.5% all: 35 flops, graded 71.85+-1.63, WRONG 1.33+-0.19 misses, large 1.22+-0.18, by the harder truth 1.16+-0.17, of the marks "wrong" false 2.04+-0.30
+    facing a bet                       35 flops  1.79+-0.29  ok
+    flop line: 33% called              24 flops  1.26+-0.19  ok
+    flop line: 75% called               7 flops  1.56+-0.59  ok
+    flop line: checked through         25 flops  1.44+-0.37  ok
+    flop line: raised                   5 flops  2.95+-0.88  OVER 2%
+    high card: 9 or lower               4 flops  1.45+-0.47  ok
+    high card: A                       13 flops  1.14+-0.18  ok
+    high card: J or T                  10 flops  1.55+-0.61  ok
+    high card: K or Q                   8 flops  1.32+-0.28  ok
+    kind: 3-bet pots                   12 flops  1.75+-0.51  ok
+    kind: blind against blind           6 flops  0.70+-0.18  ok
+    kind: raised, big blind calls      17 flops  1.28+-0.17  ok
+    no bet yet                         35 flops  1.20+-0.18  ok
+    not paired                         28 flops  1.32+-0.24  ok
+    paired                              7 flops  1.38+-0.24  ok
+    pot btn-bb                          6 flops  1.06+-0.29  ok
+    pot btn-bb3                         1 flops  1.24+-99.00  too few
+    pot btn-sb3                         1 flops  0.15+-99.00  too few
+    pot co-bb                           3 flops  0.73+-0.27  too few
+    pot co-bb3                          1 flops  0.13+-99.00  too few
+    pot co-btn3                         1 flops  1.80+-99.00  too few
+    pot co-sb3                          1 flops  0.00+-99.00  too few
+    pot hj-bb                           4 flops  1.78+-0.16  ok
+    pot hj-bb3                          1 flops  2.09+-99.00  too few
+    pot hj-btn3                         1 flops  1.04+-99.00  too few
+    pot sb-bb                           6 flops  0.70+-0.18  ok
+    pot utg-bb                          4 flops  1.58+-0.49  ok
+    pot utg-bb3                         1 flops  5.69+-99.00  too few
+    pot utg-btn3                        1 flops  1.53+-99.00  too few
+    pot utg-co3                         1 flops  0.79+-99.00  too few
+    pot utg-hj3                         1 flops  4.10+-99.00  too few
+    pot utg-sb3                         1 flops  1.71+-99.00  too few
+    suits: one                         15 flops  1.58+-0.40  ok
+    suits: three                        8 flops  0.84+-0.28  ok
+    suits: two                         12 flops  1.34+-0.20  ok
+D river line 2.5% half that did not choose it: 18 flops, graded 72.45+-1.77, WRONG 1.59+-0.30 misses, large 1.47+-0.27, by the harder truth 1.29+-0.22, of the marks "wrong" false 2.48+-0.46
+D river line 4% all: 35 flops, graded 65.13+-1.51, WRONG 0.57+-0.09 meets, large 0.45+-0.08, by the harder truth 0.97+-0.13, of the marks "wrong" false 0.72+-0.13
+    facing a bet                       35 flops  0.94+-0.19  ok
+    flop line: 33% called              24 flops  0.54+-0.11  ok
+    flop line: 75% called               7 flops  0.59+-0.32  ok
+    flop line: checked through         25 flops  0.59+-0.13  ok
+    flop line: raised                   5 flops  1.55+-0.56  ok
+    high card: 9 or lower               4 flops  0.48+-0.21  ok
+    high card: A                       13 flops  0.49+-0.09  ok
+    high card: J or T                  10 flops  0.63+-0.27  ok
+    high card: K or Q                   8 flops  0.68+-0.16  ok
+    kind: 3-bet pots                   12 flops  0.75+-0.22  ok
+    kind: blind against blind           6 flops  0.23+-0.08  ok
+    kind: raised, big blind calls      17 flops  0.58+-0.09  ok
+    no bet yet                         35 flops  0.46+-0.09  ok
+    not paired                         28 flops  0.58+-0.11  ok
+    paired                              7 flops  0.55+-0.09  ok
+    pot btn-bb                          6 flops  0.47+-0.11  ok
+    pot btn-bb3                         1 flops  0.81+-99.00  too few
+    pot btn-sb3                         1 flops  0.05+-99.00  too few
+    pot co-bb                           3 flops  0.16+-0.06  too few
+    pot co-bb3                          1 flops  0.00+-99.00  too few
+    pot co-btn3                         1 flops  1.05+-99.00  too few
+    pot co-sb3                          1 flops  0.00+-99.00  too few
+    pot hj-bb                           4 flops  0.88+-0.13  ok
+    pot hj-bb3                          1 flops  0.50+-99.00  too few
+    pot hj-btn3                         1 flops  0.16+-99.00  too few
+    pot sb-bb                           6 flops  0.23+-0.08  ok
+    pot utg-bb                          4 flops  0.80+-0.26  ok
+    pot utg-bb3                         1 flops  2.12+-99.00  too few
+    pot utg-btn3                        1 flops  0.61+-99.00  too few
+    pot utg-co3                         1 flops  0.14+-99.00  too few
+    pot utg-hj3                         1 flops  2.16+-99.00  too few
+    pot utg-sb3                         1 flops  0.96+-99.00  too few
+    suits: one                         15 flops  0.67+-0.18  ok
+    suits: three                        8 flops  0.40+-0.15  ok
+    suits: two                         12 flops  0.56+-0.10  ok
+D river line 4% half that did not choose it: 18 flops, graded 66.07+-1.73, WRONG 0.64+-0.12 meets, large 0.51+-0.10, by the harder truth 1.07+-0.16, of the marks "wrong" false 0.80+-0.16

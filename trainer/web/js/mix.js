@@ -201,7 +201,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
       // What is behind its share and waits for solving goes first, so that rivers are ready when their turn comes.
       const d = choose(pr, recent, owed(pr, [...next.past, ...later.map(drillOf).filter(Boolean)], more(), random));
       try {
-        const x = await make(d, { signal, avoid: last.avoid, flops: last.flops });
+        const x = await make(d, { signal, avoid: last.avoid, flops: last.flops, turns: last.turns });
         if (suits(x)) later.push(x); // the choice may have changed meanwhile
       } catch (e) {
         if (signal.aborted) throw e;

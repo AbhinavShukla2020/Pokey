@@ -19,7 +19,7 @@ import { explainWords, stepPanel, stepWatch } from "./beginner-view.js";
 import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, averaged, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, sigOfAnswer, similar, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { handSum, oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
@@ -129,7 +129,11 @@ function boards() {
   return sat.boards;
 }
 const boardName = (b) => b.slice(0, 3).map(name).join("");
-const sawBoard = (d) => ((b) => b?.length > 2 && (boards().push(boardName(b)), (sat.t = Date.now())))((d.d || d).board);
+const sawBoard = (d) => ((b) => b?.length > 2 && (boards().push(boardName(b)), (sat.t = Date.now()), b.length > 3 && turnsHad().add(turnName(b.map(name).join("")))))((d.d || d).board);
+/** The flops with a turn of the last turn and river questions, in any suits: the same two streets come again only when nothing else is left (playTo() in drills.js). */
+const TURNS = 1500;
+let had = null;
+const turnsHad = () => (had ??= new Set(store.all("sessions").flatMap((x) => x.hands || []).filter((a) => a.b?.length > 3 && !/^mw/.test(a.k)).sort((a, b) => a.t - b.t).slice(-TURNS).map((a) => turnName(a.b.map(name).join("")))));
 
 /** The hard hands of the last weeks, by the names dealing goes by. */
 const hardSeen = () => store.all("sessions").flatMap((s) => (s.hands || []).filter((a) => a.hc && a.t > Date.now() - 30 * 864e5)).sort((a, b) => a.t - b.t).map(sigOfAnswer).filter(Boolean);
@@ -141,7 +145,7 @@ class Feed {
     this.pump();
   }
   opt(hurry) {
-    return { avoid: new Set(this.avoid), flops: boards(), signal: this.abort.signal, fast: hurry };
+    return { avoid: new Set(this.avoid), flops: boards(), turns: turnsHad(), signal: this.abort.signal, fast: hurry };
   }
   take(d) {
     if (this.fits && !this.fits(d)) return; // the player has chosen something else meanwhile
