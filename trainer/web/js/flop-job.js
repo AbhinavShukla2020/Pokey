@@ -18,7 +18,7 @@ export const phone = () => ((n) => /Android|iPhone|iPad|iPod|Mobile/i.test(n.use
 /**
  * The most a flop may take on a phone, in MB. Neither Apple nor WebKit names a limit. What is known: a page is ended without a word when it takes too much; about
  * 1 GB could be had on iPhones with 4 GB, after some reloads 300 to 500 MB (WebKit bugs 269777 and 269937), and an iPhone 17 Pro ended one at 2 GB. The rest of the page
- * needs its share beside this. The iPhone app's page lives under the same limit. On a Mac the whole page held 530 to 750 MB at most with a flop of 416; no iPhone has been measured. It is never solved with less to make it fit: that would be another, rougher answer.
+ * needs its share beside this. The iPhone app's page lives under the same limit. On a Mac the whole page held 530 to 770 MB at most with a flop of 416; no iPhone has been measured. It is never solved with less to make it fit: that would be another, rougher answer.
  */
 export const PHONE_MB = 450;
 const PHONE_HOURS = 3; // the same goal as on a computer, reached by one processor
