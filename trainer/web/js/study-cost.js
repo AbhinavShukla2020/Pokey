@@ -5,12 +5,12 @@
 //   costs(v, o)           (combo, i) -> the same, worked out once; o as above and names
 //   costCell(list)        [[weight, cost]] of one square -> {fill, pale, title}
 //   costSay(v, i, at)     the whole range in words, and its shares
-//   costHand(v, k, i, at) one hand: [{cards, cost, best}], suits that come out the same together
+//   costHand(v, k, i, at) one hand: [{cards, cost, best}], `best`: the play it was priced against, never an all-in of many pots that is not settled (deepOnes in model.js). Suits that come out the same together
 // The step is the grade Practice would give, never a rule of its own: where grade() has none, there is no colour. One thing is stricter here: a bet or raise that the whole range
 // makes under RARELY of the time has no price either. How others answer a bet that nobody makes is hardly fixed by a solution (three-flops.mjs has the same line).
 import { sum } from "./util.js";
 import { CLASS, COMBOS, prettyAll } from "./cards.js";
-import { RARE_SAYS, TURN_SAYS, HINT_SAY, counts, grade, isAggro, kindOf, mainOf, offLine, roughSizes, turnDoubt } from "./model.js";
+import { RARE_SAYS, TURN_SAYS, HINT_SAY, counts, deepOnes, grade, isAggro, kindOf, mainOf, offLine, roughSizes, turnDoubt } from "./model.js";
 import { limitOf, postDecision } from "./study-say.js";
 
 export const RARELY = 0.03;
@@ -85,11 +85,17 @@ export function costSay(v, i, at, label) {
   const verdict = wrong < 0.05 * known ? (n[4] < 0.05 ? "is hardly ever a mistake here" : `costs nothing with ${said(n[0])} of the hands${wrong >= 0.004 ? ` and is a mistake with ${said(wrong)}` : ""}`) : n[0] < 0.05 * known ? "is a mistake with nearly every hand we can price" : `is a mistake with ${said(wrong)} of the hands${n[3] >= 0.01 ? `, a big one with ${said(n[3])}` : ""}`;
   return { n, text: `${what} ${verdict}.${n[4] >= 0.01 ? ` With ${said(n[4])} we are not sure, so nothing is said there.` : ""}` };
 }
+/** What a mistake is held against: the best play there, without the all-ins that grade() sets aside too. */
+export function betterThan(v, c) {
+  const ev = v.at(c).ev, seat = { bet: v.bets[v.player] };
+  const deep = deepOnes({ street: v.street, acts: v.acts, ev, pot: v.pot, toCall: v.toCall, seats: [seat, { bet: v.bets[1 - v.player] }] });
+  return v.acts.map((_, j) => j).filter((j) => !deep.includes(j)).reduce((a, b) => (ev[b] > ev[a] ? b : a));
+}
 export function costHand(v, k, i, at) {
   const reach = v.reach[v.player], by = new Map();
   for (const c of v.hands.keys()) {
     if (CLASS[c] !== k || !(reach[c] > 0)) continue;
-    const x = at(c, i), q = v.at(c), best = q.ev.indexOf(Math.max(...q.ev)), top = mainOf({ acts: v.acts, freq: q.freq });
+    const x = at(c, i), q = v.at(c), best = betterThan(v, c), top = mainOf({ acts: v.acts, freq: q.freq });
     const id = x.step === null ? x.why : `${x.step}|${x.step ? best : top}`;
     const e = by.get(id) || { cards: [], cost: x, best: x.step ? best : top, w: 0, loss: 0, share: 0 };
     e.cards.push(prettyAll([...COMBOS[c]].reverse()));

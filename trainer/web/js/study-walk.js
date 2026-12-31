@@ -444,7 +444,7 @@ export function walk(el, o) {
         pos.k === null || shut ? h("p", all.text) : !l.length ? h("p", `${className(pos.k)} is not in ${names[p]}'s range here.`)
           : l.map((x) => h("p", { "data-step": x.cost.step ?? "none" }, l.length > 1 && h("b", `${x.cards.length > 4 ? `${x.cards.slice(0, 4).join(", ")} and ${x.cards.length - 4} more` : x.cards.join(", ")}: `), x.cost.step === null ? [h("b", `${NOT_SURE}. `), x.cost.why]
             : !x.cost.step ? [h("b", "Costs nothing. "), kindOf(v.acts[x.best]) === kindOf(v.acts[i]) ? `${doing(v, i, label)} is what the solver does most.` : "As good as the best play, as far as we can tell."]
-              : [h("b", `${STEPS[x.cost.step][0]} mistake. `), `${doing(v, i, label)} gives up about ${evs(Math.max(0.1, Math.round(x.loss * 10) / 10)).replace(/(\.\d)0(?= bb$)/, "$1")}, ${pct(x.share)} of ${v.toCall > 0 ? "what is at stake" : "the pot"}. Better: ${toDo(bare(v.acts[x.best]))}.`])),
+              : [h("b", `${STEPS[x.cost.step][0]} mistake. `), `${doing(v, i, label)} gives up about ${evs(Math.max(0.1, Math.round(x.loss * 10) / 10)).replace(/(\.\d)0(?= bb$)/, "$1")}, ${pct(x.share)} of ${v.toCall > 0 ? "what is at stake" : "the pot"}. Better: ${toDo(v.street === 3 && isAggro(v.acts[x.best]) ? (v.acts[x.best].t === "b" ? "Bet" : "Raise") : bare(v.acts[x.best]))}.`])),
         !shut && pos.k === null && h("p.soft.small", "Tap a hand for the figure. The steps are the marks Practice gives. Striped hands are not good, and not bad: we cannot tell."));
     };
 
@@ -720,7 +720,7 @@ export function walk(el, o) {
     if (pos.lens === "cost" && o.sure !== undefined && !v.unpriced && (pos.who ?? v.player) === v.player) {
       const at = costs(v, { sure: o.sure, tree: o.tree, names }), i = v.acts[pos.only] ? pos.only : v.mix.indexOf(Math.max(...v.mix)), label = bareLabel(v.acts[i], { pot: v.pot });
       const l = k === undefined || k === null ? [] : costHand(v, k, i, at);
-      facts.push(`The player looks at what a mistake costs, for this play: ${label}. ${costSay(v, i, at, label).text}`, ...l.map((x) => `${x.cards.join(", ")}: ${x.cost.step === null ? `not sure. ${x.cost.why} Name no price for it and do not call it right or wrong.` : !x.cost.step ? "costs nothing." : `${STEPS[x.cost.step][0].toLowerCase()} mistake, gives up about ${x.loss.toFixed(1)} bb; better: ${bareLabel(v.acts[x.best], { pot: v.pot })}.`}`));
+      facts.push(`The player looks at what a mistake costs, for this play: ${label}. ${costSay(v, i, at, label).text}`, ...l.map((x) => `${x.cards.join(", ")}: ${x.cost.step === null ? `not sure. ${x.cost.why} Name no price for it and do not call it right or wrong.` : !x.cost.step ? "costs nothing." : `${STEPS[x.cost.step][0].toLowerCase()} mistake, gives up about ${x.loss.toFixed(1)} bb; better: ${v.street === 3 && isAggro(v.acts[x.best]) ? (v.acts[x.best].t === "b" ? "bet, the size is not settled" : "raise, the size is not settled") : bareLabel(v.acts[x.best], { pot: v.pot })}.`}`));
     }
     const e = await equities(v.reach, v.board).catch(() => null);
     if (e) facts.push(`Equity: ${names[0]} ${pct(e.avg[0], 1)}, ${names[1]} ${pct(e.avg[1], 1)}.`);
