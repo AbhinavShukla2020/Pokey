@@ -196,7 +196,7 @@ const somewhat = (c) => ((x, y) => x === y || suit(c[0]) === suit(c[1]) || (x - 
 const asDealt = (w, best) => w.reduce((m, x, i) => (x > 0 && best[i] && (m[best[i]] = (m[best[i]] || 0) + x), m), {});
 const NOTHING_HARD = "You have seen the different hard hands we have here. More come up in other drills, or choose Adapts for every kind of hand.";
 /** `n`: how many hard hands the drill had, where that is known; `first`: opens. `again`: can the same ones be dealt once more? */
-const spent = (n, first) => Object.assign(new Error(n ? `You have had all ${n} hard hands we have here, and hands that look like them.${first ? " There are so few because most opens are either plain or too close to grade." : ""}` : NOTHING_HARD), { spent: true, ...(n && { again: true }) });
+const spent = (n, first) => Object.assign(new Error(n ? `You have had ${n === 1 ? "the one hard hand" : `all ${n} hard hands`} we have here, and hands that look like ${n === 1 ? "it" : "them"}.${first ? " There are so few because most opens are either plain or too close to grade." : ""}` : NOTHING_HARD), { spent: true, ...(n && { again: true }) });
 /** What practice keeps with a decision of how hard it is. */
 export const withLook = (d, opt, aim) => Object.assign(d, { look: d.multi ? null : Object.assign(lookOf(d), aim === "twin" && { twin: true }), ...(opt?.hard && { picked: true }) });
 

@@ -26,4 +26,6 @@ def kept(m): # a pot that is done is kept, so a run that was stopped goes on aft
     if not os.path.exists(f):
         t=time.time();x=go(m);json.dump(x,open(f+'.new','w'));os.rename(f+'.new',f);print(f'{m}: {time.time()-t:.0f} s',flush=True)
     return json.load(open(f))
-if __name__=='__main__':json.dump({m:kept(m) for m in POTS},open('marks.json','w'))
+if __name__=='__main__': # run.py POT: only that one, kept for the run that puts all together
+    if sys.argv[1:]:kept(sys.argv[1])
+    else:json.dump({m:kept(m) for m in POTS},open('marks.json','w'))
