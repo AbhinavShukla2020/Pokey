@@ -202,8 +202,39 @@ const others = () => {
   } }, "Sign out my other devices");
   return b;
 };
-/** Everything the server holds about this person, as one file. */
-export const takeAway = () => h("a.btn.quiet", { href: "api/export", download: "pokey-my-data.json" }, "Download my data");
+/** Everything the server holds about this person, as one file. The iPhone app has no downloads; Phone settings saves a copy there. */
+export const takeAway = () => !window.pokeyApp && h("a.btn.quiet", { href: "api/export", download: "pokey-my-data.json" }, "Download my data");
+
+/* The door and the iPhone app's More screen both end a first sign-in with Google here. */
+const plain = (label, attrs) => {
+  const id = "gate-" + attrs.name;
+  return h("div", h("label", { for: id }, label), h("input", { id, required: true, ...attrs }));
+};
+
+/** The second half of signing in with Google for the first time. */
+export function finish(p, back) {
+  const again = h("p", h("button.btn.quiet", { type: "button", onclick: back }, "Use another way to sign in"));
+  if (p.kind === "link") return [
+    h("h1", "You already have an account"),
+    h("p.soft", h("strong", p.email), " has an account here with a password. Enter that password once, and from then on Google signs you in to it."),
+    form((v) => store.signIn("google/link", { password: v.password }), { text: "Continue", busy: "Checking" },
+      h("input", { type: "text", name: "username", autocomplete: "username", value: p.email, hidden: true, readonly: true }),
+      plain("Password", { name: "password", type: "password", autocomplete: "current-password", maxlength: "200" })),
+    h("p.soft", h("small", "If you never made an account here, somebody else used your address. Ask the person who runs this site.")), again,
+  ];
+  return [
+    h("h1", "One thing before you start"),
+    h("p.soft", "You are joining as ", h("strong", p.email), "."),
+    form((v) => store.signIn("google/join", { accept: !!v.accept, ...(v.invite && { invite: v.invite }) }), { text: "Create my account", busy: "Creating" },
+      p.invite && plain("Invite code, from the person who runs this site", { name: "invite", autocomplete: "off", autocapitalize: "none" }),
+      h("h2", "Who can see what you do here"), noticeText(), agreeBox()),
+    again,
+  ];
+}
+
+/** The iPhone app has no door: what is left to do stands on the More screen. */
+let pending = null;
+export const pend = (p) => (pending = p);
 
 /** The server waits: for a yes to the notice, or because access was switched off. */
 export function held(view) {
@@ -247,6 +278,7 @@ function leaving(view) {
 }
 
 export const PAGES = {
+  google: (view) => (pending ? finish(pending, () => ((pending = null), view.open(null))) : signedOut(view)),
   leave: leaving,
   password: (view) => [
     h("h2", "Change password"),
@@ -290,7 +322,7 @@ function elsewhere() {
 }
 
 /** In the iPhone app (ios/), the way to its own settings: saving and adding copies, the tutor's key, the server. */
-const phone = () => window.pokeyApp && h("div", h("button.btn", { type: "button", onclick: () => window.pokeyApp.open() }, "Phone settings"), h("p.soft", h("small", "Save or add a copy of your history, give the tutor a Claude key, or use your own server.")));
+const phone = () => window.pokeyApp && h("div", h("button.btn", { type: "button", onclick: () => window.pokeyApp.open() }, "Phone settings"), h("p.soft", h("small", "Save or add a copy of your history, a daily reminder, the address of your Pokey site, and a Claude key for the tutor.")));
 
 /** An element that keeps itself up to date for as long as it is on the page. */
 export function accountPanel({ page: first = null } = {}) {

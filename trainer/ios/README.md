@@ -6,6 +6,20 @@ connection and no account. The only thing that uses the internet is a chat with 
 You need a Mac with Xcode (free, from the App Store), an iPhone with iOS 17 or newer, a cable, and an Apple Account
 (the one you use for the App Store will do).
 
+## The short version
+
+1. Plug the iPhone into the Mac, unlock it, tap **Trust** and enter your code.
+2. Double-click `trainer/ios/Pokey.xcodeproj`. If Xcode wants to download something for iOS, let it.
+3. Once only: Xcode, Settings, Accounts, plus sign: sign in with your Apple Account. Then click the blue Pokey icon at the top left, the
+   tab Signing & Capabilities, choose your name at **Team**, and change `com.example.pokey` to a name of your own, such as `com.yourname.pokey`.
+4. Pick your iPhone at the top of the window and press **Run** (the triangle).
+5. On the phone, the first time: Settings, Privacy & Security, **Developer Mode** on, restart, Turn On. Then Settings, General,
+   VPN & Device Management, your Apple Account, **Trust**. Open Pokey.
+6. Bring your history: on claude.ai open More, **Copy my data**. In the app open More, **Phone settings**, Paste.
+
+With a free Apple Account the app stops opening after **7 days**. Plug the phone in and press Run again: everything is still there. Do not
+delete the app, because that deletes its history. The rest of this page is the same with every detail, and what to do when something goes wrong.
+
 ## Put it on your iPhone, the first time
 
 About 15 minutes, most of it waiting.
@@ -87,7 +101,16 @@ On the More screen, **Phone settings** has:
 
 To bring over what you have played in the web version on claude.ai: open More there, choose Copy my data, and paste it in Phone
 settings (Apple's shared clipboard also carries it from a Mac to the phone). The app and claude.ai do not stay in step
-afterwards. For that, both sides need your own server.
+afterwards; adding a newer copy later is safe and adds only what is new. A file from "Download my data" on a Pokey site works as well.
+
+**One history everywhere** comes with the Pokey site, once it is online (`trainer/server/DEPLOY.md`): put its address in Phone settings, tap
+Done, and sign in on the More screen, with Google or by email. What is on the phone is added to the account. Google opens in a sheet
+of the phone's own browser; the app never sees your Google password.
+
+## The daily reminder
+
+Off until you turn it on in Phone settings, with a time of your choice. No reminder comes on a day when today's session is done, and they
+stop after two weeks without opening Pokey. The phone does it alone, without a server.
 
 ## Chat with the tutor
 
@@ -99,8 +122,7 @@ the app needs one of these, in Phone settings:
   at first about 5 dollars, which you can change. That is its own estimate, for this phone only; set a limit in the Console too.
   The key is kept in the Keychain of this phone, is sent only to `api.anthropic.com`, and cannot be read by the trainer's
   page. If you delete the app, use Remove the key first: iOS can keep Keychain entries of deleted apps.
-* **Your own server**, if you run `trainer/server`. Enter its address, tap Done, and sign in on the More screen. The history is
-  then in step with your other devices, and the server's key is used. Plain `http` works only for addresses at home.
+* **Your Pokey site** (`trainer/server`). Signed in there, the site's key is used. Plain `http` works only for addresses at home.
 
 A key on the phone goes before the server's.
 
@@ -114,7 +136,8 @@ A key on the phone goes before the server's.
 | `Pokey/Core/Site.swift` | the page's files at `pokey://app`, with a content policy that allows no other address |
 | `Pokey/Core/bridge.js` | runs before the page: a `localStorage` that the app keeps, and `window.pokeyApp` |
 | `Pokey/Core/History.swift` | the history file (SQLite), copies out and in; it runs `web/js/join.js` by itself, so that file must import nothing |
-| `Pokey/Core/Api.swift` | `api/` for the page: the key's tutor, or the player's server, or nothing |
+| `Pokey/Core/Api.swift` | `api/` for the page: the key's tutor, or the player's server, or nothing; Continue with Google |
+| `Pokey/Reminder.swift` | the daily reminder: single notifications for two weeks, planned afresh whenever the app is left |
 | `Pokey/Core/Tutor.swift` | Claude with the player's key; same rules and same events as `server/src/tutor.js`, so change both |
 | `Pokey/PageController.swift` | the screen: safe areas, keyboard, status bar, links, what happens when memory runs out |
 | `Pokey/SettingsView.swift`, `Keychain.swift` | Phone settings |
@@ -126,8 +149,13 @@ A key on the phone goes before the server's.
 * A swipe from the left edge is the web view's own back gesture, so a page inside a screen has to be a step in the history (`pages.js`).
 * The project file lists no source files: Xcode takes whatever is in the folder `Pokey`. Choosing a team in Xcode writes your team's
   number into it. Do not commit that change.
-* The icon is two plain pictures and there is no storyboard, because Xcode compiles asset catalogs and storyboards only with an
-  iOS simulator installed.
+* The icon is two plain pictures and there is no storyboard and no colour catalog, because Xcode compiles those only with an iOS simulator
+  installed. The start screen is black because `Info.plist` asks for the dark look; so the app cannot follow the phone's look, and "Match my
+  device" is left out under Theme.
+* Continue with Google: Google refuses sign-in in an app's own web view ([policy](https://developers.google.com/identity/protocols/oauth2/policies)),
+  so `ASWebAuthenticationSession` opens `api/google/app` on the site. It ends at `pokey-signin://done` with a code that is good once, for two
+  minutes, and only with a secret that never left the app. The Google client stays the site's own: the app holds no client id. The site needs a server of this version.
+  An https way back would tie the code to this app by Apple's own check, but needs Associated Domains, which a free account does not have.
 * Memory: iOS ends the page's process when it takes too much. Apple does not publish the limit, and it differs between phones.
   On a Mac, with the helpers a six-core phone would use, a flop took 325 MB at the peak, a turn 295 MB, a minute at the table
   424 MB, and eight new flops in a row 590 MB. If iOS ends the page, it opens again on the same screen with the history

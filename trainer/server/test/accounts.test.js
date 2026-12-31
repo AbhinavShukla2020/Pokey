@@ -569,3 +569,50 @@ test("a turn or river of the bot table whose flop was not stored counts as answe
   assert.deepEqual([t.n, t.graded, t.good, t.wrong], [5, 3, 1, 2]);
   assert.deepEqual([isWrong(play(3, { hand: "a" })), isWrong(play(3, { hand: "b", rg: 1 }))], [false, true]);
 });
+
+test("Google in the iPhone app: the code from the sheet works once, and only with the app's own secret", async (t) => {
+  const { s, as } = await site(t, { env: { ALLOW_EMAILS: "guest@example.com" } });
+  const sha = (x) => crypto.createHash("sha256").update(x).digest("base64url");
+  const secret = crypto.randomBytes(32).toString("base64url");
+  /** What the sheet does: a browser of its own, all the way to the app's address. */
+  const sheet = async (challenge = sha(secret), bend) => {
+    const d = device(s.base);
+    const a = await d.raw("GET", "google/app?challenge=" + challenge);
+    if (a.status !== 303) return a.status;
+    const there = await fetch(a.headers.get("location"), { redirect: "manual" });
+    const back = new URL(there.headers.get("location"));
+    bend?.(back);
+    const r = await d.raw("GET", back.pathname.slice(5) + back.search);
+    assert.equal((await d.get("me")).user, null, "the sheet itself is never signed in");
+    const to = new URL(r.headers.get("location"));
+    assert.equal(to.protocol + "//" + to.host, "pokey-signin://done");
+    return to.searchParams;
+  };
+  assert.equal(await sheet("short"), 400);
+  assert.equal((await sheet(undefined, (u) => u.searchParams.set("state", "x"))).get("signin"), "failed");
+  assert.equal((await sheet(undefined, (u) => (u.search = "?error=access_denied"))).get("signin"), "cancelled");
+  as("7", "seven@example.com");
+  const phone = device(s.base);
+  let code = (await sheet()).get("code");
+  assert.equal((await phone.post("google/app", { code, verifier: "somebody else's" })).code, "expired");
+  assert.equal((await phone.post("google/app", { code, verifier: secret })).code, "expired", "a wrong try uses it up");
+  code = (await sheet()).get("code");
+  assert.equal((await phone.post("google/app", { code, verifier: secret })).signin, "closed", "the list of guests holds here too");
+  as("1001", OWNER);
+  code = (await sheet()).get("code");
+  assert.equal((await phone.post("google/app", { code, verifier: secret })).signin, "join");
+  assert.equal(s.db.q("SELECT count(*) n FROM users").get().n, 0, "nothing is stored before they agree");
+  assert.equal((await phone.post("google/join", { accept: true })).user.email, OWNER);
+  const next = device(s.base);
+  code = (await sheet()).get("code");
+  assert.equal((await next.post("google/app", { code, verifier: secret, prove: true })).code, "signed_out");
+  code = (await sheet()).get("code");
+  assert.equal((await next.post("google/app", { code, verifier: secret })).signin, "");
+  assert.equal((await next.get("me")).user.email, OWNER);
+  assert.equal((await next.post("google/app", { code, verifier: secret })).code, "expired", "works once");
+  code = (await sheet()).get("code");
+  assert.equal((await next.post("google/app", { code, verifier: secret, prove: true })).signin, "proved");
+  as("8", "eight@example.com");
+  code = (await sheet()).get("code");
+  assert.equal((await next.post("google/app", { code, verifier: secret, prove: true })).signin, "other");
+});

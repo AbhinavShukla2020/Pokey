@@ -648,6 +648,8 @@ Tests: `test/tutor/teach.test.mjs`, `test/tutor/teach.cjs` (browser), `test/tuto
 
 ## On an iPhone
 
+* The app (`ios/`) has no door: `store.gate()` is "" there. What is left of a first sign-in with Google stands on More (`PAGES.google` in `account.js`).
+  `google/start` is answered by the app itself, after its sign-in sheet has closed, with the address `/?signin=...` a browser would have come back to.
 * The room around the camera and the home bar is in `--safe` (below), `--safe-l` and `--safe-r` (at the sides). The page itself keeps
   clear of the sides; anything `position:fixed` at an edge has to add them.
 * Every `:hover` style stands inside `@media(hover:hover)`: a phone keeps the last thing tapped in its hover state, which looks like a choice.
