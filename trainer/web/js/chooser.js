@@ -36,7 +36,7 @@ export const lookAt = (goal) => Object.assign(at, { door: "one", goal, q: "" });
 export function lately(o, most = 3) {
   const out = [];
   const had = new Set();
-  const modes = { hand: "Full hand", ranges: "Think in ranges" };
+  const modes = { hand: "Full hand", ranges: "Think in ranges", "which-hand": "Which is the better call" };
   for (const s of store.all("sessions").filter((x) => x.hands?.length || x.asks?.length).sort((a, b) => b.start - a.start)) {
     const id = modes[s.mode] ? s.mode : s.mode === "drill" && s.drill;
     if (!id || had.has(id)) continue;
@@ -68,6 +68,7 @@ export function chooser(o) {
   const skills = () => [
     hasRanges(D.flops()) && ["Play the whole range", "Bet, check or both, for every kind of hand you hold. On a flop or a turn, in a minute", () => go("range"), "range paint build"],
     ["Think in ranges", "Questions about everything a player can hold", () => begin({ mode: "ranges", title: "Whole ranges" }), "range"],
+    !narrow() && ["Which is the better call?", "Two hands in the same spot before the flop. Pick the one worth more", () => begin({ mode: "which-hand", title: "Which is the better call" }), "preflop compare two hands domination suited hard"],
     SCREENS.quickfire && ["Quickfire skill games", "Pot odds, outs, reading boards, against the clock", () => go("quickfire"), "odds equity math games"],
   ].filter(Boolean);
   const lines = (l) => l.length > 0 && h("ul.pr-lines", l);
