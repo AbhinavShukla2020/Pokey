@@ -46,7 +46,7 @@ export const TELLS = 0.7;
 
 /**
  * On Hard this share of the hands is chosen backwards: first a stored flop and a hand for it where the solver is sure and the usual habits go wrong (always bet, always call, never put money in),
- * then the way there. The rest comes as ever, with enough plain folds that FOLDS of all hands are still ones to fold.
+ * then the way there. The rest comes as ever, with enough folds that about one hand in seven is still one to fold.
  */
 export const PLAN = 0.7;
 /** The solver checks this often with all its hands and with this one: on Hard that is no question, and it is not asked. */
@@ -104,8 +104,15 @@ async function comeTo(pages, n) {
 function handFor(page, avoid, hard, rate = FOLDS) {
   const looks = page.hands;
   const w = looks.map((l, k) => (l ? classSize(k) * (avoid?.has(`${page.key}:${className(k)}`) ? 0.2 : 1) : 0));
-  // On Hard mostly ones that simple charts by look get wrong; as many of them to fold as of the others.
-  if (hard && looks.some((l) => l?.hard) && Math.random() < 0.8) looks.forEach((l, k) => l?.hard || (w[k] = 0));
+  if (hard) {
+    // To fold or not is settled first, then mostly one that simple charts by look get wrong, where there is any.
+    const fold = Math.random() < rate;
+    const fits = (l) => !!l && (l.best === "fold") === fold;
+    const some = (f) => looks.map((l, k) => (f(l) ? w[k] : 0));
+    const [tricky, all] = [some((l) => fits(l) && l.hard), some((l) => fits(l) && !(fold && l.trivial))];
+    const from = sum(tricky) && Math.random() < 0.8 ? tricky : all;
+    if (sum(from)) return draw(from);
+  }
   const folds = looks.map((l) => l?.best === "fold");
   // The folds that come are mostly ones somebody would think about.
   folds.forEach((f, k) => f && looks[k].trivial && (w[k] *= 0.15));
@@ -204,7 +211,7 @@ async function backwards(pages, n, had, avoid) {
       if (x.check < NOTHING || (x.trivial && right !== "bet") || x.best !== right || x.bad[right] !== 0 || !pre || pre.best !== (raiser ? "raise" : "call")) return 0;
       const wrongs = Object.values(x.bad).filter((b) => b > 0).length;
       if (wrongs < (raiser || right === "raise" ? 1 : 2)) return 0; // two wrong ones beside a raise are hardly ever found
-      return x.w * (!raiser && wrongs > 1 ? 4 : 1) * (x.hard ? 12 : 1) * (pre.hard ? 6 : 1) * (avoid?.has(`${page.key}:${className(k)}`) ? 0.2 : 1);
+      return x.w * (!raiser && wrongs > 1 ? 4 : 1) * (x.hard ? 12 : 1) * (pre.hard ? 15 : 1) * (avoid?.has(`${page.key}:${className(k)}`) ? 0.2 : 1);
     });
     if (!sum(w)) continue;
     const x = asks[draw(w)];
@@ -232,7 +239,7 @@ export async function dealWhole({ n = 6, flops: had = [], avoid, hard = false } 
   }
   for (let go = 0; go < 20 && !d; go++) {
     page = await comeTo(pages, n);
-    const k = handFor(page, avoid, hard, hard ? Math.min(0.9, FOLDS / (1 - PLAN)) : FOLDS);
+    const k = handFor(page, avoid, hard, hard ? 0.45 : FOLDS);
     const { pf } = await at(page.line, n);
     d = await preflopSpot(pf, page.line, 100, [...COMBOS[pick(classCombos(k))]].reverse(), NAME);
   }
