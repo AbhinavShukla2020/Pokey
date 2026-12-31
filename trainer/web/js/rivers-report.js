@@ -10,7 +10,7 @@ import { styles } from "./range-style.js";
 import { CARDS } from "./turns.js";
 import { PLAN } from "./card-groups.js";
 import { isOff } from "./low-stakes.js";
-import { about, asked } from "./hands-report.js";
+import { about, asked, practiseLine } from "./hands-report.js";
 import { earlier, linesOf, load, playOf, playSays, sentences } from "./rivers.js";
 
 const BET = { "0.0": "", "0.1.1": 33, "0.2.1": 75, "0.3.1": 130 };
@@ -61,7 +61,7 @@ export async function show(el, opt, ctx, ix) {
     const facts = () => asked({ kind: "topic", title: `River play: ${pot.who}, ${pot.pot_type}`, opener: "What should I do on rivers like this?", facts: [`${pot.who}, ${pot.pot_type}, 100 bb. ${before(BET[p.flop], p.way)}`, basis, ...play.map((l) => `${before(BET[l.flop], l.way)} ${who} bets ${about(l.bet)} of the rivers ${foe} checks; ${foe} bets first ${about(l.lead)}.`), ...known.map((x) => `${foe} folds ${about(x.f)} to a river bet of ${x.size}%.`), ...[first, says.raiser, says.caller, says.card].filter(Boolean).map((s) => `${s.head}: ${s.text} ${s.figures || ""}`.trim()), low && `A judgement, not a solver result: ${low.text}`].filter(Boolean) }, [first, says.raiser, says.caller].filter(Boolean));
     fill(box, h("div.fr-bar", views()), h("p.fr-say", `${before(BET[p.flop], p.way)} What now?`),
       h("div.hr-top", h("div", h("h4", `How often ${who} bets the river`), ways), h("div.hr-says", h("h3", "What to take along"), h("ul", first && item(first, "first"), item(says.raiser, "raiser"), item(says.caller, "caller"), item(card, "card"), low && h("li", { "data-id": "low" }, h("h4", low.head), h("p", low.text), h("p.soft.small", "This part is a judgement, not a solver result."))))),
-      h("div.fr-top", h("div", h("h4", `When ${foe} faces a river bet`), h("p", price), h("div.report", h("table", h("thead", h("tr", h("th", { scope: "col" }, "Bet"), h("th", { scope: "col" }, `${foe} folds`))), h("tbody", known.map((x) => h("tr", h("td", `${x.size}% of the pot`), h("td.num", about(x.f))))))), h("p.soft.small", basis))), h("div.wrap", tutorLink(facts)));
+      h("div.fr-top", h("div", h("h4", `When ${foe} faces a river bet`), h("p", price), h("div.report", h("table", h("thead", h("tr", h("th", { scope: "col" }, "Bet"), h("th", { scope: "col" }, `${foe} folds`))), h("tbody", known.map((x) => h("tr", h("td", `${x.size}% of the pot`), h("td.num", about(x.f))))))), h("p.soft.small", basis))), practiseLine({ match: pot.match, line: p.flop, way: p.way, street: 3, who, foe }), h("div.wrap", tutorLink(facts)));
     if (look) box.querySelector(look)?.focus({ preventScroll: true });
   }
 
@@ -98,7 +98,7 @@ export async function show(el, opt, ctx, ix) {
     const facts = () => asked({ kind: "topic", title: `River cards: ${pot.who}, ${pot.pot_type}`, opener: "What should I learn from this about river cards?", facts: [`${pot.who}, ${pot.pot_type}, 100 bb. ${say} ${basis}`, ...rows.filter((r) => r.g).map(({ name, g }) => `${name}: ${pct(g.share)} of rivers, ${who}'s equity ${points(g.up)} points; two pair or better ${who} ${pct(g.very[0])}, ${foe} ${pct(g.very[1])} (other rivers ${pct(g.rest.very[0])}, ${pct(g.rest.very[1])}).`), ...said.map((s) => `${s.head}: ${s.text} ${s.figures}`), "Nothing here says how often anybody bets or what is right to do."] }, said);
     fill(box, h("div.fr-bar", views()), h("div.fr-bar", seg(flops.map((f) => [f, BET[f] ? `${BET[f]}% called` : "Checked"]), opt.line, (v) => again({ line: v, every: false }), "What happened on the flop"), seg(lines.filter((l) => l.flop === opt.line).map((l) => [l.way, l.way === "x" ? "Turn checked" : "Turn bet called"]), opt.way, (v) => again({ way: v, every: false }), "What happened on the turn")),
       h("p.fr-say", say), !line.enough ? h("div.load", h("h3", "Too few flops for this"), h("p", `Only ${flopsSay(line.flops.length)} of ${line.of} go this way often enough. An average needs ${FEW.all}.`))
-        : [h("div.hr-top", list, h("div.hr-says", h("h3", "What to take along"), said.length ? h("ul", said.map((s) => h("li", { "data-id": s.id }, h("h4", s.head), h("p", s.text), h("p.soft.small", s.figures)))) : h("p", "No kind of river clearly helps the same side on nearly all flops here. Your own hand decides more than the card."), loose && h("p", loose), h("p.soft.small", basis))), part(), h("div.wrap", tutorLink(facts))]);
+        : [h("div.hr-top", list, h("div.hr-says", h("h3", "What to take along"), said.length ? h("ul", said.map((s) => h("li", { "data-id": s.id }, h("h4", s.head), h("p", s.text), h("p.soft.small", s.figures)))) : h("p", "No kind of river clearly helps the same side on nearly all flops here. Your own hand decides more than the card."), loose && h("p", loose), h("p.soft.small", basis))), part(), practiseLine({ match: pot.match, line: line.flop, way: line.way, kind, street: 3, who, foe, lesson: said.find((s) => s.id === kind) }), h("div.wrap", tutorLink(facts))]);
     if (look) box.querySelector(look)?.focus({ preventScroll: true });
   }
   draw();
