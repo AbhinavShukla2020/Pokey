@@ -2,6 +2,7 @@
 //   PW=<folder with playwright>/node_modules node test/run/all.mjs [OUT]        from trainer/; results go to OUT (default: a new temporary folder)
 //   PLAYWRIGHT_BROWSERS_PATH, WEBKIT_BROWSERS_PATH   where the browsers are, if not in the usual place
 //   BROWSERS=4 NODES=3   how many of each at once      ONLY=study,node core   suites whose name contains one of these
+//   QUICK=1              only what must never break (quickJobs in jobs.mjs), about five minutes
 //   PARTS=browser,node   only these kinds              SAVE=1   write the measured times to times.json, by which the next run is ordered
 //   CALM=30              the load average past which no further suite is started beside the running ones (default: 3 for each core)
 //   QUEUE=<folder>       hold the two places of the shared browser queue (bq.sh) while browser suites run, so that nobody else's run beside them
@@ -12,11 +13,11 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { browserJobs, nodeJobs, root, serverJob } from "./jobs.mjs";
+import { browserJobs, nodeJobs, quickJobs, root, serverJob } from "./jobs.mjs";
 import { checksOf } from "./names.mjs";
 
 const { PW, WEBKIT_BROWSERS_PATH, ONLY, PARTS, SAVE, QUEUE, HOLD } = process.env;
-const LIMIT = { browser: +process.env.BROWSERS || 4, node: +process.env.NODES || 3 };
+const LIMIT = { browser: +process.env.BROWSERS || 4, node: +process.env.NODES || (process.env.QUICK ? 4 : 3) };
 const out = path.resolve(process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "tests-")));
 fs.mkdirSync(path.join(out, "shots"), { recursive: true });
 const timesFile = new URL("times.json", import.meta.url);
@@ -72,13 +73,13 @@ async function run(j, again) {
   // A file ends with its last test: timers of the app (a resting solver goes after 90 s) would keep it open.
   else if (j.kind === "node") args = ["--test-force-exit", "--test-reporter=spec", ...(j.env.PART ? ["--import", new URL("part.mjs", import.meta.url).href] : []), j.file];
   else {
-    args = [j.file, ...(j.shots ? [path.join(out, "shots")] : [])];
+    args = [j.script || j.file, ...(j.shots ? [path.join(out, "shots")] : [])];
     Object.assign(env, { NODE_PATH: PW || process.env.NODE_PATH, URL: site, APP: j.name.startsWith("tutor-show") ? gallery : site, PORT: await freePort() });
     if (j.webkit && WEBKIT_BROWSERS_PATH) env.PLAYWRIGHT_BROWSERS_PATH = WEBKIT_BROWSERS_PATH;
   }
   const t = Date.now();
   const fd = fs.openSync(log(j, again), "w");
-  const code = await new Promise((r) => { const c = start("/usr/bin/time", ["-p", "nice", "-n", j.kind === "node" ? "12" : "5", process.execPath, ...args], { cwd, env, stdio: ["ignore", fd, fd], detached: true }); c.on("exit", (c, s) => r(c ?? s)); c.on("error", () => r(127)); });
+  const code = await new Promise((r) => { const c = start("/usr/bin/time", ["-p", "nice", "-n", j.kind === "node" ? "12" : "5", j.script ? "bash" : process.execPath, ...args], { cwd, env, stdio: ["ignore", fd, fd], detached: true }); c.on("exit", (c, s) => r(c ?? s)); c.on("error", () => r(127)); });
   fs.closeSync(fd);
   const text = fs.readFileSync(log(j, again), "utf8");
   const node = j.kind === "node";
@@ -95,7 +96,7 @@ async function run(j, again) {
 }
 
 const want = (j) => (!PARTS || PARTS.split(",").includes(j.kind)) && (!ONLY || ONLY.split(",").some((x) => j.name.includes(x)));
-const jobs = [...browserJobs(), ...nodeJobs(), serverJob()].filter(want).sort((a, b) => (times[b.name] ?? 60) - (times[a.name] ?? 60));
+const jobs = (process.env.QUICK ? quickJobs() : [...browserJobs(), ...nodeJobs(), serverJob()]).filter(want).sort((a, b) => (times[b.name] ?? 60) - (times[a.name] ?? 60));
 const free = await freePort();
 const site = `http://localhost:${free}/`;
 let gallery = "";
@@ -145,5 +146,5 @@ table.push(`\n${all.length} suites, ${all.reduce((n, [, r]) => n + r.checks, 0)}
 table.push(`Load of the Mac, minute by minute: ${loads.join(" ")}${rested ? `; lanes rested ${rested} s in all because it was over ${CALM} or the Mac hot` : ""}`);
 console.log(table.join("\n"));
 fs.writeFileSync(path.join(out, "table.txt"), table.join("\n") + "\n");
-if (SAVE) fs.writeFileSync(timesFile, JSON.stringify({ ...times, ...Object.fromEntries(all.map(([j, r]) => [j.name, secs(r.ms)])) }, null, 1) + "\n");
+if (SAVE) fs.writeFileSync(timesFile, JSON.stringify({ ...(fs.existsSync(timesFile) ? JSON.parse(fs.readFileSync(timesFile)) : {}), ...Object.fromEntries(all.map(([j, r]) => [j.name, secs(r.ms)])) }, null, 1) + "\n");
 process.exit(lost ? 1 : 0);

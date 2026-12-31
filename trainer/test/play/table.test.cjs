@@ -19,6 +19,15 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   for (const [w, h, n] of share(sizes.flatMap((x) => seats.map((n) => [...x, n])))) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, reducedMotion: "reduce", hasTouch: true, isMobile: true });
     await choose(ctx, DARK);
+    // This is about how the table looks, so the bots do not get their time to think (0.65 s and more for each solve). They still play every
+    // street, and the player's own answers are solved and told as always. THINK=1 gives them their time.
+    if (!process.env.THINK) await ctx.addInitScript(() => {
+      const send = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (m, ...more) {
+        if (/^(think|decide)$/.test(m?.req?.do) && m.req.ms > 40) m = { ...m, req: { ...m.req, ms: 40 } };
+        return send.call(this, m, ...more);
+      };
+    });
     const p = await ctx.newPage();
     p.setDefaultTimeout(60000);
     p.on("pageerror", (e) => errs.push(e.stack));

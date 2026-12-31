@@ -39,3 +39,11 @@ export function nodeJobs() {
 }
 
 export const serverJob = () => ({ kind: "node", suite: "server", name: "server", server: true, env: {} });
+
+/** QUICK=1: what must never break in a release, in about five minutes. Everything else waits for the full run. */
+const GRADING = ["core/bb-exact", "core/close-opens", "practice/sure", "tutor/sure-drills", "core/model", "speed/pack"];
+export const quickJobs = () => [
+  ...["chromium", "webkit"].map((e) => ({ kind: "browser", suite: "smoke-" + e, name: "smoke-" + e, file: "test/run/smoke.test.cjs", env: { ENGINE: e }, webkit: e === "webkit" })),
+  { kind: "browser", suite: "hosted-copy", name: "hosted-copy", script: "test/run/hosted.sh", env: {} },
+  ...nodeJobs().filter((j) => GRADING.includes(j.suite.slice(5))),
+];
