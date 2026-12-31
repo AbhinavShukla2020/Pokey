@@ -359,6 +359,9 @@ Import other people's modules lazily (`await import("./tutor.js")`) inside try/c
   `dealFrom()` chooses flop, size and kind of hand by the figures; `studyDeal()` in `drills.js` deals them. A part of the hands comes from the nearest kinds with the opposite answer, and which side they are on follows what
   was dealt so far, so that neither "always fold" nor "always go on" does well. Too few flops (12 for the hands asked for, 8 for the others): a sentence instead of the button. The raiser's own bet has no such drill,
   since a bet is hardly ever graded wrong there; the seat drill is the big blind's answer for the same reason.
+* `js/flop-notes.js` (no page), `js/flop-notes-view.js`, `js/flop-pair.js`: "Remember from this flop" in the Overview of a stored flop, at most six points with their reasons, and two flops side by side
+  (`{pair: [id, id], job: "bet" | "answer", k, choose}`), also the same flop after a raise from another seat (`others()`). `contrast()` finds the flop that looks alike and is bet differently. All bets count as one play and shares go to the nearest 5%.
+  A mistake is named only by `grade()`, in pots `sureEntry()` allows, and only if it costs less than a quarter of the pot: dearer ones hardly anybody makes. Every sentence has a rule in `test/study/notes.test.mjs` (`EVERY=4` takes one flop in four); a new one fails until it has one.
 * `betFindings()` and `betSentences()` in `facing.js`: "What the pattern teaches" over the list of solved flops, with the same strict line as `findings()`. Where nothing stands out it says that.
 * Tests: `test/range/*.test.mjs` and `test/range/screen.test.cjs`, with `FLOPS=<folder>` on a library that is not in the app yet.
 
@@ -391,12 +394,12 @@ of a street with three; `faced(acts)` tells a decision facing a bet, also from s
 say what Practice can deal at once (a drill with nothing left is not `available` and leaves the list), `comesUp(drill, street)` also counts what the device solves while the drill runs, re-tests and the lessons' questions go by them, `notGraded()` has the words,
 and `noLonger()` in `guessed-answers.js` leaves out the grades given there earlier; what is stored stays. `test/multiway/closed-lines.test.mjs` closes each line in turn. With a place at hand use `roughAt(node)`, which knows the kind of pot and whether a bet is faced. No hand is called a bluff or a value bet there.
 
-**Three-way flops with marks** (`btn-sb-bb-AhJd3d` and `btn-sb-bb-KhJsTd`, made by `three-flops.mjs`; `node.marked`, `d.marks`): the two flops that passed the marking test. A play is in
+**Three-way flops with marks** (made by `three-flops.mjs`, whose `GAIN` names them: AhJd3d, KhJsTd, KcTc7d, Js8s4c, AhTh6s, Qs9c4c, JhTh9c and JcTd4c, all BTN raise and both blinds call; `node.marked`, `d.marks`): only flops that passed the marking test one by one. A play is in
 `d.marks` where both of two separate solutions put it far behind the best one: more than 20% of the pot by the solution's own figures and more than 10% by its exact judge. `DOUBT` stays `null` there and nothing else is graded. `grade()` gives a
 play in `d.marks` "mistake" without a price, and any other one `{grade: "unsure", open: true}`, shown as "Not marked". Never call an unmarked play right, good or best, and name no better play: about half of the big mistakes
-have no mark (45% on AhJd3d, 52 to 53% on KhJsTd), and which play is best was not measured. `d.ev` is null, the files hold no values. `d.rough` is set, so such answers are not kept and count in no score: an average of nothing but mistakes would be unfair.
+have no mark (41 to 53% by weight, AhTh6s the fewest and KhJsTd the most), and which play is best was not measured. `d.ev` is null, the files hold no values. `d.rough` is set, so such answers are not kept and count in no score: an average of nothing but mistakes would be unfair.
 The words stand once, in `how-exact.js` (`MARK_SAY`, `NO_MARK`, `MARKED_PLAYS`); the tutor gets them from `markLine()` in `tutor-crowd.js`. They are dealt only by the drill `mw-flop`, only with "Every kind of spot", never as the start of a device's own turn in Practice.
-The files are laid out like any other pot, but a street with `marks` in its head has 1 or 0 for "marked" in the place of the values. Another flop, pot, seat or stack needs the test first. `test/multiway/marked.test.mjs` holds the marks against the counted costs in `test/multiway/counted/`.
+The files are laid out like any other pot, but a street with `marks` in its head has 1 or 0 for "marked" in the place of the values. Another flop, pot, seat or stack needs the test first; As9h3c, KhKd7h, 5c3h2s, 9d4s3c, 8s6s3s, Kh7c3s, JsJh7s and Th8s2s were tried and failed, KsTc2c ran out of time, and none of these may come in. `test/multiway/marked.test.mjs` holds the marks against the counted costs in `test/multiway/counted/`.
 
 **Live multiway solves** (engine requests, `engine/src/crowd.rs`, which describes every field): `multi` sets up a turn or river with three to
 eight players, `multiMore` solves on for some time and says how far it is, `multiNode` gives one decision with the worth of every action,

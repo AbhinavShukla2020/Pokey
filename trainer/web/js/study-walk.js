@@ -321,9 +321,9 @@ export function walk(el, o) {
     const over = () => {
       const hand = pos.k !== null && acting;
       return h("div.stackv",
-        !hand && h("p.soft.small", v.unpriced ? "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it." : "EV is the average of the hands that take the action, counted from here on, so folding is 0."),
         !o.tree.lock ? o.extra?.(v, st, toLine, o.tree) : v.unpriced ? null : compareWith(o.tree.origin, o.tree, v, st, { title: "What changes", labels: ["GTO", "Now"], note: "GTO's EV is against perfect play, so part of the change is the other player's own mistakes." }),
-        h("div.wrap.wk-links", !hand && tutorLink(async () => says.told(await topic(v, st))), o.drill && drillLink(o.drill(v)), o.plan && !hand && planLink(() => o.plan(v, st)), canSet(o.tree, v) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")), h("p.soft.small", source(v)));
+        h("div.wrap.wk-links", !hand && tutorLink(async () => says.told(await topic(v, st))), o.drill && drillLink(o.drill(v)), o.plan && !hand && planLink(() => o.plan(v, st)), canSet(o.tree, v) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")),
+        !hand && h("p.soft.small", v.unpriced ? "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it." : "EV is the average of the hands that take the action, counted from here on, so folding is 0."), h("p.soft.small", source(v)));
     };
 
     /** Questions about this decision. The chart is covered until each is answered. */

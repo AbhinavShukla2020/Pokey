@@ -370,9 +370,9 @@ const make = (id, nm, weight, blurb) => {
     error: { get: () => (gradedStreets(CROWD_DRILLS[id]).length ? undefined : NOTHING), enumerable: true },
   });
 };
-/** Two flops, so it comes up seldom in the mix, and never in the practice of sure spots only (trust.js). */
+/** Few flops for a drill, so it comes up seldom in the mix, and never in the practice of sure spots only (trust.js). */
 const flopsMarked = Object.defineProperties({ id: "mw-flop", name: "Three-way flops: the big mistakes", group: "Multiway pots", weight: 0.3, plan: { street: [1] }, multi: true, marked: true, street: 1,
-  blurb: "The button raises, both blinds call, and you face a bet on one of two flops. Every hand has at least one play that is a big mistake. Only those are marked: any other play gets no grade, and nothing counts towards your progress.",
+  blurb: "The button raises, both blinds call, and you face a bet on the flop. Every hand has at least one play that is a big mistake. Only those are marked: any other play gets no grade, and nothing counts towards your progress.",
   make: (opt) => dealMarked({ id: "mw-flop" }, opt) }, {
   available: { get: () => !listed || POTS.some((x) => x.marks), enumerable: true },
   quick: { get: () => POTS.some((x) => x.marks), enumerable: true },

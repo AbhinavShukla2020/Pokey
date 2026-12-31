@@ -12,10 +12,11 @@ import { fileURLToPath } from "node:url";
 import { load, stop } from "./test/tutor/app.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const FLOPS = ["AhJd3d", "KhJsTd"];
 const POT = { id: "btn-sb-bb", title: "BTN raises, both blinds call", kind: "raised pot", line: ["f", "f", "f", "r2.5", "c", "c"], players: 6, seats: [0, 1, 5], full: 100, pot: 7.5, stack: 97.5 };
-// What one player could still win by changing only their own flop play, SB, BB, BTN: the worse of the two solutions, with the standard error on top.
-const GAIN = { AhJd3d: 0.0091, KhJsTd: 0.0105 };
+// The flops that passed. No other may stand here: RESULTS.md, "Three-way flops with marks, a longer list", names those that failed.
+// With each: what one player could still win by changing only their own flop play, the worst of SB, BB and BTN in the worse of the two solutions, standard error on top.
+const GAIN = { AhJd3d: 0.0091, KhJsTd: 0.0105, KcTc7d: 0.0122, Js8s4c: 0.0122, AhTh6s: 0.0055, Qs9c4c: 0.007, JhTh9c: 0.006, JcTd4c: 0.0095 };
+const FLOPS = Object.keys(GAIN);
 const OWN = 20;
 const JUDGED = 10;
 
