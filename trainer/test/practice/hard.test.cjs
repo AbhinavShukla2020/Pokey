@@ -152,7 +152,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await r.go({ drill: "open" });
   await r.waitForSelector(".load[role=alert]");
   const none = await r.textContent(".load[role=alert]");
-  ok(n > 40 && /all \d+ hard hands/.test(none), `after ${n} opens: ${none}`);
+  ok(n > 30 && /all \d+ hard hands/.test(none), `after ${n} opens: ${none}`); // how many look-alikes come between the 25 hard ones is chance: 40 to 68 in 20 tries, 37 once
   await pictures(r, "spent", async (w, c) => ok((await r.wide()) && (await r.evaluate(() => [...document.querySelectorAll(".pr-dock button, .dock button")].every((x) => { const b = x.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth + 1; }))), `${w} px, ${c}: the buttons fit`));
   ok(await r.$("button >> text=Hard hands in the big blind"), "the big blind is offered");
   await r.click("button >> text=Play them again");

@@ -243,13 +243,20 @@ test("a copy made ready names files that are there, and other names for other co
   try {
     const names = [];
     for (const more of ["", "\n"]) {
-      for (const d of ["js", "css", "data", "data/flops"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
+      for (const d of ["js", "css", "data", "data/flops", "data/next"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
       for (const f of ["index.html", "data/preflop.bin", "data/flops/index.json", ...entries(JSON.parse(fs.readFileSync(web + "data/flops/index.json"))).map((x) => `data/flops/${x.id}.bin`), ...["js", "css"].flatMap((d) => fs.readdirSync(web + d).map((x) => d + "/" + x))]) fs.copyFileSync(web + f, path.join(dir, f));
       fs.writeFileSync(path.join(dir, "data/engine.wasm"), Buffer.concat([wasm, Buffer.from(more && [0, 1, 0])]));
+      const turns = { "btn-bb-1.json": '{"a":1}', "utg-bb-1.json": `{"b":1}${more}`, "index.json": '{"pots":{"btn-bb":["a"],"utg-bb":["b"]}}' };
+      for (const [f, t] of Object.entries(turns)) fs.writeFileSync(path.join(dir, "data/next", f), t);
       await prepare(dir);
       const page = fs.readFileSync(path.join(dir, "index.html"), "utf8");
       const k = JSON.parse(page.match(/<meta name="pokey-data" content='([^']+)'>/)[1]);
       for (const f of [k.engine, ...k.tables, k.flops, "data/engine.wasm"]) assert.ok(fs.existsSync(path.join(dir, f)), f); // the plain engine for pages and scripts of older versions
+      const next = JSON.parse(fs.readFileSync(path.join(dir, k.next), "utf8"));
+      assert.deepEqual(next.pots, JSON.parse(turns["index.json"]).pots);
+      for (const [f, p] of Object.entries(next.files)) assert.equal(fs.readFileSync(path.join(dir, p), "utf8"), turns[`${f}.json`], "the turn cards of a flop keep every byte");
+      assert.ok(Object.keys(next.files).length === 2 && Object.keys(turns).every((f) => !fs.existsSync(path.join(dir, "data/next", f))), "and are there only under names that change with them");
+      k.turns = next.files;
       const l = entries(JSON.parse(fs.readFileSync(path.join(dir, k.flops), "utf8")));
       assert.ok(l.length && l.every((x) => fs.existsSync(path.join(dir, x.file))));
       assert.ok(page.includes(`href="${k.flops}"`) && !page.includes("data/flops/index.json"), "the list is asked for ahead under its name");
@@ -262,6 +269,9 @@ test("a copy made ready names files that are there, and other names for other co
     assert.notEqual(names[0].engine, names[1].engine);
     assert.notEqual(names[0].set, names[1].set);
     assert.deepEqual(names[0].tables, names[1].tables);
+    assert.equal(names[0].turns["btn-bb-1"], names[1].turns["btn-bb-1"]);
+    assert.notEqual(names[0].turns["utg-bb-1"], names[1].turns["utg-bb-1"]);
+    assert.notEqual(names[0].next, names[1].next);
   } finally {
     fs.rmSync(dir, { recursive: true });
   }

@@ -166,4 +166,5 @@ body:has(.ck) #main{max-width:none}
 @media(hover:hover){.hm-news-go:hover{color:var(--ink)}}
 /* a phone: one row of four, small enough that the first screen still ends with a hand to answer */
 @media(max-width:980px){.hm-door{justify-items:center;align-content:center;text-align:center;padding:9px 4px;min-height:64px;border-radius:14px}.hm-door .ico{margin-bottom:2px;width:22px;height:22px}.hm-door b{font-size:14px;font-weight:600;line-height:1.15}.hm-door .soft{display:none}.hm-head p{display:none}}
-@media(max-width:760px) and (min-height:700px){.hm-plan:has(.hm-doors)+.hm-hand .felt{height:clamp(300px,calc(46dvh - 104px),440px)}.hm-plan:has(:is(.hm-news,.hm-note))+.hm-hand .felt{height:clamp(250px,calc(46dvh - 150px),440px)}}
+@media(max-width:760px) and (min-height:700px){.hm-plan:has(.hm-doors)+.hm-hand .felt{height:clamp(300px,calc(46dvh - 104px),440px)}.hm-plan:has(.hm-week)+.hm-hand .felt{height:clamp(236px,calc(46dvh - 146px),440px)}.hm-plan:has(:is(.hm-news,.hm-note))+.hm-hand .felt{height:clamp(250px,calc(46dvh - 150px),440px)}}
+@media(max-width:760px) and (min-height:700px){.hm-plan:has(.hm-week):has(:is(.hm-news,.hm-note))+.hm-hand .felt{height:clamp(206px,calc(46dvh - 184px),440px)}.hm-plan:has(.hm-week)+.hm-hand .act{min-height:60px}}

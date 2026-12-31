@@ -17,13 +17,16 @@ struct SettingsView: View {
     @State private var hasKey = false
     @State private var limit = 5.0
     @State private var address = ""
+    @State private var remind = Reminder.on
+    @State private var at = Reminder.time
 
     var body: some View {
         NavigationStack {
             Form {
                 history
-                tutor
                 server
+                reminder
+                tutor
             }
             .navigationTitle("Phone settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -62,7 +65,7 @@ struct SettingsView: View {
                 DispatchQueue.main.async { add(Data(texts.joined().utf8)) }
             }
         } header: { Text("Your history") } footer: {
-            Text("It is kept in this app and in your phone's backup. Deleting the app deletes it.\n\nAdding a copy deletes nothing. Of anything that is on both sides the newer version stays, and best runs, finished lessons, notes and today's session count from both. To bring your history from the web version, open More there, choose Copy my data, and paste it here or save it as a text file first.")
+            Text("It is kept in this app and in your phone's backup. Deleting the app deletes it.\n\nAdding a copy deletes nothing. Of anything that is on both sides the newer version stays, and best runs, finished lessons, notes and today's session count from both. To bring your history from the web version, open More there, choose Copy my data, and paste it here or save it as a text file first. A file from Download my data on a Pokey site works too.")
         }
     }
 
@@ -105,7 +108,7 @@ struct SettingsView: View {
                     case .success(let u):
                         page.server = u
                         address = u.absoluteString
-                        said = "Set. Sign in on the More screen after you tap Done."
+                        said = "Set. Tap Done, then sign in on the More screen."
                     case .failure(let e):
                         said = e.words
                         return
@@ -114,8 +117,33 @@ struct SettingsView: View {
                 change = change ?? .other
             }
             .disabled(address == page.server?.absoluteString ?? "")
-        } header: { Text("Your own server") } footer: {
-            Text("Only if you run the trainer's server yourself. It keeps your history in step between devices, and its tutor works without a key on this phone.")
+        } header: { Text("One history everywhere") } footer: {
+            Text("The address of your Pokey site, once it is online. Signed in there, by email or with Google, this phone and your computer share one history, and its tutor works without a key on this phone. Without an address everything stays on this phone.")
+        }
+    }
+
+    private var reminder: some View {
+        Section {
+            Toggle("Remind me once a day", isOn: $remind)
+                .onChange(of: remind) { _, on in
+                    guard on else { Reminder.on = false; return Reminder.plan(page.history) }
+                    guard !Reminder.on else { return }
+                    Reminder.ask { yes in
+                        Reminder.on = yes
+                        remind = yes
+                        if !yes { said = "Notifications are off for Pokey. Turn them on in the phone's Settings under Pokey, then try again." }
+                        Reminder.plan(page.history)
+                    }
+                }
+            if remind {
+                DatePicker("At", selection: $at, displayedComponents: .hourAndMinute)
+                    .onChange(of: at) { _, t in
+                        Reminder.time = t
+                        Reminder.plan(page.history)
+                    }
+            }
+        } header: { Text("Reminder") } footer: {
+            Text("Off unless you turn it on. It stays quiet on a day when today's session is done, and stops by itself after two weeks without opening Pokey. The phone does this alone; nothing is sent anywhere.")
         }
     }
 

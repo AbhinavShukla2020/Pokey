@@ -3,7 +3,7 @@ import { h, fill, day } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { noLonger } from "./guessed-answers.js";
-import { asking, setupCard } from "./setup.js";
+import { asking, setupCard, unit } from "./setup.js";
 import { card, cardRow, tableTop } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { newsLine } from "./news.js";
@@ -80,12 +80,22 @@ function doors(after) {
 
 /** What each entry of next.js looks like here. */
 const MARK = { check: "goal", session: "practice", retest: "progress", plan: "goal", recall: "review", lesson: "learn", endless: "practice" };
-const STEP_MARK = { lesson: "learn", study: "study", quiz: "tutor", review: "review" };
+const STEP_MARK = { range: "practice", study: "study", quiz: "tutor", review: "review" };
 function dress(x, find) {
   const d = x.id === "plan" && find(x.drill);
   const art = d ? motif(d) : x.id === "plan" ? STEP_MARK[x.step?.kind] || "goal" : MARK[x.id];
   const scene = x.id === "session" ? cellsOf(x.session) : x.id === "check" ? waiting([[50, 45], [34, 33], [23, 18]]) : art instanceof Node ? null : ownTable([51, 47]);
   return { ...x, art, scene, go: x.open, ...(x.id === "check" && { skip: skipCheck }) };
+}
+
+/** The week in one card: what to work on, why, and how much of it is done. The same plan as in Progress, where it leads. */
+function week({ plan: w, p, focus: f }) {
+  if (!w || !p || !f) return false;
+  const c = w.cost;
+  const title = w.leakTitle && !w.early && !w.wish ? w.leakTitle : f.title;
+  return h("button.hm-week", { type: "button", onclick: () => go("progress") }, h("span", h("small.soft", "What to work on this week"), h("b", title),
+    h("span.soft", p.done === p.of ? p.verdict.text : c ? `It gave up about ${unit().say(c.bb)} in ${c.n} of your hands.` : w.wish ? "The goal you chose." : w.early ? "An early sign. This week shows whether it is real." : w.leak ? "From your own mistakes." : "Until your hands show one thing that costs you most.")),
+    h("span.hm-pips", { role: "img", "aria-label": `${p.done} of ${p.of} pieces done` }, p.steps.map((s) => h("i", { style: { "--n": `${s.done ? 100 : (100 * s.n) / s.goal}%` } }))), icon("next"));
 }
 
 /** Draws the day. `quick`: what is known at once, before the week's plan has been looked up. */
@@ -94,15 +104,17 @@ async function plan(el, alive, quick, setup, after) {
   const [leaks, drills] = quick ? [] : await Promise.all([import("./leaks.js").catch(() => null), import("./drills.js").catch(() => null)]);
   if (!alive()) return;
   const act = leaks?.activity(store.all("sessions"), day, undefined, rangeTimes());
-  const first = dress(up.list[0], (id) => id && drills?.DRILLS?.find((d) => d.id === id));
-  if (first.id === "session" && first.session.state === "waiting" && up.focus && !common(first.session)) first.text += ` This week's focus, ${up.focus.name}, is among them.`;
-  const sign = going();
-  // One next step, then the doors. What the week is about has its place between the two; until it is there one line says how it goes. Both lead to Progress.
+  const first = dress(up.list.find((x) => !quick || x.id !== "lesson"), (id) => id && drills?.DRILLS?.find((d) => d.id === id));
+  const about = week(up);
+  if (!about && first.id === "session" && first.session.state === "waiting" && up.focus && !common(first.session)) first.text += ` This week's focus, ${up.focus.name}, is among them.`;
+  const sign = !about && going();
+  // One next step, then the doors. What the week is about stands between the two; while there is no plan a line at the end says how it goes. Both lead to Progress.
   fill(el, head(up.session, act?.today ?? 0),
     newsLine(),
     tonight(),
     asking() && setup(),
     lead(first),
+    about,
     doors(after),
     sign && h("button.hm-going", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", { class: sign.tone }, sign.text), icon("next")));
 }

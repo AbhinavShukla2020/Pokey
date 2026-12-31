@@ -71,14 +71,14 @@ const DATA = { "pokey:sessions:r1": run };
       await p.locator(".tm-quizzes").scrollIntoViewIfNeeded();
       await p.shot("front-" + tag);
       assert.equal(await calls(p), 0, "a plan costs nothing until the player asks for one");
-      await p.locator(".tm-plan .btn", { hasText: "New plan" }).click();
+      await p.locator(".tm-plan .btn", { hasText: "Something else" }).click();
       await p.waitForFunction(() => window.fakeLog.length === 1);
       await p.waitForTimeout(400);
       assert.doesNotMatch(await p.locator(".tm-plan").innerText(), /Fold equity/, "a list is not taken as the wording");
       await p.locator(".tm-step", { hasText: "Study" }).first().click();
       await p.waitForFunction(() => location.hash.includes("study"));
       const plan = (await kept(p, "meta")).find((x) => x.id === "plan").plan;
-      assert.ok(plan.ticked.study, "looking at the spot ticks it off");
+      assert.ok(Object.keys(plan.ticked).some((k) => k.startsWith("study")), "looking at the spot ticks it off");
     });
     await test(`quiz ${name}`, { size, dark, data: { ...DATA, "pokey:meta:settings": { coach: "all" } }, at: "#tutor" }, async (p) => {
       await topics(p);

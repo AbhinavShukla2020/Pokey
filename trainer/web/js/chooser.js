@@ -3,7 +3,7 @@
 //
 //   chooser(o) -> {recent, el, draw()}   `recent`: what was played last, or null. `draw()` again when the list of drills has changed.
 //   o: {begin(o), play(drill), row(drill, extra), line(title, words, end, onclick, extra), weak: [leak], pairs(), remover(drill, done), builder(done, cancel),
-//       hard: node or null, startHard(), isHard(), options: [node], tests: [node]}
+//       hard: node or null, startHard(), isHard(), options: [node], tests: [node], friends: [node] (optional: rows under Whole hands, as a challenge)}
 //
 // A new drill needs a place in GOALS and nothing else here. Ids of drills, `go("practice", {drill})` and stored sessions know nothing of doors and goals.
 import { h, fill } from "./util.js";
@@ -84,7 +84,7 @@ export function chooser(o) {
     { id: "weak", art: "leak", name: "Work on a weakness", text: () => (weak.length ? `What costs you most: ${weak[0].title[0].toLowerCase()}${weak[0].title.slice(1)}.` : "What your answers get wrong, and a test of how good you are."),
       body: () => [weak.length ? lines(weak.map((l) => line(l.title, l.detail, null, () => play(D.drill(l.drill))))) : h("p.soft", "No weakness is proven yet. Your answers in today's session and in Endless will show one."), o.tests] },
     { id: "one", art: "goal", name: "One kind of decision", text: () => "Pick one situation and play only that.", cls: ".morerow", body: () => (drawGoals(), h("div.pr-more-body", nav, list)) },
-    { id: "whole", art: "play", name: "Whole hands", text: () => "From the deal to the river, or a cash table against bots.", body: () => lines(whole().map(extra)) },
+    { id: "whole", art: "play", name: "Whole hands", text: () => "From the deal to the river, or a cash table against bots.", body: () => [lines(whole().map(extra)), o.friends] },
     { id: "skills", art: "bolt", name: "Ranges and quick games", text: () => "All the hands somebody can hold, pot odds, and games against the clock.", body: () => lines(skills().map(extra)) },
     o.hard && { id: "hard", art: "progress", name: "Hard hands", text: hardText, body: () => [o.hard, h("div", h("button.btn.pr-hardgo", { type: "button", onclick: o.startHard }, "Start hard hands")), h("p.soft", "Hard stays on until you set it back to Adapts.")] },
     { id: "options", art: "more", name: "Options", text: () => "Give your reason first, and how many spots a run has.",
@@ -128,7 +128,7 @@ export function chooser(o) {
   show();
   search();
   return {
-    recent: last.length > 0 && h("nav.pr-recent", { "aria-label": "Played lately" }, h("span.soft", "Again"), last.map((x) => h("button.chip-btn", { type: "button", onclick: x.go }, x.name))),
+    recent: last.length > 0 && h("nav.pr-recent", { "aria-label": "Played lately" }, h("span.soft", "Again"), last.map((x) => h("button.chip-btn", { type: "button", onclick: x.go }, h("span", x.name)))),
     el: h("section.pr-ways", { "aria-label": "Choose what to practise" }, h("div.pr-ways-top", h("h2", "Choose for yourself"), h("div.pr-find", find)), note, hitsBox, doors),
     draw: () => (parts.forEach(({ d, words }) => (words.textContent = d.text())), at.door === "one" && drawGoals(), at.q && search()),
   };

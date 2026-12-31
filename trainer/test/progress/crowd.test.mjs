@@ -67,7 +67,8 @@ test("a mistake is a crowd weakness only when it is rarer heads-up", () => {
   const p = makePlan({ analysis: only, sessions: [{ hands: [a(many, wrong)] }], now: clock });
   assert.equal(p.topic, "multiway");
   assert.ok(p.steps.some((s) => s.drill === "mw-late"));
-  assert.match(p.steps.find((s) => s.kind === "lesson").lesson, /^multi-/);
+  assert.match(l.lesson, /^multi-/, "the finding names its lesson");
+  assert.ok(!p.steps.some((s) => s.kind === "lesson"), "the week has none");
   assert.equal(p.steps.find((s) => s.kind === "study").go[1].mode, "multi");
   assert.ok(suggestDrills(only).every((s) => !/three or more/.test(s.blurb)));
   assert.ok(analysisFacts(only).some((f) => /^Pots with three or more players: 40 /.test(f)));

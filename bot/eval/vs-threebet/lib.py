@@ -1,5 +1,6 @@
 import gzip,json,struct,glob,os,re,math
-W='../../..';S='.'
+HERE=os.path.dirname(os.path.abspath(__file__));W=HERE+'/../../..';S='.' # work in a folder of its own: redo.sh
+MORE=os.environ.get('FLOPS','flops')
 COMBO=[(a,b) for b in range(52) for a in range(b)];IX={c:i for i,c in enumerate(COMBO)}
 R='23456789TJQKA'
 def cls(c):
@@ -16,8 +17,8 @@ def load(p):
     n=struct.unpack('<I',raw[:4])[0];return json.loads(raw[4:4+n]),raw[4+n:]
 def files(m):
     out={}
-    for d in (S+'/flops',W+'/trainer/web/data/flops'):
-        for p in sorted(glob.glob(f'{d}/{m}-*.bin')):
+    for d in (MORE,W+'/trainer/web/data/flops'):
+        for p in sorted(glob.glob(f'{d}/**/{m}-*.bin',recursive=True)):
             b=re.search(r'-(\w{6})\.bin',p).group(1);out[key([card(b[i:i+2]) for i in (0,2,4)])]=p
     return out
 import itertools

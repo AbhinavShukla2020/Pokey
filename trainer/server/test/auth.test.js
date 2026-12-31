@@ -11,7 +11,7 @@ const PW = "correct horse battery";
 test("sign up, sign out, sign in", async (t) => {
   const s = await start(t);
   const a = device(s.base);
-  assert.deepEqual(await a.get("me"), { status: 200, user: null, tutor: false, signups: "open", required: false, google: false, notice: false });
+  assert.deepEqual(await a.get("me"), { status: 200, user: null, tutor: false, signups: "open", required: false, google: false, googleApp: false, notice: false });
   const made = await a.join("  Ana@Example.com ");
   assert.equal(made.status, 200);
   assert.equal(made.user.email, "ana@example.com");

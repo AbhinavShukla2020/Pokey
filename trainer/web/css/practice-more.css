@@ -35,7 +35,7 @@
 .pr .pr-fb>.pr-pair{order:0}.pr-fb .pr-instead{margin:0}
 .pr-two small{color:var(--soft);font-size:14px}
 /* what was played lately, and the ways to practise by what the player wants (js/chooser.js) */
-.practice .pr-waits{margin:0 0 14px}.pr-recent{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}.pr-recent>.chip-btn{max-width:260px;overflow:hidden;text-overflow:ellipsis}.pr-recent>span{font-size:15px;margin-inline-end:4px}
+.practice .pr-waits{margin:0 0 14px}.pr-recent{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}.pr-recent>.chip-btn{max-width:260px}.pr-recent>.chip-btn span{display:block;overflow:hidden;text-overflow:ellipsis}.pr-recent>span{font-size:15px;margin-inline-end:4px}
 .pr-start:has(>:only-child){grid-template-columns:minmax(0,1fr)}.pr-ways{margin-top:28px;display:grid;gap:14px}.pr-ways-top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between}.pr-ways-top h2{margin:0;font-size:21px}.pr-ways .pr-find{flex:0 1 320px;min-width:0}.pr-find input{width:100%}
 .pr-doors{list-style:none;margin:0;padding:0;background:var(--panel);border-radius:var(--r);box-shadow:var(--sh1);overflow:hidden}.pr-doors[hidden],.pr-hits[hidden],.pr-door-in[hidden]{display:none}.pr-doors>li+li{border-top:1px solid var(--line)}
 .practice .pr-doors .pr-door{display:grid;grid-template-columns:24px minmax(0,1fr) 20px;gap:16px;align-items:center;width:100%;min-height:68px;margin:0;padding:11px 20px;border:0;border-radius:0;background:none;box-shadow:none;text-align:start;cursor:pointer}

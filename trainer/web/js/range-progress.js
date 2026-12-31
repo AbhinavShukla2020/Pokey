@@ -1,6 +1,6 @@
 // The ranges played in "Play the whole range" (range-practice.js): what is kept of each, and what they say together. No page.
 //
-//   kept()          [{t, k: flop and place, l: share of the pot given up, r: share of hands right, v: 0 (as the solver) to 4, s: street, o: kinds of hands that were off, ms}]
+//   kept()          [{t, k: flop and place, l: share of the pot given up, r: share of hands right, v: 0 (as the solver) to 4, none for a turn (not measured there), s: street, o: kinds of hands that were off, ms}]
 //   rangeTimes()    when each was played: each counts as one spot of its day
 //   rangeSay(list)  {head, text, kinds} for Progress, or null where nothing was played
 import * as store from "./store.js";

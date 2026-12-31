@@ -3,33 +3,7 @@
 import { h, fill } from "./util.js";
 import * as store from "./store.js";
 import { card, tableTop } from "./table.js";
-import { BACK, PAGES, agreeBox, cameBack, form, googleButton, held, noticeText, proved, signedOut, styled } from "./account.js";
-
-const field = (label, attrs) => {
-  const id = "gate-" + attrs.name;
-  return h("div", h("label", { for: id }, label), h("input", { id, required: true, ...attrs }));
-};
-
-/** The second half of signing in with Google for the first time. */
-function finish(p, back) {
-  const again = h("p", h("button.btn.quiet", { type: "button", onclick: back }, "Use another way to sign in"));
-  if (p.kind === "link") return [
-    h("h1", "You already have an account"),
-    h("p.soft", h("strong", p.email), " has an account here with a password. Enter that password once, and from then on Google signs you in to it."),
-    form((v) => store.signIn("google/link", { password: v.password }), { text: "Continue", busy: "Checking" },
-      h("input", { type: "text", name: "username", autocomplete: "username", value: p.email, hidden: true, readonly: true }),
-      field("Password", { name: "password", type: "password", autocomplete: "current-password", maxlength: "200" })),
-    h("p.soft", h("small", "If you never made an account here, somebody else used your address. Ask the person who runs this site.")), again,
-  ];
-  return [
-    h("h1", "One thing before you start"),
-    h("p.soft", "You are joining as ", h("strong", p.email), "."),
-    form((v) => store.signIn("google/join", { accept: !!v.accept, ...(v.invite && { invite: v.invite }) }), { text: "Create my account", busy: "Creating" },
-      p.invite && field("Invite code, from the person who runs this site", { name: "invite", autocomplete: "off", autocapitalize: "none" }),
-      h("h2", "Who can see what you do here"), noticeText(), agreeBox()),
-    again,
-  ];
-}
+import { BACK, PAGES, cameBack, finish, held, proved, signedOut, styled } from "./account.js";
 
 export async function gate(app) {
   await styled;

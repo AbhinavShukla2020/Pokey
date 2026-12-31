@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Answers what the page asks of `api/`: its questions to the tutor with the player's own key if there is one, and the rest
@@ -6,6 +7,8 @@ final class Api: NSObject, URLSessionDataDelegate {
     private let tutor: Tutor
     private let address: () -> URL?
     private var under: [Int: Reply] = [:]
+    /// Opens a web address in the phone's sign-in sheet and gives the address it ended with, or nil when it was closed.
+    var browse: ((URL, _ scheme: String, _ back: @escaping (URL?) -> Void) -> Void)?
     private lazy var session: URLSession = {
         // The sign-in cookie stays out here, where the page cannot read it.
         let c = URLSessionConfiguration.default
@@ -23,7 +26,8 @@ final class Api: NSObject, URLSessionDataDelegate {
     func answer(_ request: URLRequest, name: String, query: String?, _ reply: Reply) {
         if name == "tutor", tutor.ready { return tutor.answer(Self.body(of: request), reply) }
         guard let base = address() else { return reply.fail(404, "not_found", "No server is set.") }
-        guard name.range(of: "^[a-z-]+$", options: .regularExpression) != nil,
+        if name == "google/start", request.httpMethod == "POST" { return google(base, Self.body(of: request), reply) }
+        guard name.range(of: "^[a-z-]+(/[a-z]+)?$", options: .regularExpression) != nil,
               var to = URLComponents(url: base.appendingPathComponent("api/" + name), resolvingAgainstBaseURL: false) else { return reply.fail(404, "not_found", "There is nothing here.") }
         to.percentEncodedQuery = query
         var r = URLRequest(url: to.url!)
@@ -50,6 +54,44 @@ final class Api: NSObject, URLSessionDataDelegate {
         var out = Data(), buf = [UInt8](repeating: 0, count: 65536)
         while case let n = s.read(&buf, maxLength: buf.count), n > 0 { out.append(contentsOf: buf[..<n]) }
         return out
+    }
+
+    // MARK: Continue with Google
+
+    /// Google refuses sign-in inside an app's own web view, so it happens in the sheet iOS has for this. The sheet comes back with
+    /// a code that is worth nothing without `secret`, which never leaves the app except to the player's server (server/src/app.js, google/app).
+    /// The page asked for an address to go to and gets the one a browser would have come back to.
+    private func google(_ base: URL, _ asked: Data, _ reply: Reply) {
+        let prove = ((try? JSONSerialization.jsonObject(with: asked)) as? [String: Any])?["prove"] as? Bool == true
+        let secret = Self.plain(Data((0..<32).map { _ in UInt8.random(in: 0...255) }))
+        let challenge = Self.plain(Data(SHA256.hash(data: Data(secret.utf8))))
+        var to = URLComponents(url: base.appendingPathComponent("api/google/app"), resolvingAgainstBaseURL: false)!
+        to.queryItems = [URLQueryItem(name: "challenge", value: challenge)]
+        func end(_ how: String) {
+            let word = how.range(of: "^[a-z]{0,20}$", options: .regularExpression) == nil ? "failed" : how
+            reply.whole(200, "application/json", Data("{\"url\":\"/?signin=\(word)\"}".utf8))
+        }
+        guard let browse else { return end("failed") }
+        browse(to.url!, "pokey-signin") { [weak self] back in
+            guard let self, let back else { return end("cancelled") }
+            let said = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            guard let code = said.first(where: { $0.name == "code" })?.value else { return end(said.first { $0.name == "signin" }?.value ?? "failed") }
+            var r = URLRequest(url: base.appendingPathComponent("api/google/app"))
+            r.httpMethod = "POST"
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.setValue(Self.origin(of: base), forHTTPHeaderField: "Origin")
+            r.httpBody = try? JSONSerialization.data(withJSONObject: ["code": code, "verifier": secret, "prove": prove] as [String: Any])
+            session.dataTask(with: r) { data, answer, _ in
+                DispatchQueue.main.async {
+                    let v = data.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
+                    if (answer as? HTTPURLResponse)?.statusCode == 200, let how = v?["signin"] as? String { return end(how) }
+                    end(v?["code"] as? String == "expired" ? "expired" : "failed")
+                }
+            }.resume()
+        }
+    }
+    private static func plain(_ d: Data) -> String {
+        d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
     // MARK: the server's address
