@@ -12,7 +12,7 @@ export const KINDS = {
   range: ["chart", "grid"], ranges: ["compare_ranges", "versus"], makeup: ["composition"], plays: ["actions", "strategy"], hand: ["hands", "compare"],
   nextcard: ["next_card", "cards", "runout", "runouts"], equity: [], odds: ["pot_odds", "mdf"], line: ["street", "streets", "history"],
   example: ["examples"], study: ["spot"], solve: [], drill: ["practice"], lesson: [], past: ["mistake", "history_hand"],
-  choices: ["why_not", "options", "side_by_side"], quiz: ["question"], walk: [], played: [], spots: ["two_spots", "compare_spots"], moment: [],
+  choices: ["why_not", "options", "side_by_side"], quiz: ["question"], walk: [], coach: [], played: [], spots: ["two_spots", "compare_spots"], moment: [],
   plan: ["rest", "ahead", "rest_of_hand"], whatif: ["what_if", "change"], against: ["one_or_more", "multiway"], // js/tutor-more.js
 };
 const KIND = new Map(Object.entries(KINDS).flatMap(([k, l]) => [k, ...l].map((x) => [x, k])));

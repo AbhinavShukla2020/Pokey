@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { cards as C, load, model as M, stop } from "./app.mjs";
 
 const L = await load("multiway-lib.js");
+L.TURNS.shown = true; // turns solved on the device are not shown for now (hidden-turns.test.mjs); this is about how they are solved
 const { DOUBT } = L;
 const MW = await load("multiway.js");
 const { alone } = await load("third-man.js");

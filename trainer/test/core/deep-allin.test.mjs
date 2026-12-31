@@ -40,7 +40,7 @@ test("such an all-in called wrong is wrong", () => {
   assert.equal(M.deepSay(d, 1), "");
 });
 test("the words, the tutor and the card go by the same", () => {
-  const d = spot([0, 0.05, 0.25, 0.7], [6, 8.6, 9, 11]);
+  const d = spot([0, 0.05, 0.25, 0.7], [6, 7.6, 9, 11]);
   assert.match(explain(d, 3).join(" "), /goes all-in here too.*does not count either way/);
   assert.match(explain(spot([0, 0, 1, 0], [6, 8, 9, 9]), 3).join(" "), /hardly ever makes this all-in/);
   assert.match(explain(d, 2).join(" "), /does not count against you\. Among the other plays yours is a good one/);

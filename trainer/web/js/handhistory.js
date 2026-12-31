@@ -22,6 +22,7 @@ import { HandSolve, doubtSay, howSureAll, unsure, verdict } from "./hand-solve.j
 import { ownLesson } from "./hand-story.js";
 import { THUMB, factLines, knownOf, thumb } from "./no-verdict.js";
 import { JUDGEMENT } from "./low-stakes.js";
+import { thenLine } from "./leak-then.js";
 import { CASES, docs, forgetJudged, judge, kept, keyOf, mine, ownLeaks, rankOf, sameThing, waiting } from "./own-hands.js";
 import { actBars } from "./progress-parts.js";
 import { LEAN } from "./lean.js";
@@ -121,7 +122,7 @@ export function dropHands(keys) {
 }
 /** A grade as a round mark with its word. */
 const badge = (g, on = "") => h("span.hh-badge", { class: toneOf(g) }, h("i", icon(markOf(g))), on ? on + labelOf(g).toLowerCase() : labelOf(g));
-const gradeTop = (g, u = writer(0), { loss } = g) => h("div.hh-grade", { class: toneOf(g) }, h("i", icon(markOf(g))), h("b", labelOf(g)), !counts(g) && h("span", g.anySize ? "which size is best cannot be told here" : g.tied || g.deep || g.near !== undefined ? "it does not count for or against you" : "the solver's own answer is in doubt here"), loss >= 0.005 && h("span", `costs about ${u.money ? u.say(loss) : `${loss.toFixed(2)} bb`}`));
+const gradeTop = (g, u = writer(0), { loss } = g) => h("div.hh-grade", { class: toneOf(g) }, h("i", icon(markOf(g))), h("b", labelOf(g)), !counts(g) && h("span", g.under ? `a ${g.under} is right, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and which size is right cannot be told well enough` : g.anySize ? "which size is best cannot be told here" : g.led ? "after this turn it is not sure enough who holds what on the river" : g.thin ? "the solver does this too seldom to call it right, and it loses too little to call it wrong" : g.lost || g.tied || g.deep || g.near !== undefined ? "it does not count for or against you" : "the solver's own answer is in doubt here"), loss >= 0.005 && h("span", `costs about ${u.money ? u.say(loss) : `${loss.toFixed(2)} bb`}`));
 const tiny = (cs) => h("span.hh-tiny", { role: "img", "aria-label": prettyAll(cs) }, cs.map((c) => h("i", { class: "s-" + "cdhs"[c & 3], "aria-hidden": "true" }, face(c))));
 const won = (hand) => { const u = unitOf(hand); return u.money ? `${hand.net > 0 ? "+" : ""}${u.say(hand.net)}` : `${signed(hand.net, 1)} bb`; };
 const money = (hand) => hand.net !== null && h("span.num", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "soft" }, won(hand));
@@ -195,7 +196,7 @@ export function show(root, { key, open, close, exit = close }) {
       const one = (l, n) => {
         const p = plainly(l.id);
         const t = beside(l);
-        const body = [h("p", p ? `${p.what} ${p.why}` : l.detail), t ? h("p", t.say) : p && l.figure && h("p.soft", l.figure), h("p.hh-do", h("b", "Do this instead: "), l.fix), h("div.wrap", drill(l), see(l)), t && bars(t)];
+        const body = [h("p", p ? `${p.what} ${p.why}` : l.detail), thenLine(l, own.all, { own: true }), t ? h("p", t.say) : p && l.figure && h("p.soft", l.figure), h("p.hh-do", h("b", "Do this instead: "), l.fix), h("div.wrap", drill(l), see(l)), t && bars(t)];
         // The costliest one is what to work on; the others are one tap away.
         return n ? h("details.hh-habit", h("summary", l.title), body) : h("article.hh-habit", h("h3", l.title), body);
       };
@@ -487,7 +488,7 @@ function solved(x, hand, jump, hear = () => {}) {
       y.why && h("p.soft", u.text(y.why)), doubtSay(y) && h("p.soft", doubtSay(y)),
       h("div.wrap", see, to && h("button.btn.quiet.small", { type: "button", onclick: () => go("study", to) }, "Open in Study"), drill, !y.kept && askTutor(d, y.chosen)));
   }
-  const panel = many === 2 && flopPanel(hand, () => {
+  const panel = many === 2 && flopPanel(hand, keyOf(x), () => {
     if (!going) return;
     going.leave();
     cards.clear();

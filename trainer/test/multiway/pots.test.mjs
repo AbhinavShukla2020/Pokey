@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { load, stop } from "../tutor/app.mjs";
 
 const L = await load("multiway-lib.js");
+L.TURNS.shown = true; // turns are not shown for now (hidden-turns.test.mjs); what is tested here has to hold once they are again
 const D = await load("drills.js");
 const M = await load("model.js");
 const W = await load("why.js");

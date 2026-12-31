@@ -225,6 +225,7 @@ function solverPage() {
     h("p", "The solver subtracts rake of 5% of the pot, up to 4 bb. Your site's rake may be higher or lower, which matters most for weak hands in small pots."),
     h("h2", "How answers are graded"),
     h("p", "After the flop the grade follows how many big blinds you lost compared with the best action. Before the flop, where most lines have no such value, an answer is graded by how often the solver picks your action. Many decisions are close, and two good solutions can mix them differently. An action the solver takes often is never marked wrong."),
+    h("p", "How much you bet has a verdict of its own only where we tested one: on turns, and on some flops where a bet is far too big. On the river, and for raises, only the play itself is graded."),
     h("h2", "What it does not know"),
     h("p", "It does not know who you play against. A balanced answer limits what a strong opponent can take from you. Against a weak one, straying on purpose earns more. The last lesson shows how. Advice about how low-stakes players tend to play is common opinion among coaches. We found no good measurements for the smallest games."));
 }

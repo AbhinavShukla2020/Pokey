@@ -24,7 +24,8 @@ export function mainKind(d) {
 }
 const far = (a, b) => Math.abs(Math.floor(a / 13) - Math.floor(b / 13)) + Math.abs((a % 13) - (b % 13));
 
-export function neighbour(d, { same = false } = {}) {
+/** `skip`: classes of hands that are no use, so the next nearest is taken. */
+export function neighbour(d, { same = false, skip = null } = {}) {
   const mine = mainKind(d);
   if (!mine || (same && mine === "mix")) return null;
   const cls = classOf(...d.hero.cards);
@@ -34,7 +35,7 @@ export function neighbour(d, { same = false } = {}) {
     const at = list.findIndex((x) => x.k === cls);
     if (at < 0) return null;
     const l = list.map((x, j) => ({ ...x, j, top: first(byAction(d.acts, x.q)) }))
-      .filter((x) => x.k !== cls && !x.q.words && x.top[1] >= CLEAR && (x.top[0] === mine) === same && outOfOrder(d.view, x.k) === null)
+      .filter((x) => x.k !== cls && !skip?.has(x.k) && !x.q.words && x.top[1] >= CLEAR && (x.top[0] === mine) === same && outOfOrder(d.view, x.k) === null)
       .sort((a, b) => Math.abs(a.j - at) - Math.abs(b.j - at));
     const x = l[0];
     if (!x) return null;
@@ -51,7 +52,7 @@ export function neighbour(d, { same = false } = {}) {
   const limit = d.multi ? null : Math.max(2 * (v.exploit || 0), 0.02) * d.pot;
   let best = null;
   for (const [c, h] of v.hands) {
-    if (reach[c] < most * 0.1 || c === combo(...d.hero.cards) || CLASS[c] === cls) continue;
+    if (reach[c] < most * 0.1 || c === combo(...d.hero.cards) || CLASS[c] === cls || skip?.has(CLASS[c])) continue;
     const top = first(byAction(d.acts, h.freq));
     if (top[1] < CLEAR || (top[0] === mine) !== same) continue;
     const of = (k) => Math.max(...h.ev.filter((_, i) => KIND(d.acts[i]) === k));

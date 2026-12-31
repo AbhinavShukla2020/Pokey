@@ -41,9 +41,12 @@ test("a real habit is found, named exactly, and becomes the plan", () => {
   // never bluffing shows all the same, by free choices (LEANS in patterns.js): after 400 answers it was named for 16 of 20 players, after 800 for 19.
   // Here twelve of them play, where it used to be five. "Some sign" (the second number) went from all to 90%: one of the twelve meets only 17 spots
   // in four weeks where a check is wrong and falls for 5, too few to claim anything from, so the app is right to say nothing. The exact name stays at 80%.
+  // Since 30 December 2026 fewer checks are wrong (lateLine in model.js): 9 of these twelve are named exactly and 11 show some sign, so the lines are 50% and 80%, by the rule of the next lines.
+  // "One bet size" is not asked any more. Since river sizes have no verdict (size-mark.js) a player who always bets the smallest size meets about ten turns in eight weeks where a size can be wrong, and
+  // theirs is the wrong one in at most two of them. So the app finds nothing, rightly; the drill "How much to bet" is for that. What was known before that:
   // "One bet size" was asked of five players at 40% and 60%. With 84 players it is named for 51% and shows some sign for 71%, and with EARLY (menu.js) for 46% and 68%:
   // five players miss that by chance alone. So twelve play, and the lines are where such a rate falls under them about once in fifty.
-  for (const [name, clear, seen, n, days] of [["calls from the blinds", 1, 1, 3, 18], ["never bluffs", 0.8, 0.9, 12, 28], ["one bet size", 0.25, 0.5, 12, 28], ["one pair with many in", 0.4, 0.6, 5, 28]]) {
+  for (const [name, clear, seen, n, days] of [["calls from the blinds", 1, 1, 3, 18], ["never bluffs", 0.5, 0.8, 12, 28], ["one pair with many in", 0.4, 0.6, 5, 28]]) {
     const l = some(name, n, { days });
     const got = `${name}: ${JSON.stringify(l.map((r) => [last(r).leaks.map((x) => x.title), last(r).signTitles]))}`;
     assert.ok(share(l, (r) => last(r).says.includes(2)) >= clear, got);
@@ -59,9 +62,9 @@ test("mistakes without a pattern are not called a weakness", () => {
 });
 
 test("a usual rate that rests on few answers proves less", () => {
-  const fold = { s: 1, k: "btn-bb-Kd8c5h|1", d: "vs-cbet", c: [40, 33], b: [46, 24, 13], p: "BB", acts: ["f", "c", "r12"], f: [2, 95, 3], e: [0, 0.3, 0.2], pot: 10, n: "BB vs BTN, raised pot" };
+  const fold = { s: 1, k: "btn-bb-Kd8c5h|1", d: "vs-cbet", c: [40, 33], b: [46, 24, 13], p: "BB", acts: ["f", "c", "r12"], f: [2, 95, 3], e: [0, 0.5, 0.4], pot: 10, n: "BB vs BTN, raised pot" };
   const turn = { ...fold, s: 2, d: "turn-defence", b: [46, 24, 13, 2] };
-  const run = (n, h, wrong) => Array.from({ length: n }, (_, i) => ({ ...h, a: i % wrong ? 1 : 0, g: i % wrong ? "best" : "mistake", l: i % wrong ? 0 : 0.3 }));
+  const run = (n, h, wrong) => Array.from({ length: n }, (_, i) => ({ ...h, a: i % wrong ? 1 : 0, g: i % wrong ? "best" : "mistake", l: i % wrong ? 0 : h.e[1] }));
   // One in five is about where everybody starts, so only the doubt differs.
   const z = (other) => patterns(flatten([{ start: 1, hands: [...run(other, turn, 5), ...run(40, fold, 2)].map((h, i) => ({ ...h, t: i + 1 })) }])).found.find((x) => /^facing-fold/.test(x.id))?.z ?? 0;
   assert.ok(z(200) > z(15) + 0.3, `${z(200)} and ${z(15)}`);
@@ -94,9 +97,11 @@ test("a habit that goes is noticed within weeks, one that stays is not praised",
   // Told although nothing changed: 4 of 640 with a habit that stays (5 of 640 before) and none of 160 without one. Twenty players are far too few for such rates.
   // Folds to small bets: 32 of 40 fresh players who stop are told, and none of 190 who go on. One bet size: 25 of 80, and none of 200; mostly it is never found, since few bets can show it.
   const told = (l) => l.filter((r) => r.looks.some((x) => x.gains.length)).length;
-  assert.ok(told(some("learns: never bluffs", 16, { days: 40, perDay: 40 })) >= 8);
+  // Since 30 December 2026 a seldom check is wrong only from 4% of the pot on turns and 12% on rivers, and few checks cost that much. Of 24 players who stop never bluffing 19 are still
+  // named, but 3 are told within 60 days that it has gone; with the old line it was 15 within 40, and hardly anybody after that. More weeks do not help: what was seen before the focus stays little.
+  // So nothing is asked of the app here, and it says itself that this one is slow to prove (slowSay in retest.js). 24 who go on never bluffing: none told in 60 days.
   assert.equal(told(some("never bluffs", 3, { days: 30, perDay: 40 })), 0);
-  assert.ok(told(some("learns: folds to small bets", 8, { days: 40, perDay: 40 })) >= 3);
+  assert.ok(told(some("learns: folds to small bets", 8, { days: 40, perDay: 40 })) >= 5); // 15 of 16 in 40 days, by the lines of today
   assert.equal(told(some("folds to small bets", 3, { days: 30, perDay: 40 })), 0);
 });
 
@@ -122,12 +127,12 @@ test("traps: the wrong kinds of action, and only those", () => {
   assert.doesNotThrow(() => traps({ ...base, e: null, hd: undefined }));
 });
 test("a chance counts only where going wrong would have counted", () => {
-  // From CO against BB a seldom play on the flop is wrong from 6% of the pot (EARLY in menu.js), on turns and rivers from 1.5%.
+  // From CO against BB a seldom play on the flop is wrong from 6% of the pot (EARLY in menu.js), on turns and rivers from lateLine() in model.js.
   const at = (o, loss) => traps({ ...base, f: [2, 95, 3], e: [0, loss * 10, loss * 10 - 3], ...o }).some((t) => t.kind === "fold");
   const flop = { s: 1, b: [46, 24, 13] };
   assert.deepEqual([0.04, 0.07].map((x) => at({ ...flop, k: "co-bb-Kd8c5h|0" }, x)), [false, true]);
   assert.deepEqual([0.04, 0.07].map((x) => at({ ...flop, k: "btn-bb-Kd8c5h|0" }, x)), [true, true]);
-  assert.deepEqual([0.01, 0.02].map((x) => at({}, x)), [false, true], "also in answers from before that line");
+  assert.deepEqual([0.03, 0.15].map((x) => at({}, x)), [false, true], "also in answers from before that line");
 });
 test("an equal record compares as equal", () => {
   const l = Array.from({ length: 60 }, (_, i) => (i % 3 ? base : { ...base, a: 0, kind: "fold", lost: 1 }));

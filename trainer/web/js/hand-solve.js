@@ -11,7 +11,7 @@
 import { mixSaid, nearly, openOf, turnedSay } from "./close-opens.js";
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
-import { GRADES, HINT_SAY, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, labelOf, offLine, price, toneOf } from "./model.js";
+import { GRADES, HINT_SAY, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, labelOf, offLine, price, toneOf, ledTurn, turnDoubt, TURN_SAYS } from "./model.js";
 import { inBB, publicLog, token } from "./dealer.js";
 import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkFlop } from "./playbot.js";
 import { flopSizesOf, nearest, sizesOf } from "./hhparse.js";
@@ -23,7 +23,7 @@ import { borrowed } from "./seats.js";
 import { NodeView, Tree, libraryIndex, openFlop } from "./tree.js";
 import { actions, follow, inChipsOf, money, says, stakesOf } from "./hand.js";
 import { rakeWords } from "./table-money.js";
-import { flopSteps, planOf, ruled, sameAct, settled, treeOf } from "./own-flop.js";
+import { flopSteps, loadMore, planOf, ruled, sameAct, settled, treeOf } from "./own-flop.js";
 import { recordFor } from "./flop-job.js";
 
 const CHART = 6; // the largest table the charts were made for, until a bigger one shows up in them
@@ -125,12 +125,14 @@ export class HandSolve {
     d.history = real.history;
     d.title = this.title(x);
     d.drill = "hand";
+    if (x.street === 3 && ledTurn(this.steps.slice(0, x.at).map((q) => q.act).filter(Boolean))) d.led = true;
     const i = chosen >= 0 ? chosen : null;
     // The ranges after the flop come from the same charts, so a raise size they do not know is said on every street.
     if (x.street && this.doubt && !d.doubt) Object.assign(d, { doubt: this.doubt }), extra = { ...extra, why: [extra.why, this.doubt].filter(Boolean).join(" ") };
     if (from !== "own" && offLine(d) && !(i !== null && counts(grade(d, i)))) extra = { ...extra, why: [extra.why, RARE_SAYS].filter(Boolean).join(" ") };
+    else if (!offLine(d) && turnDoubt(d)) extra = { ...extra, g: undefined, why: [extra.why, TURN_SAYS].filter(Boolean).join(" ") };
     if (extra.hint) d.hint = true;
-    Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, bare: !!(this.guess || this.bare) && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra });
+    Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, bare: !!(this.guess || this.bare) && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra, ...(extra.g === undefined && { g: i === null ? null : grade(d, i) }) });
     this.tell();
   }
   title(x) {
@@ -202,6 +204,7 @@ export class HandSolve {
     if (this.hand.straddle || this.hand.board.length < 4) return false;
     const s = this.small || (await shrink(this.hand, this.chart));
     if (s.why) return false;
+    await loadMore();
     const plan = planOf(s.hand, await libraryIndex());
     const rec = plan.ok && (await recordFor(plan.id));
     return (this.flop = rec ? { plan, rec } : null);
@@ -237,7 +240,7 @@ export class HandSolve {
         const d = (view, h) => ({ ...x.n.d, kind: "postflop", key: "hand|" + x.at, street, board: x.step.board, pot: view.pot, toCall: view.toCall, acts: view.acts, freq: h.freq.map((y) => y / (sum(h.freq) || 1)), ev: h.ev, view, exploit: view.exploit });
         const mine = d(v, q);
         const g = ruled(mine, i, r && d(w, r), j);
-        if (x.state === "wait") this.done(x, { ...mine, tree: t.plain, steps: [...steps[0]] }, i, "own", { exploit: v.exploit, g, ...(g.own && { hint: true, why: g.own }) });
+        if (x.state === "wait") this.done(x, { ...mine, behind: true, tree: t.plain, steps: [...steps[0]] }, i, "own", { exploit: v.exploit, g, ...(g.own && { hint: true, why: g.own }) });
       }
       if (i < 0 || j < 0) return rest().forEach((y) => this.none(y, "A bet size on the way was not among those checked, so there is no verdict from here on."));
       steps[0].push(i);
@@ -406,7 +409,8 @@ export function howSure(x, hand) {
   const table = `${began} from a general rule`;
   return x.from === "sampled" ? `${said} ${table}. This is not graded.` : `An estimate. ${table}. This is not graded.`;
 }
-/** How far an answer behind a flop solved on this device can be trusted. */
+/** How far an answer behind a flop solved on this device can be trusted. The solver's own distance is never told there: for such a flop it is an estimate that was far off before, and a turn or
+ * river behind it is exact only for the ranges that flop left. A decision with `behind` says so to the tutor's pages (tutor-facts.js, tutor-spotcard.js). */
 export const OWN_SAY = "From the flop this device solved for your hand. It is rougher than a stored flop, so only clear answers are graded.";
 function exactness(x) {
   if (x.state === "wait") return "Not solved yet.";
@@ -468,9 +472,10 @@ export const optionWord = (hand, a, write = inChipsOf) => ({ f: "fold", x: "chec
 export const brief = (x) => ({ at: x.at, street: x.street, state: x.state, from: x.from, why: x.why || "", ...(x.state === "done" && { acts: x.d.acts, f: x.d.freq.map((q) => Math.round(q * 1000) / 1000), e: x.d.ev && x.d.ev.map((q) => Math.round(q * 100) / 100), pot: x.d.pot, i: x.chosen, exploit: x.exploit ?? null, spread: x.spread ?? null, players: x.players ?? null }) });
 
 const graded = (x) => {
+  if (x.g.under) return ` A ${x.g.under} is right here, but this size earns less than ${x.g.under === "bet" ? "a check" : "not raising"}, and which size is right cannot be told well enough. So it gets no grade.`;
   if (x.g.anySize) return ` ${x.d.acts[x.chosen].t === "b" ? "Betting" : "Raising"} is right. The size is not judged, because which one is best cannot be told.`;
   const near = nearly(x.g, x.d, x.chosen);
-  return x.g.tied ? ` The app shows "${labelOf(x.g)}" and gives no grade. ${near.say}` : near ? ` ${near.say} The label ${GRADES[x.g.grade].label} is from before that was known.` : ` Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;
+  return x.g.tied ? ` The app shows "${labelOf(x.g)}" and gives no grade. ${near.say}` : near ? ` ${near.say} The label ${GRADES[x.g.grade].label} is from before that was known.` : `${x.g.wrongSize ? " Betting is right, only this size is wrong." : ""} Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;
 };
 /** Lines for Claude about one version of a hand: exactly what is known, and how well. */
 export function handFacts(hand, solve, { focus = null, short = false } = {}) {

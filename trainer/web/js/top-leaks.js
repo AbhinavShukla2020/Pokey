@@ -82,13 +82,13 @@ function hand(m, open) {
     cardRow(m.c, { small: true }), h("span", h("b", you), h("small", solver), h("small", m.s ? `${STREETS[m.s]}${m.p ? `, ${m.p}` : ""}` : m.n || STREETS[0])));
 }
 /**
- * list: topLeaks(); on: id of the open one; act: {open(answer), turn(id), drill(x) -> Promise of a function that starts it, or null, icon: from app.js}
+ * list: topLeaks(); on: id of the open one; act: {open(answer), turn(id), then(leak) -> what became of it lately (leak-then.js), drill(x) -> Promise of a function that starts it, or null, icon: from app.js}
  */
 export function leaksView(list, on, act) {
   const inside = (x) => {
     const slot = h("div.tl-go");
     act.drill(x).then((go) => slot.append(go ? h("button.btn", { type: "button", onclick: go }, "Drill just this") : h("p.soft", "Practice has no drill for this that we trust enough yet.")));
-    return h("div.tl-in", { id: "tl-" + x.id }, h("p", x.what, " ", x.why),
+    return h("div.tl-in", { id: "tl-" + x.id }, h("p", x.what, " ", x.why), x.leak && act.then?.(x.leak),
       x.hands.length > 0 && h("div.tl-hands", { role: "group", "aria-label": "Your own hands" }, x.hands.map((m) => hand(m, act.open))), slot);
   };
   if (list.length === 1) return h("div.tl", inside(list[0]));

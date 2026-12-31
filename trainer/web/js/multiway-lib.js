@@ -331,6 +331,10 @@ export class PotNode {
     const pot = (this.data.before ??= Object.assign(Object.create(this.from), { streets: this.from.streets.map((s, k) => (k === this.k ? full : s)), cache: new Map() }));
     return pot.node(this.k, this.path);
   }
+  /** A turn that is not exact enough to show how it is played (EXACT). Its plays can be named, so that the river behind it can be reached. */
+  get veiled() {
+    return !TURNS.shown && this.street === 2 && this.held > EXACT;
+  }
   /** Players in when this street began: what a solve has to deal with. */
   get many() {
     return sum(this.data.nodes[0].in);
@@ -373,7 +377,7 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  *   spots where folding is wrong could be dealt, and the player would know the answer.
  * - Flops of limped pots, 3 players (`limped`): never checked exactly, and the weakest in every rougher check.
  *   On the flops with `marks` in data/multi/index.json, after the button's raise and both blinds' call, big mistakes are MARKED all the same (`PotNode.marked`,
- *   trainer/three-flops.mjs). That is no line of this table and changes none: only plays that two solutions and an exact judge of each put far behind have
+ *   trainer/three-flops.mjs). That is no line of this table and changes none: only plays that two solutions and an exact judge of each put far behind, also with the best play on turn and river, have
  *   a mark, and a play without one is not called right, because about half of the big mistakes get none. In the test, 0.9 to 1.7% of the marks of one
  *   solution alone were wrong where 5% was allowed. 8s6s3s failed the same test. No other flop has marks before it has passed it by itself.
  * - Flops, 4 and more players: NOT GRADED. The fresh test named above: 4.4% wrong marks where 1% was allowed.
@@ -471,6 +475,20 @@ export function potOf(key) {
   const [head, id] = String(key).split("|");
   return head === "mw" && id ? { kind: /^limp/.test(id) ? LIMPED : undefined, saw: sawOf(id) || undefined, here: String(key).includes("~") } : {};
 }
+/**
+ * Turns are not solved on the device for now, and those kept on the device are not shown: in 14 of them a player could still win 3 to 11% of the pot
+ * against the solution (best reply on both streets, every river card dealt; bot/exact). The limit in crowd.rs asks for no more than 10%.
+ * Every way to a solved street leads through multiway-solve.js. `shown` is for tests, and for the day turns are exact enough.
+ */
+export const TURNS = { shown: false };
+export const noTurn = (many = 3) => `On turns ${many > 2 ? "with three or more players" : "in these pots"} our solver on this device is not exact enough yet: a player could still win about a tenth of the pot against it. So we show no solution here. The flop before it and rivers are not affected.`;
+/** The most a player may still win against a turn that is shown, as a share of the pot. Stored turns say 1.8 to 3.9% themselves. */
+const EXACT = 0.015;
+/** Why the solution of this turn, stored or solved here, is not shown: with its own figure. */
+export const turnSay = (v) => `Our solution for this turn is not exact enough: by our own measure a player could still win ${one(v.held * 100)} of the pot against it, and the true figure can be higher. So we show no solution here, only which plays there are, so that you can go on to the river. The river is solved for itself.`;
+export const FROM_TURN = "The ranges that reach this river come from our solution of the turn, which is less exact than the river itself.";
+/** Is this kept answer or card from a turn with several players? Its shares are not shown again either. */
+export const shutTurn = (a) => !TURNS.shown && a?.s === 2 && (/^mw\|/.test(a.k) || (!!a.here && a.np > 2));
 const NEVER = 99; // times the pot: no action loses that much
 /**
  * The line between "worse" and "too close to call". The solve leaves each player up to `gain` bb on average, and a
@@ -574,7 +592,7 @@ export function exactness(v) {
   const cost = far * v.start;
   const most = `${one(far * 100)} of the pot (${cost < 0.005 ? "under 0.01" : cost.toFixed(2)} bb)`;
   if (v.marked) return `Two solutions were made for this flop. In neither did a check over eight turn cards find a player who could win more than ${most} extra by changing only their flop play. That is an average over all hands. A single play can be off by more.`;
-  if (v.solvedHere) return `Solved on this device. After as much work on test spots, a check found that a player could win at most ${most} more by changing only their own play.${far > v.gain ? " It has been solved further since, which helps some turns more than others." : ""}${v.settled ? "" : " That is too rough to grade answers by, so take it as a first impression."}`;
+  if (v.solvedHere) return `Solved on this device. After as much work on test spots, a check found that a player could win at most ${most} more by changing only their own play.${far > v.gain ? " It has been solved further since, which helps some turns more than others." : ""}${v.settled ? "" : " That is too rough to grade answers by, so take it as a first impression."}${v.street === 3 && v.many > 3 ? " Those test spots had three players. With more, how exact a river is has not been measured, so nothing is graded on it." : ""}`;
   if (v.ref && !(v.found > v.ref)) return v.street === 1
     ? `On test flops solved with as much work, an exact check found that a player could win up to ${most} more by changing only their flop play. The turns and rivers it expects are rougher still, so read a flop as a guide.${v.live.length > 3 ? " That check covers three players. With more it is probably rougher." : ""}`
     : `On test spots solved with as much work, a check found that a player could win at most ${most} more by changing only their own play.`;

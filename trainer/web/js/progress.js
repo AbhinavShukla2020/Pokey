@@ -13,6 +13,7 @@ import { MOST, byHands, drillsOf, headOf, leaksView, onlyThis, playSays, topLeak
 import * as store from "./store.js";
 import { go, icon } from "./app.js";
 import { SURE, onlySure } from "./trust.js";
+import { noTurn, shutTurn } from "./multiway-lib.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, suggestDrills } from "./leaks.js";
 import { leanOf, leanSay, leanWord } from "./lean.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
@@ -31,6 +32,7 @@ import { taught } from "./beginner-words.js";
 import { drillCard, drillHelp, drillsReady, drillTool, liveView, openTutor } from "./tutor.js";
 import { closeOpens, inWords } from "./close-opens.js";
 import { reasoning, reasoningFacts, sizing, sizingFacts, weekLine } from "./reasoning.js";
+import { thenLine } from "./leak-then.js";
 import { reasoningSay, reasoningView, sizesSay, sizesView } from "./reasoning-view.js";
 
 /** Weaknesses practice deals spots for now: see trust.js. */
@@ -163,6 +165,7 @@ export async function askAbout(m) {
   openTutor(opened.get(key));
 }
 function factsOf(m) {
+  if (shutTurn(m)) return [`${m.n || "A hand"}: the player chose to ${m.kind}. ${noTurn()}`, "Say this openly and do not guess what the solver does here."];
   const d = {
     title: m.n, street: m.s, board: m.b || [], pot: m.pot || 1, toCall: 0, acts: m.x, freq: inWords(m, m.f.map((x) => x / 100)), ev: m.e || null,
     seats: [{ name: m.p || "the player's seat", stack: 0 }], hero: { seat: 0, cards: m.c }, view: null,
@@ -333,7 +336,7 @@ export async function show(el) {
     return h("div.pg-leak",
       list.length === 1 && h("p.pg-tag.sure", headOf(1)),
       h("h2", list.length > 1 ? headOf(list.length) : x ? x.title : few ? "Too few answers to name a leak" : "No leak is proven"),
-      x ? leaksView(list, shut ? "" : x.id, { open: (m) => go("practice", { attempt: m, from: "progress" }), turn, drill: drillOf, icon })
+      x ? leaksView(list, shut ? "" : x.id, { open: (m) => go("practice", { attempt: m, from: "progress" }), turn, then: (l) => thenLine(l, all), drill: drillOf, icon })
         : [h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."), example(miss, "Your costliest miss lately")],
       h("button.btn.main", { type: "button", onclick: first.open }, firstWords(first)),
       h("p.soft.pg-focus", first.id === "session" ? `${first.text} ` : "", f && [chosen ? "The goal you chose for this week: " : "This week's focus: ", h("b", f.title), own?.sure === "early" ? ". That is an early sign, not proven." : ".", !x && ` ${f.why}`]),
@@ -647,13 +650,13 @@ export async function show(el) {
   /** The same for answers left out since then: turns and rivers from an estimate, and turn or river plays too close to call (guessed-answers.js). */
   let fewer = 0;
   function doubted(sessions) {
-    const told = store.get("meta", "doubted")?.n || 0; // there may be more of them since: the line for turns came later
-    if (!fewer && !(told && store.get("meta", "doubted").turns)) {
+    const told = store.get("meta", "doubted")?.n || 0; // there may be more of them since: the line for turns came later, and those for sizes and rivers after it
+    if (!fewer && !(told && store.get("meta", "doubted").turns > 1)) {
       const before = guessedIn(sessions, 1);
       fewer = sum(sessions.map((s) => (s.hands || []).filter((x) => GRADES[x?.g]?.score < 100 && x.s > 0 && noLonger(x) && !before(x)).length)) - told;
-      if (fewer > 0) store.put("meta", "doubted", { kind: "regraded", n: told + fewer, turns: 1, start: Date.now() });
+      if (fewer > 0) store.put("meta", "doubted", { kind: "regraded", n: told + fewer, turns: 2, start: Date.now() });
     }
-    return fewer > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(fewer, "older turn or river answer")} no longer ${fewer === 1 ? "counts" : "count"} as wrong. Either the flop is not in our library, so who held what was only an estimate, or the loss was too small to be sure of. Nothing was deleted.`);
+    return fewer > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(fewer, "older turn or river answer")} no longer ${fewer === 1 ? "counts" : "count"} as wrong. Either the flop is not in our library, so who held what was only an estimate, or we are no longer sure enough that it was a mistake: the loss is too small, it was only the size of the bet, or the hands on that river are not known well enough. Nothing was deleted.`);
   }
 
   /** And for the big blind's answers to raises that were graded by the answers to 2.5 bb (otherRaise() in guessed-answers.js). Told once the lists for each size are there. */

@@ -1,5 +1,5 @@
 // Turns and rivers for Practice, solved ahead: web/data/late/, read by web/js/late-ready.js.
-//   node late-pack.mjs build WORK [HOURS] [STREETS]   goes on in WORK/hands.jsonl where it stopped; end it at any time. The same seed gives the same hands
+//   node late-pack.mjs build WORK [HOURS] [STREETS]   goes on in WORK/hands.jsonl where it stopped; end it at any time. The same seed gives the same hands. STREETS "old": only look through WORK/old.jsonl again
 //   node late-pack.mjs check WORK [HANDS]             solves a sample again about 2.5 times as finely and compares every verdict; hands that flip go into WORK/out.json
 //   node late-pack.mjs write WORK [FILES]             chooses the hands and writes web/data/late/: all of them, or with at most so many files the drills of FIRST
 //   node late-pack.mjs players                        how players with one habit do on the pack, and one who counts
@@ -19,6 +19,11 @@ export const WANT = 300;
 /** Each action on the way there has to be this usual: with one at just over 5% (RARE in model.js) a finer solve put 2 of 60 hands under that line. */
 const WAY = 0.07;
 const OF_STREET = 2;
+/** Hands that a drill without a search of its own must have. */
+const LEAST = 40;
+/** Drills that cannot have as many: a thin bet on the river seldom wins or loses the 12% of what is at stake that a grade needs there (RIVER_WRONG in model.js). 15 hands came of 605 streets. */
+const FEWER = { "river-thin": 60 };
+const wants = (d) => FEWER[d] ?? WANT;
 const OF_FLOP = 6;
 /**
  * Drills built for, and the share of each kind of hand: the answer, and whether it is what the hand looks like by the plain rules of habits.js ("as") or not. Both come to about half, so that neither
@@ -59,7 +64,7 @@ function tally(hands) {
   for (const h of hands) for (const d of h.ids) t[d][cell(h)] = (t[d][cell(h)] || 0) + 1;
   return t;
 }
-const goal = (d, h) => (DRILLS[d][cell(h)] || 0) * WANT;
+const goal = (d, h) => (DRILLS[d][cell(h)] || 0) * wants(d);
 /** How much a hand is wanted: how far the drills it fits are from what they should have of its kind. */
 const wanted = (t, h) => Math.max(0, ...h.ids.map((d) => 1 - (t[d][cell(h)] || 0) / (goal(d, h) || 1e-9))) * (h.hard ? 1.5 : 1);
 
@@ -95,17 +100,20 @@ async function build() {
   let n = had.length ? had.at(-1).i + 1 : 0;
   const end = Date.now() + (Number(a3) || 1e3) * 3600e3;
   const most = Number(a4) || Infinity;
+  const last = a4 === "old" ? before.length : Infinity;
   const out = fs.openSync(file, "a");
   // A line that was cut short by a stop is closed off first.
   if (fs.statSync(file).size && !fs.readFileSync(file, "utf8").endsWith("\n")) fs.writeSync(out, "\n");
   let made = 0;
-  for (; Date.now() < end && made < most; n++) {
+  for (; Date.now() < end && made < most && n < last; n++) {
     const random = rng(SEED + n * 7919);
     Math.random = random;
     const t0 = Date.now();
     const t = tally(hands);
-    const short = (d) => sum(Object.entries(DRILLS[d]).map(([k, w]) => Math.max(0, w * WANT - (t[d][k] || 0)))) / WANT;
-    const need = drills.map((d) => short(d.id));
+    const short = (d) => sum(Object.entries(DRILLS[d]).map(([k, w]) => Math.max(0, w * wants(d) - (t[d][k] || 0)))) / WANT * (FIRST.includes(d) ? 2 : 1);
+    // Thin bets come last: no time goes to them before the other new drills are nearly full. The ones met on the way are kept all the same.
+    const later = FIRST.some((d) => !FEWER[d] && short(d) > 0.2);
+    const need = drills.map((d) => (later && FEWER[d.id] ? 0 : short(d.id)));
     if (!(sum(need) > 0.02)) break;
     const old = before[n];
     if (old && !old.hands) continue;
@@ -294,11 +302,28 @@ function chosen(l, most) {
   }
   return out;
 }
+/** No answer of a drill much more often than its share in DRILLS, or always giving that one would win: a drill leaves out what it has too much of, first where that also is the opposite of the look. */
+function evened(l) {
+  const random = rng(SEED + 2);
+  const hands = l.flatMap((x) => x.hands).map((h) => [random(), h]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  for (const [d, cells] of Object.entries(DRILLS)) {
+    const share = {};
+    for (const [k, w] of Object.entries(cells)) share[k.split(" ")[0]] = (share[k.split(" ")[0]] || 0) + w;
+    const by = Object.fromEntries(Object.keys(share).map((k) => [k, hands.filter((h) => h.ids.includes(d) && h.best === k)]));
+    const whole = Math.min(...Object.entries(share).map(([k, w]) => by[k].length / w));
+    for (const [k, w] of Object.entries(share)) {
+      const over = by[k].length - Math.ceil(1.1 * w * whole);
+      const off = by[k].sort((a, b) => (a.best === a.seems) - (b.best === b.seems)).slice(0, Math.max(0, over));
+      for (const h of off) h.ids = h.ids.filter((id) => id !== d);
+    }
+  }
+  return l.map((x) => ({ ...x, hands: x.hands.filter((h) => h.ids.length) }));
+}
 async function write() {
   const o = new Set(outs().out);
   const most = Number(a3) || Infinity;
   const every = lines().filter((x) => x.hands).map((x) => ({ ...x, hands: x.hands.filter((h) => !o.has(h.name)) })).filter((x) => x.hands.length);
-  const l = most < Infinity ? chosen(every, most) : every;
+  const l = evened(most < Infinity ? chosen(every, most) : every).filter((x) => x.hands.length);
   const names = new Set();
   const dir = new URL("./web/data/late/", import.meta.url);
   const own = [];
@@ -319,7 +344,14 @@ async function write() {
   fs.mkdirSync(dir, { recursive: true });
   for (const f of fs.readdirSync(dir)) if (/^(index|\d+)\.json$/.test(f)) fs.rmSync(new URL(f, dir));
   files.forEach((f, i) => fs.writeFileSync(new URL(`${i}.json`, dir), `[\n${f.list.map((s) => JSON.stringify(s)).join(",\n")}\n]\n`));
-  fs.writeFileSync(new URL("index.json", dir), R.listText(own));
+  // Drills without a search of their own (`packed` in late-drills.js) are there only with hands enough.
+  for (const d of drills.filter((x) => x.packed)) {
+    const n = own.filter((h) => h.ids.includes(d.id)).length;
+    if (n >= LEAST) continue;
+    console.log(`${d.id}: ${n} hands are not enough, so the drill stays hidden`);
+    for (const h of own) h.ids = h.ids.filter((id) => id !== d.id);
+  }
+  fs.writeFileSync(new URL("index.json", dir), R.listText(own.filter((h) => h.ids.length)));
   report(own, l.length);
   await addSizes();
   const sizes = [...files.map((_, i) => `${i}.json`), "index.json"].map((f) => fs.readFileSync(new URL(f, dir)));
@@ -365,7 +397,7 @@ async function addSizes() {
   }
   // Too few, or one size right too often: then there is no such drill (it is offered only where the list has hands for it).
   const share = [0, 1, 2].map((k) => own.filter((y) => y.slot === k).length);
-  const enough = own.length >= 40 && Math.min(...share) >= 8;
+  const enough = own.length >= LEAST && Math.min(...share) >= 8;
   if (!enough) console.log(`${HOW}: ${share.join(" + ")} hands are not enough, so the drill stays hidden`);
   fs.writeFileSync(at, R.listText([...l, ...(enough ? own : [])]));
   for (const st of [2, 3]) console.log(`${HOW}, ${["", "", "turn", "river"][st]}: ${[0, 1, 2].map((k) => `${own.filter((y) => y.slot === k && y.street === st).length} ${["smallest", "middle", "biggest"][k]}`).join(", ")}, of ${new Set(own.filter((y) => y.street === st).map((y) => y.f + y.steps)).size} places`);

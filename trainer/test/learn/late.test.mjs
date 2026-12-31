@@ -31,7 +31,7 @@ test("every figure a lesson draws stands on thirty spots or more", () => {
   for (const l of LATE_LESSONS) for (const b of l.body.filter((x) => x.live === "measured")) {
     const all = made.rules[b.rule];
     const t = b.part ? all[b.part] : all;
-    assert.equal(b.short.length, t.columns.length, l.id);
+    assert.ok(b.short.length > 1 && (b.short.length === t.columns.length || l.id === "howbig"), l.id); // that one leaves the rivers out
     assert.ok(t.columns.every(([, n]) => n >= 30), `${l.id} ${JSON.stringify(t.columns)}`);
     for (const [words, k] of b.held || []) assert.ok(all.held[k]?.[1] >= 30, `${l.id}: ${words}`), seen++;
   }
@@ -82,7 +82,9 @@ for (const l of LATE_LESSONS) test(`${l.id}: its questions are new, clear and to
       const [a, b] = [best, other].map((k) => grade(q.d, k));
       assert.ok(a.score === 100 && b.score < 100 && b.grade !== "unsure", `${q.id}: ${a.grade}, ${b.grade}`);
       assert.equal(q.d.acts[best].to, q.d.acts[q.n.mix.indexOf(Math.max(...q.n.mix.filter((_, k) => q.d.acts[k].t === "b")))].to, "the size asked for is the main one");
-      assert.ok(q.d.ev[best] - q.d.ev[other] >= 0.02 * q.d.pot);
+      // Turns alone, and only what the rule for the size of a turn bet calls wrong: under 15% of the time, and 4% of the pot behind.
+      assert.equal(q.d.board.length, 4);
+      assert.ok(q.d.freq[other] < 0.15 && q.d.ev[best] - q.d.ev[other] >= 0.04 * q.d.pot - 1e-9);
       assert.equal(q.options.length, 2);
       assert.equal(q.options.filter((_, k) => q.answer(k).right).length, 1);
       assert.match(q.say, /BB checks\. You are \S+ and will bet\.$/);
@@ -99,7 +101,7 @@ for (const l of LATE_LESSONS) test(`${l.id}: its questions are new, clear and to
       assert.equal(q.d.board.length, turn ? 4 : 5);
       for (const [k, a] of q.acts.entries()) {
         const g = grade(q.d, k);
-        if (g.grade === "unsure") assert.ok(q.answer(k).right && (g.deep || g.near / q.d.pot < lateLine(q.d.street)), "another size of the right play may lose too little to say");
+        if (g.grade === "unsure") assert.ok(g.under ? !q.answer(k).right : q.answer(k).right && (g.deep || g.anySize || g.near / q.d.pot < lateLine(q.d.street)), `${q.id}: another size of the right play has no verdict, unless it earns less than no bet`);
         if (KIND(a) !== q.kind) assert.ok(g.score < 100 && !q.answer(k).right, `${q.id}: ${a.t} is graded ${g.grade}`);
       }
       assert.ok(q.acts.some((_, k) => q.answer(k).right));

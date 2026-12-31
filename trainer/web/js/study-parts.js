@@ -164,3 +164,41 @@ export function sameAct(acts, a) {
   const l = acts.map((y, i) => [i, y.t === a.t ? Math.abs((y.to ?? 0) - (a.to ?? 0)) : Infinity]).sort((x, y) => x[1] - y[1]);
   return l[0]?.[1] < Infinity ? l[0][0] : -1;
 }
+
+/* ---------- cards held (blockers) ---------- */
+
+const WORDS = { A: "an ace", K: "a king", Q: "a queen", J: "a jack", T: "a ten", 9: "a nine", 8: "an eight", 7: "a seven", 6: "a six", 5: "a five", 4: "a four", 3: "a three", 2: "a two" };
+export const rankWord = (r) => WORDS[r];
+/**
+ * The cards worth asking about on a board: [{id, name, about}]. id: a card ("As") or a rank ("K").
+ * The two highest missing cards of a suit that makes a flush or a draw to one, the ranks of the board, and those of the best straight there can be.
+ */
+export function holdsOf(board) {
+  const out = [];
+  for (const s of [3, 2, 1, 0]) {
+    const n = board.filter((c) => suit(c) === s).length;
+    if (n < (board.length === 5 ? 3 : 2)) continue;
+    const free = Array.from({ length: 13 }, (_, i) => 12 - i).filter((r) => !board.some((c) => suit(c) === s && rank(c) === r)).slice(0, 2);
+    free.forEach((r, i) => out.push({ id: RANKS[r] + SUITS[s], name: pretty(comboCard(r, s)), about: `${i ? "second" : "highest"} card of the ${n > 2 ? "flush" : "flush draw"}` }));
+  }
+  const ranks = [...new Set(board.map(rank))].sort((a, b) => b - a);
+  const most = ["top card", "second card", "third card"];
+  ranks.slice(0, 3).forEach((r, i) => out.push({ id: RANKS[r], name: cap(WORDS[RANKS[r]]), about: most[i] }));
+  for (let hi = 12; hi >= 3; hi--) {
+    const need = Array.from({ length: 5 }, (_, i) => (hi - i + 13) % 13);
+    const miss = need.filter((r) => !ranks.includes(r));
+    if (miss.length > 2) continue;
+    if (miss.length) for (const r of miss) out.push({ id: RANKS[r], name: cap(WORDS[RANKS[r]]), about: "part of the best straight" });
+    break;
+  }
+  return out;
+}
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+const comboCard = (r, s) => parse(RANKS[r] + SUITS[s])[0];
+/** (combo) -> does it hold one of these? "none": not one of those that holdsOf() names. */
+export function holder(holds, board) {
+  const test = (l) => { const cards = l.filter((x) => x.length === 2).map((x) => parse(x)[0]); const ranks = l.filter((x) => x.length === 1).map((x) => RANKS.indexOf(x)); return (c) => COMBOS[c].some((y) => cards.includes(y) || ranks.includes(rank(y))); };
+  const some = test(holds.filter((x) => x !== "none"));
+  const any = holds.includes("none") ? test(holdsOf(board).map((x) => x.id)) : null;
+  return (c) => some(c) || (any !== null && !any(c));
+}

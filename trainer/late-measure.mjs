@@ -357,8 +357,13 @@ export function rules(spots) {
 
 const sha = (f) => createHash("sha256").update(fs.readFileSync(new URL(f, import.meta.url))).digest("hex").slice(0, 12);
 const { LATE, TURN } = await import("./web/js/tree.js");
+/** The engine by name; one that was shown to give the very answers of an older one (test/core/same-engine.mjs) goes by the older one's name, so what was measured with that stands. */
+export const engineName = () => {
+  const [now, list] = [sha("./web/data/engine.wasm"), new URL("./engine/same-answers.json", import.meta.url)];
+  return (fs.existsSync(list) && JSON.parse(fs.readFileSync(list))[now]?.as) || now;
+};
 /** The charts, the engine, the bets a turn may have and the pots. A measurement made from others says nothing about the app as it is. */
-export const madeFrom = () => ({ preflop: sha("./web/data/preflop.bin"), engine: sha("./web/data/engine.wasm"), bets: JSON.stringify([TURN, LATE]), pots: sha("./web/data/late-spots.json") });
+export const madeFrom = () => ({ preflop: sha("./web/data/preflop.bin"), engine: engineName(), bets: JSON.stringify([TURN, LATE]), pots: sha("./web/data/late-spots.json") });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = process.argv[2];

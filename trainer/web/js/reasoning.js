@@ -34,6 +34,8 @@ const KINDS = {
   table: ["You misread what is on the table", "How many are still to act, who acts last, or what you hold: you had it wrong.", "Before anything else: who is still to act, who acts last after the flop, and what do I really have?", {
     raise: ["draw", "few-behind", "position"], check: ["free", "act-first"], call: ["position", "closing", "called"], fold: ["nothing", "many-behind", "crowd", "act-first"] }],
 };
+/** What to ask oneself instead of a reason that was wrong, or "". */
+export const reminder = (play, id) => KINDS[kindFor(play, id)]?.[2] || "";
 const kindFor = (play, id) => Object.keys(KINDS).find((k) => KINDS[k][3][play]?.includes(id)) || null;
 
 const JUDGED = ["main", "minor", "wrong"];

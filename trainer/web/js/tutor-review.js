@@ -8,6 +8,7 @@ import { h, sum } from "./util.js";
 import * as store from "./store.js";
 import { GRADES, attempt, counts, readAct } from "./model.js";
 import { flatten } from "./leaks.js";
+import { sizeKept } from "./size-mark.js";
 import { reasonFacts } from "./reasons.js";
 import { againstChart, closeOpens, tooClose } from "./close-opens.js";
 import { review as patternOf, FEW, nearWords } from "./coach-notes.js";
@@ -159,7 +160,7 @@ export async function judgeImported(hands, { say = () => {}, stopped = () => fal
     const s = new Solve(f.hand, () => (stopped() ? s.stop() : say(`Solving big pot ${n + 1} of ${big.length} after the flop`)));
     say(`Solving big pot ${n + 1} of ${big.length} after the flop`);
     await s.run();
-    for (const y of s.spots) if (y.street && y.state === "done" && y.g && !unsure(y)) take(y.d, y.chosen, x, { src: y.from === "library" ? "library" : "live", x: y.exploit ?? null });
+    for (const y of s.spots) if (y.street && y.state === "done" && y.g && !unsure(y)) take(y.d, y.chosen, x, { src: y.from === "library" ? "library" : "live", x: y.exploit ?? null, ...(y.from === "own" && { bh: 1 }) });
     else if (y.street) skipped++;
   }
   return { list, skipped };
@@ -194,4 +195,4 @@ export function importedButton(hands) {
   return h("div.stackv.tm-import", h("div.wrap", b), line);
 }
 /** The decisions of a run as practice.js holds them, [{d, i, g}], as stored answers. Stand-ins and rough ones stay out. */
-export const fromRun = (all) => flatten([{ hands: all.filter((e) => !e.d.rough && !e.d.proxy).map((e) => ({ ...attempt(e.d, e.i), ...(e.a?.why && { why: e.a.why }), h: e.d.history?.filter((x) => !/ folds$/.test(x)).slice(-14), src: e.d.view?.source || (e.d.street ? "" : "chart"), x: e.d.view?.exploit ?? null })) }]);
+export const fromRun = (all) => flatten([{ hands: all.filter((e) => !e.d.rough && !e.d.proxy).map((e) => ({ ...attempt(e.d, e.i, e.g ? sizeKept(e.d, e.i, e.g) : {}), ...(e.a?.why && { why: e.a.why }), h: e.d.history?.filter((x) => !/ folds$/.test(x)).slice(-14), src: e.d.view?.source || (e.d.street ? "" : "chart"), x: e.d.view?.exploit ?? null })) }]);

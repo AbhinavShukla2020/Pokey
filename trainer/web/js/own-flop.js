@@ -22,9 +22,20 @@ import { spread } from "./hhparse.js";
 import { LATE, TURN, Tree } from "./tree.js";
 
 export const POTS = ["btn-bb", "co-bb", "hj-bb", "utg-bb", "sb-bb"];
-/** The solve of the measurement. `maxMb` is how fine it may be, not what it takes: about 150 to 340 MB. It stops by its own distance, never by a clock, but for one hour. */
+/**
+ * More pots than the charts have: raises of another size, with ranges of their own (data/open-ranges.json, bot/eval/RANGES-3BB.md). OFF: they come in only when their ranges and the rule
+ * above have both passed their tests at that size, each pot by itself (`passed` in the file). Until then such a hand has no verdict, as before.
+ */
+export const MORE = { on: false, pots: [] };
+let asked;
+export const loadMore = () => (asked ??= !MORE.on ? Promise.resolve() : fetch(new URL("../data/open-ranges.json", import.meta.url)).then((r) => (r.ok ? r.json() : { pots: [] })).then((d) => takeMore(d.pots)).catch(() => {}));
+/** `pots`: [{match: "btn-bb@3", to, line, seats: [big blind, opener], pot, stack, ranges: [169 shares, 169 shares], passed: {ranges, rule}}] */
+export function takeMore(pots) {
+  MORE.pots = (pots || []).filter((e) => e.passed?.ranges === true && e.passed.rule === true && e.ranges?.length === 2 && e.ranges.every((r) => r.length === 169));
+}
+/** The solve of the measurement. `maxMb` is how fine it may be, not what it takes: 210 to 420 MB with these pots, and less would be a rougher solve. It stops by its own distance, never by a clock, but for one hour. */
 export const GOAL = { target: 0.0014, maxMs: 3600000, maxMb: 3000 };
-export const LINE = 0.04;
+export const LINE = 0.04; // rivers have 8% from grade() (lateLine in model.js)
 const NEAR = 0.12; // a bet this close to one of the tree, by ratio, was that bet: the same as for stored flops
 const SIZES = { 1: { b: MENU.flopBet, r: MENU.flopRaise }, 2: { b: TURN.turnBet, r: MENU.turnRaise }, 3: { b: MENU.riverBet, r: MENU.riverRaise } };
 const WORD = { 1: "flop", 2: "turn", 3: "river" };
@@ -64,7 +75,7 @@ export function planOf(hand, index) {
   if (hand.board.length < 3 || !steps.some((s) => s.act?.p === hand.hero && s.street === 1) && !late.length) return no("");
   const first = steps.find((s) => s.street === 1);
   if (!first || first.seats.filter((s) => !s.folded).length !== 2) return no("This works for two players only.");
-  const pots = POTS.map((k) => index.find((e) => e.match === k)).filter(Boolean).map((e) => ({ ...e, board: hand.board.slice(0, 3).map(name).join("") }));
+  const pots = POTS.map((k) => index.find((e) => e.match === k)).filter(Boolean).concat(MORE.on ? MORE.pots : []).map((e) => ({ ...e, board: hand.board.slice(0, 3).map(name).join("") }));
   const m = matchFlop({ ...h, board: hand.board }, pots);
   const pre = h.log.filter((e) => e.street === 0);
   const ups = pre.filter((e) => e.t === "r" || e.t === "b");
@@ -76,8 +87,9 @@ export function planOf(hand, index) {
     if (!live.includes(1)) return no("This was checked only for pots where the big blind calls the raise. Here somebody else did.");
     if (hand.n > 6 && !pots.some((e) => e.seats.includes(live.find((p) => p !== 1) - hand.n + 6)) && live[0] !== 0) return no("This was checked only for raises from the last five seats, and yours came from an earlier one.");
     const to = inBB(ups[0].to);
-    const usual = live[0] === 0 ? 3 : 2.5;
-    if (Math.abs(Math.log(to / usual)) >= 0.13) return no(`This was checked only for a raise to about ${money(hand, usual)}. Here it was ${money(hand, to)}, and that changes what both players hold.`);
+    const from = live.find((p) => p !== 1);
+    const sizes = live[0] === 0 ? [3] : [2.5, ...(MORE.on ? MORE.pots.filter((e) => e.seats[1] === from - hand.n + 6).map((e) => e.to) : [])].sort((x, y) => x - y);
+    if (sizes.every((x) => Math.abs(Math.log(to / x)) >= 0.13)) return no(`This was checked only for a raise to about ${list(sizes.map((x) => money(hand, x)))}. Here it was ${money(hand, to)}, and that changes what both players hold.`);
     return no(`This was checked only with about ${money(hand, 100)}${hand.cur ? " in front of both, 100 big blinds" : ""}. Here the smaller stack was ${money(hand, deep)}.`);
   }
   const { entry } = m;
@@ -112,6 +124,7 @@ export function planOf(hand, index) {
 const SLIVER = 0.06;
 /** Both ranges at the start of the flop, from the charts, as the stored flops have them: [out of position, in position], each 1326 weights. In the hand's own suits. */
 export async function rangesOf(plan, board, ask = chartPreflop) {
+  if (plan.entry.ranges) return plan.entry.ranges.map((r) => spread(r.map((x) => (x < SLIVER ? 0 : x)), board));
   const pf = await ask(plan.entry.line);
   const at = plan.entry.seats;
   return at.map((p) => spread(pf.seats[p].reach.map((x) => (x < SLIVER ? 0 : x)), board));
@@ -233,7 +246,7 @@ function mark(d, i) {
 const WHY = {
   rare: "The solver seldom takes the line that led here, so it has hardly worked out what follows. There is no verdict.",
   deep: "An all-in for more than two and a half pots is not settled.",
-  small: `The solver seldom does this with your hand, but it loses less than ${pc(LINE)} of the pot. On a flop solved on this device that is too close to call right or wrong.`,
+  small: `The solver seldom does this with your hand, but it loses too little. On a flop solved on this device that is too close to call right or wrong.`,
   shift: "If they check and call with some strong hands on the flop instead of betting them, the answer changes. So we cannot say.",
 };
 /** The grade of play `i`, with `d2` and `i2` the same decision behind the shifted flop. A grade without a verdict has `own`, the reason in words. */

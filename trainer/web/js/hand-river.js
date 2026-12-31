@@ -15,6 +15,7 @@ import { COMBOS, parse, pretty, prettyAll, rank, read } from "./cards.js";
 import { STREETS, kindOf, mainOf, margin, offLine, price } from "./model.js";
 import { SAY, draw, own, verb } from "./plain.js";
 import { meet } from "./because.js";
+import { moved } from "./why-parts.js";
 import { NOT_GRADED, STRAYS, kinds, limitOf, postDecision } from "./study-say.js";
 import { mixLine } from "./study-kit.js";
 import { cardRow } from "./table.js";
@@ -88,6 +89,29 @@ export function reason(d, i) {
   return "";
 }
 
+const SIDE = { 1: "worse hands", 0: "hands as good as yours", "-1": "better hands" };
+const ANSWER = new Set(["fold", "call", "raise"]);
+/**
+ * A river bet or raise against the best play of another kind, hand by hand (why-parts.js): against which of the other player's hands most of what decides it is won or lost.
+ * Exact, so it speaks where reason() finds nothing. "" where the split is not known, points the other way, or its largest part is no more than the solution can be off.
+ */
+export function exactly(d, i) {
+  const m = d.meet;
+  if (!m?.parts) return "";
+  const stake = Math.max(1, d.toCall > 0 ? price(d).win : d.pot);
+  const top = (l) => l.reduce((a, j) => (a < 0 || d.ev[j] > d.ev[a] ? j : a), -1);
+  const all = d.acts.map((_, j) => j);
+  const won = kindOf(d.acts[i]) === "raise";
+  const bet = won ? i : top(all.filter((j) => kindOf(d.acts[j]) === "raise"));
+  const rest = won ? top(all.filter((j) => kindOf(d.acts[j]) !== "raise")) : i;
+  if (bet < 0 || rest < 0) return "";
+  const s = moved(m.parts, bet, rest);
+  const lead = s && (s.gap > 0) === won && (won ? s.gain : s.cost);
+  if (!lead || !ANSWER.has(lead.reply) || Math.abs(lead.sum) <= Math.max(margin(d), 0.01) * stake) return "";
+  const it = `a ${d.toCall > 0 ? "raise" : "bet"}`;
+  return won ? `${it} gains most against ${SIDE[lead.side]} that ${lead.reply}` : `${it} would give up most against ${SIDE[lead.side]} that ${lead.reply}`;
+}
+
 /** Is the usual play ahead of every other kind of play by more than the solution can be off? */
 export function clearly(d) {
   const i = mainOf(d);
@@ -131,7 +155,7 @@ function sentence(f, before) {
   const stand = drawing ? `${me[0]} ${verb(me, "is", "are")} behind most of ${hold} for now` : `${me[0]} ${beat} ${now} of ${hold}`;
   const lead = before && before.d.street < d.street ? cardSay(f.did, d.board.at(-1), before.r, r) : "";
   const base = lead ? `${lead}, and ${stand}` : cap(stand);
-  const why = f.rough ? "" : kinds(d.acts, d.freq)[f.main] < SAY.most ? MIXED : ((r) => (clearly(d) ? r || NONE : r ? r + LITTLE : `${NONE}, and the gain is small at most`))(reason(d, mainOf(d)));
+  const why = f.rough ? "" : kinds(d.acts, d.freq)[f.main] < SAY.most ? MIXED : ((r) => (clearly(d) ? r || NONE : r ? r + LITTLE : `${NONE}, and the gain is small at most`))(reason(d, mainOf(d)) || exactly(d, mainOf(d)));
   return `${base}${then}${f.rough ? "" : `: ${why}`}.`;
 }
 

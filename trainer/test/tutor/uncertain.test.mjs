@@ -35,9 +35,14 @@ const compare = (d, bad, say) => {
       if (text || !/Whether a raise does better still is not known\.$/.test(why(d, i).lines[0]) || !/^Calling is better than folding here, that much is sure\. Whether a raise does better still, we cannot say\.|^Folding is better than calling/.test(why(d, i).plain.text)) bad.push(`raise left open, and not said: ${say(d)}`);
       continue;
     }
+    // A river play that is made too seldom to be called right (`thin`): the words say that, and are no doubt about the solution.
+    if (g.thin) {
+      if (text || !/only now and then with this hand/.test(why(d, i).plain.text)) bad.push(`made too seldom to be called right, and not said: ${why(d, i).lines[0]} / ${why(d, i).plain.text}\n${say(d)}`);
+      continue;
+    }
     // The play is right and only its size is open: the first words are about the play, and the plain ones say what is open.
-    if (g.anySize) {
-      if (text || !/Which size is best cannot be told here|smaller sizes is best cannot be told/.test(why(d, i).plain.text)) bad.push(`size left open, and not said: ${why(d, i).plain.text}\n${say(d)}`);
+    if (g.anySize || g.under) {
+      if (text || !/Which size is best cannot be told here|smaller sizes is best cannot be told|cannot tell well enough which size is right/.test(why(d, i).plain.text)) bad.push(`size left open, and not said: ${why(d, i).plain.text}\n${say(d)}`);
       continue;
     }
     if (text !== (g.grade === "unsure" && g.near === undefined)) bad.push(`${text ? "text" : "grade"} alone is unsure (${g.grade}, ${d.unsure}): ${why(d, i).lines[0]}\n${say(d)}`);

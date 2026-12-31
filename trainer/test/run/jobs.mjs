@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 export const root = fileURLToPath(new URL("../../", import.meta.url)); // trainer/
 const DIRS = ["speed", "study", "practice", "play", "home", "eight", "multiway", "theme", "progress", "shell", "range", "playbook", "learn", "skill"];
-const TUTOR = ["coach", "more", "teach", "played", "strip", "browser", "ahead", "show"];
+const TUTOR = ["ask", "coach", "more", "teach", "played", "strip", "browser", "ahead", "show"];
 const parts = (n) => Array.from({ length: n }, (_, k) => ({ PART: `${k + 1}/${n}` }));
 
 export const SPLIT = { "play-table": 4, "eight-bets": 3 };
