@@ -8,7 +8,7 @@ import * as store from "./store.js";
 import { LENGTH, unpack } from "./challenge.js";
 import { readStreet } from "./late-ready.js";
 
-// On the hosted copy the files have names made from their content, and the list says which is which (pack.mjs).
+// On the hosted copy the files have names made from their content, there are fourteen days in one, and the list says which (pack.mjs).
 const get = (f) => fetch(new URL(`../${f}`, import.meta.url)).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error("The hands could not be loaded. Check your connection and try again."))));
 let list = null;
 const listed = () => (list ??= get(globalThis.window?.pokeyData?.day || "data/day/index.json").catch((e) => {
@@ -21,7 +21,7 @@ export async function tenOf(d) {
   if (had.has(d)) return had.get(d);
   const l = await listed();
   if (!l?.days?.includes(d)) return null;
-  const x = await get(l.files?.[d] || `data/day/${d}.json`);
+  const x = l.files ? (await get(l.files[d]))?.[d] : await get(`data/day/${d}.json`);
   if (!x) return null;
   const { code, hands } = unpack(x.code);
   const out = { day: d, code, hands, streets: (q) => x.streets[q]?.map(readStreet) };

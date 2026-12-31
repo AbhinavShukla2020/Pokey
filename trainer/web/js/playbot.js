@@ -29,6 +29,25 @@ export function meek(h, seat, t) {
   const { group } = read(h.holes[seat], h.board);
   return group >= 6 ? t : group >= 2 ? "c" : "f";
 }
+/**
+ * The callers of the typical table after the flop. As the engine makes them they hardly ever bet, never raise and fold next to nothing, so that two
+ * hands in three were shown down (test/play/habits.mjs). Here they bet and raise some of their good hands, and give up more often with nothing.
+ * They still call more, and bet and raise less, than the solver. The shares are our picture, like the whole table.
+ */
+export function typical(h, seat, t, kind, random = Math.random) {
+  const l = kind === "station" && h.street > 0 && legal(h);
+  if (l && (t === "x" || t === "c")) {
+    const { group, draws } = read(h.holes[seat], h.board);
+    const draw = draws.some((d) => d.outs >= 8);
+    const u = random();
+    const size = (x) => Math.min(l.maxTo, Math.max(l.minTo, Math.round(x)));
+    if (!l.toCall) {
+      if (l.canRaise && u < (group >= 5 ? 0.7 : group === 4 ? 0.55 : group === 3 ? 0.2 : draw ? 0.2 : 0.04)) t = "b" + inBB(size(pot(h) * 0.5));
+    } else if (group < 3 && !draw && u < (group === 2 ? [0, 0.08, 0.2, 0.3] : [0, 0.35, 0.5, 0.7])[h.street]) t = "f";
+    else if (group >= 5 && l.canRaise && !h.log.some((e) => e.street === h.street && e.t === "r") && u < 0.35) t = "r" + inBB(size(h.cur * 3));
+  }
+  return meek(h, seat, t);
+}
 export const seatKind = (kind, random = Math.random) => (kind === "mix" ? CROWD[Math.floor(random() * CROWD.length)] : kind);
 
 /* ---------- requests ---------- */

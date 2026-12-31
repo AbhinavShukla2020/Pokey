@@ -67,6 +67,16 @@ test("typical low-stakes players do not raise a river bet without a set or bette
   assert.equal(B.meek({ ...at("KcKd"), cur: 0 }, 0, "b4"), "b4");
 });
 
+test("the callers of that table bet and raise some good hands and give up with nothing, always within the rules", () => {
+  const flop = (hole, more = []) => hand([hole, "2s3s"], "KhTs5d4c2h", ["r3", "c", ...more]);
+  const go = (h, t, u, kind = "station") => { const x = B.typical(h, h.toAct, t, kind, () => u); D.act(h, D.fromToken(h, x)); return x; };
+  assert.equal(go(flop("KcKd"), "x", 0.5), "b3");
+  assert.equal(go(flop("9c8d"), "x", 0.5), "x");
+  assert.equal(go(flop("KcKd"), "x", 0.5, "nit"), "x", "the others play as they did");
+  const at = (hole, u) => go(hand(["2s3s", hole], "KhTs5d4c2h", ["r3", "c", "b3"]), "c", u);
+  assert.deepEqual([at("KcKd", 0.1), at("KcKd", 0.9), at("9c8d", 0.1), at("9c8d", 0.9), at("KcQd", 0.1)], ["r9", "c", "f", "c", "c"]);
+});
+
 test("a hand of the table fits My hands, with the same result", async () => {
   const h = hand(["AcAd", "KcKd"], "KhTs5d4c2s", ["r3", "c", "x", "b3", "c", "x", "x", "x", "b5", "c"]);
   assert.ok(h.done);
@@ -77,4 +87,29 @@ test("a hand of the table fits My hands, with the same result", async () => {
   assert.ok(back.hand, back.error);
   assert.equal(H.follow(back.hand).over, true);
   assert.deepEqual(R.toKeep([{ net: 1, g: { notes: [x()] } }, { net: 2, g: { notes: [x({ grade: "mistake", loss: 1 })] } }]).map((r) => r.net), [2]);
+});
+
+test("My hands does not judge a borrowed seat at a table of eight, and judges the rest as at six", async () => {
+  const { engine } = await import("../tutor/app.mjs");
+  const S = await load("seats.js");
+  const [{ HandSolve }, P] = await Promise.all([load("hand-solve.js"), load("hhparse.js")]);
+  if (!(await S.borrowed(8))) return; // with charts of their own there is nothing to hold back
+  const at = async (hero, acts) => {
+    const cards = C.parse("9c4h");
+    const s = new HandSolve(H.blank({ n: 8, hero, cards, acts }));
+    await s.run();
+    const mine = H.toHistory(H.blank({ n: 8, hero, cards, acts }), { id: "e" });
+    const i = mine.acts.findIndex((a) => a.p === hero);
+    return [s.spots[0], await P.judgePreflop(mine, i, engine.preflop)];
+  };
+  for (const [hero, acts] of [[7, ["c", "f", "f", "f", "f", "c", "f", "f"]], [7, ["f", "r2.5", "f", "f", "f", "c", "f", "f"]], [2, ["r2.5", "f", "f", "f", "f", "f", "f", "f"]], [3, ["f", "f", "f", "f", "f", "r2.5", "f", "f"]]]) {
+    const [a, b] = await at(hero, acts);
+    assert.deepEqual([a.state, a.g, b.grade], ["none", undefined, undefined], `${hero} ${acts}`);
+    assert.match(a.why + b.why, /not judged.*not judged/s);
+  }
+  const [a, b] = await at(7, ["f", "f", "f", "f", "f", "r2.5", "f", "f"]);
+  const six = new HandSolve(H.blank({ n: 6, hero: 5, cards: C.parse("9c4h"), acts: ["f", "f", "f", "r2.5", "f", "f"] }));
+  await six.run();
+  assert.equal(a.state, "done", a.why);
+  assert.deepEqual([a.g.grade, b.grade.grade], [six.spots[0].g.grade, six.spots[0].g.grade]);
 });

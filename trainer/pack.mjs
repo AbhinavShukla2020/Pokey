@@ -3,7 +3,7 @@
 // That host hands out no files of raw bytes to everybody, so the charts, the solved flops and the multiway pots go out as JSON that anybody
 // can read (plain.mjs says how), and the .bin files stay behind. The charts come in two parts: what every question at 100 bb needs, and the
 // other stack sizes. All of these files and the engine get names that change with their content, and index.html says which ones belong to
-// it, so a page never meets files of another version. The turn cards behind flops (data/next/) get such names, too. Nothing is written unless the very code of the app (js/worker.js, js/stored.js) makes
+// it, so a page never meets files of another version. The figures for the turn (data/turns/, data/next/) get such names, too. Nothing is written unless the very code of the app (js/worker.js, js/stored.js) makes
 // the same bytes of them again. files.json lists every script and style sheet by its content (js/start.js).
 import fs from "node:fs";
 import path from "node:path";
@@ -136,25 +136,28 @@ export async function prepare(dir) {
     gone.push(list);
     page = page.replaceAll(list, names[kind]); // it is asked for ahead
   }
-  // The turn cards behind single flops (next-card.mjs) are plain numbers already and keep every byte. Only their names change, and their list says which file is which.
-  if (fs.existsSync(at("data/next/index.json"))) {
-    const list = JSON.parse(fs.readFileSync(at("data/next/index.json"), "utf8"));
+  // The turn over the flops of a pot (turns.mjs) and the turn cards behind single flops (next-card.mjs) are plain numbers already and keep every byte. Only their names change, and their list says which file is which.
+  for (const kind of ["turns", "next"]) {
+    if (!fs.existsSync(at(`data/${kind}/index.json`))) continue;
+    const list = JSON.parse(fs.readFileSync(at(`data/${kind}/index.json`), "utf8"));
     const files = {};
-    for (const f of fs.readdirSync(at("data/next")).filter((x) => /-\d{1,3}\.json$/.test(x)).sort()) {
+    // A name that has its content in it is left from an earlier copy in the same folder.
+    for (const f of fs.readdirSync(at(`data/${kind}`)).filter((x) => /-\d{1,3}\.json$/.test(x) || list.pots[x.replace(/\.json$/, "")]).sort()) {
       const stem = f.replace(/\.json$/, "");
-      files[stem] = put(`next/${stem}`, ".json", fs.readFileSync(at(`data/next/${f}`)));
-      gone.push(`data/next/${f}`);
+      files[stem] = put(`${kind}/${stem}`, ".json", fs.readFileSync(at(`data/${kind}/${f}`)));
+      gone.push(`data/${kind}/${f}`);
     }
-    names.next = put("next/index", ".json", `${JSON.stringify({ ...list, files })}\n`);
-    gone.push("data/next/index.json");
+    names[kind] = put(`${kind}/index`, ".json", `${JSON.stringify({ ...list, files })}\n`);
+    gone.push(`data/${kind}/index.json`);
   }
-  // The hands of the daily challenge (daily-ten.mjs), in the same way.
+  // The hands of the daily challenge (daily-ten.mjs), fourteen days in one file {day: its file}, since a version holds no more than 512 files (batches.mjs). The blocks go by the calendar, so a day added later leaves the older files as they are.
   if (fs.existsSync(at("data/day/index.json"))) {
     const list = JSON.parse(fs.readFileSync(at("data/day/index.json"), "utf8"));
     const files = {};
-    for (const d of list.days) {
-      files[d] = put(`day/${d}`, ".json", fs.readFileSync(at(`data/day/${d}.json`)));
-      gone.push(`data/day/${d}.json`);
+    const blocks = Map.groupBy(list.days, (d) => Math.floor(Date.parse(d) / (14 * 864e5)));
+    for (const days of blocks.values()) {
+      const name = put(`day/${days[0]}`, ".json", `{${days.map((d) => `"${d}":${fs.readFileSync(at(`data/day/${d}.json`), "utf8").trim()}`).join(",\n")}}\n`);
+      for (const d of days) files[d] = name, gone.push(`data/day/${d}.json`);
     }
     names.day = put("day/index", ".json", `${JSON.stringify({ ...list, files })}\n`);
     gone.push("data/day/index.json");
@@ -191,6 +194,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const of = (kind) => Object.keys(sizes).filter((f) => f.startsWith(`data/${kind}/`) && f !== names[kind]);
   names.tables.forEach((f, i) => console.error(`${i ? "other stacks" : "charts at 100 bb"}: ${add([sizes[f]])}`));
   for (const kind of ["flops", "multi"]) if (names[kind]) console.error(`${kind} in ${of(kind).length} files: ${add(of(kind).map((f) => sizes[f]))}`);
-  if (names.next) console.error(`turn cards in ${of("next").length} files: ${add(of("next").map((f) => sizes[f]))}`);
+  for (const [kind, what] of [["turns", "the turn over a pot"], ["next", "turn cards"]]) if (names[kind]) console.error(`${what} in ${of(kind).length} files: ${add(of(kind).map((f) => sizes[f]))}`);
   console.error("all of them come out the same to the last byte");
 }
