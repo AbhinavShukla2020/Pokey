@@ -1,0 +1,56 @@
+// The size of a bet on the answer screen in Practice: its verdict beside that of the play, and why this size, once the hands it meets are known.
+//
+//   sizeRows(e, o)     -> the two verdicts, or null where there was no question of size (then the screen has one verdict as ever)
+//        o: {amount(a) -> words for a bet, value(bb) -> words for a cost}
+//   sizeReason(e)      -> why the right size is right, as an element that fills itself, or null. A wrong size has its reason in the usual place (plain.js)
+//   sizesOffer(e)      -> said once to who answers without sizes: they can be trained too. It changes nothing about how they answer
+import { h, fill } from "./util.js";
+import { icon } from "./app.js";
+import { fair, isAggro } from "./model.js";
+import { sizeMark, sizesOf, tooWhat, wrongSize } from "./size-mark.js";
+import { sizeLine } from "./plain.js";
+import { rangeEquity } from "./drills.js";
+import { setSetting, settings } from "./settings.js";
+import { unit } from "./setup.js";
+
+const told = {}; // the answer under which it was said that a size cannot be judged: once a visit, for flops and for later streets
+const UNSURE = { flop: "On this flop we grade that you bet, not how much.", late: "We do not grade the size here: another one comes out too close to yours." };
+
+export function sizeRows(e, { amount, value }) {
+  const { d, i, g } = e;
+  if (!g.size) return null;
+  const row = (tone, mark, head, text, more) => h("div.sz-row", h("span.sz-mark", { class: tone }, icon(mark)), h("p", h("b", head), " ", h("b", { class: tone }, text), more));
+  const play = row("ok", "check", d.acts[i].t === "b" ? "Bet:" : "Raise:", "right");
+  if (g.size.mark === "unsure") {
+    const k = d.street === 1 ? "flop" : "late";
+    return h("div.sz-rows", play, (told[k] ??= e) === e && h("p.soft.sz-quiet", UNSURE[k]));
+  }
+  if (!wrongSize(g)) return h("div.sz-rows", play, row("ok", "check", "Size:", "right"));
+  return h("div.sz-rows", play, row("bad", "cross", "Size:", `too ${tooWhat(d, i, g.size)}`, [g.size.loss >= 0.005 && `, costs ${value(g.size.loss)}`, h("span.sz-better", "Better: ", h("b", amount(d.acts[g.size.best])))]));
+}
+
+/** The nearest size that is wrong where the player's own is right, or null where every size is about as good. */
+export function besideIt(d, i) {
+  const wrong = sizesOf(d, i).filter((j) => j !== i && sizeMark(d, j).mark === "wrong");
+  return wrong.length ? wrong.reduce((x, y) => (Math.abs(d.acts[y].to - d.acts[i].to) < Math.abs(d.acts[x].to - d.acts[i].to) ? y : x)) : null;
+}
+export function sizeReason(e) {
+  const { d, i, g } = e;
+  const other = g.size?.mark === "fine" ? besideIt(d, i) : null;
+  if (other === null) return null;
+  const el = h("p.sz-why", { hidden: true });
+  rangeEquity(d).catch(() => null).then(() => {
+    const x = d.meet && sizeLine(fair(d, i), i, other);
+    if (!x) return;
+    fill(el, h("b", d.acts[other].to > d.acts[i].to ? "Why not bigger? " : "Why not smaller? "), unit().text([x.text, x.more].filter(Boolean).join(" ")));
+    el.hidden = false;
+  });
+  return el;
+}
+
+export function sizesOffer(e) {
+  const { d, i, a } = e;
+  if (!a.sm || settings().sizesTold || !(d.street > 1) || !isAggro(d.acts[i]) || e.g.score < 100 || !sizesOf(d, i).some((j) => sizeMark(d, j).mark === "wrong")) return null;
+  setSetting("sizesTold", true);
+  return h("p.soft.sz-offer", "How much you bet matters here too. If you want that graded, choose \u201cExact sizes\u201d in the practice settings.");
+}

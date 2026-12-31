@@ -40,6 +40,8 @@ import { hint, why as reasonsOf } from "./why.js";
 import { SPOTS, layout } from "./retest.js";
 import { foldsBySeat, leanIn, leanOf, leanSay, leanWord, seatsSum } from "./lean.js";
 import { reasonsPanel, verdictOf, whyPanel } from "./think.js";
+import { gradeAnswer, sizeKept, wrongSize } from "./size-mark.js";
+import { sizeReason, sizeRows, sizesOffer } from "./size-view.js";
 import { focusOn, testView } from "./retest-view.js";
 import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, whole } from "./practice-open.js";
 import { pace, playout } from "./playout.js";
@@ -389,8 +391,8 @@ class Run {
     return e;
   }
   add(d, i, extra) {
-    const a = attempt(d, i, extra);
-    const g = grade(d, i, { simple: extra?.sm });
+    const g = gradeAnswer(d, i, { simple: extra?.sm });
+    const a = attempt(d, i, { ...extra, ...sizeKept(d, i, g) });
     const e = { d, i, a, g };
     this.all.push(e);
     if (scored(e)) this.streak = g.score === 100 ? this.streak + 1 : 0;
@@ -398,11 +400,12 @@ class Run {
     // Where the solver itself is unsure, the answer says nothing about the player's habits.
     if (d.proxy || d.rough) return e;
     // The very hand again, right after it was missed: a second miss is remembered, but neither answer says how well the player plays.
-    if (d.twice) return counts(g) && g.score < 60 && remember(d, a, g.score), e;
+    const known = wrongSize(g) ? GRADES[g.grade].score : g.score; // a wrong size comes back by what it costs, whatever the play was worth
+    if (d.twice) return counts(g) && known < 60 && remember(d, a, known), e;
     if (this.hands.length >= RUN_MAX) Object.assign(this, { id: uid(), start: Date.now(), hands: [], asks: [] });
     this.hands.push(a);
     e.run = this.id;
-    e.memory = counts(g) ? remember(d, a, g.score) : null;
+    e.memory = counts(g) ? remember(d, a, known) : null;
     this.save();
     return e;
   }
@@ -642,12 +645,13 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     : g.score === 100 ? (g.share < slight(d) ? `Too close to matter: ${value2(g.loss)}` : `${does}, worth ${value2(g.loss)} less`)
     : `Costs ${never(d.freq[i]) ? "about " : ""}${value2(g.loss)}, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`;
   const label = headingOf(d, i, g);
+  const sized = e.since || d.marks ? null : sizeRows(e, { amount: (a) => lower(own().act(a, { pot: potOf(d) })).replace(/^(?:bet|raise to) /, ""), value: value2 }); // play and size, each with its own verdict
   // For a new player the words below say why; what it costs is one plain amount, and how often the solver does it is on the tiles.
   const fresh = isBeginner();
   const cost1 = d.marks || !fresh || !counts(g) || g.tied || g.close ? cost : g.score === 100 ? "" : g.loss ? `Costs about ${value2(g.loss)} on average` : "";
   const sizes = simple && !d.marks && !roughSizes(d) && best.all.length > 1 && isAggro(d.acts[top]) && share(best) > 0.1 ? `When it ${d.acts[top].t === "b" ? "bets" : "raises"}, the solver mostly ${d.acts[top].allin ? "goes all-in" : d.acts[top].t === "b" ? `bets ${actLabel(d.acts[top], { pot: d.pot }).slice(4)} of the pot` : `makes it ${unit().chips(d.acts[top].to)}`}.` : null;
   hush();
-  const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i, ...(simple && { sm: 1 }) }, { score: g.score, auto: !brief && !e.think?.text, onMatch })); // one question to Claude at a time
+  const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i, ...(simple && { sm: 1 }), ...(g.size && { sized: 1 }) }, { score: g.score, auto: !brief && !e.think?.text, onMatch })); // one question to Claude at a time
   thinking = verdictOf(e, { how: { simple }, save: e.keep });
   // Verdict, cost, the reason and the rule come first; the other reasons are one tap away, and stay open once asked for.
   const rest = h("button.btn.small.quiet.pr-rest", { type: "button", "aria-expanded": String(allReasons), onclick: () => {
@@ -677,16 +681,17 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   if (first) fill(body, tabs[first]());
   const ranges = seg([["range", "Range"], ["facts", d.multi ? "In words" : "Both ranges"], ["hand", "Hand"]], first, (t) => fill(body, tabs[t]()), "More about this spot");
   const out = h("div.pr-fb.land",
-    h("div.pr-grade", { role: "status" },
-      h("span.pr-mark", { class: tone(g) }, icon(gradeMark(g))),
-      h("h3", { class: tone(g) }, label),
-      e.since ? h("span.num", "This is the grade from when you played it. ", counts(e.since) ? `${d.freq.words ? `Since then ${byCheck(d).replace("By ", "")} found the ${kindOf(d.acts[top])} better` : `The solver's numbers have changed since: today ${word(mine)} is its play ${pct(share(mine))} of the time`}, and the grade would be ${GRADES[e.since.grade].label}.`
+    h("div.pr-grade", { role: "status", class: sized ? "sized" : "" },
+      !sized && h("span.pr-mark", { class: tone(g) }, icon(gradeMark(g))),
+      sized || h("h3", { class: tone(g) }, label),
+      sized ? h("span.num", !wrongSize(g) && (onTile ? h("span.pr-ontile", cost1) : cost1), looksEl) : e.since ? h("span.num", "This is the grade from when you played it. ", counts(e.since) ? `${d.freq.words ? `Since then ${byCheck(d).replace("By ", "")} found the ${kindOf(d.acts[top])} better` : `The solver's numbers have changed since: today ${word(mine)} is its play ${pct(share(mine))} of the time`}, and the grade would be ${GRADES[e.since.grade].label}.`
         : e.since.tied === "rough" ? "Since then we found that this hand is not measured well enough to call that wrong, so it would not be graded now." : e.since.tied ? "Since then this hand was measured to be close, so it would not be graded now." : "The solver's answer for this hand looks uncertain today, so it would not be graded now.")
         : h("span.num", g.score < 100 && best !== mine && !d.marks && ["Better: ", h("b", [best, ...betterThan(d, i, { simple: kinds }).map((j) => groups.find((x) => x.all.includes(j)))].filter((x, k, l) => x !== mine && l.indexOf(x) === k && (k === 0 || kindOf(d.acts[x.i]) !== kindOf(d.acts[top]))).map(word).join(" or ")), ". "], onTile ? h("span.pr-ontile", cost1) : cost1, looksEl)),
     lead && h("p.pr-soon", h("b", lead), rough && [" ", h("span.soft", rough)]),
     turned && h("p.pr-better.pr-turned", unit().text(turned)),
     planned,
     thinking?.el,
+    sizeReason(e), sizesOffer(e),
     d.pair && pairView(d, answers),
     sizes && h("p.pr-better", sizes),
     !lead && rough && h("p.soft", rough),
@@ -1509,7 +1514,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const list = (es, lead, bar) => h("div.pr-list", es.map((e) => h("button", { type: "button", onclick: () => reopen(e) },
     h("span.cards", e.d.hero.cards.map((c) => card(c, { small: true }))),
     h("span", h("b", lead ? lead(e) : e.d.title), h("small", e.a.sm && isAggro(e.d.acts[e.i]) ? (e.d.acts[e.i].t === "b" ? "bet" : "raise") : lower(actLabel(e.d.acts[e.i], { pot: potOf(e.d) }))), bar?.(e)),
-    h("span.num", { class: judged(e) ? tone(e.g) : "soft" }, !counts(e.g) ? labelOf(e.g) : !judged(e) && !e.d.rough ? "Not graded" : e.g.close && !closeSize(e.d, e.i, e.g) ? "Close" : GRADES[e.g.grade].label, h("small", e.g.loss > 0.004 && !e.d.rough && !e.d.proxy ? gain(-e.g.loss) : "")))));
+    h("span.num", { class: judged(e) ? tone(e.g) : "soft" }, !counts(e.g) ? labelOf(e.g) : !judged(e) && !e.d.rough ? "Not graded" : e.g.close && !closeSize(e.d, e.i, e.g) ? "Close" : labelOf(e.g), h("small", e.g.loss > 0.004 && !e.d.rough && !e.d.proxy ? gain(-e.g.loss) : "")))));
   /** One answer once more. `on`: what comes after it, in place of the way back. */
   function reopen(e, on) {
     if (e.bare) return void whole(e).then(() => root.isConnected && !gone && reopen(e), () => toast("This hand cannot be opened."));
@@ -1916,7 +1921,7 @@ async function review(el, a, exit, back = "Back to practice") {
     const d = withAnswer(await replay(a), a);
     if (!el.isConnected) return;
     const i = d.did ?? Math.min(a.a, d.acts.length - 1);
-    const now = grade(d, i, { simple: a.sm });
+    const now = gradeAnswer(d, i, { simple: a.sm });
     // An old answer keeps the grade it was given. The numbers beside it are today's, so where they would give another one,
     // that is said: the charts are trained again now and then.
     const same = !d.then;

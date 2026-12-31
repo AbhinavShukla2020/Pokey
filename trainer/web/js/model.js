@@ -102,7 +102,7 @@ export const GRADES = {
   unsure: { label: "Uncertain", score: 100 },
 };
 /** What the screen calls a grade. `tied`: ungraded because the hand is too close to call (true) or not measured well enough ("rough"), not because the answer is in doubt. */
-export const labelOf = (g) => (g.open ? "Not marked" : g.hint ? "Estimate" : g.tied === "rough" ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
+export const labelOf = (g) => (g.size?.mark === "wrong" ? "Wrong size" : g.open ? "Not marked" : g.hint ? "Estimate" : g.tied === "rough" ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
 /** Why such a choice has no grade, inside a sentence. */
 export const tieSay = (g) => (g.tied === "rough" ? "we could not measure this hand well enough to call that wrong" : "it is too close to call wrong");
 /**
@@ -117,6 +117,7 @@ export const isHint = (d) => !!(d.hint || d.view?.hint);
 export const counts = (g) => !!g && (g.grade || g) !== "unsure";
 /** The colour and the mark of a grade or its key: an uncertain one is neither right nor wrong. */
 export const toneOf = (g) => {
+  if (g?.size?.mark === "wrong") return "warn"; // the play was right (size-mark.js)
   const k = g?.grade || g;
   return !GRADES[k] ? "" : k === "unsure" ? "soft" : GRADES[k].score === 100 ? "ok" : GRADES[k].score >= 60 ? "warn" : "bad";
 };

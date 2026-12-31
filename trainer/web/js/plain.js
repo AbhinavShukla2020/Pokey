@@ -16,6 +16,7 @@ import { WORTH, because, helps, rulesFor } from "./because.js";
 import { becausePre, beside } from "./preflop-why.js";
 import { modelLimper } from "./tutor-facts.js";
 import { told } from "./told.js";
+import { sizeWhy } from "./size-why.js";
 import { strength } from "./dealer.js";
 import { allDraws, bare, blocks, cardName, kindOfAll, passes, seatsSay } from "./telling.js";
 
@@ -317,7 +318,7 @@ function post(d, i, opt) {
   const first = !!pass || !!late || (/very strong/.test(more) && !near);
   const body = /Folding throws|It throws/.test(slip) ? main.replace(/, so folding would give up .*?\./, ".") : main;
   const text = more && slip.length + body.length + more.length < (pass || late ? 340 : 300) ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
-  return text ? { text, tip: up || (x.code === "raiseCosts" && did === "raise") ? told(d, "plain raise", RAISED[kindOf(best)])[1] : stack && near ? "When a bet is right, the size still has to be. Ask which worse hands pay this much, and what you risk for it." : beaten ? "On the river a good hand bets to be called by worse ones. When most calls come from better hands, check." : rule(d, x, did, pass && !near), code: x.code } : null;
+  return text ? { text, tip: up || (x.code === "raiseCosts" && did === "raise") ? told(d, "plain raise", RAISED[kindOf(best)])[1] : stack && near ? "When a bet is right, the size still has to be. Ask which worse hands pay this much, and what you risk for it." : beaten ? "On the river a good hand bets to be called by worse ones. When most calls come from better hands, check." : (x.code === "size" && sizeLine(d, x.top, i)?.tip) || rule(d, x, did, pass && !near), code: x.code } : null;
 }
 /** Where nearly every hand checks, that comes before any reason about this one: who bet or raised last goes on, and whoever acts first waits for it. */
 function passSay(d, m) {
@@ -684,11 +685,15 @@ function either(d, m, b, best, alt, x) {
 }
 /** A size that the solver uses often is graded right though it earns less: then the words for the right idea at another size call it fine first. */
 const fineSize = (text) => text.replace(/^The right idea, but (?:too (big|small)|another size earns more with this hand)\./, (_, w) => `This size is fine too, but ${w ? `a ${w === "big" ? "smaller" : "bigger"} one` : "another one"} earns a little more.`);
+/** Why the size `best` is better than `other` with this hand: {code, text, more, tip} from size-why.js, or null. It names no size as wrong, so it stands after a right answer as well. */
+export const sizeLine = (d, best, other) => (d.meet ? sizeWhy(d, best, other, { like: (l, from, better) => like(l, from, d, better), own: own(d) }) : null);
 /** The right idea at another size. */
 function size(d, x, o, act, m, i) {
   // The hands the size is about, by name: those that stay for the smaller bet and fold to the bigger one, or that pay the bigger one too.
   const mine = m.bets[i];
   const best = m.bets[x.top];
+  const y = sizeLine(d, x.top, i);
+  if (y) return join([`The right idea, but too ${mine.risk > best.risk ? "big" : "small"}.`, y.text, y.more]);
   const turn = (small, big) => { const stay = new Map(small?.stay || []); return (big?.folds || []).filter(([c, w]) => (stay.get(c) || 0) >= w); };
   if (/worse hands are only/.test(x.lead)) return `The right idea, but too big. The bigger ${act} drives out worse hands${mine && best ? like(m.worse(turn(best, mine)), m.worse(m.theirs), d) : ""} you want to be called by, so better hands make up more of what is left.`;
   if (/worse hands are still/.test(x.lead)) return `The right idea, but too small. Enough worse hands${best ? like(m.worse(best.stay), m.worse(m.theirs), d) : ""} would also pay the bigger ${act}, so ask them for more.`;

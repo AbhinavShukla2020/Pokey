@@ -34,6 +34,8 @@ import { icon } from "./app.js";
 
 const WIDER = "M9.5 4H4v5.5M14.5 4H20v5.5M9.5 20H4v-5.5M14.5 20H20v-5.5";
 const STOP = "M8 8h8v8H8z";
+/** What the verdict on the size, right above, has said already (size-view.js). */
+const ON_SCREEN = /^(?:The right idea, but too (?:big|small)|This size is a mistake here, but (?:betting|raising) itself is not)\. /;
 export const PAUSE = 2000;
 const KEEP = 40;
 const DOC = "coach-answers";
@@ -255,7 +257,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   const words = () => {
     const w = why(d, chosen, { simple: !!ctx.sm });
     const text = (t) => worded(unit().text(t)); // amounts as the table above writes them
-    const p = w.plain;
+    const p = w.plain && { ...w.plain, text: ctx.sized ? w.plain.text.replace(ON_SCREEN, "") : w.plain.text };
     if (p) {
       // First what a coach would say, then the rule. The figures behind it are one tap away and stay open once opened.
       reasons.classList.toggle("long", p.text.length + p.tip.length > 230);
