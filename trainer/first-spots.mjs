@@ -62,7 +62,11 @@ export async function words(step = 1, each = () => {}) {
     const pf = await openingChart(at, opt);
     const by = (out[x.line] = {});
     for (let k = 0; k < 169; k++) {
-      if (x.sure[k] !== "1" || pf.grid[k].words || Math.max(...pf.grid[k]) < CLEAR || n++ % step) continue;
+      if (x.sure[k] !== "1" || pf.grid[k].words || Math.max(...pf.grid[k]) < CLEAR) continue;
+      if (n++ % step) {
+        each(x.line, className(k)); // a hand of the file whose words are not made this time
+        continue;
+      }
       const d = await weigh(preflopDecision(pf, at, [...COMBOS[classCombos(k)[0]]].sort((a, b) => b - a), { drill: "open" }), opt);
       await rangeEquity(d);
       await meetLow(d);
@@ -81,17 +85,21 @@ export async function words(step = 1, each = () => {}) {
 const reasons = async () => `${JSON.stringify(await words()).replace(/("[2-9TJQKA]{2}[os]?":)/g, "\n$1")}
 `;
 
-/** What is not today's in the copy at `web`, in words, or "". It stops at the first difference. */
+const HANDFUL = 37; // the check makes the words of every 37th hand again, always the same ones, from all three seats; test/home/landing.test.mjs looks at more
+/** What is not today's in the copy at `web`, in words, or "": the charts, which hands have words, and the words of a handful. It stops at the first difference. */
 async function stale() {
   const has = (f) => fs.readFileSync(new URL(f, web), "utf8");
   if (has("js/first-spots.js") !== (await text())) return "the first hands on Home (js/first-spots.js)";
   const kept = JSON.parse(has("data/first-why.json"));
   const count = (l) => Object.values(l).reduce((n, x) => n + Object.keys(x).length, 0);
+  let hands = 0;
   try {
-    const now = await words(1, (line, hand, said) => {
-      if (JSON.stringify(kept[line]?.[hand]) !== JSON.stringify(said)) throw Object.assign(new Error("other words"), { hand });
+    await words(HANDFUL, (line, hand, said) => {
+      hands++;
+      const own = kept[line]?.[hand];
+      if (!own || (said && JSON.stringify(own) !== JSON.stringify(said))) throw Object.assign(new Error("other words"), { hand });
     });
-    return count(now) === count(kept) ? "" : "the hands in data/first-why.json";
+    return hands === count(kept) ? "" : "the hands in data/first-why.json";
   } catch (e) {
     if (!e.hand) throw e;
     return `the reasons under the first answer (data/first-why.json, ${e.hand} for one)`;
