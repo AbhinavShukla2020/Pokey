@@ -182,8 +182,8 @@ Worst-off player, % of the pot. "Turn part" is what a player wins by changing th
 | River part, same player | 0.26 | 0.18 | 0.25 | 0.31 | 0.34 | 0.29 | 0.28 | 0.42 |
 
 **T12 is over the limit (1.51%, the limit is under 1.5%), so 4x has failed**, by its turn part. The four turns with 15 to 30 bb behind (T17 to T20) are far
-under it, the others so far lie between 1.2 and 1.5 (T13: 1.18). The ten unseen turns are not touched with this setting. T8, T11, T14, T16
-and T1 to T6 are still measured, to know where it holds.
+under it, the others lie between 1.2 and 1.5 (T13: 1.18). Measured after this was written: T8 1.34 (turn part 1.06), **T11 1.51** (1.11), a second one over it. The ten unseen turns are not touched with this setting. T14, T16 and T1 to
+T6 were not measured.
 
 ### What brings the turn part down: plan (written before any of these runs)
 
