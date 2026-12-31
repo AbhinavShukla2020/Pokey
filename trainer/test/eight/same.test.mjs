@@ -37,7 +37,8 @@ const OPENS = ["r2", "r2.2", "r2.5", "r3"];
 
 test("the reliable lines of a bigger table are those of six with the extra seats folded, and no others", () => {
   const sure = (n) => S.linesOf(n).filter((l) => T.sureLine(l.line, { n })).map((l) => l.line.join(" ")).sort();
-  assert.equal(sure(6).length, 8, "four opens, four answers of the big blind");
+  // Four opens, four answers of the big blind, and the button's two answers to a blind's 3-bet.
+  assert.deepEqual(sure(6), ["", "f", "f f", "f f f", "R f f f f", "f R f f f", "f f R f f", "f f f R f", "f f f R f R", "f f f R R f"].sort());
   for (const n of [7, 8]) assert.deepEqual(sure(n), sure(6).map((l) => [...f(n - 6), l].join(" ").trim()).sort());
   // Nothing from a seat that six do not have, also while it is still to act.
   for (const [n, l] of [[8, ""], [8, "f"], [7, ""], [8, "r2.5 f f f f f f"], [8, "f r2.5 f f f f f"], [7, "r2.5 f f f f f"], [8, "c f"], [8, "f c f"], [8, "f f f f f f"], [9, "f f f"], [5, ""]]) {
@@ -78,7 +79,7 @@ test("the comparison can fail: one fold too few and the charts are others", asyn
 test("grades, doubts and what an answer is worth are the same, for every hand and every choice", { timeout: 300000 }, async () => {
   await N.closeOpens();
   let [worth, close, n0] = [0, 0, 0];
-  const lines = [f(0), f(1), f(2), f(3), ...[0, 1, 2, 3].flatMap((i) => ["r2.5", "r3"].map((o) => [...f(i), o, ...f(4 - i)]))];
+  const lines = [f(0), f(1), f(2), f(3), ...[0, 1, 2, 3].flatMap((i) => ["r2.5", "r3"].map((o) => [...f(i), o, ...f(4 - i)])), [...f(3), "r2.5", "f", "r10"], [...f(3), "r2.5", "r10", "f"]];
   for (const line of lines) {
     const all = [];
     for (const n of [6, 7, 8]) {

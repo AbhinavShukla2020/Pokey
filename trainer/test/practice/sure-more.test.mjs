@@ -98,8 +98,13 @@ test("where an answer is as good as the chart's own, it is no chance to go wrong
   assert.equal(found, 3);
   // The re-test of that habit asks only where a raise is a mistake.
   const { wants } = R.layout("pre-blinds-raise");
+  // Now and then a deal finds none in its twenty tries. The re-test asks three times before it leaves a place out (retestFeed in practice.js), so here too.
+  const deal = (left = 2) => D.drill("bb-defend").make({ level: 2, wide: false, tells: wants("tell") }).catch((e) => {
+    if (!left || !/No spot came up/.test(e.message)) throw e;
+    return deal(left - 1);
+  });
   for (let i = 0; i < 25; i++) {
-    const d = await D.drill("bb-defend").make({ level: 2, wide: false, tells: wants("tell") });
+    const d = await deal();
     const up = d.acts.findIndex((a) => a.t === "r" && !a.allin);
     assert.ok(!M.fineOf(d).includes(up) || !d.worth, d.key + " " + d.hero.cards);
   }
