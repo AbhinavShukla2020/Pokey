@@ -82,7 +82,7 @@ stands on a screen meanwhile: `waitShape(name, text)`, `chartWait(text)` (says h
 can take more than a second shows its shape at once and says what is coming; what fails offers "Try again" and must really try again, so a
 promise kept for later has to be dropped when it fails.
 **The hosted copy** (`hosted.sh`, `pack.mjs`, `plain.mjs`): that host gives guests on a public link no `.bin` file, so there the charts, flops and
-pots are JSON that anybody can read: numbers in lists, one record a line, `about` says what they mean. Never put encoded bytes there. The charts come in
+pots are JSON that anybody can read: numbers in lists, one record a line, `about` says what they mean. Never put encoded bytes there: the host looks through every file before others may open the page, and `encoded.mjs`, which `hosted.sh` asks at the end, refuses the copy if there is a run of them in it. `data/late/`, `data/day/` and `data/late-spots.json` have such bytes in `web/`; `pack.mjs` writes them as rows (`plainStreet()` in `js/late-ready.js`, `dayText`, `potsText`) and compares every record. The charts come in
 two parts, what questions at 100 bb need and the other stacks. `js/worker.js` (charts) and `js/stored.js` (flops, pots) turn the files back into the
 very bytes of the `.bin` files, and `pack.mjs` writes nothing unless they do. All of them and the engine carry a name made from their content. The page names
 the ones it belongs to (`<meta name="pokey-data">`: `tables`, `flops` and `multi`, the two lists, whose entries have a `file`), so versions cannot mix.

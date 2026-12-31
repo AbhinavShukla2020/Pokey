@@ -10,6 +10,7 @@
 //   packStreet() / openStreet() a street as text and back. listText() / openList() the same for the list
 import { COMBOS, combo, name, parse } from "./cards.js";
 import { json } from "./files.js";
+import { Rows, flat, runs } from "./rows.js";
 
 const PERMS = (() => {
   const out = [];
@@ -56,6 +57,75 @@ export function packStreet({ exploit, value, sum, nodes, why }) {
   const near = (l) => l.map((c, i) => c - (i ? l[i - 1] : 0));
   return { e: exploit, v: value, w: sum, h: h.map(near), n: nodes.map((n) => [n.s.join("."), n.player, n.acts.map(({ t, to }) => (to === undefined ? t : t + to)).join(" ")]), d: text64(out), ...(why && { y: why }) };
 }
+
+/* ---------- the same as rows of plain numbers, for the hosted copy ---------- */
+
+// Everything there has to be readable by anybody, so nothing may stand in it as encoded bytes. pack.mjs writes this form, and only where packedStreet() makes the very same record of it again.
+// `r` in place of `d`: for each decision its rows, each about the player's hands in the order of `h`: how often in 250ths for every play but the last, then what each play is worth in hundredths
+// of a big blind (-32768: the hand is not there). A row is written as rows.js says, looking back among those of the same player and kind. `y` in place of its text: [play, how much was not worked
+// out in 500ths, [[answer, lowest worth, how far the highest is from it, a row of 0 to 254, 255 for none], ...]].
+export const ABOUT = "Turns and rivers solved ahead by Pokey for two players, one street a line. Two cards are one number: with cards numbered 0 = 2c, 1 = 2d, 2 = 2h, 3 = 2s, 4 = 3c up to 51 = As, it is high * (high - 1) / 2 + low. "
+  + "k: the way there from the flop. e: how far from perfect the solution is. v: what each player gets, w: how much of each range is there. h: the hands of each player, each as its difference from the one before. "
+  + "n: the decisions: the way there in the street, the player, what they can do (x check, b bet, f fold, c call, r raise, with the size in big blinds). r: for each decision its rows, in the order of the player's hands: "
+  + "how often each play but the last is made, 250 meaning always, then what each play is worth in hundredths of a big blind, -32768 where the hand is not there. In a row [n] stands for n zeros and [n, x] for n times x. "
+  + "The first number of a row says how to read the others: 0 as they are, 1 each as its difference from the one before, 2 + 2k and 3 + 2k the same for the difference from row k of this player and kind, counted from the first decision. "
+  + "y, for some hands of a turn (way:hand): for each play its number, how much was not worked out in 500ths, and for each answer to it: the answer, the lowest worth in hundredths of a big blind, how far the highest is from it, "
+  + "and where between the two each hand of the other player lies that shares no card with this one, 254 being the highest, 255 not known.";
+const handsOf = (x) => x.h.map((l) => ((t) => l.map((d) => (t += d)))(0));
+const rowsFor = (h) => h.map((l) => [new Rows(l.length, 8), new Rows(l.length, 8)]);
+const places = (l) => l.map((_, i) => i);
+const count = (acts) => acts.split(" ").length;
+export function plainStreet({ d, y, ...x }) {
+  const h = handsOf(x);
+  const b = bytes64(d);
+  const by = rowsFor(h);
+  let o = 0;
+  const r = x.n.map(([, p, acts]) => {
+    const [m, a, at] = [h[p].length, count(acts), places(h[p])];
+    const freq = Array.from({ length: a - 1 }, () => by[p][0].write(at, [...b.subarray(o, (o += m))]));
+    const ev = Array.from({ length: a }, (_, k) => by[p][1].write(at, at.map((i) => ((b[o + k * m + i] << 24) >> 16) | b[o + (a + k) * m + i])));
+    o += 2 * a * m;
+    return [...freq, ...ev];
+  });
+  return { ...x, r, ...(y && { y: Object.fromEntries(Object.entries(y).map(([k, t]) => [k, plainWhy(bytes64(t), rivals(x, h, k))])) }) };
+}
+/** The hands of the other player that `y` is about under this name. */
+const rivals = (x, h, k) => ((s, c) => against(h[1 - x.n.find((n) => n[0] === s)[1]], +c))(...k.split(":"));
+function plainWhy(b, l) {
+  const out = [];
+  for (let o = 0; o < b.length; ) {
+    const [i, loose, n] = b.subarray(o, (o += 3));
+    out.push([i, loose, Array.from({ length: n }, () => {
+      const [r, lo, far] = [REPLIES[b[o]], ((b[o + 1] << 24) >> 16) | b[o + 2], (b[o + 3] << 8) | b[o + 4]];
+      o += 5;
+      return [r, lo, far, ...(far ? [runs([...b.subarray(o, (o += l.length))])] : [])];
+    })]);
+  }
+  return out;
+}
+const whyBytes = (t, l) => Uint8Array.from(t.flatMap(([i, loose, by]) => [i, loose, by.length, ...by.flatMap(([r, lo, far, row]) => [REPLIES.indexOf(r), (lo >> 8) & 255, lo & 255, far >> 8, far & 255, ...(far ? flat(row, l.length) : [])])]));
+/** The bytes behind `d`, from either form. */
+function bytesOf(x, h) {
+  if (!x.r) return bytes64(x.d);
+  const by = rowsFor(h);
+  const b = new Uint8Array(x.n.reduce((t, [, p, acts]) => t + (3 * count(acts) - 1) * h[p].length, 0));
+  let o = 0;
+  x.n.forEach(([, p, acts], j) => {
+    const [m, a, at] = [h[p].length, count(acts), places(h[p])];
+    if (x.r[j].length !== 2 * a - 1) throw new Error("a stored solution is not whole");
+    for (let k = 0; k < a - 1; k++) b.set(by[p][0].read(at, x.r[j][k]), o), (o += m);
+    for (let k = 0; k < a; k++) by[p][1].read(at, x.r[j][a - 1 + k]).forEach((v, i) => ((b[o + k * m + i] = v >> 8), (b[o + (a + k) * m + i] = v)));
+    o += 2 * a * m;
+  });
+  return b;
+}
+/** And back: the record as packStreet() made it, to the last letter. */
+export function packedStreet(x) {
+  const { r, y, ...rest } = x;
+  const h = handsOf(x);
+  return { ...rest, d: text64(bytesOf(x, h)), ...(y && { y: Object.fromEntries(Object.entries(y).map(([k, t]) => [k, text64(whyBytes(t, rivals(x, h, k)))])) }) };
+}
+
 /* `y`, on a turn only: {"steps in the street:combo": text}, what each play of that hand is worth against every hand of the other player, by the answer (why-parts.js). It rests on every river,
    and those are not kept. How often a hand answers so is in the street already. Plays the range hardly makes are left out: nothing is ever said of them.
    For each play: its number, how much of the other range was not worked out (in 500ths), how many answers; for each answer its letter, its lowest worth and how far the highest is from it, in
@@ -87,7 +157,7 @@ export function packWhy(parts, c, hands, mix) {
 /** -> [{i, loose, by: {answer: Map(combo -> worth)}}] */
 function openWhy(text, c, hands) {
   const l = against(hands, c);
-  const b = bytes64(text);
+  const b = typeof text === "string" ? bytes64(text) : whyBytes(text, l);
   const out = [];
   let o = 0;
   while (o < b.length) {
@@ -105,8 +175,8 @@ function openWhy(text, c, hands) {
   return out;
 }
 export function openStreet(x) {
-  const b = bytes64(x.d);
-  const h = x.h.map((l) => ((t) => l.map((d) => (t += d)))(0));
+  const h = handsOf(x);
+  const b = bytesOf(x, h);
   let o = 0;
   const nodes = x.n.map(([s, player, acts]) => {
     const as = acts.split(" ").map((t) => (t.length > 1 ? { t: t[0], to: +t.slice(1) } : { t }));
@@ -169,7 +239,7 @@ export async function readyStreets(x) {
     if (had.size > 4) had.delete(had.keys().next().value);
   }
   const l = await had.get(x.n).catch((e) => { throw Object.assign(e, { missing: true }); });
-  return x.at.map((i) => readStreet(l[i]));
+  return x.at.map((i) => readStreet((l.streets || l)[i]));
 }
 
 /* ---------- into a tree ---------- */

@@ -14,4 +14,6 @@ sh trainer/no-paths.sh "$out" || { echo "a file names a folder on this computer;
 # Charts, flops and pots go out as readable JSON in place of .bin files, under names that change with their content (pack.mjs says why).
 node trainer/loads.mjs "$out"
 node trainer/pack.mjs "$out"
+# The host reads every file before others may open the page: nothing encoded goes out.
+node trainer/encoded.mjs "$out" || { echo "the copy has something in it that nobody can read"; exit 1; }
 cd "$out" && find . -type f | sed 's|^\./||' | sort
