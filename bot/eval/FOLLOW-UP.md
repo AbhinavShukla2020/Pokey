@@ -234,6 +234,38 @@ Turn part and joined total are of the worst-off player, % of the pot. Processor 
 2. *What a pass allows.* If all ten unseen turns pass with both seeds, turns with three players may be shown in Study. **Nothing on them is graded by that.** The limit
    speaks of the play as a whole, not of what a single play costs. Marks need a test of their own that counts wrong ones, as the rivers had.
 
+### The seen turns at 8x (31 December, seed 1)
+
+Worst-off player, % of the pot; times are of the turn solve alone, natively.
+
+| | T7 | T8 | T9 | T10 | T11 | T12 | T13 | T15 | T17 | T18 | T19 | T20 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 4x | 1.44 | 1.34 | 1.24 | 1.36 | 1.51 | 1.51 | 1.18 | 1.32 | 0.53 | 0.73 | 0.55 | 0.65 |
+| **8x** | 1.26 | 1.18 | 1.06 | 1.21 | **1.50** | 1.32 | 1.04 | 1.24 | 0.47 | 0.59 | 0.51 | 0.74 |
+| Turn part at 8x, same player | 0.89 | 0.89 | 0.76 | 0.81 | 1.09 | 0.81 | 0.61 | 0.77 | 0.18 | 0.31 | 0.26 | 0.49 |
+| Processor time at 8x | 112 s | 56 s | 115 s | 71 s | 110 s | 72 s | 160 s | 94 s | 59 s | 27 s | 39 s | 32 s |
+
+- Eleven of twelve are under 1.5%. **T11 is on the line:** 1.50% as printed, so "under 1.5%" is not shown. It counts as not passed. Its turn part hardly moved from 4x
+  to 8x (1.11 to 1.09). T1 to T6, T14 and T16 were not measured with joined play.
+- T20 went from 0.65 to 0.74 with twice the work: one seed, so differences of 0.1 are not to be read into.
+- By the rule above ("the other seen turns first") 8x has therefore not earned the unseen turns yet. Three turns with 1.24 to 1.32 are not far from the line either.
+
+## The test that is left
+
+Work stopped here on 31 December 2026. **Three-player turns stay hidden and ungraded.** The ten unseen turns have not been solved by anybody, so they still count.
+
+- *Frozen setting:* turn 31,736 rounds (8 x 3,967), every river solved again from the ranges the turn leaves with 877 rounds and the app's own sizes, 40 million numbers held.
+- *Before it is started:* settle T11. Solve it again with seeds 1 and 2 (the checker now compares the unrounded figure and says yes or no). If it is not under
+  the limit, the setting has to change first, and be measured on the seen turns again. More rounds are the known way: 16x took T12 to 1.26 and T7 to 1.15.
+- *Limits:* the ten turns in `bot/eval/unseen-turns`, seeds 1 and 2. It passes only if **every player on every turn and seed is under 1.5% of the pot**, lines down to
+  1 in 10 million included. One miss is a fail. After it, these turns are seen: another setting needs new ones.
+- *Start:* `bot/exact/unseen-turns.sh`, from anywhere. It builds the checker, runs all twenty and says PASSED or NOT PASSED; expect 3 to 5 hours on two
+  threads. It was tried on T18 only. For turns already seen: `SPECS=../eval/seen-turns/T11.txt SEEDS="1 2" TIMES=8 bot/exact/unseen-turns.sh`. The seen ones are in `bot/eval/seen-turns`.
+- *What a pass allows:* showing such turns in **Study only**, as play without prices, or with prices taken from the rivers solved again once those have been judged. To show them,
+  `TURNS.shown` (multiway-lib.js) and the rounds of a turn solve have to change together. Practice would take them only from solves done ahead.
+- *Grading needs its own test* of wrong marks, as the rivers had. Before that the rule for bets hardly anybody makes (`SELDOM`, off, 3% proposed) has to be settled: the
+  count from four beginnings was planned above and never finished.
+
 ### Stored river 9s8s6d3d2h: a line of its own
 
 Marks truly under the line, against two solves: at 4% 16.4 and 9.6%, at 6% 7.1 and 0.9%. It has 6% now (`OWN_DOUBT`, multiway-lib.js); 89% of its marks
