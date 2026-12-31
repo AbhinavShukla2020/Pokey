@@ -1,0 +1,51 @@
+// Play and size of a bet, each with its own verdict (web/js/size-mark.js): what is marked, what it counts for, and what is kept.
+import test from "node:test";
+import assert from "node:assert/strict";
+globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+const { attempt, grade, labelOf, toneOf } = await import("../../web/js/model.js");
+const { gradeAnswer, markOfStored, scoreOf, sizeKept, sizeMark, sizesOf, tooWhat, wrongSize } = await import("../../web/js/size-mark.js");
+const { flatten } = await import("../../web/js/leaks.js");
+const { parse } = await import("../../web/js/cards.js");
+
+const spot = (freq, ev, more = {}) => ({
+  street: 3, board: parse("Kd8c5h2s9c"), pot: 10, toCall: 0, acts: [{ t: "x" }, { t: "b", to: 3.3 }, { t: "b", to: 7.5 }, { t: "b", to: 13 }], freq, ev, key: "f:test", drill: "river-bet", title: "Test", history: [], line: [],
+  hero: { seat: 0, cards: parse("KhQh") }, seats: [{ name: "BTN", bet: 0, stack: 90 }, { name: "BB", bet: 0, stack: 90 }], view: { exploit: 0.001, mix: [0.4, 0.2, 0.2, 0.2], close: 0.01 }, ...more,
+});
+const kept = (d, i) => { const g = gradeAnswer(d, i); return JSON.parse(JSON.stringify({ ...attempt(d, i, sizeKept(d, i, g)) })); };
+
+test("a right bet of a wrong size: neither right nor a blunder", () => {
+  const d = spot([0, 1, 0, 0], [4, 6, 5.6, 4.6]);
+  assert.deepEqual(sizesOf(d, 1), [1, 2, 3]);
+  assert.equal(sizeMark(d, 1).mark, "fine");
+  const m = sizeMark(d, 3);
+  assert.deepEqual([m.mark, m.best, Math.round(m.loss * 10), tooWhat(d, 3, m)], ["wrong", 1, 14, "big"]);
+  const [g, was] = [gradeAnswer(d, 3), grade(d, 3)];
+  assert.equal(g.grade, was.grade);
+  assert.ok(was.score < 100 && g.score === Math.round(50 + was.score / 2), "half for the play");
+  assert.ok(g.score >= 50 && g.score < 100);
+  assert.deepEqual([toneOf(g), labelOf(g), wrongSize(g)], ["warn", "Wrong size", true]);
+});
+test("a wrong play has no word on its size, and no size counts without sizes", () => {
+  const d = spot([1, 0, 0, 0], [6, 4, 3, 2]);
+  assert.equal(gradeAnswer(d, 2).size, undefined);
+  assert.deepEqual(gradeAnswer(d, 2), grade(d, 2));
+  const b = spot([0, 1, 0, 0], [4, 6, 5.6, 4.6]);
+  assert.equal(gradeAnswer(b, 3, { simple: true }).score, 100);
+});
+test("flops: no mark and no best size while the rule of menu.js is off", () => {
+  const d = spot([0, 1, 0, 0], [4, 6, 5.6, 4.6], { street: 1, board: parse("Kd8c5h") });
+  assert.deepEqual(sizeMark(d, 3), { mark: "unsure", best: null, loss: null });
+});
+test("kept answers, new and old, have the same points as on the day", () => {
+  const d = spot([0, 1, 0, 0], [4, 6, 5.6, 4.6]);
+  for (const i of [0, 1, 2, 3]) {
+    const [g, a] = [gradeAnswer(d, i), kept(d, i)];
+    assert.equal(scoreOf(a), g.score, `new ${i}`);
+    const { sz, sb, sl, pg, ...old } = a;
+    assert.equal(scoreOf(old), g.score, `old ${i}`);
+    if (sz === "w") assert.equal(markOfStored(old).best, sb);
+    const [h] = flatten([{ start: 1, hands: [{ ...a, t: 1 }] }]);
+    assert.equal(h?.score, g.score);
+  }
+  assert.equal(attempt(d, 3).g, kept(d, 3).g, "the grade in the file is the old one");
+});
