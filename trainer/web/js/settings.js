@@ -1,12 +1,13 @@
 // Preferences, kept on the account like everything else.
 import * as store from "./store.js";
-const DEFAULTS = { theme: "dark", marks: false, showEv: true, autoNext: false, timer: 0, askConfidence: false, thinkFirst: false, dailyGoal: 16, stakes: "NL10", seats: 6, money: false, opens: 0, coach: "all", socratic: false, lowStakes: true, studyExplain: "full", tutorMemory: true, beginner: false };
+const DEFAULTS = { theme: "dark", marks: false, showEv: true, autoNext: false, timer: 0, askConfidence: false, thinkFirst: false, dailyGoal: 16, stakes: "NL10", seats: 6, money: false, opens: 0, coach: "all", socratic: false, lowStakes: true, words: true, studyExplain: "full", tutorMemory: true, beginner: false };
 // game, stakes, seats, money, opens: how the player plays, see setup.js.
 // theme: "dark" (black, for whoever has not chosen), "light" or "device" (follows the phone or computer).
 // beginner: for somebody new to poker (js/beginner.js). Only ever on by the player's own tap.
 // marks: lines on the actions in charts, for players who cannot tell their colours apart (js/grid.js).
 // thinkFirst: Practice asks for the player's reason before it shows the answer (js/think.js).
 // lowStakes: the part "At low stakes" under an answer (js/low-stakes.js).
+// words: poker words in the text explain themselves on a tap (js/word-notes.js).
 // studyExplain: reasons in Study without asking (js/study-explain.js). "full": the app's, then Claude's; "short": the app's alone; "off".
 // coach: when the tutor speaks up under an answer. "all", "mistakes" or "ask". socratic: it asks a question first.
 export const settings = () => ({ ...DEFAULTS, ...store.get("meta", "settings") });
