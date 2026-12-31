@@ -289,8 +289,15 @@ export async function syncNow() {
   return flush();
 }
 
-export const all = (kind) => [...data[kind].entries()].map(([id, d]) => ({ id, ...d }));
-export const get = (kind, id) => data[kind].get(id);
+/** A session as the pages read it: without answers that are empty, which no page can show. The document itself stays as it is, here and in the account. */
+const sound = new WeakMap();
+function read(doc) {
+  if (!Array.isArray(doc?.hands) || doc.hands.every((x) => x && typeof x === "object")) return doc;
+  if (!sound.has(doc)) sound.set(doc, { ...doc, hands: doc.hands.filter((x) => x && typeof x === "object") });
+  return sound.get(doc);
+}
+export const all = (kind) => [...data[kind].entries()].map(([id, d]) => ({ id, ...read(d) }));
+export const get = (kind, id) => read(data[kind].get(id));
 export function put(kind, id, doc) {
   // Another tab may have written since this page last heard of it: what was added there counts too.
   const there = elsewhere(kind, id);

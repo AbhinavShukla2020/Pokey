@@ -36,6 +36,21 @@ test("no account: everything stays on the device and survives a restart", async 
   assert.equal(b.store.get("chats", "c1"), undefined);
 });
 
+test("an empty answer in a stored session is passed over, and what is stored stays as it is", async () => {
+  const { flatten } = await import("../../web/js/leaks.js");
+  const answer = { t: 1000, d: "rfi", k: "f:100", c: [0, 5], a: 0, g: "best", s: 0, acts: ["f", "r2.5"], f: [1, 0] };
+  const disk = new Storage();
+  const kept = JSON.stringify({ start: 1000, at: 5, hands: [null, answer, null] });
+  disk["pokey:sessions:s1"] = kept;
+  disk["pokey:sessions:s2"] = JSON.stringify({ start: 2000, at: 6, hands: [answer] });
+  const a = await open({ disk });
+  assert.deepEqual([a.store.get("sessions", "s1").hands.length, a.store.all("sessions").map((s) => s.hands.length)], [1, [1, 1]]);
+  assert.equal(a.store.get("sessions", "s1"), a.store.get("sessions", "s1")); // the same object each time, as for a sound one
+  assert.equal(flatten(a.store.all("sessions")).length, 2); // what Home, Practice and Progress all count from
+  assert.equal(disk["pokey:sessions:s1"], kept);
+  assert.equal(disk["pokey-dirty:sessions/s1"], undefined);
+});
+
 test("two devices: writes, changes and deletions reach the other one", async () => {
   const net = new Server();
   const [a, b] = [await device(net), await device(net)];
