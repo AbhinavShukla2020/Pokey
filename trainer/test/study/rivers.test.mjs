@@ -33,7 +33,7 @@ test("averages, lessons and sentences are what the rows show", () => {
     for (const l of lines) {
       const rows = file[match].map(([board, w, is, ways]) => ({ board, w, is, r: ways[l.key] })).filter((y) => y.r);
       assert.equal(rows.length, l.flops.length, "every flop is one the app has as it was solved");
-      for (const y of rows) { const s = sum(y.r.slice(2).map((k) => (k ? k[0] : 0))); assert.ok(s > 990 && s < 1010 || y.r.slice(2).filter(Boolean).length < 2, `${y.board} ${s}`); assert.ok(y.r[0] <= 6); }
+      for (const y of rows) { const s = sum(y.r.slice(2, 7).map((k) => (k ? k[0] : 0))); assert.ok(s > 990 && s < 1010 || y.r.slice(2, 7).filter(Boolean).length < 2, `${y.board} ${s}`); assert.ok(y.r[0] <= 6); }
       const said = R.sentences(l.lessons, { who, foe });
       if (process.env.SHOW) console.log(`${match} ${l.key}: ${l.flops.length} flops; ${IDS.map((id) => l.kinds[id] && `${id} ${(l.kinds[id].up * 100).toFixed(1)} (${l.kinds[id].same}/${l.kinds[id].flops})`).filter(Boolean).join(", ")}${said.map((s) => `\n   ${s.head}. ${s.text} ${s.figures}`).join("")}`);
       IDS.forEach((id, i) => {
@@ -72,4 +72,43 @@ test("a flop that was solved again since is left out", () => {
   const had = R.linesOf(file, match, list).flatMap((l) => l.flops).filter((f) => f.id === id).length;
   const now = list.map((x) => (x.id === id ? { ...x, root: { ...x.root, ev: x.root.ev + 0.01 } } : x));
   assert.ok(had && !R.linesOf(file, match, now).flatMap((l) => l.flops).some((f) => f.id === id));
+});
+
+test("what to do: every figure is the average of the flops, exact enough, and nothing of a 130% flop bet", () => {
+  let named = 0;
+  for (const match of Object.keys(file)) {
+    const x = list.find((y) => y.match === match), [foe, who] = x.seats.map((s) => M.seatsOf(x)[s]);
+    const lines = R.linesOf(file, match, list), play = R.playOf(lines);
+    assert.equal(play.length, 6, `${match}: three lines, two ways each`);
+    assert.ok(R.earlier(play), "the earlier betting moves the bets more than any kind of river");
+    for (const p of play) {
+      assert.notEqual(p.flop, "0.3.1");
+      const rows = file[match].map(([, w, , ways]) => [w, ways[p.key]?.[7]]).filter(([, r]) => r);
+      assert.equal(rows.length, p.flops);
+      const avg = (v, w) => { const l = rows.filter(([, r]) => w(r) > 0); return sum(l.map(([a, r]) => a * r[0] * w(r) * v(r))) / sum(l.map(([a, r]) => a * r[0] * w(r))) / 1000; };
+      near(p.bet, avg((r) => r[2], (r) => r[1]), 1e-9, "bets");
+      near(p.lead, avg((r) => r[3], () => 1), 1e-9, "leads");
+      p.folds.forEach(({ f }, i) => f !== null && near(f, avg((r) => r[4][i][0], (r) => (r[4][i] ? r[1] * r[4][i][1] : 0)), 1e-9, "folds"));
+      const [a, b, c] = p.folds.map((y) => y.f);
+      assert.ok(a < b && b < c, "the bigger the bet, the more folds");
+      const other = play.find((y) => y.flop === p.flop && y.way !== p.way), says = R.playSays(p, other, { who, foe, line: lines.find((l) => l.key === p.key) });
+      if (process.env.SHOW) console.log(`${match} ${p.key} bet ${p.bet.toFixed(3)} lead ${p.lead.toFixed(3)} folds ${p.folds.map((y) => y.f?.toFixed(3))} very ${p.very.map((v) => v.toFixed(3))}\n   ${Object.values(says).filter(Boolean).map((s) => `${s.head}. ${s.text} (${s.figures})`).join("\n   ")}`);
+      if (/few of them left/.test(says.raiser.text)) assert.ok(p.very[0] < p.very[1] && p.very[0] < other.very[0] - 0.03);
+      if (/Nobody has bet yet/.test(says.raiser.text)) { assert.equal(p.key, "0.0 x"); assert.ok(p.lead > 0.3 && play.filter((y) => y.way === "x" && y !== p).every((y) => y.bet < p.bet - 0.04)); }
+      else if (p.way === "x") assert.match(says.raiser.text, /few of them left/);
+      if (/still has them/.test(says.raiser.text)) assert.ok(p.very[0] > other.very[0], "bet the turn: more strong hands than after a check");
+      if (/check more often than you bet/.test(says.raiser.head)) assert.ok(p.bet < 0.45);
+      if (/check nearly always/.test(says.caller.head)) assert.ok(p.lead < 0.1);
+      else assert.ok(p.lead > 0.3);
+      if (says.card) { named++; assert.equal(says.card.id, "over"); assert.equal(match, "utg-bb"); assert.match(says.card.figures, /about 10 points more often/); }
+      for (const s of Object.values(says).filter(Boolean)) assert.doesNotMatch(`${s.head} ${s.text} ${s.figures}`, /undefined|NaN|null|  /);
+    }
+  }
+  assert.equal(named, 2, "only the two gaps that are big enough");
+});
+
+test("a figure needs 8 flops, and flops that agree", () => {
+  assert.equal(R.figure(Array(7).fill([0.4, 1])), null);
+  near(R.figure(Array(8).fill([0.4, 1])).v, 0.4, 1e-9, "eight");
+  assert.equal(R.figure([...Array(4).fill([0.1, 1]), ...Array(4).fill([0.8, 1])]), null);
 });
