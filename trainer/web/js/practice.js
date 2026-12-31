@@ -34,6 +34,7 @@ import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, HARDNESS, canHard, choice, endlessMix, fits, hardness, suits } from "./mix.js";
 import { hardSay, lookOf } from "./habits.js";
 import { threeSum } from "./three-sum.js";
+import { whichQuestion } from "./which-hand.js";
 import { lately, turnSay } from "./pre-sheet.js";
 import { holding } from "./multiway-lib.js";
 import { hint, why as reasonsOf } from "./why.js";
@@ -80,7 +81,7 @@ const potOf = (d) => (d.street ? d.pot : undefined);
 const wider = (d) => (d.custom ? customDrill(d.spec, d.id.slice(7), { everything: true }) : d.wider?.() || d);
 /** The drills there are, with the one that deals the same hand on two flops. */
 const drillBy = (id) => (id === "flop-pairs" ? pairDrill() : drill(id));
-const nameOf = (id) => (id === "flop-pairs" ? "Same hand, other flop" : id === "full-hand" ? "Full hands" : id === "ranges" ? "Whole ranges" : drill(id)?.name || "Other hands");
+const nameOf = (id) => (id === "flop-pairs" ? "Same hand, other flop" : id === "full-hand" ? "Full hands" : id === "ranges" ? "Whole ranges" : id === "which-hand" ? "Which is the better call" : drill(id)?.name || "Other hands");
 /** The choices on the buttons: every size, or without sizes one per kind of action. `i` is the action behind each. */
 function choices(d) {
   if (!sizeless()) return d.acts.map((a, i) => ({ a, i, text: unit().full(a, { pot: potOf(d) }) }));
@@ -346,6 +347,11 @@ async function ask1(opt = {}, type) {
   return questionOf(await rangeSpot({ ...opt, wide: false }), { type: "often" });
 }
 const rangeFeed = () => new Feed((opt) => ask1(opt), null, (signal) => stock(DRILLS.find((d) => d.id === "cbet-ip"), { signal, wide: false }, 4));
+const whichFeed = () => Object.assign(new Feed(async (opt) => {
+  const q = await whichQuestion(opt);
+  if (!q) throw Object.assign(new Error("These questions could not be loaded. Check the connection and try again."), { spent: true });
+  return q;
+}), { keep: 400 });
 function reviewFeed(open) {
   const list = dueCards();
   const todo = list.length ? list : cards().sort((a, b) => b.attempt.t - a.attempt.t).slice(0, 20);
@@ -730,7 +736,7 @@ function rangeAnswer(e) {
     h("div.pr-grade", { role: "status" }, h("span.pr-mark", { class: e.right ? "ok" : "bad" }, icon(e.right ? "check" : "cross")), h("h3", { class: e.right ? "ok" : "bad" }, e.right ? "Right" : "Wrong"),
       h("span.num", e.right ? word(e.i) : `Better: ${word(q.right)}`)),
     q.after.map((t) => h("p.pr-better", t)),
-    rangeView(q.d, { picked: q.picks?.[0], who: q.d.seats[q.d.hero.seat].name }),
+    q.type !== "which" && rangeView(q.d, { picked: q.picks?.[0], who: q.d.seats[q.d.hero.seat].name }),
     q.d.exploit > 0 && h("p.soft.pr-exact", `From a solution within ${pct(q.d.exploit, 1)} of the pot. Another equally good one could mix a little differently.`));
 }
 /** How many sit at the table before the flop, for this visit. Nothing while the charts know only six. */
@@ -813,7 +819,7 @@ const workOn = (one, full, { graded, open, harder }) => (one || full) && h("div.
 
 /** Drills in which the grade of a single hand says little. */
 const WAYS = new Set(["cbet-ip"]);
-const NAMES = { endless: "Endless", review: "Review", hand: "Full hand", ranges: "Whole ranges", retest: "Re-test" };
+const NAMES = { endless: "Endless", review: "Review", hand: "Full hand", ranges: "Whole ranges", "which-hand": "Which is the better call", retest: "Re-test" };
 
 /**
  * mode: "drill" | "endless" | "review" | "hand" | "daily" | "ranges" | "retest" (of the weakness `about`: {id, title}). Returns {stop()}. `todo`: the spots left in the session of `date`.
@@ -830,7 +836,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const ids = new Set(left && !test ? left.ids : []);
   if (broken) Object.assign(run, { id: broken.id, start: broken.start, hands: [...broken.hands] });
   // With a question still open the rest begins after it.
-  const deal = (open) => ({ hand: () => null, endless: mixFeed, review: () => reviewFeed(open?.card), ranges: rangeFeed, daily: () => dailyFeed(open?.item ? without(todo, open.item) : todo), warmup: () => dailyFeed(todo), drill: () => drillFeed(chosen), retest: () => retestFeed(about.id, run.hands.length + (open ? 1 : 0)) })[mode]();
+  const deal = (open) => ({ hand: () => null, endless: mixFeed, review: () => reviewFeed(open?.card), ranges: rangeFeed, "which-hand": whichFeed, daily: () => dailyFeed(open?.item ? without(todo, open.item) : todo), warmup: () => dailyFeed(todo), drill: () => drillFeed(chosen), retest: () => retestFeed(about.id, run.hands.length + (open ? 1 : 0)) })[mode]();
   let feed = deal(left?.q?.more);
   const earlier = mode === "daily" ? today().done : 0; // done before the session was left and opened again
   let count = test ? run.hands.length : left?.count || 0; // spots so far; the later streets of a hand played on belong to the spot it began with
@@ -1123,9 +1129,9 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const { d } = q;
     fill(stage, h("div.pr-spot", h("b", q.title), h("span.soft", story(d))), pokerTable({ ...d, hero: { ...d.hero, cards: [] } }));
     fill(fb, h("div.pr-wait", h("h2.pr-q", q.ask), h("section.pr-how", h("h3", "How it got here"), way(d, true)),
-      h("p.soft.pr-wide", "No cards this time: think of everything you could hold.")));
+      h("p.soft.pr-wide", q.type === "which" ? "Calls only, no raise. Even if you would fold both, or call with both, one call is worth more." : "No cards this time: think of everything you could hold.")));
     now = { q, at: (changed = performance.now()) };
-    fill(dock, h("div.pr-opts", { class: q.options[0].cards ? "four" : "", role: "group", "aria-label": q.ask }, q.options.map((o, i) => h("button.btn", { type: "button", "aria-label": o.cards ? className(classOf(...o.cards)) : undefined, onclick: (ev) => !quick(ev) && answerRange(i) }, o.cards ? h("span.cards", o.cards.map((c) => card(c, { small: true }))) : o.text, h("kbd", String(i + 1))))));
+    fill(dock, h("div.pr-opts", { class: q.options[0].cards && q.type !== "which" ? "four" : "", role: "group", "aria-label": q.ask }, q.options.map((o, i) => h("button.btn", { type: "button", "aria-label": o.cards ? className(classOf(...o.cards)) : undefined, onclick: (ev) => !quick(ev) && answerRange(i) }, o.cards ? h("span.cards", o.cards.map((c) => card(c, { small: true }))) : o.text, h("kbd", String(i + 1))))));
     scrollTo(0, 0);
   }
   function answerRange(i) {
@@ -1583,7 +1589,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("div", h("b.num", mean(rows)), h("span", "score out of 100")),
       h("div", h("b.num", String(rows.length)), h("span", rows.length === 1 ? "spot" : "spots")),
       h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right")),
-      q2 > 0 && h("div", h("b.num", `${q1} of ${q2}`), h("span", "range questions right")),
+      q2 > 0 && h("div", h("b.num", `${q1} of ${q2}`), h("span", run.asked.some((e) => e.t.y === "which") ? "questions right" : "range questions right")),
       after.evHands > 0 && h("div", h("b.num", unit().money ? unit().say(after.evLost) : after.evLost.toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
       chosen?.book && ((t) => t && h("p.pr-kept", t))(runSay(run.all)),
       chosen?.id === "vs-3bet" && ((l) => l.length > 0 && h("div.stackv.pr-threesum", h("h2", "Facing a 3-bet"), l.map((t) => h("p", t))))(threeSum(run.all)),
@@ -1778,6 +1784,7 @@ function picker(el) {
   const skills = () => [
     hasRanges(flops()) && ["Play the whole range", "Bet, check or both, for every kind of hand you hold. On a flop or a turn, in a minute", () => go("range"), "range paint build"],
     ["Think in ranges", "Questions about everything a player can hold", () => begin({ mode: "ranges", title: "Whole ranges" }), "range"],
+    !narrow() && ["Which is the better call?", "Two hands in the same spot before the flop. Pick the one worth more", () => begin({ mode: "which-hand", title: "Which is the better call" }), "preflop compare two hands domination suited hard"],
     SCREENS.quickfire && ["Quickfire skill games", "Pot odds, outs, reading boards, against the clock", () => go("quickfire"), "odds equity math games"],
   ].filter(Boolean);
 
@@ -2064,7 +2071,7 @@ export async function show(el, opts = {}) {
   else if (opts.mode === "review" && !cards().length) {
     picker(el);
     toast(noReview() || "Nothing to review yet. Missed spots collect here.");
-  } else if (["endless", "review", "hand", "ranges"].includes(opts.mode)) start(el, { mode: opts.mode, title: NAMES[opts.mode], exit });
+  } else if (["endless", "review", "hand", "ranges", "which-hand"].includes(opts.mode)) start(el, { mode: opts.mode, title: NAMES[opts.mode], exit });
   else if (opts.mode === "retest" && layout(opts.focus) && focusOn(opts.focus)) start(el, { mode: "retest", title: "Re-test", exit, about: focusOn(opts.focus), from: leftOpen()?.about?.id === opts.focus ? leftOpen().from : null });
   else if (opts.drill || opts.spec) {
     let d;

@@ -9,6 +9,7 @@ import { flopOf, onHand } from "./flop-pool.js";
 import { analyse } from "./leaks.js";
 import { isBeginner, narrow, opening, within } from "./beginner.js";
 import { pairOf } from "./flop-pairs.js";
+import { whichNow, whichQuestion } from "./which-hand.js";
 
 export const CHOICES = [["both", "All streets"], ["pre", "Preflop"], ["post", "Postflop"]];
 /** What the player wants Endless to deal: "both", "pre" or "post". */
@@ -147,6 +148,11 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
           if (d) return d;
         } else held.push(card);
       }
+    }
+    // Now and then two hands to compare. The same on Hard: its easier pairs belong to it (which-hand.js).
+    if (n > 3 && whichNow(c, random)) {
+      const q = await whichQuestion({ ...opt, random });
+      if (q) return q;
     }
     if (hardness() === "hard") {
       // A drill may run out of hard hands. Then another one, and when none is left that is said, never the same hands again.

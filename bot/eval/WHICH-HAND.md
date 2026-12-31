@@ -96,3 +96,14 @@ Written before the pairs were chosen again:
    - *dominated*: take out of the other player's range the hands that hold one of the hand's ranks with a better card beside it (or a pair of such a rank). What that adds to the hand's all-in equity, times the pot after the call, is what domination costs it. The cost for the worse hand less that for the better one must be at least half of the difference in value. Bets after the flop are not in this.
    - *suited*: the better hand's twin with two suits was measured in the same spot, the suited one is clearly better by the rule for pairs, and by at least half of the difference between the two hands asked about.
    - Anything else gets no cause: only which hand is better, and by how much.
+
+# What is dealt
+
+`which-hand/pick.py`, then `trainer/which-hand.mjs`, which writes `trainer/web/data/which-hand.json`. 430 pairs: 211 hard, 211 easier, 8 turned round.
+
+- **2.5 bb is left out.** Of the 969 hard pairs without a clear fold only 54 had their clear order at 2.5 bb alone. 914 remain (one more is a pair that turns round). The spots are raises to 2 and 3 bb and the three 3-bet pots.
+- **Two changes to the points above, made after a first try.** (1) The hard pairs are not taken strictly in the order of before. That gave 268, but "take the prettier hand" was right in 73% with as many easier ones, and in 78% of the hard ones alone. So fewer hard pairs of that kind are in, first the ones whose two hands are worth most, and pairs change places with others until the shares fit. (2) The suit is only called the cause when the other hand is not suited.
+- **Right in the pairs dealt:** high 42%, sum 59%, pair 52%, ace 59%, suited 59%, pretty 59%, strength 59%. So "take the uglier one" is right in 41%. In the hard ones alone "high" is never right, by what hard means.
+- **Lessons of the hard ones, by the cards:** dominated 78, connected 63, suited 60, small pair 6, nut flush 2, other 2.
+- **Causes, counted in spots of the hard pairs:** the suit in 122, domination in 53, none shown in 270. Of the 78 hard pairs called dominated by the cards, the check shows domination in 18, in the spot with the clearest order. In 9 it shows the suit, and in 51 nothing. So the label by cards was mostly not a proven cause, and the app does not use it.
+- **Turned round:** KJo over 76s, 65s, 64s, 54s and T9s against a raise from the button, and below them against a 3-bet from the big blind; AJo and 33 or 55 likewise; JTs and 76s in the cutoff against the button's 3-bet. Domination is shown for AJo only. For KJo the all-in equity does not carry half of the difference, so the app says that the order turns round and gives no reason. In those 3-bet pots KJo and JTs are clear folds by themselves, which the rule for the other pairs would not let in; that was decided for these eight on purpose.
