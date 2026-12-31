@@ -37,7 +37,7 @@ const ok = (x, t) => (console.log(`${x ? "ok  " : "FAIL"} ${t}`), x || bad++);
   }
   const doubts = grades.filter((g) => /^(Uncertain|Close|Good, it is close)$/.test(g)).length; // what counts neither way; the first spot can be a close one
   ok(doubts >= 2 && grades[3] === "Uncertain", `uncertain in the middle and at the end: ${grades.join(", ")}`);
-  await p.waitForSelector(".pr-work", { timeout: 60000 });
+  await p.waitForSelector(".pr-work, .co-run", { timeout: 60000 });
   const t = await day();
   const ticks = Object.values(t.ticks);
   // A close first spot has a grade where two choices are worth the same, and none where the hand was measured to be close: both read "Good, it is close".

@@ -142,6 +142,15 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   sizes of `MENU` and `TURN`, or the reason why not), `treeOf()` (the solved flop, and the same with strong hands held back) and `ruled()`: a mark needs a loss of `LINE` (4%) for a seldom play and the same mark behind both. That is way D of `bot/eval/LATER-STREETS.md`;
   the flop itself stays without a grade. `js/flop-job.js` solves it in a worker of its own (`solveTo` and `node`, the engine's usual requests, so a faster engine needs no change here), one at a time, up to an hour, and keeps it in IndexedDB `pokey-own-flops`; only a solve that reached
   `GOAL.target` is kept. `js/own-flop-view.js` is the panel under a hand and the line on My hands. Answers have `from: "own"`; with `hint` they have no grade and `why` says which rule stopped it. `again()` and `refresh()` in `hand-results.js` work a hand out afresh when its flop has come.
+  **On a phone** (`phone()` in `flop-job.js`) the same solve to the same goal runs in one worker (`alone` in `solveTo`), never a rougher one. `roomFor()` asks the engine for the size first and says "Not on this phone" above `PHONE_MB`, after the phone has
+  closed the page twice under the player's eyes (the note `pokey-flop-going` in localStorage: `front`, `died`), or when it would take two hours. `reserve` in the engine makes the room in one piece or fails at once. Every three minutes, and when the page is put away, the worker
+  writes the solve into a file of the page (OPFS, "a long solve that outlives the page" in `worker.js`) and takes it up again bit for bit (`share` 10 to 12: `copy`, `notes`, `resume` in `bot/src/live.rs`). Another engine or question begins afresh. After a restart nothing begins by itself: `half()` offers it.
+  **For the computer**: `meta/fw-<hand>` `{kind: "flop-wish", key, flop, t}` is a wish from the phone; My hands on a computer offers to solve it. Only the verdicts travel back, in the hand's `meta/hs-...`; `join.js` keeps verdicts with `from: "own"` over a later look by a device without that flop.
+  `node trainer/ios/mac/long-solve.mjs` kills the page in the middle of a solve in the app's kind of web view (`FULL=1` to the end); `test/phone/own-flop-phone.test.cjs` is the phone's panel and the way over the computer.
+  **How long** is said as a range (`togo()` in `flop-job.js`), and only after 45 s and 60 rounds; before that the panel says that it is not known. **How exact** is never said for such a flop or a turn or river behind it: the solver's own distance is an estimate that was far off before.
+  A decision behind one has `behind: true` (`bh` in the tutor's stored spots), and the tutor's facts and cards then leave the figure out.
+  **Another `engine.wasm`**: `slot.sh nice node trainer/test/core/same-engine.mjs OLD.wasm` solves 20 turns and rivers of Practice, a flop and a stored route with both. If every answer is equal it notes that in `trainer/engine/same-answers.json`, and the figures of the lessons on
+  turns and rivers, which name their engine, stand. If not, run `late-data.mjs` and `late-measure.mjs` again.
   Raises of other sizes come from `MORE` in `own-flop.js` with ranges of their own (`data/open-ranges.json`, `bot/eval/RANGES-3BB.md`). `MORE.on` is false and there is no such file yet; switched on, a pot counts only with `passed: {ranges: true, rule: true}`.
   `node trainer/test/flops/own-flop-check.mjs FOLDER ID` holds the marks against the measurement; run it after a new engine. Tests: `test/flops/own-flop.test.mjs`, `test/home/own-flop.test.cjs` (`WAIT=1` for a whole solve).
 * `js/own-hands.js`: the kept hands (`kept()`), their grades (`grades(hand)`, `worst()`), and `ownLeaks()`, patterns in them. It turns decisions into answers like those of
@@ -178,7 +187,10 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   (streams a short explanation in place). `ctx` is `{kind:"decision", decision, chosen}` or
   `{kind:"topic", title, facts: string[], opener, place?}`.
 * `js/coach.js` (tutor): `coachPanel(ctx, {score, auto, onMatch}) -> {el, stop()}` (`onMatch()` deals a spot like this one and brings "Check that I understood") goes under every practice answer: reasons from solver data at
-  once (`why.js`), Claude after two seconds, a talk in place. Call `stop()` when the spot is left. `sessionPanel(all)` after a run.
+  once (`why.js`), Claude after two seconds, a talk in place. Call `stop()` when the spot is left.
+  `sessionPanel(all, {onTen, list, lean, habit}) -> {el, stop(), ideas}` after a run, without Claude and unasked: at most two ideas that cost most, the hand that shows the first, what went well, how little a short run says, and "Ten hands on exactly this"
+  (`go("practice", {spec | drill, most: 10})`; a run left open keeps its `most`). `habit`: the habit of whole hands named above it, which is then only trained. The ideas come from `review(all).ideas` in `js/coach-notes.js`: a wrong play belongs to the wrong reason behind it (`onceOf()` in reasoning.js), else to the kind of play, never to both; choices too
+  close to call are left out. `both` is said when somebody goes wrong in both directions, praise needs more right answers than blind picking gets, and `tenFor(idea, drills)` gives only spots the solver is sure of. A daily session played in one go has this panel in place of "Work on".
   When it speaks up is `settings().coach` (`"all"`, `"mistakes"`, `"ask"`); `settings().socratic` asks a question first.
 * `js/plain.js`: `plain(d, i) -> {text, tip, code}` or null: the reason as a coach says it at the table, without percentages, and the rule that goes with it. `why()`
   hands it on as `plain`, and the panel under an answer shows it first, with `lines` and `tip` closed under "The numbers"; Claude is told what was read there.
@@ -263,7 +275,8 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   After the flop the reason comes from `js/because.js` (`meet(d)`, awaited inside `rangeEquity(d)`; `because(d, i)`; `aimOf(b)`, the one
   definition of value, bluff and protection that Study and the tutor also use). Every sentence it can write has a rule in
   `test/tutor/claims.mjs`, which works the numbers out again from the solution; `claims.test.mjs` fails on a false sentence and on one
-  without a rule. Larger samples: `claims-sample.mjs`, then `FLOPS=<folder> node trainer/test/tutor/claims.mjs`.
+  without a rule. `late-words.test.mjs` does the same for hands solved ahead (`data/late`; `HANDS=20 SEED=11` for more), `late-look.mjs` prints them to read. "Mostly" needs 55 in 100 (`CLEAR` in
+  `plain.js`); a hand that nothing can beat is called that, not "ahead of almost all". Larger samples: `claims-sample.mjs`, then `FLOPS=<folder> node trainer/test/tutor/claims.mjs`.
   Before the flop the reason comes from `js/preflop-why.js` (`meetPre(d)`, awaited there too; `becausePre(d)`), and
   `test/tutor/pre-rules.mjs` holds the rules (`node trainer/test/tutor/pre-claims.mjs [all | false | KIND] [hands] [lines] [tables]`).
   Sentences about what a choice earns appear only where `data/worth.json` has the line. After new charts run both checks again.
@@ -677,7 +690,7 @@ Tests that want light must choose it (`choose` in `test/theme/dark.cjs`): the ap
 
 `js/tutor-more.js` is the only file `tutor.js` and `tutor-show.js` call for these: `reply(text, chat)` (answers the app gives
 without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `chips(chat, usual, off)`, `MORE_CARDS` (markers).
-`js/tutor-front.js` gives `front({off})`, the sections on the Tutor screen.
+`js/tutor-front.js` gives `front({off})`, the sections on the Tutor screen. At most three rows stand under them; a walk through a whole hand is under All topics.
 
 * `js/tutor-topics.js`: ideas with their words, lesson and drills. `topicOf(text)`, `topicOfDrill(id)`, `topicOfSpot(attempt | decision)`.
   A new drill or lesson should be added here, otherwise plan and quiz do not know it. A lesson that goes on with an idea stands in its `then`; `lessonsOf(topic)` lists them all and a plan gives the first one not read.

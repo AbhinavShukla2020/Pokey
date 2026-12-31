@@ -5,6 +5,7 @@
 //        kinds: [{id, title, truth, ask, n, of, off, sure, proof}]   n of the last `of` answers with such a reason had a wrong one; in `off` of
 //               those the play was off, too; `sure` when that is more than slips explain; proof: [{a, id, q, say}] the newest of them
 //        lead: the kind to work on: the first sure one, or null
+//   onceOf(play, id) -> {id, text, truth, ask}   the kind of a wrong reason, worded for a single session (coach-notes.js)
 //   overall(r), kindSay(k), proofSay(p)  the same in words
 //   reasoningFacts(r) -> lines for Claude
 //   sizing(answers) -> {of, wrong, kinds: [{id: "big" | "small" | "both", n, of, sure, proof: [answers]}], lead}: does the player bet too big or too small on the turn
@@ -36,6 +37,19 @@ const KINDS = {
 };
 /** What to ask oneself instead of a reason that was wrong, or "". */
 export const reminder = (play, id) => KINDS[kindFor(play, id)]?.[2] || "";
+/** The same kinds as something that happened in one session, where nothing is a habit yet: [what it was, what the check found]. */
+const ONCE = {
+  protect: ["betting for protection where there was nothing to protect", "Either you were not ahead, or nobody who could still catch up folded, or no card was left to come."],
+  folds: ["counting on folds that do not come", "You bet to make them fold, and the hands that had to fold do not fold often enough."],
+  value: ["betting for value that was not there", "You counted on being ahead or on worse hands paying you, and that did not hold."],
+  hope: ["calling because the hand looked good", "What you were hoping for was not there, or it does not pay enough when it comes."],
+  light: ["calling with less than you thought you had", "You beat fewer of their hands than you counted on."],
+  fear: ["folding because you felt beaten", "The hand was in better shape than the reason you gave for letting it go."],
+  timid: ["holding back for a reason that was not there", "The danger you named, or the gain you saw in waiting, was not there."],
+  table: ["misreading the table", "Who is still to act, who acts last, or what you really hold: one of these was not as you said."],
+};
+/** {id, text, truth, ask} of a wrong reason, for the look back at one session; null for a reason that belongs to no kind. */
+export const onceOf = (play, id) => ((k) => k && { id: k, text: ONCE[k][0], truth: ONCE[k][1], ask: KINDS[k][2] })(kindFor(play, id));
 const kindFor = (play, id) => Object.keys(KINDS).find((k) => KINDS[k][3][play]?.includes(id)) || null;
 
 const JUDGED = ["main", "minor", "wrong"];

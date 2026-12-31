@@ -115,3 +115,19 @@ test("in a live hand the solver's sizes are chips too, and what the player told 
   assert.equal(optionWord(hand, { t: "b", to: 3.75 }, money), "bet $7.50");
   assert.equal(optionWord({ ...hand, live: false }, { t: "r", to: 4.2 }), "raise to $8.40");
 });
+
+test("verdicts behind a flop that a computer solved stay when the phone looks at the hand later", async () => {
+  const { join, sameRules } = await load("join.js");
+  const doc = (at, v, spots) => ({ kind: "solved", v, of: "h", at, over: true, spots });
+  const computer = doc(10, "3|charts-1.json", [{ at: 3, from: "library" }, { at: 9, from: "own", g: 1 }]);
+  const phone = doc(20, "3|", [{ at: 3, from: "library" }, { at: 9, from: "solver", hint: true }]);
+  for (const both of [join("meta/hs-x", computer, phone), join("meta/hs-x", phone, computer)]) {
+    assert.deepEqual(both.spots.map((s) => s.from), ["library", "own"]);
+    assert.equal(both.at, 21);
+    assert.equal(join("meta/hs-x", both, phone), null, "and it does not go back and forth");
+    assert.equal(join("meta/hs-x", both, computer), null);
+  }
+  assert.equal(join("meta/hs-x", phone, { ...computer, v: "2|charts-1.json" }), null, "not with older rules");
+  assert.equal(join("meta/hs-x", phone, { ...computer, of: "another" }), null, "not of a hand that was corrected");
+  assert.deepEqual([["3|a,b", "3|a,b"], ["3|", "3|a,b"], ["3|a", "3|b"], ["3|", "4|"]].map(([a, b]) => sameRules(a, b)), [true, true, false, false]);
+});

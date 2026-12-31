@@ -3,10 +3,12 @@
 //
 //   coachPanel(ctx, {score, auto, onMatch})  -> {el, stop()}   ctx as for the tutor ({kind: "decision", decision, chosen});
 //                                      onMatch() deals a spot like this one, and brings "Check that I understood"
-//   sessionPanel(all)               -> {el, stop()}   after a run
+//   sessionPanel(all, {onTen, list}) -> {el, stop(), ideas}   after a run: what cost most, the hand that shows it, ten hands on it. Without Claude and unasked;
+//                                      onTen({spec} | {drill}) deals them, list([entry]) draws a hand that opens again on tap
 //
 // The player's Claude allowance is theirs: nothing is asked for a spot they leave within two seconds, one request
 // at a time, the same answer to the same spot is used again, and a limit silences the coach for a while.
+import { proofSay } from "./reasoning.js";
 import { isReason } from "./realise.js";
 import { h, fill } from "./util.js";
 import * as store from "./store.js";
@@ -14,14 +16,14 @@ import { settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { aiReady } from "./ai.js";
 import { className, classOf, names } from "./cards.js";
-import { actLabel, labelOf } from "./model.js";
-import { flips, rangeEquity } from "./drills.js";
+import { actLabel, labelOf, toDo } from "./model.js";
+import * as drills from "./drills.js";
 import { nearWord, openOf } from "./close-opens.js";
 import { quiz, why } from "./why.js";
 import { ON_SCREEN } from "./plain.js";
 import { worthWords } from "./defend.js";
 import { JUDGEMENT, isOff, lowStakes, meetLow } from "./low-stakes.js";
-import { remember, FEW, nearWords, review, runFacts } from "./coach-notes.js";
+import { remember, FEW, howSure, nearWords, review, runFacts, tenFor } from "./coach-notes.js";
 import { suggestions } from "./tutor-facts.js";
 import { isBeginner } from "./beginner.js";
 import { taught, worded } from "./beginner-words.js";
@@ -233,7 +235,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   let gone = false;
   let asked = null;
   let met = false; // whether what the words need has been worked out
-  const ready = rangeEquity(d, () => !gone).catch(() => {}).then(() => (met = true));
+  const ready = drills.rangeEquity(d, () => !gone).catch(() => {}).then(() => (met = true));
   // Against the players one meets at low stakes: a part of its own under the solver's reason, never mixed with it.
   const low = h("section.co-low", { hidden: true, "aria-label": "At low stakes" });
   if (!isOff()) ready.then(() => !gone && meetLow(d)).then(() => {
@@ -290,7 +292,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
     fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Right. ") : h("b.warn", "Wrong. "), unit().text(asked.after)), reasons, low, plan?.el, onMatch && understood(ctx, { onMatch, chat }), part.el);
   }
   ready.then(() => !gone && part && say());
-  flips(d).then((t) => t && (flip.textContent = unit().text(t))).catch(() => {});
+  drills.flips(d).then((t) => t && (flip.textContent = unit().text(t))).catch(() => {});
 
   const q = opt.socratic ? quiz(d) : null;
   if (q) {
@@ -303,28 +305,70 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
 
 /* ---------- after a run ---------- */
 
-/** `lean`: what lean.js says about the player on these streets; nothing is praised then that it speaks against. */
-export function sessionPanel(all, { onDrill, nameOf = (x) => x, lean = null } = {}) {
-  const r = review(all, lean);
-  if (!r.n) return { el: h("div"), stop() {} };
+/** `habit`: what the screen names above (habitOf() or leanOf() in lean.js): no other problem is named under it, and the hands to train are its own. `lean`: what lean.js says about the player on these streets; nothing is praised then that it speaks against. */
+export function sessionPanel(all, { onTen, list, lean = null, habit = null } = {}) {
+  const r = review(all, lean, habit);
+  if (!r.n) return { el: h("div"), stop() {}, ideas: [] };
   const kept = remember(r);
   const p = r.pattern;
-  const [facts, wrong] = runFacts(all, r, lean);
+  const [facts, wrong] = runFacts(all, r, lean, habit);
   const spot = (e) => `${e.d.title}: ${className(classOf(...e.d.hero.cards))}${e.d.board.length ? ` on ${names(e.d.board)}` : ""}, chose ${actLabel(e.d.acts[e.i], { pot: e.d.street ? e.d.pot : undefined }).toLowerCase()}, ${openOf(e.d)?.turned ? "better" : "solver mostly"} ${actLabel(e.d.acts[e.d.freq.indexOf(Math.max(...e.d.freq))], { pot: e.d.street ? e.d.pot : undefined }).toLowerCase()} (${nearWord(e.d, e.i) || labelOf(e.g)})`;
   const chat = new Chat({ kind: "topic", title: "Your last practice run", facts: [...facts, ...(wrong.length ? [`Answers that differed: ${wrong.map(spot).join("; ")}.`] : [])] });
   const part = talk(chat, {
     key: null, wants: settings().coach === "all" && all.length >= 5, chips: () => ["Which hand from this run matters most?", "How do I practise this?", "Give me a rule of thumb I can remember"],
-    first: () => ({ text: "What should I take from this run?", note: 'A short look back for the player, right under their score. [From the app: 60 to 90 words, no headings or lists. Start with the biggest problem, by what it cost, and how to notice it at the table. If nothing was wrong, say that in one sentence and stop there. Something that went right gets half a sentence at the end, and only if the facts count it over ten spots or more. With fewer than 20 spots, say that this proves no habit, good or bad. End with a last line of exactly this form: "Follow-ups: question | question | question"]' }),
+    first: () => ({ text: "What should I take from this run?", note: 'A short look back for the player, right under their score. [From the app: 60 to 90 words, no headings or lists. Start with the biggest problem, by what it cost, but not with the words the player has just read under their score: take the hand behind it, make them see why it was wrong, then how to notice it at the table. If nothing was wrong, say that in one sentence and stop there. Something that went right gets half a sentence at the end, and only if the facts count it over ten spots or more. With fewer than 20 spots, say that this proves no habit, good or bad. End with a last line of exactly this form: "Follow-ups: question | question | question"]' }),
   });
   // The screen says at its top how often they bet or check. A pattern of the same habit is not told a second time.
-  const told = lean && p?.id === (lean.act === "bet" ? "first-raise" : "first-x") && (!lean.street || !p.street || lean.street === p.street);
+  const told = !!habit || lean && p?.id === (lean.act === "bet" ? "first-raise" : "first-x") && (!lean.street || !p.street || lean.street === p.street);
+  const [top, next] = r.ideas;
+  let ten = null;
+  try {
+    ten = (top || r.same) && onTen ? tenFor(top || r.same, drills) : null;
+  } catch {
+    // An odd stored hand costs the button, never the summary.
+  }
   const el = h("div.co.co-run", h("h2", "What to take from it"),
-    p && !told ? h("p.co-tip", h("b", p.near === p.n ? "Against the chart: " : "Biggest problem: "), `${p.text} (${p.n} of ${p.of} spots).${nearWords(p)}${p.near === p.n ? "" : ` ${p.fix}`}${p.near === p.n ? "" : r.once ? " It was only one hand, so it may be chance." : p.n < 4 ? " A few hands prove no habit yet." : ""}`)
-      : h("p", lean ? `How often you ${lean.act} is the thing to work on, not a single hand.` : r.good < r.n ? "Some answers were wrong, but they have nothing in common." : `Nothing wrong in this run.${r.n < FEW ? ` ${r.n} ${r.n === 1 ? "spot is" : "spots are"} too few to prove that you play this well.` : ""}`),
-    r.well.length > 0 && h("ul.co-well", r.well.map((t) => h("li", icon("check"), h("span", t)))),
-    p && onDrill && r.drills.length > 0 && h("div.wrap", r.drills.map((id) => h("button.btn.small", { type: "button", onclick: () => onDrill(id) }, `Practise ${String(nameOf(id)).toLowerCase()}`))),
+    top ? lookAt(r, top, next, list)
+      : p && !told && p.near === p.n ? h("p.co-tip", h("b", "Against the chart: "), `${p.text} (${p.n} of ${p.of} spots).${nearWords(p)}`)
+        : h("p", r.same?.most ? "The habit you just read about is what to work on. It is also what cost most." : habit ? "What stands above the score is what to work on. The single mistakes come after it." : lean ? `How often you ${lean.act} is the thing to work on, not a single hand.` : r.good < r.n ? "Some answers were wrong, but they have nothing in common." : `Nothing wrong in this run.${r.n < FEW ? ` ${r.n} ${r.n === 1 ? "spot is" : "spots are"} too few to prove that you play this well.` : ""}`),
+    r.well.length > 0 && h("ul.co-well", r.well.map((t) => h("li", icon("check"), h("span", worded(t))))),
+    top && ((t) => t && h("p.soft", t))(howSure(r)),
+    ten && h("div.co-ten", h("button.btn.main", { type: "button", onclick: () => onTen(ten) }, "Ten hands on exactly this"), h("p.soft", worded(ten.say || `From the drill "${drills.drill(ten.drill).name}".`))),
     all.some((e) => e.g.score < 100) && h("div.wrap", h("button.btn.small", { type: "button", onclick: () => import("./tutor-review.js").then((m) => m.openReview(m.fromRun(all), { title: "Your last practice run" })) }, "Talk through the costliest")),
     kept && h("p.soft", h("small", "The tutor will remember this. You can delete it on the Tutor screen.")),
     part.el);
-  return { el, stop: part.stop };
+  if (isBeginner()) explainWords([...el.querySelectorAll(".co-idea p,.co-tip")]);
+  return { el, stop: part.stop, ideas: r.ideas };
+}
+/** What cost most: the idea and why it costs, what to ask next time, and the one hand that shows it. The figures come last. */
+function lookAt(r, top, next, list) {
+  const text = (t) => worded(unit().text(t));
+  const cap = (t) => t[0].toUpperCase() + t.slice(1);
+  const { e, d, i } = { e: top.hand, d: top.hand.d, i: top.hand.i };
+  const act = (a) => toDo(actLabel(a, { pot: d.street ? d.pot : undefined }));
+  const best = d.acts[d.freq.indexOf(Math.max(...d.freq))];
+  const said = top.said && proofSay({ id: top.said.i, q: typeof top.said.q === "string" ? top.said.q : "", say: typeof top.said.s === "string" ? top.said.s : "" });
+  const count = top.reason ? `${top.n === 1 ? "One hand" : `${top.n} hands`} with a reason like this${top.wrong < top.n ? `, ${top.wrong ? `in ${top.wrong} of them the play was wrong, too` : top.n === 1 ? "and the play was right all the same" : "and the plays were right all the same"}` : ""}` : `${top.n} of ${top.of} ${top.of === 1 ? "decision" : "decisions"} of this kind`;
+  const why = h("p");
+  // The words for a single hand need the ranges that met there; they were worked out when it was answered.
+  if (!said) drills.rangeEquity(d).catch(() => {}).then(() => { const w = whyOf(d, i); if (w) why.textContent = text(w); });
+  return h("div.co-idea",
+    r.both && h("p", h("b", text(r.both))),
+    h("p.co-tip", h("b", top.wrong ? "What cost most: " : "Your plays held, your thinking did not: "), text(`${top.text}. ${top.truth}`)),
+    h("p", h("b", "Next time: "), text(top.ask)),
+    h("h3", "The hand that shows it"),
+    list?.([e]),
+    h("p", text(`${said ? `${said} ` : ""}${e.g.score < 100 ? `You chose to ${act(d.acts[i])}, ${openOf(d)?.turned ? "but the better play is to" : "where the solver would mostly"} ${act(best)}.` : `To ${act(d.acts[i])} was right, but not for that reason.`}`)),
+    !said && why,
+    next && h("p", h("b", next.wrong ? "Second: " : "And a reason to watch: "), text(`${next.text}. ${next.ask}`)),
+    h("p.soft", h("small", unit().text(`${cap(count)}${top.lost > 0.05 ? `, about ${top.lost.toFixed(2)} bb given up` : ""}.`))));
+}
+/** Why the answer was wrong, in the words that stood under it. */
+function whyOf(d, i) {
+  try {
+    const w = why(d, i);
+    return w.plain?.text || w.lines[w.lead ?? 0] || "";
+  } catch {
+    return "";
+  }
 }

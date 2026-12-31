@@ -368,5 +368,5 @@ export function headline(s, a) {
 export function aheadExact(a) {
   if (a.many > 2) return `Chances to win against all ${a.many - 1} opponents at once, dealt at random and right to about two points. How the ${a.street} is played here has not been solved card by card, so no plan for betting is given.`;
   const s = a.sums();
-  return s ? `Every ${a.street} card was solved on this device, each within ${pct(s.worst, 1)} of the pot of perfect play, for a few bet sizes.` : `Chances to win come from the solver's ranges. What to do on each card needs its own solution.`;
+  return s ? `Every ${a.street} card was solved on this device, ${a.d.behind ? "behind a flop that this device solved too. That is rougher than a stored flop" : `each within ${pct(s.worst, 1)} of the pot of perfect play`}, for a few bet sizes.` : `Chances to win come from the solver's ranges. What to do on each card needs its own solution.`;
 }

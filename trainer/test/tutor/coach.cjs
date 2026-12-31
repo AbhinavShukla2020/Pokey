@@ -296,7 +296,7 @@ const claude = (opt) => {
     await p.waitForSelector(".act");
     await p.click(".pr-end");
     await p.waitForSelector(".co-run");
-    assert.match(await p.text(".co-run"), /Biggest problem:/);
+    assert.match(await p.text(".co-run"), /What cost most:|Against the chart:/);
     await done(p);
     await p.shot("run");
     const note = (await p.docs("meta")).find((x) => x.kind === "coach-notes");

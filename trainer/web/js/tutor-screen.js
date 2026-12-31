@@ -135,7 +135,7 @@ export function show(el, opt = {}) {
     const back = cut && line("Go on with your hand", cut === mineCut ? `${cut.title}, decision ${cut.at}` : `A whole hand against the solver, step ${cut.n}`, () => resume(cut.id).then(() => (last = panel.chat)));
     // The tutor asks: the one thing here that needs no idea of what to ask, so it comes first.
     const me = line("Ask me about a hand", "The tutor puts the questions: your play, your reason, then one step deeper", () => import("./tutor-ask.js").then((x) => x.startCoach()), "tf-coach");
-    const fits = h("ul.tf-asks", back, me, mine, asks[0] || quiz, walk, asks[1]);
+    const fits = h("ul.tf-asks", back, me, mine, asks[0] || quiz, asks[1]); // the whole hand to walk through waits under All topics
     const { lesson, planned } = nextLesson();
     const next = !planned && lesson; // the plan already names its own lesson
     const [plan, quizzes, look] = more({ off });
@@ -150,7 +150,7 @@ export function show(el, opt = {}) {
     const all = h("div.tf-all", { id: "tf-all", hidden: !topicsOpen },
       plan, quizzes, look,
       h("section", h("h3", "More to talk about"), h("ul.tf-asks",
-        own, hand,
+        walk, own, hand,
         line("Paste or describe a hand", "From a site, or in your own words", () => openText(bring), m ? "" : "tf-phone"),
         next && line(`Next lesson: ${next.name}`, next.sum, () => (off ? go("learn", { lesson: next.id }) : topic(next.name, next.facts || [], "Explain the main idea of this lesson with one example hand."))))),
       kept);
