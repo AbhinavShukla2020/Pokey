@@ -44,6 +44,13 @@ test("the solver's play stays the solver's, the best play is never worse, and th
       }
       const why = O.reasons(r, x, l, how, names, v.pot, (i) => K.actLabel(v.acts[i], { pot: v.pot }));
       if (process.env.SHOW) console.log(`${line.join(" ")} | ${how} ${part} | ${v.acts.map((a) => K.actLabel(a, { pot: v.pot }))} | ${x.mix.map((m) => m.map((q) => Math.round(q * 100)))} | ${r.here.worth} pot ${v.pot} | ${l.slice(0, 3).map((y) => `${y.steps}: ${y.mix.map((m) => m.map((q) => Math.round(q * 100)))}`).join(" ; ")}\n    ${why.join(" ")}\n    ${x.groups.slice(0, 3).map((g) => `${K.actLabel(v.acts[g.to], v)} for ${K.actLabel(v.acts[g.from], v)}: ${g.classes.slice(0, 8).map((c) => C.className(c.k)).join(" ")}`).join(" | ")}`);
+      // The same play against half of it, and against the solver, where it can win nothing.
+      const [full, half, none] = [r.here.worth, r.here.half, r.here.none].map(([a, b]) => b - a);
+      const risk = O.depends(r, x, "Them", v.pot);
+      if (process.env.SHOW) console.log(`    ${[full, half, none].map((y) => y.toFixed(3))} moved ${x.moved.toFixed(2)} | ${risk}`);
+      assert.ok(none < 0.003 * v.pot && Math.abs(r.here.none[0] - v.ev) < 0.02 * v.pot, `${line} ${how} ${part}: ${none}`);
+      assert.equal(!!risk, x.moved >= 0.1 && full >= 0.005 * v.pot);
+      if (risk) assert.ok(!/NaN|undefined|--|-\d/.test(risk) && risk.split(/\. /).length <= 2, risk);
       if (l.length) assert.ok(why.length && why.every((t) => /^[A-Z].*\.$/.test(t) && !/NaN|undefined/.test(t)));
     }
   }

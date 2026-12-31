@@ -552,7 +552,7 @@ impl Engine {
     /// The river that is solved, against a player who does one thing differently (locked.rs): `{op: "locked", foe: 0 or 1, how: "folds" | "calls" | "bluffs" | "strong", share: 0..1,
     /// steps: [action numbers]}` for a decision of ours. Our values are in bb from that decision on, as in [`Engine::node`]; those of the whole river from its start.
     /// `{river: [the solution's play, the play shown, the best play] against them, foe: [{steps, came: [share of their hands that gets there: solution, now], acts, mix: [solution, now], ways: how often we lead there}],
-    /// here: {came, acts, worth: [solution's play, play shown], hands: [[combo, weight, [solution], [now], [worth of each action], [solution's play, play shown], how much of their range here in the solution it beats]]}}`.
+    /// here: {came, acts, worth: [solution's play, play shown], half: the same two against somebody who does it half as much, none: and against the solution, hands: [[combo, weight, [solution], [now], [worth of each action], [solution's play, play shown], how much of their range here in the solution it beats]]}}`.
     /// Null when no river is solved, or it was bent against an opponent.
     fn locked(&self, v: &Value) -> Res<Value> {
         let Some(s) = self.solver.as_ref().filter(|_| !self.leant) else { return Ok(Value::Null) };
@@ -561,7 +561,8 @@ impl Engine {
         let me = 1 - foe;
         let how = locked::How::named(v["how"].as_str().unwrap_or("")).ok_or("unknown way to play differently")?;
         let at: Vec<usize> = v["steps"].as_array().into_iter().flatten().map(|x| x.as_u64().map(|i| i as usize).ok_or("a step must be an action number")).collect::<Result<_, _>>()?;
-        let plays = r.strays(foe, how, num(v, "share", 0.5));
+        let share = num(v, "share", 0.5);
+        let plays = r.strays(foe, how, share);
         let (river, seen) = r.against(me, &plays);
         let Some(x) = seen.get(&at) else { return Err("that is not a decision of ours on this river".into()) };
         let sum = |l: &[f64]| l.iter().sum::<f64>();
@@ -583,6 +584,14 @@ impl Engine {
         let bbs = |y: f64, i: usize| round(((y / x.meets[i].max(1e-12) + paid) / BB as f64) as f32, 1e3);
         let dealt: f64 = mine.iter().zip(&x.meets).map(|(a, b)| a * b).sum();
         let mean = |l: &[f64]| round(((l.iter().zip(&mine).map(|(a, b)| a * b).sum::<f64>() / dealt.max(1e-12) + paid) / BB as f64) as f32, 1e3);
+        // The same answer, should the other player do less of it than was assumed.
+        let ours: locked::Plays = seen.iter().map(|(at, x)| (at.clone(), x.now.clone())).collect();
+        let held = |theirs: &locked::Plays| {
+            let (a, b) = (r.holding(me, &r.plays, theirs).1, r.holding(me, &ours, theirs).1);
+            let dealt: f64 = mine.iter().zip(&a[&at].meets).map(|(a, b)| a * b).sum();
+            [&a, &b].map(|x| round(((x[&at].worth.solver.iter().zip(&mine).map(|(a, b)| a * b).sum::<f64>() / dealt.max(1e-12) + paid) / BB as f64) as f32, 1e3))
+        };
+        let (half, none) = (held(&r.strays(foe, how, share / 2.0)), held(&r.plays));
         Ok(json!({
             "river": river.iter().map(|&y| round((y / BB as f64) as f32, 1e4)).collect::<Vec<_>>(),
             "foe": theirs,
@@ -590,6 +599,8 @@ impl Engine {
                 "came": [round((sum(&r.reach(foe, &r.plays, &at)) / whole[1]) as f32, 1e4), round((sum(&r.reach(foe, &plays, &at)) / whole[1]) as f32, 1e4)],
                 "acts": acts(n),
                 "worth": [mean(&x.worth.solver), mean(&x.worth.now)],
+                "half": half,
+                "none": none,
                 "hands": (0..mine.len()).filter(|&i| mine[i] > 0.0 && x.meets[i] > 1e-9 * whole[1]).map(|i| json!([
                     r.hands[me][i].0, round(mine[i] as f32, 1e4),
                     r.plays[&at].iter().map(|a| round(a[i] as f32, 1e3)).collect::<Vec<_>>(),
