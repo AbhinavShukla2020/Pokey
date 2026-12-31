@@ -535,7 +535,7 @@ fn far(files: &[String]) {
                 if let Ok(x) = std::env::var("AGAIN") {
                     // What the app shows: this turn, and each river solved again from the ranges it is reached with.
                     let mut j = Judge::new(s, &board, &ranges, Rake::MICRO, &bk);
-                    (j.least, j.again, j.again_own) = (1e-5, [None, Some(x.parse().unwrap())], true);
+                    (j.least, j.again, j.again_own) = (std::env::var("LEAST").map_or(1e-5, |x| x.parse().unwrap()), [None, Some(x.parse().unwrap())], true);
                     let (c, t) = (j.case(&m), Instant::now());
                     let done: Vec<_> = (0..52).filter(|c| !board.contains(c)).map(|x| c.deal(x)).collect();
                     let v = c.verdict(&done.iter().collect::<Vec<_>>());
