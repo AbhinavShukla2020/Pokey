@@ -9,7 +9,7 @@ import { loadApp } from "./the-app.mjs";
 const { LATELY, comparable, thenNow, thenSay } = await import("../../web/js/leak-then.js");
 const { analyse } = await import("../../web/js/leaks.js");
 const { lateLine } = await import("../../web/js/model.js");
-const pool = poolOf();
+const pool = await poolOf();
 const app = await loadApp();
 test.after(stopWorkers);
 

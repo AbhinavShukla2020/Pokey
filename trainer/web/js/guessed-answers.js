@@ -85,7 +85,7 @@ export async function riversToday(list) {
       const v = (await openPot(id)).place(key);
       const x = v?.at(combo(...a.c));
       if (x && v.doubt !== null) {
-        const d = { street: v.street, pot: v.pot, toCall: v.toCall, acts: v.acts, freq: x.freq, ev: x.ev, limits: x.ev.map((_, i) => v.margin(x, i)), usual: v.usual(x), open: v.open, again: x.wide };
+        const d = { street: v.street, pot: v.pot, toCall: v.toCall, acts: v.acts, freq: x.freq, ev: x.ev, limits: x.ev.map((_, i) => v.margin(x, i)), ...((v.ownDoubt || x.wide) && { usual: v.usual(x) }), open: v.open, again: x.wide }; // as decision() in multiway.js
         v.acts.forEach((y, i) => plays.forEach((l, simple) => counts(grade(d, i, { simple: !!simple })) && l.add(y.t + (y.to ?? ""))));
       }
     } catch (e) {

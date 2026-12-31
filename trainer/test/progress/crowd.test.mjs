@@ -15,7 +15,7 @@ import { plan as planDay } from "../../web/js/daily.js";
 import { parse } from "../../web/js/cards.js";
 import { CHECK, againSay, checked, dueAt, dueCheck, later, proved } from "../../web/js/lesson-checks.js";
 
-const pool = poolOf();
+const pool = await poolOf();
 const app = await loadApp();
 test.after(stopWorkers);
 

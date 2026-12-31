@@ -13,7 +13,7 @@ await MW.pots;
 const ix = (await L.multiIndex()).filter((e) => e.live > 2);
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex").slice(0, 16);
 /** What the files say of the marks: raise RIVERS in model.js and write the new value here when they change, so that stored answers are looked up again. */
-const OF = { rivers: 1, marks: "" };
+const OF = { rivers: 1, marks: "9b1f479f8a5b1aff" };
 
 test("every stored river was held against longer solves with the very numbers it has", () => {
   const all = [];

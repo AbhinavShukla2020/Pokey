@@ -13,7 +13,7 @@ import { plan as planDay } from "../../web/js/daily.js";
 import { gains, nextPlan } from "../../web/js/tutor-plan.js";
 import { inOrder, nextCard, putOff } from "../../web/js/review-cards.js";
 
-const pool = poolOf();
+const pool = await poolOf();
 const app = await loadApp();
 test.after(stopWorkers);
 const some = (name, n, o = {}) => Array.from({ length: n }, (_, i) => follow(name, app, pool, 40 + i * 13, { days: 18, perDay: 45, ...o }));

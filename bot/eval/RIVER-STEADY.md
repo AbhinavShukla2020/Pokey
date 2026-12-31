@@ -38,3 +38,15 @@ Always the same play scores at most 53, 52 and 59 in the first three; in "Bettin
 ## Four players, written before their solves
 
 The two stored ones, co-btn-sb-bb and limp4, both on Kd8c5h2sTh: the same rule, rounds (240,000), seeds and line (4%). With four players the prices are sampled, so they are taken with other seeds (5 and 6) than the solves (1 and 2).
+
+| River | marks | not repeated | by how often they come up | beside | wrong | right |
+|---|---|---|---|---|---|---|
+| co-btn-sb-bb Kd8c5h2sTh | 47,983 | 993 (2.1%) | 2.9% | 114 | 32,367 → 31,830 | 15,616 → 15,046 |
+| limp4 Kd8c5h2sTh | 50,293 | 1,564 (3.1%) | 2.8% | 71 | 33,652 → 32,851 | 16,641 → 15,807 |
+
+The four longer solves left one player at most 0.05% of the pot. Another 9,433 marks have another degree in a longer solve.
+
+## So that it is not forgotten, and old answers
+
+- `keep.mjs` writes a fingerprint of the numbers into the file. `trainer/test/multiway/steady.test.mjs` fails for a river of three or more players that was stored without it, and when marks change without `RIVERS` (model.js) being raised.
+- Answers and cards from before carry no `rv`. They keep what they had only if today's file still has a grade for the play; until it was read, or without it, they have no grade. The server has no such files: there they count for nothing.
