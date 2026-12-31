@@ -357,6 +357,8 @@ export function because(d, i) {
   const open = byRanges(d, gap / stake, alt);
   // By a hair the grade can count from another size than `gap` does: what is graded wrong is never called close here.
   const called = alt === i && ((g) => counts(g) && g.score < 100)(grade(d, i));
+  // Wrong only beside another size of the same idea, which is right: the two kinds of play may still be worth the same, and nothing speaks against that idea.
+  const fit = called && m.bets[i] ? d.acts.map((_, j) => j).filter((j) => j !== i && kindOf(d.acts[j]) === kindOf(took) && d.ev[j] > d.ev[i] && m.bets[j] && ((g) => counts(g) && g.score === 100)(grade(d, j))).sort((x, y) => d.ev[y] - d.ev[x])[0] : undefined;
   const late = open && d.street > 1; // too much to call it close
   const short = open ? `${cap(rangesSay(d))} that` : "That is less than this solution can be off";
   if (!called && margin(d) > none && gap / stake < line && Math.abs(gap) / stake >= none && two(gap) !== "0") {
@@ -365,11 +367,11 @@ export function because(d, i) {
       : `The solver ${does(best)} most often here, while ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead. That is less than this solution can be off, so neither can be called a mistake.`;
     return { ...out("lean", lead + figures(m, m.bets[top] || m.bets[alt], o, true), late ? TIP.late : TIP.lean), ...(late && { late }), deep: gap > 0 ? reason() : null };
   }
-  if (!called && gap / stake < margin(d)) {
+  if ((!called || fit !== undefined) && gap / stake < margin(d)) {
     const tip = m.river ? "When two choices are worth the same, it does not matter which you took. Save your effort for spots where they differ." : TIP.same;
     const b = m.bets[top] || m.bets[alt];
     const facts = figures(m, b, o);
-    return out("same", `${cap(ing(best))} and ${ing(d.acts[alt])} are worth about the same here.${facts}`, tip);
+    return out("same", `${cap(ing(best))} and ${ing(d.acts[alt])} are worth about the same here.${facts}${fit === undefined ? "" : ` But ${theBet(m.bets[fit])} is worth ${two(d.ev[fit] - d.ev[i])} bb more than ${theBet(m.bets[i])}.`}`, tip);
   }
 
   return reason();

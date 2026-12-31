@@ -47,11 +47,17 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
       if (o.seats) { ok(/You are the big blind/.test(await text(".os-go")) && (await fits()), at("By seat offers its drill")); await p.locator(".os-go").scrollIntoViewIfNeeded(); await shot("seat", false); }
       const n = (await answers()).length;
       await tap(".hr-go button");
-      const seen = new Set();
+      const seen = new Set(), spots = [];
+      let [before, twice] = ["", false];
       for (let i = 0; i < 6; i++) {
         await p.waitForSelector(".pr:not(.done) .act:visible");
         const t = await text(".pr-spot b");
-        seen.add(t + (await p.locator(".felt .board").first().innerHTML()));
+        // Few flops ask By seat's question, so one may come again with another hand, but not at once.
+        const flop = t + (await p.locator(".felt .board").first().innerHTML());
+        twice ||= flop === before;
+        before = flop;
+        seen.add(flop + (await p.locator(".felt .card").evaluateAll((l) => l.map((c) => c.getAttribute("aria-label") || c.innerText).join(" "))));
+        spots.push(`${t}: ${await p.locator(".felt").first().evaluate((e) => [...e.querySelectorAll(".card")].map((c) => c.getAttribute("aria-label") || c.innerText.replace(/\s+/g, "")).join(" "))}`);
         if (!i) { ok(title.test(t) && note.test(await text(".pr-mixed")) && (await fits()), at(`${name}: the first spot, with what is dealt`)); await shot(name.replace(" ", "-") + "-spot", false); }
         await p.waitForTimeout(500); // a tap that comes at once belongs to the last spot
         await tap(".act:visible >> nth=0");
@@ -61,7 +67,8 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
         await tap(".pr-dock .main:visible");
       }
       await p.waitForSelector(".pr:not(.done) .act:visible");
-      ok(seen.size === 6 && !(await p.locator(".pr-mixed").count()), at(`${name}: six different spots, and the note only before the first`));
+      const again = await p.locator(".pr-mixed").count();
+      ok(seen.size === 6 && !twice && !again, at(`${name}: six different spots, and the note only before the first`) + (seen.size < 6 || twice || again ? ` ${JSON.stringify({ spots, twice, again })}` : ""));
       const all = await answers();
       ok(all.length === n + 6 && all.slice(n).every((a) => /^custom-/.test(a.d)), at(`${name}: the answers count like those of other drills`));
     }

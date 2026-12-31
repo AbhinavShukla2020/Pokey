@@ -219,6 +219,13 @@ export const REASONS = [
   ["size", /^The right idea at (?:the wrong|another) size/, () => null], // SIZES below knows both bets
   ["about the same", /are worth about the same here/, (m, t, d, b) => {
     const l = figs(m.input);
+    // Another size of what the player did is right and worth so much more: then the figures are those of the player's own bet.
+    const more = / But .+ is worth ([\d.]+) bb more than .+\.$/.exec(m.input);
+    if (more) {
+      b = t.bets[t.picked];
+      const i = t.picked;
+      if (!d.acts.some((a, j) => j !== i && kind(a) === kind(d.acts[i]) && Math.abs(d.ev[j] - d.ev[i] - more[1]) < 0.011 && model.counts(model.grade(d, j)) && model.grade(d, j).score === 100) || !(model.grade(d, i).score < 100)) return F;
+    }
     return say(Math.abs(t.gap) <= SAME(t) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
   ["a lean", /^(?:(\w+) comes out ([\d.]+) bb ahead of (\w+) here|The solver (\w+) most often here, while (\w+) comes out ([\d.]+) bb ahead)\. (?:That is less than this solution can be off|((?:Other good preflop ranges|A different answer by the other player) could change that)|(Other ranges or more bet sizes could change that)), so (?:(\w+) cannot|neither can) be called a mistake\./, (m, t, d, b) => {

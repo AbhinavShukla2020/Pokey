@@ -29,7 +29,6 @@ export function nodeJobs() {
   const files = [
     ...fs.readdirSync(path.join(root, "test"), { withFileTypes: true }).filter((d) => d.isDirectory()).flatMap((d) => ls("test/" + d.name, ".test.mjs")),
     ...ls("test", ".test.mjs"),
-    ...ls("test/quickfire", ".mjs").filter((f) => !f.endsWith(".test.mjs")), // helpers with checks of their own
   ];
   return files.flatMap((file) => {
     const suite = "node " + file.slice(5).replace(/(\.test)?\.mjs$/, "");

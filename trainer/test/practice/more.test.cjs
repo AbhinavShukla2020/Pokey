@@ -200,14 +200,24 @@ async function main() {
   await p.fill(".pr-form input[maxlength]", "Big pots");
   await p.click(".pr-form .seg >> text=\"Flop\"");
   const chip = (t) => p.click(`.pr-form .chip-btn >> text="${t}"`);
+  // The server of these tests has every kind of spot on. With it the builder only speaks of the blinds' 3-bets; as players have it, it warns.
+  const loose = () => p.textContent(".pr-loose");
   await chip("3-bet");
-  ok(/not among the most reliable/.test(await p.textContent(".pr-loose")), "spots the solver is not sure of come with a warning");
+  ok(/from the blinds/.test(await loose()), "with every kind of spot on, pots with a 3-bet from the blinds come with a warning");
+  await chip("Raised");
+  await chip("3-bet");
+  ok((await loose()) === "", "which goes away");
+  await chip("Raised");
+  await p.evaluate(() => (globalThis.pokeyAllSpots = false));
+  await chip("3-bet");
+  ok(/not among the most reliable/.test(await loose()), `spots the solver is not sure of come with a warning: "${await loose()}"`);
   await shot("builder");
   await chip("3-bet");
   await chip("4-bet"); // the pot of the stored flop
   await p.click("text=Save and play");
   await p.click("text=Deal them anyway"); // asked first, since Practice deals only sure spots by itself
   await ready(".pr-dock .act", 20000);
+  await p.evaluate(() => (globalThis.pokeyAllSpots = true));
   ok((await p.locator(".board .deal").count()) >= 3, "a stored flop is dealt");
   await shot("lead-up");
   await play({});

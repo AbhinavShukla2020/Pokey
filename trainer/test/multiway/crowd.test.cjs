@@ -39,7 +39,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       const r = await p.evaluate(() => {
         const least = matchMedia("(min-width:900px) and (pointer:fine)").matches ? 35.5 : 43.5;
         const seen = [...document.querySelectorAll(".mw-study button")].filter((e) => e.getClientRects().length && !e.closest(".grid13"));
-        return { wide: document.documentElement.scrollWidth - innerWidth, small: seen.filter((e) => e.getBoundingClientRect().height < least).map((e) => e.innerText), bad: /NaN|undefined|\bnull\b|Infinity/.exec(document.querySelector("main").innerText)?.[0],
+        return { wide: document.documentElement.scrollWidth - innerWidth, /* an explained word in a sentence: the area around it is what a finger meets */ small: seen.filter((e) => (e.matches(".term") ? parseFloat(getComputedStyle(e, "::after").height) : e.getBoundingClientRect().height) < least).map((e) => e.innerText), bad: /NaN|undefined|\bnull\b|Infinity/.exec(document.querySelector("main").innerText)?.[0],
           tiny: [...document.querySelectorAll(".mw-study :is(.runouts,.buckets,.mw-seats) *, .strip *")].filter((e) => e.getClientRects().length && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13).map((e) => e.innerText) };
       });
       ok(r.wide <= 0 && !r.small.length && !r.bad && !r.tiny.length, at(`${what} fits, with large targets and readable text`) + (r.wide > 0 || r.small.length || r.bad || r.tiny.length ? ` ${JSON.stringify(r)}` : ""));
