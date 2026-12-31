@@ -1,5 +1,14 @@
 # May a bet SIZE on a stored flop be marked?
 
+**Outcome, 31 December 2026: yes, within limits. Both marks passed both tests and are on** (`sizeMark` and `FLOP_SIZES` in trainer/web/js/menu.js).
+
+| Limits: 1.5 / 0.3 | Other ranges, 17 flops: turned / large | Four sizes, 8 flops: turned / large | How many sizes get it |
+|---|---|---|---|
+| **fine** | 1.16 / 0.07 | 0.00 / 0.00 | 43 to 44% |
+| **wrong**, too big only | 0.13 / 0.13 | 0.00 / 0.00 | 2.5% |
+
+More than half of the sizes get no mark. A bet that is too small is never called wrong. Rule: part 2. What it does not show: at the end.
+
 ## Part 1, written and committed on 30 December 2026 before any figure about sizes was looked at
 
 Asked by the user: "i want practice mode to grade bet sizing too." On turns and rivers sizes are graded. On stored flops they are not: which size is best there changes with the sizes the solver may choose from.
@@ -64,8 +73,6 @@ A mark may be switched on only if it passes both. Each is counted once by `count
 
 No verdict, but not to be hidden: "fine" in hj-bb alone turned 1.89 (4 flops), and with the charts of 23 December alone 2.14. "Wrong" rests on 14 flops that have such a mark.
 
-**Judged on sizes: not done.** The 16 solves do not exist. Until then both marks stay off (`FLOP_SIZES` in trainer/web/js/menu.js, function `sizeMark`).
-The four flops with four sizes (B) agree with both marks without a fault, but they helped to choose the rule and are no test.
 
 ## Part 3: the judgement on sizes, changed by the main session and committed before any of its solves exists (30 December 2026)
 
@@ -74,3 +81,24 @@ The four flops with four sizes (B) agree with both marks without a fault, but th
    A mark is counted here as one hand class (such as KQo) with one size at one decision of one flop, not as every combination of suits. All 8 flops have to be there.
 3. The 5% line of part 1 is about usefulness and not about truth. The main session decided before the result: a "wrong" that is true but rare may go on, because the user asked for sizes to be graded.
 4. None of the 8 was used or looked at before with other sizes or other ranges. What was counted on stored flops of these pots was only how often marks appear, from their own files.
+
+**Judged once on sizes, 31 December 2026** (part 3: 8 flops, all there, each to 0.1% of the pot). In % of the marks:
+
+| | Flops with it | Marks (hand class, size, decision) | Marked | Turned | Large | Verdict |
+|---|---|---|---|---|---|---|
+| wrong | 8 of 8 | 101 (30 were asked for) | 2.5 | 0.00 | 0.00 | passes; rare, and on all the same by the decision of part 3 |
+| fine | 8 of 8 | 1,360 | 44.0 | 0.00 | 0.00 | passes |
+
+**Is a score of nothing turned believable?** Looked at after the count:
+- The two solves of a flop differ: other values, other plays. The loss of a size moved by 0.07 to 0.20% of the pot on average and by up to 6.4% for single hands.
+- The half pot is no bystander. On utg-bb 9s6c2d it takes 69% of the bets, on co-bb 8h5d5c 54%, on btn-bb 4s3h2h 40%; on the ace-high and the all-high flop 1 to 3%.
+- Even so no size called fine loses more than 0.36% of the pot there (0.5% would have counted against it). Values are stored in steps of 0.01 bb, about 0.2% of these pots.
+- Where the rule says "cannot tell" or "wrong", 8 to 41% of the sizes really are worse there. So the silence is needed: those must not be shown as right.
+
+**What this does not show**
+- That a third or three quarters is *the* best size. Where a half pot is offered the solver often prefers it. A mark says only that a size shown is about as good as any, or clearly too big.
+- 8 flops, two a pot. With no fault in 8 flops the true share can still be above nothing. The harder of the two tests is the one with other ranges: "fine" in hj-bb alone was over the limit there (1.89, 4 flops).
+- Raises, other pots, other depths, opens far from 2.5 bb, a second raise size, opponents who play far from the solution.
+
+**Checks and cost.** The menu "four" was added to the library program (`package.py`); btn-bb4 Jh7s4s solved on the Mac and on Modal is the same in every number. $4.07 by Modal's report of the $6 allowed, nothing billed. One machine was taken away and its flop solved again.
+Solves: bot/data/deep-runs/size-flop-2026-12-30 on the Mac.

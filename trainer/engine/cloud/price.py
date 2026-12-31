@@ -20,7 +20,7 @@ HELD = {"three suits": 1.04, "three suits, pair": 0.66, "two suits": 0.64, "one 
 # Seconds of a round with 4 threads for a flop that holds so many GB with 32 bits: fitted to the same flops, scatter 0.1 in the logarithm.
 ROUND = {32: (0.226, 0.85), 16: (0.233, 0.89)}
 # Rounds against the first library's bets.
-GROWTH = {"": 1.0, "river2": 1.26, "mixed": 1.36, "three": 1.46}
+GROWTH = {"": 1.0, "river2": 1.26, "mixed": 1.36, "three": 1.46, "four": 1.6}
 
 
 def kind_of(flop):

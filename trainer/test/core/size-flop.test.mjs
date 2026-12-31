@@ -13,9 +13,10 @@ const on = (f, set = { wrong: true, fine: true }) => { globalThis.pokeyFlopSizes
 const marks = (d) => [1, 2, 3].map((i) => N.sizeMark(d, i).mark);
 const small = [[0.2, 0.7, 0.08, 0.02], [0.01, 0, 0.01, 0.05]];
 
-test("off until it is turned on, each mark by itself", () => {
-  assert.deepEqual(N.FLOP_SIZES, { wrong: false, fine: false });
-  assert.deepEqual(marks(at(...small)), ["unsure", "unsure", "unsure"]);
+test("on since both passed, and each can be turned off by itself", () => {
+  assert.deepEqual(N.FLOP_SIZES, { wrong: true, fine: true });
+  assert.deepEqual(marks(at(...small)), ["fine", "unsure", "wrong"]);
+  assert.deepEqual(on(() => marks(at(...small)), { wrong: false, fine: false }), ["unsure", "unsure", "unsure"]);
   assert.deepEqual(on(() => marks(at(...small)), { wrong: true, fine: false }), ["unsure", "unsure", "wrong"]);
   assert.deepEqual(on(() => marks(at(...small)), { wrong: false, fine: true }), ["fine", "unsure", "unsure"]);
 });
