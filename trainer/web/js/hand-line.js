@@ -163,9 +163,9 @@ export function lessonOf(story, { won = 0 } = {}) {
     cost: bad.length && bad.every((x) => x.known !== false) ? { worst: Math.max(...bad.map((x) => x.loss)), all: bad.reduce((n, x) => n + x.loss, 0) } : null,
   });
   if (!sure.length) return { id: "none", head: "No verdict on this hand", text: `None of your decisions here got a ${story.some((x) => x.rough) ? "sure " : ""}grade.${story.every((x) => x.near) ? " Each of them was too close to call." : ""} So do not read anything into how it ended.`, rule: "", low: null, cost: null };
-  // A pot won after too little money went in, or at a wrong size, was no luck: it was only too small on average.
+  // After too little money went in, or at a wrong size, it is only that the better play wins more.
   const loose = bad.some((x) => RANK[x.did] > RANK[x.best]);
-  const luck = (wrong) => (wrong && won > 0.5 ? (loose ? " You won the pot all the same, but that was luck and does not make it right: over many hands this play costs money." : " You won the pot, but on average the better play wins more.") : !wrong && won < -0.5 ? (all ? " You lost the pot, and there was nothing to do better." : " Losing the pot does not change that.") : "");
+  const luck = (wrong) => (wrong && won > 0.5 ? (loose ? " You won the pot, but one result is mostly luck: over many hands this play costs money." : " You won the pot, but on average the better play wins more.") : !wrong && won < -0.5 ? (all ? " You lost the pot, and there was nothing to do better." : " Losing the pot does not change that.") : "");
   const does = (x) => noun(x.did, x.bet);
 
   if (bad.length) {
@@ -182,8 +182,10 @@ export function lessonOf(story, { won = 0 } = {}) {
     const before = story.slice(0, k);
     if (worst.small && !big.length) return out("slip", `${bad.length > 1 ? "Small slips, the biggest" : "One small slip"} ${on(worst.street)}`, `The ${does(worst)} ${on(worst.street)} was not the best play, but it cost little.${why}`, worst.tip, worst);
     const size = worst.did === worst.best;
-    const what = size ? `The ${does(worst)} was right, its size was not.` : `The solver would ${worst.best === "raise" ? noun("raise", worst.wants) : worst.best}, you chose the ${does(worst)}.`;
-    const reason = why || (before.length ? ` ${moved(before.at(-1), worst)}` : "");
+    // Where only the size is wrong, the reason says so itself.
+    const idea = size && /^ The right idea, but too (big|small)\./.exec(why);
+    const what = idea ? `The ${does(worst)} was the right idea, but too ${idea[1]}.` : size && why ? "" : size ? `The ${does(worst)} was right, its size was not.` : `The solver would ${worst.best === "raise" ? noun("raise", worst.wants) : worst.best}, you chose the ${does(worst)}.`;
+    const reason = (idea ? why.slice(idea[0].length) : why) || (before.length ? ` ${moved(before.at(-1), worst)}` : "");
     const others = bad.length > 1 ? ` ${bad.length === 2 ? "Another mistake" : "Others"} came ${and([...new Set(bad.filter((x) => x !== worst).map((x) => x.street))].map(on))}.` : "";
     const head = next ? (dearer(worst, next) ? `The biggest mistake came ${on(worst.street)}` : `More than one mistake, and one of the big ones ${on(worst.street)}`) : `The mistake came ${on(worst.street)}`;
     const lead = next ? "" : place(story, worst);
@@ -212,7 +214,7 @@ export function lessonOf(story, { won = 0 } = {}) {
   if (put.length && last.did === "check" && put.every((x) => x.did === "raise")) return out("brake", "You bet, and stopped in time", `The ${does(put.at(-1))} ${on(put.at(-1).street)} was right, and so was the check ${on(last.street)}.${change(put.at(-1), last)}${luck(false)}`, "A bet on one street is no promise to bet the next. Ask again who calls.", key);
   if (put.length > 1 && put.every((x) => x.did === "call")) return out("calls", "You paid when the price was right", `You called ${and([...new Set(put.map((x) => on(x.street)))])}, and each call was good enough for its price.${change(first, last)}${luck(false)}`, "You need not be sure to win to call. You have to win often enough for the price.", key);
   if (sure.length > 1 && sure.every((x) => x.did === "check")) return out("quiet", "A hand for a small pot", `Checking was right each time.${change(first, last)}${luck(false)}`, "A hand that is not good enough to be paid and too good to throw away wants to see the end cheaply.", key);
-  return out("fine", all ? "Played like the solver" : "No mistake that we can see", `${only ? `The ${does(first)} ${on(first.street)} was right.` : all ? "Nothing here was a mistake." : "No graded decision was a mistake."}${flat ? " And little hung on any of them: each time another play was worth about as much." : change(first, last)}${luck(false)}`, (key || one)?.tip || last.tip, key || one || null);
+  return out("fine", all ? "Played like the solver" : "No mistake in what was graded", `${only ? `The ${does(first)} ${on(first.street)} was right.` : all ? "Nothing here was a mistake." : "No graded decision was a mistake."}${flat ? " And little hung on any of them: each time another play was worth about as much." : change(first, last)}${luck(false)}`, (key || one)?.tip || last.tip, key || one || null);
 }
 
 /** The same as facts for the tutor chat. */

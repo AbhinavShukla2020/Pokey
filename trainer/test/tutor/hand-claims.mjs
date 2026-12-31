@@ -36,10 +36,11 @@ export async function storyFaults(x, answers, story, { won = 0, sure = (e) => M.
     [new RegExp(`^The (\\w+) ${WHERE} was not the best play, but it cost little\\.$`), (m) => (named = at(m[1], m[2], bad).find((y) => y.e.g.share < 0.025))],
     [new RegExp(`^The mistake was your (\\w+) decision ${WHERE}\\.$`), (m) => { const y = all.filter((z) => z.s === STREET[m[2]])[["first", "second", "third", "fourth"].indexOf(m[1])]; return bad.length === 1 && y?.wrong && (named = y); }],
     [/^The (\w+) was right, its size was not\.$/, (m) => ((c) => c.length && (named = c.includes(named) ? named : c[0]))(bad.filter((y) => y.noun === m[1] && y.did === y.best && top([y]) !== null))],
+    [/^The (\w+) was the right idea, but too (big|small)\.$/, (m) => ((c) => c.length && (named = c.includes(named) ? named : c[0]))(bad.filter((y) => y.noun === m[1] && y.did === y.best && y.d.acts[y.i].to > y.d.acts[M.mainOf(y.d)].to === (m[2] === "big")).sort((a, b) => a.score - b.score || b.loss - a.loss))],
     [/^The solver would (\w+), you chose the (\w+)\.$/, (m) => ((c) => c.length && (named = c.includes(named) ? named : c.sort((a, b) => a.score - b.score || b.loss - a.loss)[0]))(bad.filter((y) => y.noun === m[2] && y.bestNoun === m[1]))],
     [/^(?:Another mistake|Others) came (.+)\.$/, (m) => bad.length > 1 && eq(streets(m[1]), set(bad.filter((y) => y !== named)))],
     [/^Everything after it was about a pot you should have left\.$/, () => all[0].wrong && all[0].best === "fold" && all.length > 1],
-    [/^You won the pot all the same, but that was luck and does not make it right: over many hands this play costs money\.$/, () => bad.some((y) => RANK[y.did] > RANK[y.best]) && won > 0.5],
+    [/^You won the pot, but one result is mostly luck: over many hands this play costs money\.$/, () => bad.some((y) => RANK[y.did] > RANK[y.best]) && won > 0.5],
     [/^You won the pot, but on average the better play wins more\.$/, () => bad.length && !bad.some((y) => RANK[y.did] > RANK[y.best]) && won > 0.5],
     [/^You lost the pot, and there was nothing to do better\.$/, () => !bad.length && !open.length && won < -0.5],
     [/^Losing the pot does not change that\.$/, () => !bad.length && open.length && won < -0.5],
@@ -76,7 +77,8 @@ export async function storyFaults(x, answers, story, { won = 0, sure = (e) => M.
   const tails = said.flatMap(([y, t]) => [t, t.split(/(?<=\.) (?=[A-Z0-9])/).slice(1).join(" ")].filter((z) => z && text.includes(z)).map((z) => [y, z])).sort((a, b) => b[1].length - a[1].length);
   if (tails.length) (of = tails[0][0]), (text = text.replace(tails[0][1], "\u0001"));
   for (const s of text.split(/(?<=\.) (?=[A-Z0-9])|(?<=\.) (?=\u0001)|(?<=\u0001) /).filter(Boolean)) {
-    if (s === "\u0001") { if (named !== of) out.push(`the reason belongs to another decision than the one named: ${of.d.street} and ${named?.s}`); continue; }
+    if (s === "\u0001") { if (!named && of.wrong && of.did === of.best && bad.every((y) => y.score >= of.score)) named = of; // a wrong size: its reason comes first
+      if (named !== of) out.push(`the reason belongs to another decision than the one named: ${of.d.street} and ${named?.s}`); continue; }
     const r = rules.find(([re]) => re.test(s));
     let ok = false;
     try { ok = !!r && !!r[1](r[0].exec(s)); } catch (e) { if (!(e instanceof TypeError)) throw e; }
