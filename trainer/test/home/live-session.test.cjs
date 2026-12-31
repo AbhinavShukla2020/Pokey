@@ -31,7 +31,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok((await todo()).size === 10 && /Warm-up/.test(await p.innerText(".pr-bar")), `ten hands are dealt in Practice ${at}`);
     await shot("warm");
     await p.click(".pr-dock .act");
-    await p.waitForFunction(() => import("/js/store.js").then((m) => m.get("meta", "warmup").todo.length === 9));
+    for (let i = 0; i < 50 && (await todo()).todo.length === 10; i++) await p.waitForTimeout(100); // waitForFunction takes a promise for a yes
+    ok((await todo()).todo.length === 9, `an answer takes its hand off the list ${at}`);
     await live();
     await p.waitForSelector(".nt-warm");
     ok(/9 hands left/.test(await p.innerText(".nt-warm")) && /Carry on/.test(await p.innerText(".nt-warm .btn")), `one that was left goes on ${at}`);
