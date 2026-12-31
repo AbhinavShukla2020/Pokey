@@ -57,12 +57,14 @@ function postOf(d) {
     const l = m.theirs.map(([c, w]) => [c, w * left(c)]);
     Object.assign(f, { need: pc(m.need), kept: pc(m.kept), later: m.later, beats2: pc(W(m.worse(l)) / W(l)), equity2: pc(m.wins(l)) });
   }
+  // What the hand wins against a raise by somebody who seldom raises light.
+  const raisedBy = (b) => { const l = (b.up || []).map(([c, w]) => [c, w * (look(c).group < 5 ? LEAN.light : 1)]); return W(l) > 1e-6 ? pc(m.wins(l)) : null; };
   f.bets = m.bets.map((b) => {
     if (!b || b.eq === null) return null;
     const more = b.folds.map(([c, w]) => [c, w * (paired(look(c)) ? LEAN.folds : LEAN.air)]);
     const stay = [...b.stay, ...more];
     const worse = m.worse(stay);
-    return { i: b.i, size: pc(b.size), aim: b.aim, beats: pc(b.beats), eq: pc(b.eq), fold: pc(b.fold), need: pc(b.need), better: pc(b.better), wide: pc(W(worse) / W(stay)), wideEq: pc(m.wins(stay)), pairs: W(worse.filter(([c]) => PAIRS.has(look(c).cat))) >= 0.5 * W(worse) };
+    return { i: b.i, size: pc(b.size), aim: b.aim, beats: pc(b.beats), eq: pc(b.eq), fold: pc(b.fold), need: pc(b.need), better: pc(b.better), wide: pc(W(worse) / W(stay)), wideEq: pc(m.wins(stay)), up: pc(b.raise), upEq: pc(b.eqRaise), upEq2: raisedBy(b), pairs: W(worse.filter(([c]) => PAIRS.has(look(c).cat))) >= 0.5 * W(worse) };
   });
   return f;
 }
@@ -143,18 +145,20 @@ export const adviceOf = (f) => (!f ? null : f.multi ? crowdAdvice(f) : f.street 
 function postAdvice(f) {
   const main = f.acts[f.main];
   const is = (rule, to, because, say, more) => ({ rule, from: f.main, to, because, say, ...more });
-  const same = (rule, because, say) => is(rule, f.main, because, `${SAME} ${say}`, { same: true });
+  const same = (rule, because, say, more) => is(rule, f.main, because, `${SAME} ${say}`, { same: true, ...more });
   const known = (b) => b && f.mix[b.i] >= 0.02; // what hardly any hand does has no answer worth the name in the solution
   const bets = f.bets.filter(known);
   const mine = f.bets[f.main];
   const act = f.facing ? "raise" : "bet";
   const who = (b) => (b.pairs ? "worse pairs" : "worse hands");
+  // A bet with one pair on the river, and what to do when it gets raised: only where that is another answer than against good players, whose raise the hand could still call.
+  const after = (b) => (f.street === 3 && !f.facing && f.group < 5 && b.up >= 0.05 && b.upEq >= 0.28 && b.upEq2 !== null && b.upEq2 < 0.2 ? { then: "If they raise, fold: a river raise here is rarely a bluff.", because: ["calls", "strong"] } : {});
   if (main.k === "raise" && mine) {
     if (mine.aim === "value") {
       // The next size up, as long as enough of what then calls is worse.
       const up = bets.filter((b) => b.size > mine.size * 1.2 && b.wide >= 0.58).sort((a, b) => a.size - b.size)[0];
-      if (up) return is("bigger", up.i, ["calls"], `${cap(act)} bigger with ${f.own}. Players here often call too much with ${who(up)}, so make them pay.`);
-      return mine.wide >= 0.7 ? same("value", ["calls"], `Players here often call too much with ${who(mine)}, so a ${act} earns even more.`) : null;
+      if (up) return is("bigger", up.i, ["calls"], `${cap(act)} bigger with ${f.own}. Players here often call too much with ${who(up)}, so make them pay.`, after(up));
+      return mine.wide >= 0.7 ? same("value", ["calls"], `Players here often call too much with ${who(mine)}, so a ${act} earns even more.`, after(mine)) : null;
     }
     // A small turn bet with a hand that can still improve loses little by the calls: no word on those.
     if (mine.aim === "bluff" && mine.wideEq < 0.3 && !(f.street === 2 && mine.size <= 0.5 && mine.wideEq >= 0.1)) {
@@ -168,7 +172,7 @@ function postAdvice(f) {
   }
   if (main.k === "check") {
     const good = bets.filter((b) => b.wide >= 0.62).sort((a, b) => b.size - a.size)[0];
-    if (good) return is("thin", good.i, ["calls"], `Against people who call too much, bet ${f.own} for value. They often pay with ${who(good)}, and a check lets them off.`);
+    if (good) return is("thin", good.i, ["calls"], `Against people who call too much, bet ${f.own} for value. They often pay with ${who(good)}, and a check lets them off.`, after(good));
     if (f.beats < 0.3 && !f.draw && bets.some((b) => b.aim === "bluff")) return same("no bluff", ["calls"], "A bluff works even less against players who often call too much.");
     return null;
   }
@@ -258,7 +262,7 @@ export function lowStakes(d, i, { simple } = {}) {
   // Told to bet or raise after a bet or raise that was too big: then that one is not what is meant.
   const over = wrong && !a.same && !a.size && k === "raise" && to === k && d.acts[i].to > d.acts[a.to].to + 1e-6;
   if (a.same && level(d, a.from)) return { rule: a.rule, same: true, wrong, text: a.say.replace(SAME, `Here it does matter: ${d.acts[a.from].t === "b" ? "bet" : kindOf(d.acts[a.from])}.`) };
-  return { rule: a.rule, same: !!a.same, wrong, text: [over ? a.say.replace(/\. /, ", but not this big. ") : a.say, a.but].filter(Boolean).join(" ") };
+  return { rule: a.rule, same: !!a.same, wrong, text: [over ? a.say.replace(/\. /, ", but not this big. ") : a.say, a.but, a.then].filter(Boolean).join(" ") };
 }
 
 /** Is another kind of play worth about as much? Then "play it like the solver" says nothing: the players are what decides. */

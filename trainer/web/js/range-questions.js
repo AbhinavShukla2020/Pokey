@@ -94,4 +94,4 @@ export function questionOf(d, { type, random = Math.random } = {}) {
   return null;
 }
 /** What is stored about an answer, under `asks` of a session: the choice, the right one, and the spot it was about. */
-export const record = (q, i, ms) => ({ t: Date.now(), y: q.type, k: q.d.key, p: q.d.seats[q.d.hero.seat].name, n: q.title, a: i, r: q.right, ok: q.ok.includes(i) ? 1 : 0, ms });
+export const record = (q, i, ms) => ({ t: Date.now(), y: q.type, k: q.d.key, p: q.d.seats[q.d.hero.seat].name, n: q.title, a: i, r: q.right, ok: q.ok.includes(i) ? 1 : 0, ms, ...(q.hands && { h: q.hands.join(" ") }) });

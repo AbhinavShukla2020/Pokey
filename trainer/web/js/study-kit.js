@@ -1,6 +1,6 @@
 // Pieces shared by the three study modes: the action strip, class summaries, equity, links out.
 import { h, fill, bb, pct } from "./util.js";
-import { CLASS, COMBOS, classCombos, classSize, names, rank, read, texture, groupName } from "./cards.js";
+import { CLASS, COMBOS, classCombos, classSize, names, read, groupName } from "./cards.js";
 import { actColor, actSay as sayAct, order, SEATS } from "./model.js";
 import { equity, preflop } from "./engine.js";
 import { markOf, mixFill, rangeGrid } from "./grid.js";
@@ -65,6 +65,12 @@ export function strip(items, keep) {
           x.custom && h("div.st-act", { "aria-current": "true", style: { "--c": "var(--bet1)" } }, h("i"), h("span", x.custom.replace("Raise to", "Raise")))));
     }
     const kind = x.wait ? "wait" : x.board ? "dealt" : "end";
+    // A card with one step up and down beside it: {lower, higher: a name or null, go(dir), busy: the card being worked out, or ""}
+    if (x.step) {
+      const by = (dir, to, t) => h("button.st-by", { type: "button", "data-by": dir, disabled: !to, "aria-label": `${t} card${to ? `, ${to}` : ""}`, title: `${t} card`, onclick: () => x.step.go(dir) }, h("span", { "aria-hidden": "true" }, dir < 0 ? "\u2212" : "+"));
+      return h("div.st.dealt.by", { class: cls, role: "group", "aria-label": x.title }, h("button.st-head", { type: "button", "aria-current": x.now ? "step" : undefined, "aria-label": `${x.title}. ${x.hint || ""}`, title: x.hint, onclick: x.onView }, head(x, x.title, x.step.busy || x.sub)),
+        h("div.st-step", { class: x.step.busy ? "busy" : "" }, by(-1, x.step.lower, "Lower"), h("span.cards", x.board), by(1, x.step.higher, "Higher")));
+    }
     return h("button.st", { type: "button", class: `${kind} ${cls}`, "aria-current": x.now ? "step" : undefined, "aria-label": x.wait ? `${x.wait}. ${x.hint}` : x.board ? `${x.title}. ${x.hint || ""}` : `${x.end}, ${x.sub}`, title: x.hint, onclick: x.onView },
       h("span.st-head", x.wait ? head(x, x.wait, x.stack) : x.board ? head(x, x.title, x.sub) : head(x, x.end)), x.board ? h("span.cards", x.board) : h("span.st-note", x.wait ? "Go here" : x.sub));
   }));
@@ -424,17 +430,4 @@ export function sheet(title, ...kids) {
   return dlg;
 }
 
-const highest = (b) => Math.max(...b.map(rank));
-const twin = (b) => new Set(b.map(rank)).size < b.length; // a pair or three of a kind
-const has = (t) => (b) => texture(b).includes(t);
-/** Ways to sort flops, in groups. Choices within a group add up, groups narrow each other down: [title, [[key, label, test]]] */
-export const FACETS = [
-  ["High card", [["ace", "Ace-high", (b) => highest(b) === 12], ["king", "King-high", (b) => highest(b) === 11], ["mid", "Queen or jack-high", (b) => highest(b) === 10 || highest(b) === 9], ["low", "Ten-high or lower", (b) => highest(b) <= 8]]],
-  ["Suits", [["rainbow", "Rainbow", has("rainbow")], ["two-tone", "Two-tone", has("two-tone")], ["monotone", "Monotone", has("monotone")]]],
-  ["Shape", [["paired", "Paired", twin], ["connected", "Connected", (b) => texture(b).some((t) => t === "connected" || t.startsWith("one card"))], ["dry", "Neither", (b) => !twin(b) && !texture(b).some((t) => t === "connected" || t.startsWith("one card"))]]],
-];
-/** Whether a flop passes the chosen keys. */
-export const fitsFacets = (board, keys) => FACETS.every(([, l]) => {
-  const on = l.filter(([k]) => keys.includes(k));
-  return !on.length || on.some(([, , f]) => f(board));
-});
+export { FACETS, fitsFacets } from "./flop-kinds.js";

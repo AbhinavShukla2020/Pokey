@@ -77,6 +77,7 @@ the three-dot menu, then Add to home screen or Install app.
 | `TRUST_PROXY` | off | `1` only behind a proxy that sets `X-Forwarded-For` and `X-Forwarded-Host` itself. The last address in `X-Forwarded-For` is taken as the visitor; if off behind a proxy, all visitors share one rate limit. |
 | `REQUIRE_ACCOUNT` | on when others can reach the server | Without an account there is only the sign-in screen. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | | Sign-in with Google; without both the button is hidden. Its redirect address is `PUBLIC_ORIGIN` + `/api/google/callback`. |
+| `IPHONE_SIGNIN` | off | `1` lets the iPhone app (`trainer/ios`) sign in with Google. Leave it off if nobody uses that app: another app on a phone could begin the same sign-in and would have the account of whoever completes it. |
 | `OWNER_EMAILS` | | Who may open Friends: Google accounts with one of these addresses. |
 | `ALLOW_EMAILS` | | Google addresses that may join without a code. Without an invite code nobody else can. |
 | `CLIENT_IP_HEADER` | | A header in which the host puts the visitor's address, such as `fly-client-ip` or `x-real-ip`. |
@@ -103,6 +104,11 @@ the three-dot menu, then Add to home screen or Install app.
 * **Friends** shows the owner everybody's practice hands, results, studied spots, tutor chats and estimated cost. It can change
   tutor limits and switch somebody's access off. It cannot change or delete anybody's data.
 * **Everybody is told that first** and has to agree, and it stays written in More, Account and data. The owner sees nothing of anybody who has not agreed.
+* **Challenge a friend** sends ten hands to somebody else with an account. Players see each other's names (without one, the part of the address before the @),
+  and in a challenge the other's answers to those ten hands once their own are in; nothing else. The notice says so, and everybody who agreed to
+  an older notice is asked again (`NOTICE` in `src/people.js`). A challenge goes with either account, when either removes it, or after 180 days.
+* **Daily challenge**: the answers to the ten hands of the day, one row a player and day, sent when the tenth is answered. Whoever has sent their own sees those of all others who
+  agreed to the notice, before that only how many there are. They cannot be changed, go with the account and are deleted after 60 days.
 * Deleting an account and joining again starts no new tutor share for the day and lifts no limit the owner set: a fingerprint of the address keeps both (`carried`).
 * **Moving in:** More, Account and data, "Bring your history here" takes the text of "Copy my data" from claude.ai or the file from "Download my data".
 * Somebody who was switched off and then deleted the account can be let in again with `npm run owner -- allow ben@example.com`.

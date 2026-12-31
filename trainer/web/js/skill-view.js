@@ -32,6 +32,17 @@ function bestOf(a) {
   return Object.keys(by).reduce((x, y) => (by[y] > by[x] ? y : x));
 }
 
+/** What the player may look at: the same figures as in Practice. */
+export function figures(d) {
+  const me = d.seats[d.hero.seat];
+  const { num } = unit();
+  return !d.street && !(d.view.raises > 0) ? [["Pot", num(d.pot)], ["Your stack", num(me.stack)], ["Still to act", String(d.seats.filter((x) => x !== me && !x.folded).length)]]
+    : d.toCall > 0 ? [["To call", num(d.toCall)], isBeginner() ? ["You can win", num(price(d).win)] : ["Equity you need", `${Math.round(100 * price(d).need)}%`], ["Your stack", num(me.stack)]]
+    : [["Pot", num(d.pot)], ["Your stack", num(me.stack)], ["Players in", String(d.seats.filter((x) => !x.folded).length)]];
+}
+/** What a button says for a kind of play, out of byKind(). challenge-view.js uses both. */
+export const kindName = (d, x) => (x.kind !== "raise" ? { fold: "Fold", check: "Check", call: "Call" }[x.kind] : x.all.every((j) => d.acts[j].allin) ? "All-in" : d.acts[x.i].t === "b" ? "Bet" : "Raise");
+
 /** Runs in `el`. words: {way, story} of practice.js, `review(el, attempt, exit, back)` and `keep(attempt)`. Returns {place, stop}. */
 export function startSkill(el, { words, review, keep, exit }) {
   let gone = false;
@@ -191,7 +202,6 @@ export function startSkill(el, { words, review, keep, exit }) {
       doc.open = { ...plain, q, slot };
       save();
       const kinds = byKind(d);
-      const say = (x) => (x.kind !== "raise" ? { fold: "Fold", check: "Check", call: "Call" }[x.kind] : x.all.every((j) => d.acts[j].allin) ? "All-in" : d.acts[x.i].t === "b" ? "Bet" : "Raise");
       fill(stage, h("div.pr-spot", h("b", d.title), h("span.soft", words.story(d))), pokerTable(d, { deal: true, num: unit().num }));
       fill(side, h("div.pr-wait", h("dl.bignums.pr-figs", figures(d).map(([t, v]) => h("div", h("dt", t), h("dd", v)))), h("section.pr-how", h("h3", "How you got here"), words.way(d)),
         h("p.pr-wide.pr-keys.soft", "Keys: ", h("kbd", "1"), " to ", h("kbd", String(kinds.length)), " for an action, or ", h("kbd", "f"), " ", h("kbd", "c"), " ", h("kbd", "r"))));
@@ -205,19 +215,11 @@ export function startSkill(el, { words, review, keep, exit }) {
         save();
         next();
       };
-      fill(dock, h("div.acts", kinds.map((x, i) => h("button.act", { type: "button", style: { "--c": x.kind === "raise" ? "var(--bet2)" : actColor(d.acts[x.i], d.acts) }, onclick: (ev) => pick(x, ev) }, say(x), h("small", x.kind === "call" ? unit().chips(d.toCall) : "", h("kbd", String(i + 1)))))));
+      fill(dock, h("div.acts", kinds.map((x, i) => h("button.act", { type: "button", style: { "--c": x.kind === "raise" ? "var(--bet2)" : actColor(d.acts[x.i], d.acts) }, onclick: (ev) => pick(x, ev) }, kindName(d, x), h("small", x.kind === "call" ? unit().chips(d.toCall) : "", h("kbd", String(i + 1)))))));
       now = { kinds, pick, d };
       scrollTo(0, 0);
     }
     next(again);
-  }
-  /** What the player may look at: the same figures as in Practice. */
-  function figures(d) {
-    const me = d.seats[d.hero.seat];
-    const { num } = unit();
-    return !d.street && !(d.view.raises > 0) ? [["Pot", num(d.pot)], ["Your stack", num(me.stack)], ["Still to act", String(d.seats.filter((x) => x !== me && !x.folded).length)]]
-      : d.toCall > 0 ? [["To call", num(d.toCall)], isBeginner() ? ["You can win", num(price(d).win)] : ["Equity you need", `${Math.round(100 * price(d).need)}%`], ["Your stack", num(me.stack)]]
-      : [["Pot", num(d.pot)], ["Your stack", num(me.stack)], ["Players in", String(d.seats.filter((x) => !x.folded).length)]];
   }
   const onKey = (ev) => {
     if (!now || ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey || ev.target.closest?.("input,select,textarea,[role=dialog],dialog")) return;

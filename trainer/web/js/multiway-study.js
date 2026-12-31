@@ -48,23 +48,37 @@ function trustSay() {
   const [whole, part] = [[...new Set(["flops", ...none.filter((t) => !/ with /.test(t))])], none.filter((t) => / with /.test(t))];
   const [good, near] = [2, 3].map((s) => (!shut(s) ? "" : part.some((t) => t.startsWith(["", "", "turns", "rivers"][s])) ? "other " : null));
   const rest = [good !== null && `${good}turns are a good guide`, near !== null && `${near}rivers are nearly exact`].filter(Boolean);
-  return `the ${and(whole)} are a rough guide${part.length ? `, and so are ${and(part)}` : ""}, because no solver can promise a perfect answer with this many players. Trust what most hands do, not small differences.${rest.length ? ` ${cap(rest.join(", and "))}.` : ""}${none.length ? ` Single plays are not graded on these ${and(none.filter((t) => whole.includes(t)))}${part.length ? `, nor on ${and(part)}` : ""}.` : ""}`;
+  // The same at a glance, a word for each street, and for whom it is worse.
+  const brief = ["flops", "turns", "rivers"].map((t, i) => {
+    const all = whole.includes(t);
+    const but = part.find((x) => x.startsWith(t));
+    return [cap(t), all ? "Rough guide" : i === 2 ? "Nearly exact" : "Good guide", !all && but ? `rough${but.slice(t.length)}` : ""];
+  });
+  const text = `the ${and(whole)} are a rough guide${part.length ? `, and so are ${and(part)}` : ""}, because no solver can promise a perfect answer with this many players. Trust what most hands do, not small differences.${rest.length ? ` ${cap(rest.join(", and "))}.` : ""}${none.length ? ` Single plays are not graded on these ${and(none.filter((t) => whole.includes(t)))}${part.length ? `, nor on ${and(part)}` : ""}.` : ""}`;
+  return { brief, text };
 }
 
 function list(el, ctx, ix) {
   const marked = ix.filter((x) => x.marks);
   const kinds = [...new Set(ix.map((x) => x.kind))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+  const { brief, text } = trustSay();
+  const pots = (k) => {
+    const mine = ix.filter((x) => x.kind === k);
+    return [...new Set(mine.map((x) => x.match))].map((m) => {
+      const l = mine.filter((x) => x.match === m);
+      return h("div.mw-match", h("div.mw-what", h("b", l[0].title), h("span.soft", `${l[0].live} players, ${amount(l[0].pot)} in the pot, ${num(l[0].stack)} behind`)),
+        h("div.mw-pots", l.map((x) => h("button.mw-pot", { type: "button", "aria-label": `${x.title}, flop ${x.board}${x.marks ? ", big mistakes are marked" : ""}`, onclick: () => ctx.open("multi", { id: x.id }) },
+          cardRow(parse(x.board), { small: true }), x.marks && h("small", "Marks")))));
+    });
+  };
+  const alone = kinds.filter((k) => k === "heads-up");
   fill(el, h("div.mw-list",
-    h("p.soft.mw-lead", "Pots with three or more players, solved beforehand. Pick a flop to open it."), h("p.soft.mw-lead", h("b", "How far to trust them: "), trustSay(), marked.length > 0 && ` Only on the ${marked.length} flops that say "Marks" are big mistakes marked. ${NO_MARK}`),
-    kinds.map((k) => {
-      const mine = ix.filter((x) => x.kind === k);
-      return h("section", h("h2", NAMES[k] || cap(k) + "s"), [...new Set(mine.map((x) => x.match))].map((m) => {
-        const l = mine.filter((x) => x.match === m);
-        return h("div.mw-match", h("div.mw-what", h("b", l[0].title), h("span.soft", `${l[0].live} players, ${amount(l[0].pot)} in the pot, ${num(l[0].stack)} behind`)),
-          h("div.mw-pots", l.map((x) => h("button.mw-pot", { type: "button", "aria-label": `${x.title}, flop ${x.board}${x.marks ? ", big mistakes are marked" : ""}`, onclick: () => ctx.open("multi", { id: x.id }) },
-            cardRow(parse(x.board), { small: true }), x.marks && h("small", "Marks")))));
-      }));
-    }), h("p.soft.small.mw-lead", "Turns and rivers that are not stored are solved on this device when you get there.")));
+    h("p.mw-lead", "How everybody should play when three or more see the flop. Tap a flop to open it, then follow the hand street by street."),
+    h("details.other.mw-far", h("summary", h("b", "How far to trust them"), h("span.mw-brief", brief.map(([t, w, but]) => h("span", h("span.soft", t), h("b", w), but && h("small.soft", but))))),
+      h("p", cap(text), marked.length > 0 && ` Only on the ${marked.length} flops that say "Marks" are big mistakes marked. ${NO_MARK}`), h("p", "Turns and rivers that are not stored are solved on this device when you get there. You see how good the answer is.")),
+    marked.length > 0 && h("p.soft.mw-lead", 'On flops that say "Marks", big mistakes are marked, but not all of them.'),
+    kinds.filter((k) => !alone.includes(k)).map((k) => h("section", h("h2", cap(k) + "s"), pots(k))),
+    alone.map((k) => h("details.other", h("summary", h("b", NAMES[k]), h("span.soft", "The same flops with only two players in, to see what more players change")), h("section", pots(k))))));
 }
 
 /* ---------- one pot ---------- */

@@ -199,6 +199,10 @@ const FIX = {
   "first-check1": "You let hands go by that want a bet.", "first-check-1": "Checking more keeps your checks from being weak.",
   "first-raise1": "Before a bet, name a worse hand that calls or a better one that folds.", "first-raise-1": "Look for value bets and draws you are checking.",
 };
+/** How often each action was taken, as bars, with a mark where the solver is. rows: of compare() in leaks.js */
+export const actBars = (rows, word) => rows.map((r) => h("div.tendrow", h("span", word(r.kind)),
+  h("span.track", { "aria-hidden": "true" }, h("i", { style: { width: pct(r.you, 1), background: COLOR[r.kind] } }), h("u", { style: { left: pct(r.solver, 1) } })),
+  h("span.num", h("b", pct(r.you)), h("small.soft", ` solver ${pct(r.solver)}`))));
 /** list: skills.habits() */
 export function habitsView(list, start) {
   if (!list.length) return false;
@@ -213,9 +217,7 @@ export function habitsView(list, start) {
     return h("div.tend", h("h3", title),
       !x.enough ? h("p", h("b", "Not enough spots yet. "), `${x.n} of the 25 it takes to compare.`)
         : [h("p", x.off ? [h("b", `You ${verb} ${more ? "more" : "less"} than the solver: ${Math.round(row.you * 100)} times in 100, and it does ${Math.round(row.solver * 100)}. `), FIX[`${place}-${x.off}${x.dir}`]] : [h("b", "Close to the solver. "), "What is left is within chance."]),
-          x.rows.map((r) => h("div.tendrow", h("span", word(r.kind)),
-            h("span.track", { "aria-hidden": "true" }, h("i", { style: { width: pct(r.you, 1), background: COLOR[r.kind] } }), h("u", { style: { left: pct(r.solver, 1) } })),
-            h("span.num", h("b", pct(r.you)), h("small.soft", ` solver ${pct(r.solver)}`)))),
+          actBars(x.rows, word),
           h("p.soft", h("small", `${count(x.n, "spot")}, the solver measured on the very same ones.`))]);
   };
   const draw = () => {
@@ -290,7 +292,7 @@ let pressed = null;
 
 const DAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /**
- * days: activity().days; plan {days, hands}; goal null or {name, p: focusProgress()}; act: {plan(k, v), practise(), clear()}
+ * days: activity().days; plan {days, hands}; goal null or {name, p: focusProgress(), now: is it this week's plan}; act: {plan(k, v), practise(), clear()}
  * Counts what was done and never what was missed.
  */
 export function weekView(days, dayOf, plan, goal, act) {
@@ -304,7 +306,7 @@ export function weekView(days, dayOf, plan, goal, act) {
       h("ol.wk-days", w.days.map((d, i) => h("li", { class: `${d.n ? "on" : ""} ${d.today ? "today" : ""} ${d.ahead ? "ahead" : ""}`, "aria-label": `${DAY[i]}: ${count(d.n, "spot")}${d.today ? ", today" : ""}` }, h("i", { "aria-hidden": "true" }, d.n ? String(d.n) : ""), h("small", { "aria-hidden": "true" }, DAY[i])))),
       h("p", met ? `${count(w.played, "day")} played, your aim for this week is met. Rest counts too.` : w.played ? `${count(w.played, "day")} played of the ${plan.days} you aim for.` : `Your aim is ${count(plan.days, "day")} a week, about ${plan.hands} spots each. Any day is fine.`),
       planOpen && h("div.wk-plan", step("Days a week", plan.days, 1, 7, 1, (v) => act.plan("weekDays", v)), step("Spots a day", plan.hands, 5, 300, 5, (v) => act.plan("dailyGoal", v))),
-      goal && h("div.wk-goal", h("b", `Working on: ${goal.name[0].toLowerCase() + goal.name.slice(1)}`),
+      goal && h("div.wk-goal", h("b", `${goal.now === false ? "Your goal, for another week" : "Your goal, and this week's work"}: ${goal.name[0].toLowerCase() + goal.name.slice(1)}`),
         h("p.soft", p.n < MIN_SKILL ? `${count(p.n, "spot")} since you chose it. After ${MIN_SKILL} you will see how it is going.`
           : `${per(p.per100)} ${p.unit === "hands" ? "of 100 off the solver's play" : "bb per 100"} over ${count(p.n, "spot")} since you chose it, ${per(p.before)} before.${p.better ? " Good enough to pick the next one." : p.sure === "early" ? " Still an early sign." : ""}`),
         h("div.wrap", h("button.btn.small", { type: "button", onclick: act.practise }, "Practise it"), h("button.btn.small.quiet", { type: "button", onclick: act.clear }, p.better ? "Finish this goal" : "Drop it"))));

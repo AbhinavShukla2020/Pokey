@@ -88,7 +88,7 @@ test("a small loss is close: under 1% of the pot with one river size, under 1.5%
     assert.equal(M.grade(at(b, 0.2), 1).grade, "blunder");
     assert.equal(M.grade(at(b, 0.2), 0).grade, "best");
   }
-  assert.deepEqual([0.008, 0.02].map((x) => M.grade(at(RICH, x, 2), 1).grade), ["unsure", "inaccuracy"], "a turn goes by its own line, LATE_LINE");
+  assert.deepEqual([0.008, 0.038, 0.041].map((x) => M.grade(at(RICH, x, 2), 1).grade), ["unsure", "unsure", "mistake"], "a turn goes by its own line, TURN_WRONG");
 });
 
 test("sizes are not graded, and a seldom play is never right for losing little", () => {

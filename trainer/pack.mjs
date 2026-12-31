@@ -3,7 +3,7 @@
 // That host hands out no files of raw bytes to everybody, so the charts, the solved flops and the multiway pots go out as JSON that anybody
 // can read (plain.mjs says how), and the .bin files stay behind. The charts come in two parts: what every question at 100 bb needs, and the
 // other stack sizes. All of these files and the engine get names that change with their content, and index.html says which ones belong to
-// it, so a page never meets files of another version. Nothing is written unless the very code of the app (js/worker.js, js/stored.js) makes
+// it, so a page never meets files of another version. The figures for the turn (data/turns/, data/next/) get such names, too. Nothing is written unless the very code of the app (js/worker.js, js/stored.js) makes
 // the same bytes of them again. files.json lists every script and style sheet by its content (js/start.js).
 import fs from "node:fs";
 import path from "node:path";
@@ -12,7 +12,7 @@ import zlib from "node:zlib";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { chartsText, flopLines, listText, packText, potText } from "./plain.mjs";
+import { chartsText, flopLines, listText, packPots, packText, potText } from "./plain.mjs";
 
 const HANDS = 169;
 const sha = (b) => createHash("sha256").update(b).digest("hex");
@@ -76,8 +76,12 @@ export function packFlops(flops, flopOf) {
   return text;
 }
 
-/** The most text that several flops in one file may come to, about 280 kB on the way. A flop has 12 to 80 kB. A version of the hosted copy holds 512 files (batches.mjs). */
-export const TOGETHER = 800e3;
+/**
+ * The most text in one file of flops, pots or turn cards: about 500 kB on the way, which a slow phone fetches in half a second. A version of the hosted copy holds 512
+ * files and 256 MiB (batches.mjs); with files of this size the bytes run out first.
+ */
+export const TOGETHER = 1450e3;
+export const NEXT = 1250e3; // the raiser's turn cards pack less well
 /**
  * Which flops go into one file: neighbours in the list, of one kind of pot, for as long as there is room. `list`: [{match, id, text}].
  * New flops come last in their pot, so the files before them stay as they are and nobody fetches those again.
@@ -98,12 +102,63 @@ export function together(list, most = TOGETHER) {
   return out;
 }
 
-export async function prepare(dir) {
+/**
+ * The folders of data/ whose files are of that size already. The others are cut as they were before, to the last byte, so that their names stay. A folder that comes in here
+ * gets new names for all its files, and a version holds old and new ones together while it is published: one or two folders a release (HANDOFF.md).
+ * "flops" stays out: with the large files a slow phone opens a flop in 0.74 s in place of 0.52 (measured Dec 30), and it would save about 70 files.
+ */
+export const SWITCHED = ["next", "multi"];
+/** The most text in a file of flops (and of whatever has not switched). */
+export const FLOPS = 800e3;
+
+/** The last files of the pots, where they are far from full, go together: what comes in here has flops of one pot in each file. */
+export function joined(packs, most = TOGETHER) {
+  const out = [];
+  const last = new Map(packs.map((x) => [x.match, x]));
+  const open = [];
+  for (const x of packs) {
+    if (last.get(x.match) !== x || x.size > most * 0.8) { out.push(x); continue; }
+    const o = open.find((y) => y.size + x.size <= most);
+    if (o) o.size += x.size, o.flops.push(...x.flops), (o.match = "pots");
+    else {
+      const y = { ...x, flops: [...x.flops] };
+      open.push(y), out.push(y);
+    }
+  }
+  return out;
+}
+/** Several pots as one file, each read back and compared. */
+export function packSeveral(pots, partOf) {
+  const text = packPots(pots);
+  for (const x of pots) if (partOf(text, x.id).split("\n").slice(1).join() !== x.text.split("\n").slice(1).join()) throw new Error(`${x.id} does not come out the same: nothing was written`);
+  return text;
+}
+/** The files of turn cards of one kind (next-card.mjs: a line for each flop) cut anew. `texts` in their order. Returns [[the first flop in it, text], ...]; every line stays as it is. */
+export function recut(texts, most = NEXT) {
+  const cut = texts.map((t) => { const l = t.trimEnd().split("\n"); return { about: l[1], flops: l.slice(2, -1).map((x) => x.replace(/,$/, "")) }; });
+  if (cut.some((x) => x.about !== cut[0].about)) throw new Error("turn cards of different kinds");
+  const flops = cut.flatMap((x) => x.flops);
+  const all = flops.reduce((s, x) => s + x.length, 0);
+  const each = all / Math.ceil(all / most); // files of about the same size
+  const out = [];
+  let size = Infinity;
+  flops.forEach((x, i) => {
+    if (size + x.length / 2 > each) out.push([i, []]), (size = 0);
+    out.at(-1)[1].push(x);
+    size += x.length;
+  });
+  const files = out.map(([i, l]) => [i, `{\n${cut[0].about}\n${l.join(",\n")}\n}\n`]);
+  const whole = (l) => JSON.stringify(Object.assign({}, ...l.map((x) => JSON.parse(x))));
+  if (whole(files.map(([, x]) => x)) !== whole(texts)) throw new Error("the turn cards do not come out the same: nothing was written");
+  return files;
+}
+
+export async function prepare(dir, switched = SWITCHED) {
   const at = (f) => path.join(dir, f);
   const raw = fs.readFileSync(at("data/preflop.bin"));
   const charts = pack(raw, reader(at("js/worker.js")));
   if (!charts) throw new Error("preflop.bin is of a kind that pack.mjs does not know: nothing was written");
-  const { bytesOf, entries, flopOf } = await import(pathToFileURL(at("js/stored.js")));
+  const { bytesOf, entries, flopOf, partOf } = await import(pathToFileURL(at("js/stored.js")));
   const names = {};
   const gone = ["data/preflop.bin"]; // what has another form in the copy
   const later = []; // nothing is written before everything has been checked
@@ -125,8 +180,12 @@ export async function prepare(dir) {
       return kind === "flops" ? flopFor(x.match, x.id, b) : { match: x.match, id: x.id, text: packSolved(b, bytesOf) };
     });
     const file = {};
-    for (const { match, flops } of kind === "flops" ? together(texts) : texts.map((x) => ({ flops: [x] }))) {
-      const name = kind === "flops" ? put(`${kind}/${match}-${flops.length}`, ".json", packFlops(flops, flopOf)) : put(`${kind}/${flops[0].id}`, ".json", flops[0].text);
+    const large = switched.includes(kind);
+    const packs = kind === "flops" ? (large ? joined(together(texts)) : together(texts, FLOPS))
+      : large ? together(texts.map((x) => ({ ...x, match: "pots" }))) : texts.map((x) => ({ match: x.id, flops: [x] }));
+    for (const { match, flops } of packs) {
+      const name = kind === "flops" ? put(`${kind}/${match}-${flops.length}`, ".json", packFlops(flops, flopOf))
+        : large ? put(`${kind}/${match}-${flops.length}`, ".json", packSeveral(flops, partOf)) : put(`${kind}/${match}`, ".json", flops[0].text);
       for (const x of flops) file[x.id] = name;
     }
     const l = plain.map((x) => ({ ...x, file: file[x.id] }));
@@ -135,6 +194,35 @@ export async function prepare(dir) {
     names[kind] = put(`${kind}/index`, ".json", short || `[\n${l.map((x) => JSON.stringify(x)).join(",\n")}\n]\n`);
     gone.push(list);
     page = page.replaceAll(list, names[kind]); // it is asked for ahead
+  }
+  // The turn over the flops of a pot (turns.mjs) and the turn cards behind single flops (next-card.mjs) are plain numbers already and keep every line. Their list says which file is which.
+  for (const kind of ["turns", "next"]) {
+    if (!fs.existsSync(at(`data/${kind}/index.json`))) continue;
+    const list = JSON.parse(fs.readFileSync(at(`data/${kind}/index.json`), "utf8"));
+    const files = {};
+    if (kind === "next" && switched.includes(kind)) {
+      for (const m of Object.keys(list.pots)) for (const stem of [m, `bb-${m}`]) {
+        const own = fs.readdirSync(at("data/next")).filter((f) => f.startsWith(`${stem}-`) && /^\d{1,3}\.json$/.test(f.slice(stem.length + 1))).map((f) => `data/next/${f}`).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+        if (!own.length) continue;
+        files[stem] = recut(own.map((f) => fs.readFileSync(at(f), "utf8")), stem === m ? NEXT : TOGETHER).map(([i, text], k) => [i, put(`next/${stem}-${k + 1}`, ".json", text)]);
+        gone.push(...own);
+      }
+    } else
+    // A name that has its content in it is left from an earlier copy in the same folder.
+    for (const f of fs.readdirSync(at(`data/${kind}`)).filter((x) => /-\d{1,3}\.json$/.test(x) || list.pots[x.replace(/\.json$/, "")]).sort()) {
+      const stem = f.replace(/\.json$/, "");
+      files[stem] = put(`${kind}/${stem}`, ".json", fs.readFileSync(at(`data/${kind}/${f}`)));
+      gone.push(`data/${kind}/${f}`);
+    }
+    names[kind] = put(`${kind}/index`, ".json", `${JSON.stringify({ ...list, files })}\n`);
+    gone.push(`data/${kind}/index.json`);
+  }
+  // The hands of the daily challenge (daily-ten.mjs), all days in two files {day: its file}, since a version has hardly room for more (batches.mjs). The page itself says which days are where.
+  if (fs.existsSync(at("data/day/index.json"))) {
+    const { days } = JSON.parse(fs.readFileSync(at("data/day/index.json"), "utf8"));
+    const half = Math.ceil(days.length / 2);
+    names.day = [days.slice(0, half), days.slice(half)].filter((l) => l.length).map((l) => [l[0], l.at(-1), put(`day/${l[0]}`, ".json", `{${l.map((d) => `"${d}":${fs.readFileSync(at(`data/day/${d}.json`), "utf8").trim()}`).join(",\n")}}\n`)]);
+    gone.push("data/day/index.json", ...days.map((d) => `data/day/${d}.json`));
   }
   const engine = fs.readFileSync(at("data/engine.wasm"));
   names.engine = put("engine", ".wasm", engine);
@@ -168,5 +256,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const of = (kind) => Object.keys(sizes).filter((f) => f.startsWith(`data/${kind}/`) && f !== names[kind]);
   names.tables.forEach((f, i) => console.error(`${i ? "other stacks" : "charts at 100 bb"}: ${add([sizes[f]])}`));
   for (const kind of ["flops", "multi"]) if (names[kind]) console.error(`${kind} in ${of(kind).length} files: ${add(of(kind).map((f) => sizes[f]))}`);
+  for (const [kind, what] of [["turns", "the turn over a pot"], ["next", "turn cards"]]) if (names[kind]) console.error(`${what} in ${of(kind).length} files: ${add(of(kind).map((f) => sizes[f]))}`);
   console.error("all of them come out the same to the last byte");
 }

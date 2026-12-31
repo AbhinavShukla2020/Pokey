@@ -6,8 +6,8 @@ import crypto from "node:crypto";
 
 const HOUR = 3600e3;
 const MINUTES = 10; // how long a sign-in may take from the button to the end
-const random = () => crypto.randomBytes(32).toString("base64url");
-const hash = (s) => crypto.createHash("sha256").update(s).digest("base64url");
+export const random = () => crypto.randomBytes(32).toString("base64url");
+export const hash = (s) => crypto.createHash("sha256").update(s).digest("base64url");
 const same = (a, b) => typeof a === "string" && typeof b === "string" && crypto.timingSafeEqual(crypto.createHash("sha256").update(a).digest(), crypto.createHash("sha256").update(b).digest());
 
 export class GoogleError extends Error {}
@@ -44,6 +44,20 @@ export function flows({ max = 5000 } = {}) {
       const f = this.read(req);
       all.delete(keyOf(req));
       return f;
+    },
+    /** The same without a cookie, for the iPhone app: a code it brings back itself. Read once, right or wrong. */
+    put(data, ms) {
+      if (all.size >= max) sweep();
+      if (all.size >= max) all.delete(all.keys().next().value);
+      const token = random();
+      all.set(hash(token), { ...data, until: Date.now() + ms });
+      return token;
+    },
+    pull(token) {
+      const k = typeof token === "string" ? hash(token) : "";
+      const f = all.get(k);
+      all.delete(k);
+      return f && f.until > Date.now() ? f : null;
     },
     clearCookie: (secure) => cookie("", secure, 0),
     sweep,

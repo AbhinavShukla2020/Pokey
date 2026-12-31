@@ -33,7 +33,7 @@ const WAITS = {
   "practice read": ["practice", ".pr-big"],
   "practice hand": ["practice", ".screen.practice .pr-dock button.act", ".pr-big", "attached"],
   "practice answer": ["practice", ".screen.practice .pr-dock button.act", ".pr-big"],
-  "study chart": ["study", "#main .grid13 button, #main .grid13 .cell, #main .grid13 > *"],
+  "study front": ["study", "#main .sf-flops button"],
 };
 const mid = (l) => [...l].sort((a, b) => a - b)[l.length >> 1];
 const call = async (p, body) => (await fetch(base + p, body && { method: "POST", body: JSON.stringify(body) })).json();
@@ -86,7 +86,7 @@ async function footprint(b) {
         await p.waitForTimeout(6000); // let it finish and store what it stores
         await p.close();
         [p, r] = await visit();
-      } else if (wait === "study chart") r.mb = await footprint(b);
+      } else if (wait === "study front") r.mb = await footprint(b);
       ((out[wait] ??= {})[name] ??= []).push(r);
       if (process.env.LOG) require("fs").writeFileSync(`${process.env.LOG}-${name}-${wait.replace(" ", "-")}.json`, JSON.stringify(await call("__log"), null, 1));
       await c.close();

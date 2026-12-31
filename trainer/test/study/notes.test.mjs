@@ -209,11 +209,16 @@ async function checkPair(x, y, job) {
   if (p.sides.some((s) => !s)) return assert.equal(l.length, 0), null;
   const b = N.bettor(x);
   const T = [];
+  const who = [await truth(x), await truth(y)];
+  const opens = [x, y].map((z) => z.line.find((s) => s[0] === "r")?.slice(1));
+  const differ = [who[0].A !== who[1].A, who[0].D !== who[1].D, opens[0] !== opens[1]];
+  if (!p.same) assert.equal(differ.filter(Boolean).length, 1, "more than one thing is different before these flops");
+  const before = (t, i) => (differ[0] ? `${t.A}'s raise` : differ[1] ? `${t.D}'s call` : `a ${opens[i]} bb open`);
   for (const [i, z] of [x, y].entries()) {
     const t = await truth(z);
     const d = await look(z, p.sides[i].steps);
     const behind = part(weights(d.v.reach, b, d.v.board), (c) => STRONG.includes(kindOn(COMBOS[c], d.v.board)));
-    T.push({ ...t, d, behind, go: job === "bet" ? d.bet : 1 - d.stop, on: p.same ? `on ${prettyAll(parse(z.board))}` : `after ${t.A}'s raise`, share: d.v.toCall && Math.round(((d.v.bets[b]) / z.pot) * 100), need: d.v.toCall / (d.v.pot + d.v.toCall) });
+    T.push({ ...t, d, behind, go: job === "bet" ? d.bet : 1 - d.stop, on: p.same ? `on ${prettyAll(parse(z.board))}` : `after ${before(t, i)}`, share: d.v.toCall && Math.round(((d.v.bets[b]) / z.pot) * 100), need: d.v.toCall / (d.v.pot + d.v.toCall) });
   }
   assert.notEqual(T[0].on, T[1].on);
   const at = (s) => T.find((t) => s.toLowerCase().includes(t.on.toLowerCase())) || assert.fail(`neither side is named: ${s}`);
@@ -221,12 +226,12 @@ async function checkPair(x, y, job) {
   for (const s of l) {
     const r = reader(s.text);
     if (s.id === "gap") {
-      const m = r.take(/^(.+? (?:\d+%|5%|95%)) (.+), (.+?%) (.+)\.$/);
+      const m = r.take(/^(.+? (?:\d+%|5%|95%)) (.+?), (.+?%) (.+?)\.(?=$| A gap this)/);
       within(T[0].go, m[1], s.text), within(T[1].go, m[3], s.text);
       assert.ok(m[2] === T[0].on && m[4] === T[1].on);
       const d = Math.abs(T[0].go - T[1].go);
-      if (/equally/.test(s.head)) assert.ok(d < 0.0501);
-      else { const t = at(s.head); assert.ok(t.go > other(t).go && d >= 0.0499 && /far more/.test(s.head) === d >= 0.25 - 1e-9 && /a little more/.test(s.head) === d < 0.1 - 1e-9, s.head); }
+      if (/^No clear difference/.test(s.head)) assert.ok(d < 0.1001 && r.take(/^A gap this small can come from the solving itself\.$/));
+      else { const t = at(s.head); assert.ok(t.go > other(t).go && d >= 0.0999 && /far more/.test(s.head) === d >= 0.25 - 1e-9, s.head); }
       assert.equal(/bets/.test(s.head), job === "bet");
     } else if (s.id === "why" && job === "bet") {
       const edge = (t) => t.sA - t.sD;
@@ -236,11 +241,15 @@ async function checkPair(x, y, job) {
       else if (r.take(/^.+? has a bigger edge over .+? in strong hands\.$/)) assert.ok(edge(t) - edge(other(t)) >= 0.0395 && t.go > other(t).go);
       else if (r.take(/^.+? is, if anything, less strong against .+?\. More betting does not have to mean more strength\.$/)) assert.ok(t.go > other(t).go && t.eq - other(t).eq < 0.0205 && edge(t) - edge(other(t)) < 0.0405 && (other(t).eq - t.eq >= 0.0195 || edge(other(t)) - edge(t) >= 0.0395));
       else if (r.take(/^That is about the same on both\. Look at the hands one by one\.$/)) assert.ok(Math.abs(T[0].eq - T[1].eq) < 0.0205 && Math.abs(edge(T[0]) - edge(T[1])) < 0.0405);
-      else if (r.take(/^.+? is further ahead overall, and still does not bet clearly more\.$/)) assert.ok(t.eq - other(t).eq >= 0.0195 && t.go - other(t).go < 0.0501);
+      else if (r.take(/^.+? is further ahead overall, and still does not bet clearly more\.$/)) assert.ok(t.eq - other(t).eq >= 0.0195 && t.go - other(t).go < 0.1001);
     } else if (s.id === "why") {
       assert.equal(T[0].share, T[1].share, "the price is not the same");
       if (r.take(/^The bet means less .+: fewer of the hands behind it are strong\. The price is the same on both\.$/)) { const t = at(s.text); assert.ok(t.go > other(t).go && other(t).behind - t.behind >= 0.0395); }
       else if (r.take(/^The price is the same and the hands behind the bet are not clearly weaker .+\. So look at what the caller holds\.$/)) { const t = at(s.text); assert.ok(t.go > other(t).go && other(t).behind - t.behind < 0.0405); }
+    } else if (s.id === "open") {
+      const m = r.take(/^Both come to the flop with other hands, and there is more in the pot after a ([\d.]+) bb open \(([\d.]+) against ([\d.]+) bb\)\. So this is about the whole hand and not about the flop alone\.$/);
+      const [small, big] = [x, y].sort((a, b) => a.pot - b.pot);
+      assert.ok(+m[2] === small.pot && +m[3] === big.pot && m[1] === big.line.find((s) => s[0] === "r").slice(1));
     } else if (s.id === "price") {
       const m = r.take(/^The solver mostly uses (\S+?)(?: of the pot)? (?:on|after) .+? and (\S+) (?:on|after) .+, so the price differs as well\.$/);
       assert.notEqual(T[0].share, T[1].share);
@@ -287,7 +296,7 @@ test("so is every sentence about two flops, or two seats", async () => {
   let pairs = 0;
   for (const x of sample) {
     const seats = N.others(x, all);
-    for (const y of [N.contrast(x, all) || N.alike(x, all).at(-1), seats[0]?.x].filter(Boolean)) for (const job of ["bet", "answer"]) try {
+    for (const y of [N.contrast(x, all) || N.alike(x, all).at(-1), ...["raiser", "caller", "size"].map((w) => seats.find((s) => s.what === w)?.x)].filter(Boolean)) for (const job of ["bet", "answer"]) try {
       const l = await checkPair(x, y, job);
       if (l) pairs++;
       l?.forEach((s) => (n[s.id] = (n[s.id] || 0) + 1));
@@ -295,7 +304,7 @@ test("so is every sentence about two flops, or two seats", async () => {
   }
   assert.deepEqual(bad, []);
   console.log(`${pairs} comparisons`, n);
-  assert.ok(["gap", "why", "price", "mix", "kind", "none"].every((k) => n[k]), "a kind of sentence was never tried");
+  assert.ok(["gap", "why", "price", "mix", "kind", "none", "open"].every((k) => n[k]), "a kind of sentence was never tried");
 });
 test("a flop that looks alike is of the same pot, close in rank and bet differently", () => {
   let n = 0;
@@ -310,9 +319,12 @@ test("a flop that looks alike is of the same pot, close in rank and bet differen
   }
   assert.ok(n > all.length / 4, `only ${n} of ${all.length}`);
 });
-test("other seats: the same cards, the same caller, another raiser", () => {
+test("the same flop with one thing changed before it: the raiser, the caller or the size of the open", () => {
   const l = N.others(all.find((x) => x.id === "co-bb-Jh7s4s"), all);
-  assert.deepEqual(l.map((y) => y.by).sort(), ["BTN", "HJ", "UTG"]);
+  assert.deepEqual(l.filter((y) => y.what === "raiser").map((y) => y.by).sort(), ["BTN's raise", "HJ's raise", "UTG's raise"]);
+  const k = ["raiser", "caller", "size"].map((w) => all.reduce((n, x) => n + N.others(x, all).filter((y) => y.what === w).length, 0));
+  assert.ok(k.every((n) => n > 200), `${k}`);
+  for (const x of all) for (const y of N.others(x, all)) assert.ok(y.x.board === x.board && y.x.pot_type === x.pot_type && y.x.match !== x.match, `${x.id} ${y.x.id}`);
 });
 test("one hand on both flops is read from its own suits", async () => {
   const [x, y] = ["btn-bb-Kh8s7s", "btn-bb-Ks8c3d"].map((id) => all.find((z) => z.id === id));

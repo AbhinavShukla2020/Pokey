@@ -68,6 +68,12 @@ final class History {
     }
     func drop(_ name: String) throws { try run("DELETE FROM items WHERE name = ?", [name]) }
 
+    /// Is today's session done? The page keeps it as meta/daily: {day, todo: what is left}.
+    func doneToday(_ day: String) -> Bool {
+        guard let d = get("pokey\(side):meta:daily").flatMap(Self.object), d["day"] as? String == day else { return false }
+        return (d["todo"] as? [Any])?.isEmpty ?? false
+    }
+
     // MARK: a copy to keep, and back again
 
     /// How js/store.js names things: `pokey:kind:id`, or `pokey@account:kind:id` once signed in to a server.
@@ -119,27 +125,47 @@ final class History {
     /// Adds what a copy holds. What both sides added to one document counts (join.js); else whatever is newer here stays, and
     /// nothing is deleted. All or nothing.
     func copyIn(_ data: Data) throws -> (taken: Int, kept: Int) {
-        guard let all = try? JSONSerialization.jsonObject(with: data) as? [String: Any], all["app"] as? String == "pokey", Self.kinds.contains(where: { all[$0] is [Any] }) else {
+        guard let all = try? JSONSerialization.jsonObject(with: data) as? [String: Any], all["app"] as? String == "pokey", all["docs"] is [Any] || Self.kinds.contains(where: { all[$0] is [Any] }) else {
             throw Failure(words: "This is not a copy of Pokey data. It should start with {\"app\":\"pokey\".")
         }
+        // Two shapes: lists by kind ("Copy my data"), or what a Pokey site gives as "Download my data".
+        var docs: [(kind: String, id: String, doc: [String: Any])] = []
+        if let list = all["docs"] as? [Any] {
+            for case let d as [String: Any] in list {
+                if let kind = d["kind"] as? String, Self.kinds.contains(kind), let id = d["id"] as? String, let doc = d["doc"] as? [String: Any] { docs.append((kind, id, doc)) }
+            }
+        } else {
+            for kind in Self.kinds {
+                for case var doc as [String: Any] in all[kind] as? [Any] ?? [] {
+                    if let id = doc.removeValue(forKey: "id") as? String { docs.append((kind, id, doc)) }
+                }
+            }
+        }
         let side = side
+        // As in store.js: where less was played here than in the copy, this is the new place, and the settings it began with give way.
+        func answers(_ d: [String: Any]?) -> Int { (d?["hands"] as? [Any])?.count ?? 0 }
+        let here = try self.all().filter { $0.key.hasPrefix("pokey\(side):sessions:") }.reduce(0) { $0 + answers(Self.object($1.value)) }
+        let moving = docs.filter { $0.kind == "sessions" }.reduce(0) { $0 + answers($1.doc) } > here
+        let clock = Date().timeIntervalSince1970 * 1000
         let arrives = try joiner()
         var taken = 0, kept = 0
         try run("BEGIN IMMEDIATE")
         do {
-            for kind in Self.kinds {
-                for case var doc as [String: Any] in all[kind] as? [Any] ?? [] {
-                    guard let id = doc.removeValue(forKey: "id") as? String, !id.isEmpty else { continue }
-                    let at = (doc["at"] as? NSNumber)?.doubleValue ?? 0
-                    let name = "pokey\(side):\(kind):\(id)", mark = "pokey-dirty\(side):\(kind)/\(id)"
-                    let here = get(name).flatMap { Self.object($0) == nil ? nil : $0 }
-                    let deleted = here == nil ? Double(get(mark) ?? "") ?? 0 : 0
-                    let there = String(decoding: try JSONSerialization.data(withJSONObject: doc, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
-                    guard doc["gone"] as? Bool != true, deleted <= max(at, 1), let new = try arrives("\(kind)/\(id)", here ?? "", there) else { kept += 1; continue }
-                    try set(name, new)
-                    try set(mark, "1") // so that a server hears about it too
-                    taken += 1
+            for (kind, id, read) in docs {
+                var doc = read
+                guard !id.isEmpty else { continue }
+                let name = "pokey\(side):\(kind):\(id)", mark = "pokey-dirty\(side):\(kind)/\(id)"
+                let here = get(name).flatMap { Self.object($0) == nil ? nil : $0 }
+                if moving, kind == "meta", ["settings", "profile", "plan"].contains(id) {
+                    doc["at"] = Int(max(clock, 1 + ((here.flatMap(Self.object)?["at"] as? NSNumber)?.doubleValue ?? 0)))
                 }
+                let at = (doc["at"] as? NSNumber)?.doubleValue ?? 0
+                let deleted = here == nil ? Double(get(mark) ?? "") ?? 0 : 0
+                let there = String(decoding: try JSONSerialization.data(withJSONObject: doc, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
+                guard doc["gone"] as? Bool != true, deleted <= max(at, 1), let new = try arrives("\(kind)/\(id)", here ?? "", there) else { kept += 1; continue }
+                try set(name, new)
+                try set(mark, "1") // so that a server hears about it too
+                taken += 1
             }
             try run("COMMIT")
         } catch {

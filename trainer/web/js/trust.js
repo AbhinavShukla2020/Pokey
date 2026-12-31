@@ -20,7 +20,7 @@
 import * as store from "./store.js";
 
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
-export const SURE = new Set(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise"]);
+export const SURE = new Set(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin"]);
 /** Is practice kept to them? Browser and node tests of the other drills set `pokeyAllSpots`. */
 export const onlySure = () => !globalThis.pokeyAllSpots && store.get("meta", "settings")?.allSpots !== true;
 

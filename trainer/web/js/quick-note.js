@@ -9,13 +9,13 @@ import { covered, sheet } from "./sheet.js";
 import * as store from "./store.js";
 import { MEANS } from "./seat-names.js";
 import { dollars } from "./table-money.js";
-import { DID, PLAYERS, current, dropNote, notes, saveNote, seatsNow, signedDollars, tableOf } from "./notes.js";
+import { DID, ENDS, PLAYERS, current, dropNote, notes, saveNote, seatsNow, signedDollars, tableOf } from "./notes.js";
 
 export const PEN = "M4 20l1-4.5L16.2 4.3a1.8 1.8 0 012.6 0l.9.9a1.8 1.8 0 010 2.6L8.5 19zM14 6.5L17.5 10";
 const BACK = "M9 6h10a1 1 0 011 1v10a1 1 0 01-1 1H9l-6-6zM12 9.5l5 5M17 9.5l-5 5";
-const STEPS = ["seat", "did", "players", "won", "text"];
-const NAME = { seat: "Seat", did: "Before the flop", players: "Players", won: "Result", text: "A line" };
-const ASK = { seat: "Your seat", did: "What happened before the flop?", players: "How many saw the flop, with you?", won: "What did you win or lose?", text: "Anything to remember?" };
+const STEPS = ["seat", "did", "players", "end", "won", "text"];
+const NAME = { seat: "Seat", did: "Before the flop", players: "Players", end: "The end", won: "Result", text: "A line" };
+const ASK = { seat: "Your seat", did: "What happened before the flop?", players: "How many saw the flop, with you?", end: "How did it end?", won: "What did you win or lose?", text: "Anything to remember?" };
 
 const SUIT = { s: "spades", h: "hearts", d: "diamonds", c: "clubs" };
 const PIP = { s: "\u2660", h: "\u2665", d: "\u2666", c: "\u2663" };
@@ -99,6 +99,7 @@ export function quickNote(start, done) {
     seat: () => h("div.qn-grid.four", order(n).map((p) => SEATS[n][p]).map((s) => big(s, x.seat === s, say("seat", s), { "aria-label": `${s}, ${MEANS[s]}` }))),
     did: () => h("div.qn-grid.two", DID.map(([k, t]) => big(t, x.did === k, say("did", k)))),
     players: () => h("div.qn-grid.six", PLAYERS.map(([k, t]) => big(t, x.players === k, say("players", k), { "aria-label": k ? `${t} players` : t }))),
+    end: () => h("div.qn-grid.two", ENDS.map(([k, t]) => big(t, x.end === k, say("end", k)))),
     won: () => {
       const shown = h("output.qn-sum", { "aria-live": "polite" });
       const ends = h("div.qn-grid.two");
@@ -142,7 +143,7 @@ export function quickNote(start, done) {
     if (moved && q) q.focus({ preventScroll: true });
   }
   function word(k) {
-    return k === "did" ? DID.find(([d]) => d === x.did)?.[1] : k === "players" ? (x.players === 0 ? "No flop" : `${x.players === 5 ? "5+" : x.players} players`) : k === "won" ? (x.won ? signedDollars(x.won) : "Even") : x[k];
+    return k === "end" ? ENDS.find(([e]) => e === x.end)?.[1] : k === "did" ? DID.find(([d]) => d === x.did)?.[1] : k === "players" ? (x.players === 0 ? "No flop" : `${x.players === 5 ? "5+" : x.players} players`) : k === "won" ? (x.won ? signedDollars(x.won) : "Even") : x[k];
   }
   // With a keyboard: a k u for ace-king suited (o for offsuit), or a h k d, then digits for the result.
   box.el.addEventListener("keydown", (e) => {

@@ -7,6 +7,7 @@ process.env.LISTED = "1";
 const { load, stop } = await import("../tutor/app.mjs");
 const T = await load("trust.js");
 const D = await load("drills.js");
+const L = await load("late-drills.js");
 const S = await load("store.js");
 const { isOdd } = { isOdd: (await load("model.js")).doubtful };
 after(stop);
@@ -44,7 +45,8 @@ test("an answer on any flop of the library counts just where the line before the
   for (const m of ["co-btn", "hj-btn", "utg-btn", "hj-co", "utg-co", "utg-hj", "btn-sb", "co-sb", "hj-sb", "utg-sb", "hj-btn3", "utg-btn3", "utg-co3", "utg-hj3", "utg-sb3", "hj-bb3", "utg-bb3"]) assert.ok(matches[m] && !sure.includes(m), m);
 });
 test("the list has only such drills, and all of them deal nothing else", async () => {
-  assert.deepEqual(D.DRILLS.map((d) => d.id).sort(), [...T.SURE].sort());
+  const late = L.LATE_DRILLS.map((d) => d.id); // sure too, in a list of their own: the day and Endless do not deal them by themselves
+  assert.deepEqual([...D.DRILLS.map((d) => d.id), ...late].sort(), [...T.SURE].sort());
   for (const d of D.DRILLS.filter((x) => !x.street)) for (let i = 0; i < 40; i++) {
     const x = await d.make({ wide: false });
     assert.ok(T.sureLine(x.line, { n: x.seats.length, stack: x.stackSize }), `${d.id}: ${x.key}`);
@@ -82,5 +84,5 @@ test("with all spots chosen everything is back", () => {
   assert.ok(D.DRILLS.length > T.SURE.size && D.DRILLS.some((d) => d.multi));
   S.put("meta", "settings", { allSpots: false });
   D.offer();
-  assert.equal(D.DRILLS.length, T.SURE.size);
+  assert.equal(D.DRILLS.length, T.SURE.size - L.LATE_DRILLS.length);
 });

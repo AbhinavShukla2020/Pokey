@@ -48,7 +48,7 @@ test("a habit takes five cases, and fewer are called too few", () => {
   const n = (k) => R.tally(Array.from({ length: k }, () => a("mistake", "protect", "wrong"))).habit;
   assert.equal(n(1), null);
   assert.equal(n(4).sure, false);
-  assert.match(R.reasonFacts(Array.from({ length: 4 }, () => a("mistake", "protect", "wrong"))).join(" "), /Too few/);
+  assert.match(R.reasonFacts(Array.from({ length: 4 }, () => a("mistake", "protect", "wrong"))).join(" "), /can be chance/);
   assert.equal(n(5).sure, true);
   assert.match(n(5).text, /to protect/);
   // Five wrong among many right uses is no habit.

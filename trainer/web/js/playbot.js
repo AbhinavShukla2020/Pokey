@@ -2,7 +2,7 @@
 // decisions are put to the solver and graded. No page in here; `call` is a worker's call function.
 import { bb, sum } from "./util.js";
 import { weigh } from "./preflop-why.js";
-import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
+import { COMBOS, combo, classOf, names, parse, pretty, read } from "./cards.js";
 import { guessed, sizeDoubt } from "./engine.js";
 import { openingChart } from "./seats.js";
 import { GRADES, HINT_SAY, isHint, OPEN_LIMP, RARE_SAYS, SEATS, STREETS, actSay, attempt, byKind, counts, grade, offLine, potName, preflopDecision, seatedAt } from "./model.js";
@@ -14,13 +14,40 @@ import { withNever } from "./close-opens.js";
 
 /** The kinds of opponent on offer. `mix` seats a different crowd each time. */
 export const KINDS = {
-  mix: { name: "Micro-stakes mix", text: "Loose callers, tight players, the odd wild one and a few solid regulars." },
-  balanced: { name: "Balanced", text: "Play from the solver. The hardest table." },
+  mix: { name: "Typical low stakes", text: "Call too much, and hardly raise the river without a strong hand." },
+  balanced: { name: "Solver-like", text: "Play from the solver. The hardest table." },
   station: { name: "Calling stations", text: "Call too much, rarely bet without a hand." },
   nit: { name: "Nits", text: "Wait for strong hands and fold to pressure." },
   maniac: { name: "Maniacs", text: "Bet and raise far too often." },
 };
-const CROWD = ["station", "station", "station", "nit", "nit", "balanced", "balanced", "maniac"];
+/** What has to be said about that first table. */
+export const MODEL = "How they play is our picture of low-stakes players, not a count of real ones. Your decisions are still judged by the solver. What beats this table is a judgement, and is marked as one.";
+const CROWD = ["station", "station", "station", "station", "nit", "nit", "balanced", "balanced"];
+/** At the typical table nobody raises a river bet without a set or better: the others call with a pair and fold the rest. `t` is the action as a word. */
+export function meek(h, seat, t) {
+  if (h.street !== 3 || h.cur <= 0 || t[0] !== "r") return t;
+  const { group } = read(h.holes[seat], h.board);
+  return group >= 6 ? t : group >= 2 ? "c" : "f";
+}
+/**
+ * The callers of the typical table after the flop. As the engine makes them they hardly ever bet, never raise and fold next to nothing, so that two
+ * hands in three were shown down (test/play/habits.mjs). Here they bet and raise some of their good hands, and give up more often with nothing.
+ * They still call more, and bet and raise less, than the solver. The shares are our picture, like the whole table.
+ */
+export function typical(h, seat, t, kind, random = Math.random) {
+  const l = kind === "station" && h.street > 0 && legal(h);
+  if (l && (t === "x" || t === "c")) {
+    const { group, draws } = read(h.holes[seat], h.board);
+    const draw = draws.some((d) => d.outs >= 8);
+    const u = random();
+    const size = (x) => Math.min(l.maxTo, Math.max(l.minTo, Math.round(x)));
+    if (!l.toCall) {
+      if (l.canRaise && u < (group >= 5 ? 0.7 : group === 4 ? 0.55 : group === 3 ? 0.2 : draw ? 0.2 : 0.04)) t = "b" + inBB(size(pot(h) * 0.5));
+    } else if (group < 3 && !draw && u < (group === 2 ? [0, 0.08, 0.2, 0.3] : [0, 0.35, 0.5, 0.7])[h.street]) t = "f";
+    else if (group >= 5 && l.canRaise && !h.log.some((e) => e.street === h.street && e.t === "r") && u < 0.35) t = "r" + inBB(size(h.cur * 3));
+  }
+  return meek(h, seat, t);
+}
 export const seatKind = (kind, random = Math.random) => (kind === "mix" ? CROWD[Math.floor(random() * CROWD.length)] : kind);
 
 /* ---------- requests ---------- */
@@ -196,7 +223,7 @@ export function cleaned(stats, sessions, cfg) {
  * The decisions most worth another look: graded, not close (those are never called mistakes), the dearest first.
  * `hands` is [{g: {notes}}]; gives [{r, x}].
  */
-export const worthALook = (hands, n = 3) => hands.flatMap((r) => r.g.notes.filter((x) => x.state === "graded" && GRADES[x.grade].score < 100).map((x) => ({ r, x })))
+export const worthALook = (hands, n = 3) => hands.flatMap((r) => r.g.notes.filter((x) => x.state === "graded" && !x.hint && GRADES[x.grade].score < 100).map((x) => ({ r, x })))
   .sort((a, b) => (b.x.loss || 0) - (a.x.loss || 0) || GRADES[a.x.grade].score - GRADES[b.x.grade].score).slice(0, n);
 
 /**

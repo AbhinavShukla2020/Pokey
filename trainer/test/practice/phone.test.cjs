@@ -40,7 +40,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await p.waitForSelector(".co-lead"); // the words take a moment to work out
       ok((await see(".pr-grade")).free && (await see(".co-lead")).free, `${at}verdict and the whole reason in view (${drill})`);
       if (h > 800) ok((await see(".co-tip")).free, `${at}and the rule to remember (${drill})`);
-      if (w < 500) ok(await p.evaluate(() => { const [t, n] = [".co-tip", ".pr-next"].map((q) => document.querySelector(q).getBoundingClientRect()); return t.bottom <= n.top || t.top >= n.top; }), `${at}the rule is not cut in half by Next (${drill})`);
+      if (w < 500) ok(await p.evaluate(() => { const [t, n] = [".co-tip", ".told"].map((q) => document.querySelector(q).getBoundingClientRect()); return t.bottom <= n.top || t.top >= n.top; }), `${at}the rule is not cut in half by the shares (${drill})`);
       ok(await p.evaluate(() => { const y = (q) => document.querySelector(q)?.getBoundingClientRect(); const [g, l, t, plan] = [".pr-grade", ".co-lead", ".co-tip", ".co-plan:not([hidden])"].map(y); return g.bottom <= l.top && l.bottom <= t.top && (!plan || plan.top >= t.bottom); }), `${at}verdict, reason, rule, and only then the rest of the hand (${drill})`);
       ok((await see(".pr-next")).free && (await see(".told")).free, `${at}Next and the solver's shares too (${drill})`);
       await p.evaluate(() => document.querySelector(".pr-exact").scrollIntoView({ block: "center" }));
@@ -82,6 +82,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     if (w === 390) {
       // Study: the hand under the finger and what is done with it are in one view.
       await p.evaluate(() => (location.hash = "#study"));
+      await p.click(".sf-row:has-text('Preflop')");
       await p.waitForSelector(".study .grid13");
       await p.waitForTimeout(500);
       await p.locator(".study .grid13 button").nth(47).tap();

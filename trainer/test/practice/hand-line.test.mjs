@@ -70,3 +70,22 @@ test("what moved is only told where it moved", () => {
   assert.match(L.moved(x(1, "call", "call", { beats: 0.7 }), x(2, "call", "call", { beats: 0.1, made: 0.7 })), /stayed the same, theirs got better/);
   assert.doesNotMatch(L.moved(x(1, "call", "call", { beats: 0.7 }), x(2, "call", "call", { beats: 0.1 })), /theirs got better/);
 });
+
+test("a decision without a verdict is named and never judged", () => {
+  const l = L.lessonOf([x(1, "call", "", { sure: false, wrong: false }), x(2, "call", "fold", { why: "Calling is a mistake here. They bet with better hands." })]);
+  assert.match(l.text, /Your play on the flop was not judged, so nothing here is about that\.$/);
+  assert.match(l.text, /you chose the call\. They bet with better hands\./, "the reason is there, the verdict only once");
+  assert.equal(l.head, "The mistake came on the turn");
+  const two = L.lessonOf([x(1, "check"), x(1, "call", "", { sure: false, wrong: false }), x(2, "check")], { won: -9 });
+  assert.match(two.text, /One of your two decisions on the flop was not judged/);
+  assert.doesNotMatch(two.text, /nothing to do better/);
+  // As storyOf makes it, nothing about such a decision is kept that could be said.
+  const e = L.entry({ street: 1, did: "call", bet: false, d: { acts: [{ t: "f" }, { t: "c" }], freq: [1, 0], ev: [0, -3], street: 1, pot: 5 }, i: 1, g: { grade: "blunder", score: 0, loss: 3 }, sure: false, said: { text: "Folding is better." }, low: { text: "Fold." } });
+  assert.deepEqual([e.best, e.wrong, e.loss, e.hangs, e.why, e.low], ["", false, 0, null, "", null]);
+});
+test("the note on low stakes stands only for $1/$2 and $2/$5 live, and under a mistake only when it is about that one", () => {
+  assert.deepEqual([{ live: true, bb: 2 }, { live: true, bb: 5 }, { live: true, bb: 10 }, { live: false, bb: 2 }, { live: true, bb: 2, cur: "" }].map(L.lowGame), [true, true, false, false, false]);
+  const low = { low: { text: "Fold more often." } };
+  assert.equal(L.lessonOf([x(1, "call", "call", low), x(2, "call", "fold")]).low, null);
+  assert.deepEqual(L.lessonOf([x(1, "call"), x(2, "call", "fold", low)]).low, { where: "On the turn", text: "Fold more often." });
+});

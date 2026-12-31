@@ -19,6 +19,7 @@ import { rangeMakeup } from "./tutor-facts.js";
 import { manyway } from "./tutor-why.js";
 import { guessed, preflop as askChart, sizeDoubt, solving, start } from "./engine.js";
 import { deviceFlops } from "./menu.js";
+import { borrowed } from "./seats.js";
 import { NodeView, Tree, libraryIndex, openFlop } from "./tree.js";
 import { actions, follow, inChipsOf, money, says, stakesOf } from "./hand.js";
 import { rakeWords } from "./table-money.js";
@@ -45,9 +46,9 @@ const table = (req) => {
 /* ---------- which table size the charts know ---------- */
 
 const known = new Map();
-/** Whether the charts really hold tables of n: an open from the first seat has to have trained answers. */
+/** Whether the charts really hold tables of n: an open from the first seat has to have trained answers, and not those of six seats once more (seats.js). */
 export function covers(n, chart = askChart) {
-  if (!known.has(n)) known.set(n, chart(["r2.5"], { players: n }).then((pf) => !!pf.known && !!pf.grid?.some(Boolean), () => (known.delete(n), false)));
+  if (!known.has(n)) known.set(n, chart(["r2.5"], { players: n }).then(async (pf) => !!pf.known && !!pf.grid?.some(Boolean) && !(await borrowed(n, 100, chart)), () => (known.delete(n), false)));
   return known.get(n);
 }
 /**
@@ -58,14 +59,14 @@ export async function shrink(hand, chart = askChart) {
   const all = hand.stacks.map((_, i) => i);
   if (await covers(hand.n, chart)) return { hand, keep: all, note: "" };
   const extra = hand.n - CHART;
-  if (extra > 0 && hand.hero !== undefined && hand.acts.length >= extra && hand.acts.slice(0, extra).every((t) => t === "f")) {
+  if (extra > 0 && hand.hero !== undefined && !(hand.hero >= 2 && hand.hero < 2 + extra) && hand.acts.length >= extra && hand.acts.slice(0, extra).every((t) => t === "f")) {
     const keep = all.filter((p) => p < 2 || p >= 2 + extra);
     return {
       hand: { ...hand, n: CHART, hero: keep.indexOf(hand.hero), stacks: keep.map((p) => hand.stacks[p]), acts: hand.acts.slice(extra), shown: Object.fromEntries(Object.entries(hand.shown || {}).filter(([p]) => keep.includes(+p)).map(([p, c]) => [keep.indexOf(+p), c])) },
       keep, note: `Read from the ${CHART}-player charts, because the first ${extra === 1 ? "seat" : extra + " seats"} folded`,
     };
   }
-  return { why: `The charts cover tables of up to ${CHART} players for now, and in this hand one of the first ${extra} seats did not fold.` };
+  return { why: `The charts cover tables of up to ${CHART} players for now, and in this hand ${hand.hero >= 2 && hand.hero < 2 + extra ? `you sit in one of the first ${extra} seats, which have to be played tighter` : `one of the first ${extra} seats did not fold`}. So it is not judged.` };
 }
 
 /* ---------- one hand ---------- */

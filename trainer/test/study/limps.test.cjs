@@ -11,6 +11,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const errs = [];
   p.on("pageerror", (e) => errs.push(e.message));
   await p.goto(url + "#study");
+  await p.click(".sf-row:has-text('Preflop')");
   await p.waitForSelector(".wk-acts button");
   const to = async (line) => {
     await p.evaluate((l) => import("/js/app.js").then((m) => m.go("study", { line: l, players: 6, stack: 100 })), line);

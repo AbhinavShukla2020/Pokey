@@ -84,10 +84,13 @@ export function unpack(card, l, board) {
     hands: Object.fromEntries(KINDS.map(([k], i) => [k, { w: t(l[HANDS + 2 * i]), a: l[HANDS + 1 + 2 * i] / 100 }]).filter(([, o]) => o.w >= 0.002)) };
 }
 
+/** Where a file of data/`kind`/ is: in the hosted copy names change with the content (pack.mjs), the page knows that of the list and the list all others. */
+export const placeIn = (kind, listed) => async (f) => { const kit = globalThis.window?.pokeyData; return new URL(`../${kit?.[kind] ? (f === "index" ? kit[kind] : (await listed()).files[f]) : `data/${kind}/${f}.json`}`, import.meta.url); };
+const placeOf = placeIn("turns", () => get("index"));
 const had = new Map();
 /** A file of data/turns/, fetched once. One that did not arrive is asked for again the next time. */
 function get(name) {
-  if (!had.has(name)) had.set(name, fetch(new URL(`../data/turns/${name}.json`, import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).catch((e) => (had.delete(name), Promise.reject(e))));
+  if (!had.has(name)) had.set(name, placeOf(name).then((u) => fetch(u)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).catch((e) => (had.delete(name), Promise.reject(e))));
   return had.get(name);
 }
 export const listed = () => get("index");

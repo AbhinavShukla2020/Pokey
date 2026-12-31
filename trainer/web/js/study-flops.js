@@ -11,6 +11,7 @@ import { drillLink, ev2, evIn, FACETS, fitsFacets, num, postSpec, readLine, seg,
 import { unit } from "./setup.js";
 import { go as screen } from "./app.js";
 import { sheet } from "./study-saved.js";
+import { notebook } from "./spot-note.js";
 import { walk } from "./study-walk.js";
 import { spotAt } from "./playbook-link.js";
 import { asDealt, canon, depthOf, kept, lineKey, openBook, opened } from "./flop-pool.js";
@@ -18,6 +19,7 @@ import { FEW, betFindings, betSentences } from "./facing.js";
 import { POTS as HANDS } from "./hands.js";
 import { carefulOf } from "./flop-notes.js";
 import { notesPanel } from "./flop-notes-view.js";
+import { hasNext } from "./next-card.js";
 import { NEWER, deviceFlops, noFlop, recorded, ungraded } from "./menu.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -77,6 +79,25 @@ const OTHER = deviceFlops() ? "Any other board goes to the custom solver, with t
 /** What sets a line apart from the usual one of its name: stacks, or a bigger open. */
 const deep = (x) => (depthOf(x) === 100 ? "" : `, ${depthOf(x)} bb`) + (x.note ? `, ${x.note}` : "");
 
+/** "How would you play it?": the way to paint this decision oneself first, where there is one to paint (range-spots.js). A phone has no such button over the chart. */
+const ownFirst = (x, open) => {
+  let can = null;
+  const boxes = new Map();
+  return (steps) => {
+    const key = steps.join();
+    if (!boxes.has(key)) {
+      const el = h("section.fn", { hidden: true });
+      boxes.set(key, el);
+      (can ??= import("./range-spots.js").then((m) => m.jobs([x]).map((j) => j.s.steps.join()), () => [])).then((l) => {
+        if (!l.includes(key)) return el.remove();
+        fill(el, h("h3", "How would you play it?"), h("p", "Say what each kind of hand does. Then see where you and the solver differ."), h("button.btn.small", { type: "button", onclick: () => open(steps) }, "Play this range yourself"));
+        el.hidden = false;
+      });
+    }
+    return boxes.get(key);
+  };
+};
+
 export async function show(el, opt, ctx) {
   fill(el, h("div.load", h("p", "Opening the library")));
   const ix = await everyFlop();
@@ -91,6 +112,8 @@ export async function show(el, opt, ctx) {
   if (opt.hands) return (await import("./hands-report.js")).show(el, opt, ctx, ix);
   if (opt.seats) return (await import("./openers-report.js")).show(el, opt, ctx, ix);
   if (opt.pair) return (await import("./flop-pair.js")).show(el, opt, ctx, ix);
+  if (opt.find) return (await import("./flop-find-view.js")).show(el, opt, ctx, ix);
+  if (opt.next) return (await import("./next-card-view.js")).show(el, opt, ctx, ix);
   if (opt.turns) return (await import("./turns-report.js")).show(el, opt, ctx, ix);
   if (opt.report) Object.assign(opt, { match: opt.report });
   return library(el, opt, ctx, ix);
@@ -251,9 +274,10 @@ function library(el, opt, ctx, ix) {
     h("div.wk-say", h("h2", title), h("span.soft.num", `Pot ${num(all[0].pot)}, ${num(all[0].stack)} behind`)),
     h("div.lib-bar", seg([[0, `${names[0]} first to act`], [1, `${names[1]} after a check`]], p, (v) => again({ side: v }), "Whose bets"),
       known.length > 1 && seg([["table", "Flop by flop"], ["groups", "By texture"]], opt.view, (v) => again({ view: v }), "View"),
+      h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { find: true, tex: [...opt.tex] }) }, "Find a pattern"),
       h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { facing: true, match: all[0].match }) }, "Facing a bet"),
-      HANDS.includes(all[0].match) && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { hands: true, match: all[0].match }) }, "By hand"),
-      HANDS.includes(all[0].match) && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { seats: true, match: all[0].match }) }, "By seat"),
+      HANDS.includes(all[0].match) && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { hands: true, match: all[0].match }) }, "What each hand does"),
+      HANDS.includes(all[0].match) && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { seats: true, match: all[0].match }) }, "Compare the seats"),
       HANDS.includes(all[0].match) && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { turns: true, match: all[0].match }) }, "Turn cards")),
     facets, list,
     h("div.wrap", known.length > 0 && tutorLink(facts), drillLink(postSpec({ street: 1, player: p, toCall: 0, bets: [0, 0] }, names, all[0].pot_type, all[0].players)),
@@ -265,6 +289,7 @@ function library(el, opt, ctx, ix) {
 async function flop(el, opt, ctx, x) {
   const says = h("p", { role: "status" }, `Opening ${prettyAll(x.cards)}`);
   fill(el, h("div.load", says));
+  const turns = hasNext(x);
   const tree = await bookOr(x);
   const title = `${x.who}, ${x.pot_type}${x.note ? `, ${x.note}` : ""}`;
   const depth = depthOf(x);
@@ -283,6 +308,12 @@ async function flop(el, opt, ctx, x) {
   ctx.head({ title: x.players ? `${title}, ${tableSay(x)}` : title, back: "All solved flops", onBack: () => ctx.open("flops", { match: x.match }), tools: [all.length > 1 && h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("flops", { report: x.match }) }, "Compare flops"), !x.live && !ungraded(recorded(x.betting)) && h("button.btn.small.desk", { type: "button", onclick: () => screen("range", { id: x.id, steps: (opt.steps || []).filter((s) => typeof s === "number").slice(0, 3), from: "study" }) }, "Play the whole range"), slot] });
   if (!opt.steps) opt.steps = attacker(x) ? [0] : [];
   const remember = !x.live && !ungraded(recorded(x.betting)) && notesPanel(x, await everyFlop(), { compare: (y, choose) => ctx.open("flops", { pair: [x.id, y?.id], job: "bet", choose }) });
-  const w = walk(el, { before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), plan: (v, st) => spotAt(tree, x, v, st), facts: [doubt].filter(Boolean), extra: (v, st, toLine) => [doubt && h("p.notice.odd-size", doubt), remember && v.street === 1 && remember.at(st, toLine)] });
+  const next = await turns;
+  /** To the page of all turn cards; once a bet of the flop is open or chosen, with the way through it. */
+  const toNext = (v, st) => next && v.street === 1 && h("section.fn.nc-link", h("h3", "What the next card changes"), h("p", "Which turn cards are good for whom, and what one hand does on each of the 49."), h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { next: x.id, ...(v.player === 0 && st.length > 1 && { job: "answer" }), ...(st.length > 1 && st[0] === 0 && { line: st[1] ? `0.${st[1]}.1` : "0.0" }), ...(opt.combo !== null && opt.combo !== undefined && { hand: opt.combo }) }) }, "Every turn card"));
+  const book = notebook();
+  const note = (s, st) => book.at({ key: `${x.base || x.id}|${st.join(".")}`, group: x.base || x.id, name: s.name, sub: s.sub, opts: { ...s.opts, k: null }, open: (y) => ctx.open(y.mode, structuredClone(y)) });
+  const paint = !x.live && !ungraded(recorded(x.betting)) && ownFirst(x, (steps) => screen("range", { id: x.id, steps, from: "study" }));
+  const w = walk(el, { note, before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), plan: (v, st) => spotAt(tree, x, v, st), facts: [doubt].filter(Boolean), extra: (v, st, toLine) => [doubt && h("p.notice.odd-size", doubt), paint && v.street === 1 && paint(st), remember && v.street === 1 && remember.at(st, toLine), toNext(v, st)] });
   return () => w.stop();
 }

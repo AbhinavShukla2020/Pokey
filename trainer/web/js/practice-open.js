@@ -14,7 +14,7 @@ const KEPT = ["item", "card", "again", "hard", "proxy", "rough", "wide", "step",
 /** Remember the run `o` ({mode, drill, everything, focus, since, date, title, count, streak, ids}) with the decision or range question on screen, or null between two. */
 export function keepOpen(o, d) {
   const x = d?.kind === "question" ? d.d : d;
-  const q = x && { a: attempt(x, 0), more: Object.fromEntries([...KEPT.filter((k) => d[k]).map((k) => [k, d[k]])]), ...(x !== d && { ask: { type: d.type, title: d.title, ask: d.ask, options: d.options, right: d.right, ok: d.ok, after: d.after, picks: d.picks } }) };
+  const q = x && { a: attempt(x, 0), more: Object.fromEntries([...KEPT.filter((k) => d[k]).map((k) => [k, d[k]])]), ...(x !== d && { ask: { type: d.type, title: d.title, ask: d.ask, options: d.options, right: d.right, ok: d.ok, after: d.after, picks: d.picks, ...(d.hands && { hands: d.hands }) } }) };
   store.put("meta", at(o.mode), { kind: "open", v: 1, ...o, q: q || null, t: Date.now() });
 }
 export const dropOpen = (mode) => store.get("meta", at(mode)) && store.remove("meta", at(mode));

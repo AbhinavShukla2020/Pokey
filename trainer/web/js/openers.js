@@ -18,7 +18,7 @@ import { sum } from "./util.js";
 export const SEATS = ["utg-bb", "hj-bb", "co-bb", "btn-bb"];
 /** The pots that are compared with each other. */
 export const SETS = [SEATS, [SEATS[0], SEATS.at(-1)]];
-const STRONG = new Set(["big", "set", "two", "over", "top"]);
+export const STRONG = new Set(["big", "set", "two", "over", "top"]);
 /** What trainer/hands.mjs writes for a flop before anybody acts: the raiser's equity, and the share of a good top pair or better in both ranges, in thousandths. */
 export function nowOf(reach, board, eq) {
   const strong = [1, 0].map((player) => {

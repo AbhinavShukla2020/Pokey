@@ -6,8 +6,9 @@ import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { tooClose } from "./close-opens.js";
 import { leanFact } from "./lean.js";
-import { evOfRun } from "./leaks.js";
+import { evOfRun, flatten } from "./leaks.js";
 import { reasonFacts } from "./reasons.js";
+import { reasoning, reasoningFacts } from "./reasoning.js";
 import { STREETS, counts, isAggro } from "./model.js";
 
 const DOC = "coach-notes";
@@ -25,7 +26,9 @@ export const dropNotes = () => drop(notes().map((x) => x.id));
 export const noteLines = () => {
   const l = notes().slice(0, 6);
   const first = settings().socratic ? ["The player likes to be asked first. When they bring a decision or a hand, open with one short question that leads to the point (who has more strong hands here, what are they getting paid by), then stop and wait. React to their reply before explaining. Skip this for plain factual questions, when they already answered one, or when the app asks for an explanation."] : [];
-  return [...first, ...(l.length ? [`Notes from this player's earlier practice, to mention only where they bear on the question: ${l.map((x) => `${x.text} (${day(x.t)})`).join("; ")}.`] : [])];
+  // Only what is proven about the player's reasoning: the rest stands in my_results.
+  const r = reasoning(flatten(store.all("sessions")));
+  return [...first, ...(r.lead ? reasoningFacts(r).slice(0, 2) : []), ...(l.length ? [`Notes from this player's earlier practice, to mention only where they bear on the question: ${l.map((x) => `${x.text} (${day(x.t)})`).join("; ")}.`] : [])];
 };
 
 const placeOf = (d) => (!d.street ? "pre" : d.toCall > 0.001 ? "facing" : "first");
@@ -45,7 +48,7 @@ const SAY = {
 
 /**
  * Look back at a run. all: [{d, i, g}]. Returns
- * {n, good, well: [string], pattern: {id, text, fix, n, of, drill, street} | null, once: bool, drills: [id]}
+ * {n, good, well: [string], pattern: {id, text, fix, n, of, drill, street, lost: bb where the price is known} | null, once: bool, drills: [id]}
  * `lean` (lean.js): betting or checking far more than the solver. Then choosing whether to bet is not told as something that went well.
  */
 export function review(all, lean = null) {
@@ -57,13 +60,15 @@ export function review(all, lean = null) {
     const place = placeOf(e.d);
     const id = kind(best) === kind(mine) ? "size" : `${place}-${kind(mine)}`;
     if (e.g.score < 100 && SAY[id]) {
-      const x = by.get(id) || { id, es: [], cost: 0 };
+      const x = by.get(id) || { id, es: [], cost: 0, lost: 0 };
       x.es.push(e);
       x.cost += 100 - e.g.score;
+      x.lost += e.g.loss || 0;
       by.set(id, x);
     }
   }
-  const worst = [...by.values()].sort((a, b) => b.cost - a.cost)[0];
+  // What it cost comes first. Grade points count two small slips for more than one that lost four times as much; they decide only where no price is known.
+  const worst = [...by.values()].sort((a, b) => b.lost - a.lost || b.cost - a.cost)[0];
   let pattern = null;
   if (worst) {
     const place = worst.id.split("-")[0];
@@ -73,7 +78,7 @@ export function review(all, lean = null) {
     const of = list.filter((e) => (worst.id === "size" ? isAggro(e.d.acts[e.i]) : placeOf(e.d) === place) && (!where || e.d.street === streets[0])).length;
     const count = new Map();
     worst.es.forEach((e) => count.set(e.d.drill, (count.get(e.d.drill) || 0) + 1));
-    pattern = { id: worst.id, text: SAY[worst.id][0] + where, fix: SAY[worst.id][1], n: worst.es.length, near: worst.es.filter((e) => tooClose(e.d, e.i)).length, of, street: streets.length === 1 ? streets[0] : null, drill: [...count].sort((a, b) => b[1] - a[1])[0][0] };
+    pattern = { id: worst.id, text: SAY[worst.id][0] + where, fix: SAY[worst.id][1], lost: worst.lost, n: worst.es.length, near: worst.es.filter((e) => tooClose(e.d, e.i)).length, of, street: streets.length === 1 ? streets[0] : null, drill: [...count].sort((a, b) => b[1] - a[1])[0][0] };
   }
   // What was right, best first, and only where there are enough spots to say so.
   const NAMES = { pre: "Preflop decisions", facing: "Facing bets", first: "Choosing whether to bet" };
@@ -103,7 +108,7 @@ export function runFacts(all, r, lean = null) {
   const lost = evOfRun(all).evLost;
   const out = [`A practice run of ${all.length} spots has just ended: ${all.filter((e) => e.g.score === 100).length} answers were the solver's own play${lost > 0.005 ? `, and the postflop answers gave up ${lost.toFixed(2)} bb in total` : ""}.`];
   if (lean) out.push(leanFact(lean));
-  if (r.pattern) out.push(`${r.pattern.near === r.pattern.n ? "What went against the solver most, by the app's count, and no problem yet" : "Biggest problem, the most costly pattern as counted by the app"}: ${r.pattern.text} (${r.pattern.n} of ${r.pattern.of} spots).${nearWords(r.pattern)}${r.once ? " That is a single hand, so it may be chance." : ""}`);
+  if (r.pattern) out.push(`${r.pattern.near === r.pattern.n ? "What went against the solver most, by the app's count, and no problem yet" : r.pattern.lost > 0.005 ? `Biggest problem, the pattern that gave up most (${r.pattern.lost.toFixed(2)} bb where the cost is known)` : "Biggest problem, by how badly it was graded; what it cost is not known"}: ${r.pattern.text} (${r.pattern.n} of ${r.pattern.of} spots).${nearWords(r.pattern)}${r.once ? " That is a single hand, so it may be chance." : ""}`);
   if (r.well.length) out.push(`Right, over ten spots or more: ${r.well.join(" ")}`);
   if (r.n < FEW) out.push(`${r.n} graded spots are too few to prove a habit, good or bad.`);
   out.push(...reasonFacts(all.map((e) => e.a || {})));

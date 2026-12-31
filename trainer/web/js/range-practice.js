@@ -12,8 +12,10 @@ import { actLabel, evs, members, mixLine, seg, stack, tutorLink } from "./study-
 import { unit } from "./setup.js";
 import { waitShape } from "./waiting.js";
 import { roughness } from "./tutor-facts.js";
-import { KINDS, MIX, beside, blind, judge, levelOf, lineup, plain, telling } from "./range-score.js";
+import { KINDS, MIX, manyOf, beside, blind, judge, levelOf, lineup, plain, telling } from "./range-score.js";
 import { keep, kept as past } from "./range-progress.js";
+import { sureEntry } from "./drills.js";
+import { onlySure } from "./trust.js";
 import { deal, jobs, keyOf, potsOf, similarTo, spotAt, turnsOf, usable } from "./range-spots.js";
 import { explain } from "./range-words.js";
 import { styles } from "./range-style.js";
@@ -256,17 +258,23 @@ export async function show(el, opt = {}) {
     const r = judge(l, paint);
     const k = keyOf(x);
     const before = past().filter((y) => y.k === k).at(-1);
-    const how = levelOf(l, r.lost);
+    // The levels were measured on flops only. On a turn there are the marks of the hands and the cost, and no word for the whole until it is measured too.
+    const how = x.s.card ? null : levelOf(l, r.lost);
     const kinds = beside(l, r);
-    keep({ k, l: Math.round(r.lost * 1e5) / 1e5, r: Math.round(r.right * 1000) / 1000, v: how.n, s: x.s.card ? 2 : 1, o: kinds.filter((y) => y.say === "off").map((y) => y.id), ms });
+    // In a pot the solver is not sure enough of (trust.js) the two ranges are only shown next to each other: no mark, no cost, and nothing is kept.
+    const judged = sureEntry(x.e) || !onlySure();
+    if (judged) keep({ k, l: Math.round(r.lost * 1e5) / 1e5, r: Math.round(r.right * 1000) / 1000, ...(how && { v: how.n }), s: x.s.card ? 2 : 1, o: kinds.filter((y) => y.say === "off").map((y) => y.id), ms });
     const flat = blind(l);
     const u = unit();
     const per = r.lost * l.pot * 100;
+    const dearest = [...kinds].filter((y) => y.say === "off").sort((a, b) => b.lost - a.lost)[0];
+    const off = [...kinds].filter((y) => y.w >= 0.02).map((y) => ({ y, d: Math.abs(y.mine[l.rest] - y.solver[l.rest]) })).sort((a, b) => b.d - a.d)[0];
     const inBb = (n) => (u.money ? u.say(n) : `${n < 10 ? n.toFixed(1) : n.toFixed(0)} bb`);
     const cost = inBb(per);
     const lines = [
-      how.n === 0 ? "Next to nothing given up." : `It costs you about ${cost} for every 100 hands you play here.`,
-      how.n > 1 && r.lost > flat.lost * 1.05 && `${ING(acts[flat.i], l.pot)} with every single hand would have lost you less.`,
+      !how ? per >= 0.05 && "That is what these choices give up against the solver's." : how.n === 0 ? "Next to nothing given up." : `It costs you about ${cost} for every 100 hands you play here.`,
+      dearest && dearest.lost * l.pot * 100 >= 0.05 && `The most expensive part: ${dearest.name.toLowerCase()}, about ${inBb(dearest.lost * l.pot * 100)} of it.`,
+      how?.n > 1 && r.lost > flat.lost * 1.05 && `${ING(acts[flat.i], l.pot)} with every single hand would have lost you less.`,
       before && `Last time on this flop: ${before.l > r.lost + 1e-5 ? "worse than this" : before.l < r.lost - 1e-5 ? "better than this" : "the same"}.`,
     ];
     const count = `${pct(r.right)} of your hands played right, ${pct(r.wrong)} wrong${r.open > 0.005 ? `, ${pct(r.open)} not judged because the solution cannot tell` : ""}. Where two plays are worth the same, either is right.`;
@@ -274,11 +282,11 @@ export async function show(el, opt = {}) {
     const agg = (m) => m.reduce((t, f, i) => t + (isAggro(acts[i]) ? f : 0), 0);
     const [mineUp, theirUp] = [agg(r.mix), agg(r.solver)];
     const word = acts.some((a) => a.t === "b") ? "bet" : "raise";
-    const loose = how.n < 2 && Math.abs(mineUp - theirUp) > 0.15 && `You ${word} ${mineUp > theirUp ? "far more" : "far less"} often than the solver, and that is fine here: most of those hands earn about the same either way.`;
+    const loose = how?.n < 2 && Math.abs(mineUp - theirUp) > 0.15 && `You ${word} ${mineUp > theirUp ? "far more" : "far less"} often than the solver, and that is fine here: most of those hands earn about the same either way.`;
 
     const rough = roughness({ key: `${x.e.id}|`, entry: x.e, title: x.e.pot_type, street: x.s.card ? 2 : 1 });
     const cellBox = h("div.rp-cell", { "aria-live": "polite" });
-    let look = r.wrong > 0.004 ? "cost" : "solver";
+    let look = judged && r.wrong > 0.004 ? "cost" : "solver";
     let only = null; // the hands of one misunderstanding
     let picked = null;
     const by = new Map(); // a hand that was to do both stands twice, as two halves
@@ -310,7 +318,7 @@ export async function show(el, opt = {}) {
       grid.paint();
       key.textContent = only ? "Only the hands of that mistake are lit." : look === "cost" ? "The redder, the more the hand gave up. Tap one for its numbers." : look === "you" ? "What you chose." : "How often the solver does each. Tap a hand for its numbers.";
     }
-    const tabs = seg([["cost", "What it cost"], ["you", "You"], ["solver", "Solver"]], look, (v) => ((look = v), chart()), "Chart");
+    const tabs = seg([judged && ["cost", "What it cost"], ["you", "You"], ["solver", "Solver"]].filter(Boolean), look, (v) => ((look = v), chart()), "Chart");
     /** One square: every suit of it with what was done and what it is worth. Suits that are played alike stand together. */
     function hand() {
       const hs = picked === null ? [] : inCell(picked);
@@ -324,12 +332,12 @@ export async function show(el, opt = {}) {
       const more = l2.length > 4;
       fill(cellBox, h("h3", className(picked)), h("ul", l2.slice(0, 4).map((ys) => {
         const y = ys[0];
-        const says = y.open ? "The solution cannot tell." : !y.wrong ? "Right." : `Costs ${evs(ys.reduce((t, z) => t + z.loss, 0) / ys.length)}.`;
+        const says = !judged ? "" : y.open ? "The solution cannot tell." : !y.wrong ? "Right." : `Costs ${evs(ys.reduce((t, z) => t + z.loss, 0) / ys.length)}.`;
         return h("li", h("span.rp-cards", ys.slice(0, 3).map((z) => cardRow([...COMBOS[z.c]].reverse(), { small: true })), ys.length > 3 && h("small.soft", `+${ys.length - 3}`)), h("span", h("b", { class: y.open ? "soft" : y.wrong ? "bad" : "ok" }, says), ` You ${did(acts[y.i], l.pot)}${y.half ? " half of the time" : ""}.`), mixLine(y.freq, acts, l.pot));
       })), more && h("p.soft.small", "Its other suits are played in other ways still."), h("p.soft.small", "The bar is what the solver does."));
     }
 
-    const lessons = h("div.rp-lessons", r.wrong > 0.004 ? h("div.load", h("p", "Looking for what went wrong")) : null);
+    const lessons = h("div.rp-lessons", judged && r.wrong > 0.004 ? h("div.load", h("p", "Looking for what went wrong")) : null);
     const facts = (more = []) => [
       `${names[0]} vs ${names[1]}, ${x.e.pot_type}, board ${prettyAll(l.board)}, pot ${l.pot} bb. ${storyOf(x.e, x.s, names)} The player said what the whole range does, and was judged by the value given up, not by how often.`,
       `Given up on average: ${(100 * r.lost).toFixed(2)}% of the pot for each hand. ${count}`,
@@ -346,20 +354,22 @@ export async function show(el, opt = {}) {
     }
     const SAY = { right: ["ok", "Right"], either: ["ok", "Either is fine"], close: ["", "Close"], off: ["bad", "Off"], open: ["", "Not judged"] };
     const table = h("section.rp-beside", h("h3", "You and the solver"), h("ul", kinds.map((y) => h("li", { "data-kind": y.id, "data-say": y.say },
-      h("b", y.name), h("span.rp-tag", { class: SAY[y.say][0] }, SAY[y.say][1]),
+      h("b", y.name), judged && h("span.rp-tag", { class: SAY[y.say][0] }, SAY[y.say][1], y.say === "off" && y.lost * l.pot * 100 >= 0.05 && h("small.num", ` ${inBb(y.lost * l.pot * 100)}`)),
       h("small", "You"), stack(y.mine, acts), h("small", "Solver"), stack(y.solver, acts)))),
       h("p.rp-legend.soft", acts.map((a) => h("span", h("i", { style: { background: actColor(a, acts) } }), actLabel(a, { pot: l.pot })))));
     fill(body, situation(x, l, names),
-      h("section.rp-verdict", { "data-tone": how.tone, "aria-live": "polite" }, h("h2", how.say), h("p", lines.filter(Boolean).join(" ")), h("p.soft.small", count), rough && h("p.soft.small", rough), loose && h("p.small", loose)),
+      !judged ? h("section.rp-verdict", { "aria-live": "polite" }, h("h2", off?.d >= 0.3 ? `You differ most with ${manyOf(off.y.id)}` : "No clear difference"), h("p", off?.d >= 0.3 ? `You ${acts[l.rest].t === "f" ? "fold" : "check"} ${pct(off.y.mine[l.rest])} of them, the solver about ${Math.round(off.y.solver[l.rest] * 20) * 5}%.` : "You and the solver do much the same with every common kind of hand."), h("p.soft.small", "The solver is not exact enough in this pot to call a play right or wrong. So you see where you differ, and nothing is counted."), rough && h("p.soft.small", rough))
+      : h("section.rp-verdict", { "data-tone": how?.tone, "aria-live": "polite" }, h("h2", how ? how.say : per < 0.05 ? "It costs you next to nothing" : `It costs about ${cost} for every 100 hands`), h("p", lines.filter(Boolean).join(" ")), h("p.soft.small", count), rough && h("p.soft.small", rough), loose && h("p.small", loose)),
       h("div.rp-two", h("div", lessons, table, again), h("div.rp-side", sides, tabs, grid, key, cellBox)));
     chart();
     document.getElementById("main")?.scrollTo?.(0, 0);
     scrollTo(0, 0);
+    if (!judged) return;
     if (r.wrong > 0.004) explain(l, r, foe).then((all) => {
       if (id !== run) return;
       if (!all.length) return fill(lessons, h("p.soft", "Your errors are small and spread out. There is no single thing to fix."));
       const lit = [];
-      fill(lessons, h("h3", how.n < 2 ? (all.length > 1 ? "What is left to fix" : "One thing left to fix") : all.length > 1 ? "What you got wrong" : "The thing you got wrong"), h("ol", all.map((f, n) => {
+      fill(lessons, h("h3", !how ? "What cost the most" : how.n < 2 ? (all.length > 1 ? "What is left to fix" : "One thing left to fix") : all.length > 1 ? "What you got wrong" : "The thing you got wrong"), h("ol", all.map((f, n) => {
         const y = f.x;
         const top2 = y.freq.indexOf(Math.max(...y.freq));
         const b = h("button.btn.small", { type: "button", "aria-pressed": "false", onclick: () => {
@@ -381,7 +391,7 @@ export async function show(el, opt = {}) {
       console.error(e);
       if (id === run) fill(lessons, h("p.soft", "The reasons could not be worked out. The chart still shows where it went wrong."));
     });
-    else if (how.n === 0) fill(lessons, h("p", "Nothing to fix here. Try another flop."));
+    else if (!how || how.n === 0) fill(lessons, h("p", how ? "Nothing to fix here. Try another flop." : "No hand here lost anything worth fixing."));
   }
 
   if (opt.id && !named) nothing("That flop is not stored", "Only fully solved flops can be played this way.");

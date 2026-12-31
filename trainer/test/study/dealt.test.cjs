@@ -14,7 +14,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     const errs = [];
     p.on("pageerror", (e) => errs.push(e.stack || e.message));
     await p.goto(url + "#study");
-    await p.waitForSelector(".study .grid13");
+    await p.waitForSelector(".sf-find");
     await p.evaluate((n) => import("/js/settings.js").then((m) => m.setSetting("seats", n)), seats);
     for (const drill of ["cbet-ip", "vs-cbet", "turn-barrel"]) for (let go = 0; go < 3; go++) {
       const at = `${drill}, ${seats} seats, ${go + 1}`;
