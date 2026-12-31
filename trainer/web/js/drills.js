@@ -203,6 +203,8 @@ const asDealt = (w, best) => w.reduce((m, x, i) => (x > 0 && best[i] && (m[best[
 const NOTHING_HARD = "You have seen the different hard hands we have here. More come up in other drills, or choose Adapts for every kind of hand.";
 /** `n`: how many hard hands the drill had, where that is known; `first`: opens. `again`: can the same ones be dealt once more? */
 const spent = (n, first) => Object.assign(new Error(n ? `You have had ${n === 1 ? "the one hard hand" : `all ${n} hard hands`} we have here, and hands that look like ${n === 1 ? "it" : "them"}.${first ? " There are so few because most opens are either plain or too close to grade." : ""}` : NOTHING_HARD), { spent: true, ...(n && { again: true }) });
+/** The same for the drills in which a fold is wrong half the time (`half`): the hands to go on with run out first. */
+const onlyFolds = () => Object.assign(new Error("You have had the hard hands we have here in which folding is a mistake. Nearly all that are left are folds, and you would soon know the answer without looking. Play them again, switch to Adapts for ordinary hands, or choose another drill."), { spent: true, again: true });
 /** What practice keeps with a decision of how hard it is. */
 export const withLook = (d, opt, aim) => Object.assign(d, { look: d.multi ? null : Object.assign(lookOf(d), aim === "twin" && { twin: true }), ...(opt?.hard && { picked: true }) });
 
@@ -372,9 +374,10 @@ async function preflopDeal(what, opt) {
   // All the sure spots of this drill, looked through as a whole: what is left of the hard hands, and where the answer for a hand turns.
   const book = only && aim ? (await bookOfPre(n)).filter((s) => lines.some((l) => l.hero === s.hero && fitsLine(l.line, s.line))) : null;
   // Of a drill with few hands half are enough to wait for, or there would be nothing to play again.
-  const had = book && (opt.back || !opt.hard) ? [...(opt.avoid || [])].filter((sig) => !opt.back || book.some((s) => sig.startsWith(`${s.key}:`))) : [];
+  const over = !book && what.half && opt.hard && opt.back; // once more through a drill that has no such list
+  const had = over ? [...(opt.avoid || [])] : book && (opt.back || !opt.hard) ? [...(opt.avoid || [])].filter((sig) => !opt.back || book.some((s) => sig.startsWith(`${s.key}:`))) : [];
   const old = new Set(had.slice(0, Math.max(0, had.length - (opt.back ? Math.min(AGAIN, Math.floor(had.length / 2)) : AGAIN))));
-  let round = false; // are hands of before let in?
+  let round = !!over; // are hands of before let in?
   const gone = (sig) => !!opt.avoid?.has(sig) && !(round && old.has(sig));
   const mine = (s, k) => !!s.hands[k] && (!hands || classCombos(k).some((c) => hands(COMBOS[c], [])));
   const sigAt = (s, k) => `${s.key}:${className(k)}`;
@@ -446,7 +449,7 @@ async function preflopDeal(what, opt) {
         // Rather a hand of the other kind, a hard one or a look-alike, than the other answer.
         else if (++tries % 12 === 0) aim = aim === "hard" ? "twin" : "hard";
         // Against a big open there are some seventy hands to go on with: once they are used up only folds would come, and that is said instead.
-        if (stay && tries === 36 && opt.avoid?.size >= 60) throw spent();
+        if (stay && tries === 36 && opt.avoid?.size >= 60) throw onlyFolds();
         continue;
       }
       const even = balance(w, ok, best, aim === "live" ? asDealt(w, looks.map((l) => l?.best)) : evenOf(pf.acts, !pf.raises));
@@ -464,7 +467,7 @@ async function preflopDeal(what, opt) {
     if (easy) d.step = clear.n;
     if (seek && d && !fitsAim(aim, lookOf(d))) continue; // what the answers are worth is known only now
     if (d) withLook(d, opt, aim);
-    if (d && page) Object.assign(d, { turn: page.turns[k] }, round && { round, before: !!opt.avoid?.has(d.sig) });
+    if (d && (page || over)) Object.assign(d, page && { turn: page.turns[k] }, round && { round, before: !!opt.avoid?.has(d.sig) });
     if (d && ((go > 12 && !only) || !doubtful(d))) return Object.assign(d, { hard: hard[k] }); // nobody learns from an uncertain answer
   }
   if (opt.hard && reached) throw spent();
