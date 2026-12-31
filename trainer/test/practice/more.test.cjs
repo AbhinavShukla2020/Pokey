@@ -188,7 +188,9 @@ async function main() {
   await ready(".pr-day");
   // The number of seats is one choice, however many buttons it is made of, and so is what Endless deals.
   // The playbook in the heading is a look-up, not a way to practise.
-  ok((await p.locator(".practice button:visible:not(.pr-seatrow button, .pr-endless .seg button, .pr-mybook, .pr-recent button)").count()) <= 10, "the list opens with a handful of choices");
+  // The day's own panel stands above the list; once the day is done it has two buttons for what comes next.
+  const choices = await p.locator(".practice button:visible:not(.pr-seatrow button, .pr-endless .seg button, .pr-mybook, .pr-recent button, .pr-day button)").evaluateAll((l) => l.map((x) => x.innerText.replace(/\s+/g, " ").slice(0, 30)));
+  ok(choices.length <= 9, `the list opens with a handful of choices${choices.length > 9 ? `: ${choices.join(" | ")}` : ""}`);
   await p.click("text=One kind of decision");
   await p.fill(".pr-find input", "bluff");
   ok((await p.locator(".pr-line").count()) > 1 && (await p.locator(".pr-line", { hasText: "Calling a river bet" }).count()) === 1, "search finds drills in every subject");

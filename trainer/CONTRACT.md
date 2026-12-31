@@ -179,8 +179,8 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   `{kind:"topic", title, facts: string[], opener, place?}`.
 * `js/coach.js` (tutor): `coachPanel(ctx, {score, auto, onMatch}) -> {el, stop()}` (`onMatch()` deals a spot like this one and brings "Check that I understood") goes under every practice answer: reasons from solver data at
   once (`why.js`), Claude after two seconds, a talk in place. Call `stop()` when the spot is left.
-  `sessionPanel(all, {onTen, list, lean}) -> {el, stop(), ideas}` after a run, without Claude and unasked: at most two ideas that cost most, the hand that shows the first, what went well, how little a short run says, and "Ten hands on exactly this"
-  (`go("practice", {spec | drill, most: 10})`). The ideas come from `review(all).ideas` in `js/coach-notes.js`: a wrong play belongs to the wrong reason behind it (`onceOf()` in reasoning.js), else to the kind of play, never to both; choices too
+  `sessionPanel(all, {onTen, list, lean, habit}) -> {el, stop(), ideas}` after a run, without Claude and unasked: at most two ideas that cost most, the hand that shows the first, what went well, how little a short run says, and "Ten hands on exactly this"
+  (`go("practice", {spec | drill, most: 10})`; a run left open keeps its `most`). `habit`: the habit of whole hands named above it, which is then only trained. The ideas come from `review(all).ideas` in `js/coach-notes.js`: a wrong play belongs to the wrong reason behind it (`onceOf()` in reasoning.js), else to the kind of play, never to both; choices too
   close to call are left out. `both` is said when somebody goes wrong in both directions, praise needs more right answers than blind picking gets, and `tenFor(idea, drills)` gives only spots the solver is sure of. A daily session played in one go has this panel in place of "Work on".
   When it speaks up is `settings().coach` (`"all"`, `"mistakes"`, `"ask"`); `settings().socratic` asks a question first.
 * `js/plain.js`: `plain(d, i) -> {text, tip, code}` or null: the reason as a coach says it at the table, without percentages, and the rule that goes with it. `why()`
@@ -266,7 +266,8 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   After the flop the reason comes from `js/because.js` (`meet(d)`, awaited inside `rangeEquity(d)`; `because(d, i)`; `aimOf(b)`, the one
   definition of value, bluff and protection that Study and the tutor also use). Every sentence it can write has a rule in
   `test/tutor/claims.mjs`, which works the numbers out again from the solution; `claims.test.mjs` fails on a false sentence and on one
-  without a rule. Larger samples: `claims-sample.mjs`, then `FLOPS=<folder> node trainer/test/tutor/claims.mjs`.
+  without a rule. `late-words.test.mjs` does the same for hands solved ahead (`data/late`; `HANDS=20 SEED=11` for more), `late-look.mjs` prints them to read. "Mostly" needs 55 in 100 (`CLEAR` in
+  `plain.js`); a hand that nothing can beat is called that, not "ahead of almost all". Larger samples: `claims-sample.mjs`, then `FLOPS=<folder> node trainer/test/tutor/claims.mjs`.
   Before the flop the reason comes from `js/preflop-why.js` (`meetPre(d)`, awaited there too; `becausePre(d)`), and
   `test/tutor/pre-rules.mjs` holds the rules (`node trainer/test/tutor/pre-claims.mjs [all | false | KIND] [hands] [lines] [tables]`).
   Sentences about what a choice earns appear only where `data/worth.json` has the line. After new charts run both checks again.
@@ -678,7 +679,7 @@ Tests that want light must choose it (`choose` in `test/theme/dark.cjs`): the ap
 
 `js/tutor-more.js` is the only file `tutor.js` and `tutor-show.js` call for these: `reply(text, chat)` (answers the app gives
 without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `chips(chat, usual, off)`, `MORE_CARDS` (markers).
-`js/tutor-front.js` gives `front({off})`, the sections on the Tutor screen.
+`js/tutor-front.js` gives `front({off})`, the sections on the Tutor screen. At most three rows stand under them; a walk through a whole hand is under All topics.
 
 * `js/tutor-topics.js`: ideas with their words, lesson and drills. `topicOf(text)`, `topicOfDrill(id)`, `topicOfSpot(attempt | decision)`.
   A new drill or lesson should be added here, otherwise plan and quiz do not know it. A lesson that goes on with an idea stands in its `then`; `lessonsOf(topic)` lists them all and a plan gives the first one not read.

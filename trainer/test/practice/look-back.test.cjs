@@ -54,11 +54,64 @@ const ok = (x, t) => { if (!x) bad++; console.log(x ? "ok  " : "FAIL", t); };
       const bar = await p.innerText(".pr-bar");
       ok(/0 of 10/.test(bar), `${name}: ten hands are dealt: ${bar.replace(/\s+/g, " ").slice(0, 90)}`);
       if (shots) await p.screenshot({ path: `${shots}/ten-${name}.png` });
+      // Left after a hand and taken up again: still ten in all.
+      const step = async () => {
+        await p.waitForSelector(".th-chips button, .pr-next, .pr-dock .act");
+        await p.waitForTimeout(400);
+        const [chips, next, acts] = [".th-chips button", ".pr-next", ".pr-dock .act"].map((q) => p.locator(q));
+        if (await chips.count()) return chips.first().click(), p.locator(".th-go .main").click();
+        return (await next.count()) ? next.first().click() : acts.first().click();
+      };
+      for (let i = 0; i < 40 && !/1 of 10/.test(await p.innerText(".pr-bar")); i++) await step();
+      for (let i = 0; i < 40 && !(await p.locator(".pr-dock .act").count() && !(await p.locator(".pr-next, .th-chips button").count())); i++) await step();
+      await p.reload();
+      await p.waitForSelector("nav");
+      await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { resume: true })));
+      await p.waitForSelector(".pr-dock .act");
+      const again = (await p.innerText(".pr-bar")).replace(/\s+/g, " ");
+      ok(/\b1 of 10/.test(again), `${name}: taken up again it still ends after ten: ${again.slice(0, 90)}`);
     } catch (e) {
       ok(false, `${name}: ${String(e).slice(0, 300)}`);
       if (shots) await p.screenshot({ path: `${shots}/look-fail-${name}.png` });
     }
     ok(!errors.length, `${name}: no errors ${errors.join(" ").slice(0, 300)}`);
+    await ctx.close();
+  }
+  // Today's session in one go, with mistakes: the look back stands in place of "Work on", and only once.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+    await theme.choose(ctx, true);
+    await fake(ctx, url);
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(60000);
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(String(e.stack || e)));
+    try {
+      await p.goto(url);
+      await p.waitForSelector("nav");
+      await p.evaluate(async () => {
+        const [store, { day }] = await Promise.all([import("/js/store.js"), import("/js/util.js")]);
+        store.put("meta", "daily", { kind: "daily", day: day(), size: 5, done: 0, right: 0, todo: Array.from({ length: 5 }, () => ({ drill: "bb-defend", why: "" })), ticks: {} });
+        (await import("/js/app.js")).go("practice", { mode: "daily" });
+      });
+      for (let i = 0; i < 40 && !(await p.locator(".pr-sum").count()); i++) {
+        await p.waitForSelector(".pr-next, .pr-dock .act, .pr-sum");
+        await p.waitForTimeout(400);
+        if (await p.locator(".pr-next").count()) await p.locator(".pr-next").first().click();
+        else if (await p.locator(".pr-dock .act").count()) await p.locator(".pr-dock .act").last().click();
+      }
+      await p.waitForSelector(".pr-sum");
+      await p.waitForTimeout(600);
+      console.log(`--- daily\n${await p.innerText(".practice, main")}\n---`);
+      if (shots) await p.screenshot({ path: `${shots}/look-daily.png`, fullPage: true });
+      ok(/Today's session is done/.test(await p.innerText(".pr-bar")), "daily: played to its end");
+      ok((await p.locator(".co-run .co-idea").count()) === 1 && (await p.locator(".pr-work").count()) === 0, "daily: the look back, and no second verdict beside it");
+      ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "daily: nothing sticks out");
+    } catch (e) {
+      ok(false, `daily: ${String(e).slice(0, 300)}`);
+      if (shots) await p.screenshot({ path: `${shots}/look-fail-daily.png` });
+    }
+    ok(!errors.length, `daily: no errors ${errors.join(" ").slice(0, 300)}`);
     await ctx.close();
   }
   await browser.close();

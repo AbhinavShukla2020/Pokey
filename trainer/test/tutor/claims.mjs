@@ -362,7 +362,7 @@ export function sizeFault(text, t, d, i) {
   const [x, y] = [t.bets[t.at], t.bets[i]];
   const l = figs(text);
   if (d.ev[t.at] <= d.ev[i]) return "the other size is not worse";
-  if (/wrong size/.test(text) && d.freq[i] < 0.15 && unsettled((d.ev[t.at] - d.ev[i]) / t.pot, d)) return "a size without a grade is called wrong";
+  if (/wrong size/.test(text) && d.freq[i] < 0.15 && unsettled((Math.max(...d.ev) - d.ev[i]) / t.pot, d)) return "a size without a grade is called wrong";
   if (/worse hands are only/.test(text)) return near(l[0], y.beatsStay) && near(l[1], x.beatsStay) && y.risk > x.risk && y.beatsStay < x.beatsStay ? "" : "the bigger bet does not lose the worse hands";
   if (/worse hands are still/.test(text)) return near(l[0], x.beatsStay) && x.beatsStay > 0.5 && y.risk < x.risk ? "" : "the bigger bet is not called by worse hands";
   if (/to the bigger one/.test(text)) return near(l[0], y.fold) && near(l[1], x.fold) && y.fold < x.fold && y.risk < x.risk ? "" : "the smaller bet folds as much";
