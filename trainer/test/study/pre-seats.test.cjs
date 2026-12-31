@@ -1,0 +1,55 @@
+// NODE_PATH=<playwright>/node_modules URL=... [SHOTS=dir] node pre-seats.test.cjs   Study, before the flop: every seat on one chart.
+const { chromium } = require("playwright");
+const url = process.env.URL || "http://localhost:8123/";
+const shots = process.env.SHOTS;
+let failed = 0;
+const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
+(async () => {
+  const b = await chromium.launch();
+  for (const [w, h] of [[390, 844], [1280, 800]]) {
+    const at = (t) => `${t} at ${w}`;
+    const p = await (await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1.5, colorScheme: "dark", reducedMotion: "reduce" })).newPage();
+    p.setDefaultTimeout(60000);
+    p.on("pageerror", (e) => ok(false, at(e.stack)));
+    const shot = (n, fullPage = true) => shots && p.waitForTimeout(500).then(() => p.screenshot({ path: `${shots}/${w}-seats-${n}.png`, fullPage }));
+    const hand = (t) => p.locator(".ps-chart .grid13 button").filter({ has: p.locator(`b:text-is("${t}")`) });
+    const fits = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    await p.goto(url + "#study");
+    await p.locator(".sf-front button", { hasText: "Every seat on one chart" }).click();
+    await p.waitForSelector(".ps-chart .grid13");
+    ok(await fits(), at("the page fits"));
+    ok((await p.locator(".ps-key button").count()) === 4, at("four seats in the key"));
+    ok((await p.locator(".ps-key button").first().boundingBox()).height >= 44, at("large enough for a finger"));
+    await hand("KTo").click();
+    await p.waitForSelector(".ps-hand h3");
+    ok((await p.locator(".ps-row button").count()) === 4, at("the hand in four seats"));
+    await hand("QTo").click();
+    ok(/still to come/.test(await p.locator(".ps-why").innerText()), at("with the reason it turns"));
+    await shot("open");
+    await p.locator(".ps-key button").first().click();
+    ok((await p.locator(".ps-chart .grid13 button.dim").count()) > 100, at("one seat lights up alone"));
+    await p.locator(".ps-top button", { hasText: "big blind" }).click();
+    await p.waitForSelector(".ps-size");
+    await hand("KJo").click();
+    await p.waitForSelector(".ps-why [data-id]");
+    await p.waitForTimeout(2500);
+    console.log(await p.locator(".ps-hand").innerText());
+    await shot("bb");
+    ok(await fits(), at("the big blind fits, too"));
+    await p.locator(".ps-size button", { hasText: "3" }).last().click();
+    await p.waitForFunction(() => /You pay 2 bb/.test(document.querySelector(".ps-says")?.innerText));
+    ok(true, at("another size has another price"));
+    ok(/KJo/.test(await p.locator(".ps-hand h3").innerText()), at("the hand stays"));
+    await shot("bb3");
+    await p.locator(".ps-row button").last().click();
+    await p.waitForFunction(() => /BB vs BTN/.test(document.querySelector(".wk-main")?.textContent));
+    ok(true, at("a seat opens its own chart"));
+    await p.locator("button", { hasText: "Every seat on one chart" }).click();
+    await p.waitForSelector(".ps-size");
+    ok(true, at("and that chart leads back"));
+    await p.close();
+  }
+  await b.close();
+  console.log(failed ? `${failed} failed` : "all fine");
+  process.exit(failed ? 1 : 0);
+})();
