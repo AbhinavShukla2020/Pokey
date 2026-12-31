@@ -41,7 +41,7 @@ First in, `js/close-opens.js` has the last word over the chart: hand by hand val
 | Three and more players | `web/js/multiway*.js`, `web/data/multi/` | stored pots in `index.json`. Turns and rivers are solved on the device, flops are a rough guide and no answer there is graded, except that big mistakes are marked on eight three-way flops (CONTRACT.md, "Three-way flops with marks"; made by `three-flops.mjs`) |
 | Study, Learn, Quickfire, Progress | `web/js/{study*,learn,lessons,quickfire*,leaks,patterns,skills,progress*}.js` | in use |
 | Tutor | `web/js/{ai,tutor*,coach*}.js` | tested against a stand-in; answers of the real model have not been checked. With a key, run `node trainer/test/tutor/eval/run.mjs --live --yes DIR` first (CONTRACT.md, "Evaluation set"). It costs money |
-| Hosted copy | `hosted.sh`, `pack.mjs`, `plain.mjs` | in use; see step 6 below |
+| Hosted copy | `hosted.sh`, `pack.mjs`, `bundle.mjs`, `plain.mjs`, `batches.mjs` | in use; see step 6 below |
 | Server, accounts, sync | `server/`, `web/js/{store,account}.js` | tested; see `server/README.md`. Required accounts, Google sign-in and the owner's Friends page: tested against a pretend Google only. Going online: `server/DEPLOY.md` |
 | iPhone app | `ios/` | builds without a signature; inner parts, copies and Google sign-in tested in a web view on a Mac with a pretend Google. The reminder, the real sign-in sheet, haptics and the start screen need a phone: no test on one is recorded here (`ios/README.md`) |
 
@@ -107,7 +107,8 @@ RUN is the folder of the solver job (`flops/`, `ledger.jsonl`), LIVE the answer 
 "Turn cards" in Study does not grow with it: its figures need every turn solved (`turns.mjs`). It says how many flops they rest on, which stays true.
 
 **When a folder of `data/` gets new names for all its files** (`SWITCHED` in `pack.mjs`), do one or two folders a release, since old and new files stand together for a moment. Run `batches.mjs` on
-the real LIVE first. Not tried yet: the js and css files are more than half of all files; one file for each screen would save about 200.
+the real LIVE first. **The release in which the modules go into bundles** (once): `node trainer/batches.mjs OUT_DIR LIVE --later OLD_INDEX`, where OLD_INDEX
+is the index.html that is live. The single modules that an open page may still ask for then stay for one release; the next one, without `--later`, takes them away. `test/speed/screens.test.cjs` looks at both.
 
 ### The flop library
 
