@@ -5,7 +5,8 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { load, stop } from "../tutor/app.mjs";
-import { misfits, LINES, SELDOM } from "../../bb-exact.mjs";
+import { misfits, LINES, SELDOM, LEAN, readMarks, ofSize } from "../../bb-exact.mjs";
+import { famOf } from "../../../bot/eval/ranges-3bb/lib.mjs";
 const [E, M, C, W, F, Y, D, S, O, B, H, T] = await Promise.all(["engine.js", "model.js", "cards.js", "preflop-why.js", "defend.js", "why.js", "drills.js", "seats.js", "close-opens.js", "bb-exact.js", "tutor-choices.js", "tutor-facts.js"].map(load));
 after(stop);
 const file = JSON.parse(fs.readFileSync(new URL("../../web/data/bb-exact.json", import.meta.url)));
@@ -62,6 +63,24 @@ test("the list was made for the charts the app has", async () => {
       if (file.marks[s][h]) assert.deepEqual([u[3], u[4], u[2]], file.marks[s][h].slice(1, 4), `${s} ${h}: one value of the call`);
     }
   }
+});
+
+test("a mark that the few bet sizes behind it could undo is close, and nothing else is changed", () => {
+  const read = (f) => fs.readFileSync(new URL(`../../../bot/eval/${f}`, import.meta.url), "utf8");
+  assert.deepEqual(file.lean.by, LEAN);
+  const gone = {};
+  for (const [to, now, was] of [[2.5, file.marks, readMarks(read("bb-live-marks.tsv"))], ...file.sizes.map((z) => [z.to, z.marks, readMarks(ofSize(read("bb-sizes-marks.tsv"), z.to))])]) {
+    gone[to] = 0;
+    for (const s in SEATS) for (const [h, r] of Object.entries(now[s])) {
+      const old = was[s][h]; // + 0: the table has a -0.000
+      assert.deepEqual([r[1], r[2]], [old.value + 0, old.error], `${to} ${s} ${h}: the value stays`);
+      const rest = old.value - LEAN[famOf(h)];
+      const holds = old.mark === "close" || (old.mark === "call" ? rest : -rest) > Math.max(old.error, 0.05);
+      assert.equal(r[0], holds ? old.mark : "close", `${to} ${s} ${h}`);
+      if (!holds) gone[to]++, assert.equal(r[7], undefined, `${to} ${s} ${h}: no note on a close one`);
+    }
+  }
+  assert.deepEqual(gone, { 2: 7, 2.5: 19, 3: 16 });
 });
 
 test("every hand is graded by what a call was measured to earn over a fold, and no close one is ever wrong", async () => {
@@ -310,7 +329,7 @@ test("the play against the chart is never given a share, and never put on the so
     }
     assert.ok(o.from ? own[2] > Math.max(own[0], own[1]) : (o.side === "call") !== own[1] > own[0]);
   }
-  assert.equal(turned, 18); // the 20 named by the check less 96s and 85s against UTG, which stay with the chart as "either"
+  assert.equal(turned, 15); // the 20 named by the check less 96s and 85s against UTG, which stay with the chart as "either", and less J3s against CO, T2s and 95s against BTN, which are close for the few bet sizes (LEAN)
 });
 
 test("96s and 85s against UTG: either", async () => {
