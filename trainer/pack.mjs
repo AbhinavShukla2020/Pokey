@@ -3,7 +3,7 @@
 // That host hands out no files of raw bytes to everybody, so the charts, the solved flops and the multiway pots go out as JSON that anybody
 // can read (plain.mjs says how), and the .bin files stay behind. The charts come in two parts: what every question at 100 bb needs, and the
 // other stack sizes. All of these files and the engine get names that change with their content, and index.html says which ones belong to
-// it, so a page never meets files of another version. Nothing is written unless the very code of the app (js/worker.js, js/stored.js) makes
+// it, so a page never meets files of another version. The turn cards behind flops (data/next/) get such names, too. Nothing is written unless the very code of the app (js/worker.js, js/stored.js) makes
 // the same bytes of them again. files.json lists every script and style sheet by its content (js/start.js).
 import fs from "node:fs";
 import path from "node:path";
@@ -136,6 +136,18 @@ export async function prepare(dir) {
     gone.push(list);
     page = page.replaceAll(list, names[kind]); // it is asked for ahead
   }
+  // The turn cards behind single flops (next-card.mjs) are plain numbers already and keep every byte. Only their names change, and their list says which file is which.
+  if (fs.existsSync(at("data/next/index.json"))) {
+    const list = JSON.parse(fs.readFileSync(at("data/next/index.json"), "utf8"));
+    const files = {};
+    for (const f of fs.readdirSync(at("data/next")).filter((x) => /-\d{1,3}\.json$/.test(x)).sort()) {
+      const stem = f.replace(/\.json$/, "");
+      files[stem] = put(`next/${stem}`, ".json", fs.readFileSync(at(`data/next/${f}`)));
+      gone.push(`data/next/${f}`);
+    }
+    names.next = put("next/index", ".json", `${JSON.stringify({ ...list, files })}\n`);
+    gone.push("data/next/index.json");
+  }
   const engine = fs.readFileSync(at("data/engine.wasm"));
   names.engine = put("engine", ".wasm", engine);
   names.first = engine.length + Buffer.byteLength(charts[0]); // what has to arrive before the first chart can be shown
@@ -168,5 +180,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const of = (kind) => Object.keys(sizes).filter((f) => f.startsWith(`data/${kind}/`) && f !== names[kind]);
   names.tables.forEach((f, i) => console.error(`${i ? "other stacks" : "charts at 100 bb"}: ${add([sizes[f]])}`));
   for (const kind of ["flops", "multi"]) if (names[kind]) console.error(`${kind} in ${of(kind).length} files: ${add(of(kind).map((f) => sizes[f]))}`);
+  if (names.next) console.error(`turn cards in ${of("next").length} files: ${add(of("next").map((f) => sizes[f]))}`);
   console.error("all of them come out the same to the last byte");
 }
