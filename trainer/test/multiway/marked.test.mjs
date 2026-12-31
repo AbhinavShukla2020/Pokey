@@ -43,11 +43,53 @@ const OUT = [
   ["AhJd3d", "0.0.2", { t: "r", to: 19.67 }, "Ad2d Ad4d Ad5d Ad6d Ad7d Ad8d Ad9d AdTd"],
   ["AhJd3d", "0.0.3.0", { t: "c" }, "2cJc 2sJc 2cJh 2dJh 2sJh 8cJc 8hJc 6dJc 6hJc 6sJc 6cJh 6sJh"],
   ["AhTh6s", "0.0.3.0", { t: "c" }, "5c6h 5d6h 6h8c 6h8d 3c6h 3s6h 6cKh"],
+  // Js8s4c: under 1% held and in a solve of its own that stopped just short of its target.
+  ["Js8s4c", "1.1.2", { t: "c" }, "8hAh"],
+  ["Js8s4c", "3.0", { t: "c" }, "9dAs 9hAs 9cAs AsTd AsTh AsTc"],
+  ["Js8s4c", "1.1.2.0", { t: "c" }, "6s8d 6s8h 6s8c"],
+  ["Js8s4c", "2.1", { t: "r", to: 23.89 }, "AsKs"],
+  ["Js8s4c", "0.0.3.0", { t: "c" }, "4hAh AdQs AhQs AcQc"],
+  ["Js8s4c", "0.0.2.1", { t: "c" }, "6sJc 6sJd 6sJh"],
 ];
+/**
+ * Bets and raises that the range makes under 3% of the time in one of our two solutions, on the six flops that no solve of another solver's own has cleared: they have no mark.
+ * Worked out by other code than three-flops.mjs. For each flop the marks before this rule and after it (and after OUT), then [choices up to there, the bet or raise to, marks it had].
+ */
+const RARE = {
+  JhTh9c: [10245, 8686, ["", 9.37, 0], ["0", 5.62, 0], ["0", 9.37, 18], ["0.0", 9.37, 0], ["0.2", 19.67, 293], ["2", 19.67, 444], ["3", 29.05, 470], ["3.0", 29.05, 334]],
+  KhJsTd: [7024, 6775, ["", 2.47, 0], ["", 5.62, 0], ["", 9.37, 3], ["0", 2.47, 0], ["0", 5.62, 9], ["0", 9.37, 78], ["0.0", 9.37, 0], ["0.0.2", 19.67, 78], ["0.0.3", 29.05, 81]],
+  Js8s4c: [10351, 9426, ["0", 5.62, 0], ["0", 9.37, 2], ["0.0.2.1", 23.89, 311], ["0.0.3.0", 29.05, 160], ["3", 29.05, 434]],
+  KcTc7d: [10382, 10382, ["0", 5.62, 0], ["0", 9.37, 0]],
+  Qs9c4c: [11376, 10214, ["", 9.37, 0], ["0", 5.62, 0], ["0", 9.37, 20], ["0.0.3.0", 29.05, 407], ["3", 29.05, 392], ["3.0", 29.05, 343]],
+  JcTd4c: [10912, 10125, ["0", 5.62, 1], ["0", 9.37, 3], ["0.0.3.0", 29.05, 356], ["3", 29.05, 427]],
+  AhTh6s: [10485, 10478], // passed on just these bets in a solve of the other solver's own
+  AhJd3d: [12197, 12177], // the same
+};
+const steps = (way) => (way ? way.split(".").map(Number) : []);
+test("a bet or raise that the range hardly ever makes has no mark, except on the two flops that were cleared", async () => {
+  assert.deepEqual(Object.keys(RARE).sort(), FLOPS);
+  for (const [f, [, , ...bets]] of Object.entries(RARE)) {
+    const pot = await open(f);
+    for (const [way, to] of bets) {
+      const v = pot.node(0, steps(way));
+      const a = v.acts.findIndex((x) => x.to === to);
+      assert.ok(a >= 0, `${f} ${way} ${to}`);
+      assert.ok(v.mix[a] < 0.035, `${f} ${way} ${to}: ${v.mix[a]}`);
+      for (const [c, h] of v.hands) {
+        assert.ok(!h.marks.includes(a), `${f} ${way} ${to} ${c}`);
+        if (c % 40) continue;
+        const d = MW.decision(v, [...C.COMBOS[c]], { drill: "mw-flop" });
+        const g = M.grade(d, a);
+        assert.deepEqual([g.grade, M.labelOf(g), g.loss], ["unsure", "Not marked", null]);
+        assert.doesNotMatch(plainOf(W.why(d, a).plain.text), PRAISE);
+      }
+    }
+  }
+});
 test("the marks taken out one by one have none, and are never called good", async () => {
   let n = 0;
   for (const [f, way, act, hands] of OUT) {
-    const v = (await open(f)).node(0, way.split(".").map(Number));
+    const v = (await open(f)).node(0, steps(way));
     const a = v.acts.findIndex((x) => x.t === act.t && x.to === act.to);
     assert.ok(a > 0, `${f} ${way}`);
     for (const h of hands.split(" ")) {
@@ -61,7 +103,7 @@ test("the marks taken out one by one have none, and are never called good", asyn
       n++;
     }
   }
-  assert.equal(n, 27);
+  assert.equal(n, 45);
 });
 
 test("every mark, and only those, is one that both solutions give by the tested rule", async () => {
@@ -78,8 +120,17 @@ test("every mark, and only those, is one that both solutions give by the tested 
       if (+x[4] > 10 && +x[5] > 10) want.add(`${n} ${a} ${c}`);
       else gone++;
     }
-    for (const [g, at, act, hands] of OUT) if (g === f) for (const h of hands.split(" ")) assert.ok(want.delete(`${way.get(at)} ${act.t === "r" ? 2 : 1} ${C.combo(...C.parse(h))}`), `${f} ${h} has no mark by the rule`);
+    const [before, now, ...bets] = RARE[f];
+    assert.equal(want.size, before, f);
     const pot = await open(f);
+    const nth = (at, to) => pot.node(0, steps(at)).acts.findIndex((x) => x.to === to);
+    for (const [at, to, n] of bets) {
+      const gone = [...want].filter((k) => k.startsWith(`${way.get(at)} ${nth(at, to)} `));
+      assert.equal(gone.length, n, `${f} ${at} ${to}`);
+      gone.forEach((k) => want.delete(k));
+    }
+    for (const [g, at, act, hands] of OUT) if (g === f) for (const h of hands.split(" ")) assert.ok(want.delete(`${way.get(at)} ${act.to ? nth(at, act.to) : 1} ${C.combo(...C.parse(h))}`), `${f} ${h} has no mark by the rule`);
+    assert.equal(want.size, now, f);
     const got = new Set();
     for (const y of pot.streets[0].nodes) {
       const v = pot.node(0, y.s);
