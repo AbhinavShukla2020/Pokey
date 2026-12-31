@@ -127,3 +127,4 @@ body:has(.playroom.on) #rail{display:none}body:has(.playroom.on) #main{padding:0
 .playst{color:var(--soft);font-size:15px;min-width:56px}.playcostly{display:grid;gap:8px;margin-bottom:14px}.playcostly p{margin:0}.playtwo p{margin:4px 0 8px}.playkept{margin:0}
 .playkinds+.small{margin-top:10px}
 .playlesson .wrap{margin-top:12px}
+.playonly{width:100%;min-height:48px;padding-inline:14px;font-weight:600;margin-bottom:10px}.playform section>.small+.small{margin-top:8px}.playform section>.seg+.small,.playonly+.small{margin-top:10px}
