@@ -1329,7 +1329,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const main = (text, f) => btn(".main.pr-next", [text, h("kbd", "space")], (ev) => !quick(ev) && (calm(), f()));
     const next2 = () => (dropHand(), last ? finish() : next());
     const turned = hand && hand.instead !== null ? insteadSay(d, hand.instead) : null;
-    if (turned) fb.querySelector(".pr-fb .pr-grade")?.after(h("p.soft.pr-instead", `The solver hardly ever makes this ${isAggro(d.acts[i]) ? (d.acts[i].t === "b" ? "bet" : "raise") : kindOf(d.acts[i])} here, so nothing after it could be graded. If you play on, the hand goes on with ${turned.long}.`));
+    // Under the reason and the rule, which it pushed off the first screen of a phone. The button names the other play as well.
+    if (turned) (fb.querySelector(".pr-fb .co") || fb.querySelector(".pr-fb .pr-grade"))?.after(h("p.soft.pr-instead", `The solver hardly ever makes this ${isAggro(d.acts[i]) ? (d.acts[i].t === "b" ? "bet" : "raise") : kindOf(d.acts[i])} here, so nothing after it could be graded. If you play on, the hand goes on with ${turned.long}.`));
     const more = hand ? [main(turned ? `Play on: ${turned.short}` : mode === "hand" ? (now.ends ? "How the hand ended" : "Continue") : "Play on", goOnHand), mode !== "hand" && btn(".quiet", forth, (ev) => !quick(ev) && next2())]
       : [main(last ? forth : "Next", next2), canGoOn(d, i) && mode !== "hand" && btn(".quiet", "Play this hand on", (ev) => !quick(ev) && (calm(), startHand(d, i), goOnHand()))];
     fill(dock, told(e), h("div.pr-on", more));

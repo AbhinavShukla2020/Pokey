@@ -302,7 +302,7 @@ summary.why-top::after{content:"";position:absolute;inset-inline-end:4px;top:50%
 @container (min-width:700px) and (max-width:999px){.study .wk.post.both{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"line line" "main main" "acts more" "felt more";grid-template-rows:auto auto auto 1fr}.wk.post.both>.wk-main{position:static}.wk.post.both .pair{justify-content:center}}
 @container (min-width:1000px){.study .wk.post.both .grid13:not(.noted) b{font-size:clamp(11px,.95cqw,14px)}.study .wk.post.both{grid-template-areas:"line line" "main felt" "main acts" "main more";grid-template-rows:auto auto auto 1fr}}
 @media(max-width:760px){
-.study .wk.post{display:flex;flex-direction:column}.wk.post>.wk-main{display:contents}.wk.post>.wk-line{order:-1}.wk.post>.wk-acts{order:1;margin-top:2px;gap:8px}.wk.post>.wk-main>:is(.lens,.readout){order:2;margin-top:2px}.wk.post>.wk-more{order:3}
+.study .wk.post{display:flex;flex-direction:column}.wk.post>.wk-main{display:contents}.wk.post>.wk-line{order:-1}.wk.post>.wk-acts{order:1;margin-top:2px;gap:8px}.wk.post>.wk-main>:is(.only,.lens,.readout){order:2;margin-top:2px}.wk.post>.wk-more{order:3}
 .wk.post.quizzing>.wk-main>*{display:none}
 .head-board{display:block;flex:none}.head-board .card.small{--w:25px}.head-board .cards{gap:2px;flex-wrap:nowrap}.study .inside h1{font-size:17px;line-height:1.15;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 summary.why-top{min-height:44px}
@@ -310,7 +310,11 @@ summary.why-top{min-height:44px}
 }
 /* the tiles under the chart carry the shares, so the line above it only names the options, in one row; a short phone has no room for the tiles, so it keeps both */
 @media(max-width:760px) and (min-height:501px){.wk.post .st.now.wide:not(.three,.more){min-width:0}.wk.post .st.now.wide:not(.three,.more) .st-acts{grid-template-columns:repeat(4,auto)}.wk.post .st.now.wide:not(.three,.more) .st-act{padding-inline:6px;gap:5px;white-space:nowrap}.wk.post .st.now.wide:not(.three,.more) em{display:none}}
-.wk.post>.wk-acts,.wk.post .over{grid-template-columns:minmax(0,1fr)}.act-foot>p{min-width:0}
+.wk.post>.wk-acts,.wk.post .over{grid-template-columns:minmax(0,1fr)}
+/* what the chart shows alone and the figures of a picked hand come after the reason, which was below the first screen; while one action is shown alone its row stands under the chart */
+@media(max-width:760px){.wk.post .over:has(>.act-foot){display:contents}.wk.post .over>.act-foot{order:1}
+.wk.post>.wk-main>.only.on{order:0}.wk.post>.wk-main .grid13{scroll-margin-top:112px}}
+.act-foot>p{min-width:0}
 @media(max-width:760px){.tiles{scroll-margin-block:0 calc(var(--nav) + var(--safe) + 10px)}}
 
 /* ---------- a phone: where you are and how you got there, at one glance ---------- */

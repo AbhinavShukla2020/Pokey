@@ -31,7 +31,7 @@
 .pr-lesson{display:grid;gap:12px}
 /* one rule to an answer: the pair brings its own */.pr-fb .pr-pair~* .co-tip{display:none}
 
-.pr .pr-fb>.pr-pair{order:0}.pr-fb .pr-instead{margin:0}
+.pr .pr-fb>.pr-pair{order:0}.pr-fb .pr-instead{margin:0;order:2}
 .pr-two small{color:var(--soft);font-size:14px}
 /* what was played lately, and the ways to practise by what the player wants (js/chooser.js) */
 .practice .pr-waits{margin:0 0 14px}.pr-recent{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}.pr-recent>.chip-btn{max-width:260px}.pr-recent>.chip-btn span{display:block;overflow:hidden;text-overflow:ellipsis}.pr-recent>span{font-size:15px;margin-inline-end:4px}

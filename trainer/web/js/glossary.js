@@ -89,9 +89,26 @@ export function linkTerms(els, { seen = new Set(), here, onLesson, by = cut } = 
     while (walk.nextNode()) if (!walk.currentNode.parentElement.closest("button,a,h1,h2,h3,code")) texts.push(walk.currentNode);
     for (const t of texts) {
       const parts = by(t.data, seen);
-      if (parts.some((x) => typeof x !== "string")) t.replaceWith(...parts.map((x) => (typeof x === "string" ? x : h("button.term", { type: "button", "aria-expanded": "false", onclick: (e) => note(e.currentTarget, x.term, { here, onLesson }) }, x.word))));
+      if (parts.some((x) => typeof x !== "string")) t.replaceWith(...parts.map((x) => (typeof x === "string" ? x : h("button.term", { type: "button", "aria-expanded": "false", onclick: (e) => meant(e) || note(e.currentTarget, x.term, { here, onLesson }) }, x.word))));
     }
   }
+}
+
+/**
+ * A word is lower than a fingertip, so its area is 44 px each way (learn.css) and reaches over the lines and words beside it. A tap there belongs to
+ * what lies right under it: another button first, else the word that is nearest. True when it was passed on.
+ */
+function meant(e) {
+  if (!e.detail) return false; // the keyboard, or passed on already
+  const [me, x, y] = [e.currentTarget, e.clientX, e.clientY];
+  const far = (b) => Math.min(...[...b.getClientRects()].map((r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom))));
+  if (far(me) === 0) return false;
+  const under = document.elementsFromPoint(x, y);
+  const other = under.map((b) => b.closest("button:not(.term),a,summary,label,select,input")).find((b) => b && !b.contains(me));
+  const to = other || under.filter((b) => b.matches(".term")).sort((a, b) => far(a) - far(b))[0];
+  if (!to || to === me) return false;
+  to.click();
+  return true;
 }
 
 let close = null;
