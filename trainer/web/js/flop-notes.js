@@ -472,7 +472,7 @@ export function sideOf(v, eq, kindOn) {
   return { v, kinds, eq: eq.avg[roles[0]], by: eq.by[me], strong: h.map(strong), very: h.map(very), risk: strong(h[0]), go: job === "bet" ? total("a") : 1 - total("p"), need: v.toCall / (v.pot + v.toCall) };
 }
 /** Is the best of the one play (bet, or stay in) worth about as much as the best of the other? */
-function closeCall(v, q, job) {
+export function closeCall(v, q, job) {
   if (v.unpriced) return false;
   const go = (i) => (job === "bet" ? isAggro(v.acts[i]) : v.acts[i].t !== "f");
   const of = (yes) => Math.max(...q.ev.filter((_, i) => go(i) === yes));
