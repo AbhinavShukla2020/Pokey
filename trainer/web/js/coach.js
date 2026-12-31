@@ -21,7 +21,7 @@ import * as drills from "./drills.js";
 import { nearWord, openOf } from "./close-opens.js";
 import { quiz, why } from "./why.js";
 import { ON_SCREEN } from "./plain.js";
-import { fold, show } from "./study-fold.js";
+import { fold, parted, show } from "./study-fold.js";
 import { worthWords } from "./defend.js";
 import { JUDGEMENT, isOff, lowStakes, meetLow } from "./low-stakes.js";
 import { remember, FEW, howSure, nearWords, review, runFacts, tenFor } from "./coach-notes.js";
@@ -223,14 +223,6 @@ function talk(chat, { first, ready, key, wants, chips, onOpen }) {
 
 let said = false; // whether it was said in this visit that the part on low stakes is a judgement
 const alike = new Set(); // which "play it like the solver" were said in this visit: once each is enough after a right answer
-/** Sentences of a reason that can wait, in a row under it, when it has more than three: each stands alone, and the verdict and what argues for it are whole without them. */
-const WAITS = /^(?:Watch the next card: |You act last on the next card too, |This hand wants a cheap showdown, |This is your last chance to get paid\.|If you check, (?:only the river is left to get paid|\S+ mostly checks too, and a chance to get paid is gone)\.|A check would let \S+ see the next card for free\.|What folds was mostly beaten already\.|Your \S+ (?:helps|works against) )/;
-export function parted(text) {
-  const l = text.split(/(?<=[.!?]) (?=[A-Z])/);
-  const later = [];
-  for (let k = l.length - 1; k > 0 && l.length > 3; k--) if (WAITS.test(l[k]) && !/^(?:But|And|So|It|That|This|They|Against)\b/.test(l[k + 1] || "")) later.unshift(...l.splice(k, 1));
-  return [l.join(" "), later.join(" ")];
-}
 export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   const { decision: d, chosen } = ctx;
   const opt = settings();

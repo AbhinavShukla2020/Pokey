@@ -4,6 +4,7 @@
 //                           It has no row while el is hidden or empty (css/study.css), so a block that finds nothing to say leaves no heading behind.
 //                           start: open until the player closes it (where there is room for it)
 //   show(row)               opens it for this once, for words that come by themselves
+//   parted(text)            [reason, later]: the few kinds of sentence under an answer that can wait in a row
 //   leadOf(text)            {lead, rest}: the first three sentences, and what is left where that is worth a tap
 import { h } from "./util.js";
 
@@ -22,4 +23,13 @@ export function leadOf(text) {
   let n = LEAD;
   while (n < l.length && /^(?:But|And|That is not|This is not|So|Against that|It loses|It does gain)\b/.test(l[n])) n++;
   return l.length > n ? { lead: l.slice(0, n).join(" "), rest: l.slice(n).join(" ") } : { lead: String(text), rest: "" };
+}
+
+/** Sentences of a reason that can wait, in a row under it, when it has more than three: each stands alone, and the verdict and what argues for it are whole without them. */
+const WAITS = /^(?:Watch the next card: |You act last on the next card too, |This hand wants a cheap showdown, |This is your last chance to get paid\.|If you check, (?:only the river is left to get paid|\S+ mostly checks too, and a chance to get paid is gone)\.|A check would let \S+ see the next card for free\.|What folds was mostly beaten already\.|Your \S+ (?:helps|works against) )/;
+export function parted(text) {
+  const l = text.split(/(?<=[.!?]) (?=[A-Z])/);
+  const later = [];
+  for (let k = l.length - 1; k > 0 && l.length > 3; k--) if (WAITS.test(l[k]) && !/^(?:But|And|So|It|That|This|They|Against)\b/.test(l[k + 1] || "")) later.unshift(...l.splice(k, 1));
+  return [l.join(" "), later.join(" ")];
 }
