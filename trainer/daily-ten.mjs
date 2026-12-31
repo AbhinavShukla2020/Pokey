@@ -4,6 +4,9 @@
 //   node daily-ten.mjs replace [FIRST DAY] [MINUTES]   deals new hands in place of just those, the others keep their place. Saved after every hand. After MINUTES it ends with code 2: there is more to do,
 //                                            and the same line goes on. FIRST DAY is the day after tomorrow if not given, since somebody may be playing the days before. Works in small parts:
 //                                            while node daily-ten.mjs replace DAY 8; [ $? = 2 ]; do :; done
+//   node daily-ten.mjs lighter KEEP.json      a turn or river takes about 38 kB on the site, any other hand next to nothing. KEEP is {day: [numbers of the hands to leave, from 0]}; the other turns
+//                                            and rivers of these days give way to flops. Only for days nobody can have played yet. Do not simply keep the smallest: those are mostly calls and
+//                                            folds facing a bet, so choose such that kinds, pots, right plays and hard hands stay in their shares
 //
 // A day that is on the site is not changed: somebody may have played it. Days more than a week old are removed. What a hand may be is asked of the app's own code (challenge-deal.js).
 // Turns and rivers are solved to half the distance the app goes to, then again to a fifth, and a hand is taken only when both give it the same grades. The first of the two goes into the file, in
@@ -119,26 +122,27 @@ async function make(d, had) {
   }
   return textOf(d, hands, streets);
 }
-/** New hands for those of a day that the app would leave out. false: `end` came before it was done. */
-async function mend(d, had, end) {
+const streetOf = (h) => (h.k.startsWith("pf") ? "pre" : ["flop", "turn", "river"][(h.k.split("|")[1].match(/[2-9TJQKA][shdc]/g) || []).length]);
+/** New hands for those of a day that the app would leave out, or with `keep` flops for the turns and rivers whose numbers are not in it. false: `end` came before it was done. */
+async function mend(d, had, end, keep) {
   const { code, streets } = read(d);
   const { hands } = C.unpack(code);
   const so = D.dealing();
   so.flops.push(...had.flops);
   const out = [];
+  const much = keep ? Object.keys(streets).map(Number).filter((q) => !keep.includes(q)) : [];
   for (const [q, h] of hands.entries()) {
-    const x = await again(h, streets[q]);
+    const x = !much.includes(q) && (await again(h, streets[q]));
     if (!x) out.push(q);
     else so.avoid.add(x.sig), (so.hards += lookOf(x).hard);
   }
   // What a grade on the river takes is still moving, so a river hand that fails gives way to a turn or a flop, whichever the day has fewer of.
-  const streetOf = (h) => (h.k.startsWith("pf") ? "pre" : ["flop", "turn", "river"][(h.k.split("|")[1].match(/[2-9TJQKA][shdc]/g) || []).length]);
   const count = (s) => hands.filter((h, q) => !out.includes(q) && streetOf(h) === s).length;
   const wants = new Map();
   for (const q of out) {
     const of = (s) => count(s) + [...wants.values()].filter((x) => x === s).length;
     const was = D.MAKE.all[q];
-    wants.set(q, was !== "river" ? was : of("turn") < of("flop") ? "turn" : "flop");
+    wants.set(q, much.includes(q) ? "flop" : was !== "river" ? was : of("turn") < of("flop") ? "turn" : "flop");
   }
   for (const [i, q] of out.entries()) {
     if (Date.now() > end) return false;
@@ -177,6 +181,11 @@ if (a1 === "check") {
     code = 2;
     break;
   }
+} else if (a1 === "lighter") {
+  const keep = JSON.parse(fs.readFileSync(a2, "utf8"));
+  if (Object.keys(keep).some((d) => d <= after(day(), 1))) throw new Error("a day in it has begun somewhere, and stays as it is");
+  finer(2);
+  for (const d of written()) if (keep[d]) await mend(d, had, Infinity, keep[d]);
 } else {
   finer(2);
   fs.mkdirSync(DIR, { recursive: true });
