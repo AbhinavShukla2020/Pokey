@@ -13,6 +13,8 @@ import { install, nested, rng, stopWorkers } from "./test/core/shim.mjs";
 const SEED = 20261230;
 /** Hands a drill should have, how many of one turn or river, and of one flop. */
 export const WANT = 300;
+/** Each action on the way there has to be this usual: with one at just over 5% (RARE in model.js) a finer solve put 2 of 60 hands under that line. */
+const WAY = 0.07;
 const OF_STREET = 2;
 const OF_FLOP = 6;
 /** Drills built for, and the answers they should ask for. Within each answer half of the hands are not what they look like. The other turn and river drills take what fits them, too. */
@@ -114,7 +116,8 @@ async function build() {
           let r = random() * sum(w);
           const k = Math.max(0, w.findIndex((v) => (r -= v) < 0));
           const [h] = l.splice(k, 1);
-          if (!(await D.lateDeal(entry, h.q.steps, h.c, d.id))) continue;
+          const q = await D.lateDeal(entry, h.q.steps, h.c, d.id);
+          if (!q || q.trail.some((x) => x.a && x.mix < WAY)) continue;
           got.push(h);
           for (const id of h.ids) t[id][cell(h)] = (t[id][cell(h)] || 0) + 1;
         }
@@ -165,12 +168,15 @@ async function check() {
   const l = all.filter(([, h]) => !been.has(h.name)).map((x) => [random(), x]).sort((a, b) => a[0] - b[0]).slice(0, Number(a3) || 100).map((x) => x[1]);
   finer(5);
   let [flips, marks, lost, gone] = [0, 0, 0, 0];
+  const far = [];
   for (const [x, h] of l) {
     const a = await dealt(x, h);
     const tree = await T.openFlop(x.f);
     tree.cache.clear();
     tree.given = undefined;
     const b = a && (await D.lateDeal(D.flops().find((e) => e.id === x.f), h.steps, h.c, h.ids[0], { why: false }));
+    if (b) far.push([a.exploit, b.exploit, Math.max(...a.ev.map((v, i) => Math.abs(v - b.ev[i])))]);
+    if (b && !(b.exploit < a.exploit)) throw new Error(`the second solve was not a finer one: ${a.exploit}, ${b.exploit}`);
     const [va, vb] = [a && verdicts(a), b && verdicts(b)];
     const flip = !a || !b ? null : va.map((v, i) => v !== vb[i] && v !== "-" && vb[i] !== "-");
     marks += va?.filter((v) => v !== "-").length || 0;
@@ -182,6 +188,8 @@ async function check() {
     o.looked.push(h.name);
     fs.writeFileSync(path.join(work, "out.json"), JSON.stringify(o));
   }
+  const mid = (k) => far.map((x) => x[k]).sort((x, y) => x - y)[far.length >> 1];
+  console.log(`within ${(100 * mid(0)).toFixed(4)}% of the pot as stored, ${(100 * mid(1)).toFixed(4)}% the second time (the middle ones); a value moved by ${mid(2).toFixed(3)} bb in the middle, ${Math.max(...far.map((x) => x[2])).toFixed(2)} at most`);
   console.log(`${l.length} hands solved again: ${marks} marks, ${flips} turned round, ${lost} lost their mark, ${gone} hands no longer dealt; ${o.out.length} of ${o.looked.length} hands are out in all`);
 }
 

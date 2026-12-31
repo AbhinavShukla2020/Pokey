@@ -205,6 +205,7 @@ export class Tree {
         isCard = true;
       } else from = { ...prev.after(last), reach: prev.reachAfter(last), board: prev.board, frame: prev.frame, frameSteps: prev.frameSteps };
     }
+    if (this.cache.has(key)) return this.cache.get(key); // read out with the street on the way here
     const s = this.stored.get(key);
     if (s) return this.keep(key, from, this.unpack(s), { source: "library", exploit: (from.board.length > 3 && this.turn_exploit) || this.exploit });
     if (isCard || !steps.length) return this.solve(key, steps, from, onProgress);
