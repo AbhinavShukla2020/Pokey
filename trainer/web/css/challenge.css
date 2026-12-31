@@ -16,5 +16,5 @@
 .cg .cg-hand button{grid-template-columns:150px minmax(0,1fr) 18px;padding:14px 0;align-items:start}.cg-hand>.soft{display:block;padding:14px 0}
 .cg-cards{display:grid;gap:6px;justify-items:start}.cg-say{display:grid;gap:5px}.cg .cg-say b{display:inline}
 .cg-did{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:center}.cg-did .ck-mark{width:22px;height:22px}
-@media(max-width:760px){.cg-kinds{grid-template-columns:1fr 1fr}.cg-kinds button:last-child:nth-child(odd){grid-column:1/-1}.cg .cg-hand button{grid-template-columns:112px minmax(0,1fr) 18px;gap:12px}.cg-score td b{font-size:22px}}
+@media(max-width:760px){.cg-kinds{grid-template-columns:1fr 1fr}.cg-kinds button:last-child:nth-child(odd){grid-column:1/-1}.cg .cg-hand button{grid-template-columns:minmax(0,1fr) 18px;gap:8px 12px}.cg-cards{display:flex;gap:14px;grid-column:1/-1}.cg-score td b{font-size:22px}}
 @media(max-width:340px){.cg-kinds{grid-template-columns:1fr}}
