@@ -20,8 +20,8 @@ export const GOALS = [
   { id: "pre", name: "Before the flop", find: "choose hands preflop open raise 3-bet blinds starting hands", has: (d) => d.group === "Preflop" && d.id !== "short" },
   { id: "bet", name: "Bet or check", find: "bluff value c-bet barrel continuation", has: ONLY("cbet-ip", "cbet-oop", "turn-barrel", "turn-probe", "river-bet") },
   { id: "face", name: "Facing a bet", find: "raise call fold defend bluff-catch", has: ONLY("vs-cbet", "vs-raise", "draws", "turn-defence", "river-call") },
-  // Turn and river drills by decision (late-drills.js), where that file is there.
-  { id: "late", name: "Turn and river", find: "bluff catch call fold barrel give up thin value medium hand", has: () => false, more: () => (!D.noFlops() && !narrow() && D.lateDrills?.()) || [] },
+  // Turn and river drills by decision (late-drills.js).
+  { id: "late", name: "Turn and river", find: "bluff catch call fold barrel give up thin value medium hand", has: () => false, more: () => (!D.noFlops() && !narrow() && D.lateDrills()) || [] },
   { id: "multi", name: "Three or more players", find: "pots multiway callers live", has: (d) => d.multi },
   { id: "deep", name: "Big pots, short stacks", find: "all-in stack depth", has: ONLY("3bet-pots", "4bet-pots", "short") },
 ];
@@ -84,7 +84,7 @@ export function chooser(o) {
     { id: "weak", art: "leak", name: "Work on a weakness", text: () => (weak.length ? `What costs you most: ${weak[0].title[0].toLowerCase()}${weak[0].title.slice(1)}.` : "What your answers get wrong, and a test of how good you are."),
       body: () => [weak.length ? lines(weak.map((l) => line(l.title, l.detail, null, () => play(D.drill(l.drill))))) : h("p.soft", "No weakness is proven yet. Your answers in today's session and in Endless will show one."), o.tests] },
     { id: "one", art: "goal", name: "One kind of decision", text: () => "Pick one situation and play only that.", cls: ".morerow", body: () => (drawGoals(), h("div.pr-more-body", nav, list)) },
-    { id: "whole", art: "play", name: "Whole hands", text: () => "From the deal to the river, or a cash table against bots.", body: () => [lines(whole().map(extra)), o.friends] },
+    { id: "whole", art: "play", name: "Whole hands", text: () => "From the deal to the river, a table against bots, or a friend.", body: () => [lines(whole().map(extra)), o.friends] },
     { id: "skills", art: "bolt", name: "Ranges and quick games", text: () => "All the hands somebody can hold, pot odds, and games against the clock.", body: () => lines(skills().map(extra)) },
     o.hard && { id: "hard", art: "progress", name: "Hard hands", text: hardText, body: () => [o.hard, h("div", h("button.btn.pr-hardgo", { type: "button", onclick: o.startHard }, "Start hard hands")), h("p.soft", "Hard stays on until you set it back to Adapts.")] },
     { id: "options", art: "more", name: "Options", text: () => "Give your reason first, and how many spots a run has.",

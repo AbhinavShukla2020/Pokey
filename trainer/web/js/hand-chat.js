@@ -7,6 +7,8 @@ import { SEATS } from "./model.js";
 import { actions, problem, readCards, seatOf, titleOf, vary } from "./hand.js";
 import { HandSolve, brief, handFacts, unsure, verdict } from "./hand-solve.js";
 import { adopt } from "./hand-results.js";
+import { ownLesson, reasoned } from "./hand-story.js";
+import { lessonFacts } from "./hand-line.js";
 import { handStrip, overview } from "./hand-strip.js";
 import { openBuilder } from "./hand-builder.js";
 import { Chat, remember } from "./tutor.js";
@@ -46,12 +48,15 @@ export class HandChat extends Chat {
   }
   /** One version after another, the one in view first. */
   work() {
-    if (!this.working && this.versions.every((v) => v.solve.over)) return null;
+    if (!this.working && this.versions.every((v) => v.solve.over && v.tale !== undefined)) return null;
     return (this.working ??= (async () => {
       for (;;) {
-        const v = [this.version, ...this.versions].find((x) => !x.solve.over);
+        const v = [this.version, ...this.versions].find((x) => !x.solve.over || x.tale === undefined);
         if (!v) break;
         await v.solve.run();
+        // The same words about the whole hand as on its own page.
+        await reasoned(v.solve.spots);
+        v.tale = ownLesson(v.hand, v.solve.spots);
         if (v === this.versions[0]) this.found();
       }
       this.working = null;
@@ -140,6 +145,7 @@ export class HandChat extends Chat {
     const v = this.version;
     return [
       ...handFacts(this.versions[0].hand, this.versions[0].solve, { focus: v === this.versions[0] ? x?.at : null }),
+      ...lessonFacts(this.versions[0].tale),
       ...this.versions.slice(1).flatMap((y, k) => [`WHAT IF ${k + 1} (${y.label}), a changed version of the same hand to compare:`, ...handFacts(y.hand, y.solve, { focus: y === v ? x?.at : null, short: true })]),
       ...(x?.d?.view ? [`Tools that speak of "this spot" look at decision ${x.at + 1}${this.view ? ` of what if ${this.view}` : ""}.`] : []),
       "To answer what would change with another card, size, seat or stack, call what_if. Compare only what was solved, and say how sure each part is.",
@@ -208,10 +214,11 @@ export class HandChat extends Chat {
   async prepare() {
     await super.prepare();
     if (!this.live) return;
-    if (this.version.solve.over) return;
+    const open = () => !this.version.solve.over || this.version.tale === undefined;
+    if (!open()) return;
     this.work();
     const until = Date.now() + WAIT;
-    while (!this.version.solve.over && this.live && Date.now() < until && !this.control?.signal.aborted) {
+    while (open() && this.live && Date.now() < until && !this.control?.signal.aborted) {
       this.live.status = `Solving the hand first. ${this.version.solve.busy || ""}`.trim();
       this.tell();
       await nap(300);

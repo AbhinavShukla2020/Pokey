@@ -29,12 +29,12 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       return [newest(NEWS, "", day - 1, day + 9e7), newest(NEWS, NEWS[0].id, day - 1, day + 9e7), newest(NEWS, "", day + 1, day + 9e7), newest(NEWS, "", day - 1, day + 30 * 864e5), newest(NEWS, "", Infinity, day), newest([], "", 0, day)].map((x) => !!x).join();
     }));
     ok(when === "true,false,false,false,false,false", `the news is for those who were here before it, until it is closed or old: ${when}`);
-    if (await p.locator(".hm-news").count()) {
-      await p.click(".hm-news-x");
+    if (await p.locator(".hm-new").count()) {
+      await p.click(".hm-new-x");
       await p.reload();
       await p.waitForSelector(".hm-doors");
       await p.waitForTimeout(800);
-      ok((await p.locator(".hm-news").count()) === 0, `closed news stays closed ${at}`);
+      ok((await p.locator(".hm-new").count()) === 0, `closed news stays closed ${at}`);
     }
 
     await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", {})));

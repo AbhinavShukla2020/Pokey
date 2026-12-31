@@ -1,10 +1,12 @@
 // Home: where to start today, with one main action, and a quick hand to play on the side. Who has never played sees home-land.js instead.
 import { h, fill, day } from "./util.js";
 import { go, icon } from "./app.js";
+import { challengeNews } from "./challenge-card.js";
 import * as store from "./store.js";
 import { noLonger } from "./guessed-answers.js";
 import { asking, setupCard, unit } from "./setup.js";
 import { card, cardRow, tableTop } from "./table.js";
+import { settings } from "./settings.js";
 import { motif, ring } from "./motif.js";
 import { newsLine } from "./news.js";
 import { common, going, nextUp, session } from "./next.js";
@@ -73,7 +75,9 @@ function doors(after) {
     { art: "play", name: "Play bots", text: "A cash table against the computer", go: () => go("play") },
     miss ? { cls: ".hm-miss", art: "review", name: "Last miss", text: `${miss.n || "A hand"}: try it again`, label: `Last miss: ${miss.n || "a hand"}. Try it again`, go: () => go("practice", { spot: miss }) }
       : { cls: ".hm-own", art: "paste", name: "My hands", text: "Hands you played, against the solver", go: () => go("more", { page: "hands" }) },
-    { cls: ".hm-book", art: BOOK, name: "Playbook", text: "Look up your own plans", label: "Playbook: look up your own plans", go: () => lookUpNow() },
+    // Before a live session its warm-up and its log; at the table, once it runs, the plans to look up. Those are always in Practice as well.
+    /^live/.test(settings().stakes) && !current() ? { cls: ".hm-live", art: "goal", name: "Live tonight", text: "Ten hands to warm up, then a log", go: () => go("more", { page: "live" }) }
+      : { cls: ".hm-book", art: BOOK, name: "Playbook", text: "Look up your own plans", label: "Playbook: look up your own plans", go: () => lookUpNow() },
   ];
   return h("nav.hm-doors", { "aria-label": "Also here" }, list.slice(0, MOST).map((d, i) => h("button.hm-door" + (d.cls || ""), { type: "button", style: { "--i": i }, "aria-label": d.label, onclick: d.go }, icon(d.art), h("b", d.name), h("span.soft", d.text))));
 }
@@ -110,6 +114,7 @@ async function plan(el, alive, quick, setup, after) {
   const sign = !about && going();
   // One next step, then the doors. What the week is about stands between the two; while there is no plan a line at the end says how it goes. Both lead to Progress.
   fill(el, head(up.session, act?.today ?? 0),
+    challengeNews(), // while a friend waits, the news under it is not shown (home.css)
     newsLine(),
     tonight(),
     asking() && setup(),
@@ -133,6 +138,7 @@ export function show(el, opt = {}) {
     page = "land";
     let playing = false;
     const l = landing(el, { onPlay: () => (playing = true), onSet: () => (day(), scrollTo(0, 0)) });
+    el.prepend(challengeNews()); // somebody may have joined just for this
     // An account that opens late may still bring a history along; a hand that has been begun is left alone.
     const off = store.watch(() => (played() && !playing ? day() : l.again()));
     stop = () => (off(), l.stop());

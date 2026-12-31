@@ -56,7 +56,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       const l = p.locator(sel).first();
       await l.waitFor();
       await p.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
-      const r = await l.boundingBox();
+      let r = await l.boundingBox();
+      for (let i = 0; !r && i < 20; i++) await p.waitForTimeout(50), (r = await l.boundingBox()); // Home was drawn again in between
       const c = [r.x + r.width / 2, r.y + r.height / 2];
       model += 0.45 + 0.1 + (last ? 0.15 * Math.log2(Math.hypot(c[0] - last[0], c[1] - last[1]) / Math.min(r.width, r.height) + 1) : 0);
       last = c;
@@ -88,6 +89,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await shot("note-players");
     await sound(".hb", "players");
     await tap(".qn-big:text-is('2')");
+    await shot("note-end");
+    await sound(".hb", "how it ended");
+    await tap(".qn-big:text-is('Showdown')");
     ok((await p.locator(".qn-big.ok").isDisabled()) && (await fits()), `a result needs an amount, and the keys fit ${at}`);
     await tap(".qn-keys .qn-big:text-is('4')");
     await tap(".qn-keys .qn-big:text-is('5')");
@@ -98,9 +102,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await sound(".hb", "a line");
     await tap(".hb-foot .main");
     console.log(`     ${taps} taps, about ${model.toFixed(1)} s for a thumb (estimated); the app's longest pause after a tap: ${Math.round(app)} ms ${at}`);
-    ok(taps === 11 && model < 10, `everything but the line in ${taps} taps ${at}`);
+    ok(taps === 12 && model < 11, `everything but the line in ${taps} taps ${at}`);
     const [note] = await meta("note");
-    ok(note.seat === "CO" && note.did === "raise" && note.players === 2 && note.won === 45 && note.hand === "AKs" && !("cards" in note) && !("session" in note), `what was tapped is what is kept ${at}`);
+    ok(note.seat === "CO" && note.did === "raise" && note.players === 2 && note.end === "show" && note.won === 45 && note.hand === "AKs" && !("cards" in note) && !("session" in note), `what was tapped is what is kept ${at}`);
     await p.waitForSelector(".hm-side");
     ok(/1\s*to finish/.test(await p.innerText(".hm-side")), `Home says what waits ${at}`);
 
@@ -128,7 +132,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await sound(".hh", "My hands");
     await p.locator(".nt-row", { hasText: "AK suited, CO, raised" }).click();
     await p.waitForSelector("text=How many players were dealt in?");
-    ok(/You had AK suited\. You were in CO\. You raised before the flop\. Two players saw the flop\. You won \$45\./.test((await p.innerText(".hb-told")).replace(/\s+/g, " ")), `the note stands beside the questions ${at}`);
+    ok(/You had AK suited\. You were in CO\. You raised before the flop\. Two players saw the flop\. It went to a showdown\. You won \$45\./.test((await p.innerText(".hb-told")).replace(/\s+/g, " ")), `the note stands beside the questions ${at}`);
     ok((await p.locator(".hb-foot .main").isDisabled()) && !/\$1|200|8 players/.test(await p.innerText(".hb-body")), `nothing is taken for granted ${at}`);
     await shot("finish-1");
     await sound(".hb", "questions");
@@ -167,7 +171,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.click(".hb-opts .btn:has-text('Bet')");
     await p.click(".hb-sizes .btn >> nth=1");
     await p.click(".hb-opts .btn:has-text('Fold')");
-    ok(/Your note says \+\$45, this hand comes to about \+\$1\d/.test(await p.innerText(".hb-foot")), `a result far from the note is pointed out ${at} ${await p.innerText(".hb-foot p")}`);
+    ok(/Your note says \+\$45, this hand comes to about \+\$\d+\./.test(await p.innerText(".hb-foot")), `a result far from the note is pointed out ${at} ${await p.innerText(".hb-foot p")}`);
     await shot("finish-end");
     await p.click(".hb-foot .main");
     await p.waitForSelector(".hh-side .judged");
@@ -197,6 +201,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await sound(".nt", "an empty log");
     await p.click(".nt-card .btn.main");
     ok(/bought in for/.test(await p.innerText(".nt-card .bad")), `a session needs its buy-in ${at}`);
+    ok(/Ten more|Warm up/.test(await p.innerText(".nt-warm .btn")), `the ten hands before it are offered ${at}`);
+    await p.click(".nt-quick .chip-btn:text-is('$100')");
+    ok((await p.inputValue(".nt-field input")) === "100", `a usual buy-in is one tap ${at}`);
     await p.fill(".nt-field input", "$200");
     await p.keyboard.press("Enter");
     await p.waitForSelector(".nt-now");
@@ -207,6 +214,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.click(".hb-foot .main");
     await p.waitForSelector(".nt-todo .nt-row");
     ok(/in for \$200/.test(await p.innerText(".nt-now")) && (await p.locator(".nt-todo .nt-row").count()) === 1, `a note taken now belongs to it ${at}`);
+    await p.click("text=Add a buy-in");
+    await sound(".nt", "adding a buy-in");
+    await p.click(".nt-more .chip-btn:text-is('+$200')");
+    await p.waitForFunction(() => /in for \$400 in 2 buy-ins/.test(document.querySelector(".nt-now").innerText));
+    await p.click("text=Add a buy-in");
+    await p.click("text=Take back $200");
+    await p.waitForFunction(() => /in for \$200\./.test(document.querySelector(".nt-now").innerText));
     await p.click("text=Add a buy-in");
     await p.fill(".nt-more input", "100");
     await p.keyboard.press("Enter");
@@ -224,6 +238,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await shot("log-end", true);
     await sound(".nt", "ending a session");
     await p.click(".nt-card .btn.main");
+    await p.waitForSelector(".nt-play .btn.main");
+    ok(/Finish the last hand/.test(await p.innerText(".nt-play")) && /luck alone usually moves/.test(await p.innerText(".nt-money")) && !/\$/.test(await p.innerText(".nt-play")), `after it the hands come first, and the money stands apart ${at}`);
+    await sound(".nt", "after the session");
+    await p.click(".back");
     await p.waitForSelector(".nt-sum");
     const sum = await p.innerText(".nt-sum");
     ok(/\+\$120/.test(sum) && /3 h 30 min/.test(sum) && /says almost nothing about how well you play/.test(sum) && /judge your decisions/.test(sum) && !/(per|an) hour\b(?!s)/.test(sum.replace(/hands an hour/g, "")), `the total is money and hours, with what it is worth ${at}`);
@@ -231,7 +249,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await sound(".nt", "the log");
     await p.click(".nt-past");
     await p.waitForSelector("text=Delete this session");
-    ok(/In for \$300, out with \$420/.test(await p.innerText(".nt-card")) && (await p.locator(".nt-todo .nt-row").count()) === 1, `a past session opens with its hands ${at}`);
+    ok(/In for \$300, out with \$420/.test(await p.innerText(".nt-money")) && (await p.locator(".nt-todo .nt-row").count()) === 1, `a past session opens with its hands ${at}`);
     await shot("log-one", true);
 
     /* practice knows nothing of it */

@@ -22,7 +22,7 @@ export function newsLine() {
   const x = newest();
   if (!x) return false;
   const done = () => setSetting("newsSeen", x.id);
-  const el = h("div.hm-news", h("button.hm-news-go", { type: "button", onclick: () => (done(), go(...x.go)) }, h("b", "New"), h("span", x.text)),
-    h("button.hm-news-x", { type: "button", "aria-label": "Close this news", onclick: () => (done(), el.remove()) }, icon("cross")));
+  const el = h("div.hm-new", h("button.hm-new-go", { type: "button", onclick: () => (done(), go(...x.go)) }, h("b", "New"), h("span", x.text)),
+    h("button.hm-new-x", { type: "button", "aria-label": "Close this news", onclick: () => (done(), el.remove()) }, icon("cross")));
   return el;
 }

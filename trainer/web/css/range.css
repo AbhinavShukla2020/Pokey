@@ -95,3 +95,13 @@
 .nc-suits{margin-bottom:12px}.nc-suits .chip-btn{min-height:44px}.nc-suits .chip-btn[aria-pressed=true]{background:var(--raise);color:var(--ink);border-color:var(--key);box-shadow:inset 0 0 0 2px var(--key)}
 @media(max-width:980px){.nc-main{grid-template-columns:minmax(0,1fr);grid-template-areas:"range" "all" "why" "hand" "chart";grid-template-rows:none}}
 @media(max-width:760px){.nc-top .card{--w:36px}.nc-top h2{font-size:19px}.nc-chart .grid13{width:calc(100% + 20px);margin-inline:-10px;border-radius:4px}.nc-cards{grid-template-columns:repeat(auto-fill,minmax(52px,1fr))}}
+.nc-bar{justify-content:flex-start}.nc-all[data-job=answer] .nc-card i{background:var(--call)}
+/* flops of all pots by what happens there (js/flop-find-view.js) */
+.ff-who{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.ff-who select{width:auto;min-height:44px}.ff-facets{margin-bottom:20px}.ff-facets .chip-btn:disabled{opacity:.4;cursor:default}
+.ff-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:28px;align-items:start;margin-bottom:18px}.ff-main h3{margin-bottom:10px}.ff-main .hr-says .btn{margin-top:6px}
+.ff-pot+.ff-pot{border-top:1px solid var(--line)}.ff-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;width:100%;min-height:56px;padding:10px 16px;border:0;background:none;color:inherit;text-align:start;cursor:pointer}
+.ff-head .stackbar{grid-column:1/-1;display:block;height:10px;border-radius:4px;width:100%}.ff-head>small{grid-column:1/-1;font-size:14px;color:var(--soft)}.ff-head[aria-expanded=true]{background:var(--tint)}
+.ff-list{padding:6px 16px 14px;display:grid;gap:2px}.ff-list .btn{justify-self:start;margin-top:8px}.ff-flop{display:grid;grid-template-columns:auto minmax(40px,1fr) 48px 66px;gap:12px;align-items:center;min-height:46px;padding:4px 0;border:0;background:none;color:inherit;text-align:start;cursor:pointer}.ff-flop .stackbar{display:block;height:10px;border-radius:4px;width:100%}
+@media(max-width:980px){.ff-main{grid-template-columns:minmax(0,1fr);gap:20px}}
+.ff-more{margin-top:12px}
+@media(max-width:760px){.facets.ff-facets{display:grid;gap:10px;overflow:visible;margin-inline:0;padding:0}.ff-facets .facet{display:block}.ff-facets .facet>span{display:block;margin-bottom:4px;font-size:14px}.ff-facets .facet .wrap{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none;margin-inline:-14px;padding:3px 14px}.ff-facets .facet .chip-btn{margin:0!important}.ff-who select{flex:1}.ff-head{padding-inline:14px}.nc-bar .seg button{padding-inline:8px}}

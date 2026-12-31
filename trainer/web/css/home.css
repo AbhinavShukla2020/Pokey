@@ -162,9 +162,13 @@ body:has(.ck) #main{max-width:none}
 /* a hand not finished, a session that runs */
 .hm-note{display:flex;gap:8px;min-width:0}.hm-side{flex:1;min-width:0;display:flex;gap:8px;align-items:baseline;justify-content:center;min-height:48px;padding:11px 12px;border:0;border-radius:var(--r);background:var(--panel);box-shadow:var(--sh1);cursor:pointer}.hm-side b{font:800 18px/1.2 var(--disp);font-variant-numeric:tabular-nums}.hm-side span{font-size:15px;color:var(--soft)}
 /* what is new, one line */
-.hm-news{display:flex;align-items:center;min-width:0;margin-block:-8px}.hm-news button{border:0;background:none;cursor:pointer;min-height:44px;color:var(--soft)}.hm-news-go{flex:1;min-width:0;display:flex;gap:10px;align-items:baseline;padding:10px 0;text-align:start;font-size:15px;line-height:1.35}.hm-news-go b{color:var(--brand)}.hm-news-x{flex:none;width:44px;display:grid;place-items:center}.hm-news-x .ico{width:18px;height:18px}
-@media(hover:hover){.hm-news-go:hover{color:var(--ink)}}
+.hm-new{display:flex;align-items:center;min-width:0;margin-block:-8px}.hm-new button{border:0;background:none;cursor:pointer;min-height:44px;color:var(--soft)}.hm-new-go{flex:1;min-width:0;display:flex;gap:10px;align-items:baseline;padding:10px 0;text-align:start;font-size:15px;line-height:1.35}.hm-new-go b{color:var(--brand)}.hm-new-x{flex:none;width:44px;display:grid;place-items:center}.hm-new-x .ico{width:18px;height:18px}
+@media(hover:hover){.hm-new-go:hover{color:var(--ink)}}
 /* a phone: one row of four, small enough that the first screen still ends with a hand to answer */
 @media(max-width:980px){.hm-door{justify-items:center;align-content:center;text-align:center;padding:9px 4px;min-height:64px;border-radius:14px}.hm-door .ico{margin-bottom:2px;width:22px;height:22px}.hm-door b{font-size:14px;font-weight:600;line-height:1.15}.hm-door .soft{display:none}.hm-head p{display:none}}
-@media(max-width:760px) and (min-height:700px){.hm-plan:has(.hm-doors)+.hm-hand .felt{height:clamp(300px,calc(46dvh - 104px),440px)}.hm-plan:has(.hm-week)+.hm-hand .felt{height:clamp(236px,calc(46dvh - 146px),440px)}.hm-plan:has(:is(.hm-news,.hm-note))+.hm-hand .felt{height:clamp(250px,calc(46dvh - 150px),440px)}}
-@media(max-width:760px) and (min-height:700px){.hm-plan:has(.hm-week):has(:is(.hm-news,.hm-note))+.hm-hand .felt{height:clamp(206px,calc(46dvh - 184px),440px)}.hm-plan:has(.hm-week)+.hm-hand .act{min-height:60px}}
+@media(max-width:760px) and (min-height:700px){.hm-plan:has(.hm-doors)+.hm-hand .felt{height:clamp(300px,calc(46dvh - 104px),440px)}.hm-plan:has(.hm-week)+.hm-hand .felt{height:clamp(236px,calc(46dvh - 146px),440px)}.hm-plan:has(:is(.hm-new,.hm-news:not([hidden]),.hm-note))+.hm-hand .felt{height:clamp(250px,calc(46dvh - 150px),440px)}}
+@media(max-width:760px) and (min-height:700px){.hm-plan:has(.hm-week):has(:is(.hm-new,.hm-news:not([hidden]),.hm-note))+.hm-hand .felt{height:clamp(206px,calc(46dvh - 184px),440px)}.hm-plan:has(.hm-week)+.hm-hand .act{min-height:60px}}
+.hm-news:not([hidden])+.hm-new{display:none}
+/* a friend's challenge, on the day's page and above the first one (js/challenge-card.js) */
+.hm-news .ico{rotate:none}.home>.hm-news{padding:20px clamp(16px,5vw,96px) 0}.home>.hm-news .morerow{max-width:560px}
+@media(max-width:760px){.home>.hm-news{padding:calc(env(safe-area-inset-top) + 12px) 0 12px}}
