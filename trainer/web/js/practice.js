@@ -660,7 +660,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   const talk = playOnly(d, i, g); // the words are about the play alone where the size is not called wrong or has its reason apart
   hush();
   const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i, ...((simple || talk) && { sm: 1 }), ...(g.size && { sized: 1 }) }, { score: g.score, auto: !brief && !e.think?.text, onMatch })); // one question to Claude at a time
-  thinking = verdictOf(e, { how: { simple }, save: e.keep });
+  thinking = verdictOf(e, { how: { simple: simple || talk }, save: e.keep });
   // Verdict, cost, the reason and the rule come first; the other reasons are one tap away, and stay open once asked for.
   const rest = h("button.btn.small.quiet.pr-rest", { type: "button", "aria-expanded": String(allReasons), onclick: () => {
     allReasons = !allReasons;
