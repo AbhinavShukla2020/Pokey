@@ -1,5 +1,7 @@
 # Where things stand
 
+**Coming back to the project? Read `RESTART.md` first: it is short and current. Parts of this page are older (December 21 to 27).**
+
 For whoever picks this up, on this machine or another. `CONTRACT.md` has the interfaces and house rules.
 
 ## Run it

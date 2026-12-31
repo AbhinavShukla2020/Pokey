@@ -1,0 +1,67 @@
+# Picking Pokey up again
+
+Written on December 31, 2026, when the project was wrapped up. **To go on: open Claude Code in this folder and say "Read trainer/RESTART.md and continue with ...".**
+This page is the short, current one. `CONTRACT.md` has the rules and interfaces, `HANDOFF.md` older detail (parts of it are out of date), `../bot/eval/*.md` the measurements.
+
+## What is there
+
+A website with Practice, Study, a table against bots, My hands, Progress, daily hands, Quickfire, lessons and a tutor (Claude), on our own solver. It works on phones and computers, black by default.
+The live site is a hosted copy of what is committed here. The app needs no server; the server and accounts (`server/`, `server/DEPLOY.md`) are built but were set aside by the user on December 31.
+
+## What can be relied on
+
+"Graded" means the app may call a play right or wrong. Limits are in `web/js/trust.js`, `model.js` and `menu.js`. **Never loosen one without a test written down beforehand.**
+
+| Spot | State |
+|---|---|
+| Before the flop, 100 bb, opens of 2 to 3 bb | charts for 6, 7 and 8 seats; close hands are "Close" and count neither way |
+| Flop, two players | stored solves only, checked against GTOpen on 30 flops. HJ against BB 3-bet pots failed: shown, not graded |
+| Flop bet sizes | "fine" or "too big" only, in the pots that passed |
+| Turn, two players | wrong from 4% of the pot; bet sizes graded |
+| River, two players | right only if the kind of play is made 30% of the time, wrong from 12% of the stake; no grade after a turn that the first player bet; no size grades |
+| Three-way flops | only big mistakes are marked, on a few flops, where two solutions agree |
+| Turns with three or more players | hidden and not graded |
+| Rivers with three or four players | graded, unsteady marks taken off |
+| A flop typed in by the player | off (`SHOW_HERE` in `menu.js`): the device solves it too roughly. The user is asked before it is ever switched on |
+
+## Open ideas, most useful first
+
+Each has its question and limits written down already. Keep to them: they were set before the results were known.
+
+| Idea | Where it stands | Next step | Cost |
+|---|---|---|---|
+| Three-player turns in Study | 11 of 12 seen turns under the 1.5% limit at 8 times the rounds, T11 exactly on it | settle T11 with two seeds, then the ten unseen turns (`bot/exact/unseen-turns.sh`). A pass allows showing, not grading. `FOLLOW-UP.md` | 3 to 5 hours on this Mac |
+| Stacks of 40 to 200 bb after the flop | our 100 bb flop answers cost at most 0.2% of the pot there, on two flops of two pots | the small test in `STACKS-PLAN.md` | $3 to $4 |
+| "How much to bet" as a drill | needs 40 hands with one clearly best size, each size right in 8 of them; too few now, so it is not offered | more solved turns (`late-pack.mjs`) | not measured |
+| "River: bet a medium hand for value" | "check first to act, bet last" is right too often | about 12 solved rivers where the first player should bet. `river-thin` in `late-pack.mjs` | not measured |
+| Rare flop raises, two players | their price is poorly known; perhaps no grade where under 0.1% of the range raises | 14 fresh flops, already drawn. `OUTSIDE-CHECK.md` | about $1 |
+| Any flop on the device | first test missed by a little; the second is written, not run. `any-flop-2.md` | first the river groups below, since it judges the present ones | $3 was set aside |
+| River groups of the device solver | groups explain the fault on one board, half of it on the other. `RIVER-GROUPS.md` | groups that look at suits | half a day here, then about $4 |
+| Reasons for betting on flops | reasons on turns were checked against exact parts, flops only for "why check" on one flop. `WHY-EXACT.md` | the same check for "why bet" | single raised pots need more memory than this Mac has |
+| Ranges of their own for 3 bb opens | the device's solver failed twice, a try with the exact one is planned. `RANGES-3BB-EXACT.md` | first the river groups | not measured |
+
+**Tried and dropped, do not repeat without a new reason:** marks for river bet sizes (`SIZE-RIVER.md`), forcing rare bets in three-way solves (`FORCED-BETS.md`), marks for turns with three players at today's accuracy, a neural net in place of the solver (December 26 and 27: a net for the value of turns, taught by about 99,000 turns of our own
+solver, beat the exact solver at equal time on 40 test flops, but about 15% of the grades came out differently; not tried: a net only to give the exact solver a head start).
+Lessons are paused by the user. Never checked at all: four or more players against another solver, pots after a 5 bb raise, raises over a limper.
+
+## How to work
+
+    cd trainer && TEST_FLOP=1 node dev.mjs 8181     # the app at http://localhost:8181/
+    PW=PLAYWRIGHT/node_modules node trainer/test/run/all.mjs OUT     # every test; QUICK=1 only what must never break; ONLY=study a part
+    node loads.mjs                                  # in trainer/, after adding or removing a module
+
+* Browser tests need Playwright with Chromium and WebKit (`NODE_PATH`, `PLAYWRIGHT_BROWSERS_PATH`) and `URL`/`APP` set to the address above. The copy used in December lay in a temporary folder and may be gone.
+* The Mac has 10 cores and 16 GB: at most about five heavy jobs at once, none with the lid closed.
+* `bot/data/deep-runs/` (raw solves) and `bot/data/cache/` (trained strategies) are **only on this Mac**, not in git. Keep the folder.
+* Modal: December ended with about $9 of $219.55 credits left and nothing billed. They may have run out since. Look first, and start nothing that could be billed.
+* GTOpen (its own folder beside this one) is a second opinion only: nothing of it goes into the app.
+
+## Publishing
+
+1. Everything committed. `node first-spots.mjs` (commit if it changed something), then `./hosted.sh NEW_FOLDER`.
+2. Look for private words in NEW_FOLDER (names, e-mail, home paths, keys): there must be none. `node encoded.mjs NEW_FOLDER`.
+3. The five tests in `test/speed/`: `hosted`, `screens`, `start`, `newer`, `faults` (`COPY=NEW_FOLDER`), and the tests beside what changed.
+4. LIVE is the answer of the host's `list_files`, saved as it came; OLD_INDEX the live `index.html`. `node batches.mjs NEW_FOLDER LIVE --later OLD_INDEX` prints the calls. A call takes 256 paths, a version 512 files and 256 MiB.
+5. Afterwards compare every sum of `list_files` with the export, and push the same commit.
+
+**Keep in mind:** the site is public, and what other people store there is private, from the owner too. Daily hands end on the last date in their list (`node daily-ten.mjs check`): add days before that.
