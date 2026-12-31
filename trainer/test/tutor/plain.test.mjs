@@ -7,9 +7,9 @@ import { fileURLToPath } from "node:url";
 const dir = fileURLToPath(new URL("./claims/", import.meta.url));
 process.env.FLOPS = dir;
 const { TIPS, judge, sample, seldom, settledPrice } = await import("./claims.mjs");
-const { BANNED, plainPost, plainPre, sentences } = await import("./plain-claims.mjs");
+const { BANNED, cardsSaid, plainPost, plainPre, sentences } = await import("./plain-claims.mjs");
 const { preTruth } = await import("./pre-claims.mjs");
-const { decision, drills, load, model, stop } = await import("./app.mjs");
+const { cards: C, decision, drills, load, model, stop } = await import("./app.mjs");
 const { why } = await load("why.js");
 const { forget } = await load("told.js");
 const { meetPre } = await load("preflop-why.js");
@@ -138,6 +138,30 @@ test("a false sentence before the flop is found", async () => {
   assert.equal(ok("KTs is offsuit with a wide gap, so it seldom makes a straight or a flush."), false);
   assert.equal(ok("When BTN has a king or a ten too, the other card is usually better than yours."), false);
   assert.equal(ok("Suited cards are lucky."), false);
+});
+
+test("the hand next to it: said where the charts are sure of both, and a wrong neighbour is found", async () => {
+  const { lineSay } = await load("plain.js");
+  const at = async (key, hole) => { const d = await decision(key, hole); await drills.rangeEquity(d); return d; };
+  const cases = [["pf|f f f|100", "Kh4h", /^Being suited makes the difference: K4o is a fold here\.$/], ["pf|f|100", "Kh3d", /^Offsuit kings are clearly worth raising here from KTo up\.$/], ["pf|f|100", "Jh9d", /^Even JTo is only close here\.$/], ["pf|f|100", "AhAd", /^$/]];
+  for (const [key, hole, say] of cases) {
+    const d = await at(key, hole);
+    assert.match(lineSay(d), say);
+    if (!lineSay(d)) continue;
+    assert.ok(why(d, model.mainOf(d)).plain.text.includes(lineSay(d)), "shown under the answer");
+    const t = await preTruth(d);
+    const ok = (text) => plainPre({ text, tip: "" }, t, d, model.mainOf(d))[0].ok;
+    assert.equal(ok(lineSay(d)), true, lineSay(d));
+    for (const wrong of ["Being suited makes the difference: K9o is a fold here.", "Offsuit kings are clearly worth raising here from KQo up.", "Even AKo is only close here.", "Do not go much lower: QJo is a fold here."]) assert.equal(ok(wrong), false, wrong);
+  }
+});
+
+test("the cards that make a straight are named, all of them and no others", () => {
+  const d = { street: 1, hero: { cards: C.parse("7h6h") }, board: C.parse("Kh5s4d") };
+  const say = (t) => cardsSaid(`Your straight draw is behind for now, but ${t} makes a straight.`, d);
+  assert.match(say("a three or an eight"), /the next card can make a straight/);
+  assert.equal(say("a three"), null);
+  assert.equal(say("a three or a nine"), null);
 });
 
 test("before the flop, ahead means the favourite hand by hand, and a small pair is not simply behind", async () => {

@@ -316,7 +316,7 @@ export const TIPS = [
   ["rule: the price", /^A call does not have to win|^Know the price|^Compare how often a call must win|^When a call only just|^Start with the price/, (m, t, d) => { const l = figs(m.input); return say((!/whether to raise/.test(m.input) || d.acts.some(model.isAggro)) && (!l.length || near(l[0], t.need)) && (!/most of the time/.test(m.input) || t.equity < 0.505) && (!/far more often/.test(m.input) || (t.equity > t.need + 0.1 && t.call.kept > t.need + 0.09)) && (!/above that is profit|however good the hand/.test(m.input) || !t.call.later)); }],
   ["rule: ends the hand", /^When the other player can hardly hold/, (m, t, d, b) => say(b.fold > 0.95 && t.equity > 0.49)],
   ["rule: a fold is not what you want", /^With a very strong hand a fold/, (m, t, d) => say(d.ev[t.at] > d.pot)],
-  ["rule: size", /^The bigger the bet, the stronger|^When enough worse hands also|^A bluff has to be big|^When a smaller bluff|^A bigger bluff has to work more often/, () => null],
+  ["rule: size", /^The bigger the bet, the stronger|^When enough worse hands also|^When you want better hands to fold|^When a smaller bluff|^A bigger bluff has to work more often/, () => null],
   ["rule: worth the same", /^When two choices are worth the same/, (m, t) => say(Math.abs(t.gap ?? 0) <= SAME(t))],
   ["rule: a lean teaches nothing", /^Where two choices are this close/, (m, t, d) => say(Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (Math.abs(t.gap) < 2 * OFF(d) + 1e-6 || (d.view.close > 0 && t.gap < (d.view.wrong || 0) + 1e-6)))],
   ["rule: the price settles it", /^When the price and your hand settle a call by a wide margin/, (m, t, d) => say(!!settledPrice(t, d))],

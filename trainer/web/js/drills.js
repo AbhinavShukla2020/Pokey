@@ -27,7 +27,8 @@ import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, averaged, flatten, handKind, rated } from "./leaks.js";
 import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
-import { CHECKED_RAISES, SURE, onlySure, sureLine } from "./trust.js";
+import { CHECKED_RAISES, SURE, checkedThree, onlySure, sureLine } from "./trust.js";
+import { loadBB, mayDeal } from "./bb-exact.js";
 import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
 import { lookOf, raiserOf, sayings } from "./habits.js";
 import { sheetOf } from "./pre-sheet.js";
@@ -224,6 +225,8 @@ const SPOT_WORDS = { rfi: "opening the pot", vs_open: "facing an open", vs_3bet:
 
 /** Give the raises in a line real sizes, near the ones the solver was trained on but not always the same. `live`: the sizes of live tables. */
 async function sizeLine(plan, stack, n = 6, live = false) {
+  const three = onlySure() && checkedThree(plan, n, stack);
+  if (three) return three; // measured at these sizes only
   const line = [];
   const opens = store.get("meta", "settings")?.opens; // the size usual at the player's table
   for (const t of plan) {
@@ -288,7 +291,9 @@ async function preflopSpot(pf, line, stack, cards, drill, stacks) {
   const key = preKey(line, stacks || stack, n);
   const opt = stacks ? { stacks } : preOpt(stack, n);
   const doubt = await sizeDoubt(line, opt).catch(() => null);
-  return weigh(preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, wide: loosely(line, n) || undefined, sig: sigOf(key, cards), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) }), opt);
+  const own = pf.measured?.[classOf(...cards)];
+  const settled = own?.three && own.how === "clear"; // measured by itself: no rough guide
+  return weigh(preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, wide: (loosely(line, n) && !settled) || undefined, sig: sigOf(key, cards), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) }), opt);
 }
 
 /** The lines of a drill at a table of n: its own list for six, or all that fit its rule. */
@@ -318,7 +323,7 @@ const bookOfPre = (n) => sheetOf(n, linesOf(n).filter((l) => sureLine(l.line, { 
   const pf = await openingChart(line, preOpt(100, n));
   if (pf.over || !pf.known || !pf.grid || disorder(pf) > ROUGH || pf.seats[pf.seat].reach[k] < 0.03 || outOfOrder(pf, k) !== null) return null;
   const d = await preflopSpot(pf, line, 100, COMBOS[classCombos(k)[0]]);
-  return d && !doubtful(d) ? d : null;
+  return d && !doubtful(d) && mayDeal(d) ? d : null;
 }, `${store.get("meta", "settings")?.opens || ""}`);
 /** Deals fewer hands that came up lately with the same answer, from another seat or against another raise: there is nothing new in them. More of those where it turns: the pair is
  * what teaches that seat and price decide. (page, k) -> a weight. */
@@ -343,6 +348,7 @@ async function preflopDeal(what, opt) {
   const only = keeps(what);
   const n = await tableOf(what, opt);
   await looseThreeBets();
+  await loadBB();
   const names = acting(n);
   const lines = linesAt(what, n);
   let reached = false;
@@ -376,6 +382,7 @@ async function preflopDeal(what, opt) {
     const any = () => [...leftOf("hard").values()].some(Boolean);
     if (!any()) round = true;
     if (!any()) {
+      if (opt.hard && !all) throw Object.assign(new Error("None of the hands we are sure of here is a hard one: each of them fools some players, none fools most. Choose Adapts to play them, or another drill."), { spent: true });
       if (opt.hard) throw spent(all, first);
       aim = "live";
     }
@@ -389,7 +396,7 @@ async function preflopDeal(what, opt) {
     const from = left && book.filter((s) => left.get(s));
     const often = (s) => (s.to === 2.5 ? 2 : 1) * (opt.pos?.[names[s.hero]] ?? 1) * sum(lines.map((l) => (l.hero === s.hero && fitsLine(l.line, s.line) ? l.w : 0)));
     const spot = from?.length ? from[draw(from.map(often))] : null;
-    const plan = spot || lines[draw(lines.map((l) => ((opt.wide === false && loosely(l.line, n)) || (only && !sureLine(l.line, { n })) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
+    const plan = spot || lines[draw(lines.map((l) => ((only ? !sureLine(l.line, { n }) : opt.wide === false && loosely(l.line, n)) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
     const stack = only ? 100 : pick(stacks || [100, 100, 100, 100, 100, 100, 60, 150]);
     const line = spot ? [...spot.line] : await sizeLine(plan.line, stack, n, what.live);
     const pf = line && (await openingChart(line, preOpt(stack, n)));
@@ -402,7 +409,7 @@ async function preflopDeal(what, opt) {
     const w = pf.grid.map((q, k) => {
       const fr = reach[k] >= 0.03 && gridFreq(pf, k);
       // Hands where the chart contradicts itself are noise, and nobody should be graded by that.
-      if (!fr || outOfOrder(pf, k) !== null || (hands && !classCombos(k).some((c) => hands(COMBOS[c], [])))) return 0;
+      if (!fr || outOfOrder(pf, k) !== null || (only && !mayDeal({ key: at.k, line, acts: pf.acts, c: COMBOS[classCombos(k)[0]] })) || (hands && !classCombos(k).some((c) => hands(COMBOS[c], [])))) return 0;
       reached = true;
       if (gone(`${preKey(line, stack, n)}:${className(k)}`)) return 0;
       const want = wanted(opt.tells, at, { cards: COMBOS[classCombos(k)[0]], freq: fr, ev: null, hard: hard[k] });
@@ -1482,7 +1489,7 @@ export function isSure(a) {
   if (id === "mw") return false;
   if (id === "pf") {
     const x = readPreKey(k);
-    return !x.stacks && sureLine(x.line, { n: x.players, stack: x.stack });
+    return !x.stacks && sureLine(x.line, { n: x.players, stack: x.stack }) && mayDeal(a);
   }
   const e = lineOf(id) || named(id);
   return !!e && sureFlop(e);
@@ -1523,7 +1530,7 @@ async function moved(a, was, opt) {
   const at = book.find((s) => s.key === was.key);
   const me = at?.hands[k];
   if (!me) return null;
-  const l = book.filter((s) => s !== at && !s.to === !at.to && s.hands[k]?.clear && !s.hands[k].trivial && !opt.avoid?.has(`${s.key}:${className(k)}`));
+  const l = book.filter((s) => s !== at && !s.three && !at.three && !s.to === !at.to && s.hands[k]?.clear && !s.hands[k].trivial && !opt.avoid?.has(`${s.key}:${className(k)}`));
   const same = (s) => (s.hands[k].best === "fold") === (me.best === "fold");
   const [on, off] = [l.filter(same), l.filter((s) => !same(s))];
   const from = !on.length ? off : !off.length ? on : Math.random() < 0.5 ? on : off;
@@ -1550,6 +1557,7 @@ async function alike(a, opt) {
         const [r2, c2] = [Math.floor(x / 13), x % 13];
         const far = Math.abs(r - r2) + Math.abs(c - c2);
         const fr = far <= 2 && Math.sign(r - c) === Math.sign(r2 - c2) && reach[x] >= 0.03 && gridFreq(pf, x);
+        if (fr && onlySure() && !mayDeal({ key: was.key, line: was.line, acts: was.acts, c: COMBOS[classCombos(x)[0]] })) return 0;
         if (!fr || KIND(was.acts[fr.indexOf(Math.max(...fr))]) !== want || opt.avoid?.has(`${was.key}:${className(x)}`)) return 0;
         return x === k ? 1.2 : 1 / far;
       });

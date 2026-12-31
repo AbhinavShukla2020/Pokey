@@ -14,6 +14,7 @@ import { actColor, attempt, counts, doubtful, grade, labelOf, outOfOrder, preflo
 import { pokerTable, tableTop, toldActs } from "./table.js";
 import { lineOf } from "./lesson-live.js";
 import { onlySure, sureLine } from "./trust.js";
+import { mayDeal } from "./bb-exact.js";
 import { chartWait, notHere } from "./waiting.js";
 import { clothOf } from "./chart-cloth.js";
 import { FIRST, chartOf } from "./first-spots.js";
@@ -104,6 +105,7 @@ async function newSpot() {
       if (pf.over || !pf.known) continue;
       const d = await weigh(preflopDecision(pf, line, dealHand(pf, null, few), { title: list[i].title, drill: list[i].drill }), opt);
       if ((few || n < 6 || only) && doubtful(d)) continue; // nobody learns from an uncertain answer
+      if (only && !mayDeal(d)) continue;
       if (few && !d.acts.every((_, k) => counts(grade(d, k)))) continue;
       last = i;
       return { spot: list[i], d };

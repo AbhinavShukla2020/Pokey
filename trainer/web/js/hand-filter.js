@@ -32,7 +32,7 @@ export const PARTS = [
   { k: "wrong", name: "Where it went wrong", options: STREETS.map((t, s) => [s, t, `Wrong ${s ? `on the ${t.toLowerCase()}` : "before the flop"}`]) },
   { k: "flop", name: "Flop", options: [["rainbow", "Three suits"], ["two", "Two suits"], ["one", "One suit"], ["paired", "Paired"], ["unpaired", "Not paired"], ["linked", "Connected"], ["A", "Ace high"], ["K", "King high"], ["QJ", "Queen or jack high"], ["low", "Ten high or lower"]].map(([k, t]) => [k, t, k === "linked" || k === "paired" ? t + " flop" : k === "unpaired" ? "Unpaired flop" : k.length > 2 && k !== "low" ? `${t} on the flop` : t]) },
   { k: "kind", name: "Kind of starting hand", options: [["pair", "Pairs"], ["ace", "Suited aces"], ["acex", "Offsuit aces"], ["broad", "Broadways"], ["conn", "Suited connectors"], ["other", "Others"]].map(([k, t]) => [k, t, k === "other" ? "Other starting hands" : t]) },
-  { k: "from", name: "Where the hand is from", options: [["entered", "Entered by you"], ["uploaded", "From a poker site"], ["practised", "Practice and Play"]].map(([k, t]) => [k, t, t]) },
+  { k: "from", name: "Where the hand is from", options: [["entered", "Entered by you"], ["uploaded", "From a poker site"], ["bots", "Against bots"], ["practised", "Practice and Play"]].map(([k, t]) => [k, t, t]) },
 ];
 const PART = Object.fromEntries(PARTS.map((p) => [p.k, p]));
 /** Kinds of flops that ask different things: suits, pairs, cards close together, the highest card. */
@@ -85,7 +85,7 @@ export function entryOf(x, tags = []) {
   }
   const left = acts.find((a) => a.p === x.hero && a.t === "f");
   return {
-    key: x.site + x.id, x, from: x.site === "Entered by you" ? "entered" : "uploaded", when: x.when || 0, seat: SEATS[x.n]?.[x.hero] || null, table: tableOf(x.n),
+    key: x.site + x.id, x, from: x.site === "Entered by you" ? "entered" : x.site === "Against bots" ? "bots" : "uploaded", when: x.when || 0, seat: SEATS[x.n]?.[x.hero] || null, table: tableOf(x.n),
     did: [...did], pot: raises ? ["raised", "3bet"][raises - 1] || "4bet" : limps ? "limped" : null, saw: board.length < 3 ? 0 : x.n - pre.filter((a) => a.t === "f").length,
     reached: Math.min(left ? left.s : 3, Math.max(0, board.length - 2)), ...cardsOf(x.cards), flop: flopKinds(board), size: potOf({ ...x, acts }), net: typeof x.net === "number" ? x.net : null, tags, list: null,
   };

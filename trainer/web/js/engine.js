@@ -102,8 +102,8 @@ const memo = new Map();
  * raise, gets the recommended play where a more exact check speaks against the chart (close-opens.js). The ranges further on in a line are still the chart's own.
  */
 export const preflop = (line, opt = {}) => (opt.big || !measurable(line) ? chartPreflop(line, opt) : kept("measured", line, opt, () => Promise.all([chartPreflop(line, opt), closeOpens()]).then(([pf]) => corrected(pf, line))));
-/** First in, or the last to answer one raise: only there single hands were measured. */
-const measurable = (line) => line.every((t) => t === "f") || (line.length >= 5 && line.filter((t) => t !== "f").length === 1 && line.some((t) => t[0] === "r"));
+/** First in, the last to answer one raise, or the opener against one 3-bet: only there single hands were measured. */
+const measurable = (line) => line.every((t) => t === "f") || (line.length >= 5 && line.filter((t) => t !== "f").length <= 2 && line.every((t) => t === "f" || t[0] === "r"));
 /** The same without that: what the chart itself says. Only for naming and measuring charts. */
 export const chartPreflop = (line, opt = {}) => kept("", line, opt, () => Promise.all([engine().call({ op: "preflop", line, ...opt }), opt.big ? {} : worth()]).then(([pf, w]) => {
       const even = !opt.stacks || opt.stacks.every((x) => x === opt.stacks[0]);

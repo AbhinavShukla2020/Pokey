@@ -17,6 +17,22 @@ const headOf = (b) => JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)));
 /** How exact a turn has to be, and with which bets it has to be solved: those of TURN in tree.js. */
 export const NEED = { exploit: 0.002, betting: { bet: [[0.5, 1, 1.5], [0.5, 1.3]], raise: [[0.75], [0.75]] } };
 
+const own = fileURLToPath(new URL("./web/data/flops/", import.meta.url));
+/** A flop of the folder with its turns: {b (the file), h (its head)}. Fails unless the app has this very solution of the flop, and its turns are solved as the app does it. `list`: the app's flops by id. */
+export function solved(folder, f, list) {
+  const b = plain(path.join(folder, f));
+  const h = headOf(b);
+  const say = (t) => { throw new Error(`${f}: ${t}`); };
+  if (!list.has(h.id) || !fs.existsSync(own + f)) say("the app does not have this flop");
+  const a = plain(own + f);
+  const was = headOf(a);
+  // The same flop solution to the last byte: ranges, bets, play.
+  const flop = h.nodes.filter((n) => !n.s.some((s) => typeof s === "string"));
+  const [da, db] = [a.subarray(4 + a.readUInt32LE(0)), b.subarray(4 + b.readUInt32LE(0))];
+  if (JSON.stringify(flop) !== JSON.stringify(was.nodes) || !da.equals(db.subarray(0, da.length)) || h.charts !== was.charts) say("solved from another solution of the flop");
+  if (!(h.turn_exploit <= NEED.exploit) || JSON.stringify(h.turn_betting, (_, x) => (typeof x === "number" ? Math.round(x * 100) / 100 : x)) !== JSON.stringify(NEED.betting)) say("the turns are not solved the way the app does it");
+  return { b, h, say };
+}
 /** `files`: only these of the folder, for a batch. */
 export async function figures(folder, files = fs.readdirSync(folder).filter((f) => f.endsWith(".bin")).sort()) {
   install({ library: "bare" });
@@ -25,22 +41,11 @@ export async function figures(folder, files = fs.readdirSync(folder).filter((f) 
   const { parse, name } = await import("./web/js/cards.js");
   const { equity } = await import("./web/js/engine.js");
   const { RARE } = await import("./web/js/model.js");
-  const own = fileURLToPath(new URL("./web/data/flops/", import.meta.url));
   const list = new Map((await libraryIndex()).map((x) => [x.id, x]));
   const pots = {};
   const seen = {};
   for (const f of files) {
-    const b = plain(path.join(folder, f));
-    const h = headOf(b);
-    const say = (t) => { throw new Error(`${f}: ${t}`); };
-    if (!list.has(h.id) || !fs.existsSync(own + f)) say("the app does not have this flop");
-    const a = plain(own + f);
-    const was = headOf(a);
-    // The same flop solution to the last byte: ranges, bets, play.
-    const flop = h.nodes.filter((n) => !n.s.some((s) => typeof s === "string"));
-    const [da, db] = [a.subarray(4 + a.readUInt32LE(0)), b.subarray(4 + b.readUInt32LE(0))];
-    if (JSON.stringify(flop) !== JSON.stringify(was.nodes) || !da.equals(db.subarray(0, da.length)) || h.charts !== was.charts) say("solved from another solution of the flop");
-    if (!(h.turn_exploit <= NEED.exploit) || JSON.stringify(h.turn_betting, (_, x) => (typeof x === "number" ? Math.round(x * 100) / 100 : x)) !== JSON.stringify(NEED.betting)) say("the turns are not solved the way the app does it");
+    const { b, h, say } = solved(folder, f, list);
     const t = new Tree(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
     const lines = {};
     for (const n of h.nodes) {
