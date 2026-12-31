@@ -63,7 +63,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     }
     await shot("summary");
     await go("practice");
-    await p.locator("button", { hasText: "More ways to practise" }).click();
+    await p.locator("button", { hasText: "One kind of decision" }).click();
     await p.locator("button", { hasText: /^Bet or check$/ }).click();
     await p.waitForSelector('.pr-line:has-text("Flop bet, acting last")');
     const row = await p.locator('.pr-line:has-text("Flop bet, acting last")').first().innerText();

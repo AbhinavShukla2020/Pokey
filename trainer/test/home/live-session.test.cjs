@@ -19,7 +19,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const live = () => p.evaluate(() => import("/js/app.js").then((m) => m.go("more", { page: "live" })));
 
     await p.goto(url + "#home");
-    await p.click(".hm-row:has-text('Playing live tonight?')");
+    await p.click(".hm-live");
     await p.waitForSelector(".nt-warm");
     await shot("before");
     await wide("the page before a session");

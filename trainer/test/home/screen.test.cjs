@@ -173,12 +173,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 
   // With a history every screen names the same first step and the same focus.
   p = await open("home", { w: 1280, h: 800, hands: 300 });
-  await p.waitForSelector(".hm-going");
+  await p.waitForSelector(".hm-week, .hm-going");
   ok((await p.locator(".su-game").count()) === 4 && (await p.locator(".hm-plan .btn.main").count()) === 1, "a player with a history is asked too, without losing the day's main button");
-  await p.waitForFunction(() => document.querySelectorAll(".hm-row").length > 1);
+  await p.waitForFunction(() => document.querySelectorAll(".hm-door").length === 4 && document.querySelector(".hm-week"));
   ok(/today's session/i.test(await lead(p)), "Home: today's session first");
-  // The rows can stand there before the week's plan has been worked out: the page is drawn twice (home.js).
-  for (let i = 0; i < 100 && !(await kept(p, "plan")); i++) await p.waitForTimeout(100);
+  for (let i = 0; i < 80 && !(await kept(p, "plan"))?.plan; i++) await p.waitForTimeout(250); // it is made a moment after Home is drawn
   const focus = (await kept(p, "plan")).plan.title;
   await p.evaluate(() => (location.hash = "#progress"));
   await p.waitForSelector(".pg-leak .btn.main");

@@ -19,7 +19,7 @@ import { explainWords, stepPanel, stepWatch } from "./beginner-view.js";
 import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, averaged, evOf, evOfRun, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, lateDrills, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, drill, flops, fullHand, isSure, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { goesOn, lessonOf, lowGame, storyOf } from "./hand-line.js";
 import { JUDGEMENT, isLive } from "./low-stakes.js";
 import { blinds } from "./table-money.js";
@@ -51,7 +51,8 @@ import { coming as charts, onComing, preflop } from "./engine.js";
 import { notHere, tellCharts, waitShape } from "./waiting.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 import { followed, planBehind, runSay, spotOf } from "./playbook.js";
-import { skillRow } from "./skill-card.js";
+import { skillRow, tests as skillTests } from "./skill-card.js";
+import { chooser } from "./chooser.js";
 import { challengeRow } from "./challenge-card.js";
 import { lookUpNow, planLink, planNote } from "./playbook-link.js";
 
@@ -1734,18 +1735,6 @@ function startDrill(el, d, exit) {
     h("div.wrap", btn(".main", "Deal them anyway", () => begin(wider(d))), btn("", "Back to practice", exit))));
 }
 
-/** Everything else there is to practise, by what the player wants to learn. Kept while this visit lasts. */
-const more = { open: false, goal: null, q: "" };
-const ONLY = (...ids) => (d) => ids.includes(d.id);
-const GOALS = [
-  { id: "pre", name: "Before the flop", find: "choose hands preflop open raise 3-bet blinds starting hands", has: (d) => d.group === "Preflop" && d.id !== "short" },
-  { id: "bet", name: "Bet or check", find: "bluff value c-bet barrel continuation", has: ONLY("cbet-ip", "cbet-oop", "turn-barrel", "turn-probe", "river-bet") },
-  { id: "face", name: "Facing a bet", find: "raise call fold defend bluff-catch", has: ONLY("vs-cbet", "vs-raise", "draws", "turn-defence", "river-call") },
-  { id: "late", name: "Turn and river", find: "bluff catch call fold barrel give up thin value medium hand", late: true, has: () => false },
-  { id: "multi", name: "Three or more players", find: "pots multiway callers live", has: (d) => d.multi },
-  { id: "deep", name: "Big pots, short stacks", find: "all-in stack depth", has: ONLY("3bet-pots", "4bet-pots", "short") },
-];
-
 function picker(el) {
   const home = () => pg.close();
   const begin = (o) => (pg.open("run"), start(el, { ...o, exit: home }));
@@ -1770,86 +1759,34 @@ function picker(el) {
     const s = l.length ? mastery(averaged(l).map((a) => a.score)) : null;
     return line(d.name, d.error || [d.blurb, sureSays(d.sure || "all")].filter(Boolean).join(" "), s !== null && h("span.pr-score.num", ring(s / 100, String(s), { cls: lean ? "warn" : skillTone(s, l.length), label: `Score ${s} out of 100` }), h("small", lean ? leanWord(lean) : plural(l.length, "spot"))), () => play(d), extra);
   };
-  const bots = ["Play against bots", "A cash table for as long as you like", () => go("play"), "table game"];
   // Two stored flops for the same hand: only where Practice deals such flops, and not for somebody new, whose hands have to be clear ones.
   const pairs = () => (!noFlops() && !narrow() ? [pairDrill()] : []);
-  const ways = () => [
-    !noFlops() && ["Play a full hand", "From before the flop to the river, one opponent", () => begin({ mode: "hand", title: "Full hand" }), "whole hand streets"],
-    SCREENS.play && bots,
-  ].filter(Boolean);
-  const skills = () => [
-    hasRanges(flops()) && ["Play the whole range", "Bet, check or both, for every kind of hand you hold. On a flop or a turn, in a minute", () => go("range"), "range paint build"],
-    ["Think in ranges", "Questions about everything a player can hold", () => begin({ mode: "ranges", title: "Whole ranges" }), "range"],
-    SCREENS.quickfire && ["Quickfire skill games", "Pot odds, outs, reading boards, against the clock", () => go("quickfire"), "odds equity math games"],
-  ].filter(Boolean);
-
-  /* more ways to practise: one subject at a time, or a search through all of them */
-  const form = h("div");
-  const build = btn(".small", "Build a drill", () => (form.firstChild ? fill(form) : (fill(form, builder((spec) => {
-    const id = saveSpec(spec, "me");
-    play(drill("custom-" + id));
-  }, () => (fill(form), build.focus()))), form.scrollIntoView({ block: "start" }))));
-  const extra = ([t, w, f]) => line(t, w, null, f);
-  const subjects = () => {
-    const mine = customDrills();
-    return [
-      weak.length > 0 && { id: "weak", name: "Costs you most", rows: () => weak.map((l) => line(l.title, l.detail, null, () => play(drill(l.drill)))) },
-      ...GOALS.map((g) => ({ ...g, drills: [...(g.id === "face" ? pairs() : []), ...(g.late && !noFlops() && !narrow() ? lateDrills() : []), ...DRILLS.filter(g.has)] })),
-      { id: "whole", name: "Whole hands", extras: ways() },
-      { id: "skills", name: "Ranges and odds", extras: skills() },
-      { id: "own", name: "Your own drills", drills: mine, foot: () => [!mine.length && h("p.soft", "Build one here, or ask the tutor to make one for you."), h("div", build), form] },
-    ].filter((g) => g && (g.rows || g.foot || g.drills?.length || g.extras?.length));
-  };
-  const rowsOf = (g) => [...(g.rows?.() || []), ...(g.drills || []).map((d) => row(d, d.custom && remover(d, drawMore))), ...(g.extras || []).map(extra)];
-  const nav = h("div.pr-goals", { role: "group", "aria-label": "What do you want to learn?" });
-  const list = h("div.pr-found");
-  const note = h("p.sr", { role: "status" });
-  const find = h("input", { type: "search", placeholder: "Find a drill", "aria-label": "Find a drill", value: more.q, oninput: () => ((more.q = find.value), drawMore()) });
-  const panel = h("div.pr-more-body", { id: "pr-more" }, h("div.pr-find", find), h("div.pr-len", h("span.soft", "Spots per run"), seg([[0, "No limit"], [10, "10"], [25, "25"], [50, "50"]], settings().setLength || 0, (v) => setSetting("setLength", v), "Spots per run")), nav, list, note);
-  function drawMore() {
-    const groups = subjects();
-    const words = more.q.toLowerCase().split(/\s+/).filter(Boolean);
-    const at = groups.find((g) => g.id === more.goal) || groups[0];
-    fill(nav, groups.map((g) => h("button", { type: "button", "aria-pressed": String(!words.length && g === at), onclick: () => ((more.goal = g.id), (more.q = find.value = ""), drawMore(), nav.querySelector("[aria-pressed=true]")?.focus({ preventScroll: true })) }, g.name)));
-    if (!words.length) {
-      note.textContent = "";
-      const rows = rowsOf(at);
-      return void fill(list, h("h3.sr", at.name), rows.length > 0 && h("ul.pr-lines", rows), at.foot?.());
-    }
-    const fits = (...t) => words.every((w) => t.join(" ").toLowerCase().includes(w));
-    const hits = groups.filter((g) => g.id !== "weak").flatMap((g) => [
-      ...(g.drills || []).filter((d) => fits(d.name, d.blurb, g.name, g.find || "")).map((d) => row(d)),
-      ...(g.extras || []).filter(([t, w, , more2]) => fits(t, w, more2, g.name)).map(extra),
-    ]);
-    note.textContent = hits.length ? `${hits.length} found` : "Nothing found";
-    fill(list, h("h3", hits.length ? `Found for "${more.q.trim()}"` : "Nothing by that name"), hits.length ? h("ul.pr-lines", hits) : h("p.soft", "Try another word, such as bluff, blind or river."));
-  }
-  const toggle = h("button.morerow", { type: "button", "aria-expanded": String(more.open), "aria-controls": "pr-more", onclick: () => {
-    more.open = !more.open;
-    toggle.setAttribute("aria-expanded", String(more.open));
-    panel.hidden = !more.open;
-    if (more.open) drawMore();
-  } }, h("span", h("b", "More ways to practise"), h("small", "Pick a subject, play whole hands, or build a drill")), icon("next"));
-  panel.hidden = !more.open;
-  if (more.open) drawMore();
 
   const endlessWords = h("span");
   const sayEndless = () => fill(endlessWords, hardness() === "hard" ? `Hard hands${{ pre: " before the flop", post: " after the flop" }[choice()] || ""}, with a score of their own.` : narrow() ? `Hands of your step, one after another.${{ pre: " Only before the flop.", post: " Only after the flop." }[choice()] || ""}` : { pre: "Only decisions before the flop.", post: "Only flops, turns and rivers." }[choice()] || (all.length < 20 ? "Mixed spots, one after another. They adapt as you play." : "Mixed spots that lean on what you miss most."));
   sayEndless();
+  const testWaits = !narrow() && !!skillTests().open; // begun and not finished: it does not hide behind a door
+  const ways = chooser({ begin, play, row, line, weak, pairs, remover,
+    builder: (close) => builder((spec) => {
+      const id = saveSpec(spec, "me");
+      play(drill("custom-" + id));
+    }, close),
+    hard: !isBeginner() && hardRow(() => (sayEndless(), ways.draw())), isHard: () => hardness() === "hard", startHard: () => (setSetting("hardness", "hard"), begin({ mode: "endless", title: "Endless" })),
+    options: [whyRow(), !onlySure() && seatsRow(), h("div.pr-seatrow.pr-which", h("span", h("b", "Spots per run"), h("small", "For Endless and drills. The day's session has its own length.")), seg([[0, "No limit"], [10, "10"], [25, "25"], [50, "50"]], settings().setLength || 0, (v) => setSetting("setLength", v), "Spots per run"))], tests: [!narrow() && !testWaits && skillRow()], friends: [challengeRow()] });
   fill(el, h("div.head", h("h1", "Practice"), h("button.btn.quiet.pr-mybook", { type: "button", onclick: () => lookUpNow() }, icon(BOOK), "My playbook")),
     dailyPanel(plan, () => startDaily(el, home), home),
     stepPanel(),
     left && h("section.panel.pr-left", h("div", h("h2", "Go on where you were"), h("p.soft", `${left.title}, ${left.from.count ? `${plural(left.from.count, "spot")} so far` : "at the first spot"}.`)), btn("", "Go on", () => begin(left))),
+    testWaits && skillRow(".pr-waits"),
+    ways.recent,
     h("div.pr-start",
       // When the day is done the panel above leads on to more, so Endless is only a quiet way in.
       h("div.pr-endless", h("button.pr-big", { type: "button", onclick: () => begin({ mode: "endless", title: "Endless" }) }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(51), card(46))), h("b", "Endless"), endlessWords), streetsSeg(sayEndless)),
-      // With nothing to review its place goes to the table, which is otherwise three taps away.
-      !kept && !noReview() && SCREENS.play ? h("button.pr-again", { type: "button", onclick: bots[2] }, icon("play"), h("b", bots[0]), h("span", bots[1]))
-      : h("button.pr-again", { type: "button", onclick: () => (kept ? begin({ mode: "review", title: "Review" }) : toast(noReview() || "Nothing to review yet. Missed spots collect here.")) }, icon("review"),
-        h("b", "Review mistakes"), h("span", !kept ? noReview() || "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
-    !isBeginner() && hardRow(sayEndless), !onlySure() && seatsRow(), whyRow(), toggle, panel, challengeRow(), !narrow() && skillRow());
-  bigReady().then((ok) => ok && more.open && panel.isConnected && drawMore());
-  if (more.open) listsIn.then(() => panel.isConnected && drawMore());
+      (kept > 0 || noReview()) && h("button.pr-again", { type: "button", onclick: () => (kept ? begin({ mode: "review", title: "Review" }) : toast(noReview())) }, icon("review"),
+        h("b", "Review mistakes"), h("span", !kept ? noReview() : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
+    ways.el);
+  bigReady().then((ok) => ok && ways.el.isConnected && ways.draw());
+  listsIn.then(() => ways.el.isConnected && ways.draw());
   warm(plan.todo, [left?.mode !== "retest" && left?.from, plan.todo.length > 0 && dayOpen(plan)].filter((x) => x?.q).sort((a, b) => b.t - a.t)[0]);
 }
 

@@ -124,7 +124,7 @@ export async function nextUp({ make = true } = {}) {
   else if (first) list.push({ id: "check", title: "Find your starting point", text: `${SPOTS} spots, about two minutes. They set how hard your first hands are.`, label: "Start the check", open: () => go("home", { check: true }) });
   if (s.state !== "done") {
     list.push({ id: "session", session: s, title: s.state === "begun" ? "Carry on with today's session" : "Today's session", label: s.state === "begun" ? "Carry on" : "Start", open: () => go("practice", { mode: "daily" }),
-      text: s.state === "begun" ? `${s.done} of ${s.size} spots done, ${s.left} to go.` : answers() && !common(s) ? `${s.left} spots chosen from your results, about ten minutes.` : `${s.left} mixed spots from every street, about ten minutes.` });
+      text: s.state === "begun" ? `${s.done} of ${s.size} spots done, ${s.left} to go.` : answers() && !common(s) ? `${s.left} spots from your results, about ten minutes.` : `${s.left} mixed spots from every street, about ten minutes.` });
   }
   const test = works.find((w) => w.state === "ready");
   if (test) list.push({ id: "retest", focus: test.id, title: "Re-test: has it got better?", text: `${test.title}. You have worked on this since ${new Date(test.at).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}. ${TEST} spots, about six minutes.`, label: "Take the re-test", open: () => go("practice", { mode: "retest", focus: test.id }) });
