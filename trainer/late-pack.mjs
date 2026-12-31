@@ -423,12 +423,15 @@ const HABIT = 0.6;
 /** No answer of a drill much more often than its share in DRILLS, and neither the look of a hand nor its opposite right more often than HABIT: a drill leaves out what it has too much of. */
 function evened(l) {
   const random = rng(SEED + 2);
+  // What is in the list already goes last, so that a new pack keeps the places of the old one: questions of other files point to them.
+  const list = new URL("./web/data/late/index.json", import.meta.url);
+  const old = new Map(fs.existsSync(list) ? R.openList(JSON.parse(fs.readFileSync(list, "utf8"))).map((x) => [x.name, x.ids]) : []);
   const hands = l.flatMap((x) => x.hands).map((h) => [random(), h]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   const as = (h) => h.best === h.seems;
   for (const [d, cells] of Object.entries(DRILLS)) {
     const share = {};
     for (const [k, w] of Object.entries(cells)) share[k.split(" ")[0]] = (share[k.split(" ")[0]] || 0) + w;
-    let mine = hands.filter((h) => h.ids.includes(d));
+    let mine = hands.filter((h) => h.ids.includes(d)).sort((a, b) => !!old.get(a.name)?.includes(d) - !!old.get(b.name)?.includes(d));
     while (mine.length) {
       const over = Object.entries(share).map(([k, w]) => [mine.filter((h) => h.best === k).length / mine.length / w, k]).sort((a, b) => b[0] - a[0]);
       const looks = mine.filter(as).length / mine.length;
