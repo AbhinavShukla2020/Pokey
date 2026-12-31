@@ -674,7 +674,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     tools.append(s);
   }
   const planned = planNote(e);
-  const looks = !fresh && !e.since && !d.multi && !d.marks && !d.proxy && !d.rough && !!d.view && counts(g) && !(d.meet && /looks natural/.test(reasonsOf(d, i).plain?.text)) ? hardSay(d, holding, d.look || undefined) : ""; // not where the reason says already what looks natural
+  const looks = !fresh && !e.since && !d.howMuch && !d.multi && !d.marks && !d.proxy && !d.rough && !!d.view && counts(g) && !(d.meet && /looks natural/.test(reasonsOf(d, i).plain?.text)) ? hardSay(d, holding, d.look || undefined) : ""; // not where the reason says already what looks natural
   // Looks and is stands with the verdict. On a phone it takes the place of how often the solver does it (.pr-ontile): the tile above has that share.
   const looksEl = looks && (([, say, why]) => h("span.pr-looks", say, why && h("span", why), "."))(/^([^:]*)(: .*)?\.$/.exec(looks));
   const onTile = looks && Math.abs((simple ? 0 : share(mine) - d.freq[i])) < 0.01 && [`The solver does this ${pct(share(mine))} of the time`, `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`, `${cap(word(mine))} is almost never the solver's play`].includes(cost1);
@@ -1179,7 +1179,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const mark = averaged([...(known.get(d.drill) || []), ...flatten([{ hands: fresh().filter((e) => e.d.drill === d.drill && scored(e)).map((e) => e.a) }])]).map((a) => a.score);
     const skill = mark.length ? mastery(mark) : null;
     const goal = own ? earlier + length : settings().dailyGoal || 16;
-    const clue = h("div.pr-clue", btn(".small.quiet", "Give me a hint", () => (fill(clue, h("p", { role: "status" }, worded(unit().text(hint(d))))), explainWords([clue]))));
+    const clue = !d.howMuch && h("div.pr-clue", btn(".small.quiet", "Give me a hint", () => (fill(clue, h("p", { role: "status" }, worded(unit().text(hint(d))))), explainWords([clue]))));
     return h("div.pr-wait",
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
       d.lead && h("p.soft", d.lead === true ? "The next spot after the flop is still being solved. Meanwhile, a decision that leads to one." : ""),
@@ -1251,7 +1251,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     d.multi?.latest?.(); // the device may have found a better solution while the player was thinking
     const plan = planBehind(d);
     const did = plan && followed(plan, d, i, { simple: sizeless() && !d.howMuch && byKind(d).length < d.acts.length });
-    const e = run.add(d, i, { ...kept, ...(plan && did !== null && { pf: +did }), ...(late && { late: 1 }), ...(sizeless() && !d.howMuch && byKind(d).length < d.acts.length && { sm: 1 }), ...(d.picked && { hc: 1 }), ms: kept.ms ?? Math.round(performance.now() - at) });
+    const e = run.add(d, i, { ...kept, ...(plan && did !== null && { pf: +did }), ...(late && { late: 1 }), ...(sizeless() && !d.howMuch && byKind(d).length < d.acts.length && { sm: 1 }), ...((d.picked || d.howMuch) && { hc: 1 }), ms: kept.ms ?? Math.round(performance.now() - at) });
     if (said) Object.assign(e, { think: said, keep: (why) => run.think(e, why) });
     if (!later && (mode !== "daily" || d.item)) count++; // a look-alike asked for on the way is extra
     now = { d, e };

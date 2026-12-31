@@ -122,7 +122,7 @@ export function traps(h, free = false) {
   // been marked. On stored flops sizes have no grade (closeUnder in menu.js), and neither has an answer given without a size (`sm`). Until 28 December 2026
   // such answers counted as chances that went well, and a third of the spots of a re-test of bet sizes were flops, passed whatever was bet.
   const ups = of("raise");
-  if (h.kind === "raise" && h.s !== 1 && !h.sm && ups.length > 1 && often(ups) >= 50) {
+  if (h.kind === "raise" && h.s !== 1 && !h.sm && h.d !== "how-much" && /* there nearly every size is a trap: sizing() in reasoning.js looks at those */ ups.length > 1 && often(ups) >= 50) {
     const fav = ups.reduce((a, b) => (h.f[b] > h.f[a] ? b : a));
     for (const [kind, l] of [["small", ups.filter((i) => h.x[i].to < h.x[fav].to)], ["big", ups.filter((i) => h.x[i].to > h.x[fav].to)]]) {
       const bad = l.filter((i) => h.f[i] < 15 && (!ev || (best - ev[i]) / pot >= Math.max(least, line)));
