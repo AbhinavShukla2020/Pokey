@@ -726,6 +726,9 @@ What a hand or a session teaches is in `play-review.js` (words and choices, no p
 - My hands and a table of seven or eight: with borrowed charts no decision is judged while one of the first seats is in (`unfit` in seats.js, `covers` in hand-solve.js).
 - Every stored flop holds bets of 33%, 75% and 130% of the pot, and `walkFlop` follows no size further off than its limit. So on a stored flop the player is offered those sizes (`flopSizes`), and where hands are to be judged a bot bets them (`flopWord`) and leaves out bets the solver hardly ever makes there. Any other size can still be typed; it is told to be not judged, as before.
 - `g.retry` ({no, at, did, said}): a hand played again from a decision that went wrong, with the same cards and free bots. It changes no total, no stack, no session and no list of hands.
+- `T.aside`: the hand that was going on when another one is played again. It is the one `save()` keeps, and `dealNext()` comes back to it.
+- The page after a session (`summary()`, `play-after.js`): the play, the dearest decisions, one drill, then the money. A price that is not known stays null, and nothing is called a habit below HABIT and LUCK of `reasons.js`.
+- Pots before the flop, where hands are to be judged: when a bot's play leads to a pot that is not stored (`storedNext`), it takes another one that the chart makes with that very hand at least a quarter of the time, if there is one, and a raise is sized like the stored one where that is near. A hand without such a choice plays on as before and the pot is told to be not judged.
 - Speed "fast": no pauses, nothing moves, and a fold leads to the next hand whatever "Fold and on" says.
 - Eight seats: while the charts for seven and eight seats are borrowed, nothing is judged in a hand where one of the extra first seats came in or the player sits there (`earlySeat`).
 - `T.cfg.money` writes amounts at this table in bb, $1/$2 or $2/$5. It changes no setting and no answer.

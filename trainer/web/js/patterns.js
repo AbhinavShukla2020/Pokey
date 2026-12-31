@@ -14,7 +14,7 @@
 // test/progress/ checks all this against simulated players whose habits are known.
 import { sum } from "./util.js";
 import { read } from "./cards.js";
-import { LATE_LINE, readPreKey } from "./model.js";
+import { lateLine, readPreKey } from "./model.js";
 import { wrongFromKey } from "./menu.js";
 import { deals } from "./multiway-lib.js";
 import { sayingsOf } from "./habits.js";
@@ -72,10 +72,10 @@ START.push(...START.map((x) => Math.min(0.5, 1.25 * x + 0.02)));
 export const costOf = (h) => (typeof h.l === "number" ? h.l : h.s ? 0 : PREFLOP[h.g] || 0);
 
 /**
- * From which price on, as a share of the pot, a seldom play is called wrong in this spot (EARLY in menu.js, LATE_LINE in model.js). Below it such an answer has no grade
+ * From which price on, as a share of the pot, a seldom play is called wrong in this spot (EARLY in menu.js, lateLine in model.js). Below it such an answer has no grade
  * and is left out, so the right answers there must not count as chances that went well either: it would look as if nobody ever went wrong.
  */
-const lineOf = (h) => (h.np > 2 || /^mw/.test(h.k) ? 0 : h.s === 1 ? wrongFromKey(h.k) : h.s > 1 ? LATE_LINE : 0);
+const lineOf = (h) => (h.np > 2 || /^mw/.test(h.k) ? 0 : h.s === 1 ? wrongFromKey(h.k) : lateLine(h.s));
 
 const tempted = new WeakMap();
 /** Is an answer to a hand that most of the simple habits get wrong? `list`: its traps, if they are at hand. */

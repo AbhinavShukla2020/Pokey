@@ -11,7 +11,7 @@
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { sum } from "./util.js";
-import { byKind, counts, grade, kindOf, mainOf, margin, price } from "./model.js";
+import { byKind, counts, grade, kindOf, mainOf, margin, wrongLine, price } from "./model.js";
 
 export const isBeginner = () => settings().beginner === true;
 
@@ -107,5 +107,5 @@ export function clearHand(d, step) {
   const known = others.filter(counts);
   if (!known.length || (known.length < others.length && (d.street || step.n < 2))) return false;
   if (!known.every((g) => g.score <= (d.street || step.n < 3 ? 25 : 60))) return false;
-  return !d.street || (!!d.ev && leadOf(d) >= Math.max(step.lead, 2 * margin(d)));
+  return !d.street || (!!d.ev && leadOf(d) >= Math.max(step.lead, 2 * margin(d), wrongLine(d)));
 }

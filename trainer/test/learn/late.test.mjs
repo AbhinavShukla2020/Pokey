@@ -11,7 +11,7 @@ nested.helpers = false;
 const { LATE_LESSONS } = await import("../../web/js/late-lessons.js");
 const { HANDS, airOn, askLate, riverOf, startsOf } = await import("../../web/js/late.js");
 const { COMBOS, parse, read } = await import("../../web/js/cards.js");
-const { grade } = await import("../../web/js/model.js");
+const { grade, lateLine } = await import("../../web/js/model.js");
 const { KIND, nextQuestion } = await import("../../web/js/lesson-spots.js");
 const json = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url)));
 const made = json("../../web/data/late-rules.json");
@@ -99,7 +99,7 @@ for (const l of LATE_LESSONS) test(`${l.id}: its questions are new, clear and to
       assert.equal(q.d.board.length, turn ? 4 : 5);
       for (const [k, a] of q.acts.entries()) {
         const g = grade(q.d, k);
-        if (g.grade === "unsure") assert.ok(q.answer(k).right && (g.deep || g.near / q.d.pot < 0.015), "another size of the right play may lose too little to say"); // LATE_LINE
+        if (g.grade === "unsure") assert.ok(q.answer(k).right && (g.deep || g.near / q.d.pot < lateLine(q.d.street)), "another size of the right play may lose too little to say");
         if (KIND(a) !== q.kind) assert.ok(g.score < 100 && !q.answer(k).right, `${q.id}: ${a.t} is graded ${g.grade}`);
       }
       assert.ok(q.acts.some((_, k) => q.answer(k).right));
