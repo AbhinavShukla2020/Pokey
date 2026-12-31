@@ -18,6 +18,7 @@ pub mod crowd;
 pub mod multi {
     include!(concat!(env!("OUT_DIR"), "/multi.rs"));
 }
+pub mod locked;
 pub mod street;
 pub mod table;
 
@@ -167,6 +168,7 @@ impl Engine {
             "node" => self.node(v),
             "exploit" => self.lean(v),
             "why" => self.against(v),
+            "locked" => self.locked(v),
             "equity" => equity(v),
             "multi" => {
                 // One spot at a time: a phone has no room for two.
@@ -543,6 +545,59 @@ impl Engine {
             })
             .collect();
         Ok(json!({"foe": x.foe.iter().map(|f| json!([f.0, round(f.1, 1e5)])).collect::<Vec<_>>(), "acts": acts}))
+    }
+}
+
+impl Engine {
+    /// The river that is solved, against a player who does one thing differently (locked.rs): `{op: "locked", foe: 0 or 1, how: "folds" | "calls" | "bluffs" | "strong", share: 0..1,
+    /// steps: [action numbers]}` for a decision of ours. Our values are in bb from that decision on, as in [`Engine::node`]; those of the whole river from its start.
+    /// `{river: [the solution's play, the play shown, the best play] against them, foe: [{steps, came: [share of their hands that gets there: solution, now], acts, mix: [solution, now], ways: how often we lead there}],
+    /// here: {came, acts, worth: [solution's play, play shown], hands: [[combo, weight, [solution], [now], [worth of each action], [solution's play, play shown]]]}}`.
+    /// Null when no river is solved, or it was bent against an opponent.
+    fn locked(&self, v: &Value) -> Res<Value> {
+        let Some(s) = self.solver.as_ref().filter(|_| !self.leant) else { return Ok(Value::Null) };
+        let Some(r) = locked::River::new(s) else { return Ok(Value::Null) };
+        let foe = num(v, "foe", 1.0) as usize & 1;
+        let me = 1 - foe;
+        let how = locked::How::named(v["how"].as_str().unwrap_or("")).ok_or("unknown way to play differently")?;
+        let at: Vec<usize> = v["steps"].as_array().into_iter().flatten().map(|x| x.as_u64().map(|i| i as usize).ok_or("a step must be an action number")).collect::<Result<_, _>>()?;
+        let plays = r.strays(foe, how, num(v, "share", 0.5));
+        let (river, seen) = r.against(me, &plays);
+        let Some(x) = seen.get(&at) else { return Err("that is not a decision of ours on this river".into()) };
+        let sum = |l: &[f64]| l.iter().sum::<f64>();
+        let whole = [me, foe].map(|p| r.hands[p].iter().map(|h| h.1).sum::<f64>());
+        let mix = |p: &Vec<Vec<f64>>, w: &[f64]| p.iter().map(|a| round((a.iter().zip(w).map(|(x, y)| x * y).sum::<f64>() / sum(w).max(1e-12)) as f32, 1e4)).collect::<Vec<_>>();
+        let acts = |n: &pokey_bot::solver::Node| n.acts.iter().map(|a| act_json(a, n.acts[0] == Act::Fold)).collect::<Vec<_>>();
+        let mut theirs = vec![];
+        locked::nodes(&s.root, &mut vec![], &mut |p, n| {
+            if n.player == foe {
+                let (a, b) = (r.reach(foe, &r.plays, p), r.reach(foe, &plays, p));
+                theirs.push(json!({"steps": p, "came": [round((sum(&a) / whole[1]) as f32, 1e4), round((sum(&b) / whole[1]) as f32, 1e4)], "acts": acts(n),
+                    "mix": [mix(&r.plays[p], &a), mix(&plays[p], &b)], "ways": round((sum(&r.reach(me, &r.plays, p)) / whole[0]) as f32, 1e4)}));
+            }
+        });
+        let n = s.at(&at);
+        let mine = r.reach(me, &r.plays, &at);
+        let paid = n.put[me] as f64;
+        let bbs = |y: f64, i: usize| round(((y / x.meets[i].max(1e-12) + paid) / BB as f64) as f32, 1e3);
+        let dealt: f64 = mine.iter().zip(&x.meets).map(|(a, b)| a * b).sum();
+        let mean = |l: &[f64]| round(((l.iter().zip(&mine).map(|(a, b)| a * b).sum::<f64>() / dealt.max(1e-12) + paid) / BB as f64) as f32, 1e3);
+        Ok(json!({
+            "river": river.iter().map(|&y| round((y / BB as f64) as f32, 1e4)).collect::<Vec<_>>(),
+            "foe": theirs,
+            "here": {
+                "came": [round((sum(&r.reach(foe, &r.plays, &at)) / whole[1]) as f32, 1e4), round((sum(&r.reach(foe, &plays, &at)) / whole[1]) as f32, 1e4)],
+                "acts": acts(n),
+                "worth": [mean(&x.worth.solver), mean(&x.worth.now)],
+                "hands": (0..mine.len()).filter(|&i| mine[i] > 0.0 && x.meets[i] > 1e-9 * whole[1]).map(|i| json!([
+                    r.hands[me][i].0, round(mine[i] as f32, 1e4),
+                    r.plays[&at].iter().map(|a| round(a[i] as f32, 1e3)).collect::<Vec<_>>(),
+                    x.now.iter().map(|a| round(a[i] as f32, 1e3)).collect::<Vec<_>>(),
+                    x.acts.iter().map(|a| bbs(a[i], i)).collect::<Vec<_>>(),
+                    [bbs(x.worth.solver[i], i), bbs(x.worth.now[i], i)],
+                ])).collect::<Vec<_>>(),
+            },
+        }))
     }
 }
 
