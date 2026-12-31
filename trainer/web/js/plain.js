@@ -305,7 +305,7 @@ function post(d, i, opt) {
     const other = sized(d, i, best, x, g);
     // Two sentences on what is not known leave no room for how the hand stands: the price says as much.
     if (other && x.code === "clear") main = main.replace(stand(d, m), "").trim();
-    const how = near && !(g.anySize && kindOf(d.acts[i]) !== kindOf(best)) ? level(d, i, x, best, g) : "";
+    const how = near && !((g.anySize || g.under) && kindOf(d.acts[i]) !== kindOf(best)) ? level(d, i, x, best, g) : "";
     main = join([how, / too little to call |gets no grade/.test(how) ? "" : other, main]); // one word on that is enough
   }
   // Close, and the solver's own play is not worth more: then nothing is drawn from it as if the other one were wrong.
@@ -712,6 +712,7 @@ function level(d, i, x, best, g) {
 }
 /** An answer without a grade because of a size alone. */
 function sized(d, i, best, x, g) {
+  if (g.under) return `A ${g.under} is right here, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and we cannot tell well enough which size is right.`;
   if (g.anySize) return `${kindOf(d.acts[i]) === kindOf(best) ? "The play is right." : `${cap(ing(d.acts[i]))} is right too.`} Which size is best cannot be told here.`;
   if (counts(g) || x.code === "noise") return "";
   if (x.code === "clear") { const s = byPrice(d); return `${cap(ing(d.acts[s.right]))} is better than ${ing(d.acts[s.wrong])} here, that much is sure. Whether a raise does better still, we cannot say.`; }
@@ -781,7 +782,7 @@ function size(d, x, o, act, m, i) {
   if (/to the bigger one/.test(x.lead)) {
     const gone = mine && best ? like(m.over(turn(mine, best)), m.over(m.theirs), d, true) : "";
     // A pair that is ahead now and then is no bluff, though it wants the folds as well.
-    return `The right idea, but too small. ${o} gives up more hands against the bigger ${act}${gone ? `, better hands${gone} among them` : ""}. ${best && bluffs(d, m, best) ? "A bluff lives on folds." : `${cap(own(d)[0])} ${verb(own(d), "is", "are")} no pure bluff, but you want those folds.`}`;
+    return `The right idea, but too small. ${o} gives up more hands against the bigger ${act}${gone ? `, better hands${gone} among them` : ""}. ${best && bluffs(d, m, best) ? "A bluff lives on folds." : "You want those folds."}`;
   }
   if (x.more) return `The right idea, but too big. The bigger ${act} gets some more folds, but not enough to pay for what it risks.`;
   if (/bb more, and/.test(x.lead)) return `The right idea, but too big. The smaller ${act} gets nearly as much done, and you lose less when it fails.`;
