@@ -5,7 +5,7 @@ import { weigh } from "./preflop-why.js";
 import { COMBOS, combo, classOf, names, parse, pretty, read } from "./cards.js";
 import { guessed, sizeDoubt } from "./engine.js";
 import { openingChart } from "./seats.js";
-import { GRADES, HINT_SAY, isHint, OPEN_LIMP, RARE_SAYS, SEATS, STREETS, actSay, attempt, byKind, counts, grade, offLine, potName, preflopDecision, seatedAt } from "./model.js";
+import { GRADES, HINT_SAY, isHint, OPEN_LIMP, RARE_SAYS, SEATS, STREETS, actSay, attempt, byKind, counts, grade, ledTurn, offLine, potName, preflopDecision, seatedAt, turnDoubt, TURN_SAYS } from "./model.js";
 import { guessedIn } from "./guessed-answers.js";
 import { Pot, doubtOf, notYet } from "./multiway-lib.js";
 import { SLICE, bytes } from "./multiway-solve.js";
@@ -297,13 +297,14 @@ export function closest(acts, did, tol = 0.45) {
   });
   return best;
 }
-function graded(x, d, i) {
+function graded(x, d, i, log = null) {
+  if (d.street === 3 && log && ledTurn(log)) d.led = true;
   const g = grade(d, i);
   const rare = offLine(d) ? RARE_SAYS : "";
   const real = say(x.did);
   if (isHint(d)) return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: null, hint: true, why: HINT_SAY });
   const near = real.to !== undefined && d.acts[i].to !== undefined && off(real.to, d.acts[i].to) > 0.12;
-  return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: g.loss, tied: g.tied, why: rare || (near ? `Your size was graded as ${inWords(d.acts[i])}, the nearest one solved.` : "") });
+  return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: g.loss, tied: g.tied, why: rare || (turnDoubt(d) ? TURN_SAYS : "") || (near ? `Your size was graded as ${inWords(d.acts[i])}, the nearest one solved.` : "") });
 }
 const inWords = (a) => (a.allin ? "all-in" : `${Math.round(a.to * 10) / 10} bb`);
 
@@ -579,7 +580,7 @@ export async function gradeSpot(g, spot, notes, solve, NodeView) {
         hands: new Map(n.hands.map(([c, , freq, ev]) => [c, { freq, ev }])), source: "live", exploit: r.exploit, rare: rare[nodes.indexOf(n)], hint: !spot.known || undefined,
       });
       const d = { ...x.d, kind: "postflop", drill: "play", key: `play|${names(x.d.board)}`, acts, freq: own[2], ev: own[3], view };
-      graded(x, d, n.chosen);
+      graded(x, d, n.chosen, h.log.slice(0, x.at));
     }
   }
 }

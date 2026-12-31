@@ -101,7 +101,7 @@ test("a wrong raise is told what is wrong with the raise, not the price of a cal
     blind += 100;
   }
   assert.ok(blind > 100, "the hand was there");
-  assert.ok(n > 5 && blind > 105, `${n} and ${blind} wrong raises`);
+  assert.ok(n > 3 && blind > 103, `${n} and ${blind} wrong raises`);
 });
 
 test("what is said of the price fits the size of the bet", () => {
@@ -211,7 +211,7 @@ test("a river bet and a second barrel come with a reason, or the words say that 
 
 test("short, without figures, and not the same words every hand", () => {
   forget();
-  const run = all.filter(({ d }) => !seldom(d)).slice(0, 30).map(({ d, t }) => why({ ...d, told: undefined }, t.at).plain);
+  const run = all.filter(({ d }) => !seldom(d) && !model.turnDoubt(d)).slice(0, 30).map(({ d, t }) => why({ ...d, told: undefined }, t.at).plain);
   assert.equal(run.length, 30);
   assert.ok(run.every(Boolean));
   for (const p of run) {

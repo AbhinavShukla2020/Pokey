@@ -681,6 +681,7 @@ function leads(plan, n, a, trail, hero, street) {
   const { ups } = scan(trail, n.street);
   if (n.street < street) {
     if (n.street !== street - 1) return true;
+    if (street === 3 && up && !plan.barrel && (n.player === 0 || ups.length)) return false; // no grade on the river after that (turnDoubt)
     if (plan.quiet) return !up;
     if (plan.barrel) return ups.length ? !up : me === up;
     return true;
