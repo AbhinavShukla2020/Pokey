@@ -84,6 +84,7 @@ Pokey has limits of its own, which friends meet first: $1 a day for each person,
        ANTHROPIC_API_KEY=sk-ant-...
 
    `OWNER_EMAILS` is the Google address **you** sign in with. It opens the Friends page. `ALLOW_EMAILS` are your friends' Google addresses.
+   Best are addresses that end in `@gmail.com`. For any other, Google only checked once, when the Google account was made, that the address was that person's.
    Without a tutor leave the last line out.
 3. Press Return once more, then Ctrl-D. *You see* that the secrets are stored for the first deployment.
 4. Clear the window (Cmd-K) and close the pages with the secret and the key.
@@ -145,10 +146,12 @@ stays there until you do it again. Each friend does this for themselves.
     fly ssh sftp put pokey-backup.db /data/restore.db --config server/fly.toml
     fly apps restart anas-pokey
 
-*The log says* `Restored: 3 accounts.` An account deleted since then is back as well; delete it again. The database from before stays on the disk as
+*The log says* `Restored: 3 accounts.` Everybody has to sign in once more. An account deleted since then is back as well; delete it again. Somebody whose access you switched off
+since then is let in again, and limits are the old ones: look at Friends right away. The database from before stays on the disk as
 `/data/before-restore-....db`; remove it with `rm` as above once all is well.
 
-**If the disk itself is lost:** `fly volumes list -a anas-pokey`, `fly volumes snapshots list <volume id>`, then
+**If the disk itself is lost:** `fly volumes list -a anas-pokey`, `fly volumes snapshots list <volume id>`. If `fly machine list -a anas-pokey` still shows the old machine, there is
+already one and the next line would add none: remove it first with `fly machine destroy <machine id> --force -a anas-pokey` (the disk is a thing of its own and stays). Then
 `fly scale count 1 --with-new-volumes --from-snapshot <snapshot id> --config server/fly.toml` ([Fly's page](https://docs.fly.io/volumes/snapshots)).
 
 * **Another friend:** repeat step 4 with the whole new `ALLOW_EMAILS` line, the old addresses included.

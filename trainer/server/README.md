@@ -117,8 +117,8 @@ When a safety check declines a question, Anthropic's API automatically has anoth
 ## Looking after it
 
 * **Backup:** `node src/backup.js` writes `backup.db` into the data folder while the server runs. To restore, put such a file there as
-  `restore.db` and start the server again: it checks the file, and keeps the present database as `before-restore-....db`. Devices then send up
-  anything the older copy lacks.
+  `restore.db` and start the server again: it checks the file, and keeps the present database as `before-restore-....db`. Everybody
+  signs in again, and devices then send up anything the older copy lacks.
 * **Forgotten password:** there is no reset by email. Run `npm run set-password -- ana@example.com` in `trainer/server`; in the
   container, `docker exec -it pokey node src/set-password.js ana@example.com`.
 * **Updating the app:** replace the files and restart. Installed apps fetch the new version in the background and use it the next time they are opened.

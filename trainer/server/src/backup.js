@@ -25,7 +25,13 @@ if (fs.existsSync(to)) {
 fs.closeSync(fs.openSync(to, "wx", 0o600));
 const db = new DatabaseSync(from);
 db.exec("PRAGMA busy_timeout = 10000");
-db.prepare("VACUUM INTO ?").run(to);
+try {
+  db.prepare("VACUUM INTO ?").run(to);
+} catch (e) {
+  fs.rmSync(to, { force: true }); // half a copy is of no use, and on a full disk it would keep the site from saving anything
+  console.error(`No copy was made: ${e.message}.`);
+  process.exit(1);
+}
 const n = db.prepare("SELECT count(*) AS n FROM users").get().n;
 db.close();
 console.log(`${n} account${n === 1 ? "" : "s"} copied to ${to} (${(fs.statSync(to).size / 1e6).toFixed(1)} MB).`);
