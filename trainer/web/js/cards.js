@@ -184,7 +184,10 @@ export function read(hole, board) {
     // Kicker quality: how many ranks beat it that are not on the board.
     let over = 0;
     for (let q = 12; q > k; q--) if (q !== r && !(bmask >> q & 1)) over++;
-    const kick = over === 0 ? "top kicker" : over <= 2 ? "good kicker" : over <= 5 ? "middling kicker" : "weak kicker";
+    // On the river the five are known: beside one pair three cards count, beside two pair one. A kicker under those of the board changes nothing.
+    const others = board.map(rank).filter((q) => !pairs.slice(0, 2).includes(q)).sort((p, q) => q - p);
+    const idle = river && k <= others[pairs.length > 1 ? 0 : 2];
+    const kick = idle ? "the kicker does not play" : over === 0 ? "top kicker" : over <= 2 ? "good kicker" : over <= 5 ? "middling kicker" : "weak kicker";
     if (pos === 0) return done(over <= 2 ? 4 : 3, "top pair", `top pair, ${kick}`);
     if (pos === 1) return done(3, "second pair", `second pair, ${kick}`);
     return done(2, "low pair", pos === ranks.length - 1 ? "bottom pair" : "a low pair");

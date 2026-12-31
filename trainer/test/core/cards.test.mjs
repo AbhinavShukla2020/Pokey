@@ -136,6 +136,8 @@ test("hand reader: named cases", () => {
   const cases = [
     ["AhKd", "Kc8s5h", "top pair", 4, "top pair, top kicker"],
     ["KdQh", "Kc8s5h", "top pair", 4, "top pair, good kicker"],
+    ["Kd5h", "Kc9s9hTdAc", "second pair", 3, "second pair, the kicker does not play"],
+    ["KdQh", "Kc9s9h4d2c", "top pair", 4, "top pair, good kicker"],
     ["QdQh", "Jc8s5h", "overpair", 4],
     ["9d9h", "Kc8s5h", "second pair", 3],
     ["7c5c", "7d5hKsKd", "second pair", 3], // kings and sevens: the fives no longer count

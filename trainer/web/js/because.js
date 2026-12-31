@@ -348,15 +348,17 @@ export function because(d, i) {
   const none = slight(d, gap > 0 ? alt : undefined);
   const line = gap > 0 && alt === i ? wrongLine(d, i) : margin(d); // the very line of grade(), or the text would call a choice good that is marked an inaccuracy
   const open = byRanges(d, gap / stake, alt);
+  // By a hair the grade can count from another size than `gap` does: what is graded wrong is never called close here.
+  const called = alt === i && ((g) => counts(g) && g.score < 100)(grade(d, i));
   const late = open && d.street > 1; // too much to call it close
   const short = open ? `${cap(rangesSay(d))} that` : "That is less than this solution can be off";
-  if (margin(d) > none && gap / stake < line && Math.abs(gap) / stake >= none && two(gap) !== "0") {
+  if (!called && margin(d) > none && gap / stake < line && Math.abs(gap) / stake >= none && two(gap) !== "0") {
     // The solver has a play here, and its words must not take back what the grade says: no "not sure", but how little the other choice costs.
     const lead = gap > 0 ? `${cap(ing(best))} comes out ${two(gap)} bb ahead of ${ing(d.acts[alt])} here. ${short}, so ${ing(d.acts[alt])} cannot be called a mistake.`
       : `The solver ${does(best)} most often here, while ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead. That is less than this solution can be off, so neither can be called a mistake.`;
     return { ...out("lean", lead + figures(m, m.bets[top] || m.bets[alt], o, true), late ? TIP.late : TIP.lean), ...(late && { late }), deep: gap > 0 ? reason() : null };
   }
-  if (gap / stake < margin(d)) {
+  if (!called && gap / stake < margin(d)) {
     const tip = m.river ? "When two choices are worth the same, it does not matter which you took. Save your effort for spots where they differ." : TIP.same;
     const b = m.bets[top] || m.bets[alt];
     const facts = figures(m, b, o);
