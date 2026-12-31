@@ -898,7 +898,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const root = h("div.pr.split", bar, menu, stage, fb, dock);
   fill(el, root);
 
-  let held = null; // the figures as they stood before the hand under way, where its verdicts wait for the end
+  let held = (!judgedNow() && left?.hand?.held) || null; // the figures as they stood before the hand under way, where its verdicts wait for the end
   const paintBar = () => {
     const f = held || { score: run.score, streak: run.streak, lost: run.lost };
     const s = f.score;
@@ -1022,7 +1022,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   function keep(d) {
     if (chosen?.own || mode === "warmup") return; // a warm-up keeps what is left of it (warmup.js)
     if (run.hands.length || run.asks.length) ids.add(run.id);
-    keepOpen({ mode, count, streak: run.streak, ids: [...ids], ...(mode === "drill" && { drill: chosen.id, ...(chosen.everything && { everything: true }) }), ...(test && { focus: about.id, since: about.at }), ...(date && { date }) }, d);
+    keepOpen({ mode, count, streak: run.streak, ids: [...ids], ...(mode === "hand" && d && inHand(d) && { hand: { n: run.all.slice(hand.from).filter((e) => e.run).length, held } }), ...(mode === "drill" && { drill: chosen.id, ...(chosen.everything && { everything: true }) }), ...(test && { focus: about.id, since: about.at }), ...(date && { date }) }, d);
   }
   const inHand = (d) => !!hand && hand.state?.decision === d;
   function ask(d) {
@@ -1275,6 +1275,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     if (held) {
       // The hand goes on without a word: what every answer was worth is told when it is over.
       root.classList.remove("asking");
+      keep(null); // it is answered: whoever leaves now is not asked it again
       goAhead(i);
       return void goOnHand();
     }
@@ -1447,7 +1448,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       w.stop();
       if (mode === "hand") {
         const x = d && wholeFrom(d, { flops: boards(), hard: hardness() === "hard" });
-        return x ? take(x) : void newHand();
+        return x ? take(x, mine ? left.hand : null) : void newHand();
       }
       d ? ask(d) : finish();
     } catch (e) {
@@ -1458,10 +1459,11 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const like = (e) => next(similar(e.a, { now: true, avoid: new Set([e.d.sig]), signal: feed.abort.signal }));
 
   /* full hands */
-  function take(x) {
+  /** `was`: what this hand had when it was left open: {n: answers given, held}. They belong to it still, and their verdicts wait for its end. */
+  function take(x, was) {
     hand = x;
-    hand.from = run.all.length;
-    held = judgedNow() ? null : { score: run.score, streak: run.streak, lost: run.lost };
+    hand.from = Math.max(0, run.all.length - (was?.n || 0));
+    held = judgedNow() ? null : was?.held || { score: run.score, streak: run.streak, lost: run.lost };
     paintBar();
     show(x.state);
     x.think();
@@ -2062,7 +2064,7 @@ export async function show(el, opts = {}) {
   if (opts.mode === "warmup" || s?.mode === "warmup") startWarm(el, exit, s?.mode === "warmup" ? s : undefined);
   else if (s?.mode === "daily" && today().todo.length) startDaily(el, exit, s);
   else if (o && o.mode === s.mode && o.d?.id === s.drill) start(el, { ...o, exit, shows: s });
-  else if (opts.attempt) review(el, opts.attempt, exit);
+  else if (opts.attempt) opts.from === "progress" ? review(el, opts.attempt, () => go("progress"), "Back to Progress") : review(el, opts.attempt, exit);
   else if (opts.mode === "daily") startDaily(el, exit);
   else if (opts.mode === "skill") skill(el, exit);
   else if (opts.mode === "daily10") daily10(el, exit);

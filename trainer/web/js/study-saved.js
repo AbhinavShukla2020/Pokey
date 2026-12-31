@@ -3,6 +3,7 @@ import { h, fill, ago, toast, uid } from "./util.js";
 import * as store from "./store.js";
 import { icon } from "./app.js";
 import { sheet } from "./study-kit.js";
+import { spotNotes } from "./spot-note.js";
 export { sheet };
 
 const RECENT = 12;
@@ -38,7 +39,7 @@ async function copy(text, host) {
   }
 }
 
-const KEYS = [["1 to 9", "take that action"], ["Backspace", "one step back"], ["Z, Y", "undo, redo"], ["S, E, Q, R", "chart: strategy, EV, equity, range"], ["P", "the other player's chart"], ["B", "both ranges side by side"], ["F", "filter"], ["Arrows", "move in the chart"], ["Esc", "let go of the hand"], ["K", "save, copy and recent spots"], ["?", "this list"]];
+const KEYS = [["1 to 9", "take that action"], ["Backspace", "one step back"], ["Z, Y", "undo, redo"], ["S, E, Q, R", "chart: strategy, EV, equity, range"], ["P", "the other player's chart"], ["-, +", "the turn or river one card lower, higher"], ["B", "both ranges side by side"], ["F", "filter"], ["Arrows", "move in the chart"], ["Esc", "let go of the hand"], ["K", "save, copy and recent spots"], ["?", "this list"]];
 const keyTable = () => h("dl.keys", KEYS.map(([k, t]) => h("div", h("dt", k.split(", ").map((x) => h("kbd", x))), h("dd", t))));
 
 /** The dialog that opens a hand at its key decision. Loaded when it is wanted. */
@@ -59,11 +60,12 @@ export function toolbar(o) {
     const name = h("input", { type: "text", maxlength: "80", value: spot.name, "aria-label": "Name of the spot" });
     const copied = h("div");
     const lists = h("div.stackv");
-    const go = (x) => (dlg.close(), o.open({ ...structuredClone(x.opts), was: x.sub }));
+    const go = (x) => (dlg.close(), o.open({ ...structuredClone(x.opts), was: x.was || x.sub }));
     const row = (x, end) => h("div.sp-row", h("button.sp-open", { type: "button", onclick: () => go(x) }, h("b", x.name), h("span.soft", x.sub)), end);
     const draw = () => {
       const [mine, seen] = [savedSpots(), recentSpots()];
       fill(lists, h("h3", "Saved"), mine.length ? h("div.sp-list", mine.map((x) => row(x, h("button.btn.quiet.small", { type: "button", "aria-label": `Delete ${x.name}`, onclick: () => (store.remove("meta", x.id), draw()) }, "Delete")))) : h("p.soft", "Nothing saved yet. Give this spot a name to find it again on any device."),
+        ((l) => l.length > 0 && [h("h3", "Your notes"), h("div.sp-list", l.map((x) => row({ ...x, sub: `${x.sub}: ${x.text}`, was: x.sub }, h("span.soft.small", ago(x.t)))))])(spotNotes()),
         seen.length > 0 && [h("h3", "Recent"), h("div.sp-list", seen.map((x) => row(x, h("span.soft.small", ago(x.t)))))]);
     };
     draw();
