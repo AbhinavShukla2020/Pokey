@@ -14,6 +14,7 @@ import { hasGoogle } from "./config.js";
 import { GoogleError, flows, google, hash } from "./google.js";
 import { NOTICE, people } from "./people.js";
 import { challenges, ChallengeError } from "./challenges.js";
+import { daily } from "./daily.js";
 
 class HttpError extends Error {
   constructor(status, message, code, retry) {
@@ -46,7 +47,8 @@ export async function createApp(cfg, { claude } = {}) {
   let hinted = false;
   const coach = tutor(db, cfg.tutor, claude);
   const duels = challenges(db, NOTICE);
-  const folk = people(db, cfg, coach, duels);
+  const tens = daily(db, NOTICE);
+  const folk = people(db, cfg, coach, duels, tens);
   const goog = hasGoogle(cfg) ? google(cfg.google) : null;
   const flow = flows();
   const lim = Object.fromEntries(Object.entries(cfg.limits).map(([k, v]) => [k, new Limiter(v)]));
@@ -291,6 +293,13 @@ export async function createApp(cfg, { claude } = {}) {
       allow(lim.challengePerUser, user.id);
       json(res, 200, { on: folk.notice, people: folk.notice ? duels.people(user.id) : [], list: duels.list(user.id) });
     },
+    /** The daily challenge of ?day=YYYY-MM-DD: the others' answers once this player's own are in. */
+    daily: ({ req, res, user, url }) => {
+      sameUser(req, user);
+      allow(lim.challengePerUser, user.id);
+      const x = tens.look(user.id, url.searchParams.get("day"));
+      json(res, 200, folk.notice ? { on: true, ...x } : { on: false });
+    },
     sync: ({ req, res, user, url }) => {
       sameUser(req, user);
       allow(lim.syncPerUser, user.id);
@@ -486,6 +495,15 @@ export async function createApp(cfg, { claude } = {}) {
       if (b.do === "new") allow(lim.newChallengePerUser, user.id);
       duels.act(user.id, b);
       json(res, 200, { list: duels.list(user.id) });
+    },
+
+    /** This player's answers to the ten hands of a day: {day, picks}. They cannot be changed. Gives what `daily` gives then. */
+    async daily({ req, res, user }) {
+      allow(lim.challengePerUser, user.id);
+      const b = await readJson(req, AUTH_BODY);
+      sameUser(req, user);
+      if (!folk.notice) throw new HttpError(404, "There is nothing here.", "not_found");
+      json(res, 200, { on: true, ...db.tx(() => tens.answer(user.id, b)) });
     },
 
     async "owner/person"({ req, res, user }) {

@@ -11,6 +11,7 @@ import { drillLink, ev2, evIn, FACETS, fitsFacets, num, postSpec, readLine, seg,
 import { unit } from "./setup.js";
 import { go as screen } from "./app.js";
 import { sheet } from "./study-saved.js";
+import { notebook } from "./spot-note.js";
 import { walk } from "./study-walk.js";
 import { spotAt } from "./playbook-link.js";
 import { asDealt, canon, depthOf, kept, lineKey, openBook, opened } from "./flop-pool.js";
@@ -77,6 +78,25 @@ const bookOr = (x) => book(x).catch((e) => {
 const OTHER = deviceFlops() ? "Any other board goes to the custom solver, with the same ranges." : "On any other board the custom solver can start from the turn, with the same ranges.";
 /** What sets a line apart from the usual one of its name: stacks, or a bigger open. */
 const deep = (x) => (depthOf(x) === 100 ? "" : `, ${depthOf(x)} bb`) + (x.note ? `, ${x.note}` : "");
+
+/** "How would you play it?": the way to paint this decision oneself first, where there is one to paint (range-spots.js). A phone has no such button over the chart. */
+const ownFirst = (x, open) => {
+  let can = null;
+  const boxes = new Map();
+  return (steps) => {
+    const key = steps.join();
+    if (!boxes.has(key)) {
+      const el = h("section.fn", { hidden: true });
+      boxes.set(key, el);
+      (can ??= import("./range-spots.js").then((m) => m.jobs([x]).map((j) => j.s.steps.join()), () => [])).then((l) => {
+        if (!l.includes(key)) return el.remove();
+        fill(el, h("h3", "How would you play it?"), h("p", "Say what each kind of hand does. Then see where you and the solver differ."), h("button.btn.small", { type: "button", onclick: () => open(steps) }, "Play this range yourself"));
+        el.hidden = false;
+      });
+    }
+    return boxes.get(key);
+  };
+};
 
 export async function show(el, opt, ctx) {
   fill(el, h("div.load", h("p", "Opening the library")));
@@ -291,6 +311,9 @@ async function flop(el, opt, ctx, x) {
   const next = await turns;
   /** To the page of all turn cards; once a bet of the flop is open or chosen, with the way through it. */
   const toNext = (v, st) => next && v.street === 1 && h("section.fn.nc-link", h("h3", "What the next card changes"), h("p", "Which turn cards are good for whom, and what one hand does on each of the 49."), h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { next: x.id, ...(v.player === 0 && st.length > 1 && { job: "answer" }), ...(st.length > 1 && st[0] === 0 && { line: st[1] ? `0.${st[1]}.1` : "0.0" }), ...(opt.combo !== null && opt.combo !== undefined && { hand: opt.combo }) }) }, "Every turn card"));
-  const w = walk(el, { before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), plan: (v, st) => spotAt(tree, x, v, st), facts: [doubt].filter(Boolean), extra: (v, st, toLine) => [doubt && h("p.notice.odd-size", doubt), remember && v.street === 1 && remember.at(st, toLine), toNext(v, st)] });
+  const book = notebook();
+  const note = (s, st) => book.at({ key: `${x.base || x.id}|${st.join(".")}`, group: x.base || x.id, name: s.name, sub: s.sub, opts: { ...s.opts, k: null }, open: (y) => ctx.open(y.mode, structuredClone(y)) });
+  const paint = !x.live && !ungraded(recorded(x.betting)) && ownFirst(x, (steps) => screen("range", { id: x.id, steps, from: "study" }));
+  const w = walk(el, { note, before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), plan: (v, st) => spotAt(tree, x, v, st), facts: [doubt].filter(Boolean), extra: (v, st, toLine) => [doubt && h("p.notice.odd-size", doubt), paint && v.street === 1 && paint(st), remember && v.street === 1 && remember.at(st, toLine), toNext(v, st)] });
   return () => w.stop();
 }

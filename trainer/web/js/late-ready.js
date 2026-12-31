@@ -80,6 +80,8 @@ export function openStreet(x) {
   return { exploit: x.e, value: x.v, sum: x.w, nodes };
 }
 
+/** A street of a file as give() takes it. */
+export const readStreet = (x) => ({ steps: steps_(x.k), ...openStreet(x) });
 const steps_ = (s) => s.split(".").map((x) => (/^\d+$/.test(x) ? +x : x));
 const KIND = ["fold", "check", "call", "raise"];
 /** {flops: [id], drills: [id], hands: [[drills, flop, seat, steps, combo, 1 hard + 2 plain + 4 * kind of play, file, streets, name, for the drill "How much?" which size is right: 0 smallest, 1, 2 biggest]]} */
@@ -117,7 +119,7 @@ export async function readyStreets(x) {
     if (had.size > 4) had.delete(had.keys().next().value);
   }
   const l = await had.get(x.n).catch((e) => { throw Object.assign(e, { missing: true }); });
-  return x.at.map((i) => ({ steps: steps_(l[i].k), ...openStreet(l[i]) }));
+  return x.at.map((i) => readStreet(l[i]));
 }
 
 /* ---------- into a tree ---------- */

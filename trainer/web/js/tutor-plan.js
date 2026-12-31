@@ -142,7 +142,7 @@ export function makePlan({ analysis: a, sessions, whole = false, closers = null,
   const f = !p && flops[0];
   const other = t.id === "multiway" ? { text: "Look through one pot with several players", sub: "Pick a solved pot and see which hands still bet", go: ["study", { mode: "multi" }] }
     : p || !f ? { text: "Study one chart", sub: `${(p || LOOK.opening)[1]}. Guess before you look`, go: ["study", { mode: "preflop", line: atTable((p || LOOK.opening)[0].split(" ").filter(Boolean), seats), players: Math.max(6, seats), stack: p?.[2] || 100 }] }
-    : { text: "Study one solved flop", sub: `${f.who}, ${f.pot_type}, ${boardWords(f.board)}. Tap a few hands and guess before you look`, go: ["study", { mode: "flops", id: f.id, steps: [] }] };
+    : { text: "Study one solved flop", sub: `${f.who}, ${f.pot_type}, ${boardWords(f.board)}. Guess before you look`, go: ["study", { mode: "flops", id: f.id, steps: [] }] };
   const looks = misses.length ? [...misses, other].slice(0, LOOKS) : [other];
   steps.push({ id: "study", kind: "study", goal: looks.length, min: 10, go: looks[0].go, looks: looks.map(({ sub, go }) => ({ sub, go })),
     ...(misses.length ? { text: misses.length > 1 ? `Look at ${misses.length} hands you missed in Study` : "Look at a hand you missed in Study", sub: "What does your hand do there, and which hands do the other thing?" } : { text: other.text, sub: other.sub }) });

@@ -2,7 +2,7 @@
 // holds pots that have played the flop, or the flop and the turn: who is in, how the money went in, and what both still hold.
 // A card is dealt to one of them and the street is solved here, so there are far more questions than anybody can use up.
 import { COMBOS, GROUPS, deckWithout, name, parse, prettyAll, read } from "./cards.js";
-import { grade } from "./model.js";
+import { LATE_LINE, grade } from "./model.js";
 import { bb, pct, sum } from "./util.js";
 import { Tree } from "./tree.js";
 import { CLEAR, KIND, askPost, clearHands, hopeOf } from "./lesson-spots.js";
@@ -193,18 +193,20 @@ export async function airOn({ tree, v, steps, n }) {
     return { ...h, up: sum(bets.map((k) => h.freq[k])), gain: (Math.max(...bets.map((k) => h.ev[k])) - h.ev[x]) / n.pot, on: goesOn(face, COMBOS[h.c]) };
   }).sort((a, b) => a.on - b.on || a.c - b.c);
 }
+/** Is one of the plays an all-in for many pots, which nobody can judge (deepOnes in model.js)? */
+const unsettled = (q) => q.acts.some((a, i) => KIND(a) !== q.kind && grade(q.d, i).deep);
 /** Two hands with nothing on the same river: one the solver bets, one it gives up. */
 async function askTwo(got, used, rnd) {
   const { n } = got;
   const air = await airOn(got);
-  const good = air.filter((h) => h.up > 0.85 && h.gain >= 0.005); // not what a grade needs (LATE_LINE): what is asked is which of the two is better
-  const bad = air.filter((h) => h.up < 0.15 && h.gain <= -0.005);
+  const good = air.filter((h) => h.up > 0.85 && h.gain >= LATE_LINE); // not what a grade needs (lateLine): what is asked is which of the two is better
+  const bad = air.filter((h) => h.up < 0.15 && h.gain <= -LATE_LINE);
   const pairs = good.flatMap((a) => bad.filter((b) => a.gain - b.gain >= CLEAR && b.on - a.on >= 0.01).map((b) => [a, b]));
   if (!pairs.length) return null;
   const [a, b] = any(pairs, rnd);
   const [qa, qb] = [a, b].map((h) => askPost(n, { ...h, kind: h === a ? "up" : "x" }));
   const id = `${n.id}|two|${a.c}|${b.c}`;
-  if (!qa || !qb || !plain(qa) || !plain(qb) || used.has(id)) return null;
+  if (!qa || !qb || unsettled(qa) || unsettled(qb) || used.has(id)) return null;
   const two = rnd() < 0.5 ? [a, b] : [b, a];
   const hole = (h) => [...COMBOS[h.c]].reverse();
   return {

@@ -24,9 +24,10 @@ export const WAITING = 3;
 export const KEPT = 60;
 const DAYS = 180; // then a challenge is dropped
 
+/** Without a name of their own: what stands before the @. The notice says so. */
+export const nameOf = (r) => (r.name || r.email.split("@")[0]).slice(0, 60);
+
 export function challenges(db, NOTICE) {
-  /** Without a name of their own: what stands before the @. The notice says so. */
-  const nameOf = (r) => (r.name || r.email.split("@")[0]).slice(0, 60);
   const no = (message = "That challenge is not there any more.", status = 404, code = "not_found") => {
     throw new ChallengeError(status, message, code);
   };

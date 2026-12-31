@@ -1,8 +1,9 @@
 // The hands of a challenge: ten new ones out of Practice's own drills, and those of a friend opened again. challenge.js has the rules.
-import { LENGTH, isFair, markOf } from "./challenge.js";
+import { LENGTH, isFair, markOf, unpack } from "./challenge.js";
 import { canHard } from "./mix.js";
 import { drill, flopsIn, isSure, replay } from "./drills.js";
-import { flopOf, inLibrary } from "./flop-pool.js";
+import { flopOf, inLibrary, openBook } from "./flop-pool.js";
+import { give, readStreet } from "./late-ready.js";
 import { noLonger } from "./guessed-answers.js";
 import { attempt } from "./model.js";
 import { preflop } from "./engine.js";
@@ -12,7 +13,7 @@ import { SURE } from "./trust.js";
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 const STREET = { pre: ["open", "bb-defend"], flop: ["cbet-ip", "vs-cbet", "vs-raise"], turn: ["turn-barrel", "turn-defence", "turn-probe"], river: ["river-call", "river-bet"] };
 /** The streets of the ten, in order. A turn or river is solved while the hand before it is played, so two of them seldom follow each other. */
-const MAKE = {
+export const MAKE = {
   all: ["pre", "flop", "turn", "pre", "river", "flop", "turn", "pre", "river", "flop"], pre: Array(LENGTH).fill("pre"), flop: Array(LENGTH).fill("flop"),
   late: Array.from({ length: LENGTH }, (_, i) => (i % 2 ? "river" : "turn")), hard: ["pre", "flop", "flop", "turn", "flop", "pre", "flop", "river", "flop", "flop"],
 };
@@ -29,35 +30,39 @@ export const handOf = (d) => ({ k: d.key, d: d.drill, p: d.seats[d.hero.seat].na
 
 /** Outside "Hard" no more hard hands than this, if it can be had: the plain ones decide who won, so there have to be enough of them. */
 const HARDS = 4;
+/** What has been dealt so far: hands and flops that must not come again, how many hard ones there are, and drills with no other hard hand. */
+export const dealing = () => ({ avoid: new Set(), flops: [], hards: 0, spent: new Set() });
+/** One new hand of a street, or null; `so` (dealing()) is brought up to date. `last(d)`: a word of the caller's own. */
+export async function dealOne(what, street, so, { signal, last } = {}) {
+  // A street that has nothing just now is replaced by one that needs no solving.
+  for (let go = 0; go < 40; go++) {
+    const ids = STREET[go < 12 ? street : go % 2 ? "flop" : "pre"].filter((id) => !so.spent.has(id) && (what !== "hard" || canHard(drill(id))));
+    if (!ids.length) continue;
+    const id = pick(ids);
+    const d = await drill(id).make({ avoid: so.avoid, flops: so.flops, signal, level: 2, wide: false, stored: true, ...(what === "hard" && { hard: true }) }).catch((e) => {
+      if (signal?.aborted || e.newer) throw e;
+      if (e.spent) so.spent.add(id);
+      return null;
+    });
+    if (signal?.aborted) throw new Error("cancelled");
+    if (!d || so.avoid.has(d.sig) || !fits(d) || (what !== "hard" && so.hards >= HARDS && go < 6 && lookOf(d).hard) || (last && !(await last(d)))) continue;
+    so.avoid.add(d.sig);
+    if (d.flop) so.flops.push(d.flop);
+    so.hards += lookOf(d).hard;
+    return d;
+  }
+  return null;
+}
 /** Ten new hands: [{hand, d}]. on(n) hears how many are done. */
 export async function dealTen(what, { signal, on } = {}) {
   await preflop([]);
   await flopsIn;
   const out = [];
-  const avoid = new Set();
-  const flops = [];
-  let hards = 0;
-  const spent = new Set(); // drills with no other hard hand
+  const so = dealing();
   for (const street of MAKE[what]) {
     on?.(out.length);
-    let d = null;
-    // A street that has nothing just now is replaced by one that needs no solving.
-    for (let go = 0; !d && go < 40; go++) {
-      const ids = STREET[go < 12 ? street : go % 2 ? "flop" : "pre"].filter((id) => !spent.has(id) && (what !== "hard" || canHard(drill(id))));
-      if (!ids.length) continue;
-      const id = pick(ids);
-      const got = await drill(id).make({ avoid, flops, signal, level: 2, wide: false, stored: true, ...(what === "hard" && { hard: true }) }).catch((e) => {
-        if (signal?.aborted || e.newer) throw e;
-        if (e.spent) spent.add(id);
-        return null;
-      });
-      if (signal?.aborted) throw new Error("cancelled");
-      if (got && !avoid.has(got.sig) && fits(got) && (what === "hard" || hards < HARDS || go >= 6 || !lookOf(got).hard)) d = got;
-    }
+    const d = await dealOne(what, street, so, { signal });
     if (!d) throw new Error("Not enough hands could be dealt. Check your connection and try again.");
-    avoid.add(d.sig);
-    hards += lookOf(d).hard;
-    if (d.flop) flops.push(d.flop);
     out.push({ hand: handOf(d), d });
   }
   on?.(LENGTH);
@@ -66,15 +71,17 @@ export async function dealTen(what, { signal, on } = {}) {
 
 /** What replay() says when the hand itself is no longer to be had, unlike a connection that broke. */
 const LOST = /no longer matches|other bet sizes|any more|cannot judge/;
-/** A hand of a challenge as a decision, or null where this version would not ask or grade it the same way. Fails where it could not be loaded. */
-export async function openHand(x, { signal } = {}) {
+/** A hand of a challenge as a decision, or null where this version would not ask or grade it the same way. Fails where it could not be loaded. `streets`: the turn and river it needs, if they were solved ahead (late-ready.js). */
+export async function openHand(x, { signal, streets } = {}) {
   await preflop([]);
   await flopsIn;
   if (!isSure(x)) return null;
   const [id] = x.k.split("|");
   let d;
   try {
-    if (id !== "pf" && !inLibrary(await flopOf(id))) return null; // not among the stored ones here: it would have to be solved anew, and might come out otherwise
+    const entry = id !== "pf" && (await flopOf(id));
+    if (entry && !inLibrary(entry)) return null; // not among the stored ones here: it would have to be solved anew, and might come out otherwise
+    if (entry && streets) give(await openBook(entry), streets, [0, 1, 2, 3]);
     d = await replay({ ...x, s: id === "pf" ? 0 : 1, ...(x.r > 0 && { acts: ["f", "r" + x.r] }) }, { signal });
   } catch (e) {
     if (!signal?.aborted && !e.newer && (e.offLine || LOST.test(e.message))) return null;
@@ -83,3 +90,34 @@ export async function openHand(x, { signal } = {}) {
   return fits(d) && d.seats[d.hero.seat].name === x.p && markOf(d) === x.m ? d : null;
 }
 export const isHardHand = (d, what) => what === "hard" || lookOf(d).hard;
+
+/* ---------- the daily challenge: ten hands written ahead (daily-ten.mjs) ---------- */
+
+const get = (f) => fetch(new URL(`../${f}`, import.meta.url)).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error("The hands could not be loaded. Check your connection and try again."))));
+/** A file asked for once; again after it failed. */
+const asked = new Map();
+const once = (f) => {
+  if (!asked.has(f)) {
+    asked.set(f, get(f));
+    asked.get(f).catch(() => asked.delete(f));
+  }
+  return asked.get(f);
+};
+/** The file of a day. The hosted copy has many days in one, and its page says which: [[first day, last day, file]] (pack.mjs). */
+async function fileOf(d) {
+  const kit = globalThis.window?.pokeyData;
+  if (!kit) return (await once("data/day/index.json"))?.days.includes(d) ? once(`data/day/${d}.json`) : null;
+  const at = kit.day?.find(([from, to]) => from <= d && d <= to);
+  return at ? (await once(at[2]))?.[d] : null;
+}
+const had = new Map();
+/** The ten of a day: {day, code, hands, streets(q)}, or null where there is no list for it. `streets(q)`: what openHand() needs for a turn or river. */
+export async function tenOf(d) {
+  if (had.has(d)) return had.get(d);
+  const x = await fileOf(d);
+  if (!x) return null;
+  const { code, hands } = unpack(x.code);
+  const out = { day: d, code, hands, streets: (q) => x.streets[q]?.map(readStreet) };
+  had.set(d, out);
+  return out;
+}

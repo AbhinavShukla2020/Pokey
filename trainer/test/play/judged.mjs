@@ -22,7 +22,7 @@ export async function run(call, cfg, { hands = 200, ms = 40, seed = 1, n = 6, ea
     const { h } = g;
     let lib = null;
     const opt = { stacks: h.start.map(inBB) };
-    const ask = (p) => ({ bot: async (kind) => call(B.askSeat(g, p, kind, ms)).act, chart: (l) => engine.preflop(l, opt), guess: async (l) => (await engine.guessed(l, opt)).size > 0 });
+    const ask = (p) => ({ bot: async (kind) => call(B.askSeat(g, p, kind, ms)).act, chart: (l) => engine.preflop(l, opt), guess: async (l) => (await engine.guessed(l, opt)).size > 0, index: process.env.UNSTORED ? null : index });
     await S.dealHero(g, ask(hero), r);
     while (!h.done) {
       const p = h.toAct;

@@ -171,3 +171,16 @@ export function compare(hands, theirs) {
   const key = left.filter((r) => r.hard === (by === "hard") && r[good].ok && !r[poor].ok).reduce((a, b) => (b[poor].cost > a[poor].cost ? b : a));
   return { ...out, winner: won ? "me" : "them", by, key };
 }
+
+/* ---------- the daily challenge (daily-view.js) ---------- */
+
+/** "31 December" */
+export const dayName = (d, how = { day: "numeric", month: "long" }) => new Date(`${d}T12:00`).toLocaleDateString("en-GB", how);
+
+/** Right or wrong, hard hands as squares: nothing in it says what the hands were or what was answered. */
+const marks = (rows) => rows.map((r) => (r.out || !r.mine ? "–" : (r.hard ? "■□" : "●○")[r.mine.ok ? 0 : 1])).join(" ");
+/** x: compare() of the player's own answers. */
+export function shareText(d, x, address) {
+  const part = (s, name) => (s.n ? `${name} ${s.mine} of ${s.n}` : "");
+  return [`Pokey, daily challenge of ${dayName(d, { day: "numeric", month: "long", year: "numeric" })}`, `${x.plain.mine + x.hard.mine} of ${x.left} right. ${[part(x.plain, "Plain hands"), part(x.hard, "hard hands")].filter(Boolean).join(", ")}.`, marks(x.rows), "● ■ right, ○ □ wrong, squares are hard hands", address].filter(Boolean).join("\n");
+}
