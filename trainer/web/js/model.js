@@ -41,6 +41,7 @@ export function actLabel(a, { pot, short } = {}) {
   if (a.t === "f") return "Fold";
   if (a.t === "x") return "Check";
   if (a.t === "c") return "Call";
+  if (a.any) return a.t === "b" ? "Bet" : "Raise"; // in any size (plain() in range-score.js)
   if (a.allin) return short ? "All-in" : `All-in ${bb(a.to)}`;
   if (a.t === "b") return pot ? `Bet ${Math.round((a.to / pot) * 100)}%` : `Bet ${bb(a.to)}`;
   return `${short ? "" : "Raise "}${short ? "Raise" : "to " + bb(a.to)}`;

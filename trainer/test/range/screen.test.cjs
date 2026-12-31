@@ -67,12 +67,16 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await p.see(".rp-spot", "You are BB[^]*You check and BTN bets 33%"), at("the decision is told"));
     await p.fits("the question", ".rp");
     await p.shot("range-ask");
+    ok((await p.locator(".rp-kinds li").first().locator("button").count()) === 3, at("the quick way has no sizes: fold, call, raise"));
     const press = (k, t) => p.locator(`.rp-kinds li[data-kind=${k}] .rp-acts button`, { hasText: t }).click();
     for (const k of ["set", "two", "top", "topweak", "mid", "low", "straight"]) await press(k, "Call");
     for (const k of ["flush", "gut", "high"]) await press(k, "Fold");
     ok(await p.see(".rp-note", "still blank: those fold"), at("what is blank is said to fold"));
     await p.shot("range-painted");
-    if (phone) await p.click(".rp-tab button:nth-child(2)");
+    if (phone) await p.click(".rp-tab button:nth-child(3)");
+    else await p.click(".rp-tab button:nth-child(2)");
+    for (const k of ["set", "two", "top", "topweak", "mid", "low", "straight"]) await p.evaluate((k) => [...document.querySelectorAll(`.rp-kinds li[data-kind=${k}] .rp-acts button`)].find((b) => b.innerText === "Call").click(), k);
+    for (const k of ["flush", "gut", "high"]) await p.evaluate((k) => [...document.querySelectorAll(`.rp-kinds li[data-kind=${k}] .rp-acts button`)].find((b) => b.innerText === "Fold").click(), k);
     const cell = (n) => p.locator(`.rp-paint button[aria-label^="${n}"]`);
     ok(/Call/.test(await cell("88").getAttribute("aria-label")), at("the grid has what the kinds say"));
     await p.locator(".rp-brush button", { hasText: "Raise" }).click();
@@ -130,6 +134,34 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await p.see(".rp-spot", "What does each hand do"), at("and it deals"));
     await p.done("whole range");
 
+    /* bet, check or both, and a turn */
+    p = await page();
+    await p.go("range", { id: "btn-bb-Qs7h4h", steps: [0] });
+    ok(await p.see(".rp-spot", "Bet, check, or some of both"), at("before a bet a kind of hand can do both"));
+    for (const k of ["set", "two", "top"]) await press(k, "Bet");
+    for (const k of ["mid", "low"]) await press(k, "Bet");
+    for (const k of ["flush", "gut", "high", "air"]) if (await p.locator(`.rp-kinds li[data-kind=${k}]`).count()) await press(k, "Mixed");
+    await p.fits("the quick way", ".rp");
+    await p.shot("range-quick");
+    await p.click(".rp-done");
+    ok(await p.see(".rp-beside", "You and the solver[^]*(Right|Either is fine|Close|Off)"), at("kind by kind beside the solver"));
+    await p.waitForFunction(() => !document.querySelector(".rp-lessons .load"), null, { timeout: 60000 });
+    await p.fits("the comparison", ".rp");
+    await p.shot("range-beside");
+    await p.shot("range-table", ".rp-beside li:last-child");
+    await p.locator(".rp-pick .seg button", { hasText: "Turn" }).click();
+    ok(await p.see(".rp-spot", "Now (you|BB|BTN|CO|HJ|UTG|SB)", 240000), at("a turn is dealt: " + (await p.locator(".rp-story").innerText().catch(() => ""))));
+    ok((await p.locator(".rp-spot .card").count()) === 4, at("with four cards"));
+    await p.shot("range-turn");
+    await p.locator(".rp-kinds li").first().locator("button").last().click();
+    await p.click(".rp-done");
+    ok(await p.see(".rp-verdict", "of your hands played right"), at("and judged"));
+    await p.waitForFunction(() => !document.querySelector(".rp-lessons .load"), null, { timeout: 60000 });
+    await p.shot("range-turn-answer");
+    await p.go("progress");
+    ok(await p.see("main", "2 whole ranges played"), at("Progress counts them"));
+    await p.done("quick and turn");
+
     /* the report */
     p = await page();
     await p.go("study", { mode: "flops", match: "btn-bb" });
@@ -174,6 +206,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     /* three sizes */
     p = await page({ bin: (x, n) => (/^co-bb-/.test(n) ? three(x) : x) });
     await p.go("range", { id: "co-bb-Qs7h4h", steps: [0] });
+    await p.see(".rp-kinds", "Sets");
+    await p.locator(".rp-tab button", { hasText: "Sizes" }).click();
     ok(await p.see(".rp-kinds", "Sets[^]*Bet 33%[^]*Bet 75%[^]*Bet 125%"), at("three sizes in every row"));
     await p.fits("three sizes", ".rp");
     await p.shot("range-three");

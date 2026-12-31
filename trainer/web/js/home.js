@@ -9,6 +9,7 @@ import { motif, ring } from "./motif.js";
 import { common, going, nextUp, session } from "./next.js";
 import { skipCheck } from "./check.js";
 import { onlySure } from "./trust.js";
+import { rangeTimes } from "./range-progress.js";
 import { waitShape } from "./waiting.js";
 import { toDo } from "./model.js";
 import { flatten } from "./leaks.js";
@@ -91,7 +92,7 @@ async function plan(el, alive, quick, setup, after) {
   const up = await nextUp({ make: !quick });
   const [leaks, drills] = quick ? [] : await Promise.all([import("./leaks.js").catch(() => null), import("./drills.js").catch(() => null)]);
   if (!alive()) return;
-  const act = leaks?.activity(store.all("sessions"), day);
+  const act = leaks?.activity(store.all("sessions"), day, undefined, rangeTimes());
   const [first, ...rest] = up.list.map((x) => dress(x, (id) => id && drills?.DRILLS?.find((d) => d.id === id)));
   if (first.id === "session" && first.session.state === "waiting" && up.focus && !common(first.session)) first.text += ` This week's focus, ${up.focus.name}, is among them.`;
   const own = !act?.today && !Object.keys(act?.days || {}).length && { art: "paste", title: "A hand you played", text: "Tap it in from memory and compare it with the solver.", go: () => go("more", { page: "hands" }) };

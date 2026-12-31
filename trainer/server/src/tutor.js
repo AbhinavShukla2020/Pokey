@@ -263,7 +263,9 @@ export function tutor(db, cfg, client) {
       // thinking is paid for but not seen, and leaving early must not make it free.
       let out = Math.ceil(chars / 4);
       if (!whole && began) out = Math.max(out, Math.min(room, Math.ceil(((Date.now() - began) / 1000) * TOKENS_PER_SECOND)));
-      if (!began && stop.signal.aborted) usage = { input_tokens: Math.ceil(JSON.stringify(ask).length / 4) };
+      // Left before Claude said how long the question was: it keeps the careful estimate made above. Four letters to a token would be far too few for
+      // digits or Chinese, and asking and leaving again and again would then cost much more than is counted.
+      if (!began && stop.signal.aborted) usage = { input_tokens: input };
       const tokens = Math.max(weigh(usage), weigh({ ...usage, iterations: null, output_tokens: out }));
       count(0, tokens - held);
       res.end();
