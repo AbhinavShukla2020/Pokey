@@ -1,10 +1,12 @@
 // The solved flops (data/flops) and multiway pots (data/multi), wherever the app was opened. Our own server and the iPhone app have each one
 // as a packed file, id.bin. The hosted copy has them as JSON that anybody can read (trainer/plain.mjs), under names that change with their content:
-// a pot or a flop with turns in a file of its own, other flops of one kind of pot several to a file. Its list says which. A file is fetched
+// a pot in a file of its own, flops of one kind of pot several to a file. Its list says which. A file is fetched
 // when something in it is opened and then kept on the device (js/kept-files.js). All ways end in the same bytes, which Tree (tree.js) and
 // Pot (multiway-lib.js) read.
 import { drop, keep, take } from "./kept-files.js";
 import { NEWER } from "./menu.js";
+import { COMBOS, parse } from "./cards.js";
+import { Rows, flat, order } from "./rows.js";
 
 const WORDS = { flops: ["flop", "solved flops"], multi: ["pot", "multiway pots"] };
 const at = (f) => new URL("../" + f, import.meta.url).href;
@@ -25,9 +27,8 @@ async function bytes(kind, id, list) {
     const { file } = (await list()).find((x) => x.id === id) || {};
     if (!file) throw sorry();
     const text = await textOf(file, sorry);
-    const one = text.includes('"flops":[') ? partOf(text, id) : text;
     try {
-      return bytesOf(one);
+      return kind === "flops" ? flopOf(text, id) : bytesOf(text);
     } catch {
       throw sorry(); // where nothing can be checked by its sum
     }
@@ -52,11 +53,58 @@ function textOf(file, sorry) {
   }
   return texts.get(file);
 }
-/** One flop out of a file of several, in the form of a file of its own (`packText` in trainer/plain.mjs). */
-function partOf(text, id) {
+/** The bytes of one flop out of a file of several (`packText` in trainer/plain.mjs says how it is laid out). Only what belongs to it is read. */
+export function flopOf(text, id) {
   const from = text.indexOf(`\n{"id":${JSON.stringify(id)},\n"head":`);
   const to = text.indexOf("\n]}", from + 1);
-  return from < 0 || to < 0 ? null : text.slice(from + 1, to + 3);
+  if (from < 0 || to < 0) throw new Error("not in this file");
+  const { same, ranges, trees } = JSON.parse(text.split("\n", 2)[1].slice('"shared":'.length, -1));
+  const { head: own, nodes } = JSON.parse(text.slice(from + 1, to + 3));
+  const { tree, ...head } = { ...same, ...own };
+  if (!head.hands) {
+    const on = new Set(parse(head.board));
+    const both = ranges.map(({ hands, weights }) => {
+      const w = flat(weights, hands.length);
+      return hands.map((c, i) => [c, w[i]]).filter(([c]) => !COMBOS[c].some((k) => on.has(k)));
+    });
+    head.hands = both.map((l) => l.map(([c]) => c));
+    head.weights = both.map((l) => l.map(([, w]) => w));
+  }
+  let off = 0;
+  head.nodes = trees[tree].map((x, i) => {
+    const at = off;
+    off += 3 * x.acts.length * head.hands[x.p].length;
+    return { ...x, ...head.nodes[i], off: at };
+  });
+  if (nodes.length !== head.nodes.length) throw new Error("a stored solution is not whole");
+  const lead = new TextEncoder().encode(JSON.stringify(head));
+  const base = 4 + lead.length;
+  const out = new ArrayBuffer(base + head.nodes.reduce((s, x) => s + 3 * x.acts.length * head.hands[x.p].length, 0));
+  const see = new DataView(out);
+  see.setUint32(0, lead.length, true);
+  new Uint8Array(out).set(lead, 4);
+  const places = head.hands.map((l) => order(head.board, l));
+  const kinds = head.hands.map((l) => [new Rows(l.length), new Rows(l.length), new Rows(l.length)]);
+  head.nodes.forEach((x, i) => {
+    const { hands, round, freq, ev } = nodes[i];
+    const n = head.hands[x.p].length;
+    const na = x.acts.length;
+    const at = base + x.off;
+    if (freq.length !== na - 1 || ev.length !== na) throw new Error("a stored solution is not whole");
+    let cells = places[x.p];
+    if (hands) {
+      let k = 0;
+      cells = hands.flatMap((many, j) => cells.slice(k, (k += many)).filter(() => j % 2 === 0));
+      if (k !== n) throw new Error("a stored solution is not whole");
+      for (let j = 0; j < na * n; j++) see.setInt16(at + na * n + 2 * j, NEVER, true);
+    }
+    const [rounds, freqs, evs] = kinds[x.p];
+    const first = rounds.read(cells, round).map((v) => 200 - v);
+    freq.forEach((text, a) => freqs.read(cells, text).forEach((v, j) => (see.setUint8(at + (a + 1) * n + cells[j], v), (first[j] -= v))));
+    first.forEach((v, j) => see.setUint8(at + cells[j], v));
+    ev.forEach((text, a) => evs.read(cells, text).forEach((v, j) => see.setInt16(at + na * n + 2 * (a * n + cells[j]), v, true)));
+  });
+  return out;
 }
 
 /** A file that is what its name promises (`...-<start of its sum>.json`): the one kept here, or fetched. One that is not is asked for once more, past the browser's store. */
@@ -105,7 +153,7 @@ export function entries(list) {
 }
 
 const NEVER = -32768; // the value of a hand that does not get there
-/** The JSON of a flop or a pot as the unpacked .bin file has it, to the last byte (engine/src/bin/library.rs and multilib.rs say how that is laid out). */
+/** The JSON of a pot (`solvedText` in trainer/plain.mjs, which can write a flop that way too) as the unpacked .bin file has it, to the last byte (engine/src/bin/library.rs and multilib.rs say how that is laid out). */
 export function bytesOf(text) {
   const { head, ranges = [], nodes } = JSON.parse(text);
   const lead = new TextEncoder().encode(text.split("\n", 2)[1].slice('"head":'.length, -1)); // as it was written: 4.0 stays 4.0
