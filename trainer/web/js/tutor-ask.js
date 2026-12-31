@@ -18,7 +18,7 @@
 //   readPlay(text, d)                     -> {i} | {kind, sizes} | null   the play in the player's own words
 import { h, fill, toast, uid, bb } from "./util.js";
 import { cardRow, toldActs } from "./table.js";
-import { actColor, actLabel, betterThan, counts, grade, isAggro, kindOf, labelOf, toDo, markOf, readAct, toneOf, STREETS, attempt, isHint, mainOf, preKey, readPreKey, SEATS } from "./model.js";
+import { actColor, actLabel, betterThan, counts, grade, isAggro, kindOf, labelOf, toDo, markOf, readAct, toneOf, STREETS, attempt, isHint, mainOf, preKey, readPreKey, seatsOf } from "./model.js";
 import { why, hint } from "./why.js";
 import { textOf } from "./reasons.js";
 import { answered, costWords, exactWords, gradeOf, labels, pack, reasonBlock, reasonOf, restWords, roughLine, sound, spotSay, story, thin, told } from "./tutor-spotcard.js";
@@ -641,7 +641,10 @@ async function* toFlop(m, d, random) {
     if (rest && mine.every((t, i) => t === l[i]) && rest.every((t) => t === "f" || t === "c") && rest.filter((t) => t === "c").length === (a.t === "c" ? 0 : 1)) { pot = x; break; }
   }
   if (!pot) return;
-  const [me, foe] = SEATS[pot.seats[0]] === seat ? [0, SEATS[pot.seats[1]]] : [1, SEATS[pot.seats[0]]];
+  const names = pot.seats.map((s) => seatsOf({})[s]);
+  const me = names.indexOf(seat);
+  const foe = names[1 - me];
+  if (me < 0 || !foe) return;
   const all = (await libraryIndex()).filter((e) => e.match === pot.match && !e.players && m.sureEntry(e) && !ungraded(recorded(e.betting)) && !parse(e.board).some((c) => d.hero.cards.includes(c)));
   for (const e of shuffled(all, random).slice(0, 8)) {
     const at = await m.replay({ k: `${e.id}|`, c: d.hero.cards, p: seat, d: "full-hand" }).catch(() => null);
@@ -680,9 +683,9 @@ async function twist(m, d, done) {
     if (!b) continue;
     let k = d.key;
     if (id === "size") k = `${d.key.split("|")[0]}|${[...d.path.slice(0, -1), b.steps.at(-1)].join(".")}`;
-    const at = await m.replay(again(d, { k, c: b.hero.cards })).catch(() => null);
+    const at = await m.replay(again(d, { k, c: [...b.hero.cards].sort((p, q) => q - p) })).catch(() => null);
     const last = (y) => y.trail.filter((t) => t.a).at(-1)?.a;
-    if (at) out.push({ d: at, kind: id, ask: id === "size" ? `Back to your hand. And if ${foeOf(d)} had ${last(at).allin ? "gone all-in" : `made it ${bb(last(at).to)} bb`} instead of ${last(d).allin ? "going all-in" : `${bb(last(d).to)} bb`}?` : `Same spot, but you hold ${prettyAll(at.hero.cards)} instead of ${prettyAll(d.hero.cards)}. What now?` });
+    if (at) out.push({ d: at, kind: id, ask: id === "size" ? `And if ${foeOf(d)} had ${last(at).allin ? "gone all-in" : `made it ${bb(last(at).to)} bb`} instead of ${last(d).allin ? "going all-in" : `${bb(last(d).to)} bb`}?` : `Same spot, but you hold ${prettyAll(at.hero.cards)} instead of ${prettyAll(d.hero.cards)}. What now?` });
   }
   for (const kind of ["near", "same"]) if (!done.includes(kind)) out.push(...(await near(m, d, kind)));
   return out;
@@ -730,10 +733,11 @@ export async function nextStep(steps, { signal, random = Math.random } = {}) {
   const trunkD = trunk;
   const take = (x, trunk) => {
     if (!fine(x)) return null;
-    const y = { d: x.d, ask: trunk && !steps.at(-1).trunk ? `Back to your ${prettyAll(x.d.hero.cards)}. ${x.ask}` : x.ask, kind: x.kind, trunk };
+    const back = !steps.at(-1).trunk && (trunk || x.kind === "size"); // the last question was about another hand
+    const y = { d: x.d, ask: back ? `Back to your ${prettyAll(x.d.hero.cards)}. ${x.ask}` : x.ask, kind: x.kind, trunk };
     // Other suits that change nothing are a poor question: only when there is no better one.
     // So is one with two plays that are equally good, and one more hand with the answer of the last two.
-    const idle = (x.kind === "suit" && best(x.d) === best(trunkD)) || !!grade(x.d, mainOf(x.d)).close || (["same", "suit"].includes(x.kind) && steps.length > 1 && steps.slice(-2).every((s) => best(s.d) === best(x.d)));
+    const idle = (x.kind === "suit" && best(x.d) === best(trunkD)) || !!grade(x.d, mainOf(x.d)).close || (["same", "suit", "kicker"].includes(x.kind) && steps.length > 1 && steps.slice(-2).every((s) => best(s.d) === best(x.d)));
     if (!dull(x.d) && !idle) return y;
     plain ??= y;
     return null;

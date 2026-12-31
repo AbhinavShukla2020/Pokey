@@ -106,15 +106,17 @@ test("a right bet whose size cannot be judged is a right play, never the best si
 
 test("before the flop the hand goes on to a flop of its own pot, with the same two cards", async () => {
   const kinds = {};
-  for (const [key, hole, seat] of [["pf|f f f", "Kh9h", "BTN"], ["pf|f f", "AhTc", "CO"], ["pf|f f f r2.5 f", "Qh8h", "BB"]]) {
+  for (const [key, hole, seat] of [["pf|f f f", "Kh9h", "BTN"], ["pf|f f", "AhTc", "CO"], ["pf|f f", "Kc3c", "CO"], ["pf|f f", "AsQs", "CO"], ["pf|f f", "8h8s", "CO"], ["pf|f f f r2.5 f", "Qh8h", "BB"], ["pf|f f r2.5 f f", "Qh8h", "BB"], ["pf|f f r2.5 f f", "KsJd", "BB"]]) {
     const d = await decision(key, hole, seat);
     const x = await A.nextStep([{ d, kind: "", trunk: true }, { d, kind: "near", trunk: false }]);
     kinds[x?.kind] = 1;
     if (x?.kind !== "flop") continue;
     assert.deepEqual([x.d.hero.cards, x.d.seats[x.d.hero.seat].name, x.trunk, x.d.street], [d.hero.cards, seat, true, 1]);
     assert.ok(A.sureStep(x.d, drills.isSure));
+    assert.match(x.ask, /^Back to your \S+ \S+\. And if you (?:raise, (?:SB|BB) calls and|call and) the flop is \S+ \S+ \S+\?/);
+    assert.doesNotMatch(x.ask, /undefined/);
   }
-  if (!process.env.FLOPS.includes("claims")) assert.ok(kinds.flop); // the few flops kept for tests may hold none of these pots
+  assert.ok(kinds.flop, `one hand at least gets to the flop CO against BB that is kept for tests: ${Object.keys(kinds)}`);
 });
 
 test("the solver's play is the kind it takes most, not the single size with the highest share", async () => {
