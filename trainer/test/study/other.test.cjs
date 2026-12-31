@@ -15,7 +15,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForSelector(".sf-flops button");
     const go = (steps) => p.evaluate(async (steps) => (await import("/js/app.js")).go("study", { mode: "flops", id: "btn-bb-Ks8c3d", steps }), steps);
     await go([0, 1, 1, "5h", 0, 0]);
-    await p.waitForSelector(".wk-main");
+    await p.waitForFunction(() => /to act on the turn/.test(document.querySelector(".wk-more")?.textContent || ""));
     ok(!(await p.locator(".other-open").count()), at("not before the river"));
     await go([0, 1, 1, "5h", 0, 0, "Jc", 1]);
     const open = p.locator(".other-open");
