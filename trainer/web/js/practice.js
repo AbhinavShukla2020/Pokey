@@ -1042,7 +1042,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   function keep(d) {
     if (chosen?.own || mode === "warmup") return; // a warm-up keeps what is left of it (warmup.js)
     if (run.hands.length || run.asks.length) ids.add(run.id);
-    keepOpen({ mode, count, streak: run.streak, ids: [...ids], ...(mode === "hand" && d && inHand(d) && { hand: { n: run.all.slice(hand.from).filter((e) => e.run).length, held } }), ...(mode === "drill" && { drill: chosen.id, ...(chosen.everything && { everything: true }) }), ...(test && { focus: about.id, since: about.at }), ...(date && { date }) }, d);
+    keepOpen({ mode, count, streak: run.streak, ids: [...ids], ...(mode === "hand" && d && inHand(d) && { hand: { n: run.all.slice(hand.from).filter((e) => e.run).length, held, ...(d.went && { went: d.went }), ...(d.checked && { checked: true }), ...(hand.state.turned && { turned: true, wents: hand.wents || [] }) } }), ...(mode === "drill" && { drill: chosen.id, ...(chosen.everything && { everything: true }) }), ...(test && { focus: about.id, since: about.at }), ...(date && { date }) }, d);
   }
   const inHand = (d) => !!hand && hand.state?.decision === d;
   function ask(d) {
@@ -1480,7 +1480,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       if (gone || me !== ticket) return;
       w.stop();
       if (mode === "hand") {
-        const x = d && wholeFrom(d, { flops: boards(), hard: hardness() === "hard" });
+        const x = d && wholeFrom(d, { flops: boards(), hard: hardness() === "hard", turned: !!left?.hand?.turned });
         return x ? take(x, mine ? left.hand : null) : void newHand();
       }
       d ? ask(d) : finish();
@@ -1496,6 +1496,9 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   function take(x, was) {
     hand = x;
     hand.from = Math.max(0, run.all.length - (was?.n || 0));
+    if (was?.wents) hand.wents = [...was.wents];
+    if (was?.went) x.state.decision.went = was.went;
+    if (was?.checked) x.state.decision.checked = true;
     held = judgedNow() ? null : was?.held || { score: run.score, streak: run.streak, lost: run.lost };
     paintBar();
     show(x.state);
@@ -1541,9 +1544,9 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     }
   }
   const show = (s) => {
-    if (s.went) (hand.wents ||= []).push(s.went);
+    if (s.went) (hand.wents ||= []).push(wentSay(s.went)); // in words, so that they can be kept with a hand that is left open
     if (!s.over) {
-      if (s.went && held) s.decision.went = wentSay(s.went);
+      if (s.went && held) s.decision.went = hand.wents.at(-1);
       if (mode === "hand" && s.decision.board.length === 3 && !hand.saw) (hand.saw = true), sawBoard(s.decision);
       return ask(s.decision);
     }
@@ -1589,7 +1592,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     if (l) leant = true;
     if (mode === "hand" && mine.length === 1 && !judgedNow()) fill(fb, feedback(mine[0], { answers: run.all, onStar: mine[0].d.proxy || mine[0].d.rough ? null : () => run.star(mine[0]) }));
     else fill(fb, h("div.stackv.pr-review", lead,
-      h("p.soft", `${s.over === "off" ? `${s.say} What you did until then still counts.` : s.turned ? `${hand.wents?.length ? hand.wents.map(wentSay).join(" ") : "The hand went on with another play than yours."} So the result is not yours, but all your answers count.` : "The result is luck, this is the part you control."}${mode === "hand" && hardness() !== "hard" ? " Flops are often picked so that there is something to decide. The turn and the river come as they fall." : mode === "hand" ? " On Hard most hands are picked so that the usual habits go wrong, so do not count how often each comes." : isBeginner() ? "" : " Some turn and river cards are picked to leave you a real decision, so do not count how often each comes."} Tap a decision to look at it again.`),
+      h("p.soft", `${s.over === "off" ? `${s.say} What you did until then still counts.` : s.turned ? `${hand.wents?.length ? hand.wents.join(" ") : "The hand went on with another play than yours."} So the result is not yours, but all your answers count.` : "The result is luck, this is the part you control."}${mode === "hand" && hardness() !== "hard" ? " Flops are often picked so that there is something to decide. The turn and the river come as they fall." : mode === "hand" ? " On Hard most hands are picked so that the usual habits go wrong, so do not count how often each comes." : isBeginner() ? "" : " Some turn and river cards are picked to leave you a real decision, so do not count how often each comes."} Tap a decision to look at it again.`),
       list(mine, (e) => STREETS[e.d.street], (e) => [whys.get(e), h("i.pr-cost", { "aria-hidden": "true", hidden: !(graded.includes(e) && e.g.loss > 0.004), class: e === worst ? "worst" : "", style: { width: pct(graded.includes(e) ? Math.min(1, (e.g.loss || 0) / peak) : 0) } })], ...(mode === "hand" ? [dealtOn] : [])),
       (lost > 0.004 || graded.length < mine.length) && h("p.soft", graded.length < mine.length ? `${lost > 0.004 ? "Longer bars cost more. " : ""}Decisions that are too close to call, or where the solver's own answer is rough or uncertain, are not graded.` : "Longer bars cost more."),
       s.trail && h("details", h("summary", "The whole hand"), h("ol.pr-facts", [...(base?.history.slice(0, base.history.findIndex((x) => x.startsWith("Flop"))) || []).filter((x) => !/ folds$/.test(x)), ...s.trail.map((t) => (t.a ? `${STREETS[t.street]}: ${actSay(names[entry.seats[t.p]], t.a)}` : null)).filter(Boolean)].map((t) => h("li", unit().text(t)))))));
@@ -1699,7 +1702,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const narrow = matchMedia("(max-width:760px)").matches;
     // A day played in parts is summed up by the day (workOn), one played in one go by the look back, never by both.
     const inOne = mode === "daily" && part.length > 0 && part.length === fresh().filter(scored).length;
-    lookBack = inOne || !(mode === "daily" || mode === "warmup" || chosen?.again) ? sessionPanel(fresh(), { lean, list: (es) => list(es), onTen: (x) => go("practice", { ...x, most: 10 }) }) : null;
+    lookBack = inOne || !(mode === "daily" || mode === "warmup" || chosen?.again) ? sessionPanel(fresh(), { lean, habit: habit || (mode === "hand" && lean) || null, list: (es) => list(es), onTen: (x) => go("practice", { ...x, most: 10 }) }) : null;
     if (mode === "daily" && !lookBack?.ideas.length) lookBack = (lookBack?.stop(), null);
     fill(stage, test && testView(about.id), habitPanel, lean && !(habit?.free && habit.act === lean.act && habit.street === lean.street) && leanPanel(lean), mode === "warmup" && h("div.panel.pr-work", h("h2", one ? "One thing to take to the table" : "Ready"), h("p", one ? unit().text(`${nameOf(one.drill)}: ${lower(one.text)}`) : "Nothing went wrong that is worth thinking about tonight."), h("p.soft", "Ten hands are a warm-up, not a test. The score says nothing about how tonight will go.")),
       mode === "daily" && !lookBack && !(lean && !one) && workOn(one, length && count >= length, { graded: rows.length, open: unsure > 0 || !run.all.every(judged), harder }), h("div.pr-sum",
