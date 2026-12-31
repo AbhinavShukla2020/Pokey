@@ -404,7 +404,7 @@ test("Continue with Google goes through the phone's sheet, and the page asks wha
   const { fakeGoogle } = await import("../../server/test/google.js");
   const g = await fakeGoogle(t);
   const port = await new Promise((r) => { const x = http.createServer().listen(0, "127.0.0.1", () => { const p = x.address().port; x.close(() => r(p)); }); });
-  const s = await serve(t, { port, env: { REQUIRE_ACCOUNT: "1", OWNER_EMAILS: "ana@example.com" }, change: (c) => g.into(c, `http://127.0.0.1:${port}`) });
+  const s = await serve(t, { port, env: { REQUIRE_ACCOUNT: "1", OWNER_EMAILS: "ana@example.com", IPHONE_SIGNIN: "1" }, change: (c) => g.into(c, `http://127.0.0.1:${port}`) });
   const a = await open(t);
   await a.js(`(await import("${at("store")}")).put("sessions", "s1", { start: 1, hands: [1] }); return 1`);
   await a.send({ do: "server", address: s.base });

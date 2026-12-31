@@ -571,7 +571,7 @@ test("a turn or river of the bot table whose flop was not stored counts as answe
 });
 
 test("Google in the iPhone app: the code from the sheet works once, and only with the app's own secret", async (t) => {
-  const { s, as } = await site(t, { env: { ALLOW_EMAILS: "guest@example.com" } });
+  const { s, as } = await site(t, { env: { IPHONE_SIGNIN: "1", ALLOW_EMAILS: "guest@example.com" } });
   const sha = (x) => crypto.createHash("sha256").update(x).digest("base64url");
   const secret = crypto.randomBytes(32).toString("base64url");
   /** What the sheet does: a browser of its own, all the way to the app's address. */
@@ -615,4 +615,56 @@ test("Google in the iPhone app: the code from the sheet works once, and only wit
   as("8", "eight@example.com");
   code = (await sheet()).get("code");
   assert.equal((await next.post("google/app", { code, verifier: secret, prove: true })).signin, "other");
+});
+
+test("Google in the iPhone app is off unless the site turns it on", async (t) => {
+  const { s } = await site(t);
+  const d = device(s.base);
+  assert.equal((await d.raw("GET", "google/app?challenge=" + "A".repeat(43))).status, 404);
+  assert.equal((await d.post("google/app", { code: "x", verifier: "y" })).status, 404);
+  const { google, googleApp } = await d.get("me");
+  assert.deepEqual([google, googleApp], [true, false]);
+});
+
+test("Google in the iPhone app: no web page can begin it, and it leaves the browser's own sign-ins alone", async (t) => {
+  const { s, go, as, joined } = await site(t, { env: { IPHONE_SIGNIN: "1", ALLOW_EMAILS: "ana@example.com,ben@example.com" } });
+  const sha = (x) => crypto.createHash("sha256").update(x).digest("base64url");
+  const start = (d, headers) => d.raw("GET", "google/app?challenge=" + sha("theirs"), undefined, headers);
+  const ana = await joined("1", "ana@example.com");
+  for (const from of ["cross-site", "same-site", "same-origin"]) {
+    const r = await start(ana, { "sec-fetch-site": from });
+    assert.deepEqual([r.status, r.headers.get("set-cookie"), r.headers.get("location")], [403, null, null], from);
+  }
+  // As the phone opens it, in the browser where ana is signed in, and another account is picked.
+  as("2", "ben@example.com");
+  const there = await fetch((await start(ana, { "sec-fetch-site": "none" })).headers.get("location"), { redirect: "manual" });
+  const back = new URL(there.headers.get("location"));
+  const to = (await ana.raw("GET", back.pathname.slice(5) + back.search)).headers.get("location");
+  assert.match(to, /^pokey-signin:\/\/done\?code=[\w-]{43}$/);
+  assert.equal((await ana.get("me")).user.email, "ana@example.com");
+  const code = to.split("code=")[1];
+  // The code is no sign-in under way, and the web's way back takes neither it nor a second look at Google's own code.
+  const other = device(s.base);
+  other.cookie = "pokey_google=" + code;
+  assert.equal((await other.get("google/pending")).kind, null);
+  assert.equal((await other.post("google/join", { accept: true })).code, "expired");
+  assert.match((await other.raw("GET", back.pathname.slice(5) + back.search)).headers.get("location"), /signin=expired$/);
+  // Another page cannot turn it in, and without the secret it is worth nothing.
+  assert.equal((await ana.post("google/app", { code, verifier: "theirs" }, { origin: "https://evil.example" })).status, 403);
+  for (const verifier of [undefined, null, "", ["theirs"], sha("theirs")]) assert.equal((await other.post("google/app", { code, verifier })).code, "expired");
+  assert.equal((await other.post("google/app", { code, verifier: "theirs" })).code, "expired", "used up by the first wrong try");
+  assert.equal((await go(ana)).status, 303);
+});
+
+test("Google in the iPhone app: a code is worth nothing after two minutes", async (t) => {
+  const { s, as } = await site(t, { env: { IPHONE_SIGNIN: "1", ALLOW_EMAILS: "ana@example.com" } });
+  as("1", "ana@example.com");
+  const d = device(s.base);
+  const there = await fetch((await d.raw("GET", "google/app?challenge=" + crypto.createHash("sha256").update("mine").digest("base64url"))).headers.get("location"), { redirect: "manual" });
+  const back = new URL(there.headers.get("location"));
+  const code = (await d.raw("GET", back.pathname.slice(5) + back.search)).headers.get("location").split("code=")[1];
+  const real = Date.now;
+  Date.now = () => real() + 121e3;
+  t.after(() => (Date.now = real));
+  assert.equal((await d.post("google/app", { code, verifier: "mine" })).code, "expired");
 });

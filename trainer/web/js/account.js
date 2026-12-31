@@ -73,6 +73,8 @@ function mark() {
   }
   return s;
 }
+/** In the iPhone app only where the site has the way in for it (IPHONE_SIGNIN, server/README.md). */
+const byGoogle = (info) => info.google && (!window.pokeyApp || !!info.googleApp);
 /** `before` runs just before the page leaves for Google. */
 export function googleButton({ prove = false, before, text = "Continue with Google" } = {}) {
   const err = h("p.bad", { role: "alert", hidden: true });
@@ -151,9 +153,9 @@ export function signedOut(view) {
       : canJoin ? "Your history is only on this device. With an account it is kept on this server and follows you between phone and computer."
         : info.signups === "list" ? "Your history is only on this device. Sign in to keep it on this server." : "Your history is only on this device. New accounts are closed on this server; sign in if you already have one."),
     some && h("label.nt-agree", keep, h("span", `Add what is on this device${hands ? ` (${s(hands, "hand")})` : ""} to the account`)),
-    info.google && [googleButton({ before: () => store.adoptLater(!some || keep.checked) }), h("p.nt-or", h("span", "or with email"))],
+    byGoogle(info) && [googleButton({ before: () => store.adoptLater(!some || keep.checked) }), h("p.nt-or", h("span", "or with email"))],
     tabs, body,
-    info.google && info.signups === "list" && !ended && h("p.soft", h("small", "New accounts are made with Google. The email form is for people who already have a password here.")),
+    byGoogle(info) && info.signups === "list" && !ended && h("p.soft", h("small", "New accounts are made with Google. The email form is for people who already have a password here.")),
     ended && h("div.wrap", h("button.btn.quiet", { type: "button", onclick: () => view.open("leave") }, "Use another account")),
   ];
 }
@@ -295,7 +297,7 @@ export const PAGES = {
     h("p", "This deletes your account and all of its hands, cards, chats and reports from the server and this device. It cannot be undone. Safety copies of the site may hold it for some weeks more."),
     store.server.info.user?.wait !== "off" && h("p.soft", h("small", "If you used the tutor today, or have a limit of your own for it, a scrambled fingerprint of your address stays with that number, so that a new account does not start afresh.")),
     store.server.info.user?.wait === "off" && h("p.soft", "Because your access is switched off, a scrambled fingerprint of your address stays, so that a new account does not switch it on again."),
-    store.server.info.user?.password === false && !isProved() ? [h("p", "Confirm with Google that it is you. You come back here to delete the account."), googleButton({ prove: true, text: "Confirm with Google" }), h("div.wrap", h("button.btn", { type: "button", onclick: () => view.open(null) }, "Cancel"))]
+    store.server.info.user?.password === false && !isProved() ? [h("p", "Confirm with Google that it is you. You come back here to delete the account."), byGoogle(store.server.info) ? googleButton({ prove: true, text: "Confirm with Google" }) : h("p.soft", "Do this in a browser: this site has no Google sign-in for the app."), h("div.wrap", h("button.btn", { type: "button", onclick: () => view.open(null) }, "Cancel"))]
       : form(async (v) => {
       await store.deleteAccount(v.password);
       afresh();

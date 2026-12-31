@@ -77,6 +77,7 @@ the three-dot menu, then Add to home screen or Install app.
 | `TRUST_PROXY` | off | `1` only behind a proxy that sets `X-Forwarded-For` and `X-Forwarded-Host` itself. The last address in `X-Forwarded-For` is taken as the visitor; if off behind a proxy, all visitors share one rate limit. |
 | `REQUIRE_ACCOUNT` | on when others can reach the server | Without an account there is only the sign-in screen. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | | Sign-in with Google; without both the button is hidden. Its redirect address is `PUBLIC_ORIGIN` + `/api/google/callback`. |
+| `IPHONE_SIGNIN` | off | `1` lets the iPhone app (`trainer/ios`) sign in with Google. Leave it off if nobody uses that app: another app on a phone could begin the same sign-in and would have the account of whoever completes it. |
 | `OWNER_EMAILS` | | Who may open Friends: Google accounts with one of these addresses. |
 | `ALLOW_EMAILS` | | Google addresses that may join without a code. Without an invite code nobody else can. |
 | `CLIENT_IP_HEADER` | | A header in which the host puts the visitor's address, such as `fly-client-ip` or `x-real-ip`. |

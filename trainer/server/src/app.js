@@ -214,7 +214,7 @@ export async function createApp(cfg, { claude } = {}) {
 
   const GET = {
     me: ({ res, user }) => json(res, 200, {
-      user: user && folk.me(user), tutor: coach.ready(), signups: cfg.signups, required: cfg.requireAccount, google: !!goog, notice: folk.notice,
+      user: user && folk.me(user), tutor: coach.ready(), signups: cfg.signups, required: cfg.requireAccount, google: !!goog, googleApp: !!goog && cfg.google.app, notice: folk.notice,
       ...(folk.isOwner(user) && { tutorWhy: coach.ready() ? "" : coach.trouble()?.why }),
     }),
     export: async ({ res, user }) => {
@@ -229,8 +229,15 @@ export async function createApp(cfg, { claude } = {}) {
      * The iPhone app signs in through the phone's own browser sheet, because Google refuses web views inside apps. That sheet has other cookies than
      * the app, so the sign-in ends with a code that is good once and for two minutes, and only together with a secret that never left the app
      * (`challenge` is its SHA-256, as in PKCE). The app turns it in at POST google/app.
+     *
+     * The secret ties the end to whoever began, so a code that is caught on the way is worthless, and nobody can slip the app a sign-in of theirs.
+     * It does not say WHO began: another app on the phone could do all of this with a secret of its own, and has the account if the person then picks
+     * it at Google. Only an https way back, tied to the app by Apple, would stop that. So all of it is off unless IPHONE_SIGNIN is set.
      */
-    "google/app": async ({ res, url, secure, ip }) => {
+    "google/app": async ({ req, res, url, secure, ip }) => {
+      if (!cfg.google.app) throw new HttpError(404, "There is nothing here.", "not_found");
+      // The app opens this address by itself. A link, a picture or a script on some page must not: it would replace a sign-in under way in this browser and use up its tries.
+      if (!["none", undefined].includes(req.headers["sec-fetch-site"])) throw new HttpError(403, "Start this from the Pokey app.", "bad_origin");
       const challenge = url.searchParams.get("challenge") || "";
       if (!/^[\w-]{43}$/.test(challenge)) throw new HttpError(400, "Start this from the Pokey app.", "bad_request");
       if (!goog) return away(res, APP + "?signin=failed");
@@ -413,6 +420,7 @@ export async function createApp(cfg, { claude } = {}) {
     /** The app brings the code back from the sheet, with the secret behind its challenge. From here on it is as if a browser had come back. */
     async "google/app"({ req, res, user, secure, ip }) {
       const b = await readJson(req, AUTH_BODY);
+      if (!cfg.google.app) throw new HttpError(404, "There is nothing here.", "not_found");
       allow(lim.authPerIp, ip);
       const f = handed.pull(b.code);
       if (!f || typeof b.verifier !== "string" || !sameText(hash(b.verifier), f.app)) throw new HttpError(400, "That took too long. Press Continue with Google again.", "expired");

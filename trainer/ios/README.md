@@ -104,7 +104,7 @@ settings (Apple's shared clipboard also carries it from a Mac to the phone). The
 afterwards; adding a newer copy later is safe and adds only what is new. A file from "Download my data" on a Pokey site works as well.
 
 **One history everywhere** comes with the Pokey site, once it is online (`trainer/server/DEPLOY.md`): put its address in Phone settings, tap
-Done, and sign in on the More screen, with Google or by email. What is on the phone is added to the account. Google opens in a sheet
+Done, and sign in on the More screen, by email, or with Google if the site has `IPHONE_SIGNIN=1`. What is on the phone is added to the account. Google opens in a sheet
 of the phone's own browser; the app never sees your Google password.
 
 ## The daily reminder
@@ -154,7 +154,9 @@ A key on the phone goes before the server's.
   device" is left out under Theme.
 * Continue with Google: Google refuses sign-in in an app's own web view ([policy](https://developers.google.com/identity/protocols/oauth2/policies)),
   so `ASWebAuthenticationSession` opens `api/google/app` on the site. It ends at `pokey-signin://done` with a code that is good once, for two
-  minutes, and only with a secret that never left the app. The Google client stays the site's own: the app holds no client id. The site needs a server of this version.
+  minutes, and only with a secret that never left the app. The site has to turn this on with `IPHONE_SIGNIN=1`.
+  The secret makes a code that another app catches worthless. It does not stop another app from going the whole way itself, with a secret of its
+  own, and getting the account if the person picks it at Google. The Google client stays the site's own: the app holds no client id. The site needs a server of this version.
   An https way back would tie the code to this app by Apple's own check, but needs Associated Domains, which a free account does not have.
 * Memory: iOS ends the page's process when it takes too much. Apple does not publish the limit, and it differs between phones.
   On a Mac, with the helpers a six-core phone would use, a flop took 325 MB at the peak, a turn 295 MB, a minute at the table
