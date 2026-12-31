@@ -64,4 +64,7 @@ Lessons are paused by the user. Never checked at all: four or more players again
 4. LIVE is the answer of the host's `list_files`, saved as it came; OLD_INDEX the live `index.html`. `node batches.mjs NEW_FOLDER LIVE --later OLD_INDEX` prints the calls. A call takes 256 paths, a version 512 files and 256 MiB.
 5. Afterwards compare every sum of `list_files` with the export, and push the same commit.
 
-**Keep in mind:** the site is public, and what other people store there is private, from the owner too. Daily hands end on the last date in their list (`node daily-ten.mjs check`): add days before that.
+**Keep in mind:** the site is public, and what other people store there is private, from the owner too. **The daily hands end on June 30, 2027.** After that the page says there are none for today and
+leads to Today's session and Endless; everything else goes on. To add days: `daily-ten.mjs`, first lines of the file, then cut them with its `lighter` command to two turns or rivers a day.
+**The hosted copy is nearly full:** about 233 MB of the 235 that `test/speed/hosted.test.cjs` allows (the host takes 256 MiB, old and new files together while publishing).
+More solved flops or days need room first: leave out past days, or fewer turns in the daily hands.
