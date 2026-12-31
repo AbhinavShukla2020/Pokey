@@ -7,12 +7,13 @@ import crypto from "node:crypto";
 
 const code = fs.readFileSync(new URL("../../web/sw.js", import.meta.url), "utf8");
 const AT = "https://pokey.test/";
+const SPOT = /\.bin$|^data\/late\/(?!index)/;
 const hash = (s) => crypto.createHash("sha256").update(s).digest("base64url").slice(0, 22);
 
 /** A browser with one address. `site`: path -> text, `net`: is there a connection, or a function (path) -> Response or nothing. */
 function browser(site) {
   const disk = new Map(); // what the browser keeps when the worker is stopped
-  const b = { site, net: true, clients: [], asked: [] };
+  const b = { site, net: true, clients: [], asked: [], disk, packs: true }; // packs: can it pack and unpack?
   const text = (x) => (typeof x === "string" ? x : x.url);
   const caches = { open: async (name) => {
     if (!disk.has(name)) disk.set(name, new Map());
@@ -24,7 +25,7 @@ function browser(site) {
   } };
   const list = () => {
     const all = Object.entries(b.site).map(([p, t]) => [p, hash(t), t.length]);
-    const [shell, flops] = [all.filter(([p]) => !p.endsWith(".bin")), all.filter(([p]) => p.endsWith(".bin"))];
+    const [shell, flops] = [all.filter(([p]) => !SPOT.test(p)), all.filter(([p]) => SPOT.test(p))];
     return JSON.stringify({ version: hash(JSON.stringify(all)).slice(0, 16), shell, flops });
   };
   const fetch = async (x) => {
@@ -40,7 +41,7 @@ function browser(site) {
   b.wake = () => {
     const on = {};
     const g = { caches, fetch, crypto, URL, Response, TextDecoder, btoa, console, location: { origin: AT.slice(0, -1) }, Map, Set, Promise,
-      registration: { scope: AT }, clients: { matchAll: async () => b.clients.map((id) => ({ id })), claim: async () => {} }, skipWaiting: async () => {}, addEventListener: (k, f) => (on[k] = f) };
+      registration: { scope: AT }, clients: { matchAll: async () => b.clients.map((id) => ({ id })), claim: async () => {} }, skipWaiting: async () => {}, addEventListener: (k, f) => (on[k] = f), ...(b.packs && { CompressionStream, DecompressionStream }) };
     g.self = g;
     vm.runInNewContext(code, g);
     b.fire = async (kind, e = {}) => {
@@ -189,4 +190,67 @@ test("why a spot cannot be kept is told apart: no connection, no room, no accoun
   b.site = site(2);
   assert.equal(await why(), "newer");
   assert.equal(await say(b, "one", { keep: "constructor" }), undefined);
+});
+
+/* Spots that are text are stored packed */
+const TEXT = JSON.stringify(Array.from({ length: 4000 }, (_, i) => i % 97));
+const late = (v) => ({ ...site(v), "data/late/r.json": TEXT });
+const spots = (b) => [...b.disk.get("pokey-files").keys()].filter((k) => k.includes("data/late/"));
+const start = async (packs, s = late(1)) => {
+  const b = browser(s);
+  b.packs = packs;
+  b.wake();
+  await (await b.fire("install")).rest();
+  await b.open("one");
+  return b;
+};
+test("a spot that is text is stored packed, and comes out as it was without a connection", async () => {
+  const b = await start(true);
+  const r = await b.get("one", "data/late/r.json");
+  assert.equal(r.text, TEXT, "the first time, before it is stored");
+  await r.rest();
+  const [key, ...more] = spots(b);
+  assert.ok(key.endsWith("&packed=gzip") && !more.length);
+  assert.ok((await b.disk.get("pokey-files").get(key).clone().arrayBuffer()).byteLength < TEXT.length / 2);
+  b.net = false;
+  b.wake();
+  assert.equal((await b.get("one", "data/late/r.json")).text, TEXT);
+  const s = await say(b, "one", { keep: "state" });
+  assert.deepEqual([s.kept.join(), s.have], ["data/late/r.json", Math.round(TEXT.length * 0.37)]);
+});
+test("a spot stored as it is by the version before goes on being used after the update, and is not fetched again", async () => {
+  const b = await start(false);
+  await (await b.get("one", "data/late/r.json")).rest();
+  assert.ok(!spots(b)[0].includes("packed"));
+  b.packs = true;
+  b.site = late(2); // another app, the same spot
+  b.wake();
+  await b.update();
+  b.clients = [];
+  await (await b.open("two")).rest();
+  b.asked = [];
+  assert.equal((await b.get("two", "data/late/r.json")).text, TEXT);
+  assert.deepEqual([b.asked.includes("data/late/r.json"), spots(b).length], [false, 1]);
+  const s = await say(b, "two", { keep: "state" });
+  assert.equal(s.have, TEXT.length, "counted as it is stored");
+});
+test("a packed spot survives an update, goes when it is a new one, and no room for it does not keep it from the page", async () => {
+  const b = await start(true);
+  await (await b.get("one", "data/late/r.json")).rest();
+  b.site = late(2);
+  await b.update();
+  b.clients = [];
+  await (await b.open("two")).rest();
+  assert.equal(spots(b).length, 1);
+  b.site = { ...late(3), "data/late/r.json": TEXT + " " };
+  await b.update();
+  b.clients = [];
+  await (await b.open("three")).rest();
+  await b.update();
+  const c = b.disk.get("pokey-files");
+  c.set = (k, v) => { if (k.includes("data/late/")) throw new DOMException("The quota has been exceeded.", "QuotaExceededError"); return Map.prototype.set.call(c, k, v); };
+  const r = await b.get("three", "data/late/r.json");
+  assert.equal(r.text, TEXT + " ");
+  await r.rest();
+  assert.equal((await say(b, "three", { keep: "spot", path: "data/late/r.json" })).why, "room");
 });

@@ -71,7 +71,7 @@ try {
 
   await step("it is off, and says how much it is", async () => {
     await settings();
-    assert.match(await page.locator(".ka b").innerText(), /^Keep all hands on this device for offline play \(about 1\d\d MB\)$/);
+    assert.match(await page.locator(".ka b").innerText(), /^Keep all hands on this device for offline play \(about \d\d MB\)$/);
     assert.match(await small(), /^Off\./);
     assert.equal(await page.locator(".ka progress").isVisible(), false);
     assert.equal(await button("Keep all").count(), 1);
@@ -110,7 +110,7 @@ try {
     await button("Keep all").click();
     await page.locator(".ka progress").waitFor();
     await page.waitForFunction(() => +document.querySelector(".ka progress").value > 0.03);
-    assert.match(await small(), /^\d+ of 1\d\d MB/);
+    assert.match(await small(), /^\d+ of \d\d MB/);
     await shot("on");
     await button("Stop").click();
     await button("Keep the rest").waitFor();
