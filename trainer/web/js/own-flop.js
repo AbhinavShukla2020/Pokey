@@ -240,5 +240,5 @@ const WHY = {
 export function ruled(d, i, d2, i2) {
   const [a, b] = [mark(d, i), d2 && i2 >= 0 ? mark(d2, i2) : { m: null, why: "shift" }];
   if (a.m !== null && a.m === b.m) return a.g;
-  return { grade: "unsure", loss: null, share: null, score: 100, own: WHY[a.m === null ? a.why : "shift"] };
+  return { grade: "unsure", loss: null, share: null, score: 100, own: WHY[a.m === null ? a.why : b.why === "rare" ? "rare" : "shift"] };
 }

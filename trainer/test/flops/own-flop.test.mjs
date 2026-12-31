@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { install, stopWorkers } from "../core/shim.mjs";
 install({ library: "bare" });
 const { libraryIndex } = await import("../../web/js/tree.js");
-const { planOf, plainFlop } = await import("../../web/js/own-flop.js");
+const { planOf, ruled, plainFlop } = await import("../../web/js/own-flop.js");
 const { blank } = await import("../../web/js/hand.js");
 const { parse } = await import("../../web/js/cards.js");
 const index = await libraryIndex();
@@ -35,6 +35,12 @@ test("the reason is told in the money of the hand: $15 at $2/$5", () => {
 test("an odd bet ends it from there on, not before", () => {
   const p = planOf(hand(`${BTN} x x x b2.75 c x b20 c`), index);
   assert.deepEqual([p.can, p.not.map((x) => x.at)], [[8, 10, 11], [13]].map((x) => x), JSON.stringify(p));
+});
+test("a line that is rare only behind the shifted flop has no mark, and that is the reason told", () => {
+  const d = (rare) => ({ kind: "postflop", key: "x|", street: 2, board: [], pot: 10, toCall: 0, history: [], hero: { seat: 0, cards: parse("KcQc") }, exploit: 0.001, seats: [0, 1].map(() => ({ stack: 90, bet: 0, folded: false })), acts: [{ t: "x" }, { t: "b", to: 5 }], freq: [1, 0], ev: [5, 2], view: { rare, stacks: [90, 90], bets: [0, 0], player: 0 } });
+  assert.equal(ruled(d(0.06), 0, d(0.06), 0).score, 100);
+  assert.equal(ruled(d(0.06), 0, d(0.06), 0).own, undefined);
+  assert.match(ruled(d(0.06), 0, d(0.049), 0).own, /seldom takes the line/);
 });
 test("the same flop in other suits has one name", () => assert.equal(plainFlop(parse("AhKh2s")).cards.join(), plainFlop(parse("2dKcAc")).cards.join()));
 test.after(() => stopWorkers());
