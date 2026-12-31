@@ -509,7 +509,7 @@ export function cardSays(p, k = null, combo = null) {
   const said = k === null ? null : handStep(p, k, combo, { on, does, d: clear ? Math.sign(d) : 0 });
   if (said) out.push(said);
   // The hands a card makes are named only where they point the way the figures of both ranges do: those of the new card, or those that went with the old one.
-  const came = helps ? t.made.find((m) => favours(p, m) === helps) : signs.length ? null : t.made[0];
+  const came = helps ? t.made.find((m) => favours(p, m) === helps) : signs.length ? null : t.made.find((m) => !favours(p, m)); // where neither side gains as a whole, hands that one side has more often would say the opposite
   const went = helps && !came ? s.made.find((m) => favours(p, m) === -helps && !t.made.some((n) => n.id === m.id && favours(p, n) === -helps)) : null;
   const named = came ? `The ${t.name} ${madeSay(p, came)}` : went ? `The ${s.name} ${madeSay(p, went)}; with the ${t.name} that is gone` : "";
   const good = helps ? (helps > 0 ? p.who : p.foe) : "";

@@ -171,7 +171,7 @@ export async function countedOf(x) {
   }
   const before = lineTo(x);
   for (const y of (sureLine(before, { n: x.n, flop: true }) && later(x)) || []) {
-    if (y.street >= from || unsure(y) || !y.g || !y.d?.freq || y.d.limits || (y.g.grade === "unsure" && y.g.near === undefined && !y.g.tied)) continue;
+    if (y.street >= from || unsure(y) || !y.g || !y.d?.freq || y.d.limits || (y.g.grade === "unsure" && y.g.near === undefined && !y.g.tied && !y.g.anySize)) continue;
     if (!isDeep(x, y.at)) { list.deep++; continue; }
     const act = nearest(y.d.acts, x.acts[y.at]);
     if (act >= 0) add({ at: y.at, s: y.street, kind: kindOf(y.d.acts[act]), x: y.d.acts, f: y.d.freq.map((q) => q * 100), place: y.d.acts.some((a) => a.t === "f") ? "facing" : "first" });
@@ -264,6 +264,7 @@ let last = null; // the last answer, with what it was made from
 /**
  * hands     kept hands, the same one entered twice counted once
  * graded    of them, hands with at least one decision that counts; n: those decisions
+ * all       those decisions as flattened answers
  * leaks     proven patterns, most costly first; early: what may become one
  * more      while nothing is proven: how many more hands it would take, about, if the player goes on like this; null when nothing points anywhere
  * beside    besideSolver() of the same hands, each line's hands with their grade, and `deep`: decisions left out because the stacks were not 100 bb
@@ -290,7 +291,7 @@ export async function ownLeaks(hands = kept()) {
   for (const y of beside.lines.flatMap((l) => l.hands)) Object.assign(y, { grade: verdict.get(`${y.key}|${y.at}`)?.g });
   const { leaks, early, all } = patternsIn(list);
   const graded = new Set(all.map((h) => h.own)).size;
-  const out = { hands: one.length, graded, n: all.length, wrong: all.filter((h) => h.lost > 0).length, leaks, early, more: leaks.length ? null : moreHands(all, graded), open: waiting(one).length, guessed: got.reduce((n, g) => n + g.guessed, 0), beside };
+  const out = { all, hands: one.length, graded, n: all.length, wrong: all.filter((h) => h.lost > 0).length, leaks, early, more: leaks.length ? null : moreHands(all, graded), open: waiting(one).length, guessed: got.reduce((n, g) => n + g.guessed, 0), beside };
   last = { sig, out };
   return out;
 }

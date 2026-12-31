@@ -102,7 +102,7 @@ export const GRADES = {
   unsure: { label: "Uncertain", score: 100 },
 };
 /** What the screen calls a grade. `tied`: ungraded because the hand is too close to call (true) or not measured well enough ("rough"), not because the answer is in doubt. */
-export const labelOf = (g) => (g.open ? "Not marked" : g.hint ? "Estimate" : g.tied === "rough" ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
+export const labelOf = (g) => (g.size?.mark === "wrong" ? "Wrong size" : g.anySize ? "Right play, size open" : g.open ? "Not marked" : g.hint ? "Estimate" : g.tied === "rough" ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
 /** Why such a choice has no grade, inside a sentence. */
 export const tieSay = (g) => (g.tied === "rough" ? "we could not measure this hand well enough to call that wrong" : "it is too close to call wrong");
 /**
@@ -117,6 +117,7 @@ export const isHint = (d) => !!(d.hint || d.view?.hint);
 export const counts = (g) => !!g && (g.grade || g) !== "unsure";
 /** The colour and the mark of a grade or its key: an uncertain one is neither right nor wrong. */
 export const toneOf = (g) => {
+  if (g?.size?.mark === "wrong") return "warn"; // the play was right (size-mark.js)
   const k = g?.grade || g;
   return !GRADES[k] ? "" : k === "unsure" ? "soft" : GRADES[k].score === 100 ? "ok" : GRADES[k].score >= 60 ? "warn" : "bad";
 };
@@ -196,7 +197,7 @@ const WAS = [0, 0.005, 0.005, 0.0015];
 export const tooFine = (a) => a?.s > 0 && a.off === undefined && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && !(a.np > 2) && !/^mw/.test(a.k)
   && a.l / a.pot < SPREAD[a.s] * Math.max(WAS[a.s], (a.d !== "play" && a.ac) || 0);
 /** What is said instead of a cost where there is no grade. `say` writes an amount of big blinds. */
-export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${rangesSay(g)}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
+export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.anySize ? "Which size is best cannot be told here, so this" : g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${rangesSay(g)}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
 /** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
 export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 /** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
@@ -445,6 +446,7 @@ export function deepSay(d, i) {
   if (deep.includes(i)) return !g.deep ? "" : `${d.freq[i] >= 0.05 ? "The solver goes all-in here too, for more than two and a half pots." : "The solver hardly ever makes this all-in, though it comes out about as good as its own play. It is for more than two and a half pots."} Whether that is right depends on hands that nobody knows exactly, so it does not count either way.`;
   if (!often) return "";
   const big = "The solver often goes all-in here, for more than two and a half pots. That is not settled, so leaving it out does not count against you.";
+  if (g.anySize) return `${big} ${d.acts[i].t === "b" ? "Betting" : "Raising"} is right, and which of the smaller sizes is best cannot be told.`;
   if (g.deep || !counts(g)) return `${big} Your play is not graded either.`;
   const rest = others(d, deep);
   const top = d.acts.map((_, k) => k).filter((k) => !deep.includes(k)).reduce((a, b) => (rest.ev[b] > rest.ev[a] ? b : a));
@@ -471,6 +473,53 @@ export function fair(d, i) {
  * Where one play first in was measured to be clearly better, the other is graded by the value it gives up (openOf in close-opens.js).
  */
 export function grade(d, i, opt = {}) {
+  const g = gradeAll(d, i, opt);
+  return opt.simple || !(d.street > 1) || !d.ev || d.limits || d.marks || d.multi || g.deep || !isAggro(d.acts[i]) || sizesLike(d, i).length < 2 ? g : bySize(d, i, g);
+}
+/** Whether to bet, and how much: where the kind of play is right, a size of it is judged only by the rule that was tested for sizes. Elsewhere it is neither right nor wrong (`anySize`), but for the size the solver takes most. */
+function bySize(d, i, g) {
+  const play = gradeAll(d, i, { simple: true });
+  if (!right(play)) {
+    if (counts(play) || !counts(g) || g.score === 100) return g;
+    // Whether to bet is in doubt: this bet is still wrong where the check or call alone beats it by enough, and never for what another size earns.
+    const rest = Math.max(...d.ev.filter((_, j) => kindOf(d.acts[j]) !== kindOf(d.acts[i])));
+    return rest - d.ev[i] >= wrongLine(d, i) * Math.max(1, d.toCall > 0 && d.seats ? price(d).win : d.pot) ? g : play;
+  }
+  const open = { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, anySize: true };
+  const deep = deepOnes(d); // an all-in of many pots is set aside here as well
+  const usual = !deep.includes(i) && d.freq[i] >= Math.max(...sizesLike(d, i).filter((j) => !deep.includes(j)).map((j) => d.freq[j])) - 1e-6;
+  if (usual && counts(g) && g.score === 100) return g;
+  const { mark } = lateSize(d, i);
+  return mark === "wrong" ? (counts(g) && g.score < 100 ? g : open) : mark === "fine" ? (counts(g) && g.score === 100 ? g : play) : d.street === 2 && !counts(g) && g.near !== undefined ? g : open;
+}
+const sizesLike = (d, i) => (d.acts?.[i] && isAggro(d.acts[i]) ? d.acts.map((_, j) => j).filter((j) => d.acts[j].t === d.acts[i].t).sort((a, b) => d.acts[a].to - d.acts[b].to) : []);
+const NO_SIZE = Object.freeze({ mark: "unsure", best: null, loss: null });
+const right = (g) => counts(g) && g.score === 100;
+/**
+ * Turns. Plan, limits and counts: bot/eval/SIZE-LATE.md. For bets where betting is right; a raise has no size mark, nor has a bet where betting itself is wrong or in doubt.
+ *   wrong    the hand picks the size less than 15% of the time and it loses at least LATE_SIZE.wrong of the pot against the hand's best size
+ *   fine     the best size, where every other one loses at least LATE_SIZE.clear; also a size that the hand picks for a quarter of its bets
+ *   unsure   the rest, which is most answers: with more sizes to choose from another one can be a little better
+ * Rivers have no size mark: the rule for them failed its one judgement (right with these ranges, too often wrong with those of a finer turn). Do not switch it on without new spots.
+ * An all-in for more than two and a half pots (deepOnes) is never fine and never the best size. `never`: nobody in the range makes this size, so that it is not made is sure, but not what it costs.
+ */
+export const LATE_SIZE = Object.freeze({ 2: Object.freeze({ wrong: 0.04, clear: 0.015, often: 0.25 }) });
+export function lateSize(d, i) {
+  const line = LATE_SIZE[d.street];
+  if (!line || !d.ev || d.acts?.[i]?.t !== "b" || !right(grade(d, i, { simple: true }))) return NO_SIZE;
+  const all = sizesLike(d, i);
+  const deep = deepOnes(d);
+  const own = all.filter((j) => !deep.includes(j));
+  if (all.length < 2 || !own.length) return NO_SIZE;
+  const best = own.reduce((x, y) => (d.ev[y] > d.ev[x] ? y : x));
+  const behind = (j) => (d.ev[best] - d.ev[j]) / Math.max(1, d.pot);
+  const loss = Math.max(0, d.ev[best] - d.ev[i]);
+  if (d.freq[i] < 0.15 && behind(i) >= Math.max(line.wrong, margin(d))) return { mark: "wrong", best, loss, ...(d.view?.mix?.[i] < 0.001 && { never: true }) };
+  if (!own.includes(i)) return NO_SIZE;
+  const clear = i === best && own.length > 1 && own.every((j) => j === i || behind(j) >= line.clear);
+  return clear || (d.freq[i] >= 0.15 && d.freq[i] >= line.often * sum(all.map((j) => d.freq[j]))) ? { mark: "fine", best, loss } : NO_SIZE;
+}
+function gradeAll(d, i, opt = {}) {
   // Without sizes a bet is marked only if every size of it is.
   if (d.marks) return d.acts.every((a, j) => (opt.simple ? kindOf(a) !== kindOf(d.acts[i]) : j !== i) || d.marks.includes(j)) ? { grade: "mistake", loss: null, share: null, score: GRADES.mistake.score } : { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, open: true };
   if (doubtful(d, i)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, ...(isHint(d) && { hint: true }) };

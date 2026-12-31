@@ -4,7 +4,7 @@
 //   dealable(hands)          every decision that can be dealt again: [{key, id, hand, at, street, d, step, was, right, g, said, kinds}]
 //   roundOf(list, seen)      the ones of a round, at most ROUND, or [] while there is nothing to mix
 //   verdictOn(x, kind)       {v: "right" | "wrong" | "open", same} for a new answer
-//   show(root, {close, open, unitOf})   the page, go("more", {page: "again"})
+//   show(root, {close, open, unitOf, icon})   the page, go("more", {page: "again"})
 //
 // Only the kind of play is asked: fold, check, call, bet or raise. Sizes are left out everywhere, because a stored flop cannot grade them (menu.js).
 // meta/own-again: {kind: "own-again", seen: {<id>: [time, 1 right | 0 not]}}, the last KEEP. No score, no average and no level counts these answers.
@@ -120,16 +120,16 @@ export async function againCard(hands, start) {
     h("p.soft", `${list.length} decisions from your hands, dealt as they were. Some you got wrong, some right, and nothing tells you which.`), h("div.wrap", h("button.btn.main", { type: "button", onclick: start }, "Play them again")));
 }
 
-export function show(root, { close, open, unitOf }) {
+export function show(root, { close, open, unitOf, icon }) {
   let alive = true;
   let keys = null;
   const main = h("div.hh.oa");
-  const top = (text) => h("div.hh-bar", h("button.btn.quiet.small.back", { type: "button", onclick: close }, "\u2039 My hands"), h("h1.hand-title", "Your own spots again"), text && h("span.soft.num", text));
+  const top = (text) => h("div.hh-bar", h("button.btn.quiet.small.back", { type: "button", onclick: close }, icon("M15 5l-7 7 7 7"), "My hands"), h("h1.hand-title", "Your own spots"), text && h("span.soft.num", text));
   fill(root, main);
   fill(main, top(), h("p.soft", { role: "status" }, "Looking through your hands."));
   const nothing = () => fill(main, top(), h("p", "Nothing to deal right now. It needs hands with a mistake and hands that were played right, both judged by the solver. Spots you just played rest for a while."));
   (async () => {
-    const [{ pokerTable, cardRow }, { mixBars }, { reason }, { icon }] = await Promise.all([import("./table.js"), import("./grid.js"), import("./hand-results.js"), import("./app.js")]);
+    const [{ pokerTable, cardRow }, { mixBars }, { reason }] = await Promise.all([import("./table.js"), import("./grid.js"), import("./hand-results.js")]);
     const list = roundOf(await dealable(kept()), seen());
     if (!alive) return;
     if (!list.length) return nothing();
@@ -148,7 +148,7 @@ export function show(root, { close, open, unitOf }) {
       const choose = (n) => x.kinds[n] && pick(x.kinds[n].kind);
       keys = choose;
       const faces = step.toCall > 0.005 ? `${u.chips(step.toCall)} to call.` : "Nobody has bet.";
-      fill(dock, h("p.replay-say", { role: "status", tabindex: "-1" }, h("b", STREETS[x.street]), `. ${step.seats[step.hero.seat].name} is you. ${faces}`),
+      fill(dock, h("p.replay-say", { role: "status", tabindex: "-1" }, h("b", STREETS[x.street]), `. You are ${step.seats[step.hero.seat].name}. ${faces}`),
         h("div.acts", x.kinds.map((k) => h("button.act", { type: "button", style: { "--c": { fold: "var(--fold)", check: "var(--call)", call: "var(--call)", raise: "var(--bet2)" }[k.kind] }, onclick: (e) => pick(k.kind, e) }, word(DO, x, k.kind)))));
       fill(main, top(`${done.length + 1} of ${list.length}`), h("div.hh-stage", pokerTable(step, { num: u.num })), dock);
     };
@@ -183,7 +183,7 @@ export function show(root, { close, open, unitOf }) {
       scrollTo(0, 0);
     };
     ask();
-  })().catch((e) => (console.warn("own again", e), alive && fill(main, top(), h("p", "That could not be loaded. Check the connection."), h("button.btn", { type: "button", onclick: () => (alive = false, show(root, { close, open, unitOf })) }, "Try again"))));
+  })().catch((e) => (console.warn("own again", e), alive && fill(main, top(), h("p", "That could not be loaded. Check the connection."), h("button.btn", { type: "button", onclick: () => (alive = false, show(root, { close, open, unitOf, icon })) }, "Try again"))));
   const key = (e) => {
     if (!keys || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input,select,textarea,[role=dialog]")) return;
     if (/^[1-9]$/.test(e.key)) keys(+e.key - 1);
