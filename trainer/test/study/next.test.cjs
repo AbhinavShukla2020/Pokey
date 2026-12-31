@@ -48,6 +48,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await has(".ff .hr-says li") && (await p.locator(".ff-pot").count()) > 5, at("flops of all pots by what happens there"));
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), at("and they fit"));
     await tap('.ff [data-chip="paired"]');
+    ok(await has(".ff-go .btn"), at("a pattern has its button to Practice"));
     await tap(".ff-head");
     ok(await has(".ff-flop"), at("a pot opens its flops"));
     await tap(".ff-flop");
