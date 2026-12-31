@@ -42,9 +42,11 @@ test("a real habit is found, named exactly, and becomes the plan", () => {
   // Here twelve of them play, where it used to be five. "Some sign" (the second number) went from all to 90%: one of the twelve meets only 17 spots
   // in four weeks where a check is wrong and falls for 5, too few to claim anything from, so the app is right to say nothing. The exact name stays at 80%.
   // Since 30 December 2026 fewer checks are wrong (lateLine in model.js): 9 of these twelve are named exactly and 11 show some sign, so the lines are 50% and 80%, by the rule of the next lines.
+  // "One bet size" is not asked any more. Since river sizes have no verdict (size-mark.js) a player who always bets the smallest size meets about ten turns in eight weeks where a size can be wrong, and
+  // theirs is the wrong one in at most two of them. So the app finds nothing, rightly; the drill "How much to bet" is for that. What was known before that:
   // "One bet size" was asked of five players at 40% and 60%. With 84 players it is named for 51% and shows some sign for 71%, and with EARLY (menu.js) for 46% and 68%:
   // five players miss that by chance alone. So twelve play, and the lines are where such a rate falls under them about once in fifty.
-  for (const [name, clear, seen, n, days] of [["calls from the blinds", 1, 1, 3, 18], ["never bluffs", 0.5, 0.8, 12, 28], ["one bet size", 0.25, 0.5, 12, 28], ["one pair with many in", 0.4, 0.6, 5, 28]]) {
+  for (const [name, clear, seen, n, days] of [["calls from the blinds", 1, 1, 3, 18], ["never bluffs", 0.5, 0.8, 12, 28], ["one pair with many in", 0.4, 0.6, 5, 28]]) {
     const l = some(name, n, { days });
     const got = `${name}: ${JSON.stringify(l.map((r) => [last(r).leaks.map((x) => x.title), last(r).signTitles]))}`;
     assert.ok(share(l, (r) => last(r).says.includes(2)) >= clear, got);

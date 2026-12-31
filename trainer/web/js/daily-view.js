@@ -103,7 +103,7 @@ export function startDaily10(el, { words, review, keep, exit }) {
     if (!online()) return null;
     const user = store.server.info.user.id;
     const got = await store.server.call(`daily?day=${doc.day}`, undefined, user);
-    return got.on && got.mine === null && got.open ? store.server.call("daily", { day: doc.day, picks: picksOf(doc.hands) }, user) : got;
+    return got.on && got.mine === null && got.open ? store.server.call("daily", { day: doc.day, ten: unpack(doc.code).id, picks: picksOf(doc.hands) }, user) : got;
   }
 
   /** `got`: of others(); `who`: the one to compare with. */

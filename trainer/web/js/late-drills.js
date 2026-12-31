@@ -37,15 +37,9 @@ export function beaten(v, combos) {
 const kinds = (...k) => (l) => l.clear && k.includes(l.best) && k.every((x) => x === l.best || l.marks[x] === false);
 /** Hands of the river by how much they beat, from `lo` to `hi`. */
 const between = (lo, hi, ok) => (v, list, looks) => ((b) => list.map((_, i) => b[i] >= lo && b[i] <= hi && ok(looks[i])))(beaten(v, list.map(([c]) => c)));
-/**
- * Places where none of these hands wants to bet (first to act, after the other side bet last) are most of the rivers: with all of them always checking was right on 73% of 40 hands.
- * With none of them the usual rules were right on 77%, and a deal took three times as long. So some are kept.
- */
-const KEEP = 0.4;
-const fewerChecks = (f) => (v, list, looks) => ((ok) => (looks.some((l, i) => ok[i] && !l.trivial && l.best === "raise") || Math.random() < KEEP ? ok : ok.map(() => false)))(f(v, list, looks));
 const own = { own: { check: 0.5, raise: 0.5 }, facing: { fold: 0.5, call: 0.5 } };
 
-/** Medium hands: the same without the chance, for who looks through every river (late-pack.mjs). */
+/** Medium hands. */
 const THIN = between(0.5, 0.88, kinds("check", "raise"));
 export const LATE_DRILLS = [
   { id: "river-catch", name: "River: call or fold", weight: 1.1, street: 3, blurb: "They bet, and your hand beats only some of what they hold. Which worse hands would bet like this?",
@@ -56,9 +50,10 @@ export const LATE_DRILLS = [
     plan: { street: [3], facing: "check" }, even: own, picks: between(0, 0.4, kinds("check", "raise")) },
   { id: "turn-again", name: "Turn: bet again or give up", weight: 1.1, street: 2, blurb: "Your flop bet got called and you hold less than top pair. Fire again, or stop here?",
     plan: { street: [2], facing: "check", barrel: true }, even: own, picks: (v, list, looks) => list.map(([c], i) => kinds("check", "raise")(looks[i]) && ((r) => r.group < 4 && r.cat !== "top pair")(read(COMBOS[c], v.board))) },
+  // `packed`: only hands solved ahead, never looked for here, and no such drill where the list has none. A missed thin bet seldom costs the 12% that a river needs (RIVER_WRONG): a search dealt 3 of 8.
   { id: "river-thin", name: "River: bet a medium hand for value", weight: 0.9, street: 3, blurb: "You are probably ahead, but not by much. Will enough worse hands pay a bet?",
-    plan: { street: [3], facing: "check" }, even: own, picks: fewerChecks(THIN), all: THIN },
+    plan: { street: [3], facing: "check" }, even: own, picks: THIN, packed: true },
   // Only hands solved ahead, whose best size is in the list (late-pack.mjs): that is how small, middle and big ones come equally often. `sizes`: the bet is given, the size is the question.
   { id: "how-much", name: "How much to bet", weight: 1, street: 2, blurb: "You bet this hand on the turn. Which size? Only hands where one size is clearly best.",
-    plan: { street: [2], facing: "check" }, sizes: true },
+    plan: { street: [2], facing: "check" }, sizes: true, packed: true },
 ];
