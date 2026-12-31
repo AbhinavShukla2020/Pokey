@@ -2,7 +2,7 @@
 // blinds, and how large opens usually are, as far as the trained charts can follow. What they cannot follow is said (`differ`).
 //
 //   meta/settings: {game: "live12" | "live25" | "online" | "unsure", stakes, seats: 6 | 7 | 8, money: true | false, opens: 0 | 4 | 5}
-import { h, fill } from "./util.js";
+import { h, fill, toast } from "./util.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { bigNow, bigOpens, bigTables } from "./seats.js";
@@ -33,6 +33,8 @@ export const unit = () => {
   const b = s.money && blinds(s.stakes);
   return writer(b?.bb || 0, null, b && wholeDollars({ ...b, live: isLive(s) }) && b);
 };
+/** An action as a button says it. Until somebody has said how they play, big blinds are written out: at a live table nobody says "bb". */
+export const full = (a) => (settings().game ? unit().full(a) : unit().full(a).replace(/ bb$/, " big blinds"));
 /** One line about the game for the tutor, in place of the bare stakes. */
 export function plays(s = settings()) {
   if (!s.game) return s.stakes === "NL10" ? "not said yet, so assume no stakes and name amounts in big blinds" : s.stakes;
@@ -83,15 +85,17 @@ export function said(s = settings(), { sure = onlySure(), trained = bigNow() } =
 // The answer stays on the page until the player has read it, however often Home draws itself.
 let answered = false;
 export const asking = () => !settings().game || answered;
-/** The question on Home. `alone`: nothing else is asked for on the page. `done()` is called when it has been read. */
-export function setupCard({ alone, done }) {
+const titleOf = (g) => (/^live/.test(g.id) ? `Set for ${g.name.toLowerCase()}` : g.id === "online" ? "Set for online play" : "Set for six players");
+/** The question on Home. `alone`: nothing else is asked for on the page. `done()` is called when it has been read.
+ * `quick`: a hand is waiting, so what the choice has set is said in passing. Settings has all of it, also where the charts differ. */
+export function setupCard({ alone, quick, done }) {
   const el = h("section.su", { "aria-label": "How you play" });
   const draw = (focus) => {
     if (!answered) {
       return fill(el, h("h2", "How do you play?"), h("p.soft", "One tap sets your stakes, table and bet sizes. You can change it later in More, under Settings."),
         // Only on a first visit: who has a history here is not new. One tap answers both questions, for a new player has no game yet.
         alone && [h("button.su-new", { type: "button", onclick: () => ((answered = true), choose("unsure"), setBeginner(true), draw(true)) }, h("b", "New to poker"), h("span", "Clear hands first, and poker words explained")), h("p.su-or.soft", "I know the game. I play:")],
-        h("div.su-games", GAMES.map((g) => h("button.su-game", { type: "button", onclick: () => ((answered = true), choose(g.id), draw(true)) }, h("b", g.name), h("span", g.words)))));
+        h("div.su-games", GAMES.map((g) => h("button.su-game", { type: "button", onclick: () => (choose(g.id), quick ? (toast(`${titleOf(g)}: ${said()}.`), done()) : ((answered = true), draw(true))) }, h("b", g.name), h("span", g.words)))));
     }
     const s = settings();
     const live = isLive(s);
@@ -99,7 +103,7 @@ export function setupCard({ alone, done }) {
     const fresh = isBeginner();
     const words = h("p", fresh ? "You start with hands that have one clear answer. They get harder as you get them right. Tap an underlined word to see what it means. A wrong play is still called wrong." : `${said(s)}.`);
     if (!fresh && bigNow() === undefined) bigTables().then(() => fill(words, `${said(settings())}.`), () => {});
-    fill(el, h("h2", { tabindex: "-1" }, fresh ? "Beginner mode is on" : live ? `Set for ${g.name.toLowerCase()}` : s.game === "online" ? "Set for online play" : "Set for six players"), words, fresh && h("p.soft", "Switch it off in More, under Settings, whenever you like."),
+    fill(el, h("h2", { tabindex: "-1" }, fresh ? "Beginner mode is on" : titleOf(g)), words, fresh && h("p.soft", "Switch it off in More, under Settings, whenever you like."),
       live && h("details.su-more", h("summary", "Where the charts differ from your game"), differList()),
       h("div", h("button.btn", { type: "button", class: alone ? "main" : "", onclick: () => ((answered = false), done()) }, alone ? "Continue" : "Got it")));
     if (focus) el.querySelector("h2").focus({ preventScroll: true });

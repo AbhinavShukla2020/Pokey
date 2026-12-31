@@ -4,7 +4,7 @@ import { h, fill, draw as roll, felt, uid } from "./util.js";
 import { go } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
-import { unit } from "./setup.js";
+import { full, unit } from "./setup.js";
 import { figures, narrow } from "./beginner.js";
 import { classCombos, classSize, COMBOS } from "./cards.js";
 import { coming } from "./engine.js";
@@ -47,13 +47,13 @@ const FEW = 4;
 const CLEAR = 0.95;
 const green = () => store.all("sessions").reduce((n, s) => n + (s.hands?.length || 0), 0) < FEW;
 
-/** A hand worth thinking about: close decisions come up most, hopeless ones seldom. `clear`: only ones the solver always plays the same. */
+/** A hand worth thinking about: close decisions come up most, hopeless ones seldom. `clear`: only ones the solver always plays the same, and where the other play was not measured to cost next to nothing. */
 function dealHand(pf, sure, clear) {
   const reach = pf.seats[pf.seat].reach;
   const plays = (k) => (pf.grid[k] ? 1 - pf.grid[k][0] : 0);
   const w = pf.grid.map((q, k) => {
     if (!q || reach[k] < 0.05 || sure?.[k] === "0" || outOfOrder(pf, k) !== null) return 0;
-    if (clear && (q.words || Math.max(...q) < CLEAR)) return 0;
+    if (clear && (q.words || Math.max(...q) < CLEAR || sure?.[k] === "2" || (pf.measured?.[k]?.how ?? "clear") !== "clear")) return 0;
     const near = [k - 1, k + 1, k - 13, k + 13].some((x) => x >= 0 && x < 169 && Math.abs(plays(x) - plays(k)) > 0.4);
     const mixed = Math.max(...q) < 0.9;
     if (clear) return reach[k] * classSize(k) * (plays(k) > 0.5 ? 2 : near ? 1.5 : 0.3);
@@ -196,7 +196,7 @@ export function liveHand(onPlayed, { wait, ask } = {}) {
     const table = cur.table;
     after.hidden = chosen === null;
     if (chosen === null) {
-      fill(el, top, table, h("div.hm-dock", h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: (e) => !quick(e) && answer(i) }, unit().full(a), a.t === "c" && h("small", unit().say(d.toCall)))))), after);
+      fill(el, top, table, h("div.hm-dock", h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: (e) => !quick(e) && answer(i) }, full(a), a.t === "c" && h("small", unit().say(d.toCall)))))), after);
       return;
     }
     // The reasons at once, then the tutor, as in practice (coach.js).
@@ -208,14 +208,17 @@ export function liveHand(onPlayed, { wait, ask } = {}) {
       coach?.stop();
       fill(tutor, (coach = m.coachPanel({ kind: "decision", decision: d, chosen }, { score: grade(d, chosen).score })).el);
     }).catch(() => here() && fill(tutor, notHere("The reasons did not arrive", "Check your connection. Your answer is kept.", () => (fill(tutor, chartWait("The solver is working it out")), reasons()))));
-    if (mine.solver) fill(tutor, chartWait("The solver is working it out"));
+    if (mine.solver) fill(tutor, chartWait(coming.here ? "The solver is working it out" : "The reasons are loading. The first time takes a few seconds"));
     reasons();
     const g = grade(d, chosen);
     if (!counts(g)) top.children[1].append(` ${unsureSay(g)} does not count.`);
     if (g.loss >= 0.005) top.children[1].append(` Your choice costs about ${unit().money ? unit().say(g.loss) : `${g.loss.toFixed(2)} bb`}.`);
     top.classList.add("land");
-    fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { own: { ...unit(), act: unit().full }, ev: figures() && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && onward() }, "Next hand")), after);
-    fill(after, h("div.land", tutor, h("button.btn", { type: "button", onclick: () => more(spot) }, count > 2 ? "Keep going in practice" : "Practise this spot")));
+    fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { own: { ...unit(), act: full }, ev: figures() && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && onward() }, "Next hand")), after);
+    fill(after, h("div.land", tutor,
+      // What the reasons take for granted, once: until the player has said how they play.
+      !settings().game && h("p.soft.small", "The seats in order: UTG acts first, then HJ, CO and BTN, the button, then the blinds, SB and BB. In a hand like ATo the o means two suits, an s means one suit."),
+      h("button.btn", { type: "button", onclick: () => more(spot) }, count > 2 ? "Keep going in practice" : "Practise this spot")));
   }
   const keys = (e) => {
     if (!cur || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input,select,textarea,[role=dialog]")) return;
@@ -239,5 +242,13 @@ export function liveHand(onPlayed, { wait, ask } = {}) {
     cloth = clothOf(cur.table, cur.d);
     draw();
   };
-  return { el, again, play: begin, stop: () => ((alive = false), cloth?.stop(), coach?.stop(), removeEventListener("keydown", keys)) };
+  /** A hand that is on the page already, with the answer given to it. */
+  const take = (spot, i) => {
+    cur = spot;
+    cur.table = pokerTable(cur.d, { num: unit().num });
+    cloth?.stop();
+    cloth = clothOf(cur.table, cur.d);
+    answer(i);
+  };
+  return { el, again, play: begin, take, stop: () => ((alive = false), cloth?.stop(), coach?.stop(), removeEventListener("keydown", keys)) };
 }

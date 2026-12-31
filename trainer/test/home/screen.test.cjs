@@ -29,7 +29,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   for (const [w, h] of [[360, 640], [390, 844], [768, 1024], [1280, 800], [1680, 1000]]) {
     const p = await open("home", { w, h });
     await p.click(".ld-play"); // as soon as it is there
-    await p.waitForSelector(".hm-dock button.act");
+    await p.waitForSelector(".playing .hm-dock button.act");
     ok((await p.locator(".ld-hero.playing").count()) === 1, `${w}: the button deals a hand at once`);
     await p.waitForTimeout(400); // the second half of a double tap is not an answer
     const low = () => p.evaluate(() => {
@@ -50,7 +50,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForSelector(".asking .su-game");
     ok(await p.evaluate(() => { const bar = document.querySelector("#rail").getBoundingClientRect(); return document.querySelector(".asking .su-game:last-child").getBoundingClientRect().bottom <= (bar.width > bar.height ? bar.top : innerHeight) && document.querySelectorAll(".su").length === 1; }), `${w}: how they play is asked after the first hand, once, in view`);
     await p.click(`.asking .su-game:nth-child(${w < 700 ? 1 : 4})`);
-    await p.click(".asking .btn.main");
+    await p.waitForSelector(".hm-dock button.act");
+    ok(/^Set for/.test(await p.textContent("#toast.on")), `${w}: that one tap brings the next hand, and it says what was set`);
     for (let i = 1; i < 4; i++) {
       await p.waitForSelector(".hm-dock button.act");
       await p.waitForTimeout(400);
@@ -68,9 +69,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok((await p.locator(".ld").count()) === 0, `${w}: whoever has played gets the day, not the first page`);
     await p.context().close();
     const q = await open("home", { w, h });
-    await q.waitForSelector(".told.asks");
-    ok(await q.evaluate(() => { const l = [...document.querySelectorAll(".told.asks .tell")]; return !/%/.test(document.querySelector(".told").innerText) && l.every((e) => getComputedStyle(e).backgroundColor === "rgba(0, 0, 0, 0)" && !e.classList.contains("best") && !/%/.test(e.ariaLabel || "")); }), `${w}: nothing gives the answer away before it is shown`);
-    await q.waitForTimeout(2600);
+    await q.waitForSelector(".ld-hero:not(.playing) .act");
+    ok(await q.evaluate(() => !document.querySelector(".ld-hero .told") && !/%/.test(document.querySelector(".hm-dock").innerText)), `${w}: nothing gives the answer away before it is shown`);
+    ok(!(await q.evaluate(() => { const bar = document.querySelector("#rail").getBoundingClientRect(); const end = bar.width > bar.height ? bar.top : innerHeight; return [".ld-words h1", ".ld-words p", ".ld-play", ".hm-dock .act"].filter((x) => { const y = document.querySelector(x).getBoundingClientRect(); return y.bottom > end + 0.5 || y.top < 0; }); })).length, `${w}: question and answers are in view`);
+    await q.waitForSelector(".told.lit", { timeout: 9000 });
+    await q.waitForTimeout(300);
     const view = await q.evaluate(() => {
       const bar = document.querySelector("#rail").getBoundingClientRect();
       const end = bar.width > bar.height ? bar.top : innerHeight;
@@ -79,8 +82,16 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(!view.length && (await wide(q)) <= 0, `${w}: headline, table and button without scrolling ${view}`);
     ok((await q.locator(".told.lit").count()) === 1, `${w}: the solver's answer lights up`);
     await q.context().close();
+    // The hand in the show is a hand: the answer given is the one that is graded, on the same cards, and it is kept.
+    const t = await open("home", { w, h });
+    await t.waitForSelector(".ld-hero:not(.playing) .act");
+    await t.locator(".ld-hero .act").last().click();
+    await t.waitForSelector(".ld-hero.playing .told .mine");
+    const own = await t.evaluate(() => import("/js/store.js").then((S) => ({ cards: [...document.querySelectorAll(".ld-hero .cards.mine .card")].map((c) => c.ariaLabel || c.textContent).join(" "), said: document.querySelector(".told .mine").innerText, head: document.querySelector(".hm-top h2").textContent, kept: S.all("sessions").flatMap((x) => x.hands || []).length })));
+    ok(/Raise/.test(own.said) && own.head === "Best" && own.kept === 1 && !(await wide(t) > 0), `${w}: a tap on the question answers that very hand ${JSON.stringify(own)}`);
+    await t.context().close();
   }
-  // Without motion: the same page, standing still, with the answer there from the start and every part in view.
+  // Without motion: the same page, standing still, and every part in view.
   {
     const p = await open("home", { motion: "reduce" });
     await p.waitForSelector(".ld-hero .told.lit");
