@@ -37,7 +37,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('.run-tools .btn:has-text("Solve")');
     ok(await p.waitForFunction(() => /Once all river cards/.test(document.querySelector(".run-groups")?.textContent || ""), null, { timeout: 90000 }).then(() => true, () => false), at("while they are solved it says that it waits"));
     ok(await p.waitForFunction(() => document.querySelector(".run-say") && !document.querySelector(".run-tools .btn"), null, { timeout: 400000 }).then(() => true, () => false), at(`all solved: ${(await said().catch(() => "")).replace(/\n+/g, " ")}`));
-    ok(/changes the plan most|No clear difference/.test(await said()), at("now it speaks of the plan"));
+    ok(/changes the plan( most)?:|No clear difference/.test(await said()), at("now it speaks of the plan"));
     ok(await wide(), at("it still fits"));
     if (phone) ok(await p.evaluate(() => [...document.querySelectorAll(".run-kind.pick")].every((e) => e.getBoundingClientRect().height >= 43.5)), at("rows are large enough for a finger"));
     await shot("plan");

@@ -69,14 +69,19 @@ test("cards by kind and the sentence on them are what the solutions show", async
       assert.equal(["plan", "same", "rare"].includes(says.id), !!plays && !part, "of the plan only when every card is solved");
       const bets = (m) => { const k = m.filter((y) => y.bet !== null); return k.length ? avg(k, (y) => y.bet, (y) => y.w * y.open) : null; };
       if (says.id === "same") for (const g of l) { const [a, b] = [bets(of(g.id, true)), bets(of(g.id, false))]; const k = of(g.id, true).filter((y) => y.bet !== null); const same = k.filter((y) => (y.bet - b) * (a - b) > 0).length; assert.ok(Math.abs(a - b) < (k.length < 3 ? 0.2 : 0.1) || same < 0.75 * k.length, g.id); }
+      // "Most" only where no other figure on the screen stands further off; one that does is spoken of.
+      const off = (id2) => { const m = of(id2, true); if (["plan", "same"].includes(says.id)) { const [y, z] = [bets(m), bets(of(id2, false))]; return y === null || z === null ? 0 : Math.abs(y - z); } return Math.abs(avg(m, (y) => y.eq) - d.eq); };
+      if (says.id !== "rare") { const mine = says.group ? Math.round(off(says.group) * 100) : 0;
+        const past = l.filter((g) => g.id !== says.group && off(g.id) >= (["plan", "same"].includes(says.id) ? 0.1 : 0.02) && Math.round(off(g.id) * 100) > mine).sort((y, z) => off(z.id) - off(y.id))[0];
+        assert.equal(!!says.other, !!past, whole); assert.equal(/ most\b/.test(says.text), !!says.group && !past, whole); if (past) assert.ok(says.other.toLowerCase().startsWith(past.inside) && says.why.includes(says.other), whole); }
       if (!says.group) continue;
       const [a, b] = [of(says.group, true), of(says.group, false)];
       const up = avg(a, (y) => y.eq) - d.eq;
       if (says.id === "plan") {
         const [m, n] = [bets(a), bets(b)];
         assert.ok(Math.abs(m - n) >= 0.0999 && says.text.includes(`bets ${N.some(m)} there and ${N.some(n)} on the other`), says.text);
-        if (/bets more\.$/.test(says.why)) assert.ok(m > n && up >= 0.02);
-        if (/slows down\.$/.test(says.why)) assert.ok(m < n && up <= -0.02);
+        if (/ So \S+ bets more\./.test(says.why)) assert.ok(m > n && up >= 0.02);
+        if (/ So \S+ slows down\./.test(says.why)) assert.ok(m < n && up <= -0.02);
         if (/^Still|Still /.test(says.why)) assert.ok((m - n) * up < 0);
         if (/helps neither/.test(says.why)) assert.ok(Math.abs(up) < 0.02 || a.filter((y) => (y.eq - d.eq) * up > 0).length < 0.75 * a.length);
       } else assert.ok(Math.abs(up) >= 0.0199);
