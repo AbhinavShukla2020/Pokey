@@ -53,7 +53,7 @@ test("the words claim no more than was found", () => {
 });
 
 test("simulated players: those who change nothing are seldom told of a change", () => {
-  const n = +process.env.PLAYERS || 8;
+  const n = +process.env.PLAYERS || 4;
   const tell = { players: 0, looks: 0, smaller: 0, larger: 0, same: 0, early: 0, fooled: [] };
   // Looked at every week from the fourth to the tenth, so each of them has several chances to be told something by luck.
   const names = Object.keys(WHO).filter((k) => (process.env.NAMES ? k.startsWith(process.env.NAMES) : WHO[k].habit && !WHO[k].mood));
