@@ -10,7 +10,7 @@
 //   sizeKept(d, i, g)  -> what is kept with a stored answer: {sz: "w" | "f" | "u", sb: index of the best size, sl: bb behind it, pg: grade of the play}
 //   scoreOf(a)         -> the points of a stored answer by the same rule, old ones too, or null where it counts for nothing
 //
-// Turns and rivers: lateSize(), for now read out of grade(), which has marked sizes there all along, so nothing is called wrong here that was not wrong before.
+// Turns and rivers: lateSize(), a rule of its own, chosen and judged against solves with twice as many sizes.
 // Flops: the rule of menu.js, with switches of its own (FLOP_SIZES). While those are off it is always "unsure", and no best size is named (SIZES_SAY in model.js).
 import { sum } from "./util.js";
 import { COMBOS, read } from "./cards.js";
@@ -22,18 +22,28 @@ const NONE = Object.freeze({ mark: "unsure", best: null, loss: null });
 export const sizesOf = (d, i) => (d.acts?.[i] && isAggro(d.acts[i]) ? d.acts.map((_, j) => j).filter((j) => d.acts[j].t === d.acts[i].t).sort((a, b) => d.acts[a].to - d.acts[b].to) : []);
 const right = (g) => counts(g) && g.score === 100;
 
-/** Turns and rivers, as one block that the measured rule will take the place of: until then, what grade() says about sizes today. How far that holds against finer solves is being measured. */
-function lateSize(d, i) {
+/**
+ * Turns and rivers. Plan, limits and counts: bot/eval/SIZE-LATE.md. For bets where betting is right; a raise has no size mark, nor has a bet where betting itself is wrong or in doubt.
+ *   wrong    the hand picks the size less than 15% of the time and it loses at least LATE_SIZE.wrong of the pot against the hand's best size
+ *   fine     the best size, where every other one loses at least LATE_SIZE.clear; on a turn also a size that the hand picks for a quarter of its bets
+ *   unsure   the rest, which is most answers: with more sizes to choose from another one can be a little better
+ * An all-in for more than two and a half pots (deepOnes) is never fine and never the best size. `never`: nobody in the range makes this size, so that it is not made is sure, but not what it costs.
+ */
+export const LATE_SIZE = Object.freeze({ 2: Object.freeze({ wrong: 0.04, clear: 0.015, often: 0.25 }), 3: Object.freeze({ wrong: 0.08, clear: 0.015, often: Infinity }) });
+export function lateSize(d, i) {
+  const line = LATE_SIZE[d.street];
+  if (!line || !d.ev || d.acts?.[i]?.t !== "b" || !right(grade(d, i, { simple: true }))) return NONE;
   const all = sizesOf(d, i);
-  if (all.length < 2 || !d.ev || !right(grade(d, i, { simple: true }))) return NONE;
-  const g = grade(d, i);
-  if (!counts(g)) return NONE;
-  const good = all.filter((j) => right(grade(d, j)));
-  if (!good.length) return NONE;
-  const best = good.reduce((x, y) => (d.freq[y] > d.freq[x] ? y : x));
-  if (g.score === 100) return { mark: "fine", best, loss: Math.max(0, d.ev[best] - d.ev[i]) };
-  const loss = Math.max(...all.map((j) => d.ev[j])) - d.ev[i];
-  return loss > 0 && d.ev[best] > d.ev[i] ? { mark: "wrong", best, loss } : NONE;
+  const deep = deepOnes(d);
+  const own = all.filter((j) => !deep.includes(j));
+  if (all.length < 2 || !own.length) return NONE;
+  const best = own.reduce((x, y) => (d.ev[y] > d.ev[x] ? y : x));
+  const behind = (j) => (d.ev[best] - d.ev[j]) / Math.max(1, d.pot);
+  const loss = Math.max(0, d.ev[best] - d.ev[i]);
+  if (d.freq[i] < 0.15 && behind(i) >= Math.max(line.wrong, margin(d))) return { mark: "wrong", best, loss, ...(d.view?.mix?.[i] < 0.001 && { never: true }) };
+  if (!own.includes(i)) return NONE;
+  const clear = i === best && own.length > 1 && own.every((j) => j === i || behind(j) >= line.clear);
+  return clear || (d.freq[i] >= 0.15 && d.freq[i] >= line.often * sum(all.map((j) => d.freq[j]))) ? { mark: "fine", best, loss } : NONE;
 }
 
 export function sizeMark(d, i) {
