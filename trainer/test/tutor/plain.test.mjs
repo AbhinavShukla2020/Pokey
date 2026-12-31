@@ -178,7 +178,7 @@ test("a wrong choice is answered, a right one is not told off", async () => {
   const d = await decision("pf|f f f|100", "AhAd");
   await drills.rangeEquity(d);
   const [f, r] = ["f", "r"].map((k) => d.acts.findIndex((a) => a.t === k));
-  assert.match(why(d, f).plain.text, /^Folding is a big mistake here\. It throws away/);
+  assert.match(why(d, f).plain.text, /^Folding is a big mistake here\. If you folded for fear of a better hand: /);
   assert.doesNotMatch(why(d, r).plain.text, /Folding|feels safe/);
   let wrong = 0;
   for (const { d, t } of all.filter((x) => !seldom(x.d))) for (const i of d.acts.keys()) {
@@ -200,6 +200,16 @@ test("a surely wrong choice is told first what was wrong with the idea behind it
     assert.ok(p.text.length <= 420, p.text);
   }
   assert.ok(n > 40 && said >= 0.7 * n, `${said} of ${n}`);
+});
+
+test("before the flop too, and short enough for a phone", async () => {
+  for (const [key, hole, i, say] of [["pf|r2.5 f f f f", "5h4h", "f", /^Folding is .*mistake here\. If you folded because 54s looks weak: you win .*, and this price needs only /], ["pf|r2.5 f f f", "KhTd", "c", /mistake here\. If you called because KTo looks good enough: when UTG has a king or a ten too/]]) {
+    const d = await decision(key, hole);
+    await drills.rangeEquity(d);
+    const text = why(d, d.acts.findIndex((a) => a.t === i)).plain.text;
+    assert.match(text, say);
+    assert.ok(text.length <= 305, text);
+  }
 });
 
 test("a price is said as at the table", () => {
