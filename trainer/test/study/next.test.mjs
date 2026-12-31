@@ -81,7 +81,7 @@ test("what is said about both ranges is what the figures show", () => {
         if (x.text.includes(`${seat} has ${w} or better more often`)) assert.ok(q === me && gain(q) > 0.0099 && gain(q) > gain(1 - q), id);
         if (x.text.includes(`${seat} has ${w} or better less often`)) assert.ok(q !== me && gain(q) < -0.0099 && gain(q) < gain(1 - q), id);
       }
-      if (/stays ahead/.test(x.text)) assert.ok(line.eq > 0.5 && avg(l, (y) => y.eq) > 0.5, id);
+      if (/stays ahead/.test(x.text)) assert.ok(x.side > 0 ? line.eq > 0.5 && avg(l, (y) => y.eq) > 0.5 : line.eq < 0.5 && avg(l, (y) => y.eq) < 0.5, id);
       said++;
     }
     assert.equal(s.list.some((x) => x.id === "lead"), line.cards.some((y) => y.lead >= 0.2), id);
@@ -147,4 +147,48 @@ test("single hands against the solver's own files", { skip: !process.env.TURNS }
     }
   }
   assert.ok(n > 1000);
+});
+
+test("the big blind's side: the same flops, a digit for every hand, and sentences that follow the figures", { skip: !fs.existsSync(new URL("bb-btn-bb-1.json", web)) }, () => {
+  let n = 0;
+  for (const { m, b, x, key, line, flop } of lines()) {
+    const id = `${m} ${b} ${key}`;
+    const o = read(`bb-${m}-${Math.floor(index[m].indexOf(b) / N.PART) + 1}`)[b];
+    assert.equal(o.is, N.sealOf(x));
+    const bb = N.unpackBB(flop, o.lines[key]);
+    assert.equal(bb.cards.size, 49, id);
+    for (const [name, l] of Object.entries(full[m][b].lines[key].cards)) {
+      const c = bb.cards.get(C.parse(name)[0]);
+      // The answers the report "Turn cards" has for the same bet, and the bets of the big blind.
+      if (c.fold !== null) near(c.fold, l[8 + 2 * (bb.size - 1)] / 1000, 0.0011, id), near(c.raise, 1 - (l[8 + 2 * (bb.size - 1)] + l[9 + 2 * (bb.size - 1)]) / 1000, 0.0021, id);
+      else assert.ok(l[4 + bb.size] < 51 || l[3] > 949, `${id} ${name}`);
+      if (l[3] !== 50) assert.equal(c.hasLead, l[3] > 50, id);
+      if (n++ % 5) continue;
+      const w = C.COMBOS.map((_, i) => c.answer(i)).filter((q) => q !== null);
+      if (c.fold !== null) assert.ok(w.length > 50 && w.every((q) => q >= 0 && q <= 7), id);
+      if (c.fold > 0.05 && c.fold < 0.95) assert.ok(new Set(w).size > 1, id);
+    }
+    for (const job of ["lead", "answer"]) {
+      const a = N.askedOf(line, bb, job);
+      const s = N.rangeSays(a, { who: "WHO", foe: "FOE" });
+      const raiser = N.rangeSays(line, { who: "FOE", foe: "WHO" });
+      for (const seat of ["WHO", "FOE"]) assert.equal(s.head.includes(`Best for ${seat}`), raiser.head.includes(`Best for ${seat}`), id);
+      const l = a.cards.filter((y) => y.known);
+      if (job === "lead") assert.equal(/checks nearly always/.test(s.list[0].head), !a.cards.some((y) => y.bet >= 0.2), id);
+      else if (l.length) assert.match(s.list[0].text, new RegExp(`win ${[0, 25, 33, 38][bb.size]}% `), id);
+      const i = C.COMBOS.findIndex((_, h) => h % 97 === n % 97 && a.cards.some((y) => y.known && y.at(h) !== null));
+      if (i < 0) continue;
+      const share = new Map(a.cards.map((y) => [y.c, ((y.c * 37 + i) % 100) / 100]));
+      const h = N.handOn(a, i, flop, { who: "WHO", foe: "FOE", share, before: 0.5 });
+      if (job === "answer") for (const g of h.changes) {
+        const v = avg(g.cards, (y) => share.get(y.x.c));
+        const price = bb.bet / (100 + 2 * bb.bet);
+        if (/just about the price/.test(g.text)) assert.ok(Math.abs(v - price) < 0.0201, id);
+        if (/has the price/.test(g.text)) assert.ok(v >= price, id);
+        if (/too seldom for the price|less than the price/.test(g.text)) assert.ok(v < price, id);
+        if (/It raises|often raises/.test(g.text)) assert.ok(g.cards.filter((y) => [5, 6].includes(y.x.code(i))).length > g.cards.length / 2, id);
+        assert.ok(g.cards.every((y) => (g.play === "bet" ? y.x.code(i) >= 3 && y.x.code(i) !== 7 : y.x.code(i) <= 1)), id);
+      }
+    }
+  }
 });

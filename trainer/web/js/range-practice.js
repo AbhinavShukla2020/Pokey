@@ -256,17 +256,18 @@ export async function show(el, opt = {}) {
     const r = judge(l, paint);
     const k = keyOf(x);
     const before = past().filter((y) => y.k === k).at(-1);
-    const how = levelOf(l, r.lost);
+    // The levels were measured on flops only. On a turn there are the marks of the hands and the cost, and no word for the whole until it is measured too.
+    const how = x.s.card ? null : levelOf(l, r.lost);
     const kinds = beside(l, r);
-    keep({ k, l: Math.round(r.lost * 1e5) / 1e5, r: Math.round(r.right * 1000) / 1000, v: how.n, s: x.s.card ? 2 : 1, o: kinds.filter((y) => y.say === "off").map((y) => y.id), ms });
+    keep({ k, l: Math.round(r.lost * 1e5) / 1e5, r: Math.round(r.right * 1000) / 1000, ...(how && { v: how.n }), s: x.s.card ? 2 : 1, o: kinds.filter((y) => y.say === "off").map((y) => y.id), ms });
     const flat = blind(l);
     const u = unit();
     const per = r.lost * l.pot * 100;
     const inBb = (n) => (u.money ? u.say(n) : `${n < 10 ? n.toFixed(1) : n.toFixed(0)} bb`);
     const cost = inBb(per);
     const lines = [
-      how.n === 0 ? "Next to nothing given up." : `It costs you about ${cost} for every 100 hands you play here.`,
-      how.n > 1 && r.lost > flat.lost * 1.05 && `${ING(acts[flat.i], l.pot)} with every single hand would have lost you less.`,
+      !how ? per >= 0.05 && "That is what these choices give up against the solver's." : how.n === 0 ? "Next to nothing given up." : `It costs you about ${cost} for every 100 hands you play here.`,
+      how?.n > 1 && r.lost > flat.lost * 1.05 && `${ING(acts[flat.i], l.pot)} with every single hand would have lost you less.`,
       before && `Last time on this flop: ${before.l > r.lost + 1e-5 ? "worse than this" : before.l < r.lost - 1e-5 ? "better than this" : "the same"}.`,
     ];
     const count = `${pct(r.right)} of your hands played right, ${pct(r.wrong)} wrong${r.open > 0.005 ? `, ${pct(r.open)} not judged because the solution cannot tell` : ""}. Where two plays are worth the same, either is right.`;
@@ -274,7 +275,7 @@ export async function show(el, opt = {}) {
     const agg = (m) => m.reduce((t, f, i) => t + (isAggro(acts[i]) ? f : 0), 0);
     const [mineUp, theirUp] = [agg(r.mix), agg(r.solver)];
     const word = acts.some((a) => a.t === "b") ? "bet" : "raise";
-    const loose = how.n < 2 && Math.abs(mineUp - theirUp) > 0.15 && `You ${word} ${mineUp > theirUp ? "far more" : "far less"} often than the solver, and that is fine here: most of those hands earn about the same either way.`;
+    const loose = how?.n < 2 && Math.abs(mineUp - theirUp) > 0.15 && `You ${word} ${mineUp > theirUp ? "far more" : "far less"} often than the solver, and that is fine here: most of those hands earn about the same either way.`;
 
     const rough = roughness({ key: `${x.e.id}|`, entry: x.e, title: x.e.pot_type, street: x.s.card ? 2 : 1 });
     const cellBox = h("div.rp-cell", { "aria-live": "polite" });
@@ -350,7 +351,7 @@ export async function show(el, opt = {}) {
       h("small", "You"), stack(y.mine, acts), h("small", "Solver"), stack(y.solver, acts)))),
       h("p.rp-legend.soft", acts.map((a) => h("span", h("i", { style: { background: actColor(a, acts) } }), actLabel(a, { pot: l.pot })))));
     fill(body, situation(x, l, names),
-      h("section.rp-verdict", { "data-tone": how.tone, "aria-live": "polite" }, h("h2", how.say), h("p", lines.filter(Boolean).join(" ")), h("p.soft.small", count), rough && h("p.soft.small", rough), loose && h("p.small", loose)),
+      h("section.rp-verdict", { "data-tone": how?.tone, "aria-live": "polite" }, h("h2", how ? how.say : per < 0.05 ? "It costs you next to nothing" : `It costs about ${cost} for every 100 hands`), h("p", lines.filter(Boolean).join(" ")), h("p.soft.small", count), rough && h("p.soft.small", rough), loose && h("p.small", loose)),
       h("div.rp-two", h("div", lessons, table, again), h("div.rp-side", sides, tabs, grid, key, cellBox)));
     chart();
     document.getElementById("main")?.scrollTo?.(0, 0);
@@ -359,7 +360,7 @@ export async function show(el, opt = {}) {
       if (id !== run) return;
       if (!all.length) return fill(lessons, h("p.soft", "Your errors are small and spread out. There is no single thing to fix."));
       const lit = [];
-      fill(lessons, h("h3", how.n < 2 ? (all.length > 1 ? "What is left to fix" : "One thing left to fix") : all.length > 1 ? "What you got wrong" : "The thing you got wrong"), h("ol", all.map((f, n) => {
+      fill(lessons, h("h3", !how ? "What cost the most" : how.n < 2 ? (all.length > 1 ? "What is left to fix" : "One thing left to fix") : all.length > 1 ? "What you got wrong" : "The thing you got wrong"), h("ol", all.map((f, n) => {
         const y = f.x;
         const top2 = y.freq.indexOf(Math.max(...y.freq));
         const b = h("button.btn.small", { type: "button", "aria-pressed": "false", onclick: () => {
@@ -381,7 +382,7 @@ export async function show(el, opt = {}) {
       console.error(e);
       if (id === run) fill(lessons, h("p.soft", "The reasons could not be worked out. The chart still shows where it went wrong."));
     });
-    else if (how.n === 0) fill(lessons, h("p", "Nothing to fix here. Try another flop."));
+    else if (!how || how.n === 0) fill(lessons, h("p", how ? "Nothing to fix here. Try another flop." : "No hand here lost anything worth fixing."));
   }
 
   if (opt.id && !named) nothing("That flop is not stored", "Only fully solved flops can be played this way.");

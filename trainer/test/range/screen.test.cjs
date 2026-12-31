@@ -126,8 +126,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await p.see("body", "You (fold|call|raise|bet|check|should)[^]*"), at("the tutor opens with the mistake"));
     await p.shot("range-tutor");
     await p.go("practice");
-    await p.locator("button", { hasText: "More ways to practise" }).click();
-    await p.locator(".pr-goals button", { hasText: "Ranges and odds" }).click();
+    await p.locator("button", { hasText: "Ranges and quick games" }).click();
     ok(await p.see("main", "Play the whole range"), at("Practice has the entry"));
     await p.shot("practice-entry", 'button:has-text("Play the whole range")');
     await p.locator("button", { hasText: "Play the whole range" }).first().click();

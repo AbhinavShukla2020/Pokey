@@ -16,7 +16,7 @@ const OUT = new URL("./web/data/next/", import.meta.url);
 export async function flops(folder, files) {
   install({ library: "bare" });
   const { Tree, libraryIndex } = await import("./web/js/tree.js");
-  const { pack, unpack, cardsToStore, sealOf } = await import("./web/js/next-card.js");
+  const { pack, unpack, packBB, unpackBB, cardsToStore, sealOf } = await import("./web/js/next-card.js");
   const { COMBOS, parse, name } = await import("./web/js/cards.js");
   const { dealt, kindOn } = await import("./web/js/range-score.js");
   const list = new Map((await libraryIndex()).map((x) => [x.id, x]));
@@ -33,13 +33,16 @@ export async function flops(folder, files) {
     const kinds = new Map();
     const kind = (c, board) => { const k = `${board[3]} ${c}`; if (!kinds.has(k)) kinds.set(k, kindOn(COMBOS[c], board)); return kinds.get(k); };
     const lines = {};
+    const bb = {};
     for (const [key, x] of Object.entries(known.lines)) {
       if (Object.keys(x.cards).map((c) => parse(c)[0]).sort((a, b) => a - b).join() !== cards.join()) say("other cards than expected");
       const l = [];
+      const nodes = [];
       for (const c of cards) {
         const first = await t.node([...key.split(".").map(Number), name(c)]);
         const v = await t.node([...key.split(".").map(Number), name(c), 0]);
         const w = dealt(v);
+        nodes.push({ c, first, v });
         const share = (p, ids) => { let [all, some] = [0, 0]; first.reach[p].forEach((q, i) => { if (!q || COMBOS[i].some((y) => first.board.includes(y))) return; all += q; if (ids.includes(kind(i, first.board))) some += q; }); return some / all; };
         l.push({ c, eq: x.cards[name(c)][2] / 1000, bet: 1 - v.mix[0], lead: 1 - first.mix[0], s0: share(1, STRONG), s1: share(0, STRONG), p0: share(1, PAIRS), p1: share(0, PAIRS), at: (i) => { const q = v.at(i); return q && w[i] > 0 ? [w[i], 1 - q.freq[0]] : null; } });
       }
@@ -49,8 +52,25 @@ export async function flops(folder, files) {
       const again = cards.map((c) => { const o = back.find((y) => y.c === c); return { ...o, s0: o.strong[0], s1: o.strong[1], p0: o.pairs[0], p1: o.pairs[1], at: (i) => { const q = o.at(i); return q === null ? null : [1, q]; } }; });
       if (JSON.stringify(pack(flop, again)) !== JSON.stringify(text)) say("it does not come out the same: nothing was written");
       lines[key] = [x.eq, ...text];
+      // The big blind: its bets before the raiser acts, and its answers to the bet the raiser takes most over all cards.
+      const taken = [1, 2, 3].map((i) => nodes.reduce((s, { first: a, v }) => s + a.mix[0] * v.mix[i], 0));
+      const size = 1 + taken.indexOf(Math.max(...taken));
+      const RARE = 0.05;
+      const rows = [];
+      for (const { c, first, v } of nodes) {
+        const wf = dealt(first);
+        const n = v.mix[size] >= RARE && first.mix[0] >= RARE ? await t.node([...key.split(".").map(Number), name(c), 0, size]) : null;
+        const wn = n && dealt(n);
+        const raise = (q) => q.slice(2).reduce((a, y) => a + y, 0);
+        rows.push({ c, lead: 1 - first.mix[0] >= RARE ? (i) => { const q = first.at(i); return q && wf[i] > 0 ? [wf[i], 1 - q.freq[0]] : null; } : null,
+          fold: n?.mix[0], raise: n && raise(n.mix), answer: n && ((i) => { const q = n.at(i); return q && wn[i] > 0 ? [wn[i], q.freq[0], raise(q.freq)] : null; }) });
+      }
+      const mine = packBB(flop, size, (i) => nodes.some(({ first: a }) => a.reach[0][i] > 0 && a.at(i)), rows);
+      const got = unpackBB(flop, JSON.parse(JSON.stringify(mine)));
+      for (const r of rows) for (const [f, g] of [[r.lead, got.cards.get(r.c).lead], [r.answer, got.cards.get(r.c).answer]]) for (let i = 0; i < 1326; i++) if (f && f(i) && g(i) === null) say("the big blind's part does not come out the same: nothing was written");
+      bb[key] = mine;
     }
-    if (Object.keys(lines).length) (pots[h.match] ??= {})[h.board] = { is: sealOf(list.get(h.id)), lines };
+    if (Object.keys(lines).length) (pots[h.match] ??= {})[h.board] = { is: sealOf(list.get(h.id)), lines, bb };
   }
   return pots;
 }
@@ -69,6 +89,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
     for (const [m, l] of Object.entries(p)) console.log(m, Object.entries(l).map(([b, x]) => `${b} ${(JSON.stringify(x).length / 1024).toFixed(1)}`).join(", "));
     const s = Object.values(p).flatMap((l) => Object.values(l)).map((x) => JSON.stringify(x));
     const n = s.reduce((a, x) => a + x.length, 0) / s.length;
+    const bb = Object.values(p).flatMap((l) => Object.values(l)).map((x) => JSON.stringify(x.bb)).join("");
+    console.log(`big blind: ${(bb.length / s.length / 1024).toFixed(1)} kB each, packed ${(gzipSync(bb).length / s.length / 1024).toFixed(1)}, ${((bb.length / s.length) * all.length / 1e6).toFixed(1)} MB for all`);
     console.log(`${s.length} flops, ${(n / 1024).toFixed(1)} kB each, packed ${(gzipSync(s.join("")).length / s.length / 1024).toFixed(1)}: about ${((n * all.length) / 1e6).toFixed(1)} MB for all ${all.length}`);
     await stopWorkers();
     process.exit(0);
@@ -83,17 +105,17 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   for (let i = 0; i * SIZE < all.length; i++) for (const [m, p] of Object.entries(JSON.parse(fs.readFileSync(path.join(dir, `${i}.json`))))) Object.assign((pots[m] ??= {}), p);
   fs.rmSync(dir, { recursive: true });
   install({ library: "bare" });
-  const { ABOUT, PART } = await import("./web/js/next-card.js");
+  const { ABOUT, ABOUT_BB, PART } = await import("./web/js/next-card.js");
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
   let size = 0, n = 0;
   for (const [m, p] of Object.entries(pots)) {
     const l = Object.entries(p);
-    for (let i = 0; i * PART < l.length; i++, n++) {
+    for (let i = 0; i * PART < l.length; i++) for (const [stem, about, of] of [[m, ABOUT, ({ is, lines }) => ({ is, lines })], [`bb-${m}`, ABOUT_BB, ({ is, bb }) => ({ is, lines: bb })]]) {
       // One flop a line: anybody can read it, and a change stays small.
-      const s = `{\n"about":${JSON.stringify(ABOUT)},\n${l.slice(i * PART, (i + 1) * PART).map(([b, x]) => `${JSON.stringify(b)}:${JSON.stringify(x)}`).join(",\n")}\n}\n`;
-      fs.writeFileSync(new URL(`${m}-${i + 1}.json`, OUT), s);
-      size += s.length;
+      const s = `{\n"about":${JSON.stringify(about)},\n${l.slice(i * PART, (i + 1) * PART).map(([b, x]) => `${JSON.stringify(b)}:${JSON.stringify(of(x))}`).join(",\n")}\n}\n`;
+      fs.writeFileSync(new URL(`${stem}-${i + 1}.json`, OUT), s);
+      size += s.length, n++;
     }
   }
   fs.writeFileSync(new URL("index.json", OUT), `${JSON.stringify({ pots: Object.fromEntries(Object.entries(pots).map(([m, p]) => [m, Object.keys(p)])) })}\n`);

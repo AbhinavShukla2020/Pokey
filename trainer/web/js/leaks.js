@@ -149,6 +149,17 @@ function figureOf(p) {
   if (p.area) return `${plural(p.o, "mistake")} there. At your usual rate it would be about ${Math.round(p.e)}.`;
   return `You ${p.did} ${p.o} of ${p.n} ${p.what}.`;
 }
+/**
+ * What a finding has given up: {bb, n, hard}. Only answers that may be graded, in bb where the price is known; `n` counts those with one. The hard
+ * hands among them (rated()) are counted apart, unless there is next to nothing else.
+ */
+function gaveOf(falls) {
+  const plain = averaged(falls);
+  const priced = plain.filter((h) => typeof h.l === "number");
+  return { bb: Math.round(100 * priced.reduce((t, h) => t + h.l, 0)) / 100, n: priced.length, hard: falls.length - plain.length };
+}
+/** Most costly first: by the bb given up, and by grade points only where no price is known, as in the review of a table against bots (coach-notes.js). */
+export const costFirst = (a, b) => (b.gave?.bb || 0) - (a.gave?.bb || 0) || b.weight - a.weight;
 /** A pattern as the rest of the app reads it. `focus.key` is a spot of `focus.pos`: the two are put together in one drill, and no hand has the big blind opening the pot. */
 function leakOf(p) {
   // The drill in which it went wrong most, among those that train it.
@@ -157,7 +168,7 @@ function leakOf(p) {
   return {
     id: p.id, title: p.title, detail: sayPattern(p) + (p.sure === "early" ? EARLY_SAY : ""), fix: p.fix, figure: figureOf(p), sure: p.sure, topic: p.topic || null,
     drill: p.drill || by || p.drills?.[0] || common(p.falls.map((h) => h.d)) || null, drills: p.drills || (p.drill ? [p.drill] : [...new Set(p.falls.map((h) => h.d))].slice(0, 4)),
-    weight: Math.round(p.weight * 100) / 100, n: p.n, wrong: p.o, usual: p.e,
+    weight: Math.round(p.weight * 100) / 100, gave: gaveOf(p.falls), n: p.n, wrong: p.o, usual: p.e,
     focus: { street: p.street === "any" || p.street === undefined ? common(p.falls.map((h) => h.s)) : p.street, pos, act: p.act || null, hands: p.hands || null, key: common(p.falls.filter((h) => !pos || h.p === pos).map((h) => h.k)), place: p.place || null, pot: p.pot || null, ...(p.spot && { spot: p.spot }) },
   };
 }
@@ -178,9 +189,9 @@ function withCrowd(found, finds) {
       continue;
     }
     for (let i = list.length - 1; i >= 0; i--) if ((wide(list[i]) || same(list[i])) && (f.sure === "sure" || list[i].p.sure === "early")) list.splice(i, 1);
-    list.push({ p: f, l: { ...f, detail: f.detail + (f.sure === "early" ? EARLY_SAY : "") } });
+    list.push({ p: f, l: { ...f, gave: gaveOf(falls), detail: f.detail + (f.sure === "early" ? EARLY_SAY : "") } });
   }
-  return list.map((x) => x.l).sort((a, b) => (b.sure === "sure") - (a.sure === "sure") || b.weight - a.weight);
+  return list.map((x) => x.l).sort((a, b) => (b.sure === "sure") - (a.sure === "sure") || costFirst(a, b));
 }
 
 /** {leaks: clear weaknesses, signs: what may become one, fixed: what used to be one}, each most costly first. */
@@ -273,7 +284,7 @@ function worst(all) {
  *   recent {n, score, before}: the last 50 answers that count in an average against everything earlier, or null
  *   byDrill, byPosition, byStreet: [{id, name, n, score, evLost, evHands, last}], weakest first
  *   tendencies: [{id, label, n, rows: [{kind, you, solver}], over}]
- *   leaks: [{id, title, detail, figure, fix, sure, topic, drill, drills, weight, n, wrong, usual, focus}], clear ones only, most costly first
+ *   leaks: [{id, title, detail, figure, fix, sure, topic, drill, drills, weight, gave: {bb, n, hard}, n, wrong, usual, focus}], clear ones only, most costly first (costFirst)
  *   signs: the same for what may turn out to be one: used to deal more such spots, never stated as a fact
  *   fixed: [{id, title, topic, detail}] what used to be one and seems gone. Not shown: simulated players who changed nothing get it nearly as often as those who improved
  *   moods: [{id: "quick" | "late" | "sure", title, detail, fix}] when the player does clearly worse on spots just as hard, or feels sure and is wrong

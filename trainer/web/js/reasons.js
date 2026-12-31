@@ -395,6 +395,15 @@ export function sumUp(l) {
 
 /** From how many wrong uses on a reason is called a habit. */
 export const HABIT = 5;
+/** And it has to be more than slips: somebody who goes wrong once in four times would hardly ever get there. Looked at after every answer and for many reasons, so this is far below one in twenty. */
+export const LUCK = 0.001;
+/** How often `n` or more of `of` go wrong for somebody who goes wrong once in four times. */
+export function luck(n, of, p = 0.25) {
+  let term = (1 - p) ** of;
+  let below = 0;
+  for (let k = 0; k < n; k++) below += term, term *= ((of - k) / (k + 1)) * (p / (1 - p));
+  return Math.max(0, 1 - below);
+}
 const HABITS = {
   "protect behind": 'You often bet "to protect" with hands that are not ahead',
   "worse-call": "You often bet for calls from worse hands when more better ones call",
@@ -425,7 +434,7 @@ export function tally(answers) {
   }
   const [k, n] = [...by].sort((a, b) => b[1] - a[1])[0] || [];
   const id = k?.split(" ")[0];
-  const often = n >= HABIT && n >= 0.4 * used.get(id);
+  const often = n >= HABIT && luck(n, used.get(id)) < LUCK;
   return {
     given: l.length, plays: plays.length, slips: plays.filter((a) => a.why.v === "wrong"), beside: plays.filter((a) => a.why.v === "minor"), sound: wrong.filter((a) => ["main", "minor"].includes(a.why.v)),
     habit: n >= 2 ? { id: k, n, of: used.get(id), sure: often, text: often ? HABITS[k] || `"${textOf(id)}" is often not true when you say it` : `"${textOf(id)}" was wrong ${n === 2 ? "twice" : `${n} times`}` } : null,
@@ -436,5 +445,5 @@ export function reasonFacts(answers) {
   const t = tally(answers);
   if (!t.given) return [];
   return [`The player gave a reason before seeing the answer in ${t.given} of these spots, checked by the app against the solver's data. Right plays with a reason that could be judged: ${t.plays}. Of those the reason was wrong in ${t.slips.length}, and true but not what decides the hand in ${t.beside.length}.${t.sound.length ? ` Wrong plays from a true reason: ${t.sound.length}.` : ""} A right play for a wrong reason is no success: say so plainly.`,
-    ...(t.habit ? [`${t.habit.text}: ${t.habit.n} of ${t.habit.of} times this reason was given.${t.habit.sure ? "" : " Too few to call it a habit, so do not."}`] : [])];
+    ...(t.habit ? [`${t.habit.text}: ${t.habit.n} of ${t.habit.of} times this reason was given.${t.habit.sure ? "" : " That can be chance, so do not call it a habit."}`] : [])];
 }

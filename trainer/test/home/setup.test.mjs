@@ -84,10 +84,10 @@ test("opens in practice follow the player's table, and only where the charts wer
   store.put("meta", "settings", {});
   assert.ok((await sizes("bb-defend")).every((x) => x.to <= 3.5));
 });
-test("every drill has a place under More ways to practise", async () => {
+test("every drill has a place behind One kind of decision", async () => {
   const fs = await import("node:fs");
-  const src = fs.readFileSync(new URL("../../web/js/practice.js", import.meta.url), "utf8");
-  const named = new Set([...src.slice(src.indexOf("const GOALS"), src.indexOf("function picker")).matchAll(/"([\w-]+)"/g)].map((m) => m[1]));
+  const src = fs.readFileSync(new URL("../../web/js/chooser.js", import.meta.url), "utf8");
+  const named = new Set([...src.slice(src.indexOf("const GOALS"), src.indexOf("/** Kept while")).matchAll(/"([\w-]+)"/g)].map((m) => m[1]));
   for (const d of D.DRILLS) assert.ok(d.multi || d.group === "Preflop" || named.has(d.id), d.id);
 });
 

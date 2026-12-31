@@ -11,8 +11,9 @@ import { statics } from "./static.js";
 import { tutor, TutorError } from "./tutor.js";
 import { Limiter, ipKey } from "./limits.js";
 import { hasGoogle } from "./config.js";
-import { GoogleError, flows, google } from "./google.js";
-import { people } from "./people.js";
+import { GoogleError, flows, google, hash } from "./google.js";
+import { NOTICE, people } from "./people.js";
+import { challenges, ChallengeError } from "./challenges.js";
 
 class HttpError extends Error {
   constructor(status, message, code, retry) {
@@ -44,7 +45,8 @@ export async function createApp(cfg, { claude } = {}) {
   const files = statics(cfg.webDir, cfg.packDir);
   let hinted = false;
   const coach = tutor(db, cfg.tutor, claude);
-  const folk = people(db, cfg, coach);
+  const duels = challenges(db, NOTICE);
+  const folk = people(db, cfg, coach, duels);
   const goog = hasGoogle(cfg) ? google(cfg.google) : null;
   const flow = flows();
   const lim = Object.fromEntries(Object.entries(cfg.limits).map(([k, v]) => [k, new Limiter(v)]));
@@ -177,9 +179,44 @@ export async function createApp(cfg, { claude } = {}) {
     });
   }
   const FULL = "This site has as many accounts as it can hold. Ask the person who runs it.";
+  const APP = "pokey-signin://done"; // only the sheet the app itself has opened listens for this
+  const handed = flows();
+  const away = (res, to, cookies = []) => {
+    res.setHeader("Set-Cookie", cookies);
+    res.writeHead(303, { Location: to, "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" }).end();
+  };
+  /** What follows from Google's word on who this is: {how, cookies}. `prove`: the account that has to be confirmed. */
+  function settle(who, { prove, user, secure }) {
+    const say = (how, ...cookies) => ({ how, cookies });
+    const mail = email(who.email);
+    // An address that only looks like somebody else's once it is tidied up is not theirs.
+    if (!who.verified || !mail || mail !== who.email.trim().toLowerCase()) return say("unverified");
+    const known = db.q("SELECT id FROM users WHERE google = ?").get(who.sub);
+    if (prove) {
+      if (!user || user.id !== prove || known?.id !== user.id) return say("other");
+      db.q("UPDATE sessions SET proved = ? WHERE hash = ?").run(Date.now(), user.hash);
+      return say("proved");
+    }
+    if (known) {
+      db.q("UPDATE users SET google_email = ?, name = ? WHERE id = ?").run(mail, who.name || null, known.id);
+      if (user) seats.end(user.hash);
+      return say("", seats.start(known.id, secure, Date.now()));
+    }
+    // Somebody new. Nothing is stored until they have read the notice and said yes, or shown the password of the account that has this address.
+    const named = cfg.ownerEmails.includes(mail);
+    if (folk.isBarred(mail, who.sub)) return say("closed");
+    const there = db.q("SELECT id, google FROM users WHERE email = ?").get(mail);
+    if (there?.google) return say("taken");
+    if (there) return say("link", flow.begin({ kind: "link", who: { ...who, email: mail }, to: there.id }, secure));
+    const free = named || cfg.allowEmails.includes(mail) || cfg.signups === "open";
+    if (!named && (cfg.signups === "closed" || (cfg.signups === "list" && !free))) return say("closed");
+    if (folk.isFull() && !named) return say("full");
+    return say("join", flow.begin({ kind: "join", who: { ...who, email: mail }, invite: !free }, secure));
+  }
+
   const GET = {
     me: ({ res, user }) => json(res, 200, {
-      user: user && folk.me(user), tutor: coach.ready(), signups: cfg.signups, required: cfg.requireAccount, google: !!goog, notice: folk.notice,
+      user: user && folk.me(user), tutor: coach.ready(), signups: cfg.signups, required: cfg.requireAccount, google: !!goog, googleApp: !!goog && cfg.google.app, notice: folk.notice,
       ...(folk.isOwner(user) && { tutorWhy: coach.ready() ? "" : coach.trouble()?.why }),
     }),
     export: async ({ res, user }) => {
@@ -190,50 +227,52 @@ export async function createApp(cfg, { claude } = {}) {
         if (!res.destroyed) throw e; // else they stopped reading
       });
     },
+    /**
+     * The iPhone app signs in through the phone's own browser sheet, because Google refuses web views inside apps. That sheet has other cookies than
+     * the app, so the sign-in ends with a code that is good once and for two minutes, and only together with a secret that never left the app
+     * (`challenge` is its SHA-256, as in PKCE). The app turns it in at POST google/app.
+     *
+     * The secret ties the end to whoever began, so a code that is caught on the way is worthless, and nobody can slip the app a sign-in of theirs.
+     * It does not say WHO began: another app on the phone could do all of this with a secret of its own, and has the account if the person then picks
+     * it at Google. Only an https way back, tied to the app by Apple, would stop that. So all of it is off unless IPHONE_SIGNIN is set.
+     */
+    "google/app": async ({ req, res, url, secure, ip }) => {
+      if (!cfg.google.app) throw new HttpError(404, "There is nothing here.", "not_found");
+      // The app opens this address by itself. A link, a picture or a script on some page must not: it would replace a sign-in under way in this browser and use up its tries.
+      if (!["none", undefined].includes(req.headers["sec-fetch-site"])) throw new HttpError(403, "Start this from the Pokey app.", "bad_origin");
+      const challenge = url.searchParams.get("challenge") || "";
+      if (!/^[\w-]{43}$/.test(challenge)) throw new HttpError(400, "Start this from the Pokey app.", "bad_request");
+      if (!goog) return away(res, APP + "?signin=failed");
+      if (lim.authPerIp.take(ip)) return away(res, APP + "?signin=busy");
+      let s;
+      try {
+        s = await goog.start();
+      } catch (e) {
+        if (!(e instanceof GoogleError)) throw e;
+        console.warn("Google sign-in not started:", e.message);
+        return away(res, APP + "?signin=failed");
+      }
+      away(res, s.url, [flow.begin({ ...s.flow, app: challenge }, secure)]);
+    },
     "google/callback": async ({ req, res, url, user, secure, ip }) => {
-      // Always back to our own front page: where to is never taken from the address.
-      const back = (how, cookies = []) => {
-        res.setHeader("Set-Cookie", [...cookies]);
-        res.writeHead(303, { Location: how ? "/?signin=" + how : "/", "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" }).end();
-      };
       const f = flow.take(req);
       const over = flow.clearCookie(secure);
-      if (!goog) return back("failed", [over]);
-      if (lim.authPerIp.take(ip)) return back("busy", [over]);
-      if (url.searchParams.get("error") && f) return back(url.searchParams.get("error") === "access_denied" ? "cancelled" : "failed", [over]);
+      // Always back to our own front page, or to the app that began it: where to is never taken from the address.
+      const back = (how, cookies = []) => away(res, f?.app ? APP + "?signin=" + how : how ? "/?signin=" + how : "/", [over, ...cookies]);
+      if (!goog) return back("failed");
+      if (lim.authPerIp.take(ip)) return back("busy");
+      if (url.searchParams.get("error") && f) return back(url.searchParams.get("error") === "access_denied" ? "cancelled" : "failed");
       let who;
       try {
         who = await goog.finish(f, { state: url.searchParams.get("state"), code: url.searchParams.get("code") });
       } catch (e) {
         if (!(e instanceof GoogleError)) throw e;
         console.warn("Google sign-in refused:", e.message);
-        return back(!f ? "expired" : "failed", [over]);
+        return back(!f ? "expired" : "failed");
       }
-      const mail = email(who.email);
-      // An address that only looks like somebody else's once it is tidied up is not theirs.
-      if (!who.verified || !mail || mail !== who.email.trim().toLowerCase()) return back("unverified", [over]);
-      const known = db.q("SELECT id FROM users WHERE google = ?").get(who.sub);
-
-      if (f.prove) {
-        if (!user || user.id !== f.prove || known?.id !== user.id) return back("other", [over]);
-        db.q("UPDATE sessions SET proved = ? WHERE hash = ?").run(Date.now(), user.hash);
-        return back("proved", [over]);
-      }
-      if (known) {
-        db.q("UPDATE users SET google_email = ?, name = ? WHERE id = ?").run(mail, who.name || null, known.id);
-        if (user) seats.end(user.hash);
-        return back("", [over, seats.start(known.id, secure, Date.now())]);
-      }
-      // Somebody new. Nothing is stored until they have read the notice and said yes, or shown the password of the account that has this address.
-      const named = cfg.ownerEmails.includes(mail);
-      if (folk.isBarred(mail, who.sub)) return back("closed", [over]);
-      const there = db.q("SELECT id, google FROM users WHERE email = ?").get(mail);
-      if (there?.google) return back("taken", [over]);
-      if (there) return back("link", [flow.begin({ kind: "link", who: { ...who, email: mail }, to: there.id }, secure)]);
-      const free = named || cfg.allowEmails.includes(mail) || cfg.signups === "open";
-      if (!named && (cfg.signups === "closed" || (cfg.signups === "list" && !free))) return back("closed", [over]);
-      if (folk.isFull() && !named) return back("full", [over]);
-      back("join", [flow.begin({ kind: "join", who: { ...who, email: mail }, invite: !free }, secure)]);
+      if (f.app) return away(res, APP + "?code=" + handed.put({ who, app: f.app }, 2 * 60e3), [over]);
+      const { how, cookies } = settle(who, { prove: f.prove, user, secure });
+      back(how, cookies);
     },
     /** What this browser still has to do to finish signing in with Google. */
     "google/pending": ({ req, res }) => {
@@ -246,6 +285,12 @@ export async function createApp(cfg, { claude } = {}) {
     "owner/runs": ({ res, url }) => found(res, folk.owner.runs(url.searchParams.get("id"))),
     "owner/chats": ({ res, url }) => found(res, folk.owner.chats(url.searchParams.get("id"), skipOf(url))),
     "owner/chat": ({ res, url }) => found(res, folk.owner.chat(url.searchParams.get("id"), url.searchParams.get("chat"))),
+    /** Who can be challenged, and the challenges this player is part of. */
+    challenges: ({ req, res, user }) => {
+      sameUser(req, user);
+      allow(lim.challengePerUser, user.id);
+      json(res, 200, { on: folk.notice, people: folk.notice ? duels.people(user.id) : [], list: duels.list(user.id) });
+    },
     sync: ({ req, res, user, url }) => {
       sameUser(req, user);
       allow(lim.syncPerUser, user.id);
@@ -277,7 +322,7 @@ export async function createApp(cfg, { claude } = {}) {
       const hash = await hashPassword(pw);
       if (folk.isFull()) throw new HttpError(403, FULL, "full"); // others may have come in while this one was hashed
       const id = crypto.randomUUID();
-      const made = db.q("INSERT INTO users (id, email, pw, created, accepted) VALUES (?,?,?,?,?) ON CONFLICT (email) DO NOTHING").run(id, mail, hash, Date.now(), yes);
+      const made = db.q("INSERT INTO users (id, email, pw, created, accepted, notice) VALUES (?,?,?,?,?,?) ON CONFLICT (email) DO NOTHING").run(id, mail, hash, Date.now(), yes, NOTICE);
       if (!made.changes) throw new HttpError(409, "An account cannot be made with that email. If it is yours, sign in instead.", "email_unavailable");
       folk.welcome(id);
       if (user) seats.end(user.hash);
@@ -382,6 +427,17 @@ export async function createApp(cfg, { claude } = {}) {
       }
       json(res, 200, { url: s.url }, { "Set-Cookie": flow.begin({ ...s.flow, ...(b.prove && { prove: user.id }) }, secure) });
     },
+    /** The app brings the code back from the sheet, with the secret behind its challenge. From here on it is as if a browser had come back. */
+    async "google/app"({ req, res, user, secure, ip }) {
+      const b = await readJson(req, AUTH_BODY);
+      if (!cfg.google.app) throw new HttpError(404, "There is nothing here.", "not_found");
+      allow(lim.authPerIp, ip);
+      const f = handed.pull(b.code);
+      if (!f || typeof b.verifier !== "string" || !sameText(hash(b.verifier), f.app)) throw new HttpError(400, "That took too long. Press Continue with Google again.", "expired");
+      if (b.prove && !user) throw new HttpError(401, "Sign in first.", "signed_out");
+      const { how, cookies } = settle(f.who, { prove: b.prove && user.id, user, secure });
+      json(res, 200, { signin: how }, { "Set-Cookie": cookies });
+    },
     /** The last step for somebody new: they have read the notice and, where one is needed, have a code. */
     async "google/join"({ req, res, user, secure, ip }) {
       const b = await readJson(req, AUTH_BODY);
@@ -394,8 +450,8 @@ export async function createApp(cfg, { claude } = {}) {
       if (folk.isFull() && !cfg.ownerEmails.includes(f.who.email)) throw new HttpError(403, FULL, "full");
       flow.take(req);
       const id = crypto.randomUUID();
-      const made = db.q("INSERT INTO users (id, email, pw, created, accepted, google, google_email, name) VALUES (?,?,'',?,?,?,?,?) ON CONFLICT DO NOTHING")
-        .run(id, f.who.email, Date.now(), yes, f.who.sub, f.who.email, f.who.name || null);
+      const made = db.q("INSERT INTO users (id, email, pw, created, accepted, notice, google, google_email, name) VALUES (?,?,'',?,?,?,?,?,?) ON CONFLICT DO NOTHING")
+        .run(id, f.who.email, Date.now(), yes, NOTICE, f.who.sub, f.who.email, f.who.name || null);
       if (!made.changes) throw new HttpError(409, "That did not work. Press Continue with Google again.", "expired");
       folk.welcome(id);
       if (user) seats.end(user.hash);
@@ -420,6 +476,18 @@ export async function createApp(cfg, { claude } = {}) {
       json(res, 200, { user: folk.me(userOf(f.to)) }, { "Set-Cookie": [flow.clearCookie(secure), seats.start(f.to, secure, Date.now())] });
     },
 
+    /** One thing done to a challenge: {do: "new", to, code} | {do: "accept" | "decline" | "remove", id} | {do: "answer", id, picks}. Gives the list as it is then. */
+    async challenge({ req, res, user }) {
+      allow(lim.challengePerUser, user.id);
+      const b = await readJson(req, AUTH_BODY);
+      sameUser(req, user);
+      // Without the notice nobody here has been told that others would see their name.
+      if (!folk.notice) throw new HttpError(404, "There is nothing here.", "not_found");
+      if (b.do === "new") allow(lim.newChallengePerUser, user.id);
+      duels.act(user.id, b);
+      json(res, 200, { list: duels.list(user.id) });
+    },
+
     async "owner/person"({ req, res, user }) {
       const b = await readJson(req, AUTH_BODY);
       sameUser(req, user);
@@ -435,7 +503,7 @@ export async function createApp(cfg, { claude } = {}) {
       json(res, 200, { limits: coach.limits() });
     },
   };
-  const PUBLIC = new Set(["me", "signup", "login", "logout", "google/start", "google/callback", "google/pending", "google/join", "google/link"]);
+  const PUBLIC = new Set(["me", "signup", "login", "logout", "google/start", "google/app", "google/callback", "google/pending", "google/join", "google/link"]);
   /** What somebody can still do who has not agreed to the notice or whose access is switched off: read their data, take it along, and go. */
   const ALWAYS = new Set([...PUBLIC, "accept", "export", "delete-account", "logout-others"]);
   /** The same question for the solver's files. */
@@ -492,7 +560,7 @@ export async function createApp(cfg, { claude } = {}) {
       if (sent) return;
       throw new HttpError(404, "There is nothing here.", "not_found");
     } catch (e) {
-      const known = e instanceof HttpError || e instanceof DocError || e instanceof TutorError;
+      const known = e instanceof HttpError || e instanceof DocError || e instanceof TutorError || e instanceof ChallengeError;
       if (!known && !req.destroyed) console.error("request failed:", req.method, req.url.split("?")[0], e);
       if (res.headersSent) return res.destroy();
       // An unread body would otherwise be taken for the next request on this connection.
@@ -507,7 +575,7 @@ export async function createApp(cfg, { claude } = {}) {
   server.requestTimeout = 60e3;
   // Someone who stops reading holds memory. A tutor answer sends a sign of life every 15 seconds.
   server.timeout = 90e3;
-  const sweeper = setInterval(() => (Object.values(lim).forEach((l) => l.sweep()), flow.sweep()), 60e3);
+  const sweeper = setInterval(() => (Object.values(lim).forEach((l) => l.sweep()), flow.sweep(), handed.sweep()), 60e3);
   sweeper.unref();
   return {
     server, db, cfg, coach,

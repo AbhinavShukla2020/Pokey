@@ -243,13 +243,25 @@ test("a copy made ready names files that are there, and other names for other co
   try {
     const names = [];
     for (const more of ["", "\n"]) {
-      for (const d of ["js", "css", "data", "data/flops"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
+      for (const d of ["js", "css", "data", "data/flops", "data/next", "data/turns"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
       for (const f of ["index.html", "data/preflop.bin", "data/flops/index.json", ...entries(JSON.parse(fs.readFileSync(web + "data/flops/index.json"))).map((x) => `data/flops/${x.id}.bin`), ...["js", "css"].flatMap((d) => fs.readdirSync(web + d).map((x) => d + "/" + x))]) fs.copyFileSync(web + f, path.join(dir, f));
       fs.writeFileSync(path.join(dir, "data/engine.wasm"), Buffer.concat([wasm, Buffer.from(more && [0, 1, 0])]));
+      const cards = { "btn-bb-1.json": '{"a":1}', "utg-bb-1.json": `{"b":1}${more}`, "index.json": '{"pots":{"btn-bb":["a"],"utg-bb":["b"]}}' };
+      const turns = { "btn-bb.json": '{"a":1}', "btn-bb-cards-1.json": `{"b":1}${more}`, "index.json": '{"lines":[],"pots":{"btn-bb":1}}' };
+      const plain = { next: cards, turns };
+      for (const [kind, l] of Object.entries(plain)) for (const [f, t] of Object.entries(l)) fs.writeFileSync(path.join(dir, `data/${kind}`, f), t);
       await prepare(dir);
       const page = fs.readFileSync(path.join(dir, "index.html"), "utf8");
       const k = JSON.parse(page.match(/<meta name="pokey-data" content='([^']+)'>/)[1]);
       for (const f of [k.engine, ...k.tables, k.flops, "data/engine.wasm"]) assert.ok(fs.existsSync(path.join(dir, f)), f); // the plain engine for pages and scripts of older versions
+      k.of = {};
+      for (const [kind, was] of Object.entries(plain)) {
+        const { files, ...list } = JSON.parse(fs.readFileSync(path.join(dir, k[kind]), "utf8"));
+        assert.deepEqual(list, JSON.parse(was["index.json"]), `${kind}: the list says the same`);
+        for (const [f, p] of Object.entries(files)) assert.equal(fs.readFileSync(path.join(dir, p), "utf8"), was[`${f}.json`], `${kind}: a file keeps every byte`);
+        assert.ok(Object.keys(files).length === 2 && Object.keys(was).every((f) => !fs.existsSync(path.join(dir, `data/${kind}`, f))), `${kind}: and is there only under a name that changes with it`);
+        k.of[kind] = files;
+      }
       const l = entries(JSON.parse(fs.readFileSync(path.join(dir, k.flops), "utf8")));
       assert.ok(l.length && l.every((x) => fs.existsSync(path.join(dir, x.file))));
       assert.ok(page.includes(`href="${k.flops}"`) && !page.includes("data/flops/index.json"), "the list is asked for ahead under its name");
@@ -262,6 +274,11 @@ test("a copy made ready names files that are there, and other names for other co
     assert.notEqual(names[0].engine, names[1].engine);
     assert.notEqual(names[0].set, names[1].set);
     assert.deepEqual(names[0].tables, names[1].tables);
+    for (const [kind, same, other] of [["next", "btn-bb-1", "utg-bb-1"], ["turns", "btn-bb", "btn-bb-cards-1"]]) {
+      assert.equal(names[0].of[kind][same], names[1].of[kind][same]);
+      assert.notEqual(names[0].of[kind][other], names[1].of[kind][other]);
+      assert.notEqual(names[0][kind], names[1][kind]);
+    }
   } finally {
     fs.rmSync(dir, { recursive: true });
   }

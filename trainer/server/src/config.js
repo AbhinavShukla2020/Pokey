@@ -24,7 +24,7 @@ function originFor(origin, host, port) {
 
 /** Values are pasted by hand: spaces, line ends and quotes around them are not part of them. */
 export const clean = (v) => (v || "").trim().replace(/^(["'])(.*)\1$/s, "$2").trim();
-const TYPED = ["PUBLIC_ORIGIN", "OWNER_EMAILS", "ALLOW_EMAILS", "INVITE_CODE", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "SIGNUPS", "CLIENT_IP_HEADER"];
+const TYPED = ["PUBLIC_ORIGIN", "OWNER_EMAILS", "ALLOW_EMAILS", "INVITE_CODE", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "SIGNUPS", "CLIENT_IP_HEADER", "IPHONE_SIGNIN"];
 
 export function readConfig(given = process.env) {
   const env = { ...given, ...Object.fromEntries(TYPED.filter((k) => given[k] !== undefined).map((k) => [k, clean(given[k])])) };
@@ -53,6 +53,8 @@ export function readConfig(given = process.env) {
       secret: (env.GOOGLE_CLIENT_SECRET || "").trim(),
       issuer: "https://accounts.google.com",
       redirect: googleOrigin && googleOrigin + "/api/google/callback",
+      /** The way in for the iPhone app. Any app on a phone can begin and end it in the same way (see google/app in app.js), so only a site whose players use the app has it. */
+      app: yes(env.IPHONE_SIGNIN),
     },
     /** Believe X-Forwarded-For and X-Forwarded-Host. Only right behind a proxy that sets them. */
     trustProxy: yes(env.TRUST_PROXY),
@@ -93,6 +95,8 @@ export function readConfig(given = process.env) {
       tutorPerUser: [30, 60e3],
       ownerPerUser: [600, 60e3],
       exportPerUser: [10, 60e3],
+      challengePerUser: [120, 60e3],
+      newChallengePerUser: [30, 24 * 60 * 60e3],
     },
     /** How many of one person's requests may be under way at once, each held in memory. The app itself sends four documents at a time. */
     atOnce: { sync: 8, doc: 12, tutor: 4, export: 1 },

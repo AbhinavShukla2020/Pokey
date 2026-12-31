@@ -2,7 +2,7 @@
 //
 //   groupsOf(k, board)              the suits of a hand that matter on a board of four: [{key, combos}], the order the files go by
 //   pack(cards) / unpack(text)      the turns of one way through the flop, as trainer/next-card.mjs writes them into data/next/
-//   listed()                        data/next/index.json: {part, pots: {match: [board, ...]}}
+//   listed()                        data/next/index.json: {pots: {match: [board, ...]}}, in the hosted copy with files: {name: its place}
 //   load(x)                         {lines: [{key, steps, bet, eq, cards: [a turn card]}]} of a flop of the library, or null where no turns are stored for this solution of it
 //   bySort(l), rangeSays(l, o)      the cards by what they do to the board, and what they show about both ranges
 //   handOn(l, combo, ...)           what one hand does on every card, and where that changes
@@ -13,8 +13,8 @@
 import { CLASS, COMBOS, RANKS, classFrom, className, deckWithout, parse, pretty, rank, suit } from "./cards.js";
 import { RARE } from "./model.js";
 import { KINDS, kindOn } from "./range-score.js";
-import { CARDS, cardKind, markOf } from "./turns.js";
-import { about } from "./flop-notes.js";
+import { CARDS, cardKind, markOf, placeIn } from "./turns.js";
+import { about, some } from "./flop-notes.js";
 import { sum } from "./util.js";
 
 /* ---------- the file ---------- */
@@ -55,6 +55,50 @@ export function pack(flop, cards) {
     return w > 0 ? Math.round((sum(q.map((y) => y[0] * y[1])) / w) * STEPS) : NONE;
   })).join("")])];
 }
+/** What the big blind does with a hand against a bet, in one digit: see ABOUT_BB. How often it folds goes first: a hand that raises a quarter of the time and folds the rest does not stay in. */
+export const answerOf = (f, c, r) => (r >= 0.65 ? 6 : r >= 0.25 && f <= 0.35 ? 5 : r >= 0.25 && f < 0.65 ? 7 : f >= 0.9 ? 0 : f >= 0.65 ? 1 : f > 0.35 ? 2 : f > 0.1 ? 3 : 4);
+export const ABOUT_BB = "What the big blind does on every turn card behind a stored flop. For each flop: is (which solution of it), and for each way through the flop a list: which bet of the raiser it answers (1 half the pot, 2 the pot, 3 one and a half pots: the one taken most), the big blind's hands, then for every turn card in the order of the other files four things. "
+  + "First, how each hand bets before the raiser acts: one digit a hand, in sevenths, 8 where it cannot be held, or 0 alone where the big blind bets first in under 5% of the cases. Second and third, how often it folds and raises against that bet, in thousandths. Fourth, one digit a hand: 0 folds, 1 mostly folds, 2 both, 3 mostly stays in, 4 stays in, 5 raises a quarter of the time or more and seldom folds, 6 mostly raises, 7 raises a quarter of the time or more and folds about half of it, 8 cannot be held; or 0 alone where the raiser bets so in under 5% of the cases.";
+/** `cards`: [{c, lead: at(combo) -> [weight, share] or null, or null; fold, raise, answer: at(combo) -> [weight, fold, raise] or null, or null}]. */
+export function packBB(flop, size, hands, cards) {
+  const has = Array.from({ length: 169 }, (_, k) => k).filter((k) => MEMBERS[k].some(hands));
+  const digits = (c, at, of) => has.flatMap((k) => groupsOf(k, [...flop, c]).map((g) => {
+    const q = g.combos.map(at).filter(Boolean);
+    const w = sum(q.map((y) => y[0]));
+    return w > 0 ? of((i) => sum(q.map((y) => y[0] * y[i])) / w) : NONE;
+  })).join("");
+  return [size, has.map(className).join(" "), ...cards.flatMap((x) => [x.lead ? digits(x.c, x.lead, (m) => Math.round(m(1) * STEPS)) : 0, plain(x.fold || 0), plain(x.raise || 0), x.answer ? digits(x.c, x.answer, (m) => answerOf(m(1), 1 - m(1) - m(2), m(2))) : 0])];
+}
+/** Map card -> {lead(combo) -> how often it bets first, or null; fold, raise: of all hands, or null where the raiser hardly ever bets so; answer(combo) -> a digit, or null}. */
+export function unpackBB(flop, [size, hands, ...l]) {
+  const has = hands.split(" ").map(classFrom);
+  const like = suitsLike(flop);
+  const stored = cardsToStore(flop);
+  if (stored.length * 4 !== l.length) throw new Error("not all turn cards are there");
+  const cards = new Map();
+  stored.forEach((c, i) => {
+    const [lead, fold, raise, answer] = l.slice(4 * i, 4 * i + 4);
+    const reader = (digits, s) => {
+      let by = null;
+      return (h) => {
+        if (!digits) return null;
+        if (!by) { by = new Map(); let j = 0; for (const k of has) for (const g of groupsOf(k, [...flop, c])) { const q = +digits[j++]; if (q !== NONE) for (const x of g.combos) by.set(x, q); } }
+        const [a, b] = COMBOS[h].map((x) => swap(x, suit(c), s));
+        return by.get(a < b ? (b * (b - 1)) / 2 + a : (a * (a - 1)) / 2 + b) ?? null;
+      };
+    };
+    for (const s of [0, 1, 2, 3].filter((q) => like[q] === suit(c))) {
+      const [first, then] = [reader(lead, s), reader(answer, s)];
+      cards.set(c - suit(c) + s, { hasLead: !!lead, lead: (h) => { const q = first(h); return q === null ? null : q / STEPS; }, fold: answer ? fold / 1000 : null, raise: answer ? raise / 1000 : null, answer: then });
+    }
+  });
+  // Where the big blind hardly ever bets first there are no digits: every hand it holds checks there.
+  const all = [...cards.values()];
+  const none = all.every((o) => !o.hasLead && o.fold === null);
+  const holds = (h) => (none ? has.includes(CLASS[h]) && !COMBOS[h].some((c) => flop.includes(c)) : all.some((o) => (o.hasLead && o.lead(h) !== null) || o.answer(h) !== null));
+  for (const [c, o] of cards) if (!o.hasLead) o.lead = (h) => (!COMBOS[h].includes(c) && holds(h) ? 0 : null);
+  return { size, bet: [0, 50, 100, 150][size], cards };
+}
 const swap = (c, s, t) => (suit(c) === s ? c - s + t : suit(c) === t ? c - t + s : c);
 /** All 49 cards, the highest first. */
 export function unpack(flop, [hands, ...l]) {
@@ -88,9 +132,10 @@ export const sealOf = (x) => { let n = 2166136261; for (const c of markOf(x)) n 
 /** So many flops share a file: about 30 files in all, since a hosted copy may have 512. */
 export const PART = 30;
 const had = new Map();
+const placeOf = placeIn("next", () => get("index"));
 /** A file that did not arrive is asked for again the next time. */
 function get(f) {
-  if (!had.has(f)) had.set(f, fetch(new URL(`../data/next/${f}.json`, import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).catch((e) => (had.delete(f), Promise.reject(e))));
+  if (!had.has(f)) had.set(f, placeOf(f).then((u) => fetch(u)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).catch((e) => (had.delete(f), Promise.reject(e))));
   return had.get(f);
 }
 export const listed = () => get("index");
@@ -106,6 +151,31 @@ export async function load(x) {
   return { lines: Object.entries(o.lines).map(([key, [eq, ...l]]) => {
     const steps = key.split(".").map(Number);
     return { key, steps, bet: steps[1] ? Math.round((x.reply.acts[steps[1]].to / x.pot) * 100) : 0, eq: eq / 1000, cards: unpack(flop, l) };
+  }) };
+}
+
+/** The big blind's side of the same flop: Map key -> unpackBB(), or null where it is not stored. */
+export async function loadBB(x) {
+  const i = ((await listed()).pots[x.match] || []).indexOf(x.board);
+  const o = i < 0 ? null : (await get(`bb-${x.match}-${Math.floor(i / PART) + 1}`))[x.board];
+  return o && o.is === sealOf(x) ? new Map(Object.entries(o.lines).map(([key, l]) => [key, unpackBB(parse(x.board), l)])) : null;
+}
+/** The three questions on a turn card. `does`: the play that is counted, `not`: the other one, `verb` for more or less of it. */
+export const JOBS = {
+  bet: { does: "bets", not: "checks", do: "bet", dont: "check" },
+  lead: { does: "bets", not: "checks", do: "bet", dont: "check" },
+  answer: { does: "stays in", not: "folds", do: "stay", dont: "fold" },
+};
+const STAYS = [0, 0.2, 0.5, 0.8, 1, 0.9, 0.9, 0.5];
+/** One of those questions as a line of its own, so that bySort(), rangeSays() and handOn() serve them all: `bet` and at() are how often the player who is asked bets first, or stays in. */
+export function askedOf(line, bb, job) {
+  if (job === "bet") return { ...line, job };
+  const turned = (y) => [y[1], y[0]];
+  return { ...line, job, eq: 1 - line.eq, size: bb.bet, cards: line.cards.map((x) => {
+    const o = bb.cards.get(x.c);
+    const base = { ...x, eq: 1 - x.eq, strong: turned(x.strong), pairs: turned(x.pairs), lead: 0, bets: x.at };
+    return job === "lead" ? { ...base, bet: x.lead, known: true, at: o.lead }
+      : { ...base, bet: o.fold === null ? 0 : 1 - o.fold, raise: o.raise, known: o.fold !== null, code: o.answer, at: (h) => { const q = o.answer(h); return q === null ? null : STAYS[q]; } };
   }) };
 }
 
@@ -140,6 +210,7 @@ export const helps = (g, eq) => (Math.abs(g.up) >= LINE.up && g.cards.filter((x)
  */
 export function rangeSays(line, { who, foe }) {
   const all = bySort(line).map((g) => ({ ...g, side: helps(g, line.eq) }));
+  const J = JOBS[line.job || "bet"];
   const best = all.filter((g) => g.side > 0).sort((a, b) => b.up - a.up);
   const worst = all.filter((g) => g.side < 0).sort((a, b) => a.up - b.up);
   const named = (l) => l.slice(0, 2).map((g) => `${g.inside} (${cardsSay(g)})`).join(", then ");
@@ -155,13 +226,22 @@ export function rangeSays(line, { who, foe }) {
     const [f, more] = ["strong", "pairs"].flatMap((k) => [[k, how(k, p) >= LINE[k] ? 1 : 0], [k, how(k, 1 - p) <= -LINE[k] ? -1 : 0]]).find(([, m]) => m) || [null, 0];
     const thing = { strong: "two pair or better", pairs: "top pair or better" }[f];
     const why = f ? `${more > 0 ? me : him} has ${thing} ${more > 0 ? "more" : "less"} often than on the other cards${more > 0 ? `, and ${him} ${how(f, 1 - p) < 0 ? "less" : "gains less"}` : `, and ${me} ${how(f, p) < 0 ? "does not lose as much" : "does not"}`}.`
-      : g.id === "blank" && up && line.eq > 0.5 ? `It changes little, so ${who}, who was ahead before it, stays ahead.`
+      : g.id === "blank" && (up ? line.eq > 0.5 : line.eq < 0.5) ? `It changes little, so ${me}, who was ahead before it, stays ahead.`
         : `${me}'s hands do better against ${him}'s as a whole; no single kind of strong hand explains it.`;
     const d = g.bet === null || g.rest.bet === null ? null : g.bet - g.rest.bet;
-    const does = d === null ? `${foe} hardly ever checks there.` : Math.abs(d) < LINE.bet ? `${who} still bets about as often as on the other cards.` : `${who} bets ${d > 0 ? "more" : "less"} often there.`;
-    const figures = [f && `${thing[0].toUpperCase()}${thing.slice(1)}: ${who} ${pc(g[f][0])}, ${foe} ${pc(g[f][1])}; on the other cards ${pc(g.rest[f][0])} and ${pc(g.rest[f][1])}`, d !== null && `${who} bets ${about(g.bet)}, on the others ${about(g.rest.bet)}`].filter(Boolean).join(". ");
+    const does = d === null ? (line.job === "answer" ? `${foe} hardly ever makes this bet there.` : `${foe} hardly ever checks there.`) : Math.abs(d) < LINE.bet ? `${who} still ${J.does} about as often as on the other cards.` : `${who} ${J.does} ${d > 0 ? "more" : "less"} often there.`;
+    const figures = [f && `${thing[0].toUpperCase()}${thing.slice(1)}: ${who} ${pc(g[f][0])}, ${foe} ${pc(g[f][1])}; on the other cards ${pc(g.rest[f][0])} and ${pc(g.rest[f][1])}`, d !== null && `${who} ${J.does} ${about(g.bet)}, on the others ${about(g.rest.bet)}`].filter(Boolean).join(". ");
     return { id: g.id, side: g.side, f, head: `${g.name}: good for ${me}`, text: `${why} ${does}`, figures: `${figures}.` };
   });
+  if (line.job === "lead") {
+    const l = line.cards.filter((x) => x.bet >= LINE.lead).sort((a, b) => b.bet - a.bet);
+    list.unshift(l.length ? { id: "first", head: l.length > line.cards.length / 2 ? `${who} bets first on many cards` : `Where ${who} bets first`, text: `Most of all on ${few(l.slice(0, 6), line.cards)}.${l.length > 6 ? "" : " On all other cards it mostly checks."}`, figures: `Up to ${about(l[0].bet)} of its hands there, ${about(betOn(line.cards))} over all cards.` }
+      : { id: "first", head: `${who} checks nearly always`, text: `On no turn card does ${who} bet first with a good part of its hands. Checking everything is a fine plan here.`, figures: `At most ${about(Math.max(...line.cards.map((x) => x.bet)))} of its hands on any card.` });
+  }
+  if (line.job === "answer") {
+    const l = line.cards.filter((x) => x.known);
+    if (l.length) list.unshift({ id: "price", head: `How much to go on with`, text: `A call has to win ${pc(priceOf(line.size))} of the time to break even, before any bet on the river. ${who} goes on with ${some(betOn(line.cards))} of its hands over all cards.`, figures: `Raises ${about(mean(l, (x) => x.raise))}. Against a bet of ${line.size}% of the pot.` });
+  }
   const lead = line.cards.filter((x) => x.lead >= LINE.lead);
   if (lead.length) list.push({ id: "lead", head: `${foe} may bet first`, text: `${foe} often bets instead of checking on ${lead.length > line.cards.length / 2 ? `most cards, above all on ${few([...lead].sort((x, y) => y.lead - x.lead).slice(0, 4), line.cards)}` : few(lead, line.cards)}. What ${who} does here is after a check.`, figures: `${foe} bets first up to ${about(Math.max(...lead.map((x) => x.lead)))} of the time.` });
   return { head, list };
@@ -175,6 +255,9 @@ export function few(l, all) {
   return words.length === 1 ? words[0] : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 }
 const pc = (x) => `${Math.round(x * 100)}%`;
+
+/** What a call of a bet of so many percent of the pot has to win. */
+export const priceOf = (size) => size / (100 + 2 * size);
 
 /* ---------- one hand ---------- */
 
@@ -202,12 +285,19 @@ export function changeOf(combo, flop, c) {
   if (kind === "over") return ["over", "A higher card comes and does not pair this hand."];
   return ["none", "The card does nothing for this hand itself."];
 }
+/** Why a hand goes on or not, by its share against the hands that bet and the price. */
+function answered(g, s, price, id) {
+  const raises = g.cards.filter((o) => o.raises).length > g.cards.length / 2;
+  if (g.play === "bet") return raises ? (s >= 0.6 ? "It raises there, for value." : s < 0.45 ? "It raises there with little to show: a bluff." : "It often raises there.") : s >= price ? "It has the price to call." : "It wins a little less than the price asks, and hopes for the river.";
+  if (Math.abs(s - price) < 0.02) return "It has just about the price now, and another bet can come on the river.";
+  return s < price ? "It wins too seldom for the price." : "It has the price on paper, but another bet can come on the river, so the call is worth less than it looks.";
+}
 /**
  * One hand on every card. `share`: Map card -> its share of the pot against the big blind's hands if all the money were in; `before`: the same on the flop.
  * {cards: [{x, play, bets, share}] , usual: "bet" | "check" | "both", n: {bet, check, both}, changes: [{play, id, cards, text, figures}]}; null for a hand that does not get here.
  */
 export function handOn(line, combo, flop, { who, foe, share, before }) {
-  const cards = line.cards.map((x) => ({ x, bets: x.known ? x.at(combo) : null })).filter((o) => o.bets !== null).map((o) => ({ ...o, play: playOf(o.bets), share: share.get(o.x.c) }));
+  const cards = line.cards.map((x) => ({ x, bets: x.known ? x.at(combo) : null })).filter((o) => o.bets !== null).map((o) => ({ ...o, play: playOf(o.bets), share: share.get(o.x.c), ...(line.job === "answer" && { raises: [5, 6].includes(o.x.code(combo)) }) }));
   if (!cards.length) return null;
   const n = { bet: 0, check: 0, both: 0 };
   cards.forEach((o) => n[o.play]++);
@@ -229,6 +319,7 @@ export function handOn(line, combo, flop, { who, foe, share, before }) {
     const with_ = (g.play === "bet" ? range >= LINE.bet : range <= -LINE.bet) ? `${who} bets ${range > 0 ? "more" : "less"} with the whole range there, and this hand goes along.` : "";
     const sense = g.play === "bet" ? (s >= 0.6 ? "It is ahead often enough to bet for value." : s <= 0.4 ? "It seldom wins without a bet, so this is a bluff." : "")
       : s <= 0.35 ? "It gives up for now." : s < 0.65 ? "It can still win without a bet." : "It is still ahead of most hands, but it slows down.";
+    if (line.job === "answer") return { ...g, moved: d, range, text: [g.words, Math.abs(d) >= LINE.share ? `Against the hands ${foe} bets it wins ${d > 0 ? "more" : "less"} often than on most cards.` : "", answered(g, s, priceOf(line.size), g.id)].filter(Boolean).join(" "), figures: `Wins ${pc(s)} against the hands ${foe} bets, a call needs ${pc(priceOf(line.size))}.` };
     const none = g.id === "none" && !moved && !with_ ? "Nothing here explains the change, so do not learn it as a rule." : "";
     return { ...g, moved: d, range, text: [g.words, moved, with_, none || sense].filter(Boolean).join(" "), figures: `Wins ${pc(s)} against ${foe}'s hands, ${pc(before)} on the flop. ${who} bets ${about(every + range)} of all hands there, ${about(every)} over all cards.` };
   });

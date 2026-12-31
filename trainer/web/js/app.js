@@ -90,6 +90,12 @@ export async function unopened(el, e, title, again) {
 
 async function route() {
   if (closed) return;
+  // A friend's link with ten hands in it (challenge.js). Behind the #, so that no server ever sees it; taken out of the address at once.
+  const sent = /^#challenge=([\w.-]{1,1400})$/.exec(location.hash);
+  if (sent) {
+    history.replaceState(null, "", "#practice");
+    args = { mode: "challenge", code: sent[1] };
+  }
   const id = location.hash.slice(1);
   const name = SCREENS[id] ? id : "home";
   const opt = args;
@@ -278,8 +284,14 @@ async function start() {
   args = SCREENS[before?.name] && before.opt;
   // Back from Google while signed in: it was to confirm who this is, or it did not work.
   const how = new URLSearchParams(location.search).get("signin");
-  if (how !== null) import("./account.js").then((m) => {
+  if (how !== null) import("./account.js").then(async (m) => {
     m.cameBack();
+    if (how === "join" || how === "link") { // the iPhone app: there is no door that would ask
+      const p = await store.server.call("google/pending").catch(() => null);
+      if (!p?.kind) return toast(m.BACK.expired);
+      m.pend(p);
+      return go("more", { page: "account", sub: "google" });
+    }
     if (how !== "proved") return m.BACK[how] && toast(m.BACK[how]);
     m.proved();
     go("more", { page: "account", sub: "delete" });
