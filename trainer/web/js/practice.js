@@ -671,8 +671,9 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   const cost1 = d.marks || !fresh || !counts(g) || g.tied || g.close ? cost : g.score === 100 ? "" : g.loss ? `Costs about ${value2(g.loss)} on average` : "";
   const sizes = simple && !d.marks && !roughSizes(d) && best.all.length > 1 && isAggro(d.acts[top]) && share(best) > 0.1 ? `When it ${d.acts[top].t === "b" ? "bets" : "raises"}, the solver mostly ${d.acts[top].allin ? "goes all-in" : d.acts[top].t === "b" ? `bets ${actLabel(d.acts[top], { pot: d.pot }).slice(4)} of the pot` : `makes it ${unit().chips(d.acts[top].to)}`}.` : null;
   const talk = playOnly(d, i, g); // the words are about the play alone where the size is not called wrong or has its reason apart
+  const marked = g.size?.mark || (d.street > 0 && isAggro(d.acts[i]) && counts(g) && g.score === 100 && !d.marks ? "unsure" : ""); // a right bet: then its words are for betting (rightBet in plain.js)
   hush();
-  const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i, ...((simple || talk) && { sm: 1 }), ...(g.size && { sized: 1 }) }, { score: g.score, auto: !brief && !e.think?.text, onMatch })); // one question to Claude at a time
+  const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i, ...((simple || talk) && { sm: 1 }), ...(marked && { sized: marked }) }, { score: g.score, auto: !brief && !e.think?.text, onMatch })); // one question to Claude at a time
   thinking = verdictOf(e, { how: { simple: simple || talk }, save: e.keep });
   // Verdict, cost, the reason and the rule come first; the other reasons are one tap away, and stay open once asked for.
   const rest = h("button.btn.small.quiet.pr-rest", { type: "button", "aria-expanded": String(allReasons), onclick: () => {
