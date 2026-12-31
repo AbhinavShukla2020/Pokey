@@ -2,6 +2,7 @@
 // solver is: it comes from a chart the page brings along (first-spots.js), and the solver's own takes its place as soon as it has arrived.
 import { h, fill, draw as roll, felt, uid } from "./util.js";
 import { go } from "./app.js";
+import { ask } from "./files.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { full, unit } from "./setup.js";
@@ -65,7 +66,7 @@ function dealHand(pf, sure, clear) {
 }
 
 let asked = null;
-const brought = () => (asked ??= fetch(new URL("../data/first-why.json", import.meta.url)).then((r) => r.json()));
+const brought = () => (asked ??= ask(new URL("../data/first-why.json", import.meta.url)).then((r) => r.json()));
 /** A decision from one of the charts the page brings along: {spot, d, solver(), words}. `words`: the reasons for each action, brought along as well. `solver()` resolves once the solver's own chart stands behind it. */
 export function early(line, hand) {
   const x = FIRST.find((f) => f.line === line);
