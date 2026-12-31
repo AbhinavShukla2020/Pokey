@@ -67,7 +67,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     });
     await p.evaluate((k) => import("/js/app.js").then((m) => m.go("more", { page: "hand:" + k })), key);
     await p.waitForSelector(".hh-held");
-    ok(!(await p.locator(".judged, .hh-badge").count()) && !/Walk me through/.test(await p.innerText(".hh-side")), `no grade and no advice while the session runs ${at}`);
+    ok(!(await p.locator(".judged, .hh-badge, .hh-whole").count()) && !/Walk me through/.test(await p.innerText(".hh-side")), `no grade and no advice while the session runs ${at}`);
     await shot("held");
     await p.click(".hh-held .btn");
     await p.waitForSelector(".nt-now");
