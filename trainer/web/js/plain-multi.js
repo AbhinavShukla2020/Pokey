@@ -330,12 +330,68 @@ function bluffs(d, t, b, at) {
   ].filter(Boolean).slice(0, 2);
 }
 
+/**
+ * What may have been behind a choice that is surely worse, as an "if", and what breaks that idea here, counted from the solution or from the ranges.
+ * "" where nothing countable answers it: then slip() has the word. thought() in plain.js does the same for two players.
+ */
+function thought(d, t, i, best) {
+  const [k, top] = [KIND(d.acts[i]), KIND(d.acts[best])];
+  if (k === top) return "";
+  const me = own(d);
+  const ahead = `${me[0]} ${verb(me, "is", "are")}`;
+  const many = t.foes.length > 1;
+  const weak = t.ahead <= SAY.less;
+  const pair = read(d.hero.cards, d.board).group >= 2;
+  const else_ = many ? `with ${lower(t.foes.length)} opponents, somebody has a better hand ${t.ahead <= 1 - SAY.sure ? "almost always" : "more often than not"}.` : `${names(d, t.foes)} has a better hand ${t.ahead <= 1 - SAY.sure ? "almost always" : "more often than not"}.`;
+  if (k === "up") {
+    const b = meets(d, i);
+    const raise = d.toCall > 0;
+    const did = raise ? "raised" : "bet";
+    const need = (d.acts[i].to - d.multi.node.bets[d.multi.node.p]) / (d.acts[i].to - d.multi.node.bets[d.multi.node.p] + d.pot);
+    if (!weak) return b?.better >= SAY.calls && b.called >= 0.05 ? `If you ${did} because ${ahead} often ahead: when somebody goes on, it is mostly with a better hand.` : t.ahead < SAY.more ? `If you ${did} because ${me[0]} looked good enough: ${verb(me, "it is", "they are")} ahead of ${crowd(d, t)} only about half the time.` : "";
+    if (pair && b?.better >= SAY.calls && b.called >= 0.05) return `If you ${did} because ${me[0]} looked good enough: when somebody goes on, it is mostly with a better hand.`;
+    if (b && b.all !== null && b.all < need - SAY.spare) return `If you ${did} to make ${many ? "them all" : names(d, t.foes)} fold: that works ${times(b.all)}, and to pay by itself it has to work ${times(need)}.`;
+    if (pair) return `If you ${did} because ${me[0]} looked good enough: ${else_}`;
+    return d.street === 3 && shown(d, t).pair >= SAY.paired ? `If you ${did} to make ${many ? "them all" : names(d, t.foes)} fold: ${many ? "somebody" : names(d, t.foes)} almost always has at least a pair.` : "";
+  }
+  if (k === "c" && top === "f") {
+    if (d.multi.hand.eq === null) return "";
+    const a = aggressor(d);
+    if (pair && weak) return `If you called because ${me[0]} looked good enough: ${else_}`;
+    if (!pair && d.street === 3 && a) return duel(d, a.list).worse <= SAY.few ? `If you called because ${a.name} may be bluffing: hardly any of the hands it ${a.raise ? "raises" : "bets"} here are worse than yours.` : many ? `If you called because ${a.name} may be bluffing: you have to beat everybody still in, and ${else_}` : "";
+    return side(d) < 0 && times(d.multi.hand.eq) !== times(price(d).need) ? `If you called because the price looked good: you win ${times(d.multi.hand.eq)}, and this price needs ${times(price(d).need)}.` : "";
+  }
+  const b = isAggro(d.acts[best]) ? meets(d, best) : null;
+  const paid = b?.worse >= SAY.calls && b.called >= 0.05;
+  if (k === "c") return paid ? "If you called to keep them in: when somebody goes on after a raise, it is mostly with a worse hand, and it pays more." : t.ahead >= SAY.more ? `If you called for fear of a better hand: ${ahead} ahead of ${crowd(d, t)} ${t.ahead >= SAY.sure ? "almost always" : "more often than not"}.` : "";
+  if (k === "f") {
+    if (t.ahead >= SAY.more) return `If you folded for fear of a better hand: ${ahead} ahead of ${crowd(d, t)} ${t.ahead >= SAY.sure ? "almost always" : "more often than not"}.`;
+    const [win, need] = [d.multi.hand.eq, price(d).need];
+    if (side(d) <= 0 || win === null || times(win) === times(need)) return "";
+    return weak ? `If you folded because somebody probably has better: that is true, but you win ${times(win)}, and this price needs only ${times(need)}.` : `If you folded because the ${aggressor(d)?.raise ? "raise" : "bet"} looked strong: you win ${times(win)}, and this price needs only ${times(need)}.`;
+  }
+  if (paid && !weak) return "If you checked for fear of a better hand: when somebody goes on after a bet, it is mostly with a worse one.";
+  if (weak && /makes money/.test(folds(d, t, b, best))) return `If you checked because you are usually behind: ${many ? "they all fold" : `${names(d, t.foes)} folds`} often enough that the bet makes money right there.`;
+  return "";
+}
+/** What the thought has said is not said again below it. */
+const again = (said, s) => /^When somebody goes on after/.test(s) ? /when somebody goes on/.test(said) : /^A bluff has to get past/.test(s) ? /to make .* fold:/.test(said)
+  : /makes money right there/.test(said) && /makes money right there|seldom/.test(s) ? true : /somebody has (?:a )?better|probably has better/.test(said) ? /somebody has (?:a )?better|seldom (?:ahead of|the best)/.test(s) : /^If you (?:folded|called) for fear|only about half the time/.test(said) ? / ahead of .* (?:more often than not|about half the time)\.$|almost always the best hand/.test(s)
+    : /hardly any of the hands/.test(said) ? /^Hardly any of the hands/.test(s) : /this price needs/.test(said) && /(?:^|But y|Y)ou put in /.test(s);
+
 /** What the player's own choice gives up or runs into, when it is surely worse. */
 function slip(d, t, i, best) {
   const [k, top] = [KIND(d.acts[i]), KIND(d.acts[best])];
   const v = d.multi.node;
   const need = d.toCall > 0 ? price(d).need : 0;
-  if (k === top) return `${cap(ING[d.acts[i].t])} is right, but another size does better here.`;
+  if (k === top) {
+    const [mine, other] = [meets(d, i), meets(d, best)];
+    const bigger = d.acts[best].to > d.acts[i].to;
+    const act = d.acts[i].t === "b" ? "bet" : "raise";
+    if (bigger && other?.worse >= SAY.calls) return `${cap(ING[d.acts[i].t])} is right, but this ${act} is too small: when somebody goes on after the bigger one, it is still mostly with a worse hand.`;
+    if (!bigger && mine && other && mine.better - other.better >= 0.1) return `${cap(ING[d.acts[i].t])} is right, but this ${act} is too big: against the smaller one, more of the hands that go on are worse than yours.`;
+    return `${cap(ING[d.acts[i].t])} is right, but another size does better here.`;
+  }
   if (k === "f") return t.ahead >= SAY.more ? "Folding throws away what is usually the best hand." : side(d) > 0 ? "A fold feels safe, but it passes up a good price." : "A fold feels safe, but this hand is good enough to go on.";
   if (k === "x") return t.ahead >= SAY.more ? "Checking misses the bet that worse hands would pay." : "Checking passes up a bet that earns more.";
   if (k === "c" && top === "f") {
@@ -438,9 +494,10 @@ export function plainMulti(d, i, opt = {}) {
     return out("near", [`${cap(ING[d.acts[best].t])} and ${ING[d.acts[near].t]} are too close here for our solution to tell apart, so neither counts as a mistake.`, stand(d, t), behind(d, i)], null);
   }
   const wrong = judge(d.ev, d.limits, i).sure;
-  const why = reasons(d, t, best, i);
+  const idea = wrong ? thought(d, t, i, best) : "";
+  const why = reasons(d, t, best, i).filter((s) => !idea || !again(idea, s));
   // A free showdown is reason enough for a hand in the middle, not for one that is usually ahead; and that others check says nothing about this one.
-  const real = why.slice(1).filter((x) => !/^Nearly all your hands/.test(x) && !(t.ahead >= SAY.more && /showdown for free/.test(x)));
+  const real = idea ? [idea] : why.slice(1).filter((x) => !/^Nearly all your hands/.test(x) && !(t.ahead >= SAY.more && /showdown for free/.test(x)));
   const verdict = real.length ? "" : `Beyond that, no single reason for ${ING[d.acts[best].t]} stands out.`;
-  return out("reason", [wrong && under(judged(d, i, opt), slip(d, t, i, best)), ...why, verdict, wrong && d.street === 1 && "Flops with this many players are solved roughly, so this is very likely, not certain."], KIND(d.acts[best]));
+  return out("reason", [wrong && under(judged(d, i, opt), idea || slip(d, t, i, best)), ...why, verdict, wrong && d.street === 1 && "Flops with this many players are solved roughly, so this is very likely, not certain."], KIND(d.acts[best]));
 }
