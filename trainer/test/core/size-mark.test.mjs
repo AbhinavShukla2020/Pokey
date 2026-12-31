@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
-const { attempt, counts, grade, labelOf, toneOf } = await import("../../web/js/model.js");
+const { attempt, counts, grade, labelOf, toneOf, unsureSay } = await import("../../web/js/model.js");
 const { gradeAnswer, markOfStored, scoreOf, sizeKept, sizeMark, sizeOpen, sizesOf, tooWhat, wrongSize } = await import("../../web/js/size-mark.js");
 const { noLonger } = await import("../../web/js/guessed-answers.js");
 const { flatten } = await import("../../web/js/leaks.js");
@@ -97,6 +97,14 @@ test("grade() itself: another size of a river bet is neither right nor wrong, be
   for (const i of [2, 3]) assert.ok(grade(d, i).anySize && grade(d, i).loss === null);
   assert.ok(counts(grade(d, 0)) && grade(d, 0).score < 60, "a check that loses 20% of the pot");
   assert.ok(counts(grade(spot([1, 0, 0, 0], [6, 4, 3, 2], river), 2)), "a bet that should be a check");
+  // The bet is right and this very size earns less than a check: nothing says "right".
+  const low = spot([0, 1, 0, 0], [5, 6, 5.6, 2], river);
+  const u = gradeAnswer(low, 3);
+  assert.deepEqual([u.grade, u.loss, u.under, u.size, labelOf(u), counts(u)], ["unsure", null, "bet", undefined, "Not graded", false]);
+  assert.match(unsureSay(u), /^A bet is right here, but this size earns less than a check/);
+  assert.equal(flatten([{ start: 1, hands: [{ ...kept(low, 3), t: 1 }] }]).length, 0);
+  assert.equal(flatten([{ start: 1, hands: [{ ...kept(low, 3), sz: "u", pg: "best", t: 1 }] }]).length, 0, "kept as right for a day");
+  assert.equal(gradeAnswer(low, 2).score, 100, "above the check, the play is right and the size open");
   // Whether to bet is in doubt, 5% behind a check. A size far behind the check is wrong as a play, as before.
   const near = spot([1, 0, 0, 0], [6, 5.5, 4, 2], river);
   assert.ok(!counts(grade(near, 1)) && !grade(near, 1).anySize);

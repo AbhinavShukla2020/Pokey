@@ -122,7 +122,7 @@ export function dropHands(keys) {
 }
 /** A grade as a round mark with its word. */
 const badge = (g, on = "") => h("span.hh-badge", { class: toneOf(g) }, h("i", icon(markOf(g))), on ? on + labelOf(g).toLowerCase() : labelOf(g));
-const gradeTop = (g, u = writer(0), { loss } = g) => h("div.hh-grade", { class: toneOf(g) }, h("i", icon(markOf(g))), h("b", labelOf(g)), !counts(g) && h("span", g.anySize ? "which size is best cannot be told here" : g.tied || g.deep || g.near !== undefined ? "it does not count for or against you" : "the solver's own answer is in doubt here"), loss >= 0.005 && h("span", `costs about ${u.money ? u.say(loss) : `${loss.toFixed(2)} bb`}`));
+const gradeTop = (g, u = writer(0), { loss } = g) => h("div.hh-grade", { class: toneOf(g) }, h("i", icon(markOf(g))), h("b", labelOf(g)), !counts(g) && h("span", g.under ? `a ${g.under} is right, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and which size is right cannot be told well enough` : g.anySize ? "which size is best cannot be told here" : g.tied || g.deep || g.near !== undefined ? "it does not count for or against you" : "the solver's own answer is in doubt here"), loss >= 0.005 && h("span", `costs about ${u.money ? u.say(loss) : `${loss.toFixed(2)} bb`}`));
 const tiny = (cs) => h("span.hh-tiny", { role: "img", "aria-label": prettyAll(cs) }, cs.map((c) => h("i", { class: "s-" + "cdhs"[c & 3], "aria-hidden": "true" }, face(c))));
 const won = (hand) => { const u = unitOf(hand); return u.money ? `${hand.net > 0 ? "+" : ""}${u.say(hand.net)}` : `${signed(hand.net, 1)} bb`; };
 const money = (hand) => hand.net !== null && h("span.num", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "soft" }, won(hand));

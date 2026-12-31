@@ -36,8 +36,8 @@ const compare = (d, bad, say) => {
       continue;
     }
     // The play is right and only its size is open: the first words are about the play, and the plain ones say what is open.
-    if (g.anySize) {
-      if (text || !/Which size is best cannot be told here|smaller sizes is best cannot be told/.test(why(d, i).plain.text)) bad.push(`size left open, and not said: ${why(d, i).plain.text}\n${say(d)}`);
+    if (g.anySize || g.under) {
+      if (text || !/Which size is best cannot be told here|smaller sizes is best cannot be told|cannot tell well enough which size is right/.test(why(d, i).plain.text)) bad.push(`size left open, and not said: ${why(d, i).plain.text}\n${say(d)}`);
       continue;
     }
     if (text !== (g.grade === "unsure" && g.near === undefined)) bad.push(`${text ? "text" : "grade"} alone is unsure (${g.grade}, ${d.unsure}): ${why(d, i).lines[0]}\n${say(d)}`);

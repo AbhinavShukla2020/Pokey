@@ -48,7 +48,7 @@ const costly = (d, loss) => ((x, m) => (x < Math.max(0.025, 2 * m) ? "inaccuracy
 
 export function gradeAnswer(d, i, { simple = false } = {}) {
   const g = grade(d, i, { simple });
-  if (simple || !d.street || sizesOf(d, i).length < 2) return g;
+  if (simple || !d.street || sizesOf(d, i).length < 2 || g.under) return g; // `under`: the size earns less than no bet, so nothing here reads "right"
   const play = grade(d, i, { simple: true });
   if (!right(play)) return g;
   const size = sizeMark(d, i);
@@ -95,7 +95,7 @@ export function gradeStored(a) {
 function stored(a) {
   const old = a.sz ? null : again(a);
   const size = a.sz ? { mark: { w: "wrong", f: "fine", u: "unsure" }[a.sz], best: a.sb ?? null, loss: a.sl ?? null, ...(a.sn && { never: true }) } : old?.size;
-  if (!size) return null;
+  if (!size || (a.sz === "u" && again(a)?.under)) return null; // kept before `under` was told apart
   const wrong = size.mark === "wrong";
   const grade = a.sz ? a.pg || a.g : wrong && counts(a.g) && GRADES[a.g].score < 100 ? a.g : old.grade;
   // Nothing was lost by a play that was right with a size that cannot be judged, and no number is given where nobody bets that size.
@@ -107,9 +107,10 @@ function stored(a) {
  * What is stored stays.
  */
 export function sizeOpen(a) {
-  if (!(a?.s > 1) || a.sm || a.sz || a.np > 2 || /^mw/.test(a.k || "") || !counts(a.g) || !Array.isArray(a.e) || !Array.isArray(a.f) || !Array.isArray(a.acts) || a.e.length !== a.acts.length || !/^[br]/.test(a.acts[a.a] || "")) return false;
+  if (!(a?.s > 1) || a.sm || (a.sz && a.sz !== "u") || a.np > 2 || /^mw/.test(a.k || "") || !counts(a.g) || !Array.isArray(a.e) || !Array.isArray(a.f) || !Array.isArray(a.acts) || a.e.length !== a.acts.length || !/^[br]/.test(a.acts[a.a] || "")) return false;
   const all = a.f.reduce((x, y) => x + y, 0) || 1;
-  return !!grade({ street: a.s, board: a.b || [], pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), freq: a.f.map((x) => x / all), ev: a.e, hero: { cards: a.c || [], seat: 0 }, view: { exploit: a.off || 0 } }, a.a).anySize;
+  const g = grade({ street: a.s, board: a.b || [], pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), freq: a.f.map((x) => x / all), ev: a.e, hero: { cards: a.c || [], seat: 0 }, view: { exploit: a.off || 0 } }, a.a);
+  return !!(g.anySize || g.under);
 }
 /** The size mark of a stored answer: {mark, best, loss}, or null where there was no question of size. */
 export const markOfStored = (a) => gradeStored(a)?.size || null;

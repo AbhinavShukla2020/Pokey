@@ -469,6 +469,7 @@ export const optionWord = (hand, a, write = inChipsOf) => ({ f: "fold", x: "chec
 export const brief = (x) => ({ at: x.at, street: x.street, state: x.state, from: x.from, why: x.why || "", ...(x.state === "done" && { acts: x.d.acts, f: x.d.freq.map((q) => Math.round(q * 1000) / 1000), e: x.d.ev && x.d.ev.map((q) => Math.round(q * 100) / 100), pot: x.d.pot, i: x.chosen, exploit: x.exploit ?? null, spread: x.spread ?? null, players: x.players ?? null }) });
 
 const graded = (x) => {
+  if (x.g.under) return ` A ${x.g.under} is right here, but this size earns less than ${x.g.under === "bet" ? "a check" : "not raising"}, and which size is right cannot be told well enough. So it gets no grade.`;
   if (x.g.anySize) return ` ${x.d.acts[x.chosen].t === "b" ? "Betting" : "Raising"} is right. The size is not judged, because which one is best cannot be told.`;
   const near = nearly(x.g, x.d, x.chosen);
   return x.g.tied ? ` The app shows "${labelOf(x.g)}" and gives no grade. ${near.say}` : near ? ` ${near.say} The label ${GRADES[x.g.grade].label} is from before that was known.` : ` Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;
