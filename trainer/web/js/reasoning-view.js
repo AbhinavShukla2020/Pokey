@@ -27,6 +27,6 @@ export function sizesView(s, act) {
         h("details.pg-ways", h("summary", h("span", k.proof.length === 1 ? "One of your hands" : "Your hands")), k.proof.map((a) => act.example(a, ""))))
       : h("p", "You do not lean to big or small bets so far."),
     act.sizeless && h("p.soft", "You answer with \u201cAction only\u201d, so most of your bets have no size to check. \u201cExact sizes\u201d is in the practice settings."),
-    h("p.soft", "Only right bets on the turn count, and only where the size could be judged. On flops and rivers it is not."),
+    h("p.soft", "Only right bets on the turn count, and only where the size could be judged. Flops are left out here, because only a bet that is far too big is marked there. On the river no size is judged."),
     act.drill && h("button.btn", { type: "button", onclick: act.drill }, "Practise: how much to bet"));
 }

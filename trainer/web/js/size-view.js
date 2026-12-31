@@ -15,7 +15,7 @@ import { unit } from "./setup.js";
 import { why } from "./why.js";
 
 const told = {}; // the answer under which it was said that a size cannot be judged: once a visit, for each street and for raises
-const UNSURE = { flop: "On this flop we grade that you bet, not how much.", river: "On the river we grade that you bet, not how much.", raise: "We grade that you raise, not how much.", turn: "No clear mistake in the size. Which one is best is too close to tell." };
+const UNSURE = { flop: "We cannot tell reliably whether this size is right for this hand.", river: "On the river we grade that you bet, not how much.", raise: "We grade that you raise, not how much.", turn: "No clear mistake in the size. Which one is best is too close to tell." };
 
 export function sizeRows(e, { amount, value }) {
   const { d, i, g } = e;
@@ -26,9 +26,10 @@ export function sizeRows(e, { amount, value }) {
     const k = d.acts[i].t === "r" ? "raise" : ["", "flop", "turn", "river"][d.street];
     return h("div.sz-rows", play, (told[k] ??= e) === e && h("p.soft.sz-quiet", UNSURE[k]));
   }
-  if (!wrongSize(g)) return h("div.sz-rows", play, row("ok", "check", "Size:", "right"));
+  // A fine size on a flop is about as good as any that is offered, which is less than the best one: with a half pot to choose the solver often takes that (bot/eval/SIZE-FLOP.md).
+  if (!wrongSize(g)) return h("div.sz-rows", play, d.street === 1 ? row("ok", "check", "Size:", "fine", ". No size offered here is clearly better") : row("ok", "check", "Size:", "right"));
   // Two sizes can be worth the same: the one the solver takes most is named as well, or the screen would mark another one as best.
-  const better = sizesOf(d, i).filter((j) => j !== i && (j === g.size.best || sizeMark(d, j).mark === "fine"));
+  const better = sizesOf(d, i).filter((j) => j !== i && (j === g.size.best || (d.street > 1 && sizeMark(d, j).mark === "fine")));
   return h("div.sz-rows", play, row("bad", "cross", "Size:", `too ${tooWhat(d, i, g.size)}`, [g.size.never ? ". The solver never bets this size here" : g.size.loss >= 0.005 && `, costs ${value(g.size.loss)}`, h("span.sz-better", "Better: ", h("b", better.map((j) => amount(d.acts[j])).join(" or ")))]));
 }
 

@@ -7,6 +7,7 @@ import { worthWords } from "./defend.js";
 import { levelOf, needsPlay, sayUp, threeBetOf } from "./bb-exact.js";
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
+import { sizeMark } from "./size-mark.js";
 import { deepOnes, isHint, ROUGH, byPrice, kindOf, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin, wrongLine, rangesSay, lateOpen, roughSizes, SIZES_SAY } from "./model.js";
 import { crowdFacts, crowdView, markLine, openLine, replies, roughOf } from "./tutor-crowd.js";
 import { unit } from "./setup.js";
@@ -233,7 +234,11 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   ];
   if (d.board.length) out.push(`Board: ${prettyAll(d.board)} (${texture(d.board).join(", ")}).`);
   if (d.history?.length) out.push(`Action so far: ${d.history.join("; ")}.`);
-  if (roughSizes(d)) out.push(SIZES_SAY);
+  if (roughSizes(d)) {
+    out.push(SIZES_SAY);
+    const m = !simple && d.acts?.[chosen] && sizeMark(d, chosen);
+    if (m?.mark === "wrong") out.push(`One thing about the size is reliable here: the player's bet is clearly too big for this hand, about ${m.loss.toFixed(2)} bb behind ${opts[m.best]}. That betting is right and this size is too big may both be said. Do not call the smaller size the best one.`);
+  }
   if (!d.multi && (d.street === 3 || (d.street === 2 && d.toCall > 0)) && d.acts?.filter(isAggro).length > 1) out.push(`Which size is best ${d.street === 3 ? "on the river" : "for a raise"} cannot be told reliably from this solution. Judge whether to ${d.toCall > 0 ? "raise" : "bet"} at all, and never call a size wrong, right or better.`);
   let pot = `The pot is ${bb(d.pot)} bb including all bets, and the player has ${bb(d.seats[d.hero.seat].stack)} bb behind.`;
   if (d.toCall > 0 && d.acts?.some((a) => a.t === "c")) pot += ` It costs ${bb(d.toCall)} bb to call, ${price(d).win < d.pot - 0.01 ? `and only ${bb(price(d).win)} bb of the pot can be won, because the bet is larger than the stack, ` : ""}so a call needs ${pct(price(d).need)} equity to break even${d.street === 3 || others.every((s) => s.stack < 0.01) ? "" : " before later streets are counted"}.`;

@@ -11,7 +11,7 @@
 //   scoreOf(a)         -> the points of a stored answer by the same rule, old ones too, or null where it counts for nothing
 //
 // Turns: lateSize(), a rule of its own, chosen and judged against solves with twice as many sizes. Rivers: always "unsure", since their rule failed.
-// Flops: the rule of menu.js, with switches of its own (FLOP_SIZES). While those are off it is always "unsure", and no best size is named (SIZES_SAY in model.js).
+// Flops: the rule of menu.js, with switches of its own (FLOP_SIZES): "fine" is no more than about as good as any size offered, "wrong" is only ever too big, and most sizes are "unsure".
 import { sum } from "./util.js";
 import { COMBOS, read } from "./cards.js";
 import { strength } from "./dealer.js";

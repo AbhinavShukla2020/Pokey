@@ -6,6 +6,8 @@ const { attempt, counts, grade, labelOf, toneOf } = await import("../../web/js/m
 const { gradeAnswer, markOfStored, scoreOf, sizeKept, sizeMark, sizeOpen, sizesOf, tooWhat, wrongSize } = await import("../../web/js/size-mark.js");
 const { noLonger } = await import("../../web/js/guessed-answers.js");
 const { flatten } = await import("../../web/js/leaks.js");
+const { THREE } = await import("../../web/js/menu.js");
+const { decisionFacts } = await import("../../web/js/tutor-facts.js");
 const { parse } = await import("../../web/js/cards.js");
 
 const spot = (freq, ev, more = {}) => ({
@@ -33,9 +35,22 @@ test("a wrong play has no word on its size, and no size counts without sizes", (
   const b = spot([0, 1, 0, 0], [4, 6, 5.6, 4.6]);
   assert.equal(gradeAnswer(b, 3, { simple: true }).score, 100);
 });
-test("flops: no mark and no best size while the rule of menu.js is off", () => {
-  const d = spot([0, 1, 0, 0], [4, 6, 5.6, 4.6], { street: 1, board: parse("Kd8c5h") });
-  assert.deepEqual(sizeMark(d, 3), { mark: "unsure", best: null, loss: null });
+test("flops: only a bet that is far too big is wrong, and only where the rule was tested", () => {
+  const flop = (more) => spot([0, 0.9, 0.1, 0], [4, 6, 5.9, 5], { street: 1, board: parse("Kd8c5h"), key: "btn-bb-Kd8c5h|0", view: { exploit: 0.001, close: THREE, source: "library" }, ...more });
+  const none = { mark: "unsure", best: null, loss: null };
+  const d = flop({});
+  assert.equal(sizeMark(d, 1).mark, "fine");
+  assert.deepEqual(sizeMark(d, 2), none);
+  const g = gradeAnswer(d, 3);
+  assert.deepEqual([g.size.mark, g.size.best, tooWhat(d, 3, g.size), labelOf(g)], ["wrong", 1, "big", "Wrong size"]);
+  assert.ok(g.score >= 50 && g.score < 100);
+  assert.equal(scoreOf(kept(d, 3)), g.score, "kept with its points");
+  assert.match(decisionFacts(d, 3).join(" "), /clearly too big for this hand, about 1\.00 bb behind/);
+  assert.doesNotMatch(decisionFacts(d, 2).join(" "), /too big/);
+  assert.deepEqual(sizeMark(flop({ key: "btn-sb3-Kd8c5h|0" }), 3), none, "another pot");
+  globalThis.pokeyFlopSizes = { wrong: false, fine: false };
+  assert.deepEqual(sizeMark(d, 3), none, "and nothing with the switch off");
+  delete globalThis.pokeyFlopSizes;
 });
 test("kept answers, new and old, have the same points as on the day", () => {
   const d = spot([0, 1, 0, 0], [4, 6, 5.6, 4.6]);
