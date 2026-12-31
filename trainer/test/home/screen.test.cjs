@@ -177,6 +177,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(/today's session/i.test(await lead(p)), "a skipped check does not come back");
   await p.goto(url + "#more");
   await p.click(".mo-tile:has-text('Settings')");
+  await p.waitForSelector(".mo-fold");
+  for (const x of (await p.locator(".mo-fold:not([open]) > summary").all()).reverse()) await x.click(); // on a phone the groups are closed rows
   await p.locator(".mo-row", { hasText: "Starting check" }).locator("button").click();
   await p.waitForSelector(".ck .act");
   ok(true, "it can be taken from More");

@@ -138,7 +138,8 @@ const DATA = { "pokey:sessions:r1": run };
     });
     await test(`memory ${name}`, { size, dark, at: "#settings", data: { "pokey:meta:tutor-memory": { kind: "tutor-memory", list: [{ id: "l-short", kind: "likes", text: "Prefers short answers", t: NOW, n: 1 }, { id: "s-turn-barrel", kind: "struggled", text: "Turn barrels", t: NOW, n: 1 }, { id: "e-cbet", kind: "explained", text: "C-betting", t: NOW, n: 2 }], gone: {}, heard: {} } } }, async (p) => {
       if (!(await p.locator(".tm-memory").count())) await p.evaluate(async () => (await import("/js/app.js")).go("more", { page: "settings" }));
-      await p.waitForSelector(".tm-memory", { timeout: 8000 });
+      await p.waitForSelector(".tm-memory", { state: "attached", timeout: 8000 });
+      await p.locator(".mo-fold:not([open]) > summary", { hasText: "The tutor" }).click({ timeout: 1000 }).catch(() => {}); // a closed row on a phone
       await p.locator(".tm-memory").scrollIntoViewIfNeeded();
       await p.evaluate(() => document.querySelector(".tm-memory").scrollIntoView());
       await p.shot("memory-" + tag);
