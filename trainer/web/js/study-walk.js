@@ -512,13 +512,13 @@ export function walk(el, o) {
       const t = totals(v, sorted, one !== null ? [one] : hand ? members(pos.k) : everyCombo);
       const what = hand ? `with ${one !== null ? prettyAll([...COMBOS[one]].reverse()) : className(pos.k)}` : own.mine && own.c.on ? "filtered hands" : "whole range";
       const has = hand && (one !== null ? eq?.by[me].get(one) : own.c.all[pos.k]?.eq);
-      const worth = (x) => (v.unpriced ? [] : [`EV ${evs(x)}`]);
+      const worth = (x) => (v.unpriced || t?.alone ? [] : [`EV ${evs(x)}`]);
       fill(acts, h("div.stackv.over",
         h("div.wk-say", { class: hand || own.c.on ? "" : "whole" }, h("h3", hand ? `${names[me]} ${what}` : `${names[me]}, ${what}`), hand ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : h("span.soft.num", t ? [count(t.n), ...worth(own.c.on ? t.ev : v.ev)].join(", ") : "")),
-        tiles(v.acts, t ? t.freq : null, { ev: v.unpriced || !t || pricing ? null : hand ? t.evs : t.taken, combos: hand ? undefined : t?.n ?? 0, pot: v.pot, chosen: pos.steps[st.length], onPick: follow, onPeek: own.mine && ((i) => { peek = i; own.work(); own.grid.paint(); }) }),
-        v.hint ? h("p.notice", HINT_SAY) : v.ungraded === "pot" ? h("p.notice", SHUT_SAY) : offLine({ street: v.street, view: v }) && h("p.notice", RARE_SAYS),
+        tiles(v.acts, t ? t.freq : null, { ev: v.unpriced || !t || t.alone || pricing ? null : hand ? t.evs : t.taken, combos: hand ? undefined : t?.n ?? 0, pot: v.pot, chosen: pos.steps[st.length], onPick: follow, onPeek: own.mine && ((i) => { peek = i; own.work(); own.grid.paint(); }) }),
+        pricing && costGate(v, { sure: o.sure, tree: o.tree }) ? null : v.hint ? h("p.notice", HINT_SAY) : v.ungraded === "pot" ? h("p.notice", SHUT_SAY) : offLine({ street: v.street, view: v }) && h("p.notice", RARE_SAYS),
         !t ? h("p.notice", hand ? `The filter leaves no ${className(pos.k)}.` : "No hand fits the filter.")
-          : hand ? h("div.act-foot", h("p.soft.small.num", [has > 0 && `${pct(has)} equity`, ...(v.unpriced || pricing ? [] : [`worth ${evs(t.ev)}`])].filter(Boolean).join(", ")), tutorLink(async () => says.told(await topic(v, st, pos.k)), `Ask about ${className(pos.k)}`))
+          : hand ? h("div.act-foot", h("p.soft.small.num", [has > 0 && `${pct(has)} equity`, ...(v.unpriced || t.alone || pricing ? [] : [`worth ${evs(t.ev)}`])].filter(Boolean).join(", ")), tutorLink(async () => says.told(await topic(v, st, pos.k)), `Ask about ${className(pos.k)}`))
             : picked && h("p.soft.small", `${names[me]} never has ${className(pos.k)} here, so these are the numbers of the whole range.`)), groupBox, cardStep, says.el, cardsBox);
       drawCards();
       sayGroup(hand);
@@ -551,7 +551,7 @@ export function walk(el, o) {
       return h("div.stackv", first(), kindsPanel({ v, p, names, others: [1 - p], eq, filter: pos.filter, refilter }), extra.range, note?.querySelector(".sn-text,.sn-rest") && note, askAll());
     };
     const practise = () => h("div.stackv",
-      h("div.wrap.wk-links", o.drill && drillLink(o.drill(v)), priceable && !pricing && h("button.btn.small", { type: "button", onclick: () => { pos.only = null; pos.who = null; pos.lens = "cost"; render(); if (innerWidth <= 760) scrollTo(0, 0); } }, "What a mistake costs"), o.plan && planLink(() => o.plan(v, st))),
+      h("div.wrap.wk-links", o.drill && drillLink(o.drill(v)), priceable && !pricing && !costGate(v, { sure: o.sure, tree: o.tree }) && h("button.btn.small", { type: "button", onclick: () => { pos.only = null; pos.who = null; pos.lens = "cost"; render(); if (innerWidth <= 760) scrollTo(0, 0); } }, "What a mistake costs"), o.plan && planLink(() => o.plan(v, st))),
       extra.practise);
     /** What can wait. */
     const over = () => h("div.stackv", first(), extra.more, o.note?.(bar.spot(), st),
@@ -560,9 +560,10 @@ export function walk(el, o) {
 
     /** Questions about this decision. The chart is covered until each is answered. */
     let asked = null;
+    const gradeless = !!v.hint || (v.street === 1 && v.ungraded === "pot");
     const quiz = () => (asked = quizPanel({
       // Against a strategy set by the player the answers are not the stored ones, so Practice could not deal or grade them again.
-      deal: postDealer(v, names, o.title, o.quizId && !o.tree.lock ? `${o.quizId}|${st.join(".")}` : ""), keep: !!o.quizId && !o.tree.lock,
+      deal: postDealer(v, names, o.title, o.quizId && !o.tree.lock ? `${o.quizId}|${st.join(".")}` : ""), keep: !!o.quizId && !o.tree.lock && !gradeless, shut: gradeless,
       onAsk: () => (frame.classList.add("asking"), shown.forEach((s) => s.grid.mark(null))),
       onTold: (d) => (frame.classList.remove("asking"), shown.forEach((s) => s.mine && s.grid.mark(CLASS[comboOf(d)]))),
       why: (d) => { const c = comboOf(d); choose(CLASS[c]); pos.combo = c; drawTab(); drawActs(); },
@@ -652,6 +653,7 @@ export function walk(el, o) {
     const gone = (x) => !(reach[x] > 0) || COMBOS[x].some((y) => v.board.includes(y));
     const list = pool.sort((x, y) => (alone ? gone(x) - gone(y) : c.reach[y] - c.reach[x])).slice(0, alone ? 12 : 48);
     const t = acting ? totals(v, reach, alone ? members(k) : everyCombo.filter((x) => c.reach[x] > 0)) : null;
+    if (alone && pool.every(gone)) return h("p.soft.empty", `${names[p]} has no ${className(k)} here, in any suits.`);
     const has = sum(pool.map((x) => c.reach[x]));
     const only = alone && pos.combo !== null && CLASS[pos.combo] === k && reach[pos.combo] > 0 ? pos.combo : null;
     const tile = (x) => comboTile({ combo: x, board: v.board, w: reach[x], f: acting ? v.at(x) : null, acts: v.acts, pot: v.pot, eq: eq?.by[p].get(x), each: alone, ev: !v.unpriced, dim: !c.reach[x], pressed: alone && acting ? only === x : undefined,
@@ -659,10 +661,10 @@ export function walk(el, o) {
     const one = acting && alone && t ? suitsOf(v, reach, k, only)?.c ?? null : null;
     return h("div.stackv", one !== null && storyPanel({ tree: o.tree, steps: pos.steps, names, title: o.title, p, c: one, at: st.length, goTo, on: (c2, open) => dealOn(p, c2, open) }),
       h("div.wk-say", h("h3", alone ? `${className(k)} by suit` : "Hands in the filter"), h("span.soft.num", count(has))),
-      !alone && t && !v.unpriced && h("p.soft.num", `On average EV ${evs(t.ev)}.`),
+      !alone && t && !t.alone && !v.unpriced && h("p.soft.num", `On average EV ${evs(t.ev)}.`),
       h("div.combo-tiles", list.map(tile)),
       pool.length > list.length && h("p.soft.small", `The ${list.length} most common of ${pool.length}.`),
-      acting && alone && t && !v.unpriced && whyPanel({ tree: o.tree, v, st, names, mine: (only !== null ? [only] : members(k)).filter((x) => reach[x] > 0 && v.at(x)).map((x) => [x, reach[x]]), label: only !== null ? prettyAll([...COMBOS[only]].reverse()) : className(k) }));
+      acting && alone && t && !t.alone && !v.unpriced && whyPanel({ tree: o.tree, v, st, names, mine: (only !== null ? [only] : members(k)).filter((x) => reach[x] > 0 && v.at(x)).map((x) => [x, reach[x]]), label: only !== null ? prettyAll([...COMBOS[only]].reverse()) : className(k) }));
   }
 
   function dealing(p, st) {
@@ -781,7 +783,7 @@ export function walk(el, o) {
     if (k !== undefined) {
       const mine = members(k).filter((c) => v.reach[v.player][c] > 0 && v.at(c));
       const a = totals(v, v.reach[v.player], mine);
-      if (a) facts.push(`The hand in question is ${className(k)}: ${v.acts.map((x, i) => `${bareLabel(x, { pot: v.pot })} ${pct(a.freq[i])}${v.unpriced ? "" : ` (EV ${a.evs[i].toFixed(2)})`}`).join(", ")}.`);
+      if (a) facts.push(`The hand in question is ${className(k)}: ${v.acts.map((x, i) => `${bareLabel(x, { pot: v.pot })} ${pct(a.freq[i])}${v.unpriced || a.alone ? "" : ` (EV ${a.evs[i].toFixed(2)})`}`).join(", ")}.`);
       if (mine.length > 1) facts.push("By combo: " + mine.map((c) => `${prettyAll([...COMBOS[c]].reverse())} ${v.acts.map((x, i) => `${bareLabel(x, { pot: v.pot })} ${pct(v.at(c).freq[i])}`).join("/")}`).join("; ") + ".");
     }
     facts.push("EVs count from this decision on, so folding is 0. Only the listed bet sizes were allowed.");
