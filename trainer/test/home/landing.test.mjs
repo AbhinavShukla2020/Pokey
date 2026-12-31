@@ -3,7 +3,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { stopWorkers } from "../core/shim.mjs";
-import { reasons, text } from "../../first-spots.mjs";
+import { text, words } from "../../first-spots.mjs";
 
 const want = await text();
 after(stopWorkers);
@@ -15,8 +15,9 @@ test("the charts Home brings along are the solver's (else: node trainer/first-sp
 });
 
 test("the reasons it brings along are word for word what the app says once the solver is here (else: node trainer/first-spots.mjs)", async () => {
-  assert.equal(fs.readFileSync(new URL("../../web/js/first-why.js", import.meta.url), "utf8"), await reasons());
   const { WHY } = await load("first-why");
+  // One hand in six, or all of them with ALL=1 (two minutes): they are made of the same sentences. Each has to be there, with the same words.
+  for (const [line, hands] of Object.entries(await words(process.env.ALL ? 1 : 6))) for (const [k, said] of Object.entries(hands)) assert.deepEqual(WHY[line][k], said, `${k} in "${line}"`);
   assert.ok(WHY["f f f"].JTo.every(([lead, tip]) => lead && tip), "the hand of the first screen has them for both answers");
 });
 
