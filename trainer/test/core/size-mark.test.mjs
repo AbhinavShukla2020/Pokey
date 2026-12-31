@@ -8,7 +8,7 @@ const { flatten } = await import("../../web/js/leaks.js");
 const { parse } = await import("../../web/js/cards.js");
 
 const spot = (freq, ev, more = {}) => ({
-  street: 3, board: parse("Kd8c5h2s9c"), pot: 10, toCall: 0, acts: [{ t: "x" }, { t: "b", to: 3.3 }, { t: "b", to: 7.5 }, { t: "b", to: 13 }], freq, ev, key: "f:test", drill: "river-bet", title: "Test", history: [], line: [],
+  street: 2, board: parse("Kd8c5h2s"), pot: 10, toCall: 0, acts: [{ t: "x" }, { t: "b", to: 3.3 }, { t: "b", to: 7.5 }, { t: "b", to: 13 }], freq, ev, key: "f:test", drill: "river-bet", title: "Test", history: [], line: [],
   hero: { seat: 0, cards: parse("KhQh") }, seats: [{ name: "BTN", bet: 0, stack: 90 }, { name: "BB", bet: 0, stack: 90 }], view: { exploit: 0.001, mix: [0.4, 0.2, 0.2, 0.2], close: 0.01 }, ...more,
 });
 const kept = (d, i) => { const g = gradeAnswer(d, i); return JSON.parse(JSON.stringify({ ...attempt(d, i, sizeKept(d, i, g)) })); };
@@ -57,4 +57,20 @@ test("a size that nobody bets: wrong, without an amount", () => {
   assert.equal(markOfStored(a).never, true);
   assert.ok(scoreOf(a) >= 50 && scoreOf(a) < 100);
   assert.equal(flatten([{ start: 1, hands: [a] }])[0].l, null);
+});
+test("turns: the measured lines, and what has no mark", () => {
+  const mark = (freq, ev, i, more) => sizeMark(spot(freq, ev, more), i).mark;
+  assert.equal(mark([0, 1, 0, 0], [4, 6, 5.62, 4.6], 2), "unsure", "3.8% of the pot behind");
+  assert.equal(mark([0, 1, 0, 0], [4, 6, 5.58, 4.6], 2), "wrong", "4.2% behind");
+  assert.equal(mark([0, 0.5, 0.5, 0], [4, 6, 5.99, 4.6], 2), "fine", "half of its bets");
+  assert.equal(mark([0, 0.8, 0.2, 0], [4, 6, 5.99, 4.6], 2), "unsure", "a fifth of its bets");
+  assert.equal(mark([0, 1, 0, 0], [4, 6, 5.9, 4.6], 1), "fine", "all of its bets");
+  assert.equal(mark([0, 1, 0, 0], [4, 6, 5.6, 4.6], 3, { acts: [{ t: "c" }, { t: "r", to: 9 }, { t: "r", to: 14 }, { t: "r", to: 20 }], toCall: 3 }), "unsure", "a raise");
+  assert.equal(sizeMark(spot([0, 1, 0, 0], [4, 6, 5.6, 4.6], { view: { exploit: 0.001, mix: [0.5, 0.5, 0, 0] } }), 3).never, true);
+  const bare = sizeMark(spot([0, 1, 0, 0], [4, 6, 5.6, 4.6], { view: { exploit: 0.001 } }), 3);
+  assert.deepEqual([bare.mark, bare.never], ["wrong", undefined], "a stored answer knows nothing of the range");
+});
+test("rivers: no size mark, and the answer is as good as the play", () => {
+  const d = spot([0, 1, 0, 0], [4, 6, 5.6, 4.6], { street: 3, board: parse("Kd8c5h2s9c") });
+  for (const i of [1, 2, 3]) assert.deepEqual([sizeMark(d, i).mark, sizeMark(d, i).best, gradeAnswer(d, i).score], ["unsure", null, 100]);
 });

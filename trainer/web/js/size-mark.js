@@ -10,7 +10,7 @@
 //   sizeKept(d, i, g)  -> what is kept with a stored answer: {sz: "w" | "f" | "u", sb: index of the best size, sl: bb behind it, pg: grade of the play}
 //   scoreOf(a)         -> the points of a stored answer by the same rule, old ones too, or null where it counts for nothing
 //
-// Turns and rivers: lateSize(), a rule of its own, chosen and judged against solves with twice as many sizes.
+// Turns: lateSize(), a rule of its own, chosen and judged against solves with twice as many sizes. Rivers: always "unsure", since their rule failed.
 // Flops: the rule of menu.js, with switches of its own (FLOP_SIZES). While those are off it is always "unsure", and no best size is named (SIZES_SAY in model.js).
 import { sum } from "./util.js";
 import { COMBOS, read } from "./cards.js";
@@ -23,13 +23,14 @@ export const sizesOf = (d, i) => (d.acts?.[i] && isAggro(d.acts[i]) ? d.acts.map
 const right = (g) => counts(g) && g.score === 100;
 
 /**
- * Turns and rivers. Plan, limits and counts: bot/eval/SIZE-LATE.md. For bets where betting is right; a raise has no size mark, nor has a bet where betting itself is wrong or in doubt.
+ * Turns. Plan, limits and counts: bot/eval/SIZE-LATE.md. For bets where betting is right; a raise has no size mark, nor has a bet where betting itself is wrong or in doubt.
  *   wrong    the hand picks the size less than 15% of the time and it loses at least LATE_SIZE.wrong of the pot against the hand's best size
- *   fine     the best size, where every other one loses at least LATE_SIZE.clear; on a turn also a size that the hand picks for a quarter of its bets
+ *   fine     the best size, where every other one loses at least LATE_SIZE.clear; also a size that the hand picks for a quarter of its bets
  *   unsure   the rest, which is most answers: with more sizes to choose from another one can be a little better
+ * Rivers have no size mark: the rule for them failed its one judgement (right with these ranges, too often wrong with those of a finer turn). Do not switch it on without new spots.
  * An all-in for more than two and a half pots (deepOnes) is never fine and never the best size. `never`: nobody in the range makes this size, so that it is not made is sure, but not what it costs.
  */
-export const LATE_SIZE = Object.freeze({ 2: Object.freeze({ wrong: 0.04, clear: 0.015, often: 0.25 }), 3: Object.freeze({ wrong: 0.08, clear: 0.015, often: Infinity }) });
+export const LATE_SIZE = Object.freeze({ 2: Object.freeze({ wrong: 0.04, clear: 0.015, often: 0.25 }) });
 export function lateSize(d, i) {
   const line = LATE_SIZE[d.street];
   if (!line || !d.ev || d.acts?.[i]?.t !== "b" || !right(grade(d, i, { simple: true }))) return NONE;
