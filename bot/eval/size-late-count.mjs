@@ -27,7 +27,7 @@ function today(d, i) {
   if (!M.counts(kind) || kind.score < 100 || !M.counts(full)) return "unsure";
   return full.score < 100 ? "wrong" : "fine";
 }
-const near = (a, b) => a.t === b.t && (!!a.allin && !!b.allin || (!!b.to && Math.abs(b.to / a.to - 1) < 0.02));
+const near = (a, b) => a.t === b.t && ((!a.to && !b.to) || !!a.allin && !!b.allin || (!!b.to && Math.abs(b.to / a.to - 1) < 0.02));
 
 /** Every size a player could choose where the play is right: [{...}]. `rule(d, i, x)` gives the mark. */
 export function plays(recs, ref, { all = false } = {}) {
@@ -88,7 +88,7 @@ export function marks(recs, ref, whole) {
         const m = M.grade(d, k.i, { simple: !whole });
         const lost = (Math.max(...d.ev) - (whole ? d.ev[k.i] : Math.max(...mine[n].all.map((j) => d.ev[j])))) / base;
         const ref = Math.max(0, all - ev[n]) / base;
-        out.push({ r, row, d, i: k.i, w: h[1] / held / groups.length, kindOk: true, own: [], top: 0, freq: whole ? d.freq[k.i] : sum(mine[n].all.map((j) => d.freq[j])), loss: Math.max(0, lost), ref, refAll: ref, right: ref < EVEN || fr[n] >= 0.15 || fr[n] >= Math.max(...fr) - 1e-6, today: !M.counts(m) ? "unsure" : m.score < 100 ? "wrong" : "fine" });
+        out.push({ r, row, d, i: k.i, w: h[1] / held / groups.length, kindOk: true, own: [], top: 0, freq: whole ? d.freq[k.i] : sum(mine[n].all.map((j) => d.freq[j])), loss: Math.max(0, lost), unknown: f.rare < 0.01, ref, refAll: ref, right: ref < EVEN || fr[n] >= 0.15 || (Math.max(...fr) > 0.02 && fr[n] >= Math.max(...fr) - 1e-6), today: !M.counts(m) ? "unsure" : m.score < 100 ? "wrong" : "fine" });
       });
     }
   }
