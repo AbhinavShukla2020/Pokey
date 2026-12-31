@@ -437,3 +437,5 @@ summary.why-top{min-height:44px}
 .study{--cost-0:light-dark(#d3e6df,#1d332c);--cost-1:light-dark(#96700f,#6e5a14);--cost-2:light-dark(#c2500c,#bb5a10);--cost-3:light-dark(#8f1230,#e5484d);--cost-none:repeating-linear-gradient(135deg,light-dark(#c9d1da,#4a4a4a) 0 1.5px,#0000 1.5px 6px),linear-gradient(light-dark(#fff,#161616) 0 0)}
 .cost-says{display:grid;gap:8px}.cost-says p{margin:0}.cost-key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:15px}.cost-key span{display:inline-flex;align-items:center;gap:7px}.cost-key i{width:16px;height:16px;border-radius:3px;box-shadow:0 0 0 1px light-dark(#0002,#fff2)}
 @media(max-width:760px){.wk.post>.wk-main>.cost-says{order:0}}
+/* Which cards matter (study-blockers.js). */
+.study{--cards-good:light-dark(#0b7280,#14808e);--cards-bad:light-dark(#c2500c,#bb5a10);--cards-none:light-dark(#e3e9ef,#1c1c1c)}.cards-says{display:grid;gap:6px}.cards-says :is(h3,p){margin:0}
