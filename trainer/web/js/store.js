@@ -23,6 +23,10 @@ let owner = null; // {id, email} of the account whose documents are in `data`, o
 const dirty = new Map();
 /** "kind/id" -> why the account will not take it. Tried again when it changes or the app restarts. */
 const stuck = new Map();
+/** "kind/id" of documents this browser had no room for in their present version: they last as long as the page, unless the account has them. */
+const loose = new Set();
+/** The ones that would be gone with the page. While the account opens or takes them it is too early to say. */
+const atRisk = () => !["starting", "synced"].includes(status.state) && [...loose].some((k) => !owner || dirty.has(k));
 /** "kind/id" -> when it was deleted, so that one made again under the same name counts as later. */
 const buried = new Map();
 
@@ -37,7 +41,10 @@ const buried = new Map();
  * problem a sentence when something cannot be saved, else ""
  */
 export const status = {
-  where: "device", state: "starting", user: null, server: "none", full: false, blocked: false, stale: false,
+  where: "device", state: "starting", user: null, server: "none", stale: false,
+  /** Something here is kept nowhere: `blocked` where the browser saves nothing at all, `full` where it has no more room. */
+  get full() { return atRisk() && ls.keys().length > 0; },
+  get blocked() { return atRisk() && !ls.keys().length; },
   get pending() { return owner ? dirty.size : 0; },
   get problem() {
     return [...stuck.values()][0] || (this.blocked ? "This browser does not let the app save anything, so your hands are gone when you close it." : this.full ? "This browser's storage is full, so new hands may be lost when you close the app." : "");
@@ -48,7 +55,8 @@ export function statusText() {
   if (status.state === "starting") return "Opening your account";
   if (status.state === "held") return "Waiting for you";
   if (status.state === "signed-out") return "Signed out, saved on this device";
-  if (status.where === "device") return status.blocked ? "Not saved on this device" : "Saved on this device";
+  if (atRisk()) return status.blocked ? "Not saved on this device" : "Storage full, not everything is saved";
+  if (status.where === "device") return "Saved on this device";
   if (status.state === "offline") return "Offline, will sync later";
   return stuck.size ? "Some changes are not synced" : "Synced to your account";
 }
@@ -111,15 +119,31 @@ function write(at, text) {
   return false;
 }
 function saveLocal(kind, id, doc) {
-  if (write(docKey(kind, id), JSON.stringify(doc))) return void (status.full = status.blocked = false);
-  // An account in reach holds the copy that counts; without one the player has to know.
-  if (status.state !== "synced") status[ls.keys().length ? "full" : "blocked"] = true;
+  const k = kind + "/" + id;
+  write(docKey(kind, id), JSON.stringify(doc)) ? loose.delete(k) : loose.add(k); // status.problem tells the player where nothing else holds it
+}
+/** Is this document kept nowhere but on this page? */
+export const unsaved = (kind, id) => atRisk() && loose.has(kind + "/" + id);
+/** Room was made: what had none before is written now. */
+function retry() {
+  for (const k of [...loose]) {
+    const [kind, id] = k.split(/\/(.*)/);
+    const doc = data[kind].get(id);
+    doc ? saveLocal(kind, id, doc) : loose.delete(k);
+  }
+}
+/** The version in the browser where another tab wrote a later one than this page knows, else undefined. */
+function elsewhere(kind, id) {
+  const text = loose.has(kind + "/" + id) ? null : ls.get(docKey(kind, id));
+  const doc = text && parse(text);
+  return doc && (doc.at || 0) > (data[kind].get(id)?.at || 0) ? mend(kind + "/" + id, doc) : undefined;
 }
 function loadLocal() {
   KINDS.forEach((k) => data[k].clear());
   dirty.clear();
   stuck.clear();
   buried.clear();
+  loose.clear();
   const docs = `pokey${side()}:`;
   const marks = `pokey-dirty${side()}:`;
   for (const k of ls.keys()) {
@@ -268,9 +292,12 @@ export async function syncNow() {
 export const all = (kind) => [...data[kind].entries()].map(([id, d]) => ({ id, ...d }));
 export const get = (kind, id) => data[kind].get(id);
 export function put(kind, id, doc) {
-  const d = { ...doc, at: nextTime(kind, id) };
+  // Another tab may have written since this page last heard of it: what was added there counts too.
+  const there = elsewhere(kind, id);
+  const d = { ...doc, at: Math.max(nextTime(kind, id), 1 + (there?.at || 0)) };
   delete d.id;
-  keep(kind, id, d);
+  // A run of practice writes the answers it knows of itself, so those of a second tab in the same session are added every time.
+  keep(kind, id, join(kind + "/" + id, there || (kind === "sessions" ? data[kind].get(id) : undefined), d) || d);
 }
 export function remove(kind, id) {
   const at = nextTime(kind, id);
@@ -278,6 +305,7 @@ export function remove(kind, id) {
   ls.drop(docKey(kind, id)); // first, so that a full browser has room for the mark
   buried.set(kind + "/" + id, at);
   mark(kind, id, String(at));
+  if (loose.size) retry();
   push(kind + "/" + id);
   tell();
 }
@@ -344,7 +372,6 @@ function become(user, adopt = true) {
   }
   owner = user;
   ls.set("pokey-owner", JSON.stringify(user));
-  status.full = false;
   loadLocal();
   for (const [kind, id, doc] of mine) {
     const at = PERSONAL.has(kind + "/" + id) ? 1 : doc.at || 1;
@@ -471,6 +498,13 @@ async function claudeBackend() {
         if (e?.code === "invalid_argument") throw Object.assign(new Error("Claude did not accept them."), { status: 400 });
         throw e;
       }
+    },
+    /** Is the account there again? Nobody says so where nothing had changed meanwhile. */
+    async ask() {
+      const there = await limit(col("meta").doc("settings").get(), 15000);
+      if (b !== backend || there.metadata?.fromCache || status.state !== "offline") return;
+      status.state = "synced";
+      tell();
     },
     follow() {
       status.state = "synced";
@@ -606,11 +640,17 @@ async function find() {
 function look() {
   if (document.visibilityState !== "visible" || !navigator.onLine || connecting) return;
   if (backend?.pull) sync();
-  else if (backend) pushAll();
+  else if (backend) dirty.size ? pushAll() : status.state === "offline" && backend.ask().catch(() => {});
   else if (window.claude?.use ? status.state === "local" && tries++ < 20 : (status.server === "unreachable" || status.state === "signed-out" || status.state === "held")) connect();
 }
 let tries = 0; // Claude's storage can take longer to open than the app waits for it
 
+/** Take what other tabs wrote while this page was put away and heard nothing (it comes back from the browser's memory as it was). */
+function reread() {
+  if ((parse(ls.get("pokey-owner"))?.id) !== owner?.id) return location.reload();
+  const [docs, marks] = [`pokey${side()}:`, `pokey-dirty${side()}:`];
+  for (const key of ls.keys()) if (key.startsWith(marks) || key.startsWith(docs)) heard({ key, newValue: ls.get(key) });
+}
 /** A page left open over midnight, as an app on a phone often is, would go on showing yesterday: whoever watches is told of the new day. */
 let shown = day();
 function newDay() {
@@ -653,6 +693,7 @@ export async function open() {
   loadLocal();
   tell();
   addEventListener("storage", heard);
+  addEventListener("pageshow", (e) => e.persisted && reread());
   addEventListener("online", look);
   addEventListener("offline", () => {
     if (backend) status.state = "offline";

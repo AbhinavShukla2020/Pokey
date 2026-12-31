@@ -2015,6 +2015,7 @@ function startDrill(el, d, exit, most) {
 }
 
 function picker(el) {
+  pg.front();
   const home = () => pg.close();
   const begin = (o) => (pg.open("run"), start(el, { ...o, exit: home }));
   const play = (d) => (d.available === false ? toast(d.error || "This drill is not available yet.") : (pg.open("run"), startDrill(el, d, home)));
@@ -2056,7 +2057,7 @@ function picker(el) {
       h("b", "Review mistakes"), h("span", !kept ? noReview() : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."));
   };
   const again = reviewing();
-  const session = dailyPanel(plan, () => startDaily(el, home), home);
+  const session = dailyPanel(plan, () => (pg.open("run"), startDaily(el, home)), home);
   fill(el, h("div.head", h("h1", "Practice"), h("button.btn.quiet.pr-mybook", { type: "button", onclick: () => lookUpNow() }, icon(BOOK), "My playbook")),
     session,
     stepPanel(),
@@ -2073,7 +2074,7 @@ function picker(el) {
     if (!session.isConnected) return;
     const now = reviewing();
     if (now) again ? again.replaceWith(now) : el.querySelector(".pr-start").append(now);
-    session.replaceWith(dailyPanel(today(sessions, found), () => startDaily(el, home), home));
+    session.replaceWith(dailyPanel(today(sessions, found), () => (pg.open("run"), startDaily(el, home)), home));
   });
   // Left open over midnight it would offer yesterday's session.
   const [front, date] = [el.firstChild, day()];

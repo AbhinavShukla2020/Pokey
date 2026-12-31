@@ -109,9 +109,17 @@ function judged(a, b) {
   const at = new Set(own.map((x) => x.at));
   return { ...a, spots: [...list(a.spots).filter((x) => x && !at.has(x.at)), ...own].sort((x, y) => x.at - y.at) };
 }
+/** Answers of one session given in two places at once: none is lost and none counts twice. An answer has its time and its spot; answers are changed (a star, a reason) but never taken out. */
+function run(a, b) {
+  if (!Array.isArray(a.hands) || !Array.isArray(b.hands)) return null;
+  const name = (x) => `${x?.t}|${x?.k}|${x?.c}`;
+  const have = new Set(a.hands.map(name));
+  const more = b.hands.filter((x) => x?.t && !have.has(name(x)));
+  return more.length ? { ...a, hands: [...a.hands, ...more].sort((x, y) => x.t - y.t) } : null;
+}
 /** What becomes of the version here (or none) when another one arrives: the joined document, or null when the later one stands. */
 export function join(k, mine, doc) {
-  const how = JOIN[k] || (k.startsWith("meta/hs-") && judged);
+  const how = JOIN[k] || (k.startsWith("sessions/") && run) || (k.startsWith("meta/hs-") && judged);
   if (!how || !mine || doc.gone === true) return null;
   const newer = (doc.at || 0) > (mine.at || 0) ? doc : mine;
   const out = how(newer, newer === doc ? mine : doc);

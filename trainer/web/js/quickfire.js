@@ -1,4 +1,5 @@
 // Quickfire: endless short exercises for spare minutes. The questions come from quickfire-games.js.
+import { pages } from "./pages.js";
 import { h, fill, uid, clamp, feel, pick, pct, sum, bb } from "./util.js";
 import { className } from "./cards.js";
 import { rangeGrid, cellClass } from "./grid.js";
@@ -105,7 +106,11 @@ export async function show(el, opts = {}) {
   /* ---------- the list of games ---------- */
 
   let menuNo = 0;
+  // A run is a step that the back button undoes, back to the games.
+  const pg = pages("quickfire", (id) => id || menu());
+  const begin = (id) => (pg.open("run"), play(id));
   async function menu() {
+    pg.front();
     run = null;
     const no = ++menuNo;
     const list = h("div.qf-list");
@@ -117,11 +122,11 @@ export async function show(el, opts = {}) {
         return b ? (mode === "sixty" ? `${b} points` : `${b} in a row`) : "";
       };
       const mine = record("mix");
-      fill(mix, h("button.qf-mix", { type: "button", onclick: () => play("mix") }, h("span.qf-mixart", { "aria-hidden": "true" }, tableTop(), h("span.cards", card(48 + 3), card(40 + 1), card(28 + 2))),
+      fill(mix, h("button.qf-mix", { type: "button", onclick: () => begin("mix") }, h("span.qf-mixart", { "aria-hidden": "true" }, tableTop(), h("span.cards", card(48 + 3), card(40 + 1), card(28 + 2))),
         h("b", "Play a mix of games"), h("span", mine ? `Best: ${mine}` : "A new kind of question every time."), h("span.qf-start", "Start", icon("play"))));
       fill(list, GAMES.filter((g) => (!g.flops || bets) && !(g.slow && mode === "sixty")).map((g) => {
         const b = best[g.id]?.[mode === "sixty" ? "sixty" : "streak"];
-        return h("button.qf-game", { type: "button", onclick: () => play(g.id) }, art(g.id),
+        return h("button.qf-game", { type: "button", onclick: () => begin(g.id) }, art(g.id),
           h("b", g.name), h("small", g.blurb),
           h("span.qf-rec.num", b ? [h("strong", b), h("small", mode === "sixty" ? "points, best" : "in a row, best")] : levels[g.id] && h("small", "No best yet")), levels[g.id] ? pips(levels[g.id]) : null);
       }));
@@ -217,7 +222,7 @@ export async function show(el, opts = {}) {
       if (r.id === "mix" && r.drop.size < 4) return ask(r);
       fill(r.dock);
       return fill(r.body, h("div.load", h("h2", "No question right now"), h("p", String(e.message || e)),
-        h("div.wrap", h("button.btn.main", { type: "button", onclick: () => ((r.drop = new Set()), ask(r)) }, "Try again"), h("button.btn", { type: "button", onclick: menu }, "All games"))));
+        h("div.wrap", h("button.btn.main", { type: "button", onclick: () => ((r.drop = new Set()), ask(r)) }, "Try again"), h("button.btn", { type: "button", onclick: () => pg.close() }, "All games"))));
     }
     clearTimeout(wait);
     if (r !== run) return;
@@ -284,7 +289,7 @@ export async function show(el, opts = {}) {
 
   function finish(r, timeUp) {
     if (r !== run || r.state === "over") return;
-    if (!r.answers.length && !timeUp) return menu();
+    if (!r.answers.length && !timeUp) return pg.close();
     r.state = "over";
     const a = r.answers;
     const right = a.filter((x) => x.ok).length;
@@ -316,7 +321,7 @@ export async function show(el, opts = {}) {
             const k = l.filter((x) => x.ok).length;
             return h("div", h("span", gameOf(g).name), h("span.qf-share", h("i", { style: { width: pct(k / l.length) } })), h("b.num", `${k} of ${l.length}`));
           }))),
-        h("div.qf-go", h("button.btn.main", { type: "button", onclick: () => play(r.id) }, "Go again", keyHint("Enter")), h("button.btn", { type: "button", onclick: menu }, "All games"))));
+        h("div.qf-go", h("button.btn.main", { type: "button", onclick: () => play(r.id) }, "Go again", keyHint("Enter")), h("button.btn", { type: "button", onclick: () => pg.close() }, "All games"))));
     scrollTo(0, 0);
   }
 
@@ -358,6 +363,7 @@ export async function show(el, opts = {}) {
   else menu();
 
   return () => {
+    pg.stop();
     run = null;
     menuNo++;
     clearInterval(timer);
