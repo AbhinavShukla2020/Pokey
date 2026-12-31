@@ -29,3 +29,21 @@ To this 0.03 bb are added, because solves stop short of exact.
 - AA, KK, QQ, AKs, AQs, JJ or TT, as far as they are in it, are not worth a call;
 - the truth check fails: values from one half of the flops, with their errors, against the other half; more than 5% of the hands further apart than their two flop errors joined by squares.
 Practice needs right answers of both kinds: a pot where fewer than five hands are clear folds or fewer than five clear calls is graded, but not dealt.
+
+## Results, December 30, 2026
+
+Marks: `vs-threebet-marks.tsv`; scripts: `vs-threebet/` (paths in `lib.py` have to be set, they need the flop files). The Modal run was still going, so its finished flops were read once.
+
+| Pot | Flops | Hands | Call | Fold | Close | Chart calls that are clear folds | Halves of the flops apart |
+|---|---|---|---|---|---|---|---|
+| BTN v BB | 95 | 59 | 12 | 11 | 36 | 18% | 0 of 59 |
+| BTN v SB | 99 | 54 | 14 | 10 | 30 | 17% | 0 of 54 |
+| CO v BTN | 88 | 30 | 6 | 2 | 22 | 4% | 0 of 30 |
+
+- **The stand-in for another 3-bettor holds**: on the four pots of BB-SIZES.md that were solved with another raiser it misses the solved move by 35% of its size on average (the bar was half). So it counts once. The furthest single hand was off by about 0.1 bb.
+- **Errors are large**, 0.52 to 1.54 bb: one flop differs much from the next in a big pot. Hence most hands are close. No halves of the flops disagreed beyond their errors, so the errors are, if anything, too wide.
+- **No pot is left out.** CO v BTN has too few clear hands to be dealt; it is graded.
+- **Added after the values were seen, stricter than the plan:** the line of `bb-exact.mjs` (1.4 times the error) for a mark that goes against the chart's own play. Under it the better side is named and the other one is not called wrong (K2s v BB; 97s, T8s and 44 v SB, and two hands of CO v BTN at most).
+- **Dealt** are clear hands that the chart 4-bets under 10% of the time. v BB: call AQs ATs 88 77 55 33, fold J8s J7s J5s J2s Q6s Q5s 96s T6s. v SB: call AJs KQs KJs 99 77 33, fold Q8s Q7s J8s J7s 96s 86s 75s.
+- **Not covered:** hands the chart folds outright (KTo, JTo, A5o ...) have no value here. Practice does not ask them; elsewhere the chart's own answer stands as before.
+- **Not hard.** By `habits.js` none of the 27 is a hard hand: 11 catch one of the three simple players, 16 none.

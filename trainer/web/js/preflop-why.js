@@ -14,6 +14,7 @@ import { chartPreflop, equity, preflop } from "./engine.js";
 import { attachWorth, doubtSmallBlind } from "./defend.js";
 import { modelLimper } from "./tutor-facts.js";
 import { closeOpens, openOf } from "./close-opens.js";
+import { recordOf } from "./bb-exact.js";
 import { tooBig } from "./open-limit.js";
 import { preOpt } from "./seats.js";
 import { doesThere } from "./telling.js";
@@ -103,6 +104,7 @@ async function weighUp(d) {
   if (d.line.every((t) => t === "f")) {
     if (openOf(d)) return (d.unsure = null), d; // the hand itself was measured: that settles what the checks below can only suspect
   }
+  if (recordOf(d)?.three) return (d.unsure = null), d; // the same: a call against a fold was measured on solved flops
   await attachWorth(d);
   if (sizesDisagree(d)) d.unsure = "sizes disagree";
   if (d.unsure) return d;

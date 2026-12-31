@@ -23,6 +23,10 @@
 //                   `from`: "raise" where the chart's own play is a 3-bet that the count speaks against; `share` is then how often it makes that.
 //                   `was`: how much of folding and calling is a call on the chart; `share`: how often the chart takes its own of the two;
 //                   `own`: what the charts' own, weaker play after the flop makes of the call
+//   The opener against a 3-bet (data/vs-threebet.json, made by trainer/vs-threebet.mjs; how: bot/eval/VS-THREEBET.md) is answered here in the same way: a call against a fold, by solved
+//   3-bet pots. Those records have `three`: {foe, to, up: how often the chart 4-bets in %}. A 4-bet was not measured, so it is neither right nor wrong (unmeasured()).
+//   mayDeal(q)      may Practice ask this? Of the hands facing a 3-bet only those with a clear mark that the chart seldom 4-bets, in the pots that have clear ones of both kinds
+//   unmeasured(q, i) the sentence for a play facing a 3-bet that nobody can call right or wrong, or ""
 //   recordsFor(line, stacks)  the same for all 169 classes (null where there is none), or null
 import { className, classOf } from "./cards.js";
 import { readPreKey } from "./model.js";
@@ -75,9 +79,26 @@ export function sortUp([value, error, own, exact, , share], pot, to = 2.5) {
 const judges = (up, main) => !up.often || (up.behind.any && (!main || up.firm));
 /** One of the other sizes as the file keeps it, with what its `ups` leave out: [value, error, how often the chart 3-bets in %]. */
 export const whole = (z) => ({ ...z, ups: Object.fromEntries(Object.entries(z.ups).map(([s, l]) => [s, Object.fromEntries(Object.entries(l).map(([h, [v, e, share]]) => { const [, call, off, own] = z.marks[s][h]; return [h, [v, e, own, call, off, share]]; }))])) });
+let threes = null; // [{line, foe, to, deal, by: [record or null per class]}]
 let list = null; // {stack, sizes: [{to, up, by: {seat: [record or null per class]}, ups, known}]}
 let asked;
-export const loadBB = () => (asked ??= fetch(new URL("../data/bb-exact.json", import.meta.url))
+export const loadBB = () => Promise.all([loadBlind(), loadThrees()]).then(([l]) => l);
+let askedThrees;
+const loadThrees = () => (askedThrees ??= fetch(new URL("../data/vs-threebet.json", import.meta.url))
+  .then((r) => (r.ok ? r.json() : null))
+  .then(async (m) => {
+    if (!m?.pots || m.charts !== (await (await import("./seats.js")).openPrint())) return (threes = null);
+    return (threes = m.pots.map((p) => ({ ...p, by: Array.from({ length: 169 }, (_, k) => { const x = p.marks[className(k)]; return x ? { k, seat: p.id, to: 2.5, ...sortBB(x), three: { foe: p.foe, to: p.to, up: x[6] } } : null; }) })));
+  })
+  .catch(() => ((askedThrees = undefined), (threes = null))));
+/** The measured pot that a line leads to, for the opener to answer. */
+function threeAt(line, players, stacks) {
+  const l = threes && Array.isArray(line) ? asSix(line.map(String), players) : null;
+  if (!l || stacks.some((x) => Math.abs((x ?? 100) - 100) > 0.5)) return null;
+  return threes.find((p) => p.line.length === l.length && p.line.every((t, i) => t === l[i] || (t[0] === "r" && /^r[\d.]+$/.test(l[i]) && Math.abs(l[i].slice(1) - t.slice(1)) <= 0.1))) || null;
+}
+const NOBODY = Array(169).fill(null);
+const loadBlind = () => (asked ??= fetch(new URL("../data/bb-exact.json", import.meta.url))
   .then((r) => (r.ok ? r.json() : null))
   .then(async (m) => {
     if (!m?.marks || m.charts !== (await (await import("./seats.js")).openPrint())) return (list = null);
@@ -93,7 +114,7 @@ export const loadBB = () => (asked ??= fetch(new URL("../data/bb-exact.json", im
   .catch(() => ((asked = undefined), (list = null))));
 
 /** Whose raise the big blind faces, if that was measured: at seven and eight seats once the extra ones have folded, which is the same hand. */
-export const recordsFor = (line, players, stacks) => { const x = raiserOf(line, players, stacks); return x && x.size.by[x.seat]; };
+export const recordsFor = (line, players, stacks) => { const x = raiserOf(line, players, stacks); return x ? x.size.by[x.seat] : threeAt(line, players, stacks)?.by ?? null; };
 /** What was counted for the 3-bet of hand `k` against a raise of that seat to `to` bb, or null. */
 export const upFor = (seat, k, to) => list?.sizes.find((z) => z.to === to)?.ups[seat]?.[k] ?? null;
 /** The 3-bets of all 169 classes that the chart makes often and the count speaks against (else null), or null. */
@@ -147,6 +168,24 @@ export function levelOf(q) {
   const hangs = (a, b) => `By our own check ${a} does a little better than ${b} here, but that hangs on how often the raiser folds, so neither is wrong.`;
   return t.behind.any ? hangs("a call", "a 3-bet") : t.leads ? hangs("a 3-bet", "a call") : t.pays ? "By our own check a 3-bet is better than a call here only if you also play well against a 4-bet, so neither is wrong." : "A 3-bet and a call are too close to tell apart here, so neither is wrong.";
 }
+export function mayDeal(q) {
+  const line = Array.isArray(q?.line) ? q.line : readPreKey(q?.key ?? q?.k)?.line;
+  if (!line || line.filter((t) => /^[rRa]/.test(t)).length < 2) return true;
+  const { pot, k } = placeOf(q) ?? {};
+  const o = pot?.deal && pot.by[k];
+  return !!o && o.how === "clear" && o.three.up < OFTEN;
+}
+export function unmeasured(q, i) {
+  const { pot, k } = placeOf(q) ?? {};
+  const act = pot && q.acts?.[i];
+  if (!act) return "";
+  const o = pot.by[k];
+  const t = typeof act === "string" ? act[0] : act.t;
+  const than = o?.mark === "call" || o?.mark === "fold" ? ` Between the other two, a ${o.mark} is better.` : "";
+  if (t !== "f" && t !== "c") return `We have not checked a 4-bet here, so it is neither right nor wrong.${than}`;
+  // The chart mostly 4-bets it: nobody knows whether that beats a call. Only the worse one of call and fold can be wrong.
+  return o?.side === "raise" && o.mark !== (t === "c" ? "fold" : "call") ? `Our chart mostly 4-bets this hand, but we have not checked that, so this is neither right nor wrong.${than}` : "";
+}
 function upPlace(q, i) {
   const a = q?.acts?.[i];
   const to = typeof a === "string" ? /^r([\d.]+)$/.exec(a)?.[1] : a?.t === "r" && !a.allin ? a.to : 0;
@@ -157,7 +196,9 @@ function upPlace(q, i) {
 function placeOf(q) {
   const key = list && readPreKey(q?.key ?? q?.k);
   if (!key) return null;
-  const x = raiserOf(Array.isArray(q.line) ? q.line : key.line, key.players, key.stacks || [key.stack]);
+  const at = [Array.isArray(q.line) ? q.line : key.line, key.players, key.stacks || [key.stack]];
+  const p = threeAt(...at);
+  const x = p ? { seat: p.id, pot: p, size: { to: 2.5, by: { [p.id]: p.by }, ups: { [p.id]: NOBODY }, known: { [p.id]: NOBODY } } } : raiserOf(...at);
   const cards = q.hero?.cards ?? q.c;
   const acts = q.acts?.map((a) => (typeof a === "string" ? a[0] : a.t));
   return x && cards?.length === 2 && acts?.includes("f") && acts.includes("c") ? { ...x, k: classOf(...cards) } : null;
@@ -172,7 +213,7 @@ const cap = (t) => t[0].toUpperCase() + t.slice(1);
 export const bothWays = (o, least) => o.was > least && o.was < 1 - least;
 export const doesBB = (o) => `${(o.from ? "3-bet" : o.turned ? other(o) : o.side)}s this ${Math.round(100 * o.share)}% of the time`.replace("100% of the time", "every time");
 /** The chart answers every raise up to 3 bb alike, so away from 2.5 bb its share is no opinion on this size. */
-export const turnedBB = (o) => !o.turned ? "" : o.to !== 2.5 ? `Our chart ${doesBB(o)} against any small raise, but against one to ${o.to} bb our own check found the ${o.side} ${o.how === "lean" ? "slightly " : ""}better.`
+export const turnedBB = (o) => !o.turned ? "" : o.three ? `Our chart ${doesBB(o)} against this 3-bet, but by our own check of solved flops the ${o.side} is ${o.how === "lean" ? "slightly " : ""}better.` : o.to !== 2.5 ? `Our chart ${doesBB(o)} against any small raise, but against one to ${o.to} bb our own check found the ${o.side} ${o.how === "lean" ? "slightly " : ""}better.`
   : o.from ? `Our chart ${doesBB(o)}, but by our own check a ${o.side} does better.` : `Our chart ${doesBB(o)}, but a more exact check found the ${o.side} ${o.how === "lean" ? "slightly " : ""}better.`;
 export function sayBB(o) {
   if (o.how === "lean" && o.turned) return `${cap(ING[other(o)])} is too close to call wrong here.`; // turnedBB() names the better side
