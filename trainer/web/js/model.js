@@ -163,6 +163,7 @@ export const RIVER_RIGHT = 0.3;
  * A river of two players after a turn on which the player who acts first bet, or somebody raised. Who then holds what hangs on the bet sizes the turn was solved with: with ranges from a finer turn 3%
  * of the marks there were false, after other turns half as many, and more time or more sizes on the device do not mend it. So nothing is graded there.
  */
+export const TURN_SAYS = "After a turn bet like the one here, who holds what on the river depends on the bet sizes the turn was solved with. Take this answer as uncertain.";
 export const turnDoubt = (d) => {
   if (d.street !== 3 || d.limits || d.multi) return false;
   if (d.view?.led) return true;
