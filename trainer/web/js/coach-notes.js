@@ -181,7 +181,7 @@ export function review(all, lean = null, habit = null) {
     const mine = e.d.acts[e.i];
     const place = placeOf(e.d);
     const id = kind(best) === kind(mine) ? "size" : `${place}-${kind(mine)}`;
-    if (e.g.score < 100 && SAY[id]) {
+    if (e.g.score < 100 && SAY[id] && !e.d.odd) { // what is found here is kept as a note about the player: not from exceptions among the hands solved ahead
       const x = by.get(id) || { id, es: [], cost: 0, lost: 0 };
       x.es.push(e);
       x.cost += 100 - e.g.score;

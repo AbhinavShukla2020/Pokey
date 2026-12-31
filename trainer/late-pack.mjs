@@ -6,6 +6,7 @@
 //   node late-pack.mjs players                        how players with one habit do on the pack, and one who counts
 //   node late-pack.mjs count WORK
 //   node late-pack.mjs sizes                          adds the hands of the drill "How much?" to the list that is there, from the streets in the files: nothing is solved (write does it as well)
+//   node late-pack.mjs odd                            writes web/js/odd-list.js: the exceptions in the pack that is there, with those of earlier packs (write does it as well)
 //   node late-pack.mjs habits                         how always the smallest, the middle and the biggest size do in that drill
 // Turns and rivers are solved as the app does it (LATE in tree.js), but to half the distance. Which hands fit a drill, what is sure and whether there is a clear reason is asked of the app's own code (drills.js), nothing of it is told here.
 import fs from "node:fs";
@@ -422,8 +423,35 @@ async function write() {
   fs.writeFileSync(new URL("index.json", dir), R.listText(own.filter((h) => h.ids.length)));
   report(own, l.length);
   await addSizes();
+  await odd();
   const sizes = [...files.map((_, i) => `${i}.json`), "index.json"].map((f) => fs.readFileSync(new URL(f, dir)));
   console.log(`${files.length} files, ${(sum(sizes.map((b) => b.length)) / 1e6).toFixed(1)} MB, ${(sum(sizes.map((b) => gzipSync(b).length)) / 1e6).toFixed(1)} MB on the way; the list ${(gzipSync(sizes.at(-1)).length / 1e3).toFixed(0)} kB. ${createHash("sha256").update(Buffer.concat(sizes)).digest("hex").slice(0, 12)}`);
+}
+
+/* ---------- exceptions, for the answers already stored ---------- */
+
+async function odd() {
+  const { isException } = await import("./web/js/habits.js");
+  const { placeName } = await import("./web/js/odd-hands.js");
+  const at = new URL("./web/js/odd-list.js", import.meta.url);
+  const all = new Set(Object.entries((await import(at)).ODD).flatMap(([k, l]) => l.split(" ").map((x) => `${k}|${x}`)));
+  const count = {};
+  for (const x of await R.readyList()) {
+    const entry = D.flops().find((e) => e.id === x.f);
+    if (!entry) continue;
+    const tree = await T.openFlop(x.f);
+    tree.cache.clear();
+    tree.given = new Map();
+    R.give(tree, await R.readyStreets(x), [0, 1, 2, 3]);
+    const q = await D.lateDeal(entry, x.steps, x.c, x.ids[0], { why: false });
+    const is = !!q && isException(q);
+    for (const d of x.ids) (count[d] ??= [0, 0])[0]++, (count[d][1] += +is);
+    if (is) all.add(placeName(x.name));
+  }
+  const by = {};
+  for (const k of [...all].sort()) (by[k.split("|")[0]] ??= []).push(k.split("|")[1]);
+  fs.writeFileSync(at, `// Written by late-pack.mjs, read by odd-hands.js: the way to the decision, then cards of the board and hand as nameOf() in late-ready.js writes them. What was in it stays: answers are kept for good.\nexport const ODD = {\n${Object.entries(by).map(([k, l]) => `  "${k}": "${l.join(" ")}",`).join("\n")}\n};\n`);
+  console.log(`exceptions: ${all.size}; ${Object.entries(count).map(([d, [n, m]]) => `${d} ${m} of ${n}`).join(", ")}`);
 }
 
 /* ---------- the drill "How much?" ---------- */
@@ -490,6 +518,6 @@ async function habits() {
   for (const [k, [n, r]] of Object.entries(t)) console.log(`${k.padEnd(60)} ${r} of ${n}`);
 }
 
-await { build, check, why, count, habits, players, sizes: addSizes, write }[job]();
+await { build, check, why, count, habits, odd, players, sizes: addSizes, write }[job]();
 await stopWorkers();
 process.exit(0);
