@@ -42,7 +42,19 @@ const WHY = /not exact enough yet: a player could still win about a tenth of the
     await shot("flop");
     await tap(deal.locator(".mw-card").first());
     await p.waitForFunction(() => /^Turn/.test(document.querySelector(".mw-main p")?.innerText || ""));
-    ok(true, at("the stored turn opens"));
+    const page = () => p.locator(".mw-study").innerText();
+    await p.waitForSelector(".mw-veiled");
+    ok(/for this turn is not exact enough: by our own measure a player could still win \d\.\d+% of the pot/.test(await page()), at("the stored turn gives its own figure"));
+    ok(!(await p.locator(".mw-study .grid13").count()) && !(await p.locator(".mw-study .tabs").count()) && !/\d%/.test((await page()).replace(/still win \d\.\d+%/, "").replace(/(Bet|Raise)[^\n]*\d+%/g, "")), at("no chart, no share, no equity"));
+    await shot("turn");
+    for (const i of s.way) {
+      await tap(p.locator(".mw .tile").nth(i));
+      await p.waitForTimeout(250);
+    }
+    await tap(p.locator(".mw-deal .mw-card").first());
+    await p.waitForFunction(() => /^River/.test(document.querySelector(".mw-main p")?.innerText || ""));
+    ok((await p.locator(".mw-study .grid13").count()) === 1 && /ranges that reach this river come from our solution of the turn/.test(await page()), at("the river behind it is shown, and says where its ranges come from"));
+    await shot("river");
     await go("study", { mode: "multi", id: s.id, k: 0, path: [] });
     await p.waitForSelector(".mw .tile");
     const tab = p.locator('.mw-side .tabs button, .mw-side [role="tab"]').filter({ hasText: /turn|card/i }).first();

@@ -64,7 +64,8 @@ test("a kept answer: replay and a similar hand say why, and its card shows no sh
   await assert.rejects(D.replay(a), WHY);
   await assert.rejects(D.similar(a, { now: true }), WHY);
   assert.ok(L.shutTurn(a));
-  for (const x of [{ ...a, k: `mw|${e.id}|1.0` }, { ...a, s: 3 }, { ...a, k: "sr|x|0~2s", np: 2 }]) assert.ok(!L.shutTurn(x), x.k);
+  assert.ok(L.shutTurn({ ...a, k: `mw|${e.id}|1.0` }), "a stored turn neither");
+  for (const x of [{ ...a, s: 3 }, { ...a, k: "sr|x|0~2s", np: 2 }]) assert.ok(!L.shutTurn(x), x.k);
   assert.ok(L.shutTurn({ ...a, k: "play|1", here: 1 }), "nor one of the table with several players");
   const q = K.unpack(a);
   const said = K.spotSay(q, 0);
@@ -84,4 +85,21 @@ test("looking for the way to the next card leaves the places of a pot as they we
   const pot = await L.openPot(crowd[0].id);
   const { path } = lineTo(pot, 0);
   for (let i = 0; i < path.length; i++) assert.deepEqual(pot.node(0, path.slice(0, i)).path, path.slice(0, i));
+});
+
+test("stored turns: no decision, no lesson question, no way into one in the tutor; their rivers stay", async () => {
+  const T = await load("tutor-spot.js");
+  for (const e of ix.filter((x) => x.streets?.length > 1)) {
+    const pot = await L.openPot(e.id);
+    for (const s of pot.streets) for (const n of s.nodes) assert.equal(pot.node(s.k, n.s).veiled, s.cards.length === 4 && s.worst > 0.015, `${e.id} ${s.k}`);
+    const t = pot.node(1);
+    const figure = new RegExp(`could still win ${(t.held * 100).toFixed(1)}`);
+    assert.match(L.turnSay(t), figure);
+    const c = [...t.hands.keys()].find((y) => t.reach[t.p][y] > 0.5);
+    assert.throws(() => MW.decision(t, C.COMBOS[c]), figure);
+    const r = pot.node(2);
+    if (r) assert.ok(MW.decision(r, C.COMBOS[[...r.hands.keys()][0]]).freq.length, "the river behind it is a decision as before");
+    const spot = await T.findSpot({ decision: { multi: { node: pot.node(0) }, key: `mw|${e.id}|0`, title: "A pot" } });
+    await assert.rejects(T.dealCard(spot, pot.streets[1].cards[3]), figure);
+  }
 });
