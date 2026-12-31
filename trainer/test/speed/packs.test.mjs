@@ -9,8 +9,8 @@ import vm from "node:vm";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { install, stopWorkers } from "../core/shim.mjs";
-import { MANY, packSolved, together } from "../../pack.mjs";
-import { listText, packText } from "../../plain.mjs";
+import { TOGETHER, flopFor, packFlops, sameFlop, together } from "../../pack.mjs";
+import { listText } from "../../plain.mjs";
 import { batches, liveOf, plan } from "../../batches.mjs";
 
 /* ---------- a small IndexedDB: enough for js/kept-files.js, with a disk that can be full ---------- */
@@ -49,17 +49,24 @@ globalThis.indexedDB = {
 install();
 after(stopWorkers);
 const load = (f) => import(`../../web/js/${f}`);
-const { bytesOf, entries, stored } = await load("stored.js");
+const { entries, flopOf, stored } = await load("stored.js");
 const kept = await load("kept-files.js");
 const rest = () => new Promise((r) => setTimeout(r, 30));
 
 /* ---------- flops: the sample one under several names, each a little different ---------- */
-const bin = packSolved(fs.readFileSync(fileURLToPath(new URL("../flops/btn-bb4-Kd8c5h.bin", import.meta.url))), bytesOf);
-const flop = (i) => bin.replace('"head":{', `"head":{"n":${i},`);
-const made = Array.from({ length: 5 }, (_, i) => ({ match: "a-b", id: `a-b-${i}`, text: flop(i) }));
+const { raw: bin } = flopFor("a-b", "", fs.readFileSync(fileURLToPath(new URL("../flops/btn-bb4-Kd8c5h.bin", import.meta.url))));
+/** With another head: `more` in it. */
+const flop = (more) => {
+  const n = 4 + bin.readUInt32LE(0);
+  const head = Buffer.from(JSON.stringify({ ...JSON.parse(bin.subarray(4, n)), ...more }));
+  const size = Buffer.alloc(4);
+  size.writeUInt32LE(head.length);
+  return Buffer.concat([size, head, bin.subarray(n)]);
+};
+const made = Array.from({ length: 5 }, (_, i) => flopFor("a-b", `a-b-${i}`, flop({ n: i })));
 const named = (stem, text) => [`data/flops/${stem}-${createHash("sha256").update(text).digest("hex").slice(0, 12)}.json`, Buffer.from(text)];
-const [packName, packBytes] = named("a-b-3", packText(made.slice(0, 3).map((x) => [x.id, x.text])));
-const [soloName, soloBytes] = named("a-b-3", made[3].text);
+const [packName, packBytes] = named("a-b-3", packFlops(made.slice(0, 3), flopOf));
+const [soloName, soloBytes] = named("a-b-1", packFlops([made[3]], flopOf));
 const list = async () => [...made.slice(0, 3).map((x) => ({ id: x.id, file: packName })), { id: "a-b-3", file: soloName }];
 
 /* ---------- the host ---------- */
@@ -88,7 +95,7 @@ beforeEach(async () => {
   hosted();
 });
 after(() => (globalThis.fetch = real));
-const same = (buf, i) => assert.ok(Buffer.from(buf).equals(Buffer.from(bytesOf(made[i].text))), `flop ${i} is what it was`);
+const same = (buf, i) => assert.ok(sameFlop(buf, made[i].raw), `flop ${i} is what it was`);
 
 test("flops of one file come out to the last byte, and it is fetched once, also for two at the same time", async () => {
   const get = await anew();
@@ -177,7 +184,7 @@ test("the .bin files of our own server and the iPhone app are read as before", a
   delete globalThis.pokeyData;
   globalThis.fetch = real;
   const b = await (await anew())("flops", "btn-bb4-Kd8c5h");
-  assert.ok(Buffer.from(b).equals(Buffer.from(bytesOf(bin))));
+  assert.ok(Buffer.from(b).equals(bin));
   await assert.rejects(stored("flops", "none"), (e) => e.lost);
 });
 
@@ -188,11 +195,20 @@ test("which flops share a file: one kind of pot each, big ones alone, and new fl
   assert.deepEqual(names(now), ["abd", "C", "e"]);
   assert.deepEqual(names([...now.slice(0, 4), f("p", "g", 40), now[4]]), ["abd", "C", "g", "e"]);
 });
-test("a pot with very many flops takes bigger files, and only that pot", () => {
-  const l = (match, n) => Array.from({ length: n }, (_, i) => ({ match, id: `${match}${i}`, text: "x".repeat(1000) }));
-  const sizes = (list) => together(list, 10e3, 50e3).map((x) => x.match + x.flops.length);
-  assert.deepEqual(sizes(l("p", MANY)), Array(MANY / 10).fill("p10"));
-  assert.deepEqual(sizes([...l("p", MANY + 50), ...l("q", 20)]), [...Array(MANY / 50 + 1).fill("p50"), "q10", "q10"]);
+test("a flop comes out of its file to the last number: hands that never get there, suits that are alike or not, ranges of its own, and it says when something is missing", () => {
+  const dir = fileURLToPath(new URL("../../web/data/flops/", import.meta.url));
+  const some = ["co-bb-AhJh6h", "co-bb-Js8h4h", "co-bb-5d4h3s"].map((id) => flopFor("co-bb", id, fs.readFileSync(`${dir}${id}.bin`)));
+  // One of them with another weight for one hand, so that it cannot use the ranges of the others.
+  const h = JSON.parse(bin.subarray(4, 4 + bin.readUInt32LE(0)));
+  h.weights[0][3] = 123;
+  const text = packFlops(some, flopOf); // reads each one back
+  packFlops([made[0], flopFor("a-b", "odd", flop({ weights: h.weights }))], flopOf);
+  assert.throws(() => flopOf(text, "co-bb-none"), /not in this file/);
+  const j = JSON.parse(text);
+  assert.ok(j.about.length > 100 && JSON.stringify(j, (k, v) => (k !== "about" && typeof v === "string" && v.length > 60 && assert.fail(`a long string in ${k}`), v)));
+  const at = text.indexOf('"ev":[[', text.indexOf('"id":"co-bb-Js8h4h"'));
+  assert.throws(() => flopOf(text.slice(0, at + 7) + text.slice(text.indexOf(",", at) + 1), "co-bb-Js8h4h"), /not whole/);
+  assert.ok(!sameFlop(some[0].raw, some[1].raw));
 });
 test("the short list says the same as the long one, whatever its entries hold", () => {
   const long = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../flops/index.json", import.meta.url))));
@@ -263,22 +279,22 @@ test("publishing: what is there with the same content is not sent again, and an 
   assert.throws(() => plan(now), /Give LIVE with sums/);
   assert.throws(() => liveOf('{"error": "no"}'), /list_files/);
 });
-test("the library that ships leaves room in a version of the hosted copy", () => {
+test("the library that ships leaves room in a version of the hosted copy, and every flop in it comes out as it went in", () => {
   const dir = fileURLToPath(new URL("../../web/data/flops/", import.meta.url));
   const l = entries(JSON.parse(fs.readFileSync(dir + "index.json", "utf8")));
-  const packs = together(l.map((x) => ({ match: x.match, id: x.id, text: packSolved(fs.readFileSync(`${dir}${x.id}.bin`), bytesOf) })));
+  const packs = together(l.map((x) => flopFor(x.match, x.id, fs.readFileSync(`${dir}${x.id}.bin`))));
   assert.deepEqual(packs.flatMap((x) => x.flops.map((f) => f.id)).sort(), l.map((x) => x.id).sort());
-  assert.ok(packs.every((x) => x.size <= 2000e3), "no file is slow to fetch");
+  assert.ok(packs.every((x) => x.size <= TOGETHER), "no file is slow to fetch");
   const web = fileURLToPath(new URL("../../web/", import.meta.url));
   const others = fs.readdirSync(web, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.endsWith(".bin")).length;
   assert.ok(packs.length + others < 490, `${packs.length} files of flops and about ${others} others`);
 });
 test("a whole library", { skip: !process.env.LIBRARY }, () => {
   const l = entries(JSON.parse(fs.readFileSync(path.join(process.env.LIBRARY, "index.json"))));
-  const all = l.map((x) => ({ match: x.match, id: x.id, text: packSolved(fs.readFileSync(path.join(process.env.LIBRARY, x.id + ".bin")), bytesOf) }));
+  const all = l.map((x) => flopFor(x.match, x.id, fs.readFileSync(path.join(process.env.LIBRARY, x.id + ".bin"))));
   const g = together(all);
   assert.equal(g.flatMap((x) => x.flops).length, l.length);
-  for (const x of g) assert.equal(JSON.parse(packText(x.flops.map((f) => [f.id, f.text]))).flops.length, x.flops.length);
+  for (const x of g) assert.equal(JSON.parse(packFlops(x.flops, flopOf)).flops.length, x.flops.length);
 });
 
 test("our own server's app: solved flops stay within their room on the device, and the app's own files are never let go", async () => {

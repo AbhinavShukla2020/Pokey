@@ -2,6 +2,9 @@
 // Every file says in "about" what is in it, and has one record a line. The app turns them back into the very bytes they were made from:
 // js/worker.js the charts, js/stored.js flops and pots. pack.mjs checks that before anything is written.
 
+import { COMBOS, parse } from "./web/js/cards.js";
+import { Rows, order, runs } from "./web/js/rows.js";
+
 const HANDS = 169;
 const RANKS = "23456789TJQKA";
 /** The hands of a chart in the order of the files: pairs, offsuit, suited. That packs a little better than the order of preflop.bin. */
@@ -94,10 +97,58 @@ export function solvedText(b) {
   return `{"about":${JSON.stringify(pot ? POT : FLOP)},\n"head":${head},\n${pot ? `"ranges":${list(ranges)},\n` : ""}"nodes":${list(nodes)}}`;
 }
 
-/** Several flops of one kind of pot in one file: each stands there as in a file of its own, with its name in place of the "about", which is said once. */
+const PACK = `Flops of one kind of pot, solved by Pokey for two players. ${CARDS} shared: what the flops have in common. same belongs to every head. ranges: for each player their hands and weights in thousandths; on a flop those without its cards. `
+  + "trees: lists of decisions, where s is the way there, p the player, acts what they can do. A flop has its id, a head (the board, tree: which of those lists, nodes: how often each action is taken there and what it is worth on average) and one line for each decision. "
+  + "In a line every row is about the player's hands sorted by higher rank, lower rank, suited or not, suits, where suits that the board treats alike count as one. hands: how many of them get there, how many of the next do not, and so on in turn (left out: all of them). "
+  + "In all rows [n] stands for n zeros and [n, x] for n times x. The first number of a row says how to read the others: 0 as they are, 1 each as its difference from the one before, 2 + 2k and 3 + 2k the same, to be added to row k of the same player and kind on this flop. "
+  + "freq: how often a hand takes each action but the first, 200 meaning always; the first has the rest, 200 - round - the others. ev: what each action is worth in hundredths of a big blind, money already in the pot not counted (-32768: not known).";
+/** What is written for one flop beside its head: a line for each decision. `b`: an unpacked .bin of data/flops. */
+export function flopLines(b) {
+  const n = b.readUInt32LE(0);
+  const h = JSON.parse(b.subarray(4, 4 + n).toString("utf8"));
+  const places = h.hands.map((l) => order(h.board, l));
+  const kinds = h.hands.map((l) => [new Rows(l.length), new Rows(l.length), new Rows(l.length)]);
+  return h.nodes.map((x) => {
+    const n2 = h.hands[x.p].length;
+    const at = 4 + n + x.off;
+    const acts = [...x.acts.keys()];
+    const f = (a, i) => b[at + a * n2 + i];
+    const v = (a, i) => b.readInt16LE(at + acts.length * n2 + 2 * (a * n2 + i));
+    const here = places[x.p].map((i) => acts.some((a) => f(a, i) || v(a, i) !== -32768));
+    const cells = places[x.p].filter((_, k) => here[k]);
+    const turns = [];
+    for (let k = 0, is = true; k < here.length; is = !is) {
+      const from = k;
+      while (k < here.length && here[k] === is) k++;
+      turns.push(k - from);
+    }
+    const [rounds, freqs, evs] = kinds[x.p];
+    return JSON.stringify({
+      ...(cells.length < n2 && { hands: turns }), round: rounds.write(cells, cells.map((i) => 200 - acts.reduce((s, a) => s + f(a, i), 0))),
+      freq: acts.slice(1).map((a) => freqs.write(cells, cells.map((i) => f(a, i)))), ev: acts.map((a) => evs.write(cells, cells.map((i) => v(a, i)))),
+    });
+  }).join(",\n");
+}
+/** Several flops of one kind of pot in one file. `list`: [{id, raw: the unpacked .bin, text: its flopLines}]. */
 export function packText(list) {
-  const about = "Several flops of one kind of pot. Each has its id, then what follows. ";
-  return `{"about":${JSON.stringify(about + FLOP)},\n"flops":[\n${list.map(([id, text]) => `{"id":${JSON.stringify(id)}${text.slice(text.indexOf(",\n"))}`).join(",\n")}\n]}`;
+  const J = JSON.stringify;
+  const heads = list.map(({ raw }) => JSON.parse(raw.subarray(4, 4 + raw.readUInt32LE(0)).toString("utf8")));
+  const OWN = ["hands", "weights", "nodes", "board", "id"];
+  const same = Object.fromEntries(Object.entries(heads[0]).filter(([k, v]) => !OWN.includes(k) && heads.every((h) => J(h[k]) === J(v))));
+  const all = [0, 1].map((p) => [...new Map(heads.flatMap((h) => h.hands[p].map((c, i) => [c, h.weights[p][i]])))].sort((a, b) => a[0] - b[0]));
+  const trees = [];
+  const lines = heads.map((h, k) => {
+    const on = new Set(parse(h.board));
+    const own = all.map((l) => l.filter(([c]) => !COMBOS[c].some((x) => on.has(x))));
+    const usual = J(own.map((l) => l.map(([c]) => c))) === J(h.hands) && J(own.map((l) => l.map(([, w]) => w))) === J(h.weights);
+    const tree = J(h.nodes.map(({ s, p, acts }) => ({ s, p, acts })));
+    if (!trees.includes(tree)) trees.push(tree);
+    const { hands, weights, nodes, ...rest } = h;
+    const head = { ...Object.fromEntries(Object.entries(rest).filter(([x]) => !(x in same))), ...(!usual && { hands, weights }), tree: trees.indexOf(tree), nodes: nodes.map(({ s, p, acts, off, ...x }) => x) };
+    return `{"id":${J(list[k].id)},\n"head":${J(head)},\n"nodes":[\n${list[k].text}\n]}`;
+  });
+  const ranges = all.map((l) => ({ hands: l.map(([c]) => c), weights: runs(l.map(([, w]) => w)) }));
+  return `{"about":${J(PACK)},\n"shared":{"same":${J(same)},"ranges":${J(ranges)},"trees":[${trees.join()}]},\n"flops":[\n${lines.join(",\n")}\n]}`;
 }
 
 /* ----- the list of the flops ----- */

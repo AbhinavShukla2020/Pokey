@@ -43,7 +43,7 @@ test("sums of any kind come back, and damage is noticed", async () => {
   assert.throws(() => app.tables(Buffer.from(lines(parts[0]).toSpliced(5, 1).join("\n"))), /not whole/);
   assert.throws(() => app.tables(parts[0].subarray(0, 5000)));
 });
-const solved = ["flops", "multi"].flatMap((d) => fs.readdirSync(web + "data/" + d).filter((f) => f.endsWith(".bin")).map((f) => `${web}data/${d}/${f}`));
+const solved = ["multi"].flatMap((d) => fs.readdirSync(web + "data/" + d).filter((f) => f.endsWith(".bin")).map((f) => `${web}data/${d}/${f}`));
 solved.push(fileURLToPath(new URL("../flops/btn-bb4-Kd8c5h.bin", import.meta.url)));
 test("every flop and pot comes back to the last byte, and one that is short is noticed", () => {
   for (const f of solved) {
