@@ -215,7 +215,7 @@ button.combo[aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}
 .simple-rows{display:grid}.simple-row{display:grid;grid-template-columns:86px minmax(60px,1fr) minmax(96px,auto) 72px;gap:12px;align-items:center;min-height:56px;border-bottom:1px solid var(--line);font-size:15px}.simple-row>.num{text-align:end}.simple-row.best>b{color:var(--ok)}
 
 /* questions from the spot on screen: the chart waits under cover */
-.quiz-top{display:flex;gap:16px;align-items:center}.quiz-top .card{--w:58px}.quiz-top p{margin:3px 0 0}.quiz-top h3{font-size:20px}
+.quiz-top{display:flex;gap:16px;align-items:center}.quiz-hand{flex:none}.quiz-top .card{--w:58px}.quiz-top p{margin:3px 0 0}.quiz-top h3{font-size:20px}
 .quiz .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.quiz-foot{display:flex;gap:8px;align-items:center;justify-content:end;min-height:44px}.quiz-foot>span{margin-inline-end:auto}
 .asking .board13>*,.asking .readout,.asking .st.now em,.asking .wk-main .lens,.asking .versus{visibility:hidden}.asking .board13::after{content:"Covered until you answer";position:absolute;inset:0;display:grid;place-content:center;border-radius:12px;background:var(--tint);color:var(--soft);font-weight:600}
 
@@ -322,7 +322,7 @@ summary.why-top{min-height:44px}
 @media(max-width:760px){.wk.post .over:has(>.act-foot){display:contents}.wk.post .over>.act-foot{order:1}
 .wk.post>.wk-main>.only.on{order:0}.wk.post>.wk-main .grid13{scroll-margin-top:112px}}
 .act-foot>p{min-width:0}
-@media(max-width:760px){.tiles{scroll-margin-block:0 calc(var(--nav) + var(--safe) + 10px)}}
+@media(max-width:760px){.tiles,.quiz-foot{scroll-margin-block:0 calc(var(--nav) + var(--safe) + 10px)}}
 
 /* ---------- a phone: where you are and how you got there, at one glance ---------- */
 /* the tiles carry the names of the options, so the open column of the line keeps only colour and share, and the decisions before it fit beside it */

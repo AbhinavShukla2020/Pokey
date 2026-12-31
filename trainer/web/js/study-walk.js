@@ -362,6 +362,7 @@ export function walk(el, o) {
   }
 
   function decision(v, st) {
+    el.style.minHeight = "";
     const me = v.player;
     let eq = null;
     let failed = null;
@@ -403,6 +404,7 @@ export function walk(el, o) {
     const own = shown.find((s) => s.q === p);
 
     const choose = (k) => {
+      el.style.minHeight = `${innerHeight - el.getBoundingClientRect().top}px`; // a hand with less to say must not pull a page that is scrolled down
       if (pos.k !== k) pos.combo = null;
       pos.k = k;
       if (k !== null) pos.tab = "hands";
