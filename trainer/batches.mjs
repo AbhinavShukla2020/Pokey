@@ -1,11 +1,14 @@
-// Which files go into which publish call for the claude.ai page: node trainer/batches.mjs OUT_DIR [LIVE]
+// Which files go into which publish call for the claude.ai page: node trainer/batches.mjs OUT_DIR [LIVE] [--early]
 //
 // OUT_DIR is what hosted.sh made. LIVE is a file that says what is there already: the answer of the host's list_files as it came (JSON with path and
 // sha256), the output of shasum -a 256, or only names, one a line. What is there with the same content is left out: data files by their names, which
-// change with their content, all others by their sums. Without a sum a file is sent again. index.html is always sent, last. One call takes 256 files, 64 MB in all and 32 MB a file. The app itself and
-// index.html come last and in one call, so that the page never asks for a file that is not there yet. A version holds 512 files at most, so
-// what the new version does not use goes away in the last call. Prints JSON: a list of calls { add, remove }, and with `early` true where files
-// of the version now live must go before the new app is there: until the last call that version misses them.
+// change with their content, all others by their sums. Without a sum a file is sent again. index.html is always sent.
+//
+// One call takes 256 paths, those it adds and those it removes counted together, 64 MB in all and 32 MB a file; a version holds 512 files and 256 MiB, old and new ones counted together while they are both there. The order is such
+// that neither the page now live nor the new one ever lacks a file: first new data files, which nobody asks for yet, then index.html in one call with
+// everything of the app that has changed, and old files go in that call or after it, never before. Where the room of a version forces it, some
+// new data files come in the call of index.html, with as many old ones leaving. If even that has no room, it refuses; --early lets old files go first, and
+// the calls that do so say `early`: until index.html the live page misses them. Prints JSON: a list of calls { add, remove }.
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -14,82 +17,100 @@ import { fileURLToPath } from "node:url";
 const MB = 2 ** 20;
 export const CALL = { files: 250, bytes: 60 * MB, file: 32 * MB };
 export const VERSION = 512;
+export const ALL = 256 * MB; // what a version may hold
 const DATA = /^data\/.*-[0-9a-f]{12}\.\w+$/;
-/** What LIVE says: Map(name -> sha256, or "" where it is not told). */
+/** What LIVE says: Map(name -> {sum: sha256, or "" where it is not told; bytes, left out where they are not told}). */
 export function liveOf(text) {
   if (/^\s*[[{]/.test(text)) {
     const j = JSON.parse(text);
     const list = Array.isArray(j) ? j : j.files;
     if (!Array.isArray(list) || !list.every((x) => typeof x?.path === "string")) throw new Error("LIVE is not a list of files as list_files gives it");
-    return new Map(list.map((x) => [x.path, x.sha256 || ""]));
+    return new Map(list.map((x) => [x.path, { sum: x.sha256 || "", bytes: x.size }]));
   }
   return new Map(text.split("\n").filter(Boolean).map((l) => {
     const m = /^([0-9a-f]{64}) [ *](?:\.\/)?(.+)$/.exec(l);
-    return m ? [m[2], m[1]] : [l, ""];
+    return m ? [m[2], { sum: m[1] }] : [l, { sum: "" }];
   }));
 }
 /** Is this very content there already? */
-const there = (live, name, sum) => !!sum && live instanceof Map && live.get(name) === sum;
-/** `files`: [[name, bytes, sha256]]; `live`: a Map as from liveOf, or a Set of names. */
-export function batches(files, live = new Set(), call = CALL) {
+const there = (live, name, sum) => !!sum && live.get(name)?.sum === sum;
+/** The calls. `files`: [[name, bytes, sha256]]; `live`: a Map as from liveOf. A live file whose size is not told counts as big as the new one of its name; an old one that way is refused. */
+export function plan(files, live = new Map(), { call = CALL, most = VERSION, all = ALL, early = false } = {}) {
+  const size = new Map(files.map(([f, n]) => [f, n]));
+  const bytes = (l) => l.reduce((s, f) => s + size.get(f), 0);
+  const mb = (n) => `${(n / MB).toFixed(1)} MB`;
+  if (files.length > most) throw new Error(`${files.length} files: a version holds ${most}`);
+  if (bytes([...size.keys()]) > all) throw new Error(`${mb(bytes([...size.keys()]))}: a version holds ${mb(all)}`);
   const big = files.find(([, n]) => n > call.file);
   if (big) throw new Error(`${big[0]} is bigger than a file may be`);
-  const data = files.filter(([f]) => DATA.test(f));
-  const app = files.filter(([f, , sum]) => !DATA.test(f) && (f === "index.html" || !there(live, f, sum)));
-  const out = [];
-  let left = [0, 0];
-  for (const [f, n] of data) {
-    if (live.has(f)) continue;
-    if (!out.length || left[0] < 1 || left[1] < n) out.push([]), (left = [call.files, call.bytes]);
-    out.at(-1).push(f);
-    left = [left[0] - 1, left[1] - n];
+  const was = (f) => {
+    const n = live.get(f).bytes ?? size.get(f);
+    if (!(n >= 0)) throw new Error(`LIVE does not say how big ${f} is: give the answer of list_files as it came`);
+    return n;
+  };
+  // Data before scripts, the biggest first: where some have to leave early, that way they are few, and the live page only misses solved spots.
+  const old = [...live.keys()].filter((f) => !size.has(f)).sort((a, b) => DATA.test(b) - DATA.test(a) || (was(b) - was(a)));
+  const app = files.filter(([f, , sum]) => !DATA.test(f) && (f === "index.html" || !there(live, f, sum))).map(([f]) => f);
+  if (app.length > call.files || bytes(app) > call.bytes) throw new Error(`the app without its data does not fit into one call: ${app.length} files, ${mb(bytes(app))}. Give LIVE with sums, so that what has not changed stays out`);
+  const data = files.filter(([f]) => DATA.test(f) && !live.has(f)).map(([f]) => f).sort((a, b) => size.get(b) - size.get(a) || (a < b ? -1 : 1));
+  // What stands at the host now, and what it comes to with everything new beside it.
+  let have = [live.size, [...live.keys()].reduce((s, f) => s + was(f), 0)];
+  const app2 = [app.filter((f) => !live.has(f)).length, app.reduce((s, f) => s + size.get(f) - (live.has(f) ? was(f) : 0), 0)];
+  const over = ([n, b]) => n > most || b > all;
+
+  // New data files that find no room beside the old ones come in the call of index.html, and old ones leave there, as many as must. The big ones first where bytes are short, or else the small ones.
+  const turn = (now) => {
+    const whole = [now[0] + data.length, now[1] + bytes(data)];
+    for (const list of [[...data].reverse(), data]) {
+      const along = [];
+      let [n, b] = whole;
+      for (const f of list) if (over([n, b])) along.push(f), n--, (b -= size.get(f));
+      if (over([n, b])) continue;
+      let left = [whole[0] + app2[0], whole[1] + app2[1]];
+      const leave = [];
+      for (const f of [...old].sort((x, y) => was(y) - was(x))) if (over(left)) leave.push(f), (left = [left[0] - 1, left[1] - was(f)]);
+      if (!over(left) && along.length + leave.length + app.length <= call.files && bytes(along) + bytes(app) <= call.bytes) return { along, leave };
+    }
+    return null;
+  };
+  const start = []; // old files that leave before the new app is there: none, unless it cannot be done otherwise and that is allowed
+  let found = turn(have);
+  while (!found) {
+    if (!early || !old.length) throw new Error(`${data.length} new data files (${mb(bytes(data))}) find no room beside the ${live.size} files (${mb(have[1])}) that are live. Take away live files that nobody needs any more, or use --early`);
+    const f = old.shift();
+    start.push(f);
+    have = [have[0] - 1, have[1] - was(f)];
+    found = turn(have);
   }
-  const size = app.reduce((s, [, n]) => s + n, 0);
-  if (app.length > call.files || size > call.bytes) throw new Error(`the app without its data does not fit into one call: ${app.length} files, ${(size / MB).toFixed(1)} MB. Give LIVE with sums, so that what has not changed stays out`);
-  // With little data one call does for everything.
-  if (out.length && left[0] >= app.length && left[1] >= size) out.at(-1).push(...app.map(([f]) => f));
-  else out.push(app.map(([f]) => f));
+  const { along, leave } = found;
+  const out = [];
+  for (let i = 0; i < start.length; i += call.files) out.push({ add: [], remove: start.slice(i, i + call.files), early: true });
+  let left = [0, 0];
+  for (const f of data.filter((x) => !along.includes(x))) {
+    if (left[0] < 1 || left[1] < size.get(f)) out.push({ add: [], remove: [] }), (left = [call.files, call.bytes]);
+    out.at(-1).add.push(f);
+    left = [left[0] - 1, left[1] - size.get(f)];
+  }
+  // The last data call and the app in one, where that has room.
+  const end = out.at(-1);
+  if (end && !end.early && end.add.length + along.length + app.length + leave.length <= call.files && bytes([...end.add, ...along, ...app]) <= call.bytes) {
+    const now = [have[0] + data.length - along.length, have[1] + bytes(data) - bytes(along)];
+    if (!over(now)) along.unshift(...out.pop().add);
+  }
+  const add = [...along, ...app];
+  const rest = [...leave, ...old.filter((f) => !leave.includes(f))];
+  out.push({ add, remove: rest.splice(0, call.files - add.length) });
+  while (rest.length) out.push({ add: [], remove: rest.splice(0, call.files) });
   return out;
 }
 
-/** The calls with what each removes, so that no version on the way holds more than `most` files. */
-export function plan(files, live = new Set(), call = CALL, most = VERSION) {
-  if (files.length > most) throw new Error(`${files.length} files: a version holds ${most}`);
-  const names = new Set(files.map(([f]) => f));
-  const old = [...live.keys()].filter((f) => !names.has(f));
-  const calls = batches(files, live, call);
-  const size = new Map(files.map(([f, n]) => [f, n]));
-  const last = calls.pop();
-  const first = calls.flat();
-  // What finds no room beside the files of now goes along with the app, as far as that call has room.
-  let bytes = last.reduce((s, f) => s + size.get(f), 0);
-  // The smallest first: then the most files go along, and the fewest of the old ones have to leave early.
-  let over = live.size + first.length - most;
-  for (const f of [...first].sort((a, b) => size.get(a) - size.get(b))) {
-    if (over <= 0 || last.length >= call.files || bytes + size.get(f) > call.bytes) break;
-    bytes += size.get(f);
-    last.unshift(f);
-    over--;
-  }
-  const out = [];
-  let have = live.size;
-  const moved = new Set(last);
-  for (const c of calls) {
-    const add = c.filter((f) => !moved.has(f));
-    if (!add.length) continue;
-    const remove = old.splice(0, Math.max(0, have + add.length - most));
-    have += add.length - remove.length;
-    out.push({ add, remove, ...(remove.length && { early: true }) });
-  }
-  return [...out, { add: last, remove: old }];
-}
-
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [dir, list] = process.argv.slice(2);
+  const early = process.argv.includes("--early");
+  const [dir, list] = process.argv.slice(2).filter((a) => a !== "--early");
   if (!dir) throw new Error("give the folder that hosted.sh made");
   const files = fs.readdirSync(dir, { recursive: true }).filter((f) => fs.statSync(path.join(dir, f)).isFile()).sort().map((f) => {
     const b = fs.readFileSync(path.join(dir, f));
     return [f, b.length, createHash("sha256").update(b).digest("hex")];
   });
-  console.log(JSON.stringify(plan(files, liveOf(list ? fs.readFileSync(list, "utf8") : "")), null, 1));
+  console.log(JSON.stringify(plan(files, liveOf(list ? fs.readFileSync(list, "utf8") : ""), { early }), null, 1));
 }

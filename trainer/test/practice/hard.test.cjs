@@ -59,6 +59,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 
   const p = await open();
   const pressed = () => p.textContent(`.pr-hardrow [aria-label='How hard the hands are'] [aria-pressed=true]`);
+  await p.click(".pr-door:has-text('Hard hands')");
   ok((await pressed()) === "Adapts", "Adapts to begin with");
   await p.click(".pr-hardrow button >> text=Hard");
   ok((await p.$(".pr-endless")) && /^Hard hands, with a score of their own/.test(await p.textContent(".pr-big > span:last-child")), "choosing Hard does not start a run, and the card says what comes");
@@ -72,6 +73,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   });
   await p.reload();
   await p.waitForSelector(".pr-endless");
+  await p.click(".pr-door:has-text('Hard hands')");
   ok((await pressed()) === "Hard", "the choice is remembered");
 
   await p.click(".pr-big");
@@ -150,7 +152,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await r.go({ drill: "open" });
   await r.waitForSelector(".load[role=alert]");
   const none = await r.textContent(".load[role=alert]");
-  ok(n > 40 && /all \d+ hard hands/.test(none), `after ${n} opens: ${none}`);
+  ok(n > 30 && /all \d+ hard hands/.test(none), `after ${n} opens: ${none}`); // how many look-alikes come between the 25 hard ones is chance: 40 to 68 in 20 tries, 37 once
   await pictures(r, "spent", async (w, c) => ok((await r.wide()) && (await r.evaluate(() => [...document.querySelectorAll(".pr-dock button, .dock button")].every((x) => { const b = x.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth + 1; }))), `${w} px, ${c}: the buttons fit`));
   ok(await r.$("button >> text=Hard hands in the big blind"), "the big blind is offered");
   await r.click("button >> text=Play them again");

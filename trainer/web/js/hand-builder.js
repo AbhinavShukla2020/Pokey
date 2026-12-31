@@ -7,17 +7,18 @@ import { prettyAll } from "./cards.js";
 import { cardPicker, seg } from "./tools.js";
 import { settings } from "./settings.js";
 import { cardRow } from "./table.js";
-import { blank, fit, follow, inChipsOf, inOrder, money, moveSeat, plainSuit, problem, says, settleSuits, standIn, suitWords, unsureWords } from "./hand.js";
+import { OWN, blank, fit, follow, inChipsOf, inOrder, money, moveSeat, plainSuit, problem, says, settleSuits, standIn, suitWords, unsureWords } from "./hand.js";
 import { handTable } from "./hand-strip.js";
 import { isHistory, describe, pasted } from "./hand-words.js";
 import { aiReady } from "./ai.js";
 import { blinds, dollars } from "./table-money.js";
+import { docs } from "./own-hands.js";
 import { MEANS } from "./seat-names.js";
 import { sheet } from "./sheet.js";
 export { sheet };
 
 const UNDO = "M8.5 5.5L4 10l4.5 4.5M4.5 10H14a5 5 0 010 10h-3";
-const STAKES = [[0.05, 0.1], [0.1, 0.25], [0.5, 1], [1, 2], [1, 3], [2, 5]];
+const STAKES = [[0.05, 0.1], [0.1, 0.25], [0.5, 1], [1, 2], [1, 3], [2, 3], [2, 5], [5, 5], [5, 10]];
 const LAST = { bb: 2, sb: 1, live: true, n: 8 }; // what the player used last, for the next hand
 const SEAT = { BTN: "the dealer button", CO: "right before the button", SB: "small blind", BB: "big blind", UTG: "first to act" };
 const btn = (cls, text, onclick, o = {}) => h("button.btn" + cls, { type: "button", onclick, ...o }, text);
@@ -32,6 +33,11 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
   // Until the player has said how they play, a hand starts as most live ones do: $1/$2, eight players.
   const own = (settings().game || settings().stakes !== "NL10") && settings().game !== "unsure" && blinds(settings().stakes);
   if (!start && own && !LAST.used) hand = blank({ n: settings().seats, ...own, live: /^live/.test(settings().stakes) });
+  // Somebody who entered hands before sits at the same kind of table again: its size, blinds and stacks, if all were alike.
+  const before = !start && docs().flatMap((d) => d.hands).filter((x) => x.site === OWN && x.n >= 2 && x.sb && x.bb).sort((a, b) => (b.when || 0) - (a.when || 0))[0];
+  if (before && !LAST.used) hand = blank({ n: before.n, sb: before.sb, bb: before.bb, live: before.live ?? LAST.live, hero: before.n - 1 });
+  const deep = LAST.used ? LAST.stack : before && new Set(before.stacks).size === 1 ? before.stacks[0] : 0;
+  if (!start && deep) hand = { ...hand, stacks: hand.stacks.map(() => deep) };
   const top = h("div.hb-part");
   const cards = h("div.hb-part");
   const story = h("div.hb-part");
@@ -260,12 +266,12 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     const word = l.bet ? "Raise to" : "Bet";
     const pre = hand.board.length < 3;
     const top = Math.max(...follow(hand).steps.at(-1).seats.map((s) => s.bet));
-    // Live opens are 4 to 6 bb, and one more for every limper.
+    // Live opens are 2.5 to 6 bb, and one more for every limper.
     const limps = pre ? hand.acts.filter((t) => t === "c").length : 0;
     // Live chips are $1 and $5: nobody bets $6.60.
     const chip = (v) => (hand.bb >= 5 || v >= 20 ? 5 : 1);
     const round = (x) => (hand.live && hand.cur && hand.bb >= 1 ? Math.max(l.minTo, Math.round((x * hand.bb) / chip(x * hand.bb)) * chip(x * hand.bb) / hand.bb) : x);
-    const quick = (pre ? (top > 1 ? [3, 4] : (hand.live ? [4, 5, 6] : [2.5, 3, 5]).map((x) => x + limps)).map((x) => [m(round(x * top)), round(x * top)]) : [0.33, 0.5, 0.75, 1].map((x) => [`${Math.round(x * 100)}%`, round(top + x * (l.pot + l.toCall))]))
+    const quick = (pre ? (top > 1 ? [3, 4] : (hand.live ? [2.5, 3, 4, 5, 6] : [2.5, 3, 5]).map((x) => x + limps)).map((x) => [m(round(x * top)), round(x * top)]) : [0.33, 0.5, 0.75, 1, 1.3].map((x) => [`${Math.round(x * 100)}%`, round(top + x * (l.pot + l.toCall))]))
       .filter(([, x]) => x >= l.minTo - 0.01 && x < l.maxTo - 0.01);
     const opt = (t, text, f) => btn("", text, f, { style: { "--c": actColor({ t }) } });
     const parts = [h("p.hb-turn", h("b", me ? "Your turn" : `${nm[l.seat]} to act`), h("span.soft", ` Pot ${inChipsOf(hand, l.pot)}${l.toCall ? `, ${inChipsOf(hand, l.toCall)} to call` : ""}`))];
@@ -292,6 +298,8 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
         l.toCall > 0 && opt("c", `Call ${inChipsOf(hand, l.toCall)}`, () => act("c")),
         l.canRaise && opt("b", l.bet ? "Raise" : "Bet", () => ((sizing = ""), paint())),
       ));
+      // The usual sizes at once: a raise is one tap. Any other one, all-in and "I don't remember" are behind the button above.
+      if (l.canRaise && quick.length) parts.push(h("div.hb-fast", { role: "group", "aria-label": word }, h("span.soft", word), quick.filter(([, x], i, all) => all.findIndex(([, y]) => y === x) === i).map(([t, x]) => h("button.chip-btn", { type: "button", "aria-label": `${word} ${m(x)}`, onclick: () => act((l.bet ? "r" : "b") + Math.round(x * 1000) / 1000) }, hand.live && hand.cur ? m(x) : t)))); // a live bet is remembered in dollars
       // Skipping ahead: everyone up to a seat steps aside, or everyone who is left.
       if (!me) {
         const street = follow(hand).h.street;
@@ -331,7 +339,7 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     const acted = follow(hand).steps.some((s) => s.act?.p === hand.hero);
     fill(foot, h("button.btn.quiet.ticon", { type: "button", "aria-label": "Undo", title: "Undo", disabled: !past.length && sizing === null, onclick: undo }, icon(UNDO)), h("p.soft", { role: "status" }, bad || odd || (need ? `Pick the ${STREETS[need].toLowerCase()} to go on, or stop here.` : acted ? (f0.over ? "" : "You can stop here if you forgot the rest.") : "You have not acted yet. You can still use it to ask what to do.")),
       btn(".main", use, () => {
-        Object.assign(LAST, { bb: hand.bb, sb: hand.sb, live: hand.live, n: hand.n, used: true });
+        Object.assign(LAST, { bb: hand.bb, sb: hand.sb, live: hand.live, n: hand.n, stack: new Set(hand.stacks).size === 1 ? hand.stacks[0] : 0, used: true });
         box.close(true);
         done(finished());
       }, { disabled: !!bad }));

@@ -21,8 +21,8 @@ const says = (t) => {
 };
 const CASES = [
   ["as it is", (t) => t, says, true],
-  ["turns with three closed", lines("null", "0.05", "0.04", "0.04"), /the flops are a rough guide, and so are turns with three players, .*Other turns are a good guide, and rivers are nearly exact\. .*not graded on these flops, nor on turns with three players\./, true],
-  ["turns, and rivers with four closed", lines("null", "null", "0.04", "null"), /the flops and turns are a rough guide, and so are rivers with four or more players, .*Other rivers are nearly exact\. .*not graded on these flops and turns, nor on rivers with four or more players\./, true],
+  ["turns with three closed", lines("null", "0.05", "0.04", "0.04"), /The flops are a rough guide, and so are turns with three players, .*Other turns are a good guide, and rivers are nearly exact\. .*not graded on these flops, nor on turns with three players\./, true],
+  ["turns, and rivers with four closed", lines("null", "null", "0.04", "null"), /The flops and turns are a rough guide, and so are rivers with four or more players, .*Other rivers are nearly exact\. .*not graded on these flops and turns, nor on rivers with four or more players\./, true],
   ["all stored turns and rivers closed", lines("null", "null", "null", "null"), /not graded on these flops, turns and rivers\./, false],
 ];
 (async () => {
@@ -82,6 +82,7 @@ const CASES = [
     // Study: the list says it, and so does a flop.
     await go("study", { mode: "multi" });
     await p.waitForSelector(".mw-list", { timeout: 20000 }).catch(() => {});
+    await p.evaluate(() => document.querySelectorAll(".mw-list details").forEach((d) => (d.open = true)));
     const lead = await p.locator(".mw-list").count() ? await text(".mw-list") : "";
     ok(want.test(lead), at(`the list of pots says what is not graded (${lead.slice(0, 420)})`));
     await shot("list");

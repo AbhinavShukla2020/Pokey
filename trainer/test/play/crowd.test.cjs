@@ -16,6 +16,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.locator("button", { hasText: "Calling stations" }).first().click();
   const auto = p.getByRole("switch", { name: /Deal by itself/ }).or(p.getByLabel(/Deal by itself/)).first();
   if ((await auto.getAttribute("aria-checked")) === "true" || (await auto.isChecked().catch(() => false))) await auto.click();
+  await p.locator(".playform .seg button", { hasText: "Anything" }).click(); // the usual choice keeps to pots of two
   await p.click(".playsit");
   let hands = 0;
   let said = "";

@@ -6,6 +6,7 @@
 //   adopt(solve)             gives another solve of the same hand what is known in full
 //   forget(keys)             for hands that are deleted
 //   known(hand, key)         the remembered answers after the flop: [spot], or null for a hand that was not worked out yet
+//   again(list)              works out afresh the hands whose flop this device has solved since (flop-job.js)
 //   catchUp(list, hear)      works out many hands, one behind the other; a hand that is opened goes first
 import * as store from "./store.js";
 import { SEATS, STREETS, counts, grade, kindOf, margin, lateGrade } from "./model.js";
@@ -15,8 +16,8 @@ import { follow as steps } from "./hand.js";
 
 const RULES = 3; // goes up when hands are solved or graded another way
 const FULL = 6; // hands kept with their whole solutions
-/** Which charts an answer came from: after new ones the hand is worked out afresh. */
-const charts = () => `${RULES}|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
+/** Which charts an answer came from: after new ones the hand is worked out afresh. "t": a table of seven or eight, no longer judged by the charts for six. */
+const charts = (n) => `${RULES}${n > 6 ? "t" : ""}|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
 const idOf = (key) => "hs-" + key.replace(/[^\w-]/g, "");
 const same = (hand) => JSON.stringify([hand.n, hand.hero, hand.cards, hand.board, hand.acts, hand.stacks.map((x) => Math.round(x * 100))]);
 const full = new Map();
@@ -33,12 +34,12 @@ const fits = (y, x) => y && x.street > 0 && Array.isArray(y.acts) && y.acts.leng
  * An answer kept before turns and rivers after a flop that is not stored lost their grades (HINT_SAY in model.js), or by a version of the app from before
  * that on another device: solved here, in a hand without an answer from a stored flop.
  */
-const loose = (y, x, doc) => !!y.hint || (x.street > 1 && y.from === "solver" && !doc.spots.some((s) => s?.from === "library"));
+const loose = (y, x, doc) => (!!y.hint && y.from !== "own") || (x.street > 1 && y.from === "solver" && !doc.spots.some((s) => s?.from === "library"));
 /** The answer again, without the solution behind it (`view` is null). Its grade goes by the rules of today; what is stored stays as it is. */
 function long(y, x, hand, doc) {
   if (loose(y, x, doc)) y = { ...y, hint: true, said: undefined, g: null };
   else if (x.street > 1 && y.from === "solver" && y.g) {
-    const g = lateGrade(y.g, y.f, y.i);
+    const g = lateGrade(y.g, y.f, y.i, x.street);
     if (g !== y.g) y = { ...y, g, said: undefined };
   }
   // A flop graded before its pot had a line of its own (EARLY in menu.js).
@@ -48,7 +49,7 @@ function long(y, x, hand, doc) {
   if (y.hint) d.hint = true;
   return { state: "done", d, from: y.from, chosen: y.i, g: y.i === null ? null : y.g || grade(d, y.i), kept: true, ...Object.fromEntries(EXTRA.filter((k) => y[k] !== undefined).map((k) => [k, y[k]])) };
 }
-const kept = (hand, key) => ((doc) => (doc?.kind === "solved" && doc.v === charts() && doc.of === same(hand) && Array.isArray(doc.spots) ? doc : null))(store.get("meta", idOf(key)));
+const kept = (hand, key) => ((doc) => (doc?.kind === "solved" && doc.v === charts(hand.n) && doc.of === same(hand) && Array.isArray(doc.spots) ? doc : null))(store.get("meta", idOf(key)));
 function recall(solve, hand, key) {
   const doc = kept(hand, key);
   if (doc) for (const x of solve.spots) {
@@ -78,14 +79,17 @@ export function known(hand, key) {
 }
 
 /**
- * The reason for a graded answer in a coach's words, as under an answer in Practice, kept as `said`: {text, tip}. It is read out of the
+ * The reason for a graded answer in a coach's words, as under an answer in Practice, kept as `said`: {text, tip}, and what the story
+ * of the whole hand needs of this decision (hand-line.js): `about`, and `low` where the note on low-stakes players says something else than the solver. It is read out of the
  * whole solution, so it is worked out while that is there. Nothing is said where plain.js cannot prove it, or about an estimate.
  */
 export async function reason(d, i) {
   const [{ rangeEquity }, { plain }] = await Promise.all([import("./drills.js"), import("./plain.js")]);
   await rangeEquity(d);
   const p = plain(d, i);
-  return p && { text: p.text, tip: p.tip };
+  if (!p) return p;
+  const [about, low] = await import("./hand-line.js").then((m) => Promise.all([m.gist(d, i), m.noteFor(d, i)])).catch(() => [null, null]);
+  return { text: p.text, tip: p.tip, ...(about && { about: { ...about, beats: r4(about.beats), made: r4(about.made) } }), ...(low && { low }) };
 }
 const speaks = (x) => x.street > 0 && x.state === "done" && !x.kept && x.said === undefined && x.g && counts(x.g) && !unsure(x);
 
@@ -107,7 +111,7 @@ function begin(hand, key, opt) {
       full.set(me.of, whole.map(({ thinking, ...x }) => ({ ...x, said: thinking ? undefined : x.said })));
       if (full.size > FULL) full.delete(full.keys().next().value);
     }
-    store.put("meta", idOf(key), { kind: "solved", v: charts(), of: me.of, ...(over && { over }), spots: done.map(short) });
+    store.put("meta", idOf(key), { kind: "solved", v: charts(me.hand?.n), of: me.of, ...(over && { over }), spots: done.map(short) });
   };
   let last = Promise.resolve();
   const solve = (me.solve = adopt(new HandSolve(hand, () => {
@@ -142,8 +146,17 @@ export function follow(hand, key, hear, opt) {
 let line = null; // hands waiting for their turn: {list: [{hand, key, opt}], now, hear}
 /** list: [{hand, key}]. hear() is called after each; `left()` hands to go, 0 when done. Anything else that needs the solver goes first. */
 export function catchUp(list, hear, opt) {
-  line = { list: list.map((x) => ({ ...x, opt })), now: null, hear };
+  line = { list: list.map((x) => ({ opt, ...x })), now: null, hear };
   if (!job || job.solve.over || job.solve.gone) next();
+}
+export const again = (list, opt) => {
+  const more = list.filter((x) => x.key !== job?.key || job.solve.over).map((x) => ({ opt, ...x, fresh: true }));
+  if (more.length) catchUp([...(line?.list || []), ...more], line?.hear);
+};
+/** follow() for a hand that is open while its flop comes in: worked out afresh. */
+export function refresh(hand, key, hear, opt) {
+  if (job?.key === key) job.solve.stop();
+  return follow(hand, key, hear, opt);
 }
 export const catching = () => (line ? { left: line.list.length + (line.now ? 1 : 0), busy: line.now?.solve.busy || "", listen: (f) => line && (line.hear = f) } : null);
 export function stopCatching() {
@@ -156,7 +169,7 @@ function next() {
   const x = line.list.shift();
   line.now = null;
   if (!x) return (line = null), void hear?.();
-  if (kept(x.hand, x.key)?.over) return void queueMicrotask(next);
+  if (!x.fresh && kept(x.hand, x.key)?.over) return void queueMicrotask(next);
   const me = (line.now = begin(x.hand, x.key, x.opt));
   me.solve.behind = true;
   hear?.();

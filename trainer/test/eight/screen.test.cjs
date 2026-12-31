@@ -24,6 +24,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 
   await p.go("practice", {});
   await p.waitForSelector(".pr-big");
+  await p.click(".pr-door:has-text('Options')");
   await p.waitForFunction((x) => !document.querySelector(".pr-seatrow:not(.pr-which)")?.hidden === x, big);
   ok(true, big ? "the number of players can be chosen" : "no choice of seats that the charts cannot follow");
   await p.click(".morerow");
@@ -37,6 +38,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(await seats("open", big ? 8 : 6), "opening is dealt at the player's table");
   if (big) {
     await p.go("practice", {});
+    if (!(await p.isVisible(".pr-seatrow"))) await p.click(".pr-door:has-text('Options')");
     await p.click(".pr-seatrow button:has-text('7')");
     ok(await seats("bb-defend", 7), "seven after choosing seven");
     ok(await seats("live-pots", 7), "the live drill follows too");
@@ -60,11 +62,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.setViewportSize(was);
   await p.go("play", {});
   await p.waitForSelector(".playlobby");
-  await p.waitForFunction((x) => document.querySelectorAll(".playsize-pick button").length === x, big ? 4 : 2);
-  ok((await p.locator(".playart .seat").count()) === (big ? 8 : 6), "Play sets the player's table");
+  await p.waitForFunction((x) => document.querySelectorAll(".playsize-pick button").length === x, big ? 4 : 3);
+  ok((await p.locator(".playart .seat").count()) === 8, "Play sets the player's table");
   await p.click(".playsit");
   await p.waitForSelector(".playacts, .nexthand", { timeout: 60000 });
-  ok((await p.locator(".playstage .seat").count()) === (big ? 8 : 6), "and deals it");
+  ok((await p.locator(".playstage .seat").count()) === 8, "and deals it");
   ok(/\$/.test(await p.innerText(".playstage")), "with stacks in dollars");
   if (await p.locator(".playsize input").count()) {
     // Hands are dealt at random: after a raise the least one allowed can be more than $60.

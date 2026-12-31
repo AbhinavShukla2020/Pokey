@@ -54,6 +54,35 @@ const shots = process.argv[2];
     if (test) s.test = { start: Date.now() - 2 * D, drill: "retest", mode: "retest", focus: "pre-open-fold", since: Date.now() - 30 * D, hands: from(2, all(20, 0)) };
     return { sessions: s, meta: { plan: { kind: "plan", plan: { topic: "opening", title: "Opening", why: "A test.", made: Date.now() - D, base: null, steps: [{ id: "drill", kind: "drill", drill: "open", text: "Play", goal: 20, go: ["practice", { drill: "open" }] }], ticked: {}, past: [], focuses: [{ id: "pre-open-fold", title: "Folding too much when nobody has opened", at: Date.now() - 30 * D }] } } } };
   };
+  await test("progress: your reasons, with the hands that prove it", async () => {
+    // Right plays only, so no weakness in the plays: 6 of 14 for a reason that does not hold, all of one kind.
+    const hands = Array.from({ length: 14 }, (_, i) => ({ t: Date.now() - 864e5 + i * 6e4, k: `btn-bb-x|0.${i}`, d: "cbet-ip", s: 1, c: [48 - i, 20], b: [1, 6, 11], p: "BTN", a: 1, acts: ["x", "b3"], f: [10, 90], e: [1, 2], g: "best", l: 0, pot: 6, n: "Raised pot", off: 5e-4,
+      why: { r: [i < 8 ? { i: "worse-call", v: "main" } : { i: "protect", v: "wrong", x: "dead", s: "The hands that fold had almost no chance to catch up." }], v: i < 8 ? "main" : "wrong" } }));
+    for (const size of [[1280, 800], [390, 844]]) {
+      const p = await open("progress", { size, sessions: { r: { start: Date.now() - 864e5, drill: "mixed", mode: "endless", hands } } });
+      const row = p.locator(".morerow", { hasText: "Your reasons" });
+      await row.waitFor();
+      assert.match(await row.innerText(), /to protect/);
+      await row.click();
+      const text = await p.innerText("#pg-why");
+      assert.match(text, /Of 14 right plays, 6 came from a reason that does not hold/);
+      assert.match(text, /6 of the last 6 times/);
+      await p.locator("#pg-why summary").click();
+      assert.match(await p.innerText("#pg-why"), /almost no chance to catch up/);
+      assert.equal(await p.locator("#pg-why .pg-eg").count(), 3);
+      await p.waitForFunction(() => /not a play but a reason/.test(document.querySelector(".pg-pieces")?.innerText || ""));
+      await p.fits("the reasons");
+      await p.locator("#pg-why").scrollIntoViewIfNeeded();
+      if (shots) await p.locator("#pg-why").screenshot({ path: `${shots}/reasons-${size[0]}.png` }), await p.locator(".pg-pieces").screenshot({ path: `${shots}/reasons-week-${size[0]}.png` });
+      await p.end();
+    }
+    const p = await open("progress", { size: [390, 844], hands: 60 });
+    await p.locator(".morerow", { hasText: "Your reasons" }).click();
+    if (shots) await p.locator("#pg-why").screenshot({ path: `${shots}/reasons-none.png` });
+    await p.click("#pg-why .btn");
+    await p.waitForFunction(() => import("/js/settings.js").then((m) => m.settings().thinkFirst === true));
+    await p.end();
+  });
   await test("progress: a weakness that went shows before, now and how sure", async () => {
     for (const size of [[1280, 800], [390, 844]]) {
       const p = await open("progress", { size, ...worked(true) });
@@ -114,8 +143,8 @@ const shots = process.argv[2];
   await test("progress: verdict, map, drill from the map, review", async () => {
     const p = await open("progress", { hands: 700 });
     await p.waitForSelector(".pg-lead h2");
-    await p.waitForSelector(".chart .line.hard");
-    assert.ok(await p.locator(".chart .line.easy").count());
+    // Both in one look: the page is drawn anew when the drills and the measured lists arrive, and until its size is known, before the next paint, a new chart is empty.
+    await p.waitForSelector(".chart .line.easy ~ .line.hard");
     assert.equal(await p.locator(".sk, .miss, .pg-map").count(), 0, "maps and tables wait behind All the numbers");
     await numbers(p);
     assert.equal(await p.locator(".sk-row").count() > 2, true);
@@ -157,7 +186,9 @@ const shots = process.argv[2];
   await test("home: a proven lesson comes back once, as four questions", async () => {
     const old = Date.now() - 30 * 864e5;
     const p = await open("home", { hands: 200, settings: { game: "live12" }, meta: { check: { skipped: true, when: 1 }, lessons: { done: { cbet: 1, odds: 1 }, mastery: { cbet: { at: old, right: 7, of: 8 }, odds: { at: old + 9e7, right: 8, of: 8 } } } } });
-    await p.locator(".hm-row", { hasText: "Still know it" }).click();
+    // Home shows only the first entry of the list, so the check is opened from the list itself.
+    const recall = (open) => p.evaluate((o) => import("/js/next.js").then((m) => m.nextUp()).then(({ list }) => ((x) => (o && x?.open(), x?.title || null))(list.find((x) => x.id === "recall"))), open);
+    assert.match(await recall(true), /Still know it/);
     for (let i = 0; i < 4; i++) {
       await p.locator(".acts .act, .answers .btn").first().click();
       await p.waitForSelector(".said");
@@ -168,9 +199,9 @@ const shots = process.argv[2];
     assert.ok(mastery.cbet.seen && mastery.cbet.at === old && mastery.cbet.right === 7, "the proof stays");
     assert.equal(mastery.odds.seen, undefined);
     await p.goto(APP + "#home");
-    await p.waitForSelector(".hm-list .hm-row");
+    await p.waitForSelector(".hm-doors");
     await p.waitForTimeout(600);
-    assert.equal(await p.locator(".hm-row", { hasText: "Still know it" }).count(), 0, "one a day");
+    assert.equal(await recall(false), null, "one a day");
     await p.end();
   });
   await test("progress: practise from the map", async () => {
@@ -185,8 +216,20 @@ const shots = process.argv[2];
     const p = await open("progress", { hands: 12 });
     await p.waitForSelector(".pg-lead");
     await p.waitForSelector(".pg-leak h2"); // the focus card says "Looking at your results" until the plan is in
-    assert.match(await p.locator(".screen").innerText(), /too few to show a habit/i);
+    assert.match(await p.locator(".pg-leak").innerText(), /Too few answers to name a leak[^]*too few to show a habit/);
+    assert.equal(await p.locator(".tl").count(), 0, "nothing is named");
     assert.equal(await p.locator(".chart .line").count(), 0);
+    await p.end();
+  });
+  // A first visit by its answers, but with a week's plan from before: next.js makes no plan then, and still knows the focus.
+  await test("a stored plan and hardly any answers: every screen that shows the focus opens", async () => {
+    const plan = { topic: "opening", title: "Opening the pot", why: "Kept from before.", made: Date.now() - 864e5, base: null, answers: 40, ticked: {}, past: [], note: "", steps: [{ id: "drill", kind: "drill", drill: "open", text: "Play", goal: 20, min: 10, go: ["practice", { drill: "open" }] }] };
+    const p = await open("progress", { hands: 3, sessions: { few: { start: Date.now() - 1e6, drill: "open", mode: "drill", hands: Object.values(made(12))[0].hands.slice(0, 3) } }, meta: { plan: { kind: "plan", plan } } });
+    await p.waitForSelector(".pg-leak h2");
+    assert.match(await p.locator(".pg-leak").innerText(), /Kept from before/);
+    for (const [at, see] of [["home", ".hm-lead, .ld-play"], ["practice", ".pr-day"], ["learn", "main h1, main h2"], ["tutor", ".tf-side"]]) await p.evaluate((x) => (location.hash = x), at), await p.waitForSelector(see);
+    await p.click("text=All topics");
+    await p.waitForSelector(".tm-steps li");
     await p.end();
   });
   // The first screen of a phone says how it goes, what goes wrong with a hand of one's own, and what to do, above the bar at the bottom.
@@ -199,17 +242,47 @@ const shots = process.argv[2];
     const p = await open("progress", { size, dark, sessions: rivers, settings: { theme: dark ? "dark" : "light" } });
     await p.waitForSelector(".pg-leak .btn.main");
     const text = await p.locator(".pg-leak").innerText();
-    assert.match(text, /Your biggest weakness\s+Folding too much to bets/);
+    assert.match(text, /Your one proven leak\s+Folding too much to bets/);
     assert.match(text, /You let go of hands (on the river )?that are good enough to call/);
-    assert.match(text, /You folded\. The solver calls\./);
-    assert.match(text, /Do this instead: /);
-    assert.equal(await p.locator(".pg-leak .btn:visible").count(), 1, "one button");
+    assert.match(text, /You folded\s+Solver calls/);
+    assert.doesNotMatch(text, /\d%/);
+    await p.locator(".tl-go .btn").waitFor();
+    assert.equal(await p.locator(".pg-leak .btn:visible").count(), 2, "a drill on the leak, and the day's next step");
     const y = await p.evaluate(() => { const b = document.querySelector(".pg-leak .btn.main").getBoundingClientRect(); const x = b.left + b.width / 2; return { bottom: b.bottom, clear: document.elementFromPoint(x, b.bottom - 3)?.closest(".btn.main") !== null, scroll: scrollY }; });
     assert.ok(y.clear && y.scroll === 0 && y.bottom < size[1], JSON.stringify(y));
     await p.shot(`first-${size[0]}${dark ? "-dark" : ""}`);
     await p.locator(".pg-ways summary").click();
+    assert.match(await p.locator(".pg-ways").innerText(), /Do this instead: /);
     await p.locator(".pg-ways button", { hasText: "Play that hand again" }).waitFor();
     await p.fits("the first screen");
+    await p.end();
+  });
+  for (const size of [[1280, 800], [390, 844], [360, 740]]) await test(`progress: three leaks, one open at a time, each with hands and a drill, ${size[0]}`, async () => {
+    const p = await open("progress", { size, sessions: require("./three-habits.cjs")() });
+    await p.waitForSelector(".tl-head");
+    assert.equal(await p.locator(".pg-leak h2").innerText(), "Your three biggest leaks");
+    assert.equal(await p.locator(".tl-head").count(), 3);
+    await p.shot(`leaks-${size[0]}`);
+    if (size[0] < 700) assert.ok((await p.evaluate(() => document.documentElement.scrollHeight)) < 2100, "short on a phone: " + (await p.evaluate(() => document.documentElement.scrollHeight)));
+    for (let i = 0; i < 3; i++) {
+      if (i) await p.locator(".tl-head").nth(i).click();
+      assert.equal(await p.locator(".tl-in").count(), 1, "one is open");
+      assert.equal(await p.locator(".tl-head").nth(i).getAttribute("aria-expanded"), "true");
+      assert.equal(await p.locator(".tl-hand").count(), 2);
+      assert.doesNotMatch(await p.locator(".tl-in").innerText(), /\d%|undefined|NaN/);
+      await p.locator(".tl-go .btn").waitFor();
+      await p.fits(`leak ${i + 1}`);
+    }
+    const pre = p.locator(".tl-head", { hasText: "before the flop" }); // these hands are real ones, so they can be opened again
+    if ((await pre.getAttribute("aria-expanded")) === "false") await pre.click();
+    await p.locator(".tl-hand").first().click();
+    await p.locator(".pr-bar", { hasText: "Hand from your history" }).waitFor();
+    await p.getByRole("button", { name: "Back to Progress" }).click();
+    await p.waitForSelector(".tl-hand");
+    assert.equal(await pre.getAttribute("aria-expanded"), "true", "the same one is open");
+    await p.locator(".tl-go .btn").click();
+    await p.waitForFunction(() => location.hash.startsWith("#practice"));
+    await p.waitForSelector(".pr-dock .acts button");
     await p.end();
   });
   await test("progress: the week is changed in place", async () => {
@@ -225,7 +298,7 @@ const shots = process.argv[2];
     await test(`progress fits ${size[0]}${dark ? " dark" : ""}`, async () => {
       const p = await open("progress", { size, dark, hands: 700, settings: { theme: dark ? "dark" : "light" } });
       await p.waitForSelector(".pg-lead h2");
-      if (size[0] < 700) assert.ok((await p.evaluate(() => document.documentElement.scrollHeight)) < 1650, "short on a phone");
+      if (size[0] < 700) assert.ok((await p.evaluate(() => document.documentElement.scrollHeight)) < 2100, "short on a phone, the pieces of the week included");
       for (const t of ["Your habits", "Missed hands", "Starting hands", "By drill"]) await numbers(p, t), await p.fits(t);
       await numbers(p);
       await p.locator("button.sk-cell").first().click();

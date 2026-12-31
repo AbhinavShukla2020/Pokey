@@ -10,7 +10,7 @@
 // sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, combo, listed, name, read } from "./cards.js";
-import { counts, grade, deepSay, fair, isHint, HINT_SAY, byPrice, mainOf, noisy, offLine, isAggro, kindOf, margin, price, roughSizes, slight, wrongLine, RANGES_SAY } from "./model.js";
+import { counts, grade, deepSay, fair, isHint, HINT_SAY, byPrice, byRanges, mainOf, noisy, offLine, isAggro, kindOf, margin, price, roughSizes, slight, wrongLine, RANGES_SAY } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
@@ -116,7 +116,7 @@ async function look(d, v) {
       i, a, fold, fold0: W(f0) / (W(f0) + W(s0)), risk, need: risk / (risk + d.pot), pot: d.pot, river: out.river, size: risk / d.pot, beats: beats(stay), eq: eqOf(stay),
       better: W(folds) ? 1 - beats(folds) : 0, foldEq: W(folds) ? 1 - eqOf(folds) : 0, raise: W(raise) / all, eqRaise: eqOf(raise),
       worseFold: W(worse) ? W(part(worse, (q) => q[f] || 0)) / W(worse) : 0, called: fold < 0.99 ? (d.ev[i] - fold * d.pot) / (1 - fold) : null,
-      stay, folds, all0: s0, calls: part(theirs, (q) => sum(n.acts.map((x, j) => (x.t === "c" ? q[j] || 0 : 0)))),
+      stay, folds, all0: s0, folds0: f0, up: raise, calls: part(theirs, (q) => sum(n.acts.map((x, j) => (x.t === "c" ? q[j] || 0 : 0)))),
     };
     out.bets[i] = { ...b, aim: aimOf(b) };
   }
@@ -332,7 +332,7 @@ export function because(d, i) {
       const word = `the ${big ? "bigger" : "smaller"} ${best.t === "b" ? "bet" : "raise"}`;
       if (big && x.aim === "value" && y.beats < x.beats - 0.03) return out("size", `${wrong} Against ${word} worse hands are only ${pct(y.beats)} of what stays in, against ${pct(x.beats)}.`, "The bigger the bet, the stronger the hands that call it. Bet as much as worse hands will still pay.");
       if (!big && x.aim === "value") return out("size", `${wrong} Against the bigger ${best.t === "b" ? "bet" : "raise"} worse hands are still ${pct(x.beats)} of what stays in, so the smaller one wins less from them.`, "When enough worse hands also call a bigger bet, make the bigger bet.");
-      if (!big && x.aim === "bluff" && y.fold < x.fold - 0.03) return out("size", `${wrong} ${o} folds ${pct(y.fold)} of the time to ${word} and ${pct(x.fold)} to the bigger one.`, "A bluff has to be big enough to fold out better hands.");
+      if (!big && x.aim === "bluff" && y.fold < x.fold - 0.03) return out("size", `${wrong} ${o} folds ${pct(y.fold)} of the time to ${word} and ${pct(x.fold)} to the bigger one.`, "When you want better hands to fold, bet enough to make them.");
       if (big && x.aim === "bluff" && y.fold - x.fold < y.need - x.need) return { ...out("size", `${wrong} The bigger ${best.t === "b" ? "bet" : "raise"} risks ${bb(y.risk - x.risk)} bb more, and ${o} folds ${pct(y.fold)} of the time instead of ${pct(x.fold)}.`, y.fold - x.fold <= NEARLY ? "When a smaller bluff folds out nearly as much, risk less." : "A bigger bluff has to work more often. When it does not get enough more folds for that, risk less."), more: y.fold - x.fold > NEARLY };
       return { usual: usualSize(d, i, best.t), ...out("size", `The right idea at another size. ${cap(sized(x))} is worth ${two(d.ev[top] - d.ev[i])} bb more than ${sized(y)}.`, sizeTip(d, best, d.ev[top], tell, slight(d) * stake)) };
     }
@@ -342,7 +342,7 @@ export function because(d, i) {
     : best.t === "f" ? folding(d, m, m.bets[alt], out, slight(d) * stake) : calling(d, m, m.bets[alt], out, gap, stake));
   const none = slight(d, gap > 0 ? alt : undefined);
   const line = gap > 0 && alt === i ? wrongLine(d, i) : margin(d); // the very line of grade(), or the text would call a choice good that is marked an inaccuracy
-  const short = gap / stake >= margin(d) ? `${cap(RANGES_SAY)} that` : "That is less than this solution can be off";
+  const short = byRanges(d, gap / stake) ? `${cap(RANGES_SAY)} that` : "That is less than this solution can be off";
   if (margin(d) > none && gap / stake < line && Math.abs(gap) / stake >= none && two(gap) !== "0") {
     // The solver has a play here, and its words must not take back what the grade says: no "not sure", but how little the other choice costs.
     const lead = gap > 0 ? `${cap(ing(best))} comes out ${two(gap)} bb ahead of ${ing(d.acts[alt])} here. ${short}, so ${ing(d.acts[alt])} cannot be called a mistake.`

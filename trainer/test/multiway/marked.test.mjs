@@ -207,6 +207,7 @@ test("the tutor's cards: two plays side by side, and a decision kept with a chat
 test("the reasons under a mark are true for the hand, by hands dealt out here", async () => {
   const { dice, truth } = await import("../tutor/multi-claims.mjs");
   const { seenSay, tipSay } = await import("../tutor/plain-multi-claims.mjs");
+  const { alone } = await load("third-man.js");
   const rnd = dice(11);
   const bad = new Set();
   const kinds = {};
@@ -221,6 +222,7 @@ test("the reasons under a mark are true for the hand, by hands dealt out here", 
       const l = [...v.hands.keys()].filter((c) => v.reach[v.p][c] > 0.03);
       if (!l.length) continue;
       const d = MW.decision(v, [...C.COMBOS[l[Math.floor(rnd() * l.length)]]].reverse());
+      await alone(d);
       const t = truth(d, rnd);
       for (const i of d.acts.keys()) {
         const { plain } = W.why(d, i);

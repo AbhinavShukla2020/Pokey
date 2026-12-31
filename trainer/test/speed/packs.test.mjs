@@ -9,9 +9,9 @@ import vm from "node:vm";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { install, stopWorkers } from "../core/shim.mjs";
-import { MANY, packSolved, together } from "../../pack.mjs";
-import { listText, packText } from "../../plain.mjs";
-import { batches, liveOf, plan } from "../../batches.mjs";
+import { FLOPS, SWITCHED, flopFor, joined, packFlops, recut, sameFlop, together } from "../../pack.mjs";
+import { listText } from "../../plain.mjs";
+import { ALL, CALL, VERSION, liveOf, plan } from "../../batches.mjs";
 
 /* ---------- a small IndexedDB: enough for js/kept-files.js, with a disk that can be full ---------- */
 const disk = { files: new Map(), notes: new Map(), room: Infinity };
@@ -49,17 +49,24 @@ globalThis.indexedDB = {
 install();
 after(stopWorkers);
 const load = (f) => import(`../../web/js/${f}`);
-const { bytesOf, entries, stored } = await load("stored.js");
+const { entries, flopOf, stored } = await load("stored.js");
 const kept = await load("kept-files.js");
 const rest = () => new Promise((r) => setTimeout(r, 30));
 
 /* ---------- flops: the sample one under several names, each a little different ---------- */
-const bin = packSolved(fs.readFileSync(fileURLToPath(new URL("../flops/btn-bb4-Kd8c5h.bin", import.meta.url))), bytesOf);
-const flop = (i) => bin.replace('"head":{', `"head":{"n":${i},`);
-const made = Array.from({ length: 5 }, (_, i) => ({ match: "a-b", id: `a-b-${i}`, text: flop(i) }));
+const { raw: bin } = flopFor("a-b", "", fs.readFileSync(fileURLToPath(new URL("../flops/btn-bb4-Kd8c5h.bin", import.meta.url))));
+/** With another head: `more` in it. */
+const flop = (more) => {
+  const n = 4 + bin.readUInt32LE(0);
+  const head = Buffer.from(JSON.stringify({ ...JSON.parse(bin.subarray(4, n)), ...more }));
+  const size = Buffer.alloc(4);
+  size.writeUInt32LE(head.length);
+  return Buffer.concat([size, head, bin.subarray(n)]);
+};
+const made = Array.from({ length: 5 }, (_, i) => flopFor("a-b", `a-b-${i}`, flop({ n: i })));
 const named = (stem, text) => [`data/flops/${stem}-${createHash("sha256").update(text).digest("hex").slice(0, 12)}.json`, Buffer.from(text)];
-const [packName, packBytes] = named("a-b-3", packText(made.slice(0, 3).map((x) => [x.id, x.text])));
-const [soloName, soloBytes] = named("a-b-3", made[3].text);
+const [packName, packBytes] = named("a-b-3", packFlops(made.slice(0, 3), flopOf));
+const [soloName, soloBytes] = named("a-b-1", packFlops([made[3]], flopOf));
 const list = async () => [...made.slice(0, 3).map((x) => ({ id: x.id, file: packName })), { id: "a-b-3", file: soloName }];
 
 /* ---------- the host ---------- */
@@ -88,7 +95,7 @@ beforeEach(async () => {
   hosted();
 });
 after(() => (globalThis.fetch = real));
-const same = (buf, i) => assert.ok(Buffer.from(buf).equals(Buffer.from(bytesOf(made[i].text))), `flop ${i} is what it was`);
+const same = (buf, i) => assert.ok(sameFlop(buf, made[i].raw), `flop ${i} is what it was`);
 
 test("flops of one file come out to the last byte, and it is fetched once, also for two at the same time", async () => {
   const get = await anew();
@@ -177,7 +184,7 @@ test("the .bin files of our own server and the iPhone app are read as before", a
   delete globalThis.pokeyData;
   globalThis.fetch = real;
   const b = await (await anew())("flops", "btn-bb4-Kd8c5h");
-  assert.ok(Buffer.from(b).equals(Buffer.from(bytesOf(bin))));
+  assert.ok(Buffer.from(b).equals(bin));
   await assert.rejects(stored("flops", "none"), (e) => e.lost);
 });
 
@@ -188,11 +195,35 @@ test("which flops share a file: one kind of pot each, big ones alone, and new fl
   assert.deepEqual(names(now), ["abd", "C", "e"]);
   assert.deepEqual(names([...now.slice(0, 4), f("p", "g", 40), now[4]]), ["abd", "C", "g", "e"]);
 });
-test("a pot with very many flops takes bigger files, and only that pot", () => {
-  const l = (match, n) => Array.from({ length: n }, (_, i) => ({ match, id: `${match}${i}`, text: "x".repeat(1000) }));
-  const sizes = (list) => together(list, 10e3, 50e3).map((x) => x.match + x.flops.length);
-  assert.deepEqual(sizes(l("p", MANY)), Array(MANY / 10).fill("p10"));
-  assert.deepEqual(sizes([...l("p", MANY + 50), ...l("q", 20)]), [...Array(MANY / 50 + 1).fill("p50"), "q10", "q10"]);
+test("a flop comes out of its file to the last number: hands that never get there, suits that are alike or not, ranges of its own, and it says when something is missing", () => {
+  const dir = fileURLToPath(new URL("../../web/data/flops/", import.meta.url));
+  const some = ["co-bb-AhJh6h", "co-bb-Js8h4h", "co-bb-5d4h3s"].map((id) => flopFor("co-bb", id, fs.readFileSync(`${dir}${id}.bin`)));
+  // One of them with another weight for one hand, so that it cannot use the ranges of the others.
+  const h = JSON.parse(bin.subarray(4, 4 + bin.readUInt32LE(0)));
+  h.weights[0][3] = 123;
+  const text = packFlops(some, flopOf); // reads each one back
+  packFlops([made[0], flopFor("a-b", "odd", flop({ weights: h.weights }))], flopOf);
+  assert.throws(() => flopOf(text, "co-bb-none"), /not in this file/);
+  const j = JSON.parse(text);
+  assert.ok(j.about.length > 100 && JSON.stringify(j, (k, v) => (k !== "about" && typeof v === "string" && v.length > 60 && assert.fail(`a long string in ${k}`), v)));
+  const at = text.indexOf('"ev":[[', text.indexOf('"id":"co-bb-Js8h4h"'));
+  assert.throws(() => flopOf(text.slice(0, at + 7) + text.slice(text.indexOf(",", at) + 1), "co-bb-Js8h4h"), /not whole/);
+  assert.ok(!sameFlop(some[0].raw, some[1].raw));
+});
+test("small pots share a file, each with what its own flops have in common, and turn cards are cut into files of about one size", () => {
+  const dir = fileURLToPath(new URL("../../web/data/flops/", import.meta.url));
+  const of = (match, n) => fs.readdirSync(dir).filter((f) => f.startsWith(`${match}-`)).slice(0, n).map((f) => flopFor(match, f.slice(0, -4), fs.readFileSync(dir + f)));
+  const l = [...of("co-bb", 3), ...of("utg-hj5", 2), ...of("sb-bb5", 2)];
+  const [one, ...none] = joined(together(l));
+  assert.ok(!none.length && one.match === "pots" && one.flops.length === 7);
+  assert.equal(JSON.parse(packFlops(one.flops, flopOf)).shared.length, 3); // packFlops reads each one back
+  const size = (match, id, kb) => ({ match, id, text: "x".repeat(kb * 1000) });
+  const names = (x) => joined(together(x, 100e3), 100e3).map((y) => y.flops.map((z) => z.id).join(""));
+  assert.deepEqual(names([size("p", "a", 45), size("p", "b", 45), size("p", "c", 30), size("q", "d", 40), size("r", "e", 90), size("s", "f", 40)]), ["ab", "cd", "e", "f"]);
+  const file = (from, n) => `{\n"about":"what",\n${Array.from({ length: n }, (_, i) => `"b${from + i}":{"is":"${"y".repeat(100)}"}`).join(",\n")}\n}\n`;
+  const cut = recut([file(0, 30), file(30, 30), file(60, 5)], 3000);
+  assert.deepEqual(cut.map(([i]) => i), [0, 22, 44]);
+  assert.deepEqual(cut.flatMap(([, t]) => Object.keys(JSON.parse(t)).slice(1)), Array.from({ length: 65 }, (_, i) => `b${i}`));
 });
 test("the short list says the same as the long one, whatever its entries hold", () => {
   const long = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../flops/index.json", import.meta.url))));
@@ -213,39 +244,51 @@ test("the list that ships says what its pots have in common once, and names ever
   assert.equal(listText(l), text);
   assert.deepEqual(l.map((x) => x.id + ".bin").sort(), fs.readdirSync(dir).filter((f) => f.endsWith(".bin")).sort());
 });
-test("publishing in several calls: the app comes last and whole", () => {
-  const data = Array.from({ length: 600 }, (_, i) => [`data/flops/p-${i.toString(16).padStart(12, "0")}.json`, 5e5]);
-  const app = [["index.html", 1e5], ["js/app.js", 1e5], ["data/worth.json", 1e5]];
-  const calls = batches([...data, ...app], new Set([data[0][0]]));
-  assert.equal(calls.flat().length, 602);
-  assert.ok(calls.every((c) => c.length <= 250 && c.filter((f) => f.startsWith("data/flops")).length * 5e5 <= 60 * 2 ** 20));
-  assert.ok(app.every(([f]) => calls.at(-1).includes(f)));
-  assert.deepEqual(batches(app), [app.map(([f]) => f)]);
-  assert.throws(() => batches([["data/a-0123456789ab.json", 40 * 2 ** 20]]), /bigger/);
-});
-test("publishing: no version on the way holds more than 512 files, and old files stay until the last call where they can", () => {
+test("publishing: no call has more than its paths and bytes, no version more than 512 files, and neither the live page nor the new one ever lacks a file", () => {
   const data = (x, n, size) => Array.from({ length: n }, (_, i) => [`data/flops/${x}-${i.toString(16).padStart(12, "0")}.json`, size]);
-  const app = Array.from({ length: 90 }, (_, i) => [`js/a${i}.js`, 1e4]);
-  const steps = (oldN, newN, size) => {
-    const files = [...data("new", newN, size), ...app];
-    const live = new Set([...data("old", oldN, size), ...app].map(([f]) => f));
-    const sizes = new Map(files);
-    const have = new Set(live);
-    const calls = plan(files, live);
+  const app = (n) => [["index.html", 1e5], ...Array.from({ length: n }, (_, i) => [`js/a${i}.js`, 1e4])];
+  /** Goes through the calls as the host does. `was`, `now`: [[name, bytes]] of the live and the new version. */
+  const steps = (was, now, opt) => {
+    const live = new Map(was.map(([f, bytes]) => [f, { sum: "", bytes }]));
+    const sizes = new Map(now);
+    const have = new Map(was);
+    const calls = plan(now, live, opt);
+    let fresh = false;
     for (const c of calls) {
-      assert.ok(c.add.length <= 250 && c.add.reduce((s, f) => s + sizes.get(f), 0) <= 60 * 2 ** 20);
+      assert.ok(c.add.length + c.remove.length <= 256 && c.add.reduce((s, f) => s + sizes.get(f), 0) <= 64 * 2 ** 20);
       assert.ok(c.remove.every((f) => have.has(f) && !sizes.has(f)));
-      c.remove.forEach((f) => have.delete(f)), c.add.forEach((f) => have.add(f));
-      assert.ok(have.size <= 512, `${have.size} files`);
+      c.remove.forEach((f) => have.delete(f)), c.add.forEach((f) => have.set(f, sizes.get(f)));
+      assert.ok(have.size <= VERSION && [...have.values()].reduce((a, b) => a + b, 0) <= ALL, `${have.size} files`);
+      fresh ||= c.add.includes("index.html");
+      if (!fresh) assert.ok(!c.add.some((f) => live.has(f)), "nothing of the live page is written over before index.html");
+      if (!opt?.early) assert.ok((fresh ? [...sizes.keys()] : [...live.keys()]).every((f) => have.has(f)), "a file is missing on the way");
     }
-    assert.deepEqual([...have].sort(), [...sizes.keys()].sort());
-    assert.ok(app.every(([f]) => calls.at(-1).add.includes(f)));
+    assert.deepEqual([...have.keys()].sort(), [...sizes.keys()].sort());
     return calls;
   };
-  assert.ok(steps(100, 200, 5e5).every((c) => !c.early), "room for both");
-  assert.ok(steps(300, 270, 1e5).every((c) => !c.early), "the rest goes along with the app");
-  assert.ok(steps(400, 400, 1e5).some((c) => c.early), "too many for both: said so");
-  assert.throws(() => plan([...data("new", 500, 1), ...app]), /holds 512/);
+  assert.equal(steps([], app(5)).length, 1);
+  assert.equal(steps([...data("old", 20, 1e5), ...app(90)], [...data("new", 20, 1e5), ...app(90)]).length, 1, "with little data one call does for everything");
+  // Room for both; 200 new ones and 150 old ones that leave are too many paths for one call.
+  const roomy = steps([...data("old", 150, 5e5), ...app(90)], [...data("new", 200, 5e5), ...app(90)]);
+  assert.ok(roomy.length > 2);
+  // The live version is nearly full: some data comes with index.html, and as many leave there.
+  const full = steps([...data("old", 330, 1e5), ...app(80)], [...data("new", 150, 6e5), ...app(80)]);
+  const turn = full.find((c) => c.add.includes("index.html"));
+  assert.ok(turn.add.some((f) => f.startsWith("data/")) && turn.remove.length);
+  // Few files but nearly all the bytes a version may hold: again some come with index.html as others leave.
+  const heavy = steps([...data("old", 100, 15e5), ...app(20)], [...data("new", 90, 15e5), ...app(20)]);
+  const swap = heavy.find((c) => c.add.includes("index.html"));
+  assert.ok(swap.add.some((f) => f.startsWith("data/")) && swap.remove.length);
+  assert.throws(() => plan(data("new", 200, 15e5)), /a version holds 256/);
+  // A great many old files leave after the app, in calls of their own.
+  const many = steps([...data("old", 400, 1e4), ...app(20)], [...data("new", 10, 1e4), ...app(20)]);
+  assert.ok(many.length > 1 && many.slice(1).every((c) => !c.add.length && c.remove.length <= CALL.files));
+  // No way without a gap: refused, or said so.
+  const [was, now] = [[...data("old", 400, 1e5), ...app(90)], [...data("new", 400, 1e5), ...app(90)]];
+  assert.throws(() => plan(now, new Map(was.map(([f, bytes]) => [f, { bytes }]))), /no room.*--early/);
+  assert.ok(steps(was, now, { early: true }).some((c) => c.early));
+  assert.throws(() => plan([...data("new", 500, 1), ...app(90)]), /holds 512/);
+  assert.throws(() => plan([["data/a-0123456789ab.json", 40 * 2 ** 20]]), /bigger/);
 });
 test("publishing: what is there with the same content is not sent again, and an app of more files than one call takes goes out by its changes", () => {
   const sum = (x) => createHash("sha256").update(x).digest("hex");
@@ -254,31 +297,33 @@ test("publishing: what is there with the same content is not sent again, and an 
   const now = [...app, pack];
   const listed = (l) => JSON.stringify({ files: l.map(([path, size, sha256]) => ({ path, size, sha256 })) });
   const was = app.map(([f, n, s]) => [f, n, f === "js/a7.js" ? sum("older") : s]);
-  for (const live of [listed([...was, ["js/gone.js", 1, sum("gone")]]), [...was.map(([f, , s]) => `${s}  ./${f}`), `${sum("gone")}  js/gone.js`].join("\n")]) {
-    assert.deepEqual(plan(now, liveOf(live)), [{ add: [pack[0], "index.html", "js/a7.js"], remove: ["js/gone.js"] }]);
-  }
+  assert.deepEqual(plan(now, liveOf(listed([...was, ["js/gone.js", 1, sum("gone")]]))), [{ add: [pack[0], "index.html", "js/a7.js"], remove: ["js/gone.js"] }]);
+  const sums = was.map(([f, , s]) => `${s}  ./${f}`).join("\n"); // without sizes, which is enough as long as nothing is old
+  assert.deepEqual(plan(now, liveOf(sums)), [{ add: [pack[0], "index.html", "js/a7.js"], remove: [] }]);
+  assert.throws(() => plan(now, liveOf(`${sums}\n${sum("gone")}  js/gone.js`)), /does not say how big js\/gone\.js/);
   assert.deepEqual(plan(now, liveOf(listed(now))), [{ add: ["index.html"], remove: [] }], "nothing new");
   const names = now.map(([f]) => f).join("\n");
   assert.throws(() => plan(now, liveOf(names)), /261 files.*Give LIVE with sums/, "names alone do not say that a file is the same");
   assert.throws(() => plan(now), /Give LIVE with sums/);
   assert.throws(() => liveOf('{"error": "no"}'), /list_files/);
 });
-test("the library that ships leaves room in a version of the hosted copy", () => {
+test("the library that ships leaves room in a version of the hosted copy, and every flop in it comes out as it went in", () => {
   const dir = fileURLToPath(new URL("../../web/data/flops/", import.meta.url));
   const l = entries(JSON.parse(fs.readFileSync(dir + "index.json", "utf8")));
-  const packs = together(l.map((x) => ({ match: x.match, id: x.id, text: packSolved(fs.readFileSync(`${dir}${x.id}.bin`), bytesOf) })));
+  const packs = together(l.map((x) => flopFor(x.match, x.id, fs.readFileSync(`${dir}${x.id}.bin`))), FLOPS);
   assert.deepEqual(packs.flatMap((x) => x.flops.map((f) => f.id)).sort(), l.map((x) => x.id).sort());
-  assert.ok(packs.every((x) => x.size <= 2000e3), "no file is slow to fetch");
+  assert.ok(packs.every((x) => x.size <= FLOPS), "no file is slow to fetch");
   const web = fileURLToPath(new URL("../../web/", import.meta.url));
-  const others = fs.readdirSync(web, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.endsWith(".bin")).length;
-  assert.ok(packs.length + others < 490, `${packs.length} files of flops and about ${others} others`);
+  const others = fs.readdirSync(web, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.endsWith(".bin") && !/(next|icons)$/.test(f.parentPath) && !/^(sw\.js|manifest\.webmanifest|package\.json)$/.test(f.name)).length + 45; // turn cards and pots in large files
+  assert.ok(!SWITCHED.includes("flops") && SWITCHED.includes("next") && SWITCHED.includes("multi"));
+  assert.ok(packs.length + others <= 512, `${packs.length} files of flops and about ${others} others`);
 });
 test("a whole library", { skip: !process.env.LIBRARY }, () => {
   const l = entries(JSON.parse(fs.readFileSync(path.join(process.env.LIBRARY, "index.json"))));
-  const all = l.map((x) => ({ match: x.match, id: x.id, text: packSolved(fs.readFileSync(path.join(process.env.LIBRARY, x.id + ".bin")), bytesOf) }));
-  const g = together(all);
+  const all = l.map((x) => flopFor(x.match, x.id, fs.readFileSync(path.join(process.env.LIBRARY, x.id + ".bin"))));
+  const g = joined(together(all));
   assert.equal(g.flatMap((x) => x.flops).length, l.length);
-  for (const x of g) assert.equal(JSON.parse(packText(x.flops.map((f) => [f.id, f.text]))).flops.length, x.flops.length);
+  for (const x of g) assert.equal(JSON.parse(packFlops(x.flops, flopOf)).flops.length, x.flops.length);
 });
 
 test("our own server's app: solved flops stay within their room on the device, and the app's own files are never let go", async () => {

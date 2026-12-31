@@ -88,6 +88,8 @@ async function build() {
   const hands = had.flatMap((x) => x.hands || []);
   const flops = new Map();
   for (const x of had) if (x.hands) flops.set(x.f, (flops.get(x.f) || 0) + x.hands.length);
+  // Streets of an earlier run, whose hands were chosen by other rules of a grade: each is looked through again before anything new is solved.
+  const before = fs.existsSync(path.join(work, "old.jsonl")) ? fs.readFileSync(path.join(work, "old.jsonl"), "utf8").split("\n").filter((x) => x.endsWith("}")).map((x) => JSON.parse(x)) : [];
   let n = had.length ? had.at(-1).i + 1 : 0;
   const end = Date.now() + (Number(a3) || 1e3) * 3600e3;
   const most = Number(a4) || Infinity;
@@ -103,18 +105,22 @@ async function build() {
     const short = (d) => sum(Object.entries(DRILLS[d]).map(([k, w]) => Math.max(0, w * WANT - (t[d][k] || 0)))) / WANT;
     const need = drills.map((d) => short(d.id));
     if (!(sum(need) > 0.02)) break;
+    const old = before[n];
+    if (old && !old.hands) continue;
     let r = random() * sum(need);
     const d = drills.find((_, i) => (r -= need[i]) < 0) || drills[0];
     const sides = D.sidesOf(d).filter((s) => (flops.get(s.entry.id) || 0) < OF_FLOP);
     const groups = [...new Set(sides.map((s) => s.entry.match + s.p))];
     const g = groups[Math.floor(random() * groups.length)];
-    const { entry, p } = P.byShare(sides.filter((s) => s.entry.match + s.p === g), { of: (s) => s.entry });
-    const line = { i: n, f: entry.id, p, d: d.id };
+    const { entry, p } = old ? { entry: D.flops().find((e) => e.id === old.f), p: old.p } : P.byShare(sides.filter((s) => s.entry.match + s.p === g), { of: (s) => s.entry });
+    const line = { i: n, f: entry.id, p, d: d.id, ...(old && { old: true }) };
     try {
       const tree = await T.openFlop(entry.id);
       tree.cache.clear(); // the same hands whatever came before
-      const x = await D.lateHands(d, drills, entry, p);
-      if (x) {
+      tree.given = undefined;
+      if (old) R.give(tree, Object.values(old.streets).map(R.readStreet), [0, 1, 2, 3]);
+      const x = old ? { places: await D.latePlaces(drills, entry, p, [...new Map(old.hands.map((h) => [h.steps.join("."), h.steps])).values()]) } : await D.lateHands(d, drills, entry, p);
+      if (x?.places.length) {
         const l = x.places.flatMap((q) => q.hands.map((h) => ({ q, c: h.c, ids: h.ids, hard: h.look.hard, plain: h.look.plain, best: h.look.best, seems: h.look.say[0].kind, look: h.look.look, kind: read(COMBOS[h.c], q.n.board).cat })));
         const got = [];
         for (let go = 0; go < 8 && got.length < OF_STREET && l.length; go++) {
@@ -164,7 +170,7 @@ async function dealt(x, h) {
   tree.cache.clear();
   tree.given = new Map();
   const l = h.at.map((id) => x.streets[id]);
-  R.give(tree, l.map((s) => ({ steps: s.k.split(".").map((y) => (/^\d+$/.test(y) ? +y : y)), ...R.openStreet(s) })), [0, 1, 2, 3]);
+  R.give(tree, l.map(R.readStreet), [0, 1, 2, 3]);
   return D.lateDeal(D.flops().find((e) => e.id === x.f), h.steps, h.c, h.ids[0]);
 }
 async function check() {

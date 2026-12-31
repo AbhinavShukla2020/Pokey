@@ -50,6 +50,15 @@ const RULES = [
   ["crowd bluff", crowd({ ahead: 0.2, worse: 0.2, better: 0.8, ev: [1, 1.5] }), 0, /^Check/],
   ["crowd fold", crowd({ facing: true, size: 0.8, acts: [a("fold"), a("call")], ev: [0, 0.2], worse: null }), 0, /^Fold more often/],
 ];
+test("a thin river bet comes with what to do when it is raised, only where that changes something", () => {
+  const up = { up: 0.1, upEq: 0.35, upEq2: 0.1 };
+  const then = (f) => low.adviceOf(f)?.then || "";
+  assert.match(then(post({ bets: [null, bet(1, 0.33, 0.7, up), null] })), /^If they raise, fold: a river raise here is rarely a bluff\.$/);
+  assert.match(then(post({ main: 2, bets: [null, null, bet(2, 0.75, 0.75, up)] })), /^If they raise, fold/);
+  for (const more of [{ ...up, upEq: 0.1 }, { ...up, upEq2: 0.3 }, { ...up, up: 0.01 }, { up: 0.1, upEq: 0.35, upEq2: null }]) assert.equal(then(post({ bets: [null, bet(1, 0.33, 0.7, more), null] })), "");
+  assert.equal(then(post({ street: 2, bets: [null, bet(1, 0.33, 0.7, up), null] })), "", "before the river a raise can still be answered by a better hand");
+  assert.equal(then(post({ group: 6, bets: [null, bet(1, 0.33, 0.7, up), null] })), "");
+});
 for (const [rule, f, to, words] of RULES) test(`the rule "${rule}"${f.street ? "" : " before the flop"}`, () => {
   const x = low.adviceOf(f);
   assert.deepEqual([x?.rule, x?.to], [rule, to]);

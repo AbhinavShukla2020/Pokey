@@ -14,6 +14,7 @@ import { flatten } from "./leaks.js";
 import { drillFor } from "./learn.js";
 import { spotName } from "./hhparse.js";
 import { unit } from "./setup.js";
+import { held } from "./notes.js";
 import { grades, later, mine, rankOf, solvable } from "./own-hands.js";
 import { openPlayed } from "./tutor-played.js";
 import { PARTS, SORTS, SUGGESTED, TAGS_MOST, TAG_MOST, TIMES, WRONG, drillsFor, drillsOf, entryOf, find, fits, flip, handsIn, isEmpty, needsGrades, practisedOf, said, sameTag, tidyTag, verdictOf, without } from "./hand-filter.js";
@@ -184,18 +185,19 @@ export function handList(all, { kit, changed = () => {}, work, back = null }) {
   }
 
   function totals(found) {
-    const judged = found.filter((r) => r.e.list?.some((d) => counts(d.grade)));
+    const real = found.filter((r) => r.e.from !== "bots"); // of those only the hands with a mistake are kept, so a sum of them would mislead
+    const judged = real.filter((r) => r.e.list?.some((d) => counts(d.grade)));
     const off = judged.filter((r) => WRONG.includes(verdictOf(r.e.list)));
-    const told = found.filter((r) => r.e.net !== null); // nobody can say who won when the other cards were not remembered
+    const told = real.filter((r) => r.e.net !== null); // nobody can say who won when the other cards were not remembered
     const net = told.reduce((t, r) => t + r.e.net, 0);
     const big = (v, t, c = "") => h("div", h("dt", t), h("dd", { class: c }, v));
-    fill(sum, !ready ? h("p.soft", "Comparing with the solver.") : found.length > 0 && h("dl.bignums", !narrow() && big(found.length.toLocaleString("en"), found.length === 1 ? "hand" : "hands"), told.length > 0 && big(signed(net, 1), told.length < found.length ? "bb where the result is known" : "bb overall", net > 0 ? "ok" : net < 0 ? "bad" : ""),
-      !has(view.f.grade) && !has(view.f.wrong) && !picked && big(`${judged.length - off.length} of ${judged.length}`, judged.length === 1 ? "graded hand like the solver" : "graded hands like the solver")));
+    fill(sum, !ready ? h("p.soft", "Comparing with the solver.") : found.length > 0 && h("dl.bignums", !narrow() && big(found.length.toLocaleString("en"), found.length === 1 ? "hand" : "hands"), told.length > 0 && big(signed(net, 1), told.length < real.length ? "bb where the result is known" : "bb overall", net > 0 ? "ok" : net < 0 ? "bad" : ""),
+      !has(view.f.grade) && !has(view.f.wrong) && !picked && real.length > 0 && big(`${judged.length - off.length} of ${judged.length}`, judged.length === 1 ? "graded hand like the solver" : "graded hands like the solver")));
   }
 
   function draw() {
     turn++;
-    const found = picked ? (ready ? picked.hands.flatMap((y) => own.filter((e) => e.key === y.key).map((e) => ({ e, hit: y }))) : null) : look(view.f, view.sort);
+    const found = picked ? (ready ? picked.hands.flatMap((y) => own.filter((e) => e.key === y.key).map((e) => ({ e, hit: y.grade ? y : undefined }))) : null) : look(view.f, view.sort);
     head(found);
     totals(found || []);
     let last = null;
@@ -237,7 +239,7 @@ export function handList(all, { kit, changed = () => {}, work, back = null }) {
     };
     const close = () => under.hidden || toggle();
     const front = h("button.hand-row", { type: "button", ...(e.m && { "aria-expanded": "false" }), onclick: () => (e.m ? toggle() : kit.open(e.key)) }, cardRow(e.x ? e.x.cards : e.m.c, { small: true }), h("span.grow", h("b", title), sub),
-      h("span.hand-end", e.x && kit.money(e.x), hit ? kit.badge(hit, street) : e.list && (e.list.length || e.m || at !== undefined) ? h("span.soft", "Not graded") : null, price));
+      h("span.hand-end", e.x && kit.money(e.x), hit ? kit.badge(hit, street) : e.list && (e.list.length || e.m || at !== undefined) ? h("span.soft", e.x && held(e.x) ? "After the session" : "Not graded") : null, price));
     const dots = h("button.hf-dots", { type: "button", "aria-expanded": "false", "aria-label": "Tutor, drill and tags", onclick: toggle }, icon(DOTS));
     add(li, [front, dots, under]);
     return li;

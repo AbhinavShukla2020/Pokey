@@ -23,7 +23,8 @@ test("a custom drill says how much of it is among the reliable spots", () => {
   is({ street: "preflop", hero: ["BTN"] }, "some");
   is({ street: "preflop", hero: ["CO"], spots: ["rfi"], stacks: [100, 40] }, "some");
   is({ street: "preflop", hero: ["CO"], spots: ["rfi"], stacks: [40] }, "none");
-  is({ street: "preflop", spots: ["vs_3bet"] }, "none");
+  is({ street: "preflop", spots: ["vs_3bet"] }, "some"); // the button against a blind's
+  is({ street: "preflop", hero: ["CO"], spots: ["vs_3bet"] }, "none");
   is({ street: "preflop", hero: ["SB"], spots: ["rfi"] }, "none");
   is({ street: "flop", hero: ["BTN"], villain: ["BB"], pot: ["raised"] }, "all");
   is({ street: "flop", facing: "bet" }, "some");
@@ -32,7 +33,7 @@ test("a custom drill says how much of it is among the reliable spots", () => {
 });
 test("it deals only those, all of it when asked, and all of it with all spots chosen", async () => {
   const s = spec({ street: "preflop", hero: ["BTN"], stacks: [100, 40] });
-  const dealt = async (d, n = 40) => (await Promise.all(Array.from({ length: n }, () => d.make({})))).map((x) => D.isSure({ k: x.key }));
+  const dealt = async (d, n = 40) => (await Promise.all(Array.from({ length: n }, () => d.make({})))).map((x) => D.isSure({ k: x.key, c: x.hero.cards, acts: x.acts }));
   assert.ok((await dealt(D.customDrill(s, "a"))).every(Boolean));
   assert.ok((await dealt(D.customDrill(s, "a", { everything: true }))).some((x) => !x));
   all(true);
@@ -41,7 +42,7 @@ test("it deals only those, all of it when asked, and all of it with all spots ch
   all(false);
   assert.match(D.sureSays("some"), /Only the most reliable/);
   // One with nothing reliable in it is dealt as it is: the screen asks first.
-  assert.ok((await dealt(D.customDrill(spec({ spots: ["vs_3bet"], street: "preflop" }), "b"), 5)).every((x) => !x));
+  assert.ok((await dealt(D.customDrill(spec({ hero: ["CO"], spots: ["vs_3bet"], street: "preflop" }), "b"), 5)).every((x) => !x));
 });
 test("at a table of eight a drill of one's own deals its reliable part, and one without any is refused while the charts are not trained for it", async () => {
   const { bigTables } = await load("seats.js");

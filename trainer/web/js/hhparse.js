@@ -10,7 +10,7 @@
 import { parse as cards, combo, COMBOS, CLASS, read, rank, suit } from "./cards.js";
 import { SEATS, actSay, preflopDecision, grade, isAggro, price } from "./model.js";
 import { weigh } from "./preflop-why.js";
-import { openingChart } from "./seats.js";
+import { UNFIT, openingChart, unfit } from "./seats.js";
 
 const START = /^\W*(?:PokerStars\b.*Hand #|(?:GG)?Poker Hand #)/;
 const MONEY = "[^\\d\\s(]{0,3}\\s?([\\d.,]*\\d)";
@@ -307,6 +307,7 @@ export async function judgePreflop(hand, i, preflop) {
   if (no) return { why: no };
   const a = hand.acts[i];
   const line = lineTo(hand, i);
+  if (await unfit(line, hand.stacks.length, hand.hero, preflop)) return { why: UNFIT };
   let pf;
   try {
     // An open to 4 or 5 bb has a chart of its own.

@@ -33,7 +33,8 @@ export function beaten(v, combos) {
   return combos.map((c) => at(strength([...COMBOS[c], ...v.board])));
 }
 
-const kinds = (...k) => (l) => l.clear && k.includes(l.best);
+/** One of these is the answer, and the other one is graded wrong: a hand where only a raise is wrong asks nothing about calling or folding. */
+const kinds = (...k) => (l) => l.clear && k.includes(l.best) && k.every((x) => x === l.best || l.marks[x] === false);
 /** Hands of the river by how much they beat, from `lo` to `hi`. */
 const between = (lo, hi, ok) => (v, list, looks) => ((b) => list.map((_, i) => b[i] >= lo && b[i] <= hi && ok(looks[i])))(beaten(v, list.map(([c]) => c)));
 /**

@@ -74,7 +74,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await opt("Raise");
     await shot("enter-size");
     ok(/\$8[^]*\$10[^]*\$12/.test(await p.innerText(".hb-sizes")), `usual live raises are one tap ${at}`);
-    await tap(".hb-sizes .btn >> nth=1");
+    await tap(".hb-sizes .btn:has-text('$10')");
     await tap(".hb-jump .chip-btn:text-is('BB')");
     await opt("Call");
     await pick("K", "spades");
@@ -92,7 +92,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await pick("7", "diamonds");
     await opt("Check");
     await opt("Bet");
-    await tap(".hb-sizes .btn >> nth=2");
+    await tap(".hb-sizes .btn:has-text('75%')");
     await opt("Call");
     await p.waitForSelector("text=What did they show?");
     ok(await p.evaluate(() => { const f = document.querySelector(".hb-foot .main").getBoundingClientRect(); return f.bottom <= innerHeight && !document.querySelector(".hb-foot .main").disabled; }), `the hand can be used without the other cards ${at}`);

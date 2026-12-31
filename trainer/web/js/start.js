@@ -107,7 +107,13 @@
     Promise.all([location.href.split("#")[0], ...loaded()].map((u) => fetch(u, { cache: "reload" }).then((r) => r.arrayBuffer()).catch(() => {}))),
     new Promise((r) => setTimeout(r, 15000)), // one that hangs must not hold up the page for good
   ]);
-  window.pokeyMended = again;
+  let passed = ""; // the version pokeyFresh() saw at the host, where it was another one than this page's
+  /** Asked before the page loads itself again because of that. It counts as having tried that version: a host whose list never fits its page would have the player do it once more. */
+  window.pokeyMended = () => {
+    const no = again();
+    if (!no && passed) store.set("pokey-tried", kit.set + passed);
+    return no;
+  };
   window.pokeyRenew = async () => !again() && (await renew(), location.reload(), true);
   /** Load the page again, but only when there is a connection: without one the player would be left with nothing. */
   window.pokeyRetry = async (mixed, tell) => {
@@ -143,6 +149,7 @@
     const list = await fetch(own("files.json"), { cache: "no-store" }).then((r) => (r.ok ? r.json() : null));
     if (!list) return false;
     let old = list.set !== kit.set; // the page itself
+    if (old) passed = list.set;
     for (const u of loaded().filter((u) => u === worker || kept.has(u))) {
       if (old) break;
       const want = list.files[u.slice(root.length)];

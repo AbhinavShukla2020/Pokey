@@ -9,7 +9,7 @@ import { bb, pct, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, className, classOf, combo, listed, name, prettyAll, pretty, rank, read, suit, symbol } from "./cards.js";
 import { levelOf } from "./bb-exact.js";
 import { openOf } from "./close-opens.js";
-import { deepOnes, isHint, SEATS, STREETS, actLabel, isAggro, preflopMix, price, readPreKey, margin, slight, wrongLine, RANGES_SAY } from "./model.js";
+import { deepOnes, isHint, SEATS, STREETS, actLabel, isAggro, preflopMix, price, readPreKey, byRanges, margin, slight, wrongLine, RANGES_SAY } from "./model.js";
 import { strength } from "./dealer.js";
 import { WORTH, aimOf } from "./because.js";
 import { chartFamily, outOfOrder, opponent, optionNames, rangeText } from "./tutor-facts.js";
@@ -125,7 +125,7 @@ async function postflop(d, chosen) {
       const s = g / d.pot;
       second = rest[1];
       if (deepOnes(d).some((k) => k === t || k === rest[1])) lines.push("One of the two is an all-in for more than two and a half pots. Whether that is right is not settled, whatever the margin says.");
-      lines.push(isHint(d) ? `Margin, by an estimate only: ${names[t]} comes out ${two(g)} bb ahead of ${names[rest[1]]}. Call neither of the two right or wrong.` : s < slight(d, rest[1]) ? `Margin: ${names[t]} and ${names[rest[1]]} are worth nearly the same (${two(g)} bb apart, ${pct(s, 1)} of the pot), so either is fine.` : `Margin: ${names[t]} is worth ${two(g)} bb more than ${names[rest[1]]}, ${pct(s, 1)} of the pot: ${s < margin(d) ? "less than this solution can be off, so call it a lean and neither of the two right or wrong" : s < wrongLine(d, rest[1]) ? `a real edge with these ranges, but one ${RANGES_SAY}, so do not call ${names[rest[1]]} wrong` : s < 0.03 ? "a small but real edge" : "a clear difference"}.${d.acts[chosen] && chosen !== t && chosen !== rest[1] && d.ev[t] - d.ev[chosen] > g + 0.005 ? ` The player's ${names[chosen]} is further behind, by ${two(d.ev[t] - d.ev[chosen])} bb.` : ""}`);
+      lines.push(isHint(d) ? `Margin, by an estimate only: ${names[t]} comes out ${two(g)} bb ahead of ${names[rest[1]]}. Call neither of the two right or wrong.` : s < slight(d, rest[1]) ? `Margin: ${names[t]} and ${names[rest[1]]} are worth nearly the same (${two(g)} bb apart, ${pct(s, 1)} of the pot), so either is fine.` : `Margin: ${names[t]} is worth ${two(g)} bb more than ${names[rest[1]]}, ${pct(s, 1)} of the pot: ${s < margin(d) || (s < wrongLine(d, rest[1]) && !byRanges(d, s)) ? "less than this solution can be off, so call it a lean and neither of the two right or wrong" : s < wrongLine(d, rest[1]) ? `a real edge with these ranges, but one ${RANGES_SAY}, so do not call ${names[rest[1]]} wrong` : s < 0.03 ? "a small but real edge" : "a clear difference"}.${d.acts[chosen] && chosen !== t && chosen !== rest[1] && d.ev[t] - d.ev[chosen] > g + 0.005 ? ` The player's ${names[chosen]} is further behind, by ${two(d.ev[t] - d.ev[chosen])} bb.` : ""}`);
     }
   }
 
@@ -396,7 +396,7 @@ async function preflopWhy(d, chosen) {
   }
   const mixes = d.freq.filter((x) => x >= 0.15).length > 1;
   if (d.ev) return { lines, data };
-  lines.push(outOfOrder(v, cls) !== null ? "This hand is an odd one on the chart, so there is no pattern to explain in it." : openOf(d)?.from ? "The recommended play is not the chart's: the chart mostly 3-bets, but by our own check that falls behind. No share is known for the better play. Do not call the 3-bet a mistake." : d.freq.words ? "The recommended play comes from a more exact check of this hand and not from the chart: no share is known for it." : openOf(d)?.bb ? "What a call is worth against a fold was measured for this hand, see above. For the 3-bet go by the figures of the solved pots there, and do not rank it by its share." : levelOf(d) ? `${levelOf(d)} Say so, and do not rank the two.` : mixes ? "The chart mixes this hand. Such choices are often close, but the charts hold no values here to show it, so do not say what the difference is worth." : `The solver does one thing ${pct(d.freq[main])} of the time with this hand: a settled choice.`);
+  lines.push(outOfOrder(v, cls) !== null ? "This hand is an odd one on the chart, so there is no pattern to explain in it." : openOf(d)?.from ? "The recommended play is not the chart's: the chart mostly 3-bets, but by our own check that falls behind. No share is known for the better play. Do not call the 3-bet a mistake." : d.freq.words ? "The recommended play comes from a more exact check of this hand and not from the chart: no share is known for it." : openOf(d)?.three ? "What a call is worth against a fold was measured for this hand, see above. The 4-bet was not checked: call it neither right nor wrong." : openOf(d)?.bb ? "What a call is worth against a fold was measured for this hand, see above. For the 3-bet go by the figures of the solved pots there, and do not rank it by its share." : levelOf(d) ? `${levelOf(d)} Say so, and do not rank the two.` : mixes ? "The chart mixes this hand. Such choices are often close, but the charts hold no values here to show it, so do not say what the difference is worth." : `The solver does one thing ${pct(d.freq[main])} of the time with this hand: a settled choice.`);
   return { lines, data };
 }
 

@@ -206,7 +206,7 @@ export function exactness(d) {
   if (d.multi) return `How exact: ${d.multi.node.solvedHere ? "solved on this device" : "a stored solution"} for all the players in the pot and a few bet sizes. ${d.multi.exact()} With three or more players no solution is proven best. The preflop ranges come from the app's own charts.`;
   if (isNode(v)) {
     const x = typeof v.exploit === "number" ? v.exploit : null;
-    return `How exact: ${v.source === "library" ? "a stored solution" : v.source === "live" ? "solved on this device" : "a solution"} for these two players and a few bet sizes${x === null ? "" : `, within ${pct(x, 1)} of the pot (${(x * d.pot).toFixed(2)} bb) of perfect play on average. One action can be off by more: treat EV gaps under ${pct(margin(d), 1)} of the pot (${(margin(d) * d.pot).toFixed(2)} bb) as open${wrongLine(d) > margin(d) ? `, and do not call a play that the solver seldom makes wrong while it loses under ${pct(wrongLine(d), 0)} of the pot, because other good preflop ranges could change that` : ""}`}. ${isHint(d) ? "That is only how well it was solved from its ranges, and the ranges themselves are an estimate, which can be far off." : "Both ranges come from the preflop charts, so real opponents differ."} Equities count only this board and no later betting.${tell}`;
+    return `How exact: ${v.source === "library" ? "a stored solution" : v.source === "live" ? "solved on this device" : "a solution"} for these two players and a few bet sizes${x === null ? "" : `, within ${pct(x, 1)} of the pot (${(x * d.pot).toFixed(2)} bb) of perfect play on average. One action can be off by more: treat EV gaps under ${pct(margin(d), 1)} of the pot (${(margin(d) * d.pot).toFixed(2)} bb) as open${wrongLine(d) > margin(d) ? `, and do not call a play that the solver seldom makes wrong while it loses under ${pct(wrongLine(d), 0)} of the pot, because ${d.street > 1 ? "more bet sizes" : "other good preflop ranges"} could change that` : ""}`}. ${isHint(d) ? "That is only how well it was solved from its ranges, and the ranges themselves are an estimate, which can be far off." : "Both ranges come from the preflop charts, so real opponents differ."} Equities count only this board and no later betting.${tell}`;
   }
   if (isPre(v)) return `How exact: preflop frequencies come from self-play. They are noisy for single hands, so read 60% as "mostly".${d.ev ? " The preflop EVs are estimates from played-out hands." : ""}${many ? " More than two players are still in, and with three or more there is no proven best play after the flop: treat what happens later as judgement." : ""}${tell}`;
   return many ? "How exact: three or more players are in and nothing here is solved. Any advice is an estimate: say so once." : "How exact: nothing here is solved. Any advice is an estimate: say so once.";
@@ -267,7 +267,7 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
     const near = !d.proxy && odd === null && nearly(g, d, chosen);
     if (near) out[out.length - 1] = `The player chose: ${opts[chosen]}. The app shows "${labelOf(g)}" and gives no grade. ${near.say} It counts neither for nor against the player.`;
     if (d.note) out.push(d.note.replace("You raised", "The player raised"));
-    if (d.then) out.push(`When it was played this answer was graded ${GRADES[d.then].label}. ${o ? `Since then ${o.bb ? "the big blind's call with this hand" : "every opening hand of this seat"} was measured by itself` : "The solver's numbers have changed since"}, so the two do not agree. If the player asks about that grade, say so and go by the numbers here.`);
+    if (d.then) out.push(`When it was played this answer was graded ${GRADES[d.then].label}. ${o ? `Since then ${o.three ? "a call of the 3-bet with this hand" : o.bb ? "the big blind's call with this hand" : "every opening hand of this seat"} was measured by itself` : "The solver's numbers have changed since"}, so the two do not agree. If the player asks about that grade, say so and go by the numbers here.`);
   } else out.push("The player is looking at this spot and has not chosen an action.");
   out.push(...[moneyLine(d, chosen, { simple }), seatLine(d)].filter(Boolean));
   out.push(exactness(d));
@@ -308,6 +308,12 @@ export async function gather(d, chosen) {
     await m.meetLow(d);
     return m.lowLines(d, chosen);
   })).catch(() => []);
+  // Before the flop: the hand next to it that goes the other way, where the charts are sure of both. The model may not work that out by itself.
+  const line = d.street || d.multi ? [] : await within(import("./plain.js").then(async (m) => {
+    await Promise.resolve(d.meet === undefined && import("./drills.js").then((x) => x.rangeEquity(d)));
+    const t = m.lineSay(d);
+    return t ? [`Where the line runs in this very spot: ${t}`] : [];
+  })).catch(() => []);
   // The line on exactness holds these words already.
   const exact = d.multi ? exactness(d) : "";
   const said = (l) => (d.multi ? !exact.includes(l) && !/^Calling .* needs/.test(l) : !why.length || /whole range here|gets here with/.test(l));
@@ -339,7 +345,7 @@ export async function gather(d, chosen) {
   for (const f of parts) await f().catch(() => {});
   // "BTN gets here with 40% of hands" is said by the line that also names them.
   const named = new Set(out.map((l) => /^(\S+)'s range here is /.exec(l)?.[1]).filter(Boolean));
-  return [...new Set([...out.filter((l) => !named.has(/^(\S+) gets here with /.exec(l)?.[1])), ...why, ...rest, ...low])];
+  return [...new Set([...out.filter((l) => !named.has(/^(\S+) gets here with /.exec(l)?.[1])), ...why, ...line, ...rest, ...low])];
 }
 
 /* ---------- how the tutor should teach ---------- */
@@ -474,7 +480,7 @@ const mainly = (v, names, ok = () => true) => {
 /** The word on one hand that contradicts its neighbours. */
 const CLEARLY = { raise: "Raising is clearly the better play.", fold: "Folding is clearly the better play.", call: "Calling is clearly the better play." };
 /** What our own measurement of this hand says, first in or in the big blind against one raise. Exact figures stay out: they are too rough to be quoted. */
-export const openFact = (o) => `${o.bb ? "Measured by itself, a call against a fold (this says nothing about a 3-bet)" : "Measured by itself, first in"}: ${openSay(o) || (o.bb ? CLEARLY[o.side].replace("play", "of the two") : CLEARLY[o.side])}${needsPlay(o) ? " The call pays only with good play after the flop. Say so once." : ""}${o.turned ? ` ${turnedSay(o)} No share is known for the better play, so give none, and argue for the ${o.side}. If the player asks, say that the chart alone would ${o.from ? "3-bet" : "do the other thing"}.` : ""}`;
+export const openFact = (o) => `${o.bb ? `Measured by itself, a call against a fold (this says nothing about a ${o.three ? "4" : "3"}-bet)` : "Measured by itself, first in"}: ${openSay(o) || (o.bb ? CLEARLY[o.side].replace("play", "of the two") : CLEARLY[o.side])}${needsPlay(o) ? " The call pays only with good play after the flop. Say so once." : ""}${o.turned ? ` ${turnedSay(o)} No share is known for the better play, so give none, and argue for the ${o.side}. If the player asks, say that the chart alone would ${o.from ? "3-bet" : "do the other thing"}.` : ""}`;
 const oddOne = (v, k) => {
   const o = v.measured?.[k];
   if (o) return { checked: openFact(o) };

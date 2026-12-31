@@ -3,6 +3,7 @@
 //
 //   chart    preflop strategy
 //   library  a stored flop with the same line, cards and stacks
+//   own      a turn or river after a flop this device has solved for this hand, graded by the rule of own-flop.js
 //   solver   two players, solved on this device: `exploit` says how far from perfect play it is for its bet sizes
 //   sampled  three or more players (or a flop that cannot be solved here): an estimate, made twice to see if it holds
 //
@@ -18,9 +19,12 @@ import { rangeMakeup } from "./tutor-facts.js";
 import { manyway } from "./tutor-why.js";
 import { guessed, preflop as askChart, sizeDoubt, solving, start } from "./engine.js";
 import { deviceFlops } from "./menu.js";
+import { borrowed } from "./seats.js";
 import { NodeView, Tree, libraryIndex, openFlop } from "./tree.js";
 import { actions, follow, inChipsOf, money, says, stakesOf } from "./hand.js";
 import { rakeWords } from "./table-money.js";
+import { flopSteps, planOf, ruled, sameAct, settled, treeOf } from "./own-flop.js";
+import { recordFor } from "./flop-job.js";
 
 const CHART = 6; // the largest table the charts were made for, until a bigger one shows up in them
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -42,9 +46,9 @@ const table = (req) => {
 /* ---------- which table size the charts know ---------- */
 
 const known = new Map();
-/** Whether the charts really hold tables of n: an open from the first seat has to have trained answers. */
+/** Whether the charts really hold tables of n: an open from the first seat has to have trained answers, and not those of six seats once more (seats.js). */
 export function covers(n, chart = askChart) {
-  if (!known.has(n)) known.set(n, chart(["r2.5"], { players: n }).then((pf) => !!pf.known && !!pf.grid?.some(Boolean), () => (known.delete(n), false)));
+  if (!known.has(n)) known.set(n, chart(["r2.5"], { players: n }).then(async (pf) => !!pf.known && !!pf.grid?.some(Boolean) && !(await borrowed(n, 100, chart)), () => (known.delete(n), false)));
   return known.get(n);
 }
 /**
@@ -55,14 +59,14 @@ export async function shrink(hand, chart = askChart) {
   const all = hand.stacks.map((_, i) => i);
   if (await covers(hand.n, chart)) return { hand, keep: all, note: "" };
   const extra = hand.n - CHART;
-  if (extra > 0 && hand.hero !== undefined && hand.acts.length >= extra && hand.acts.slice(0, extra).every((t) => t === "f")) {
+  if (extra > 0 && hand.hero !== undefined && !(hand.hero >= 2 && hand.hero < 2 + extra) && hand.acts.length >= extra && hand.acts.slice(0, extra).every((t) => t === "f")) {
     const keep = all.filter((p) => p < 2 || p >= 2 + extra);
     return {
       hand: { ...hand, n: CHART, hero: keep.indexOf(hand.hero), stacks: keep.map((p) => hand.stacks[p]), acts: hand.acts.slice(extra), shown: Object.fromEntries(Object.entries(hand.shown || {}).filter(([p]) => keep.includes(+p)).map(([p, c]) => [keep.indexOf(+p), c])) },
       keep, note: `Read from the ${CHART}-player charts, because the first ${extra === 1 ? "seat" : extra + " seats"} folded`,
     };
   }
-  return { why: `The charts cover tables of up to ${CHART} players for now, and in this hand one of the first ${extra} seats did not fold.` };
+  return { why: `The charts cover tables of up to ${CHART} players for now, and in this hand ${hand.hero >= 2 && hand.hero < 2 + extra ? `you sit in one of the first ${extra} seats, which have to be played tighter` : `one of the first ${extra} seats did not fold`}. So it is not judged.` };
 }
 
 /* ---------- one hand ---------- */
@@ -80,6 +84,7 @@ const readTok = (t, step) => {
 };
 
 /** What stands in place of a verdict on a flop that is not stored. */
+const OWN_FLOP = "This device solved your flop well enough to judge the turn and river, but not your play on the flop itself.";
 export const NO_VERDICT = "This flop was not solved, so your play on it is not judged.";
 
 export class HandSolve {
@@ -123,7 +128,7 @@ export class HandSolve {
     const i = chosen >= 0 ? chosen : null;
     // The ranges after the flop come from the same charts, so a raise size they do not know is said on every street.
     if (x.street && this.doubt && !d.doubt) Object.assign(d, { doubt: this.doubt }), extra = { ...extra, why: [extra.why, this.doubt].filter(Boolean).join(" ") };
-    if (offLine(d) && !(i !== null && counts(grade(d, i)))) extra = { ...extra, why: [extra.why, RARE_SAYS].filter(Boolean).join(" ") };
+    if (from !== "own" && offLine(d) && !(i !== null && counts(grade(d, i)))) extra = { ...extra, why: [extra.why, RARE_SAYS].filter(Boolean).join(" ") };
     if (extra.hint) d.hint = true;
     Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, bare: !!(this.guess || this.bare) && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra });
     this.tell();
@@ -136,6 +141,7 @@ export class HandSolve {
 
   async work() {
     if (!this.spots.length) return;
+    if (await this.solvedHere().catch(() => false)) for (const x of this.spots) if (x.street > 1 && x.state === "done" && (x.hint || x.from === "solver")) Object.assign(x, { state: "wait", kept: undefined, hint: undefined, said: undefined, forced: undefined, why: "", g: null, from: undefined });
     if (this.hand.straddle) return this.spots.forEach((x) => this.none(x, "This hand had a straddle, which the solver was not trained on."));
     this.say("Looking at the charts");
     const s = await shrink(this.hand, this.chart);
@@ -180,12 +186,74 @@ export class HandSolve {
       if (first.seats.filter((q) => !q.folded).length === 2) {
         if (street === 1 && hand.n >= CHART) await this.library().catch((e) => console.warn("library", e));
         // A stored flop judges the play on it. Nothing else does (menu.js): no verdict and no numbers from a poorer solve.
-        if (street === 1 && !deviceFlops()) for (const x of open()) this.none(x, NO_VERDICT);
+        if (street === 1 && !deviceFlops()) for (const x of open()) this.none(x, this.flop ? OWN_FLOP : NO_VERDICT);
+        if (street > 1 && this.flop && open().length) await this.own().catch((e) => (this.trouble = String(e?.message || e)));
         if (open().length) await this.exact(street).catch((e) => (this.trouble = String(e?.message || e)));
       }
       for (const x of open()) {
         if (this.gone) return;
         await this.estimate(x).catch((e) => this.none(x, /not in/.test(e.message) ? e.message : "The solver could not estimate this one."));
+      }
+    }
+  }
+
+  /** Has this device solved the flop of this hand? {plan, rec} then. Needs no charts beyond the fold of early seats. */
+  async solvedHere() {
+    if (this.hand.straddle || this.hand.board.length < 4) return false;
+    const s = this.small || (await shrink(this.hand, this.chart));
+    if (s.why) return false;
+    const plan = planOf(s.hand, await libraryIndex());
+    const rec = plan.ok && (await recordFor(plan.id));
+    return (this.flop = rec ? { plan, rec } : null);
+  }
+  /** Turn and river behind a flop solved on this device. What the rule cannot judge keeps its figures, with the reason. */
+  async own() {
+    const { plan, rec } = this.flop;
+    const { hand } = this.small;
+    const t = treeOf(plan, rec, hand.board);
+    const me = combo(...hand.cards);
+    const path = flopSteps(plan, t.plain);
+    const spot = (k) => this.spots.find((y) => y.at === k + this.shift);
+    const rest = () => this.spots.filter((x) => x.street > 1 && x.state === "wait");
+    if (!path) return;
+    const steps = [path, [...path]]; // the same way through both trees
+    let street = 1;
+    for (const s of follow(hand).steps.filter((q) => q.act && q.street > 1)) {
+      if (this.gone) return;
+      const x = s.act.p === hand.hero ? spot(s.at) : null;
+      const no = plan.not.find((q) => q.at === s.at);
+      if (no) return rest().forEach((y) => this.none(y, plan.not.find((q) => q.at === y.at - this.shift)?.why || no.why));
+      if (s.street > street) steps.forEach((l) => l.push(cardName(hand.board[s.street + 1]))), (street = s.street);
+      const views = [];
+      for (const [i, k] of ["plain", "shifted"].entries()) views.push(await this.node(t[k], steps[i], `Solving the ${STREETS[street].toLowerCase()}${i ? " again, with strong hands held back on the flop" : ""}`));
+      if (views.some((v) => !settled(v))) return rest().forEach((y) => this.none(y, `This device did not get the ${STREETS[street].toLowerCase()} solved well enough in the time it has, so there is no verdict.`));
+      const act = { ...s.act, to: s.act.to === undefined ? undefined : inBB(s.act.to) };
+      const [i, j] = views.map((v) => sameAct(v, act));
+      const [v, w] = views;
+      if (x) {
+        const [q, r] = [v.at(me), w.at(me)];
+        if (!q || v.reach[v.player][me] <= 1e-4) return rest().forEach((y) => this.none(y, "The solver would not hold this hand here after your earlier play, so it has no opinion from here on."));
+        if (i < 0) return rest().forEach((y) => this.none(y, "A size like yours was not among those checked, so there is no verdict from here on."));
+        const d = (view, h) => ({ ...x.n.d, kind: "postflop", key: "hand|" + x.at, street, board: x.step.board, pot: view.pot, toCall: view.toCall, acts: view.acts, freq: h.freq.map((y) => y / (sum(h.freq) || 1)), ev: h.ev, view, exploit: view.exploit });
+        const mine = d(v, q);
+        const g = ruled(mine, i, r && d(w, r), j);
+        if (x.state === "wait") this.done(x, { ...mine, tree: t.plain, steps: [...steps[0]] }, i, "own", { exploit: v.exploit, g, ...(g.own && { hint: true, why: g.own }) });
+      }
+      if (i < 0 || j < 0) return rest().forEach((y) => this.none(y, "A bet size on the way was not among those checked, so there is no verdict from here on."));
+      steps[0].push(i);
+      steps[1].push(j);
+    }
+  }
+  /** One decision of a tree. Whatever else needs the solver goes first while nobody looks at this hand (hand-results.js). */
+  async node(tree, path, words) {
+    for (let go = 0; ; go++) {
+      while (this.behind && solving() && !this.gone) await nap(500);
+      try {
+        return await tree.node(path, (p) => p.exploit !== undefined && this.say(`${words}, ${Math.round((p.ms || 0) / 1000)} s`));
+      } catch (e) {
+        // Practice or Study needed the solver for a moment.
+        if (!/stopped/.test(e.message) || (go > 12 && !this.behind) || this.gone) throw e;
+        await nap(400);
       }
     }
   }
@@ -256,19 +324,7 @@ export class HandSolve {
     const me = combo(...hand.cards);
     const steps = [];
     let street = from;
-    const node = async (path) => {
-      for (let go = 0; ; go++) {
-        // Nobody is looking at this hand just now, so whatever else needs the solver goes first (hand-results.js).
-        while (this.behind && solving() && !this.gone) await nap(500);
-        try {
-          return await tree.node(path, (p) => p.exploit !== undefined && this.say(`Solving the ${STREETS[Math.min(3, path.filter((x) => typeof x === "string").length + from)].toLowerCase()}, ${Math.round((p.ms || 0) / 1000)} s${from === 1 && !path.some((x) => typeof x === "string") ? " of up to a minute" : ""}`));
-        } catch (e) {
-          // Practice or Study needed the solver for a moment.
-          if (!/stopped/.test(e.message) || (go > 12 && !this.behind) || this.gone) throw e;
-          await nap(400);
-        }
-      }
-    };
+    const node = (path) => this.node(tree, path, `Solving the ${STREETS[Math.min(3, path.filter((x) => typeof x === "string").length + from)].toLowerCase()}`);
     for (const a of story.acts.map((x, k) => ({ ...x, k })).filter((x) => x.s >= from)) {
       if (this.gone) return;
       if (a.s > street) {
@@ -350,10 +406,13 @@ export function howSure(x, hand) {
   const table = `${began} from a general rule`;
   return x.from === "sampled" ? `${said} ${table}. This is not graded.` : `An estimate. ${table}. This is not graded.`;
 }
+/** How far an answer behind a flop solved on this device can be trusted. */
+export const OWN_SAY = "From the flop this device solved for your hand. It is rougher than a stored flop, so only clear answers are graded.";
 function exactness(x) {
   if (x.state === "wait") return "Not solved yet.";
   if (x.state === "none") return x.why;
   if (x.from === "chart") return "From the preflop charts. They come from self-play, so read 60% as mostly.";
+  if (x.from === "own") return `${OWN_SAY}${x.hint ? " This decision has no grade." : ""}`;
   if (x.hint) return HINT_SAY;
   if (x.from === "library") return `From a stored flop, ${within(x.exploit)} for its bet sizes.`;
   if (x.bare && x.from !== "sampled") return "An estimate: the charts have no good answer for how the betting went before the flop, so the ranges are a guess. This is not graded.";
@@ -366,9 +425,10 @@ function exactness(x) {
 const within = (x) => (x < 0.0005 ? "less than 0.1% of the pot away from perfect play" : `within ${pct(x, 1)} of the pot of perfect play`);
 /** howSure() for all decisions of a hand after the flop at once: a sentence or a few, each said one time. What only one of them needs is doubtSay(). */
 export function howSureAll(spots, hand) {
-  const done = spots.filter((x) => x.street && x.state === "done");
+  const here = spots.some((x) => x.street && x.state === "done" && x.from === "own");
+  const done = spots.filter((x) => x.street && x.state === "done" && x.from !== "own");
   const [exact, est] = [done.filter((x) => !unsure(x)), done.filter(unsure)];
-  const out = [];
+  const out = here ? [OWN_SAY] : [];
   const names = (l) => ((s) => (s.length > 1 ? `${s.slice(0, -1).join(", ")} and ${s.at(-1)}` : s[0]))([...new Set(l.map((x) => STREETS[x.street].toLowerCase()))]);
   if (exact.length) {
     const from = [...new Set(exact.map((x) => x.from))];
@@ -394,7 +454,7 @@ export const unsure = (x) => x.from === "sampled" || !!x.bare || !!x.hint;
 export function verdict(x) {
   if (x.state !== "done" || !x.g) return null;
   if (!unsure(x)) return { text: labelOf(x.g), tone: counts(x.g) ? toneOf(x.g) : "" };
-  if (x.hint) return { text: "Estimate", tone: "" };
+  if (x.hint) return { text: x.from === "own" ? "No verdict" : "Estimate", tone: "" };
   const f = isAggro(x.d.acts[x.chosen]) ? sum(x.d.freq.filter((_, i) => isAggro(x.d.acts[i]))) : x.d.freq[x.chosen];
   if (x.spread > 0.25 || x.doubt) return { text: "No clear answer", tone: "" };
   return f >= 0.3 ? { text: "Fits the estimate", tone: "ok" } : f < 0.1 ? { text: "The estimate plays it differently", tone: "warn" } : { text: "Close in the estimate", tone: "" };

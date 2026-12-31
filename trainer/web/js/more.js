@@ -25,6 +25,8 @@ export function styles() {
 const CARDS = "M13.5 8.2l4.7 1.2a1.5 1.5 0 011.1 1.8l-2 8a1.5 1.5 0 01-1.8 1.1l-6.2-1.5M5 3.8h7a1.5 1.5 0 011.5 1.5v11a1.5 1.5 0 01-1.5 1.5H5a1.5 1.5 0 01-1.5-1.5v-11A1.5 1.5 0 015 3.8z";
 const GEAR = "M4 7h10M18 7h2M4 17h2M10 17h10M16 4.8v4.4M8 14.8v4.4";
 const PERSON = "M12 4a4 4 0 100 8 4 4 0 000-8zM4.5 20c.6-3.8 3.6-5.6 7.5-5.6s6.9 1.8 7.5 5.6";
+const BOOK = "M6.5 3.5H18a1 1 0 011 1v15a1 1 0 01-1 1H6.5A1.5 1.5 0 015 19V5a1.5 1.5 0 011.5-1.5zM5 17.5h14M9 8h6M9 11.5h4";
+const CLOCK = "M12 3.5a8.5 8.5 0 100 17 8.5 8.5 0 000-17zM12 7.5V12l3 2";
 const INFO = "M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8v.01";
 
 /* ---------- settings ---------- */
@@ -90,8 +92,9 @@ function gamePart() {
 }
 const settingsPart = () => [
   group("Your game", gamePart(), beginnerRow()),
-  group("Look", h("div.mo-row.mo-wide", name("Theme"), seg([["light", "Light"], ["dark", "Dark"], ["device", "Match my device"]], settings().theme, (v) => setSetting("theme", v), "Theme")),
-    toggle("marks", "Lines on actions", "Level lines on checks and calls, slanting ones on bets and raises, for when the colours look alike")),
+  group("Look", h("div.mo-row.mo-wide", name("Theme"), seg([["light", "Light"], ["dark", "Dark"], !window.pokeyApp && ["device", "Match my device"]].filter(Boolean), settings().theme, (v) => setSetting("theme", v), "Theme")),
+    toggle("marks", "Lines on actions", "Level lines on checks and calls, slanting ones on bets and raises, for when the colours look alike"),
+    toggle("words", "Explain poker words", "A word with a dotted line says what it means when you tap it. Each word once on a page. Lessons always have it.")),
   group("Each day", goalRow(), h("div.mo-row", name("Starting check", "Eight spots that set how hard your first hands are"), h("button.btn.small", { type: "button", onclick: () => go("home", { check: true }) }, store.get("meta", "check")?.right === undefined ? "Take it" : "Take it again"))),
   group("While you practise",
     h("div.mo-row.mo-wide", name("Time to decide"), seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], settings().timer, (v) => setSetting("timer", v), "Time to decide")),
@@ -231,6 +234,9 @@ function solverPage() {
 /** A tile that opens one of the pages in here. */
 const tile = (pg, id, name, words, d) => h("button.mo-tile", { type: "button", onclick: () => pg.open(id) }, icon(d), h("span", h("b", name), h("small", words)));
 
+/** The same for one that is a screen of its own. */
+const link = (d, name, words, onclick, cls = "") => h("button.mo-tile" + cls, { type: "button", onclick }, icon(d), h("span", h("b", name), h("small", words)));
+
 export async function show(el, opt = {}) {
   await styles();
   let leave = null;
@@ -265,12 +271,16 @@ export async function show(el, opt = {}) {
       return void fill(el, h("div.head", h("h1", "More")),
         h("div.mo-top",
           h("button.mo-hands", { type: "button", onclick: enter }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(34), card(33))), h("b", "Enter a hand from tonight"), h("span", "Tap it in from memory and see what the solver thinks of each decision.")),
-          h("div.mo-tiles", tile(pg, "hands", "My hands", "The ones you entered, or import from a poker site", CARDS),
-            h("button.mo-tile.phone-only", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", h("b", "Progress"), h("small", "How it is going and your biggest weakness"))),
-            tile(pg, "settings", "Settings", "Your game, light or dark, practice and the tutor", GEAR),
-            tile(pg, "account", "Account and data", "Where your history is kept, and Pokey on your phone", PERSON),
-            store.server.info?.user?.owner && h("button.mo-tile", { type: "button", onclick: () => go("friends") }, icon("friends"), h("span", h("b", "Friends"), h("small", "Who plays here, their hands and tutor chats, and what the tutor costs"))))),
-        h("h2.mo-also", "Tools"), h("div.mo-tiles.mo-tools", h("button.mo-tile", { type: "button", onclick: () => go("playbook") }, icon(CARDS), h("span", h("b", "My playbook"), h("small", "Your own plans, checked and drilled"))), h("button.mo-tile", { type: "button", onclick: () => go("opening", { from: "more" }) }, icon("study"), h("span", h("b", "Opening hands on one page"), h("small", "Four seats to learn by heart, or to print from a computer"))), TOOLS.map((t) => tile(pg, t.id, t.name, t.blurb, t.icon)), tile(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO)));
+          h("div.mo-tiles", link("progress", "Progress", "How it is going and your biggest weakness", () => go("progress"), ".phone-only"),
+            tile(pg, "hands", "My hands", "The ones you entered, or import from a poker site", CARDS),
+            tile(pg, "live", "Session log", "Your live sessions: hours, results, and a warm-up before", CLOCK),
+            link(BOOK, "My playbook", "Your own plans, checked and drilled", () => go("playbook")))),
+        h("h2.mo-also", "Look up and work out"), h("div.mo-tiles.mo-tools", TOOLS.map((t) => tile(pg, t.id, t.name, t.blurb, t.icon)),
+          link("study", "Opening hands on one page", "Four seats to learn by heart, or to print from a computer", () => go("opening", { from: "more" }))),
+        h("h2.mo-also", "Pokey itself"), h("div.mo-tiles.mo-tools", tile(pg, "settings", "Settings", "Your game, light or dark, practice and the tutor", GEAR),
+          tile(pg, "account", "Account and data", "Where your history is kept, and Pokey on your phone", PERSON),
+          tile(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO),
+          store.server.info?.user?.owner && link("friends", "Friends", "Who plays here, their hands and tutor chats, and what the tutor costs", () => go("friends"))));
     }
     const data = dataPart();
     const account = h("div");

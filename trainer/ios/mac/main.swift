@@ -28,11 +28,28 @@ func answer(_ v: [String: Any]) {
     FileHandle.standardOutput.write(Data("\n".utf8))
 }
 
+final class Sheet: NSObject, URLSessionTaskDelegate {
+    let scheme: String
+    var back: ((URL?) -> Void)?
+    var cookies: [String: String] = [:]
+    init(_ s: String, _ b: @escaping (URL?) -> Void) { (scheme, back) = (s, b) }
+    func end(_ u: URL?) { DispatchQueue.main.async { self.back?(u); self.back = nil } }
+    func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection r: HTTPURLResponse, newRequest n: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        if n.url?.scheme == scheme { end(n.url); return completionHandler(nil) }
+        // A browser sends a Lax cookie along when Google leads back to the site; URLSession by itself does not, so it is done by hand.
+        if let c = r.value(forHTTPHeaderField: "Set-Cookie")?.split(separator: ";").first { cookies[r.url!.host!] = String(c) }
+        var n = n
+        n.httpShouldHandleCookies = false
+        n.setValue(cookies[n.url!.host!], forHTTPHeaderField: "Cookie")
+        completionHandler(n)
+    }
+}
+
 final class Driver: NSObject, WKNavigationDelegate, WKUIDelegate {
     let page: Page, keys = PretendKey(), notes: UserDefaults
     let web: WKWebView, window: NSWindow
     var loaded: (() -> Void)?
-    var log: [String] = [], outside: [String] = [], opened = 0, taps = 0, felt: [String] = [], ended = 0
+    var log: [String] = [], outside: [String] = [], opened = 0, taps = 0, felt: [String] = [], ended = 0, sheets = 0, closes = false
     var most: [Int32: UInt64] = [:]
 
     init(_ a: [String]) throws {
@@ -52,6 +69,13 @@ final class Driver: NSObject, WKNavigationDelegate, WKUIDelegate {
         page.onTap = { self.taps += 1 }
         page.onFeel = { self.felt.append($0) }
         page.onProblem = { self.log.append($0) }
+        // Stands in for the phone's sign-in sheet: a browser with cookies of its own that stops at the app's scheme.
+        page.api.browse = { url, scheme, back in
+            self.sheets += 1
+            if self.closes { return back(nil) }
+            let s = Sheet(scheme, back)
+            URLSession(configuration: .ephemeral, delegate: s, delegateQueue: .main).dataTask(with: url) { _, _, _ in s.end(nil) }.resume()
+        }
         Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in self.weigh() }
     }
 
@@ -110,6 +134,9 @@ final class Driver: NSObject, WKNavigationDelegate, WKUIDelegate {
         case "key":
             keys.key = c["key"] as? String
             answer(["ok": true])
+        case "closes": // the player closes the sign-in sheet
+            closes = c["on"] as! Bool
+            answer(["ok": sheets])
         case "limit":
             page.tutor.spending.limit = c["dollars"] as! Double
             answer(["ok": page.tutor.spending.dollars])

@@ -9,12 +9,14 @@
 // Actions keep their index in the solved tree, so a key means the same hand for as long as the flop is in the
 // library. `replay` turns both kinds back into a full decision.
 import { holding } from "./multiway-lib.js";
+import { alone } from "./third-man.js";
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
 import { deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine } from "./model.js";
 import { because, mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
+import { fitsFacets } from "./flop-kinds.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { recorded, ungraded } from "./menu.js";
@@ -27,7 +29,8 @@ import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, averaged, flatten, handKind, rated } from "./leaks.js";
 import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
-import { CHECKED_RAISES, SURE, onlySure, sureLine } from "./trust.js";
+import { CHECKED_RAISES, SURE, checkedThree, onlySure, sureLine } from "./trust.js";
+import { loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { give, nameOf, readyFor, readyIds, readyList, readyStreets, turned } from "./late-ready.js";
 import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
@@ -197,7 +200,7 @@ const NOTHING_HARD = "You have seen the different hard hands we have here. More 
 /** `n`: how many hard hands the drill had, where that is known; `first`: opens. `again`: can the same ones be dealt once more? */
 const spent = (n, first) => Object.assign(new Error(n ? `You have had all ${n} hard hands we have here, and hands that look like them.${first ? " There are so few because most opens are either plain or too close to grade." : ""}` : NOTHING_HARD), { spent: true, ...(n && { again: true }) });
 /** What practice keeps with a decision of how hard it is. */
-const withLook = (d, opt, aim) => Object.assign(d, { look: d.multi ? null : Object.assign(lookOf(d), aim === "twin" && { twin: true }), ...(opt?.hard && { picked: true }) });
+export const withLook = (d, opt, aim) => Object.assign(d, { look: d.multi ? null : Object.assign(lookOf(d), aim === "twin" && { twin: true }), ...(opt?.hard && { picked: true }) });
 
 /** Deal more hands where a habit (say, folding too much) would be the wrong answer. */
 const against = (tend, acts, freq) => (!tend || !acts.some((a) => KIND(a) === tend) ? 1 : 0.5 + 2 * (1 - sum(acts.map((a, i) => (KIND(a) === tend ? freq[i] : 0)))));
@@ -227,6 +230,8 @@ const SPOT_WORDS = { rfi: "opening the pot", vs_open: "facing an open", vs_3bet:
 
 /** Give the raises in a line real sizes, near the ones the solver was trained on but not always the same. `live`: the sizes of live tables. */
 async function sizeLine(plan, stack, n = 6, live = false) {
+  const three = onlySure() && checkedThree(plan, n, stack);
+  if (three) return three; // measured at these sizes only
   const line = [];
   const opens = store.get("meta", "settings")?.opens; // the size usual at the player's table
   for (const t of plan) {
@@ -284,14 +289,16 @@ function gridFreq(pf, k) {
   return q.words ? q : q.map((x) => x / t);
 }
 /** `stacks`: what every seat began with, where they differ. */
-async function preflopSpot(pf, line, stack, cards, drill, stacks) {
+export async function preflopSpot(pf, line, stack, cards, drill, stacks) {
   const freq = gridFreq(pf, classOf(...cards));
   if (!freq || !pf.known) return null;
   const n = pf.seats.length;
   const key = preKey(line, stacks || stack, n);
   const opt = stacks ? { stacks } : preOpt(stack, n);
   const doubt = await sizeDoubt(line, opt).catch(() => null);
-  return weigh(preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, wide: loosely(line, n) || undefined, sig: sigOf(key, cards), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) }), opt);
+  const own = pf.measured?.[classOf(...cards)];
+  const settled = own?.three && own.how === "clear"; // measured by itself: no rough guide
+  return weigh(preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, wide: (loosely(line, n) && !settled) || undefined, sig: sigOf(key, cards), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) }), opt);
 }
 
 /** The lines of a drill at a table of n: its own list for six, or all that fit its rule. */
@@ -317,11 +324,11 @@ const onlyFolded = (s) => s.seats > 6 && bigNow() === false;
 const TURNED = 5;
 const fitsLine = (plan, line) => plan.length === line.length && plan.every((t, i) => (t === R ? line[i][0] === "r" : t === line[i]));
 /** Every question of the sure spots at a table of n (pre-sheet.js). */
-const bookOfPre = (n) => sheetOf(n, linesOf(n).filter((l) => sureLine(l.line, { n })), async (line, k) => {
+export const bookOfPre = (n) => sheetOf(n, linesOf(n).filter((l) => sureLine(l.line, { n })), async (line, k) => {
   const pf = await openingChart(line, preOpt(100, n));
   if (pf.over || !pf.known || !pf.grid || disorder(pf) > ROUGH || pf.seats[pf.seat].reach[k] < 0.03 || outOfOrder(pf, k) !== null) return null;
   const d = await preflopSpot(pf, line, 100, COMBOS[classCombos(k)[0]]);
-  return d && !doubtful(d) ? d : null;
+  return d && !doubtful(d) && mayDeal(d) ? d : null;
 }, `${store.get("meta", "settings")?.opens || ""}`);
 /** Deals fewer hands that came up lately with the same answer, from another seat or against another raise: there is nothing new in them. More of those where it turns: the pair is
  * what teaches that seat and price decide. (page, k) -> a weight. */
@@ -346,6 +353,7 @@ async function preflopDeal(what, opt) {
   const only = keeps(what);
   const n = await tableOf(what, opt);
   await looseThreeBets();
+  await loadBB();
   const names = acting(n);
   const lines = linesAt(what, n);
   let reached = false;
@@ -379,6 +387,7 @@ async function preflopDeal(what, opt) {
     const any = () => [...leftOf("hard").values()].some(Boolean);
     if (!any()) round = true;
     if (!any()) {
+      if (opt.hard && !all) throw Object.assign(new Error("None of the hands we are sure of here is a hard one: each of them fools some players, none fools most. Choose Adapts to play them, or another drill."), { spent: true });
       if (opt.hard) throw spent(all, first);
       aim = "live";
     }
@@ -392,7 +401,7 @@ async function preflopDeal(what, opt) {
     const from = left && book.filter((s) => left.get(s));
     const often = (s) => (s.to === 2.5 ? 2 : 1) * (opt.pos?.[names[s.hero]] ?? 1) * sum(lines.map((l) => (l.hero === s.hero && fitsLine(l.line, s.line) ? l.w : 0)));
     const spot = from?.length ? from[draw(from.map(often))] : null;
-    const plan = spot || lines[draw(lines.map((l) => ((opt.wide === false && loosely(l.line, n)) || (only && !sureLine(l.line, { n })) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
+    const plan = spot || lines[draw(lines.map((l) => ((only ? !sureLine(l.line, { n }) : opt.wide === false && loosely(l.line, n)) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
     const stack = only ? 100 : pick(stacks || [100, 100, 100, 100, 100, 100, 60, 150]);
     const line = spot ? [...spot.line] : await sizeLine(plan.line, stack, n, what.live);
     const pf = line && (await openingChart(line, preOpt(stack, n)));
@@ -405,7 +414,7 @@ async function preflopDeal(what, opt) {
     const w = pf.grid.map((q, k) => {
       const fr = reach[k] >= 0.03 && gridFreq(pf, k);
       // Hands where the chart contradicts itself are noise, and nobody should be graded by that.
-      if (!fr || outOfOrder(pf, k) !== null || (hands && !classCombos(k).some((c) => hands(COMBOS[c], [])))) return 0;
+      if (!fr || outOfOrder(pf, k) !== null || (only && !mayDeal({ key: at.k, line, acts: pf.acts, c: COMBOS[classCombos(k)[0]] })) || (hands && !classCombos(k).some((c) => hands(COMBOS[c], [])))) return 0;
       reached = true;
       if (gone(`${preKey(line, stack, n)}:${className(k)}`)) return 0;
       const want = wanted(opt.tells, at, { cards: COMBOS[classCombos(k)[0]], freq: fr, ev: null, hard: hard[k] });
@@ -794,9 +803,18 @@ export async function lateHands(d, drills, entry, p) {
   const [street] = d.plan.street;
   const found = await playTo(d, tree, p, street, {});
   if (!found) return null;
+  const all = new Map();
+  for (const q of drills.filter((x) => x.plan.street.includes(street))) for (const x of await around(q.plan, tree, found, p)) all.set(x.steps.join("."), x);
+  return { found, places: await latePlaces(drills, entry, p, [...all.values()].map((x) => x.steps)) };
+}
+/** The hands that these drills may ask about at each of these decisions. */
+export async function latePlaces(drills, entry, p, list) {
+  const tree = await bookOf(entry);
   const places = [];
   const full = total(tree.start.reach[1 - p]);
-  for (const q of drills.filter((x) => x.plan.street.includes(street))) for (const x of await around(q.plan, tree, found, p)) {
+  for (const steps of list) for (const q of drills) {
+    const x = { steps, n: await tree.node(steps) };
+    if (!q.plan.street.includes(x.n.street)) continue;
     if (!fits(q.plan, x.n, await walkTrail(tree, x.steps), p)) continue;
     const reach = x.n.reach[p];
     if (total(x.n.reach[1 - p]) < THIN * full || reach.reduce((y, w) => y + (w > 0), 0) < 8) continue;
@@ -813,7 +831,7 @@ export async function lateHands(d, drills, entry, p) {
       at.hands.get(c).ids.push(q.id);
     });
   }
-  return { found, places: places.map((x) => ({ ...x, hands: [...x.hands.values()] })).filter((x) => x.hands.length) };
+  return places.map((x) => ({ ...x, hands: [...x.hands.values()] })).filter((x) => x.hands.length);
 }
 async function walkTrail(tree, steps) {
   const trail = [];
@@ -1232,10 +1250,12 @@ const specLines = (s) => {
 };
 const specPlan = (s) => ({
   table: s.seats || 6,
-  plan: { street: [STREETS.findIndex((x) => x.toLowerCase() === s.street)], facing: s.facing || "any", pots: s.pot?.map((x) => POTS[x]), stacks: s.stacks },
-  extra: (e, p) => (!s.hero || s.hero.includes(seatName(e, p))) && (!s.villain || s.villain.includes(seatName(e, 1 - p))),
-  board: s.texture && ((b) => s.texture.some((t) => boardIs(b, t))),
+  plan: { street: [STREETS.findIndex((x) => x.toLowerCase() === s.street)], facing: s.facing || "any", pots: s.pot?.map((x) => POTS[x]), stacks: s.stacks, ...(s.study?.flops && { role: s.study.role }) },
+  extra: (e, p) => (!s.study?.seat || [0, 1].some((i) => seatName(e, i) === s.study.seat)) && (!s.hero || s.hero.includes(seatName(e, p))) && (!s.villain || s.villain.includes(seatName(e, 1 - p))),
+  board: s.study?.flops ? (b) => fitsFacets(parse(b), s.study.flops) : s.texture && ((b) => s.texture.some((t) => boardIs(b, t))),
 });
+/** The stored flops a description could be dealt from today by what is sure enough to be graded, whatever the player has chosen. */
+export const gradable = (input) => flopsIn.then(() => { const { spec } = validateSpec(input); return spec ? [...new Map(sidesNow({ ...specPlan(spec), only: () => true }).map((x) => [x.entry.id, x.entry])).values()] : []; });
 const specHas = (s) => !known || sidesNow(specPlan(s)).length > 0;
 
 /**
@@ -1263,10 +1283,11 @@ export function validateSpec(input) {
     return { ok: false, error: e.message, spec: null };
   }
 }
-/** The part of a description that only Study writes ("Practise this" in hands.js), so it is not in SPEC_HELP: {match, job, kind, tex} or {seats, tex}. null when it is none. */
+/** The part of a description that only Study writes ("Practise this" in hands.js), so it is not in SPEC_HELP: {match, job, kind, tex}, {seats, tex}, or {flops: kinds of flops, role, seat} ("Practise this pattern", flop-why.js), which is dealt like any other drill. null when it is none. */
 function studyOf(x) {
   const words = (l) => Array.isArray(l) && l.length > 0 && l.every((w) => typeof w === "string" && /^[a-z0-9-]+$/.test(w));
   const tex = words(x.tex) ? { tex: [...x.tex] } : {};
+  if (words(x.flops)) return { flops: [...x.flops], role: x.role === "def" ? "def" : "agg", ...(/^[A-Z]{2,3}$/.test(x.seat) && { seat: x.seat }) };
   if (words(x.seats)) return x.seats.length > 1 ? { seats: [...x.seats], ...tex } : null;
   return words([x.match, x.job, x.kind]) ? { match: x.match, job: x.job, kind: x.kind, ...tex } : null;
 }
@@ -1356,7 +1377,8 @@ export function customDrill(input, uid, { everything = false } = {}) {
   const street = STREETS.findIndex((x) => x.toLowerCase() === s.street);
   const lv = (opt) => ({ ...opt, level: s.difficulty || opt.level });
   const sure = sureOf(s);
-  const whole = !onlyFolded(s); // may the player ask for the rest of it?
+  // May the player ask for the rest of it? Not with a pattern: it was found to hold in the pots that gradable() counts.
+  const whole = !onlyFolded(s) && !s.study?.flops;
   const only = () => !whole || (onlySure() && !everything && sure !== "none");
   const all = { ...base, name: s.name, spec: s, street, blurb: s.blurb || describe(s), available: true, sure, everything, whole, only };
   if (!street) {
@@ -1366,7 +1388,7 @@ export function customDrill(input, uid, { everything = false } = {}) {
   }
   const d = { id, only, ...specPlan(s), hands };
   let next;
-  if (s.study) return Object.defineProperty({ ...all, ...specPlan(s), make: async (opt = {}) => studyDeal(d, s.study, await (next ??= flopsIn.then(() => import("./hands.js")).then((m) => m.dealFrom(s.study, flops())).catch((e) => ((next = undefined), Promise.reject(e)))), lv(opt)) }, "quick", { get: () => atOnce(d) });
+  if (s.study && !s.study.flops) return Object.defineProperty({ ...all, ...specPlan(s), make: async (opt = {}) => studyDeal(d, s.study, await (next ??= flopsIn.then(() => import("./hands.js")).then((m) => m.dealFrom(s.study, flops())).catch((e) => ((next = undefined), Promise.reject(e)))), lv(opt)) }, "quick", { get: () => atOnce(d) });
   return Object.defineProperty({ ...all, ...specPlan(s), make: (opt = {}) => deal(d, lv(opt)) }, "quick", { get: () => atOnce(d) });
 }
 /** Is every play wrong that gives the hand up, by a fold or a check ("on"), or every one that goes on with it ("off")? */
@@ -1607,7 +1629,7 @@ export function isSure(a) {
   if (id === "mw") return false;
   if (id === "pf") {
     const x = readPreKey(k);
-    return !x.stacks && sureLine(x.line, { n: x.players, stack: x.stack });
+    return !x.stacks && sureLine(x.line, { n: x.players, stack: x.stack }) && mayDeal(a);
   }
   const e = lineOf(id) || named(id);
   return !!e && sureFlop(e);
@@ -1648,7 +1670,7 @@ async function moved(a, was, opt) {
   const at = book.find((s) => s.key === was.key);
   const me = at?.hands[k];
   if (!me) return null;
-  const l = book.filter((s) => s !== at && !s.to === !at.to && s.hands[k]?.clear && !s.hands[k].trivial && !opt.avoid?.has(`${s.key}:${className(k)}`));
+  const l = book.filter((s) => s !== at && !s.three && !at.three && !s.to === !at.to && s.hands[k]?.clear && !s.hands[k].trivial && !opt.avoid?.has(`${s.key}:${className(k)}`));
   const same = (s) => (s.hands[k].best === "fold") === (me.best === "fold");
   const [on, off] = [l.filter(same), l.filter((s) => !same(s))];
   const from = !on.length ? off : !off.length ? on : Math.random() < 0.5 ? on : off;
@@ -1675,6 +1697,7 @@ async function alike(a, opt) {
         const [r2, c2] = [Math.floor(x / 13), x % 13];
         const far = Math.abs(r - r2) + Math.abs(c - c2);
         const fr = far <= 2 && Math.sign(r - c) === Math.sign(r2 - c2) && reach[x] >= 0.03 && gridFreq(pf, x);
+        if (fr && onlySure() && !mayDeal({ key: was.key, line: was.line, acts: was.acts, c: COMBOS[classCombos(x)[0]] })) return 0;
         if (!fr || KIND(was.acts[fr.indexOf(Math.max(...fr))]) !== want || opt.avoid?.has(`${was.key}:${className(x)}`)) return 0;
         return x === k ? 1.2 : 1 / far;
       });
@@ -1711,6 +1734,7 @@ async function alike(a, opt) {
  *   state while the player is to act: {decision}
  *   state at the end: {over: "fold"|"showdown", won 0..1, pot, rake, net (after rake), villain: [cards], seat, board, stacks, trail}
  */
+/** `cards`: the player's own two, with `entry` and `hero`; it fails with `out` where they never get to this flop. `fair`: the next card and the opponent's play come as they fall, none picked for a harder decision. */
 export async function fullHand(opt = {}) {
   await opened;
   await tableKnown();
@@ -1732,8 +1756,10 @@ export async function fullHand(opt = {}) {
   }
   const p = opt.hero ?? Math.round(Math.random());
   const root = await solved(tree, [], how);
-  const hc = draw(Array.from(root.reach[p], (w, c) => (COMBOS[c].some((x) => root.board.includes(x)) ? 0 : w)));
-  const hand = playFrom(entry, p, hc, root);
+  const given = opt.cards ? combo(...opt.cards) : -1;
+  if (given >= 0 && !(root.reach[p][given] > 0.0105 * Math.max(...root.reach[p]))) throw Object.assign(new Error("This hand never gets to this flop."), { out: true });
+  const hc = given >= 0 ? given : draw(Array.from(root.reach[p], (w, c) => (COMBOS[c].some((x) => root.board.includes(x)) ? 0 : w)));
+  const hand = playFrom(entry, p, hc, root, opt.fair);
   await hand.begin(opt.onProgress);
   return hand;
 }
@@ -1742,9 +1768,9 @@ export async function fullHand(opt = {}) {
  * follows the solver's own play, as between the later streets. A turn, a river or a flop more than half done that is being solved for later
  * is finished first. Any other flop begins again afterwards: the answer would have stopped it anyway.
  */
-export function playOn(d) {
+export function playOn(d, fair = false) {
   if (!d.entry || d.proxy || d.street < 1) return null;
-  const hand = playFrom(d.entry, d.view.player, combo(...d.hero.cards), d.view);
+  const hand = playFrom(d.entry, d.view.player, combo(...d.hero.cards), d.view, fair);
   hand.state = { decision: d, steps: d.path, w: { node: d.view, trail: d.trail, tree: d.tree, local: d.steps } };
   return hand;
 }
@@ -1752,7 +1778,7 @@ export function playOn(d) {
 /** How often the next card of a hand played on is chosen to leave a hard decision, as long as nobody is waiting for it. */
 const KEEN = 0.4;
 /** A hand in progress. `at` is the node the opponent's cards are dealt from. */
-function playFrom(entry, p, hc, at) {
+function playFrom(entry, p, hc, at, fair = false) {
   const mine = [...COMBOS[hc]].reverse();
   const dead = [...at.board, ...mine];
   const vc = draw(Array.from(at.reach[1 - p], (w, c) => (COMBOS[c].some((x) => dead.includes(x)) ? 0 : w)));
@@ -1763,7 +1789,7 @@ function playFrom(entry, p, hc, at) {
   const rolls = Array.from({ length: 40 }, () => Math.random());
   const abort = new AbortController();
   // The next card and, where the opponent's own hand mixes, their play are chosen so that there is something to decide. Not for somebody new.
-  const lively = !isBeginner();
+  const lively = !fair && !isBeginner();
   let hurried = true; // is the player waiting for it?
   let hurry = () => {};
   /** Is there a decision here that not every habit gets right? */
@@ -2023,7 +2049,7 @@ export function villainOf(d) {
  */
 export async function rangeEquity(d, still) {
   const e = await eqOf(d);
-  await (d.street ? meet(d) : meetPre(d, still)); // what why.js needs for its reasons, from the same solution
+  await (d.multi ? alone(d) : d.street ? meet(d) : meetPre(d, still)); // what why.js needs for its reasons, from the same solution
   return e;
 }
 async function eqOf(d) {
@@ -2048,7 +2074,7 @@ const mainOf = (q) => q.indexOf(Math.max(...q));
 /** Is action m worth more than the best one of another kind, by more than the solution can be off? */
 const apart = (d, m, ev, other) => {
   const rest = ev.filter((e, i) => KIND(d.acts[i]) === other && Number.isFinite(e));
-  return !rest.length || !Number.isFinite(ev[m]) || ev[m] - Math.max(...rest) > margin(d) * Math.max(1, d.toCall > 0 ? price(d).win : d.pot);
+  return !rest.length || !Number.isFinite(ev[m]) || ev[m] - Math.max(...rest) > wrongLine(d) * Math.max(1, d.toCall > 0 ? price(d).win : d.pot);
 };
 /** Hands next to this one on the chart that mostly do something else: [{hand, act, freq}] */
 export function neighbours(d, most = 4) {

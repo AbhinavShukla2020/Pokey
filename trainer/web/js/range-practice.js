@@ -1,7 +1,7 @@
-// "Play the whole range": one flop decision, and the player says what every hand does, by kinds of hand or square by square. Judged by the value given up
+// "Play the whole range": one decision on a stored flop, or on a turn after one, and the player says what every hand does: by kinds of hand with no sizes
+// (the quick way: bet, check or both), by kinds with sizes, or square by square. Judged by the value given up
 // (range-score.js) and told in words what was misunderstood (range-words.js). Only stored flops with two players: range-spots.js.
 import { fill, h, pct } from "./util.js";
-import * as store from "./store.js";
 import { go, icon } from "./app.js";
 import { COMBOS, className, prettyAll } from "./cards.js";
 import { actColor, isAggro, seatsOf } from "./model.js";
@@ -12,29 +12,36 @@ import { actLabel, evs, members, mixLine, seg, stack, tutorLink } from "./study-
 import { unit } from "./setup.js";
 import { waitShape } from "./waiting.js";
 import { roughness } from "./tutor-facts.js";
-import { KINDS, blind, judge, levelOf, lineup, telling } from "./range-score.js";
-import { deal, jobs, keyOf, potsOf, similarTo, spotAt, usable } from "./range-spots.js";
+import { KINDS, MIX, manyOf, beside, blind, judge, levelOf, lineup, plain, telling } from "./range-score.js";
+import { keep, kept as past } from "./range-progress.js";
+import { sureEntry } from "./drills.js";
+import { onlySure } from "./trust.js";
+import { deal, jobs, keyOf, potsOf, similarTo, spotAt, turnsOf, usable } from "./range-spots.js";
 import { explain } from "./range-words.js";
 import { styles } from "./range-style.js";
 
 const BLANK = -1;
+/** A turn is not asked about where so much of the range has no sure answer. */
+const UNSURE = 0.35;
 const DID = { f: "folded", x: "checked", c: "called", b: "bet", r: "raised" };
 /** "bet 33%", "raise to 8.65": an action in the middle of a sentence. */
 const inText = (a, pot) => actLabel(a, { pot }).replace(/^./, (c) => c.toLowerCase());
-const did = (a, pot) => (a.allin ? "went all-in" : a.t === "b" ? `bet ${actLabel(a, { pot }).slice(4)}` : DID[a.t]);
+const did = (a, pot) => (a.any ? DID[a.t] : a.allin ? "went all-in" : a.t === "b" ? `bet ${actLabel(a, { pot }).slice(4)}` : DID[a.t]);
 
-const ING = (a, pot) => (a.allin ? "Going all-in" : a.t === "b" ? `Betting ${actLabel(a, { pot }).slice(4)}` : { f: "Folding", x: "Checking", c: "Calling", r: "Raising" }[a.t]);
+const ING = (a, pot) => (a.any ? (a.t === "b" ? "Betting" : "Raising") : a.allin ? "Going all-in" : a.t === "b" ? `Betting ${actLabel(a, { pot }).slice(4)}` : { f: "Folding", x: "Checking", c: "Calling", r: "Raising" }[a.t]);
 
-const KEPT = 60;
-const past = () => store.get("meta", "range-paint")?.list || [];
-/** One line a range: {t, k: flop and place, l: share of the pot given up, r: share of hands right}. */
-const keep = (k, r) => store.put("meta", "range-paint", { kind: "range-paint", list: [...past(), { t: Date.now(), k, l: Math.round(r.lost * 1e5) / 1e5, r: Math.round(r.right * 1000) / 1000 }].slice(-KEPT) });
 
 /** The way to the decision in a sentence or two, for `names` [out of position, in position]. */
 export function storyOf(e, s, names) {
   const [me, foe] = [names[s.side], names[1 - s.side]];
-  const pot = `${unit().chips(e.pot)} in the pot`;
-  const facing = s.facing && (s.facing.allin ? "goes all-in" : `bets ${actLabel(s.facing, { pot: e.pot }).slice(4)}`);
+  const now = s.pot ?? e.pot;
+  const pot = `${unit().chips(now)} in the pot`;
+  const facing = s.facing && (s.facing.allin ? "goes all-in" : `bets ${actLabel(s.facing, { pot: now }).slice(4)}`);
+  if (s.card) {
+    const size = s.before && actLabel(s.before, { pot: e.pot }).slice(4);
+    const flop = !s.before ? "The flop was checked through." : s.side ? `You bet ${size} on the flop and ${foe} called.` : `${foe} bet ${size} on the flop and you called.`;
+    return `You are ${me}, ${pot}. ${flop} Now ${s.facing ? `you check and ${foe} ${facing}` : s.side ? `${foe} checks to you` : "you act first"}.`;
+  }
   return s.facing ? `You are ${me}, ${pot}. ${s.side ? `${foe} ${facing}` : `You check and ${foe} ${facing}`}.` : `You are ${me}, ${pot}. ${s.side ? `${foe} checks to you` : `You act first, before ${foe}`}.`;
 }
 
@@ -50,6 +57,8 @@ export async function show(el, opt = {}) {
   const back = h("button.btn.quiet.back", { type: "button", "aria-label": "Back", onclick: () => (opt.from ? history.back() : go("practice")) }, icon("M14.5 5.5L8 12l6.5 6.5"));
   const pots = potsOf(pool);
   const body = h("div.rp-body");
+  let street = opt.street === 2 ? 2 : 1;
+  const streets = seg([[1, "Flop"], [2, "Turn"]], street, (v) => ((street = v), next()), "Which street");
   const picker = h("select.rp-pot", { "aria-label": "Which pot" });
   const drawPicker = () => {
     const all = pot && !pots.some((p) => p.match === pot) ? [...pots, ...potsOf(mine())] : pots;
@@ -57,7 +66,7 @@ export async function show(el, opt = {}) {
   };
   picker.addEventListener("change", () => ((pot = picker.value), next()));
   drawPicker();
-  fill(el, h("div.rp", h("div.rp-top", back, h("h1", "Play the whole range"), pots.length > 0 && picker), body));
+  fill(el, h("div.rp", h("div.rp-top", back, h("h1", "Play the whole range"), pots.length > 0 && h("div.rp-pick", streets, picker)), body));
 
   const nothing = (title, text, again) => fill(body, h("div.load", h("h2", title), h("p", text), h("div.wrap", again && h("button.btn.main", { type: "button", onclick: again }, "Try again"), h("button.btn", { type: "button", onclick: () => go("practice") }, "Other practice"))));
   /** Deals until there is something to decide: where one action with every hand is as good as any, nothing would be learned. */
@@ -70,12 +79,34 @@ export async function show(el, opt = {}) {
     }
     const keys = past().map((x) => x.k);
     const tried = [];
+    if (street === 2) return nextTurn(from, id, keys);
     let last = null;
     for (let n = 0; n < 8; n++) {
       const x = deal(from, { past: [...keys, ...tried] });
       last = await open(x, id, n < 7);
       if (last !== "dull") return;
       tried.push(keyOf(x));
+    }
+  }
+  /**
+   * Turns are solved on this device, a few seconds each, so everything that can be asked about one is looked at before another card is. `at`: {e, s} of a turn before:
+   * another card of the same way.
+   */
+  async function nextTurn(from, id, keys, at) {
+    fill(body, h("div.load", h("p", { role: "status" }, "Solving a turn on this device. It takes a few seconds.")));
+    try {
+      for (let n = 0; n < 4; n++) {
+        const e = at?.e || deal(from, { past: keys }).e;
+        const list = await turnsOf(e, { like: at?.s, avoid: at ? [at.s.card] : [] });
+        if (id !== run) return;
+        const job = (x) => [x.s.side, !!x.s.facing].join();
+        const l = list.map((x) => [(at && job(x) !== job(at)) + keys.includes(keyOf(x)) + Math.random(), x]).sort((a, b) => a[0] - b[0]);
+        for (const [, x] of l) if ((await open(x, id, true)) !== "dull") return;
+        if (id !== run) return;
+      }
+      nothing("No turn with a real decision came up", "On the ones tried, the whole range could do the same thing.", next);
+    } catch (e) {
+      if (id === run) nothing("That turn was not solved", `${e.message} No rougher answer is used in its place.`, () => nextTurn(from, ++run, keys, at));
     }
   }
   /** Shows a decision. `choosy`: "dull" instead where nothing can go wrong. */
@@ -90,7 +121,7 @@ export async function show(el, opt = {}) {
       return;
     }
     if (id !== run) return;
-    if (choosy && !telling(l)) return "dull";
+    if (choosy && (!telling(plain(l)) || l.hands.reduce((t, y) => t + (y.marks.every((m) => m.open) ? y.w : 0), 0) > UNSURE)) return "dull";
     ask(x, l, blankPaint());
     document.getElementById("main")?.scrollTo?.(0, 0);
     scrollTo(0, 0);
@@ -100,7 +131,10 @@ export async function show(el, opt = {}) {
 
   /* ---------- the question ---------- */
 
-  function ask(x, l, paint) {
+  function ask(x, full, paint) {
+    const quick = view === "quick";
+    const l = quick ? plain(full) : full;
+    const began = Date.now();
     const names = x.e.seats.map((s) => seatsOf(x.e)[s]);
     const { acts } = l;
     const one = acts.filter(isAggro).length === 1;
@@ -117,7 +151,8 @@ export async function show(el, opt = {}) {
       let [all, blank] = [0, 0];
       for (const y of hands) {
         all += y.w;
-        paint[y.c] < 0 ? (blank += y.w) : (f[paint[y.c]] += y.w);
+        if (paint[y.c] === MIX && l.mix) l.mix.forEach((i) => (f[i] += y.w / 2));
+        else paint[y.c] < 0 ? (blank += y.w) : (f[paint[y.c]] += y.w);
       }
       return { f: f.map((v) => v / (all || 1)), blank: blank / (all || 1) };
     };
@@ -163,28 +198,33 @@ export async function show(el, opt = {}) {
     const rows = kinds.map((k) => {
       const bar = h("span.rp-mix");
       const name = h("div.rp-name", h("b", k.name), h("small.num", k.w < 0.005 ? "<1%" : pct(k.w)), bar);
-      const bs = acts.map((a, i) => h("button", { type: "button", "data-m": markOf(a), "aria-label": `${k.name}: ${label(a)}`, style: { "--c": actColor(a, acts) }, onclick: () => {
+      const all = (i) => k.hands.every((y) => paint[y.c] === i);
+      const btn = (i, text, more) => h("button", { type: "button", "aria-label": `${k.name}: ${text}`, ...more, onclick: () => {
         saveStep();
-        const off = k.hands.every((y) => paint[y.c] === i);
+        const off = all(i);
         k.hands.forEach((y) => (paint[y.c] = off ? BLANK : i));
         draw();
-      } }, label(a)));
-      return { k, bar, bs, el: h("li", { "data-kind": k.id }, name, h("div.rp-acts", { role: "group", "aria-label": k.name }, bs)) };
+      } }, text);
+      const bs = acts.map((a, i) => btn(i, label(a), { "data-m": markOf(a), style: { "--c": actColor(a, acts) } }));
+      const both = l.mix && btn(MIX, "Mixed", { class: "rp-both", style: { "--c": actColor(acts[l.mix[1]], acts), "--c2": actColor(acts[l.mix[0]], acts) } });
+      return { k, bar, bs, both, all, el: h("li", { "data-kind": k.id }, name, h("div.rp-acts", { role: "group", "aria-label": k.name }, bs, both)) };
     });
     const back = h("button.btn.small", { type: "button", onclick: () => { if (undo.length) paint.set(undo.pop()); draw(); } }, "Undo");
     const clear = h("button.btn.small", { type: "button", onclick: () => { saveStep(); paint.fill(BLANK); draw(); } }, "Clear");
     const line = h("div.rp-line");
     const rest = label(acts[l.rest]).toLowerCase();
     const note = h("p.rp-note.soft");
-    const done = h("button.btn.main.rp-done", { type: "button", onclick: () => result(x, l, paint) }, "Check my range");
+    const done = h("button.btn.main.rp-done", { type: "button", onclick: () => result(x, full, l, paint, Date.now() - began) }, "Check my range");
     function draw() {
       grid.paint();
       [...brushes.children].forEach((b, i) => b.setAttribute("aria-pressed", String(i === brush)));
       for (const r of rows) {
         const s = share(r.k.hands);
-        r.bs.forEach((b, i) => b.setAttribute("aria-pressed", s.f[i] > 0.995 ? "true" : s.f[i] > 0.004 ? "mixed" : "false"));
+        const both = !!r.both && r.all(MIX);
+        r.both?.setAttribute("aria-pressed", String(both));
+        r.bs.forEach((b, i) => b.setAttribute("aria-pressed", both ? "false" : s.f[i] > 0.995 ? "true" : s.f[i] > 0.004 ? "mixed" : "false"));
         r.el.classList.toggle("blank", s.blank > 0.995);
-        fill(r.bar, s.blank < 0.995 && Math.max(...s.f) < 0.995 && stack(s.f, acts));
+        fill(r.bar, !both && s.blank < 0.995 && Math.max(...s.f) < 0.995 && stack(s.f, acts));
       }
       const s = share(l.hands);
       fill(line, mixLine(s.f.map((f, i) => f + (i === l.rest ? s.blank : 0)), acts, l.pot));
@@ -193,12 +233,16 @@ export async function show(el, opt = {}) {
       clear.disabled = s.blank > 0.995;
     }
     const views = h("div.rp-views", { "data-view": view }, h("div.rp-kinds", h("ul", rows.map((r) => r.el))), h("div.rp-chart", grid, brushes));
-    fill(body, situation(x, l, names, "What does each hand do?"),
-      h("div.rp-tools", h("div.rp-tab", seg([["kinds", "By kind"], ["chart", "By hand"]], view, (v) => (views.dataset.view = view = v), "How to paint")), h("div.wrap", back, clear)),
+    fill(body, situation(x, l, names, l.mix ? "Bet, check, or some of both?" : "What does each hand do?"),
+      h("div.rp-tools", h("div.rp-tab", seg([["quick", "Quick"], ["kinds", "Sizes"], ["chart", "By hand"]], view, (v) => {
+        const other = quick !== (v === "quick"); // without sizes it is another question
+        view = v;
+        other ? ask(x, full, blankPaint()) : (views.dataset.view = v);
+      }, "How to answer")), h("div.wrap", back, clear)),
       views, h("div.rp-foot", line, note, done));
     draw();
   }
-  let view = "kinds";
+  let view = "quick";
 
   function situation(x, l, names, question) {
     return h("header.rp-spot", cardRow(l.board), h("div", h("p.rp-title.soft", `${names[0]} vs ${names[1]}, ${x.e.pot_type}${x.e.note ? `, ${x.e.note}` : ""}`), h("p.rp-story", storyOf(x.e, x.s, names)), question && h("h2", question)));
@@ -206,7 +250,7 @@ export async function show(el, opt = {}) {
 
   /* ---------- the answer ---------- */
 
-  function result(x, l, paint) {
+  function result(x, full, l, paint, ms) {
     const id = ++run;
     const names = x.e.seats.map((s) => seatsOf(x.e)[s]);
     const foe = names[1 - x.s.side];
@@ -214,15 +258,23 @@ export async function show(el, opt = {}) {
     const r = judge(l, paint);
     const k = keyOf(x);
     const before = past().filter((y) => y.k === k).at(-1);
-    keep(k, r);
-    const how = levelOf(l, r.lost);
+    // The levels were measured on flops only. On a turn there are the marks of the hands and the cost, and no word for the whole until it is measured too.
+    const how = x.s.card ? null : levelOf(l, r.lost);
+    const kinds = beside(l, r);
+    // In a pot the solver is not sure enough of (trust.js) the two ranges are only shown next to each other: no mark, no cost, and nothing is kept.
+    const judged = sureEntry(x.e) || !onlySure();
+    if (judged) keep({ k, l: Math.round(r.lost * 1e5) / 1e5, r: Math.round(r.right * 1000) / 1000, ...(how && { v: how.n }), s: x.s.card ? 2 : 1, o: kinds.filter((y) => y.say === "off").map((y) => y.id), ms });
     const flat = blind(l);
     const u = unit();
     const per = r.lost * l.pot * 100;
-    const cost = u.money ? u.say(per) : `${per < 10 ? per.toFixed(1) : per.toFixed(0)} bb`;
+    const dearest = [...kinds].filter((y) => y.say === "off").sort((a, b) => b.lost - a.lost)[0];
+    const off = [...kinds].filter((y) => y.w >= 0.02).map((y) => ({ y, d: Math.abs(y.mine[l.rest] - y.solver[l.rest]) })).sort((a, b) => b.d - a.d)[0];
+    const inBb = (n) => (u.money ? u.say(n) : `${n < 10 ? n.toFixed(1) : n.toFixed(0)} bb`);
+    const cost = inBb(per);
     const lines = [
-      how.n === 0 ? "Next to nothing given up." : `It costs you about ${cost} for every 100 hands you play here.`,
-      how.n > 1 && r.lost > flat.lost * 1.05 && `${ING(acts[flat.i], l.pot)} with every single hand would have lost you less.`,
+      !how ? per >= 0.05 && "That is what these choices give up against the solver's." : how.n === 0 ? "Next to nothing given up." : `It costs you about ${cost} for every 100 hands you play here.`,
+      dearest && dearest.lost * l.pot * 100 >= 0.05 && `The most expensive part: ${dearest.name.toLowerCase()}, about ${inBb(dearest.lost * l.pot * 100)} of it.`,
+      how?.n > 1 && r.lost > flat.lost * 1.05 && `${ING(acts[flat.i], l.pot)} with every single hand would have lost you less.`,
       before && `Last time on this flop: ${before.l > r.lost + 1e-5 ? "worse than this" : before.l < r.lost - 1e-5 ? "better than this" : "the same"}.`,
     ];
     const count = `${pct(r.right)} of your hands played right, ${pct(r.wrong)} wrong${r.open > 0.005 ? `, ${pct(r.open)} not judged because the solution cannot tell` : ""}. Where two plays are worth the same, either is right.`;
@@ -230,17 +282,18 @@ export async function show(el, opt = {}) {
     const agg = (m) => m.reduce((t, f, i) => t + (isAggro(acts[i]) ? f : 0), 0);
     const [mineUp, theirUp] = [agg(r.mix), agg(r.solver)];
     const word = acts.some((a) => a.t === "b") ? "bet" : "raise";
-    const loose = how.n < 2 && Math.abs(mineUp - theirUp) > 0.15 && `You ${word} ${mineUp > theirUp ? "far more" : "far less"} often than the solver, and that is fine here: most of those hands earn about the same either way.`;
+    const loose = how?.n < 2 && Math.abs(mineUp - theirUp) > 0.15 && `You ${word} ${mineUp > theirUp ? "far more" : "far less"} often than the solver, and that is fine here: most of those hands earn about the same either way.`;
 
-    const rough = roughness({ key: `${x.e.id}|`, entry: x.e, title: x.e.pot_type, street: 1 });
+    const rough = roughness({ key: `${x.e.id}|`, entry: x.e, title: x.e.pot_type, street: x.s.card ? 2 : 1 });
     const cellBox = h("div.rp-cell", { "aria-live": "polite" });
-    let look = r.wrong > 0.004 ? "cost" : "solver";
+    let look = judged && r.wrong > 0.004 ? "cost" : "solver";
     let only = null; // the hands of one misunderstanding
     let picked = null;
-    const by = new Map(r.hands.map((y) => [y.c, y]));
+    const by = new Map(); // a hand that was to do both stands twice, as two halves
+    r.hands.forEach((y) => by.set(y.c, [...(by.get(y.c) || []), y]));
     const reach = l.d.view.reach[l.d.view.player];
     const top = reach.reduce((a, b) => Math.max(a, b), 0);
-    const inCell = (c) => members(c).map((y) => by.get(y)).filter(Boolean);
+    const inCell = (c) => members(c).flatMap((y) => by.get(y) || []);
     const lostIn = (hs) => hs.reduce((t, y) => t + y.w * y.loss, 0) / (hs.reduce((t, y) => t + y.w, 0) || 1);
     const most = Math.max(...Array.from({ length: 169 }, (_, c) => lostIn(inCell(c))), 1e-9);
     const cells = (c) => {
@@ -265,7 +318,7 @@ export async function show(el, opt = {}) {
       grid.paint();
       key.textContent = only ? "Only the hands of that mistake are lit." : look === "cost" ? "The redder, the more the hand gave up. Tap one for its numbers." : look === "you" ? "What you chose." : "How often the solver does each. Tap a hand for its numbers.";
     }
-    const tabs = seg([["cost", "What it cost"], ["you", "You"], ["solver", "Solver"]], look, (v) => ((look = v), chart()), "Chart");
+    const tabs = seg([judged && ["cost", "What it cost"], ["you", "You"], ["solver", "Solver"]].filter(Boolean), look, (v) => ((look = v), chart()), "Chart");
     /** One square: every suit of it with what was done and what it is worth. Suits that are played alike stand together. */
     function hand() {
       const hs = picked === null ? [] : inCell(picked);
@@ -279,36 +332,45 @@ export async function show(el, opt = {}) {
       const more = l2.length > 4;
       fill(cellBox, h("h3", className(picked)), h("ul", l2.slice(0, 4).map((ys) => {
         const y = ys[0];
-        const says = y.open ? "The solution cannot tell." : !y.wrong ? "Right." : `Costs ${evs(ys.reduce((t, z) => t + z.loss, 0) / ys.length)}.`;
-        return h("li", h("span.rp-cards", ys.slice(0, 3).map((z) => cardRow([...COMBOS[z.c]].reverse(), { small: true })), ys.length > 3 && h("small.soft", `+${ys.length - 3}`)), h("span", h("b", { class: y.open ? "soft" : y.wrong ? "bad" : "ok" }, says), ` You ${did(acts[y.i], l.pot)}.`), mixLine(y.freq, acts, l.pot));
+        const says = !judged ? "" : y.open ? "The solution cannot tell." : !y.wrong ? "Right." : `Costs ${evs(ys.reduce((t, z) => t + z.loss, 0) / ys.length)}.`;
+        return h("li", h("span.rp-cards", ys.slice(0, 3).map((z) => cardRow([...COMBOS[z.c]].reverse(), { small: true })), ys.length > 3 && h("small.soft", `+${ys.length - 3}`)), h("span", h("b", { class: y.open ? "soft" : y.wrong ? "bad" : "ok" }, says), ` You ${did(acts[y.i], l.pot)}${y.half ? " half of the time" : ""}.`), mixLine(y.freq, acts, l.pot));
       })), more && h("p.soft.small", "Its other suits are played in other ways still."), h("p.soft.small", "The bar is what the solver does."));
     }
 
-    const lessons = h("div.rp-lessons", r.wrong > 0.004 ? h("div.load", h("p", "Looking for what went wrong")) : null);
+    const lessons = h("div.rp-lessons", judged && r.wrong > 0.004 ? h("div.load", h("p", "Looking for what went wrong")) : null);
     const facts = (more = []) => [
-      `${names[0]} vs ${names[1]}, ${x.e.pot_type}, flop ${prettyAll(l.board)}, pot ${l.pot} bb. ${storyOf(x.e, x.s, names)} The player said what the whole range does, and was judged by the value given up, not by how often.`,
+      `${names[0]} vs ${names[1]}, ${x.e.pot_type}, board ${prettyAll(l.board)}, pot ${l.pot} bb. ${storyOf(x.e, x.s, names)} The player said what the whole range does, and was judged by the value given up, not by how often.`,
       `Given up on average: ${(100 * r.lost).toFixed(2)}% of the pot for each hand. ${count}`,
       `The player's range: ${acts.map((a, i) => `${inText(a, l.pot)} ${pct(r.mix[i])}`).join(", ")}. The solver's: ${acts.map((a, i) => `${inText(a, l.pot)} ${pct(r.solver[i])}`).join(", ")}.`, ...more];
     const place = { flop: x.e.id, steps: x.s.steps };
-    const again = h("div.rp-next", h("button.btn.main", { type: "button", onclick: alikeOne }, "Try a similar flop"), h("button.btn", { type: "button", onclick: () => ask(x, l, blankPaint()) }, "Same flop again"),
-      h("button.btn", { type: "button", onclick: () => ask(x, l, paint.slice()) }, "Fix my range"), h("button.btn", { type: "button", onclick: next }, "Another spot"), h("button.btn", { type: "button", onclick: () => go("study", { mode: "flops", id: x.e.id, steps: x.s.steps }) }, "Open in Study"));
+    const turn = (at) => nextTurn(mine(), ++run, past().map((y) => y.k), at);
+    const again = h("div.rp-next", x.s.card ? h("button.btn.main", { type: "button", onclick: () => turn(x) }, "Another turn card") : h("button.btn.main", { type: "button", onclick: alikeOne }, "Try a similar flop"),
+      !x.s.card && h("button.btn", { type: "button", onclick: () => turn({ e: x.e, s: { card: "", steps: [], side: x.s.side } }) }, "Go on to a turn"),
+      h("button.btn", { type: "button", onclick: () => ask(x, full, paint.slice()) }, "Fix my range"), h("button.btn", { type: "button", onclick: next }, "Another spot"), h("button.btn", { type: "button", onclick: () => go("study", { mode: "flops", id: x.e.id, steps: x.s.steps }) }, "Open in Study"));
     async function alikeOne() {
       const s = similarTo(usable(list, true), x, past().map((y) => y.k));
       if (!s) return nothing("This is the only one", "No other solved flop has this decision in this pot. Nothing rougher is dealt instead.", null);
       await open(s);
     }
+    const SAY = { right: ["ok", "Right"], either: ["ok", "Either is fine"], close: ["", "Close"], off: ["bad", "Off"], open: ["", "Not judged"] };
+    const table = h("section.rp-beside", h("h3", "You and the solver"), h("ul", kinds.map((y) => h("li", { "data-kind": y.id, "data-say": y.say },
+      h("b", y.name), judged && h("span.rp-tag", { class: SAY[y.say][0] }, SAY[y.say][1], y.say === "off" && y.lost * l.pot * 100 >= 0.05 && h("small.num", ` ${inBb(y.lost * l.pot * 100)}`)),
+      h("small", "You"), stack(y.mine, acts), h("small", "Solver"), stack(y.solver, acts)))),
+      h("p.rp-legend.soft", acts.map((a) => h("span", h("i", { style: { background: actColor(a, acts) } }), actLabel(a, { pot: l.pot })))));
     fill(body, situation(x, l, names),
-      h("section.rp-verdict", { "data-tone": how.tone, "aria-live": "polite" }, h("h2", how.say), h("p", lines.filter(Boolean).join(" ")), h("p.soft.small", count), rough && h("p.soft.small", rough), loose && h("p.small", loose)),
-      h("div.rp-two", h("div", lessons, again), h("div.rp-side", sides, tabs, grid, key, cellBox)));
+      !judged ? h("section.rp-verdict", { "aria-live": "polite" }, h("h2", off?.d >= 0.3 ? `You differ most with ${manyOf(off.y.id)}` : "No clear difference"), h("p", off?.d >= 0.3 ? `You ${acts[l.rest].t === "f" ? "fold" : "check"} ${pct(off.y.mine[l.rest])} of them, the solver about ${Math.round(off.y.solver[l.rest] * 20) * 5}%.` : "You and the solver do much the same with every common kind of hand."), h("p.soft.small", "The solver is not exact enough in this pot to call a play right or wrong. So you see where you differ, and nothing is counted."), rough && h("p.soft.small", rough))
+      : h("section.rp-verdict", { "data-tone": how?.tone, "aria-live": "polite" }, h("h2", how ? how.say : per < 0.05 ? "It costs you next to nothing" : `It costs about ${cost} for every 100 hands`), h("p", lines.filter(Boolean).join(" ")), h("p.soft.small", count), rough && h("p.soft.small", rough), loose && h("p.small", loose)),
+      h("div.rp-two", h("div", lessons, table, again), h("div.rp-side", sides, tabs, grid, key, cellBox)));
     chart();
     document.getElementById("main")?.scrollTo?.(0, 0);
     scrollTo(0, 0);
+    if (!judged) return;
     if (r.wrong > 0.004) explain(l, r, foe).then((all) => {
       if (id !== run) return;
       if (!all.length) return fill(lessons, h("p.soft", "Your errors are small and spread out. There is no single thing to fix."));
       const lit = [];
-      fill(lessons, h("h3", how.n < 2 ? (all.length > 1 ? "What is left to fix" : "One thing left to fix") : all.length > 1 ? "What you got wrong" : "The thing you got wrong"), h("ol", all.map((f, n) => {
-        const y = by.get(f.x.c);
+      fill(lessons, h("h3", !how ? "What cost the most" : how.n < 2 ? (all.length > 1 ? "What is left to fix" : "One thing left to fix") : all.length > 1 ? "What you got wrong" : "The thing you got wrong"), h("ol", all.map((f, n) => {
+        const y = f.x;
         const top2 = y.freq.indexOf(Math.max(...y.freq));
         const b = h("button.btn.small", { type: "button", "aria-pressed": "false", onclick: () => {
           const on = b.getAttribute("aria-pressed") !== "true";
@@ -320,7 +382,7 @@ export async function show(el, opt = {}) {
         } }, "Show the hands");
         lit.push(b);
         return h("li.panel", h("h4", f.title), h("p", f.why),
-          h("div.rp-eg", cardRow([...COMBOS[f.x.c]].reverse(), { small: true }), h("p.small", `You ${did(acts[y.i], l.pot)}. The solver ${mostly(y.freq[top2])} ${does(acts[top2], l.pot)}. ${partSay(f.part, all.length)}`)),
+          h("div.rp-eg", cardRow([...COMBOS[f.x.c]].reverse(), { small: true }), h("p.small", `You ${did(acts[y.i], l.pot)}${y.half ? " half of the time" : ""}. The solver ${mostly(y.freq[top2])} ${does(acts[top2], l.pot)}. ${partSay(f.part, all.length)}${f.part * per >= 0.05 ? ` That is about ${inBb(f.part * per)} for every 100 hands.` : ""}`)),
           h("div.wrap", b, tutorLink(() => ({ kind: "topic", title: f.title, place, opener: "Why is that wrong, and how do I tell at the table?", facts: facts([
             `This part of the mistake: ${f.title} ${f.why} It is ${pct(f.part)} of all that was given up.`,
             `Hands that went wrong there: ${f.hands.slice(0, 12).map((z) => `${prettyAll([...COMBOS[z.c]].reverse())} (${inText(acts[z.i], l.pot)}, ${z.ev.map((e, i) => `${inText(acts[i], l.pot)} is worth ${e.toFixed(2)} bb`).join(", ")})`).join("; ")}.`]) }))));
@@ -329,7 +391,7 @@ export async function show(el, opt = {}) {
       console.error(e);
       if (id === run) fill(lessons, h("p.soft", "The reasons could not be worked out. The chart still shows where it went wrong."));
     });
-    else if (how.n === 0) fill(lessons, h("p", "Nothing to fix here. Try another flop."));
+    else if (!how || how.n === 0) fill(lessons, h("p", how ? "Nothing to fix here. Try another flop." : "No hand here lost anything worth fixing."));
   }
 
   if (opt.id && !named) nothing("That flop is not stored", "Only fully solved flops can be played this way.");
@@ -342,6 +404,6 @@ export async function show(el, opt = {}) {
   return () => void run++;
 }
 
-const does = (a, pot) => (a.allin ? "goes all-in" : a.t === "b" ? `bets ${actLabel(a, { pot }).slice(4)}` : { f: "folds", x: "checks", c: "calls", r: "raises" }[a.t]);
+const does = (a, pot) => (a.any ? (a.t === "b" ? "bets" : "raises") : a.allin ? "goes all-in" : a.t === "b" ? `bets ${actLabel(a, { pot }).slice(4)}` : { f: "folds", x: "checks", c: "calls", r: "raises" }[a.t]);
 const mostly = (f) => (f > 0.9 ? "always" : f > 0.6 ? "mostly" : "most often").replace("always", "nearly always");
 const partSay = (p, n) => (p > 0.85 ? "Nearly all you gave up went here." : p > 0.6 ? "Most of what you gave up went here." : p > 0.4 ? "About half of what you gave up went here." : p > 0.25 ? "About a third of what you gave up went here." : n > 1 ? "A smaller part of what you gave up." : "");

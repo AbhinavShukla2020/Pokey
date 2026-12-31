@@ -57,7 +57,7 @@ export function reviewText(r, what = "run") {
   if (!r.worst.length) return `No mistakes in ${r.n === 1 ? "the one decision" : `the ${r.n} decisions`} of this ${what}.${open}${r.n < FEW ? " That is too few to prove that you play this well." : ""}`;
   const s = [`${bad} of ${r.n} decisions in this ${what} ${bad === 1 ? "was" : "were"} wrong.${r.lost >= 0.005 ? ` All in all you gave up about ${r.lost.toFixed(2)} bb where the cost is known.` : ""}${open}`];
   const p = r.pattern;
-  if (p && p.near !== p.n) s.push(p.once ? `The costliest kind of mistake was ${p.text}, but only once, which may be chance. ${p.fix}` : `${p.n > 3 ? "**The biggest problem:**" : "**What went wrong most, though a few hands prove no habit:**"} ${p.text}, in ${p.n} of ${p.of} such spots.${nearWords(p)} ${p.fix}`);
+  if (p && p.near !== p.n) s.push(p.once ? `${p.lost > 0.005 ? "The costliest" : "The worst"} kind of mistake was ${p.text}, but only once, which may be chance. ${p.fix}` : `${p.n > 3 ? "**The biggest problem:**" : "**What went wrong most, though a few hands prove no habit:**"} ${p.text}, in ${p.n} of ${p.of} such spots.${nearWords(p)} ${p.fix}`);
   const n = r.worst.length;
   s.push(n === 1 ? "This is the one that cost the most:" : `These ${n === 2 ? "two" : "three"} cost the most${r.worst.some((a) => typeof a.l !== "number") ? " (for preflop hands only how often the solver does it is known, not the price)" : ""}:`);
   r.worst.forEach((_, i) => s.push(`[[moment n="${i + 1}"]]`));

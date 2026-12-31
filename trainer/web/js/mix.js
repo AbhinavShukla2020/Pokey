@@ -9,6 +9,7 @@ import { flopOf, onHand } from "./flop-pool.js";
 import { analyse } from "./leaks.js";
 import { isBeginner, narrow, opening, within } from "./beginner.js";
 import { pairOf } from "./flop-pairs.js";
+import { whichNow, whichQuestion } from "./which-hand.js";
 
 export const CHOICES = [["both", "All streets"], ["pre", "Preflop"], ["post", "Postflop"]];
 /** What the player wants Endless to deal: "both", "pre" or "post". */
@@ -23,7 +24,7 @@ export const HARDNESS = [["adapts", "Adapts"], ["hard", "Hard"]];
 /** "adapts": as hard as the player does well. "hard": only hands that simple rules get wrong, and some that look the same and are not (AIMS in drills.js). Beginner mode has steps of its own. */
 export const hardness = () => (!isBeginner() && store.get("meta", "settings")?.hardness === "hard" ? "hard" : "adapts");
 /** Can a drill be asked for hard hands only? Not one with three or more players, or one that chooses its hands by itself, as the pairs of flops do. */
-export const canHard = (d) => !!d && !d.multi && !d.own && !d.pairs && !d.spec?.study;
+export const canHard = (d) => !!d && !d.multi && !d.own && !d.pairs && (!d.spec?.study || !!d.spec.study.flops);
 /** Was a spot dealt for the choice as it stands? */
 export const suits = (d) => d.kind === "question" || !!d.picked === (hardness() === "hard");
 const ALL_SEEN = "You have had all the hard hands we have ready for this choice.";
@@ -147,6 +148,11 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
           if (d) return d;
         } else held.push(card);
       }
+    }
+    // Now and then two hands to compare. The same on Hard: its easier pairs belong to it (which-hand.js).
+    if (n > 3 && whichNow(c, random)) {
+      const q = await whichQuestion({ ...opt, random });
+      if (q) return q;
     }
     if (hardness() === "hard") {
       // A drill may run out of hard hands. Then another one, and when none is left that is said, never the same hands again.
