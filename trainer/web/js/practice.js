@@ -1371,7 +1371,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       onSimilar: !good && counts(e.g) && mode !== "hand" && !test ? () => like(e) : null,
       onMatch: mode !== "hand" && !test ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
-      lead: d.soon && `${d.moved ? `The hand from ${plural(count - d.soon.asked, "hand")} ago in another spot` : d.near ? `A neighbour of the hand from ${plural(count - d.soon.asked, "hand")} ago, in the same spot` : d.paired ? `A hand like the one from ${plural(count - d.soon.asked, "hand")} ago, on another flop` : `Same idea as ${plural(count - d.soon.asked, "hand")} ago`}${counts(e.g) ? (good ? ", right this time" : ", missed again") : ""}.`,
+      lead: d.soon && `${d.moved ? `The hand from ${plural(count - d.soon.asked, "hand")} ago in another spot` : d.near ? `A neighbour of the hand from ${plural(count - d.soon.asked, "hand")} ago, in the same spot` : d.wider ? `The same decision as ${plural(count - d.soon.asked, "hand")} ago, with another hand on another flop` : d.paired ? `A hand like the one from ${plural(count - d.soon.asked, "hand")} ago, on another flop` : `Same idea as ${plural(count - d.soon.asked, "hand")} ago`}${counts(e.g) ? (good ? ", right this time" : ", missed again") : ""}.`,
     }), e.memory === "missed" && saved, e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."), !up && stand);
     if (!later) note(d, counts(e.g) ? good : null); // an uncertain one is done with, but neither right nor wrong
     keep(null);
@@ -1492,8 +1492,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       const d = await like();
       if (!d) return d;
       if (!e.d.picked) return asks(d) ? d : tries > (d.street > 1 ? 5 : 1) && !feed.abort.signal.aborted ? seek(tries - 1) : null;
-      const look = Object.assign(lookOf(d), (d.moved || d.near || d.paired) && { twin: true });
-      return (look.hard || d.moved || d.near || d.paired) && fit(d) ? Object.assign(d, { look, picked: true }) : tries > 1 && !feed.abort.signal.aborted ? seek(tries - 1) : null;
+      const look = Object.assign(lookOf(d), (d.moved || d.near || d.paired || d.wider) && { twin: true });
+      return (look.hard || d.moved || d.near || d.paired || d.wider) && fit(d) ? Object.assign(d, { look, picked: true }) : tries > 1 && !feed.abort.signal.aborted ? seek(tries - 1) : null;
     };
     return seek().then((d) => {
       if (!fit(d)) return drop();

@@ -181,6 +181,13 @@ function fitting(aim, looks, loose, all = looks, turned = null) {
 }
 const fitsAim = (aim, l) => (aim === "hard" ? l.hard : aim === "twin" ? l.plain && !l.hard : !l.trivial);
 /** How often each kind of play is the answer among hard hands, so that it cannot be guessed by what hard hands mostly want: about as in all others, with fewer raises over a bet. */
+/**
+ * Acting first after a raise that got called, a check is graded wrong for only 70 different hands on these 39 of 354 stored flops, and a bet for 3,701 (bot/eval/CBET-OOP.md). So a deal whose answer is to be a bet
+ * goes to one of them at once. Nearly all such bets look like a check: with them most of the checks have to be what they look like (`LURE`), or the opposite of the look would win.
+ * test/practice/cbet-oop.test.mjs holds the list against the stored flops.
+ */
+const BETS = { id: "cbet-oop", share: 0.42, LURE: 0.8, on: new Set(Object.entries({ "co-btn": "As6d2h AcQd2d", "hj-btn": "Kh9s9c", "utg-btn": "As6d2h", "hj-co": "AcJsTs As6d2h As6d4d", "utg-co": "As6d2h", "utg-hj": "AcJsTs", "hj-btn5": "Kh9s9c", "utg-btn5": "Kh9s9c", "hj-co5": "Qs7h4h", "sb-bb": "8c5s3h As6d2h AcQd2d AhQs8d As8c4c Ad8c5c AdJc2c AdJh7s AdKdKc AhJs5s AsKh8h KcJc6c QdJh9s Kh8d4c Kh8s4s Qs8h4s Tc7c4d Td7c3c Td7c3d Td7c5c Td7h2s Th7h3s Th7s4h Ts6c3d Ts7h4h", "iso-sb-btn": "AcJsTs 7s3h3d" }).flatMap(([pot, l]) => l.split(" ").map((b) => `${pot}-${b}`))) };
+export const betFlops = () => BETS.on;
 const EVEN = { own: { check: 0.5, raise: 0.5 }, first: { fold: 0.5, raise: 0.5, call: 0.3 }, facing: { fold: 0.45, call: 0.33, raise: 0.22 } };
 const evenOf = (acts, first) => EVEN[acts.some((a) => a.t === "x") ? "own" : first ? "first" : "facing"];
 /**
@@ -912,7 +919,15 @@ async function postflopDeal(what, opt) {
   let [barren, lone] = [0, 0]; // places without any such hand, as shares of how many it takes to give up: a flop costs little to look at, a turn a solve
   let loose = false;
   const plainToo = opt.hard || Math.random() < 0.4; // may the look-alike be one that no simple player gets wrong? Not too often: these are the hands that Adapts has few of
-  const wish = answerFor(aim, 12, what.even && { ...EVEN, ...what.even });
+  let even = what.even && { ...EVEN, ...what.even };
+  if (id === BETS.id && aim && aim !== "live") {
+    const bet = sides.filter((x) => BETS.on.has(flopName(x.entry)));
+    const now = bet.length > 0 && Math.random() < BETS.share;
+    even = { ...EVEN, own: { check: +!now, raise: +now } };
+    if (now) [aim, sides] = ["hard", bet];
+    else [aim, loose] = Math.random() < BETS.LURE ? ["twin", true] : ["hard", false];
+  }
+  const wish = answerFor(aim, 12, even);
   let sighted = 0; // places without a hand of the kind that is wanted
   let looked = 0;
   const { clear } = opt;
@@ -1846,6 +1861,7 @@ const FAR = 5; // steps in the chart
 async function movedFlop(a, { from, best, p, plan, kind }, opt) {
   const me = lookOf(await replay(a, { background: !opt.now, signal: opt.signal }));
   const { hard, ...rest } = opt;
+  const only = () => onlySure() && isSure(a); // as in alike(): a hand of a drill chosen by name that is not among the sure ones comes back too
   const quiet = (l) => l.best === (plan.facing === "check" ? "check" : "fold");
   const at = [...a.c].map(rank).sort((x, y) => y - x);
   const suited = suit(a.c[0]) === suit(a.c[1]);
@@ -1868,9 +1884,15 @@ async function movedFlop(a, { from, best, p, plan, kind }, opt) {
       onHand(from) && { sides: [{ entry: from, p }], steps: () => steps, exact: true, picks: nearest, last: 3, mark: "near" },
       there.length && { sides: there, picks: nearest, last: 6, mark: "paired" },
     ];
+    // Few flops have a hand here that has to bet: neither a neighbour nor a flop that feels alike, but any other hand of the drill with that answer, first of the same pot.
+    if (a.d === BETS.id && quiet(me) === other) {
+      const on = sidesNow({ id: a.d, plan: drill(a.d).plan, only }).filter((x) => BETS.on.has(flopName(x.entry)) && flopName(x.entry) !== flopName(from));
+      const same = on.filter((x) => lineKey(x.entry) === lineKey(from));
+      ways.splice(0, 3, ...[same, on].map((l) => l.length && { sides: l, picks: (v, list, looks) => looks.map(fits), last: 8, mark: "wider" }));
+    }
     for (const { mark, ...way } of ways.filter(Boolean)) {
       try {
-        const d = await deal({ id: a.d, only: onlySure, plan, ...way }, { ...rest, flops: mark === "near" ? undefined : opt.flops });
+        const d = await deal({ id: a.d, only, plan, ...way }, { ...rest, flops: mark === "near" ? undefined : opt.flops });
         if (d && fits(lookOf(d))) return Object.assign(d, { [mark]: true });
       } catch (e) {
         if (opt.signal?.aborted) throw e; // else there is none that way
