@@ -256,6 +256,16 @@ export function savePlan(plan) {
   store.put("meta", "playbook-" + u, { kind: "playbook", ...p });
   return u;
 }
+/** Sentences to remember, kept from the tutor's questions: {id, text, from, made}. No plans: they are about how to think and are not checked again. */
+export const rules = () => store.all("meta").filter((m) => m.kind === "rule" && typeof m.text === "string" && m.text.trim()).map((m) => ({ id: m.id, text: m.text.slice(0, 400), from: typeof m.from === "string" ? m.from.slice(0, 120) : "", made: m.made || 0 })).sort((a, b) => b.made - a.made);
+export function keepRule({ text, from = "" }) {
+  const old = rules().find((r) => r.text === text);
+  if (old) return old.id;
+  const id = "rule-" + uid();
+  store.put("meta", id, { kind: "rule", text: String(text).slice(0, 400), from: String(from).slice(0, 120), made: Date.now() });
+  return id;
+}
+export const dropRule = (id) => /^rule-/.test(id) && store.remove("meta", id);
 export const dropPlan = (u) => store.remove("meta", "playbook-" + u);
 /** Put a result with a plan, unless the plan was changed or deleted while it was worked out. */
 export function keepCheck(u, check) {

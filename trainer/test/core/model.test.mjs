@@ -214,8 +214,8 @@ test("the price of a call leaves out what the caller cannot win", () => {
 test("a loss is measured against what the player can win, not against chips above their stack", () => {
   const seat = (stack, bet) => ({ stack, bet, folded: false });
   // 10 bb in the middle, an all-in of 100 against 10 bb behind: 20 bb can be won, not 110.
-  const d = { street: 3, pot: 110, toCall: 10, hero: { seat: 0 }, seats: [seat(10, 0), seat(0, 100)], freq: [0, 1], ev: [0, 2], acts: [{ t: "f" }, { t: "c" }] };
-  assert.equal(M.grade(d, 0).share, 0.1);
+  const d = { street: 3, pot: 110, toCall: 10, hero: { seat: 0 }, seats: [seat(10, 0), seat(0, 100)], freq: [0, 1], ev: [0, 3], acts: [{ t: "f" }, { t: "c" }] };
+  assert.equal(M.grade(d, 0).share, 0.15);
   assert.equal(M.grade(d, 0).grade, "blunder");
 });
 
