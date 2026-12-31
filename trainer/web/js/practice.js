@@ -19,7 +19,7 @@ import { explainWords, stepPanel, stepWatch } from "./beginner-view.js";
 import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, averaged, evOf, evOfRun, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, lateDrills, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { goesOn, lessonOf, storyOf } from "./hand-line.js";
 import { boardName as ranksOf, pairDrill } from "./flop-pairs.js";
 import { handSum, oneThing, plan as planDay } from "./daily.js";
@@ -1728,6 +1728,7 @@ const GOALS = [
   { id: "pre", name: "Before the flop", find: "choose hands preflop open raise 3-bet blinds starting hands", has: (d) => d.group === "Preflop" && d.id !== "short" },
   { id: "bet", name: "Bet or check", find: "bluff value c-bet barrel continuation", has: ONLY("cbet-ip", "cbet-oop", "turn-barrel", "turn-probe", "river-bet") },
   { id: "face", name: "Facing a bet", find: "raise call fold defend bluff-catch", has: ONLY("vs-cbet", "vs-raise", "draws", "turn-defence", "river-call") },
+  { id: "late", name: "Turn and river", find: "bluff catch call fold barrel give up thin value medium hand", late: true, has: () => false },
   { id: "multi", name: "Three or more players", find: "pots multiway callers live", has: (d) => d.multi },
   { id: "deep", name: "Big pots, short stacks", find: "all-in stack depth", has: ONLY("3bet-pots", "4bet-pots", "short") },
 ];
@@ -1780,7 +1781,7 @@ function picker(el) {
     const mine = customDrills();
     return [
       weak.length > 0 && { id: "weak", name: "Costs you most", rows: () => weak.map((l) => line(l.title, l.detail, null, () => play(drill(l.drill)))) },
-      ...GOALS.map((g) => ({ ...g, drills: [...(g.id === "face" ? pairs() : []), ...DRILLS.filter(g.has)] })),
+      ...GOALS.map((g) => ({ ...g, drills: [...(g.id === "face" ? pairs() : []), ...(g.late && !noFlops() && !narrow() ? lateDrills() : []), ...DRILLS.filter(g.has)] })),
       { id: "whole", name: "Whole hands", extras: ways() },
       { id: "skills", name: "Ranges and odds", extras: skills() },
       { id: "own", name: "Your own drills", drills: mine, foot: () => [!mine.length && h("p.soft", "Build one here, or ask the tutor to make one for you."), h("div", build), form] },

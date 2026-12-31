@@ -28,6 +28,7 @@ import { drillNames, drillWeights, averaged, flatten, handKind, rated } from "./
 import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { CHECKED_RAISES, SURE, onlySure, sureLine } from "./trust.js";
+import { LATE_DRILLS } from "./late-drills.js";
 import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
 import { lookOf, raiserOf, sayings } from "./habits.js";
 import { sheetOf } from "./pre-sheet.js";
@@ -791,12 +792,13 @@ async function postflopDeal(what, opt) {
   // A few close spots on purpose, the rest clear ones. Who asks for certain answers (`opt.tells`) or for spots like one (`sides`) chooses by that, unless it wants them `clear` all the same.
   let aim = opt.tells || what.sides ? null : aimOf(opt, Math.min(...plan.street), id);
   // A few close ones belong to every level, and are drawn before what a hand looks like: the search for hard hands and look-alikes finds none.
-  const want = opt.tells || (what.sides && !what.clear) ? null : opt.hard || Math.random() >= (aim ? Math.min(closeShare(opt), opt.level > 2.5 ? 0.1 : 0.15) : closeShare(opt));
+  const { picks } = what; // a drill about certain hands (late-drills.js): only those, and none that every simple player gets right
+  const want = opt.tells || (what.sides && !what.clear) ? null : picks || opt.hard || Math.random() >= (aim ? Math.min(closeShare(opt), opt.level > 2.5 ? 0.1 : 0.15) : closeShare(opt));
   if (aim && !want) aim = "live";
   let [barren, lone] = [0, 0]; // places without any such hand, as shares of how many it takes to give up: a flop costs little to look at, a turn a solve
   let loose = false;
   const plainToo = opt.hard || Math.random() < 0.4; // may the look-alike be one that no simple player gets wrong? Not too often: these are the hands that Adapts has few of
-  const wish = answerFor(aim, 12);
+  const wish = answerFor(aim, 12, what.even && { ...EVEN, ...what.even });
   let sighted = 0; // places without a hand of the kind that is wanted
   let looked = 0;
   const { clear } = opt;
@@ -819,7 +821,7 @@ async function postflopDeal(what, opt) {
       const tree = await bookOf(entry);
       const found = what.steps ? { steps: what.steps(it.entry), n: await solved(tree, what.steps(it.entry), how) } : await playTo(what, tree, p, street, how, opt.fast && go < 8 ? "hurry" : opt.fast ? "fast" : "");
       if (!found) continue;
-      const most = street > 1 ? 3 : opt.fast ? 8 : 100; // places to look at: a flop takes no solving
+      const most = picks ? Infinity : street > 1 ? 3 : opt.fast ? 8 : 100; // places to look at: a flop takes no solving
       const seek = aim && want && (opt.hard || sighted < most);
       if (seek && !what.steps) {
         // The street is known as a whole now, so all its decisions are looked through for such a hand, not only the one the hand was played to.
@@ -829,6 +831,10 @@ async function postflopDeal(what, opt) {
           const top = Math.max(...x.n.reach[p]);
           x.l = [...x.n.hands].filter(([c]) => x.n.reach[p][c] > top * 0.06 && (!hands || hands(COMBOS[c], x.n.board)) && !opt.avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])));
           x.looks = looksAt(entry, x.n, x.l);
+          if (picks) {
+            const mine = picks(x.n, x.l, x.looks);
+            [x.l, x.looks] = [x.l, x.looks].map((l) => l.filter((_, i) => mine[i]));
+          }
         }
         const having = (kind, free) => good.map((x) => {
           const { l, looks } = x;
@@ -841,7 +847,7 @@ async function postflopDeal(what, opt) {
         });
         let w = having(aim, loose);
         // Not on Hard: a place that is known is used, rather than another one solved. Better a looser look-alike, and at the last place any hand that is not trivial.
-        const end = sighted + 1 >= most;
+        const end = sighted + 1 >= Math.min(most, 3 + 97 * (street === 1)) && !opt.hard;
         const instead = opt.hard ? [] : [...(aim === "twin" && !loose && (street > 1 || sighted >= 4 || end) ? [["twin", true]] : []), ...(end && aim !== "live" ? [["live", false]] : [])];
         for (const [kind, free] of instead) {
           if (sum(w) || good.some((x) => x.any)) break;
@@ -850,7 +856,7 @@ async function postflopDeal(what, opt) {
         }
         if (!sum(w) && good.some((x) => x.any)) {
           wish.missed(street === 1 ? 1 : 5); // hard hands, but with another answer
-          go--;
+          if (!picks) go--;
           continue;
         }
         if (!sum(w)) {
@@ -859,7 +865,7 @@ async function postflopDeal(what, opt) {
           lone += street === 1 ? 1 / 20 : 1 / 2.5;
           if (opt.hard && barren >= 0.999) throw spent();
           if (opt.hard && aim === "twin" && lone > 1) [aim, loose, barren, lone] = loose ? ["hard", false, 0, 0] : ["twin", true, 0, 0]; // no look-alikes left: rather that than nothing, and never "no more hard hands"
-          go--;
+          if (!picks) go--;
           continue;
         }
         Object.assign(found, good[draw(w)]);
@@ -872,6 +878,7 @@ async function postflopDeal(what, opt) {
       const lv = levelOf(opt);
       const place = placeOf(entry, found.steps);
       const list = [...v.hands].filter(([c]) => (!found.fit || found.fit.has(c)) && reach[c] > top * 0.06 && (!hands || hands(COMBOS[c], v.board)) && !opt.avoid?.has(sigOf(place, COMBOS[c])));
+      if (picks && !found.fit) for (const [i, ok] of [...picks(v, list, looksAt(entry, v, list)).entries()].reverse()) if (!ok) list.splice(i, 1);
       if (!list.length) {
         why = "hands";
         continue;
@@ -888,7 +895,7 @@ async function postflopDeal(what, opt) {
         continue;
       } else if (found.fit) {
         const best = list.map(([, h]) => KIND(v.acts[mainPlay({ acts: v.acts, freq: h.freq })]));
-        balance(w, w.map((x) => x > 0), best, aim === "live" ? found.shares : evenOf(v.acts))?.forEach((x, i) => (w[i] = x));
+        balance(w, w.map((x) => x > 0), best, what.even ? what.even[v.toCall > 0 ? "facing" : "own"] : aim === "live" ? found.shares : evenOf(v.acts))?.forEach((x, i) => (w[i] = x));
       } else if (want !== null) {
         const gaps = list.map(([, h]) => gapOf(h, v.acts, v.pot, at.ac));
         const better = want ? clearer(w, gaps, list.map(([, h]) => KIND(v.acts[mainPlay({ acts: v.acts, freq: h.freq })])), list.map(([c]) => CLASS[c])) : w.map((x, i) => (gaps[i] < 1 ? x : 0));
@@ -962,6 +969,9 @@ const ALL = [
   pre("short", "Short stacks", 0.4, "40 and 20 bb deep: opens, defences and shoves.", (l) => !["squeeze", "vs_4bet", "vs_limp", "vs_iso"].includes(l.spot), { stacks: [40, 20] }),
   ...MULTI_DRILLS,
 ];
+/** Turn and river drills about one decision each. They are not in DRILLS: chosen by the player, never mixed into Endless or the day by themselves. */
+const LATE = LATE_DRILLS.map(({ id, name: nm, weight, street, blurb, plan, picks, even }) => ({ ...post(id, nm, weight, "Turn and river", street, blurb, plan), picks, even }));
+export const lateDrills = () => LATE.filter((d) => d.available);
 /** Drills that are easy to confuse; the mix likes to put them next to each other. */
 export const ALIKE = [["open", "limpers", "blinds"], ["bb-defend", "vs-open", "big-opens", "squeeze", "live-pots"], ["vs-3bet", "vs-4bet"], ["cbet-ip", "cbet-oop", "3bet-pots"], ["vs-cbet", "vs-raise", "turn-defence"], ["turn-barrel", "turn-probe"], ["river-call", "river-bet"], ["cbet-ip", "mw-bet"], ["vs-cbet", "mw-face"]];
 
@@ -993,7 +1003,7 @@ export const onHandFor = (d, opt) => sidesNow(d, opt).length > 0;
 export const atOnce = (d, opt) => d.plan.street.every((s) => s === 1) && sidesNow(d, opt).length > 0;
 // What the player waits for goes ahead of the queue; everything else takes its turn.
 const deal = (d, opt) => flopsIn.then(() => (atOnce(d, opt) ? postflopDeal(d, opt) : opt.now ? first(() => postflopDeal(d, opt)) : inLane(() => postflopDeal(d, opt))));
-for (const d of ALL) {
+for (const d of [...ALL, ...LATE]) {
   if (d.multi) continue; // these bring their own make()
   d.make = d.lines ? (opt = {}) => preflopDeal(d, opt) : (opt = {}) => deal(d, opt);
   Object.defineProperty(d, "quick", { get: () => !!d.lines || atOnce(d), enumerable: true });
@@ -1034,7 +1044,7 @@ export const bigReady = () => bigTables().then(async (ok) => {
   offer();
   return ok;
 }, () => false);
-for (const d of ALL) drillNames.set(d.id, d.name), drillWeights.set(d.id, d.weight || 0.5);
+for (const d of [...ALL, ...LATE]) drillNames.set(d.id, d.name), drillWeights.set(d.id, d.weight || 0.5);
 
 /** Saved custom drills, newest first. */
 export const customDrills = () => store.all("meta").filter((m) => m.kind === "drill" && m.spec && m.id.startsWith("drill-"))
@@ -1042,7 +1052,7 @@ export const customDrills = () => store.all("meta").filter((m) => m.kind === "dr
 
 /** A drill by id, also "custom-<uid>" for saved ones. Undefined when there is none. */
 export function drill(id) {
-  const d = ALL.find((x) => x.id === id);
+  const d = ALL.find((x) => x.id === id) || LATE.find((x) => x.id === id);
   if (!d && /^book-/.test(id)) return ((p) => (p ? planDrill(p) : undefined))(planOf(String(id).slice(5)));
   if (d || !String(id).startsWith("custom-")) return d;
   const m = store.get("meta", "drill-" + id.slice(7));

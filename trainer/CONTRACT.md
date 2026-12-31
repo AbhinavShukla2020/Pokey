@@ -280,6 +280,8 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   with `vs-cbet` and `vs-raise`). `mix.js` starts one in place of such a spot (`PAIRS`), not on Hard and not for beginners.
 * `js/hand-line.js`: a hand played on. `goesOn(d, i)` names the play the hand goes on from: after one the solver hardly makes (`RARE`) nothing could be graded, so it goes on from the nearest usual one, and the button says so. The
   answer keeps its own grade. `storyOf` and `lessonOf` make the one lesson at the end; `lessonOf` claims nothing about decisions without a sure grade.
+* `js/late-drills.js`: turn and river drills by decision (`river-catch`, `river-bluff`, `turn-again`, `river-thin`). `picks()` chooses hands by what they beat and by `lookOf()`; only sure answers, never one that every simple player gets right,
+  and no grade is touched. `lateDrills()` in `drills.js` lists them; they are not in `DRILLS`, so Endless and the day never deal them by themselves. To measure: `test/practice/late-drills-count.mjs`.
 * `KEEN` in `drills.js`: how often the next card of a hand played on is looked for until most simple rules go wrong after it. It chooses cards only, never grades.
 * Close spots after the flop: with two players most hands are closer than the solution can be off. `drills.js` deals a share of those on purpose (`CLOSE`, by level) and otherwise takes hands whose best play is
   at least 1.5 margins ahead (`clearer`), with each play the answer about as often as before. It chooses spots only: no grade and no rule for what is reliable depends on it. Deals that choose by the answer (`tells`) or by likeness (`sides`) are left alone.
