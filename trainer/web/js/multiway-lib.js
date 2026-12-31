@@ -9,12 +9,13 @@ import { COMBOS, name, parse, prettyAll, read } from "./cards.js";
 import { SEATS, STREETS, actLabel, actSay, isAggro } from "./model.js";
 import { listOf, stored } from "./stored.js";
 import { strength } from "./dealer.js";
+import { ask } from "./files.js";
 
 const NC = 1326;
 
 let index;
 /** [{id, match, title, kind, solo, players, line, seats, board, pot, stack, streets: [[board, gain]], worst: [flop, turn, river], old}] */
-export const multiIndex = () => (index ??= fetch(listOf("multi")).then((r) => (r.ok ? r.json() : [])).then((l) => l.map((x) => ({ ...x, live: x.seats.length, names: x.seats.map((s) => SEATS[x.players][s]) }))).catch((e) => ((index = undefined), Promise.reject(e))));
+export const multiIndex = () => (index ??= ask(listOf("multi")).then((r) => (r.ok ? r.json() : [])).then((l) => l.map((x) => ({ ...x, live: x.seats.length, names: x.seats.map((s) => SEATS[x.players][s]) }))).catch((e) => ((index = undefined), Promise.reject(e))));
 
 const MOST = 12; // streets solved here that a pot keeps before it is opened afresh
 const books = new Map();

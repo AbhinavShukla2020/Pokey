@@ -9,6 +9,7 @@
 //   nameOf(line, cards, path, hand)   one name for the same hand in any suits: cards of the board in order, path: actions
 //   packStreet() / openStreet() a street as text and back. listText() / openList() the same for the list
 import { COMBOS, combo, name, parse } from "./cards.js";
+import { json } from "./files.js";
 
 const PERMS = (() => {
   const out = [];
@@ -144,7 +145,7 @@ export const openList = (j) => j.hands.map(([d, f, p, s, c, k, n, at, nm, slot])
 
 // On the hosted copy the files have names made from their content, and the list says which is which (pack.mjs).
 const kit = () => globalThis.window?.pokeyData?.late;
-const get = (f) => fetch(new URL(`../${f}`, import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing"))));
+const get = (f) => json(new URL(`../${f}`, import.meta.url), "This hand");
 let list;
 let files;
 const ids = new Set();

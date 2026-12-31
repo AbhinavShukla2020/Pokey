@@ -10,6 +10,7 @@ import { sum } from "./util.js";
 import { FEW } from "./facing.js";
 import { CARDS, markOf, nearly } from "./turns.js";
 import { PLAN } from "./card-groups.js";
+import { json } from "./files.js";
 
 const mil = (x) => Math.round(x * 1000);
 const mean = (l, f, w) => { const all = sum(l.map(w)); return all ? sum(l.map((x) => w(x) * f(x))) / all : null; };
@@ -40,7 +41,7 @@ const SIZES = [33, 75, 130];
 const packed = (o) => [Math.round(o.w * 1e4), mil(o.checks), mil(o.bet), mil(o.lead), SIZES.map((s) => (o.folds[s] ? o.folds[s].map(mil) : 0)), CARDS.map(([id]) => (o.gaps[id] ? o.gaps[id].map(mil) : 0))];
 
 let file;
-export const load = () => (file ??= fetch(new URL("../data/rivers.json", import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).catch((e) => ((file = undefined), Promise.reject(e))));
+export const load = () => (file ??= json(new URL("../data/rivers.json", import.meta.url), "This page").catch((e) => ((file = undefined), Promise.reject(e))));
 
 const open = (r) => { const t = r.map((x) => x / 1000); const side = (i) => ({ eq: t[i], very: [t[i + 1], t[i + 2]], strong: [t[i + 3], t[i + 4]] }); return { share: t[0], ...side(1), rest: side(6) }; };
 export const WAYS = [["0.0", "x"], ["0.0", "b"], ["0.1.1", "x"], ["0.1.1", "b"], ["0.2.1", "x"], ["0.2.1", "b"], ["0.3.1", "x"], ["0.3.1", "b"]];

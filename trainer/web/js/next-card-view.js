@@ -1,7 +1,7 @@
 // Study, "Every turn card" on one stored flop: all cards by what they do to the board, for the whole range or for one hand. Figures and sentences: next-card.js.
 //   go("study", {mode: "flops", next: flop id, line: "0.1.1", hand: combo or undefined, card, job: "bet" the raiser after a check | "lead" the big blind first to act | "answer" the big blind against a bet})
 import { fill, h, pct } from "./util.js";
-import { connect } from "./menu.js";
+import { TRY } from "./menu.js";
 import { CLASS, COMBOS, SUITS, className, face, name, parse, pretty, prettyAll, rank, suit, symbol } from "./cards.js";
 import { seatsOf } from "./model.js";
 import { openFlop } from "./tree.js";
@@ -33,7 +33,7 @@ export async function show(el, opt, ctx, ix) {
     [d, tree] = await Promise.all([load(x), openFlop(x.id)]);
   } catch (e) {
     if (gone) return null;
-    return sorry("The turn cards did not arrive", e.newer || e.away ? e.message : connect("This page"), h("button.btn.main", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again"));
+    return sorry("The turn cards did not arrive", e.newer || e.away ? e.message : TRY, h("button.btn.main", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again"));
   }
   if (!d) {
     const other = await listed().then((l) => l.pots[x.match]?.map((b) => ix.find((y) => y.match === x.match && y.board === b)).find(Boolean), () => null);
