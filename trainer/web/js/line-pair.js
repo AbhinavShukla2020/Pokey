@@ -12,7 +12,7 @@ import { sheet } from "./study-saved.js";
 import { styles } from "./range-style.js";
 import { asked } from "./hands-report.js";
 import { about, carefulOf, changes, some } from "./flop-notes.js";
-import { cut, decisionsOn, follow, handSays, linePair, lineSays, pathOf, street, streetsOf, waysOn } from "./line-notes.js";
+import { cut, decisionsOn, follow, handSays, linePair, lineSays, nodeAt, pathOf, street, streetsOf, waysOn } from "./line-notes.js";
 import { chart, kinds } from "./flop-pair.js";
 
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
@@ -63,23 +63,28 @@ export async function show(el, opt, ctx, x, tree, names) {
     if (gone) return;
     const other = p.sides[1 - i].steps.join();
     const says = h("p.soft", { role: "status" });
+    let busy = 0;
     const take = async (j, way) => {
+      const me = ++busy;
+      const live = () => !gone && dlg.open && me === busy;
       fill(says, "Working out that line");
       try {
         solving = true;
-        const steps = await follow(tree, p.sides[i].steps, j, way.steps);
+        const steps = await follow(tree, p.sides[i].steps, j, way.steps, undefined, live);
+        if (!live()) return;
         solving = false;
-        if (gone || !dlg.open) return;
         if (steps.join() === other) return fill(says, "That is the line on the other side.");
         dlg.close();
         open(i ? [p.sides[0].steps, steps] : [steps, p.sides[1].steps]);
       } catch (e) {
+        if (!live()) return;
         solving = false;
         fill(says, wrong(e));
       }
     };
     const dlg = sheet(`Next to ${p.sides[1 - i].title}`, h("div.stackv.lp-pick", l.map(({ j, street: n, list }) => [h("h3", `Another ${street(n)}`), h("div.stackv", list.map(({ way, on }) =>
       h("button.btn.lp-way", { type: "button", "aria-pressed": String(on), disabled: on, onclick: () => take(j, way) }, h("span", cap(way.name)), h("small.soft", `${some(way.often)} of the time`))))]), says, h("p.soft.small", "Lines the solver hardly ever takes are left out: what follows them is not worked out.")));
+    dlg.addEventListener("close", () => { if (solving) (solving = false), stopSolve(); });
   }
 
   const top = (p, on) => {
@@ -91,24 +96,32 @@ export async function show(el, opt, ctx, x, tree, names) {
         h("div.wrap", h("button.btn.small", { type: "button", "aria-label": `Change the line with ${s.title}`, onclick: () => choose(i, p) }, "Change"), h("button.btn.quiet.small", { type: "button", "aria-label": `Open the line with ${s.title}`, onclick: () => ctx.open("flops", { id: x.id, steps: s.steps, k: opt.k ?? null }) }, "Open")))))];
   };
 
+  /** Stop leaves this page as it is: going back to a hand that is not solved yet would begin the same solve again. */
+  const stopped = () => {
+    run++;
+    solving = false;
+    stopSolve();
+    fill(box, h("div.load", h("h3", "Stopped"), h("p", "Nothing goes on in the background."), h("div.wrap", h("button.btn.main", { type: "button", onclick: draw }, "Compare again"), h("button.btn", { type: "button", onclick: back }, "Back to the hand"))));
+  };
+
   async function draw() {
     const id = ++run;
     const live = () => !gone && id === run;
-    const panel = progressPanel(`Solving the ${street(parts.length)} for both lines`, null, () => { run++; solving = false; stopSolve(); back(); });
+    const panel = progressPanel(`Solving the ${street(parts.length)} for both lines`, null, stopped);
     fill(box, panel);
     const tell = (p) => live() && panel.update(p);
     try {
       solving = true;
-      await tree.node(first, tell);
+      await nodeAt(tree, first, tell, live);
       if (!live()) return;
       if (!opt.lines[1]) {
         const y = await usualOther(first);
         if (!live()) return;
         if (!y) return (solving = false), fill(box, nothing("The solver has only one usual way to these cards, so there is no second line to set beside it.", back));
-        opt.lines = [first, await follow(tree, first, y.j, y.way.steps, tell)];
+        opt.lines = [first, await follow(tree, first, y.j, y.way.steps, tell, live)];
         if (!live()) return;
       }
-      const p = await linePair(tree, ...opt.lines, names, tell);
+      const p = await linePair(tree, ...opt.lines, names, tell, live);
       if (!live()) return;
       const pre = opt.lines.map((st) => st.slice(0, st.findLastIndex(isCard) + 1));
       const on = (await decisionsOn(tree, ...pre, names)).map((d) => ({ ...d, lines: d.ends.map((e, i) => [...pre[i], ...e]) })).map((d) => ({ ...d, now: d.lines.join("|") === opt.lines.join("|") }));
@@ -128,6 +141,7 @@ export async function show(el, opt, ctx, x, tree, names) {
 
   function paint(p, on) {
     const says = lineSays(p);
+    const off = Math.max(...p.sides.map((s) => s.v.exploit || 0));
     if (p.rare.some(Boolean)) return fill(box, top(p, on), h("p.notice.fp-none", says[0].text));
     const rough = [carefulOf(x), p.led && "On one of these lines the turn was bet by the player out of position, or raised. What is right on the river after that is known less well, so take the main idea and not the exact figure."].filter(Boolean);
     const facts = () => asked({ kind: "topic", title: `${prettyAll(p.sides[0].v.board)}: after ${p.sides.map((s) => s.title).join(" and after ")}`, opener: "Why is this decision different after these two lines?", facts: [
@@ -135,7 +149,7 @@ export async function show(el, opt, ctx, x, tree, names) {
       ...changes(p).filter((c) => c.gap >= 0).map((c) => `${c.name}: ${p.job === "bet" ? "bets" : "stays in"} ${c.go.map(about).join(" and ")}.`), ...says.map((s) => `${s.head}: ${s.text}`)] }, says);
     fill(box, top(p, on), h("div.fp-main.wide", h("div.fp-says.hr-says", h("ul", says.map((s) => h("li", { "data-id": s.id }, h("h4", s.head), h("p", s.text)))), tutorLink(facts)),
       chart(p, opt, (k) => { const s = handSays(p, k); return s && h("p.lp-hand", s.text); }), kinds(p)),
-    h("p.soft.small", `Strong means a good top pair or better. Both lines come out of one stored flop, and the ${street(p.sides[0].v.street)} was solved here for each, to within ${pct(Math.max(...p.sides.map((s) => s.v.exploit || 0)), 1)} of the pot of perfect play. How often a player bets is known only roughly, so shares are shown to the nearest 5%, and a gap under about 10 points for the whole range or 20 for one hand is not called a difference. All bet sizes count as one play.`), rough.map((t) => h("p.soft.small", t)));
+    h("p.soft.small", `Strong means a good top pair or better. Both lines come out of one stored flop, and the ${street(p.sides[0].v.street)} was solved here for each, to within ${off < 0.0005 ? "less than 0.1%" : pct(off, 1)} of the pot of perfect play. How often a player bets is known only roughly, so shares are shown to the nearest 5%, and a gap under about 10 points for the whole range or 20 for one hand is not called a difference. All bet sizes count as one play.`), rough.map((t) => h("p.soft.small", t)));
   }
   draw();
   return () => {

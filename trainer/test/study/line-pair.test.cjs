@@ -50,6 +50,63 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await p.waitForFunction((t) => !document.querySelector("dialog[open]") && document.querySelector('.lp [data-side="1"] .fp-name') && document.querySelector('.lp [data-side="1"] .fp-name').innerText !== t && document.querySelector(".lp .fp-says li, .lp .fp-none"), heads[1], { timeout: 150000 }).then(() => true, () => false), at("and another one takes its place"));
     await tap('.lp .fp-two [data-side="0"] .btn.quiet');
     ok(await has(".wk .st.now .st-head", 30000) && /BTN/.test(await text(".wk .st.now .st-head")) && !(await p.locator(".lp").count()), at("Open goes back to the hand, at this decision")); // with a hand picked it opens on the Hands tab
+    // Traps: nothing is solved behind somebody who stopped or left.
+    const busy = () => p.evaluate(() => import("/js/engine.js").then((m) => m.solving()));
+    const quiet = async (ms = 9000) => { for (let t = 0; t < ms; t += 300) { if (await busy()) return false; await p.waitForTimeout(300); } return true; };
+    const starts = async () => { for (let t = 0; t < 600; t++) { if (await busy()) return true; await p.waitForTimeout(50); } return false; };
+    const pair = (turn, river) => ({ mode: "flops", id: "btn-bb-Kh8s7s", lines: [river ? [0, 0, turn, 0, 0, river] : [0, 0, turn]] });
+    await go(pair("3d", "Jd")); // a river after a turn that is not solved: up to four solves in a row
+    ok(await starts(), at("a river of two new turns is being solved"));
+    await tap(".lp .solving .btn");
+    ok(await has('.lp h3:text("Stopped")', 5000), at("Stop says so"));
+    ok(await quiet(), at("and no solve goes on or begins after Stop"));
+    await tap('.lp .btn.main:has-text("Compare again")');
+    ok(await starts(), at("Compare again begins again"));
+    await go({ mode: "preflop" });
+    ok(await quiet(), at("leaving the page while it solves stops it for good"));
+    await go(pair("3d", "Jd"));
+    ok(await has(".lp .fp-says li", 240000), at("the river comparison is shown"));
+    ok((await p.locator(".lp-board .card").count()) === 5 && /on the river/.test(await text(".lp-board")), at("on five cards"));
+    ok(await wide(), at("the river fits"));
+    await shot("river");
+    await tap('.lp .fp-two [data-side="1"] .btn');
+    ok((await has("dialog .lp-pick h3")) && (await p.locator("dialog .lp-pick h3").allInnerTexts()).join() === "Another flop,Another turn", at("flop or turn can be another one"));
+    await tap("dialog .lp-way:not([disabled]):last-of-type");
+    await p.waitForTimeout(150);
+    if (await p.locator("dialog[open]").count()) await p.keyboard.press("Escape");
+    ok(await quiet(3000) || (await p.locator(".lp .solving").count()) > 0, at("closing the list stops its solve"));
+    // A way the solver hardly takes, typed or kept from before.
+    const rare = await p.evaluate(async () => {
+      const { openFlop, libraryIndex } = await import("/js/tree.js");
+      for (const x of await libraryIndex()) {
+        const t = await openFlop(x.id);
+        const v = await t.node([]);
+        if (v.player !== 0 || !(v.mix[0] > 0.9)) continue;
+        const w = await t.node([0]);
+        const i = w.acts.findIndex((a, j) => a.t === "b" && w.mix[j] > 0.002 && w.mix[j] < 0.03 && t.has([0, j]));
+        if (i < 0 || w.mix[0] < 0.2) continue;
+        const u = await t.node([0, i]);
+        const c = u.acts.findIndex((a) => a.t === "c");
+        if (u.mix[c] > 0.1) return { mode: "flops", id: x.id, lines: [[0, 0, "2d"], [0, i, c, "2d"]].map((l) => l.map((s) => (s === "2d" && /2d/.test(x.id) ? "3c" : s))) };
+      }
+      return null;
+    });
+    ok(rare, at("a rare bet is found"));
+    await go(rare);
+    ok(await has(".lp .fp-none") && /hardly ever gets to this decision/.test(await text(".lp .fp-none")) && !(await p.locator(".lp .grid13, .lp .fp-says, .lp .fp-kinds").count()), at("a rare line is named and nothing is compared"));
+    ok((await p.locator(".lp .fp-two .stack").count()) <= 1, at("and has no figure"));
+    await shot("rare");
+    await p.evaluate(() => import("/js/settings.js").then((m) => m.setSetting("theme", "light")));
+    await go({ mode: "flops", id: "btn-bb-Kh8s7s", lines: [[0, 0, "2c"]] });
+    await has(".lp .fp-says li");
+    await tap(".lp .grid13 button.differs");
+    const contrast = await p.evaluate(() => {
+      const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map(Number).map((x) => ((x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const back = (e) => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c.startsWith("rgb(")) return c; } return "rgb(255, 255, 255)"; };
+      return [...document.querySelectorAll('.lp-on .btn, .lp .fp-name b, .lp .fp-says p, .lp-hand, .lp .fp-kname b, .lp p.soft')].filter((e) => e.getClientRects().length && getComputedStyle(e).color.startsWith("rgb(")).map((e) => { const [x, y] = [lum(getComputedStyle(e).color), lum(back(e))].sort((m, n) => n - m); return [(x + 0.05) / (y + 0.05), e.className || e.tagName]; }).sort((m, n) => m[0] - n[0])[0];
+    });
+    ok(contrast[0] >= 4.5, at(`light: every text can be read (${contrast})`));
+    await shot("light");
     ok(!errs.length, at("no errors " + errs.slice(0, 2).join(" | ")));
     await c.close();
   }

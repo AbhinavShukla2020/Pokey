@@ -72,7 +72,17 @@ export function likeAct(v, was, i) {
   return best < Infinity ? far.indexOf(best) : -1;
 }
 
-export async function follow(tree, steps, j, way, onProgress) {
+/** The decision after `steps`, one street at a time: between two of them live() is asked, so that nobody who has left starts another solve. */
+export async function nodeAt(tree, steps, onProgress, live = () => true) {
+  for (let i = 0; i <= steps.length; i++) {
+    if (i < steps.length && !isCard(steps[i])) continue;
+    if (!live()) throw new Error("stopped");
+    await tree.node(steps.slice(0, i + 1), onProgress);
+  }
+  if (!live()) throw new Error("stopped");
+  return tree.node(steps, onProgress);
+}
+export async function follow(tree, steps, j, way, onProgress, live) {
   const parts = streetsOf(steps);
   const { pre, end } = cut(steps, j);
   const was = [...end];
@@ -83,7 +93,7 @@ export async function follow(tree, steps, j, way, onProgress) {
     was.push(p[0]);
     out.push(p[0]);
     for (const s of p.slice(1)) {
-      const [a, b] = [await tree.node(was, onProgress), await tree.node(out, onProgress)];
+      const [a, b] = [await nodeAt(tree, was, onProgress, live), await nodeAt(tree, out, onProgress, live)];
       const i = likeAct(b, a, s);
       if (i < 0) throw new Error("The solver does not play the rest of the hand that way after this line.");
       was.push(s);
@@ -136,9 +146,9 @@ function shortNames(paths, names) {
   return sizes[0] === sizes[1] ? null : sizes;
 }
 
-export async function linePair(tree, a, b, names, onProgress) {
+export async function linePair(tree, a, b, names, onProgress, live) {
   const nodes = [];
-  for (const st of [a, b]) nodes.push(await tree.node(st, onProgress)); // one after the other: there is one solver
+  for (const st of [a, b]) nodes.push(await nodeAt(tree, st, onProgress, live)); // one after the other: there is one solver
   const [v, w] = nodes;
   if (v.player !== w.player || v.toCall > 0 !== w.toCall > 0) throw new Error("These two are not the same decision, so there is nothing to compare.");
   const [pa, pb] = [streetsOf(a), streetsOf(b)];
