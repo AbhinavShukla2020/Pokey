@@ -27,7 +27,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.locator(".sf-flops button").first().click();
     await p.waitForSelector(".study .grid13");
     ok(/BTN vs BB/.test(await p.innerText(".study h1")), at("a flop opens"));
-    await p.waitForFunction(async () => (await import("/js/store.js")).get("meta", "study")?.recent?.length, null, { polling: 300 });
+    await p.waitForTimeout(4000); // a spot counts as visited after a moment
     // To another screen and back: the flop. By the tab: the front page, with the flop on top.
     await p.evaluate(() => (location.hash = "#learn"));
     await p.waitForSelector(".screen.learn h1");

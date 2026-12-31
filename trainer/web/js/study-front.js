@@ -28,7 +28,7 @@ const FIRST = [[12, 5, 0], [11, 5, 0], [10, 9, 4], [7, 6, 5], [6, 6, 1], [12, 11
 /** All pages, in groups: {name, text, find: words a player may search by, go}. */
 const doors = (open) => [
   ["Before the flop", [
-    { name: "Preflop", text: "What every seat does with every hand, 2 to 8 players", find: "charts chart range before open raise 3-bet 4-bet limp quiz", go: () => open("preflop") },
+    { name: "Preflop", text: "Every seat and every hand, 2 to 8 players", find: "charts chart range before open raise 3-bet 4-bet limp quiz", go: () => open("preflop") },
     { name: "Opening hands on one page", text: "Four seats to learn by heart", find: "chart sheet print memorise memorize", go: () => go("opening", { from: "study" }) },
   ]],
   ["What many flops have in common", [
