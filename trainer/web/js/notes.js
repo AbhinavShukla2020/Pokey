@@ -5,8 +5,10 @@
 //     hand     in place of cards when the suits were not said: "AKs", "AKo" or "77"
 //     seat     name of the seat at a table of the size that was asked ("CO"); did one of DID, before the flop
 //     players  how many saw the flop, the player among them: 2, 3, 4, 5 for five or more, 0 for no flop
+//     end      how it ended for the player, one of ENDS
 //     won      dollars, less than 0 for a loss; done: key of the finished hand (own-hands.js)
-//   meta/live-<uid>  {kind: "live", start, end?, sb, bb, n, in, out?}
+//   meta/live-<uid>  {kind: "live", start, end?, sb, bb, n, in, out?, buys?}
+//     buys     the buy-ins one by one, only believed while they add up to `in`
 //     in, out  dollars bought in for, all buy-ins together, and cashed out; n players at the table, 8 also for nine
 // Whatever is missing was not said, and nobody may fill it in without asking.
 import * as store from "./store.js";
@@ -18,6 +20,7 @@ import { uid } from "./util.js";
 
 export const DID = [["raise", "Raised"], ["call", "Called a raise"], ["3bet", "3-bet"], ["limp", "Limped pot"], ["allin", "All in"]];
 export const PLAYERS = [[2, "2"], [3, "3"], [4, "4"], [5, "5 or more"], [0, "No flop"]];
+export const ENDS = [["fold", "I folded"], ["took", "They folded"], ["show", "Showdown"], ["runout", "All in, cards to come"]];
 const HOUR = 36e5;
 /** A session still open after that long was forgotten. */
 export const LONG = 18 * HOUR;
@@ -49,6 +52,18 @@ export const openSession = () => sessions().find((s) => !s.end);
 /** The session being played now; one that was never ended does not count. */
 export const current = (now = Date.now()) => sessions().find((s) => !s.end && now - s.start < LONG);
 
+/** A hand of the session that is still being played: its grades and answers wait until that has ended. Help is for before and after, not for the table. */
+export const held = (x) => !!x.session && current()?.id === x.session;
+/** The buy-ins of a session one by one. An older version of the app adds to `in` alone: then they are not known. */
+export const buysOf = (s) => (Array.isArray(s.buys) && s.buys.length && Math.abs(s.buys.reduce((a, b) => a + b, 0) - s.in) < 0.005 ? s.buys : null);
+/** One more buy-in, or without `paid` the last one taken back. */
+export function rebuy(s, paid) {
+  const now = { ...(store.get("meta", s.id) || s), id: s.id }; // another device may have added one too
+  const buys = buysOf(now) || [now.in];
+  const next = paid ? [...buys, paid] : buys.slice(0, -1);
+  if (next.length) saveSession({ ...now, buys: next, in: next.reduce((a, b) => a + b, 0) });
+}
+
 /** How many seats a note offers: those of the session, else those of the player's usual game, else a full table. */
 export const seatsNow = (session = current()) => session?.n || (settings().game && settings().game !== "unsure" ? settings().seats : 8);
 
@@ -62,6 +77,7 @@ export function told(x) {
     x.seat && `You were in ${x.seat}.`,
     { raise: "You raised before the flop.", call: "You called a raise before the flop.", "3bet": "You 3-bet before the flop.", limp: "Nobody raised before the flop.", allin: "You were all in before the flop." }[x.did],
     x.players === 0 ? "There was no flop." : x.players > 0 && `${x.players === 5 ? "Five or more" : ["", "", "Two", "Three", "Four"][x.players]} players saw the flop.`,
+    { fold: "You folded.", took: "They folded to you.", show: "It went to a showdown.", runout: "You were all in with cards to come: from there on it was luck." }[x.end],
     x.won === 0 ? "You broke even." : x.won && `You ${x.won > 0 ? "won" : "lost"} ${dollars(Math.abs(x.won))}.`,
     x.text && `"${x.text}"`,
   ].filter(Boolean);

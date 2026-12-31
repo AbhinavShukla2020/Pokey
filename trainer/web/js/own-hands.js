@@ -17,6 +17,7 @@ import { known } from "./hand-results.js";
 import { analyse, drillWeights, flatten } from "./leaks.js";
 import { patterns } from "./patterns.js";
 import { examples } from "./finding-words.js";
+import { held } from "./notes.js";
 
 /** Mistakes of one kind before they are called a pattern, each in another hand. On top of that patterns.js has to be sure it is not chance. */
 export const CASES = 5;
@@ -50,8 +51,9 @@ export const later = (x) => {
   return hand ? known(hand, keyOf(x)) : null;
 };
 export const rankOf = { unsure: -1, best: 0, good: 0, inaccuracy: 1, mistake: 2, blunder: 3 };
-/** Every graded decision: [{at, street, grade, loss}]. An estimate is not one. */
+/** Every graded decision: [{at, street, grade, loss}]. An estimate is not one, and a hand of the session still being played has none yet. */
 export async function grades(x) {
+  if (held(x)) return [];
   const pre = (await judge(x).catch(() => [])).filter((v) => v.grade).map((v) => ({ at: v.i, street: 0, grade: v.grade.grade, loss: v.grade.loss, ...(v.grade.tied && { tied: v.grade.tied }) }));
   return [...pre, ...(later(x) || []).filter((y) => y.g && !unsure(y)).map((y) => ({ at: y.at, street: y.street, grade: y.g.grade, loss: y.g.loss }))];
 }
@@ -69,7 +71,7 @@ export function solvable(x) {
   return two && !!fromHistory(x).hand;
 }
 /** Hands that could still be worked out after the flop: [{hand, key}], newest first. */
-export const waiting = (hands = kept()) => hands.filter((x) => solvable(x) && !later(x)?.over).map((x) => ({ hand: fromHistory(x).hand, key: keyOf(x) }));
+export const waiting = (hands = kept()) => hands.filter((x) => !held(x) && solvable(x) && !later(x)?.over).map((x) => ({ hand: fromHistory(x).hand, key: keyOf(x) }));
 
 /* ---------- as answers ---------- */
 
@@ -145,7 +147,7 @@ let last = null; // the last answer, with what it was made from
  * open      hands not worked out after the flop yet; guessed: decisions left out because a size was only guessed
  */
 export async function ownLeaks(hands = kept()) {
-  hands = hands.filter((x) => x.site !== "Against bots"); // play-review.js: those answers count in Progress already, and only the hands with a mistake are kept
+  hands = hands.filter((x) => x.site !== "Against bots" && !held(x)); // play-review.js: those answers count in Progress already, and only the hands with a mistake are kept
   const sig = JSON.stringify([hands.map(keyOf), store.all("meta").filter((d) => d.kind === "solved").map((d) => [d.id, d.v, d.spots?.length, !!d.over])]);
   if (last?.sig === sig) return last.out;
   await import("./drills.js").catch(() => {}); // names and weights of the drills
