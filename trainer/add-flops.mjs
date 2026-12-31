@@ -1,7 +1,7 @@
 // Puts a batch of newly solved flops into the app:  node trainer/add-flops.mjs RUN POT...      e.g. RUN btn-bb3 btn-sb3 co-btn3 sb-bb
 //
 // RUN holds flops/*.bin and ledger.jsonl, as the solver jobs leave them. It is only read: everything happens on a copy. Each pot goes through
-// engine/cloud/accept.mjs; one flop that is not good stops all, before anything is written. Then index.mjs (with hands.mjs) and loads.mjs run, and at the
+// engine/cloud/accept.mjs; one flop that is not good stops all, before anything is written. Then index.mjs (with hands.mjs), flop-why.mjs and loads.mjs run, and at the
 // end the list is held against the one before: no flop twice, every older flop as it was but for its weight. HANDOFF.md, "Adding a batch of flops".
 import fs from "node:fs";
 import os from "node:os";
@@ -40,6 +40,7 @@ try {
   const others = fs.readdirSync(path.join(copy, "flops")).filter((f) => f.endsWith(".bin") && !pots.some((p) => f.startsWith(p + "-"))).length;
   console.log(`${fresh.length} new flops, ${good.length - fresh.length} were there already${others ? `, ${others} of other pots left out` : ""}`);
   node("./index.mjs");
+  node("./flop-why.mjs"); // what the reasons in Study rest on; only the new flops are worked out
   node("./loads.mjs");
   const now = list();
   const wrong = [];
