@@ -19,17 +19,17 @@ const folder = (t) => {
 test("how long a refused sign-in takes does not tell who has an account with Google", async (t) => {
   const s = await start(t);
   s.db.q("INSERT INTO users (id, email, pw, created, google, google_email) VALUES ('g', 'ana@example.com', '', 1, '1', 'ana@example.com')").run();
-  const quickest = async (email) => {
-    let best = Infinity;
-    for (let i = 0; i < 4; i++) {
-      const at = performance.now();
-      assert.equal((await device(s.base).post("login", { email, password: PW })).status, 401);
-      best = Math.min(best, performance.now() - at);
-    }
-    return best;
+  let [nobody, ana] = [Infinity, Infinity];
+  const time = async (email) => {
+    const at = performance.now();
+    assert.equal((await device(s.base).post("login", { email, password: PW })).status, 401);
+    return performance.now() - at;
   };
-  const nobody = await quickest("nobody@example.com");
-  const ana = await quickest("ana@example.com");
+  // In turns, so that a busy computer slows both alike.
+  for (let i = 0; i < 8; i++) {
+    nobody = Math.min(nobody, await time("nobody@example.com"));
+    ana = Math.min(ana, await time("ana@example.com"));
+  }
   assert.ok(ana > nobody / 2, `${ana.toFixed(1)} ms for an account with Google, ${nobody.toFixed(1)} ms for nobody`);
 });
 

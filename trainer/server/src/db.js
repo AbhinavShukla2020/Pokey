@@ -43,6 +43,18 @@ export function openDb(file) {
       PRIMARY KEY (user, kind, id), FOREIGN KEY (user, kind, id) REFERENCES docs(user, kind, id) ON DELETE CASCADE
     ) STRICT;
     CREATE INDEX IF NOT EXISTS tally_last ON tally(user, kind, last);
+    -- "Challenge a friend": ten hands from one player to another, and what each of the two answered. All of it goes with either account.
+    CREATE TABLE IF NOT EXISTS challenges (
+      id TEXT PRIMARY KEY, sender TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, receiver TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      code TEXT NOT NULL, created INTEGER NOT NULL, state TEXT NOT NULL CHECK (state IN ('asked', 'on', 'no')), CHECK (sender <> receiver)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS challenges_sender ON challenges(sender);
+    CREATE INDEX IF NOT EXISTS challenges_receiver ON challenges(receiver);
+    CREATE TABLE IF NOT EXISTS challenge_answers (
+      challenge TEXT NOT NULL REFERENCES challenges(id) ON DELETE CASCADE, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      picks TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (challenge, user)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS challenge_answers_user ON challenge_answers(user);
     CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
     -- Somebody whose access was switched off and who then deleted the account: only fingerprints, so that they cannot come straight back.
     CREATE TABLE IF NOT EXISTS barred (email TEXT PRIMARY KEY, google TEXT, at INTEGER NOT NULL) STRICT;
@@ -60,6 +72,7 @@ export function openDb(file) {
     google_email: "TEXT", // the address Google last vouched for
     name: "TEXT",
     accepted: "INTEGER", // when they agreed that the owner can see what they do
+    notice: "INTEGER NOT NULL DEFAULT 1", // which text of the notice they agreed to last (NOTICE in people.js)
     off: "INTEGER NOT NULL DEFAULT 0",
     made_owner: "INTEGER NOT NULL DEFAULT 0", // set only by src/owner.js on the server itself
     dollars: "REAL", // this person's own limit for the tutor, per day
