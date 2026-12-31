@@ -42,6 +42,7 @@ test("one street comes before all streets together, and bets are called bets", (
   assert.match(one[0].say, /^With no bet yet on the flop you bet 29 of 30 hands\. .* the solver bets about 9\.$/);
   const all = O.besideSolver([...free(12, 1, 12), ...free(12, 2, 12)]).lines;
   assert.deepEqual(all.map((l) => l.id), ["first-raise"]);
+  assert.match(all[0].say, /all 24 times\./, "two streets of one hand are two decisions, not two hands");
 });
 test("a pattern and a line about the same thing are one", () => {
   const line = { act: "fold", place: "blinds", street: null };
@@ -66,6 +67,24 @@ test("only spots the solver is sure of count, 100 bb deep in effect", async () =
   assert.deepEqual([short.length, short.deep], [0, 1]);
   assert.equal((await O.countedOf(bb({}, { notes: ["ante"] }))).length, 0);
   assert.equal((await O.countedOf(bb({}, { unsure: ["BTN's raise before the flop"] }))).length, 0, "a guessed size");
+});
+test("each decision stands with its own kind of spot, whoever raised", async () => {
+  const at = async (o, from = 0) => (await O.countedOf(hand(o))).filter((y) => y.at >= from).map((y) => y.place);
+  // The big blind against a raise from every seat: under the gun is 2, the button 5.
+  for (const acts of [["r2.5", "f", "f", "f", "f", "f"], ["f", "r2.5", "f", "f", "f", "f"], ["f", "f", "r2.5", "f", "f", "f"], ["f", "f", "f", "r2.5", "f", "f"]]) {
+    const l = await at({ hero: 1, cards: C.parse("9h7h"), acts });
+    assert.ok(l.every((p) => p === "blinds"), acts.join(" ") + ": " + l);
+  }
+  // The button opens and a blind raises again. Only some hands may be counted there (mayDeal), so one of these has to be.
+  for (const acts of [["f", "f", "f", "r2.5", "r10", "f", "f"], ["f", "f", "f", "r2.5", "f", "r10", "f"]]) {
+    const l = [];
+    for (const c of ["AhAd", "KsKd", "QhQc", "AhKh", "AsJd", "Ts9s", "7c7d", "5h4h", "Kh8h", "Ad5c"]) l.push(...(await at({ hero: 5, cards: C.parse(c), acts }, 5)));
+    assert.ok(l.length > 0 && l.every((p) => p === "vs-3bet"), acts.join(" ") + ": " + l);
+  }
+});
+test("calls and raises from memory alone are not looked at, and that is known", () => {
+  assert.equal(O.besideSolver(spots(40, 40, "call", [50, 50, 0], { told: true })).half, true);
+  assert.equal(O.besideSolver(spots(40, 20, "call", [50, 50, 0])).half, false);
 });
 test("a hand of the running session is left out until it has ended", async () => {
   const x = hand({ hero: 1 });
