@@ -94,8 +94,9 @@ const ok = (x, t) => { if (!x) bad++; console.log(x ? "ok  " : "FAIL", t); };
         const [store, { day }] = await Promise.all([import("/js/store.js"), import("/js/util.js")]);
         store.put("meta", "daily", { kind: "daily", day: day(), size: 5, done: 0, right: 0, todo: Array.from({ length: 5 }, () => ({ drill: "bb-defend", why: "" })), ticks: {} });
         // The last button is pressed each time. Only hands where that is a clear mistake, or a lucky deal would end without a look back.
+        const M = await import("/js/model.js");
         const d = (await import("/js/drills.js")).drill("bb-defend"), make = d.make;
-        d.make = async (...x) => { for (let i = 0; ; i++) { const s = await make.apply(d, x); if (i > 60 || (!s.unsure && s.freq.at(-1) < 0.01 && s.freq[0] > 0.95)) return s; } };
+        d.make = async (...x) => { for (let i = 0; ; i++) { const s = await make.apply(d, x); if (i > 60 || (!s.unsure && s.freq.at(-1) < 0.01 && s.freq[0] > 0.95 && M.counts(M.grade(s, s.acts.length - 1)))) return s; } };
         (await import("/js/app.js")).go("practice", { mode: "daily" });
       });
       for (let i = 0; i < 40 && !(await p.locator(".pr-sum").count()); i++) {
