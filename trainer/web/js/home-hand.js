@@ -6,7 +6,7 @@ import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { full, unit } from "./setup.js";
 import { figures, narrow } from "./beginner.js";
-import { classCombos, classSize, COMBOS } from "./cards.js";
+import { classCombos, className, classOf, classSize, COMBOS } from "./cards.js";
 import { coming } from "./engine.js";
 import { weigh } from "./preflop-why.js";
 import { openingChart, preOpt, seatsFor, wantedSeats } from "./seats.js";
@@ -18,6 +18,7 @@ import { mayDeal } from "./bb-exact.js";
 import { chartWait, notHere } from "./waiting.js";
 import { clothOf } from "./chart-cloth.js";
 import { FIRST, chartOf } from "./first-spots.js";
+import { parted } from "./study-fold.js";
 
 /** Common preflop decisions: line (R is the solver's own raise size), what to call it (`plain` for a first visit), its drill. */
 const SPOTS = [
@@ -64,7 +65,7 @@ function dealHand(pf, sure, clear) {
   return a > b ? [a, b] : [b, a];
 }
 
-/** A decision from one of the charts the page brings along: {spot, d, solver()}. `solver()` resolves once the solver's own chart stands behind it. */
+/** A decision from one of the charts the page brings along: {spot, d, solver(), words}. `words`: the reasons for each action, brought along as well. `solver()` resolves once the solver's own chart stands behind it. */
 export function early(line, hand) {
   const x = FIRST.find((f) => f.line === line);
   const spot = SPOTS.find((s) => s.line === line);
@@ -78,8 +79,9 @@ export function early(line, hand) {
     if (!real) (real = openingChart(at, opt).then((own) => weigh(Object.assign(d, preflopDecision(own, at, d.hero.cards, extra)), opt))).catch(() => (real = null));
     return real;
   };
+  const words = import("./first-why.js").then((m) => m.WHY[line]?.[className(classOf(...d.hero.cards))], () => null);
   solver(); // it may fail: the hand can be played all the same, only its reasons need the solver
-  return { spot, d, solver };
+  return { spot, d, solver, words };
 }
 /** Is the player's table the one those charts are for? */
 const usual = () => wantedSeats() === 6 && !settings().opens;
@@ -203,12 +205,21 @@ export function liveHand(onPlayed, { wait, ask } = {}) {
     const tutor = h("span.link-slot");
     const mine = cur;
     const here = () => alive && cur === mine && chosen !== null;
-    const reasons = () => Promise.all([import("./coach.js"), mine.solver?.()]).then(([m]) => {
+    // The very first answer has its reasons at once: the page brought them along (first-why.js). The panel says the same when it takes their place.
+    let said = null;
+    const wait = (text) => fill(tutor, said, chartWait(text));
+    if (count === 1 && !settings().game) mine.words?.then((l) => {
+      if (!here() || coach || !l?.[chosen]) return;
+      const [text, tip] = l[chosen];
+      said = h("div.co", h("div.co-body", h("div.co-why", { class: text.length + tip.length > 230 ? "long" : "" }, h("p.co-lead", parted(text)[0]), tip && h("p.co-tip", h("b", "Remember: "), tip))));
+      wait("The tutor and the numbers are loading");
+    });
+    const reasons = () => Promise.all([import("./coach.js"), import("./drills.js"), mine.solver?.()]).then(([m, { rangeEquity }]) => rangeEquity(d).catch(() => {}).then(() => m)).then((m) => {
       if (!here()) return;
       coach?.stop();
       fill(tutor, (coach = m.coachPanel({ kind: "decision", decision: d, chosen }, { score: grade(d, chosen).score })).el);
-    }).catch(() => here() && fill(tutor, notHere("The reasons did not arrive", "Check your connection. Your answer is kept.", () => (fill(tutor, chartWait("The solver is working it out")), reasons()))));
-    if (mine.solver) fill(tutor, chartWait(coming.here ? "The solver is working it out" : "The reasons are loading. The first time takes a few seconds"));
+    }).catch(() => here() && fill(tutor, said, notHere(said ? "The tutor did not arrive" : "The reasons did not arrive", "Check your connection. Your answer is kept.", () => (wait("The solver is working it out"), reasons()))));
+    if (mine.solver) wait(coming.here ? "The solver is working it out" : "The reasons are loading. The first time takes a few seconds");
     reasons();
     const g = grade(d, chosen);
     if (!counts(g)) top.children[1].append(` ${unsureSay(g)} does not count.`);

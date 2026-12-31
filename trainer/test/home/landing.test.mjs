@@ -3,7 +3,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { stopWorkers } from "../core/shim.mjs";
-import { text } from "../../first-spots.mjs";
+import { reasons, text } from "../../first-spots.mjs";
 
 const want = await text();
 after(stopWorkers);
@@ -12,6 +12,12 @@ const [{ FIRST, chartOf }, S, M, W, C] = await Promise.all(["first-spots", "seat
 
 test("the charts Home brings along are the solver's (else: node trainer/first-spots.mjs)", () => {
   assert.equal(fs.readFileSync(new URL("../../web/js/first-spots.js", import.meta.url), "utf8"), want);
+});
+
+test("the reasons it brings along are word for word what the app says once the solver is here (else: node trainer/first-spots.mjs)", async () => {
+  assert.equal(fs.readFileSync(new URL("../../web/js/first-why.js", import.meta.url), "utf8"), await reasons());
+  const { WHY } = await load("first-why");
+  assert.ok(WHY["f f f"].JTo.every(([lead, tip]) => lead && tip), "the hand of the first screen has them for both answers");
 });
 
 test("every hand of them gets the same grade before and after the solver is here", async () => {

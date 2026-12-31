@@ -1,10 +1,13 @@
 // The three opening charts that Home can deal from before the solver has arrived, and shows on a first visit: node trainer/first-spots.mjs
 // They are taken from the solver's own charts, never written by hand: run this after preflop.bin has changed. test/home/landing.test.mjs
 // compares them with the charts.
+// It also writes js/first-why.js: what the app itself says of these hands, so that the first answer has its reasons before the solver is there. Run it after the
+// sentences of an answer before the flop have changed, too.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { install, stopWorkers } from "./test/core/shim.mjs";
 
+const CLEAR = 0.95; // as in home-hand.js: only such hands are dealt first
 /** What js/first-spots.js should say. */
 export async function text() {
   install({ library: "bare" });
@@ -44,7 +47,37 @@ export function chartOf({ pf, fold, up }) {
 `;
 }
 
+/** What js/first-why.js should say: the words under the first answer of somebody who has read nothing yet, by the very code that writes them later. */
+export async function reasons() {
+  await text(); // the page's surroundings
+  const [{ FIRST }, { openingChart, preOpt }, { preflopDecision }, { weigh }, { className, classCombos, COMBOS }, { why }, { lowStakes, meetLow }, { rangeEquity }, { forget }] = await Promise.all(["first-spots", "seats", "model", "preflop-why", "cards", "why", "low-stakes", "drills", "told"].map((m) => import(`./web/js/${m}.js`)));
+  const out = {};
+  for (const x of FIRST) {
+    const at = x.line.split(" ").filter(Boolean);
+    const opt = preOpt(100, 6);
+    const pf = await openingChart(at, opt);
+    const by = (out[x.line] = {});
+    for (let k = 0; k < 169; k++) {
+      if (x.sure[k] !== "1" || pf.grid[k].words || Math.max(...pf.grid[k]) < CLEAR) continue;
+      const d = await weigh(preflopDecision(pf, at, [...COMBOS[classCombos(k)[0]]].sort((a, b) => b - a), { drill: "open" }), opt);
+      await rangeEquity(d);
+      await meetLow(d);
+      by[className(k)] = d.acts.map((_, i) => {
+        forget();
+        d.told = undefined;
+        const { plain } = why(d, i, { simple: false });
+        return plain && !lowStakes(d, i, { simple: false }) ? [plain.text, plain.tip] : null; // a note on low stakes belongs beside the reason, so such a hand waits for all of it
+      });
+    }
+  }
+  forget();
+  return `// Written by trainer/first-spots.mjs with the app's own code: the reasons for the hands a first visit can be dealt, by line, hand and action.
+export const WHY = ${JSON.stringify(out).replace(/("[2-9TJQKA]{2}[os]?":)/g, "\n$1")};
+`;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.writeFileSync(new URL("./web/js/first-spots.js", import.meta.url), await text());
+  fs.writeFileSync(new URL("./web/js/first-why.js", import.meta.url), await reasons());
   await stopWorkers();
 }
