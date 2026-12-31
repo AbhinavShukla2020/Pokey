@@ -151,12 +151,13 @@ export const margin = (d) => Math.max(reach(d), d.limits ? 0 : d.street === 1 ? 
  */
 export const LATE_LINE = 0.015;
 /**
- * From here on a seldom play is called wrong on a turn or river, as a share of what is at stake: 4% and 6% since 30 December 2026, before that LATE_LINE. On Practice's own hands, solved finer
- * and with more bet sizes, 1.8% of the marks on plays turned on turns and 2.4 to 4.2% on rivers with the old line (limit 1.5%), nearly all of them "wrong" said for a small loss; with these
- * 0.5%, and 0.9 to 1.7% (bot/eval/SIZE-LATE.md). Provisional: chosen on those hands, to be judged on others. They only take marks away; how bad a marked play is still goes by margin().
+ * From here on a seldom play is called wrong on a turn or river, as a share of what is at stake (LATE_LINE before 30 December 2026). Judged on 150 turns and 150 rivers of Practice's own kind that
+ * were not used to choose, solved finer and with about twice the bet sizes (bot/eval/SIZE-LATE.md; limits 1.5% of the marks false, 0.3% by a large mistake): turns at 4% pass, 0.6% and 0.2%. Rivers pass
+ * with the app's own ranges, 1.0% at 6%. With ranges from a finer turn they do NOT: 2.2% at 6%, 2.0% at 8%; most of what stays false there is called right and is not, which no line mends. 8% is
+ * the careful side until that is settled. How bad a marked play is still goes by margin().
  */
 export const TURN_WRONG = 0.04;
-export const RIVER_WRONG = 0.06;
+export const RIVER_WRONG = 0.08;
 export const lateLine = (street) => (street === 2 ? TURN_WRONG : street > 2 ? RIVER_WRONG : 0);
 /** In big blinds: up to here two plays are level, there is nothing to say of a loss. */
 export const LEVEL = 0.009;
