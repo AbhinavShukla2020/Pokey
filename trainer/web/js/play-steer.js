@@ -9,10 +9,12 @@
 //   steered(g, seat, ask)     a bot's action before the flop as a word, or null for "as it likes". `ask`: {bot(kind), chart(line), guess(line)}
 //   dealHero(g, ask)          the 3-bet table deals the player a hand to raise with
 //   pickFlop(h, index)        puts a solved flop on the table; call it when the flop has just come
+//   flopSizes(h, lib)         the bets the stored flop holds at this point, for the player's buttons: [chips]
+//   flopWord(h, lib, t)       a bot's action kept to what the stored flop has an answer for
 import { classOf, parse } from "./cards.js";
-import { SEATS } from "./model.js";
+import { RARE, SEATS, isAggro } from "./model.js";
 import { alive, inBB, publicLog } from "./dealer.js";
-import { matchFlop } from "./playbot.js";
+import { closest, matchFlop, walkFlop } from "./playbot.js";
 import { bigNow } from "./seats.js";
 
 export const TABLES = {
@@ -151,6 +153,31 @@ export function pickFlop(h, index, random = Math.random) {
   }
   return false;
 }
+/* ---------- betting on a solved flop ---------- */
+
+/** Every flop is stored with bets of 33%, 75% and 130% of the pot. Half the pot lies too far from all of them to be graded, so these are what is offered. */
+export async function flopSizes(h, lib) {
+  if (!lib || h.street !== 1) return [];
+  const w = await walkFlop(h, lib.m, lib.tree).catch(() => null);
+  return w?.v ? w.v.acts.filter((a) => isAggro(a) && !a.allin).map((a) => Math.round(a.to * w.scale * 100)) : [];
+}
+/**
+ * The bot does what it would do, in the nearest size that is stored. Where hardly any hand of the solver does that, nothing after it could be graded:
+ * then it checks or calls. A fold stays a fold. `t` and the answer are words ("x", "b4.5").
+ */
+export async function flopWord(h, lib, t) {
+  if (!lib || h.street !== 1 || t === "f") return t;
+  const w = await walkFlop(h, lib.m, lib.tree).catch(() => null);
+  if (!w?.v) return t;
+  const { acts } = w.v;
+  const last = w.seen.at(-1);
+  const steps = last ? [...last.steps, last.i] : [];
+  const i = closest(acts, t.length > 1 ? t[0] + parseFloat(t.slice(1)) / w.scale : t, Infinity);
+  const known = async (k) => k >= 0 && (w.v.next(k) !== "node" || !((await lib.tree.node([...steps, k])).rare < RARE));
+  if (await known(i).catch(() => false)) return acts[i].allin ? "r9999" : acts[i].to === undefined ? acts[i].t : acts[i].t + Math.round(acts[i].to * w.scale * 100) / 100;
+  return acts.some((a) => a.t === "x") ? "x" : "c";
+}
+
 /** "BB" for the seat a table gives, or "". */
 export const seatName = (id, n) => { const b = buttonFor(id, n); return b === null ? "" : SEATS[n][(2 * n - b - 1) % n]; };
 export const stacksOf = (h) => ({ stacks: h.start.map(inBB) });
