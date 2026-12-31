@@ -125,13 +125,14 @@ function leaning(d, m) {
   const to = e > n + 0.05 ? `That speaks ${m.later ? "against a fold" : "for a call"}, but take it as uncertain.` : e < n - 0.05 ? "That speaks for a fold, but take it as uncertain." : "So take this one as uncertain.";
   return `${priced(d)}. Against the hands the solver expects, you win ${how}${m.later ? " if nobody bets again" : ""}. ${to}`;
 }
+const FULL = new Set(["full house", "quads", "straight flush"]);
 /** Shares of what the other player holds: two pair or better, top pair, lower pairs, and the rest with or without a draw. */
 function shares(list, board) {
   const t = { full: 0, big: 0, top: 0, weak: 0 };
   const all = W(list);
   for (const [c, w] of list) {
-    const g = read(COMBOS[c], board).group;
-    if (g >= 7) t.full += w / all;
+    const { group: g, cat } = read(COMBOS[c], board);
+    if (FULL.has(cat) && g >= 7) t.full += w / all; // the nut flush has the highest group too, and loses to a full house
     if (g >= 5) t.big += w / all;
     else if (g === 4) t.top += w / all;
     else if (g < 2) t.weak += w / all;
@@ -244,6 +245,7 @@ function post(d, i, opt) {
   if (beaten) main = join([stand(d, m), "When this bet is called, you are beaten more often than not.", m.last ? "So check and show your hand." : "So a bet gains nothing. Check."]);
   const near = ["lean", "same"].includes(x.code);
   const g = grade(d, i, opt);
+  if (x.code === "size" && counts(g) && g.score === 100) main = fineSize(main);
   // Folding and raising can be close and this size of raise a mistake all the same.
   // The best play in a size that is graded wrong: usually because() speaks about the size (x.code "size"), and where it does not, the verdict does.
   const whole = grade(d, i, { simple: true });
@@ -595,6 +597,8 @@ function either(d, m, b, best, alt, x) {
   const more = !m.later ? "" : gap > 0.05 && m.kept < m.equity ? `You would win often enough for this bet alone, but more bets can follow, and they eat up the difference.` : gap < -0.05 && m.kept > m.equity ? "You are short of the price for now, but you can win more later when you improve." : "";
   return join([story(d, m), more || (Math.abs(gap) <= 0.05 ? `${priced(d)}, and that is about how often you do.` : stand(d, m))]);
 }
+/** A size that the solver uses often is graded right though it earns less: then the words for the right idea at another size call it fine first. */
+const fineSize = (text) => text.replace(/^The right idea, but (?:too (big|small)|another size earns more with this hand)\./, (_, w) => `This size is fine too, but ${w ? `a ${w === "big" ? "smaller" : "bigger"} one` : "another one"} earns a little more.`);
 /** The right idea at another size. */
 function size(d, x, o, act) {
   if (/worse hands are only/.test(x.lead)) return `The right idea, but too big. The bigger ${act} drives out worse hands you want to be called by, so better hands make up more of what is left.`;

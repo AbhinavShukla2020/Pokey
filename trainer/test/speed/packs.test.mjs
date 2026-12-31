@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { install, stopWorkers } from "../core/shim.mjs";
 import { MANY, packSolved, together } from "../../pack.mjs";
 import { listText, packText } from "../../plain.mjs";
-import { batches, plan } from "../../batches.mjs";
+import { batches, liveOf, plan } from "../../batches.mjs";
 
 /* ---------- a small IndexedDB: enough for js/kept-files.js, with a disk that can be full ---------- */
 const disk = { files: new Map(), notes: new Map(), room: Infinity };
@@ -192,7 +192,7 @@ test("a pot with very many flops takes bigger files, and only that pot", () => {
   const l = (match, n) => Array.from({ length: n }, (_, i) => ({ match, id: `${match}${i}`, text: "x".repeat(1000) }));
   const sizes = (list) => together(list, 10e3, 50e3).map((x) => x.match + x.flops.length);
   assert.deepEqual(sizes(l("p", MANY)), Array(MANY / 10).fill("p10"));
-  assert.deepEqual(sizes([...l("p", 200), ...l("q", 20)]), ["p50", "p50", "p50", "p50", "q10", "q10"]);
+  assert.deepEqual(sizes([...l("p", MANY + 50), ...l("q", 20)]), [...Array(MANY / 50 + 1).fill("p50"), "q10", "q10"]);
 });
 test("the short list says the same as the long one, whatever its entries hold", () => {
   const long = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../flops/index.json", import.meta.url))));
@@ -246,6 +246,32 @@ test("publishing: no version on the way holds more than 512 files, and old files
   assert.ok(steps(300, 270, 1e5).every((c) => !c.early), "the rest goes along with the app");
   assert.ok(steps(400, 400, 1e5).some((c) => c.early), "too many for both: said so");
   assert.throws(() => plan([...data("new", 500, 1), ...app]), /holds 512/);
+});
+test("publishing: what is there with the same content is not sent again, and an app of more files than one call takes goes out by its changes", () => {
+  const sum = (x) => createHash("sha256").update(x).digest("hex");
+  const app = ["index.html", ...Array.from({ length: 260 }, (_, i) => `js/a${i}.js`)].map((f) => [f, 1e4, sum(f)]);
+  const pack = ["data/flops/p-0123456789ab.json", 1e6, sum("p")];
+  const now = [...app, pack];
+  const listed = (l) => JSON.stringify({ files: l.map(([path, size, sha256]) => ({ path, size, sha256 })) });
+  const was = app.map(([f, n, s]) => [f, n, f === "js/a7.js" ? sum("older") : s]);
+  for (const live of [listed([...was, ["js/gone.js", 1, sum("gone")]]), [...was.map(([f, , s]) => `${s}  ./${f}`), `${sum("gone")}  js/gone.js`].join("\n")]) {
+    assert.deepEqual(plan(now, liveOf(live)), [{ add: [pack[0], "index.html", "js/a7.js"], remove: ["js/gone.js"] }]);
+  }
+  assert.deepEqual(plan(now, liveOf(listed(now))), [{ add: ["index.html"], remove: [] }], "nothing new");
+  const names = now.map(([f]) => f).join("\n");
+  assert.throws(() => plan(now, liveOf(names)), /261 files.*Give LIVE with sums/, "names alone do not say that a file is the same");
+  assert.throws(() => plan(now), /Give LIVE with sums/);
+  assert.throws(() => liveOf('{"error": "no"}'), /list_files/);
+});
+test("the library that ships leaves room in a version of the hosted copy", () => {
+  const dir = fileURLToPath(new URL("../../web/data/flops/", import.meta.url));
+  const l = entries(JSON.parse(fs.readFileSync(dir + "index.json", "utf8")));
+  const packs = together(l.map((x) => ({ match: x.match, id: x.id, text: packSolved(fs.readFileSync(`${dir}${x.id}.bin`), bytesOf) })));
+  assert.deepEqual(packs.flatMap((x) => x.flops.map((f) => f.id)).sort(), l.map((x) => x.id).sort());
+  assert.ok(packs.every((x) => x.size <= 2000e3), "no file is slow to fetch");
+  const web = fileURLToPath(new URL("../../web/", import.meta.url));
+  const others = fs.readdirSync(web, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.endsWith(".bin")).length;
+  assert.ok(packs.length + others < 490, `${packs.length} files of flops and about ${others} others`);
 });
 test("a whole library", { skip: !process.env.LIBRARY }, () => {
   const l = entries(JSON.parse(fs.readFileSync(path.join(process.env.LIBRARY, "index.json"))));

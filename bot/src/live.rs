@@ -14,8 +14,9 @@
 use crate::cards::*;
 use crate::clock::Instant;
 use crate::eval::{bit, mask};
-use crate::kernel::{line_up, play, spill, Board};
+use crate::kernel::{line_up, matching as shares, play, spill, Board};
 use crate::rng::Rng;
+use crate::simd::V as Eight;
 use crate::solver::*;
 use std::time::Duration;
 
@@ -410,9 +411,7 @@ impl Runout {
 
 #[inline(always)]
 fn add(a: &mut V, b: &V) {
-    for l in 0..W {
-        a[l] += b[l];
-    }
+    (Eight::of(a) + Eight::of(b)).to(a);
 }
 
 impl Tip {
@@ -422,17 +421,15 @@ impl Tip {
         let (won, all) = (&won[..n], &all[..n]);
         match self {
             Tip::Fold(pay) => {
-                for i in 0..n {
-                    for l in 0..W {
-                        out[i][l] = pay[p][l] * all[i][l];
-                    }
+                let pay = Eight::of(&pay[p]);
+                for (o, all) in out.iter_mut().zip(all) {
+                    (pay * Eight::of(all)).to(o);
                 }
             }
             Tip::Show(half, put) => {
-                for i in 0..n {
-                    for l in 0..W {
-                        out[i][l] = half[l] * won[i][l] - put[l] * all[i][l];
-                    }
+                let (half, put) = (Eight::of(half), Eight::of(put));
+                for ((o, won), all) in out.iter_mut().zip(won).zip(all) {
+                    (half * Eight::of(won) - put * Eight::of(all)).to(o);
                 }
             }
             Tip::Node => unreachable!(),
@@ -489,12 +486,9 @@ impl Block {
                     let f = &f[s * nb..][..nb];
                     let mut i = 0;
                     for &(end, k) in &b.runs[1 - p] {
-                        let g = f[k as usize];
+                        let g = Eight::of(&f[k as usize]);
                         for (x, &h) in x[i..end as usize].iter_mut().zip(&oo[i..]) {
-                            let r = &r[h as usize];
-                            for l in 0..W {
-                                x[l] = r[l] * g[l];
-                            }
+                            (Eight::of(&r[h as usize]) * g).to(x);
                         }
                         i = end as usize;
                     }
@@ -538,13 +532,10 @@ impl Block {
 /// Share the reach `f` of every bucket among the actions of the other player.
 fn share<const N: usize>(reg: &[V], d: &Turn, nb: usize, f: &mut [V]) {
     for i in 0..nb {
-        let q = play(&std::array::from_fn::<V, N, _>(|a| reg[a * nb + i]));
-        let from = f[d.slot * nb + i];
+        let q = shares::<N>(std::array::from_fn(|a| Eight::of(&reg[a * nb + i])));
+        let from = Eight::of(&f[d.slot * nb + i]);
         for a in 0..N {
-            let to = &mut f[d.kids[a].0 * nb + i];
-            for l in 0..W {
-                to[l] = from[l] * q[a][l];
-            }
+            (from * q[a]).to(&mut f[d.kids[a].0 * nb + i]);
         }
     }
 }
@@ -558,32 +549,28 @@ fn learn<const N: usize>(runs: &[(u16, u8)], d: &Turn, nb: usize, reg: &mut [V],
     let w = &w[..n];
     let mut runs = runs.iter().peekable();
     let mut i = 0;
+    let (zero, pos, neg) = (Eight::all(0.0), Eight::all(fade.0), Eight::all(fade.1));
     for k in 0..nb {
-        let mut g: [V; N] = std::array::from_fn(|a| reg[a * nb + k]);
-        let mut sum = [ZERO; N];
+        let g: [Eight; N] = std::array::from_fn(|a| Eight::of(&reg[a * nb + k]));
+        let mut sum = [zero; N];
         if let Some(&(end, _)) = runs.next_if(|r| r.1 as usize == k) {
-            let q = play(&g);
+            let q = shares::<N>(g);
             for i in i..end as usize {
-                let mut o = ZERO;
+                let v: [Eight; N] = std::array::from_fn(|a| Eight::of(&y[a][i]));
+                let mut o = zero;
                 for a in 0..N {
-                    for l in 0..W {
-                        o[l] += q[a][l] * y[a][i][l];
-                    }
+                    o = o + q[a] * v[a];
                 }
+                let w = Eight::all(w[i]);
                 for a in 0..N {
-                    for l in 0..W {
-                        sum[a][l] += w[i] * (y[a][i][l] - o[l]);
-                    }
+                    sum[a] = sum[a] + w * (v[a] - o);
                 }
-                out[i] = o;
+                o.to(&mut out[i]);
             }
             i = end as usize;
         }
         for a in 0..N {
-            for l in 0..W {
-                g[a][l] = g[a][l] * if g[a][l] > 0.0 { fade.0 } else { fade.1 } + sum[a][l];
-            }
-            reg[a * nb + k] = g[a];
+            (g[a] * g[a].pick(pos, neg) + sum[a]).to(&mut reg[a * nb + k]);
         }
     }
 }

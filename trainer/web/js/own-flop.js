@@ -109,11 +109,13 @@ export function planOf(hand, index) {
   return { ok: true, why: "", ...base };
 }
 
+/** Hands the charts have there less often than this are left out, as for the stored flops (SLIVER in engine/src/bin/library.rs). */
+const SLIVER = 0.06;
 /** Both ranges at the start of the flop, from the charts, as the stored flops have them: [out of position, in position], each 1326 weights. In the hand's own suits. */
 export async function rangesOf(plan, board, ask = chartPreflop) {
   const pf = await ask(plan.entry.line);
   const at = plan.entry.seats;
-  return at.map((p) => spread(pf.seats[p].reach, board));
+  return at.map((p) => spread(pf.seats[p].reach.map((x) => (x < SLIVER ? 0 : x)), board));
 }
 const swapped = (c, map) => combo(...COMBOS[c].map((x) => (x & ~3) | map[x & 3]));
 export const turn = (r, map) => { const out = new Float32Array(1326); r.forEach((w, c) => w && (out[swapped(c, map)] = w)); return out; };

@@ -60,11 +60,11 @@ export function packSolved(b, bytesOf) {
   return text;
 }
 
-/** The most text that several flops in one file may come to. A flop alone has 40 to 90 kB, or 0.4 to 2 MB with turns; those stay alone. */
-export const TOGETHER = 600e3;
-/** The same for a pot with more than MANY flops: a version of the hosted copy holds 512 files (batches.mjs), and such a pot alone would take a quarter of them. */
+/** The most text that several flops in one file may come to, about 350 kB on the way. A flop alone has 25 to 180 kB; one that fills more than half of this stays alone. */
+export const TOGETHER = 1400e3;
+/** The same for a pot with more than MANY flops, about 490 kB on the way: a version of the hosted copy holds 512 files (batches.mjs), and such a pot alone would take a good part of them. */
 export const TOGETHER_MANY = 2000e3;
-export const MANY = 150;
+export const MANY = 500;
 /**
  * Which flops go into one file: neighbours in the list, of one kind of pot, for as long as there is room. `list`: [{match, id, text}].
  * New flops come last in their pot, so the files before them stay as they are and nobody fetches those again.
