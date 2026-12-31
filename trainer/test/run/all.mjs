@@ -1,12 +1,13 @@
 // The full test run: every browser suite, every node test, the server's tests and the WebKit part, as many at once as the Mac takes.
 //   PW=<folder with playwright>/node_modules node test/run/all.mjs [OUT]        from trainer/; results go to OUT (default: a new temporary folder)
 //   PLAYWRIGHT_BROWSERS_PATH, WEBKIT_BROWSERS_PATH   where the browsers are, if not in the usual place
-//   BROWSERS=3 NODES=3   how many of each at once      ONLY=study,node core   suites whose name contains one of these
+//   BROWSERS=4 NODES=3   how many of each at once      ONLY=study,node core   suites whose name contains one of these
 //   PARTS=browser,node   only these kinds              SAVE=1   write the measured times to times.json, by which the next run is ordered
 //   CALM=30              the load average past which no further suite is started beside the running ones (default: 3 for each core)
 //   QUEUE=<folder>       hold the two places of the shared browser queue (bq.sh) while browser suites run, so that nobody else's run beside them
+//   HOLD=<file>          this file is there while the run lasts, for whoever shares the Mac: no new heavy job beside it. Gone at the end, also after a stop
 // Longest first. A suite that fails is run once more alone at the end: "passed on second try" says so in the table, with the first FAIL lines.
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -14,8 +15,8 @@ import path from "node:path";
 import { browserJobs, nodeJobs, root, serverJob } from "./jobs.mjs";
 import { checksOf } from "./names.mjs";
 
-const { PW, WEBKIT_BROWSERS_PATH, ONLY, PARTS, SAVE, QUEUE } = process.env;
-const LIMIT = { browser: +process.env.BROWSERS || 3, node: +process.env.NODES || 3 };
+const { PW, WEBKIT_BROWSERS_PATH, ONLY, PARTS, SAVE, QUEUE, HOLD } = process.env;
+const LIMIT = { browser: +process.env.BROWSERS || 4, node: +process.env.NODES || 3 };
 const out = path.resolve(process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "tests-")));
 fs.mkdirSync(path.join(out, "shots"), { recursive: true });
 const timesFile = new URL("times.json", import.meta.url);
@@ -26,8 +27,24 @@ const freePort = () => new Promise((r) => { const s = net.createServer().listen(
 const kids = new Set();
 const start = (cmd, args, o) => { const c = spawn(cmd, args, o); kids.add(c); c.on("exit", () => kids.delete(c)); return c; };
 const clean = [];
-const quit = () => { for (const k of kids) try { process.kill(k.spawnfile === "/usr/bin/time" ? -k.pid : k.pid); } catch { /* gone */ } clean.forEach((f) => f()); };
-for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => (quit(), process.exit(130)));
+let over = false;
+const quit = () => {
+  if (over) return;
+  over = true;
+  for (const k of kids) try { process.kill(k.spawnfile === "/usr/bin/time" ? -k.pid : k.pid); } catch { /* gone */ } clean.forEach((f) => f()); };
+for (const s of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(s, () => (quit(), process.exit(130)));
+process.on("exit", quit); // an error in here as well
+const alive = (pid) => { try { return process.kill(pid, 0); } catch { return false; } };
+if (HOLD) {
+  // One that a run killed the hard way has left behind is taken over; somebody else's stays theirs.
+  if (fs.existsSync(HOLD) && +fs.readFileSync(HOLD, "utf8") && !alive(+fs.readFileSync(HOLD, "utf8"))) fs.rmSync(HOLD);
+  try {
+    fs.writeFileSync(HOLD, String(process.pid), { flag: "wx" });
+    clean.push(() => fs.rmSync(HOLD, { force: true }));
+  } catch { console.log(`${HOLD} is there already and stays as it is`); }
+}
+/** A Mac that is hot slows itself down, and tests fail for no fault of their own. */
+const hot = () => (process.platform !== "darwin" ? false : new Promise((r) => execFile("notifyutil", ["-g", "com.apple.system.thermalpressurelevel"], (e, o) => r(!e && +o.trim().split(/\s+/)[1] > 0))));
 
 async function queue() {
   if (!QUEUE) return;
@@ -38,8 +55,9 @@ async function queue() {
       clean.push(() => fs.rmSync(f, { force: true }));
       break;
     } catch {
-      const p = +(fs.existsSync(f) && fs.readFileSync(f, "utf8"));
-      try { if (p) process.kill(p, 0); } catch { fs.rmSync(f, { force: true }); continue; }
+      let p = 0;
+      try { p = +fs.readFileSync(f, "utf8"); } catch { continue; } // given back this moment
+      if (p && !alive(p)) { fs.rmSync(f, { force: true }); continue; }
       await new Promise((r) => setTimeout(r, 1000));
     }
   }
@@ -99,7 +117,8 @@ const running = { browser: 0, node: 0 };
 let rested = 0;
 const lane = async (kind) => {
   for (let j; (j = jobs.find((x) => x.kind === kind && !res.has(x)));) {
-    if (running[kind] && os.loadavg()[0] > CALM) { rested += 5; await new Promise((r) => setTimeout(r, 5000)); continue; }
+    if ((running[kind] && os.loadavg()[0] > CALM) || (await hot())) { rested += 5; await new Promise((r) => setTimeout(r, 5000)); continue; }
+    if (res.has(j)) continue; // taken by another lane meanwhile
     running[kind]++;
     res.set(j, {});
     const r = await run(j);
@@ -123,7 +142,7 @@ const bad = all.filter(([, r]) => !r.good);
 for (const [j, r] of bad) table.push(`\n${j.name}, first try${r.second.good ? " (the second passed)" : ""}:`, ...r.bad, ...(r.second.good ? [] : ["second try:", ...r.second.bad]));
 const lost = bad.filter(([, r]) => !r.second.good).length;
 table.push(`\n${all.length} suites, ${all.reduce((n, [, r]) => n + r.checks, 0)} checks, ${lost} failed, ${bad.length - lost} passed on second try. ${(first / 60000).toFixed(1)} min (browser part ${(browsersDone / 60000).toFixed(1)}), with second tries ${((Date.now() - t0) / 60000).toFixed(1)} min.`);
-table.push(`Load of the Mac, minute by minute: ${loads.join(" ")}${rested ? `; lanes rested ${rested} s in all because it was over ${CALM}` : ""}`);
+table.push(`Load of the Mac, minute by minute: ${loads.join(" ")}${rested ? `; lanes rested ${rested} s in all because it was over ${CALM} or the Mac hot` : ""}`);
 console.log(table.join("\n"));
 fs.writeFileSync(path.join(out, "table.txt"), table.join("\n") + "\n");
 if (SAVE) fs.writeFileSync(timesFile, JSON.stringify({ ...times, ...Object.fromEntries(all.map(([j, r]) => [j.name, secs(r.ms)])) }, null, 1) + "\n");

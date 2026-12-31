@@ -11,9 +11,9 @@ export const checksOf = (text, node) =>
 export function read(dir) {
   const m = new Map();
   for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".log"))) {
-    const suite = f.replace(/(\.\d+)?(\.try2)?\.log$/, "");
+    const suite = /^node/.test(f) ? "node" : f.replace(/(\.\d+)?(\.try2)?\.log$/, "");
     if (f.endsWith(".try2.log")) continue;
-    for (const c of new Set(checksOf(fs.readFileSync(path.join(dir, f), "utf8"), /^(node_|server)/.test(f)))) {
+    for (const c of checksOf(fs.readFileSync(path.join(dir, f), "utf8"), /^(node|server)/.test(f))) {
       const k = `${suite}\t${c}`;
       m.set(k, (m.get(k) || 0) + 1);
     }
@@ -22,9 +22,11 @@ export function read(dir) {
 }
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   const [a, b] = process.argv.slice(2, 4).map(read);
-  const gone = [...a.keys()].filter((k) => !b.has(k)), more = [...b.keys()].filter((k) => !a.has(k));
-  console.log(`${a.size} checks before, ${b.size} now, ${gone.length} missing, ${more.length} new`);
-  gone.forEach((k) => console.log("missing  " + k));
+  // The same name as often as before, or more often: a check made at six sizes and now at five is missing one.
+  const gone = [...a.keys()].filter((k) => (b.get(k) || 0) < a.get(k)), more = [...b.keys()].filter((k) => !a.has(k));
+  const all = (m) => [...m.values()].reduce((n, x) => n + x, 0);
+  console.log(`${all(a)} checks before, ${all(b)} now, ${gone.length} names missing or less often, ${more.length} new`);
+  gone.forEach((k) => console.log(`missing  ${k}  (${a.get(k)} before, ${b.get(k) || 0} now)`));
   more.forEach((k) => console.log("new      " + k));
   process.exit(gone.length ? 1 : 0);
 }

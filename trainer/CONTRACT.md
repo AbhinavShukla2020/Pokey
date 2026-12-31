@@ -360,6 +360,11 @@ Import other people's modules lazily (`await import("./tutor.js")`) inside try/c
   was dealt so far, so that neither "always fold" nor "always go on" does well. Too few flops (12 for the hands asked for, 8 for the others): a sentence instead of the button. The raiser's own bet has no such drill,
   since a bet is hardly ever graded wrong there; the seat drill is the big blind's answer for the same reason.
 * `betFindings()` and `betSentences()` in `facing.js`: "What the pattern teaches" over the list of solved flops, with the same strict line as `findings()`. Where nothing stands out it says that.
+* **The full test run**: `PW=<playwright>/node_modules node test/run/all.mjs OUT` in `trainer/`: all browser suites, node tests, the server's tests and the WebKit part side by side, longest first (`times.json`,
+  renewed with `SAVE=1`), with a table at the end. New `*.test.cjs` and `*.test.mjs` files are found by themselves; a browser suite of the tutor is added in `jobs.mjs`. A suite that fails runs once more alone
+  and is then called "passed on second try": look at its first FAIL lines all the same. Long suites run in parts (`SPLIT`, `part.cjs`: `share(list)` around the outer loop). `names.mjs OLD NEW` shows whether a check
+  got lost, `timing.cjs` where a suite spends its time, `release.sh` holds the checks of a release. A wait for a number of rounds or seconds must be followed by a check that what it waited for has happened.
+  The node tests that load `tutor/app.mjs` get an equity that was asked before from memory (`memory` in `core/shim.mjs`, `MEMORY=0` turns it off).
 * Tests: `test/range/*.test.mjs` and `test/range/screen.test.cjs`, with `FLOPS=<folder>` on a library that is not in the app yet.
 
 ## Pictures and links in the tutor's answers
