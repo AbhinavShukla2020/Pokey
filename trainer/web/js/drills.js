@@ -1182,7 +1182,7 @@ async function readyDeal(d, opt) {
         q.howMuch = s.of;
       }
       had.add(x.name);
-      return withLook(Object.assign(q, { ready: true, ...(again && { again }) }), opt, aim);
+      return withLook(Object.assign(q, { ready: true, ...(again && { allHad: true }) }), opt, aim);
     } catch (e) {
       if (opt.signal?.aborted) throw new Error("cancelled");
       if (e.missing) return null; // no connection: the search here goes on
