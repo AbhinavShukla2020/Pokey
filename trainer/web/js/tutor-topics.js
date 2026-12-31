@@ -50,7 +50,7 @@ export const topicOf = (text) => {
 };
 /** The lessons on an idea, the first one first. */
 export const lessonsOf = (t) => [t?.lesson, ...(t?.then || [])].filter(Boolean);
-const HOME = { "turn-barrel": "turn-barrel", "turn-defence": "turn-defence", "mw-limp": "multiway", "vs-open": "threebet", squeeze: "threebet", "river-bet": "river-bet", "cbet-ip": "cbet", "cbet-oop": "cbet", "vs-cbet": "facing-cbet", "river-call": "river-call", open: "opening", "bb-defend": "bb-defence" };
+const HOME = { "turn-barrel": "turn-barrel", "turn-defence": "turn-defence", "mw-limp": "multiway", "vs-open": "threebet", squeeze: "threebet", "river-bet": "river-bet", "cbet-ip": "cbet", "cbet-oop": "cbet", "vs-cbet": "facing-cbet", "river-call": "river-call", "river-catch": "river-call", "river-bluff": "river-bet", "river-thin": "river-bet", "turn-again": "turn-barrel", open: "opening", "bb-defend": "bb-defence" };
 export const topicOfDrill = (id) => topic(HOME[id]) || TOPICS.find((t) => t.drills[0] === id) || TOPICS.find((t) => t.drills.includes(id)) || null;
 
 /** The idea behind a situation of the map in Progress (skills.js), for a goal chosen there. */
