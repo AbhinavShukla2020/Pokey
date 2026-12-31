@@ -15,7 +15,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.selectOption(".playonly", "button");
   await p.locator(".playform .seg button", { hasText: /^Fast$/ }).click();
   await p.click(".playsit");
-  const kept = () => p.evaluate(() => import("/js/store.js").then((m) => { const d = m.get("meta", "play"); return { hands: d.stats.hands, graded: d.stats.graded, won: d.stats.won, run: d.run.length, answers: m.all("sessions").reduce((n, s) => n + (s.hands || []).length, 0), g: JSON.parse(d.g) }; }));
+  const kept = () => p.evaluate(() => import("/js/store.js").then((m) => { const d = m.get("meta", "play"); return { hands: d.stats.hands, graded: d.stats.graded, won: d.stats.won, run: d.run.length, text: JSON.stringify(m.all("sessions")), g: JSON.parse(d.g) }; }));
   const ready = () => p.waitForSelector(".playacts .act:not([disabled])");
   const mine = () => p.$$eval(".playstage .mine .card, .playstage .hero .card", (l) => l.map((c) => c.textContent).join(" "));
 
@@ -44,7 +44,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
           ok(/Before: \w+/.test(await p.innerText("body")), "before and now are told");
           await p.waitForTimeout(1500);
           const then = await kept();
-          ok(["hands", "graded", "won", "run", "answers"].every((x) => then[x] === was[x]), `nothing of it is counted (${JSON.stringify([was, then].map((x) => [x.hands, x.graded, x.won, x.run, x.answers]))})`);
+          // Late answers for the hand before may still come in, so the replay is told by its own id.
+          ok(["hands", "won", "run"].every((x) => then[x] === was[x]) && was.text.includes(was.g.id) && !then.text.includes(now.g.id), `nothing of it is counted (${JSON.stringify([was, then].map((x) => [x.hands, x.won, x.run]))})`);
           await p.reload();
           await p.waitForSelector(".nexthand, .playacts .act:not([disabled])");
           ok((await kept()).hands === was.hands, "nor after a reload");
