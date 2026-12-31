@@ -27,6 +27,7 @@ import { inOrder, nextCard, putOff } from "./review-cards.js";
 import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, HARDNESS, canHard, choice, endlessMix, fits, hardness, suits } from "./mix.js";
 import { hardSay, lookOf } from "./habits.js";
+import { lately, turnSay } from "./pre-sheet.js";
 import { holding } from "./multiway-lib.js";
 import { hint, why as reasonsOf } from "./why.js";
 import { SPOTS, layout } from "./retest.js";
@@ -145,7 +146,7 @@ class Feed {
     this.pump();
   }
   opt(hurry) {
-    return { avoid: new Set(this.avoid), flops: boards(), turns: turnsHad(), signal: this.abort.signal, fast: hurry };
+    return { avoid: lately(this.avoid), flops: boards(), turns: turnsHad(), signal: this.abort.signal, fast: hurry, ...(this.back && { back: true }) }; // `back`: the player goes through the hard hands once more
   }
   take(d) {
     if (this.fits && !this.fits(d)) return; // the player has chosen something else meanwhile
@@ -653,6 +654,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead } = {}) {
   // Looks and is stands with the verdict. On a phone it takes the place of how often the solver does it (.pr-ontile): the tile above has that share.
   const looksEl = looks && (([, say, why]) => h("span.pr-looks", say, why && h("span", why), "."))(/^([^:]*)(: .*)?\.$/.exec(looks));
   const onTile = looks && Math.abs((simple ? 0 : share(mine) - d.freq[i])) < 0.01 && [`The solver does this ${pct(share(mine))} of the time`, `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`, `${cap(word(mine))} is almost never the solver's play`].includes(cost1);
+  const turned = !fresh && !e.since && counts(g) && turnSay(d.turn); // where the same hand is the other way round
   // One idea that comes back and a word on how rough the answer is: one paragraph.
   const rough = d.wide && !d.proxy && !d.doubt && WIDE;
   const body = h("div");
@@ -669,6 +671,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead } = {}) {
         : e.since.tied === "rough" ? "Since then we found that this hand is not measured well enough to call that wrong, so it would not be graded now." : e.since.tied ? "Since then this hand was measured to be close, so it would not be graded now." : "The solver's answer for this hand looks uncertain today, so it would not be graded now.")
         : h("span.num", g.score < 100 && best !== mine && !d.marks && ["Better: ", h("b", [best, ...betterThan(d, i, { simple: kinds }).map((j) => groups.find((x) => x.all.includes(j)))].filter((x, k, l) => x !== mine && l.indexOf(x) === k && (k === 0 || kindOf(d.acts[x.i]) !== kindOf(d.acts[top]))).map(word).join(" or ")), ". "], onTile ? h("span.pr-ontile", cost1) : cost1, looksEl)),
     lead && h("p.pr-soon", h("b", lead), rough && [" ", h("span.soft", rough)]),
+    turned && h("p.pr-better.pr-turned", unit().text(turned)),
     planned,
     thinking?.el,
     sizes && h("p.pr-better", sizes),
@@ -678,6 +681,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead } = {}) {
     // Without a grade the line above and the reason below say the same already: once is enough.
     d.rough && !d.marks && !d.proxy && (counts(g) || !offLine(d)) && h("p.soft", ...(counts(g) ? ["The solver seldom takes this line, so this answer"] : [RARE_SAYS, " It"]), " does not count towards your progress."),
     d.doubt && h("p.soft", d.doubt),
+    d.before && h("p.soft.pr-before", "You had this very hand a while ago."),
     d.twice && h("p.soft.pr-twice", "You had just seen this hand, so it does not count towards your progress."),
     d.note && h("p.soft", unit().text(d.note)),
     coach.el, rest, tools,
@@ -907,7 +911,14 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const d = upcoming || (now && !now.e && now.d);
     if (!hand && (!d || !feed.fits(d)) && !now?.e) next();
   }
-  const toAdapts = () => btn(".main", "Switch to Adapts", () => (setSetting("hardness", "adapts"), changeHard()));
+  const toAdapts = (cls = ".main") => btn(cls, "Switch to Adapts", () => (setSetting("hardness", "adapts"), changeHard()));
+  /** The hard hands are used up: the same ones once more, the longest ago first let in. */
+  const onceMore = () => btn("", "Play them again", () => {
+    feed.back = true;
+    feed.mix?.turn();
+    next();
+  });
+  const toBlind = () => btn(".main", "Hard hands in the big blind", () => go("practice", { drill: "bb-defend" }));
   const toBoth = () => btn("", "Switch to all streets", () => {
     setSetting("endless", "both");
     changeStreets();
@@ -915,6 +926,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     if (!feed.waiting.length) next();
   });
 
+  let roundSaid = false; // that hands come round again is said once in a run
   let lookBack = null; // the look back at the end of a run
   const calm = () => {
     hush();
@@ -958,7 +970,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const text = troubleSay(e);
     fill(stage, h("div.load", { role: "alert" }, h("h2", e?.offLine ? "This hand ends here" : e?.spent ? "No more hard hands for now" : "No spot this time"), h("p", text)));
     fill(fb);
-    fill(dock, e?.spent ? toAdapts() : e?.newer ? btn(".main", "Load the page again", () => (window.pokeyLoad || (() => location.reload()))((x) => toast(x))) : btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), mode === "endless" && choice() === "post" && toBoth(), partly() && chosen.whole && btn("", "Deal all of it", dealAll), btn("", "Choose another drill", finish));
+    fill(dock, e?.spent ? (mode === "drill" && chosen.id === "open" ? [toBlind(), toAdapts("")] : toAdapts()) : e?.newer ? btn(".main", "Load the page again", () => (window.pokeyLoad || (() => location.reload()))((x) => toast(x))) : btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), e?.again && onceMore(), mode === "endless" && (choice() === "post" || (e?.spent && choice() === "pre")) && toBoth(), partly() && chosen.whole && btn("", "Deal all of it", dealAll), btn("", "Choose another drill", finish));
   };
 
   /** A custom drill of which only the reliable part is dealt (trust.js), and the way to the rest. */
@@ -1132,6 +1144,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
       d.lead && h("p.soft", d.lead === true ? "The next spot after the flop is still being solved. Meanwhile, a decision that leads to one." : ""),
       d.again && h("p.soft", "You missed this idea before. Same thinking, new cards."),
+      d.round && !roundSaid && (roundSaid = true) && h("p.soft.pr-round", "You have had all the hard hands of this kind. Some of them come round again from here on."),
       chosen?.spec?.study && !run.all.length && h("p.soft.pr-mixed", chosen.blurb),
       WAYS.has(chosen?.id) && !d.picked && !run.all.length && h("p.soft.pr-mixed", "With most single hands here a bet and a check are both fine. What matters is how often you bet, so that is counted too."),
       partly() && h("p.soft.pr-part", partly(), " ", chosen.whole && h("button.btn.small.quiet", { type: "button", onclick: dealAll }, "Deal all of it")),
@@ -1218,7 +1231,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       onSimilar: !good && counts(e.g) && mode !== "hand" && !test ? () => like(e) : null,
       onMatch: mode !== "hand" && !test ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
-      lead: d.soon && `Same idea as ${plural(count - d.soon.asked, "hand")} ago${counts(e.g) ? (good ? ", right this time" : ", missed again") : ""}.`,
+      lead: d.soon && `${d.moved ? `The hand from ${plural(count - d.soon.asked, "hand")} ago in another spot` : `Same idea as ${plural(count - d.soon.asked, "hand")} ago`}${counts(e.g) ? (good ? ", right this time" : ", missed again") : ""}.`,
     }), e.memory === "missed" && saved, e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."), !up && stand);
     if (!later) note(d, counts(e.g) ? good : null); // an uncertain one is done with, but neither right nor wrong
     keep(null);
@@ -1307,8 +1320,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const seek = async (tries = 6) => {
       const d = await like();
       if (!e.d.picked || !d) return d;
-      const look = lookOf(d);
-      return look.hard && fit(d) ? Object.assign(d, { look, picked: true }) : tries > 1 && !feed.abort.signal.aborted ? seek(tries - 1) : null;
+      const look = Object.assign(lookOf(d), d.moved && { twin: true });
+      return (look.hard || d.moved) && fit(d) ? Object.assign(d, { look, picked: true }) : tries > 1 && !feed.abort.signal.aborted ? seek(tries - 1) : null;
     };
     return seek().then((d) => {
       if (!fit(d)) return drop();

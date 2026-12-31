@@ -25,7 +25,7 @@ export const hardness = () => (!isBeginner() && store.get("meta", "settings")?.h
 export const canHard = (d) => !!d && !d.multi && !d.own && !d.spec?.study;
 /** Was a spot dealt for the choice as it stands? */
 export const suits = (d) => d.kind === "question" || !!d.picked === (hardness() === "hard");
-const ALL_SEEN = "You have seen all the different hard hands we have ready for this choice. Choose Adapts for every kind of hand, or come back when there are more.";
+const ALL_SEEN = "You have had all the hard hands we have ready for this choice.";
 
 const AIM = 0.6; // share of new spots after the flop with Both; the later streets of a hand played on come on top
 const LATER = 3; // turn and river spots kept ready
@@ -132,7 +132,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     if (hardness() === "hard") {
       // A drill may run out of hard hands. Then another one, and when none is left that is said, never the same hands again.
       const [pre, post] = [early().length, after().length];
-      if (!(c === "pre" ? pre : c === "post" ? post : pre + post)) throw Object.assign(new Error(ALL_SEEN), { spent: true });
+      if (!(c === "pre" ? pre : c === "post" ? post : pre + post)) throw Object.assign(new Error(ALL_SEEN), { spent: true, again: c !== "post" }); // those before the flop can be gone through once more
       if (c === "both" && !(pre && post)) c = pre ? "pre" : "post";
     }
     if (c === "pre" || (c === "both" && ((n <= 4 && opening()) || !next.wantsPost(pr)))) return before(opt);
@@ -214,6 +214,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
   };
   mix.turn = () => {
     next.turn();
+    done.clear();
     later.splice(0, later.length, ...later.filter(suits));
     if (choice() === "pre") {
       work.abort();

@@ -30,6 +30,7 @@ import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, ha
 import { CHECKED_RAISES, SURE, onlySure, sureLine } from "./trust.js";
 import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
 import { lookOf, raiserOf, sayings } from "./habits.js";
+import { sheetOf } from "./pre-sheet.js";
 import { leanIn } from "./lean.js";
 import { hinted, noLonger } from "./guessed-answers.js";
 import { MULTI_DRILLS, pots, potsIn, replayMulti, similarMulti, stockMulti } from "./multiway.js";
@@ -140,10 +141,19 @@ const AIMS = {
 };
 /** Drills where nearly every hand that is not trivial is a hard one: so many more of the look-alikes there, and fewer hard hands. */
 const LURING = { draws: 0.12, "vs-raise": 0.1 };
+/**
+ * First in, before the flop. Only about two dozen opens are hard and sure, all of them raises, and with every other hand what looks right is right. So with fewer of them than half,
+ * going by looks wins, and with fewer clear folds beside them always raising does.
+ */
+const OPENS = { 2: { hard: 0.44, twin: 0.42 }, 3: { hard: 0.5, twin: 0.42 }, hard: { hard: 0.5, twin: 0.5 } };
+/** A hand of before may come again on Adapts once so many others have come since, where the hard ones are used up. On Hard only if the player asks for it (`opt.back`). Every hand dealt then says that they come round
+ * (`d.round`), and only after the answer which one it was (`d.before`): told sooner, it would give away that the hand is not what it looks like. */
+const AGAIN = 60;
 /** What the next deal looks for: "hard", "twin", "live" (not one that every habit gets right) or null, as it comes. */
-function aimOf(opt, street = 0, id = "") {
+function aimOf(opt, street = 0, id = "", first = false) {
   if (opt.clear || isBeginner()) return null;
-  const at = AIMS[opt.hard ? "hard" : clamp(Math.round(opt.level || 2), 1, 3)];
+  const lv = opt.hard ? "hard" : clamp(Math.round(opt.level || 2), 1, 3);
+  const at = { ...AIMS[lv], ...(first && OPENS[lv]) };
   const a = { ...at, ...(street > 1 ? at.late : street > 0 && at.flop) };
   const more = opt.hard ? 0 : Math.min(a.hard, LURING[id] || 0);
   [a.hard, a.twin] = [a.hard - more, a.twin + more];
@@ -151,10 +161,11 @@ function aimOf(opt, street = 0, id = "") {
   return x < a.hard ? "hard" : x < a.hard + a.twin ? "twin" : Math.random() < a.dull ? null : "live";
 }
 /** Which of these hands of one spot fit: `looks` from lookOf(), null for a hand that is out. A twin needs a hard hand beside it that looks the same;
+ * `all`: the same hands with those the player has had, which still count as the hard one beside it. `turned(i)`: is it hard in another spot, where the answer is the other way round? That is the best look-alike of all.
  * `loose`: where no place has one (flop bets seldom do), a hand that only some of the simple players get wrong and the basic rules get right. */
-function fitting(aim, looks, loose) {
-  const lures = aim === "twin" && new Set(looks.filter((l) => l?.hard).map((l) => l.look));
-  return looks.map((l) => !!l && (aim === "hard" ? l.hard : aim === "twin" ? l.plain && !l.hard && (loose ? !l.trivial : lures.has(l.look)) : !l.trivial));
+function fitting(aim, looks, loose, all = looks, turned = null) {
+  const lures = aim === "twin" && new Set(all.filter((l) => l?.hard).map((l) => l.look));
+  return looks.map((l, i) => !!l && (aim === "hard" ? l.hard : aim === "twin" ? l.plain && !l.hard && (loose ? !l.trivial : lures.has(l.look) || !!turned?.(i)) : !l.trivial));
 }
 const fitsAim = (aim, l) => (aim === "hard" ? l.hard : aim === "twin" ? l.plain && !l.hard : !l.trivial);
 /** How often each kind of play is the answer among hard hands, so that it cannot be guessed by what hard hands mostly want: about as in all others, with fewer raises over a bet. */
@@ -178,7 +189,8 @@ const somewhat = (c) => ((x, y) => x === y || suit(c[0]) === suit(c[1]) || (x - 
 /** Shares of these answers as they come. */
 const asDealt = (w, best) => w.reduce((m, x, i) => (x > 0 && best[i] && (m[best[i]] = (m[best[i]] || 0) + x), m), {});
 const NOTHING_HARD = "You have seen the different hard hands we have here. More come up in other drills, or choose Adapts for every kind of hand.";
-const spent = () => Object.assign(new Error(NOTHING_HARD), { spent: true });
+/** `n`: how many hard hands the drill had, where that is known; `first`: opens. `again`: can the same ones be dealt once more? */
+const spent = (n, first) => Object.assign(new Error(n ? `You have had all ${n} hard hands we have here, and hands that look like them.${first ? " There are so few because most opens are either plain or too close to grade." : ""}` : NOTHING_HARD), { spent: true, ...(n && { again: true }) });
 /** What practice keeps with a decision of how hard it is. */
 const withLook = (d, opt, aim) => Object.assign(d, { look: d.multi ? null : Object.assign(lookOf(d), aim === "twin" && { twin: true }), ...(opt?.hard && { picked: true }) });
 
@@ -296,6 +308,33 @@ export const UNTRAINED = "The charts have no answers of their own for seven and 
 /** Can only the reliable spots of a description be dealt, because the charts are not trained for its table? */
 const onlyFolded = (s) => s.seats > 6 && bigNow() === false;
 
+/** How much more a look-alike counts that is one because the same hand is the other way round from another seat or against another raise, or that some simple player gets wrong. */
+const TURNED = 5;
+const fitsLine = (plan, line) => plan.length === line.length && plan.every((t, i) => (t === R ? line[i][0] === "r" : t === line[i]));
+/** Every question of the sure spots at a table of n (pre-sheet.js). */
+const bookOfPre = (n) => sheetOf(n, linesOf(n).filter((l) => sureLine(l.line, { n })), async (line, k) => {
+  const pf = await openingChart(line, preOpt(100, n));
+  if (pf.over || !pf.known || !pf.grid || disorder(pf) > ROUGH || pf.seats[pf.seat].reach[k] < 0.03 || outOfOrder(pf, k) !== null) return null;
+  const d = await preflopSpot(pf, line, 100, COMBOS[classCombos(k)[0]]);
+  return d && !doubtful(d) ? d : null;
+}, `${store.get("meta", "settings")?.opens || ""}`);
+/** Deals fewer hands that came up lately with the same answer, from another seat or against another raise: there is nothing new in them. More of those where it turns: the pair is
+ * what teaches that seat and price decide. (page, k) -> a weight. */
+function metLately(book, avoid) {
+  const last = new Map();
+  for (const sig of [...(avoid || [])].slice(-60)) {
+    const i = sig.lastIndexOf(":");
+    const [s, k] = [book.find((x) => x.key === sig.slice(0, i)), sig.slice(i + 1)];
+    if (s) last.set(k, [...(last.get(k) || []), s]);
+  }
+  return (page, k) => {
+    const l = last.get(className(k));
+    const me = page.hands[k]?.best;
+    if (!l || !me) return 1;
+    return l.some((s) => s.hands[k] && (s.hands[k].best === "fold") === (me === "fold")) ? 0.2 : 5;
+  };
+}
+
 /** Deal a preflop decision from some lines. `hands(cards, board)` can restrict the hand. `opt.clear`: only hands clear enough for that step (beginner.js). */
 async function preflopDeal(what, opt) {
   const { id, stacks, hands } = what;
@@ -307,40 +346,75 @@ async function preflopDeal(what, opt) {
   let reached = false;
   const { clear } = opt;
   // Before the flop the hard hands are nearly all ones to play: the good-looking folds are too close to grade. So more of their look-alikes go with them.
-  let aim = opt.tells ? null : opt.hard ? "hard" : aimOf(opt);
-  if (aim === "hard" && Math.random() < (opt.hard ? 0.5 : 0.24)) aim = "twin";
+  const first = lines.every((l) => l.spot === "rfi");
+  let aim = opt.tells ? null : aimOf(opt, 0, "", first);
+  if (!first && !opt.hard && aim === "hard" && Math.random() < 0.24) aim = "twin";
   // Against 2.5 bb hardly a fold is a hard one, so somebody who always calls would be right on most hands but the plain ones: the look-alikes there are nearly all folds, and come more often.
   const blind = id === "bb-defend";
-  if (blind && aim === "live" && Math.random() < 0.6) aim = Math.random() < 0.3 ? "hard" : "twin";
+  if (blind && aim === "live" && Math.random() < 0.4) aim = Math.random() < 0.3 ? "hard" : "twin";
+  // All the sure spots of this drill, looked through as a whole: what is left of the hard hands, and where the answer for a hand turns.
+  const book = only && aim ? (await bookOfPre(n)).filter((s) => lines.some((l) => l.hero === s.hero && fitsLine(l.line, s.line))) : null;
+  // Of a drill with few hands half are enough to wait for, or there would be nothing to play again.
+  const had = book && (opt.back || !opt.hard) ? [...(opt.avoid || [])].filter((sig) => !opt.back || book.some((s) => sig.startsWith(`${s.key}:`))) : [];
+  const old = new Set(had.slice(0, Math.max(0, had.length - (opt.back ? Math.min(AGAIN, Math.floor(had.length / 2)) : AGAIN))));
+  let round = false; // are hands of before let in?
+  const gone = (sig) => !!opt.avoid?.has(sig) && !(round && old.has(sig));
+  const mine = (s, k) => !!s.hands[k] && (!hands || classCombos(k).some((c) => hands(COMBOS[c], [])));
+  const sigAt = (s, k) => `${s.key}:${className(k)}`;
+  // First in, every seat asks the same question, so the hard hand that a look-alike goes with may be another seat's: the first seat has none of its own, and would hardly come up.
+  // Not for plain folds, or it would be nothing but those there.
+  const elsewhere = new Set(first && book ? book.flatMap((s) => s.hands.flatMap((l) => (l?.hard ? [l.look] : []))) : []);
+  const likes = (s) => (k) => s.turns[k] || (!s.hands[k].trivial && elsewhere.has(s.hands[k].look));
+  const leftOf = (kind) => new Map(book.map((s) => {
+    const fit = fitting(kind, s.hands, false, s.hands, likes(s));
+    return [s, fit.some((x, k) => x && mine(s, k) && !gone(sigAt(s, k)))];
+  }));
+  if (book && aim !== "live") {
+    const all = sum(book.map((s) => s.hands.filter((l, k) => l?.hard && mine(s, k)).length));
+    const any = () => [...leftOf("hard").values()].some(Boolean);
+    if (!any()) round = true;
+    if (!any()) {
+      if (opt.hard) throw spent(all, first);
+      aim = "live";
+    }
+  }
+  const met = book && metLately(book, opt.avoid);
   const last = clear ? 60 : opt.hard ? 80 : aim ? 40 : 20;
-  const wish = answerFor(aim, 14, blind && aim === "twin" && { ...EVEN, facing: { fold: 0.9, call: 0.07, raise: 0.03 } });
+  const wish = answerFor(aim, 14, blind && (aim === "twin" || only) && { ...EVEN, facing: aim === "twin" ? { fold: 0.9, call: 0.07, raise: 0.03 } : { fold: 0.12, call: 0.6, raise: 0.28 } });
   for (let go = 0; go < last; go++) {
-    const plan = lines[draw(lines.map((l) => ((opt.wide === false && loosely(l.line, n)) || (only && !sureLine(l.line, { n })) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
+    // Where it is known which spots have such a hand, one of those; otherwise any of the drill.
+    const left = book && aim && leftOf(aim);
+    const from = left && book.filter((s) => left.get(s));
+    const often = (s) => (s.to === 2.5 ? 2 : 1) * (opt.pos?.[names[s.hero]] ?? 1) * sum(lines.map((l) => (l.hero === s.hero && fitsLine(l.line, s.line) ? l.w : 0)));
+    const spot = from?.length ? from[draw(from.map(often))] : null;
+    const plan = spot || lines[draw(lines.map((l) => ((opt.wide === false && loosely(l.line, n)) || (only && !sureLine(l.line, { n })) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
     const stack = only ? 100 : pick(stacks || [100, 100, 100, 100, 100, 100, 60, 150]);
-    const line = await sizeLine(plan.line, stack, n, what.live);
+    const line = spot ? [...spot.line] : await sizeLine(plan.line, stack, n, what.live);
     const pf = line && (await openingChart(line, preOpt(stack, n)));
     if (!pf || pf.over || !pf.known || !pf.grid || pf.seat !== (plan.hero + 2) % n || disorder(pf) > ROUGH) continue;
     const reach = pf.seats[pf.seat].reach;
     const hard = preflopHardness(pf.grid);
     const at = { s: 0, k: preKey(line, stack, n), p: names[plan.hero], acts: pf.acts, b: [] };
     const lv = levelOf(opt);
+    const page = book?.find((s) => s.key === at.k);
     const w = pf.grid.map((q, k) => {
       const fr = reach[k] >= 0.03 && gridFreq(pf, k);
       // Hands where the chart contradicts itself are noise, and nobody should be graded by that.
       if (!fr || outOfOrder(pf, k) !== null || (hands && !classCombos(k).some((c) => hands(COMBOS[c], [])))) return 0;
       reached = true;
-      if (opt.avoid?.has(`${preKey(line, stack, n)}:${className(k)}`)) return 0;
+      if (gone(`${preKey(line, stack, n)}:${className(k)}`)) return 0;
       const want = wanted(opt.tells, at, { cards: COMBOS[classCombos(k)[0]], freq: fr, ev: null, hard: hard[k] });
-      return reach[k] * classSize(k) * (hands ? 1 : lv[hard[k]]) * against(opt.tend, pf.acts, fr) * want;
+      return reach[k] * classSize(k) * (hands ? 1 : lv[hard[k]]) * against(opt.tend, pf.acts, fr) * want * (page ? met(page, k) : 1);
     });
     if (!sum(w)) continue;
     // Hands of the kind that is wanted, as long as there are any; the last tries take what comes, but not where the player asked for hard ones.
     if (go === last / 2 && (aim === "twin" || (aim && !opt.hard))) aim = opt.hard ? "hard" : "live"; // no look-alikes left
     const seek = aim && (opt.hard || go < last - 5);
     if (seek) {
-      const looks = pf.grid.map((_, k) => (w[k] > 0 ? lookOf(preflopDecision(pf, line, COMBOS[classCombos(k)[0]], { freq: gridFreq(pf, k) })) : null));
+      const looks = page ? page.hands.map((l, k) => (w[k] > 0 ? l : null)) : pf.grid.map((_, k) => (w[k] > 0 ? lookOf(preflopDecision(pf, line, COMBOS[classCombos(k)[0]], { freq: gridFreq(pf, k) })) : null));
       const best = looks.map((l) => l?.best);
-      const fit = fitting(aim, looks);
+      const fit = fitting(aim, looks, false, page?.hands, page && likes(page));
+      if (aim === "twin" && page) fit.forEach((x, k) => x && (page.turns[k] || !looks[k].trivial) && (w[k] *= TURNED));
       // A look-alike to fold should be one somebody might play: J7 offsuit, not 72.
       const near = aim === "twin" && fit.map((x, k) => x && (best[k] !== "fold" || somewhat(COMBOS[classCombos(k)[0]])));
       const ok = (near && wish(near, best, pf.acts, !pf.raises)) || wish(fit, best, pf.acts, !pf.raises);
@@ -363,6 +437,7 @@ async function preflopDeal(what, opt) {
     if (easy) d.step = clear.n;
     if (seek && d && !fitsAim(aim, lookOf(d))) continue; // what the answers are worth is known only now
     if (d) withLook(d, opt, aim);
+    if (d && page) Object.assign(d, { turn: page.turns[k] }, round && { round, before: !!opt.avoid?.has(d.sig) });
     if (d && ((go > 12 && !only) || !doubtful(d))) return Object.assign(d, { hard: hard[k] }); // nobody learns from an uncertain answer
   }
   if (opt.hard && reached) throw spent();
@@ -1434,11 +1509,36 @@ export async function similar(a, opt = {}) {
   }
   return replay(a, { background: !opt.now, signal: opt.signal });
 }
+/**
+ * A hand that was missed, in another spot: from another seat or against another raise. As often one where the answer is the other way round as one where it is the same, as far as there are both,
+ * so that coming back tells nothing. Only spots Practice may deal (trust.js) and clear answers. null where there is none, or `a` itself is no such spot.
+ */
+async function moved(a, was, opt) {
+  const { line, stack, players: n = 6, stacks } = readPreKey(a.k);
+  if (stacks || !sureLine(line, { n, stack })) return null;
+  const k = classOf(...a.c);
+  const book = await bookOfPre(n);
+  const at = book.find((s) => s.key === was.key);
+  const me = at?.hands[k];
+  if (!me) return null;
+  const l = book.filter((s) => s !== at && !s.to === !at.to && s.hands[k]?.clear && !s.hands[k].trivial && !opt.avoid?.has(`${s.key}:${className(k)}`));
+  const same = (s) => (s.hands[k].best === "fold") === (me.best === "fold");
+  const [on, off] = [l.filter(same), l.filter((s) => !same(s))];
+  const from = !on.length ? off : !off.length ? on : Math.random() < 0.5 ? on : off;
+  if (!from.length) return null;
+  const s = pick(from);
+  const c = pick(classCombos(k).filter((x) => x !== combo(...a.c)));
+  const pf = await openingChart(s.line, preOpt(100, n));
+  const d = c === undefined ? null : await preflopSpot(pf, s.line, 100, [...COMBOS[c]].reverse(), a.d);
+  return d && Object.assign(d, { moved: true, turn: s.turns[k] });
+}
 async function alike(a, opt) {
   try {
     if (String(a.k).startsWith("mw|")) return await similarMulti(a, opt);
     if (String(a.k).startsWith("pf|")) {
       const was = await replay(a);
+      const other = opt.other && !narrow() && (await moved(a, was, opt));
+      if (other) return other;
       const pf = was.view;
       const reach = pf.seats[pf.seat].reach;
       const k = classOf(...a.c);
