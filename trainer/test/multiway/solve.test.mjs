@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { load, stop } from "../tutor/app.mjs";
 
 const L = await load("multiway-lib.js");
+L.TURNS.shown = true; // turns solved on the device are not shown for now (hidden-turns.test.mjs); this is about how they are solved
 const S = await load("multiway-solve.js");
 const MW = await load("multiway.js");
 const D = await load("drills.js");

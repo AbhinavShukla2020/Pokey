@@ -14,7 +14,7 @@ import { leanFact, leanIn } from "./lean.js";
 import { crowd, crowdFacts, isCrowd } from "./crowd.js";
 import { overcome } from "./retest.js";
 import { guessedIn } from "./guessed-answers.js";
-import { gradeStored } from "./size-mark.js";
+import { gradeStored, wrongSize } from "./size-mark.js";
 
 /** Only the latest answers in each group count, so a leak that has been fixed goes away. */
 const RECENT = 150;
@@ -379,7 +379,7 @@ export function mistakeText(h) {
   const side = o?.turned ? h.x.findIndex((a) => kindOf(a.t) === o.side) : -1;
   const best = side >= 0 ? side : h.f.indexOf(Math.max(...h.f));
   const say = (i) => (h.x[i].t === "b" ? "bet" : DO[kindOf(h.x[i].t)]) + (h.x[i].to ? " " + h.x[i].to : "");
-  return `${h.c?.length === 2 ? className(classOf(...h.c)) : "A hand"}${h.p ? " in " + h.p : ""}, ${h.n || h.d}${h.b?.length ? " on " + prettyAll(h.b) : ""}: chose ${say(h.a)}, ${o?.turned ? `the better play is ${say(best)}` : `solver ${say(best)} ${h.f[best]}%`}${nearWord(h, h.a) && `, ${nearWord(h, h.a)}`}${h.l ? `, ${h.l.toFixed(2)} bb lost` : ""}`;
+  return `${h.c?.length === 2 ? className(classOf(...h.c)) : "A hand"}${h.p ? " in " + h.p : ""}, ${h.n || h.d}${h.b?.length ? " on " + prettyAll(h.b) : ""}: chose ${say(h.a)}, ${o?.turned ? `the better play is ${say(best)}` : `solver ${say(best)} ${h.f[best]}%`}${nearWord(h, h.a) && `, ${nearWord(h, h.a)}`}${wrongSize(gradeStored(h)) ? ", right play, only the size is wrong" : ""}${h.l ? `, ${h.l.toFixed(2)} bb lost` : ""}`;
 }
 
 /* ---------- drills made from the results, without Claude ---------- */

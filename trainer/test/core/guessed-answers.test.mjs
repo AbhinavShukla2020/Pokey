@@ -48,7 +48,7 @@ test("the table's running totals leave the same answers out, once", async () => 
   const was = JSON.stringify(sessions);
   const stats = { hands: 20, won: 10, evLost: 7.5, graded: 4, mistakes: 3, ungraded: 1, by: { best: 1, mistake: 2, blunder: 1 } };
   const now = cleaned(stats, sessions, { n: 6, kind: "mix" });
-  assert.deepEqual(now, { ...stats, evLost: 3.5, graded: 2, mistakes: 2, ungraded: 3, by: { best: 0, mistake: 2, blunder: 0 }, clean: 3 });
+  assert.deepEqual(now, { ...stats, evLost: 3.5, graded: 2, mistakes: 2, ungraded: 3, by: { best: 0, mistake: 2, blunder: 0 }, clean: 4 });
   assert.equal(cleaned(now, sessions, { n: 6, kind: "mix" }), now, "not taken off twice");
   assert.equal(lifetime(sessions).evLost, 12.5, "an answer the app was not sure of never went into the total");
   assert.equal(JSON.stringify(sessions), was);
@@ -56,7 +56,7 @@ test("the table's running totals leave the same answers out, once", async () => 
   const bb = (r, g) => at("d1", `f f f ${r} f`, [84, 0, 16], { l: 0, g });
   const three = { start: 4, play: play({}), hands: [bb("r3", "mistake"), bb("r2.5", "mistake"), bb("r2", "best")] };
   const old = { ...now, hands: 30, graded: 5, mistakes: 4, by: { best: 1, mistake: 4, blunder: 0 }, clean: 2 };
-  assert.deepEqual(cleaned(old, [...sessions, three], { n: 6, kind: "mix" }), { ...old, graded: 3, mistakes: 3, ungraded: 5, by: { best: 0, mistake: 3, blunder: 0 }, clean: 3 });
+  assert.deepEqual(cleaned(old, [...sessions, three], { n: 6, kind: "mix" }), { ...old, graded: 3, mistakes: 3, ungraded: 5, by: { best: 0, mistake: 3, blunder: 0 }, clean: 4 });
   // A guess at another table is not taken off this one.
   assert.equal(cleaned({ ...stats, hands: 10, graded: 1, evLost: 2 }, [{ ...one, start: 9 }, two], { n: 6, kind: "mix" }).evLost, 2);
   assert.equal(cleaned(stats, sessions, { n: 4, kind: "mix" }).evLost, 7.5);

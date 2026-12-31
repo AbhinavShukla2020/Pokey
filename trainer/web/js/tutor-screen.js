@@ -13,7 +13,8 @@ import { settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { analyse, analysisFacts, mistakeText } from "./leaks.js";
 import { nextLesson } from "./next.js";
-import { GRADES } from "./model.js";
+import { GRADES, labelOf } from "./model.js";
+import { storedAs } from "./size-mark.js";
 import { pokerTable, tableTop } from "./table.js";
 import { dropNote, dropNotes, notes } from "./coach-notes.js";
 import { openBuilder, openText } from "./hand-builder.js";
@@ -104,7 +105,7 @@ export function show(el, opt = {}) {
       seat,
       h("div.tf-dock", tiles(spotTiles(m, settings().showEv)),
         h("button.btn.main", { type: "button", onclick: talk }, "Talk it through"),
-        h("p.tf-said", h("b", { class: toneOf(m.g) }, GRADES[m.g]?.label || "Mistake"), m.l >= 0.005 ? `, ${unit().money ? unit().say(m.l) : `${m.l.toFixed(2)} bb`} lost` : "")));
+        h("p.tf-said", h("b", { class: toneOf(storedAs(m)) }, GRADES[m.g] ? labelOf(storedAs(m)) : "Mistake"), m.l >= 0.005 ? `, ${unit().money ? unit().say(m.l) : `${m.l.toFixed(2)} bb`} lost` : "")));
   }
   function empty() {
     const slot = () => h("span.tf-slot", icon(PLUS));

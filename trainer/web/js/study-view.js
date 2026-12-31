@@ -1,9 +1,9 @@
 // Ways to look at one decision after the flop: views of the chart, filters that combine, and a hand's own numbers.
 import { h, fill, pct, sum } from "./util.js";
-import { COMBOS, SUITS, className, rank, suit } from "./cards.js";
+import { COMBOS, SUITS, className, parse, pretty, rank, suit } from "./cards.js";
 
 import { mixFill } from "./grid.js";
-import { cardsText } from "./study-parts.js";
+import { cardsText, holder, holdsOf, rankWord } from "./study-parts.js";
 import { actLabel, amount, classes, count, DRAWS, ev2, evIn, evs, evShort, families, FAMILIES, handKinds, members, mixLine, num, shade, share } from "./study-kit.js";
 
 const NC = COMBOS.length;
@@ -16,16 +16,18 @@ export const viewsFor = (v, acting) => VIEWS.filter(([k, , who, before]) => (act
 
 /* ---------- filters ---------- */
 
-export const noFilter = () => ({ kinds: [], draws: [], hi: [], lo: [], act: null, ev: null, eq: null });
-export const filtered = (f) => f.kinds.length + f.draws.length + f.hi.length + f.lo.length + (f.act ? 1 : 0) + (f.ev ? 1 : 0) + (f.eq ? 1 : 0);
+export const noFilter = () => ({ kinds: [], draws: [], hi: [], lo: [], holds: [], act: null, ev: null, eq: null });
+export const filtered = (f) => f.kinds.length + f.draws.length + f.hi.length + f.lo.length + (f.holds?.length || 0) + (f.act ? 1 : 0) + (f.ev ? 1 : 0) + (f.eq ? 1 : 0);
 /** Which combos match every part of a filter: (combo) -> boolean. Choices within a part add up. eq: Map(combo -> equity), once it is known. */
 export function matcher(f, v, node, eq) {
   const kinds = handKinds(v.board);
+  const holds = f.holds?.length ? holder(f.holds, v.board) : null; // a spot kept from before has no such part
   return (c) => {
     const k = kinds[c];
     if (!k) return false;
     if (f.kinds.length && !f.kinds.some((x) => x === k.family || x === `${k.family}.${k.kind}`)) return false;
     if (f.draws.length && !f.draws.some((d) => (d === "none" ? !k.draws.length : k.draws.includes(d)))) return false;
+    if (holds && !holds(c)) return false;
     if (f.hi.length || f.lo.length) {
       const [a, b] = [...COMBOS[c]].sort((x, y) => rank(y) - rank(x) || suit(y) - suit(x)).map((x) => SUITS[suit(x)]);
       const fits = (x, y) => (!f.hi.length || f.hi.includes(x)) && (!f.lo.length || f.lo.includes(y));
@@ -79,8 +81,8 @@ export function totals(v, reach, combos) {
 }
 export const everyCombo = Array.from({ length: NC }, (_, c) => c);
 
-/** The settings of a filter as buttons. change(filter) is told of every new one. p: whose range. */
-export function filterPanel(f, { v, acting, span, change, p = acting ? v.player : 1 - v.player }) {
+/** The settings of a filter as buttons. blockers: also by the cards held. change(filter) is told of every new one. p: whose range. */
+export function filterPanel(f, { v, acting, span, change, blockers = false, p = acting ? v.player : 1 - v.player }) {
   const kinds = handKinds(v.board);
   const reach = v.reach[p];
   const there = new Map();
@@ -100,6 +102,13 @@ export function filterPanel(f, { v, acting, span, change, p = acting ? v.player 
       there.has("draw") && chip("kinds", "draw", "Draws without a pair"), [...(there.get("air") || [])].sort((a, b) => a[1] - b[1]).map(([name]) => chip("kinds", `air.${name}`, name))),
     v.street < 3 && draws.size > 0 && group("Draw", DRAWS.filter(([k]) => draws.has(k)).map(([k, t]) => chip("draws", k, t)), chip("draws", "none", "No draw")),
     h("div.fl", h("h4", "Suits"), suits("hi", "Higher card"), suits("lo", "Lower card"))];
+  const cards = blockers ? holdsOf(v.board) : [];
+  if (cards.length) {
+    const on = f.holds || [];
+    const pick = (x) => change({ ...f, holds: on.includes(x) ? on.filter((y) => y !== x) : x === "none" ? [x] : [...on.filter((y) => y !== "none"), x] });
+    const b = (id, ...text) => h("button.chip-btn.holds", { type: "button", "aria-pressed": String(on.includes(id)), onclick: () => pick(id) }, text);
+    parts.push(group("Holds a card that blocks", cards.map((x) => b(x.id, x.name, h("small.soft", ` ${x.about}`))), b("none", "None of these")));
+  }
   if (acting) {
     const act = h("select", { "aria-label": "Action taken" }, h("option", { value: "" }, "Any action"), v.acts.map((a, i) => h("option", { value: String(i), selected: f.act?.i === i }, `${actLabel(a, { pot: v.pot })}, at least`)));
     const min = h("select", { "aria-label": "How often at least" }, [1, 25, 50, 75, 95].map((x) => h("option", { value: String(x), selected: Math.round((f.act?.min ?? 0.5) * 100) === x }, `${x}% of the time`)));
@@ -132,6 +141,7 @@ export function filterChips(f, v, change) {
     f.kinds.map((x) => off(family(x), { kinds: f.kinds.filter((y) => y !== x) })),
     f.draws.map((x) => off(x === "none" ? "No draw" : DRAWS.find(([k]) => k === x)[1], { draws: f.draws.filter((y) => y !== x) })),
     [["hi", "Higher"], ["lo", "Lower"]].map(([p, t]) => f[p].length > 0 && off(`${t} card ${f[p].map((s) => SUIT_NAMES[s][1]).join("")}`, { [p]: [] })),
+    (f.holds || []).map((x) => off(x === "none" ? "No blocker" : `Holds ${x.length === 2 ? pretty(parse(x)[0]) : rankWord(x)}`, { holds: f.holds.filter((y) => y !== x) })),
     f.act && v.acts?.[f.act.i] && off(`${actLabel(v.acts[f.act.i], { pot: v.pot })} ${pct(f.act.min)}+`, { act: null }),
     f.ev && off(`EV ${f.ev[0] ?? "any"} to ${f.ev[1] ?? "any"}`, { ev: null }),
     f.eq && off(BUCKETS.find((b) => b[1] === f.eq[0] && b[3] === f.eq[1])?.[2] ?? (f.eq[1] > 1 ? `${pct(f.eq[0])} equity or more` : `Equity ${pct(Math.max(0, f.eq[0]))} to ${pct(f.eq[1])}`), { eq: null }),

@@ -29,7 +29,7 @@ export function playedBy(pot, k, q) {
 export function quietWay(pot, v) {
   const path = [...v.path];
   const says = [];
-  for (let n = v; n && says.length < 9; n = pot.node(v.k, path)) {
+  for (let n = v; n && says.length < 9; n = pot.node(v.k, [...path])) { // a place keeps the array it is asked for
     const i = n.acts.findIndex((a) => a.t === "x" || a.t === "c");
     if (i < 0 || n.mix[i] < 0.01) return null;
     says.push([n, i]);
@@ -106,19 +106,20 @@ export const stopCards = (pot) => jobs.get(pot)?.forEach((j) => j.stop());
 const shifts = new WeakMap(); // by the array of ranges: {avg, cards}, once known
 
 /**
- * The board of cards. o: {pot, v, q: whose figures, job or null, say: the line to the card in words, look, onLook(look), take(card) or null}
+ * The board of cards. o: {pot, v, q: whose figures, job or null, say: the line to the card in words, look, onLook(look), take(card) or null, shut: why the next street is not solved here, or nothing}
  */
-export function crowdRunouts({ pot, v, q, job, say: line, look: first, onLook, take }) {
+export function crowdRunouts({ pot, v, q, job, say: line, look: first, onLook, take, shut }) {
   const board = v.board;
   const street = STREETS[board.length - 1].toLowerCase();
   const me = pot.names[q];
   const [reach, live] = job ? [job.end.reach, job.end.who] : [v.reach, v.live];
   const there = live.includes(q);
-  let look = job && there && first ? first : "eq";
+  const open = (c) => !!take && (!shut || job?.street(c) !== undefined);
+  let look = job && there && first && !shut ? first : "eq";
   const cells = new Map();
   const el = h("div.runs", { role: "group", "aria-label": `Every ${street} card` }, [3, 2, 1, 0].flatMap((s) => Array.from({ length: 13 }, (_, i) => {
     const c = (12 - i) * 4 + s;
-    const b = h("button.run", { type: "button", class: `c-${SUITS[s]}`, disabled: board.includes(c) || !take, onclick: () => take?.(c) },
+    const b = h("button.run", { type: "button", class: `c-${SUITS[s]}`, disabled: board.includes(c) || !open(c), onclick: () => take?.(c) },
       h("b", RANKS[rank(c)] === "T" ? "10" : RANKS[rank(c)], h("span", symbol(c))), h("small.num"));
     cells.set(c, b);
     return b;
@@ -128,7 +129,7 @@ export function crowdRunouts({ pot, v, q, job, say: line, look: first, onLook, t
   const tools = h("div.run-tools");
   const status = h("span.soft.small", { role: "status" });
   const far = h("span.soft.num.small");
-  const root = h("div.stackv.runouts", h("div.run-top", job && there ? seg([["eq", "Equity"], ["mix", "Strategy"]], look, (x) => { look = x; onLook?.(x); draw(); }, "What each card shows") : h("h3", "Equity by card")), tools, el, say, foot);
+  const root = h("div.stackv.runouts", h("div.run-top", job && there && !shut ? seg([["eq", "Equity"], ["mix", "Strategy"]], look, (x) => { look = x; onLook?.(x); draw(); }, "What each card shows") : h("h3", "Equity by card")), tools, el, say, foot);
   const write = (c, { text = "", fill: f = "", title = "" }) => {
     const b = cells.get(c);
     b.classList.toggle("filled", !!f);
@@ -151,7 +152,7 @@ export function crowdRunouts({ pot, v, q, job, say: line, look: first, onLook, t
       const text = Math.abs(d) < 0.005 ? "0" : `${d > 0 ? "+" : "\u2212"}${Math.abs(d * 100).toFixed(0)}`;
       write(c, { text, fill: `linear-gradient(color-mix(in srgb,var(--t${d > 0 ? 0 : 1}) ${Math.round(Math.min(1, Math.abs(d) / 0.12) * 70)}%,var(--face)) 0 0)`, title: `${me} ${pct(e[q])} equity, ${text} points` });
     }
-    fill(say, there ? `Change in ${me}'s equity, in points, on each ${street}${job ? ` after ${line}` : " with the ranges as they are now"}. It starts from ${pct(avg[q])}. Figures can be off by about ${pct(CROWD_OFF.card)}.` : `${me} is no longer in the hand then.`, take && job ? ` Tap a card to go there. Cards with a dot are solved already${board.length === 3 ? "; another turn can take a minute or two" : ""}.` : "");
+    fill(say, there ? `Change in ${me}'s equity, in points, on each ${street}${job ? ` after ${line}` : " with the ranges as they are now"}. It starts from ${pct(avg[q])}. Figures can be off by about ${pct(CROWD_OFF.card)}.` : `${me} is no longer in the hand then.`, take && job && !shut ? ` Tap a card to go there. Cards with a dot are solved already${board.length === 3 ? "; another turn can take a minute or two" : ""}.` : "", shut && ` ${shut}`);
     const rows = CARD_KINDS.map((t, k) => [t, list.filter(([c]) => cardKind(c, board) === k)]).filter(([, l]) => l.length);
     fill(foot, h("h3", "Everybody's equity by kind of card"), h("div.scroll", h("table.mw-table.run-table", { class: live.length > 5 ? "full" : "" }, h("thead", h("tr", h("th", { scope: "col" }, "Card"), live.map((p) => h("th", { scope: "col" }, pot.names[p])))),
       h("tbody", h("tr", h("th", { scope: "row" }, "Before it"), live.map((p) => h("td.num", pct(avg[p])))), rows.map(([t, l]) => h("tr", h("th", { scope: "row" }, t, h("small.soft.num", ` ${l.length}`)), live.map((p) => h("td.num", pct(mean(l, ([, e]) => e[p]))))))))));

@@ -10,6 +10,7 @@ import { Tree, libraryIndex, openFlop } from "./tree.js";
 import { classes, spread } from "./study-kit.js";
 import { flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
+import { turnSay } from "./multiway-lib.js";
 import { roughAt } from "./tutor-crowd.js";
 import { askTable, handTest, holeCards, isNode, isPre, lineAct, opponent, pairs, readLine, readRange, rangeText, tableOf } from "./tutor-facts.js";
 
@@ -183,6 +184,7 @@ export async function dealCard(s, card) {
     const { from } = s.node;
     const k = s.wait.cards.find((x) => from.streets[x].cards.at(-1) === card);
     if (k === undefined) no(s.id ? "That card is not stored for this pot. Study can solve it." : "That card is not stored for this pot.");
+    if (from.node(k).veiled) no(turnSay(from.node(k)));
     return crowdSpot(from.node(k), { id: s.id, title: s.title, path: [...s.path, `${STREETS[s.board.length - 1]} ${pretty(card)}`] });
   }
   const tree = await s.tree();

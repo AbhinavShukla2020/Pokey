@@ -108,7 +108,8 @@ test("a flop bet Practice calls too big is no right play for the coach either", 
   // The example of test/core/size-flop.test.mjs: a third of the pot is fine, 130% too big, 75% cannot be told.
   const d = { key: "btn-bb-Kd8c5h|0", street: 1, pot: 10, toCall: 0, acts: [{ t: "x" }, { t: "b", to: 3.3 }, { t: "b", to: 7.5 }, { t: "b", to: 13 }], freq: [0.2, 0.7, 0.08, 0.02], ev: [4.9, 5, 4.9, 4.5], view: { exploit: 0.001, source: "library", close: 0.015 } };
   assert.deepEqual(d.acts.map((_, i) => A.flopSize(d, i)), [null, null, null, { is: "big", better: 1 }]);
-  assert.equal(A.flopSize({ ...d, street: 2 }, 3), null, "turns and rivers have it in grade()");
+  assert.deepEqual(A.flopSize({ ...d, street: 2 }, 3), { is: "big", better: 1 }, "a turn too");
+  assert.equal(A.flopSize({ ...d, street: 3 }, 3), null, "no river size has a verdict");
   const q = { k: d.key, s: 1, c: [0, 5], b: [], p: "BTN", pot: 10, call: 0, acts: ["x", "b3.3", "b7.5", "b13"], fr: d.freq, ev: d.ev, f: [20, 70, 8, 2], n: "x", src: "library" };
   const row = (i) => A.rowsOf([{ q, i, g: model.grade(d, i), size: A.flopSize(d, i) }])[0].ok;
   assert.deepEqual([1, 2, 3].map(row), [true, true, false]);

@@ -85,3 +85,10 @@ What this says: with three hands the odd one is mostly plain. Two hands near eac
 - The opens rest on the values behind `close-opens.json`: errors there are for each hand by itself, so a pair needs more than the errors of both together.
 
 In the app: on Hard, 40% of the questions in Opening the pot, 50% in Facing a 3-bet and 15% in Big blind defence are such pairs, and they go on when the hard hands have run out. A quarter of the comparisons in Endless are opens. The shares are a choice and were not measured. The hands played keep their grades and limits.
+
+## Building the lists again
+
+`which-hand/count.py` is in the repo and writes `pairs.json` (14 MB, not kept) into the folder it runs in; it says at its top which results of other scripts it reads. Its `eq.txt` comes along with it. Then:
+
+    python3 bot/eval/hard-more/pick.py bot/eval/opens-marks.tsv FOLDER/pairs.json FOLDER/eq.txt FOLDER/parts.json trainer/web/data/which-hand.json
+    node trainer/which-hand.mjs - FOLDER/parts.json
