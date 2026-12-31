@@ -11,14 +11,23 @@ after(stop);
 
 const parse = (b) => (typeof b === "string" ? C.parse(b) : b);
 const starts = (await lateBook()).spots.flatMap((s) => s.starts).filter((s) => parse(s.board).length === 4);
-const alike = (b) => new Set(b.map((c) => c & 3)).size < 3; // two suits that are not on the board: most rivers are solved as another
-const chosen = [starts.find((s) => alike(parse(s.board))), starts.find((s) => !alike(parse(s.board)))].filter(Boolean);
+const weights = (s) => s.reach.map((t) => Float32Array.from(atob(t), (x) => x.charCodeAt(0) / 255));
+const real = [0.2, 0.6].map((x) => starts[Math.floor(x * starts.length)]).map((s) => ({ ...s, board: parse(s.board), ranges: weights(s) }));
+// None of them leaves two suits alike, where most rivers are solved as the mirror image of another. So one more, on a board of one suit, every suit of a hand as likely as the next.
+const board = C.parse("Th9h4h2h");
+const even = (r) => {
+  const sort = (c) => { const [a, b] = C.COMBOS[c]; return `${a >> 2} ${b >> 2} ${(a & 3) === (b & 3)}`; };
+  const by = {};
+  r.forEach((w, c) => { const x = (by[sort(c)] ??= [0, 0]); x[0] += w; x[1]++; });
+  return r.map((_, c) => (C.COMBOS[c].some((x) => board.includes(x)) ? 0 : by[sort(c)][0] / by[sort(c)][1]));
+};
+const chosen = [{ ...real[0], board, ranges: real[0].ranges.map(even) }, ...real];
 const pairs = (d, f) => d.acts.forEach((_, a) => d.acts.forEach((_, b) => a !== b && f(a, b)));
 const all = [];
 /** Everything that needs the turn in the solver is asked here, one turn after the other. */
 for (const s of chosen) {
-  const board = parse(s.board);
-  const tree = new Tree({ ranges: s.reach.map((t) => Float32Array.from(atob(t), (x) => x.charCodeAt(0) / 255)), board, pot: s.pot, stacks: s.stacks });
+  const { board, ranges } = s;
+  const tree = new Tree({ ranges, board, pot: s.pot, stacks: s.stacks });
   await tree.node([]);
   const spots = [];
   for (const [key, v] of [...tree.cache]) {
@@ -28,8 +37,12 @@ for (const s of chosen) {
   const said = JSON.stringify(await engine.solvedNode([]));
   for (const d of spots) d.parts = await turnParts(d);
   const same = JSON.stringify(await engine.solvedNode([])) === said;
-  const root = spots.find((d) => !d.steps.length && d.parts);
-  all.push({ tree, spots, same, root, play: root && (await turnPlayedOut(root)) });
+  // Two hands of each turn are played out: hundreds of questions.
+  const most = (d) => { let n = 0; pairs(d, (a, b) => split(d.parts, a, b) && n++); return n; };
+  const some = spots.filter(most).sort((x, y) => most(y) - most(x)).filter((_, i, l) => i === 0 || i === l.length >> 1);
+  const played = [];
+  for (const d of some) played.push([d, await turnPlayedOut(d), await turnPlayedOut(d, { second: true })]);
+  all.push({ spots, same, played });
 }
 
 test("the parts of a turn play add up to what the engine says it is worth", () => {
@@ -43,15 +56,23 @@ test("the parts of a turn play add up to what the engine says it is worth", () =
 });
 
 test("asked decision by decision, the engine gives the same parts", () => {
-  let n = 0;
-  for (const { root: d, play } of all) pairs(d, (a, b) => {
+  let [n, lacking] = [0, 0];
+  for (const { played } of all) for (const [d, play, other] of played) pairs(d, (a, b) => {
     const s = split(d.parts, a, b);
     const t = s && against(d, play, a, b);
     if (!t) return;
+    // A node leaves out hands that hardly get there, so an answer asked for can lack some: then the asked sum is off as a whole, and its parts prove nothing.
+    if (Math.abs(t.gap - s.gap) > 0.002 * d.pot + 0.02) return void lacking++;
     n++;
-    for (const x of s.parts) assert.ok(Math.abs(x.sum - (t.of[`${x.reply} ${x.side}`]?.sum || 0)) <= 0.006 * d.pot + 0.02, `${x.reply} ${x.side}: ${x.sum} and ${t.of[`${x.reply} ${x.side}`]?.sum}`);
+    const u = against(d, other, a, b);
+    // Between the two, where the player could as well go on in another way.
+    for (const x of s.parts) {
+      const l = [t, u].map((y) => y.of[`${x.reply} ${x.side}`]?.sum || 0);
+      const far = Math.max(Math.min(...l) - x.sum, x.sum - Math.max(...l));
+      assert.ok(far <= 0.006 * d.pot + 0.02, `${x.reply} ${x.side}: ${x.sum} and ${l}, in all ${s.gap} and ${t.gap}, ${u.gap}`);
+    }
   });
-  assert.ok(n > 1, `${n}`);
+  assert.ok(n > 8 && lacking < n && all.every((x) => x.played.length && x.played.every(([, y]) => y)), `${n} comparisons, ${lacking} lacking`);
 });
 
 test("the request changes no other answer", () => assert.ok(all.every((x) => x.same)));
