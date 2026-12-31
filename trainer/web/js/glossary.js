@@ -103,7 +103,10 @@ function meant(e) {
   const [me, x, y] = [e.currentTarget, e.clientX, e.clientY];
   const far = (b) => Math.min(...[...b.getClientRects()].map((r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom))));
   if (far(me) === 0) return false;
-  const under = document.elementsFromPoint(x, y);
+  // Down to what the word stands on: a button behind a panel is not under the finger.
+  const all = document.elementsFromPoint(x, y);
+  const ground = all.findIndex((b) => b !== me && b.contains(me));
+  const under = ground < 0 ? all : all.slice(0, ground);
   const other = under.map((b) => b.closest("button:not(.term),a,summary,label,select,input")).find((b) => b && !b.contains(me));
   const to = other || under.filter((b) => b.matches(".term")).sort((a, b) => far(a) - far(b))[0];
   if (!to || to === me) return false;

@@ -180,28 +180,26 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.evaluate(() => document.querySelector(".pr-next").click());
   await p.waitForSelector(".pr-dock .act, .pr-review", { timeout: 90000 });
   ok(true, "and goes on");
-  // The same question from a turn that came with its flop: it is back at once, and the solver is not asked for its street.
-  await p.goto(url + "#learn");
-  const there = await p.evaluate(async () => {
-    const [S, D, P, O, C] = await Promise.all(["store", "drills", "flop-pool", "practice-open", "cards"].map((f) => import(`/js/${f}.js`)));
-    const { entries } = await import("/js/stored.js");
-    const e = entries(await (await fetch("data/flops/index.json")).json()).find((x) => x.id === "btn-bb4-Kd8c5h");
-    const tree = await P.openBook(e);
-    const key = [...tree.stored.keys()].find((k) => /[cdhs]$/.test(k));
-    const path = key.split(".").map((x) => (/^\d+$/.test(x) ? +x : x));
-    const v = await tree.node(path);
-    const c = [...v.hands.keys()].reduce((x, y) => (v.reach[v.player][y] > v.reach[v.player][x] ? y : x));
-    const d = await D.replay({ k: `${e.id}|${key}`, c: [...C.COMBOS[c]], d: "turn-barrel" });
-    O.keepOpen({ mode: "drill", drill: "turn-barrel", title: "Turn", count: 1, streak: 0, ids: [] }, d);
-    await new Promise((r) => setTimeout(r, 400));
-    return S.get("meta", "practice-open").q.a.b.map(C.name).join("");
-  });
-  await p.goto(url + "#practice");
-  await ways.reload();
-  ok((await offer()) === 1, `a turn that is stored with its flop is offered again, ${there}`);
-  await p.click(".pr-left .btn");
-  await p.waitForSelector(".pr-dock .act", { timeout: 60000 });
-  ok((await p.locator(".pr-stage .board .card").count()) === 4 && !(await p.evaluate(() => window.solvedBoards)).includes(there), "and needs no solve");
+  // The flop of the question that was left has been taken out of use since: another question comes and says so, and the count goes on.
+  for (const mode of ["drill", "hand"]) for (const gone of ["btn-bb4-Kd8c5h", "btn-bb-2c2d9z"]) {
+    await p.goto(url + "#learn");
+    await p.evaluate(async ([m, id]) => {
+      const [S, O] = await Promise.all(["store", "practice-open"].map((f) => import(`/js/${f}.js`)));
+      const at = S.get("meta", "practice-open");
+      S.put("meta", "practice-open", { ...at, mode: m, title: "Turn", count: 3, ids: [], date: undefined, t: Date.now(), drill: m === "drill" ? "cbet-ip" : undefined, q: { a: { k: `${id}|0`, c: [48, 45], p: "BTN", d: "cbet-ip", s: 1, b: [47, 24, 13], a: 0, pot: 44.5, acts: ["x", "b11.12"], f: [50, 50], n: "BTN vs BB, 4-bet pot" }, more: {} } });
+      await new Promise((r) => setTimeout(r, 400));
+      if (!O.openRun()) throw new Error("the question was not kept");
+    }, [mode, gone]);
+    await p.goto(url + "#practice");
+    await ways.reload();
+    ok((await offer()) === 1, `${mode}, ${gone}: the run is offered`);
+    await p.click(".pr-left .btn");
+    ok(await p.waitForFunction(() => /could not be brought back, so here is another one/.test(document.body.innerText), null, { timeout: 30000 }).then(() => true, () => false), `${mode}, ${gone}: it says that another hand comes`);
+    await ready();
+    ok(!(await p.locator(".pr [role=alert], .toast.bad").count()) && (await p.locator(".pr-dock .act").count()) > 1, `${mode}, ${gone}: a question to answer, no error`);
+    if (mode === "drill") ok(/3/.test(await count()), `${mode}, ${gone}: the count goes on`);
+    await answer();
+  }
   ok(!errs.length, `no errors ${errs.slice(0, 2)}`);
   await b.close();
   console.log(failed ? `${failed} failed` : "all passed");
