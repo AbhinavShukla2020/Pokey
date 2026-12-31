@@ -38,6 +38,20 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await tap('.nc .fr-bar button[aria-pressed="false"]');
       ok(await has(".nc-suits .chip-btn"), at("the hand stays when the way through the flop changes"));
     }
+    await tap('.nc-bar .seg button:has-text("first?")');
+    ok(await p.waitForFunction(() => /first to act on the turn/.test(document.querySelector(".nc-top")?.textContent || "") && document.querySelector(".nc-card"), null, { timeout: 20000 }).then(() => true, () => false), at("the big blind's first bets open"));
+    ok(asked.some((f) => /^bb-/.test(f)), at("and fetch their own file only then"));
+    await tap('.nc-bar .seg button:has-text("against a bet")');
+    ok(await p.waitForFunction(() => /Which hands go on/.test(document.querySelector(".nc-top")?.textContent || "") && /A call has to win/.test(document.querySelector(".nc-why")?.textContent || ""), null, { timeout: 20000 }).then(() => true, () => false), at("and its answers to a bet, with the price"));
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), at("they fit, too"));
+    await go({ mode: "flops", find: true, does: ["often"] });
+    ok(await has(".ff .hr-says li") && (await p.locator(".ff-pot").count()) > 5, at("flops of all pots by what happens there"));
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), at("and they fit"));
+    await tap('.ff [data-chip="paired"]');
+    await tap(".ff-head");
+    ok(await has(".ff-flop"), at("a pot opens its flops"));
+    await tap(".ff-flop");
+    ok(await has(".wk .grid13"), at("and a flop opens"));
     await go({ mode: "flops", next: "utg-btn-7s3h3d" });
     ok(await has(".load h2") && !(await p.locator(".nc-card").count()), at("a flop without turns shows no figures and says so"));
     // A page whose version has no such files.
