@@ -37,7 +37,7 @@
 //   againstChart(n)     the sentence for `n` of them in a look back
 import { className, classOf } from "./cards.js";
 import { isAggro, kindOf, readAct, readPreKey } from "./model.js";
-import { TIED, bothWays, unmeasured, loadBB, recordOf, recordsFor, sayBB, sayUp, threeBetOf, turnedBB, upFor, oftenOff } from "./bb-exact.js";
+import { TIED, bothWays, unmeasured, loadBB, recordOf, recordsFor, sayBB, sayOpen, threeBetOf, turnedBB, upFor, oftenOff } from "./bb-exact.js";
 import { pct } from "./util.js";
 import { ask } from "./files.js";
 
@@ -156,7 +156,7 @@ export function closeness(q, i) {
   const none = unmeasured(q, i);
   if (none) return { v: "close", rough: true, right: false, say: none };
   const up = threeBetOf(q, i);
-  if (up) return up.wrong || up.good ? null : { v: "close", rough: true, right: false, say: sayUp(up) };
+  if (up) return up.wrong || up.good ? null : { v: "close", rough: true, right: false, say: sayOpen(up, recordOf(q)) };
   const o = q?.opened || (q?.ev ?? q?.e) ? null : openOf(q); // `opened`: the player made another size than the chart's
   const act = o && (typeof q.acts[i] === "string" ? readAct(q.acts[i]) : q.acts[i]);
   if (!act || !roleOf(o, act)) return null;

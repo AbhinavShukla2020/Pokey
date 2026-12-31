@@ -35,7 +35,7 @@ test("every hand: a clear mark grades call and fold, a close one neither, and no
       const name = `${C.className(k)} ${p.id} at ${n}`;
       const [f, c] = ["f", "c"].map((t) => M.grade(d, i(d, t)));
       const bad = (g) => M.counts(g) && g.score < 100;
-      d.acts.forEach((a, j) => a.t === "r" && (assert.ok(!M.counts(M.grade(d, j)), `${name} 4-bet`), assert.match(O.closeness(d, j).say, /not checked a 4-bet/)));
+      d.acts.forEach((a, j) => a.t === "r" && (assert.ok(!M.counts(M.grade(d, j)), `${name} 4-bet`), assert.match(O.closeness(d, j).say, m[0] !== "close" && !m[7] && m[6] < 10 ? new RegExp(`^${m[0] === "call" ? "Calling" : "Folding"} is right here\\. How a 4-bet compares was not measured, so it does not count\\.$`) : /not checked a 4-bet/, name)));
       if (m[0] !== "call" || m[7]) assert.ok(!bad(f), `${name} fold`);
       if (m[0] !== "fold" || m[7]) assert.ok(!bad(c), `${name} call`);
       if (m[0] !== "close" && !m[7]) assert.ok(bad(m[0] === "call" ? f : c), `${name}: the other one is wrong`);

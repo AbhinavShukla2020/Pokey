@@ -7,7 +7,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 (async () => {
   const b = await chromium.launch();
   const errs = [];
-  for (const [w, h] of [[390, 844], [430, 932], [360, 640], [375, 667], [844, 390]]) {
+  for (const [w, h] of [[390, 844], [430, 932], [360, 640], [375, 667], [390, 664], [844, 390]]) {
     const at = `${w}x${h}: `;
     const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
     await fake(ctx, url);
@@ -40,6 +40,16 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await p.waitForSelector(".co-lead"); // the words take a moment to work out
       ok((await see(".pr-grade")).free && (await see(".co-lead")).free, `${at}verdict and the whole reason in view (${drill})`);
       if (h > 800) ok((await p.evaluate(() => { const e = document.querySelector(".co-low"); return !!e && !e.hidden; })) ? (await see(".co-low p")).free : (await see(".co-tip")).free, `${at}and what changes at low stakes, or else the rule to remember (${drill})`);
+      if (w < 500 && h <= 700) {
+        ok((await see(".pr-strip")).free && !(await see(".pr-stage .felt")) && (await see(".pr-strip")).bottom - (await see(".pr-strip")).top >= 44, `${at}the table is folded into one row (${drill})`);
+        if (w > 360) ok((await see(".co-tip")).free, `${at}the rule in view as well (${drill})`);
+        ok(await p.evaluate(() => { const e = document.querySelector(".co-low:not([hidden])"); return !e || e.getBoundingClientRect().height <= (e.matches(".other") ? 56 : 30); }), `${at}low stakes take one line, or two where the play is another one (${drill})`);
+        await p.locator(".pr-strip").tap();
+        await p.waitForTimeout(200);
+        ok((await see(".pr-stage .felt")).free && (await p.getAttribute(".pr-strip", "aria-expanded")) === "true", `${at}a tap brings the table back (${drill})`);
+        await p.locator(".pr-strip").tap();
+        await p.waitForTimeout(200);
+      }
       if (w < 500) ok(await p.evaluate(() => { const [t, n] = [".co-tip", ".told"].map((q) => document.querySelector(q).getBoundingClientRect()); return t.bottom <= n.top || t.top >= n.top; }), `${at}the rule is not cut in half by the shares (${drill})`);
       ok(await p.evaluate(() => { const y = (q) => document.querySelector(q)?.getBoundingClientRect(); const [g, l, t, plan] = [".pr-grade", ".co-lead", ".co-tip", ".pr-fb .cf:not(:has(>[hidden]))"].map(y); return g.bottom <= l.top && l.bottom <= t.top && (!plan || plan.top >= t.bottom); }), `${at}verdict, reason, rule, and only then the rest of the hand (${drill})`);
       ok((await see(".pr-next")).free && (await see(".told")).free, `${at}Next and the solver's shares too (${drill})`);
