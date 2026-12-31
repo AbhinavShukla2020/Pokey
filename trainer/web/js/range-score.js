@@ -3,12 +3,14 @@
 //   lineup(d)                 the hands the player can hold there: how often each is dealt, what each action is worth and how it is graded
 //   judge(l, paint)           what a painted range loses, hand by hand. `paint[combo]` is an action, or -1: left blank, which plays `l.rest`
 //   findings(l, result)       the kinds of hands where most of it went, biggest first
+//   plain(l)                  the same decision without bet sizes: fold, check, call, "bet" or "raise"
+//   beside(l, result)         kind by kind, what the player did next to what the solver does
 //
 // The score is value lost. How often the solver does something is never compared: grade() in model.js decides about every single hand, as in
 // Practice, so a hand where two actions are worth the same is right either way, and one the solution cannot settle counts neither way.
 import { sum } from "./util.js";
 import { COMBOS, read } from "./cards.js";
-import { counts, grade, isAggro, kindOf } from "./model.js";
+import { byKind, counts, grade, isAggro, kindOf } from "./model.js";
 
 /** What a hand has here, strongest first: [id, name on a button, its name after "too many"]. Every hand belongs to exactly one. */
 export const KINDS = [
@@ -55,7 +57,8 @@ export function withHand(d, c) {
  */
 export function lineup(d) {
   const v = d.view;
-  if (v?.source !== "library" || v.street !== 1) throw new Error("Only a stored flop can be used here.");
+  // A turn that comes from a stored flop is solved on the device as in Practice, and graded by the same rules.
+  if (!(v?.source === "library" && v.street === 1) && !(v?.street === 2 && !d.rough && !v.hint && !v.simple)) throw new Error("Only a stored flop can be used here, or a turn after one.");
   const w = dealt(v);
   const hands = [];
   for (const [c, q] of v.hands) {
@@ -72,18 +75,64 @@ export function lineup(d) {
   return { d, acts: v.acts, pot: v.pot, board: v.board, rest: v.acts.findIndex((a) => a.t === "x" || a.t === "f"), hands };
 }
 
+/** Painted for a hand that is to do both, as often one as the other: the check and the bet. */
+export const MIX = -2;
+/**
+ * The same decision without sizes: one action of a kind, graded as Practice does without sizes. A hand's `at` names the size that is worth most to it,
+ * for the reasons. `mix`: the two actions of MIX, where nothing has been bet; against a bet there is none.
+ */
+export function plain(l) {
+  const groups = l.acts.reduce((m, a, i) => (m.set(kindOf(a), [...(m.get(kindOf(a)) || []), i]), m), new Map());
+  const sets = [...groups.values()];
+  const often = (i) => sum(l.hands.map((x) => x.w * x.freq[i]));
+  const acts = sets.map((g) => ({ ...l.acts[g.reduce((a, b) => (often(b) > often(a) ? b : a))], any: g.length > 1 || undefined }));
+  const hands = l.hands.map((x) => {
+    const one = withHand(l.d, x.c);
+    const at = sets.map((g) => g.reduce((a, b) => (x.ev[b] > x.ev[a] ? b : a)));
+    return { ...x, at, freq: byKind(one).map((g) => sum(g.all.map((i) => x.freq[i]))), ev: at.map((i) => x.ev[i]), marks: at.map((i) => {
+      const g = grade(one, i, { simple: true });
+      return { loss: g.score < 100 ? g.loss : 0, wrong: g.score < 100, open: !counts(g) };
+    }) };
+  });
+  const [check, bet] = [acts.findIndex((a) => a.t === "x"), acts.findIndex((a) => a.t === "b")];
+  return { ...l, acts, hands, rest: acts.findIndex((a) => a.t === "x" || a.t === "f"), ...(check >= 0 && bet >= 0 && { mix: [check, bet] }) };
+}
+
+/** Off is said of a kind only where it cost something and a real part of its hands was wrong. `LITTLE`: less than so much of the pot for each of its hands is close. */
+const LITTLE = { bet: 0.01, none: 0.003 };
+/** [{id, name, w, mine, solver, lost, part, say: "right", "either", "close", "off" or "open"}]: `part` of all that was lost, in the order of KINDS. */
+export function beside(l, r) {
+  const little = LITTLE[l.d.toCall > 0 ? "bet" : "none"];
+  return KINDS.map(([id, name]) => {
+    const hs = r.hands.filter((x) => x.kind === id);
+    const w = sum(hs.map((x) => x.w));
+    if (!(w > 0)) return null;
+    const share = (f) => sum(hs.filter(f).map((x) => x.w)) / w;
+    const mine = l.acts.map((_, i) => share((x) => x.i === i));
+    const solver = l.acts.map((_, i) => sum(hs.map((x) => x.w * x.freq[i])) / w);
+    const lost = sum(hs.map((x) => (x.w * x.loss) / l.pot));
+    const far = sum(mine.map((f, i) => Math.abs(f - solver[i]))) / 2;
+    const say = share((x) => x.open) > 0.5 ? "open" : share((x) => x.wrong) < 0.02 ? (far > 0.3 ? "either" : "right") : lost / w < little || share((x) => x.wrong) < 0.12 ? "close" : "off";
+    return { id, name, w, mine, solver, lost, part: r.lost ? lost / r.lost : 0, say };
+  }).filter(Boolean);
+}
+
 /** {lost (share of the pot, for each hand dealt), right, wrong, open (shares of the hands dealt), mix, hands: [{...hand, i, loss, wrong, open}]} */
 export function judge(l, paint) {
   const out = { lost: 0, right: 0, wrong: 0, open: 0, mix: l.acts.map(() => 0), solver: l.acts.map(() => 0), hands: [] };
   for (const x of l.hands) {
-    const i = paint[x.c] >= 0 ? paint[x.c] : l.rest;
-    const m = x.marks[i];
-    if (!m) throw new Error("There is no such action here.");
-    out.lost += (x.w * m.loss) / l.pot;
-    out[m.open ? "open" : m.wrong ? "wrong" : "right"] += x.w;
-    out.mix[i] += x.w;
     x.freq.forEach((f, j) => (out.solver[j] += x.w * f));
-    out.hands.push({ ...x, i, ...m });
+    // A hand that does both is two halves, each with its own mark.
+    const both = paint[x.c] === MIX && l.mix;
+    for (const i of both || [paint[x.c] >= 0 ? paint[x.c] : l.rest]) {
+      const m = x.marks[i];
+      if (!m) throw new Error("There is no such action here.");
+      const w = both ? x.w / 2 : x.w;
+      out.lost += (w * m.loss) / l.pot;
+      out[m.open ? "open" : m.wrong ? "wrong" : "right"] += w;
+      out.mix[i] += w;
+      out.hands.push({ ...x, w, i, ...m, ...(both && { half: true }) });
+    }
   }
   return out;
 }
@@ -135,7 +184,7 @@ export function findings(l, r, most = 3) {
   return [...by.values()].filter((f) => f.lost >= LEAST && f.lost >= PART * r.lost).sort((a, b) => b.lost - a.lost).slice(0, most).map((f) => {
     const did = sum(r.hands.filter((x) => x.kind === f.kind && kindOf(l.acts[x.i]) === f.from).map((x) => x.w));
     const share = f.w / did;
-    return { ...f, part: f.lost / r.lost, share, always: share >= 0.8, hands: f.hands.sort((a, b) => b.w * b.loss - a.w * a.loss) };
+    return { ...f, part: f.lost / r.lost, share, always: share >= 0.8, half: f.hands.every((x) => x.half), hands: f.hands.sort((a, b) => b.w * b.loss - a.w * a.loss) };
   });
 }
 

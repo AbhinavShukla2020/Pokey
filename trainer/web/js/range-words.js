@@ -76,10 +76,11 @@ function examples(f) {
 export async function codesOf(l, f) {
   return Promise.all(examples(f).map(async (x) => {
     const d = withHand(l.d, x.c);
+    const i = x.at ? x.at[x.i] : x.i; // without sizes: the size that is worth most to this hand
     await meet(d);
     const m = d.meet;
     if (f.to === "on") return { x, d, main: "on", code: !m?.need ? "none" : m.equity > m.need ? "pays" : m.kept > m.need ? "implied" : "none" };
-    return { x, d, code: because(d, x.i)?.code || "none", main: kindOf(d.acts[mainOf(d)]) };
+    return { x, d, code: because(d, i)?.code || "none", main: kindOf(d.acts[mainOf(d)]) };
   }));
 }
 
@@ -122,7 +123,7 @@ export async function explain(l, r, foe, most = 3) {
   return out.map(({ f, with: fs, ...y }) => {
     const names = listed(fs.map((z) => manyOf(z.kind)));
     const always = fs.every((z) => z.always);
-    const title = f.size ? `You ${wordOf(l)} too ${f.size === "bigger" ? "small" : "big"} with ${names}.`
+    const title = fs.every((z) => z.half) ? `You mixed your ${names}. The solver would ${want(f.to, bets).replace(/ (them|with them)$/, (t) => ` all of${t.replace(" with", "")}`)}.` : f.size ? `You ${wordOf(l)} too ${f.size === "bigger" ? "small" : "big"} with ${names}.`
       : always ? `You ${verb(f.from, bets)} your ${names}. The solver would ${want(f.to, bets)}.` : `You ${verb(f.from, bets)} too many ${names}.`;
     return { ...y, title, from: f.from, to: f.to, size: f.size, kinds: fs.map((z) => z.kind), part: fs.reduce((t, z) => t + z.part, 0), hands: fs.flatMap((z) => z.hands) };
   }).sort((a, b) => b.part - a.part).slice(0, most);

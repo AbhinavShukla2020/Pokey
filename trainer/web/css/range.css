@@ -71,3 +71,13 @@
 .fp-kind{display:grid;grid-template-columns:minmax(0,1fr) repeat(2,minmax(0,.8fr));gap:4px 16px;align-items:center;padding:9px 14px}.fp-kind+.fp-kind{border-top:1px solid var(--line)}.fp-kname b{font-weight:600;line-height:1.2}.fp-kind>div{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}.fp-kind .stackbar{display:block;width:100%;height:9px;border-radius:3px}.fp-kind small{font-size:13px}
 @media(max-width:980px){.fp-main{grid-template-columns:minmax(0,1fr);grid-template-areas:"says" "chart" "kinds";grid-template-rows:none}}
 @media(max-width:760px){.fp .fp-two{gap:10px}.fp-two>section{padding:12px 10px}.fp-two .card{--w:36px}.fp .seg{display:flex}.fp .seg button{flex:1;padding-inline:6px}.fp-chart .grid13{width:calc(100% + 20px);margin-inline:-10px;border-radius:4px}.fp-kind{grid-template-columns:repeat(2,minmax(0,1fr))}.fp-kind>.fp-kname{grid-column:1/-1}.fp-khead>span:first-child{display:none}}
+/* the quick way, and the answer kind by kind */
+.rp-pick{display:flex;gap:8px;align-items:center;flex:0 1 auto;min-width:0}.rp-pick .rp-pot{min-width:0}
+.rp-views[data-view=quick]{grid-template-columns:minmax(0,680px)}.rp-views[data-view=quick] .rp-chart{display:none}
+.rp-acts .rp-both::after{background:linear-gradient(90deg,var(--c2) 50%,var(--c) 50%)}.rp-acts .rp-both[aria-pressed=true]{background:linear-gradient(90deg,var(--c2) 50%,var(--c) 50%);border-color:transparent;color:#fff}
+.rp-beside{margin-top:24px}.rp-beside ul{list-style:none;margin:10px 0;padding:0;background:var(--panel);border-radius:var(--r);box-shadow:var(--sh1)}
+.rp-beside li{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:6px 10px;align-items:center;padding:10px 14px}.rp-beside li+li{border-top:1px solid var(--line)}
+.rp-beside li>b{grid-column:1/4;font-weight:600;line-height:1.2}.rp-tag{justify-self:end;font-size:14px;font-weight:600;color:var(--soft);white-space:nowrap}.rp-tag.ok{color:var(--ok)}.rp-tag.bad{color:var(--bad)}
+.rp-beside small{color:var(--soft);font-size:13px}.rp-beside .stackbar{display:block;width:100%;height:12px;border-radius:4px}
+.rp-legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;font-size:14px}.rp-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-inline-end:6px}
+@media(max-width:760px){.rp-pick{flex:1 1 100%}.rp-pick .rp-pot{flex:1 1 0}.rp-views[data-view=quick] .rp-kinds li{grid-template-columns:minmax(0,1fr) auto}.rp-views[data-view=quick] .rp-acts button{min-width:62px;padding-inline:6px}}

@@ -2,6 +2,7 @@
 import { h, fill, toast, sum, clamp, markdown, day, uid, ago } from "./util.js";
 import { className, prettyAll } from "./cards.js";
 import { rangeGrid, mixFill } from "./grid.js";
+import { rangeSay, rangeTimes } from "./range-progress.js";
 import { card, cardRow } from "./table.js";
 import { motif } from "./motif.js";
 import { setSetting, settings } from "./settings.js";
@@ -263,6 +264,9 @@ export async function show(el) {
     const n = o && count(o.graded, "graded hand");
     ownSay.textContent = !o ? "Compare them with the solver" : o.leaks.length ? `${o.leaks[0].title}, in ${o.leaks[0].hands.length} of them` : !o.n ? "None is graded yet" : `No pattern yet in ${n}${o.more ? `. About ${o.more} more would tell` : ""}`;
   }
+
+  /** Whole ranges, played by kinds of hands: judged apart from single hands, so they have a line of their own. */
+  const rangeRow = () => ((s) => s && h("button.morerow.pg-range", { type: "button", onclick: () => go("range", { from: "progress" }) }, h("span", h("b", s.head), h("small", s.text)), icon("next")))(rangeSay());
 
   /** Hard and easy spots over time, and what the numbers cost: beside the verdict where there is room, else under All the numbers. */
   function over(steps = trends(all)) {
@@ -640,13 +644,13 @@ export async function show(el) {
     skills = skillMap(all);
     if (job?.live) seen.coach = true; // something is being written there
     if (!a.hands) {
-      fill(body, starting ? h("div.load", { role: "status" }, h("p", "Opening your results.")) : [ownRow, tests().done.length > 0 && skillRow(), empty()]);
+      fill(body, starting ? h("div.load", { role: "status" }, h("p", "Opening your results.")) : [rangeRow(), ownRow, tests().done.length > 0 && skillRow(), empty()]);
       own();
       return;
     }
     coachSig = "";
     viewOf = null;
-    const act = activity(sessions, day);
+    const act = activity(sessions, day, undefined, rangeTimes());
     workRow = ROOM() ? null : fold("work", workBox, "Is the work paying off?", "");
     fill(week, !ROOM() && thisWeek(act));
     fill(body, !starting && [regraded(sessions), doubted(sessions), resized(sessions)],
@@ -657,7 +661,7 @@ export async function show(el) {
         workRow, !ROOM() && workBox,
         !ROOM() && [fold("week", week, "Your week", weekSay(act)), week],
         !ROOM() && a.hands >= ENOUGH && crowdRow(),
-        ownRow,
+        rangeRow(), ownRow,
         skillRow(),
         fold("nums", numbers, "All the numbers", "Every situation, your habits, missed hands and drills"), numbers,
         fold("coach", deep, "Coach report", latest() ? `Written ${ago(latest().start)}` : "Claude reads your results and makes a plan and drills"), deep),
