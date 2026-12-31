@@ -293,6 +293,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('.deck [aria-label="2♠"]');
     await tap('.deck [aria-label="7♦"]');
     await tap(".solve-bar .btn.main");
+    await p.waitForSelector('[data-fold="numbers"]', { timeout: 60000 });
+    await tap('[data-fold="numbers"] summary');
     ok(await see(".wk-more", "Solved here just now, to within [\\d.]+% of the pot"), at("a river is solved, with its accuracy"));
     await tap('.btn:has-text("Set this strategy")');
     await tap("dialog .kind >> nth=0");

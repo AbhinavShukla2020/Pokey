@@ -22,6 +22,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.goto(url + "#study");
     await has(".sf-find");
     await go({ mode: "flops", id: "btn-bb-Kh8s7s", steps: [0] });
+    ok(await has('[data-fold="remember"]') && !(await p.locator(".fn-list").isVisible()), at("the list to remember is one tap away"));
+    await tap('[data-fold="remember"] summary');
     ok(await has(".fn-list li"), at("the list to remember is there"));
     const n = await p.locator(".fn-list li").count();
     ok(n >= 3 && n <= 6, at(`it is short (${n})`));

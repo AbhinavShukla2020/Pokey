@@ -118,3 +118,40 @@ test("folds by seat: told from twelve hands each, and called wrong only when tha
   assert.equal(L.seatsSum(["UTG", "HJ", "BTN"].map((seat) => ({ seat, off: "fold" }))), "You fold too much against UTG, HJ and BTN.");
   assert.match(L.seatsSum(l.slice(0, 1)), /none of these seats/);
 });
+
+test("the habit of one run names the hands where it was wrong, and nothing where it was not", () => {
+  const a = (x, g = "best", s = 1) => ({ s, acts: ["x", "b2"], a: x, f: g === "best" ? (x ? [10, 90] : [90, 10]) : x ? [95, 5] : [5, 95], g, l: g === "best" ? 0 : 0.3 });
+  const l = [a(1), a(1, "mistake"), a(1), a(1, "inaccuracy"), a(1)];
+  const x = L.habitOf(l);
+  assert.deepEqual([x.act, x.n, x.did, x.better, [...x.at].sort()], ["bet", 5, 5, "check", [1, 3]]);
+  assert.equal(L.habitSay(x).head, "You bet every flop; here are the two where checking was better");
+  assert.equal(L.habitOf([a(1), a(1), a(1), a(1), a(1)]), null, "always betting where that was right is no fault");
+  assert.equal(L.habitOf([a(1, "mistake"), a(0), a(0), a(1, "mistake"), a(0)]), null, "two mistakes are no habit");
+  assert.equal(L.habitOf(l.map((y) => ({ ...y, g: "unsure" }))), null, "nothing without a sure answer");
+  const c = (g, f) => ({ s: 2, acts: ["f", "c", "r9"], a: 1, f, g, l: 0.5 });
+  const y = L.habitOf([c("best", [0, 100, 0]), c("mistake", [100, 0, 0]), c("mistake", [0, 5, 95]), c("best", [0, 90, 10])]);
+  assert.equal(L.habitSay(y).head, "You called every time there was a bet on the turn; here are the two where another play was better");
+});
+
+test("what to take from a run names no other problem than the habit above it", () => {
+  const e = (street, toCall, i, best, loss) => ({ i, g: { grade: loss ? "mistake" : "best", score: loss ? 25 : 100, loss }, a: {}, d: { key: "k", street, toCall, drill: "full-hand", title: "x", pot: 5, board: [], hero: { seat: 0, cards: [0, 1] },
+    acts: toCall ? [{ t: "f" }, { t: "c" }, { t: "r", to: 9 }] : [{ t: "x" }, { t: "b", to: 2 }], freq: (toCall ? [0, 1, 2] : [0, 1]).map((k) => +(k === best)) } });
+  const run = [e(1, 0, 1, 0, 0.1), e(1, 0, 1, 0, 0.1), e(1, 0, 1, 1, 0), e(2, 2, 1, 0, 9)];
+  assert.equal(N.review(run).pattern.id, "facing-c", "left alone the dearest one comes first");
+  const p = N.review(run, null, { act: "bet", street: 1, free: true }).pattern;
+  assert.deepEqual([p.id, p.n, p.of, p.street], ["first-raise", 2, 3, 1]);
+  assert.equal(N.review(run, null, { act: "fold", street: 1, free: false }).pattern, null);
+});
+
+test("under a habit the look back tells no idea of its own, and still offers hands on that habit", () => {
+  const e = (street, toCall, i, best, loss) => ({ i, g: { grade: loss ? "mistake" : "best", score: loss ? 25 : 100, loss }, a: {}, d: { key: "k", street, toCall, drill: "full-hand", title: "x", pot: 5, board: [], hero: { seat: 0, cards: [0, 1] },
+    acts: toCall ? [{ t: "f" }, { t: "c" }, { t: "r", to: 9 }] : [{ t: "x" }, { t: "b", to: 2 }], freq: (toCall ? [0, 1, 2] : [0, 1]).map((k) => +(k === best)) } });
+  const run = [e(1, 0, 1, 0, 1), e(1, 0, 1, 0, 1), e(1, 0, 1, 1, 0), e(2, 2, 1, 0, 9)];
+  assert.equal(N.review(run).ideas[0].id, "facing-c-f", "left alone the dearest one comes first");
+  const r = N.review(run, null, { act: "bet", street: 1, free: true });
+  assert.deepEqual([r.ideas, r.both, r.same.id, r.same.n], [[], "", "first-raise", 2]);
+  const none = N.review(run, null, { act: "fold", street: 1, free: false });
+  assert.deepEqual([none.ideas, none.same], [[], undefined]);
+  assert.equal(r.same.most, false, "it is not what cost most here, so that is not said");
+  assert.equal(N.review(run.slice(0, 3), null, { act: "bet", street: 1, free: true }).same.most, true);
+});

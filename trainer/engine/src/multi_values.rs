@@ -7,6 +7,16 @@ pub struct Worth {
     pub noise: Vec<f32>,
 }
 
+/// How a hand goes on after the action that is priced. The others always keep to their average play.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Then {
+    /// By its own average play. A hand that never takes an action hardly learns what to do after it, so this
+    /// makes such an action look too dear.
+    Average,
+    /// As well as it can: on this street by the best of the prices themselves, later by what did best in the solve.
+    Best,
+}
+
 /// Sums from one batch of deals.
 struct Tally {
     v: Vec<f64>,
@@ -24,7 +34,7 @@ impl Multi {
     }
 
     /// Everybody's average play, held still: what `gain` measures against.
-    fn still(&self) -> Multi {
+    fn still(&self, then: Then) -> Multi {
         let nodes = self.nodes.iter().map(|n| {
             let w = self.hands[n.player].len();
             let mut out = [0.0; 16];
@@ -45,18 +55,20 @@ impl Multi {
             nodes: nodes.collect(),
             regret: vec![],
             avg: vec![],
-            later: self.later.iter().map(|m| RwLock::new(m.read().unwrap().iter().map(|(k, b)| (*k, Arc::new(b.settled()))).collect())).collect(),
+            later: self.later.iter().map(|m| RwLock::new(m.read().unwrap().iter().map(|(k, b)| (*k, Arc::new(if then == Then::Best { b.both() } else { b.settled() }))).collect())).collect(),
             held: AtomicUsize::new(0),
             sharpen: Default::default(),
             iter: AtomicU32::new(0),
             hold: false,
             plain: true,
+            follow: then == Then::Best,
             met: Default::default(),
         }
     }
 
-    /// Like `walk`, but writes down what each action earns.
-    fn tally(&self, id: usize, r: &Run, wt: &Weights, rng: &mut Rng, t: &mut Tally, at: &[usize]) -> Vec<f32> {
+    /// Like `walk`, but writes down what each action earns, at `at[decision]`: where its values and its weights begin.
+    /// With [`Then::Best`] a decision passes nothing up: what its best action is worth is only known at the end (`carry`).
+    fn tally(&self, id: usize, r: &Run, wt: &Weights, rng: &mut Rng, t: &mut Tally, at: &[(usize, usize)]) -> Vec<f32> {
         let n = &self.nodes[id];
         let na = n.acts.len();
         let mut next = |a: usize, wt: &Weights, rng: &mut Rng| match &n.kids[a] {
@@ -78,26 +90,66 @@ impl Multi {
         for (j, &row) in r.rows[0].iter().enumerate() {
             let row = row as usize;
             self.play(n, row, false, &mut sig);
-            out[j] = (0..na).map(|a| sig[a] * vals[a][j]).sum();
-            t.w[at[id] + row] += seen[j] as f64;
-            (0..na).for_each(|a| t.v[n.at + a * w + row] += vals[a][j] as f64);
+            if !self.follow {
+                out[j] = (0..na).map(|a| sig[a] * vals[a][j]).sum();
+            }
+            t.w[at[id].1 + row] += seen[j] as f64;
+            (0..na).for_each(|a| t.v[at[id].0 + a * w + row] += vals[a][j] as f64);
         }
         out
     }
 
-    /// The worth of every action at every decision of the street, when everybody keeps to their average play.
+    /// The next decisions of player `p` after an action, whatever the others do in between.
+    fn own_next(&self, kid: &Kid, p: usize, out: &mut Vec<usize>) {
+        if let Kid::Node(k) = kid {
+            if self.nodes[*k].player == p {
+                out.push(*k);
+            } else {
+                self.nodes[*k].kids.iter().for_each(|x| self.own_next(x, p, out));
+            }
+        }
+    }
+
+    /// Adds to every action what the best action at each later decision of the same player is worth, last decisions first.
+    /// `ids`: the decisions that were written down.
+    fn carry(&self, all: &mut [Tally], at: &[(usize, usize)], mut ids: Vec<usize>) {
+        ids.sort_unstable_by(|a, b| b.cmp(a)); // a decision always comes before what follows it
+        for id in ids {
+            let n = &self.nodes[id];
+            let w = self.hands[n.player].len();
+            for (a, kid) in n.kids.iter().enumerate() {
+                let mut next = vec![];
+                self.own_next(kid, n.player, &mut next);
+                for d in next {
+                    debug_assert!(d > id);
+                    for i in 0..w {
+                        let sum = |b: usize| all.iter().map(|t| t.v[at[d].0 + b * w + i]).sum::<f64>();
+                        let best = (0..self.nodes[d].acts.len()).map(|b| (b, sum(b))).max_by(|x, y| x.1.total_cmp(&y.1)).unwrap().0;
+                        all.iter_mut().for_each(|t| t.v[at[id].0 + a * w + i] += t.v[at[d].0 + best * w + i]);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The worth of every action at every decision of the street, when the others keep to their average play and the
+    /// hand goes on as well as it can.
     pub fn worth(&self, bk: &Buckets, samples: usize, seed: u64) -> Vec<Worth> {
+        self.worth_then(bk, samples, seed, Then::Best)
+    }
+
+    pub fn worth_then(&self, bk: &Buckets, samples: usize, seed: u64, then: Then) -> Vec<Worth> {
         const BATCHES: usize = 12;
-        let m = self.still();
+        let m = self.still(then);
         // Every node has its own block of weights, as wide as its player's range.
         let mut at = vec![];
         let mut wide = 0;
         for n in &m.nodes {
-            at.push(wide);
+            at.push((n.at, wide));
             wide += m.hands[n.player].len();
         }
         let size = m.nodes.iter().map(|n| n.at + n.acts.len() * m.hands[n.player].len()).max().unwrap_or(0);
-        let all: Vec<Tally> = (0..BATCHES as u64)
+        let mut all: Vec<Tally> = (0..BATCHES as u64)
             .into_par_iter()
             .map(|j| {
                 let mut t = Tally { v: vec![0.0; size], w: vec![0.0; wide] };
@@ -112,6 +164,9 @@ impl Multi {
                 t
             })
             .collect();
+        if then == Then::Best {
+            m.carry(&mut all, &at, (0..m.nodes.len()).collect());
+        }
         let states: HashMap<Vec<usize>, State> = m.states().into_iter().collect();
         let mut put = vec![0i32; m.nodes.len()];
         for (path, s) in &states {
@@ -121,7 +176,7 @@ impl Multi {
             .iter()
             .enumerate()
             .map(|(id, n)| {
-                price(&all, n.at, at[id], n.acts.len(), m.hands[n.player].len(), put[id] as f64)
+                price(&all, at[id].0, at[id].1, n.acts.len(), m.hands[n.player].len(), put[id] as f64)
             })
             .collect()
     }
@@ -138,12 +193,24 @@ impl Multi {
     pub fn worth_at(&self, bk: &Buckets, path: &[usize], samples: usize, limit: Duration, seed: u64) -> Worth {
         const BATCHES: usize = 12;
         let t0 = Instant::now();
-        let m = self.still();
+        let m = self.still(Then::Best);
         let id = m.id(path);
         let n = &m.nodes[id];
         let (p, na, w) = (n.player, n.acts.len(), m.hands[n.player].len());
         let put = m.states().into_iter().find(|x| x.0 == path).unwrap().1.total[p];
-        let mut all: Vec<Tally> = (0..BATCHES).map(|_| Tally { v: vec![0.0; na * w], w: vec![0.0; w] }).collect();
+        // This decision, and those of the same player after it.
+        let (mut ids, mut k) = (vec![id], 0);
+        while k < ids.len() {
+            m.nodes[ids[k]].kids.iter().for_each(|x| m.own_next(x, p, &mut ids));
+            k += 1;
+        }
+        let mut at = vec![(0, 0); m.nodes.len()];
+        let mut size = (0, 0);
+        for &d in &ids {
+            at[d] = size;
+            size = (size.0 + m.nodes[d].acts.len() * w, size.1 + w);
+        }
+        let mut all: Vec<Tally> = (0..BATCHES).map(|_| Tally { v: vec![0.0; size.0], w: vec![0.0; size.1] }).collect();
         let mut rng = Rng::new(seed);
         for k in 0..samples.max(4 * BATCHES) {
             if k >= 4 * BATCHES && t0.elapsed() >= limit {
@@ -151,9 +218,9 @@ impl Multi {
             }
             let Some(r) = m.sample(bk, p, 1.0, false, &mut rng) else { continue };
             let mut wt = m.even();
-            let mut at = 0;
+            let mut to = 0;
             for &i in path {
-                let n = &m.nodes[at];
+                let n = &m.nodes[to];
                 if n.player != p {
                     let mut sig = [0.0; 16];
                     for d in 0..DEALS {
@@ -162,7 +229,7 @@ impl Multi {
                     }
                 }
                 let Kid::Node(k) = n.kids[i] else { unreachable!() };
-                at = k;
+                to = k;
             }
             let total: f32 = wt.deal.iter().sum();
             if total <= 0.0 {
@@ -170,18 +237,9 @@ impl Multi {
             }
             // How rare the way here was must not decide how closely what follows is looked at.
             wt.least *= total;
-            let t = &mut all[k % BATCHES];
-            for (j, x) in r.flat(&wt, 1.0).iter().enumerate() {
-                t.w[r.rows[0][j] as usize] += *x as f64;
-            }
-            for (a, kid) in n.kids.iter().enumerate() {
-                let v = match kid {
-                    Kid::Node(k) => m.walk(*k, &r, &wt, &[], &mut rng),
-                    Kid::Leave(s) => m.leave(s, &r, &wt, &[], &mut rng),
-                };
-                v.iter().enumerate().for_each(|(j, x)| t.v[a * w + r.rows[0][j] as usize] += *x as f64);
-            }
+            m.tally(id, &r, &wt, &mut rng, &mut all[k % BATCHES], &at);
         }
+        m.carry(&mut all, &at, ids);
         price(&all, 0, 0, na, w, put as f64)
     }
 }

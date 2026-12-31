@@ -73,7 +73,10 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     await p.waitForSelector(".pg-lead");
     await p.waitForTimeout(500);
     const prog = await p.locator(".prog").innerText();
-    ok(who === "solver" ? !/it does not show that you/.test(prog) : /it does not show that you (bet|check) /.test(prog), at("Progress beside the score"));
+    // A phone leaves the sentence under the score out (ROOM in progress.js): there the habit has to be the first leak named.
+    const named = w > 1000 ? /it does not show that you (bet|check) / : who === "bets" ? /Your[^\n]*leaks?\s+(\d\s+)?(You bet nearly every hand on the flop|Betting when you should check)/ : /Your[^\n]*leaks?\s+(\d\s+)?(You check nearly every hand on the flop|Checking when you should bet)/;
+    ok(who === "solver" ? !/it does not show that you|You (bet|check) nearly every hand/.test(prog) : named.test(prog), at("Progress beside the score"));
+    if (who !== "solver" && !named.test(prog)) console.log(prog.slice(0, 500));
     ok(await fits(), at("Progress fits"));
     await shot("progress");
     ok(!errs.length, at("no errors") + (errs.length ? "\n" + errs.join("\n") : ""));

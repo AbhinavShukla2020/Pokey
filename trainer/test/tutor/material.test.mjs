@@ -32,7 +32,7 @@ test("the note asks for what the grade says", async () => {
   assert.match(await note(RIVER + ".1", "7h7d", "Call"), /in doubt here, so do not call the player's choice right or wrong/); // calling is worth 0.02 bb, folding 0
   assert.match(await note("pf|f f f r2.5 f r11", "AhQc", "Fold"), /Nobody has worked out what it costs, so give no figure/);
   assert.match(await note("btn-bb4-Kd8c5h|0", "AcAh", "Bet 50%"), /close between bet 50% and bet 25%/);
-  assert.match(await note(RIVER, "9hQc", "Bet 75%"), /The player got this wrong\. The first sentence says /);
+  assert.match(await note(RIVER, "9hQc", "All-in"), /The player got this wrong\. The first sentence says /);
   assert.match(await note("btn-bb4-Kd8c5h|0.1.1.Qs.0", "AcKc", "Check"), /only roughly known, because the solver never does it: say "about"/);
   assert.match(await note("pf|f f f", "Ad5d", "Raise"), /got this right/);
 });
@@ -83,9 +83,9 @@ test("chart lookups name no odd hands and no list of folds", async () => {
 });
 
 test("amounts and seats in the terms of the player's own table", async () => {
-  const { decision: d, chosen } = await at(RIVER, "9hQc", "Bet 75%");
+  const { decision: d, chosen } = await at(RIVER, "9hQc", "All-in");
   as(LIVE);
-  assert.equal(moneyLine(d, chosen), "In the player's money: pot $36, Bet 33% = $12, Bet 75% = $27, Bet 130% = $47, All-in 91.1 = $182, given up by the player's choice $3.10.");
+  assert.equal(moneyLine(d, chosen), "In the player's money: pot $36, Bet 33% = $12, Bet 75% = $27, Bet 130% = $47, All-in 91.1 = $182, given up by the player's choice $10.36.");
   const utg = (await at("pf|", "KhJd", "Fold")).decision;
   const kings = await at("pf|f r2.5", "KcKd", "Fold");
   assert.match(F.suggestions({ kind: "decision", ...kings })[0], /raising to \$\d+ better than folding/);
@@ -106,7 +106,7 @@ test("a wrong amount of money in a reply is found, a right one is not", () => {
 });
 
 test("a reply that judges the choice the other way round from the grade is found", async () => {
-  const bad = await at(RIVER, "9hQc", "Bet 75%"), good = await at("co-bb-TsTd6c|0.1.1.Qh.0.1", "QdKh", "Call");
+  const bad = await at(RIVER, "9hQc", "All-in"), good = await at("co-bb-TsTd6c|0.1.1.Qh.0.1", "QdKh", "Call");
   const odds = (t, a) => atOdds(t, a.decision, a.chosen);
   assert.equal(odds("Good bet. Worse hands call.", bad), "Blunder");
   assert.equal(odds("Your bet was a mistake.", bad), null);

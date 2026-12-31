@@ -260,15 +260,15 @@ export function verdictOf(e, { how, save: keep = () => {} } = {}) {
 
 /* ---------- after a run ---------- */
 
-/** How plays and reasons went together in a run, each kind with its hands. `list(entries)` draws the hands. */
-export function reasonsPanel(all, list) {
+/** How plays and reasons went together in a run, each kind with its hands. `list(entries)` draws the hands. `told`: the look back above names the wrong reason of this run already. */
+export function reasonsPanel(all, list, { told } = {}) {
   const of = new Map(all.map((e) => [e.a, e]));
   const t = tally([...of.keys()]);
   if (!t.given) return null;
   const row = (text, l, n) => (l.length ? h("details.th-row", h("summary", h("span", text), h("b.num", n ? `${l.length} of ${n}` : String(l.length))), list(l.map((a) => of.get(a)))) : n > 0 && h("p.th-row", h("span", text), h("b.num", `0 of ${n}`)));
   // A habit takes more than one run, so it is looked for in everything that is stored.
   const ever = reasoning(flatten(store.all("sessions"))).lead;
-  const few = t.habit;
+  const few = !told && t.habit;
   return h("div.stackv.th-sum", h("h2", "Your reasons"),
     t.plays ? row("Right play, wrong reason", t.slips, t.plays) : h("p.soft", "No right play here had a reason that the solver's data could judge."),
     row("Right play, reason true but not what matters", t.beside, t.plays && t.beside.length && t.plays), row("Wrong play from a true reason", t.sound, 0),

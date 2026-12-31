@@ -1,4 +1,5 @@
 // Postflop explorer: walk a tree (library or live) with both ranges in view at every decision.
+import { fold } from "./study-fold.js";
 import { h, fill, bb, pct, pick, sum, toast } from "./util.js";
 import { CLASS, COMBOS, className, name, parse, pretty, prettyAll, texture } from "./cards.js";
 import { HINT_SAY, RARE_SAYS, STREETS, actLabel as bareLabel, actSay as bareSay, offLine } from "./model.js";
@@ -412,7 +413,14 @@ export function walk(el, o) {
         mode(pos.both, "Both ranges", "M4 5h6.5v14H4zM13.5 5H20v14h-6.5z", () => { pos.both = !pos.both; render(); }));
     };
     drawTools();
-    const only = shown.some((s) => s.mine && s.lens === "mix") && onlyRow(v.acts, { pot: v.pot, value: pos.only ?? null, onPick: (i) => { pos.only = i; shown.forEach((s) => (s.work(), s.grid.paint())); } });
+    const only = shown.some((s) => s.mine && s.lens === "mix") && onlyRow(v.acts, { pot: v.pot, value: pos.only ?? null, onPick: (i) => {
+      pos.only = i;
+      shown.forEach((s) => (s.work(), s.grid.paint()));
+      only.classList.toggle("on", i !== null);
+      // On a phone the row stands below the reason (study.css), so the chart it changes is brought back.
+      if (innerWidth <= 760 && i !== null) own.box.querySelector(".grid13")?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
+    } });
+    if (only) only.classList.toggle("on", (pos.only ?? null) !== null);
 
     const against = h("div");
     const chips = h("div");
@@ -476,7 +484,9 @@ export function walk(el, o) {
         !o.tree.lock ? o.extra?.(v, st, toLine, o.tree) : v.unpriced ? null : compareWith(o.tree.origin, o.tree, v, st, { title: "What changes", labels: ["Perfect", "Now"], note: "The EV of perfect play is against a perfect opponent, so part of the change is the other player's own mistakes." }),
         o.note?.(bar.spot(), st),
         h("div.wrap.wk-links", !hand && tutorLink(async () => says.told(await topic(v, st))), o.drill && drillLink(o.drill(v)), o.plan && !hand && planLink(() => o.plan(v, st)), canSet(o.tree, v) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")),
-        !hand && h("p.soft.small", v.unpriced ? "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it." : "EV is the average of the hands that take the action, counted from here on, so folding is 0."), h("p.soft.small", source(v)));
+        !hand && v.unpriced && h("p.soft.small", "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it."),
+        // That a solve is rough is said without a tap.
+        isRough(v) ? h("p.soft.small", source(v)) : (!hand && !v.unpriced) || source(v) ? fold("numbers", "About these numbers", h("div.stackv", !hand && !v.unpriced && h("p.soft.small", "EV is the average of the hands that take the action, counted from here on, so folding is 0."), h("p.soft.small", source(v)))) : null);
     };
 
     /** Questions about this decision. The chart is covered until each is answered. */
@@ -557,9 +567,10 @@ export function walk(el, o) {
     return board;
   }
 
+  const isRough = (v) => v.source === "live" && v.exploit > 0.02;
   const source = (v) => v.source === "set" ? "" : (v.source === "library" ? `Solved in advance, to within ${pct(v.exploit, 2)} of the pot of perfect play.`
     : o.tree.lean ? `Solved here to within ${pct(v.exploit, 2)} of the pot, then adjusted to this opponent.` : `Solved here just now, to within ${v.street === 1 ? "about " : ""}${pct(v.exploit, 2)} of the pot of perfect play.`)
-    + (v.source === "live" && v.exploit > 0.02 ? " Time ran out, so this is rough: tighter ranges or fewer bet sizes give a better answer." : "") + " Only the bet sizes shown were considered.";
+    + (isRough(v) ? " Time ran out, so this is rough: tighter ranges or fewer bet sizes give a better answer." : "") + " Only the bet sizes shown were considered.";
 
   /** Every suit combination of the hand picked, or of what the filter leaves, as small tiles. */
   function hands(v, st, s, eq, choose, again) {

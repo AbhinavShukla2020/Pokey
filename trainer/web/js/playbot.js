@@ -642,7 +642,7 @@ export async function gradeCrowd(g, spot, notes, call, ms) {
     if (!own || i < 0) none(x, "The solver would not get here with your hand, so it has no opinion.");
     else if (!sound(v, own)) none(x, "Not graded: the values of your choices are too uncertain here.");
     else {
-      const d = { ...x.d, kind: "postflop", drill: "play", key: `play|${names(x.d.board)}`, acts: v.acts, freq: own.freq, ev: own.ev, limits: own.ev.map((_, k) => v.margin(own, k)), view: null, eq: null };
+      const d = { ...x.d, kind: "postflop", drill: "play", key: `play|${names(x.d.board)}`, acts: v.acts, freq: own.freq, ev: own.ev, limits: own.ev.map((_, k) => v.margin(own, k)), open: v.open, view: null, eq: null };
       d.multi = voice(d, v, own);
       graded(x, d, i);
     }

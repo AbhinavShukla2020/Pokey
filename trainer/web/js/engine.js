@@ -58,7 +58,7 @@ export function start(files, lost) {
   // What the page's own script asks for has to be the same (js/start.js).
   // The mail is read a moment later: whoever called has to hold this worker before `lost()` can take it away from them.
   if (early) queueMicrotask(() => early.mail.splice(0).forEach(([k, x]) => (k === "error" ? w.onerror(x) : w.onmessage(x))));
-  else w.postMessage({ boot: true, wasm: at("engine.wasm"), preflop: files.preflop && at("preflop.bin"), ...(kit && { kit: { ...kit, engine: own(kit.engine), tables: kit.tables?.map(own) } }), saving: !!globalThis.navigator?.connection?.saveData });
+  else w.postMessage({ boot: true, wasm: at("engine.wasm"), preflop: files.preflop && at("preflop.bin"), ...(kit && { kit: { ...kit, engine: own(kit.engine), tables: kit.tables?.map(own) } }), saving: !!globalThis.navigator?.connection?.saveData, tablet: /Mac/.test(globalThis.navigator?.userAgent || "") && globalThis.navigator.maxTouchPoints > 1 });
   return {
     ready,
     call: (req, onProgress) =>
@@ -68,6 +68,8 @@ export function start(files, lost) {
         w.postMessage({ id, req });
       }),
     stop: () => w.postMessage({ stop: id }),
+    /** The page is about to be put away: a solve that is written down (`id` in solveTo) does so now. */
+    hurry: () => w.postMessage({ hurry: true }),
     end: () => w.terminate(),
   };
 }

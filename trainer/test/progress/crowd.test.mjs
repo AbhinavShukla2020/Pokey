@@ -109,7 +109,9 @@ test("every day has a pot with three or more players, unless the player plays on
 });
 
 test("simulated players: a planted crowd weakness is found, one they have everywhere is not called one", () => {
-  const some = (name, n) => list(n, (i) => follow(name, app, pool, 70 + i * 11, { days: 24, perDay: 45 }));
+  // Five weeks, not three and a half: since a seldom river play is wrong only from 12% of the pot, the answers against one player that this is compared with say less.
+  // Of ten such players four are told after 24 days and nine after 34; with the old line of 1.5% it was ten after 24.
+  const some = (name, n) => list(n, (i) => follow(name, app, pool, 70 + i * 11, { days: 35, perDay: 45 }));
   const named = (r) => r.looks.filter((l) => l.leaks.some(isCrowd)).length;
   const found = some(PLANTED[0], 4).filter((r) => r.looks.at(-1).leaks.some(isCrowd)).length;
   assert.ok(found >= 2, `${found} of 4`);

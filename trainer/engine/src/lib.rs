@@ -427,7 +427,7 @@ impl Engine {
             return self.share_turn(op, a, b, data);
         }
         let s = self.flop.as_mut()?;
-        if matches!(op, 1 | 8 | 9) && a >= s.turns() || matches!(op, 2..=5 | 7) && a > 1 {
+        if matches!(op, 1 | 8..=10) && a >= s.turns() || matches!(op, 2..=5 | 7) && a > 1 {
             return None;
         }
         match op {
@@ -441,6 +441,10 @@ impl Engine {
             4 => s.add(a, data),
             5 => s.end(a),
             6 => s.advance(),
+            // A solve that is written down half way and taken up again: every card, the flop, and back with `a` = rounds done.
+            10 => return Some(s.copy(a)),
+            11 => return Some(s.notes()),
+            12 => return s.resume(a as u32, data).then(Vec::new),
             7 => {
                 s.follow(a, data);
                 s.work(a);
@@ -656,6 +660,16 @@ mod web {
     use std::cell::RefCell;
 
     thread_local!(static ENGINE: RefCell<Engine> = RefCell::default());
+
+    /// Makes room for this many bytes in one step and leaves it free, or says that there is none (0). Nothing is written, so nothing is used up yet.
+    /// Memory that grows bit by bit is copied by some browsers at every step, and then it is there twice.
+    #[no_mangle]
+    pub extern "C" fn reserve(n: usize) -> i32 {
+        let mut v: Vec<u8> = vec![];
+        let ok = v.try_reserve_exact(n).is_ok();
+        std::hint::black_box(v.as_ptr());
+        ok as i32
+    }
 
     #[no_mangle]
     pub extern "C" fn alloc(n: usize) -> *mut u8 {

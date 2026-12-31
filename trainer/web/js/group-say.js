@@ -59,7 +59,7 @@ export function groupSays({ v, eq, names, fits, base, filter }) {
   if (!rest.size && !held.length) return null; // the whole range
   const like = [...mine].filter(([k]) => rest.get(k)?.w > 1e-9);
   const m = sum(like.map(([, o]) => o.w));
-  if (m < GROUP.like * n) return { id: "alone", text: "There are too few hands of the same kind without such a card to compare them with." };
+  if (m < GROUP.like * n) return { id: "alone", text: `There are too few hands of the same kind that ${held[0] === "none" ? "hold one of those cards" : "do not hold such a card"} to compare them with.` };
   // The others weighted as if they held the same kinds of hands as the group.
   const mean = (key) => [sum(like.map(([, o]) => o[key])) / m, sum(like.map(([k, o]) => (o.w * rest.get(k)[key]) / rest.get(k).w)) / m];
   const [go, win, strongs, near] = ["go", "eq", "foe", "near"].map(mean);

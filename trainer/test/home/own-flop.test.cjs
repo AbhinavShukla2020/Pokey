@@ -60,7 +60,7 @@ const held = (pid) => {
   ok(/this device can solve it/.test(await p.innerText(".of-panel")), "the solve is offered under a hand whose flop is not stored");
   await p.locator(".of-panel").scrollIntoViewIfNeeded(); await shot("offer");
   await p.click(".of-panel .btn.main");
-  await p.waitForSelector(".of-panel :text('On this device')");
+  await p.waitForSelector(".of-panel :text('This device can do it')");
   console.log("     " + (await p.innerText(".of-panel")).replace(/\n+/g, " | "));
   await shot("estimate");
   await p.click(".of-panel .btn.main");
@@ -81,7 +81,7 @@ const held = (pid) => {
       most = Math.max(most, held(server.process().pid));
       const s = await p.evaluate(() => import("/js/flop-job.js").then((m) => { const id = m.busy(); return id ? m.stateOf(id) : null; }));
       on = !!s;
-      if (s && !half && s.ms > 60000) { half = true; console.log(`     after a minute it says ${s.left?.toFixed(1)} minutes to go`); }
+      if (s && !half && s.ms > 60000) { half = true; console.log(`     after a minute it says ${s.left?.low !== undefined ? `${s.left.low.toFixed(1)} to ${s.left.high.toFixed(1)} minutes to go` : "nothing yet"}`); }
     }
     console.log(`     over after ${Math.round((Date.now() - t0) / 1000)} s; the browser held ${Math.round(most)} MB at most`);
     const rec = await p.evaluate(() => import("/js/flop-job.js").then(async (m) => { await m.ready(); const db = await new Promise((r) => { const q = indexedDB.open("pokey-own-flops"); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const q = db.transaction("flops").objectStore("flops").getAll(); q.onsuccess = () => r(q.result.map((x) => ({ id: x.id, exploit: x.exploit, iters: x.iters, ms: x.ms, mb: x.mb }))); }); }));

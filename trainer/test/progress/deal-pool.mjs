@@ -5,6 +5,7 @@
 //
 // One line per decision: {a: the stored answer without the choice, G: [[grade, loss, close] per action], h: hard, lv: level it was dealt at}.
 // A drill that finds few such spots gives up after MINUTES (3) a level. FLOPS may hold *.hands.json files too. Runs on one core. A second run adds to the file.
+// TEST=<weakness,...> deals spots for re-tests instead, see below.
 // SURE_ONLY deals what practice deals unless the player asks for all spots (web/js/trust.js); hands without a clear answer are left out, as there.
 import fs from "node:fs";
 import { nested } from "../core/shim.mjs";
@@ -55,6 +56,28 @@ function more(d, lv, n) {
 const began = Date.now();
 // WEAK=1 deals only the weak hands Practice asks for in some drills (`weak` in drills.js), marked as such.
 const weak = !!process.env.WEAK;
+// TEST=bluff-check,... deals spots of a re-test of these weaknesses (retest.js) as practice.js looks for them, marked with the level "test": [per] that tell something, and a third as many where the habit is right.
+if (process.env.TEST) {
+  const { layout } = await import("../../web/js/retest.js");
+  for (const id of process.env.TEST.split(",")) {
+    const { drills, wants } = layout(id);
+    const avoid = new Set();
+    for (const [kind, most] of [["tell", +per], ["other", Math.ceil(per / 3)]]) {
+      const t0 = Date.now();
+      let [got, i, bad] = [0, 0, 0];
+      while (got < most && bad < 6 * drills.length && Date.now() - t0 < 6e4 * (+process.env.MINUTES || 3)) {
+        const x = await D.drill(drills[i++ % drills.length]).make({ level: 2, wide: false, now: true, avoid, tells: wants(kind) }).catch(() => null);
+        if (!x) { bad++; continue; }
+        avoid.add(x.sig);
+        fs.appendFileSync(out, JSON.stringify(line(x, "test")) + "\n");
+        got++;
+      }
+      console.log(`${id} ${kind}: ${got} in ${((Date.now() - t0) / 1000).toFixed(1)} s, ${bad} looked for in vain`);
+    }
+  }
+  await stop();
+  process.exit(0);
+}
 for (const d of D.DRILLS.filter((x) => (!only || only.split(",").includes(x.id)) && (!weak || x.id === "mw-bet"))) {
   for (const lv of [2, 3, 1]) {
     let got = 0;
