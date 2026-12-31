@@ -153,7 +153,7 @@ export class Chat {
   prepare() {
     return (this.ready ??= (async () => {
       const d = this.ctx.decision;
-      if (d && !this.facts) this.facts = decisionFacts(d, this.ctx.chosen, await limit(gather(d, this.ctx.chosen), 12000, []), { simple: this.ctx.sm });
+      if (d && !this.facts) this.facts = decisionFacts(d, this.ctx.chosen, await limit(gather(d, this.ctx.chosen, { simple: this.ctx.sm, sized: this.ctx.sized }), 12000, []), { simple: this.ctx.sm });
       else if (!d && this.attempt) await limit(this.rebuild(), 8000, null);
       this.facts ||= [];
       if (this.ctx.decision?.street) this.planned = await limit(planLines(this.ctx.decision), 3000, []).catch(() => []);

@@ -295,7 +295,7 @@ const betterThan = (a, b) => (rankOf(a) !== rankOf(b) ? rankOf(a) > rankOf(b) : 
 const mixText = (d, mix) => optionNames(d).map((n, i) => `${n} ${share(mix[i])}`).join(", ");
 
 /** Slower facts: both ranges and equity. Each part is optional and never holds up the answer for long. */
-export async function gather(d, chosen) {
+export async function gather(d, chosen, { simple, sized } = {}) {
   const out = [];
   const within = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("too slow")), 6000))]);
   const opp = opponent(d);
@@ -314,6 +314,15 @@ export async function gather(d, chosen) {
     await m.meetLow(d);
     return m.lowLines(d, chosen);
   })).catch(() => []);
+  // What stands under the answer, and what breaks each wrong play: the talk builds on the same counted facts and never says the opposite.
+  const read = d.proxy ? [] : await within((async () => {
+    await Promise.resolve(d.meet === undefined && !d.multi && import("./drills.js").then((x) => x.rangeEquity(d)));
+    const [{ why: whyOf }, { breaks }, { breaksMulti }] = await Promise.all([import("./why.js"), import("./plain.js"), import("./plain-multi.js")]);
+    const text = d.acts[chosen] && whyOf(d, chosen, { simple, sized }).plain?.text;
+    const l = (d.multi ? breaksMulti(d) : d.meet ? breaks(d) : []).filter((t) => !text?.includes(t));
+    return [text && `The app told the player this about their answer, counted from the same solution, so do not contradict it: "${text}"`,
+      l.length > 0 && `If the player defends a play that is graded wrong, this breaks the usual thought behind it, counted by the app: ${l.join(" ")} Never claim that this was their thought unless they said so.`].filter(Boolean);
+  })()).catch(() => []);
   // Before the flop: the hand next to it that goes the other way, where the charts are sure of both. The model may not work that out by itself.
   const line = d.street || d.multi ? [] : await within(import("./plain.js").then(async (m) => {
     await Promise.resolve(d.meet === undefined && import("./drills.js").then((x) => x.rangeEquity(d)));
@@ -351,7 +360,7 @@ export async function gather(d, chosen) {
   for (const f of parts) await f().catch(() => {});
   // "BTN gets here with 40% of hands" is said by the line that also names them.
   const named = new Set(out.map((l) => /^(\S+)'s range here is /.exec(l)?.[1]).filter(Boolean));
-  return [...new Set([...out.filter((l) => !named.has(/^(\S+) gets here with /.exec(l)?.[1])), ...why, ...line, ...rest, ...low])];
+  return [...new Set([...out.filter((l) => !named.has(/^(\S+) gets here with /.exec(l)?.[1])), ...why, ...line, ...rest, ...low, ...read])];
 }
 
 /* ---------- how the tutor should teach ---------- */
