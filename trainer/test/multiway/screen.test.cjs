@@ -42,6 +42,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     /* study */
     await go("study", { mode: "multi" });
     ok(await shown(".mw-pot"), at("the list of pots"));
+    await p.evaluate(() => document.querySelectorAll(".mw-list details").forEach((d) => (d.open = true)));
     ok(/flops[\s\S]* are a rough guide[\s\S]*rivers are nearly exact/i.test(await p.locator(".mw-list").innerText()), at("the list says how exact it is"));
     await look("list");
     await tap(".mw-pot");
