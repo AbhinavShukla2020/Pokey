@@ -993,7 +993,8 @@ function either(d, m, b, best, alt, x) {
   // Words against a bet have no place beside a bet that earns as much, or looks a little better.
   const leansAway = x.code === "lean" && (isAggro(best) ? x.gap < -0.005 * d.pot : x.gap > 0) && !(isAggro(best) && isAggro(alt));
   if (b && b.eq !== null) {
-    const words = speaksAgainst(b) && !leansAway ? madeUp(m, b) : effect(d, m, b);
+    const does = speaksAgainst(b) && !leansAway ? madeUp(m, b) : effect(d, m, b);
+    const words = !isAggro(best) && b.beats < 0.54 && /would have beaten you by the end\.$/.test(does) ? "" : does; // that speaks for the bet, and here the other play is named first
     const even = b.a.t === "b" && m.river && Math.abs(b.beats - 0.5) <= 0.06 && b.better < SAY.already ? EVEN : "";
     // Nothing yet that speaks for a bet: what does, or why it comes to the same, or that we see no reason.
     if (best.t !== "b" || (words && !(b.beats <= 0.45 && b.better < SAY.better && !/speaks for/.test(words)))) return join([stand(d, m), words || (x.code === "same" && helping(d, m, helps(d, m, b), b)) || even || (b.a.t === "b" && !leansAway && speaksFor(m, b))]);
