@@ -190,6 +190,25 @@ const shots = process.argv[2];
     assert.equal(await p.evaluate(() => window.fakeLog.length), n);
   });
 
+  await test("a question whose answer never came is still there when the chat is opened again", { claude: { wait: 400 } }, async (p) => {
+    await ask(p);
+    await p.waitForSelector(".tchips button");
+    await type(p, "Why is this wrong?");
+    await settled(p);
+    await type(p, "And with a smaller pot?");
+    await p.waitForSelector(".say.live");
+    await p.reload(); // closed in the middle
+    await p.waitForSelector("#rail");
+    await p.evaluate(async () => (await import("/js/tutor.js")).openChats());
+    await p.click(".tpick");
+    await p.waitForSelector(".terr");
+    assert.match(await text(p, ".say.you"), /And with a smaller pot\?/);
+    assert.match(await text(p, ".terr"), /This question was not answered\./);
+    await p.click(".terr button");
+    await settled(p);
+    assert.equal(await p.locator(".terr").count(), 0);
+    assert.equal(await p.locator(".say.you").count(), 2, "asked again, not twice");
+  });
   await test("not granted: explained, then hidden", {}, async (p) => {
     await ask(p);
     await type(p, "fail:not_granted");

@@ -323,7 +323,8 @@ export async function gather(d, chosen, { simple, sized } = {}) {
     await Promise.resolve(d.meet === undefined && !d.multi && import("./drills.js").then((x) => x.rangeEquity(d)));
     const [{ why: whyOf }, { breaks }, { breaksMulti }] = await Promise.all([import("./why.js"), import("./plain.js"), import("./plain-multi.js")]);
     const text = d.acts[chosen] && whyOf(d, chosen, { simple, sized }).plain?.text;
-    const l = (d.multi ? breaksMulti(d) : d.meet ? breaks(d) : []).filter((t) => !text?.includes(t));
+    const l = (d.multi ? breaksMulti(d, chosen) : d.meet ? breaks(d, chosen) : []).filter((x) => !text?.includes(x.text))
+      .map(({ j, text }) => (d.acts.filter((a) => kindOf(a) === kindOf(d.acts[j])).length > 1 ? `(${actLabel(d.acts[j], { pot: d.pot })}) ${text}` : text));
     return [text && `The app told the player this about their answer, counted from the same solution, so do not contradict it: "${text}"`,
       l.length > 0 && `If the player defends a play that is graded wrong, this breaks the usual thought behind it, counted by the app: ${l.join(" ")} Never claim that this was their thought unless they said so.`].filter(Boolean);
   })()).catch(() => []);

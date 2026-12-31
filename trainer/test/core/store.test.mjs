@@ -36,6 +36,21 @@ test("no account: everything stays on the device and survives a restart", async 
   assert.equal(b.store.get("chats", "c1"), undefined);
 });
 
+test("an empty answer in a stored session is passed over, and what is stored stays as it is", async () => {
+  const { flatten } = await import("../../web/js/leaks.js");
+  const answer = { t: 1000, d: "rfi", k: "f:100", c: [0, 5], a: 0, g: "best", s: 0, acts: ["f", "r2.5"], f: [1, 0] };
+  const disk = new Storage();
+  const kept = JSON.stringify({ start: 1000, at: 5, hands: [null, answer, null] });
+  disk["pokey:sessions:s1"] = kept;
+  disk["pokey:sessions:s2"] = JSON.stringify({ start: 2000, at: 6, hands: [answer] });
+  const a = await open({ disk });
+  assert.deepEqual([a.store.get("sessions", "s1").hands.length, a.store.all("sessions").map((s) => s.hands.length)], [1, [1, 1]]);
+  assert.equal(a.store.get("sessions", "s1"), a.store.get("sessions", "s1")); // the same object each time, as for a sound one
+  assert.equal(flatten(a.store.all("sessions")).length, 2); // what Home, Practice and Progress all count from
+  assert.equal(disk["pokey:sessions:s1"], kept);
+  assert.equal(disk["pokey-dirty:sessions/s1"], undefined);
+});
+
 test("two devices: writes, changes and deletions reach the other one", async () => {
   const net = new Server();
   const [a, b] = [await device(net), await device(net)];
@@ -326,6 +341,78 @@ test("full storage is reported when nothing else holds the hands", async () => {
   a.store.put("sessions", "s2", { text: "x".repeat(400) });
   assert.match(a.store.status.problem, /storage is full/);
   assert.equal(text(a, "sessions", "s2").length, 400, "usable until the page closes");
+});
+
+test("full storage: a small document that still fits does not hide that a session was not saved", async () => {
+  const disk = new Storage();
+  const a = await open({ disk });
+  a.store.put("chats", "c1", { text: "c".repeat(500) });
+  const used = () => Object.entries(disk).reduce((n, [k, v]) => n + k.length + v.length, 0);
+  disk.room = used() + 200;
+  a.store.put("sessions", "s1", { text: "x".repeat(400) });
+  a.store.put("meta", "settings", { theme: "light" });
+  assert.match(a.store.status.problem, /storage is full/);
+  assert.doesNotMatch(a.store.statusText(), /^Saved/);
+  assert.deepEqual([a.store.unsaved("sessions", "s1"), a.store.unsaved("meta", "settings")], [true, false]);
+  a.store.remove("chats", "c1"); // room again
+  assert.equal(a.store.status.problem, "");
+  assert.equal(JSON.parse(disk["pokey:sessions:s1"]).text.length, 400);
+});
+
+test("Claude account: a browser that saves nothing is only a problem while the account is away", async () => {
+  const acc = new ClaudeAccount();
+  const disk = new Storage();
+  disk.setItem = () => { throw new Error("SecurityError"); };
+  const a = await open({ claude: acc.for(), disk });
+  a.store.put("sessions", "s1", { text: "one" });
+  await until(() => !a.store.status.pending);
+  assert.equal(a.store.status.problem, "");
+  acc.fail = true;
+  a.store.put("sessions", "s2", { text: "two" });
+  await until(() => a.store.status.state === "offline");
+  assert.match(a.store.status.problem, /does not let the app save/);
+  acc.fail = false;
+  await until(() => !a.store.status.pending);
+  assert.equal(a.store.status.problem, "");
+});
+
+test("Claude account: back online with nothing to send, it does not go on saying offline", async () => {
+  const acc = new ClaudeAccount();
+  const a = await open({ claude: acc.for() });
+  await sleep(20);
+  a.on.offline();
+  assert.equal(a.store.status.state, "offline");
+  a.on.online();
+  await until(() => a.store.status.state === "synced", "", 500);
+});
+
+test("two tabs in one session: every answer is kept, once", async () => {
+  const disk = new Storage();
+  const hand = (t, more) => ({ t, k: "spot" + t, c: [1, 2], ...more });
+  const [a, b] = [await open({ disk }), await open({ disk })];
+  const mine = [hand(1), hand(2)];
+  a.store.put("sessions", "s", { start: 1, hands: mine });
+  // The other tab has heard nothing of it yet, and the two write in turn.
+  b.store.put("sessions", "s", { start: 1, hands: [hand(1), hand(3)] });
+  const tell = (to) => to.on.storage({ key: "pokey:sessions:s", newValue: disk["pokey:sessions:s"] });
+  tell(a);
+  a.store.put("sessions", "s", { start: 1, hands: [hand(1, { star: true }), hand(2), hand(4)] });
+  tell(b);
+  for (const p of [a, b]) assert.deepEqual(p.store.get("sessions", "s").hands.map((x) => x.t), [1, 2, 3, 4]);
+  assert.equal(b.store.get("sessions", "s").hands[0].star, true);
+  // Today's session too, where the later version used to stand alone.
+  a.store.put("meta", "lessons", { done: { one: 1 } });
+  b.store.put("meta", "lessons", { done: { two: 2 } });
+  assert.deepEqual(Object.keys(JSON.parse(disk["pokey:meta:lessons"]).done).sort(), ["one", "two"]);
+});
+
+test("a page brought back from the browser's memory reads what other tabs did meanwhile", async () => {
+  const disk = new Storage();
+  const [a, b] = [await open({ disk }), await open({ disk })];
+  b.store.put("cards", "k", { text: "new" });
+  assert.equal(text(a, "cards", "k"), undefined);
+  a.on.pageshow({ persisted: true });
+  assert.equal(text(a, "cards", "k"), "new");
 });
 
 test("a browser that saves nothing is not called saved", async () => {

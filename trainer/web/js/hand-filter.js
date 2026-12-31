@@ -19,7 +19,7 @@ const DAY = 864e5;
 export const WRONG = ["inaccuracy", "mistake", "blunder"];
 const isWrong = (d) => WRONG.includes(d.grade);
 const RANK = { best: 0, good: 0, inaccuracy: 1, mistake: 2, blunder: 3 };
-const rankOf = (g) => RANK[g] ?? -1;
+const rankOf = (d) => (d.anySize ? 0 : RANK[d.grade] ?? -1); // `anySize`: the bet was right, only its size cannot be judged
 
 /** Everything that can be asked for: {k, name, options: [[value, words, words in the summary]]}. */
 export const PARTS = [
@@ -116,15 +116,17 @@ export function practisedOf(m, tags = []) {
 
 /* ---------- which hands fit ---------- */
 
+/** Does a decision say anything about the player? */
+export const judged = (d) => counts(d.grade) || !!d.anySize;
 /** One word for a whole hand: "right", a grade of WRONG, "close" (nothing but uncertain or close decisions) or "none". */
 export function verdictOf(list) {
   if (!list?.length) return "none";
   const w = worstOf(list);
-  return !counts(w.grade) ? "close" : isWrong(w) ? w.grade : "right";
+  return !judged(w) ? "close" : isWrong(w) ? w.grade : "right";
 }
 /** As worst() in own-hands.js: the worst grade, then the dearest, then the earliest. */
-const worstOf = (list) => [...list].sort((a, b) => rankOf(b.grade) - rankOf(a.grade) || (b.loss || 0) - (a.loss || 0) || a.at - b.at)[0] || null;
-const dearest = (list) => [...list].sort((a, b) => (b.loss || 0) - (a.loss || 0) || rankOf(b.grade) - rankOf(a.grade) || a.at - b.at)[0] || null;
+const worstOf = (list) => [...list].sort((a, b) => rankOf(b) - rankOf(a) || (b.loss || 0) - (a.loss || 0) || a.at - b.at)[0] || null;
+const dearest = (list) => [...list].sort((a, b) => (b.loss || 0) - (a.loss || 0) || rankOf(b) - rankOf(a) || a.at - b.at)[0] || null;
 
 const has = (l) => Array.isArray(l) && l.length > 0;
 /** Does it take the grades to answer this? They come later than the hands. */
@@ -161,7 +163,7 @@ export function hitOf(e, f, dear = false) {
   const v = verdictOf(list);
   return !WRONG.includes(v) && f.grade.includes(v) ? worstOf(list) : undefined;
 }
-const cost = (h) => (h && isWrong(h) ? (h.loss > 0 ? 10 + h.loss : rankOf(h.grade)) : 0); // one without a price comes after all that have one
+const cost = (h) => (h && isWrong(h) ? (h.loss > 0 ? 10 + h.loss : rankOf(h)) : 0); // one without a price comes after all that have one
 const ORDER = {
   new: (a, b) => b.e.when - a.e.when,
   old: (a, b) => (a.e.when || Infinity) - (b.e.when || Infinity) || 0,

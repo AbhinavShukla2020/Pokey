@@ -96,7 +96,7 @@ function keep(hands, hold = false) {
     const id = "hh-" + uid();
     store.put("meta", id, { kind: "hands", created: Date.now(), hands: take.slice(added, added + PER_DOC) });
     // Without an account in reach the browser's copy is the only one: what it has no room for is not called kept.
-    if (store.status.full || store.status.blocked) {
+    if (store.unsaved("meta", id)) {
       if (store.status.blocked) continue; // nothing can be saved here at all, which the menu says; the hands last as long as the page
       if (hold) return { added: take.length, known: 0, full: false, lost: true };
       store.remove("meta", id);
@@ -122,9 +122,11 @@ export function dropHands(keys) {
 }
 /** A grade as a round mark with its word. */
 const badge = (g, on = "") => h("span.hh-badge", { class: toneOf(g) }, h("i", icon(markOf(g))), on ? on + labelOf(g).toLowerCase() : labelOf(g));
-const gradeTop = (g, u = writer(0), { loss } = g) => h("div.hh-grade", { class: toneOf(g) }, h("i", icon(markOf(g))), h("b", labelOf(g)), !counts(g) && h("span", g.under ? `a ${g.under} is right, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and which size is right cannot be told well enough` : g.anySize ? "which size is best cannot be told here" : g.led ? "after this turn it is not sure enough who holds what on the river" : g.thin ? "the solver does this too seldom to call it right, and it loses too little to call it wrong" : g.lost || g.tied || g.deep || g.near !== undefined ? "it does not count for or against you" : "the solver's own answer is in doubt here"), loss >= 0.005 && h("span", `costs about ${u.money ? u.say(loss) : `${loss.toFixed(2)} bb`}`));
+const gradeTop = (g, u = writer(0), { loss } = g) => h("div.hh-grade", { class: toneOf(g) }, h("i", icon(markOf(g))), h("b", labelOf(g)), !counts(g) && h("span", g.under ? `a ${g.under} is right, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and which size is right cannot be told well enough` : g.anySize ? "which size is best cannot be told here" : g.led ? "after this turn it is not sure enough who holds what on the river" : g.thin ? "the solver does this too seldom to call it right, and it loses too little to call it wrong" : g.lost || g.tied || g.deep || g.near !== undefined ? "it does not count for or against you" : "the solver's own answer is in doubt here"), loss >= 0.005 && h("span", `costs about ${u.say(loss)}`));
 const tiny = (cs) => h("span.hh-tiny", { role: "img", "aria-label": prettyAll(cs) }, cs.map((c) => h("i", { class: "s-" + "cdhs"[c & 3], "aria-hidden": "true" }, face(c))));
-const won = (hand) => { const u = unitOf(hand); return u.money ? `${hand.net > 0 ? "+" : ""}${u.say(hand.net)}` : `${signed(hand.net, 1)} bb`; };
+/** What the hand brought, in money. The solver's small blind is half the big one; just the blinds are told as this table posts them ($2 at $2/$5). */
+const cash = (u, x) => (u.whole && [0.5, 1.5].includes(Math.abs(x)) ? u.chips(x) : u.say(x));
+const won = (hand) => { const u = unitOf(hand); return u.money ? `${hand.net > 0 ? "+" : ""}${cash(u, hand.net)}` : `${signed(hand.net, 1)} bb`; };
 const money = (hand) => hand.net !== null && h("span.num", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "soft" }, won(hand));
 
 let was = { key: "", at: 0 }; // the hand open last and when it was left: the way back leads to its row
@@ -320,7 +322,7 @@ export function show(root, { key, open, close, exit = close }) {
       prev.disabled = at === 0;
       next.disabled = end;
       const a = hand.acts[s.act];
-      fill(say, end ? hand.net === null ? "That is as far as you told it. Each decision counts by itself, not who won." : ["The hand is over. You ", hand.net >= 0 ? "won " : "lost ", h("b", u.say(Math.abs(hand.net))), ". The result says nothing about how you played, the grades do."] : [h("b", STREETS[s.street]), u.text(`. ${actSay(names[a.p], a)}.`)]);
+      fill(say, end ? hand.net === null ? "That is as far as you told it. Each decision counts by itself, not who won." : ["The hand is over. You ", hand.net === 0 ? "neither won nor lost anything" : [hand.net > 0 ? "won " : "lost ", h("b", cash(u, Math.abs(hand.net)))], ". The result says nothing about how you played, the grades do."] : [h("b", STREETS[s.street]), u.text(`. ${actSay(names[a.p], a)}.`)]);
     }
     range.addEventListener("input", () => move(+range.value));
     const keys = (e) => {

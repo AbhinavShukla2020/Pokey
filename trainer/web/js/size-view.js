@@ -15,7 +15,7 @@ import { unit } from "./setup.js";
 import { why } from "./why.js";
 
 const told = {}; // the answer under which it was said that a size cannot be judged: once a visit, for each street and for raises
-const UNSURE = { flop: "Which size is best is not certain", river: "The size is not graded", raise: "The size is not graded", turn: "No clear mistake in the size" };
+const UNSURE = { flop: "Which size is best is not certain", river: "Which size is best is not graded", raise: "Which size is best is not graded", turn: "No clear mistake in the size" };
 
 export function sizeRows(e, { amount, value }) {
   const { d, i, g } = e;

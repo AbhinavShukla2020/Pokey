@@ -453,7 +453,7 @@ const PARTS = [
     return (!m[1] || s.base === "x") && !!p && p.sum * sign > 0 && (m[1] || p.worth < 0) && p.sum * sign >= 0.97 * Math.max(...Object.values(s.of).map((x) => x.sum * sign));
   }],
   // The same on a turn, where worse hands can still catch up.
-  ["parts: if they stay", /^If they stay, they (still win the pot some of the time|pay you more later)\.$/, (m, t, d, b, i) => {
+  ["parts: if they stay", /^(?:If they|When worse hands) stay, they (still win the pot some of the time|pay you more later)\.$/, (m, t, d, b, i) => {
     const s = weighed(t, d, i);
     const sign = /^still/.test(m[1]) ? 1 : -1;
     const p = s?.of["fold 1"];
@@ -695,7 +695,7 @@ export const POST = [
   ["plain: another size better, but not settled", /^Another size does better, but other ranges or more bet sizes could change that, so yours gets no grade\.$/, (m, t, d, b, i) => kind(d.acts[d.ev.indexOf(Math.max(...d.ev))]) === "r" && kind(d.acts[i]) === "r" && !model.counts(model.grade(d, i)) && unsettled((Math.max(...d.ev) - d.ev[i]) / t.pot, d)],
   ["plain: a little better, by the other player's answer", /^(\S+) is a little better here, but a different answer by the other player could change that, so (\S+) gets no grade\.$/, (m, t, d, b, i) => t.gap >= OFF(d) - 1e-6 && t.gap < (d.view.lead || 0) + 1e-6 && d.street === 1 && model.grade(d, i).ranges === "lead" && G[m[1].toLowerCase()] === t.does && G[m[2]] === kind(d.acts[i])],
   ["plain: better with our ranges only", /^With our ranges (\S+) is better here, but other good ranges could change that, so (\S+) gets no grade\.$/, (m, t, d, b, i) => leans(t, d) && t.gap > 0 && d.street === 1 && model.grade(d, i).ranges === true && G[m[1]] === t.does && G[m[2]] === kind(d.acts[i])],
-  ["plain: both are fine", /^Both are fine here: the solver (\w+) (most of the time|more often|about half the time), and (\S+) earns at least as much\.$/, (m, t, d, b, i) => leans(t, d) && t.gap < 0 && DOES[m[1]] === t.does && G[m[3]] !== t.does && Math.max(...d.ev.filter((_, j) => kind(d.acts[j]) === G[m[3]])) > d.ev[t.at]
+  ["plain: both are fine", /^Both are fine here: the solver (\w+) (nearly every time|most of the time|more often|about half the time), and (\S+) earns at least as much\.$/, (m, t, d, b, i) => leans(t, d) && t.gap < 0 && DOES[m[1]] === t.does && G[m[3]] !== t.does && Math.max(...d.ev.filter((_, j) => kind(d.acts[j]) === G[m[3]])) > d.ev[t.at]
     && ((x) => (/most of/.test(m[2]) ? x > 0.59 : /half/.test(m[2]) ? x > 0.3 && x < 0.55 : x > 0.33))(sum(d.freq.filter((_, j) => kind(d.acts[j]) === t.does)))],
   ["plain: a stack where a bet is right", /^The right idea is (betting|raising), but (going all-in|this size) is a mistake here\.$/, (m, t, d, b, i) => { const g = model.grade(d, i); const a = d.acts[i]; return model.counts(g) && g.score < 100 && kind(a) === "r" && t.does === "r" && (m[1] === "betting") === (d.acts[t.at].t === "b") && (m[2] === "going all-in") === !!a.allin; }],
   ["plain: a stack where a bet is right", /^It risks ([\d.]+) bb to win ([\d.]+) bb, and a smaller (?:bet|raise) earns more\.$/, (m, t, d, b, i) => { const x = d.acts[i].to - d.view.bets[d.view.player]; return Math.abs(x - m[1]) < 0.06 && Math.abs(d.pot - m[2]) < 0.06 && x > 2.9 * d.pot && d.acts.some((a, j) => kind(a) === "r" && a.to < d.acts[i].to && d.ev[j] > d.ev[i]); }],

@@ -11,7 +11,7 @@ import { settings } from "./settings.js";
 import { roughness } from "./tutor-facts.js";
 import { crowdRough } from "./tutor-crowd.js";
 import { MARKED_PLAYS, MARK_SAY, NO_MARK } from "./how-exact.js";
-import { faced, noTurn, openPot, potOf, shutTurn } from "./multiway-lib.js";
+import { OWN_DOUBT, faced, noTurn, openPot, potOf, shutTurn } from "./multiway-lib.js";
 import { UNGRADED, hinted, lostRiver, noLonger, shut, riversToday } from "./guessed-answers.js";
 
 /** The icons live with the app's frame, which this file must not start by itself (tests draw cards without a page). */
@@ -61,7 +61,7 @@ export function pack(d) {
   const { a, g, l, t, ...rest } = attempt(d, top(d.freq));
   const un = d.acts.map((_, i) => i).filter((i) => doubtful(d, i));
   if (d.marks) still.set(cardOf(rest), new Set(d.marks.map((i) => wrote(d.acts[i])))); // dealt from today's file
-  return { ...rest, t, ...(d.marks ? { mk: d.marks, mv: MARKS } : un.length && { un }), ...(isHint(d) && { hint: 1 }), ...(deepOnes(d).length && { dp: deepOnes(d) }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), ...(d.worth && { wo: d.worth }), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart"), ...(d.behind && { bh: 1 }), ...(d.view?.close && d.street === 1 && { cu: d.view.close, ...(d.view.wrong && { wr: d.view.wrong }), ...(d.view.lead && { ld: d.view.lead }) }), ...(d.multi && { np: d.multi.node.many, here: d.multi.node.solvedHere ? 1 : 0 }) };
+  return { ...rest, t, ...(d.marks ? { mk: d.marks, mv: MARKS } : un.length && { un }), ...(isHint(d) && { hint: 1 }), ...(deepOnes(d).length && { dp: deepOnes(d) }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), ...(d.worth && { wo: d.worth }), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-40), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart"), ...(d.behind && { bh: 1 }), ...(d.view?.close && d.street === 1 && { cu: d.view.close, ...(d.view.wrong && { wr: d.view.wrong }), ...(d.view.lead && { ld: d.view.lead }) }), ...(d.multi && { np: d.multi.node.many, here: d.multi.node.solvedHere ? 1 : 0 }) };
 }
 /** Its shares, or the words that stand for them. */
 export const told = (q) => inWords(thin(q), q.fr);
@@ -100,7 +100,7 @@ export const roughLine = (q) => {
 const crowdWords = (q) => {
   if (q.mk) return MARKED_PLAYS;
   const { kind, saw } = potOf(q.k);
-  return crowdRough({ street: q.s, many: q.np ?? (q.s === 1 ? saw : undefined), here: !!q.here, kind, facing: faced(q.acts) });
+  return crowdRough({ street: q.s, many: q.np ?? (q.s === 1 ? saw : undefined), here: !!q.here, kind, facing: faced(q.acts), own: q.here || String(q.k).includes("~") ? 0 : OWN_DOUBT[String(q.k).split("|")[1]]?.[q.s] });
 };
 const crowded = (q) => String(q.k).startsWith("mw") || q.np > 2;
 /** The same without what roughLine() has said already. */

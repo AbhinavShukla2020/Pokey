@@ -105,6 +105,7 @@ export function sumUp(done) {
   const old = done.filter((y) => !y.x.right && y.v !== "open");
   const fixed = old.filter((y) => y.v === "right").length;
   const lost = done.filter((y) => y.x.right && y.v === "wrong").length;
+  if (!judged) return { head: "No answer was judged", text: "For what you chose this time the solver has no safe verdict, so none of it counts. These spots come back." };
   return {
     head: `${ok} of ${judged} right`,
     text: [old.length > 0 && (fixed === 0 ? `None of the ${old.length === 1 ? "mistakes" : `${old.length} mistakes`} from the table is fixed yet.` : `Of ${old.length} ${old.length === 1 ? "mistake" : "mistakes"} from the table you now got ${fixed} right.`),

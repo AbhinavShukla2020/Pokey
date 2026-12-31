@@ -75,7 +75,7 @@
 @media(max-width:760px){.fp .fp-two{gap:10px}.fp-two>section{padding:12px 10px}.fp-two .card{--w:36px}.fp .seg{display:flex}.fp .seg button{flex:1;padding-inline:6px}.fp-charts{grid-template-columns:minmax(0,1fr)}.fp-chart .grid13{width:calc(100% + 20px);margin-inline:-10px;border-radius:4px}.fp-kind{grid-template-columns:repeat(2,minmax(0,1fr))}.fp-kind>.fp-kname{grid-column:1/-1}.fp-khead>span:first-child{display:none}}
 /* the quick way, and the answer kind by kind */
 .rp-pick{display:flex;gap:8px;align-items:center;flex:0 1 auto;min-width:0}.rp-pick .rp-pot{min-width:0}
-.rp-views[data-view=quick]{grid-template-columns:minmax(0,680px)}.rp-views[data-view=quick] .rp-chart{display:none}
+@media(max-width:980px){.rp-views[data-view=quick]{grid-template-columns:minmax(0,680px)}.rp-views[data-view=quick] .rp-chart{display:none}}
 .rp-acts .rp-both::after{background:linear-gradient(90deg,var(--c2) 50%,var(--c) 50%)}.rp-acts .rp-both[aria-pressed=true]{background:linear-gradient(90deg,var(--c2) 50%,var(--c) 50%);border-color:transparent;color:#fff}
 .rp-beside{margin-top:24px}.rp-beside ul{list-style:none;margin:10px 0;padding:0;background:var(--panel);border-radius:var(--r);box-shadow:var(--sh1)}
 .rp-beside li{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:6px 10px;align-items:center;padding:10px 14px}.rp-beside li+li{border-top:1px solid var(--line)}

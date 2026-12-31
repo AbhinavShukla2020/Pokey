@@ -112,10 +112,13 @@ const dealt = (x) => (onlySure() && x.rare ? [] : x.drills).filter((id) => !only
 export function dueFor(f, all, sessions, now) {
   const x = finding(f.id);
   const last = takenOf(f.id, sessions).at(-1);
-  const met = x ? all.filter((h) => h.t > (last ? last.run.at(-1).t : f.at) && x.has(h) && traps(h).some((t) => x.kinds.includes(t.kind))).length : 0;
+  const chances = x ? all.filter((h) => x.has(h) && traps(h).some((t) => x.kinds.includes(t.kind))) : [];
+  const met = chances.filter((h) => h.t > (last ? last.run.at(-1).t : f.at)).length;
+  // judge() compares with the answers before a re-test. With too few of them there would be no result however it goes, so it waits for them.
+  const short = Math.max(0, BEFORE.least - chances.length);
   const days = Math.max(0, Math.ceil((last ? last.t + READY.again * DAY : f.at + READY.days * DAY) / DAY - now / DAY));
   const held = !!x && !dealt(x).length;
-  const need = needOf(f.id);
+  const need = Math.max(needOf(f.id), short && met + short);
   return { ready: !!x && !held && !days && met >= need, held, ...(held && !x.drills.length && { shut: true }), met: Math.min(met, need), need, days };
 }
 

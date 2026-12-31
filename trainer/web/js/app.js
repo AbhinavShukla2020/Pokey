@@ -6,6 +6,7 @@ import { applyTheme } from "./settings.js";
 import { back, entered } from "./place.js";
 import { NEWER } from "./menu.js";
 import { waitShape } from "./waiting.js";
+import { step } from "./pages.js";
 
 // One set: 24 px, 1.7 px round strokes, closed shapes so the current page can be filled in.
 const ICONS = {
@@ -62,7 +63,10 @@ let args;
 /** Open a screen, handing it options: go("practice", {drill: "btn-rfi"}). */
 export function go(name, opt) {
   args = opt;
-  if (location.hash === "#" + name) route();
+  if (location.hash === "#" + name) {
+    if (name === "practice" && opt) step(name);
+    route();
+  }
   else location.hash = name;
 }
 

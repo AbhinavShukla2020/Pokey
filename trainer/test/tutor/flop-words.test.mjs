@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { beatable, dealt, faults, show, stop, texts } from "./dealt-words.mjs";
 after(stop);
 
-const all = await dealt(["cbet-ip", "cbet-oop", "vs-cbet", "vs-raise", "draws", "3bet-pots", "4bet-pots"], +(process.env.HANDS || 8), +(process.env.SEED || 5));
+const all = await dealt(["cbet-ip", "cbet-oop", "vs-cbet", "vs-raise", "draws", "3bet-pots", "4bet-pots"], +(process.env.HANDS || 9), +(process.env.SEED || 5));
 const said = texts(all);
 
 test("no sentence under a stored flop is false or unknown", async () => {

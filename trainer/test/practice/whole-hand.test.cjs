@@ -68,7 +68,7 @@ const HANDS = 90; // checking was named after 40 hands when it was counted
     const was = await p.innerText(".pr-stats");
     await p.waitForTimeout(800);
     await p.reload();
-    await p.waitForSelector("#rail");
+    await p.waitForSelector("#rail", { state: "attached" });
     await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { mode: "hand", resume: true })));
     await p.waitForSelector(".acts .act");
     came = { was, now: await p.innerText(".pr-stats") };
@@ -95,7 +95,7 @@ const HANDS = 90; // checking was named after 40 hands when it was counted
       if (!went && /went on/.test(note)) {
         await p.waitForTimeout(500);
         await p.reload();
-        await p.waitForSelector("#rail");
+        await p.waitForSelector("#rail", { state: "attached" });
         await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { mode: "hand", resume: true })));
         await p.waitForSelector(".acts .act");
         went = { note, after: (await p.locator(".pr-went").count()) ? await p.innerText(".pr-went") : "" };

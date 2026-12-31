@@ -129,6 +129,20 @@ test("a played hand opens where it was decided", () => {
   assert.equal(H.studyOpts({ state: "done", street: 0, from: "chart", d: { line: ["f"] } }, hand).mode, "preflop");
   assert.equal(H.studyOpts({ state: "done", street: 2, from: "sampled", d: {} }, hand), null);
 });
+test("behind a flop solved on the device a played hand opens at the turn, as an estimate", () => {
+  const hand = { n: 6, hero: 5, cards: C.parse("AhKd"), stacks: [100, 100, 100, 100, 100, 100] };
+  const reach = [new Float32Array(1326).fill(1), new Float32Array(1326).fill(1)];
+  const board = C.parse("Kd8c5hTh");
+  const late = { 2: { turnBet: [0.5, 1], riverBet: [0.5] }, 3: { riverBet: [0.33, 1.3], riverRaise: [0.75] } };
+  const tree = { board: board.slice(0, 3), start: { pot: 5.5, stacks: [97.5, 97.5], reach }, late, cache: new Map([["0.0.Th", { board, pot: 9.1, stacks: [95.7, 95.7], reach, rare: 0.5 }]]) };
+  const seats = [{ name: "SB", folded: true }, { name: "BB" }, { name: "UTG", folded: true }, { name: "HJ", folded: true }, { name: "CO", folded: true }, { name: "BTN" }];
+  const at = (steps) => H.studyOpts({ state: "done", street: 2, from: "own", d: { tree, steps, seats } }, hand);
+  const o = at([0, 0, "Th", 0, 1]);
+  assert.deepEqual([o.steps, o.at, o.tree, o.solve], [[0, 1], 2, undefined, true]);
+  assert.deepEqual([o.spot.board, o.spot.pot, o.spot.hint, o.spot.rare], [board, 9.1, true, 0.5]);
+  assert.deepEqual([o.spot.turn, o.spot.river, o.spot.riverRaise], [[0.5, 1], [0.33, 1.3], [0.75]]);
+  assert.equal(at([0]), null, "a flop itself has no page");
+});
 test("the strongest hands make a range of the asked size", async () => {
   const l = await P.byStrength();
   assert.equal(l.length, 169);
@@ -180,4 +194,15 @@ test("lines on actions: off by default, and as wide as each share when on", asyn
   } finally {
     root.dataset.marks = "off";
   }
+});
+
+test("where the other player never comes, the plays stand and no value is made up; a caller is named", async () => {
+  const [{ totals, everyCombo }, { openFlop }, { spotName }] = await Promise.all(["study-view", "tree", "study-kit"].map(at));
+  const v = await (await openFlop("co-btn-AcJsTs")).node([1]); // the cutoff never makes this bet
+  const t = totals(v, v.reach[v.player], everyCombo);
+  assert.ok(t.alone && t.ev === null && t.evs === null);
+  t.freq.forEach((f, i) => assert.ok(Math.abs(f - v.mix[i]) < 1e-6));
+  assert.equal(spotName(["f", "f", "f", "r2.5", "c"], 6), "BB vs BTN open, SB call");
+  assert.equal(spotName(["f", "f", "f", "r2.5", "f"], 6), "BB vs BTN open");
+  assert.equal(spotName(["f", "f", "r2.5", "c", "c"], 6), "BB vs CO open, BTN and SB call");
 });

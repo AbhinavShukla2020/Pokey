@@ -1302,6 +1302,7 @@ function openRoom(root, leave) {
       : `Solved for this hand, within ${(d.view.exploit * 100).toFixed(1)}% of the pot. It assumes both sides reached this street with solver-like ranges.`;
     return h("div.panel.stackv", h("div.wrap", gradeTag(x), h("span.soft", d.title)),
       mixBars(d.acts, d.freq, { ev: d.ev, pot: d.street ? d.pot : undefined, chosen: x.i, own: unit() }),
+      x.wrongSize && h("p", `${d.acts[x.i].t === "b" ? "Betting" : "Raising"} is right here. Only this size is wrong.`),
       x.why && h("p.soft", h("small", unit().text(x.why))), h("p.soft", h("small", note)),
       h("button.btn.main", { type: "button", onclick: () => ask({ kind: "decision", decision: d, chosen: x.i }) }, "Ask the tutor"));
   }

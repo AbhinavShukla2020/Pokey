@@ -4,7 +4,7 @@ import { COMBOS, name, parse, pretty, prettyAll } from "./cards.js";
 import { SEATS } from "./model.js";
 import { ENOUGH, LATE, Tree, libraryIndex } from "./tree.js";
 import { sizeNote, stopSolve } from "./engine.js";
-import { RARE, RARE_SAYS } from "./model.js";
+import { RARE_SAYS } from "./model.js";
 import { after, lines, openStory, storedFlop, told } from "./study-story.js";
 import { BORROWED, borrowed } from "./seats.js";
 import { card, tableTop } from "./table.js";
@@ -49,6 +49,8 @@ const streets = (s) => ["flop", "turn", "river"].slice(Math.max(3, s.board.lengt
 const allSizes = (s) => streets(s).map((k) => `${k[0].toUpperCase() + k.slice(1)} bets ${list(s[k])}, raises ${list(s[k + "Raise"])}`).join(". ");
 const FEW = "You chose fewer sizes than usual, so this is a simplified solution.";
 const few = (s) => streets(s).some((k) => s[k].length < 2 || !s[k + "Raise"].length);
+/** How seldom the line was that led to these hands, or undefined where none is known. */
+const least = (s) => (s.story?.rare < 1 ? s.story.rare : s.rare);
 const inWords = (s) => `${prettyAll(s.board)}${s.story ? `, ${s.story.words.replace("; ", ", ")}` : ""}, pot ${bb(s.pot)}, ${streets(s).map((k) => `${k} ${list(s[k])}`).join(", ")}${s.rake ? "" : ", no rake"}`;
 
 const LATER = { 2: Object.fromEntries(Object.entries(MENU).filter(([k]) => !k.startsWith("flop"))), 3: { riverBet: MENU.riverBet, riverRaise: MENU.riverRaise } };
@@ -73,6 +75,7 @@ export async function show(el, opt, ctx) {
     if (opt.ranges) {
       s.ranges = opt.ranges.map((r) => toRange(r) || new Float32Array(1326));
       // Slivers of range make a spot slow and teach nothing.
+      Object.assign(s, { hint: opt.hint, rare: opt.rare });
       if (opt.ranges[0].length === 169) s.ranges = s.ranges.map((r) => r.map((x) => (x < 0.02 ? 0 : x)));
       s.names = opt.names || base.names;
       s.title = opt.title || base.title;
@@ -93,7 +96,7 @@ export async function show(el, opt, ctx) {
     const load = h("p", { role: "status" }, "Opening the solved flop");
     fill(el, h("div.load", load));
     const i = MATCHUPS.findIndex(([t]) => t === opt.title);
-    const own = { ranges: s.ranges, pot: s.pot, stacks: s.stacks };
+    const own = { ranges: s.ranges, pot: s.pot, stacks: s.stacks, rare: s.rare };
     try {
       await preset(s, i, MATCHUPS[i]);
       const x = storedFlop(await libraryIndex(), s);
@@ -110,7 +113,14 @@ export async function show(el, opt, ctx) {
   // A spot kept from when flops were solved here opens as a form, which says what can be done with it.
   if ((opt.solve || opt.steps) && s.board.length >= fewest()) solve();
   else setup();
-  return () => ((leaving = true), quit?.(), w?.stop());
+  return () => {
+    leaving = true;
+    quit?.();
+    w?.stop();
+    // The history keeps up to 40 pages. It keeps the name of a solve, not the solve: only the newest ones stay in memory, an older one is solved again from its spot.
+    opt.again = solves.find((x) => x.tree === opt.tree)?.id ?? opt.again;
+    opt.tree = undefined;
+  };
 
   function setup() {
     w?.stop();
@@ -200,8 +210,11 @@ export async function show(el, opt, ctx) {
       } }, "Random"));
     const ranges = h("div.ranges");
     /** Once a range, the pot or a stack is changed, the preflop story no longer leads here, and its name would be wrong. */
-    const own = () => {
-      Object.assign(s, { preset: undefined, story: undefined, base: undefined, hint: undefined, line: undefined, conf: undefined, title: `${s.names.join(" vs ")}, your own spot` });
+    // Hands that are only an estimate, or come from a line seldom taken, stay that until both players have others.
+    const own = (p) => {
+      if (p !== undefined) s.typed = [0, 1].map((i) => i === p || !!s.typed?.[i]);
+      const mine = s.typed?.every(Boolean);
+      Object.assign(s, { rare: mine ? undefined : least(s), hint: mine ? undefined : s.hint, preset: undefined, story: undefined, base: undefined, line: undefined, conf: undefined, title: `${s.names.join(" vs ")}, your own spot` });
       from.value = "";
       nameOwn();
       drawNote();
@@ -214,7 +227,7 @@ export async function show(el, opt, ctx) {
         return h("button.range-row", { type: "button", "aria-label": `Edit ${s.names[p]}'s range`, onclick: async () => {
           const x = await editRange({ range: r, title: `${s.names[p]}'s range` });
           if (!x || x.every((q, i) => Math.abs(q - r[i]) < 1e-6)) return;
-          own();
+          own(p);
           s.ranges = s.ranges.map((y, i) => (i === p ? x : y));
           drawRanges();
         } }, rangePreview(r), h("span", h("b", s.names[p]), h("span.soft", p ? "Acts last" : "Acts first"), h("span.soft.num", `${pct(n / 1326, 1)} of hands`), h("span.edit", "Edit")));
@@ -308,7 +321,7 @@ export async function show(el, opt, ctx) {
       const show = (...x) => fill(past, h("h2", "What happened before?"), ...x);
       const wait = (t) => ((waits = t), check());
       const back = () => {
-        if (s.story) Object.assign(s, s.base, { story: undefined });
+        if (s.story) Object.assign(s, s.base, { story: undefined, rare: undefined });
         drawRanges();
         drawCash();
       };
@@ -430,21 +443,16 @@ export async function show(el, opt, ctx) {
     // What was solved stays as it was, whatever is changed in the form afterwards.
     const was = { ...s };
     const mk = (lean) => new Tree({
-      board: s.board, pot: s.pot, stacks: s.stacks, rake: s.rake ? undefined : "none", sizes: Object.fromEntries(SIZES.map(([k, e]) => [e, s[k]])), patience: PATIENCE, strict: true, hint: s.hint,
+      board: s.board, pot: s.pot, stacks: s.stacks, rake: s.rake ? undefined : "none", sizes: Object.fromEntries(SIZES.map(([k, e]) => [e, s[k]])), patience: PATIENCE, strict: true, hint: s.hint, began: least(s),
       // From a flop on, a turn or river is solved afresh with what is usual there, unless the player has chosen.
       ...(!s.own && s.board.length === 3 && { late: LATER }),
       ranges: s.ranges.map((r) => r.map((x, c) => (s.board.includes(COMBOS[c][0]) || s.board.includes(COMBOS[c][1]) ? 0 : x))), lean,
     });
     // After a line the solver seldom takes, the hands it began with are uncertain, and so is everything after: the tree says so at every step (RARE_SAYS).
-    const doubt = (t) => {
-      const least = s.story?.rare ?? 1;
-      if (least < 1) t.way = (key) => { const w = Tree.prototype.way.call(t, key); return least < RARE ? { rare: Math.min(w.rare, least) } : { ...w, rare: Math.min(w.rare, least) }; };
-      return t;
-    };
-    const gto = opt.tree || doubt(mk());
+    const gto = opt.tree || mk();
     opt.tree = gto;
     let bent = {};
-    const tree = () => (opt.foe === "gto" ? gto : (bent[opt.foe] ??= doubt(mk({ ...FOES[opt.foe].lean, foe: 1 - opt.hero }))));
+    const tree = () => (opt.foe === "gto" ? gto : (bent[opt.foe] ??= mk({ ...FOES[opt.foe].lean, foe: 1 - opt.hero })));
     const box = h("div");
     const who = h("div");
     const about = h("p.soft.small");
@@ -496,7 +504,7 @@ export async function show(el, opt, ctx) {
       before: cols, tree: tree(), names: s.names, title: s.title, pos: opt, drill: (v) => (s.preset === undefined ? null : postSpec(v, s.names, s.title.split(", ")[1])),
       plan: s.line && !s.story && s.names.every((x) => SEATS[s.conf?.players || 6].includes(x)) && ((v, st) => spotAt(tree(), { line: s.line, players: s.conf?.players || 6, seats: s.names.map((x) => SEATS[s.conf?.players || 6].indexOf(x)) }, v, st)), facts: [...(s.story ? [`What happened before: ${s.story.words}. Both ranges here come from the stored solution of this flop.`] : []), s.rake ? "Rake 5%, at most 4 bb." : "No rake.", ...doubts],
       open: (x) => ctx.open(x.mode, x), onBoard: () => ((opt.tree = undefined), setup()), tools: (b) => fill(slot, b),
-      opts: () => ({ mode: "solver", solve: true, board: s.board.map(name).join(""), pot: s.pot, stacks: s.stacks, ranges: s.ranges.map(rangeText), names: s.names, title: s.title, ...(s.story && { story: { flop: s.story.flop, turn: s.story.turn } }), rake: s.rake, line: s.line, conf: s.conf, sizes: Object.fromEntries(SIZES.map(([k, e]) => [e, s[k]])), foe: opt.foe, hero: opt.hero }),
+      opts: () => ({ mode: "solver", solve: true, board: s.board.map(name).join(""), pot: s.pot, stacks: s.stacks, ranges: s.ranges.map(rangeText), names: s.names, title: s.title, ...(s.story && { story: { flop: s.story.flop, turn: s.story.turn } }), hint: s.hint, rare: least(s), rake: s.rake, line: s.line, conf: s.conf, sizes: Object.fromEntries(SIZES.map(([k, e]) => [e, s[k]])), foe: opt.foe, hero: opt.hero }),
       shown: note,
       // `now` is the solution on the screen. The first drawing comes before walk() has returned, so `w` may not be there yet.
       extra: (v, st, _, now) => {
@@ -525,7 +533,7 @@ async function preset(s, i, [title, line]) {
   Object.assign(s, {
     preset: i, title, line: await resolve(line.split(" "), { players: 6, stack: 100 }), conf: { players: 6, stack: 100 }, names: live.map((p) => SEATS[6][p]), pot: pf.pot, stacks: live.map((p) => pf.seats[p].stack),
     // Slivers of range make a spot slow and teach nothing.
-    ranges: live.map((p) => spread(pf.seats[p].reach.map((x) => (x < 0.02 ? 0 : x)))), story: undefined,
+    ranges: live.map((p) => spread(pf.seats[p].reach.map((x) => (x < 0.02 ? 0 : x)))), story: undefined, hint: undefined, rare: undefined, typed: undefined,
   });
   s.base = { pot: s.pot, stacks: s.stacks, ranges: s.ranges };
 }
@@ -541,5 +549,5 @@ async function tellOn(s, x, story, slow) {
     const l = (await lines(st.tree, from)).find((y) => y.steps.join(".") === want.join("."));
     words.push(`${from.length ? "on the turn" : "on the flop"} ${l ? l.words(s.names).replace(/^Nobody/, "nobody") : "a line of its own"}`);
   }
-  Object.assign(s, { pot: now.pot, stacks: now.stacks, ranges: now.ranges, story: { id: x.id, flop: story.flop, turn: story.turn, rare: now.rare, words: words.join("; ") } });
+  Object.assign(s, { pot: now.pot, stacks: now.stacks, ranges: now.ranges, rare: undefined, story: { id: x.id, flop: story.flop, turn: story.turn, rare: now.rare, words: words.join("; ") } });
 }

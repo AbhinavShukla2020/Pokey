@@ -557,12 +557,12 @@ export async function pastMistake(now, want) {
 export async function studyLink(s, c) {
   if (s.pre && s.stacks) return null; // Study knows only equal stacks
   if (s.pre) return { mode: "preflop", line: s.line, players: s.players, stack: s.stack, ...(c !== undefined && c !== null && { k: CLASS[c] }) };
-  if (s.crowd) return s.id ? { mode: "multi", id: s.id, at: s.node.key, ...(c !== undefined && c !== null && { hand: c }) } : null;
+  if (s.crowd) return s.id ? { mode: "multi", id: s.id, at: s.node.key, ...(c !== undefined && c !== null && { hand: CLASS[c] }) } : null;
   const steps = (x) => (s.wait ? [...x, s.wait.i] : x);
   if (s.link) return { mode: "flops", id: s.link.id, steps: steps(s.link.steps), ...(c !== undefined && c !== null && { combo: c }) };
   const t = await s.tree().catch(() => null);
   if (!t || t.stored.size || t.board.length < 4) return null;
-  return { mode: "solver", board: t.board, pot: t.start.pot, stacks: t.start.stacks, ranges: t.start.reach.map((r) => Array.from(r)), names: s.names, title: s.title, rake: t.rake, sizes: t.sizes, solve: true, steps: steps(s.steps), ...(c !== undefined && c !== null && { combo: c }) };
+  return { mode: "solver", board: t.board, pot: t.start.pot, stacks: t.start.stacks, ranges: t.start.reach.map((r) => Array.from(r)), names: s.names, title: s.title, rake: t.rake, sizes: t.sizes, hint: t.hint, rare: t.began, solve: true, steps: steps(s.steps), ...(c !== undefined && c !== null && { combo: c }) };
 }
 
 /** A turn or river set up from ranges Claude described. */

@@ -133,5 +133,5 @@ export function toast(msg) {
   el.textContent = msg;
   el.classList.add("on");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("on"), 2600);
+  toastTimer = setTimeout(() => el.classList.remove("on"), Math.max(2600, String(msg).length * 70)); // long enough to be read
 }

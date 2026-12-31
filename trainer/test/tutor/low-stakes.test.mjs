@@ -51,6 +51,12 @@ const RULES = [
   ["crowd check", crowd({ street: 3, main: 0, ahead: 0.1, freq: [1, 0], ev: [1, 0.5], worse: null, better: null }), 0, /like the solver/],
   ["crowd fold", crowd({ facing: true, size: 0.8, acts: [a("fold"), a("call")], ev: [0, 0.2], worse: null }), 0, /^Fold more often/],
 ];
+test("with three of a kind on the board a bluff raise is not said to meet somebody who holds a pair", () => {
+  const f = { main: 2, ev: [0, -1, 0.5], bets: [null, null, bet(2, 3, 0, { aim: "bluff" })] };
+  assert.match(low.adviceOf(face(f)).say, /do not fold a pair/);
+  assert.match(low.adviceOf(face({ ...f, trips: true })).say, /often call anyway/);
+});
+
 test("a thin river bet comes with what to do when it is raised, only where that changes something", () => {
   const up = { up: 0.1, upEq: 0.35, upEq2: 0.1 };
   const then = (f) => low.adviceOf(f)?.then || "";

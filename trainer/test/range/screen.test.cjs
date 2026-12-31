@@ -38,10 +38,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       p.see = (s, re, t = 60000) => p.waitForFunction(([s, re]) => new RegExp(re).test([...document.querySelectorAll(s)].map((e) => e.innerText).join(" ")), [s, re], { timeout: t }).then(() => true, () => false);
       p.shot = async (n, el) => { if (!pics) return; await p.waitForTimeout(350); if (el) await p.locator(el).first().scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(pics, `${n}-${w}-${engine}.png`) }); };
       p.done = async (n) => { ok(!errs.length, at(`${n}: no errors `) + errs.join("\n")); await ctx.close(); };
-      /** Nothing wider than the page, nothing too small to touch. */
+      /** Nothing wider than the page, nothing too small to touch. An explained word takes taps around it as well (glossary.js; practice/words-tap). */
       p.fits = async (n, box) => {
-        const r = await p.evaluate(([box, phone]) => ({ wide: document.documentElement.scrollWidth - innerWidth, small: phone ? [...document.querySelectorAll(`${box} button, ${box} select`)].filter((e) => e.offsetParent && !e.closest(".grid13")).map((e) => [e.innerText, Math.round(e.getBoundingClientRect().height)]).filter(([, y]) => y < 43.5) : [], main: [...document.querySelectorAll(".btn.main")].filter((e) => e.offsetParent).length,
-          cut: [...document.querySelectorAll(`${box} button`)].filter((e) => e.offsetParent && !e.closest(".grid13") && e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText) }), [box, phone]);
+        const r = await p.evaluate(([box, phone]) => ({ wide: document.documentElement.scrollWidth - innerWidth, small: phone ? [...document.querySelectorAll(`${box} button, ${box} select`)].filter((e) => e.offsetParent && !e.closest(".grid13") && !e.matches(".term")).map((e) => [e.innerText, Math.round(e.getBoundingClientRect().height)]).filter(([, y]) => y < 43.5) : [], main: [...document.querySelectorAll(".btn.main")].filter((e) => e.offsetParent).length,
+          cut: [...document.querySelectorAll(`${box} button`)].filter((e) => e.offsetParent && !e.closest(".grid13") && !e.matches(".term") && e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText) }), [box, phone]);
         ok(r.wide <= 0 && !r.small.length && r.main <= 1 && !r.cut.length, at(`${n} fits ${JSON.stringify(r)}`));
       };
       await p.goto(url + "#more");
