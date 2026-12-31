@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 globalThis.pokeyAllSpots = false;
 const { load, stop } = await import("../tutor/app.mjs");
-const [D, T, M, C, B, R, L] = await Promise.all(["drills.js", "two-flop.js", "model.js", "cards.js", "because.js", "range-questions.js", "leaks.js"].map(load));
+const [D, T, M, C, B, R, L, Y] = await Promise.all(["drills.js", "two-flop.js", "model.js", "cards.js", "because.js", "range-questions.js", "leaks.js", "late-ready.js"].map(load));
 after(stop);
 await D.flopsIn;
 
@@ -13,16 +13,17 @@ const text = (d) => d.hero.cards.map(C.pretty).join("");
 const same = (x, y) => Math.abs(x - y) < 0.0051;
 const share = (t) => +t.replace("%", "") / 100;
 const late = fs.existsSync(new URL("../../web/data/late/index.json", import.meta.url));
-for (const id of ["vs-cbet", "vs-raise", "turn-probe"]) test(`50 questions of ${id}: right by grade(), wrong by grade(), and a reason that bears checking`, { skip: id === "turn-probe" && !late }, async () => {
+const LATE = ["turn-probe", "turn-barrel"];
+for (const id of ["vs-cbet", "vs-raise", ...LATE]) test(`50 questions of ${id}: right by grade(), wrong by grade(), and a reason that bears checking`, { skip: LATE.includes(id) && !late }, async () => {
   const votes = {};
   for (let i = 0; i < 50; i++) {
     const q = await T.flopQuestion(D.drill(id));
     assert.ok(q, id);
     for (const k of ["over", "small", "ladder"]) (votes[k] ??= []).push(q.about.votes[k]);
-    assert.equal(q.d.street, id === "turn-probe" ? 2 : 1);
+    assert.equal(q.d.street, LATE.includes(id) ? 2 : 1);
     assert.equal(new Set(q.options.flatMap((o) => o.cards).concat(q.board)).size, 4 + q.board.length);
     assert.equal(q.board.length, q.d.street + 2);
-    const play = ["raise", "bet"].includes(q.about.ask) ? "raise" : "call";
+    const play = ["raise", "bet", "again"].includes(q.about.ask) ? "raise" : "call";
     // Both hands graded again from the stored flop itself, not from what the question carries.
     const at = (c) => D.replay({ k: q.d.key, c, p: q.d.seats[q.d.hero.seat].name });
     const [good, bad] = [await at(q.options[q.right].cards), await at(q.options[1 - q.right].cards)];
@@ -51,8 +52,17 @@ for (const id of ["vs-cbet", "vs-raise", "turn-probe"]) test(`50 questions of ${
   for (const [k, l] of Object.entries(votes)) assert.ok(l.filter((v) => v > 0).length <= 36, `${k} is right in ${l.filter((v) => v > 0).length} of 50`);
 });
 test("without turns solved ahead there is no question about them", { skip: late }, async () => assert.equal(await T.flopQuestion(D.drill("turn-probe")), null));
+test("the turns solved ahead still hold the decisions these questions are made from", { skip: !late }, async () => {
+  const l = await Y.readyList();
+  const places = (...ids) => new Set(l.filter((x) => x.ids.some((i) => ids.includes(i))).map((x) => `${x.f}|${x.steps.join(".")}`)).size;
+  assert.ok(places("turn-probe") >= 100, `${places("turn-probe")} after a checked flop`);
+  assert.ok(places("turn-barrel", "turn-again") >= 120, `${places("turn-barrel", "turn-again")} after a called bet`);
+});
 test("no question where a drill has none, and Endless asks none before the flop", async () => {
   assert.equal(await T.flopQuestion(D.drill("cbet-ip")), null);
   assert.equal(T.flopNow("pre", () => 0), null);
   assert.equal(T.flopNow("post", () => 0), "vs-cbet");
+  const often = (hard) => { let n = 0; const had = new Set(); for (let i = 0; i < 4000; i++) ((x) => x && (n++, had.add(x)))(T.flopNow("post", Math.random, hard)); return [n, had.size]; };
+  const [[a, k], [b, m]] = [often(false), often(true)];
+  assert.ok(k === 4 && m === 4 && b > 1.5 * a);
 });

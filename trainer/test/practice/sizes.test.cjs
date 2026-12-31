@@ -25,9 +25,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     if (/K.\s*8.\s*5/.test(await p.locator(".felt").innerText())) continue;
     await p.locator(".act").first().tap(); // fold, or check
     await p.waitForSelector(".pr-next");
-    await p.waitForSelector(".co-lead");
+    await p.waitForSelector(".co-lead, .co-tip");
     await p.waitForTimeout(350);
-    const r = await p.evaluate(() => ({ grade: document.querySelector(".pr-grade").innerText.replace(/\s+/g, " "), under: document.querySelector(".co-lead").getBoundingClientRect().bottom - document.querySelector(".pr-next").getBoundingClientRect().top }));
+    const r = await p.evaluate(() => ({ grade: document.querySelector(".pr-grade").innerText.replace(/\s+/g, " "), under: (document.querySelector(".co-lead") || document.querySelector(".co-tip")).getBoundingClientRect().bottom - document.querySelector(".pr-next").getBoundingClientRect().top }));
     n++;
     const m = /Better: ([^.]*?(?:\d\.\d)?[^.]*)\./.exec(r.grade);
     better += !!m;

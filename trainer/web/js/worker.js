@@ -203,11 +203,21 @@ const hex = async (b) => (self.crypto?.subtle ? [...new Uint8Array(await crypto.
 /* ----- starting ----- */
 
 const alone100 = (r) => (r.stacks ? r.stacks.every((s) => s === 100) : (r.stack ?? 100) === 100);
-const NO_CHARTS = /^(equity|names|solve|solveTo|more|node|exploit|why|multi\w*)$/;
+const NO_CHARTS = /^(equity|names|solve|solveTo|more|node|exploit|why|locked|multi\w*)$/;
 const REFUSED = "the preflop strategy could not be read";
 let up; // {engine, first, all()}: promises of what this start has loaded
 
-/** Starts everything that can be started at once. Resolves when questions at 100 bb can be answered. */
+/** While a hand that needs no chart is fetched, the charts wait for it: on a slow line they would share it. The page says when that is over (beforeCharts in drills.js), and after 20 seconds it is in any case. */
+let held = null; // {over, go}
+function hold(on) {
+  if (!on) return held?.go(), void (held = null);
+  if (held) return;
+  const me = (held = {});
+  me.over = new Promise((go) => (me.go = go));
+  setTimeout(() => held === me && hold(false), 20000);
+}
+
+/** Starts what the page needs: the engine, then the charts, which are of no use before it. Resolves when questions at 100 bb can be answered. */
 function boot(m) {
   const kit = m.kit?.tables && m.preflop ? m.kit : null;
   const engine = (async () => {
@@ -242,7 +252,7 @@ function boot(m) {
   }
   const part = (i) => get(kit.tables[i], { keep: true }).then(tables);
   let whole;
-  let one = part(0);
+  let one = engine.catch(() => {}).then(() => held?.over).then(() => part(0));
   me.first = Promise.all([one, engine]).then(([a]) => {
     feed(a.version, a.list);
     if (x.load_more) one = null; // not needed any more
@@ -533,6 +543,7 @@ onmessage = async ({ data: m }) => {
     ready.then(() => postMessage({ id: 0, res: true }), (e) => postMessage({ id: 0, error: String(e.message || e) }));
     return;
   }
+  if (m.hold !== undefined) return hold(m.hold);
   if (m.hurry) {
     hurry = true;
     return;

@@ -42,11 +42,11 @@ async function main() {
       seen[due ? "marked" : "plain"]++;
       if (x.marks.filter(Boolean).length !== (due ? 1 : 0) || (due && (!x.marks[x.top] || !/^The solver's main choice/.test(x.said[x.top])))) wrong.push(JSON.stringify(x));
       // The reason has no percentages in it; they are one tap away, under "The numbers", and stay open once asked for.
-      await p.waitForSelector(".pr-fb .co-lead");
+      await p.waitForSelector(".pr-fb :is(.co-lead, .co-tip)");
       const nums = p.locator('.pr-fb [data-fold="numbers-hand"]');
       if (await nums.count()) {
         const said = await p.locator(".co-lead, .co-tip").allInnerTexts();
-        ok(said.length === 2 && !/\d ?%|equity/.test(said.join(" ")), `the reason is told without percentages ${at}`);
+        ok(said.length === (await p.locator(".co-lead").count()) + 1 && !/\d ?%|equity/.test(said.join(" ")), `the reason is told without percentages ${at}`);
         const hidden = nums.locator(".co-nums > p").first();
         const before = await hidden.isVisible();
         if (opened) ok(before, `once open, the numbers stay open ${at}`);

@@ -21,7 +21,7 @@ import * as drills from "./drills.js";
 import { nearWord, openOf } from "./close-opens.js";
 import { quiz, why } from "./why.js";
 import { ON_SCREEN } from "./plain.js";
-import { fold, parted, show } from "./study-fold.js";
+import { fold, opened, show } from "./study-fold.js";
 import { worthWords } from "./defend.js";
 import { JUDGEMENT, isOff, lowStakes, meetLow } from "./low-stakes.js";
 import { remember, FEW, howSure, nearWords, review, runFacts, tenFor } from "./coach-notes.js";
@@ -243,15 +243,21 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   const ready = drills.rangeEquity(d, () => !gone).catch(() => {}).then(() => (met = true));
   // Against the players one meets at low stakes: a part of its own under the solver's reason, never mixed with it.
   const low = h("section.co-low", { hidden: true, "aria-label": "At low stakes" });
+  // On a short phone it is one line, and the rest one tap away (css/practice.css). What stands there unread was not said.
+  const seen = () => { const j = low.querySelector(".co-judge"); if (j && getComputedStyle(j).display !== "none") said = true; };
+  const more = h("button.co-all", { type: "button", "aria-expanded": "false", onclick: () => { more.setAttribute("aria-expanded", String(low.classList.toggle("open"))); more.textContent = low.matches(".open") ? "Less" : "More"; seen(); } }, "More");
   if (!isOff()) ready.then(() => !gone && meetLow(d)).then(() => {
     const x = !gone && lowStakes(d, chosen, { simple: !!ctx.sm });
     if (!x || (x.same && !x.wrong && alike.has(x.text))) return;
     const again = x.same && alike.has(x.text) && /^Play it like the solver\. /.test(x.text); // its reason was read before
     if (x.same) alike.add(x.text);
     low.hidden = false;
-    fill(low, h("p", h("b", "At low stakes: "), again ? "Play it like the solver." : unit().text(x.text)), !said && h("p.soft.co-judge", JUDGEMENT));
+    low.classList.toggle("other", !x.same); // another play than the solver's: its condition is not cut off
+    fill(low, h("p", h("b", "At low stakes: "), again ? "Play it like the solver." : unit().text(x.text)), !said && h("p.soft.co-judge", JUDGEMENT), more);
     explainWords([low]);
-    said = true;
+    seen();
+    // "More" only where there is more: words that are cut off, or the word on judgement.
+    requestAnimationFrame(() => { const p = low.querySelector("p"); low.classList.toggle("more", p.scrollWidth > p.clientWidth + 1 || p.scrollHeight > p.clientHeight + 4 || (!x.same && !!low.querySelector(".co-judge"))); });
   }).catch(() => {});
   const fresh = isBeginner();
   const plan = fresh ? null : planStrip(d); // the rest of the hand, after a flop or a turn
@@ -267,9 +273,8 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
     const p = w.plain && { ...w.plain, text: ctx.sized === "wrong" ? w.plain.text.replace(ON_SCREEN, (t) => `${d.acts[chosen].t === "r" ? "Raising" : "Betting"} is right, only the size is wrong. `) : w.plain.text };
     if (p) {
       // First what a coach would say, then the rule. The figures behind it are one tap away and stay open once opened.
-      reasons.classList.toggle("long", (!fresh && p.short !== undefined ? p.short : p.text).length + p.tip.length > 230);
-      // After a right answer on a plain hand one sentence is enough, and the rest is a tap away. A new player still reads all of it.
-      const [lead, later] = !fresh && p.short !== undefined ? [p.short, p.more] : parted(p.text);
+      const [lead, later, long] = opened(p, fresh);
+      reasons.classList.toggle("long", long);
       const nums = fold("numbers-hand", "The numbers", h("div.co-nums", w.lines.filter((t) => !(t.startsWith(AGAIN) && p.text.includes(AGAIN))).map((t) => h("p", text(t))), d.worth && !d.unsure && h("p", text(worthWords(d, chosen))), w.tip !== p.tip && h("p", text(w.tip)), flip));
       return fill(reasons, lead && h("p.co-lead", text(lead)), p.tip && h("p.co-tip", h("b", "Remember: "), text(p.tip)), later && fold("more", "More on this hand", h("p.co-later", text(later))), nums);
     }
