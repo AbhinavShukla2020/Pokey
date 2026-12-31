@@ -3,7 +3,8 @@
 GTOpen v1.132.2 (0ab9a974, Apache-2.0), read and used on December 30, 2026. Ideas only: no code, text or numbers of it are in here or in the app.
 Compared with `next2` at cd644564 by looking at our code. For whom: a low-stakes player who wants the basics, reasons before numbers, practice that is hard and reliable.
 
-SEEN_BLOCK
+**Used in the browser:** one river and one small turn solved (under a second each), equity curve, compare, the reasons view, a report over all river cards, one decision locked and solved again; the Preflop Lab with two players at 25 bb; My Hands with three made-up hands; practice on the turn with close hands (one hand); one round of reading a player.
+**Only read about:** flop reports, sizes on the river of an own hand, leaks, trend and charts of many hands, practice of own leaks, whole hands from a flop, three and four players, tournaments. What is said of those rests on its documents and code.
 
 ## The ten, by what they teach this player
 
@@ -46,12 +47,19 @@ Already here under other names: equity curve, strong and weak hands side by side
 ## Three things we do better
 
 1. **We say when we do not know.** They put a price on every choice of a solve and warn about lines under 5%. We grade only what kept its answer under other ranges and sizes, and say "not judged" for the rest.
-2. **Reasons in sentences, then a rule for next time.** Theirs is a list of amounts by kind of hand. Ours says why in words, what to remember and what changes at low stakes, each sentence checked against the solution.
+2. **Reasons in sentences, then a rule for next time.** Theirs names the reason and the hands behind it in a short phrase for each kind of hand, which is good, and stops there. Ours says why for this one hand, what to remember and what changes at low stakes, each sentence checked against the solution.
 3. **It teaches from the first minute.** Theirs is a workshop: without a solve, a game or a file most pages are empty. Ours has solved flops and charts ready, chooses what to practise, brings mistakes back, and works on a phone without a computer running.
 
 ## What is confusing there and must not come here
 
-CONFUSING_BLOCK
+- **Words nobody explains:** OOP and IP, EQR, iter 90, "2.5x a", node locking, "Least exploitable". We write seats and plain words.
+- **Nothing works by itself.** Before the flop, practice wants a game from the Preflop Lab; after it, an open solve. That lab has some thirty fields before the first chart. Never let a tool stand in front of the learning.
+- **Practice that asks nothing.** My turn solve had no turn bets in its menu. Practice, set to close hands, dealt aces with a single button, "Check", and called it a right answer. A question needs a right and a wrong play.
+- **A rate from three hands.** My three made-up hands gave "40.9 bb per 100 hands" in the first line. No rate from a small sample, ever.
+- **A wrong count that looks finished:** a hand whose flop was still being solved read "All as the solve" with 0.0 lost. What is not judged yet has to say so in the same place.
+- **One open solve for everybody.** Building a tree throws away the solve that is open, after one question. Our solves are kept by spot.
+- **A verdict on people to the percent** (reading the player: "88%", "110 bb/100"). It is worked out from the very numbers the stranger was dealt with, so it is surer than any real table can be.
+- **Everything on one page:** chart, curve, actions, locking, two size searches and six tabs at once. Study shows one thing and leaves the rest a tap away.
 
 ## Built from this list: "Your own spots again"
 
