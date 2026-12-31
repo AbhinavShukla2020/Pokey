@@ -15,8 +15,8 @@ import { readAct } from "./model.js";
 export const LEAN = { n: 20, gap: 0.25, z: 4, last: 60, never: 0.15 };
 const isBet = (t) => t === "b" || t === "r";
 
-/** The answers that count: two players, after the flop, free to check or bet. Also those without a grade, or the very bets that show the habit would be missing. */
-export const freeOnes = (answers) => answers.filter((a) => a.s > 0 && !a.guess && !a.hint && !(a.np > 2) && !/^mw/.test(a.k || "") && Array.isArray(a.acts) && a.acts[a.a] && Array.isArray(a.f)
+/** The answers that count (not the exceptions among the hands solved ahead, `od`): two players, after the flop, free to check or bet. Also those without a grade, or the very bets that show the habit would be missing. */
+export const freeOnes = (answers) => answers.filter((a) => a.s > 0 && !a.od && !a.guess && !a.hint && !(a.np > 2) && !/^mw/.test(a.k || "") && Array.isArray(a.acts) && a.acts[a.a] && Array.isArray(a.f)
   && ((t) => t.includes("x") && t.some(isBet))(a.acts.map((x) => readAct(x).t)));
 
 /** {n, bets, solver: how many of these hands it bets, z}, of the latest ones. */
@@ -62,7 +62,7 @@ export function leanSay(l) {
  */
 export function habitOf(answers, { least = 4, wrong = 2 } = {}) {
   const l = answers.map((a, at) => {
-    if (!(a.s > 0) || a.guess || a.hint || a.np > 2 || !a.acts?.[a.a] || !Array.isArray(a.f)) return null;
+    if (!(a.s > 0) || a.od || a.guess || a.hint || a.np > 2 || !a.acts?.[a.a] || !Array.isArray(a.f)) return null;
     const kinds = a.acts.map((x) => ((t) => ({ x: "check", f: "fold", c: "call" })[t] || "bet")(readAct(x).t));
     const share = (k) => sum(a.f.map((f, i) => (kinds[i] === k ? f || 0 : 0))) / 100;
     const best = [...new Set(kinds)].sort((x, y) => share(y) - share(x))[0];

@@ -21,7 +21,7 @@ import { fitsFacets } from "./flop-kinds.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { recorded, ungraded } from "./menu.js";
-import { MATCHUPS, between as suitsOf, bigOpen, byShare, canon, depthOf, flopOf, inLibrary, kept, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, recolour, tellAt, useLibrary } from "./flop-pool.js";
+import { MATCHUPS, between as suitsOf, bigOpen, byShare, canon, depthOf, flopOf, inLibrary, kept, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, plainLine, recolour, tellAt, useLibrary } from "./flop-pool.js";
 import { GONE, NEWER, noFlop } from "./menu.js";
 import { openLimit } from "./open-limit.js";
 import { acting, bigNow, bigOpens, bigTables, linesOf, looseNow, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor, wantedSeats } from "./seats.js";
@@ -35,9 +35,9 @@ import { loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
 import { sizeLine as sizeSay } from "./plain.js";
-import { give, nameOf, readyFor, readyIds, readyList, readyStreets, turned } from "./late-ready.js";
+import { give, nameOf, readyFor, readyIds, readyList, readyStreets, readyTold, turned } from "./late-ready.js";
 import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
-import { lookOf, raiserOf, sayings } from "./habits.js";
+import { isException, lookOf, raiserOf, sayings } from "./habits.js";
 import { sheetOf } from "./pre-sheet.js";
 import { leanIn } from "./lean.js";
 import { bothSides, lineFits, lineOf as studyLine, walkLine } from "./study-line.js";
@@ -640,7 +640,8 @@ async function postDecision(entry, steps, cards, w, extra = {}) {
     h = n.at(c);
     proxy = [...COMBOS[c]].reverse();
   }
-  const pf = await preflop(entry.line.map(String), optAt(entry));
+  const own = plainLine(entry);
+  const pf = own || (await preflop(entry.line.map(String), optAt(entry)));
   const names = seatsOf(entry);
   const seats = names.map((nm, i) => {
     const q = entry.seats.indexOf(i);
@@ -654,7 +655,7 @@ async function postDecision(entry, steps, cards, w, extra = {}) {
   return {
     kind: "postflop", key, street: n.street, board: n.board, pot: n.pot, toCall: Math.min(n.toCall, n.stacks[p]),
     title: titleOf(entry, p), seats, hero: { seat: entry.seats[p], cards }, history,
-    acts: n.acts, freq: h.freq.map((x) => x / t), ev: h.ev, view: n, tree, steps: local, trail, proxy, doubt: await sizeNote(entry.line.map(String), optAt(entry)).catch(() => ""), rough: trail.some((x) => x.a && x.mix < RARE), flop: entry.base || entry.id, sig: sigOf(placeOf(entry, steps), cards),
+    acts: n.acts, freq: h.freq.map((x) => x / t), ev: h.ev, view: n, tree, steps: local, trail, proxy, doubt: own ? "" : await sizeNote(entry.line.map(String), optAt(entry)).catch(() => ""), rough: trail.some((x) => x.a && x.mix < RARE), flop: entry.base || entry.id, sig: sigOf(placeOf(entry, steps), cards),
     entry, path: steps, exploit: n.exploit, wide: loosely(entry.line, entry.players) || undefined, ...extra,
   };
 }
@@ -1097,6 +1098,10 @@ const ALL = [
 ];
 /** Turn and river drills about one decision each. They are not in DRILLS: chosen by the player, never mixed into Endless or the day by themselves. */
 const LATE = LATE_DRILLS.map(({ id, name: nm, weight, street, blurb, plan, picks, even, sizes, packed }) => ({ ...post(id, nm, weight, "Turn and river", street, blurb, plan), picks, even, ...(sizes && { sizes }), ...(packed && { packed }) }));
+/** A drill of hands solved ahead only, while it is not known yet which of those there are: it waits for their list by itself, and says so if there is none. */
+export const coming = (d) => !!d.packed && !readyTold();
+/** May this drill have hands solved ahead for the next question? They are fetched and not solved here. */
+export const fetched = (d) => d.street > 1 && (coming(d) || d.ready);
 export const lateDrills = () => LATE.filter((d) => d.available);
 /** Drills that are easy to confuse; the mix likes to put them next to each other. */
 export const ALIKE = [["open", "limpers", "blinds"], ["bb-defend", "vs-open", "big-opens", "squeeze", "live-pots"], ["vs-3bet", "vs-4bet"], ["cbet-ip", "cbet-oop", "3bet-pots"], ["vs-cbet", "vs-raise", "turn-defence"], ["turn-barrel", "turn-probe"], ["river-call", "river-bet"], ["cbet-ip", "mw-bet"], ["vs-cbet", "mw-face"]];
@@ -1138,9 +1143,12 @@ const hadNow = () => (hadLate ??= new Set(store.all("sessions").flatMap((s) => s
 /** A hand solved ahead, with its streets put into the tree of its flop, dealt in new suits. `wait`: see readyDeal. */
 async function fromReady(lib, x, id, opt, why, wait = (p) => p) {
   const entry = recolour(dealtAt(lib, tableNow()));
+  // Both files are asked for at once: on a slow line each trip counts.
+  const book = wait(bookOf(entry));
+  book.catch(() => {});
   const streets = await wait(readyStreets(x));
   const p = suitsOf(parse(lib.board), parse(entry.board));
-  give(await wait(bookOf(entry)), streets, p);
+  give(await book, streets, p);
   const t = turned(p, x);
   return lateDeal(entry, t.steps, t.c, id, { why, how: opt.now ? { now: true, signal: opt.signal } : { signal: opt.signal } });
 }
@@ -1208,7 +1216,7 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
         }
         q.howMuch = s.of;
       }
-      const out = withLook(Object.assign(q, { ready: true, pack: x, ...(again && { allHad: true }) }), opt, aim);
+      const out = withLook(Object.assign(q, { ready: true, pack: x, ...(isException(q) && { odd: true }), ...(again && { allHad: true }) }), opt, aim);
       if (!mine()) return null;
       had.add(x.name);
       return out;
@@ -1790,27 +1798,53 @@ export async function similar(a, opt = {}) {
   return replay(a, { background: !opt.now, signal: opt.signal });
 }
 /**
- * A hand that was missed, in another spot: from another seat or against another raise. As often one where the answer is the other way round as one where it is the same, as far as there are both,
- * so that coming back tells nothing. Only spots Practice may deal (trust.js) and clear answers. null where there is none, or `a` itself is no such spot.
+ * A hand that was missed, in another spot: from another seat or against another raise. As often one where the answer is the other way round as one where it is the same, so that coming back tells
+ * nothing. Where the same hand turns nowhere, it is a neighbour of it in the very spot whose answer is the other one (`near`). Only spots Practice may deal (trust.js) and clear answers.
+ * null: the usual look-alike with the same answer (alike) is to come, or `a` is no such spot.
  */
 async function moved(a, was, opt) {
+  const turn = Math.random() < 0.5;
   const { line, stack, players: n = 6, stacks } = readPreKey(a.k);
-  if (stacks || !sureLine(line, { n, stack })) return null;
   const k = classOf(...a.c);
-  const book = await bookOfPre(n);
-  const at = book.find((s) => s.key === was.key);
+  const at = stacks || !sureLine(line, { n, stack }) ? null : (await bookOfPre(n)).find((s) => s.key === was.key);
   const me = at?.hands[k];
-  if (!me) return null;
-  const l = book.filter((s) => s !== at && !s.three && !at.three && !s.to === !at.to && s.hands[k]?.clear && !s.hands[k].trivial && !opt.avoid?.has(`${s.key}:${className(k)}`));
-  const same = (s) => (s.hands[k].best === "fold") === (me.best === "fold");
-  const [on, off] = [l.filter(same), l.filter((s) => !same(s))];
-  const from = !on.length ? off : !off.length ? on : Math.random() < 0.5 ? on : off;
-  if (!from.length) return null;
-  const s = pick(from);
-  const c = pick(classCombos(k).filter((x) => x !== combo(...a.c)));
-  const pf = await openingChart(s.line, preOpt(100, n));
-  const d = c === undefined ? null : await preflopSpot(pf, s.line, 100, [...COMBOS[c]].reverse(), a.d);
-  return d && Object.assign(d, { moved: true, turn: s.turns[k] });
+  if (me && !at.three) {
+    const l = (await bookOfPre(n)).filter((s) => s !== at && !s.three && !s.to === !at.to && s.hands[k]?.clear && (s.hands[k].best === "fold") !== turn === (me.best === "fold") && !opt.avoid?.has(`${s.key}:${className(k)}`));
+    // An answer that every simple player finds is still no gift here: whoever has just learned to play this hand has to see where it goes.
+    const hard = l.filter((s) => !s.hands[k].trivial);
+    const from = hard.length || !turn ? hard : l;
+    if (from.length) {
+      const s = pick(from);
+      const c = pick(classCombos(k).filter((x) => x !== combo(...a.c)));
+      const d = c === undefined ? null : await preflopSpot(await openingChart(s.line, preOpt(100, n)), s.line, 100, [...COMBOS[c]].reverse(), a.d);
+      if (d) return Object.assign(d, { moved: true, turn: s.turns[k] });
+    }
+  }
+  return turn ? neighbour(a, was, opt) : null;
+}
+const FAR = 5; // steps in the chart
+/** The hand nearest to a missed one that is played the other way in the same spot: a pair of them shows where the line runs. null where every hand around it goes the same way or is too close. */
+async function neighbour(a, was, opt) {
+  const pf = was.view;
+  const k = classOf(...a.c);
+  const [r, c] = [Math.floor(k / 13), k % 13];
+  const mine = lookOf(was);
+  if (!mine.clear) return null;
+  // The same two ranks offsuit instead of suited are a neighbour too, one step away.
+  const off = (r1, c1) => Math.abs(r - r1) + Math.abs(c - c1);
+  const near = pf.grid.map((_, x) => ((r2, c2) => [x, (r - c) * (r2 - c2) < 0 ? 1 + off(c2, r2) : off(r2, c2)])(Math.floor(x / 13), x % 13))
+    .filter(([x, far]) => far > 0 && far <= FAR && (r === c) === (Math.floor(x / 13) === x % 13) && pf.seats[pf.seat].reach[x] >= 0.03 && gridFreq(pf, x) && !opt.avoid?.has(`${was.key}:${className(x)}`) && outOfOrder(pf, x) === null);
+  for (let far = 1; far <= FAR; far++) {
+    const fit = [];
+    for (const [x] of near.filter((y) => y[1] === far)) {
+      const d = await preflopSpot(pf, was.line, was.stackSize, [...COMBOS[pick(classCombos(x))]].reverse(), a.d, readPreKey(a.k).stacks);
+      if (!d || doubtful(d) || (onlySure() && !mayDeal(d))) continue;
+      const l = lookOf(d);
+      if (l.clear && (l.best === "fold") !== (mine.best === "fold")) fit.push(d);
+    }
+    if (fit.length) return Object.assign(pick(fit), { near: true });
+  }
+  return null;
 }
 async function alike(a, opt) {
   try {

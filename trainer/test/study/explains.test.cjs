@@ -149,7 +149,8 @@ const fake = (o) => {
     // A quiz covers the answer, and the reason with it.
     await go(p, FLOP);
     await has(p, "Bet .*nearly everything");
-    await p.click('.study .tabs button:has-text("Quiz")');
+    await p.click('.study .wk-more .tabs button:has-text("Practise")');
+    await p.click('.study .subs button:has-text("Quiz")');
     ok(await p.evaluate(() => !document.querySelector(".sx").offsetHeight), at("a quiz hides it"));
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), at("nothing sticks out"));
     ok(p.errs.length === 0, at(`no errors ${p.errs[0] || ""}`));

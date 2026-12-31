@@ -6,7 +6,7 @@
 import { otherSize, usualRaise } from "./trust.js";
 import { recordOf, threeBetOf } from "./bb-exact.js";
 import { GRADES, LEVEL, RIVERS, RIVER_RIGHT, SEATS, counts, grade, kindOf, lateLine, readAct, readPreKey, tooFine } from "./model.js";
-import { wrongFromKey } from "./menu.js";
+import { leadFromKey, wrongFromKey } from "./menu.js";
 import { gradeStored, sizeOpen } from "./size-mark.js";
 import { doubtOf, faced, openPot, potOf } from "./multiway-lib.js";
 import { combo } from "./cards.js";
@@ -43,8 +43,8 @@ const led = (a) => a?.s === 3 && !(a.np > 2) && !/^(mw|play|hand|study)/.test(a.
 /** A river of the bot table that does not say how its turn went (`tq`: one that leaves no doubt, toAttempt in playbot.js). Nobody can tell from it whether it would have a grade today, so it counts for nothing. */
 const untold = (a) => a?.s === 3 && /^play\|/.test(a.k || "") && !(a.np > 2) && (counts(a.g) || !!a.sz) && !a.x?.tq;
 
-/** A flop answer called wrong before its pot had a line of its own (EARLY in menu.js). Since then such a one gets no grade to begin with. All bets of a hand are one play. */
-const early = (a) => a?.s === 1 && !(a.np > 2) && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && Array.isArray(a.f) && Array.isArray(a.acts) && a.l / a.pot < wrongFromKey(a.k)
+/** A flop answer called wrong before its pot, or the first player's first bet, had a line of its own (EARLY and LEAD in menu.js). Since then such a one gets no grade to begin with. All bets of a hand are one play. */
+const early = (a) => a?.s === 1 && !(a.np > 2) && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && Array.isArray(a.f) && Array.isArray(a.acts) && a.l / a.pot < Math.max(wrongFromKey(a.k), /^b/.test(a.acts[a.a]) ? leadFromKey(a.k) : 0)
   && a.f.filter((_, j) => a.acts[j]?.[0] === a.acts[a.a]?.[0]).reduce((x, y) => x + y, 0) < 15;
 
 /**

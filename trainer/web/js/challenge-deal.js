@@ -1,5 +1,5 @@
 // The hands of a challenge: ten new ones out of Practice's own drills, and those of a friend opened again. challenge.js has the rules.
-import { LENGTH, isFair, markOf, unpack } from "./challenge.js";
+import { LENGTH, isFair, markOf, pack, unpack } from "./challenge.js";
 import { canHard } from "./mix.js";
 import { drill, flopsIn, isSure, replay } from "./drills.js";
 import { flopOf, inLibrary, openBook } from "./flop-pool.js";
@@ -109,8 +109,11 @@ async function fileOf(d) {
   const kit = globalThis.window?.pokeyData;
   if (!kit) return (await once("data/day/index.json"))?.days.includes(d) ? once(`data/day/${d}.json`) : null;
   const at = kit.day?.find(([from, to]) => from <= d && d <= to);
-  return at ? (await once(at[2]))?.[d] : null;
+  const x = at && (await once(at[2]))?.[d];
+  return x ? codeOf(x) : null;
 }
+/** In the hosted copy the ten hands are written out (pack.mjs), and their code is made here. */
+export const codeOf = ({ what, hands, ...x }) => (hands ? { ...x, code: pack({ what, hands }) } : x);
 const had = new Map();
 /** The ten of a day: {day, code, hands, streets(q)}, or null where there is no list for it. `streets(q)`: what openHand() needs for a turn or river. */
 export async function tenOf(d) {
