@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const M = await import("../../web/js/model.js");
 const { parse } = await import("../../web/js/cards.js");
-const { noLonger } = await import("../../web/js/guessed-answers.js");
+const { ledKey, noLonger } = await import("../../web/js/guessed-answers.js");
 const { pack, gradeOf } = await import("../../web/js/tutor-spotcard.js");
 
 const X = { t: "x" }, B = (to) => ({ t: "b", to }), C = { t: "c" }, R = (to) => ({ t: "r", to });
@@ -32,12 +32,25 @@ test("no grade after a turn bet of the first player or a raise", () => {
   const way = (...acts) => of(spot([1, 0, 0], [5, 2, 2], { trail: turn(...acts) }), 1);
   assert.deepEqual([way(X, X), way(X, B(5), C), way(B(5), C), way(X, B(5), R(15), C), way(B(5), R(15), C)], ["wrong", "wrong", "none", "none", "none"]);
   const d = spot([1, 0, 0], [5, 2, 2], { trail: turn(B(5), C) });
-  assert.match(M.unsureSay(M.grade(d, 1)), /turn bet/);
+  assert.match(M.unsureSay(M.grade(d, 1)), /who holds what/);
   assert.equal(M.turnDoubt({ ...d, limits: [1, 1, 1] }), false, "three players have rules of their own");
   assert.equal(M.turnDoubt({ ...d, street: 2 }), false);
   assert.equal(M.turnDoubt({ ...spot([1, 0, 0], [5, 2, 2]), trail: undefined, view: { led: true, rare: 1 } }), true, "a tree says it where the way is not told");
   const flop = [{ street: 1, p: 0, a: B(2), mix: 1 }, { street: 1, p: 1, a: C, mix: 1 }];
   assert.equal(M.turnDoubt({ ...d, trail: [...flop, ...turn(X, X)] }), false, "a bet on the flop is no turn bet");
+});
+test("own hands and the bot table: told from what was done", () => {
+  const did = (...acts) => [{ street: 1, p: 1, t: "b" }, { street: 1, p: 4, t: "c" }, ...acts.map(([p, t]) => ({ street: 2, p, t }))];
+  assert.deepEqual([did([1, "x"], [4, "x"]), did([1, "x"], [4, "b"], [1, "c"]), did([1, "b"], [4, "c"]), did([1, "x"], [4, "b"], [1, "r"], [4, "c"]), did()].map(M.ledTurn), [false, false, true, true, false]);
+  const d = spot([1, 0, 0], [5, 2, 2], { trail: undefined, led: true });
+  assert.deepEqual([of(d, 1), of({ ...d, led: undefined }, 1)], ["none", "wrong"]);
+});
+test("answers from before: the turn is told from the key", () => {
+  const k = (turn) => `btn-bb-9s8s6d|0.2.1.2h.${turn}.Kd.0`;
+  assert.deepEqual(["0.0", "0.2.1", "1.1", "3.1", "0.2.2.1", "1.2.1"].map((t) => ledKey(k(t))), [false, false, true, true, true, true]);
+  assert.deepEqual(["btn-bb-9s8s6d|1.1.2h.0", "play|Kd8c5h2s9c", "", undefined].map(ledKey), [false, false, false, false]);
+  const a = { s: 3, g: "blunder", l: 3, pot: 10, d: "river-bet", off: 0.0001, a: 1, acts: ["x", "b3.3"], f: [100, 0] };
+  assert.deepEqual([noLonger({ ...a, k: k("1.1") }), noLonger({ ...a, k: k("0.0") })], [true, false]);
 });
 test("a card kept in a chat says the same", () => {
   for (const d of [spot([0.71, 0.29, 0], [5, 5, 4]), spot([1, 0, 0], [5, 2, 2]), spot([1, 0, 0], [5, 2, 2], { trail: turn(B(5), C) })]) for (const i of [0, 1])

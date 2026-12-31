@@ -163,10 +163,16 @@ export const RIVER_RIGHT = 0.3;
  * A river of two players after a turn on which the player who acts first bet, or somebody raised. Who then holds what hangs on the bet sizes the turn was solved with: with ranges from a finer turn 3%
  * of the marks there were false, after other turns half as many, and more time or more sizes on the device do not mend it. So nothing is graded there.
  */
-export const TURN_SAYS = "After a turn bet like the one here, who holds what on the river depends on the bet sizes the turn was solved with. Take this answer as uncertain.";
+export const TURN_SAYS = "After this turn it is not sure enough who holds what on the river. So this answer is uncertain and gets no grade.";
+/** The same from what was really done in a hand: `acts` [{street, p, t}] in order. Whoever acts first on the turn is the first player. */
+export const ledTurn = (acts) => {
+  const l = acts.filter((x) => x.street === 2);
+  const ups = l.filter(isAggro);
+  return ups.length > 1 || (ups.length === 1 && ups[0].p === l[0].p);
+};
 export const turnDoubt = (d) => {
   if (d.street !== 3 || d.limits || d.multi) return false;
-  if (d.view?.led) return true;
+  if (d.led || d.view?.led) return true;
   const ups = Array.isArray(d.trail) ? d.trail.filter((x) => x.street === 2 && x.a && isAggro(x.a)) : [];
   return ups.length > 1 || ups[0]?.p === 0;
 };
@@ -202,7 +208,7 @@ const WAS = [0, 0.005, 0.005, 0.0015];
 export const tooFine = (a) => a?.s > 0 && a.off === undefined && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && !(a.np > 2) && !/^mw/.test(a.k)
   && a.l / a.pot < SPREAD[a.s] * Math.max(WAS[a.s], (a.d !== "play" && a.ac) || 0);
 /** What is said instead of a cost where there is no grade. `say` writes an amount of big blinds. */
-export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.led ? "After a turn bet like this one it is not settled who holds what on the river, so this" : g.thin ? "The solver does this only now and then, and the choices are worth about the same, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${RANGES_SAY}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
+export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.led ? "After this turn it is not sure enough who holds what on the river, so this" : g.thin ? "The solver does this only now and then, and the choices are worth about the same, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${RANGES_SAY}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
 /** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
 export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 /** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
