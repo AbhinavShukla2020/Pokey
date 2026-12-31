@@ -11,7 +11,7 @@
 .pr-again{display:grid;gap:4px;grid-template-rows:1fr auto auto;justify-items:start;text-align:start;padding:22px 24px;border:0;border-radius:20px;background:var(--panel);box-shadow:var(--sh1);cursor:pointer}@media(hover:hover){.pr-again:hover{box-shadow:var(--sh2)}}.pr-again b{font-size:21px;line-height:1.2;letter-spacing:-.02em}.pr-again span{font-size:16px;line-height:1.35;color:var(--soft)}.pr-again .ico{width:30px;height:30px;color:var(--brand)}
 .pr-len{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
 /* more ways to practise: subjects on the left, what there is on the right */
-.pr-start+.morerow{margin-top:12px}
+.pr-start+.morerow{margin-top:12px}.cg-row .ico,.cg-row10 .ico{rotate:none}.cg-row10{margin-block:12px}
 .pr-more-body{display:grid;grid-template-columns:minmax(210px,280px) minmax(0,1fr);gap:18px 28px;margin-top:22px;align-items:start}.pr-more-body[hidden]{display:none}.pr-more-body>.pr-len{justify-self:end}
 .pr-goals{display:grid;gap:2px}.pr-goals button{min-height:44px;padding:9px 14px;border:0;border-radius:12px;background:none;text-align:start;font-size:16px;line-height:1.25;cursor:pointer}@media(hover:hover){.pr-goals button:hover{background:var(--tint)}}.pr-goals button[aria-pressed=true]{background:color-mix(in srgb,var(--brand) 11%,var(--panel));color:var(--brand);font-weight:700}
 .pr-found{display:grid;gap:12px;min-width:0}.pr-found h3{margin:0;font-size:21px}.pr-found p{margin:0}

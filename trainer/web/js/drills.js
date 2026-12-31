@@ -198,7 +198,7 @@ const NOTHING_HARD = "You have seen the different hard hands we have here. More 
 /** `n`: how many hard hands the drill had, where that is known; `first`: opens. `again`: can the same ones be dealt once more? */
 const spent = (n, first) => Object.assign(new Error(n ? `You have had all ${n} hard hands we have here, and hands that look like them.${first ? " There are so few because most opens are either plain or too close to grade." : ""}` : NOTHING_HARD), { spent: true, ...(n && { again: true }) });
 /** What practice keeps with a decision of how hard it is. */
-const withLook = (d, opt, aim) => Object.assign(d, { look: d.multi ? null : Object.assign(lookOf(d), aim === "twin" && { twin: true }), ...(opt?.hard && { picked: true }) });
+export const withLook = (d, opt, aim) => Object.assign(d, { look: d.multi ? null : Object.assign(lookOf(d), aim === "twin" && { twin: true }), ...(opt?.hard && { picked: true }) });
 
 /** Deal more hands where a habit (say, folding too much) would be the wrong answer. */
 const against = (tend, acts, freq) => (!tend || !acts.some((a) => KIND(a) === tend) ? 1 : 0.5 + 2 * (1 - sum(acts.map((a, i) => (KIND(a) === tend ? freq[i] : 0)))));
@@ -287,7 +287,7 @@ function gridFreq(pf, k) {
   return q.words ? q : q.map((x) => x / t);
 }
 /** `stacks`: what every seat began with, where they differ. */
-async function preflopSpot(pf, line, stack, cards, drill, stacks) {
+export async function preflopSpot(pf, line, stack, cards, drill, stacks) {
   const freq = gridFreq(pf, classOf(...cards));
   if (!freq || !pf.known) return null;
   const n = pf.seats.length;
@@ -322,7 +322,7 @@ const onlyFolded = (s) => s.seats > 6 && bigNow() === false;
 const TURNED = 5;
 const fitsLine = (plan, line) => plan.length === line.length && plan.every((t, i) => (t === R ? line[i][0] === "r" : t === line[i]));
 /** Every question of the sure spots at a table of n (pre-sheet.js). */
-const bookOfPre = (n) => sheetOf(n, linesOf(n).filter((l) => sureLine(l.line, { n })), async (line, k) => {
+export const bookOfPre = (n) => sheetOf(n, linesOf(n).filter((l) => sureLine(l.line, { n })), async (line, k) => {
   const pf = await openingChart(line, preOpt(100, n));
   if (pf.over || !pf.known || !pf.grid || disorder(pf) > ROUGH || pf.seats[pf.seat].reach[k] < 0.03 || outOfOrder(pf, k) !== null) return null;
   const d = await preflopSpot(pf, line, 100, COMBOS[classCombos(k)[0]]);
@@ -1618,6 +1618,7 @@ async function alike(a, opt) {
  *   state while the player is to act: {decision}
  *   state at the end: {over: "fold"|"showdown", won 0..1, pot, rake, net (after rake), villain: [cards], seat, board, stacks, trail}
  */
+/** `cards`: the player's own two, with `entry` and `hero`; it fails with `out` where they never get to this flop. `fair`: the next card and the opponent's play come as they fall, none picked for a harder decision. */
 export async function fullHand(opt = {}) {
   await opened;
   await tableKnown();
@@ -1639,8 +1640,10 @@ export async function fullHand(opt = {}) {
   }
   const p = opt.hero ?? Math.round(Math.random());
   const root = await solved(tree, [], how);
-  const hc = draw(Array.from(root.reach[p], (w, c) => (COMBOS[c].some((x) => root.board.includes(x)) ? 0 : w)));
-  const hand = playFrom(entry, p, hc, root);
+  const given = opt.cards ? combo(...opt.cards) : -1;
+  if (given >= 0 && !(root.reach[p][given] > 0.0105 * Math.max(...root.reach[p]))) throw Object.assign(new Error("This hand never gets to this flop."), { out: true });
+  const hc = given >= 0 ? given : draw(Array.from(root.reach[p], (w, c) => (COMBOS[c].some((x) => root.board.includes(x)) ? 0 : w)));
+  const hand = playFrom(entry, p, hc, root, opt.fair);
   await hand.begin(opt.onProgress);
   return hand;
 }
@@ -1649,9 +1652,9 @@ export async function fullHand(opt = {}) {
  * follows the solver's own play, as between the later streets. A turn, a river or a flop more than half done that is being solved for later
  * is finished first. Any other flop begins again afterwards: the answer would have stopped it anyway.
  */
-export function playOn(d) {
+export function playOn(d, fair = false) {
   if (!d.entry || d.proxy || d.street < 1) return null;
-  const hand = playFrom(d.entry, d.view.player, combo(...d.hero.cards), d.view);
+  const hand = playFrom(d.entry, d.view.player, combo(...d.hero.cards), d.view, fair);
   hand.state = { decision: d, steps: d.path, w: { node: d.view, trail: d.trail, tree: d.tree, local: d.steps } };
   return hand;
 }
@@ -1659,7 +1662,7 @@ export function playOn(d) {
 /** How often the next card of a hand played on is chosen to leave a hard decision, as long as nobody is waiting for it. */
 const KEEN = 0.4;
 /** A hand in progress. `at` is the node the opponent's cards are dealt from. */
-function playFrom(entry, p, hc, at) {
+function playFrom(entry, p, hc, at, fair = false) {
   const mine = [...COMBOS[hc]].reverse();
   const dead = [...at.board, ...mine];
   const vc = draw(Array.from(at.reach[1 - p], (w, c) => (COMBOS[c].some((x) => dead.includes(x)) ? 0 : w)));
@@ -1670,7 +1673,7 @@ function playFrom(entry, p, hc, at) {
   const rolls = Array.from({ length: 40 }, () => Math.random());
   const abort = new AbortController();
   // The next card and, where the opponent's own hand mixes, their play are chosen so that there is something to decide. Not for somebody new.
-  const lively = !isBeginner();
+  const lively = !fair && !isBeginner();
   let hurried = true; // is the player waiting for it?
   let hurry = () => {};
   /** Is there a decision here that not every habit gets right? */
@@ -1955,7 +1958,7 @@ const mainOf = (q) => q.indexOf(Math.max(...q));
 /** Is action m worth more than the best one of another kind, by more than the solution can be off? */
 const apart = (d, m, ev, other) => {
   const rest = ev.filter((e, i) => KIND(d.acts[i]) === other && Number.isFinite(e));
-  return !rest.length || !Number.isFinite(ev[m]) || ev[m] - Math.max(...rest) > margin(d) * Math.max(1, d.toCall > 0 ? price(d).win : d.pot);
+  return !rest.length || !Number.isFinite(ev[m]) || ev[m] - Math.max(...rest) > wrongLine(d) * Math.max(1, d.toCall > 0 ? price(d).win : d.pot);
 };
 /** Hands next to this one on the chart that mostly do something else: [{hand, act, freq}] */
 export function neighbours(d, most = 4) {

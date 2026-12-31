@@ -61,7 +61,7 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
     p.errs = [];
     p.on("pageerror", (e) => p.errs.push(e.message));
     await p.goto(base);
-    await p.waitForSelector("#main .screen > *");
+    await p.waitForSelector("#main .screen > :not([hidden])");
     return [c, p];
   };
   const go = (p, n, o) => p.evaluate(([n, o]) => import(new URL("js/app.js", document.baseURI).href).then((m) => m.go(n, o)), [n, o]);
@@ -80,7 +80,7 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
     ok(!(await p.locator(".odd-size").count()), "nothing is said when all is well");
     await p.waitForTimeout(500);
     await p.reload();
-    await p.waitForSelector("#main .screen > *");
+    await p.waitForSelector("#main .screen > :not([hidden])");
     await call("__set", { ...rules, miss: "\\.bin$|data/flops/btn-bb4-2" });
     await open(p, both[0]);
     ok((await asked()) === 0 && !(await p.locator(".odd-size").count()), "after a reload the first one comes from the phone, with the file gone from the host");

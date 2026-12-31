@@ -167,6 +167,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok((await seen()) === q && /1/.test(await count()), "the app comes back to the same question");
 
   // A whole hand: the decision is there again, and a new hand follows where this one cannot go on.
+  await p.evaluate(() => import("/js/settings.js").then((m) => m.setSetting("handSay", "now")));
   await go("practice", { mode: "hand" });
   await ready();
   const h = await seen();

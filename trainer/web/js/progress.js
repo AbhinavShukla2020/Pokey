@@ -325,6 +325,7 @@ export async function show(el) {
     const miss = l ? examples(l.id, all)[0] : a.mistakes[0];
     const rest = a.leaks.filter((x) => x !== l);
     const more = h("details.pg-ways", { open: seen.more, ontoggle: (e) => (seen.more = e.currentTarget.open) }, h("summary", l ? "The numbers, and more ways to work on it" : "More ways to work on it"),
+      l?.figure && plain && h("p.soft", l.figure), // the count; what it means stands above, and a phone has no room for both
       l && h("p.soft", l.detail),
       up.plan && weekCost(up.plan) && h("p.soft", weekCost(up.plan)), // which answers it comes from; the week below only names the sum
       h("div.wrap", f && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
@@ -336,7 +337,7 @@ export async function show(el) {
     return h("div.pg-leak",
       h("p.pg-tag", { class: l ? (early ? "early" : "sure") : "" }, chosen ? "The goal you chose for this week" : early ? "Worth watching, not proven" : lean ? "What your score does not show" : !l ? "What to work on this week" : l === a.leaks[0] ? "Your biggest weakness" : "This week's weakness"),
       h("h2", l ? l.title : chosen ? f.title : lean ? lean.head : about ? f.title : few ? "Too early to name one" : "Nothing stands out"),
-      l ? [plain ? h("p", early ? `It may be that ${lower(plain.what)}` : plain.what, " ", plain.why) : h("p", l.detail), plain && l.figure && h("p.soft.pg-fig", l.figure, early && " Early signs often turn out to be chance.")]
+      l ? [plain ? h("p", early ? `It may be that ${lower(plain.what)}` : plain.what, " ", plain.why) : h("p", l.detail), plain && early && h("p.soft.pg-fig", "Early signs often turn out to be chance.")]
         : lean ? [h("p", lean.count), h("p.soft", lean.why)] : f && (about || chosen) ? h("p", f.why) : h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."),
       example(miss, l ? "One of yours" : "Your costliest miss lately"),
       (l || lean) && h("p.pg-do", h("b", "Do this instead: "), (l || lean).fix),
