@@ -211,6 +211,8 @@ class Feed {
       return Promise.resolve(d);
     }
     if (this.done) return Promise.resolve(null);
+    // It has just been looked for behind the last hands, and nothing is left: said at once, not after the same search again.
+    if (this.error?.spent && !this.busy) return Promise.reject(this.error);
     const p = new Promise((res, rej) => this.waiting.push({ res, rej }));
     this.fails = 0;
     this.pump();
@@ -223,11 +225,13 @@ class Feed {
   }
   /** Spots with two players that are still waiting were dealt at another table: let them go. Those of a fixed plan stay. */
   redeal() {
+    this.error = null;
     this.ready = this.ready.filter((d) => d.multi || d.item || d.card || d.kind === "question");
     this.pump();
   }
   /** The player wants other spots from now on: `fits(d)` says which of those that are ready may stay. */
   refit() {
+    this.error = null;
     this.ready = this.ready.filter((d) => this.fits(d));
     this.pump();
   }
@@ -410,11 +414,17 @@ class Run {
     this.save();
     return e;
   }
+  /** A turn or river keeps 1 to 3 MB of its solution, which a long run piled up. What can still be opened keeps it: the last hands, the worst and those with a reason given. */
+  lighten() {
+    const worst = new Set(this.all.filter((e) => e.g.score < 100).sort((a, b) => a.g.score - b.g.score || (b.g.loss || 0) - (a.g.loss || 0)).slice(0, 30));
+    for (const e of this.all.slice(0, -20)) if (e.d.tree && !e.think && !worst.has(e)) e.d.tree = null;
+  }
   add(d, i, extra) {
     const g = gradeAnswer(d, i, { simple: extra?.sm });
     const a = attempt(d, i, { ...extra, ...sizeKept(d, i, g) });
     const e = { d, i, a, g };
     this.all.push(e);
+    if (this.all.length % 10 === 0) this.lighten();
     if (scored(e)) this.streak = g.score === 100 ? this.streak + 1 : 0;
     if (!judged(e)) wait(d);
     // Where the solver itself is unsure, the answer says nothing about the player's habits.
@@ -634,6 +644,7 @@ const value2 = (x) => (unit().money ? unit().say(x) : `${x.toFixed(2)} bb`);
 /** The same as a gain or a loss, with its sign. */
 const gain = (x, d = 2) => (unit().money ? (x > 0 ? "+" : "") + unit().say(x) : `${signed(x, d)} bb`);
 const sixSaid = {}; // the spots at which it was said that the table is smaller than the player's: one for each reason, for this visit
+let skips = 0; // replays skipped by hand in a row
 let allReasons = false; // whether every reason is open, for this visit
 let studied = null; // the answer whose spot was opened in Study, with the run it belongs to: coming back shows it again
 /** The very spot in Study, with every hand of both players. The practice left open waits (practice-open.js). */
@@ -979,6 +990,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   /** The hard hands are used up: the same ones once more, the longest ago first let in. */
   const onceMore = () => btn("", "Play them again", () => {
     feed.back = true;
+    feed.error = null;
     feed.mix?.turn();
     next();
   });
@@ -1065,6 +1077,13 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     begin(d);
   }
   const spot = (d, text) => h("div.pr-spot", h("b", d.title), h("span.soft", text));
+  /** Said once ever, after three replays skipped in a row: they can stay away. The same setting stands in the menu. */
+  function offerSkip() {
+    setSetting("playOutAsked", true);
+    const line = h("p.soft.pr-noplay", { role: "status" }, btn(".small.quiet", "Always skip the replay", () => (setSetting("playOut", false), fill(line, "Replays are off. The settings at the top turn them on again."))), btn(".small.quiet", "No", () => line.remove()));
+    fb.append(line);
+  }
+
   /**
    * The hand is played on the table up to the decision. Words and buttons already have their places, so nothing jumps at
    * the end; until then they are hidden, and the button over them, a tap on the table or the space bar goes there at once.
@@ -1087,8 +1106,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     });
     quick.setAttribute("aria-pressed", String(fast));
     quick.setAttribute("aria-label", "Twice as fast");
-    const over = h("div.pr-over", { style: { "--all": `${stays.reduce((x, y) => x + y, 0)}ms` } }, h("i", { "aria-hidden": "true" }), say, quick, btn("", ["Skip", h("kbd", "space")], () => skip?.()));
-    over.onclick = () => skip?.(); // anywhere on the strip, as on the table
+    const over = h("div.pr-over", { style: { "--all": `${stays.reduce((x, y) => x + y, 0)}ms` } }, h("i", { "aria-hidden": "true" }), say, quick, btn("", ["Skip", h("kbd", "space")], (ev) => (ev.stopPropagation(), skip?.(true))));
+    over.onclick = () => skip?.(true); // anywhere on the strip, as on the table
     dock.append(over);
     scrollTo(0, 0);
     let timer;
@@ -1129,12 +1148,15 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       timer = setTimeout(show, stays[k], k + 1);
     };
     playing = end;
-    skip = () => {
+    // `byHand`: the player did not wait for its end
+    skip = (byHand) => {
+      skips = byHand ? skips + 1 : 0;
       end();
       fill(stage, spot(d, story(d)), stepTable(d, { num: unit().num, was: stage.querySelector(".felt") }));
       begin(d);
+      if (skips >= 3 && settings().playOut !== false && !settings().playOutAsked) offerSkip();
     };
-    stage.onclick = () => skip?.();
+    stage.onclick = () => skip?.(true);
     show(0);
   }
   /** From here on the player may answer, and the clock runs. */
@@ -1748,7 +1770,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       // Inside the table or feedback, a focused button keeps its own meaning.
       if (onButton && (!dock.contains(onButton) || now?.why)) return;
       if (now?.why) return ev.preventDefault(), now.why.send();
-      if (skip) return ev.preventDefault(), skip();
+      if (skip) return ev.preventDefault(), skip(true);
       const b = dock.querySelector(".pr-next") || (now?.pick !== undefined && dock.querySelector(".btn.main"));
       if (b) ev.preventDefault(), b.click();
       return;

@@ -26,7 +26,15 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     p.answer = async (n) => {
       const said = [];
       for (let i = 0; i < n; ) {
-        await p.waitForSelector(".act, .pr-review");
+        await p.waitForSelector(".act, .pr-review, .pr-opts button");
+        // Now and then two hands are compared instead: answered, but no hand that counts here.
+        if (!(await p.$(".act, .pr-review"))) {
+          await p.keyboard.press("1");
+          await p.waitForSelector(".pr-next");
+          await p.keyboard.press("Space");
+          await p.waitForFunction(() => !document.querySelector(".pr-next"));
+          continue;
+        }
         if (await p.$(".pr-review")) {
           await p.keyboard.press("Space");
           await p.waitForFunction(() => !document.querySelector(".pr-review"));
