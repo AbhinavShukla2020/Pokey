@@ -97,6 +97,9 @@ leaving out one board at a time), at most 1.5%; and no board over 3% with either
 counted by the same limit. If a line is not stored, the flop is checked through, and the result says so. A board that cannot be solved or
 exported is named and not replaced.
 
-**The stored pots.** Of the ten older ones the rivers of the pots with three and more players are graded (Kd8c5h2sTh, 9s8s6d3d2h). Their raw
-solves are not kept, but a river can be priced from the stored play alone, since nothing is played after it: everybody is held to it, and
-the prices are worked out again both as before and with the best follow-up. Same limits, for all these rivers together and for each.
+**The stored pots.** Of the ten older ones the rivers with three and more players are graded (Kd8c5h2sTh, 9s8s6d3d2h). Their raw solves
+are not kept, and decisions reached under 0.4% of the time are not stored, so the stored play alone does not say what follows a play that
+nobody makes. (An earlier version of this paragraph overlooked that. Nothing had been measured.) So each river is solved again
+from its stored ranges with the work it had, 60,000 rounds, with seeds 1 and 2, and every mark the app gives on it by the stored
+prices is held against the exact price with the best follow-up, against each solve. Same limits, for all these rivers together and for
+each. If they hold, the files stay as they are; if not, those rivers are priced again or closed.
