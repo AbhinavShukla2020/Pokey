@@ -1,6 +1,7 @@
 // What the solved rivers say (engine/src/bin/turns.rs --rivers), for the report over many flops and for judging how exact it is. No app file is written here.
 //   rows(file, picks)   one row a river: {flop, key, way, turn, w (its share of all rivers on this flop and this way), kind, bet, lead, fold: {33, 75, 130}, hands}
 //   of(rows, get)       the average of a flop, over the rivers where get() is known
+//   play(rows)          a flop for data/rivers.json: {way: {w, checks, bet, lead, folds: {33: [how often, share of the raiser's play]}, gaps: {kind: [bets more there than on the other rivers of the same turns, weight]}}}
 import fs from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { load } from "./test/tutor/app.mjs";
@@ -45,3 +46,25 @@ export function rows(file, picks) {
   return { rows: out, h };
 }
 export const of = (l, get, w = (x) => x.w1) => { const k = l.filter((x) => get(x) !== null && get(x) !== undefined); const t = U.sum(k.map(w)); return t ? U.sum(k.map((x) => w(x) * get(x))) / t : null; };
+
+const KINDS = ["flush", "pair", "straight", "over", "blank"];
+export function play(all) {
+  const out = {};
+  // Behind the 130% bet nothing was held against finer solves, so nothing of it goes on (bot/eval/river-report-plan.md).
+  for (const key of new Set(all.filter((r) => r.key !== "0.3.1").map((r) => `${r.key} ${r.way}`))) {
+    const l = all.filter((r) => `${r.key} ${r.way}` === key), w1 = (q) => U.sum(q.map((r) => r.w1 || 0));
+    const w = U.sum(l.map((r) => r.w)), checks = w1(l);
+    const o = { w, checks: checks / w, bet: of(l, (r) => r.bet), lead: of(l, (r) => r.lead, (r) => r.w), folds: {}, gaps: {} };
+    for (const s of [33, 75, 130]) { const f = of(l, (r) => r.fold[s]?.f, (r) => r.fold[s].w); if (f !== null) o.folds[s] = [f, U.sum(l.map((r) => r.fold[s]?.w || 0)) / checks]; }
+    for (const k of KINDS) {
+      // As in rivers.js: next to the other rivers of the same turns.
+      const on = l.filter((r) => r.kind === k), turns = new Set(on.map((r) => r.turn)), rest = l.filter((r) => r.kind !== k && turns.has(r.turn));
+      if (!on.length || !rest.length) continue;
+      const at = (t, q) => w1(q.filter((r) => r.turn === t));
+      const a = of(on, (r) => r.bet), b = of(rest, (r) => r.bet, (r) => ((r.w1 || 0) * at(r.turn, on)) / (at(r.turn, rest) || 1));
+      if (a !== null && b !== null) o.gaps[k] = [a - b, w1(on) / checks];
+    }
+    out[key] = o;
+  }
+  return out;
+}

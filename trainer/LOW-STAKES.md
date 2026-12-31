@@ -68,6 +68,7 @@ solution's own figures. **They are not measured.**
 | `crowd value` | Several players in, the hand is mostly best and gets called by worse | Bet bigger |
 | `crowd bluff` | A bet into several players that needs all of them to fold | Check |
 | `crowd fold` | A call against a big turn or river bet that hardly earns anything anyway | Fold more often |
+| `crowd check` | A river check with a hand that is seldom best, several players in | Play it like the solver: a bluff works even less when they call too much |
 
 **Opens.** "Bigger" never means "more hands". `../bot/eval/big-opens-plan.md` ("Rake and callers") let half of the hands that should fold call behind an open: big pairs,
 AK and AQ suited went on winning, and light opens became losing ones. That model is crude, so only its direction is used. "Light" is an open worth less than 0.08 bb, on the

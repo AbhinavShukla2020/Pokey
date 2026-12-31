@@ -75,9 +75,16 @@ async function picks(folder, f, list) {
 
 if (process.argv[1]?.endsWith("/rivers.mjs")) {
   const [a, ...rest] = process.argv.slice(2);
-  if (a === "join") {
+  if (a === "solved") {
+    // solved RIVERS PICKS.json FILE: what the solved rivers say, one line a flop, for `join`.
+    const [folder, picksFile, to] = rest, { play, rows } = await import("./rivers-solved.mjs"), chosen = JSON.parse(fs.readFileSync(picksFile));
+    fs.writeFileSync(to, "");
+    for (const f of fs.readdirSync(folder).filter((x) => x.endsWith(".bin")).sort()) fs.appendFileSync(to, JSON.stringify({ id: f.slice(0, -4), solved: play(rows(`${folder}/${f}`, chosen).rows) }) + "\n");
+  } else if (a === "join") {
     const flops = rest.flatMap((f) => fs.readFileSync(f, "utf8").trim().split("\n").map((l) => JSON.parse(l)));
-    const pots = {};
+    const pots = {}, by = new Map();
+    for (const x of flops) by.set(x.id, { ...by.get(x.id), ...x });
+    flops.splice(0, flops.length, ...[...by.values()].filter((x) => x.lines));
     for (const x of flops.sort((p, q) => (p.id < q.id ? -1 : 1))) if (Object.keys(x.lines).length) (pots[x.match] ??= []).push(x);
     for (const l of Object.values(pots)) weigh(l.map((x) => x.board)).forEach((w, i) => (l[i].w = Math.round(w * 1e4) / 1e4));
     const text = JSON.stringify(R.digest(pots));

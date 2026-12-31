@@ -18,6 +18,12 @@ const POT = { id: "btn-sb-bb", title: "BTN raises, both blinds call", kind: "rai
 // With each: what one player could still win by changing only their own flop play, the worst of SB, BB and BTN in the worse of the two solutions, standard error on top.
 const GAIN = { AhJd3d: 0.0091, KhJsTd: 0.0105, KcTc7d: 0.0122, Js8s4c: 0.0122, AhTh6s: 0.0055, Qs9c4c: 0.007, JhTh9c: 0.006, JcTd4c: 0.0095 };
 const FLOPS = Object.keys(GAIN);
+// Marks taken out one by one: GTOpen, another solver, prices these plays under 1% of the pot both with everybody held to our flop play and in a solve of its own
+// (bot/eval/GTOPEN-THREE.md on the branch gtopen-three; the last four raises of AhJd3d come out as the same play, at most 2.1%). [the choices up to there, the choice, hands].
+const OUT = {
+  AhJd3d: [["0.0.2", 2, "Ad4d Ad6d Ad8d Ad9d Ad2d Ad5d Ad7d AdTd"], ["0.0.3.0", 1, "Jc2c Jc2s Jh2c Jh2d Jh2s Jc8c Jc8h Jc6d Jc6h Jc6s Jh6c Jh6s"]],
+  AhTh6s: [["0.0.3.0", 1, "6h5c 6h5d 6h8c 6h8d 6h3c 6h3s 6cKh"]],
+};
 const OWN = 20;
 const JUDGED = 10;
 
@@ -166,6 +172,15 @@ for (const flop of FLOPS) {
   const ids = new Set(keep.map((n) => n.id));
   for (const n of keep) if (n.id && !ids.has(one.nodes.find((x) => x.kids.includes(n.id)).id)) throw new Error("a decision is kept without the one before it");
 
+  const out = new Set();
+  for (const [way, a, l] of OUT[flop] || []) {
+    const n = keep.find((x) => x.path.join(".") === way);
+    for (const h of l.split(" ")) {
+      const k = [n.id, a, C.combo(...C.parse(h))].join();
+      if (!both.every((x) => x.marks.has(k))) throw new Error(`${h} has no mark at ${way} that could be taken out`);
+      out.add(k);
+    }
+  }
   const blocks = [];
   let size = 0;
   const put = (b) => { const off = size; blocks.push(b); size += b.length; return off; };
@@ -188,7 +203,8 @@ for (const flop of FLOPS) {
       const top = f.indexOf(Math.max(...f));
       f[top] += 200 - f.reduce((x, y) => x + y, 0);
       n.acts.forEach((_, a) => {
-        const m = both.every((s) => s.marks.has([n.id, a, c].join()));
+        const k = [n.id, a, c].join();
+        const m = both.every((s) => s.marks.has(k)) && !out.has(k);
         if (m && !here) throw new Error("a mark on a hand that was not judged");
         marked += m;
         b[a * l.length + i] = f[a];

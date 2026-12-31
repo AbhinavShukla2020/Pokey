@@ -74,6 +74,33 @@ async function main() {
     await p.waitForSelector(".pr:not(.playing) .pr-dock .act", { timeout: 30000 });
     await p.waitForTimeout(1500);
     ok(!(await p.$(".pr.playing")) && (await p.$$(".pr-stage .board .card")).length === 0, `before the flop, and after leaving, nothing is played out ${at}`);
+    // Skipped three times in a row: once ever the question offers to leave the replay out, and the answers keep their place.
+    await p.evaluate(() => import("/js/settings.js").then((m) => (m.setSetting("playOut", true), m.setSetting("playOutAsked", false))));
+    const skipOne = async () => { await play({ drill: "cbet-ip" }); await p.waitForSelector(".pr.playing", { timeout: 30000 }); await p.click(".pr-stage .felt", { position: { x: 20, y: 60 } }); await p.waitForSelector(".pr:not(.playing) .pr-dock .act", { timeout: 4000 }); };
+    let offers = 0;
+    for (let i = 0; i < 6 && !offers; i++) { await skipOne(); offers = await p.locator(".pr-noplay").count(); }
+    ok(offers === 1, `after three skips in a row it is offered to leave the replay out ${at}`);
+    if (out) await p.screenshot({ path: `${out}/${w}-offer.png` });
+    const withIt = (await places())[1];
+    await p.locator(".pr-noplay .btn", { hasText: "No" }).click();
+    ok((await places())[1] === withIt, `the answers stand where they do without it ${at} ${withIt} ${(await places())[1]}`);
+    await skipOne();
+    ok((await p.locator(".pr-noplay").count()) === 0 && (await p.evaluate(() => import("/js/settings.js").then((m) => m.settings().playOut))) !== false, `after a no it is not asked again ${at}`);
+    // A yes turns it off, says where it is, and the settings bring it back.
+    await set("playOutAsked", false);
+    for (let i = 0; i < 6 && !(await p.locator(".pr-noplay .btn").count()); i++) await skipOne();
+    await p.locator(".pr-noplay .btn", { hasText: "Always skip" }).click();
+    ok(/settings at the top/.test(await p.locator(".pr-noplay").innerText()), `it says where to turn it on again ${at}`);
+    if (out) await p.screenshot({ path: `${out}/${w}-off.png` });
+    await play({ drill: "cbet-ip" });
+    await p.waitForSelector(".pr:not(.playing) .pr-dock .act", { timeout: 4000 });
+    ok(true, `the next hand is there at once ${at}`);
+    await p.click(".pr-bar [aria-label='Practice settings']");
+    const seg = p.locator(".pr-menu [aria-label='Play out the hand first, after the flop']");
+    ok((await seg.locator("[aria-pressed=true]").innerText()) === "Off", `the settings show it as off ${at}`);
+    await seg.locator("button", { hasText: "Normal" }).click();
+    await play({ drill: "cbet-ip" });
+    ok(await p.waitForSelector(".pr.playing", { timeout: 30000 }).then(() => true, () => false), `switched on again, the hand is played out ${at}`);
     await set("playOut", false);
     await play({ drill: "cbet-ip" });
     await p.waitForSelector(".pr-dock .act, .pr.playing", { timeout: 30000 });

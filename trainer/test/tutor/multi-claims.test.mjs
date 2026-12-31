@@ -25,6 +25,29 @@ test("no sentence about a multiway pot is false or unknown", async () => {
     "plain: uncertain", "plain: too close", "plain: seldom ahead", "plain: ahead of all of them", "plain: who goes on", "plain: what the bettor has", "plain: slip: called", "plain: slip: raised"]) assert.ok(kinds.has(k), k);
 });
 
+test("a river check in a crowd comes with a reason, and the reason is true", async (t0) => {
+  const { load } = await import("./app.mjs");
+  const { why } = await load("why.js");
+  const D = await load("drills.js");
+  const rnd = dice(4);
+  const was = Math.random;
+  Math.random = dice(17); // the same hands every time
+  t0.after(() => (Math.random = was));
+  const kinds = new Set();
+  let [n, thin] = [0, 0];
+  for (const id of ["mw-bet", "mw-limp", "mw-late"]) for (let k = 0, avoid = new Set(); k < 25; k++) {
+    const d = await D.drill(id).make({ level: 2, avoid });
+    avoid.add(d.sig);
+    const top = d.ev.indexOf(Math.max(...d.ev));
+    if (d.acts[top].t !== "x") continue;
+    n++, (thin += /no single reason/.test(why(d, top).plain.text));
+    for (const x of verdicts(d, truth(d, rnd))) kinds.add(x.kind), assert.ok(x.ok, `${x.kind}: ${x.text}\n${show(d)}`);
+  }
+  assert.ok(n > 15, `${n} checks`);
+  assert.ok(thin <= 0.12 * n, `${thin} of ${n} without a reason`); // where nothing holds, it says so
+  assert.ok(kinds.has("plain: the better half beats it") || kinds.has("plain: a free showdown"));
+});
+
 test("with bets to come, more equity than the price is never given as a reason to call where calling loses", async (t0) => {
   const { load } = await import("./app.mjs");
   const { why } = await load("why.js");
