@@ -178,7 +178,10 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   (streams a short explanation in place). `ctx` is `{kind:"decision", decision, chosen}` or
   `{kind:"topic", title, facts: string[], opener, place?}`.
 * `js/coach.js` (tutor): `coachPanel(ctx, {score, auto, onMatch}) -> {el, stop()}` (`onMatch()` deals a spot like this one and brings "Check that I understood") goes under every practice answer: reasons from solver data at
-  once (`why.js`), Claude after two seconds, a talk in place. Call `stop()` when the spot is left. `sessionPanel(all)` after a run.
+  once (`why.js`), Claude after two seconds, a talk in place. Call `stop()` when the spot is left.
+  `sessionPanel(all, {onTen, list, lean}) -> {el, stop(), ideas}` after a run, without Claude and unasked: at most two ideas that cost most, the hand that shows the first, what went well, how little a short run says, and "Ten hands on exactly this"
+  (`go("practice", {spec | drill, most: 10})`). The ideas come from `review(all).ideas` in `js/coach-notes.js`: a wrong play belongs to the wrong reason behind it (`onceOf()` in reasoning.js), else to the kind of play, never to both; choices too
+  close to call are left out. `both` is said when somebody goes wrong in both directions, praise needs more right answers than blind picking gets, and `tenFor(idea, drills)` gives only spots the solver is sure of. A daily session played in one go has this panel in place of "Work on".
   When it speaks up is `settings().coach` (`"all"`, `"mistakes"`, `"ask"`); `settings().socratic` asks a question first.
 * `js/plain.js`: `plain(d, i) -> {text, tip, code}` or null: the reason as a coach says it at the table, without percentages, and the rule that goes with it. `why()`
   hands it on as `plain`, and the panel under an answer shows it first, with `lines` and `tip` closed under "The numbers"; Claude is told what was read there.

@@ -81,7 +81,7 @@ async function main() {
     await p.keyboard.press("Space");
     if (last) break;
   }
-  await ready(".pr-work");
+  await ready(".pr-work, .co-run");
   day = await today();
   ok(!day.todo.length && day.done === day.size && day.work?.text.length > 20, `one thing to work on: ${day.work?.drill}: ${day.work?.text}`);
   ok(asks === 2, "two questions about whole ranges");

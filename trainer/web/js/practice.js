@@ -847,10 +847,10 @@ const NAMES = { endless: "Endless", review: "Review", hand: "Play the hand out",
  * `from`: the run that was left open and goes on here, `brought` its question if that is on its way already (warm()).
  * One screen: status line, table, feedback, and a dock with the buttons at the bottom.
  */
-function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: left, brought, shows }) {
+function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: left, brought, shows, most = 0 }) {
   const test = mode === "retest"; // nothing but its own spots: no hints, no look-alikes, no later streets
   const run = new Run(mode === "hand" ? "full-hand" : mode === "drill" ? chosen.id : mode, mode, about);
-  const length = test ? SPOTS : mode === "daily" || mode === "warmup" ? todo.length : mode === "review" || mode === "hand" ? 0 : chosen?.again || settings().setLength || 0;
+  const length = test ? SPOTS : mode === "daily" || mode === "warmup" ? todo.length : mode === "review" || mode === "hand" ? 0 : chosen?.again || most || settings().setLength || 0;
   const broken = test && cutShort(about);
   // Answers go into a session of their own from here on: the run may have been left on another device (as in play.js).
   if (left && !test) Object.assign(run, answersBefore(left), { streak: left.streak || 0 });
@@ -1678,8 +1678,12 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const byDrill = by.size > 1 && h("div.stackv", h("h2", "By drill"), h("div.pr-table", [...by].map(([id, es]) => [id, es, sum(es.map((x) => x[1])) / es.length]).sort((a, b) => a[2] - b[2])
       .map(([id, es, s]) => h("div", h("span", nameOf(id)), h("span.num.soft", plural(es.length, "spot")), h("b.num", String(Math.round(s)))))));
     const narrow = matchMedia("(max-width:760px)").matches;
+    // A day played in parts is summed up by the day (workOn), one played in one go by the look back, never by both.
+    const inOne = mode === "daily" && part.length > 0 && part.length === fresh().filter(scored).length;
+    lookBack = inOne || !(mode === "daily" || mode === "warmup" || chosen?.again) ? sessionPanel(fresh(), { lean, list: (es) => list(es), onTen: (x) => go("practice", { ...x, most: 10 }) }) : null;
+    if (mode === "daily" && !lookBack?.ideas.length) lookBack = (lookBack?.stop(), null);
     fill(stage, test && testView(about.id), lean && leanPanel(lean), mode === "warmup" && h("div.panel.pr-work", h("h2", one ? "One thing to take to the table" : "Ready"), h("p", one ? unit().text(`${nameOf(one.drill)}: ${lower(one.text)}`) : "Nothing went wrong that is worth thinking about tonight."), h("p.soft", "Ten hands are a warm-up, not a test. The score says nothing about how tonight will go.")),
-      mode === "daily" && !(lean && !one) && workOn(one, length && count >= length, { graded: rows.length, open: unsure > 0 || !run.all.every(judged), harder }), h("div.pr-sum",
+      mode === "daily" && !lookBack && !(lean && !one) && workOn(one, length && count >= length, { graded: rows.length, open: unsure > 0 || !run.all.every(judged), harder }), h("div.pr-sum",
       h("div", h("b.num", mean(rows)), h("span", "score out of 100")),
       h("div", h("b.num", String(rows.length)), h("span", rows.length === 1 ? "spot" : "spots")),
       h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right")),
@@ -1693,10 +1697,9 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       run.all.some((e) => e.d.marks) && h("p.soft", `Three-way flops are not in the score, because only big mistakes are marked there. You made ${plural(run.all.filter((e) => e.d.marks && counts(e.g)).length, "marked mistake")} in ${plural(run.all.filter((e) => e.d.marks).length, "spot")}.`),
       seats.length > 0 && h("div.stackv.pr-seatsum", h("h2", "How often you folded"), h("p", seatsSum(seats)), h("div.pr-table", seats.map((x) => h("div", h("span", `Against ${x.seat}`), h("span.num.soft", `solver about ${x.solver}`), h("b.num", `${x.folds} of ${x.n}`))))),
       !narrow && byDrill);
-    lookBack = mode === "daily" || mode === "warmup" || chosen?.again ? null : sessionPanel(fresh(), { lean, nameOf, onDrill: (id) => drill(id) && go("practice", { drill: id }) });
     // One verdict is enough when the session above already says that nothing stood out.
     const quiet = mode === "daily" && !wrong.length && length && count >= length;
-    fill(fb, reasonsPanel(run.all, (es) => list(es)), lookBack?.el, !quiet && h("div.stackv", h("h2", wrong.length ? "Worth another look" : !graded ? "Nothing was graded" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : lean ? "No single answer to fix" : "Nothing to fix"),
+    fill(fb, lookBack?.el, reasonsPanel(run.all, (es) => list(es), { told: lookBack?.ideas.some((x) => x.reason) }), !quiet && h("div.stackv", h("h2", wrong.length ? "Worth another look" : !graded ? "Nothing was graded" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : lean ? "No single answer to fix" : "Nothing to fix"),
       wrong.length > 10 && h("p.soft", `The ten worst of ${wrong.length}. The others come back in Review mistakes.`),
       wrong.length > 0 && btn(".small.pr-replay", wrong.length > 1 ? `Play ${wrong.length > 10 ? "these ten" : wrong.length > 2 ? `these ${wrong.length}` : "both"} again` : "Play it again", () => playAgain(wrong.slice(0, 10))),
       wrong.length ? list(wrong.slice(0, 10)) : h("p.soft", lean ? "No single answer was marked as a mistake. How often you do it is what to work on: see above." : `${flawless(graded, graded < run.all.length)} ${graded ? "Try a harder drill" : "Try another drill"} or the endless mix.`)), narrow && byDrill);
@@ -1708,7 +1711,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     } else if (mode === "warmup") fill(dock, count < length ? btn(".main", `Carry on, ${length - count} left`, () => (gone = true, startWarm(el, exit))) : btn(".main", playingLive() ? "To your session" : "Start the session", () => (gone = true, go("more", { page: "live" }))), btn("", "All drills", exit));
     else if (test) fill(dock, btn(".main", "See your progress", () => (gone = true, go("progress"))), btn("", "All drills", exit));
     else if (chosen?.again) fill(dock, btn(".main", "Endless practice", () => (gone = true, start(el, { mode: "endless", title: "Endless", exit }))), btn("", "All drills", exit));
-    else fill(dock, btn(".main", "Go again", () => (gone = true, start(el, { mode, d: chosen, title, exit }))), btn("", "All drills", exit));
+    else fill(dock, btn(".main", "Go again", () => (gone = true, start(el, { mode, d: chosen, title, exit, most }))), btn("", "All drills", exit));
     scrollTo(0, 0);
   }
 
@@ -1823,8 +1826,9 @@ function start(el, o) {
 }
 
 /** Start a drill. A custom one with nothing the solver is sure of says so first, and is dealt when the player still wants it. */
-function startDrill(el, d, exit) {
-  const begin = (x) => start(el, { mode: "drill", d: x, title: x.book ? "My plan" : x.name, exit });
+/** `most`: so many hands and then the summary, as after "Ten hands on exactly this". */
+function startDrill(el, d, exit, most) {
+  const begin = (x) => start(el, { mode: "drill", d: x, title: x.book ? "My plan" : x.name, exit, most });
   if (d.sure !== "none" || d.everything || !sureSays(d.sure)) return begin(d);
   warming?.abort();
   current?.stop();
@@ -2118,7 +2122,7 @@ export async function show(el, opts = {}) {
       else why = v.error;
     } else d = drillBy(opts.drill);
     if (opts.everything && d?.available) d = wider(d);
-    if (d && d.available !== false) startDrill(el, d, exit);
+    if (d && d.available !== false) startDrill(el, d, exit, opts.most);
     else {
       picker(el);
       toast(d ? d.error || "The solved flops for this drill are not available yet." : why);
