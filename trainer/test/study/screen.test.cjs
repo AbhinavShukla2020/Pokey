@@ -334,7 +334,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('.run-top button:has-text("Strategy")');
     await tap('.run-tools button:has-text("Solve all")');
     ok(await p.waitForFunction(() => document.querySelectorAll(".run.filled").length === 48, null, { timeout: 90000 }).then(() => true, () => false), at("every river is solved"));
-    ok(await see(".run-kinds", "Pairs the board") && await see(".runouts", "Each within [\\d.]+% of the pot"), at("grouped, with the accuracy"));
+    ok(await see(".run-kinds", "Pairs the board") && await see(".runouts", "Each within (less than )?[\\d.]+% of the pot"), at("grouped, with the accuracy"));
     await tap('.tabs button:has-text("Simplify")');
     await tap('.simple button:has-text("Work it out")');
     ok(await p.waitForSelector(".simple-row.best", { timeout: 100000 }).then(() => true, () => false), at("one size is priced"));

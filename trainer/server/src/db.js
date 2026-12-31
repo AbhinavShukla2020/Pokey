@@ -55,9 +55,9 @@ export function openDb(file) {
       picks TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (challenge, user)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS challenge_answers_user ON challenge_answers(user);
-    -- The daily challenge: what each player answered to the ten hands of a day.
+    -- The daily challenge: what each player answered to the ten hands of a day. ten: which hands they were (the id of web/js/challenge.js).
     CREATE TABLE IF NOT EXISTS daily_answers (
-      day TEXT NOT NULL, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, picks TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (day, user)
+      day TEXT NOT NULL, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, ten TEXT NOT NULL, picks TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (day, user)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS daily_answers_user ON daily_answers(user);
     CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -86,14 +86,14 @@ export function openDb(file) {
   add("usage", { questions: "INTEGER NOT NULL DEFAULT 0" });
   add("sessions", { proved: "INTEGER NOT NULL DEFAULT 0" }); // when Google last vouched for the person in this session
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users(google) WHERE google IS NOT NULL");
-  if (!db.prepare("SELECT 1 FROM settings WHERE name = 'tallied' AND value = '2'").get()) {
+  if (!db.prepare("SELECT 1 FROM settings WHERE name = 'tallied' AND value = '3'").get()) {
     const put = db.prepare("INSERT OR REPLACE INTO tally (user, kind, id, n, graded, good, wrong, last) VALUES (?,?,?,?,?,?,?,?)");
     db.exec("BEGIN IMMEDIATE");
     for (const r of db.prepare("SELECT user, kind, id, at, body FROM docs WHERE kind IN ('sessions', 'chats')").iterate()) {
       const t = tallyOf(r.kind, JSON.parse(r.body));
       if (t) put.run(r.user, r.kind, r.id, t.n, t.graded, t.good, t.wrong, t.last);
     }
-    db.exec("INSERT OR REPLACE INTO settings (name, value) VALUES ('tallied', '2')");
+    db.exec("INSERT OR REPLACE INTO settings (name, value) VALUES ('tallied', '3')");
     db.exec("COMMIT");
   }
   const cache = new Map();

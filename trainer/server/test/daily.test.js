@@ -11,7 +11,7 @@ async function two(t) {
   const [ana, ben] = [device(s.base), device(s.base)];
   for (const [d, name] of [[ana, "ana"], [ben, "ben"]]) d.id = (await d.join(`${name}@example.com`)).user.id;
   const look = (d, day = at(0)) => d.get(`daily?day=${day}`);
-  const send = (d, picks, day = at(0)) => d.post("daily", { day, picks });
+  const send = (d, picks, day = at(0), ten = "0123456789ab") => d.post("daily", { day, ten, picks });
   return { s, ana, ben, look, send };
 }
 
@@ -35,7 +35,14 @@ test("nobody without an account, no other day, nothing that is not an answer", a
   for (const d of [at(-3), at(3)]) assert.equal((await send(ana, A, d)).code, "over");
   for (const d of ["", "2027-02-31", "2027-1-1", "x", "' OR 1=1"]) assert.equal((await look(ana, encodeURIComponent(d))).code, "bad_day", d);
   for (const p of [undefined, 7, "ffff", "fffffffffz", A + "f", [A]]) assert.equal((await send(ana, p)).code, "bad_picks");
+  for (const x of [null, 7, "xyz", "0123456789AB"]) assert.equal((await send(ana, A, at(0), x)).code, "bad_picks");
   assert.equal(s.db.q("SELECT count(*) AS n FROM daily_answers").get().n, 0);
+});
+test("answers to other hands of the same day are not compared", async (t) => {
+  const { ana, ben, look, send } = await two(t);
+  await send(ana, A, at(0), "aaaaaaaaaaaa");
+  assert.deepEqual((await send(ben, B)).others, []);
+  assert.deepEqual((await look(ana)).others, []);
 });
 test("somebody who has not agreed to the notice or was switched off is not shown; export and deletion take the answers along", async (t) => {
   const { s, ana, ben, look, send } = await two(t);

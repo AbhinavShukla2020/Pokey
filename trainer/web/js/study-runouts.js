@@ -4,8 +4,8 @@ import { COMBOS, RANKS, SUITS, combo, name, pretty, rank, suit, symbol } from ".
 import { STREETS } from "./model.js";
 import { stopSolve } from "./engine.js";
 import { mixFill } from "./grid.js";
-import { actLabel, ev2, evIn, mixLine, plain, seg, share } from "./study-kit.js";
-import { cardShifts } from "./study-parts.js";
+import { actLabel, ev2, evIn, plain, seg, share } from "./study-kit.js";
+import { cardShifts, reachAfter } from "./study-parts.js";
 
 const mean = (l, f) => sum(l.map(f)) / (l.length || 1);
 const swapped = (c, s, t) => (suit(c) === s ? c - s + t : suit(c) === t ? c - t + s : c);
@@ -33,12 +33,14 @@ export function cardKind(c, board) {
 export async function playedOn(tree, steps, p) {
   if (!tree.has(steps)) return null;
   let v = await tree.node(steps);
+  let gets = 1; // how often the other player leaves it to p
   if (v.player !== p) {
     const x = v.acts.findIndex((a) => a.t === "x");
     if (x < 0 || v.next(x) !== "node" || !tree.has([...steps, x])) return null;
+    gets = v.mix[x];
     v = await tree.node([...steps, x]);
   }
-  return { acts: v.acts, mix: v.mix, pot: v.pot, bet: sum(v.mix.filter((_, i) => v.acts[i].t === "b")), ev: v.ev, exploit: v.exploit };
+  return { acts: v.acts, mix: v.mix, pot: v.pot, bet: sum(v.mix.filter((_, i) => v.acts[i].t === "b")), ev: v.ev, exploit: v.exploit, gets, rare: v.rare };
 }
 
 const jobs = new WeakMap();
@@ -155,18 +157,54 @@ export function runouts(o) {
     }
     const worst = Math.max(...got.map((x) => x.exploit));
     fill(say, !got.length ? `No ${street} is solved for this line yet. ${o.way.say[0].toUpperCase() + o.way.say.slice(1)}, then each ${street} card gets its own solution.`
-      : `${look === "mix" ? `How often ${names[p]} bets` : `What the spot is worth to ${names[p]}, in ${evIn()},`} ${p ? "after a check" : "first to act"} on each ${street}, after ${o.way.say}. Each within ${pct(worst, 1)} of the pot of perfect play.`);
-    fill(foot, got.length > 3 && kindTable(got, look));
+      : `${look === "mix" ? `How often ${names[p]} bets` : `What the spot is worth to ${names[p]}, in ${evIn()},`} ${p ? "after a check" : "first to act"} on each ${street}, after ${o.way.say}. Each within ${worst < 0.0005 ? "less than 0.1%" : pct(worst, 1)} of the pot of perfect play.`);
+    got.length > 3 ? groups(got, id) : fill(foot);
   }
   const tint = (x) => `linear-gradient(color-mix(in oklab,var(--shade) ${Math.round(12 + 76 * x)}%,var(--face)) 0 0)`;
-  /** The same figures by what the card does to the board. */
-  function kindTable(got) {
-    const rows = CARD_KINDS.map((t, k) => [t, got.filter((x) => cardKind(x.c, board) === k)]).filter(([, l]) => l.length);
-    const same = got.every((x) => x.acts.length === got[0].acts.length);
-    return h("div.run-kinds", h("h3", "By kind of card"), rows.map(([t, l]) => h("div.run-kind", h("span", t, h("small.soft.num", ` ${l.length}`)),
-      same ? mixLine(got[0].acts.map((_, i) => mean(l, (x) => x.mix[i])), got[0].acts, got[0].pot) : h("span.txbar", h("i", { style: { width: pct(mean(l, (x) => x.bet), 1) } })),
-      h("b.num", pct(mean(l, (x) => x.bet))), h("small.soft.num", `EV ${ev2(mean(l, (x) => x.ev))}`))),
-    h("p.soft.small", `Plain averages over the ${got.length} cards solved. The figure is how often ${names[p]} bets.`));
+  /** The cards of one kind, picked in the table: the others step back. */
+  let kind = null;
+  const showKind = (groups) => {
+    const on = kind && groups.find((g) => g.id === kind);
+    for (const [c, b] of cells) b.classList.toggle("aside", !!on && !board.includes(c) && !on.cards.some((x) => x.c === c));
+    foot.querySelectorAll("[data-kind]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === kind && !!on)));
+  };
+  const lines = { who: names[p], foe: names[1 - p], street };
+  let kit = null;
+  /** The cards by what they do to the board, with one sentence on what matters most. got: how the next street is played on the cards solved so far, or null for the equity alone. */
+  async function groups(got, id) {
+    const live = () => id === run && (el.isConnected || !root.parentNode);
+    const box = h("section.run-groups", h("p.soft", "Sorting the cards"));
+    if (!foot.querySelector(".run-groups")) fill(foot, box); // else what stands there stays until the new one is ready
+    try {
+      kit ??= await import("./card-groups.js");
+      let r = reach;
+      if (got) { // the next street is played with what is left after the bet and call, or the checks
+        const last = await tree.node(o.way.steps.slice(0, -1));
+        r = reachAfter(last, o.way.steps.at(-1));
+      }
+      const shifts = await cardShifts(r, board, () => live());
+      if (!shifts || !live()) return;
+      const d = await kit.cardFigures({ reach: r, board, shifts, p, plays: got && new Map(got.map((x) => [x.c, x])), live });
+      if (!d || !live()) return;
+      const list = kit.groupCards(d);
+      const left = got && !d.solved ? d.cards.length - got.length : 0;
+      const says = !left && kit.groupSays(d, lines);
+      const points = (x) => { const n = Math.round(x * 100); return n ? `${n > 0 ? "+" : "\u2212"}${Math.abs(n)}` : "0"; };
+      const row = (g) => {
+        const ev = got && got.filter((x) => g.cards.some((y) => y.c === x.c));
+        return h("button.run-kind.pick", { type: "button", "data-kind": g.id, "aria-pressed": "false", onclick: () => { kind = kind === g.id ? null : g.id; showKind(list); } },
+          h("span", g.name, h("small.soft.num", ` ${g.cards.length} cards, comes ${pct(g.share)}`)),
+          got ? h("span.txbar", h("i", { style: { width: pct(g.bet ?? 0, 1) } })) : h("span.soft.small", g.side ? `good for ${g.side > 0 ? lines.who : lines.foe}` : "helps neither clearly"),
+          h("b.num", got ? (g.bet === null ? "\u2013" : pct(Math.round(g.bet * 20) / 20)) : points(g.up)), h("small.soft.num", got ? (ev.length ? `EV ${ev2(mean(ev, (x) => x.ev))}` : "") : `${pct(g.eq)} equity`));
+      };
+      fill(box, h("h3", "What the next card changes"), left ? h("p.soft", `Once all ${street} cards are solved, it says here which kind of card changes the plan most. ${left} to go.`)
+        : h("div.run-say", h("p", says.text), says.why && h("p", says.why), says.figures && h("p.soft.small.num", says.figures)),
+      h("div.run-kinds", list.map(row)), h("p.soft.small", got ? `The figure is how often ${names[p]} bets, to the nearest 5%. A gap under 10 points between kinds of cards is no clear difference, and one card alone says little.` : `The figure is what ${names[p]}'s equity gains or loses, in points. Tap a kind to see its cards.`));
+      if (!box.isConnected) fill(foot, box);
+      showKind(list);
+    } catch (e) {
+      if (live()) fill(foot, h("p.soft", plain(e)));
+    }
   }
   function drawEquity() {
     fill(foot, h("p.soft", `Working out every ${street} card`));
@@ -189,7 +227,7 @@ export function runouts(o) {
       if (!l || id !== run) return;
       const mine = l.list.map(([c, e]) => [c, (e - l.avg) * (p ? -1 : 1)]).sort((a, b) => b[1] - a[1]);
       const few = (t, x) => h("div", h("p.small", t), h("p.run-few", x.map(([c]) => h("b", { class: "c-" + SUITS[suit(c)] }, pretty(c)))));
-      fill(foot, h("div.best-two.best", few(`Best for ${names[p]}`, mine.slice(0, 6)), few(`Worst for ${names[p]}`, mine.slice(-6).reverse())));
+      groups(null, id).then(() => id === run && foot.append(h("div.best-two.best", few(`Best for ${names[p]}`, mine.slice(0, 6)), few(`Worst for ${names[p]}`, mine.slice(-6).reverse()))));
     }, () => id === run && fill(foot, h("p.soft", "Equity could not be worked out here.")));
   }
   function drawTools() {

@@ -7,12 +7,15 @@
 //        lead: the kind to work on: the first sure one, or null
 //   overall(r), kindSay(k), proofSay(p)  the same in words
 //   reasoningFacts(r) -> lines for Claude
+//   sizing(answers) -> {of, wrong, kinds: [{id: "big" | "small" | "both", n, of, sure, proof: [answers]}], lead}: does the player bet too big or too small on the turn
+//   sizingSay(k), sizingTitle(k), sizingFacts(s) the same in words
 //   weekLine(r, leaks) -> one line for "This week", or "" where a proven weakness in the plays comes first
 //
 // Counting: one answer counts once for a kind, whatever number of reasons it had, and the same hand in the same spot counts once (the newest time).
 // A kind is "sure" when somebody who goes wrong once in four times would hardly ever get there (luck() in reasons.js). test/tutor/reasoning.test.mjs
 // plays such players through and counts how many are accused.
 import { HABIT, LUCK, known, luck, textOf } from "./reasons.js";
+import { roomOf } from "./size-mark.js";
 
 /** Right plays with a judged reason before anything is said about them, and wrong reasons before a kind is named at all. */
 export const PLAYS = 10;
@@ -31,6 +34,8 @@ const KINDS = {
   table: ["You misread what is on the table", "How many are still to act, who acts last, or what you hold: you had it wrong.", "Before anything else: who is still to act, who acts last after the flop, and what do I really have?", {
     raise: ["draw", "few-behind", "position"], check: ["free", "act-first"], call: ["position", "closing", "called"], fold: ["nothing", "many-behind", "crowd", "act-first"] }],
 };
+/** What to ask oneself instead of a reason that was wrong, or "". */
+export const reminder = (play, id) => KINDS[kindFor(play, id)]?.[2] || "";
 const kindFor = (play, id) => Object.keys(KINDS).find((k) => KINDS[k][3][play]?.includes(id)) || null;
 
 const JUDGED = ["main", "minor", "wrong"];
@@ -93,3 +98,44 @@ export function reasoningFacts(r) {
   return out;
 }
 export const weekLine = (r, leaks = []) => (r.lead && !leaks.length ? `Your clearest weakness is not a play but a reason: ${r.lead.title[0].toLowerCase()}${r.lead.title.slice(1)}. Ask yourself each time: ${r.lead.ask[0].toLowerCase()}${r.lead.ask.slice(1).split("?")[0]}?` : "");
+
+/* ---------- bet sizes ---------- */
+
+/**
+ * The same caution for sizes. Only right bets count whose size could be judged, and for "too big" only those where a bet could have been too big. Somebody who guesses is wrong
+ * in both directions, most of all in the drill "How much to bet", so one direction is a habit only when it is wrong more often than the other explains; else it is "both".
+ */
+export function sizing(answers) {
+  const last = new Map();
+  for (const a of [...answers].sort((x, y) => x.t - y.t)) {
+    if (!(a.s > 1)) continue;
+    const room = roomOf(a);
+    if (room) last.delete(`${a.k}|${a.c}`), last.set(`${a.k}|${a.c}`, { a, room });
+  }
+  const all = [...last.values()];
+  const of = (id) => {
+    const l = all.filter((x) => id === "both" || x.room[id]).slice(-RECENT);
+    return { id, l, bad: l.filter((x) => (id === "both" ? x.room.was : x.room.was === id)) };
+  };
+  const [big, small, both] = ["big", "small", "both"].map(of);
+  const kind = (x, other) => {
+    const [n, m] = [x.bad.length, x.l.length];
+    // What a player without a lean gets wrong: one in four, but in the drill, where only one size is right, about what a guess does.
+    const plain = m ? x.l.reduce((s, y) => s + (y.a.d === "how-much" ? (x.id === "both" ? 0.65 : 0.5) : 0.25), 0) / m : 0.25;
+    const usual = other && other.l.length ? Math.max(plain, (other.bad.length + 1) / (other.l.length + 4)) : plain;
+    const p = m ? luck(n, m, Math.min(0.9, usual)) : 1;
+    return { id: x.id, n, of: m, p, sure: n >= HABIT && p < LUCK, proof: x.bad.slice(-3).reverse().map((y) => y.a) };
+  };
+  const one = [kind(big, small), kind(small, big)].filter((k) => k.n >= NAMED && k.n >= 0.3 * k.of).sort((x, y) => y.sure - x.sure || x.p - y.p);
+  const two = kind(both, null);
+  const kinds = one.some((k) => k.sure) ? one.filter((k) => k.sure) : two.sure ? [two] : one.slice(0, 1);
+  return { of: all.length, wrong: all.filter((x) => x.room.was).length, kinds, lead: kinds.find((k) => k.sure) || null };
+}
+export const sizingTitle = (k) => (k.id === "both" ? "Your bet sizes miss in both directions" : `You bet too ${k.id} on the turn`);
+export const sizingSay = (k) => `${k.id === "both" ? `Of your last ${k.of} right bets on the turn whose size could be judged, ${k.n} had a wrong size.` : `In ${k.n} of the last ${k.of} right bets where a size could be too ${k.id}, yours was.`} ${k.sure ? "That is too often to be a slip now and then." : "That may still be chance, so take it as something to watch."}`;
+export const SIZE_ASK = { big: "Which worse hands still call this much?", small: "Would most of the worse hands that call also pay more?", both: "Before you pick a size: who do I want to call, and who do I want to fold?" };
+export function sizingFacts(s) {
+  if (!s.of) return [];
+  const k = s.kinds[0];
+  return [`Bet sizes on the turn, right bets only: ${s.wrong} of ${s.of} had a size the app marks as wrong. ${k ? `${k.sure ? "A proven habit" : "Not proven, so do not call it a habit"}: ${sizingTitle(k)}. ${sizingSay(k)}` : "No habit shows, so claim none."}`];
+}

@@ -36,7 +36,7 @@ test("ahead by more than the solution can be off: the solver's play is not calle
   for (const { d, i, p } of each()) {
     const top = M.mainOf(d);
     const loss = d.ev[top] - Math.max(...d.ev.filter((_, j) => M.kindOf(d.acts[j]) !== M.kindOf(d.acts[top])));
-    if (i === top && loss / Math.max(1, d.toCall > 0 ? M.price(d).win : d.pot) >= M.margin(d) && !M.offLine(d)) assert.ok(!["lean", "same", "noise"].includes(p.code), p.text);
+    if (i === top && loss / Math.max(1, d.toCall > 0 ? M.price(d).win : d.pot) >= M.margin(d) && !M.offLine(d) && !M.turnDoubt(d)) assert.ok(!["lean", "same", "noise"].includes(p.code), p.text);
   }
 });
 
@@ -50,7 +50,7 @@ test("a fold that comes out a little behind: which way it leans, why, and what m
 test("turns and rivers: a play that loses more than the solution can be off is never told that it is close or within the error, and one that loses less never that ranges are the reason", () => {
   const n = { 2: 0, 3: 0, less: 0 };
   for (const { d, i } of each()) {
-    if (d.street < 2 || d.limits || M.counts(M.grade(d, i)) || M.offLine(d) || M.deepOnes(d).length) continue;
+    if (d.street < 2 || d.limits || M.counts(M.grade(d, i)) || M.offLine(d) || M.turnDoubt(d) || M.grade(d, i).thin || M.deepOnes(d).length) continue;
     const top = M.mainOf(d);
     const loss = (d.ev[top] - d.ev[i]) / Math.max(1, d.toCall > 0 ? M.price(d).win : d.pot);
     const w = why(d, i);

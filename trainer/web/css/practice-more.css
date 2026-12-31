@@ -44,3 +44,9 @@
 @media(max-width:760px){.pr-ways{margin-top:22px}.pr-ways .pr-find{flex-basis:100%}.practice .pr-doors .pr-door{padding-inline:16px;gap:14px}.pr-door-in{padding:2px 12px 16px}.pr-door-in .pr-goals button{background:var(--bg);box-shadow:none}.pr-recent{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-14px;padding:2px 14px}.pr-recent>*{flex:none}}
 @media(prefers-reduced-motion:no-preference){.pr-door-in:not([hidden]){animation:pr-in .18s var(--ease)}@keyframes pr-in{from{opacity:0;translate:0 -6px}}}
 .pr-habit .pr-list{justify-self:stretch;margin-bottom:12px}
+/* play and size, a verdict each (size-view.js) */
+.pr-grade.sized{grid-template-columns:minmax(0,1fr);gap:4px}.pr-grade.sized .num{grid-column:1}.pr-grade.sized .num:empty{display:none}
+.sz-rows{display:grid;gap:6px}.sz-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;align-items:start}.sz-row p{margin:0;font-size:20px;line-height:28px;letter-spacing:-.01em}.sz-row .ok{color:var(--ok)}.sz-row .bad{color:var(--bad)}
+.sz-mark{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,currentColor 17%,transparent)}.sz-mark .ico{width:17px;height:17px;stroke-width:3}
+.sz-better{display:block;font-size:17px;line-height:1.35;color:var(--soft)}.sz-better b{color:var(--ink)}.sz-quiet,.sz-offer,.sz-why{margin:0}.sz-quiet{font-size:15px;line-height:1.35}.sz-why{font-size:16px;line-height:1.45}
+@media(max-width:760px){.sz-row p{font-size:18px;line-height:25px}.sz-mark{width:25px;height:25px}.sz-better,.sz-why{font-size:15px}}

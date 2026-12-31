@@ -52,6 +52,7 @@ let own = 0; // the table size chosen in "How you play", once taken over
 let state = { players: 6, stack: 100, line: ["f", "f", "f"], at: 3, k: null, seat: null, focus: null };
 
 export async function show(el, opt, ctx) {
+  if (opt.mine) return (await import("./pre-own.js")).show(el, opt, ctx);
   if (opt.seats) return (await import("./pre-seats.js")).show(el, opt, ctx);
   if (opt.line || opt.players || opt.stack) {
     const players = SPOTS[opt.players] ? opt.players : 6;

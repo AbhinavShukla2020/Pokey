@@ -18,6 +18,7 @@ import { actLabel, labelOf } from "./model.js";
 import { flips, rangeEquity } from "./drills.js";
 import { nearWord, openOf } from "./close-opens.js";
 import { quiz, why } from "./why.js";
+import { ON_SCREEN } from "./plain.js";
 import { worthWords } from "./defend.js";
 import { JUDGEMENT, isOff, lowStakes, meetLow } from "./low-stakes.js";
 import { remember, FEW, nearWords, review, runFacts } from "./coach-notes.js";
@@ -255,7 +256,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   const words = () => {
     const w = why(d, chosen, { simple: !!ctx.sm });
     const text = (t) => worded(unit().text(t)); // amounts as the table above writes them
-    const p = w.plain;
+    const p = w.plain && { ...w.plain, text: ctx.sized ? w.plain.text.replace(ON_SCREEN, "") : w.plain.text };
     if (p) {
       // First what a coach would say, then the rule. The figures behind it are one tap away and stay open once opened.
       reasons.classList.toggle("long", p.text.length + p.tip.length > 230);

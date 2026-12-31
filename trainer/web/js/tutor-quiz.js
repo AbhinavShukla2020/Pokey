@@ -28,7 +28,7 @@ const mark = (id) => `[[quiz topic="${id}"]]`;
 export const rounds = (chat) => (chat?.turns || []).flatMap((t) => (t.role === "assistant" ? Object.entries(t.shown || {}).filter(([k]) => /^quiz\b/.test(k)).map(([, x]) => x) : [])).filter((x) => sound(x?.q))
   .map((x) => ({ ...x, right: Number.isInteger(x.a) && x.q.acts[x.a] ? right(gradeOf(x.q, x.a)) : null }));
 /** Right or wrong; nothing where the solver's own answer is in doubt. */
-const right = (g) => (counts(g) ? g.score === 100 : null);
+const right = (g) => (g.anySize ? true : counts(g) ? g.score === 100 : null); // `anySize`: the play is right, only which size is best cannot be told
 const lastTopic = (chat) => {
   for (const t of [...(chat?.turns || [])].reverse()) {
     const m = t.role === "assistant" && /\[\[quiz topic="?([a-z0-9-]+)"?/.exec(t.text);
