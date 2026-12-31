@@ -42,6 +42,7 @@ test("rules only where several players or limpers are in, and none of them judge
   assert.match(V.thumb(f("AhKd", "Kc8s3h", { many: 2, limped: true })), /Nobody showed strength/);
   assert.match(V.thumb(f("7h6d", "KcQs3h", {})), /all fold only 25% of the time/);
   assert.match(V.thumb(f("AhKd", "Kc8s3h", { facing: true, size: 0.9 })), /often a fold/);
+  assert.doesNotMatch(V.thumb(f("Kh9c", "Kd8c5h", { facing: true, size: 0.5, many: 4 })), /Middle and small/);
   for (const [c, b] of [["AhKd", "Kc8s3h"], ["8h8d", "Kc8s3h"], ["AhTh", "Kh8h3c"], ["9h7h", "Kh8h3c"], ["6s6d", "Kc8s3h"], ["Jd9c", "Kh8h3c"]])
     for (const facing of [true, false]) for (const size of [0.3, 0.9]) {
       const t = V.thumb(f(c, b, { facing, size }));

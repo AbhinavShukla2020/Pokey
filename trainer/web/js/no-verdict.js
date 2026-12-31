@@ -74,7 +74,7 @@ export function factLines(f, chips) {
   return out;
 }
 
-const strong = (r) => (r.group >= 5 ? "big" : r.group === 4 ? "good" : r.draws.some((d) => d.k === "flush draw" || d.k === "straight draw") ? "draw" : r.group >= 2 ? "middle" : "air");
+const strong = (r) => (r.group >= 5 ? "big" : r.group === 4 || r.cat === "top pair" ? "good" : r.draws.some((d) => d.k === "flush draw" || d.k === "straight draw") ? "draw" : r.group >= 2 ? "middle" : "air");
 /** For pots with three or more players, and for limped ones. With two players in a raised pot no rule this short holds, so there is none. */
 export function thumb(f) {
   if (!f.read) return f.limped ? "Behind limpers, raise bigger with hands that are ahead: about 1 bb more for each of them. Small pairs and suited cards are happy to see a cheap flop. Weak offsuit hands are better folded." : "";

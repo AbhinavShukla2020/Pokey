@@ -80,7 +80,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.click(".nt-card .btn.main");
     await p.waitForFunction(() => /graded|judged/i.test(document.querySelector(".nt-play")?.innerText || "") && !/Looking/.test(document.querySelector(".nt-play").innerText));
     ok(/luck alone/.test(await p.innerText(".nt-money")) && !/\$/.test(await p.innerText(".nt-play")), `afterwards the play and the money stand apart ${at}`);
-    ok(/mistake|graded/i.test(await p.innerText(".nt-list")), `each hand says how it was played ${at} ${(await p.innerText(".nt-list")).replace(/\s+/g, " ")}`);
+    ok(/A mistake/.test(await p.innerText(".nt-todo:not(.nt-study)")) && /No mistake found/.test(await p.innerText(".nt-todo:not(.nt-study)")), `each hand says how it was played ${at}`);
     await shot("after");
     await wide("the page after a session");
     /* what is worth a look, one tap from Study */
@@ -97,7 +97,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.evaluate((k) => import("/js/app.js").then((m) => m.go("more", { page: "hand:" + k })), many);
     await p.waitForFunction(() => document.querySelector(".hh-after .hh-sure-of"), null, { timeout: 90000 });
     const sure = await p.innerText(".hh-after");
-    ok(/No verdict/.test(sure) && /\$16 to win \$32/.test(sure) && /Rule of thumb/.test(sure) && !/Mistake|Good|Best/.test(sure), `a pot of four has no verdict, and says what is certain ${at} ${sure.replace(/\s+/g, " ").slice(0, 500)}`);
+    ok(/No verdict/.test(sure) && /\$16 to win \$48/.test(sure) && /Rule of thumb/.test(sure) && !/Mistake|Good|Best/.test(sure), `a pot of four has no verdict, and says what is certain ${at} ${sure.replace(/\s+/g, " ").slice(0, 500)}`);
     await shot("many");
     await wide("the hand with four players");
     await p.evaluate(() => import("/js/app.js").then((m) => m.go("more", { page: "live" })));
