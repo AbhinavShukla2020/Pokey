@@ -111,3 +111,23 @@ By the bar for an early verdict (a mean of 3%) only the rivers "clearly" fail; t
 In a perfect solution the answer to a bet that is never made is not one fixed answer: many are good enough to keep it from being made. So it is certain that the solver does not make it, and that it gains nothing; what it costs hangs on the answer the solver happened to end with.
 - Marked "wrong" by the same line as any other, with `never: true` where under 0.1% of the range makes it. On the choosing half (lines 3 and 5%, raises too) such marks were false in 0.9% on turns and 2.7 and 0.6% on rivers: about as reliable as the others, not more.
 - In words: "The solver never bets this size here." **No amount in big blinds**, and no "blunder" for it.
+
+## Judged once, on the judging half (150 turns, 150 rivers; whole table: `size-late-out/judge.txt`)
+
+| % | false | large | false among "wrong" | unknown | |
+|---|---|---|---|---|---|
+| Size, turn | 0.64 +- 0.12 | 0.09 | 0.7 | 0.0 | **passes** |
+| Size, river A | 0.20 +- 0.12 | 0.03 | 0.1 | 0.0 | passes |
+| Size, river B | 1.71 +- 0.69 | 0.78 | 2.2 | 5.9 | **FAILS** (limits 1, 2, 4) |
+| Play, turn, 4% | 0.56 +- 0.07 | 0.18 | 1.3 | 5.4 | **passes** |
+| Play, river A, 6% / 8% | 1.01 / 1.00 +- 0.13 | 0.23 / 0.19 | 0.9 / 0.8 | 7.5 | passes |
+| Play, river B, 6% / 8% | 2.24 +- 0.29 / 2.04 +- 0.23 | 0.90 / 0.64 | 3.3 / 2.2 | 8.9 | **FAILS at both** |
+
+(For the play only limits 1 and 2 were set.)
+
+- **Turn sizes are marked by the rule.** 43% of the answers with a right bet get a mark, 12% of those marks are "wrong". For the rest: cannot tell.
+- **River sizes get no mark.** The rule holds with the ranges the app has, and not when they come from a finer turn. On the choosing half B passed with 0.20: that was luck, or chosen for. These 150 rivers are used up now: another river rule needs new ones.
+- **The river play** has no line that passes under B; 8% is a little better than 6%. Most of what is left false there is not a wrong "wrong" but a play called right that loses with the other ranges, which no line of this kind mends.
+- The "too big" on turns alone have 0.27 large and 0.98 false: inside the limits, but closer than the total.
+
+**Not checked:** opponents who play far from the solution, other preflop ranges, ranges from other flop solutions, solves stopped early on slow devices, more than two players.
