@@ -7,6 +7,8 @@ out="$1"
 mkdir -p "$out"
 cd "$(dirname "$0")/.."
 git archive HEAD:trainer/web | tar -x -C "$out"
+# The first hands on Home and their reasons are written ahead: they have to be what this very copy would say.
+node trainer/first-spots.mjs check "$out" || exit 1
 rm -r "$out/icons" "$out/sw.js" "$out/manifest.webmanifest" "$out/package.json"
 grep -vE 'rel="(manifest|icon|apple-touch-icon)"|apple-mobile-web-app-title|js/install\.js' "$out/index.html" > "$out/index.tmp"
 mv "$out/index.tmp" "$out/index.html"

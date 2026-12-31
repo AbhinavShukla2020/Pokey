@@ -3,17 +3,20 @@
 // compares them with the charts.
 // It also writes data/first-why.json: what the app itself says of these hands, so that the first answer has its reasons before the solver is there. Run it after the
 // sentences of an answer before the flop have changed, too.
+//   node trainer/first-spots.mjs check [FOLDER]   writes nothing: ends with 1 if the two files in FOLDER (web/ or a copy of it) are not what its own code says today. hosted.sh asks this.
 import fs from "node:fs";
-import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { install, stopWorkers } from "./test/core/shim.mjs";
 
+let web = new URL("./web/", import.meta.url); // or another copy of the app, for `check`
 const CLEAR = 0.95; // as in home-hand.js: only such hands are dealt first
 /** What js/first-spots.js should say. */
 export async function text() {
   install({ library: "bare" });
   globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.addEventListener ??= () => {};
-  const [{ openingChart, preOpt }, { doubtful, preflopDecision }, { weigh }, { classCombos, COMBOS }] = await Promise.all(["seats", "model", "preflop-why", "cards"].map((m) => import(`./web/js/${m}.js`)));
+  const [{ openingChart, preOpt }, { doubtful, preflopDecision }, { weigh }, { classCombos, COMBOS }] = await Promise.all(["seats", "model", "preflop-why", "cards"].map((m) => import(new URL(`js/${m}.js`, web))));
   const out = [];
   for (const line of ["", "f f", "f f f"]) {
     const opt = preOpt(100, 6);
@@ -48,9 +51,9 @@ export function chartOf({ pf, fold, up }) {
 }
 
 /** What data/first-why.json holds, or only every `step`-th hand of it: the words under the first answer of somebody who has read nothing yet, by the very code that writes them later. */
-export async function words(step = 1) {
+export async function words(step = 1, each = () => {}) {
   await text(); // the page's surroundings
-  const [{ FIRST }, { openingChart, preOpt }, { preflopDecision }, { weigh }, { className, classCombos, COMBOS }, { why }, { lowStakes, meetLow }, { rangeEquity }, { forget }, { parted }] = await Promise.all(["first-spots", "seats", "model", "preflop-why", "cards", "why", "low-stakes", "drills", "told", "study-fold"].map((m) => import(`./web/js/${m}.js`)));
+  const [{ FIRST }, { openingChart, preOpt }, { preflopDecision }, { weigh }, { className, classCombos, COMBOS }, { why }, { lowStakes, meetLow }, { rangeEquity }, { forget }, { parted }] = await Promise.all(["first-spots", "seats", "model", "preflop-why", "cards", "why", "low-stakes", "drills", "told", "study-fold"].map((m) => import(new URL(`js/${m}.js`, web))));
   const out = {};
   let n = 0;
   for (const x of FIRST) {
@@ -69,6 +72,7 @@ export async function words(step = 1) {
         const { plain } = why(d, i, { simple: false });
         return plain && !lowStakes(d, i, { simple: false }) ? [parted(plain.text)[0], plain.tip] : null; // a note on low stakes belongs beside the reason, so such a hand waits for all of it
       });
+      each(x.line, className(k), by[className(k)]);
     }
   }
   forget();
@@ -77,7 +81,30 @@ export async function words(step = 1) {
 const reasons = async () => `${JSON.stringify(await words()).replace(/("[2-9TJQKA]{2}[os]?":)/g, "\n$1")}
 `;
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** What is not today's in the copy at `web`, in words, or "". It stops at the first difference. */
+async function stale() {
+  const has = (f) => fs.readFileSync(new URL(f, web), "utf8");
+  if (has("js/first-spots.js") !== (await text())) return "the first hands on Home (js/first-spots.js)";
+  const kept = JSON.parse(has("data/first-why.json"));
+  const count = (l) => Object.values(l).reduce((n, x) => n + Object.keys(x).length, 0);
+  try {
+    const now = await words(1, (line, hand, said) => {
+      if (JSON.stringify(kept[line]?.[hand]) !== JSON.stringify(said)) throw Object.assign(new Error("other words"), { hand });
+    });
+    return count(now) === count(kept) ? "" : "the hands in data/first-why.json";
+  } catch (e) {
+    if (!e.hand) throw e;
+    return `the reasons under the first answer (data/first-why.json, ${e.hand} for one)`;
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "check") {
+  if (process.argv[3]) web = pathToFileURL(path.resolve(process.argv[3]) + "/");
+  const old = await stale();
+  await stopWorkers();
+  if (old) console.error(`Not today's: ${old}. Run this, then commit what it has written:\n  node trainer/first-spots.mjs`);
+  process.exitCode = old ? 1 : 0;
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.writeFileSync(new URL("./web/js/first-spots.js", import.meta.url), await text());
   fs.writeFileSync(new URL("./web/data/first-why.json", import.meta.url), await reasons());
   await stopWorkers();
