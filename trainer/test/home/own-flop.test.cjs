@@ -21,7 +21,7 @@ const held = (pid) => {
   const p = await ctx.newPage();
   p.setDefaultTimeout(60000);
   const errs = [];
-  p.on("pageerror", (e) => !/localStorage/.test(e.message) && errs.push(e.stack)); // the empty page has none
+  p.on("pageerror", (e) => !(p.url() === "about:blank" && /localStorage|insecure/.test(e.message)) && errs.push(e.stack)); // the empty page has none
   p.on("dialog", (d) => d.accept());
   const shot = async (n, full) => process.env.SHOTS && (await p.waitForTimeout(350), await p.screenshot({ path: `${process.env.SHOTS}/of-${kind}-${n}.png`, fullPage: !!full }));
   const page = (id) => p.evaluate((x) => import("/js/app.js").then((m) => m.go("more", { page: x })), id);
