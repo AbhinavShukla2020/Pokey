@@ -31,7 +31,7 @@ test("every figure a lesson draws stands on thirty spots or more", () => {
   for (const l of LATE_LESSONS) for (const b of l.body.filter((x) => x.live === "measured")) {
     const all = made.rules[b.rule];
     const t = b.part ? all[b.part] : all;
-    assert.equal(b.short.length, t.columns.length, l.id);
+    assert.ok(b.short.length > 1 && (b.short.length === t.columns.length || l.id === "howbig"), l.id); // that one leaves the rivers out
     assert.ok(t.columns.every(([, n]) => n >= 30), `${l.id} ${JSON.stringify(t.columns)}`);
     for (const [words, k] of b.held || []) assert.ok(all.held[k]?.[1] >= 30, `${l.id}: ${words}`), seen++;
   }
