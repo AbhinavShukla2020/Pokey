@@ -177,7 +177,7 @@ const page0 = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title
 
   await browser.close();
   assert.deepEqual(problems, []);
-  console.log("all browser checks passed");
+  console.log("ok   all browser checks passed");
 })().catch((e) => {
   console.error(e);
   process.exit(1);
