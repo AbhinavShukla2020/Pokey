@@ -271,7 +271,7 @@ test("the library that ships leaves room in a version of the hosted copy", () =>
   assert.ok(packs.every((x) => x.size <= 2000e3), "no file is slow to fetch");
   const web = fileURLToPath(new URL("../../web/", import.meta.url));
   const others = fs.readdirSync(web, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.endsWith(".bin")).length;
-  assert.ok(packs.length + others < 450, `${packs.length} files of flops and about ${others} others`);
+  assert.ok(packs.length + others < 490, `${packs.length} files of flops and about ${others} others`);
 });
 test("a whole library", { skip: !process.env.LIBRARY }, () => {
   const l = entries(JSON.parse(fs.readFileSync(path.join(process.env.LIBRARY, "index.json"))));

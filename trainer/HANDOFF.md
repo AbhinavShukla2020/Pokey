@@ -93,6 +93,18 @@ A training writes `bot/data/cache/night*.bp`.
 To go back: `NEXT=trainer/engine/target/blueprint-before-swap.bin trainer/jobs.sh swap`, then move
 `trainer/engine/target/old-flops/*.bin` back to `web/data/flops` and run `trainer/jobs.sh index`.
 
+### Adding a batch of flops
+
+RUN is the folder of the solver job (`flops/`, `ledger.jsonl`), LIVE the answer of the host's `list_files`, saved as it came.
+
+    node trainer/add-flops.mjs RUN btn-bb3 btn-sb3          # checks, adds, writes the lists, checks again; RUN is only read
+    node --test trainer/test/library/*.test.mjs trainer/test/speed/packs.test.mjs trainer/test/study/*.test.mjs
+    git add trainer/web/data && git commit                  # hosted.sh takes what is committed
+    trainer/hosted.sh OUT_DIR | wc -l                       # files: at most 512, 419 with 1,983 flops; about one more for 1.3 MB of text
+    node trainer/batches.mjs OUT_DIR LIVE                   # the publish calls
+
+"Turn cards" in Study does not grow with it: its figures need every turn solved (`turns.mjs`). It says how many flops they rest on, which stays true.
+
 ### The flop library
 
 `trainer/library.json` is the plan: 18 matchups at 100 bb, up to 36 flops each, 408 in all. The flops are solved in the
