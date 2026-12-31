@@ -39,7 +39,7 @@ test("an estimate is never graded, whatever the figures say", () => {
   assert.doesNotMatch(facts, /Grade: |Solver play/);
 });
 
-test("a river play that is seldom made and loses under 1.5% has no grade; sizes are graded", () => {
+test("a river play that is seldom made and loses under 1.5% has no grade, and a river size has none", () => {
   const g = (freq, ev, i) => M.grade(river(freq, ev), i);
   assert.equal(g([0.98, 0.02, 0], [10, 9.8, 5], 1).grade, "unsure", "1% behind");
   assert.ok(Math.abs(g([0.98, 0.02, 0], [10, 9.8, 5], 1).near - 0.2) < 1e-9);
@@ -47,7 +47,8 @@ test("a river play that is seldom made and loses under 1.5% has no grade; sizes 
   assert.equal(g([0.98, 0.02, 0], [10, 10, 5], 1).grade, "good", "level");
   assert.equal(g([0.98, 0.02, 0], [10, 7.2, 5], 1).grade, "blunder", "14% behind");
   assert.equal(g([0.8, 0.2, 0], [10, 9.8, 5], 1).grade, "good", "made often enough");
-  assert.equal(g([0.02, 0.98, 0], [9.99, 10, 7.2], 2).grade, "blunder", "the wrong size of the right play");
+  const size = g([0.02, 0.98, 0], [9.99, 10, 7.2], 2);
+  assert.deepEqual([size.grade, size.anySize], ["unsure", true], "a poor size of the right play: river sizes are neither right nor wrong");
   assert.equal(M.grade({ ...river([0.98, 0.02, 0], [10, 9.8, 5]), street: 2, board: parse("Ks8c5h2s") }, 1).grade, "unsure", "a turn by the same line");
   assert.equal(M.grade({ ...river([0.98, 0.02, 0], [10, 9, 5]), street: 2, board: parse("Ks8c5h2s") }, 1).grade, "mistake", "over it as before");
 });
