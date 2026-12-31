@@ -41,7 +41,7 @@ const doors = (open) => [
   ]],
   ["Other pots and your own", [
     { name: "Multiway", text: "Three and four players in the pot", find: "three-way callers live crowd several", go: () => open("multi") },
-    { name: "Custom solver", text: "Your own ranges and bets, from the turn on", find: "solve board own river", go: () => open("solver") },
+    { name: "Custom solver", text: "Any turn or river, with the hands and bets you choose", find: "solve board own river", go: () => open("solver") },
     { name: "Open a hand you played", text: "Straight to the decision that mattered most", find: "my hands history import", go: () => handFinder((x) => open(x.mode, x)) },
     { name: "My playbook", text: "Your plans, checked against the solver", find: "plan notes rules", go: () => go("playbook") },
   ]],
