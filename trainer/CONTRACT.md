@@ -337,7 +337,13 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   `go("practice", {goal: "late"})` opens Practice with one kind of decision unfolded.
   `js/news.js` is the "New" line: put the newest entry first in `NEWS`; the first one not closed is shown, one a day. Settings: `newsSeen` the ids closed (one id as text in older data), `newsShut` the day of the last. Test: `test/home/find-way.test.cjs`.
   On a phone Progress has no tab: Home's head has a button to it (`.hm-prog`), and More has it in its first group.
+* **Words that explain themselves** (`js/word-notes.js`, `settings().words`, on by default): outside Learn a poker word gets a dotted line, once a page, five at most and two in a paragraph; a tap says what it means. The meanings are those of `glossary.js`, for seats, bb, EV and two-tone those of `beginner-words.js`.
+  Only running text (`p`, `li`, `dd`) is looked at, after a screen has stopped drawing; `.no-words` keeps a part out. Beginner mode and lessons mark their own words.
 * **Custom solver and Multiway, first page**: `setup()` in `study-solver.js` asks who is playing and what lies on the table; everything else is filled in and folded (`details.other`: hands, pot and stacks; bet sizes and rake; how far to trust it).
+  **What happened before** (`js/study-story.js`; test `study/story`): on a turn or river after a flop stored for these two players (same line, pot and stacks, suits swapped where needed) the player picks how the flop went, and pot, stacks and hands are read off the stored flop
+  as in the walk. A river needs the turn as well, which is solved in the form (at most `ENOUGH` from perfect play, or it is not used). `s.base` keeps what was there before the flop, `s.story` is `{id, flop, turn: steps in the stored tree, rare, words}`; a kept spot has `story: {flop, turn}` and its hands are read again.
+  Lines that leave a player with next to no hands (`none`) are listed and cannot be chosen.
+  No stored flop, no story: the page says that the hands would be a guess. After a line the solver seldom takes the tree carries that (`rare`), so nothing under it is graded.
   What is folded says in its first line what is in it. The board it starts with is an example (`s.sample`): the first card tapped replaces it. The words on trust take their numbers from `LATE` and `ENOUGH` in `tree.js`.
   `list()` in `multiway-study.js` shows one word on trust for each street, from `trustSay()`; the full sentence is folded under it. Pots with one opponent are folded at the end.
 * **Study's front page** (`js/study-front.js`; `go("study")` without options, and the Study tab): a search, what was open last, the way through a hand (the pot, the flop, then street by street) and every other page as a door.
