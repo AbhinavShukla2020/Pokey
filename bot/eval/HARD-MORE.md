@@ -66,3 +66,22 @@ What this says: with three hands the odd one is mostly plain. Two hands near eac
 - The difference of the two values is clear when it is more than 1.4 times the two errors *added* (no values by flop were kept, so nothing is taken for granted between them), at least 0.1 bb (openings are worth less than calls; 0.05 bb is what the app calls nothing), and has the same sign with the check for the big blind's calls and with the charts' own play after the flop.
 - Neither hand is a clear fold, and both are not opens that every one of the players of WHICH-HAND.md orders rightly by itself: that is what easier means, and easier ones come only for the mix.
 - Players, hard, at most six pairs a hand, and the mix (every player right in 40 to 60%): as in WHICH-HAND.md. Enough: 20 different hard pairs.
+
+## What came out, and what was decided after the count
+
+`hard-more/pick.py` makes three lists, `trainer/which-hand.mjs` puts them into the app's file as `parts`.
+
+| List | Drill | Hard pairs | Easier pairs | Simple players right |
+|---|---|---|---|---|
+| open | Opening the pot | 74 | 74 | 41 to 59% |
+| three | Facing a 3-bet | 29 | 29 | 41 to 59% |
+| big3 | Big blind defence, raise to 3 bb | 45 | 45 | 41 to 59% |
+
+- Counted for E before the limits: 20, 32, 90 and 178 hard pairs from UTG, HJ, CO and BTN, 202 different ones. After six pairs a hand and the mix 74 are left. Most of them are on the button.
+- **Taking the parts of the old list as they were would have failed (D).** Against 3-bets the pair comes out ahead in 60% and the ace in 65%, against 3 bb the stronger hand in 86%. So each list is picked by itself from all sure pairs, by the same limits.
+- **Decided after seeing the pairs:** an open that leads by more than 0.6 bb in every spot does not count as hard (queens over KQs fools nobody, though four of the players get it wrong). Pairs from the first three seats come before those of the button.
+- "Hard" here means that four of seven simple *orders* are wrong. No real player was measured.
+- The players are balanced over a whole list. Somebody who sees only ten of them can be luckier than that.
+- The opens rest on the values behind `close-opens.json`: errors there are for each hand by itself, so a pair needs more than the errors of both together.
+
+In the app: on Hard, 40% of the questions in Opening the pot, 50% in Facing a 3-bet and 15% in Big blind defence are such pairs, and they go on when the hard hands have run out. A quarter of the comparisons in Endless are opens. The shares are a choice and were not measured. The hands played keep their grades and limits.

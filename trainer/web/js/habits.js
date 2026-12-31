@@ -29,7 +29,7 @@ const AFTER = [
   { id: "passive", say: "never raises or bluffs", first: (s) => (s.two ? "raise" : "check"), facing: (s) => (s.pair || s.draw || s.thin ? "call" : "fold") },
 ];
 /** Before the flop: three charts by look, the same from every seat. x, y: the ranks, high one first. */
-export const seen = (c) => {
+const seen = (c) => {
   const [x, y] = c.map(rank).sort((a, b) => b - a);
   return { x, y, pair: x === y, suited: suit(c[0]) === suit(c[1]) };
 };

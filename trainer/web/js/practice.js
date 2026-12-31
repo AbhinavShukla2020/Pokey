@@ -35,7 +35,7 @@ import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, HARDNESS, canHard, choice, endlessMix, fits, hardness, suits } from "./mix.js";
 import { hardSay, lookOf } from "./habits.js";
 import { threeSum } from "./three-sum.js";
-import { whichQuestion } from "./which-hand.js";
+import { partFor, whichHad, whichQuestion } from "./which-hand.js";
 import { lately, turnSay } from "./pre-sheet.js";
 import { holding } from "./multiway-lib.js";
 import { hint, why as reasonsOf } from "./why.js";
@@ -246,9 +246,18 @@ function drillFeed(d) {
   let pr = profile(store.all("sessions"));
   let n = 0;
   const hard = () => canHard(d) && hardness() === "hard";
-  const feed = new Feed((opt) => {
+  const feed = new Feed(async (opt) => {
     if (++n % 12 === 0) pr = profile(store.all("sessions"));
-    return d.make({ ...opt, ...tuned(pr, d), pos: undefined, ...(hard() && { hard: true }) });
+    const deal = () => d.make({ ...opt, ...tuned(pr, d), pos: undefined, ...(hard() && { hard: true }) });
+    // Drills with few hard hands compare two hands now and then, and go on with that when the hands have run out (which-hand.js).
+    const more = hard() && partFor(d.id);
+    if (!more) return deal();
+    const ask = () => whichQuestion({ ...opt, avoid: [...opt.avoid, ...whichHad(store.all("sessions"))], part: more.part }).then((q) => q && Object.assign(q, { picked: true }));
+    return (Math.random() < more.share && (await ask())) || deal().catch(async (e) => {
+      const q = e.spent && (await ask());
+      if (!q) throw e;
+      return q;
+    });
   }, d.street && !d.own ? async (opt, waiting) => {
     if (hard()) return null; // nothing but hard ones
     // Give the drill itself a moment first; only a real wait is worth filling with something else.
@@ -1141,7 +1150,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const { d } = q;
     fill(stage, h("div.pr-spot", h("b", q.title), h("span.soft", story(d))), pokerTable({ ...d, hero: { ...d.hero, cards: [] } }));
     fill(fb, h("div.pr-wait", h("h2.pr-q", q.ask), h("section.pr-how", h("h3", "How it got here"), way(d, true)),
-      h("p.soft.pr-wide", q.type === "which" ? "Calls only, no raise. Even if you would fold both, or call with both, one call is worth more." : "No cards this time: think of everything you could hold.")));
+      h("p.soft.pr-wide", q.type === "which" ? q.note : "No cards this time: think of everything you could hold.")));
     now = { q, at: (changed = performance.now()) };
     fill(dock, h("div.pr-opts", { class: q.options[0].cards && q.type !== "which" ? "four" : "", role: "group", "aria-label": q.ask }, q.options.map((o, i) => h("button.btn", { type: "button", "aria-label": o.cards ? className(classOf(...o.cards)) : undefined, onclick: (ev) => !quick(ev) && answerRange(i) }, o.cards ? h("span.cards", o.cards.map((c) => card(c, { small: true }))) : o.text, h("kbd", String(i + 1))))));
     scrollTo(0, 0);
