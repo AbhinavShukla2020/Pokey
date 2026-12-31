@@ -1154,10 +1154,10 @@ async function fromReady(lib, x, id, opt, why, wait = (p) => p) {
   return lateDeal(entry, t.steps, t.c, id, { why, how: opt.now ? { now: true, signal: opt.signal } : { signal: opt.signal } });
 }
 /** One of the places solved ahead for this drill, for who wants the whole decision and no certain hand (two-flop.js), or null. Counts for nothing that was dealt. */
-export async function readyPlace(d, opt = {}) {
+export async function readyPlace(d, opt = {}, ids = [d.id]) {
   await flopsIn;
   const by = new Map(flops().map((e) => [e.id, e]));
-  const l = readyFor(await readyList(), d.id).filter((x) => by.has(x.f) && dealtAt(by.get(x.f), tableNow()));
+  const l = (await readyList()).filter((x) => x.ids.some((id) => ids.includes(id)) && by.has(x.f) && dealtAt(by.get(x.f), tableNow()));
   const isNew = unseen(l.map((x) => by.get(x.f)), opt.flops);
   const fresh = l.filter((x) => isNew(by.get(x.f)));
   const places = [...new Map((fresh.length ? fresh : l).map((x) => [`${x.f}|${x.steps.join(".")}`, x])).values()];
