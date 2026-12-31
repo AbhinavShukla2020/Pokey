@@ -630,6 +630,12 @@ function graded(d, i, { simple = false } = {}) {
     let g = f >= top - 1e-6 ? "best" : f >= 0.15 || share < m ? "good" : share < Math.max(0.025, 2 * m) ? "inaccuracy" : share < Math.max(0.08, 3 * m) ? "mistake" : "blunder";
     if (g === "best" && share > Math.max(0.01, m)) g = "good";
     if (d.street === 3 && !limits && GRADES[g].score === 100 && thinRight(d.freq, d.acts, first)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, thin: true };
+    // Several players: a play whose every size loses more than that size can be off is never right, however often the solver takes it. The group goes by its widest limit, which alone let it pass.
+    if (limits && GRADES[g].score === 100) {
+      const mine = d.acts.map((_, j) => j).filter((j) => (simple ? kindOf(d.acts[j]) === kindOf(d.acts[first]) : j === first) && !d.open?.includes(j));
+      const top = Math.max(...d.ev);
+      if (mine.length && mine.every((j) => top - d.ev[j] > d.limits[j] + 1e-6)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: loss };
+    }
     const same = (k) => (limits ? tell(k) : slight(d));
     const close = GRADES[g].score === 100 && share < same(i) && ev.filter((x, k) => (k === i || !open?.includes(k)) && (best - x) / base < same(k)).length > 1;
     return { grade: g, loss, share, score: GRADES[g].score, ...(close && { close }) };
