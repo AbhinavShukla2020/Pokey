@@ -116,7 +116,7 @@ export function turnedRow(o, acts, was) {
   return Object.assign(acts.map((a, i) => ({ best: rest, other: 0 })[roleOf(o, a)] ?? ups[i]), { words: wordsOf(o, acts) });
 }
 const wordsOf = (o, acts) => acts.map((a) => ({ best: o.how === "lean" ? "a little better" : "better", other: o.how === "lean" ? "close" : "" })[roleOf(o, a)] ?? upWord(o));
-const upWord = (o) => { const t = upFor(o.seat, o.k); return t ? (t.wrong ? "worse" : t.good ? "good too" : "not sure") : UNCHECKED; };
+const upWord = (o) => { const t = upFor(o.seat, o.k, o.to); return t ? (t.wrong ? "worse" : t.good ? "good too" : "not sure") : UNCHECKED; };
 export function inWords(q, freq = q.freq) {
   const o = freq.words ? null : openOf(q);
   return o?.turned ? Object.assign([...freq], { words: wordsOf(o, q.acts.map((a) => (typeof a === "string" ? readAct(a) : a))) }) : freq;

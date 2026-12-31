@@ -6,7 +6,7 @@ import { noLonger } from "./guessed-answers.js";
 import { asking, setupCard, unit } from "./setup.js";
 import { card, cardRow, tableTop } from "./table.js";
 import { motif, ring } from "./motif.js";
-import { going, nextUp, session } from "./next.js";
+import { common, going, nextUp, session } from "./next.js";
 import { skipCheck } from "./check.js";
 import { onlySure } from "./trust.js";
 import { waitShape } from "./waiting.js";
@@ -93,7 +93,7 @@ async function plan(el, alive, quick, setup, after) {
   if (!alive()) return;
   const act = leaks?.activity(store.all("sessions"), day);
   const [first, ...rest] = up.list.map((x) => dress(x, (id) => id && drills?.DRILLS?.find((d) => d.id === id)));
-  if (first.id === "session" && first.session.state === "waiting" && up.focus) first.text += ` This week's focus, ${up.focus.name}, is among them.`;
+  if (first.id === "session" && first.session.state === "waiting" && up.focus && !common(first.session)) first.text += ` This week's focus, ${up.focus.name}, is among them.`;
   const own = !act?.today && !Object.keys(act?.days || {}).length && { art: "paste", title: "A hand you played", text: "Tap it in from memory and compare it with the solver.", go: () => go("more", { page: "hands" }) };
   const sign = going();
   fill(el, head(up.session, act?.today ?? 0), tonight(after), asking() && setup(), lead(first), lastMiss(), h("h2.hm-also", "Also today"), h("ul.hm-list", rest.slice(0, 3).map(row), own && row(own)),

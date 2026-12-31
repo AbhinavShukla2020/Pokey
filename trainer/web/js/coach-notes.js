@@ -5,6 +5,7 @@ import { NOTES } from "./join.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { tooClose } from "./close-opens.js";
+import { leanFact } from "./lean.js";
 import { reasonFacts } from "./reasons.js";
 import { STREETS, counts, isAggro } from "./model.js";
 
@@ -44,8 +45,9 @@ const SAY = {
 /**
  * Look back at a run. all: [{d, i, g}]. Returns
  * {n, good, well: [string], pattern: {id, text, fix, n, of, drill, street} | null, once: bool, drills: [id]}
+ * `lean` (lean.js): betting or checking far more than the solver. Then choosing whether to bet is not told as something that went well.
  */
-export function review(all) {
+export function review(all, lean = null) {
   const list = all.filter((e) => !e.d.rough && !e.d.proxy && counts(e.g));
   const by = new Map();
   for (const e of list) {
@@ -76,8 +78,8 @@ export function review(all) {
   const well = Object.keys(NAMES).map((p) => {
     const l = list.filter((e) => placeOf(e.d) === p);
     return { p, n: l.length, ok: l.filter((e) => e.g.score === 100).length };
-  }).filter((x) => x.n >= 10 && x.ok / x.n >= 0.8).sort((a, b) => b.ok / b.n - a.ok / a.n || b.n - a.n).slice(0, 2).map((x) => `${NAMES[x.p]}: ${x.ok} of ${x.n} right.`);
-  const hard = list.filter((e) => e.g.score === 100 && Math.max(...e.d.freq) < 0.75).length;
+  }).filter((x) => !(lean && x.p === "first") && x.n >= 10 && x.ok / x.n >= 0.8).sort((a, b) => b.ok / b.n - a.ok / a.n || b.n - a.n).slice(0, 2).map((x) => `${NAMES[x.p]}: ${x.ok} of ${x.n} right.`);
+  const hard = list.filter((e) => e.g.score === 100 && !(lean && placeOf(e.d) === "first") && Math.max(...e.d.freq) < 0.75).length;
   if (well.length < 2 && hard >= 5) well.push(`${hard} close spots played as the solver plays them.`);
   return { n: list.length, good: list.filter((e) => e.g.score === 100).length, well, pattern, once: pattern?.n === 1, drills: pattern?.drill ? [pattern.drill] : [] };
 }
@@ -94,10 +96,11 @@ export function remember(r, now = Date.now()) {
 /** What has to be said with a pattern when some of it was too close to call wrong; "" for most. */
 export const nearWords = (p) => (!p?.near ? "" : p.near === p.n ? ` ${p.n === 1 ? "It was" : "All of them were"} too close to call wrong, so nothing is proven by it.` : ` ${p.near} of them ${p.near === 1 ? "was" : "were"} too close to call wrong.`);
 /** The run in lines for Claude. */
-export function runFacts(all, r) {
+export function runFacts(all, r, lean = null) {
   all = all.filter((e) => counts(e.g)); // where the solver itself is in doubt there is nothing to say about the player
   const lost = sum(all.map((e) => e.g.loss || 0));
   const out = [`A practice run of ${all.length} spots has just ended: ${all.filter((e) => e.g.score === 100).length} answers were the solver's own play${lost > 0.005 ? `, and the postflop answers gave up ${lost.toFixed(2)} bb in total` : ""}.`];
+  if (lean) out.push(leanFact(lean));
   if (r.pattern) out.push(`${r.pattern.near === r.pattern.n ? "What went against the solver most, by the app's count, and no problem yet" : "Biggest problem, the most costly pattern as counted by the app"}: ${r.pattern.text} (${r.pattern.n} of ${r.pattern.of} spots).${nearWords(r.pattern)}${r.once ? " That is a single hand, so it may be chance." : ""}`);
   if (r.well.length) out.push(`Right, over ten spots or more: ${r.well.join(" ")}`);
   if (r.n < FEW) out.push(`${r.n} graded spots are too few to prove a habit, good or bad.`);

@@ -11,13 +11,16 @@ import * as store from "./store.js";
 import { go, icon } from "./app.js";
 import { SURE, onlySure } from "./trust.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, suggestDrills } from "./leaks.js";
+import { leanOf, leanSay, leanWord } from "./lean.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
 import { crowdSay } from "./crowd.js";
-import { GRADES, STREETS, tooFine } from "./model.js";
-import { guessedIn, noLonger } from "./guessed-answers.js";
+import { loadBB } from "./bb-exact.js";
+import { GRADES, STREETS, kindOf, mainOf, tooFine } from "./model.js";
+import { guessedIn, noLonger, otherRaise } from "./guessed-answers.js";
 import { crowdView, date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
 import { whenLine, wonLine, worksView } from "./retest-view.js";
-import { goal as goalDoc, nextUp } from "./next.js";
+import { skillRow, tests } from "./skill-card.js";
+import { STEP_DO, goal as goalDoc, nextUp } from "./next.js";
 import { topicOfSituation } from "./tutor-topics.js";
 import { aiReady, ask } from "./ai.js";
 import { RULES, decisionFacts, toolSay, toolsFor } from "./tutor-facts.js";
@@ -223,14 +226,16 @@ export async function show(el) {
   function lead() {
     const d = direction(all);
     const early = a.hands < d.need; // direction() says how many it takes
-    const score = a.hands >= ENOUGH ? ` So far you score ${a.score} of 100. 100 is playing every spot the way the solver does.` : "";
+    const score = a.hands >= ENOUGH ? ` So far you score ${a.score} of 100${a.tough ? (a.tough.inAll ? ", nearly all of it on hard spots, where lower is normal" : ", hard spots aside") : ""}. 100 is playing every spot the way the solver does.` : "";
+    const tough = a.tough?.n >= 20 && !a.tough.inAll ? ` On your last ${a.tough.n} hard spots, which simple rules get wrong, you score ${a.tough.score}. Lower there is normal.` : "";
+    const but = a.lean ? ` But a score does not show how often you bet. ${leanSay(a.lean).count}` : "";
     const say = d.say === "few" ? (a.hands < ENOUGH ? "Just getting started" : "Too early to say if you are improving")
       : { up: "You are getting better", down: "Lately it has been harder going", same: "Holding steady" }[d.say];
     const [now, was] = [Math.round(d.now), Math.round(d.before)];
     const more = d.say === "few" ? (early ? `You have ${count(a.hands, "spot")}. From about ${d.need} on you will see here if you are getting better.` : "Your latest spots are too unlike the earlier ones to compare them fairly yet.") + score
       : `Your last ${d.late} spots score ${now} of 100, ${{ up: `up from ${was} on spots just as hard. That is more than luck explains.`, down: `down from ${was} on spots just as hard. A rest or an easier drill may help.`, same: `against ${was} before on spots just as hard. A gap that small can be chance.` }[d.say]}`;
     return h("div.pg-lead",
-      h("div.pg-top", h("h2", say), h("p", more), h("div.pg-won", up && wonLine(up.works)), ROOM() && [easier(d), moods()]),
+      h("div.pg-top", h("h2", say), h("p", more + tough, but), h("div.pg-won", up && wonLine(up.works)), ROOM() && [easier(d), moods()]),
       ROOM() && over(), ROOM() && cost());
   }
   /** Haste, late hours, trusting a feeling: on a phone they come after the weakness. */
@@ -266,7 +271,7 @@ export async function show(el) {
   }
   function cost() {
     const o = skills.overall;
-    return h("p.pg-foot", o.sure === "none" ? "" : [h("b", `${o.per100.toFixed(1)} bb`), ` is what 100 spots after the flop cost you against perfect play, likely between ${o.lo.toFixed(1)} and ${o.hi.toFixed(1)}. A hard spot is one where the wrong play looks almost as good.`]);
+    return h("p.pg-foot", o.sure === "none" ? "" : [h("b", `${o.per100.toFixed(1)} bb`), ` is what 100 spots after the flop cost you against perfect play, likely between ${o.lo.toFixed(1)} and ${o.hi.toFixed(1)}. ${a.tough?.inAll ? "Nearly all of yours were hard spots, which simple rules get wrong, so losing more is normal." : `Hard spots are left out of it. A hard spot is one that simple rules get wrong${a.tough ? `: there you score ${a.tough.score} of 100 over the last ${a.tough.n}. They are in no other score here` : ""}.`}`]);
   }
 
   /* what costs me most, what does it look like, what do I do next */
@@ -276,15 +281,16 @@ export async function show(el) {
   /** One of the player's own hands: the cards, and what they did against what was right. */
   function example(m, label) {
     if (m?.c?.length !== 2) return false;
-    const best = m.f.indexOf(Math.max(...m.f));
+    const best = mainOf({ acts: m.x, freq: m.f }); // two sizes of a bet are one kind of play
     const [did, right] = [DID[verb(m.x[m.a])], DID[verb(m.x[best])]];
     const size = did === right && m.x[best].to && m.x[m.a].to; // the same action in another size
-    const often = m.f[best] >= 85 ? "" : m.f[best] > 50 ? "mostly " : "most often ";
+    const share = size ? m.f[best] : sum(m.f.filter((_, i) => kindOf(m.x[i]) === kindOf(m.x[best])));
+    const often = share >= 85 ? "" : share > 50 ? "mostly " : "most often ";
     return h("div.pg-eg", h("p.soft", label), h("div.pg-cards", cardRow(m.c, { small: true }), m.b?.length > 0 && cardRow(m.b, { small: true })),
       h("p", h("b", size ? `You ${did[0]} ${size > m.x[m.a].to ? "small" : "big"}. The solver ${often}goes ${size > m.x[m.a].to ? "bigger" : "smaller"}.` : `You ${did[0]}. The solver ${often}${right[1]}.`), h("small", `${STREETS[m.s]}${m.n ? `, ${m.n}` : ""}`)));
   }
   const firstWords = (first) => (first.id === "session" ? (first.session.state === "waiting" ? "Start today's session" : "Carry on with today's session") : first.id === "retest" ? first.label
-    : first.id === "plan" && !first.done ? `${first.label}: ${{ lesson: "the lesson", drill: "the drill", study: "a spot in Study", quiz: "five questions", review: "missed hands" }[first.step.kind]}` : first.title);
+    : first.id === "plan" && !first.done ? STEP_DO[first.step.kind] : first.title);
 
   function next() {
     const talk = (title, facts) => {
@@ -304,6 +310,7 @@ export async function show(el) {
     const plain = l && plainly(l.id);
     const lower = (t) => t[0].toLowerCase() + t.slice(1);
     const few = a.hands < MANY;
+    const lean = !l && a.lean && leanSay(a.lean);
     const miss = l ? examples(l.id, all)[0] : a.mistakes[0];
     const rest = a.leaks.filter((x) => x !== l);
     const more = h("details.pg-ways", { open: seen.more, ontoggle: (e) => (seen.more = e.currentTarget.open) }, h("summary", l ? "The numbers, and more ways to work on it" : "More ways to work on it"),
@@ -315,12 +322,12 @@ export async function show(el) {
       rest.length > 0 && h("div.pg-rest", h("h3", "Also proven"), rest.map((x) => h("p", h("b", `${x.title}. `), plainly(x.id)?.what || x.detail, ` ${x.fix}`))),
       whenLine(up.works, up.plan?.leak));
     return h("div.pg-leak",
-      h("p.pg-tag", { class: l ? (early ? "early" : "sure") : "" }, early ? "Worth watching, not proven" : "Your biggest weakness"),
-      h("h2", l ? l.title : few ? "Too early to name one" : "Nothing stands out"),
+      h("p.pg-tag", { class: l ? (early ? "early" : "sure") : "" }, early ? "Worth watching, not proven" : lean ? "What your score does not show" : "Your biggest weakness"),
+      h("h2", l ? l.title : lean ? lean.head : few ? "Too early to name one" : "Nothing stands out"),
       l ? [plain ? h("p", early ? `It may be that ${lower(plain.what)}` : plain.what, " ", plain.why) : h("p", l.detail), plain && l.figure && h("p.soft.pg-fig", l.figure, early && " Early signs often turn out to be chance.")]
-        : h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."),
+        : lean ? [h("p", lean.count), h("p.soft", lean.why)] : h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."),
       example(miss, l ? "One of yours" : "Your costliest miss lately"),
-      l && h("p.pg-do", h("b", "Do this instead: "), l.fix),
+      (l || lean) && h("p.pg-do", h("b", "Do this instead: "), (l || lean).fix),
       h("button.btn.main", { type: "button", onclick: first.open }, firstWords(first)),
       h("p.soft.pg-focus", first.id === "session" ? `${first.text} ` : "", f && ["This week's focus: ", h("b", f.title), "."]),
       more);
@@ -384,11 +391,12 @@ export async function show(el) {
 
   function results() {
     const box = h("section");
+    const every = flatten(store.all("sessions"), { all: true });
     const draw = () => {
       const max = allDrills ? 99 : WIDE() ? 9 : 5;
       fill(box, h("h2", "Every drill you have played"), h("p.soft", "Weakest first, scored out of 100. Tap one to play it."),
         h("ul.pg-drills", a.byDrill.slice(0, max).map((x) => {
-          const inside = [picture(x.id, all.find((y) => y.d === x.id)?.s), h("span", h("b", x.name), h("small", count(x.n, "spot") + (x.evHands >= 5 ? `, ${(x.evLost / x.evHands).toFixed(2)} bb lost in each` : "") + (x.n < 20 ? ", few so far" : ""))),
+          const inside = [picture(x.id, all.find((y) => y.d === x.id)?.s), h("span", h("b", x.name), h("small", count(x.n, "spot") + (x.evHands >= 5 ? `, ${(x.evLost / x.evHands).toFixed(2)} bb lost in each` : "") + ((l) => (l ? `, ${leanWord(l)}` : ""))(leanOf(every.filter((y) => y.d === x.id))) + (x.n < 20 ? ", few so far" : ""))),
             ring(x.score / 100, String(x.score), null, `Score ${x.score} out of 100`)];
           return h("li", playable(x.id) ? h("button.pg-drill", { type: "button", onclick: () => go("practice", { drill: x.id }) }, inside) : h("div.pg-drill", inside));
         })),
@@ -476,7 +484,7 @@ export async function show(el) {
       !ROOM() && ["time", "Over time", () => h("section.pg-lead", over(), easier(), cost())],
       ["map", "By situation", () => skillMapView(skills, { practise: practiseSkill, goal: setGoal, hands: showHands, lesson: lessonLink, goalId: () => goalDoc()?.id })],
       ["players", "By players", () => crowdView(a.crowd, { name: (id) => (playable(id) ? known(id).name : null), play: (id) => go("practice", { drill: id }), lesson: (id) => lessonNamed([id]) })],
-      ["habits", "Your habits", () => habitsView(habits(all))],
+      ["habits", "Your habits", () => habitsView(habits(all, flatten(store.all("sessions"), { all: true })))],
       ["hands", "Missed hands", mistakes],
       ["start", "Starting hands", map],
       ["drills", "By drill", results],
@@ -602,10 +610,21 @@ export async function show(el) {
     const told = store.get("meta", "doubted")?.n || 0; // there may be more of them since: the line for turns came later
     if (!fewer && !(told && store.get("meta", "doubted").turns)) {
       const before = guessedIn(sessions, 1);
-      fewer = sum(sessions.map((s) => (s.hands || []).filter((x) => GRADES[x?.g]?.score < 100 && noLonger(x) && !before(x)).length)) - told;
+      fewer = sum(sessions.map((s) => (s.hands || []).filter((x) => GRADES[x?.g]?.score < 100 && x.s > 0 && noLonger(x) && !before(x)).length)) - told;
       if (fewer > 0) store.put("meta", "doubted", { kind: "regraded", n: told + fewer, turns: 1, start: Date.now() });
     }
     return fewer > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(fewer, "older turn or river answer")} no longer ${fewer === 1 ? "counts" : "count"} as wrong. Either the flop is not in our library, so who held what was only an estimate, or the loss was too small to be sure of. Nothing was deleted.`);
+  }
+
+  /** And for the big blind's answers to raises that were graded by the answers to 2.5 bb (otherRaise() in guessed-answers.js). Told once the lists for each size are there. */
+  let other = 0;
+  let listed = false;
+  function resized(sessions) {
+    if (listed && !other && !store.get("meta", "resized")) {
+      other = sum(sessions.map((s) => (s.hands || []).filter((x) => GRADES[x?.g] && x.g !== "unsure" && otherRaise(x)).length));
+      if (other > 0) store.put("meta", "resized", { kind: "regraded", n: other, start: Date.now() });
+    }
+    return other > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(other, "older big blind answer")} no longer ${other === 1 ? "counts" : "count"}, right or wrong. The raise was smaller or bigger than 2.5 bb, but it was graded like one to 2.5 bb, and our later check of each size does not bear the grade out. That was our mistake, not yours. Nothing was deleted.`);
   }
 
   function draw() {
@@ -621,7 +640,7 @@ export async function show(el) {
     skills = skillMap(all);
     if (job?.live) seen.coach = true; // something is being written there
     if (!a.hands) {
-      fill(body, starting ? h("div.load", { role: "status" }, h("p", "Opening your results.")) : [ownRow, empty()]);
+      fill(body, starting ? h("div.load", { role: "status" }, h("p", "Opening your results.")) : [ownRow, tests().done.length > 0 && skillRow(), empty()]);
       own();
       return;
     }
@@ -630,7 +649,7 @@ export async function show(el) {
     const act = activity(sessions, day);
     workRow = ROOM() ? null : fold("work", workBox, "Is the work paying off?", "");
     fill(week, !ROOM() && thisWeek(act));
-    fill(body, !starting && [regraded(sessions), doubted(sessions)],
+    fill(body, !starting && [regraded(sessions), doubted(sessions), resized(sessions)],
       h("section.find", lead(), next()),
       !ROOM() && a.moods.length > 0 && h("div.pg-moods", moods()),
       ROOM() && h("div.pg-mid", workBox, h("div.pg-side", thisWeek(act), a.hands >= ENOUGH && crowdRow())),
@@ -639,6 +658,7 @@ export async function show(el) {
         !ROOM() && [fold("week", week, "Your week", weekSay(act)), week],
         !ROOM() && a.hands >= ENOUGH && crowdRow(),
         ownRow,
+        skillRow(),
         fold("nums", numbers, "All the numbers", "Every situation, your habits, missed hands and drills"), numbers,
         fold("coach", deep, "Coach report", latest() ? `Written ${ago(latest().start)}` : "Claude reads your results and makes a plan and drills"), deep),
       habit(act));
@@ -652,6 +672,7 @@ export async function show(el) {
   const stop = store.watch(draw);
   watchers.add(drawCoach);
   draw();
+  loadBB().then(() => ((listed = true), (sig = ""), draw()));
   drillsReady().then((m) => ((drills = m), draw()));
   aiReady().then((r) => ((why = r.ok ? null : r.why), drawCoach()));
   return () => {

@@ -185,7 +185,7 @@ function postAdvice(f) {
     const room = f.equity2 - f.need;
     const clear = f.ev[f.main] >= 0.1 * f.pot; // a clear call stays one, whatever the guess about the bluffs
     if (clear ? false : f.street === 3 ? room < -0.01 : room < 0.02 && !f.draw) return is(f.raised ? "fold to a raise" : "fold to a big bet", best(f, "fold"), [why], `Fold more often. ${line}`);
-    return f.street === 3 && room > 0.05 ? same("call", [why], `${line} But ${f.own} still wins often enough.`) : null;
+    return f.street === 3 && room > 0.05 ? same("call", [why], `${line} But with ${f.own} you still win often enough.`) : null;
   }
   if (main.k === "fold") return same("fold", [why], line);
   return null;
@@ -257,8 +257,12 @@ export function lowStakes(d, i, { simple } = {}) {
   }
   // Told to bet or raise after a bet or raise that was too big: then that one is not what is meant.
   const over = wrong && !a.same && !a.size && k === "raise" && to === k && d.acts[i].to > d.acts[a.to].to + 1e-6;
+  if (a.same && level(d, a.from)) return { rule: a.rule, same: true, wrong, text: a.say.replace(SAME, `Here it does matter: ${d.acts[a.from].t === "b" ? "bet" : kindOf(d.acts[a.from])}.`) };
   return { rule: a.rule, same: !!a.same, wrong, text: [over ? a.say.replace(/\. /, ", but not this big. ") : a.say, a.but].filter(Boolean).join(" ") };
 }
+
+/** Is another kind of play worth about as much? Then "play it like the solver" says nothing: the players are what decides. */
+const level = (d, i) => !!d.street && d.acts.some((a, j) => kindOf(a) !== kindOf(d.acts[i]) && d.ev[i] - d.ev[j] <= 0.01 * d.pot);
 
 /** For the chat: what is assumed, and what follows from it for this hand. Kept apart from everything the solver says. */
 export function lowLines(d, i, opt) {

@@ -1,0 +1,57 @@
+--- a/bot/examples/ownflops.rs
++++ b/bot/examples/ownflops.rs
+@@ -11,18 +11,29 @@
+ use pokey_bot::{abstraction::*, blueprint::Blueprint, cards::*, game::*, solver::*};
+ use std::{io::Write, path::Path, time::Duration};
+ 
++/// OPENS=FILE, CALLS=FILE: how often each hand (`HAND SHARE` a line, all 169) makes the first raise, or calls it, in the place of the file's own shares.
++fn given(name: &str) -> Option<Vec<f32>> {
++    let text = std::fs::read_to_string(std::env::var(name).ok()?).unwrap();
++    let mut g = vec![-1.0f32; 169];
++    for l in text.lines() { let (h, x) = l.split_once(' ').unwrap(); g[(0..169).find(|&k| class_name(k) == h).unwrap()] = x.parse().unwrap(); }
++    assert!(g.iter().all(|x| (0.0..=1.0).contains(x)), "169 shares");
++    Some(g)
++}
++
+ fn main() {
+     let a: Vec<String> = std::env::args().skip(1).collect();
+     let bp = Blueprint::load(Path::new(&a[0])).expect("blueprint");
+     let (n, deep): (usize, i32) = (a[1].parse().unwrap(), a[2].parse().unwrap());
+     let mut s = State::new(&vec![deep * BB; n]);
+     let mut reach = vec![vec![1.0f32; NC]; n];
++    let (opens, calls) = (given("OPENS"), given("CALLS"));
+     for t in a[3].split_whitespace() {
+         let x = s.legalize(match t { "f" => Action::Fold, "c" => Action::Call, t => Action::RaiseTo((t[1..].parse::<f32>().unwrap() * BB as f32).round() as i32) });
+         let m = bp.menu_for(&s, x);
+         let i = nearest(&s, &m, x);
+         let p = s.to_act as usize;
+-        for c in 0..NC { reach[p][c] *= bp.strategy(&s, &m, CLASS[c] as usize).map_or(0.0, |q| q[i]); }
++        let given = if matches!(x, Action::RaiseTo(_)) && s.pf_raises == 0 { &opens } else if x == Action::Call && s.pf_raises == 1 { &calls } else { &None };
++        for c in 0..NC { reach[p][c] *= given.as_ref().map_or_else(|| bp.strategy(&s, &m, CLASS[c] as usize).map_or(0.0, |q| q[i]), |g| g[CLASS[c] as usize]); }
+         s.apply(x);
+     }
+     assert!(s.live() == 2 && s.street == 1, "two players on the flop");
+--- a/bot/examples/opens.rs
++++ b/bot/examples/opens.rs
+@@ -28,12 +28,20 @@
+     let only: Vec<String> = std::env::var("HANDS").map_or(vec![], |x| x.split_whitespace().map(String::from).collect());
+     let mut s = State::new(&vec![100 * BB; n]);
+     let mut reach = vec![vec![1.0f32; NC]; n];
++    // OPENS=FILE: how often each hand (`HAND SHARE` a line, all 169) makes the first raise, in the place of the file's own shares.
++    let opens: Option<Vec<f32>> = std::env::var("OPENS").ok().map(|f| {
++        let mut g = vec![-1.0f32; 169];
++        for l in std::fs::read_to_string(f).unwrap().lines() { let (h, x) = l.split_once(' ').unwrap(); g[(0..169).find(|&k| class_name(k) == h).unwrap()] = x.parse().unwrap(); }
++        assert!(g.iter().all(|x| (0.0..=1.0).contains(x)), "169 shares");
++        g
++    });
+     for t in a[2].split_whitespace() {
+         let x = s.legalize(match t { "f" => Action::Fold, "c" | "x" => Action::Call, t => Action::RaiseTo((t[1..].parse::<f32>().unwrap() * BB as f32).round() as i32) });
+         let m = bp.menu_for(&s, x);
+         let i = nearest(&s, &m, x);
+         let p = s.to_act as usize;
+-        for c in 0..NC { reach[p][c] *= bp.strategy(&s, &m, CLASS[c] as usize).map_or(0.0, |q| q[i]); }
++        let given = if matches!(x, Action::RaiseTo(_)) && s.pf_raises == 0 { &opens } else { &None };
++        for c in 0..NC { reach[p][c] *= given.as_ref().map_or_else(|| bp.strategy(&s, &m, CLASS[c] as usize).map_or(0.0, |q| q[i]), |g| g[CLASS[c] as usize]); }
+         s.apply(x);
+     }
+     let m = bp.menu(&s);

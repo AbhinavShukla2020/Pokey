@@ -3,7 +3,9 @@
 // right; and turns and rivers after it were graded on ranges built from it. They stay stored, but count for nothing.
 // The same goes for answers from Practice on streets that were graded once and are not any more (DOUBT in multiway-lib.js).
 // And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for turns and rivers graded before LATE_LINE.
-import { GRADES, LEVEL, LATE_LINE, SEATS, readPreKey, tooFine } from "./model.js";
+import { otherSize, usualRaise } from "./trust.js";
+import { recordOf, threeBetOf } from "./bb-exact.js";
+import { GRADES, LEVEL, LATE_LINE, SEATS, kindOf, readAct, readPreKey, tooFine } from "./model.js";
 import { wrongFromKey } from "./menu.js";
 import { doubtOf, faced, potOf } from "./multiway-lib.js";
 
@@ -21,11 +23,32 @@ const early = (a) => a?.s === 1 && !(a.np > 2) && GRADES[a.g]?.score < 100 && a.
   && a.f.filter((_, j) => a.acts[j]?.[0] === a.acts[a.a]?.[0]).reduce((x, y) => x + y, 0) < 15;
 
 /**
+ * The big blind's answer to a raise that was graded by the answers to 2.5 bb: one of a size that was never checked (otherSize() in trust.js), or one to
+ * 2 or 3 bb from before those had lists of their own. Of the second kind those count again whose grade the list bears out. Since then such an
+ * answer keeps what else was fine (`fi`, from attempt()), and before the list is there none of the old ones counts.
+ */
+export const otherRaise = (a) => {
+  const x = a?.s ? null : readPreKey(a?.k);
+  const to = x && !x.stacks ? usualRaise(x.line, x.players, x.stack) : null;
+  return to !== null && (otherSize(x.line, x.players, x.stack) !== null || (Math.abs(to - 2.5) > 0.1 && !a.fi && !stands(a)));
+};
+function stands(a) {
+  const o = recordOf(a);
+  if (!o || !GRADES[a.g] || !a.acts?.[a.a]) return false;
+  const right = GRADES[a.g].score === 100;
+  const did = kindOf(readAct(a.acts[a.a]));
+  if (did === "raise") { const t = threeBetOf(a, a.a); return t ? (right ? t.good : t.wrong) : right; }
+  if (o.side === "raise") return !right && did === "fold" && o.mark === "call"; // what a call is worth beside a 3-bet that is to be made, only a new answer knows
+  return right ? did === o.side : did !== o.side && o.how === "clear";
+}
+/**
  * An answer or a card from a stored pot in a spot that is not graded, by the table DOUBT as it is now, or one after the flop that was called
  * wrong for less than its solution can have been off. How many saw a turn or river that was solved on the device is not kept with every
  * answer. Where it could have been a number that is not graded, the answer is left out.
  */
-export const noLonger = (a) => hinted(a) || underLine(a) || early(a) || before(a);
+export const noLonger = (a) => hinted(a) || underLine(a) || early(a) || otherRaise(a) || before(a);
+/** The rules of the time before `otherRaise`. */
+const sized = (a) => hinted(a) || underLine(a) || early(a) || before(a);
 /** The same by the rules from before `hinted` and `underLine`: totals that were cleaned by them (playbot.js) are not cleaned of these again. */
 function before(a) {
   if (tooFine(a)) return true;
@@ -56,7 +79,7 @@ function own(a) {
   return a.f.length > 2 || (l.up && l.names.length > 0);
 }
 
-/** Which of the answers in these sessions were graded that way, or on a street that is not graded any more: a test for one answer. `rules`: 1 for those from before `hinted`. */
+/** Which of the answers in these sessions were graded that way, or on a street that is not graded any more: a test for one answer. `rules`: 1 for those from before `hinted`, 2 for those from before `otherRaise`. */
 export function guessedIn(sessions, rules) {
   const out = new Set(); // hands with such an answer before the flop
   const limped = new Map(); // hand to who limped in it
@@ -72,6 +95,6 @@ export function guessedIn(sessions, rules) {
     const m = /^\S+ vs (\S+), (?!limped)/.exec(a.n || "");
     return !!m && !!limped.get(a.x.hand)?.has(m[1]);
   };
-  const gone = rules === 1 ? before : noLonger;
+  const gone = rules === 1 ? before : rules === 2 ? sized : noLonger;
   return (a) => gone(a) || a?.d === "play" && (a.s ? a.s > 1 && !!a.x?.hand && (out.has(a.x.hand) || caller(a)) : own(a));
 }

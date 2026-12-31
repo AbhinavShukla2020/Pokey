@@ -9,7 +9,7 @@ import vm from "node:vm";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { install, stopWorkers } from "../core/shim.mjs";
-import { packSolved, together } from "../../pack.mjs";
+import { MANY, packSolved, together } from "../../pack.mjs";
 import { listText, packText } from "../../plain.mjs";
 import { batches, plan } from "../../batches.mjs";
 
@@ -187,6 +187,12 @@ test("which flops share a file: one kind of pot each, big ones alone, and new fl
   const now = [f("p", "a", 40), f("p", "b", 40), f("p", "C", 300), f("p", "d", 15), f("q", "e", 40)];
   assert.deepEqual(names(now), ["abd", "C", "e"]);
   assert.deepEqual(names([...now.slice(0, 4), f("p", "g", 40), now[4]]), ["abd", "C", "g", "e"]);
+});
+test("a pot with very many flops takes bigger files, and only that pot", () => {
+  const l = (match, n) => Array.from({ length: n }, (_, i) => ({ match, id: `${match}${i}`, text: "x".repeat(1000) }));
+  const sizes = (list) => together(list, 10e3, 50e3).map((x) => x.match + x.flops.length);
+  assert.deepEqual(sizes(l("p", MANY)), Array(MANY / 10).fill("p10"));
+  assert.deepEqual(sizes([...l("p", 200), ...l("q", 20)]), ["p50", "p50", "p50", "p50", "q10", "q10"]);
 });
 test("the short list says the same as the long one, whatever its entries hold", () => {
   const long = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../flops/index.json", import.meta.url))));

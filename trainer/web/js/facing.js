@@ -131,15 +131,42 @@ export function findings(size, sizes) {
   return out;
 }
 
+/**
+ * What the flops clearly show about how often one side bets: [{key, name, more, gap, n, eq, folds}], at most one kind of flop with more bets and one with fewer.
+ * `rows`: [{cards, w, f: how often it bets, eq: its equity, folds: how often the other player folds to the smallest bet}], the last two undefined where not known.
+ * `eq` and `folds` are true where that figure is clearly higher on the same flops, false where it is clearly lower, null where neither is sure.
+ */
+export function betFindings(rows) {
+  const l = rows.filter((r) => r.w > 0);
+  if (l.length < FEW.all) return [];
+  const all = FACETS.flatMap(([, k]) => k).flatMap(([key, name, fits]) => {
+    const [a, b] = [l.filter((r) => fits(r.cards)), l.filter((r) => !fits(r.cards))];
+    if (a.length < FEW.kind || b.length < FEW.kind) return [];
+    const test = (what, gap) => {
+      if (l.some((r) => typeof r[what] !== "number")) return null;
+      const [x, y] = [spreadOf(a, what), spreadOf(b, what)];
+      return Math.abs(x.m - y.m) >= gap && Math.abs(x.m - y.m) / Math.sqrt(x.err + y.err || 1e-12) >= SURE ? { more: x.m > y.m, gap: Math.abs(x.m - y.m) } : null;
+    };
+    const f = test("f", GAP);
+    return f ? [{ key, name, ...f, n: a.length, eq: test("eq", 0.01)?.more ?? null, folds: test("folds", 0.02)?.more ?? null }] : [];
+  }).sort((a, b) => b.gap - a.gap);
+  return [true, false].map((m) => all.find((x) => x.more === m)).filter(Boolean);
+}
+/** The same in words. `who` bets, `foe` is the other player. A reason is given only where the figures of the same flops show it. */
+export const betSentences = (l, who, foe) => l.map((x) => {
+  const why = [x.eq === x.more && `${who} has ${x.more ? "more" : "less"} equity there`, x.folds === x.more && `${foe} folds ${x.more ? "more" : "less"} there`].filter(Boolean);
+  return `${who} bets ${x.more ? "more" : "less"} often on ${listed(x.name)} than on the others.${why.length ? ` ${why.join(", and ")}.` : ""}`;
+});
+
 export const flopsOf = (n) => `${n} flop${n === 1 ? "" : "s"}`;
 /** The kind of flop inside a sentence: "ten-high or lower flops". */
-const kindSay = (name) => (name === "Neither" ? "flops that are neither paired nor connected" : `${name.toLowerCase()} flops`);
+export const listed = (name) => (name === "Neither" ? "flops that are neither paired nor connected" : `${name.toLowerCase()} flops`);
 /** One sentence for each thing the flops clearly show. `who` answers. */
 export function sentences(size, sizes, who) {
   return findings(size, sizes).map((f) => {
     if (f.kind === "bigger") return `The bigger the bet, the more ${who} folds: on nearly every flop here more hands give up against ${size.name.toLowerCase()} than against ${f.than.name}.`;
     if (f.kind === "raise") return `${who} hardly ever raises this bet, on any of these flops. A raise is not part of the plan: call or fold.`;
     if (f.kind === "pays") return `A bet with nothing at all wins money at once here. ${who} folds more often than such a bluff needs${f.n < size.flops.length ? " on nearly every flop" : " on every one of these flops"}, and that is still correct: the hands that fold are not worth a call.`;
-    return `${who} ${f.what === "f" ? "folds" : "raises"} ${f.more ? "more" : "less"} on ${kindSay(f.name)} than on the others. That rests on ${flopsOf(f.n)} of that kind.`;
+    return `${who} ${f.what === "f" ? "folds" : "raises"} ${f.more ? "more" : "less"} on ${listed(f.name)} than on the others. That rests on ${flopsOf(f.n)} of that kind.`;
   });
 }

@@ -5,7 +5,7 @@
 //
 //   sideBySide(d, i, j)  -> {rows: [{id, label, cells: [text, text]}], verdict, close, what}   no page elements
 import { h, pct } from "./util.js";
-import { deepOnes, isHint, HINT_SAY, TELL, actLabel, doubtful, isAggro, kindOf, mainOf, margin, price, slight, wrongLine } from "./model.js";
+import { deepOnes, isHint, HINT_SAY, TELL, actLabel, counts, doubtful, grade, isAggro, kindOf, mainOf, margin, price, slight, wrongLine } from "./model.js";
 import { prettyAll } from "./cards.js";
 import { reasons } from "./tutor-why.js";
 import { replies, roughOf } from "./tutor-crowd.js";
@@ -52,7 +52,7 @@ export async function sideBySide(d, i, j) {
   const rows = [];
   const put = (id, text, cells) => cells.some((x) => x !== null) && rows.push({ id, label: text, cells: cells.map((x) => x ?? "") });
   put("freq", d.freq.words ? byCheck(d) : d.marks ? "One of the two solutions does it" : "The solver does it", two.map((k) => saidShare(d.freq, k, share) || "worse"));
-  if (d.ev) put("ev", "Worth, in bb", two.map((k) => d.ev[k].toFixed(2).replace("-", "\u2212")));
+  if (d.ev) put("ev", "Worth", two.map((k) => `${d.ev[k].toFixed(2).replace("-", "\u2212")} bb`));
   const facts = [];
   let what = "";
   if (d.multi) {
@@ -123,7 +123,9 @@ export async function sideBySide(d, i, j) {
     verdict = o ? [openSay(o), turnedSay(o)].filter(Boolean).join(" ") : `${cap(doing(d, two[hi]))} is the better play by a more exact check than our chart.`;
   } else if (!d.ev) {
     close = Math.min(d.freq[i], d.freq[j]) >= 0.15;
-    verdict = close ? `The solver mixes the two, so neither is a mistake. What the difference is worth is not known here.` : `The solver prefers ${doing(d, two[hi])}: ${share(d.freq[two[hi]])} against ${share(d.freq[two[lo]])}. What the other one costs in bb is not known here.`;
+    const g = grade(d, two[lo]); // the grade under the answer names this cost, so it is known here too
+    const known = !close && counts(g) && two[hi] === mainOf(d) ? g.loss : 0;
+    verdict = close ? `The solver mixes the two, so neither is a mistake. What the difference is worth is not known here.` : `The solver prefers ${doing(d, two[hi])}: ${share(d.freq[two[hi]])} against ${share(d.freq[two[lo]])}. ${known > 0 ? `By a more exact check, ${doing(d, two[lo])} costs about ${known.toFixed(2)} bb.` : "What the other one costs is not known here."}`;
   } else {
     const gap = d.ev[two[hi]] - d.ev[two[lo]];
     close = tooClose(d, i, j);

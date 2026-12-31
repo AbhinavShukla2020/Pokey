@@ -8,6 +8,7 @@
 //   5. One proven lesson that is due for a short check (lesson-checks.js), at most one a day.
 //   6. The course, then endless practice, for as long as there is time.
 // A lesson to read next is the plan's own if it has one, else the course in its order. Nothing here touches the page.
+import { leanIn, leanSay } from "./lean.js";
 import { day, sum } from "./util.js";
 import * as store from "./store.js";
 import { LESSONS, lesson } from "./lessons.js";
@@ -28,6 +29,9 @@ export function session() {
   const left = d.todo.length;
   return { state: !left ? "done" : d.done ? "begun" : "waiting", size: d.size || left, done: d.done || 0, left, right: d.right || 0, why: d.why || [], work: d.work || null };
 }
+
+/** Was today's session made before there were results to choose by? Then it is common spots, whatever was answered since. */
+export const common = (s) => s.why.length > 0 && s.why.every((w) => w.fresh);
 
 /* ---------- the week's focus ---------- */
 
@@ -83,6 +87,8 @@ const go = (...a) => import("./app.js").then((m) => m.go(...a)); // late, so tha
 const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const SPOTS = 8;
 /** What a step of the plan asks for, on a button. */
+/** The same as a whole sentence, for a button that stands without the step beside it. */
+export const STEP_DO = { lesson: "Read the lesson", drill: "Play the drill", study: "Look at a spot in Study", quiz: "Answer five questions", review: "Replay missed hands" };
 export const STEP = { lesson: "Read", drill: "Play", study: "Look", quiz: "Answer", review: "Replay" };
 
 const stepName = () => `Step ${standing().n} of ${STEPS.length}: ${standing().step.name.toLowerCase()}`;
@@ -118,7 +124,7 @@ export async function nextUp({ make = true } = {}) {
   else if (first) list.push({ id: "check", title: "Find your starting point", text: `${SPOTS} spots, about two minutes. They set how hard your first hands are.`, label: "Start the check", open: () => go("home", { check: true }) });
   if (s.state !== "done") {
     list.push({ id: "session", session: s, title: s.state === "begun" ? "Carry on with today's session" : "Today's session", label: s.state === "begun" ? "Carry on" : "Start", open: () => go("practice", { mode: "daily" }),
-      text: s.state === "begun" ? `${s.done} of ${s.size} spots done, ${s.left} to go.` : answers() ? `${s.left} spots chosen from your results, about ten minutes.` : `${s.left} mixed spots from every street, about ten minutes.` });
+      text: s.state === "begun" ? `${s.done} of ${s.size} spots done, ${s.left} to go.` : answers() && !common(s) ? `${s.left} spots chosen from your results, about ten minutes.` : `${s.left} mixed spots from every street, about ten minutes.` });
   }
   const test = works.find((w) => w.state === "ready");
   if (test) list.push({ id: "retest", focus: test.id, title: "Re-test: has it got better?", text: `${test.title}. You have worked on this since ${new Date(test.at).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}. ${TEST} spots, about six minutes.`, label: "Take the re-test", open: () => go("practice", { mode: "retest", focus: test.id }) });
@@ -142,6 +148,8 @@ export function going() {
   if (!all.length) return null;
   if (d.say === "few") return { n: all.length, tone: "", text: `${many(all.length, "spot")} graded. ${all.length < 120 ? "From 120 on you will see here whether you are improving." : "Too few alike to compare you with your earlier self yet."}` };
   const [now, was] = [Math.round(d.now), Math.round(d.before)];
+  const lean = leanIn(flatten(store.all("sessions"), { all: true }));
+  if (lean) return { n: all.length, tone: "", text: `${leanSay(lean).count} Your score does not show that: work on how often you bet.` };
   const base = `Your last ${d.late} spots score ${now} of 100`;
   if (d.say === "up") return { n: all.length, tone: "ok", text: `${base}, up from ${was} on spots just as hard. That is more than luck explains.` };
   if (d.say === "down") return { n: all.length, tone: "", text: `${base}, down from ${was} on spots just as hard. A rest or an easier drill may help.` };

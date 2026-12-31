@@ -19,6 +19,18 @@ const act = (d, t) => d.acts.findIndex((a) => a.t === t && !a.allin);
 test("every hand of the four spots has its values, for the chart the app has now", async () => {
   for (const line of Object.values(LINES)) for (let k = 0; k < 169; k++) assert.ok((await at(line, C.className(k))).worth, `${line} ${C.className(k)}`);
 });
+test("against 2 and 3 bb every hand has its values as well, from the list of that size", async () => {
+  for (const to of [2, 3]) for (const [s, l] of Object.entries(LINES)) for (let k = 0; k < 169; k += 5) {
+    const d = await at(l.map((t) => (t === "r2.5" ? `r${to}` : t)), C.className(k));
+    assert.ok(d.worth?.length === d.acts.length && d.worth[0] === 0 && recordOf(d).to === to, `${to} ${s} ${C.className(k)}`);
+    d.acts.forEach((a, i) => {
+      if (d.worth[i] === null) return;
+      const [g, w] = [M.grade(d, i), F.worthWords(d, i)];
+      assert.ok(/^Worked out on 24 flops, /.test(w) && !/NaN|undefined|null|2\.5/.test(w), w);
+      assert.ok(!/gives up too much/.test(w) || g.score < 100, w);
+    });
+  }
+});
 test("a close hand counts either way, a clear loss does not", async () => {
   const k9 = await at(LINES.BTN, "K9o");
   for (const t of ["f", "c"]) assert.equal(M.grade(k9, act(k9, t)).score, 100, `K9o ${t}`);
@@ -64,7 +76,7 @@ test("the reason does not call a fold too dear where a fold counts as right, nor
   assert.ok(fine > 30 && known > 5, `${fine} ${known}`);
 });
 test("nothing is attached where it was not measured", async () => {
-  for (const [l, n] of [[["f", "f", "f", "r4", "f"], 6], [["f", "f", "f", "r2", "f"], 6], [["f", "f", "f", "r2.5"], 6], [SB, 6],
+  for (const [l, n] of [[["f", "f", "f", "r4", "f"], 6], [["f", "f", "f", "r2.2", "f"], 6], [["f", "f", "f", "r2.5"], 6], [SB, 6],
     [["f", "r2.5", "f", "f", "f", "f", "f"], 8], [["r2.5", "f", "f", "f", "f", "f", "f"], 8], [["r2.5", "f", "f", "f", "f", "f"], 7]]) assert.equal((await at(l, "K9o", n)).worth, undefined, l.join(" "));
 });
 test("once the extra seats of a bigger table have folded it is the same hand, with the same values", async () => {

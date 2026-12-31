@@ -12,6 +12,7 @@ const { preTruth } = await import("./pre-claims.mjs");
 const { decision, drills, load, model, stop } = await import("./app.mjs");
 const { why } = await load("why.js");
 const { forget } = await load("told.js");
+const { meetPre } = await load("preflop-why.js");
 const { times } = await load("plain.js");
 const { opening } = await load("tutor-lead.js");
 after(stop);
@@ -226,4 +227,18 @@ test("Claude is told the words the player has read, and to keep to one number", 
   const { note } = opening({ decision: d, chosen: t.at });
   assert.ok(note.includes(why(d, t.at).plain.text));
   assert.match(note, /At most one number/);
+});
+
+test("a wrong fold first in is not answered with a rule that asks for better hands", async () => {
+  const tips = { fold: new Set(), raise: new Set() };
+  for (const cards of ["KdJs", "Kd9s", "Td8d", "9s8s", "Qd9d", "KsJc", "Qh9h", "8d7d", "Ad8d", "Kh8h"]) for (const line of ["pf|f f", "pf|f f f"]) {
+    const d = await decision(line, cards);
+    const fold = d.acts.findIndex((a) => a.t === "f");
+    if (model.grade(d, fold).score === 100) continue;
+    await meetPre(d);
+    for (const [k, i] of [["fold", fold], ["raise", model.mainOf(d)]]) for (let n = 0; n < 4; n++) { d.told = undefined; const w = await why(d, i); if (w?.plain?.code === "both") tips[k].add(w.plain.tip); }
+  }
+  assert.ok(tips.fold.size > 0);
+  for (const t of tips.fold) assert.doesNotMatch(t, /the better your hand must be/);
+  assert.ok([...tips.raise].some((t) => /the better your hand must be|from (?:UTG|every seat)/.test(t)), "after a raise it is about seats: " + [...tips.raise].join(" | "));
 });

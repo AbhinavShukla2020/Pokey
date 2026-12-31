@@ -261,6 +261,22 @@ export function mainOf(d) {
   return d.acts.reduce((m, a, i) => (kindOf(a) === k && (m < 0 || d.freq[i] > d.freq[m]) ? i : m), -1);
 }
 
+/**
+ * The plays to name beside a wrong answer `i`: the solver's main one, and the best of any other kind that it makes often and
+ * that would have been graded right. "Better: fold" is untrue by half where it raises the hand as often.
+ */
+export function betterThan(d, i, { simple = false } = {}) {
+  const main = mainOf(d);
+  const out = [main];
+  for (const g of byKind(d)) {
+    if (g.kind === kindOf(d.acts[main]) || (simple && g.all.includes(i))) continue;
+    const j = g.all.filter((x) => x !== i && d.freq[x] >= 0.15).sort((a, b) => d.freq[b] - d.freq[a])[0];
+    const x = j !== undefined && !d.marks && grade(d, j);
+    if (x && x.score === 100 && counts(x)) out.push(j);
+  }
+  return out;
+}
+
 /** Values before the flop come from playing the hand out many times: gaps up to about this many big blinds are not told apart. */
 export const TELL = 0.06;
 /**
@@ -396,6 +412,11 @@ function others(d, deep, kept) {
   const to = own.length ? own.reduce((a, b) => (d.freq[b] > d.freq[a] ? b : a)) : rest.reduce((a, b) => (d.ev[b] > d.ev[a] ? b : a));
   const low = Math.min(...rest.map((i) => d.ev[i]));
   return { ...d, deep: [], freq: d.freq.map((f, i) => (deep.includes(i) ? 0 : i === to ? f + shareOf(d, deep) : f)), ev: d.ev.map((e, i) => (deep.includes(i) ? Math.min(e, low) : e)) };
+}
+/** The same where that all-in is left out of the grade of play `i`, or null: what is best among the plays that count, for the words. */
+export function gradedOthers(d, i) {
+  const deep = deepOnes(d);
+  return deep.length && !deep.includes(i) && !isHint(d) && !offLine(d) && !d.proxy && shareOf(d, deep) >= 0.15 && !grade(d, i).deep && counts(grade(d, i)) ? others(d, deep) : null;
 }
 /** Where the solver goes all-in so deep often enough to be told, or the choice is that all-in and has no grade for it: what there is to say of it. Else "". */
 export function deepSay(d, i) {

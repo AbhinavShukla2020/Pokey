@@ -146,7 +146,7 @@ export async function check(d) {
     const bad = (why, x) => faults.push(`${why}: ${say(d).replace(/\n\s*/g, " / ")} -> ${model.actLabel(d.acts[i])} (${g.grade}) ${x ? `${x.id} = ${x.v}: ${x.say}` : ""}`);
     if (l.length < 4 || l.length > 6 || new Set(l.map((x) => x.id)).size !== l.length) bad(`${l.length} reasons`);
     const same = kind(d.acts[i]) === kind(d.acts[model.mainOf(d)]);
-    const sure = model.counts(g) && !d.rough && !d.proxy;
+    const sure = (model.counts(g) || !!g.tied) && !d.rough && !d.proxy; // a tie has no grade, but its reasons are true or not all the same (reasons.js)
     const facts = sure ? await FACTS[mode](d, i) : null;
     for (const x of l) {
       if (!x.say || /undefined|NaN|null|—|\d\.\d{3}/.test(x.say)) bad("words", x);

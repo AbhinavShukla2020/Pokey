@@ -91,8 +91,9 @@ test("the check sets the first hands only until real answers are there", () => {
   clear();
   store.put("meta", "check", K.result(Array(8).fill(true)));
   assert.equal(D.profile([]).level, 3);
-  const hands = (n) => [{ start: 1, hands: Array.from({ length: n }, () => ({ t: 1.8e12, k: "pf|f f f r2.5 f", d: "bb-defend", s: 0, c: C.parse("Kh7c"), b: [], p: "BB", a: 0, acts: ["f", "c", "r11"], f: [10, 80, 10], g: "blunder", l: null, pot: 4, n: "x" })) }];
+  const hands = (n, c = "QhJh") => [{ start: 1, hands: Array.from({ length: n }, () => ({ t: 1.8e12, k: "pf|f f f r2.5 f", d: "bb-defend", s: 0, c: C.parse(c), b: [], p: "BB", a: 0, acts: ["f", "c", "r11"], f: [10, 80, 10], g: "blunder", l: null, pot: 4, n: "x" })) }];
   assert.equal(D.profile(hands(20)).level, 1, "answers win over the check");
+  assert.equal(D.profile(hands(20, "Kh7c")).level, 2, "only hard hands, nearly all wrong: not the hardest mix, but no beginner either");
 });
 
 test("the starting check always finds its spots, whatever was asked before", async () => {
@@ -103,4 +104,16 @@ test("the starting check always finds its spots, whatever was asked before", asy
     const kinds = Object.fromEntries(["f", "up", "c", "x"].map((k) => [k, Math.floor(rnd() * 3)]));
     assert.ok(await L.nextQuestion(s.from, { kinds, rnd }), s.drill);
   }
+});
+test("a session of common spots, made before there were results, is not said to be chosen from them", async () => {
+  clear();
+  K.skipCheck();
+  store.put("sessions", "words", { start: Date.now(), drill: "open", mode: "endless", hands: Array.from({ length: 15 }, (_, i) => ({ t: Date.now() + i, d: "open", k: "pf|f f", c: [30, 28], b: [], s: 0, p: "CO", a: 0, acts: ["f", "r2.5"], f: [0, 100], g: "mistake", l: null, pot: 1.5, n: "CO first in" })) });
+  const text = async () => (await N.nextUp({ make: false })).list.find((x) => x.id === "session").text;
+  const todo = Array(16).fill({ t: "drill", id: "open" });
+  today({ todo, why: [{ id: "open", fresh: true }, { id: "vs-cbet", fresh: true }] });
+  assert.match(await text(), /mixed spots/);
+  today({ todo, why: [{ id: "open", fresh: true }, { id: "vs-cbet", text: "missed" }] });
+  assert.match(await text(), /chosen from your results/);
+  store.remove("sessions", "words");
 });

@@ -630,6 +630,7 @@ function openRoom(root, leave) {
       recent.unshift({ no: T.no, g, net });
       recent.length = Math.min(recent.length, HANDS_KEPT);
       save();
+      fill(sess, sidePanel()); // the top line counts this hand already, so the panel beside it has to as well
     }
     if (g.skip) return dealNext();
     // The last action has drawn the table already: a second time would stop the chips on their way to the winner.
@@ -926,15 +927,18 @@ function openRoom(root, leave) {
   function sidePanel() {
     const s = T.stats;
     const k = bot.luck(s);
+    const off = (s.by?.inaccuracy || 0) + (s.by?.mistake || 0) + (s.by?.blunder || 0);
+    const none = off > 0 && s.evLost < 0.05; // wrong plays, and no cost known for any: "0.0" would say they were free
     const cell = (v, t, cls = "") => h("div", h("b", { class: cls }, v), h("span", t));
     return h("div.playlog",
       h("h2", "This session"),
       T.run.length > 1 && runChart(T.run),
       h("div.playstats",
         cell(String(s.hands), "hands"), cell(`${gain(s.won)}`, unit().money ? "won" : "bb won", s.won > 0 ? "ok" : ""),
-        cell(s.hands >= 30 ? signed(k.rate, 0) : "\u2013", "bb per 100 hands"), cell(unit().money ? cost(s.evLost) : s.evLost.toFixed(1), unit().money ? "given up" : "bb given up"),
+        cell(s.hands >= 30 ? signed(k.rate, 0) : "\u2013", "bb per 100 hands"), cell(none ? "\u2013" : unit().money ? cost(s.evLost) : s.evLost.toFixed(1), unit().money ? "given up" : "bb given up"),
         s.seen > 0 && cell(share(s.vp, s.seen), "of hands played"), s.seen > 0 && cell(share(s.pf, s.seen), "raised before the flop")),
       s.graded > 0 && gradeBar(s),
+      off > 0 && h("p.soft", h("small", "What a wrong play before the flop costs is mostly not known, so it is not in what you gave up.")),
       k && h("p.soft", h("small", s.hands < 30 ? "Far too few hands for the win rate to mean anything." : `Luck alone can move a sample this size by about ${Math.round(k.swing)} bb per 100 either way.`, " Decisions tell you more than results.")),
       s.ungraded > 0 && h("p.soft", h("small", `${plural(s.ungraded, "decision")} could not be graded, for lack of an exact answer.`)),
       h("h3", "Hands"),
@@ -943,10 +947,9 @@ function openRoom(root, leave) {
   const share = (x, n) => `${Math.round((x / n) * 100)}%`;
   /** Single decisions, each with what was done, what the solver mostly does and the cost. A tap opens the replay there. */
   const lookList = (l) => h("ol.playlooks", l.map(({ r, x }) => {
-    const top = x.d.freq.indexOf(Math.max(...x.d.freq));
     return h("li", h("button", { type: "button", onclick: () => openHand(r, x.at) },
       h("span.mini", x.d.hero.cards.map((c) => small(c))),
-      h("span", h("b", `${STREETS[x.street]}: ${wordOf(x)}`), h("small", `${x.d.title}. The solver's main play: ${unit().act(x.d.acts[top]).toLowerCase()}${x.d.freq.words ? "" : `, ${Math.round(x.d.freq[top] * 100)}% of the time`}.`)),
+      h("span", h("b", `${STREETS[x.street]}: ${wordOf(x)}`), h("small", `${x.d.title}. ${bot.solverDoes(x.d, unit().act)}`)),
       gradeTag(x)));
   }));
   const handList = (l) => h("div.playhands", l.map((r) => {
@@ -975,7 +978,7 @@ function openRoom(root, leave) {
       T.run.length > 1 && runChart(T.run),
       h("p.soft", s.hands < 30 ? "A result over so few hands is nearly all luck. Look at the decisions." : `That is ${signed(k.rate, 0)} bb per 100. Luck alone moves a sample this size by about ${Math.round(k.swing)} either way.`),
       s.graded > 0 && gradeBar(s),
-      s.evLost >= 0.05 && h("p", `Your graded decisions gave up ${unit().money ? cost(s.evLost) : `${s.evLost.toFixed(1)} bb`} against the solver.`),
+      s.evLost >= 0.05 && h("p", `The decisions whose cost is known gave up ${unit().money ? cost(s.evLost) : `${s.evLost.toFixed(1)} bb`} against the solver.`),
       s.seen > 0 && h("p.soft", `You played ${share(s.vp, s.seen)} of your hands and raised ${share(s.pf, s.seen)} before the flop.`),
       look.length > 0 && h("h3", look.length > 1 ? `${["", "", "Two", "Three"][look.length]} decisions worth another look` : "One decision worth another look"),
       look.length > 0 && lookList(look),

@@ -327,7 +327,7 @@ test("at seven and eight seats, once the extra ones have folded, it is the same 
 });
 
 test("other sizes, depths and seats are left to the chart", async () => {
-  for (const [line, n, stack] of [[["r2", "f", "f", "f", "f"], 6, 100], [["r2.5", "c", "f", "f", "f"], 6, 100], [["f", "r2.5", "f", "f"], 6, 100], [["r2.5", "f", "f", "f", "f", "f"], 7, 100], [against("BTN"), 6, 50]]) {
+  for (const [line, n, stack] of [[["r2.2", "f", "f", "f", "f"], 6, 100], [["r2.5", "c", "f", "f", "f"], 6, 100], [["f", "r2.5", "f", "f"], 6, 100], [["r2.5", "f", "f", "f", "f", "f"], 7, 100], [against("BTN"), 6, 50]]) {
     const { d } = await at(line, "98s", n, stack);
     assert.equal(B.recordOf(d), null, line.join(" "));
     assert.ok(!d.freq.words);

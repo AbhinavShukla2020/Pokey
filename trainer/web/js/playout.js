@@ -64,16 +64,19 @@ export function playout(d, from = 0) {
   const off = d.pot - all(put);
   if (Math.abs(off) > Math.max(1, d.pot * 0.08)) return null;
   const start = d.seats.map((s, i) => s.stack + put[i]);
+  // Bets are told with one decimal: until a seat bets after the flop it has what is left of a whole start, 100 and not 100.1.
+  const pre = states.findLast((s) => !s.street).put;
+  const whole = start.map((x) => (Math.abs(x - Math.round(x)) < 0.11 ? Math.round(x) : x));
   const had = states.findIndex((s, k) => all(states.slice(0, k + 1).map((x) => x.line.length)) >= from);
   return states.slice(from ? had + 1 : 0).map((s) => ({
     ...d, street: s.street, board: d.board.slice(0, s.street && s.street + 2), pot: near(all(s.put) + (s.street ? off : 0)), toCall: 0,
-    seats: d.seats.map((q, i) => ({ ...q, stack: near(Math.max(0, start[i] - s.put[i])), bet: near(s.bet[i]), folded: s.folded[i] })),
+    seats: d.seats.map((q, i) => ({ ...q, stack: near(Math.max(0, (s.put[i] > pre[i] + 0.001 ? start : whole)[i] - s.put[i])), bet: near(s.bet[i]), folded: s.folded[i] })),
     did: s.did, line: s.line, fresh: s.fresh,
   }));
 }
 
-const LONG = 7000; // no hand takes longer than this, however much happened in it
-const wait = (s) => (s.fresh ? 850 : !s.line.length ? 500 : s.line.every((t) => / folds$/.test(t)) ? 380 : 800);
+const LONG = 5500; // no hand takes longer than this, however much happened in it
+const wait = (s) => (s.fresh ? 750 : !s.line.length ? 350 : s.line.every((t) => / folds$/.test(t)) ? 300 : 650);
 /** How long each step stays, in ms: cards need a look, folds do not. Long hands go quicker, and `fast` takes half the time. */
 export function pace(steps, fast) {
   const l = steps.map(wait);

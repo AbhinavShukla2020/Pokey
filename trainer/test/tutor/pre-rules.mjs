@@ -22,6 +22,7 @@ export const LINES = [
     const other = m[4].replace(",", "");
     return t.odd.includes(C.classFrom(other)) && plays(m[2]) === (m[1] === "plays") && plays(other) === (m[3] === "plays") && m[1] !== m[3];
   }],
+  ["another raise than those checked: uncertain", /^Take this answer as uncertain\. We checked the big blind's answers for raises to 2, 2\.5 and 3 bb, not for this size, so take the chart as a rough guide here\.$/, (m, t, d) => !d.street && d.line.length === d.seats.length - 1 && d.line.filter((x) => x !== "f").length === 1 && !["r2", "r2.5", "r3"].some((x) => d.line.includes(x))],
   ["an odd raiser: uncertain", /^Take this answer as uncertain\. Our small blind raises an odd mix of hands, so take the chart as a rough guide here\.$/, (m, t, d) => !d.street && d.line.length === d.seats.length - 1 && d.line.slice(0, -1).every((x) => x === "f") && /^r/.test(d.line.at(-1))],
   ["rough chart: uncertain", /^Take this answer as uncertain\. Training seldom/, (m, t, d) => disorder(d.view) > 0.1],
   ["folds would pay, yet it folds: uncertain", /^Take this answer as uncertain\. On these charts/, (m, t) => t.does === "f" && same(m.input, t.raise.fold, t.raise.need) && t.raise.fold > t.raise.need],

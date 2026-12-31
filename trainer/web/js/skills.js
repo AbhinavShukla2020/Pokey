@@ -6,8 +6,9 @@
 // until the app has prices for them, so preflop is counted in answers off the solver's play instead.
 import { sum, clamp } from "./util.js";
 import { STREETS } from "./model.js";
-import { MIN_TENDENCY, compare, drillWeights, sureness } from "./leaks.js";
-import { compareSets, patterns } from "./patterns.js";
+import { MIN_TENDENCY, averaged, compare, drillWeights, rated, sureness } from "./leaks.js";
+import { compareSets, isTough, patterns } from "./patterns.js";
+import { leanOf } from "./lean.js";
 import { playersOf } from "./crowd.js";
 
 /** Hands before a situation gets a number at all, and before it can be called sure. */
@@ -95,7 +96,7 @@ export const SURE_SAY = { none: "Not enough spots yet", early: "Early sign", fai
 
 /** One situation's numbers. per100 is in bb (unit "bb") or in answers off the solver's play (unit "hands"). */
 function skill(s, all, usual) {
-  const l = all.slice(-RECENT);
+  const l = averaged(all).slice(-RECENT);
   const priced = l.filter((h) => lossOf(h) !== null);
   const money = priced.length >= l.length * 0.8;
   const e = estimate(money ? priced.map(lossOf) : l.map((h) => (wrong(h) ? 1 : 0)), money ? usual : 1);
@@ -140,14 +141,14 @@ export function skillMap(all) {
     const s = situation(h);
     by.has(s.id) ? by.get(s.id).l.push(h) : by.set(s.id, { s, l: [h] });
   }
-  const post = all.filter((h) => h.s > 0 && lossOf(h) !== null);
+  const post = averaged(all.filter((h) => h.s > 0 && lossOf(h) !== null));
   const usual = mean(post.map(lossOf).filter((x) => x > 0)) || 0.5;
   const cells = {};
   for (const [id, { s, l }] of by) cells[id] = skill(s, l, usual);
   const list = Object.values(cells);
   const o = estimate(post.slice(-RECENT * 4).map(lossOf), usual);
   const overall = { n: o.n, per100: o.avg * 100, lo: o.lo * 100, hi: o.hi * 100, sure: sureOf(o) };
-  const wrongs = mean(all.filter((h) => !h.s).map((h) => (wrong(h) ? 100 : 0)));
+  const wrongs = mean(averaged(all.filter((h) => !h.s)).map((h) => (wrong(h) ? 100 : 0)));
   // Two units cannot be ranked together, so each is measured against the player's own average first.
   for (const c of list) {
     const base = c.unit === "bb" ? overall.per100 : wrongs;
@@ -169,23 +170,8 @@ export function skillMap(all) {
 
 /* ---------- is it getting better ---------- */
 
-/**
- * Was this spot easy to get wrong? Hard: another kind of play costs a little, up to 7% of the pot, so it looks
- * just as good. Easy: the wrong play costs a lot, or no play is wrong. Before the flop: the solver mixes.
- */
-export function isHard(h) {
-  if (h.s && Array.isArray(h.e)) {
-    const best = {};
-    h.x.forEach((a, i) => {
-      const k = a.t === "b" || a.t === "r" ? "up" : a.t;
-      best[k] = Math.max(best[k] ?? -1e9, h.e[i]);
-    });
-    const [x, y] = Object.values(best).sort((a, b) => b - a);
-    const gap = y === undefined ? 1 : (x - y) / Math.max(h.pot || 1, 1);
-    return gap >= 0.003 && gap < 0.07;
-  }
-  return Math.max(...h.f) < 90;
-}
+/** Was this a hand that most simple habits get wrong (habits.js)? How much a mistake costs does not matter here. */
+export const isHard = (h) => isTough(h);
 /** Standard errors before "better" or "worse" is said. Higher than usual, because the player looks again every day. */
 const SAY = 2.4;
 /** The same while there are few answers, when one good week can look like a trend: 12 of 300 simulated players who stood still were told "better" within two weeks. */
@@ -222,8 +208,8 @@ export function trends(all, most = 10) {
 
 /* ---------- habits, street by street ---------- */
 
-/** [{street, facing: habit|null, first: habit|null}] with habit {n, rows: [{kind, you, solver, z}], off: kind|null, dir}. */
-export function habits(all) {
+/** `every`: the answers without a grade as well. [{street, facing: habit|null, first: habit|null}] with habit {n, rows: [{kind, you, solver, z}], off: kind|null, dir}. */
+export function habits(all, every = all) {
   const clear = patterns(all, drillWeights).found.filter((p) => p.sure === "sure" && p.act);
   return [0, 1, 2, 3].map((s) => {
     const l = all.filter((h) => h.s === s);
@@ -235,7 +221,9 @@ export function habits(all) {
       // Only a proven habit is called one; the rest of the difference is shown and left at that.
       const place = s === 0 ? "pre" : has === canFold ? "facing" : "first";
       const own = clear.find((p) => p.place === place && (p.street === "any" || p.street === s) && rows.some((r) => r.kind === p.act && r.you > r.solver));
-      return { n: x.length, enough: x.length >= MIN_TENDENCY, rows, off: own?.act || null, dir: own ? 1 : 0 };
+      // A lean that no grade shows (lean.js) is one as well.
+      const lean = !own && place === "first" ? leanOf(every.filter((h) => h.s === s)) : null;
+      return { n: x.length, enough: x.length >= MIN_TENDENCY, rows, off: own?.act || (lean && (lean.act === "bet" ? "raise" : "check")) || null, dir: own || lean ? 1 : 0 };
     };
     return { street: s, facing: part(canFold, ["fold", "call", "raise"]), first: part((h) => !canFold(h), ["check", "raise"]) };
   }).filter((x) => x.facing || x.first);
@@ -279,7 +267,7 @@ export function week(days, dayOf, now = Date.now()) {
 /** How work on one situation is going since it was chosen: {n, per100, before, unit, sure, done} or null. */
 export function focusProgress(all, goal) {
   if (!goal?.id) return null;
-  const l = all.filter((h) => situation(h).id === goal.id && h.t > goal.start);
+  const l = all.filter((h) => situation(h).id === goal.id && h.t > goal.start && rated(h));
   const priced = goal.unit !== "hands";
   const v = l.map((h) => (priced ? lossOf(h) ?? 0 : wrong(h) ? 1 : 0));
   const e = estimate(v, priced ? 0.5 : 1);

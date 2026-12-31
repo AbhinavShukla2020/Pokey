@@ -36,7 +36,7 @@ const RULES = [
   ["bluff raise", face({ main: 2, ev: [0, -1, 0.5], bets: [null, null, bet(2, 3, 0, { aim: "bluff" })] }), 0, /^Fold/],
   ["fold to a big bet", face(), 0, /^Fold more often. A big river bet is rarely/],
   ["fold to a raise", face({ raised: true, street: 1, size: 0.4 }), 0, /^Fold more often. A raise on the flop/],
-  ["call", face({ equity2: 0.6 }), 1, /still wins often enough/],
+  ["call", face({ equity2: 0.6 }), 1, /But with your [a-z ]+ you still win often enough\./],
   ["fold", face({ main: 0 }), 0, /like the solver/],
   ["raise limpers", pre({ limps: true, called: 0.6 }), 1, /^Raise bigger/],
   ["open less", pre({ first: true, light: true, live: false }), 0, /^With loose callers behind, fold K9o/],
@@ -83,7 +83,9 @@ test("over dealt spots: nothing contradicts the grade or the solver's reason, an
     assert.match(x.text, /often|usual|rarely|seldom|mostly|too much/i, at);
     assert.doesNotMatch(x.text, /[—–]|\d ?%|undefined|NaN|solver (?:is|was) wrong/, at);
     assert.ok(x.text.length < 230, at);
-    if (x.same) assert.match(x.text, /^Play it like the solver\./, at);
+    if (x.same) assert.match(x.text, /^(?:Play it like the solver|Here it does matter: (?:bet|check|call|fold|raise))\./, at);
+    // "It does matter" is for two plays that are worth about the same to the solver.
+    if (/^Here it does matter/.test(x.text)) assert.ok(d.acts.some((a, j) => model.kindOf(a) !== model.kindOf(d.acts[model.mainOf(d)]) && d.ev[model.mainOf(d)] - d.ev[j] < 0.0101 * d.pot), at);
     // "Fine" only for a wrong play, always with the word that it is wrong first.
     if (/\bfine\b/.test(x.text)) assert.ok(model.counts(g) && g.score < 100 && /^\w+(?: this big)? is (?:probably )?wrong against good players, but fine/.test(x.text), at);
     // A wrong play that the advice asks for must not be told so without the word "wrong".

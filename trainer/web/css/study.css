@@ -218,7 +218,7 @@ button.combo[aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}
 
 /* the library's report */
 .facets{display:grid;gap:8px}.facet{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px;align-items:center;font-size:15px}.facet .wrap{gap:6px}.facet .chip-btn small{opacity:.7}
-.lib-sum{display:grid;gap:8px}.lib-sum .bignums dt span{color:var(--soft)}.report{background:var(--panel);border-radius:var(--r);box-shadow:var(--sh1);padding:4px 16px 8px;overflow-x:auto}.report tbody tr:last-child td{border-bottom:0}.report .sub th{padding-top:16px;color:var(--ink);font-size:15px}
+.lib-sum{display:grid;gap:8px}.lib-sum .bignums dt span{color:var(--soft)}.lib-says{display:grid;gap:4px;max-width:70ch;margin:10px 0 18px}@media(max-width:760px){.lib-bar>.btn:has(+.btn),.lib-bar>.btn+.btn{flex:1 0 40%}}.lib-says p{font-size:17px;line-height:1.45}.report tr.few{cursor:default;color:var(--soft)}.report{background:var(--panel);border-radius:var(--r);box-shadow:var(--sh1);padding:4px 16px 8px;overflow-x:auto}.report tbody tr:last-child td{border-bottom:0}.report .sub th{padding-top:16px;color:var(--ink);font-size:15px}
 .scatter .pt{fill:var(--bet1);stroke:var(--bg);stroke-width:1.5;cursor:pointer}
 .range-io{display:grid;gap:8px}.range-io .wrap>span{flex:1 1 180px}
 

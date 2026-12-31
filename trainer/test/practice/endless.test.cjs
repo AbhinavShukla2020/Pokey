@@ -69,7 +69,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(m.inside && m.tall && (await wide(p)), `${w} px: the choice sits on the card under its text ${JSON.stringify(m)}`);
   });
   await p.click(".pr-endless >> text=All streets");
-  ok(/Every kind of spot/.test(await p.textContent(".pr-big")), "back to both says so too");
+  ok(/Mixed spots, one after another/.test(await p.textContent(".pr-big")), "back to both says so too");
   await pictures(p, "card-both");
   await p.click(".pr-endless >> text=Postflop");
   await p.waitForTimeout(600);

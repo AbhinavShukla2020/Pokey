@@ -23,6 +23,20 @@ export const SURE = new Set(["open", "bb-defend", "cbet-ip", "vs-cbet", "turn-ba
 /** Is practice kept to them? Browser and node tests of the other drills set `pokeyAllSpots`. */
 export const onlySure = () => !globalThis.pokeyAllSpots && store.get("meta", "settings")?.allSpots !== true;
 
+/** The raises the big blind's answers were checked for, hand by hand and each by itself (data/bb-exact.json). The charts answer every raise up to 3 bb in the very same way, which cannot be right: for any other size no grade counts. */
+export const CHECKED_RAISES = [2, 2.5, 3];
+/** The size in bb, if the big blind answers one raise to at most 3.5 bb, with everybody else out and 100 bb each; else null. */
+export function usualRaise(line, n = 6, stack = 100) {
+  const l = Array.isArray(line) && Math.abs(stack - 100) <= 0.5 ? asSix(line.map(String), n) : null;
+  const up = l?.length === 5 ? l.findIndex((t) => t !== "f") : -1;
+  const to = up >= 0 && up < 4 && /^r[\d.]+$/.test(l[up]) && l.slice(up + 1).every((t) => t === "f") ? +l[up].slice(1) : 0;
+  return to > 0 && to <= 3.5 ? to : null;
+}
+/** The same where it is a size that was not checked. Bigger ones are known by charts of their own. */
+export function otherSize(line, n = 6, stack = 100) {
+  const to = usualRaise(line, n, stack);
+  return to !== null && CHECKED_RAISES.every((x) => Math.abs(to - x) > 0.1 + 1e-9) ? to : null;
+}
 /** A line at a table of `n` as six seats see it, or null when a seat that six do not have is still to act or did more than fold. */
 export function asSix(line, n) {
   const extra = n - 6;
@@ -40,7 +54,7 @@ export function sureLine(line, { n = 6, stack = 100, flop = false } = {}) {
   if (up < 0) return !flop && l.length < 4; // folded to a seat before the small blind
   if (up > 3 || !/^(R|r[\d.]+)$/.test(l[up]) || +l[up].slice(1) > 3.5) return false; // one raise of the usual size, not from a blind
   const after = l.slice(up + 1);
-  if (!flop) return after.every((t) => t === "f") && l.length === 5; // only the big blind's answer
+  if (!flop) return after.every((t) => t === "f") && l.length === 5 && otherSize(line, n, stack) === null; // only the big blind's answer, to a raise it was checked for
   const calls = after.flatMap((t, i) => (t === "c" ? [up + 1 + i] : t === "f" ? [] : [-1]));
   return l.length === 6 && calls.length === 1 && calls[0] === 5;
 }

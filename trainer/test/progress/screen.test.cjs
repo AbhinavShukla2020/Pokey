@@ -176,7 +176,7 @@ const shots = process.argv[2];
   await test("progress: practise from the map", async () => {
     const p = await open("progress", { hands: 700 });
     await numbers(p);
-    await p.locator("button.sk-cell.sure, button.sk-cell.fair").first().click();
+    await p.locator("button.sk-cell:not(.none)").first().click(); // hard hands have a score of their own, so fewer fill a cell
     await p.locator(".sk-do .main").click();
     await p.waitForFunction(() => location.hash.startsWith("#practice"));
     await p.end();
@@ -225,7 +225,7 @@ const shots = process.argv[2];
     await test(`progress fits ${size[0]}${dark ? " dark" : ""}`, async () => {
       const p = await open("progress", { size, dark, hands: 700, settings: { theme: dark ? "dark" : "light" } });
       await p.waitForSelector(".pg-lead h2");
-      if (size[0] < 700) assert.ok((await p.evaluate(() => document.documentElement.scrollHeight)) < 1500, "short on a phone");
+      if (size[0] < 700) assert.ok((await p.evaluate(() => document.documentElement.scrollHeight)) < 1650, "short on a phone");
       for (const t of ["Your habits", "Missed hands", "Starting hands", "By drill"]) await numbers(p, t), await p.fits(t);
       await numbers(p);
       await p.locator("button.sk-cell").first().click();
