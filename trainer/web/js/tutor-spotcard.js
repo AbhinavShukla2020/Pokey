@@ -4,14 +4,14 @@ import { firstLines } from "./realise.js";
 import { h, bb, pct } from "./util.js";
 import { checked, inWords, mixSaid, nearly, openOf, tiedBy, turnedSay } from "./close-opens.js";
 import { never } from "./honest.js";
-import { deepOnes, isHint, STREETS, actColor, actLabel, attempt, betterThan, counts, doubtful, GRADES, grade, kindOf, labelOf, isAggro, markOf, readAct, readPreKey, toneOf, unsureSay } from "./model.js";
+import { deepOnes, isHint, openKept, STREETS, actColor, actLabel, attempt, betterThan, counts, doubtful, GRADES, grade, kindOf, labelOf, isAggro, markOf, readAct, readPreKey, toneOf, unsureSay } from "./model.js";
 import { prettyAll, read } from "./cards.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
 import { roughness } from "./tutor-facts.js";
 import { crowdRough } from "./tutor-crowd.js";
 import { MARKED_PLAYS, MARK_SAY, NO_MARK } from "./how-exact.js";
-import { faced, potOf } from "./multiway-lib.js";
+import { faced, noTurn, potOf, shutTurn } from "./multiway-lib.js";
 import { UNGRADED, hinted, noLonger } from "./guessed-answers.js";
 
 /** The icons live with the app's frame, which this file must not start by itself (tests draw cards without a page). */
@@ -54,7 +54,7 @@ export const unpack = (a) => ({ t: a.t, k: a.k, d: a.d, s: a.s || 0, c: a.c, b: 
 /** The stored form of an answer to it, as every other answer is stored. */
 export function answered(q, i, now = Date.now()) {
   const g = gradeOf(q, i);
-  return { t: now, k: q.k, d: q.d, s: q.s, c: q.c, b: q.b, p: q.p, a: i, acts: q.acts, f: q.f, e: q.e, g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: q.pot, n: q.n, ...(q.ac && { ac: q.ac }), ...(q.off !== undefined && { off: q.off }) };
+  return { t: now, k: q.k, d: q.d, s: q.s, c: q.c, b: q.b, p: q.p, a: i, acts: q.acts, f: q.f, e: q.e, g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: q.pot, n: q.n, ...(q.ac && { ac: q.ac }), ...(q.off !== undefined && { off: q.off }), ...openKept(thin(q), i, g) };
 }
 const num = (x) => typeof x === "number" && Number.isFinite(x);
 const cards = (l, n) => Array.isArray(l) && l.length <= n && l.every((c) => Number.isInteger(c) && c >= 0 && c < 52);
@@ -111,11 +111,12 @@ export function costWords(q, i) {
 export function spotSay(q, i) {
   const l = labels(q);
   const base = `${q.n}, ${STREETS[q.s].toLowerCase()}: the player holds ${prettyAll(q.c)}${q.b.length ? ` on ${prettyAll(q.b)} (${read(q.c, q.b).label})` : ""} in ${q.p}, pot ${bb(q.pot)} bb${q.call > 0 ? `, ${bb(q.call)} to call` : ""}`;
+  if (shutTurn(q) && i !== undefined && i !== null) return `${base}. The player chose ${low(l[i])}. ${noTurn()} So say nothing about what the solver does here`;
   if (i === undefined || i === null) return `${base}. Options: ${l.join(", ")}`;
   const g = gradeOf(q, i);
   if (q.mk) return `${base}. The player chose ${low(l[i])}, which is ${counts(g) ? `marked as a big mistake. ${MARK_SAY}` : `not marked. ${NO_MARK}`} Marked here: ${marksOf(q).map((k) => low(l[k])).join(", ") || "none"}. Which play is best is not known`;
   const near = nearly(g, q, i);
-  return `${base}. The player chose ${low(l[i])}. Solver: ${told(q).words ? `${mixSaid(l, told(q))}. ${turnedSay(openOf(thin(q)))} There is no share for it, so give none` : l.map((x, k) => `${x} ${pct(q.fr[k])}${q.ev ? ` (EV ${q.ev[k].toFixed(2)} bb)` : ""}`).join(", ")}. ${near ? (g.tied ? `${near.say} The app shows "${labelOf(g)}" and gives no grade` : `${near.say} The label ${GRADES[g.grade].label} is from before that was known`) : `Grade: ${GRADES[g.grade].label}`}${g.loss >= 0.005 ? `, ${never(q.fr[i]) ? "about " : ""}${g.loss.toFixed(2)} bb lost` : ""}`;
+  return `${base}. The player chose ${low(l[i])}. Solver: ${told(q).words ? `${mixSaid(l, told(q))}. ${turnedSay(openOf(thin(q)))} There is no share for it, so give none` : l.map((x, k) => `${x} ${pct(q.fr[k])}${q.ev ? ` (EV ${q.ev[k].toFixed(2)} bb)` : ""}`).join(", ")}. ${near ? (g.tied ? `${near.say} The app shows "${labelOf(g)}" and gives no grade` : `${near.say} The label ${GRADES[g.grade].label} is from before that was known`) : g.wrongSize ? `Betting is right, but this size is wrong, which the app grades ${GRADES[g.grade].label}` : `Grade: ${GRADES[g.grade].label}`}${g.loss >= 0.005 ? `, ${never(q.fr[i]) ? "about " : ""}${g.loss.toFixed(2)} bb lost` : ""}`;
 }
 
 /** What happened, a line per street, in words. The folds are left out of `h`; with nobody before the player there were none (`first`, or the name of the spot). */
@@ -154,7 +155,7 @@ export function spotCard(q, { title, chosen = null, onPick, rough, more, foot, k
     h("div.tm-hand", h("div", h("small", `You, ${q.p}`), cardRow(q.c, { small: true })), q.b.length > 0 && h("div", h("small", STREETS[q.s]), cardRow(q.b, { small: true })),
       h("dl.tm-figs", h("div", h("dt", "Pot"), h("dd", `${bb(q.pot)} bb`)), q.call > 0 ? h("div", h("dt", "To call"), h("dd", `${bb(q.call)} bb`)) : num(q.st) && h("div", h("dt", "Stack"), h("dd", `${bb(q.st)} bb`)))),
     story(q), rough,
-    done
+    done && shutTurn(q) ? h("p.tm-line", { role: "status" }, `You chose to ${low(l[chosen])}. ${noTurn()}`) : done
       ? [h("div.tm-verdict", { role: "status", class: tone }, icon(markOf(g)), h("b", labelOf(g)), h("span", costWords(q, chosen))),
         toldActs(acts, told(q), { ev: settings().showEv && q.ev, pot: q.s ? q.pot : undefined, chosen }),
         g.score < 100 && chosen !== best && !q.mk && h("p.tm-line", "Better: ", h("b", [...new Set([best, ...betterThan(thin(q), chosen)])].filter((j) => j === best || kindOf(acts[j]) !== kindOf(acts[best])).map((j) => low(l[j])).join(" or ")), ".")]

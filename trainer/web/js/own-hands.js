@@ -59,11 +59,11 @@ export const later = (x) => {
   return hand ? known(hand, keyOf(x)) : null;
 };
 export const rankOf = { unsure: -1, best: 0, good: 0, inaccuracy: 1, mistake: 2, blunder: 3 };
-/** Every graded decision: [{at, street, grade, loss}]. An estimate is not one, and a hand of the session still being played has none yet. */
+/** Every graded decision: [{at, street, grade, loss, wrongSize where only the size of a bet was wrong}]. An estimate is not one, and a hand of the session still being played has none yet. */
 export async function grades(x) {
   if (held(x)) return [];
   const pre = (await judge(x).catch(() => [])).filter((v) => v.grade).map((v) => ({ at: v.i, street: 0, grade: v.grade.grade, loss: v.grade.loss, ...(v.grade.tied && { tied: v.grade.tied }) }));
-  return [...pre, ...(later(x) || []).filter((y) => y.g && !unsure(y)).map((y) => ({ at: y.at, street: y.street, grade: y.g.grade, loss: y.g.loss }))];
+  return [...pre, ...(later(x) || []).filter((y) => y.g && !unsure(y)).map((y) => ({ at: y.at, street: y.street, grade: y.g.grade, loss: y.g.loss, ...(y.g.wrongSize && { wrongSize: true }) }))];
 }
 /** The worst one; of two just as bad the dearer one, then the earlier one. */
 export const worst = (list) => [...list].sort((a, b) => rankOf[b.grade] - rankOf[a.grade] || (b.loss || 0) - (a.loss || 0) || a.at - b.at)[0] || null;
@@ -108,7 +108,7 @@ export async function answersOf(x) {
     add(0, () => ({ ...attempt(d, v.chosen, { src: "chart" }), g: v.grade.grade, l: v.grade.loss, t: t + v.i, at: v.i, n: spotName(x, v.i) }));
   }
   for (const y of later(x) || []) {
-    if (!y.g || !counts(y.g) || unsure(y)) continue;
+    if (!y.g || !(counts(y.g) || (y.g.anySize && !y.g.lost)) || unsure(y)) continue; // `anySize`: a right play, as in Practice
     const foe = y.step.seats.find((s, p) => !s.folded && p !== x.hero);
     add(y.street, () => {
       const a = attempt(y.d, y.chosen, { src: y.from === "library" ? "library" : "live", off: y.exploit ?? 0, ...(y.m && { ac: y.m }) });

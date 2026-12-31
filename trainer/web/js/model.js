@@ -102,7 +102,7 @@ export const GRADES = {
   unsure: { label: "Uncertain", score: 100 },
 };
 /** What the screen calls a grade. `tied`: ungraded because the hand is too close to call (true) or not measured well enough ("rough"), not because the answer is in doubt. */
-export const labelOf = (g) => (g.size?.mark === "wrong" ? "Wrong size" : g.under ? "Not graded" : g.anySize ? "Right play, size open" : g.open ? "Not marked" : g.hint ? "Estimate" : g.tied === "rough" ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
+export const labelOf = (g) => (g.size?.mark === "wrong" || g.wrongSize ? "Wrong size" : g.under ? "Not graded" : g.anySize ? "Right play, size open" : g.open ? "Not marked" : g.hint ? "Estimate" : g.tied === "rough" ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
 /** Why such a choice has no grade, inside a sentence. */
 export const tieSay = (g) => (g.tied === "rough" ? "we could not measure this hand well enough to call that wrong" : "it is too close to call wrong");
 /**
@@ -117,7 +117,7 @@ export const isHint = (d) => !!(d.hint || d.view?.hint);
 export const counts = (g) => !!g && (g.grade || g) !== "unsure";
 /** The colour and the mark of a grade or its key: an uncertain one is neither right nor wrong. */
 export const toneOf = (g) => {
-  if (g?.size?.mark === "wrong") return "warn"; // the play was right (size-mark.js)
+  if (g?.size?.mark === "wrong" || g?.wrongSize) return "warn"; // the play was right (size-mark.js)
   const k = g?.grade || g;
   return !GRADES[k] ? "" : k === "unsure" ? "soft" : GRADES[k].score === 100 ? "ok" : GRADES[k].score >= 60 ? "warn" : "bad";
 };
@@ -497,7 +497,7 @@ export function grade(d, i, opt = {}) {
   const g = gradeAll(d, i, opt);
   return opt.simple || !(d.street > 1) || !d.ev || d.limits || d.marks || d.multi || g.deep || !isAggro(d.acts[i]) || sizesLike(d, i).length < 2 ? g : bySize(d, i, g);
 }
-/** Whether to bet, and how much: where the kind of play is right, a size of it is judged only by the rule that was tested for sizes. Elsewhere it is neither right nor wrong (`anySize`), but for the size the solver takes most. */
+/** Whether to bet, and how much: where the kind of play is right, a size of it is judged only by the rule that was tested for sizes. Elsewhere it is neither right nor wrong (`anySize`), but for the size the solver takes most. `wrongSize`: the grade is about the size alone, the play was right. */
 function bySize(d, i, g) {
   const play = gradeAll(d, i, { simple: true });
   if (!right(play)) {
@@ -517,7 +517,7 @@ function bySize(d, i, g) {
     const { anySize, ...none } = open;
     return { ...none, under: d.acts[i].t === "b" ? "bet" : "raise" };
   }
-  return mark === "wrong" ? (counts(g) && g.score < 100 ? g : open) : mark === "fine" ? (counts(g) && g.score === 100 ? g : play) : d.street === 2 && !counts(g) && g.near !== undefined ? g : open;
+  return mark === "wrong" ? (counts(g) && g.score < 100 ? { ...g, wrongSize: true } : open) : mark === "fine" ? (counts(g) && g.score === 100 ? g : play) : d.street === 2 && !counts(g) && g.near !== undefined ? g : open;
 }
 const sizesLike = (d, i) => (d.acts?.[i] && isAggro(d.acts[i]) ? d.acts.map((_, j) => j).filter((j) => d.acts[j].t === d.acts[i].t).sort((a, b) => d.acts[a].to - d.acts[b].to) : []);
 const NO_SIZE = Object.freeze({ mark: "unsure", best: null, loss: null });
@@ -658,9 +658,11 @@ export function attempt(d, i, extra = {}) {
     t: Date.now(), k: d.key, d: d.drill, s: d.street, c: d.hero.cards, b: d.board, p: d.seats[d.hero.seat].name,
     a: i, acts: d.acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")), f: d.freq.map((x) => Math.round(x * 100)), e: d.ev && d.ev.map((x) => Math.round(x * 100) / 100),
     g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: d.pot, n: d.title,
-    ...(d.street && margin(d) > 0.005 && { ac: Math.round(margin(d) * 1e4) / 1e4 }), ...(d.street > 0 && !d.limits && { off: Math.round(reached(d) * 1e4) / 1e4 }), ...(g.close && { cl: 1 }), ...(isHint(d) && { hint: 1 }), ...(d.opened && { opened: d.opened }), ...(d.hard !== undefined && { hd: d.hard }), ...(d.worth && { fi: fineOf(d) }), ...(d.step && { st: d.step }), ...(d.street && d.toCall > 0 && { tc: Math.round(d.toCall * 100) / 100 }), ...extra,
+    ...(d.street && margin(d) > 0.005 && { ac: Math.round(margin(d) * 1e4) / 1e4 }), ...(d.street > 0 && !d.limits && { off: Math.round(reached(d) * 1e4) / 1e4 }), ...(g.close && { cl: 1 }), ...(isHint(d) && { hint: 1 }), ...(d.opened && { opened: d.opened }), ...(d.hard !== undefined && { hd: d.hard }), ...(d.worth && { fi: fineOf(d) }), ...(d.step && { st: d.step }), ...openKept(d, i, g), ...(d.street && d.toCall > 0 && { tc: Math.round(d.toCall * 100) / 100 }), ...extra,
   };
 }
+/** What a stored answer says where the play was right and nobody can tell which size is best (size-mark.js). "unsure" alone counts for nothing, then and later. */
+export const openKept = (d, i, g) => (g.anySize ? { sz: "u", pg: grade(d, i, { simple: true }).grade } : {});
 export const readAct = (s) => ({ t: s[0], to: s.length > 1 ? parseFloat(s.slice(1)) : undefined, allin: s.endsWith("!") });
 
 /**

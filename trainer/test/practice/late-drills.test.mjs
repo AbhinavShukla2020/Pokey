@@ -25,12 +25,12 @@ test("what a hand beats on the river, ties half", () => {
 });
 
 test("chosen by the player only", () => {
-  const ids = D.lateDrills().filter((d) => !d.sizes).map((d) => d.id); // "how-much" is there only with hands solved ahead (late-ready.test.mjs)
-  assert.deepEqual(ids, ["river-catch", "river-bluff", "turn-again", "river-thin"]);
+  const ids = D.lateDrills().filter((d) => !d.packed).map((d) => d.id); // "how-much" and "river-thin" are there only with hands solved ahead (late-ready.test.mjs)
+  assert.deepEqual(ids, ["river-catch", "river-bluff", "turn-again"]);
   for (const id of ids) assert.ok(!D.DRILLS.some((d) => d.id === id) && SURE.has(id) && D.drill(id));
 });
 
-for (const d of D.lateDrills().filter((x) => !x.sizes)) test(`${d.id}: a sure answer, and a habit gets it wrong`, async () => {
+for (const d of D.lateDrills().filter((x) => !x.packed)) test(`${d.id}: a sure answer, and a habit gets it wrong`, async () => {
   const x = await d.make({ level: 2 });
   assert.equal(x.street, d.street);
   assert.equal(x.toCall > 0, d.plan.facing === "bet");

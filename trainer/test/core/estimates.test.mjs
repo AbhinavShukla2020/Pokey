@@ -88,7 +88,9 @@ test("after a stored flop kept marks stay, but for a river play that is seldom m
   const k = keep("92", [flop, spot(9, 2, mark("mistake", 0.047)), spot(12, 3, mark("inaccuracy", 0.012))]);
   assert.deepEqual(known(k.h, k.key).map((y) => y.g.grade), ["best", "mistake", "unsure"]);
   assert.equal(known(k.h, k.key)[2].said, undefined, "nor the reason why it was wrong");
-  const j = keep("93", [flop, spot(12, 3, mark("mistake", 0.14))]);
+  const river14 = spot(12, 3, mark("mistake", 0.14));
+  river14.d.ev = [10, 7]; // 14% behind by its own figures as well
+  const j = keep("93", [flop, river14]);
   assert.deepEqual(known(j.h, j.key).map((y) => y.g.grade), ["best", "mistake"]);
 });
 

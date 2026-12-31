@@ -192,7 +192,7 @@ export function lifetime(sessions) {
 /** The answers of a session that went into its totals. */
 const judged = (s) => (s.hands || []).filter((a) => a?.d === "play" && GRADES[a.g] && counts(a.g));
 /** The rules of guessed-answers.js that the totals of a table go by. */
-export const CLEAN = 3;
+export const CLEAN = 4;
 /**
  * The totals of a table saved before the app knew which answers it had graded by a guess (guessed-answers.js), without those answers.
  * They were added up as they came, so the table's own sessions are looked up again: the newest at such a table, as far back as
@@ -304,13 +304,13 @@ function graded(x, d, i, log = null) {
   const real = say(x.did);
   if (isHint(d)) return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: null, hint: true, why: HINT_SAY });
   const near = real.to !== undefined && d.acts[i].to !== undefined && off(real.to, d.acts[i].to) > 0.12;
-  return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: g.loss, tied: g.tied, why: rare || (turnDoubt(d) ? TURN_SAYS : "") || (near ? `Your size was graded as ${inWords(d.acts[i])}, the nearest one solved.` : "") });
+  return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: g.loss, tied: g.tied, ...(g.anySize && { anySize: true }), ...(g.under && { under: g.under }), ...(g.wrongSize && { wrongSize: true }), why: rare || (turnDoubt(d) ? TURN_SAYS : "") || (near ? `Your size was graded as ${inWords(d.acts[i])}, the nearest one solved.` : "") });
 }
 const inWords = (a) => (a.allin ? "all-in" : `${Math.round(a.to * 10) / 10} bb`);
 
-/** What a stored attempt keeps. `rg`: a turn or river whose ranges come from a stored flop (guessed-answers.js). Null when there was nothing to grade against. */
+/** What a stored attempt keeps. `rg`: a turn or river whose ranges come from a stored flop, `tq`: a river after a turn that leaves no doubt who holds what (guessed-answers.js). Null when there was nothing to grade against. */
 export function toAttempt(x, id) {
-  return x.state === "graded" ? attempt({ ...x.d, drill: "play" }, x.i, { x: { hand: id, line: x.line, did: x.did, ...(x.street > 1 && !x.hint && { rg: 1 }) } }) : null;
+  return x.state === "graded" ? attempt({ ...x.d, drill: "play" }, x.i, { x: { hand: id, line: x.line, did: x.did, ...(x.street > 1 && !x.hint && { rg: 1 }), ...(x.street === 3 && !x.d.led && { tq: 1 }) } }) : null;
 }
 
 /* ---------- before the flop ---------- */

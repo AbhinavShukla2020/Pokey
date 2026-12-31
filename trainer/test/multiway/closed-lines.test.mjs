@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { load, stop } from "../tutor/app.mjs";
 
 const [L, D, M, W, MW, C, G, H, R, X, Live, S, Card, F, Lead, T] = await Promise.all(["multiway-lib", "drills", "model", "why", "multiway", "cards", "guessed-answers", "how-exact", "retest", "crowd", "multiway-live", "lesson-spots", "tutor-spotcard", "tutor-facts", "tutor-lead", "tutor-spot"].map((f) => load(`${f}.js`)));
+L.TURNS.shown = true; // turns are not shown for now (hidden-turns.test.mjs); what is tested here has to hold once they are again
 const { MULTI_LESSONS } = await load("multiway-lessons.js");
 const { LESSONS } = await load("lessons.js");
 const { endlessMix } = await load("mix.js");

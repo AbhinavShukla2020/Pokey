@@ -315,9 +315,9 @@ async function question(a, env) {
   return { el: box, get say() { return at().say || "A question is being worked out."; } };
 }
 const NONE = "I have no further question on this hand that is worth asking and that the solver has a sure answer to.";
-/** A right bet on a flop whose size Practice marks as wrong: the coach says the same. {is: "big", better: index}, or null. Turns and rivers have it in grade() already. */
+/** A right bet whose size Practice marks as wrong, on a flop or a turn: the coach says the same. {is: "big" | "small", better: index}, or null. */
 export function flopSize(d, i) {
-  const g = d.street === 1 && gradeAnswer(d, i);
+  const g = d.street > 0 && gradeAnswer(d, i);
   return g && wrongSize(g) ? { is: tooWhat(d, i, g.size), better: g.size.best } : null;
 }
 /** The solver's play as the hand goes on with it: the kind it takes most, then the size. Check 40%, bet 30% and bet 30% is a bet. */
@@ -342,7 +342,7 @@ async function verdict(a, env) {
     fill(box, frame(`Question ${a.n}`, "",
       size ? h("div.tm-verdict", { role: "status", class: "warn" }, icon("near"), h("b", "Right play, wrong size"), h("span", `The bet is too ${size.is === "small" ? "small" : "big"}. Better: ${low(l[size.better] || l[best])}.`))
       : h("div.tm-verdict", { role: "status", class: toneOf(g) }, icon(markOf(g)), h("b", labelOf(g)), h("span", g.anySize ? "Which size is best cannot be told here." : costWords(q, i))),
-      !isRight(g) && i !== best && h("p.tm-line", "Better: ", h("b", [...new Set([best, ...betterThan(thin(q), i)])].filter((j) => j === best || kindOf(acts[j]) !== kindOf(acts[best])).map((j) => low(l[j])).join(" or ")), "."),
+      !size && !isRight(g) && i !== best && h("p.tm-line", "Better: ", h("b", [...new Set([best, ...betterThan(thin(q), i)])].filter((j) => j === best || kindOf(acts[j]) !== kindOf(acts[best])).map((j) => low(l[j])).join(" or ")), "."),
       said?.el || (kept ? h("div.th-said", { class: kept.t }, h("div.th-words", h("h3", kept.h), kept.l.map((t) => h("p", String(t))))) : at().gave || at().why ? h("p.tm-line.soft", "There is no verdict on your reason yet. If you left while it was being checked, it stays without one.") : h("p.tm-line.soft", "You gave no reason, so only the play is judged. A right play for no reason does not help you in the next hand.")),
       reasonBlock({ lines, tip, nums }), toldActs(acts, told(q), { ev: settings().showEv && q.ev, pot: q.s ? q.pot : undefined, chosen: i }), restWords(q),
       isLast() && w.steps.length < MOST && h("div.tm-foot", h("button.btn.small.main", { type: "button", onclick: () => chat.live || !isLast() || chat.send(DEEPER) }, DEEPER)),
