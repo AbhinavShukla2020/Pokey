@@ -269,7 +269,7 @@ function dailyFeed(todo) {
     const d = own && own.available !== false && (!onlySure() || SURE.has(own.id)) && (!step || step.drills.includes(own.id)) ? own : pickOf(within(DRILLS.filter((x) => !x.street === !(own?.street && canPost())), step));
     return Object.assign(await d.make({ ...opt, ...tuned(pr, d), wide: false }), { item: it });
   };
-  const ready = (it) => it.t === "ask" || (it.t === "card" ? !store.get("cards", it.card)?.attempt.s : !drill(it.id)?.street || drill(it.id).quick);
+  const ready = (it) => it.t === "ask" || (it.t === "card" ? !store.get("cards", it.card)?.attempt.s : !drill(it.id)?.street || drill(it.id).quick || drill(it.id).ready);
   const take = (hurry) => {
     const i = hurry ? left.findIndex(ready) : 0;
     return left.splice(Math.max(0, i), 1)[0];
@@ -298,7 +298,7 @@ function dailyFeed(todo) {
     await new Promise((r) => setTimeout(r, 5000));
     return waiting() ? leadUp(drill(now?.id)?.street ? drill(now.id) : drill("cbet-ip")).make({ ...opt, wide: false }) : null;
   }, (signal) => {
-    const d = left.map((x) => drill(x.id)).find((x) => x?.street && !x.quick);
+    const d = left.map((x) => drill(x.id)).find((x) => x?.street && !x.quick && !x.ready);
     return d ? stock(d, { signal, wide: false }, 1) : false;
   });
   /** A place in the plan for one more spot of a drill: that of a new spot of the same drill, or null when none is left. */
