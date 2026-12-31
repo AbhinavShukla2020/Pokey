@@ -22,6 +22,7 @@ import { HandSolve, doubtSay, howSureAll, unsure, verdict } from "./hand-solve.j
 import { ownLesson } from "./hand-story.js";
 import { THUMB, factLines, knownOf, thumb } from "./no-verdict.js";
 import { JUDGEMENT } from "./low-stakes.js";
+import { thenLine } from "./leak-then.js";
 import { CASES, docs, forgetJudged, judge, kept, keyOf, mine, ownLeaks, rankOf, sameThing, waiting } from "./own-hands.js";
 import { actBars } from "./progress-parts.js";
 import { LEAN } from "./lean.js";
@@ -195,7 +196,7 @@ export function show(root, { key, open, close, exit = close }) {
       const one = (l, n) => {
         const p = plainly(l.id);
         const t = beside(l);
-        const body = [h("p", p ? `${p.what} ${p.why}` : l.detail), t ? h("p", t.say) : p && l.figure && h("p.soft", l.figure), h("p.hh-do", h("b", "Do this instead: "), l.fix), h("div.wrap", drill(l), see(l)), t && bars(t)];
+        const body = [h("p", p ? `${p.what} ${p.why}` : l.detail), thenLine(l, own.all, { own: true }), t ? h("p", t.say) : p && l.figure && h("p.soft", l.figure), h("p.hh-do", h("b", "Do this instead: "), l.fix), h("div.wrap", drill(l), see(l)), t && bars(t)];
         // The costliest one is what to work on; the others are one tap away.
         return n ? h("details.hh-habit", h("summary", l.title), body) : h("article.hh-habit", h("h3", l.title), body);
       };

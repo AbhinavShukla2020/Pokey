@@ -220,10 +220,14 @@ const PARTS = [[0.33, "A third of the pot"], [0.5, "Half the pot"], [0.75, "Thre
 const sizeSay = (a, pot) => (a.allin ? null : PARTS.find(([x]) => Math.abs(a.to / pot / x - 1) < 0.06)?.[1] ?? null);
 /**
  * A hand that bets here nearly always, the size most of the raiser's bets have, which is also the best one for this hand, and another size
- * that costs enough to ask about (CLEAR) and that the app grades as an error. `want`: 0 when the smaller one should be right, 1 for the bigger one.
+ * that is wrong by the rule for the size of a turn bet (SIZE). `want`: 0 when the smaller one should be right, 1 for the bigger one.
+ * Never about a river: the rule failed its test there, 1.7% of its marks were false against 0.64% on turns.
  */
+/** The numbers of lateSize() (LATE_SIZE in model.js, branch size-coach): the hand picks this size less often than `seldom` and it is `wrong` of the pot or more behind its best one. */
+const SIZE = { seldom: 0.15, wrong: 0.04 };
 function askSize(got, is, used, rnd, want) {
   const { n } = got;
+  if (n.board.length !== 4) return null;
   const sizes = n.acts.map((a, i) => i).filter((i) => n.acts[i].t === "b" && sizeSay(n.acts[i], n.pot));
   const x = n.acts.findIndex((a) => a.t === "x");
   if (sizes.length < 2) return null;
@@ -233,7 +237,7 @@ function askSize(got, is, used, rnd, want) {
   for (const h of n.hands) {
     if (!is(read(COMBOS[h.c], n.board)) || sum(sizes.map((i) => h.freq[i])) < 0.85) continue;
     if (sizes.some((i) => h.ev[i] > h.ev[best]) || h.ev[best] <= h.ev[x]) continue;
-    for (const i of sizes) if ((h.ev[best] - h.ev[i]) / n.pot >= CLEAR) found.push({ h, other: i });
+    for (const i of sizes) if (h.freq[i] < SIZE.seldom && (h.ev[best] - h.ev[i]) / n.pot >= SIZE.wrong) found.push({ h, other: i });
   }
   const bigger = (f) => (n.acts[best].to > n.acts[f.other].to ? 1 : 0);
   for (const { h, other } of found.sort(() => rnd() - 0.5).sort((a, b) => (bigger(b) === want) - (bigger(a) === want))) {

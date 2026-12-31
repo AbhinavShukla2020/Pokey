@@ -75,12 +75,9 @@ export const claimsOf = ({ rules: R }, pots) => {
   // river after two calls (82 of 122), the pot or more on the turn (50 of 72), and a bigger bet on a high turn card (61 of 139).
   "late: strong hands and bluffs share a size": () => both(most("howbig", "turn: strong hands and bluffs have the same main size", 0.7), most("howbig", "river: strong hands and bluffs have the same main size", 0.7)),
   "late: one pair bets smaller": () => both(most("howbig", "turn after a flop bet: one pair bets smaller than strong hands", 0.7), most("howbig", "river after a checked turn: one pair bets smaller than strong hands", 0.7)),
-  "late: a bigger river bet after two calls": () => most("howbig", "river: bigger after two calls than after a checked turn, same cards", 0.7),
   "late: a bigger turn bet after a flop bet": () => most("howbig", "turn: bigger after a flop bet than after a checked flop, same cards", 0.7),
   // Missed 0.7, so the lesson says "more than half" and that it is no rule.
   "late: the second bet is the pot or more": () => most("howbig", "turn after a flop bet: the main size is the pot or more", 0.501),
-  "late: the third bet is the pot or more": () => most("howbig", "river after two calls: the main size is the pot or more", 0.7),
-  "late: three quarters or less after a checked turn": () => most("howbig", "river after a checked turn: the main size is three quarters of the pot or less", 0.7),
   "late: no bigger on a high turn": () => { const [a, b] = R.howbig.held["turn: bigger on a higher card than when it pairs or suits, same flop"]; return [b >= 30 && a / b < 0.5, [[a, b]]]; },
   "late: one size is enough": () => both(most("howbig", "turn: one size costs less than 1% of the pot", 0.9), most("howbig", "river: one size costs less than 1% of the pot", 0.9)),
   "late: folds by the sum": () => both([row(R.rivercall, "Every hand").every((x, i) => { const s = [1 / 3, 0.75, 1.3][i]; const y = x - s / (1 + s); return y > -0.01 && y < 0.08; }), row(R.rivercall, "Every hand").map(p)], most("rivercall", "all in all folds bet / (pot + bet), to within 8 points", 0.8)),

@@ -257,11 +257,13 @@ export const focusesOf = (p) => (Array.isArray(p?.focuses) ? p.focuses.filter((f
  * sees most of the gains, 3 of 400 fresh simulated players who changed nothing were told of one within six weeks with the spots practice deals from the start, and 3 of 300 with all spots.
  * Of 150 who always fold too much on rivers it was 6.
  */
-const GAIN = 3.6;
+export const GAIN = 3.6;
+/** Chances to go wrong that way that both sides need, and how much of it has to be spots that both have. */
+export const FAIR = { n: 25, share: 0.6 };
 export function gains(plan, { sessions, analysis: a }) {
   const all = flatten(sessions);
   return focusesOf(plan).map((f) => ({ ...f, ...gainOf(f.id, all, f.at), still: [...(a?.leaks || []), ...(a?.signs || [])].some((l) => l.id === f.id) }))
-    .filter((g) => g.now && g.now.n >= 25 && g.before.n >= 25 && g.share >= 0.6 && g.z >= GAIN).sort((x, y) => y.z - x.z)
+    .filter((g) => g.now && g.now.n >= FAIR.n && g.before.n >= FAIR.n && g.share >= FAIR.share && g.z >= GAIN).sort((x, y) => y.z - x.z)
     .map((g) => ({ ...g, text: `Before it was your focus this went wrong ${g.before.o} times in ${g.before.n} chances, lately ${g.now.o} in ${g.now.n}.${g.still ? " It still costs you." : ""}` }));
 }
 /**
