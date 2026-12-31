@@ -65,6 +65,25 @@ const CASES = [
     if (dir) await p.screenshot({ path: `${dir}/mm-${name}-${width}-${theme}.png` });
     await p.close();
   }
+  // A river hand that longer solves turned around: that is said once, in the reason, and neither the verdict nor the figures say it again.
+  for (const hand of ["3c3d", "7c7d"]) {
+    const p = await b.newPage({ viewport: { width: 390, height: 844 }, colorScheme: "dark" });
+    p.on("pageerror", (e) => ok(false, e.message));
+    await p.goto(url + "#practice");
+    await p.waitForSelector(".pr-day");
+    await p.evaluate(async (hand) => {
+      const [L, W, M, C] = await Promise.all(["multiway-lib", "multiway", "model", "cards"].map((f) => import(`/js/${f}.js`)));
+      const v = (await L.openPot("co-btn-bb-Kd8c5h")).place("2.0.2");
+      (await import("/js/app.js")).go("practice", { attempt: M.attempt(W.decision(v, C.parse(hand).reverse(), { drill: "mw-river" }), 1) });
+    }, hand);
+    await p.waitForSelector(".pr-fb .co-lead");
+    await p.click('[data-fold="numbers-hand"] summary');
+    const said = (await p.innerText(".pr-fb")).replace(/\s+/g, " ");
+    ok((said.match(/Solved again for longer/g) || []).length === 1 && /^Solved again for longer/.test(await p.innerText(".co-lead")), `${hand}: that it was solved again is said once, first in the reason`);
+    ok(/Uncertain This does not count for or against you/.test(said), `${hand}: the verdict says what follows from it: ${said.slice(0, 60)}`);
+    if (dir) await p.screenshot({ path: `${dir}/mm-again-${hand}.png` });
+    await p.close();
+  }
   // Turns with several players are hidden on purpose: no share, no price and no grade can come out of one, and what is said names the plays only.
   const p = await b.newPage();
   await p.goto(url + "#practice");

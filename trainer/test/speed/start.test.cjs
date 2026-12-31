@@ -92,13 +92,13 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
       await c.close();
     }
     c = await context({ fresh: true });
-    await set({ stall: "data/" });
+    await set({ stall: "data/(charts|engine)" }); // only these: a browser asks for six files at a time, and the words of the first answer must not wait behind five others
     p = await visit(c);
     await p.click(".ld-play");
     ok(await p.waitForSelector(".playing .hm-hand button.act", { timeout: 5000 }).then(() => true, () => false), "a first visit plays a hand before the solver has arrived");
     await p.waitForTimeout(400);
     await p.click(".hm-hand button.act");
-    ok(/reasons are loading/.test(await p.innerText(".hm-after")) && (await p.locator(".told").count()) === 1, "  it is answered and graded, and says that the reasons are on their way");
+    ok((await p.waitForSelector(".hm-after .co-lead", { timeout: 5000 }).then(() => true, () => false)) && (await p.locator(".told").count()) === 1, "  it is answered and graded, with the reasons there, though no chart and no engine has arrived");
     await shot(p, "early-hand");
     await c.close();
     c = await context({ fresh: true });
@@ -109,10 +109,10 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     await p.waitForTimeout(400);
     await p.click(".hm-hand button.act");
     const more = p.locator(".hm-after").getByRole("button", { name: "Try again" });
-    ok(await more.waitFor({ timeout: 40000 }).then(() => true, () => false), "  without charts it says that the reasons did not arrive");
+    ok(await more.waitFor({ timeout: 40000 }).then(() => true, () => false), "  without charts it says that the tutor did not arrive");
     await set({});
     await more.click();
-    ok(await p.waitForSelector(".hm-after .co-lead", { timeout: 40000 }).then(() => true, () => false), "  and they come once the connection is back");
+    ok(await p.waitForSelector(".hm-after [data-fold=tutor]", { timeout: 40000 }).then(() => true, () => false), "  and it comes once the connection is back");
     await c.close();
 
     for (const [hash, sel, name] of [["#practice", ".pr-big", "Practice"], ["#study", "#main .grid13", "Study"]]) {

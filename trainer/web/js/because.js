@@ -346,7 +346,7 @@ export function because(d, i) {
     : best.t === "f" ? folding(d, m, m.bets[alt], out, slight(d) * stake) : calling(d, m, m.bets[alt], out, gap, stake));
   const none = slight(d, gap > 0 ? alt : undefined);
   const line = gap > 0 && alt === i ? wrongLine(d, i) : margin(d); // the very line of grade(), or the text would call a choice good that is marked an inaccuracy
-  const open = byRanges(d, gap / stake);
+  const open = byRanges(d, gap / stake, alt);
   const late = open && d.street > 1; // too much to call it close
   const short = open ? `${cap(rangesSay(d))} that` : "That is less than this solution can be off";
   if (margin(d) > none && gap / stake < line && Math.abs(gap) / stake >= none && two(gap) !== "0") {
