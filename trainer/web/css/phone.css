@@ -219,3 +219,5 @@ details>summary:not(.ck-list *)::after{content:"";flex:none;width:8px;height:8px
 @media(max-width:760px){.playgo::before{content:"";position:absolute;inset:-22px 0 100%;background:linear-gradient(#0000,var(--bg));pointer-events:none}}
 /* the line under the name of the spot has its place from the start, so the table keeps its top edge when the answer comes; both are small enough to leave the table its height */
 @media(max-width:760px) and (min-height:701px){.pr:not(.over) .pr-spot.pr-spot{height:38px}.pr:not(.over) .pr-spot b{font-size:18px;line-height:1.15}.pr:not(.over) .pr-spot span{font-size:14px;line-height:1.2}}
+/* the name of the drill stays on one line once there is a score beside it: what was lost stands in the summary */
+@media(max-width:480px){.pr-bar .pr-stats :is(.pr-lost,small){display:none}}
