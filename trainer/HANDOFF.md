@@ -106,6 +106,9 @@ RUN is the folder of the solver job (`flops/`, `ledger.jsonl`), LIVE the answer 
 
 "Turn cards" in Study does not grow with it: its figures need every turn solved (`turns.mjs`). It says how many flops they rest on, which stays true.
 
+**When a folder of `data/` gets new names for all its files** (`SWITCHED` in `pack.mjs`), do one or two folders a release, since old and new files stand together for a moment. Run `batches.mjs` on
+the real LIVE first. Not tried yet: the js and css files are more than half of all files; one file for each screen would save about 200.
+
 ### The flop library
 
 `trainer/library.json` is the plan: 18 matchups at 100 bb, up to 36 flops each, 408 in all. The flops are solved in the

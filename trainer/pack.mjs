@@ -104,9 +104,10 @@ export function together(list, most = TOGETHER) {
 
 /**
  * The folders of data/ whose files are of that size already. The others are cut as they were before, to the last byte, so that their names stay. A folder that comes in here
- * gets new names for all its files, and a version holds old and new ones together while it is published: one or two folders a release ("next", "multi", "flops"; HANDOFF.md).
+ * gets new names for all its files, and a version holds old and new ones together while it is published: one or two folders a release (HANDOFF.md).
+ * "flops" stays out: with the large files a slow phone opens a flop in 0.74 s in place of 0.52 (measured Dec 30), and it would save about 70 files.
  */
-export const SWITCHED = ["next"];
+export const SWITCHED = ["next", "multi"];
 const BEFORE = 800e3;
 
 /** The last files of the pots, where they are far from full, go together: what comes in here has flops of one pot in each file. */
