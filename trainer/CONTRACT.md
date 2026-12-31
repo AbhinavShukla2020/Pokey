@@ -709,7 +709,10 @@ finer solves yet and is to be replaced by the rule that is. Flops: `sizeMark` of
 * **Said**: `sizeRows()` the two verdicts; that a size cannot be judged once a visit; `sizesOffer()` once ever to who answers without sizes. The reason is `sizeLine()` in `plain.js` from `sizeWhy()`: the largest of what the bigger bet wins from worse hands, saves or loses against better ones, and
   makes fold; no reason where none makes up most of the difference. Each sentence has a rule under `SIZES` in `test/tutor/plain-claims.mjs`.
 * **The drill "How much to bet"** (`how-much` in `late-drills.js`): the bet is given (`d.howMuch`: the indices on the buttons), whatever "Answer with" is set to. Only hands solved ahead, for which `oneSize()` finds one fine size and all others wrong. `node late-pack.mjs sizes` finds them in `data/late/`
-  without solving and keeps which size is right (`slot`); Practice draws the slot first, so small, middle and big are right equally often. After a change of the size rule run it again; a hand whose answer no longer holds is passed over when dealt. `node late-pack.mjs habits` measures one-size habits.
+  without solving and keeps which size is right (`slot`); Practice draws the slot first, so small, middle and big are right equally often. After a change of the size rule run it again; a hand whose answer no longer holds is passed over when dealt. `node late-pack.mjs habits` measures one-size habits. Only hands are taken where `sizeLine()` can say of every other size what it does worse.
+  A missed one comes back as a question of size (`alike`, `replay`).
+* **Progress, "Your bet sizes"** (`sizing()` in `js/reasoning.js`): right bets on turns and rivers whose size could be judged. "Too big" is held against the bets where one could have been too big. A habit needs `HABIT` misses that slips explain with less than `LUCK`;
+  an answer from the drill is expected to go wrong as often as a guess, and one direction has to stand out from the other.
 
 ## How often one bets (`js/lean.js`)
 

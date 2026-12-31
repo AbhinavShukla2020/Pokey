@@ -118,7 +118,9 @@ export function sizing(answers) {
   const [big, small, both] = ["big", "small", "both"].map(of);
   const kind = (x, other) => {
     const [n, m] = [x.bad.length, x.l.length];
-    const usual = other && other.l.length ? Math.max(0.25, (other.bad.length + 1) / (other.l.length + 4)) : 0.25;
+    // What a player without a lean gets wrong: one in four, but in the drill, where only one size is right, about what a guess does.
+    const plain = m ? x.l.reduce((s, y) => s + (y.a.d === "how-much" ? (x.id === "both" ? 0.65 : 0.5) : 0.25), 0) / m : 0.25;
+    const usual = other && other.l.length ? Math.max(plain, (other.bad.length + 1) / (other.l.length + 4)) : plain;
     const p = m ? luck(n, m, Math.min(0.9, usual)) : 1;
     const on = [2, 3].filter((s) => x.bad.filter((y) => y.a.s === s).length >= 0.8 * n);
     // One street is named only where the other one gave as good a chance to go wrong.

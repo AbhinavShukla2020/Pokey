@@ -33,6 +33,7 @@ import { CHECKED_RAISES, SURE, checkedThree, onlySure, sureLine } from "./trust.
 import { loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
+import { sizeLine as sizeSay } from "./plain.js";
 import { give, nameOf, readyFor, readyIds, readyList, readyStreets, turned } from "./late-ready.js";
 import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
 import { lookOf, raiserOf, sayings } from "./habits.js";
@@ -833,12 +834,14 @@ async function walkTrail(tree, steps) {
   }
   return trail;
 }
+/** For "How much?": can the app say of every other size what the right one does better, from the hands that call and fold? */
+const saysSize = (d) => ((s) => !!s && s.of.every((i) => i === s.best || sizeSay(fair(d, s.best), s.best, i)))(oneSize(d));
 /** The decision for one hand there, or null where Practice would not deal it: played too seldom, a solution that contradicts itself, or no clear reason to give (`why`). */
 export async function lateDeal(entry, steps, c, drill, { why = true, how = {} } = {}) {
   const tree = await bookOf(entry);
   const p = (await solved(tree, steps, how)).player;
   const d = await postDecision(entry, steps, [...COMBOS[c]].reverse(), await walk(entry, steps, p, c, how), { drill });
-  if (d.proxy || d.rough || d.acts.some((_, i) => doubtful(d, i)) || (why && !(await hasReason(d)))) return null;
+  if (d.proxy || d.rough || d.acts.some((_, i) => doubtful(d, i)) || (why && !(await hasReason(d))) || (why && drill === "how-much" && !saysSize(d))) return null;
   d.hard = hardnessOf(d);
   return d;
 }
@@ -1558,7 +1561,12 @@ export async function wholeFlop(p, { entry, p: i }, { signal, onProgress } = {})
  * size, all-in on every river): withAnswer() finds the player's own among them, and to be dealt again none is needed. But the key names the way there by the
  * places of the actions, so where one of them has another size now it leads to another spot. The pot tells. `how.exact`: only with the very same choices, for whoever goes by their places.
  */
-export async function replay(a, how = {}) {
+export async function replay(a, how) {
+  const d = await replayed(a, how);
+  const s = d && a.d === "how-much" ? oneSize(d) : null; // the drill "How much?": with its question
+  return s ? Object.assign(d, { howMuch: s.of }) : d;
+}
+async function replayed(a, how = {}) {
   const [id, path] = String(a?.k || "").split("|");
   const cards = a?.c;
   if (!Array.isArray(cards) || cards.length !== 2) throw new Error("This hand was saved without its cards.");
@@ -1695,6 +1703,8 @@ async function moved(a, was, opt) {
 }
 async function alike(a, opt) {
   try {
+    // A missed size comes back as a question of size, whatever the player answers with.
+    if (a.d === "how-much" && drill(a.d).available) return await drill(a.d).make({ signal: opt.signal, now: opt.now, avoid: opt.avoid, flops: opt.flops });
     if (String(a.k).startsWith("mw|")) return await similarMulti(a, opt);
     if (String(a.k).startsWith("pf|")) {
       const was = await replay(a);
