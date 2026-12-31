@@ -43,6 +43,43 @@ const ok = (x, t) => { if (!x) bad++; console.log(x ? "ok  " : "FAIL", t); };
       ok(false, `${kind}: ${what}: ${String(e).slice(0, 200)} ${(await p.innerText("#main")).replace(/\s+/g, " ").slice(0, 200)}`);
       await p.unroute(file);
     }
+    // The two lists and the hands solved ahead are kept once they are here: a page of its own for each, on which they never came.
+    for (const [what, file, screen, opt, there] of [
+      ["the list of flops", "**/data/flops/index.json", "study", { mode: "flops" }, "text=What each hand does"],
+      ["the list of multiway pots", "**/data/multi/index.json", "study", { mode: "multi" }, "text=/raised pot/i >> visible=true"],
+      ["a report's figures", "**/data/flop-hands.json", "study", { mode: "flops", hands: true, match: "btn-bb" }, ".hr-row"],
+    ]) {
+      const p = await (await b.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" })).newPage();
+      p.on("pageerror", (e) => ok(false, `${kind}: ${what}: ${e.message}`));
+      await p.addInitScript(() => (window.pokeyLong = 1500));
+      await p.route(file, () => {});
+      try {
+        await p.goto(url, { waitUntil: "commit" });
+        await p.waitForSelector("nav");
+        await go(p, screen, opt);
+        const again = p.locator("#main").getByRole("button", { name: "Try again" });
+        await again.waitFor({ timeout: 20000 });
+        const text = (await p.innerText("#main")).replace(/\s+/g, " ");
+        ok(/connection/i.test(text) && !/abort|timed out|signal/i.test(text), `${kind}: ${what} gives up: ${/[^.?!]*connection[^.]*\./i.exec(text)?.[0].trim()}`);
+        await p.unroute(file);
+        await again.click();
+        await p.locator("#main").locator(there).first().waitFor({ timeout: 20000 });
+        ok(true, `${kind}: ${what}: Try again helps`);
+      } catch (e) {
+        ok(false, `${kind}: ${what}: ${String(e).slice(0, 200)} ${(await p.innerText("#main").catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`);
+      }
+      await p.context().close();
+    }
+    // A hand solved ahead has a way out of its own: when its file does not come, the app looks for a hand and solves it here.
+    const r = await start(1500);
+    let asked = 0;
+    await r.route(/data\/late\/\d+\.json/, () => void asked++);
+    await r.evaluate(async () => (await import("/js/late-ready.js")).readyList());
+    await go(r, "practice", { drill: "river-catch" });
+    const dealt = await r.locator(".pr-dock .act >> visible=true").first().waitFor({ timeout: 120000 }).then(() => true, () => false);
+    ok(asked > 0 && dealt, `${kind}: hands solved ahead do not come (${asked} asked for): one is solved here in their place`);
+    if (!dealt) console.log((await r.innerText("#main")).replace(/\s+/g, " ").slice(0, 300));
+    await r.context().close();
     // Once with the real waiting time.
     const q = await start();
     await q.route("**/data/turns/btn-bb.json", () => {});

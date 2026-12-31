@@ -18,6 +18,7 @@ import { KINDS } from "./range-score.js";
 import { RARE, isAggro } from "./model.js";
 import { FEW, sizeOf } from "./facing.js";
 import { sum } from "./util.js";
+import { json } from "./files.js";
 
 export const POTS = ["btn-bb", "co-bb", "hj-bb", "utg-bb"];
 /** A kind of hand that is dealt less often than this on a flop, out of all hands there, is no guide to that flop. */
@@ -26,7 +27,7 @@ const FIELDS = 6;
 
 let data;
 /** {id: figures by decision}. */
-export const load = () => (data ??= fetch(new URL("../data/flop-hands.json", import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("The figures for this did not arrive. Try again in a moment.")))).then((j) => j.flops).catch((e) => ((data = undefined), Promise.reject(e))));
+export const load = () => (data ??= json(new URL("../data/flop-hands.json", import.meta.url), "This page").catch((e) => Promise.reject(e.away ? e : new Error("The figures for this did not arrive. Try again in a moment."))).then((j) => j.flops).catch((e) => ((data = undefined), Promise.reject(e))));
 
 /**
  * [share of all hands in thousandths, then in percent: passive, aggressive, passive play wrong, every other play wrong, both right] for each of KINDS, one behind the other.

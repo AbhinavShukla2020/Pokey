@@ -39,6 +39,7 @@ import { className, classOf } from "./cards.js";
 import { isAggro, kindOf, readAct, readPreKey } from "./model.js";
 import { TIED, bothWays, unmeasured, loadBB, recordOf, recordsFor, sayBB, sayUp, threeBetOf, turnedBB, upFor, oftenOff } from "./bb-exact.js";
 import { pct } from "./util.js";
+import { ask } from "./files.js";
 
 const KNOWN = 0.05; // bb: an error above this is too much to say anything
 /** What the app makes of one measured hand. `was`: how often the chart raises it. */
@@ -56,7 +57,7 @@ let list = null; // {stack, to, seats, by: {behind: [record per class]}}
 let asked;
 /** Loads both lists. Resolves to that of the opens. */
 export const closeOpens = () => Promise.all([opens(), loadBB()]).then(([l]) => l);
-const opens = () => (asked ??= fetch(new URL("../data/close-opens.json", import.meta.url))
+const opens = () => (asked ??= ask(new URL("../data/close-opens.json", import.meta.url))
   .then((r) => (r.ok ? r.json() : null))
   .then(async (m) => {
     if (!m?.marks) return (list = null);
