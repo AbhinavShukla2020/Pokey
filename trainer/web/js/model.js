@@ -151,28 +151,37 @@ export const margin = (d) => Math.max(reach(d), d.limits ? 0 : d.street === 1 ? 
  */
 export const LATE_LINE = 0.015;
 /**
- * From here on a seldom play is called wrong on a turn or river, as a share of what is at stake: 4% and 6% since 30 December 2026, before that LATE_LINE. On Practice's own hands, solved finer
- * and with more bet sizes, 1.8% of the marks on plays turned on turns and 2.4 to 4.2% on rivers with the old line (limit 1.5%), nearly all of them "wrong" said for a small loss; with these
- * 0.5%, and 0.9 to 1.7% (bot/eval/SIZE-LATE.md). Provisional: chosen on those hands, to be judged on others. They only take marks away; how bad a marked play is still goes by margin().
+ * From here on a seldom play is called wrong on a turn or river, as a share of what is at stake (LATE_LINE before 30 December 2026). Judged on 150 turns and 150 rivers of Practice's own kind that
+ * were not used to choose, solved finer and with about twice the bet sizes (bot/eval/SIZE-LATE.md; limits 1.5% of the marks false, 0.3% by a large mistake): turns at 4% pass, 0.6% and 0.2%. Rivers pass
+ * with the app's own ranges, 1.0% at 6%. With ranges from a finer turn they do NOT: 2.2% at 6%, 2.0% at 8%; most of what stays false there is called right and is not, which no line mends. 8% is
+ * the careful side until that is settled. How bad a marked play is still goes by margin().
  */
 export const TURN_WRONG = 0.04;
-export const RIVER_WRONG = 0.06;
+export const RIVER_WRONG = 0.08;
 export const lateLine = (street) => (street === 2 ? TURN_WRONG : street > 2 ? RIVER_WRONG : 0);
 /** In big blinds: up to here two plays are level, there is nothing to say of a loss. */
 export const LEVEL = 0.009;
 /** Is this a play the solver makes seldom, and not its favourite? */
 const seldomPlay = (freq, i) => freq[i] < Math.min(0.15, Math.max(...freq) - 1e-6);
 /** The grade kept with a turn or river answer from before today's line (lateLine), by the rule of today: `g` itself, or none. */
-export const lateGrade = (g, freq, i, street = 3) => (counts(g) && typeof g.share === "number" && freq?.[i] !== undefined && seldomPlay(freq, i) && g.share < lateLine(street) && g.loss > LEVEL ? { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: g.loss } : g);
+export const lateGrade = (g, freq, i, street = 3) => (counts(g) && typeof g.share === "number" && freq?.[i] !== undefined && seldomPlay(freq, i) && g.share < lateLine(street) && g.loss > LEVEL ? { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: g.loss, ...(g.share >= LATE_LINE && { ranges: "late" }) } : g);
 const reach = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot
   : Math.max(reached(d), d.street === 1 && d.view?.source === "live" ? LIVE_FLOP : 0) * (SPREAD[d.street] || 1));
 /** How often the solver makes this kind of play: on a stored flop all bets are one play. */
 const oftenKind = (d, i) => (roughSizes(d) ? sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === kindOf(d.acts[i]))) : d.freq[i]);
 /** From here on play `i` is called wrong: margin(), but for a seldom play in three pots on the flop (`wrong` in menu.js) and on turns and rivers (lateLine), which has to lose more. Without `i`: for any seldom play. */
 export const wrongLine = (d, i) => (d.street > 1 && !d.limits && (i === undefined || seldomPlay(d.freq, i)) ? Math.max(margin(d), lateLine(d.street)) : roughSizes(d) && d.view.wrong > 0 && (i === undefined || oftenKind(d, i) < 0.15) ? Math.max(margin(d), d.view.wrong) : margin(d));
-/** Why such a play has no grade though it loses more than the solution can be off, inside a sentence: it is the ranges that are not known so well. */
-export const byRanges = (d, share) => d.street === 1 && share >= margin(d) && share < wrongLine(d);
+/**
+ * Has such a play no grade though it loses more than the solution can be off? On a flop it is the ranges that are not known so well; on a turn or river other ranges or more
+ * bet sizes turned some of these marks (TURN_WRONG). `share` is what it loses. Then nothing may be said of a loss that is small or that the solution cannot tell: rangesSay() is the reason.
+ */
+export const byRanges = (d, share) => !d.limits && share >= margin(d) && share < wrongLine(d);
 export const RANGES_SAY = "other good preflop ranges could change";
+export const LATE_SAY = "other ranges or more bet sizes could change";
+/** Is a grade withheld for that reason on a turn or river? */
+export const lateOpen = (g) => g?.ranges === "late";
+/** The reason inside a sentence, for a decision or for a grade with `ranges`. */
+export const rangesSay = (x) => (x.street > 1 || lateOpen(x) ? LATE_SAY : RANGES_SAY);
 /** Is this a flop whose bet sizes are not reliable (menu.js)? Then sizes are not graded, and a play the solver seldom makes is never right for losing little. */
 export const roughSizes = (d) => d.street === 1 && !d.limits && d.view?.close > 0;
 /** What the tutor has to know about such a flop. */
@@ -187,7 +196,7 @@ const WAS = [0, 0.005, 0.005, 0.0015];
 export const tooFine = (a) => a?.s > 0 && a.off === undefined && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && !(a.np > 2) && !/^mw/.test(a.k)
   && a.l / a.pot < SPREAD[a.s] * Math.max(WAS[a.s], (a.d !== "play" && a.ac) || 0);
 /** What is said instead of a cost where there is no grade. `say` writes an amount of big blinds. */
-export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${RANGES_SAY}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
+export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${rangesSay(g)}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
 /** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
 export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 /** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
@@ -521,7 +530,7 @@ function graded(d, i, { simple = false } = {}) {
     const m = tell(i);
     // Behind, but by less than the solution can be off: neither right nor wrong. `near` is what it comes out behind.
     const line = limits ? m : Math.max(m, wrongLine(d));
-    if (f < Math.min(0.15, top - 1e-6) && share < line && share >= slight(simple ? { ...d, freq } : d, i)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: loss, ...(!limits && byRanges(d, share) && { ranges: true }) };
+    if (f < Math.min(0.15, top - 1e-6) && share < line && share >= slight(simple ? { ...d, freq } : d, i)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: loss, ...(!limits && byRanges(d, share) && { ranges: d.street > 1 ? "late" : true }) };
     let g = f >= top - 1e-6 ? "best" : f >= 0.15 || share < m ? "good" : share < Math.max(0.025, 2 * m) ? "inaccuracy" : share < Math.max(0.08, 3 * m) ? "mistake" : "blunder";
     if (g === "best" && share > Math.max(0.01, m)) g = "good";
     const same = (k) => (limits ? tell(k) : slight(d));

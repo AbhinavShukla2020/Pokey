@@ -38,6 +38,8 @@ def limit(l, most, n):
 top = lambda l: max(l, key=lambda x: (x['wrong'], x['d'] / x['e']))
 win = collections.defaultdict(lambda: collections.defaultdict(set)); [win[key(x)][bet3(x['spot'])].add(x['w']) for x in found]
 turned = {k for k, v in win.items() if len(v) == 2 and len(v[0]) == len(v[1]) == 1 and v[0] != v[1]}
+for k, v in win.items():  # turned round in some other way: neither hard nor easy as a pair, and the rule has no place for it
+    if k not in turned and len(set.union(*v.values())) > 1: by.pop(k, 0); print('left out, turns round otherwise:', sorted(k), [(x['spot'], x['w']) for x in found if key(x) == k])
 fails = lambda t: max(abs(a / (a + b) - .5) for a, b in t.values()) > .095  # 40 to 60%, with a little room
 order = sorted((top(l) for k, l in by.items() if l[0]['wrong'] >= 4 and k not in turned), key=lambda x: (x['wrong'], x['d'] / x['e']), reverse=True); worth = lambda x: sum(x['v'])
 ugly = [x for x in order if x['votes']['pretty'] <= 0]; nice = sorted((x for x in order if x['votes']['pretty'] > 0), key=worth, reverse=True)  # of the many where the prettier hand is right the most valuable hands stay

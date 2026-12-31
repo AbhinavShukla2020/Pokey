@@ -6,6 +6,7 @@ import { equity, guessed, preflop, sizeNote } from "./engine.js";
 import { columns, states, trained } from "./study-columns.js";
 import { hoverCard } from "./study-view.js";
 import { handFinder, toolbar, visited } from "./study-saved.js";
+import { notebook } from "./spot-note.js";
 import { comboOf, preDealer, quizPanel } from "./study-quiz.js";
 import { libraryIndex } from "./tree.js";
 import { deviceFlops } from "./menu.js";
@@ -13,6 +14,7 @@ import { mixFill, rangeGrid } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, onlyRow, readLine, resolve, sameLine, seg, shade, share, spotName, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
 import { go, icon } from "./app.js";
+import { CHECKED_RAISES, usualRaise } from "./trust.js";
 import { unit } from "./setup.js";
 import { BORROWED, beforeLojack, borrowed, tighter } from "./seats.js";
 import { eitherWay, mixSaid, openSay, saidShare, turnedSay } from "./close-opens.js";
@@ -50,6 +52,8 @@ let own = 0; // the table size chosen in "How you play", once taken over
 let state = { players: 6, stack: 100, line: ["f", "f", "f"], at: 3, k: null, seat: null, focus: null };
 
 export async function show(el, opt, ctx) {
+  if (opt.mine) return (await import("./pre-own.js")).show(el, opt, ctx);
+  if (opt.seats) return (await import("./pre-seats.js")).show(el, opt, ctx);
   if (opt.line || opt.players || opt.stack) {
     const players = SPOTS[opt.players] ? opt.players : 6;
     // Three to five players are a table of six whose first seats have folded: the solver has the same answers for both.
@@ -78,6 +82,7 @@ export async function show(el, opt, ctx) {
     spot: () => ({ name: `${spotName(state.line.slice(0, state.at), state.players)}, ${tableName(state.players)}, ${state.stack} bb`, sub: now?.log.filter((l) => l.a.t !== "f").map((l) => actSay(SEATS[state.players][l.seat], l.a)).join(", ") || "Nobody in yet", opts: { mode: "preflop", ...where(), at: state.at, k: state.k } }),
     text: () => topic(now, state.line.slice(0, state.at)).facts.join("\n"), undo: () => jump(past.undo()), redo: () => jump(past.redo()), can: () => [past.back, past.on], open: (x) => ctx.open(x.mode, x), restart: () => toLine([]),
   });
+  const book = notebook();
   const toLine = (line, more = {}) => set({ line, at: line.length, seat: null, focus: null, ...more });
 
   // A phone has no room for a heading over the chart, so there the list names the spot that is open.
@@ -267,7 +272,9 @@ export async function show(el, opt, ctx) {
     };
     const ask = h("div.wrap.wk-links");
     const drawAsk = () => fill(ask, tutorLink(async () => (seat === me ? says.told : (x) => x)(await topic(pf, line, state.k ?? undefined)), state.k === null ? "Ask the tutor" : `Ask about ${className(state.k)}`), ok && h("button.btn.small.quiz-start", { type: "button", onclick: quiz }, "Quiz me here"), drillLink(!lent && drillFor(line, state)),
-      onSheet(line) >= 0 && h("button.btn.small", { type: "button", onclick: () => go("opening", { seat: onSheet(line), from: "study" }) }, "Opening hands on one page"));
+      onSheet(line) >= 0 && h("button.btn.small", { type: "button", onclick: () => go("opening", { seat: onSheet(line), from: "study" }) }, "Opening hands on one page"), bySeat(line) && h("button.btn.small", { type: "button", onclick: () => ctx.open("preflop", { seats: bySeat(line), to: usualRaise(line, state.players, state.stack) || undefined, k: state.k ?? undefined }) }, "Every seat on one chart"));
+    /** The part of pre-seats.js this decision stands in, if any. */
+    function bySeat(l) { return onSheet(l) >= 0 ? "open" : CHECKED_RAISES.includes(usualRaise(l, state.players, state.stack)) ? "bb" : null; }
     /** Which of the four seats of opening-page.js is to act here, or -1. */
     function onSheet(l) { return state.players >= 6 && state.stack === 100 && l.length >= state.players - 6 && l.length < state.players - 2 && l.every((t) => t === "f") ? l.length - (state.players - 6) : -1; }
     /** Hands from this range as questions, with the chart covered until each is answered. */
@@ -341,7 +348,7 @@ export async function show(el, opt, ctx) {
     [owned(), play, says.el, lent && !first.lent && h("p.notice.lent", BORROWED), ask],
     [seat !== me && h("div.stackv", h("h3", `${names[seat]}'s range so far`),
       h("p.soft.num", `${handsIn(reach).toFixed(0)} combos, ${pct(handsIn(reach) / 1326, 1)} of all hands.`),
-      h("p.range-text", rangeText(reach) || "Nothing left.")), other(pf, line)]);
+      h("p.range-text", rangeText(reach) || "Nothing left.")), book.at(((s) => ({ key: `pre|${state.players}|${state.stack}|${line.join(" ")}`, name: s.name, sub: s.sub, opts: { ...s.opts, line: [...line], at: line.length, k: null }, open: (x) => ctx.open(x.mode, x) }))(bar.spot())), other(pf, line)]);
     explain();
   }
 

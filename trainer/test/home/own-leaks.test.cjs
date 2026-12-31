@@ -7,7 +7,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 /** n hands from the big blind: a call on the flop, then a bet on the turn. Every second one folds where the solver calls. The solver's answers are made up. */
 const seed = (p, n, every) => p.evaluate(async ([n, every]) => {
   const [store, { blank, toHistory, fromHistory }, { parse }] = await Promise.all(["store.js", "hand.js", "cards.js"].map((f) => import("/js/" + f)));
-  const v = `3|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
+  const v = `3t|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
   const cards = ["KhQd", "QhJh", "KsTs", "AhTd", "Jh9h", "AdQs", "KhJs", "Ts9s", "Ah9h", "QsTs"];
   const boards = ["Kc8d5s2h", "Qc7s3d2c", "Td8c4h2s", "Ac9c5d3s", "Js6c4d2h", "Qd9h6c2c"];
   const hands = [];
@@ -54,6 +54,8 @@ const seed = (p, n, every) => p.evaluate(async ([n, every]) => {
     await p.waitForSelector(".hh-habit .btn.main");
     ok(await fits(), at + "it fits");
     await shot("own-many");
+    const beside = (await p.locator(".hh-habits").innerText()).replace(/\s+/g, " ");
+    ok(!/undefined|NaN|per hour|win rate/.test(beside) && /with the same cards|Your table beside the solver/i.test(beside), at + "the table beside the solver, or how far it is: " + beside.slice(0, 700));
     const n = +/See (\d+) hands/.exec(many)[1];
     await p.click(".hh-habit .btn:not(.main)");
     await p.waitForFunction((k) => document.querySelectorAll(".hands .hand-row").length === Math.min(40, k), n);
@@ -82,7 +84,7 @@ const seed = (p, n, every) => p.evaluate(async ([n, every]) => {
   await p.waitForSelector(".mo-hands");
   await p.evaluate(async () => {
     const [{ keepOwn }, { blank }, { parse }, { go }] = await Promise.all(["handhistory.js", "hand.js", "cards.js", "app.js"].map((f) => import("/js/" + f)));
-    keepOwn({ ...blank({ n: 8, sb: 1, bb: 2, live: true }), hero: 6, cards: parse("AhJd"), board: parse("Jh7s4s2c9d"), acts: ["f", "f", "f", "f", "r5", "f", "f", "c", "x", "b3.5", "c", "x", "x", "x", "b13", "c"] }); // a stored flop
+    keepOwn({ ...blank({ n: 8, sb: 1, bb: 2, live: true }), hero: 6, cards: parse("AhJd"), board: parse("Jh7s4s2c9d"), acts: ["f", "f", "f", "f", "r5", "f", "f", "c", "x", "b3.5", "c", "x", "x", "b13", "f"] }); // a stored flop, and top pair folded on the river: a mistake by far, whatever the line is
     go("more", { page: "hands" });
   });
   await p.click(".hh-chores .btn:has-text('Work it out')");

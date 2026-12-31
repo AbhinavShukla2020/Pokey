@@ -41,7 +41,7 @@ export function limitOf(v, tree) {
 
 /* ---------- a place as a decision ---------- */
 
-function postDecision(at, c) {
+export function postDecision(at, c) {
   const { v, names, tree, steps } = at;
   const q = v.at(c);
   const t = sum(q.freq) || 1;
@@ -130,7 +130,7 @@ function certain(d, name) {
 }
 
 const SET = { title: "Your own strategy", text: "You set how this range plays, so there is no reason of the solver's to give. Follow an action to see the best answer to it.", kind: "set" };
-const STRAYS = "This is play against somebody who strays from the solver, not against a perfect player.";
+export const STRAYS = "This is play against somebody who strays from the solver, not against a perfect player.";
 
 export async function sayHand(at, k, only = null) {
   const v = at.v || at.multi;

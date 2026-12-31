@@ -77,5 +77,9 @@ test("the quiz deals those seats, first in, at every table", async () => {
       const d = await drill.make({});
       assert.ok(seats.includes(d.seats[d.hero.seat].name) && d.line.every((t) => t === "f") && d.seats.length === n, d.title);
     }
+    // With "Every kind of spot" on nothing changes: all of it is reliable, so no chart for the extra seats is needed.
+    globalThis.pokeyAllSpots = true;
+    assert.equal((await D.customDrill(quizSpec(seats, n)).make({})).seats.length, n);
+    globalThis.pokeyAllSpots = false;
   }
 });

@@ -160,7 +160,7 @@ test("the question about another hand says only which hand it is, whether the an
     for (let x; steps.length < A.MOST && (x = await A.nextStep(steps)); steps.push(x)) {
       if (!["near", "same"].includes(x.kind)) continue;
       kinds.add(x.kind);
-      assert.match(x.ask, /^Same seat, but you hold [2-9TJQKA]{2}[so]?\. What now\?$/);
+      assert.match(x.ask, x.d.street ? /^Same spot, but you hold \S+ \S+\. What now\?$/ : /^Same seat, but you hold [2-9TJQKA]{2}[so]?\. What now\?$/);
     }
   }
   assert.deepEqual([...kinds].sort(), ["near", "same"], "both kinds of question were seen");
