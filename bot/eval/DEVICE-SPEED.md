@@ -25,3 +25,14 @@ repeats, one thread, plugged in, lid open; the middle of the repeats. Distance m
 4. the value of the spot differs from the old solver's by no more than the two distances added up;
 5. the engine's memory after the solve is not larger on any turn, and on rivers by less than 2 MB (a turn needs ten times what a river does);
 6. two runs give the same bytes; every test of the solver passes; with the switch off the answers are those of the old engine.
+
+## Added on 30 December 2026, after the choosing spots and before any judged one
+
+`lazy` and `ahead` are out (choosing spots, time of the rounds to the app's goal against the old engine, 2 repeats): lazy:3, 5, 8 took 1.36, 1.26, 1.37 of the
+time on turns and 1.34, 1.53, 1.48 on rivers; alpha 1.5 looking ahead took 2.99 and 2.67. They need more rounds, and leaving branches out saves less than
+it costs. Alpha 2.3 needed still more rounds on the first turn (528 against 320). Their code is not kept.
+
+New candidate, found while looking for slow loops: **the library's solver**. Vector code written out by hand, a distance measured in one pass instead
+of four and tables of 16 bits were made and tested on 22 and 23 December for the stored flops (`b74aaf9`, `0675d8b`, `9fdd3ee`), on a line of branches that never came to
+next2, so the app's engine never had them. Ways: 32-bit and 16-bit tables, for turns; rivers stay at 32 bits. The limits above hold unchanged. Added to them: the time
+that counts is the whole of the app's own loop, measuring included, since the candidate changes what measuring costs.

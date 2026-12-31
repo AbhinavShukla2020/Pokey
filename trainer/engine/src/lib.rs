@@ -8,7 +8,7 @@ use pokey_bot::eval::{bit, eval, mask};
 use pokey_bot::game::{Action, Rake, State, BB};
 use pokey_bot::live::{Config, LiveSolver};
 use pokey_bot::rng::Rng;
-use pokey_bot::solver::{Act, Lean, Sizes, Solver, Spot, Step};
+use pokey_bot::solver::{Act, Lean, Sizes, Solver, Spot, Step, Width};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -132,6 +132,11 @@ pub fn turn_sizes() -> Sizes {
 }
 
 impl Engine {
+    /// The turn or river that is being solved, for programs that check it.
+    pub fn exact(&self) -> Option<&Solver> {
+        self.solver.as_ref()
+    }
+
     pub fn load(&mut self, bytes: &[u8]) -> Res<()> {
         self.bp = Some(Blueprint::parse(bytes).map_err(|e| e.to_string())?);
         Ok(())
@@ -349,7 +354,13 @@ impl Engine {
             self.flop = Some(s);
             return Ok(json!({"mb": mb.round()}));
         }
-        let s = Solver::new(spot, &sizes, &line).ok_or("one of the ranges is empty on this board")?;
+        let mut s = Solver::new(spot, &sizes, &line).ok_or("one of the ranges is empty on this board")?;
+        // Tables of 16 or 32 bits other than usual, for programs that compare the two.
+        match v["bits"].as_u64() {
+            Some(16) => s = s.with_width(Width::Half),
+            Some(32) => s = s.with_width(Width::Full),
+            _ => {}
+        }
         let mb = s.memory() as f64 / 1e6;
         if mb > num(v, "maxMb", 900.0) {
             return Err(format!("this spot would need {mb:.0} MB; use tighter ranges"));
