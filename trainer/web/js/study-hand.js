@@ -8,6 +8,7 @@ import { actions, fromHistory, inChipsOf, money, says, titleOf } from "./hand.js
 import { HandSolve, howSure, unsure, verdict } from "./hand-solve.js";
 import { adopt } from "./hand-results.js";
 import { sheet, sizesFor } from "./study-kit.js";
+import { deviceFlops } from "./menu.js";
 
 /** Imported hands (Review my hands), newest first, at most `most` that the solver can follow. */
 export function importedHands(most = 30) {
@@ -47,13 +48,22 @@ export function studyOpts(x, hand) {
   const lib = x.from === "library" && /^play-(.+)\|([\d.]*)$/.exec(x.n?.d?.key || "");
   if (lib) return { mode: "flops", id: lib[1], steps: lib[2] ? lib[2].split(".").map(Number) : [], k };
   if (!d.tree || !d.steps) return null;
-  const t = d.tree;
+  const [t, from] = laterOf(d);
+  if (!t) return null;
   const names = seatsOf(x);
   const title = `${names[0]} vs ${names[1]}, your hand`;
   const { riverBet, riverRaise } = t.late?.[3] || {};
   const sizes = { ...sizesFor(t.board.length - 2, t.start.pot, t.start.stacks), ...(t.late && { ...t.late[2], riverBet, riverRaise }), ...t.sizes };
-  const s = { board: t.board, names, title, pot: t.start.pot, stacks: t.start.stacks, ranges: t.start.reach, rake: true, own: true, ...(t.hint && { hint: true }), flop: sizes.flopBet || [], flopRaise: sizes.flopRaise || [], turn: sizes.turnBet || [], turnRaise: sizes.turnRaise || [], river: sizes.riverBet || [], riverRaise: sizes.riverRaise || [] };
-  return { mode: "solver", spot: s, tree: t, solve: true, steps: [...d.steps], at: d.steps.length, k };
+  const s = { board: t.board, names, title, pot: t.start.pot, stacks: t.start.stacks, ranges: t.start.reach, rake: true, own: true, ...(t.hint && { hint: true }), rare: t.began, flop: sizes.flopBet || [], flopRaise: sizes.flopRaise || [], turn: sizes.turnBet || [], turnRaise: sizes.turnRaise || [], river: sizes.riverBet || [], riverRaise: sizes.riverRaise || [] };
+  return { mode: "solver", spot: s, ...(!from && { tree: t }), solve: true, steps: d.steps.slice(from), at: d.steps.length - from, k };
+}
+/** The tree of a decision and where in its steps Study begins. Behind a flop solved on the device that is the turn, since Study has no such flops (menu.js): what both hold there rests on that flop, so it is an estimate. */
+function laterOf(d) {
+  const t = d.tree;
+  if (t.board.length > 3 || deviceFlops()) return [t, 0];
+  const j = d.steps.findIndex((s) => typeof s === "string");
+  const v = j < 0 ? null : t.cache.get(d.steps.slice(0, j + 1).join("."));
+  return v ? [{ board: v.board, start: { pot: v.pot, stacks: v.stacks, reach: v.reach }, sizes: { ...t.late?.[2], ...t.late?.[3] }, hint: true, began: v.rare }, j + 1] : [null, 0];
 }
 const seatsOf = (x) => x.d.seats.map((s, i) => ({ ...s, i })).filter((s) => !s.folded).sort((a, b) => a.i - b.i).map((s) => s.name);
 

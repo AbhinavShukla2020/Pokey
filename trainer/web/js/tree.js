@@ -34,6 +34,7 @@ export const LATE = { turn: { target: 0.002, maxMs: 15000 }, river: { target: 0.
 /** The same for a flop, where the device may solve one, and how near it has to come before anything of it is shown. */
 export const FLOP = { target: 0.003, maxMs: 180000, maxMb: 300, allinSpr: undefined }; // all-in at any depth is for rivers: it makes a flop many times larger
 export const ENOUGH = 0.005;
+const RIVERS = 24;
 
 let index;
 /**
@@ -142,6 +143,7 @@ export class NodeView {
  * A flop is solved only where menu.js allows it, with `sizes` or else MENU, and fails when it does not come within ENOUGH. `limit: {target, maxMs,
  * maxMb}` says how far to go for it; `patience` is the longest a turn or river may take, in ms, and `strict` holds turns and rivers to ENOUGH too.
  * `sizes` are the bets there may be, `late: {2: sizes, 3: sizes}` other ones for turns and rivers further on.
+ * `hint`: the ranges are only an estimate. `began`: the smallest share of a range that took any action before this tree, where that is known (`rare` of a NodeView).
  * `fine: {target, maxMs}` asks for more exact turns and rivers than usual, to compare two solutions.
  * With `lean` ({foe, bet, fold, raise, trust}, see engine.leanAgainst) every solution is then bent
  * into the best answer to an opponent who strays from equilibrium that way.
@@ -239,7 +241,9 @@ export class Tree {
   way(key) {
     const steps = key ? key.split(".") : [];
     while (/[cdhs]/.test(steps.at(-1) || "")) steps.pop();
-    if (!steps.length) return { rare: 1, seldom: [1, 1] };
+    // `began`: how seldom the line before this tree was, where one is known to have led to it. Under RARE everything in it is as uncertain as its start.
+    if (this.began < RARE) return { rare: this.began };
+    if (!steps.length) return { rare: this.began ?? 1, seldom: [1, 1] };
     const i = +steps.pop();
     const v = this.cache.get(steps.join("."));
     if (!v) return { rare: 1 };
@@ -335,7 +339,16 @@ export class Tree {
     };
     const under = key ? key + "." : "";
     if (again) for (const k of [...this.cache.keys()]) if (k !== key && k.startsWith(under) && !k.slice(under.length).match(/[cdhs]/)) this.cache.delete(k);
-    return read(steps, from);
+    const root = await read(steps, from);
+    if (from.board.length === 5) this.letGo(key);
+    return root;
+  }
+  /** A river takes about 2.5 MB. Of all but the newest RIVERS only the first decisions stay, as in runoutJob(); a later one is solved again when it is asked for. */
+  letGo(key) {
+    this.newest = [...(this.newest || []).filter((k) => k !== key), key];
+    if (this.newest.length <= RIVERS) return;
+    const old = this.newest.shift() + ".";
+    if (old !== ".") for (const k of [...this.cache.keys()]) if (k.startsWith(old) && k.slice(old.length).includes(".")) this.cache.delete(k);
   }
 
   /** Cards that can still come. */
