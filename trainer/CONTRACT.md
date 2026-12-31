@@ -640,6 +640,14 @@ Tests: `test/tutor/teach.test.mjs`, `test/tutor/teach.cjs` (browser), `test/tuto
   ones with an answer still to come, both without their answers but with what is `counted`: after a reload they are looked up again, and each decision counts once (`test/play/odd.test.cjs`).
 * `cfg.speed` is `relaxed`, `normal` or `quick`. It changes pauses only, never the solver's thinking time.
 
+What a hand or a session teaches is in `play-review.js` (words and choices, no page); play.js draws it.
+
+- "Look back" after a hand: how many decisions could be judged, what was right, every decision with its grade or why it has none, and one thing to remember from the dearest mistake. A decision that is not graded, or only an estimate, never makes the lesson. What is different against low-stakes players is marked as a judgement.
+- The end of a session tells the money and the play apart, shows the two decisions most worth work with their reason and a drill (`drillOf`, only what Practice offers now), and keeps up to ten hands with a mistake in My hands. Their `site` is "Against bots". They are left out of the totals and patterns there (`ownLeaks`), since only hands with a mistake are kept and the answers already count in Progress.
+- "Typical low stakes" (`mix`) is mostly calling stations with some tight and some solid players, and `meek()` lets none of them raise a river bet with less than a set. That is our picture of such players and the page says so.
+- Eight seats: while the charts for seven and eight seats are borrowed, nothing is judged in a hand where one of the extra first seats came in or the player sits there (`earlySeat`).
+- `T.cfg.money` writes amounts at this table in bb, $1/$2 or $2/$5. It changes no setting and no answer.
+
 ## Artwork
 
 * Every picture on the table's cloth takes its colours from the `:is(.felt, ...)` list in `app.css` (`--cloth*`, `--onfelt`) and from `--art-*` (edge, dim, seat, line, alt). Add a new surface to that list; do not colour it by hand.

@@ -75,6 +75,8 @@ export async function finishNote(x, open) {
     open(key);
   }, { title: "Finish the hand", use: "Review it", note: { ask: t.ask, hand: x.cards ? "" : x.hand, seat: t.seat, told: told(x), check } });
 }
+/** Hands from elsewhere in the app, those already here left alone: {added, known, full, lost}. */
+export const keepAll = (hands) => keep(hands);
 /** `hold`: a hand somebody just told stays for this visit even where the browser has no room for it. */
 function keep(hands, hold = false) {
   const have = new Set(kept().map(keyOf));

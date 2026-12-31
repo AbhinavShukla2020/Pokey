@@ -122,3 +122,8 @@ body:has(.playroom.on) #rail{display:none}body:has(.playroom.on) #main{padding:0
 
 /* a hand's decisions: the grade is the line on top, so one look finds the one to open */
 .playnotes button{border-top:3px solid var(--line)}.playnotes .g-ok{border-top-color:var(--ok)}.playnotes .g-warn{border-top-color:var(--warn)}.playnotes .g-bad{border-top-color:var(--bad)}
+.playafter{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.playafter .lookhand{min-width:0}.playafter .nexthand{min-width:0}
+.playreview .head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-inline-end:44px}.playverdict{font-size:19px;line-height:1.35;margin:0}.playlesson:empty{display:none}.playlesson h3{margin-top:14px}.playlesson p{margin:4px 0 0}.playtip{font-size:19px;line-height:1.35;font-weight:600}
+.playst{color:var(--soft);font-size:15px;min-width:56px}.playcostly{display:grid;gap:8px;margin-bottom:14px}.playcostly p{margin:0}.playtwo p{margin:4px 0 8px}.playkept{margin:0}
+.playkinds+.small{margin-top:10px}
+.playlesson .wrap{margin-top:12px}
