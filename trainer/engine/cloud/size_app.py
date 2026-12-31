@@ -27,7 +27,7 @@ PACK = pathlib.Path(sys.argv[1]).resolve() if LOCAL and len(sys.argv) > 1 else p
 NAME = "size-flop"
 POTS = {"btn-bb": "f f f R f c", "co-bb": "f f R f f c", "hj-bb": "f R f f f c", "utg-bb": "R f f f f c", "btn-bb4": "f f f R f R R c"}
 MENU = "four"
-CAP, ACCOUNT, SINCE = 6.0, 176.0, "2026-12-30"
+CAP, ACCOUNT, SINCE = 6.0, 200.0, "2026-12-30"
 RUST, STARTS, STARTUP, SECONDS = "1.100.1", 2, 120, 10800
 # GiB and cores: how many at once. With 8 cores where nothing else is said; the others are for one comparison.
 KINDS = {"g4c4": 1, "g16c8": 4, "g20c8": 4, "g24c8": 4, "g28c8": 4, "g32c8": 4, "g36c8": 4, "g44c8": 4, "g52c8": 2}
@@ -166,13 +166,14 @@ def enough(a):
     return a and (a[1] > 0 or a[0] > ACCOUNT or a[2] > CAP)
 
 
-async def watch(id):
+async def watch(ids):
     while True:
         a = await asyncio.to_thread(account)
         print(f"{clock()} " + (f"this app ${a[2]:.2f}; account: metered ${a[0]:.2f}, billed ${a[1]:.2f}" if a else "no answer about money"), flush=True)
         if enough(a):
             print("STOPPED by the account's figures", flush=True)
-            subprocess.run([TOOL, "app", "stop", "--yes", id])
+            for id in ids:  # calls taken up again belong to the app that sent them
+                subprocess.run([TOOL, "app", "stop", "--yes", id])
             os._exit(3)
         await asyncio.sleep(120)
 
@@ -229,8 +230,9 @@ async def go(out, jobs, about):
 
     async with app.run.aio(detach=True):
         print("app", app.app_id, flush=True)
-        (out / "app.txt").write_text(app.app_id)
-        guard_ = asyncio.create_task(watch(app.app_id))
+        with open(out / "app.txt", "a") as f:
+            f.write(app.app_id + "\n")
+        guard_ = asyncio.create_task(watch((out / "app.txt").read_text().split()))
         tasks = []
         for j in jobs:
             before = calls.get((j["name"], j["kind"])) if "--fresh" not in sys.argv else None
