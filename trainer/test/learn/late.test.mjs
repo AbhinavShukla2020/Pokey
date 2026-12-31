@@ -82,7 +82,9 @@ for (const l of LATE_LESSONS) test(`${l.id}: its questions are new, clear and to
       const [a, b] = [best, other].map((k) => grade(q.d, k));
       assert.ok(a.score === 100 && b.score < 100 && b.grade !== "unsure", `${q.id}: ${a.grade}, ${b.grade}`);
       assert.equal(q.d.acts[best].to, q.d.acts[q.n.mix.indexOf(Math.max(...q.n.mix.filter((_, k) => q.d.acts[k].t === "b")))].to, "the size asked for is the main one");
-      assert.ok(q.d.ev[best] - q.d.ev[other] >= 0.02 * q.d.pot);
+      // Turns alone, and only what the rule for the size of a turn bet calls wrong: under 15% of the time, and 4% of the pot behind.
+      assert.equal(q.d.board.length, 4);
+      assert.ok(q.d.freq[other] < 0.15 && q.d.ev[best] - q.d.ev[other] >= 0.04 * q.d.pot - 1e-9);
       assert.equal(q.options.length, 2);
       assert.equal(q.options.filter((_, k) => q.answer(k).right).length, 1);
       assert.match(q.say, /BB checks\. You are \S+ and will bet\.$/);
