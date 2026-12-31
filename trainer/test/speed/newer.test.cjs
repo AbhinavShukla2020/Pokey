@@ -5,6 +5,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
+const { fileOf, ours } = require("./ours.cjs");
 const pw = require("playwright");
 const web = path.join(__dirname, "../../web");
 process.exitCode = 1;
@@ -35,7 +36,7 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
   const old = await make("old");
   // The next release: other scripts, and the flop's file under another name.
   const now = await make("now", (dir) => {
-    fs.appendFileSync(path.join(dir, "js/quickfire.js"), "\nwindow.fromTheNewVersion = true;\n");
+    fs.appendFileSync(path.join(dir, fileOf(dir, "quickfire.js")), "\nwindow.fromTheNewVersion = true;\n");
     const f = fs.readdirSync(path.join(dir, "data/flops")).find((x) => x.startsWith("btn-bb4"));
     fs.rmSync(path.join(dir, "data/flops", f));
     for (const x of ["files.json", "index.html"]) fs.writeFileSync(path.join(dir, x), fs.readFileSync(path.join(dir, x), "utf8").replace(/"set":"\w+"/, '"set":"thenextone00"'));
@@ -61,7 +62,7 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
     p.on("framenavigated", (f) => f === p.mainFrame() && !/#/.test(f.url()) && p.loads++);
     await p.goto(base);
     await p.waitForSelector("#main .screen > *");
-    const index = () => p.evaluate(() => import(new URL("js/tree.js", document.baseURI).href).then((m) => m.libraryIndex()));
+    const index = () => p.evaluate(([f, n]) => import(new URL(f, document.baseURI).href).then((m) => m[n].libraryIndex()), ours(old, "tree.js"));
     // A page whose list does not fit may load itself again at this very moment; then the page that comes is asked.
     await index().catch(async (e) => {
       if (!list || !/context was destroyed|navigation/.test(e.message)) throw e;
