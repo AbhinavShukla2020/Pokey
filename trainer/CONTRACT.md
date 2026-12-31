@@ -297,6 +297,9 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   `counts(grade)` before counting anything and `toneOf`/`markOf` for its colour and mark. `flatten()` leaves such answers out. Whoever
   makes a preflop decision that will be graded calls `await weigh(d, opt)` (`preflop-why.js`) first: it finds the doubts that need
   other seats' charts or equity. Stored answers keep the grade they were given.
+* A line of its own for one decision: the first player's first bet on the flop in btn-bb and in the ten pots with a caller who is not the big blind (`LEAD`, `leadFrom(match)`, `leadFromLine(line, seat)`, `leadFromKey(key)` in `menu.js`,
+  `view.lead` at the first decision only). Such a bet is wrong only from 2.0% of the pot; below it the grade is `{grade: "unsure", near, ranges: "lead"}` and `rangesSay()` gives the reason. A check keeps its line. Not in sb-bb.
+  Old answers and hands follow (`guessed-answers.js`, `hand-results.js`, `own-again.js`, `patterns.js`). Chosen after seeing the flops: `bot/eval/OUTSIDE-CHECK.md`. Test `core/lead-line`.
 * `js/hand.js`: a hand the player brings, as plain data; `follow`, `problem`, `vary`, `assemble`. `js/hand-solve.js` works out each
   decision and always says which part of the solver answered and how exact it is. `go("tutor", {hand})` opens a chat about one.
 * Chats are drawn only through `bubble` and `liveView` in `js/tutor.js`, so anything added there shows everywhere.
