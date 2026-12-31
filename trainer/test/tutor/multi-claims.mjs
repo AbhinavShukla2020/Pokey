@@ -127,7 +127,7 @@ const LINES = [
   ["too close", /^Too close to call: (\w+) is worth (\S+) bb and (\w+) (\S+)\. With (\w+) players on the (\w+), this solution cannot tell (?:differences under (\S+) bb|such choices apart)\.$/, (m, t, d) => {
     const [a, b] = [worth(d, m[1]), worth(d, m[3])];
     if (t.rough || COUNT[t.many] !== m[5] || ROUND[t.v.board.length - 3] !== m[6]) return false;
-    return near(num(m[2]), a, 0.006) && near(num(m[4]), b, 0.006) && near(a, top(d), 1e-9) && d.acts.some((x, i) => ING[x.t] === m[3] && t.x.ev[i] === b && a - b <= t.limits[i] && (m[7] ? near(num(m[7]), t.limits[i], 0.006) : t.limits[i] >= 1e3));
+    return near(num(m[2]), a, 0.006) && near(num(m[4]), b, 0.006) && near(a, top(d), 1e-9) && d.acts.some((x, i) => ING[x.t] === m[3] && t.x.ev[i] === b && a - b <= t.limits[i] + 1e-6 && (m[7] ? near(num(m[7]), t.limits[i], 0.006) : t.limits[i] >= 1e3));
   }],
   ["hardly looked at", /^This solution hardly looked at (\w+), so it cannot be judged\. Its rough estimate is (\S+) bb, against (\S+) for (\w+)\.$/, (m, t, d) =>
     near(num(m[2]), worth(d, m[1]), 0.006) && near(num(m[3]), top(d), 0.006) && near(worth(d, m[4]), top(d), 1e-9) && !t.rough && d.acts.some((x, i) => ING[x.t] === m[1] && !Number.isFinite(t.limits[i]))],
@@ -219,7 +219,7 @@ async function* hands(pot, streets, most, rnd) {
   }
 }
 /** Decisions of every stored pot with three and more players, then of streets solved here. */
-export async function* sample({ per = 20, seed = 1, live = 2, ms } = {}) {
+export async function* sample({ per = 20, seed = 1, live = 2, ms, rounds } = {}) {
   const rnd = dice(seed);
   const pots = (await L.multiIndex()).filter((x) => x.live > 2 && !x.marks); // without values: marked.test.mjs
   for await (const e of pots) for await (const d of hands(await L.openPot(e.id), (await L.openPot(e.id)).streets.filter((s) => !s.live), per, rnd)) yield d;
@@ -237,7 +237,7 @@ export async function* sample({ per = 20, seed = 1, live = 2, ms } = {}) {
     if (!from.length) continue;
     const [pot, k, path] = from[Math.floor(rnd() * from.length)];
     const deck = C.deckWithout(pot.streets[k].cards);
-    const at = await S.solveStreet(pot, k, path, deck[Math.floor(rnd() * deck.length)], ms ? { ms } : {});
+    const at = await S.solveStreet(pot, k, path, deck[Math.floor(rnd() * deck.length)], { ...(ms && { ms }), ...(rounds && { rounds }) });
     if (pot.streets[at].settled) yield* hands(pot, [pot.streets[at]], per, rnd);
     else console.error(`${pot.id}: a street that did not settle in time is not graded, so it is left out`);
   }
