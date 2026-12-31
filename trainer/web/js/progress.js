@@ -21,8 +21,9 @@ import { guessedIn, noLonger, otherRaise } from "./guessed-answers.js";
 import { crowdView, date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
 import { whenLine, wonLine, worksView } from "./retest-view.js";
 import { skillRow, tests } from "./skill-card.js";
-import { STEP_DO, goal as goalDoc, nextUp } from "./next.js";
+import { STEP_DO, focus, goal as goalDoc, nextUp } from "./next.js";
 import { topicOfSituation } from "./tutor-topics.js";
+import { costSay as weekCost, pieces, weekEnd, weekSay as weekDone, currentPlan } from "./tutor-plan-view.js";
 import { aiReady, ask } from "./ai.js";
 import { RULES, decisionFacts, toolSay, toolsFor } from "./tutor-facts.js";
 import { taught } from "./beginner-words.js";
@@ -308,13 +309,17 @@ export async function show(el) {
     const first = up.list[0];
     const same = skills.worst.find((c) => !!f && topicOfSituation(c)?.id === f.id);
     // Said from today's results; the plan's own words are as old as the plan. A sign is only shown while it is the week's focus.
-    const own = f && [...a.leaks, ...a.signs].find((l) => l.topic === f.id);
-    const l = a.leaks[0] || own;
+    const all_ = [...a.leaks, ...a.signs];
+    const own = f && (all_.find((l) => l.id === up.plan?.leak) || all_.find((l) => l.topic === f.id));
+    // The card names what the week is about, never something else that is worse on paper: those stand under "Also proven".
+    const l = f ? own : a.leaks[0];
+    const chosen = !!up.plan?.wish;
     const early = l?.sure === "early";
     const plain = l && plainly(l.id);
     const lower = (t) => t[0].toLowerCase() + t.slice(1);
     const few = a.hands < MANY;
     const lean = !l && a.lean && leanSay(a.lean);
+    const about = !l && !lean && !!f;
     const miss = l ? examples(l.id, all)[0] : a.mistakes[0];
     const rest = a.leaks.filter((x) => x !== l);
     const more = h("details.pg-ways", { open: seen.more, ontoggle: (e) => (seen.more = e.currentTarget.open) }, h("summary", l ? "The numbers, and more ways to work on it" : "More ways to work on it"),
@@ -326,10 +331,10 @@ export async function show(el) {
       rest.length > 0 && h("div.pg-rest", h("h3", "Also proven"), rest.map((x) => h("p", h("b", `${x.title}. `), plainly(x.id)?.what || x.detail, ` ${x.fix}`))),
       whenLine(up.works, up.plan?.leak));
     return h("div.pg-leak",
-      h("p.pg-tag", { class: l ? (early ? "early" : "sure") : "" }, early ? "Worth watching, not proven" : lean ? "What your score does not show" : "Your biggest weakness"),
-      h("h2", l ? l.title : lean ? lean.head : few ? "Too early to name one" : "Nothing stands out"),
+      h("p.pg-tag", { class: l ? (early ? "early" : "sure") : "" }, chosen ? "The goal you chose for this week" : early ? "Worth watching, not proven" : lean ? "What your score does not show" : !l ? "What to work on this week" : l === a.leaks[0] ? "Your biggest weakness" : "This week's weakness"),
+      h("h2", l ? l.title : chosen ? f.title : lean ? lean.head : about ? f.title : few ? "Too early to name one" : "Nothing stands out"),
       l ? [plain ? h("p", early ? `It may be that ${lower(plain.what)}` : plain.what, " ", plain.why) : h("p", l.detail), plain && l.figure && h("p.soft.pg-fig", l.figure, early && " Early signs often turn out to be chance.")]
-        : lean ? [h("p", lean.count), h("p.soft", lean.why)] : h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."),
+        : lean ? [h("p", lean.count), h("p.soft", lean.why)] : f && (about || chosen) ? h("p", up.plan.why) : h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."),
       example(miss, l ? "One of yours" : "Your costliest miss lately"),
       (l || lean) && h("p.pg-do", h("b", "Do this instead: "), (l || lean).fix),
       h("button.btn.main", { type: "button", onclick: first.open }, firstWords(first)),
@@ -345,9 +350,19 @@ export async function show(el) {
     }
     if (gone) return;
     body.querySelector(".pg-leak")?.replaceWith(next());
+    paintPieces();
     const won = body.querySelector(".pg-won");
     if (won) fill(won, wonLine(up.works));
     paintWork();
+  }
+  /** The pieces of the week with what is done of each, and at its end whether it got better. */
+  const piecesBox = h("section.pg-pieces.tm-plan", { hidden: true, "aria-label": "This week" });
+  function paintPieces() {
+    piecesBox.hidden = !up?.p;
+    if (!up?.p) return;
+    const done = up.p.done === up.p.of;
+    fill(piecesBox, h("div.tm-plan-top", h("h2", "This week"), h("span.soft", weekDone(up.p))), up.plan.note && h("p.tm-note", up.plan.note), up.plan.cost && h("p.soft", weekCost(up.plan)), pieces(up.plan, up.p), weekEnd(up.plan, up.p),
+      done && h("button.btn.main", { type: "button", onclick: () => currentPlan(true).then(look) }, "Plan the next week"));
   }
   /** Is the work paying off: a card where there is room, else a row that opens by itself when a re-test waits. */
   const workBox = h("div.pg-work", { id: "pg-work" });
@@ -370,7 +385,7 @@ export async function show(el) {
 
   function thisWeek(act) {
     const g = goalDoc();
-    return weekView(act.days, day, { days: clamp(+settings().weekDays || 3, 1, 7), hands: Math.max(1, +settings().dailyGoal || 16) }, g && { name: g.name, p: focusProgress(all, g) }, {
+    return weekView(act.days, day, { days: clamp(+settings().weekDays || 3, 1, 7), hands: Math.max(1, +settings().dailyGoal || 16) }, g && { name: g.name, p: focusProgress(all, g), now: topicOfSituation(g.place)?.id === (up?.focus || focus())?.id }, {
       plan: (k, v) => setSetting(k, v), practise: () => practiseSkill(g.place), clear: () => store.remove("meta", "goal"),
     });
   }
@@ -654,12 +669,12 @@ export async function show(el) {
     workRow = ROOM() ? null : fold("work", workBox, "Is the work paying off?", "");
     fill(week, !ROOM() && thisWeek(act));
     fill(body, !starting && [regraded(sessions), doubted(sessions), resized(sessions)],
-      h("section.find", lead(), next()),
+      h("section.find", lead(), next()), piecesBox,
       !ROOM() && a.moods.length > 0 && h("div.pg-moods", moods()),
       ROOM() && h("div.pg-mid", workBox, h("div.pg-side", thisWeek(act), a.hands >= ENOUGH && crowdRow())),
       h("div.pg-more",
         workRow, !ROOM() && workBox,
-        !ROOM() && [fold("week", week, "Your week", weekSay(act)), week],
+        !ROOM() && [fold("week", week, "Days played", weekSay(act)), week],
         !ROOM() && a.hands >= ENOUGH && crowdRow(),
         rangeRow(), ownRow,
         skillRow(),
@@ -667,6 +682,7 @@ export async function show(el) {
         fold("coach", deep, "Coach report", latest() ? `Written ${ago(latest().start)}` : "Claude reads your results and makes a plan and drills"), deep),
       habit(act));
     paintWork();
+    paintPieces();
     own();
     if (seen.nums) drawNumbers();
     look();

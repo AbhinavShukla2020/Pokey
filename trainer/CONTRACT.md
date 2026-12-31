@@ -314,7 +314,7 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   classes of its own (`LURE`), so habits are found on hard hands too, but like is held against like. To measure: `test/practice/hard-deal.mjs` and `hard-table.mjs`; `hard.test.mjs` and `hard.test.cjs` test it.
 * `js/flop-pool.js` (practice): flops by name, in any suits, and those solved on this device where `js/menu.js` allows them, for any seats and stacks, kept in IndexedDB `pokey-flops` (at most 48, dropped when the preflop
   ranges change). Ids look like `f:f-f-f-r2.5-f-c:100:Kd8c5h` (actions before the flop, stack, board) and stand where a library id stands in an answer's `k`.
-* `js/next.js` decides what comes first, for every screen: starting check, today's session, the plan's next step, a proven lesson due for a check, the course, endless.
+* `js/next.js` decides what comes first, for every screen: starting check, today's session, a re-test that is due, the next piece of the week, a proven lesson due for a check, endless. The course is named only while there is no plan.
   Home, Practice, Learn, Tutor and Progress ask it (`nextUp`, `session`, `focus`, `nextLesson`, `going`) and never make an order of their own.
   The week's `focus()` is in every session: `daily.plan(pr)` takes its drill as `pr.focus`.
 * `js/check.js` is the starting check, `go("home", {check: true})`. `meta/check`: `{level: 1 | 2 | 3, right, of, missed: [drill], when}` or `{skipped: true, when}`.
@@ -571,7 +571,7 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
 * `js/tutor-quiz.js`: `[[quiz topic="turn-barrel"]]`. Questions come from `drills.js`, `grade()` decides, answers go into
   `sessions/<uid>` with `mode: "quiz"` and `topic`; misses go into `cards`. Claude reacts only as `settings().coach` allows.
 * `js/tutor-spotcard.js`: a decision as a card drawn from a stored record alone (`pack`, `unpack`, `spotCard`, `spotSay`).
-* `js/tutor-plan.js` (pure) and `js/tutor-plan-view.js`: `meta/plan` = `{kind: "plan", plan}`. Steps are ticked from stored results.
+* `js/tutor-plan.js` (pure) and `js/tutor-plan-view.js`: `meta/plan` = `{kind: "plan", plan}`. This is "This week", the one answer to what to work on, shown on Home, Practice, Progress and Tutor: one idea, chosen by `costFirst()` of `leaks.js` (proven first, then the bb given up in graded hands, grade points only where no price is known; hard hands counted apart in `gave.hard`), and 3 to 5 pieces of 10 to 15 minutes. No lessons in it. Pieces are counted from stored results; looks in Study as `ticked["study.0"]`. `verdict()` says how it went, or that there are too few hands, and stays in `past[].end`. Drills about one decision belong in `CLOSER`: one takes the second round as soon as it exists and is dealt.
 * `js/tutor-review.js`: `openReview(attempts, {title, what})`, `judgeImported(hands)`; the marker `[[moment n="1"]]` is the app's own.
 * `js/tutor-compare.js`: `[[spots]]`, two spots side by side. It names the largest measured gap, not a cause.
 * `js/tutor-memory.js` and `js/tutor-memory-view.js`: `meta/tutor-memory` = `{kind, list: [{id, kind, text, t, n, own}], gone, heard}`,
