@@ -213,6 +213,7 @@ async function before(m, d, done) {
 }
 const raiserOf = (d) => /^(\S+) raises/.exec([...(d.history || [])].reverse().find((t) => / raises/.test(t)) || "")?.[1];
 
+const best = (d) => kindOf(d.acts[mainOf(d)]);
 /** What comes after these steps. The hand itself goes on after every second question at the latest; in between one thing is changed. */
 export async function nextStep(steps, { signal, random = Math.random } = {}) {
   if (steps.length >= MOST) return null;
@@ -226,7 +227,9 @@ export async function nextStep(steps, { signal, random = Math.random } = {}) {
   const take = (x, trunk) => {
     if (!fine(x)) return null;
     const y = { d: x.d, ask: x.ask, kind: x.kind, trunk };
-    if (!dull(x.d)) return y;
+    // Other suits that change nothing are a poor question: only when there is no better one.
+    const idle = x.kind === "suit" && best(x.d) === best(steps.filter((s) => s.trunk).at(-1).d);
+    if (!dull(x.d) && !idle) return y;
     plain ??= y;
     return null;
   };

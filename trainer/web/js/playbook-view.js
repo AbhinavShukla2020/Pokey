@@ -63,7 +63,7 @@ export function lookup(o) {
     const asked = last.seat || Object.values(last.flop).some(Boolean);
     const start = () => o.make({ ...blank(n), ...(last.seat && { hero: last.seat }), ...(asked && { flop: { ...last.flop } }) });
     fill(list, hits.length ? h("ul.pb-list", hits.map((p) => card(p, o.open)))
-      : h("div.pb-none", h("p", every.length ? "No plan for that yet." : "Nothing in here yet. A plan is one sentence for one kind of spot, such as: bet small on dry ace-high flops.")),
+      : h("div.pb-none", h("p", every.length ? "No plan for that yet." : "No plan yet. A plan is one sentence for one kind of spot, such as: bet small on dry ace-high flops.")),
       btn(hits.length ? "" : ".main", asked && !hits.length ? "Make a plan for this" : "Make a plan", start));
   };
   // What the tutor's questions left behind.
