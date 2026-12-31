@@ -15,7 +15,7 @@ import { KIND, byAction } from "./tutor-contrast.js";
 import { isNode, roughness, treeOf } from "./tutor-facts.js";
 import { replies, roughOf } from "./tutor-crowd.js";
 import { checkedTo, multiIndex, openPot } from "./multiway-lib.js";
-import { tooClose } from "./tutor-choices.js";
+import { tooClose, unsettled } from "./tutor-choices.js";
 import { between } from "./flop-pool.js";
 import { Gone } from "./tutor-spot.js";
 
@@ -215,7 +215,7 @@ const best = (d, k) => d.acts.map((_, i) => i).filter((i) => KIND(d.acts[i]) ===
 /** Whether the solution cannot tell these two kinds of action apart at a decision. */
 const even = (d, k, l) => {
   const [i, j] = [best(d, k), best(d, l)];
-  return i >= 0 && j >= 0 && tooClose(d, i, j);
+  return i >= 0 && j >= 0 && tooClose(d, i, j) && !unsettled(d, i, j);
 };
 const most = (x) => (x >= 0.6 ? "mostly" : "most often");
 /** One or two sentences on what the change does to the answer. A switch between two actions worth the same is no change of the answer. */

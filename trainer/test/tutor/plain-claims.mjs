@@ -8,6 +8,7 @@ import * as pre from "./pre-rules.mjs";
 
 const { openOf } = await load("close-opens.js"); // only for how often the chart itself opens a hand
 
+const { against } = await import("./parts-truth.mjs");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 const W = (l) => sum(l.map((x) => x[1]));
 const kind = (a) => (model.isAggro(a) ? "r" : a.t);
@@ -95,6 +96,9 @@ const real = (t) => t.gap > t.low * 0.99 || (t.flat && t.gap > -1e-6);
 const later = (t) => t.call.later;
 const G = { folding: "f", calling: "c", checking: "x", betting: "r", raising: "r" };
 const DOES = { folds: "f", calls: "c", checks: "x", bets: "r", raises: "r" };
+/** The same band as in claims.mjs, written down again: better by more than that, and without a grade because other ranges or more bet sizes could change it. */
+const MARKED = [0, 0, 0.04, 0.08];
+const unsettled = (gap, d) => d.street > 1 && !d.limits && gap >= OFF(d) - 1e-6 && gap < MARKED[d.street] + 1e-6;
 /** More than nothing, and less than this solution can be off. */
 const leans = (t, d) => Math.abs(t.gap) >= (d.street === 1 && !d.limits && d.view?.close > 0 ? 0.005 / t.pot : t.gap > 0 ? t.low : t.noise) - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6;
 const pair = (m, t, d, i) => { const k = [G[m[1].toLowerCase()], G[m[2]]]; return k.includes(t.does) && k[0] !== k[1] && k.every((x) => d.acts.some((a) => kind(a) === x)); };
@@ -323,7 +327,71 @@ function timesSaid(text, x) {
 }
 
 /** [kind, pattern, (match, truth, decision, bet, chosen) -> true or false]. Every sentence about a turn, a flop or a river. */
+/** Where a play's gain comes from (parts-truth.mjs), for the two plays the words weigh: the bet, raise or call the text is about against the other choice. */
+function weighed(t, d, i, call) {
+  if (!t.play) return null;
+  const k = kind(d.acts[i]);
+  const best = (q) => d.acts.map((_, j) => j).filter((j) => kind(d.acts[j]) === q && !(model.deepOnes(d).includes(j) && j !== i && j !== t.at)).sort((a, b) => d.ev[b] - d.ev[a])[0];
+  const other = k !== t.does ? i : best(t.other);
+  const [a, b] = (call ? kind(d.acts[t.at]) === "c" : t.does === "r") ? [t.at, other] : [other, t.at];
+  if (a === undefined || b === undefined || kind(d.acts[a]) !== (call ? "c" : "r") || [a, b].some((j) => d.view.mix[j] < 0.05 && d.view.next(j) === "node")) return null;
+  const s = against(d, t.play, a, b);
+  return s && Math.abs(s.gap - (d.ev[a] - d.ev[b])) <= 0.011 * d.pot + 0.04 ? { ...s, up: s.gap > 0, base: kind(d.acts[b]), sized: d.acts[a].t } : null;
+}
+const PART = /(worse hands|better hands|hands as good as yours) that (fold|call|raise)(?:, like (.*?))?(?=\.$|, but that is )/;
+const LESS = { "far less": [0, 0.51], less: [0.49, 0.81], "only a little less": [0.79, 1.001] };
+/** The part a sentence names: {t, ok}. It has to be the largest on its side, and the hands named have to belong to it. */
+function partOf(text, s, t, d, gain) {
+  const m = PART.exec(text);
+  if (!m) return null;
+  const side = { worse: 1, better: -1, hands: 0 }[m[1].split(" ")[0]];
+  const p = s.of[`${m[2]} ${side}`];
+  const most = Math.max(...Object.values(s.of).map((x) => (gain ? x.sum : -x.sum)));
+  if (!p || (gain ? p.sum : -p.sum) < 0.97 * most || most <= 0) return null;
+  return !m[3] || named(`hands like ${m[3]}.`, p.hands, s.foes, d, (c) => t.ahead(c) === side) ? p : null;
+}
+const PARTS = [
+  ["parts: where the gain comes from", /^What the (bet|raise) earns(?: over a (check|call))? comes (mostly|above all) from .*\.$/, (m, t, d, b, i) => {
+    const s = weighed(t, d, i);
+    const p = s?.up && partOf(m.input, s, t, d, true);
+    return !!p && real(t) && (s.sized === "b") === (m[1] === "bet") && s.base === ({ check: "x", call: "c" }[m[2]] || "f") && (m[3] === "mostly" ? p.sum >= 0.59 * s.gains : p.sum <= 0.61 * s.gains) && p.sum > 0.0095 * t.pot;
+  }],
+  ["parts: what speaks against it", /^What speaks against a (bet|raise) is (mostly|above all) .*\.$/, (m, t, d, b, i) => {
+    const s = weighed(t, d, i);
+    const p = s && !s.up && partOf(m.input, s, t, d, false);
+    return !!p && real(t) && (s.sized === "b") === (m[1] === "bet") && (m[2] === "mostly" ? -p.sum >= 0.59 * s.costs : -p.sum <= 0.61 * s.costs) && -p.sum > 0.0095 * t.pot;
+  }],
+  ["parts: what it costs", /^It (loses money to|gives something up against) .*, but that is (far less|less|only a little less)\.$/, (m, t, d, b, i) => {
+    const s = weighed(t, d, i);
+    const p = s?.up && partOf(m.input, s, t, d, false);
+    return !!p && within(s.costs / s.gains, LESS[m[2]]) && (p.worth < 0) === /loses/.test(m[1]);
+  }],
+  ["parts: what it would gain", /^It does gain something (?:from|against) .*, but that is (far less|less|only a little less)\.$/, (m, t, d, b, i) => {
+    const s = weighed(t, d, i);
+    return !!s && !s.up && !!partOf(m.input, s, t, d, true) && within(s.gains / s.costs, LESS[m[1]]);
+  }],
+  ["parts: next to nothing", /^Against that it (loses|gains) next to nothing\.$/, (m, t, d, b, i) => {
+    const s = weighed(t, d, i);
+    return !!s && s.up === (m[1] === "loses") && Math.min(s.gains, s.costs) < 0.11 * Math.max(s.gains, s.costs);
+  }],
+  // What the same hands do after a check: looked up hand by hand.
+  ["parts: after a check", /^After a check, (some of them bluff and you fold|they put in more by themselves|they pay you more|they bet more and you pay it)\.$|^They push you off the better hand\.$/, (m, t, d, b, i) => {
+    const s = weighed(t, d, i);
+    if (!s) return false;
+    const [key, sign] = { some: ["fold 1", 1], "they put": ["fold 1", -1], "they pay": ["call 1", -1], "they bet": ["call -1", 1] }[m[1]?.match(/^some|^they \w+/)[0]] || ["raise 1", -1];
+    const p = s.of[key];
+    return (!m[1] || s.base === "x") && !!p && p.sum * sign > 0 && (m[1] || p.worth < 0) && p.sum * sign >= 0.97 * Math.max(...Object.values(s.of).map((x) => x.sum * sign));
+  }],
+  ["parts: both sides of a call", /^A call (?:(loses to better)|would win against worse) hands( like .*), but that is (far less|less|only a little less) than it (wins|loses)\.$/, (m, t, d, b, i) => {
+    const s = weighed(t, d, i, true);
+    if (!s || s.base !== "f" || s.up !== !!m[1] || s.up !== (m[4] === "wins")) return false;
+    const side = m[1] ? -1 : 1;
+    return within(m[1] ? s.costs / s.gains : s.gains / s.costs, LESS[m[3]]) && named(`hands${m[2]}.`, s.of[`end ${side}`].hands, s.foes, d, (c) => t.ahead(c) === side);
+  }],
+  ["parts: what to do", /^(Just call|So check)\.$/, (m, t) => t.does === (m[1] === "So check" ? "x" : "c")],
+];
 export const POST = [
+  ...PARTS,
   ["plain: where the hand stands", /^Your .* (beats?|is ahead of|are ahead of|is behind|are behind) (almost all|most|about half|almost none) of (.*)\.$/, (m, t, d) => {
     const w = /behind/.test(m[1]) ? "behind" : { "about half": "half" }[m[2]] || m[2];
     const who = d.toCall > 0 ? new RegExp(`^the hands \\S+ ${reraised(d) ? "raises" : "bets"} here$`) : /^\S+'s hands$/;
@@ -499,7 +567,9 @@ export const POST = [
     const most = m[1] ? DOES[m[1]] : G[m[2]];
     return leans(t, d) && t.gap > 0 && !model.counts(model.grade(d, i)) && most === t.does && G[m[3]] === kind(d.acts[i]) && (!m[1] || sum(d.freq.filter((_, j) => kind(d.acts[j]) === most)) >= 0.89);
   }],
-  ["plain: better with our ranges only", /^With our ranges (\S+) is better here, but other good ranges could change that, so (\S+) gets no grade\.$/, (m, t, d, b, i) => leans(t, d) && t.gap > 0 && model.grade(d, i).ranges === true && G[m[1]] === t.does && G[m[2]] === kind(d.acts[i])],
+  ["plain: better, but not settled", /^(\S+) is the better play here, but other ranges or more bet sizes could change that, so (\S+) gets no grade\.$/, (m, t, d, b, i) => unsettled(t.gap, d) && !model.counts(model.grade(d, i)) && G[m[1].toLowerCase()] === t.does && G[m[2]] === kind(d.acts[i])],
+  ["plain: another size better, but not settled", /^Another size does better, but other ranges or more bet sizes could change that, so yours gets no grade\.$/, (m, t, d, b, i) => kind(d.acts[d.ev.indexOf(Math.max(...d.ev))]) === "r" && kind(d.acts[i]) === "r" && !model.counts(model.grade(d, i)) && unsettled((Math.max(...d.ev) - d.ev[i]) / t.pot, d)],
+  ["plain: better with our ranges only", /^With our ranges (\S+) is better here, but other good ranges could change that, so (\S+) gets no grade\.$/, (m, t, d, b, i) => leans(t, d) && t.gap > 0 && d.street === 1 && model.grade(d, i).ranges === true && G[m[1]] === t.does && G[m[2]] === kind(d.acts[i])],
   ["plain: both are fine", /^Both are fine here: the solver (\w+) (most of the time|more often|about half the time), and (\S+) earns at least as much\.$/, (m, t, d, b, i) => leans(t, d) && t.gap < 0 && DOES[m[1]] === t.does && G[m[3]] !== t.does && Math.max(...d.ev.filter((_, j) => kind(d.acts[j]) === G[m[3]])) > d.ev[t.at]
     && ((x) => (/most of/.test(m[2]) ? x > 0.59 : /half/.test(m[2]) ? x > 0.3 && x < 0.55 : x > 0.33))(sum(d.freq.filter((_, j) => kind(d.acts[j]) === t.does)))],
   ["plain: a stack where a bet is right", /^The right idea is (betting|raising), but (going all-in|this size) is a mistake here\.$/, (m, t, d, b, i) => { const g = model.grade(d, i); const a = d.acts[i]; return model.counts(g) && g.score < 100 && kind(a) === "r" && t.does === "r" && (m[1] === "betting") === (d.acts[t.at].t === "b") && (m[2] === "going all-in") === !!a.allin; }],
@@ -710,6 +780,7 @@ const pairOf = (d, a, b) => has(d, a) && has(d, b) && kind(d.acts[model.mainOf(d
 const ups = (d, m) => has(d, "r") && has(d, { check: "x", "just call": "c", fold: "f" }[/, (check|just call|fold) against someone/.exec(m)[1]]);
 /** Rules of plain.js itself. The others come from because.js and preflop-why.js and are checked by TIPS there. */
 const OWN_TIPS = [
+  ["plain rule: both sides of a bet", /^Look at both sides of a bet: which hands put more money in for you, and which take it\. The bigger side decides\.$/, (t) => t.river && ["r", "x", "c"].includes(t.does)],
   ["plain rule: a missed draw to bluff with", /^A draw that missed wins nothing when the cards are shown\./, (t, d, b) => t.does === "r" && t.river && t.equity < 0.162 && own(d).group < 2 && b.foldsBetter > 0.24 && C.read(d.hero.cards, d.board.slice(0, 4)).draws.some((x) => x.k !== "backdoor")],
   ["plain rule: hands to bluff with", /^On the river, bluff with hands that cannot win by checking/, (t, d, b) => t.does === "r" && t.river && t.equity < 0.162 && b.foldsBetter > 0.24],
   ["plain rule: the right bet, far too big", /^When a bet is right, the size still has to be\. Ask which worse hands pay this much, and what you risk for it\.$/, (t, d, b) => t.does === "r"],
