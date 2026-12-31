@@ -52,7 +52,7 @@ import { notHere, tellCharts, waitShape } from "./waiting.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 import { followed, planBehind, runSay, spotOf } from "./playbook.js";
 import { skillRow, tests as skillTests } from "./skill-card.js";
-import { chooser } from "./chooser.js";
+import { chooser, lookAt } from "./chooser.js";
 import { challengeRow } from "./challenge-card.js";
 import { lookUpNow, planLink, planNote } from "./playbook-link.js";
 
@@ -1964,7 +1964,7 @@ const skill = (el, exit) => apart(el, "skill", "Skill test", (o) => import("./sk
 const challenge = (el, exit, code) => apart(el, "challenge", "Challenge a friend", (o) => import("./challenge-view.js").then((m) => m.startChallenge(el, { ...o, exit, code })));
 
 /**
- * opts: {mode: "daily"} for today's session | {mode: "warmup"} for ten hands before a live session | {mode: "ranges"} | {mode: "skill"} for the skill test | {mode: "challenge", code?} for ten hands against a friend | {mode: "retest", focus: id of a weakness} | {drill: id, everything: of a custom one also what the solver is less sure of} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
+ * opts: {mode: "daily"} for today's session | {mode: "warmup"} for ten hands before a live session | {goal: a kind of decision in chooser.js} | {mode: "ranges"} | {mode: "skill"} for the skill test | {mode: "challenge", code?} for ten hands against a friend | {mode: "retest", focus: id of a weakness} | {drill: id, everything: of a custom one also what the solver is less sure of} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
  */
 export async function show(el, opts = {}) {
   offer(); // the choice may have come from another device
@@ -1979,6 +1979,7 @@ export async function show(el, opts = {}) {
   // Back from Study: the answer again and the run it belongs to, not the list.
   const s = studied && Date.now() - studied.t < 30 * 60000 && !Object.keys(opts).length ? studied : null;
   studied = null;
+  if (opts.goal) lookAt(opts.goal);
   const o = s && s.mode !== "daily" && leftOpen();
   if (opts.mode === "warmup" || s?.mode === "warmup") startWarm(el, exit, s?.mode === "warmup" ? s : undefined);
   else if (s?.mode === "daily" && today().todo.length) startDaily(el, exit, s);

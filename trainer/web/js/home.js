@@ -49,7 +49,9 @@ function head(s, hands) {
   return h("header.hm-head", h("div", h("h1", "Today"), h("p.soft", DATE.format(new Date()))),
     // Before the session has begun the card below says all there is to say about it.
     s.state === "waiting" ? hands > 0 && h("div.hm-goal", h("span", h("span.soft", played))) : h("div.hm-goal", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(s.size), "aria-valuenow": String(s.done), "aria-label": "Today's session" },
-      h("span.num", h("b", done ? "Session done" : `${s.done} of ${s.size} spots`), h("span.soft", hands ? played : "Today's session")), ring(s.done / Math.max(1, s.size), done ? icon("check") : String(s.done), { cls: "goal" })));
+      h("span.num", h("b", done ? "Session done" : `${s.done} of ${s.size} spots`), h("span.soft", hands ? played : "Today's session")), ring(s.done / Math.max(1, s.size), done ? icon("check") : String(s.done), { cls: "goal" })),
+    // On a phone Progress has no tab.
+    h("button.hm-prog", { type: "button", onclick: () => go("progress") }, icon("progress"), "Progress"));
 }
 
 const BOOK = "M6.5 3.5H18a1 1 0 011 1v15a1 1 0 01-1 1H6.5A1.5 1.5 0 015 19V5a1.5 1.5 0 011.5-1.5zM5 17.5h14M9 8h6M9 11.5h4";

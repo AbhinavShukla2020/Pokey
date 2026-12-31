@@ -58,6 +58,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       c = await b.newContext(view);
       await set({ miss: "js/worker\\.js" });
       p = await open(c, undefined, hash, true);
+      if (hash === "#study") await p.click(".sf-row:has-text('Preflop')");
       const again = p.getByRole("button", { name: "Try again" }).first();
       ok(await again.waitFor({ timeout: 40000 }).then(() => true, () => false), `a solver that does not start: ${hash || "Home"} says so`);
       await set({});

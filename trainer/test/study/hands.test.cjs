@@ -30,7 +30,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     const fits = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     const shot = async (n) => process.env.SHOTS && (await p.waitForTimeout(700), await p.screenshot({ path: path.join(process.env.SHOTS, `${n}-${w}${light ? "-light" : ""}.png`), fullPage: true }));
     await p.goto(url + "#study");
-    await p.waitForSelector(".study .grid13");
+    await p.waitForSelector(".sf-find");
     if (light) await p.evaluate(() => import("/js/settings.js").then((m) => m.setSetting("theme", "light")));
     ok(await p.evaluate((l) => +getComputedStyle(document.body).backgroundColor.match(/\d+/)[0] > 200 === !!l, light), at("the theme asked for"));
 
@@ -45,7 +45,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     ok(early.every((t) => /\u2026|%/.test(t)) && (await cells()).every((t) => /^\d+%$/.test(t)), at("equity says that it is being worked out, then fills in"));
     await p.waitForFunction(() => /BTN bets more/.test(document.querySelector(".lib-says")?.innerText));
     await shot("flops");
-    await tap('.lib-bar button:has-text("By hand")');
+    await tap('.lib-bar button:has-text("What each hand does")');
     await p.waitForSelector(".hr-row");
     ok((await p.locator(".hr-row").count()) === 13 && (await p.locator('.hr-row[aria-pressed="true"]').count()) === 1, at("thirteen kinds of hands, one picked"));
     ok((await p.locator(".hr-says li").count()) >= 3 && /nearest 5%/.test(await text(".hr-says")), at("what it teaches, and how exact it is"));
@@ -93,7 +93,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
 
     await open({ mode: "flops", match: "utg-bb" });
     await p.waitForSelector(".lib-bar");
-    await tap('.lib-bar button:has-text("By seat")');
+    await tap('.lib-bar button:has-text("Compare the seats")');
     await p.waitForSelector(".os-one");
     ok((await p.locator(".os-table >> nth=0").locator("tbody tr").count()) === 4 && /for all four seats/.test(await text(".os")), at("four seats side by side"));
     ok((await p.locator(".hr-says li").count()) >= 3, at("what the seat changes"));
@@ -129,7 +129,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
 
     await open({ mode: "flops", match: "co-btn", view: "groups" });
     await p.waitForSelector(".lib-says p");
-    ok(/Rougher than pots the big blind called/.test(await text(".lib-main")) && !(await p.locator('.lib-bar button:has-text("By hand")').count()), at("other pots say they are rougher and have no report by hand"));
+    ok(/Rougher than pots the big blind called/.test(await text(".lib-main")) && !(await p.locator('.lib-bar button:has-text("What each hand does")').count()), at("other pots say they are rougher and have no report by hand"));
     await open({ mode: "flops", match: "btn-sb", view: "groups" });
     await p.waitForSelector(".report tr.few");
     ok(/Too few to average/.test(await text(".report")), at("a kind with few flops gets no average"));
@@ -144,7 +144,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
       window.claude = { use: (n) => Promise.resolve(n === "sample" ? sample : null) };
     });
     await p3.goto(url + "#study");
-    await p3.waitForSelector(".study .grid13");
+    await p3.waitForSelector(".sf-find");
     for (const [o, want] of [[{ hands: true, match: "btn-bb", job: "r33" }, [/answers a raise of the 33% bet/, /Low pairs: fold \d+%, go on \d+%/, /nearest 5%/, /not graded/]], [{ seats: true, match: "btn-bb" }, [new RegExp(`\\b${shared} flops, the same for every seat`), /UTG: strong \d+%, BB strong \d+%/, /good top pair or better/]]]) {
       await p3.evaluate((x) => import("/js/app.js").then((m) => m.go("study", { mode: "flops", ...x })), o);
       await p3.waitForSelector(o.hands ? ".hr-kinds" : ".os-one");
@@ -162,7 +162,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     const p2 = await ctx.newPage();
     await p2.route("**/flop-hands.json", (r) => r.abort());
     await p2.goto(url + "#study");
-    await p2.waitForSelector(".study .grid13");
+    await p2.waitForSelector(".sf-find");
     await p2.evaluate(() => import("/js/app.js").then((m) => m.go("study", { mode: "flops", hands: true, match: "btn-bb" })));
     ok(await p2.waitForSelector('.load button:has-text("Try again")').then(() => true, () => false), at("no connection: it says so"));
     await p2.unroute("**/flop-hands.json");

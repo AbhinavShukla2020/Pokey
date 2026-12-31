@@ -20,7 +20,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const wide = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     const big = (s) => p.evaluate((q) => [...document.querySelectorAll(q)].filter((e) => e.getClientRects().length).every((e) => e.getBoundingClientRect().height >= 43.5), s);
     await p.goto(url + "#study");
-    await has(".study .grid13");
+    await has(".sf-find");
     await go({ mode: "flops", id: "btn-bb-Kh8s7s", steps: [0] });
     ok(await has(".fn-list li"), at("the list to remember is there"));
     const n = await p.locator(".fn-list li").count();

@@ -1,4 +1,4 @@
-// Study, "By seat": the same flop after a raise from an early or a late seat, side by side, and what changes over all flops that every seat has. Figures and sentences: openers.js.
+// Study, "Compare the seats": the same flop after a raise from an early or a late seat, side by side, and what changes over all flops that every seat has. Figures and sentences: openers.js.
 import { fill, h, pct } from "./util.js";
 import { flopLabel, prettyAll, rank } from "./cards.js";
 import { seatsOf } from "./model.js";
@@ -17,7 +17,7 @@ const height = (r) => [...r.cards].map(rank).sort((a, b) => b - a).reduce((t, x)
 /** opt: {seats: true, match (where Back leads), two, tex, board, sort: "more" | "less" | "board", all} */
 export async function show(el, opt, ctx, ix) {
   await styles();
-  ctx.head({ title: "By seat", back: "Solved flops", onBack: () => ctx.open("flops", { match: opt.match }), tools: null });
+  ctx.head({ title: "Compare the seats", back: "Solved flops", onBack: () => ctx.open("flops", { match: opt.match }), tools: null });
   const sorry = (t, p, ...more) => (fill(el, h("div.load", h("h2", t), h("p", p), ...more)), null);
   let data;
   try {

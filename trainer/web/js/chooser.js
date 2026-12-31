@@ -29,6 +29,9 @@ export const GOALS = [
 /** Kept while this visit lasts. */
 const at = { door: null, goal: null, q: "" };
 
+/** Practice opens with this kind of decision unfolded: go("practice", {goal: "late"}). */
+export const lookAt = (goal) => Object.assign(at, { door: "one", goal, q: "" });
+
 /** What was played last, newest first and each once: [{name, go}]. Endless and today's session have their own place above. */
 export function lately(o, most = 3) {
   const out = [];

@@ -1,0 +1,22 @@
+/* the front page of Study (js/study-front.js): search, what was open last, the way through a hand, and doors */
+.study .head.front .seg{display:none}.study .head.front{margin-bottom:12px}.st-all{padding:0;width:44px;margin-inline-start:-12px}
+.sf{display:grid;gap:18px}.sf [hidden]{display:none!important}.sf h2{font-size:18px;margin:0 0 10px}.sf p{margin:0}
+.sf-find{display:grid;gap:6px}.sf-find input{width:100%;min-height:50px;font-size:17px;padding-inline:16px}.sf-heard:empty{display:none}.sf-heard{font-size:15px;padding-inline:2px}
+.sf-front{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:start}.sf-main,.sf-doors,.sf-hits{display:grid;gap:22px;min-width:0}.sf-hits{max-width:760px}
+.sf-rows{list-style:none;margin:0;padding:0;background:var(--panel);border-radius:var(--r);box-shadow:var(--sh1);overflow:hidden}.sf-rows>li+li{border-top:1px solid var(--line)}
+.sf-row{display:flex;gap:14px;align-items:center;width:100%;min-height:58px;padding:9px 16px;border:0;background:none;color:inherit;text-align:start;cursor:pointer}.sf-row>span:not(.sf-tag,.sf-cards){flex:1;min-width:0;display:grid;gap:1px}
+.sf-row b{font-size:16px;line-height:1.25}.sf-row small{font-size:14px;line-height:1.35;color:var(--soft)}.sf-row>.ico{flex:none;width:18px;height:18px;color:var(--edge)}.sf-row:focus-visible{outline-offset:-3px}@media(hover:hover){.sf-row:hover{background:var(--tint)}}
+.sf-tag{flex:none;font-weight:700;font-size:14px;color:var(--brand)}.sf-cards{flex:none}.sf-cards .card.small{--w:27px}.sf-cards .cards{gap:3px;flex-wrap:nowrap}
+.sf-last{display:grid;gap:10px}.sf-chips{display:flex;flex-wrap:wrap;gap:8px}.sf-chips .chip-btn{max-width:260px}.sf-chips span{display:block;overflow:hidden;text-overflow:ellipsis}.sf-saved{margin-top:-12px}
+.sf-walk{background:var(--panel);border-radius:var(--r);box-shadow:var(--sh1);padding:18px 20px 20px;display:grid;gap:14px}.sf-walk h2{margin:0;font-size:21px}.sf-walk>p{margin-top:-10px;font-size:15px;line-height:1.4}
+.sf-pot{display:grid;gap:8px}.sf-line{display:grid;grid-template-columns:58px minmax(0,1fr);gap:10px;align-items:center}.sf-line>span{font-size:15px;color:var(--soft)}.sf-line .seg{justify-self:start}
+.sf-flop{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px}.sf-ranks{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:4px}
+.sf-ranks button{position:relative;min-height:44px;border:1px solid var(--line);border-radius:9px;background:var(--raise);font:700 17px/1 var(--disp);cursor:pointer;padding:0}.sf-ranks [aria-pressed=true]{background:var(--key);color:var(--onkey);border-color:var(--key)}.sf-ranks :disabled{opacity:.35;cursor:default}.sf-ranks small{font-size:12px;margin-inline-start:1px}
+.sf-under{display:flex;gap:12px;align-items:center;justify-content:space-between;min-height:36px;font-size:15px}.sf-flops{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}.sf-flops .baize{height:58px;border-radius:10px;background:var(--tint);box-shadow:none}.sf-flops .baize .card{--w:28px}
+.sf-miss{line-height:1.4;margin-bottom:-10px!important}.sf-none{display:grid;gap:4px;line-height:1.4}
+/* one column: the chart before the flop stands where a hand begins, before the walk */
+@media(max-width:980px){.sf-front{display:flex;flex-direction:column;align-items:stretch;gap:18px}.sf-main,.sf-doors{display:contents}.sf-saved{order:0}.sf-doors>section:first-child{order:1}.sf-doors>section:first-child h2{display:none}.sf-walk{order:2}.sf-doors>section{order:3}}
+@media(max-width:760px){.sf{gap:14px}.sf-walk{padding:14px;gap:12px}.sf-walk>p{display:none}.sf-ranks{grid-template-columns:repeat(7,minmax(0,1fr))}.sf-flops{grid-template-columns:repeat(3,minmax(0,1fr))}.sf-row{padding-inline:14px}.sf-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-14px;padding:2px 14px}.sf-chips>*{flex:none}
+.sf-line{grid-template-columns:52px minmax(0,1fr);gap:8px}.sf-line .seg button{padding-inline:11px}
+.study .head.front .title.title{position:static;width:auto;height:auto;clip-path:none;overflow:visible}.study .head.front h1{font-size:29px}
+.study .head:not(.inside,.front){flex-wrap:nowrap;gap:2px}.study .head:not(.inside,.front) .title{position:static;width:auto;height:auto;clip-path:none;flex:none}.study .head:not(.inside,.front) .title h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.study .head:not(.inside,.front) .seg{flex:1;width:auto;min-width:0}.study .st-all{width:36px;margin-inline-start:-10px}}

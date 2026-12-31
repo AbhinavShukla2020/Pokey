@@ -26,15 +26,19 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Home fits ${at}`);
     const when = await p.evaluate(() => import("/js/news.js").then(({ newest, NEWS }) => {
       const day = new Date(NEWS[0].day + "T00:00").getTime();
-      return [newest(NEWS, "", day - 1, day + 9e7), newest(NEWS, NEWS[0].id, day - 1, day + 9e7), newest(NEWS, "", day + 1, day + 9e7), newest(NEWS, "", day - 1, day + 30 * 864e5), newest(NEWS, "", Infinity, day), newest([], "", 0, day)].map((x) => !!x).join();
+      const now = day + 9e7;
+      const id = (...x) => newest(...x)?.id || "none";
+      const all = NEWS.map((x) => x.id);
+      return [id(NEWS, "", day - 1, now, "") === all[0], id(NEWS, all[0], day - 1, now, "") === all[1], id(NEWS, all, day - 1, now, "") === "none", id(NEWS, [all[0]], day - 1, now, new Date(now).toDateString()) === "none",
+        id(NEWS, "", day + 1, now, "") === "none", id(NEWS, "", day - 1, day + 30 * 864e5, "") === "none", id(NEWS, "", Infinity, day, "") === "none", id([], "", 0, day, "") === "none"].join();
     }));
-    ok(when === "true,false,false,false,false,false", `the news is for those who were here before it, until it is closed or old: ${when}`);
+    ok(!/false/.test(when), `news: one at a time and one a day, for those who were here before it, until it is closed or old: ${when}`);
     if (await p.locator(".hm-new").count()) {
       await p.click(".hm-new-x");
       await p.reload();
       await p.waitForSelector(".hm-doors");
       await p.waitForTimeout(800);
-      ok((await p.locator(".hm-new").count()) === 0, `closed news stays closed ${at}`);
+      ok((await p.locator(".hm-new").count()) === 0, `closed news stays closed, and no other comes the same day ${at}`);
     }
 
     await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", {})));

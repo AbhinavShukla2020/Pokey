@@ -120,6 +120,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
       const h = await p.textContent("#main h1");
       ok(h === name, `${name} is named while it opens (${h})`);
       await shot(p, "waiting-" + name);
+      if (name === "Study") await p.click(".sf-row:has-text('Preflop')");
       if (name === "Study") await p.waitForFunction(() => /Loading the solver/.test(document.querySelector(".pf .waitline")?.textContent), null, { timeout: 30000 }).then(() => ok(true, "  and says what the chart waits for"), () => ok(false, "  and says what the chart waits for"));
       await p.waitForSelector(sel);
       await c.close();
@@ -153,6 +154,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
       c = await context();
       await set({ cut });
       p = await visit(c, hash);
+      if (hash === "#study") await p.click(".sf-row:has-text('Preflop')");
       const again = p.getByRole("button", { name: "Try again" }).first();
       const there = await again.waitFor({ timeout: 30000 }).then(() => true, () => false);
       const words = there ? await p.evaluate(() => document.querySelector("#main").innerText) : "";
@@ -194,6 +196,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     for (const cache of ["no-store", "no-cache"]) {
       await set({ cache });
       p = await visit(c, "#study");
+    await p.click(".sf-row:has-text('Preflop')");
       await p.waitForSelector("#main .grid13");
       // The other stacks follow when it is quiet, and are kept as well.
       await p.waitForFunction(async () => (await (await caches.open("pokey-data")).keys()).length === 3, null, { timeout: 30000, polling: 500 });
@@ -201,6 +204,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
       await p.close();
       await set({ cache });
       p = await visit(c, "#study");
+    await p.click(".sf-row:has-text('Preflop')");
       await p.waitForSelector("#main .grid13");
       const log = await call("__log");
       ok(!log.some((x) => /data\/(engine|charts)/.test(x.path)), `a second visit loads no engine and no charts again, with ${cache}`);
@@ -253,6 +257,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     await c.addInitScript(() => { delete window.DecompressionStream; });
     await c.route("**/js/worker.js", (r) => r.fulfill({ contentType: "text/javascript", body: "self.DecompressionStream = undefined;" + fs.readFileSync(path.join(web, "js/worker.js"), "utf8") }));
     p = await visit(c, "#study");
+    await p.click(".sf-row:has-text('Preflop')");
     ok(await p.waitForSelector("#main .grid13", { timeout: 40000 }).then(() => true, () => false), "without DecompressionStream the charts are there as well");
     ok(!(await call("__log")).some((x) => /\.bin$/.test(x.path)), "  and no file of raw bytes is asked for");
     await c.close();
