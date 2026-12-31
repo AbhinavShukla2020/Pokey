@@ -5,6 +5,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
+const { fileOf, like, lose, ours } = require("./ours.cjs");
 const pw = require("playwright");
 const web = path.join(__dirname, "../../web");
 process.exitCode = 1; // until the end is reached: a host that does not start would otherwise end this quietly, as if all were well
@@ -144,9 +145,9 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
 
     /* a connection that breaks */
     for (const [cut, hash, sel, what] of [
-      ["js/util\\.js", "", HAND, "a module of the frame"],
+      [like(app, "util.js"), "", HAND, "a module of the frame"],
       ["js/app\\.js", "", HAND, "the app's first module"],
-      ["js/practice\\.js", "#practice", ".pr-big", "the module of a screen"],
+      [like(app, "practice.js"), "#practice", ".pr-big", "the module of a screen"],
       ["data/charts-100", "", HAND, "the charts, on Home"],
       ["data/charts-100", "#study", "#main .grid13", "the charts, in Study"],
       ["data/engine", "#study", "#main .grid13", "the solver, in Study"],
@@ -169,7 +170,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     }
     // Without any connection the page must not be thrown away by the button.
     c = await context();
-    await set({ cut: "js/practice\\.js" });
+    await set({ cut: like(app, "practice.js") });
     p = await visit(c, "#practice");
     const button = p.getByRole("button", { name: "Try again" });
     await button.waitFor();
@@ -186,7 +187,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     await c.close();
     // A file that never comes: it is said that it takes long.
     c = await context();
-    await set({ stall: "js/util\\.js" });
+    await set({ stall: like(app, "util.js") });
     p = await visit(c);
     ok(await p.waitForFunction(() => /Still loading/.test(document.querySelector("#first-say")?.textContent), null, { timeout: 20000 }).then(() => true, () => false), "a file that hangs: the page says that it is still loading");
     await c.close();
@@ -221,7 +222,9 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     fs.appendFileSync(path.join(newer, "data/worth.json"), " ");
 
     /* two versions */
-    const older = await copy("older", (edit) => edit("js/trust.js", (s) => s.replace("export const onlySure", "export const wasCalledOtherwise = 1;\nconst onlySure")));
+    const older = await copy("older");
+    const lost = path.join(older, fileOf(older, "trust.js"));
+    fs.writeFileSync(lost, lose(fs.readFileSync(lost, "utf8")));
     c = await lasting();
     await set({ root: older, cache: "max-age=600" });
     p = await visit(c, "", "load");

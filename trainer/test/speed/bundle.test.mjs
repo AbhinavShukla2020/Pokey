@@ -53,7 +53,7 @@ test("joined modules do what they did: names that hide others, names two modules
   } finally { fs.rmSync(dir, { recursive: true }); }
 });
 test("what it does not know stops it", () => {
-  for (const [bad, says] of [['export default 1;', /ExportDefaultDeclaration/], ['const f = "./a.js"; import(f);', /worked out/], ['import { nobody } from "./a.js"; nobody();', /has no nobody/], ['import x from "node:fs";', /no module of ours/]]) {
+  for (const [bad, says] of [['export default 1;', /ExportDefaultDeclaration/], ['const f = "./a.js"; import(f);', /worked out/], ['import { nobody } from "./a.js"; nobody();', /has no nobody/], ['import x from "node:fs";', /a default import/]]) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pokey-bundle-"));
     fs.writeFileSync(path.join(dir, "app.js"), bad);
     fs.writeFileSync(path.join(dir, "a.js"), "export const a = 1;");

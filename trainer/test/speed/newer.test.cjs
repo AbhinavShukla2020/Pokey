@@ -5,6 +5,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
+const { ours } = require("./ours.cjs");
 const pw = require("playwright");
 const web = path.join(__dirname, "../../web");
 process.exitCode = 1;
@@ -61,7 +62,7 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
     p.on("framenavigated", (f) => f === p.mainFrame() && !/#/.test(f.url()) && p.loads++);
     await p.goto(base);
     await p.waitForSelector("#main .screen > *");
-    const index = () => p.evaluate(() => import(new URL("js/tree.js", document.baseURI).href).then((m) => m.libraryIndex()));
+    const index = () => p.evaluate(([f, n]) => import(new URL(f, document.baseURI).href).then((m) => m[n].libraryIndex()), ours(old, "tree.js"));
     // A page whose list does not fit may load itself again at this very moment; then the page that comes is asked.
     await index().catch(async (e) => {
       if (!list || !/context was destroyed|navigation/.test(e.message)) throw e;

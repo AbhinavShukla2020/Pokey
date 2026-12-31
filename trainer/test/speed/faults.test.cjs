@@ -4,6 +4,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
+const { fileOf, like, lose, ours } = require("./ours.cjs");
 const pw = require("playwright");
 const web = path.join(__dirname, "../../web");
 process.exitCode = 1; // until the end is reached: a host that does not start would otherwise end this quietly, as if all were well
@@ -82,7 +83,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     p = await open(c, () => { window.claude = { use: () => new Promise(() => {}) }; });
     ok(await comes(p, ".ld-hero, .hm-head"), "Home opens while the account is still on its way");
     await p.waitForTimeout(3000);
-    const early = await p.evaluate(async () => { const s = await import(new URL("js/store.js", document.baseURI).href); return [s.status.state, !!s.get("meta", "plan")]; });
+    const early = await p.evaluate(async ([f, n]) => { const s = (await import(new URL(f, document.baseURI).href))[n]; return [s.status.state, !!s.get("meta", "plan")]; }, ours(app, "store.js"));
     ok(early[0] === "starting" && !early[1], `  and makes no plan for a player it does not know yet (${early.join(", ")})`);
     await c.close();
 
@@ -106,7 +107,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 
     /* a script that stops while the app starts */
     c = await b.newContext(view);
-    await set({ swap: other("js/store.js", (s) => s + "\nnowhere.at.all();\n") });
+    await set({ swap: other(fileOf(app, "store.js"), (s) => s + "\nnowhere.at.all();\n") });
     p = await open(c);
     const button = p.getByRole("button", { name: "Try again" });
     ok((await button.waitFor({ timeout: 40000 }).then(() => true, () => false)) && /could not start/.test(await p.textContent("#first")), "a script that stops: the page says so instead of waiting for ever");
@@ -117,16 +118,17 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await c.close();
 
     /* the page mends itself, and one file never answers */
+    const QUIET = ["told.js", "home.js", "drills.js"].map((f) => fileOf(app, f)).find((f) => f !== fileOf(app, "trust.js"));
     c = await b.newContext(view);
-    await set({ swap: other("js/trust.js", (s) => s.replace("export const onlySure", "export const wasCalledOtherwise = 1;\nconst onlySure")) });
+    await set({ swap: other(fileOf(app, "trust.js"), lose) });
     // The host goes quiet about one file as soon as the page has met the old module.
     p = await c.newPage();
     p.loads = 0;
     p.on("framenavigated", (f) => f === p.mainFrame() && p.loads++);
-    await p.exposeFunction("goQuiet", () => set({ stall: "js/told\\.js" }));
+    await p.exposeFunction("goQuiet", () => set({ stall: QUIET.replace(".", "\\.") }));
     await p.addInitScript(() => { const f = window.fetch; let first = true; window.fetch = async (u, how) => (how?.cache === "reload" && first && ((first = false), await window.goQuiet()), f(u, how)); });
     await p.goto(base, { waitUntil: "commit" });
-    await p.waitForFunction(() => performance.getEntriesByType("resource").some((r) => /told\.js/.test(r.name)));
+    await p.waitForFunction((f) => performance.getEntriesByType("resource").some((r) => r.name.endsWith(f)), QUIET);
     for (let i = 0; i < 60 && p.loads < 2; i++) await p.waitForTimeout(500);
     ok(p.loads === 2, `a file that hangs while the page fetches the present ones: it goes on without it (${p.loads})`);
     await c.close();
