@@ -282,11 +282,11 @@ const eg = (t) => t.replace(/^ like/, ", such as");
  * Under "Bet: right" (size-view.js) the words are for the bet, whatever the solver does more often: betting is right, what it does for the hand, and only then what is wrong with the size.
  * `said`: the mark of the size there. Null where the usual words do that already. test/practice/right-bet.test.mjs reads some hundred of them.
  */
-function rightBet(d, i, said, x) {
+function rightBet(d, i, { sized: said, simple }, x) {
   const off = said === "wrong";
   const top = mainOf(d);
   const same = kindOf(d.acts[top]) === kindOf(d.acts[i]);
-  if (!isAggro(d.acts[i]) || !(off ? x?.code !== "size" || !same : !same)) return null;
+  if (!isAggro(d.acts[i]) || !(off ? simple || x?.code !== "size" || !same : !same)) return null;
   const act = d.acts[i].t === "b" ? "bet" : "raise";
   const mark = off ? sizeMark(d, i) : null;
   const all = d.acts.map((_, j) => j).filter((j) => d.acts[j].t === d.acts[i].t);
@@ -301,7 +301,7 @@ function rightBet(d, i, said, x) {
 }
 function post(d, i, opt) {
   const x = because(d, i);
-  const right = opt?.sized && d.street ? rightBet(d, i, opt.sized, x) : null;
+  const right = opt?.sized && d.street ? rightBet(d, i, opt, x) : null;
   if (right) return right;
   if (!x || x.code === "only") return null;
   const m = d.meet;
