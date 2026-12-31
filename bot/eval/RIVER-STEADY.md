@@ -34,3 +34,7 @@ Counted with the bet size, at every stored place. "Beside": right plays that go 
 
 Hard, 100 hands of each drill, seed 1: no hand without a grade, none that fools no habit. Most habits are fooled by 57% (Facing a bet), 55% (Limped pots), 56% (Multiway turns and rivers), 15% (Betting into a crowd).
 Always the same play scores at most 53, 52 and 59 in the first three; in "Betting into a crowd" 80, 80 and 70, more than before (73, 73, 76).
+
+## Four players, written before their solves
+
+The two stored ones, co-btn-sb-bb and limp4, both on Kd8c5h2sTh: the same rule, rounds (240,000), seeds and line (4%). With four players the prices are sampled, so they are taken with other seeds (5 and 6) than the solves (1 and 2).
