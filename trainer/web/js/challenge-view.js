@@ -8,24 +8,13 @@
 // cost}], did, hard, ms}] or {q, out: true}, theirs?: the friend's letters, only from a code}. In `meta` and not in `sessions`, as the skill test: they count in no average and no streak.
 import { h, fill, toast, troubleSay } from "./util.js";
 import { icon } from "./app.js";
-import { CLASS, className, combo, prettyAll } from "./cards.js";
-import { STREETS, actColor, attempt, byKind } from "./model.js";
-import { unit } from "./setup.js";
 import * as store from "./store.js";
-import { cardRow, pokerTable } from "./table.js";
 import { act, ask, online } from "./challenge-card.js";
-import { LEAST, LENGTH, WHATS, compare, nameOfWhat, pack, packResult, picksOf, unpack, worthOf } from "./challenge.js";
+import { LEAST, LENGTH, WHATS, compare, nameOfWhat, pack, packResult, picksOf, unpack } from "./challenge.js";
 import { dealTen, isHardHand, openHand } from "./challenge-deal.js";
-import { figures, kindName } from "./skill-view.js";
+import { btn, copyBox, handRow, many, runHands, saver, styles } from "./challenge-run.js";
 
-let css;
-const styles = () => (css ??= Promise.all(["skill", "challenge"].map((f) => new Promise((done) => document.head.append(h("link", { rel: "stylesheet", href: new URL(`../css/${f}.css`, import.meta.url).href, onload: done, onerror: done }))))));
-const btn = (cls, text, onclick, extra = {}) => h("button.btn" + cls, { type: "button", onclick, ...extra }, text);
-const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const date = (t) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-const DID = { Fold: "folded", Check: "checked", Call: "called", Bet: "bet", Raise: "raised", "All-in": "went all-in" };
-const list2 = (l) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} or ${l.at(-1)}`);
-
 const docs = () => store.all("meta").filter((d) => d.kind === "challenge" && Array.isArray(d.hands) && typeof d.code === "string").sort((a, b) => b.start - a.start);
 const docOf = (id) => docs().find((d) => d.id === "challenge-" + id);
 const save = (doc) => store.put("meta", doc.id, doc);
@@ -53,11 +42,11 @@ const linkTo = (code) => (/^https?:$/.test(location.protocol) && !window.claude 
 export function startChallenge(el, { words, review, keep, exit, code }) {
   let gone = false;
   let work = new AbortController(); // hands being dealt or opened
-  let now = null; // the hand on the table
+  let table = null; // the hands being played
   let got = null; // what the server said: {on, people, list}
   let kind = "all";
   const fresh = new Map(); // decisions dealt here a moment ago, so that they need not be opened again: code -> [d]
-  const halt = () => (work.abort(), (work = new AbortController()), (now = null));
+  const halt = () => (work.abort(), (work = new AbortController()), table?.stop(), (table = null));
   const quit = () => (halt(), exit());
 
   const page = (title, back, ...kids) => {
@@ -252,108 +241,14 @@ export function startChallenge(el, { words, review, keep, exit, code }) {
       copyBox(`Ten poker hands, ${nameOfWhat(doc.what).toLowerCase()}. ${answers ? "I have played them, now you. " : "Let us both play them. "}${link ? `Open this:\n${link}` : `Open Pokey, Practice, Challenge a friend, and paste this:\n${sent}`}`, answers ? "" : ".quiet"),
       h("p.soft", "Only the hands and answers are in it, nothing about you.")];
   }
-  function copyBox(text, cls = "") {
-    const box = h("textarea.cg-code", { rows: "4", readonly: true, "aria-label": "Text to send to your friend", onfocus: (e) => e.target.select() });
-    box.value = text;
-    const b = btn(cls, "Copy", async () => {
-      let ok = false;
-      try {
-        await navigator.clipboard.writeText(text);
-        ok = true;
-      } catch { // not allowed in a frame: by the old way, or by hand
-        box.focus();
-        box.select();
-        ok = document.execCommand?.("copy");
-      }
-      b.textContent = ok ? "Copied" : "Copy it by hand";
-      setTimeout(() => (b.textContent = "Copy"), 2500);
-    });
-    return h("div.cg-copy", box, h("div.tz-go", b));
-  }
-
   /* ---------- the hands ---------- */
 
   function run(doc) {
     halt();
-    const { signal } = work;
     const { hands } = unpack(doc.code);
-    const left = () => hands.map((_, q) => q).filter((q) => !doc.hands.some((x) => x.q === q));
-    const bar = h("div.pr-bar");
-    const stage = h("div.pr-stage");
-    const side = h("div.pr-side.split-side");
-    const dock = h("div.pr-dock");
-    fill(el, h("div.pr.split.tz-run", bar, stage, side, dock));
-    scrollTo(0, 0);
     const kept = fresh.get(idOf(doc)) || [];
-    const ahead = new Map();
-    /** One after another: a turn or river takes the solver for itself. */
-    let line = Promise.resolve();
-    const have = (q) => {
-      if (!ahead.has(q)) {
-        const p = kept[q] ? Promise.resolve(kept[q]) : (line = line.catch(() => {}).then(() => (signal.aborted ? null : openHand(hands[q], { signal }))));
-        p.catch(() => {});
-        ahead.set(q, p);
-      }
-      return ahead.get(q);
-    };
-    const skip = (q) => {
-      doc.hands = [...doc.hands, { q, out: true }];
-      save(doc);
-      next();
-    };
-    async function next() {
-      now = null;
-      const [q, ...more] = left();
-      if (q === undefined) return finish(doc);
-      fill(bar, btn(".small.quiet.pr-end", "Stop", () => ready(doc)), h("b.pr-name", { role: "heading", "aria-level": "1" }, "Challenge a friend"), h("span.pr-stats.num", h("span", `${q + 1} of ${LENGTH}`)));
-      fill(dock);
-      const t = setTimeout(() => !signal.aborted && !now && (fill(side), fill(stage, h("div.load", { role: "status" }, h("p", "Dealing the next hand"), h("div.bar", h("i", { style: { width: "12%" } }))))), 250);
-      let d;
-      try {
-        d = await have(q);
-      } catch (e) {
-        clearTimeout(t);
-        if (gone || signal.aborted) return;
-        ahead.delete(q);
-        fill(side);
-        fill(stage, h("div.load", { role: "alert" }, h("h2", "This hand did not open"), h("p", troubleSay(e))));
-        fill(dock, e?.newer ? btn(".main", "Load the page again", () => (window.pokeyLoad || (() => location.reload()))((x) => toast(x))) : [btn(".main", "Try again", next), btn("", "Leave this hand out", () => skip(q))]);
-        return;
-      }
-      clearTimeout(t);
-      if (gone || signal.aborted) return;
-      if (!d) return skip(q);
-      put(q, d);
-      more.slice(0, 2).forEach(have);
-    }
-    function put(q, d) {
-      const kinds = byKind(d);
-      fill(stage, h("div.pr-spot", h("b", d.title), h("span.soft", words.story(d))), pokerTable(d, { deal: true, num: unit().num }));
-      fill(side, h("div.pr-wait", h("dl.bignums.pr-figs", figures(d).map(([t, v]) => h("div", h("dt", t), h("dd", v)))), h("section.pr-how", h("h3", "How you got here"), words.way(d)),
-        h("p.pr-wide.pr-keys.soft", "Keys: ", h("kbd", "1"), " to ", h("kbd", String(kinds.length)), " for an action, or ", h("kbd", "f"), " ", h("kbd", "c"), " ", h("kbd", "r"))));
-      const at = performance.now();
-      const pick = (x, ev) => {
-        // The next hand's buttons stand where these were: the second half of a double tap must not answer it.
-        if (now?.d !== d || (ev?.detail > 0 && performance.now() - at < 300)) return;
-        now = null;
-        const ks = worthOf(d).map((k, i) => ({ kind: k.kind, name: kindName(d, kinds[i]), cost: k.cost }));
-        doc.hands = [...doc.hands, attempt(d, x.i, { sm: 1, q, ks, did: kinds.indexOf(x), hard: isHardHand(d, doc.what), ms: Math.round(performance.now() - at) })];
-        save(doc);
-        next();
-      };
-      fill(dock, h("div.acts", kinds.map((x, i) => h("button.act", { type: "button", style: { "--c": x.kind === "raise" ? "var(--bet2)" : actColor(d.acts[x.i], d.acts) }, onclick: (ev) => pick(x, ev) }, kindName(d, x), h("small", x.kind === "call" ? unit().chips(d.toCall) : "", h("kbd", String(i + 1)))))));
-      now = { kinds, pick, d };
-      scrollTo(0, 0);
-    }
-    next();
+    table = runHands({ el, title: "Challenge a friend", doc, save, words, open: (q, how) => (kept[q] ? Promise.resolve(kept[q]) : openHand(hands[q], how)), isHard: (d) => isHardHand(d, doc.what), onStop: () => ready(doc), onEnd: () => finish(doc) });
   }
-  const onKey = (ev) => {
-    if (!now || ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey || ev.target.closest?.("input,select,textarea,[role=dialog],dialog")) return;
-    const k = ev.key.toLowerCase();
-    const x = /^[1-9]$/.test(k) ? now.kinds[+k - 1] : now.kinds.find((y) => ({ f: ["fold"], c: ["call", "check"], x: ["check"], r: ["raise"], b: ["raise"] })[k]?.includes(y.kind));
-    if (x) ev.preventDefault(), now.pick(x);
-  };
-  document.addEventListener("keydown", onKey);
 
   /* ---------- both results ---------- */
 
@@ -390,11 +285,11 @@ export function startChallenge(el, { words, review, keep, exit, code }) {
           score("Plain hands", x.plain, "They are what they look like."), score("Hard hands", x.hard, "Common habits get them wrong."))),
         theirs && x.winner && h("p.soft", x.by === "hard" && x.plain.n ? "Level on the plain hands, so the hard ones decide." : x.by === "plain" && x.hard.n ? "The plain hands decide. The hard ones count only when those are level." : x.winner === "level" ? "The same number right on both sides." : null),
         out > 0 && h("p", { role: "note" }, h("b", `${many(out, "hand")} left out. `), "Pokey was updated between the two of you and asks or grades ", out === 1 ? "it" : "them", " differently now, or it could not be opened. It counts for neither of you.", x.left < LEAST ? ` With fewer than ${LEAST} hands we name no winner.` : "")),
-      x.key && h("section", h("h2", "The hand that decided it"), h("p", x.key.q !== undefined && because(x.key, x.winner, name)), h("ul.tz-hands", handRow(doc, x.key, theirs, name, again))),
+      x.key && h("section", h("h2", "The hand that decided it"), h("p", x.key.q !== undefined && because(x.key, x.winner, name)), h("ul.tz-hands", row(doc, x.key, theirs, name, again))),
       !c && theirs === null && !doc.made && h("section", h("h2", "Send your answers back"), resultBox(doc, x)),
       !c && theirs && !doc.made && h("section", h("h2", "Send your answers back"), h("p", "Then your friend sees both results too."), resultBox(doc, x)),
-      x.left > 0 && h("section", h("h2", "Hand by hand"), h("p.soft", "Tap one to see why."), h("ul.tz-hands", x.rows.map((r) => handRow(doc, r, theirs, name, again)))),
-      wrong.length > 0 && saver(wrong),
+      x.left > 0 && h("section", h("h2", "Hand by hand"), h("p.soft", "Tap one to see why."), h("ul.tz-hands", x.rows.map((r) => row(doc, r, theirs, name, again)))),
+      wrong.length > 0 && saver(wrong, keep),
       others.length > 0 && h("section", h("h2", "The same hands with others"), h("div.wrap", others.map((y) => btn("", y.friend.name, () => result(doc, y))))),
       doc.made && send,
       h("div.tz-go", btn(".main", "New challenge", front), c && remover(c))));
@@ -402,30 +297,11 @@ export function startChallenge(el, { words, review, keep, exit, code }) {
   }
   const resultBox = (doc, x) => copyBox(`Our ten poker hands: I got ${x.plain.mine + x.hard.mine} of ${x.left} right. Paste this in Pokey, under Challenge a friend, to compare:\n${packResult({ id: idOf(doc), picks: picksOf(doc.hands) })}`);
   const because = (r, winner, name) => `${winner === "me" ? "You" : name} got it right, and it was the costliest one ${winner === "me" ? `${name === "Your friend" ? "your friend" : name}` : "you"} missed.`;
-  function handRow(doc, r, theirs, name, again) {
-    const a = doc.hands.find((y) => y.q === r.q);
-    if (!a?.ks) return h("li.cg-hand", h("span.soft", `Hand ${r.q + 1}: left out.`));
-    const say = (k) => a.ks.find((y) => y.kind === k)?.name;
-    const mark = (p) => h("span.ck-mark", { class: p.ok ? "ok" : "bad" }, icon(p.ok ? "check" : "cross"));
-    const who = (t, p) => h("span.cg-did", mark(p), h("span", t, " ", h("b", DID[say(p.kind)]), h("span.sr", p.ok ? ", right" : ", wrong")));
-    return h("li.cg-hand", h("button", { type: "button", onclick: () => {
-      const at = scrollY;
-      halt();
-      review(el, a, () => (again(), scrollTo(0, at)), "Back to the challenge");
-    } },
-      h("span.cg-cards", cardRow(a.c, { small: true }), a.b?.length > 0 && cardRow(a.b, { small: true })),
-      h("span.cg-say", h("small", `${STREETS[a.s]}, ${a.s ? prettyAll(a.c) : className(CLASS[combo(...a.c)])}, ${a.s ? a.p : a.n}${r.hard ? ". Hard hand" : ""}`), who("You", r.mine), theirs && (r.theirs ? who(name, r.theirs) : h("span.soft", "Not compared: this hand was different for them.")),
-        h("small", `Right: ${list2(r.right.map((k) => say(k).toLowerCase()))}.`)),
-      icon("next")));
-  }
-  function saver(l) {
-    const b = btn(".small", l.length > 1 ? `Bring the ${l.length} you missed back in Review mistakes` : "Bring the one you missed back in Review mistakes", () => {
-      l.forEach(({ q, ks, did, hard, ...a }) => keep(a));
-      b.disabled = true;
-      b.textContent = "They come back from tomorrow";
-    });
-    return h("div.tz-save", b);
-  }
+  const row = (doc, r, theirs, name, again) => handRow({ a: doc.hands.find((y) => y.q === r.q), r, theirs: !!theirs, name, open: (a) => {
+    const at = scrollY;
+    halt();
+    review(el, a, () => (again(), scrollTo(0, at)), "Back to the challenge");
+  } });
 
   styles().then(() => {
     if (gone) return;
@@ -442,7 +318,6 @@ export function startChallenge(el, { words, review, keep, exit, code }) {
     stop() {
       gone = true;
       halt();
-      document.removeEventListener("keydown", onKey);
     },
   };
 }

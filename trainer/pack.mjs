@@ -148,6 +148,17 @@ export async function prepare(dir) {
     names.next = put("next/index", ".json", `${JSON.stringify({ ...list, files })}\n`);
     gone.push("data/next/index.json");
   }
+  // The hands of the daily challenge (daily-ten.mjs), in the same way.
+  if (fs.existsSync(at("data/day/index.json"))) {
+    const list = JSON.parse(fs.readFileSync(at("data/day/index.json"), "utf8"));
+    const files = {};
+    for (const d of list.days) {
+      files[d] = put(`day/${d}`, ".json", fs.readFileSync(at(`data/day/${d}.json`)));
+      gone.push(`data/day/${d}.json`);
+    }
+    names.day = put("day/index", ".json", `${JSON.stringify({ ...list, files })}\n`);
+    gone.push("data/day/index.json");
+  }
   const engine = fs.readFileSync(at("data/engine.wasm"));
   names.engine = put("engine", ".wasm", engine);
   names.first = engine.length + Buffer.byteLength(charts[0]); // what has to arrive before the first chart can be shown
