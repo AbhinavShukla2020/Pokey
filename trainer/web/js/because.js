@@ -183,6 +183,13 @@ const theBet = (b) => (b.a.allin ? "going all-in" : b.a.t === "b" ? `a bet of ${
 
 /* ---------- the reason ---------- */
 
+/**
+ * Before the river a worse hand that folds gives up its cards to come, so its folding speaks for a bet, unless it hardly had any. Only below this chance of the folded hands is it named
+ * as the price of betting a good hand ("chase", "keep", "wait"). On the turns solved ahead (Dec 31) their folding cost money in all 10 of these that could be taken apart, each with under 5%, and brought
+ * money in the one with 14%.
+ */
+export const STAY = 0.1;
+
 export { mainOf };
 
 const TIP = {
@@ -287,7 +294,7 @@ function others(d, x) {
   }
   if (x.code === "none" && x.gap > 0 && x.gap / x.stake < 0.03) out.push(["small gap", `The difference here is ${pct(x.gap / x.stake, 1)} of the pot. Small gaps matter less than getting the clear spots right.`]);
   if (x.code === "neither" && m.beats >= 0.3 && m.beats <= 0.7) out.push(["middle", "Hands in the middle check: too good to bluff with, not good enough to be called by worse."]);
-  if (x.code === "callOnly") out.push(["favour", "With a hand in the middle a raise does the other player a favour: " + (m.river ? "worse hands fold and better ones stay." : "mostly better ones stay.")]);
+  if (x.code === "callOnly" && m.beats >= 0.3) out.push(["favour", "With a hand in the middle a raise does the other player a favour: " + (m.river ? "worse hands fold and better ones stay." : "mostly better ones stay.")]);
   if (x.code === "later") out.push(["next bet", "Before the river you often pay more than once. Before you call this bet, ask what you will do against the next one."]);
   if (x.code === "bluff" && b && best.t === "b" && b.better >= 0.25) out.push(["name folds", `Before you bluff, name better hands that fold. Here they are ${pct(b.better)} of the folds.`]);
   return out;
@@ -420,7 +427,7 @@ function checking(d, m, b, out, gap, stake, alt) {
   const size = theBet(b);
   if (b.aim === "value") {
     if (m.check && m.check.bets >= 0.3 && m.check.beats > 0.5) return trap(m, o, out);
-    if (!m.river && b.worseFold >= 0.5) return out("chase", `After ${size}, ${pct(b.worseFold)} of the hands you beat would fold.`);
+    if (!m.river && b.worseFold >= 0.5 && b.foldEq < STAY) return out("chase", `After ${size}, ${pct(b.worseFold)} of the hands you beat would fold.`);
   }
   const now = Math.max(...d.ev.filter((_, i) => d.acts[i].t === "x"));
   if (b.aim === "value" && now > 1.03 * d.pot && b.fold >= 0.2) return out("worth", `When ${o} folds you win the ${bb(d.pot)} bb in the middle, but this hand is worth ${bb(now)} bb by checking. After ${size}, ${o} folds ${pct(b.fold)} of the time.`, TIP.worth);
@@ -441,7 +448,7 @@ function checking(d, m, b, out, gap, stake, alt) {
   if (b.beats < 0.5 && b.better < 0.5) return neither();
   if (!m.river && b.beats >= 0.5 && b.eq < 0.5 && b.better < 0.25) return out("noEdge", `You are ahead of ${pct(b.beats)} of the hands that call ${size}, but by the end you win only ${pct(b.eq)} against them. And ${pct(1 - b.better)} of the hands that fold are already worse.`);
   if (!m.river && b.raise >= 0.25 && b.eqRaise !== null && b.eqRaise < 0.5) return out("raisedOften", `After ${size}, ${o} raises ${pct(b.raise)} of the time, and against those hands you win less than half the time, ${pct(b.eqRaise)}.`, TIP.raised);
-  if (!m.river && b.beats >= 0.5 && b.foldEq < 0.2 && b.worseFold >= 0.35) return out("wait", `There is no hurry: ${pct(b.worseFold)} of the hands you beat would fold to ${size}, and the hands that fold would have won only ${pct(b.foldEq)} of the time.`);
+  if (!m.river && b.beats >= 0.5 && b.foldEq < STAY && b.worseFold >= 0.35) return out("wait", `There is no hurry: ${pct(b.worseFold)} of the hands you beat would fold to ${size}, and the hands that fold would have won only ${pct(b.foldEq)} of the time.`);
   if (m.river && m.last && m.beats >= 0.3 && b.worseFold >= 0.5 && b.beats <= 0.6) return out("noGain", `After ${size}, ${pct(b.worseFold)} of the hands you beat would fold, and ${pct(1 - b.beats)} of those that call are better than yours.`);
   if (m.river && b.beats < 0.1 && b.fold < b.need + 0.02 && d.ev[b.i] < 0.01 * stake) return out("evenBluff", `A bluff would only just break even: ${size} needs ${pct(b.need)} folds, and ${o} folds ${pct(b.fold)} of the time.`);
   if (!m.river && b.beats < 0.1 && (b.eq ?? 0) < 0.25 && b.fold < b.need + 0.02) return out("foldsOnly", `Almost nothing worse than your hand calls ${size}, so it has to win by folds: it needs ${pct(b.need)} of them, and ${o} folds ${pct(b.fold)} of the time.`);
@@ -476,12 +483,12 @@ function calling(d, m, b, out, gap, stake) {
     // Where the hands that fold could still have won, letting them stay is no gain: it is what stays in that speaks against the raise.
     if (!m.river && b.beats >= 0.5 && b.eq < 0.5 && b.foldEq >= 0.15) return out("raiseNoEdge", `You are ahead of ${pct(b.beats)} of the hands that stay in after a raise, but by the end you win only ${pct(b.eq)} against them. A call keeps the pot smaller.`, TIP.noEdge);
     if (b.beats < 0.5 && b.better < 0.5) return out("callOnly", `A raise would keep the wrong hands in: ${pct(1 - b.beats)} of what stays is better than yours. A call also keeps in the worse ones${mostly(m.behind, d.board)}.`);
-    if (b.worseFold >= 0.5 && m.beats > 0.5) return out("keep", `A raise would fold out ${pct(b.worseFold)} of the hands you beat. A call keeps them in.`);
+    if (b.worseFold >= 0.5 && m.beats > 0.5 && (m.river || b.foldEq < STAY)) return out("keep", `A raise would fold out ${pct(b.worseFold)} of the hands you beat. A call keeps them in.`);
     if (m.callEv > 1.03 * d.pot && b.fold >= 0.2) return out("worth", `When ${o} folds to a raise you win the ${bb(d.pot)} bb in the middle, but this hand is worth ${bb(m.callEv)} bb by calling. A raise would make it fold ${pct(b.fold)} of the time.`, TIP.worth);
     if (b.fold < b.need && b.aim !== "value") return out("folds", `A raise would need folds ${pct(b.need)} of the time if it never wins a call, and ${o} folds ${pct(b.fold)}. For a call ${asks(m)}, and you ${m.later ? "would win" : "win"} ${won}${m.later ? " with no more betting" : ""}.`, "A bluff raise costs more than a call and needs more folds. When the price is good enough, call.");
     if (b.aim === "bluff" && m.callEv > 0.02 * stake) return out("bluffRaise", `A raise would turn this hand into a bluff: only ${pct(b.beats)} of what stays in would be worse. A call is already worth ${bb(m.callEv)} bb.`, TIP.weak);
     if (!m.river && b.beats >= 0.5 && b.eq < 0.5) return out("raiseNoEdge", `You are ahead of ${pct(b.beats)} of the hands that stay in after a raise, but by the end you win only ${pct(b.eq)} against them. A call keeps the pot smaller.`, TIP.noEdge);
-    if (!m.river && b.beats >= 0.5 && b.foldEq < 0.2 && b.worseFold >= 0.35) return out("waitCall", `There is no hurry to raise: ${pct(b.worseFold)} of the hands you beat would fold, and the hands that fold would have won only ${pct(b.foldEq)} of the time.`, TIP.wait);
+    if (!m.river && b.beats >= 0.5 && b.foldEq < STAY && b.worseFold >= 0.35) return out("waitCall", `There is no hurry to raise: ${pct(b.worseFold)} of the hands you beat would fold, and the hands that fold would have won only ${pct(b.foldEq)} of the time.`, TIP.wait);
     return nothing(out, "a call", gap, stake, `${pct(b.beats)} of what stays in against a raise is worse than your hand`);
   }
   if (!m.later && m.equity < m.need) return nothing(out, "a call", gap, stake, `you win ${won} of the time, and ${asks(m)}`);

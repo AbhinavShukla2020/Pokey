@@ -477,7 +477,7 @@ function markedText(d, i, t, opt) {
 
 const ideaOf = (d, j) => (judge(d.ev, d.limits, j).sure ? thought(d, table(d), j, d.ev.indexOf(Math.max(...d.ev))) : "");
 /** breaks() of plain.js for a pot with several players; nothing where the solution is too rough to say. */
-export const breaksMulti = (d) => (d.marks || d.multi.node.doubt === null ? [] : breaks(d, (j) => ideaOf(d, j)));
+export const breaksMulti = (d, i) => (d.marks || d.multi.node.doubt === null ? [] : breaks(d, i, (j) => ideaOf(d, j)));
 export function plainMulti(d, i, opt = {}) {
   const p = answer(d, i, opt);
   if (!p || p.code !== "reason") return p;

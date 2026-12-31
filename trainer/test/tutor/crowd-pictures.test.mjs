@@ -115,7 +115,8 @@ test("a limped flop: every word for the tutor says that it is not graded, also o
   }
   for (const s of [2, 3]) {
     const later = { ...old, s, np: 3, b: [...old.b, 0, 1].slice(0, s + 2), was: { a: 0, g: "blunder", l: 2 } };
-    assert.equal(card.gradeOf(later, 0).grade, DOUBT.stored[s][3] === null ? "unsure" : "blunder", "later streets keep theirs where they are graded");
+    // Of rivers an old answer keeps only what the app still says of that very hand (lostRiver), and it knows none here.
+    assert.equal(card.gradeOf(later, 0).grade, s === 3 || DOUBT.stored[s][3] === null ? "unsure" : "blunder", "later streets keep theirs where they are graded");
     assert.match(card.exactWords(later), sure(s, 3));
   }
 });
