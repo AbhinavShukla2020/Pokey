@@ -18,7 +18,7 @@
 //   readPlay(text, d)                     -> {i} | {kind, sizes} | null   the play in the player's own words
 import { h, fill, toast, uid, bb } from "./util.js";
 import { cardRow, toldActs } from "./table.js";
-import { actColor, actLabel, betterThan, counts, grade, isAggro, kindOf, labelOf, toDo, markOf, readAct, toneOf, STREETS, attempt, isHint, mainOf, preKey, readPreKey } from "./model.js";
+import { actColor, actLabel, betterThan, counts, grade, isAggro, kindOf, labelOf, toDo, markOf, readAct, toneOf, STREETS, attempt, isHint, mainOf, preKey, readPreKey, SEATS } from "./model.js";
 import { why, hint } from "./why.js";
 import { textOf } from "./reasons.js";
 import { answered, costWords, exactWords, gradeOf, labels, pack, reasonBlock, reasonOf, restWords, roughLine, sound, spotSay, story, thin, told } from "./tutor-spotcard.js";
@@ -26,7 +26,8 @@ import { settings } from "./settings.js";
 import { simple, eased, narrow, within } from "./beginner.js";
 import { keep } from "./tutor-quiz.js";
 import { keepRule, rules, turnKinds } from "./playbook.js";
-import { classOf, pretty, prettyAll, suit } from "./cards.js";
+import { classOf, parse, pretty, prettyAll, suit } from "./cards.js";
+import { recorded, ungraded } from "./menu.js";
 import { SURE } from "./trust.js";
 import { analyse, flatten, handKind } from "./leaks.js";
 import { reasoning, reminder } from "./reasoning.js";
@@ -100,8 +101,8 @@ const spoken = (d, i, ids) => `${sayPlay(d, i)}${ids.length ? ` ${ids.map(textOf
 const sayPlay = (d, i) => { const a = d.acts[i]; return `I ${a.allin && isAggro(a) ? "go all-in" : low(actLabel(a, { pot: d.street ? d.pot : undefined }))}.`; };
 /** What is not asked because the solver has no sure verdict on it, or "". */
 const left = (d) => {
-  const l = d.acts.filter((_, i) => !asked(d).includes(i)).map((a) => kindOf(a));
-  return l.length ? `The solver has no sure verdict on a ${[...new Set(l)].join(" or a ")} here.` : "";
+  const l = d.acts.filter((_, i) => !asked(d).includes(i)).map((a) => (d.street && isAggro(a) ? low(actLabel(a, { pot: d.pot })).replace(/^(bet|raise) /, "$1 of ").replace("of to", "to") : kindOf(a)));
+  return l.length ? `The solver has no sure verdict on ${[...new Set(l)].map((x) => `${/^a/.test(x) ? "an" : "a"} ${x}`).join(" or ")} here.` : "";
 };
 const plays = (d) => [...new Set(asked(d).map((i) => d.acts[i]).map((a) => (isAggro(a) ? (a.t === "b" ? "bet" : "raise") : kindOf(a))))].join(", ").replace(/, ([^,]*)$/, " or $1");
 
@@ -144,7 +145,7 @@ export function coachAsk(text, chat) {
       p = null;
       rest = t;
     }
-    if (p && "i" in p && !asked(d).includes(p.i)) return { text: `${left(d)} So this question is only: ${plays(d)}?` };
+    if (p && "i" in p && !asked(d).includes(p.i)) return { text: `${left(d)} So this question is only: ${choicesOf(d).map((x) => low(x.text)).join(" or ").replace(/ or (?=.* or )/g, ", ")}?` };
     if (p && "i" in p) {
       if (rest) return take(w, p.i, [], rest);
       w.now.pick = p.i;
@@ -152,6 +153,8 @@ export function coachAsk(text, chat) {
       return { text: "And why? The reason counts as much as the play. Write it here, or tap one on the card." };
     }
     if (p?.sizes) {
+      p.sizes = p.sizes.filter((i) => asked(d).includes(i));
+      if (!p.sizes.length) return { text: `${left(d)} You can ${plays(d)}.` };
       w.now.big = { word: d.acts[p.sizes[0]].t === "b" ? "bet" : "raise to", said: rest };
       return { text: `How big? You can choose ${p.sizes.map((i) => low(labels(w.now.q)[i])).join(" or ").replace(/ or (?=.* or )/g, ", ")}.` };
     }
@@ -215,7 +218,7 @@ function table(q) {
 function choicesOf(d) {
   const all = asked(d).map((i) => ({ i, text: actLabel(d.acts[i], { pot: d.street ? d.pot : undefined }) }));
   if (!simple()) return all;
-  const ups = d.acts.map((a, i) => i).filter((i) => isAggro(d.acts[i]));
+  const ups = d.acts.map((a, i) => i).filter((i) => isAggro(d.acts[i]) && asked(d).includes(i));
   const one = ups.reduce((m, i) => (m < 0 || d.freq[i] > d.freq[m] ? i : m), -1);
   return all.filter(({ i }) => !ups.includes(i) || i === one).map((x) => (x.i === one ? { i: one, text: ups.every((i) => d.acts[i].allin) ? "All-in" : d.acts[one].t === "b" ? "Bet" : "Raise" } : x));
 }
@@ -332,7 +335,7 @@ async function verdict(a, env) {
     const l = labels(q);
     fill(box, frame(`Question ${a.n}`, "",
       h("div.tm-verdict", { role: "status", class: toneOf(g) }, icon(markOf(g)), h("b", labelOf(g)), h("span", costWords(q, i))),
-      g.score < 100 && i !== best && h("p.tm-line", "Better: ", h("b", [...new Set([best, ...betterThan(thin(q), i)])].filter((j) => j === best || kindOf(acts[j]) !== kindOf(acts[best])).map((j) => low(l[j])).join(" or ")), "."),
+      !isRight(g) && i !== best && h("p.tm-line", "Better: ", h("b", [...new Set([best, ...betterThan(thin(q), i)])].filter((j) => j === best || kindOf(acts[j]) !== kindOf(acts[best])).map((j) => low(l[j])).join(" or ")), "."),
       said?.el || (kept ? h("div.th-said", { class: kept.t }, h("div.th-words", h("h3", kept.h), kept.l.map((t) => h("p", String(t))))) : at().gave || at().why ? h("p.tm-line.soft", "There is no verdict on your reason yet. If you left while it was being checked, it stays without one.") : h("p.tm-line.soft", "You gave no reason, so only the play is judged. A right play for no reason does not help you in the next hand.")),
       reasonBlock({ lines, tip, nums }), toldActs(acts, told(q), { ev: settings().showEv && q.ev, pot: q.s ? q.pot : undefined, chosen: i }), restWords(q),
       isLast() && w.steps.length < MOST && h("div.tm-foot", h("button.btn.small.main", { type: "button", onclick: () => chat.live || !isLast() || chat.send(DEEPER) }, DEEPER)),
@@ -352,7 +355,7 @@ async function verdict(a, env) {
         const words = el && { t: [...el.classList].find((c) => /^is-/.test(c)) || "", h: el.querySelector("h3")?.textContent || "", l: [...el.querySelectorAll(".th-words>p")].map((p) => p.textContent).filter((t) => !/^(?:Claude is reading|Which of these comes closest)/.test(t)) };
         if (words && !/^(?:Checking your|Claude is)/.test(words.h)) env.note({ said: words }), chat.save?.(), s.draw !== draw && s.draw?.(); // the card may have been opened anew meanwhile
       };
-      said = verdictOf(e, { save: (why) => {
+      said = verdictOf(e, { ...(s.g.anySize && { how: { simple: true } }), save: (why) => { // the size is open: the reason is judged as one for betting
         rec.why = s.why = why;
         env.note({ why });
         // The same answer in the player's results, now with what became of the reason.
@@ -388,7 +391,7 @@ function icon(name) {
 /** The table of the end: each play beside the solver's, and what became of the reason. */
 export const rowsOf = (steps) => steps.map((x, k) => {
   const v = x.why?.late ? null : x.why?.v; // one picked with the answer in sight does not count
-  return { n: k + 1, did: labels(x.q)[x.i], best: labels(x.q)[topOf(x.q)], play: labelOf(x.g), ok: counts(x.g) && x.g.score === 100, reason: { main: "right", minor: "true, not what matters", mixed: "half right", wrong: "wrong", none: "no reason", unknown: "not judged" }[v] || (x.think || x.gave || x.why ? "not judged" : "none given") };
+  return { n: k + 1, did: labels(x.q)[x.i], best: labels(x.q)[topOf(x.q)], play: labelOf(x.g), ok: isRight(x.g), reason: { main: "right", minor: "true, not what matters", mixed: "half right", wrong: "wrong", none: "no reason", unknown: "not judged" }[v] || (x.think || x.gave || x.why ? "not judged" : "none given") };
 });
 /** What the end shows, as plain data. */
 async function endOf(w) {
@@ -471,11 +474,15 @@ export function sureStep(d, isSure) {
   if (!isSure({ k: d.key, c: d.hero.cards, p: d.seats[d.hero.seat].name, s: d.street, acts: [] })) return false;
   const l = asked(d);
   const g = l.map((i) => grade(d, i));
+  const open = d.acts.length - l.length;
   // Before the flop most calls of the big blind have a raise beside them that cannot be judged. Fold or call is a sure question all the same, so that is what is asked.
-  return (l.length === d.acts.length || !d.street) && l.length > 1 && l.includes(mainOf(d)) && grade(d, mainOf(d)).score === 100 && g.some((x) => x.score < 100);
+  // After the flop one play may be left out like that, where a real choice between two kinds of play stays. The card says which one and why.
+  return (!open || !d.street || (open === 1 && new Set(l.map((i) => kindOf(d.acts[i]))).size > 1)) && l.length > 1 && l.includes(mainOf(d)) && grade(d, mainOf(d)).score === 100 && g.some((x) => !isRight(x));
 }
 /** The plays the solver has a sure verdict on. */
-export const asked = (d) => d.acts.map((_, i) => i).filter((i) => ((g) => counts(g) && !g.tied)(grade(d, i)));
+export const asked = (d) => d.acts.map((_, i) => i).filter((i) => ((g) => g.anySize || (counts(g) && !g.tied))(grade(d, i)));
+/** A right play. `anySize` (model.js): betting is right and only which size is best cannot be told, so it is neither the best size nor a wrong one. */
+export const isRight = (g) => !!g.anySize || (counts(g) && g.score === 100);
 /** So one-sided that nobody has to think: the next best kind of play gives up more than a third of the pot. */
 export function dull(d) {
   if (d.look?.trivial && !narrow()) return true;
@@ -515,30 +522,44 @@ export async function firstHand({ nth = 0, avoid = new Set(), signal } = {}) {
   const list = sources({ plan: store.get("meta", "plan")?.plan, analysis, thinking: reasoning(flatten(all)) });
   const off = quiet();
   const opt = { now: true, fast: true, signal, avoid, level: 2 };
+  const tough = !narrow(); // hands that look like something else, first of all: with an easy one there is nothing to talk about
   const good = async (d) => d && !off.has(classOf(...d.hero.cards)) && sureStep(d, m.isSure) && !dull(d) && (d.street !== 3 || (await offers(d)).filter((x) => TWISTS.includes(x.id)).length > 1);
   let left = null; // sure, but plain
   const until = Date.now() + PATIENCE;
+  // Without a weak spot any quick drill will do, but one that twice gave nothing to ask is left alone: some hardly ever have a sure answer for each play.
+  const missed = {};
+  const some = () => {
+    const l = within(m.DRILLS.filter((x) => x.quick && SURE.has(x.id)));
+    const good = l.filter((x) => !(missed[x.id] > 1));
+    return good.length ? good : l;
+  };
   const order = list.map((_, i) => list[(i + nth) % list.length]);
   for (const s of [...order, null]) {
-    for (let k = 0; k < (s ? 4 : 16); k++) {
+    for (let k = 0; k < (s ? 4 : 24); k++) {
       if (signal?.aborted) throw new Error("cancelled");
       if (left && Date.now() > until) return left;
       if (s && Date.now() > until) break; // nobody waits for minutes: then one that needs no solving
       let d;
+      let from = "";
       try {
         if (s?.hand) d = await m.similar(s.hand, { ...opt, other: k < 3 });
         else {
-          const dr = s ? m.drill(s.drill) : m.choose(m.profile(all, analysis), [], within(m.DRILLS.filter((x) => x.quick && SURE.has(x.id))));
+          const dr = s ? m.drill(s.drill) : m.choose(m.profile(all, analysis), [], some());
           if (!dr || dr.available === false || (s && narrow() && !within([dr, ...m.DRILLS]).includes(dr))) break;
-          d = await dr.make(eased(dr, opt));
+          from = dr.id;
+          d = await dr.make(eased(dr, { ...opt, ...(tough && k < (s ? 2 : 6) && { hard: true }) }));
         }
       } catch (e) {
         if (signal?.aborted) throw e;
-        if (!s && k > 3) throw e;
-        break;
+        missed[from] = (missed[from] || 0) + 1;
+        if (tough && k < (s ? 2 : 6)) continue; // the hard ones are used up here
+        if (!s && k > 20) throw e;
+        if (s) break;
+        continue;
       }
       const why = s ? s.why : list.length ? "There is no sure question from your weak spots right now, so this is another one." : "I don't know your weak spots yet, so here is a common one.";
       if (await good(d)) return { d, why, id: s?.id || "any" };
+      missed[from] = (missed[from] || 0) + 1;
       if (!left && d && !off.has(classOf(...d.hero.cards)) && sureStep(d, m.isSure) && d.street < 3) left = { d, why, id: s?.id || "any" };
     }
   }
@@ -566,7 +587,7 @@ async function* back(d) {
   yield { path: [...d.path, i, j], ask: `And if ${does(foeOf(d), n.acts[j])}?` };
 }
 /** The next card, after the solver's play and the answer that keeps the pot open. */
-async function* card(d, random) {
+async function* card(d, random, many = 3) {
   if (d.street > 2) return;
   const i = mainOf(d);
   let path = [...d.path, i];
@@ -582,7 +603,7 @@ async function* card(d, random) {
   const kinds = new Map();
   const deck = shuffled([...Array(52).keys()].filter((c) => !d.board.includes(c) && !d.hero.cards.includes(c)), random);
   for (const c of deck) for (const k of turnKinds(d.board, c)) kinds.has(k) || kinds.set(k, c);
-  const cards = [...new Set([...shuffled(["flush", "straight", "over", "pair"], random), "blank"].map((k) => kinds.get(k)).filter((c) => c !== undefined))].slice(0, 3);
+  const cards = [...new Set([...shuffled(["flush", "straight", "over", "pair"], random), "blank"].map((k) => kinds.get(k)).filter((c) => c !== undefined))].slice(0, many);
   for (const c of cards) yield { path: [...path, "23456789TJQKA"[c >> 2] + "cdhs"[suit(c)]], ask: `And if ${said}the ${STREETS[d.street + 1].toLowerCase()} is the ${pretty(c)}?`, card: true };
 }
 /** From the start of a new street to the player's own decision: the other player does what the solver does there most. */
@@ -596,6 +617,50 @@ async function toMe(m, d, x) {
   if (j < 0) return null;
   const on = await m.replay(again(d, { k: `${d.key.split("|")[0]}|${[...x.path, j].join(".")}` })).catch(() => null);
   return on && { d: on, ask: `${x.ask} ${does(foeOf(d), v.acts[j])}.` };
+}
+/** From before the flop to a stored flop of the pot that comes about when the player does what the solver does and one other player stays in. */
+async function* toFlop(m, d, random) {
+  const { line, stack, players = 6, stacks } = readPreKey(d.key);
+  const a = d.acts[mainOf(d)];
+  if (players !== 6 || stack !== 100 || stacks || a.allin || !["r", "c"].includes(a.t)) return;
+  const [{ MATCHUPS, lineFor }, { libraryIndex }] = await Promise.all([import("./flop-pool.js"), import("./tree.js")]);
+  const seat = seatOf(d);
+  const mine = [...line, a.t === "c" ? "c" : `r${a.to}`];
+  let pot = null;
+  for (const x of [...MATCHUPS].sort((p, q) => q.w - p.w)) {
+    const l = await lineFor(x).catch(() => null);
+    const rest = l?.slice(mine.length);
+    if (rest && mine.every((t, i) => t === l[i]) && rest.every((t) => t === "f" || t === "c") && rest.filter((t) => t === "c").length === (a.t === "c" ? 0 : 1)) { pot = x; break; }
+  }
+  if (!pot) return;
+  const [me, foe] = SEATS[pot.seats[0]] === seat ? [0, SEATS[pot.seats[1]]] : [1, SEATS[pot.seats[0]]];
+  const all = (await libraryIndex()).filter((e) => e.match === pot.match && !e.players && m.sureEntry(e) && !ungraded(recorded(e.betting)) && !parse(e.board).some((c) => d.hero.cards.includes(c)));
+  for (const e of shuffled(all, random).slice(0, 8)) {
+    const at = await m.replay({ k: `${e.id}|`, c: d.hero.cards, p: seat, d: "full-hand" }).catch(() => null);
+    if (!at) continue;
+    const start = `And if you ${a.t === "c" ? "call and" : `raise, ${foe} calls and`} the flop is ${prettyAll(at.board)}?`;
+    if (at.view.player !== me) {
+      const j = top(at.view.mix, (k) => at.view.next(k) === "node");
+      const on = j >= 0 && (await m.replay(again(at, { k: `${e.id}|${j}` })).catch(() => null));
+      if (on) yield { d: on, kind: "flop", ask: `${start} ${does(foe, at.view.acts[j])}.` };
+    } else if (kindOf(at.acts[mainOf(at)]) !== "check") yield { d: at, kind: "flop", ask: start };
+    else for await (const x of back(at)) {
+      const on = await toMe(m, at, x);
+      if (on) yield { d: on.d, kind: "flop", ask: `${start} You check, and ${does(foe, on.d.trail.filter((t) => t.a).at(-1).a)}.` };
+    }
+  }
+}
+/** The nearest hand the solver is sure of, with another answer ("near") or with the same one ("same"): the very next one is often the one where both plays are close. */
+async function near(m, d, kind) {
+  const skip = new Set();
+  for (let k = 0; k < 6; k++) {
+    const x = neighbour(d, { same: kind === "same", skip });
+    if (!x) return [];
+    const at = await m.replay(again(d, { c: x.cards })).catch(() => null);
+    if (at && sureStep(at, m.isSure) && !at.look?.trivial) return [{ d: at, kind, ask: `Same ${d.street ? "spot" : "seat"}, but you hold ${d.street ? prettyAll(x.cards) : x.name}. What now?` }];
+    skip.add(x.cls);
+  }
+  return [];
 }
 /** One thing changed: the size of the bet faced, the suits, or the side card. */
 async function twist(m, d, done) {
@@ -611,6 +676,7 @@ async function twist(m, d, done) {
     const last = (y) => y.trail.filter((t) => t.a).at(-1)?.a;
     if (at) out.push({ d: at, kind: id, ask: id === "size" ? `Back to your hand. And if ${foeOf(d)} had ${last(at).allin ? "gone all-in" : `made it ${bb(last(at).to)} bb`} instead of ${last(d).allin ? "going all-in" : `${bb(last(d).to)} bb`}?` : `Same spot, but you hold ${prettyAll(at.hero.cards)} instead of ${prettyAll(d.hero.cards)}. What now?` });
   }
+  for (const kind of ["near", "same"]) if (!done.includes(kind)) out.push(...(await near(m, d, kind)));
   return out;
 }
 /** Before the flop: the same hand in another seat, or the nearest hand that is played the other way. */
@@ -621,10 +687,7 @@ async function before(m, d, done) {
     const at = await m.replay({ ...again(d), ...o }).catch(() => null);
     if (at) out.push({ d: at, ...x(at) });
   };
-  if (!done.includes("near")) {
-    const x = neighbour(d);
-    if (x) await put({ c: x.cards }, () => ({ kind: "near", ask: `Same seat, but you hold ${x.name}. What now?` }));
-  }
+  if (!done.includes("near")) out.push(...(await near(m, d, "near")));
   if (!done.includes("seat") && !stacks && n >= 6) {
     const up = line.findIndex((t) => t !== "f");
     const extra = n - 6;
@@ -639,10 +702,7 @@ async function before(m, d, done) {
     const seats = out.filter((x) => x.kind === "seat");
     if (seats.length > 1) out.splice(0, out.length, ...out.filter((x) => x.kind !== "seat"), seats.at(-1), ...seats.slice(0, -1));
   }
-  if (!done.includes("same")) {
-    const x = neighbour(d, { same: true });
-    if (x) await put({ c: x.cards }, () => ({ kind: "same", ask: `Same seat, but you hold ${x.name}. What now?` }));
-  }
+  if (!done.includes("same")) out.push(...(await near(m, d, "same")));
   return out;
 }
 const raiserOf = (d) => /^(\S+) raises/.exec([...(d.history || [])].reverse().find((t) => / raises/.test(t)) || "")?.[1];
@@ -672,11 +732,20 @@ export async function nextStep(steps, { signal, random = Math.random } = {}) {
     if (signal?.aborted) throw new Error("cancelled");
   };
   if (!trunk.street) {
-    for (const x of await before(m, trunk, here)) { const y = take(x, false); if (y) return y; }
+    const on = async () => {
+      for await (const x of toFlop(m, trunk, random)) { stop(); const y = take(x, true); if (y) return y; }
+      return null;
+    };
+    const round = async () => {
+      for (const x of await before(m, trunk, here)) { const y = take(x, false); if (y) return y; }
+      return null;
+    };
+    for (const f of here.length || random() < 0.5 ? [on, round] : [round, on]) { const y = await f(); if (y) return y; }
     return plain;
   }
+  const many = steps.length < LEAST ? 5 : 3; // a short hand is worth a longer search
   const goOn = async () => {
-    for (const [kind, gen] of random() < 0.4 ? [["back", back(trunk)], ["card", card(trunk, random)]] : [["card", card(trunk, random)], ["back", back(trunk)]]) {
+    for (const [kind, gen] of random() < 0.4 ? [["back", back(trunk)], ["card", card(trunk, random, many)]] : [["card", card(trunk, random, many)], ["back", back(trunk)]]) {
       for await (const x of gen) {
         stop();
         const y = take({ ...(await toMe(m, trunk, x)), kind }, true);

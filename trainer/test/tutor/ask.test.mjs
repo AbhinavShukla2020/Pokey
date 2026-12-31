@@ -84,6 +84,39 @@ test("a talk that is loaded again goes on where it was", async () => {
   assert.equal(gone.coach.over, true);
 });
 
+test("after the flop one play without a verdict is left out and named, two are too many", () => {
+  const spot = (ev) => ({ key: "btn-bb-Kd8c5h|0.0.2h", street: 2, pot: 10, toCall: 0, acts: [{ t: "x" }, { t: "b", to: 5 }, { t: "b", to: 10 }, { t: "b", to: 15 }], freq: [1, 0, 0, 0], ev,
+    board: [0, 5, 10, 15], hero: { seat: 0, cards: [20, 25] }, seats: [{ name: "BTN" }, { name: "BB" }], view: { exploit: 0 } });
+  const yes = () => true;
+  assert.equal(A.sureStep(spot([5, 3, 3, 3]), yes), true);
+  // 2% of the pot behind: neither right nor wrong on a turn (lateLine in model.js).
+  assert.deepEqual(A.asked(spot([5, 4.8, 3, 3])), [0, 2, 3]);
+  assert.equal(A.sureStep(spot([5, 4.8, 3, 3]), yes), true);
+  assert.equal(A.sureStep(spot([5, 4.8, 4.8, 3]), yes), false);
+  const two = spot([5, 4.8]);
+  assert.equal(A.sureStep({ ...two, acts: two.acts.slice(0, 2), freq: [1, 0] }, yes), false, "no choice left");
+});
+
+test("a right bet whose size cannot be judged is a right play, never the best size and never wrong", () => {
+  const g = { grade: "unsure", loss: null, share: null, score: model.GRADES.unsure.score, anySize: true };
+  assert.equal(A.isRight(g), true);
+  assert.equal(A.isRight({ ...g, anySize: undefined }), false);
+  assert.equal(A.overall([{ ok: A.isRight(g), reason: "none given" }]), "The play was right.");
+});
+
+test("before the flop the hand goes on to a flop of its own pot, with the same two cards", async () => {
+  const kinds = {};
+  for (const [key, hole, seat] of [["pf|f f f", "Kh9h", "BTN"], ["pf|f f", "AhTc", "CO"], ["pf|f f f r2.5 f", "Qh8h", "BB"]]) {
+    const d = await decision(key, hole, seat);
+    const x = await A.nextStep([{ d, kind: "", trunk: true }, { d, kind: "near", trunk: false }]);
+    kinds[x?.kind] = 1;
+    if (x?.kind !== "flop") continue;
+    assert.deepEqual([x.d.hero.cards, x.d.seats[x.d.hero.seat].name, x.trunk, x.d.street], [d.hero.cards, seat, true, 1]);
+    assert.ok(A.sureStep(x.d, drills.isSure));
+  }
+  if (!process.env.FLOPS.includes("claims")) assert.ok(kinds.flop); // the few flops kept for tests may hold none of these pots
+});
+
 test("the solver's play is the kind it takes most, not the single size with the highest share", async () => {
   const q = S.pack(await decision("co-bb-TsTd6c|0", "Ac4c", "CO"));
   const kinds = q.acts.map((a) => model.kindOf(model.readAct(a)));
@@ -158,7 +191,6 @@ test("beside a raise that cannot be judged only fold or call is asked", async ()
     if (l.length !== 2 || l.length === d.acts.length || !A.sureStep(d, () => true)) continue;
     some++;
     assert.ok(l.includes(model.mainOf(d)) && l.some((i) => model.grade(d, i).score < 100), hole);
-    assert.equal(A.sureStep({ ...d, street: 1 }, () => true), false, "after the flop every play has to be sure");
     const chat = { turns: [], ctx: { kind: "topic" } };
     more.reply("Ask me about a hand", chat);
     chat.coach.now = { q: S.pack(d), d, ask: "", kind: "", trunk: true };
