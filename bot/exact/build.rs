@@ -28,6 +28,19 @@ fn main() {
     } else {
         text
     };
+    // The trainer's prices of actions, to hold them against exact ones. FAST_HELD=40000000 keeps to a browser's memory.
+    println!("cargo:rerun-if-env-changed=FAST_HELD");
+    let text = match env::var("FAST_HELD") {
+        Ok(n) => {
+            let old = "const MAX_HELD: usize = 250_000_000;";
+            assert_eq!(text.matches(old).count(), 1, "MAX_HELD changed");
+            text.replace(old, &format!("const MAX_HELD: usize = {n};"))
+        }
+        _ => text,
+    };
+    let values = src.join("../../trainer/engine/src/multi_values.rs");
+    println!("cargo:rerun-if-changed={}", values.display());
+    let text = format!("{text}\n{}", fs::read_to_string(&values).unwrap());
     // Newer versions can be read as they are.
     let reader = if text.contains("pub fn later_play") { "" } else { r#"
 impl Multi {

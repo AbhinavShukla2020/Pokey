@@ -524,6 +524,16 @@ impl<'a> Judge<'a> {
 /// Four ways to play for the player looked at: own play, best everywhere, best first street, best later.
 type Four = [Vec<f64>; 4];
 
+/// See [`Case::prices`].
+pub struct Priced {
+    pub path: Vec<usize>,
+    pub seat: usize,
+    pub odds: f64,
+    pub hands: Vec<(usize, f64)>,
+    pub own: Vec<Vec<f64>>,
+    pub best: Vec<Vec<f64>>,
+}
+
 impl Case<'_> {
     pub fn leaves(&self) -> usize {
         self.leaves.len()
@@ -634,6 +644,39 @@ impl Case<'_> {
                     .unzip()
             }
         }
+    }
+
+    /// What each action on the first street is worth to each hand, in chips from the start of the hand: going on by its own
+    /// average play, and going on as well as it can on every street. By the way to the decision; only decisions that come up at least
+    /// `often` of the time. Per decision: seat, odds, hands with their weight there, and both values by action and then hand.
+    pub fn prices(&self, cards: &[&Dealt], often: f64) -> Vec<Priced> {
+        let mut out = vec![];
+        for k in 0..N {
+            let leaf = self.mean(k, cards);
+            let mut todo = vec![(vec![], &self.tree, self.j.start(), 1.0)];
+            while let Some((path, t, reach, odds)) = todo.pop() {
+                let Tree::Act(q, sig, kids) = t else { continue };
+                let share = |r: &Vec<f32>| r.iter().map(|&x| x as f64).sum::<f64>();
+                let here = share(&reach[*q]);
+                for (a, t) in kids.iter().enumerate() {
+                    let r = Judge::down(&reach, *q, sig, a);
+                    let odds = odds * share(&r[*q]) / here;
+                    if odds >= often {
+                        todo.push(([&path[..], &[a]].concat(), t, r, odds));
+                    }
+                }
+                if *q != k {
+                    continue;
+                }
+                let h = &self.j.hands[k];
+                let foes = [(k + 1) % N, (k + 2) % N].map(|q| Foe { h: &self.j.hands[q], r: &reach[q], order: &[] });
+                let mass = flat(h, foes, 1.0);
+                let v: Vec<Four> = kids.iter().map(|t| self.up(t, k, &leaf)).collect();
+                let of = |x: usize| v.iter().map(|v| v[x].iter().zip(&mass).map(|(v, &m)| if m > 0.0 { v / m as f64 } else { f64::NAN }).collect()).collect();
+                out.push(Priced { path, seat: self.j.seats[k], odds, hands: h.combo.iter().zip(&reach[k]).map(|(&c, &r)| (c, r as f64 / here)).collect(), own: of(0), best: of(1) });
+            }
+        }
+        out
     }
 
     /// Standard error of each player's total gain, leaving out one card at a time.
