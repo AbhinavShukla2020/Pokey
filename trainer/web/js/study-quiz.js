@@ -1,7 +1,7 @@
 // A quick quiz from the spot on screen: hands dealt from the range, answered against the solution that is open.
 import { h, fill, draw as drawn, pct, sum, uid } from "./util.js";
 import { CLASS, COMBOS, className, classCombos, names as cardNames } from "./cards.js";
-import { unsureSay, HINT_SAY, SEATS, actColor, attempt, counts, grade, labelOf, outOfOrder, preKey, preflopDecision, tieSay } from "./model.js";
+import { unsureSay, HINT_SAY, SEATS, actColor, attempt, counts, labelOf, outOfOrder, preKey, preflopDecision, tieSay } from "./model.js";
 import { gradeAnswer, sizeKept, tooWhat, wrongSize } from "./size-mark.js";
 import { weigh } from "./preflop-why.js";
 import { cardRow, toldActs } from "./table.js";
@@ -112,7 +112,7 @@ export function quizPanel(o) {
     const k = className(CLASS[comboOf(d)]);
     fill(el, h("div.quiz-top", h("span.quiz-hand", { role: "img", "aria-label": cardNames(d.hero.cards) }, cardRow(d.hero.cards)),
       h("div", h("h3", told ? (g.close ? "Close: more than one answer is fine" : labelOf(g)) : "What do you do?"),
-        h("p.soft", told ? (wrongSize(g) ? `The play is right, but the bet is too ${tooWhat(d, i, g.size)}. Better: ${actLabel(d.acts[g.size.best], { pot: d.pot }).toLowerCase()}.` : g.size?.mark === "unsure" ? `${d.acts[i].t === "b" ? "Betting" : "Raising"} is right. The size gets no verdict here.` : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}. It does not count.` : g.hint ? `${HINT_SAY} It does not count.` : g.deep || g.anySize || g.under ? `${unsureSay(g)} does not count.` : g.near !== undefined ? `${unsureSay(g, evs)} does not count.` : !counts(g) ? "The solver's own answer is in doubt here, so this does not count." : g.score === 100 ? (g.loss > 0.005 ? `${evs(g.loss)} behind the best, which is within reason.` : "The solver plays it too.") : g.loss === null ? (d.freq.words ? turnedSay(openOf(d)) : `The solver does this ${pct(d.freq[i])} of the time.`) : `It costs ${evs(g.loss)}.`)
+        h("p.soft", told ? (wrongSize(g) ? `The play is right, but the bet is too ${tooWhat(d, i, g.size)}. Better: ${actLabel(d.acts[g.size.best], { pot: d.pot }).toLowerCase()}.` : g.size?.mark === "unsure" ? `${d.acts[i].t === "b" ? "Betting" : "Raising"} is right. The size gets no verdict here.` : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}. It does not count.` : g.hint ? `${HINT_SAY} It does not count.` : g.deep || g.led || g.thin || g.anySize || g.under ? `${unsureSay(g)} does not count.` : g.near !== undefined ? `${unsureSay(g, evs)} does not count.` : !counts(g) ? "The solver's own answer is in doubt here, so this does not count." : g.score === 100 ? (g.loss > 0.005 ? `${evs(g.loss)} behind the best, which is within reason.` : "The solver plays it too.") : g.loss === null ? (d.freq.words ? turnedSay(openOf(d)) : `The solver does this ${pct(d.freq[i])} of the time.`) : `It costs ${evs(g.loss)}.`)
           : `${d.seats[d.hero.seat].name} with ${k}. ${d.toCall > 0.005 ? `${amount(d.toCall)} to call into ${num(d.pot)}.` : `Pot ${amount(d.pot)}.`}`))),
       told ? toldActs(d.acts, d.freq, { ev: d.ev, pot: d.street ? d.pot : undefined, chosen: i })
         : h("div.acts", d.acts.map((a, j) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: () => answer(j) }, actLabel(a, { pot: d.street ? d.pot : undefined })))),

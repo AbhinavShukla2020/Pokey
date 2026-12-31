@@ -3,6 +3,7 @@
 //   FLOPS=<sample folder of claims-sample.mjs> node trainer/test/tutor/claims.mjs [why | false | why-all | KIND] [every nth decision]
 // Nothing here is taken from the code that writes the sentences. A sentence that fits no kind counts as "unknown",
 // so a new claim cannot come in without a check.
+import { afterLead } from "./after-lead.mjs";
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 import { cards as C, drills, engine, facts, load, model, stop } from "./app.mjs";
@@ -123,7 +124,7 @@ const OFF = (d) => Math.max(d.street > 1 ? 0.015 : 0, [0, 3.5, 7, 7][d.street] *
  * From here on a seldom play on a turn or river is called wrong, by street: written down here, not taken from the app. Between OFF and this the play has no grade, because other ranges
  * or more bet sizes could change the answer: not because the two are close, nor because the solution can be off by so much.
  */
-const MARKED = [0, 0, 0.04, 0.08];
+const MARKED = [0, 0, 0.04, 0.12];
 const unsettled = (gap, d) => d.street > 1 && !d.limits && gap >= OFF(d) - 1e-6 && gap < MARKED[d.street] + 1e-6;
 /** From here on two choices are told apart at all. On a stored flop without reliable sizes that is any difference one can write down. */
 const LEAST = (t, d) => (d.street === 1 && !d.limits && d.view?.close > 0 ? 0.005 / t.pot : t.gap > 0 ? t.low : t.noise);
@@ -235,6 +236,10 @@ export const REASONS = [
     const l = figs(m.input);
     return say(seldom(d) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
+  ["uncertain after a turn", /^After this turn it is not sure enough who holds what on the river\. So take this answer as uncertain\./, (m, t, d, b) => {
+    const l = figs(m.input);
+    return say(afterLead(d) && (!l.length || (/After going|After a|After the/.test(m.input.slice(20)) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
+  }],
   ["the price settles it after a rare line", /^You win (\d+)% of the time against the hands the solver has for \S+ here, and the price asks for (\d+)%\. The solver seldom takes this line, .* if two out of three of the (worse|better) ones were missing, and \S+ had never let go of a (worse|better) one, you would still win (\d+)%\.( Whether a raise does better still is not known\.)?$/, (m, t, d) => {
     const s = settledPrice(t, d);
     return say(!!s && t.does !== (s.wrong === "f" ? "f" : "c") && near(pc(m[1]), t.equity) && near(pc(m[2]), t.need) && near(pc(m[5]), s.edge) && m[3] !== m[4] && (m[3] === "worse") === (s.wrong === "f") && !!m[6] === d.acts.some((a) => a.t === "b" || a.t === "r"));
@@ -329,7 +334,7 @@ export const TIPS = [
   ["rule: better, and still no grade", /^The solver's choice is still the better one here\. We only call a play wrong when/, (m, t, d) => say(unsettled(t.gap, d))],
   ["rule: a lean teaches nothing", /^Where two choices are this close/, (m, t, d) => say(Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (Math.abs(t.gap) < 2 * OFF(d) + 1e-6 || (d.view.close > 0 && t.gap < (d.view.wrong || 0) + 1e-6)))],
   ["rule: the price settles it", /^When the price and your hand settle a call by a wide margin/, (m, t, d) => say(!!settledPrice(t, d))],
-  ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => say(t.gap < -t.noise || seldom(d) || model.deepOnes(d).length > 0)],
+  ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => say(t.gap < -t.noise || seldom(d) || afterLead(d) || model.deepOnes(d).length > 0)],
   ["rule: the idea first, then the size", /^First decide whether to (bet|raise), then how much/, (m, t, d) => {
     const g = /is worth ([\d.]+) bb more than/.exec(m.input);
     const rest = Math.max(...d.ev.filter((_, i) => !model.isAggro(d.acts[i])));

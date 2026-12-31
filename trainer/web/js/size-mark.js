@@ -102,7 +102,7 @@ function stored(a) {
   if (old?.size && !wasRight && old.size.mark !== "wrong") return null; // it loses its grade (sizeOpen), and gets no better one
   if (old?.size?.mark === "wrong" && wasRight) old.size = { ...NONE };
   const size = a.sz ? { mark: { w: "wrong", f: "fine", u: "unsure" }[a.sz], best: a.sb ?? null, loss: a.sl ?? null, ...(a.sn && { never: true }) } : old?.size;
-  if (!size || (a.sz === "u" && again(a)?.under)) return null; // kept before `under` was told apart
+  if (!size || (a.sz === "u" && ((g) => g && !g.size)(again(a)))) return null; // kept before `under` was told apart, or before a river play had to be made often enough
   const wrong = size.mark === "wrong";
   const grade = a.sz ? a.pg || a.g : wrong && counts(a.g) && GRADES[a.g].score < 100 ? a.g : old.grade;
   // Nothing was lost by a play that was right with a size that cannot be judged, and no number is given where nobody bets that size.
@@ -117,7 +117,7 @@ export function sizeOpen(a) {
   if (!(a?.s > 1) || a.sm || (a.sz && a.sz !== "u") || a.np > 2 || /^mw/.test(a.k || "") || !counts(a.g) || !Array.isArray(a.e) || !Array.isArray(a.f) || !Array.isArray(a.acts) || a.e.length !== a.acts.length || !/^[br]/.test(a.acts[a.a] || "")) return false;
   const all = a.f.reduce((x, y) => x + y, 0) || 1;
   const g = grade({ street: a.s, board: a.b || [], pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), freq: a.f.map((x) => x / all), ev: a.e, hero: { cards: a.c || [], seat: 0 }, view: { exploit: a.off || 0 } }, a.a);
-  return !!(g.anySize || g.under) || (!a.sz && GRADES[a.g].score < 100 && (g.near !== undefined || (counts(g) && g.score === 100)));
+  return !!(g.anySize || g.under) || (!a.sz && GRADES[a.g].score < 100 && (!counts(g) || g.score === 100));
 }
 /** The size mark of a stored answer: {mark, best, loss}, or null where there was no question of size. */
 export const markOfStored = (a) => gradeStored(a)?.size || null;

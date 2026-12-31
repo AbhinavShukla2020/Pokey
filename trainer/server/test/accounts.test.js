@@ -567,7 +567,7 @@ test("a turn or river of the bot table whose flop was not stored counts as answe
   const play = (s, x, g = "blunder") => ({ t: 1000, d: "play", k: "play|Kd8c5h2s", s, g, x });
   const t = tallyOf("sessions", { hands: [play(2, { hand: "a" }), play(3, { hand: "a" }, "best"), play(2, { hand: "b", rg: 1 }), play(1, undefined), play(0, undefined, "best")] });
   assert.deepEqual([t.n, t.graded, t.good, t.wrong], [5, 3, 1, 2]);
-  assert.deepEqual([isWrong(play(3, { hand: "a" })), isWrong(play(3, { hand: "b", rg: 1 }))], [false, true]);
+  assert.deepEqual([isWrong(play(3, { hand: "a" })), isWrong(play(3, { hand: "b", rg: 1, tq: 1 }))], [false, true]);
 });
 
 test("Google in the iPhone app: the code from the sheet works once, and only with the app's own secret", async (t) => {
