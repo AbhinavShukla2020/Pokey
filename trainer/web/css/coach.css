@@ -24,7 +24,7 @@
 /* docked in the Tutor screen */
 #main:has(.tutor-host){padding:0;max-width:none}.tutor-host{height:100dvh;display:grid;max-width:none}
 .tutor.docked{position:relative;inset:auto;width:100%;max-width:840px;height:100dvh;margin-inline:auto;border:0;animation:none;z-index:1}
-.docked .thead button:last-child{display:none}
+.docked .thead>button:last-child{display:none}
 .tutor .ttop:empty{display:none}.ttop{border-bottom:1px solid var(--line)}
 /* a chat over the page it is about shows the hand only where the page is out of sight */
 @media(min-width:761px){.tutor.has-spot:not(.docked) .ttop{display:none}}
