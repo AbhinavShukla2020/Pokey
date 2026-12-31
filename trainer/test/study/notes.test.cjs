@@ -37,6 +37,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await has(".fp .fp-says li"), at("a flop that looks alike opens beside it"));
     ok((await p.locator(".fp-two>section").count()) === 2 && (await p.evaluate(() => { const [x, y] = [...document.querySelectorAll(".fp-two>section")].map((e) => e.getBoundingClientRect()); return Math.abs(x.top - y.top) < 1 && x.right <= y.left; })), at("the two stand next to each other"));
     ok(await wide(), at("and fit"));
+    ok((await p.locator(".fp-look-of").allInnerTexts()).every((t) => /high/.test(t)) && (await p.locator(".fp-plays").count()) === 2, at("each flop is named by its texture, with the size of its bets"));
+    const why = await p.locator(".fp-why").allInnerTexts();
+    ok(why.length >= 1 && why.length <= 4, at(`the kinds that change most have a reason (${why.length})`));
     await tap('.fp .grid13 [data-k="154"]');
     ok(await has(".fp-hand h4") && (await p.locator(".fp-hand .mixline").count()) >= 1, at("a hand is shown on both"));
     const one = await text(".fp-says li h4");
