@@ -4,7 +4,7 @@ import { without } from "./join.js";
 import { CLASS, classOf, className, combo, name, pretty } from "./cards.js";
 import { headingOf, never } from "./honest.js";
 import { byCheck, checked, tooClose } from "./close-opens.js";
-import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, betterThan, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, margin, wrongLine, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
+import { AGAIN, RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, betterThan, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, margin, wrongLine, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
 import { card, gather, glide, pokerTable as tableOf, stepTable, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
@@ -674,7 +674,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   const rival = !g.close ? null : groups.filter((x) => x !== mine).sort((x, y) => (d.ev ? value(y) - value(x) : share(y) - share(x)))[0];
   // The share is that of betting or raising, whatever the size. Where a size was picked and the tiles show how that one does, the words say so.
   const does = kinds && !simple && isAggro(d.acts[i]) && share(mine) - d.freq[i] >= 0.01 ? `The solver ${d.acts[i].t === "b" ? "bets" : "raises"} ${pct(share(mine))} of the time, in several sizes` : `The solver does this ${pct(share(mine))} of the time`;
-  const cost = d.marks ? (counts(g) ? MARK_SAY : NO_MARK) : checked(d.freq, i) && !g.tied && counts(g) ? `${byCheck(d)}${d.freq.words && byCheck(d).includes("count") ? ", not by our chart" : " than our chart"}` : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? (g.near !== undefined ? `${g.near < 0.005 ? "A hair" : value2(g.near)} behind: does not count` : `${unsureSay(g, value2)} does not count for or against you`) : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
+  const cost = d.marks ? (counts(g) ? MARK_SAY : NO_MARK) : checked(d.freq, i) && !g.tied && counts(g) ? `${byCheck(d)}${d.freq.words && byCheck(d).includes("count") ? ", not by our chart" : " than our chart"}` : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? (g.near !== undefined ? `${g.near < 0.005 ? "A hair" : value2(g.near)} behind: does not count` : `${g.again && reasonsOf(d, i, { simple }).plain?.text.includes(AGAIN) ? "This" : unsureSay(g, value2)} does not count for or against you` /* the reason below begins with why */) : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
     : g.loss === null ? g.score === 100 ? does
       : share(mine) < 0.005 ? `${cap(word(mine))} is almost never the solver's play` : `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`
     : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : does
