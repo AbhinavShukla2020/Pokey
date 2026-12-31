@@ -138,3 +138,21 @@ The three players of the plan are now at 45 to 58%. **Not everything is under 60
 - in one long run, to compare with the table above (seed 20270102).
 
 **The rule:** a player right in more than 65% of one kind, in visits of ten, means that the mix of that kind is changed and checked again with yet another seed. Between 60 and 65% it is reported and left alone. With 300 questions a share can be off by about 6 points either way.
+
+### The check: two kinds fail
+
+300 new questions of each kind, seed 20270101, visits of ten. Right in %, over the questions where the player prefers a hand (150 to 300, fewer for "suited"):
+
+| Question | Hard | stronger | bigger draw | higher cards | connected | suited | draw over nothing | draw over a small pair | ladder | any draw first |
+|---|---|---|---|---|---|---|---|---|---|---|
+| call against a bet | 149 | 47 | 51 | **67** | **67** | 64 | 50 | 51 | 51 | 44 |
+| check-raise | 158 | 47 | 46 | 38 | 56 | 50 | 54 | 42 | 43 | 58 |
+| call against a raise | 143 | 37 | **66** | 52 | 59 | **67** | 48 | 53 | 54 | 51 |
+| bet, checked flop | 146 | 51 | 59 | 59 | 61 | 51 | 54 | 51 | 51 | 49 |
+| bet again | 146 | 51 | 63 | 57 | 58 | 57 | 54 | 49 | 49 | 54 |
+
+The players who put two things together hold: none is over 58%. But by the rule above both kinds of call have to be changed: the higher and the more connected hand against a bet, the bigger draw and the suited hand against a raise. The table before this one came from one long run, where the counts have time to even things out. In visits of ten they do not.
+
+**The change:** the counts of these two kinds no longer begin at nothing but as if those orders had already been right too often (`LEAN` in `two-flop.js`), tried out on seeds 1 to 99. Then the check for these two with seed 20270103. The long run (seed 20270102) had not started and is made with the final mix.
+
+That alone left the higher cards at 66% on a tuning seed. So in four of ten easier calls against a bet the hand with the higher cards is now wrong (`EVEN.lower`). This was fixed before the check with seed 20270103.

@@ -176,9 +176,11 @@ export async function pairOn(d, ask, { hard, want, random = Math.random, tries =
   }
   return found.length > 1 ? found.reduce((a, b) => (rate(b) < rate(a) ? b : a)) : found[0] || null;
 }
-const EVEN = { draw: 0.9, ladder: 0.95, over: 0.8, any: { call: 0.7, recall: 0.7, raise: 0.2, bet: 0.4, again: 0.55 } };
+const EVEN = { draw: 0.9, ladder: 0.95, over: 0.8, any: { call: 0.7, recall: 0.7, raise: 0.2, bet: 0.4, again: 0.55 }, lower: { call: 0.4 } };
 /** How often each simple order was right and wrong in the questions of this visit, by kind: of several pairs the one that keeps them all near half is asked. */
 const tally = {};
+/** Where the counts begin: orders that come out right too often when a visit is short, as if they had already been so. Without this the first questions of every visit lean the same way. */
+const LEAN = { call: { higher: [8, 3], connected: [8, 3], suited: [6, 3] }, recall: { draw: [7, 3], suited: [7, 3], stronger: [3, 7] } };
 const tallied = (t, votes) => Object.entries(votes).reduce((a, [k, v]) => { const [r, w] = t[k] || [0, 0]; return a + (v ? ((r + (v > 0) + 1) / (r + w + 3) - 0.5) ** 2 : ((r + 1) / (r + w + 2) - 0.5) ** 2); }, 0);
 const enter = (t, votes) => Object.entries(votes).forEach(([k, v]) => v && ((t[k] ??= [0, 0])[v > 0 ? 0 : 1]++));
 export async function flopQuestion(drill, { random = Math.random, count = tally, ...opt } = {}) {
@@ -186,14 +188,16 @@ export async function flopQuestion(drill, { random = Math.random, count = tally,
   const had = new Set(opt.avoid || []);
   const hard = random() < 0.5;
   const ask = one(asks, random);
-  const t = (count[ask] ??= {});
+  const t = (count[ask] ??= structuredClone(LEAN[ask] || {}));
   const late = ASKS[ask]?.late;
   // `any`: an easier pair where a pair beats a draw, which goes against who takes every draw.
   // An easier pair is one that the ladder gets right, so a hard one is nearly always one that it gets wrong. In most of those the hand with the bigger draw is right:
   // in most easier pairs of the flop it is wrong, or going by draws would be a trick. On the turn there are hard pairs of both kinds.
   const over = !late && random() < EVEN.over;
   const any = random() < EVEN.any[ask];
-  const want = hard ? random() < EVEN.ladder && ((v) => v.ladder < 0 && (!over || v.over < 0)) : any ? (v) => v.any < 0 : !late && random() < EVEN.draw && ((v) => v.draw < 0);
+  const low = random() < (EVEN.lower[ask] || 0); // an easier pair where the hand with the higher cards is wrong
+  const plain = any ? (v) => v.any < 0 : !late && random() < EVEN.draw && ((v) => v.draw < 0);
+  const want = hard ? random() < EVEN.ladder && ((v) => v.ladder < 0 && (!over || v.over < 0)) : low ? (v) => v.higher < 0 && (!plain || plain(v)) : plain;
   // Where 14 flops have no such pair, one that is hard, or not, will do: about 1 question in 30.
   for (let go = 0; asks.length && go < 24; go++) {
     if (opt.signal?.aborted) return null;
