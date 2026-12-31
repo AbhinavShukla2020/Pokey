@@ -254,9 +254,9 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
     if (fresh) explainWords([...reasons.querySelectorAll(".co-lead,.co-next,.co-tip")]);
   };
   const words = () => {
-    const w = why(d, chosen, { simple: !!ctx.sm });
+    const w = why(d, chosen, { simple: !!ctx.sm, sized: ctx.sized });
     const text = (t) => worded(unit().text(t)); // amounts as the table above writes them
-    const p = w.plain && { ...w.plain, text: ctx.sized ? w.plain.text.replace(ON_SCREEN, "") : w.plain.text };
+    const p = w.plain && { ...w.plain, text: ctx.sized === "wrong" ? w.plain.text.replace(ON_SCREEN, (t) => `${d.acts[chosen].t === "r" ? "Raising" : "Betting"} is right, only the size is wrong. `) : w.plain.text };
     if (p) {
       // First what a coach would say, then the rule. The figures behind it are one tap away and stay open once opened.
       reasons.classList.toggle("long", p.text.length + p.tip.length > 230);
