@@ -68,13 +68,15 @@ export function pieces(plan, p, tick) {
 const DAYS = (n) => (n > 1 ? `${n} days left` : n ? "Last day" : "The week is over");
 export const weekSay = (p) => `${p.done} of ${p.of} done, ${DAYS(p.left).toLowerCase()}`;
 /** What the mistake costs at a table and what that rests on: measured prices only, hard hands apart. */
-export function costSay(plan) {
+export function costSay(plan, short = false) {
   const c = plan.cost;
   if (!c || c.per100 === undefined) return "";
   if (c.per100 === null) return "What this costs at a table is not known: these were hard hands, or mistakes without a measured price.";
   const out = [c.hard && `${c.hard} hard ${c.hard === 1 ? "hand" : "hands"}`, c.open && `${c.open} without a measured price`].filter(Boolean).join(" and ");
   const size = c.per100 < 0.05 ? "At a table this costs less than 0.05 bb in every 100 hands, because such spots are rare" : `At a table this costs about ${unit().say(c.per100)} in every 100 hands`;
-  return `${size}${plan.top ? ", more than anything else we found" : ""}. Worked out from ${c.n} graded ${c.n === 1 ? "mistake" : "mistakes"}${out ? `, without ${out}` : ""}.${c.before ? ` ${c.before.n} of your ${c.before.of} answers before the flop have a measured price; at a table about ${Math.round(100 * KNOWN_BEFORE)} of 100 do.` : ""}`;
+  const head = `${size}${plan.top ? ", more than anything else we found" : ""}.`;
+  if (short) return head;
+  return `${head} Worked out from ${c.n} graded ${c.n === 1 ? "mistake" : "mistakes"}${out ? `, without ${out}` : ""}.${c.before ? ` ${c.before.n} of your ${c.before.of} answers before the flop have a measured price; at a table about ${Math.round(100 * KNOWN_BEFORE)} of 100 do.` : ""}`;
 }
 /** Did it get better: said once there is something to say, at the end of the week in any case. And how the last week ended. */
 export function weekEnd(plan, p) {
