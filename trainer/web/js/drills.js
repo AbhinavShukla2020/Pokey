@@ -13,7 +13,7 @@ import { alone } from "./third-man.js";
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine, byRanges, rangesSay } from "./model.js";
+import { deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine, byKind, byRanges, rangesSay } from "./model.js";
 import { because, mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { fitsFacets } from "./flop-kinds.js";
@@ -776,14 +776,45 @@ async function around(plan, tree, found, p) {
   return out.length ? out : [{ ...found, w: 1 }];
 }
 /** What the habits make of these hands of one decision: [lookOf()]. `list`: [combo, {freq, ev}]. */
-function looksAt(entry, v, list) {
+function looksAt(entry, v, list, whole = false) {
   const p = v.player;
   const seat = entry.seats[p];
   const base = {
     street: v.street, board: v.board, pot: v.pot, toCall: Math.min(v.toCall, v.stacks[p]), acts: v.acts, view: v, exploit: v.exploit, raiser: raiserOf(entry) === seat,
     seats: seatsOf(entry).map((_, i) => ((q) => ({ stack: q < 0 ? 0 : v.stacks[q], bet: q < 0 ? 0 : v.bets[q] }))(entry.seats.indexOf(i))),
   };
-  return list.map(([c, h]) => ((t) => lookOf({ ...base, hero: { seat, cards: [...COMBOS[c]].reverse() }, freq: h.freq.map((x) => x / t), ev: h.ev }))(sum(h.freq) || 1));
+  return list.map(([c, h]) => ((t) => ((d) => (whole ? [lookOf(d), d] : lookOf(d)))({ ...base, hero: { seat, cards: [...COMBOS[c]].reverse() }, freq: h.freq.map((x) => x / t), ev: h.ev }))(sum(h.freq) || 1));
+}
+
+/**
+ * What a stored flop asks of every hand at the first real decision of player `p`, for who picks hands before they are dealt (whole-hand.js): [{c, w: how often it is there, bad: {check, bet, call,
+ * fold, raise}: points lost by the best play of that kind, where it is graded, best: the right kind, hard, trivial (as in habits.js), check: how surely the first check comes, steps: the way there}]. The one out of position checks first, the other one checks or bets a
+ * size the solver uses at least 15% of the time. Read from the stored flop: nothing is solved.
+ */
+export async function flopAsks(entry, p) {
+  const tree = await bookOf(entry);
+  const root = await solved(tree, [], {});
+  const x = root.acts.findIndex((a) => a.t === "x");
+  if (x < 0 || root.next(x) !== "node") return [];
+  const second = await solved(tree, [x], {});
+  const at = p !== root.player ? [[[x], second]] : await Promise.all(second.acts.flatMap((a, i) => (isAggro(a) && second.mix[i] >= 0.15 && second.next(i) === "node" ? [solved(tree, [x, i], {}).then((v) => [[x, i], v])] : [])));
+  const out = [];
+  for (const [steps, v] of at) {
+    const top = Math.max(...v.reach[p]);
+    for (const [c, h] of v.hands) {
+      if (!(v.reach[p][c] > top * 0.05)) continue;
+      // The one out of position: how surely the first check is no question, for the whole range and for this hand.
+      const check = p === root.player ? Math.min(root.mix[x], root.at(c)?.freq[x] ?? 0) : 1;
+      const [look, d] = looksAt(entry, v, [[c, h]], true)[0];
+      const bad = {};
+      for (const g of byKind(d)) {
+        const y = grade(d, g.i, { simple: true });
+        if (counts(y)) bad[g.kind === "raise" && !v.toCall ? "bet" : g.kind] = 100 - y.score;
+      }
+      out.push({ c, w: v.reach[p][c] / top, bad, trivial: look.trivial, best: ((k) => (k === "raise" && !v.toCall ? "bet" : k))(kindOf(d.acts[mainPlay(d)])), hard: look.hard, check, steps });
+    }
+  }
+  return out;
 }
 
 /** Can the app say why the best play is best here, in one clear reason? */
@@ -1643,7 +1674,9 @@ export async function fullHand(opt = {}) {
   const given = opt.cards ? combo(...opt.cards) : -1;
   if (given >= 0 && !(root.reach[p][given] > 0.0105 * Math.max(...root.reach[p]))) throw Object.assign(new Error("This hand never gets to this flop."), { out: true });
   const hc = given >= 0 ? given : draw(Array.from(root.reach[p], (w, c) => (COMBOS[c].some((x) => root.board.includes(x)) ? 0 : w)));
-  const hand = playFrom(entry, p, hc, root, opt.fair);
+  // `via`: the other player holds a hand that plays this way, as often as each of them does, and does play so: {steps, i: their play at the end of them}.
+  const from2 = opt.via && (await solved(tree, opt.via.steps, how));
+  const hand = playFrom(entry, p, hc, root, opt.fair, opt.via && { ...opt.via, node: from2, keen: 1 });
   await hand.begin(opt.onProgress);
   return hand;
 }
@@ -1662,10 +1695,10 @@ export function playOn(d, fair = false) {
 /** How often the next card of a hand played on is chosen to leave a hard decision, as long as nobody is waiting for it. */
 const KEEN = 0.4;
 /** A hand in progress. `at` is the node the opponent's cards are dealt from. */
-function playFrom(entry, p, hc, at, fair = false) {
+function playFrom(entry, p, hc, at, fair = false, via = null) {
   const mine = [...COMBOS[hc]].reverse();
   const dead = [...at.board, ...mine];
-  const vc = draw(Array.from(at.reach[1 - p], (w, c) => (COMBOS[c].some((x) => dead.includes(x)) ? 0 : w)));
+  const vc = draw(Array.from(at.reach[1 - p], (w, c) => (COMBOS[c].some((x) => dead.includes(x)) ? 0 : via ? w * (via.node.at(c)?.freq[via.i] || 0) : w)));
   const theirs = [...COMBOS[vc]].reverse();
   const deck = Array.from({ length: 52 }, (_, c) => c).filter((c) => !dead.includes(c) && !theirs.includes(c));
   const run = at.board.slice(3); // the turn and river, as far as they are known
@@ -1710,7 +1743,8 @@ function playFrom(entry, p, hc, at, fair = false) {
       let t = rolls[steps.length % 40] * sum(q);
       i = q.findIndex((x) => (t -= x) < 0);
       if (i < 0) i = q.indexOf(Math.max(...q));
-      if (lively) {
+      if (via && steps.join() === via.steps.join()) i = via.i;
+      else if (lively) {
         // Plays the solver mixes with this very hand are worth the same to the opponent, so either is its way. One it seldom makes is never chosen here.
         const leads = (k) => w.node.next(k) === "node" && w.tree.has([...w.local, k]);
         const good = [];
@@ -1725,7 +1759,7 @@ function playFrom(entry, p, hc, at, fair = false) {
     const at = i === null || w.node.next(i) !== "card" ? -1 : w.node.street - 1;
     const dull = (x) => x.over || x.decision.proxy || x.decision.rough || x.decision.look.trivial;
     // Now and then a card is looked for after which most simple rules go wrong. Left to chance the later streets are too often what they look like.
-    const keen = lively && Math.random() < KEEN;
+    const keen = lively && Math.random() < (via?.keen ?? KEEN);
     const fine = (x) => !dull(x) && (!keen || x.decision.look.hard);
     if (!lively || at < 0 || got.over || fine(got)) return got;
     let spare = dull(got) ? null : { got, run: [...run] }; // one with something to decide, where no harder one turns up
