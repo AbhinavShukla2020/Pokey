@@ -53,3 +53,26 @@ Always checking on Hard, before any change: right in 71% of 85 deals (measured b
 2. **Mix on Hard:** 42% bets. Nearly all of them are hard, so they look like a check. So that "the opposite of what it looks like" does not win, four of five checks are look-alikes: they look like a check and are one. Expected: always checking 58%, the opposite of the look 54%, going by the look 46%.
 3. **A missed hand comes back:** as often with the other answer. If no neighbour and no alike flop has it, any hand of this drill with that answer, first in the same pot.
 4. **Good enough:** at least 40% of returning hands with the other answer; on Hard always checking, always betting, going by the look and against it each right in at most 65% of 200 deals, with nobody's hand less clear than before.
+
+## Measured after the change
+
+**On Hard**, three seeds that no setting was tried on (901, 902, 20270106). Each ran until the drill said that all its hard hands had been seen:
+
+| Seed | deals | always check | always bet | by the look | against the look |
+|---|---|---|---|---|---|
+| 901 | 87 | 53% | 47% | 41% | 59% |
+| 902 | 71 | 45% | 55% | 37% | 63% |
+| 20270106 | 88 | 56% | 44% | 43% | 57% |
+| together | 246 | 52% | 48% | 41% | 59% |
+
+Always checking was at 71 to 72% before. The 200 deals of the plan do not exist in one go: the hard bets are used up after 70 to 90 deals, then Hard ends with its usual notice and does not go on with checks only.
+
+**A missed hand that comes back** (60 hands, 5 times each, seed 20270106, all spots on): the other answer in 132 of 300 (44%); after a missed check in 81 of 170 (48%), after a missed bet in 51 of 130 (39%). Before, on 30 hands, 10 times each: 21%, after a missed check 6% (16 of 250), after a missed bet 92%. In 160 of the 300 it is another hand of this drill on another flop and not one alike, and Practice says so.
+
+**Found on the way:** with only the sure spots on, a missed hand of this drill never came back at all, because its look-alikes were left out as not sure. A hand that is not among the sure ones itself now finds others of its kind. This goes for every such drill.
+
+**Ordinary Practice is as before:** always checking right in 73 and 78% of 150 deals. Most hands there are dealt as they come, and with most of them a check is fine.
+
+## What solving more would bring
+
+A clear bet turned up on 22% of the SB against BB flops (25 of 114; ace high 10 of 29) and on 6% of all others (14 of 240), mostly one or two hands each. For twice as many clear bets, 70 more hands, that means about 180 more flops of SB against BB, or about 80 if all are ace high (26 different bets on those 29 flops), and about 650 for the other pots. In the other pots it is not worth it. The grades themselves are the smaller problem here: the drill is not among the sure ones, and more flops do not change that.
