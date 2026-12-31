@@ -21,7 +21,7 @@ import { activity, analyse, averaged, evOf, evOfRun, flatten } from "./leaks.js"
 import { noLonger } from "./guessed-answers.js";
 import { turnParts } from "./why-parts.js";
 import { quickOnes, stillSolving } from "./study-line.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, drill, flops, isSure, tableNow, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, relive, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, coming, customDrill, drill, fetched, flops, isSure, tableNow, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, relive, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { dealWhole, wholeFrom } from "./whole-hand.js";
 import { goesOn, lessonOf, lowGame, storyOf } from "./hand-line.js";
 import { JUDGEMENT, isLive } from "./low-stakes.js";
@@ -835,7 +835,7 @@ function leftOpen() {
   const o = openRun();
   if (!o || (o.mode === "drill" ? !o.drill : !NAMES[o.mode])) return null;
   let d = o.mode === "drill" ? drillBy(o.drill) : undefined;
-  if (o.mode === "drill" && (!d || d.available === false)) return null;
+  if (o.mode === "drill" && (!d || (d.available === false && !coming(d)))) return null;
   if (o.everything) d = wider(d);
   const about = o.mode === "retest" ? layout(o.focus) && focusOn(o.focus) : undefined;
   // A re-test is one go: it waits half an hour, as after an answer (cutShort).
@@ -1025,7 +1025,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const say = h("div.pr-say", { role: "status" }, p, h("div.bar", i));
     const box = h("div.load.pr-coming", say);
     const lay = () => {
-      if (!box.firstElementChild.matches(".felt")) box.prepend((keep && stage.querySelector(".felt")) || coming());
+      if (!box.firstElementChild.matches(".felt")) box.prepend((keep && stage.querySelector(".felt")) || backsUp());
       fill(stage, box);
     };
     // Quick spots should not flash a loading message.
@@ -1445,6 +1445,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   let bringing = null; // told how the solve goes that the question of an earlier visit needs
   /** What a drill after the flop waits for: flops are stored, so at most a turn, or a turn and a river, is left to solve. */
   const solves = () => {
+    if (chosen && fetched(chosen)) return "Fetching the next hand"; // if its file is slow one is looked for here as well (eitherDeal() in drills.js)
     const last = chosen?.plan && onHandFor(chosen) ? Math.max(...chosen.plan.street) : 0;
     return last > 1 ? `Solving a turn${last > 2 ? " and a river" : ""} on this device for the next spot` : "Finding a spot";
   };
@@ -1882,7 +1883,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   };
 }
 
-const coming = () => {
+const backsUp = () => {
   const backs = (n) => Array.from({ length: n }, (_, i) => h("span.deal", { style: { "--i": i } }, card(0, { back: true })));
   return h("div.felt", { "aria-hidden": "true" }, tableTop(), h("div.middle", h("div.board", backs(3))), h("div.seat.hero", { style: { left: "50%", top: "88%" } }, h("span.cards.mine", card(0, { back: true }), card(0, { back: true }))));
 };
@@ -2221,7 +2222,7 @@ export async function show(el, opts = {}) {
       else why = v.error;
     } else d = drillBy(opts.drill);
     if (opts.everything && d?.available) d = wider(d);
-    if (d && d.available !== false) startDrill(el, d, exit, opts.most);
+    if (d && (d.available !== false || coming(d))) startDrill(el, d, exit, opts.most);
     else {
       picker(el);
       toast(d ? d.error || "The solved flops for this drill are not available yet." : why);

@@ -2,6 +2,7 @@
 // grade, explanation, Study and tutor read the very decision they would have read had it been solved here: tree.js takes such a street in place of a solve (`given`, `fill`).
 //   readyList()                 the list, fetched once: [{name, ids: drills, f: flop, p: seat 0 or 1, steps, c: combo, hard, plain, best, n: file, at: [streets in that file]}], or [] where there is none
 //   readyIds()                  the drills that have some, as far as the list is here
+//   readyTold()                 is it known yet which there are?
 //   readyFor(list, id)          those of one drill
 //   readyStreets(x)             -> the streets a hand needs, the turn first. Fails with `missing: true` when the file cannot be had
 //   give(tree, streets, perm)   puts them into a tree of the flop, in other suits (perm of flop-pool.js between())
@@ -220,13 +221,18 @@ let list;
 let files;
 const ids = new Set();
 export const readyIds = () => ids;
+let told = false;
+/** Has it been said which hands there are? Not before the list has come, or has failed. */
+export const readyTold = () => told;
 export const readyList = () => (list ??= get(kit() || "data/late/index.json").then((j) => {
   files = j.files;
   const l = openList(j);
   for (const x of l) x.ids.forEach((d) => ids.add(d));
+  told = true;
   return l;
 }).catch((e) => {
   if (e.message !== "missing") list = undefined; // no connection: asked again with the next hand
+  told = true;
   return [];
 }));
 export const readyFor = (l, id) => l.filter((x) => x.ids.includes(id));
