@@ -1,4 +1,4 @@
-// Which files go into which publish call for the claude.ai page: node trainer/batches.mjs OUT_DIR [LIVE] [--early]
+// Which files go into which publish call for the claude.ai page: node trainer/batches.mjs OUT_DIR [LIVE] [--early] [--later OLD_INDEX]
 //
 // OUT_DIR is what hosted.sh made. LIVE is a file that says what is there already: the answer of the host's list_files as it came (JSON with path and
 // sha256), the output of shasum -a 256, or only names, one a line. What is there with the same content is left out: data files by their names, which
@@ -35,7 +35,7 @@ export function liveOf(text) {
 /** Is this very content there already? */
 const there = (live, name, sum) => !!sum && live.get(name)?.sum === sum;
 /** The calls. `files`: [[name, bytes, sha256]]; `live`: a Map as from liveOf. A live file whose size is not told counts as big as the new one of its name; an old one that way is refused. */
-export function plan(files, live = new Map(), { call = CALL, most = VERSION, all = ALL, early = false } = {}) {
+export function plan(files, live = new Map(), { call = CALL, most = VERSION, all = ALL, early = false, keep = () => false } = {}) {
   const size = new Map(files.map(([f, n]) => [f, n]));
   const bytes = (l) => l.reduce((s, f) => s + size.get(f), 0);
   const mb = (n) => `${(n / MB).toFixed(1)} MB`;
@@ -49,7 +49,7 @@ export function plan(files, live = new Map(), { call = CALL, most = VERSION, all
     return n;
   };
   // Data before scripts, the biggest first: where some have to leave early, that way they are few, and the live page only misses solved spots.
-  const old = [...live.keys()].filter((f) => !size.has(f)).sort((a, b) => DATA.test(b) - DATA.test(a) || (was(b) - was(a)));
+  const old = [...live.keys()].filter((f) => !size.has(f) && !keep(f)).sort((a, b) => DATA.test(b) - DATA.test(a) || (was(b) - was(a)));
   const app = files.filter(([f, , sum]) => !DATA.test(f) && (f === "index.html" || !there(live, f, sum))).map(([f]) => f);
   if (app.length > call.files || bytes(app) > call.bytes) throw new Error(`the app without its data does not fit into one call: ${app.length} files, ${mb(bytes(app))}. Give LIVE with sums, so that what has not changed stays out`);
   const data = files.filter(([f]) => DATA.test(f) && !live.has(f)).map(([f]) => f).sort((a, b) => size.get(b) - size.get(a) || (a < b ? -1 : 1));
@@ -104,13 +104,25 @@ export function plan(files, live = new Map(), { call = CALL, most = VERSION, all
   return out;
 }
 
+/**
+ * --later OLD_INDEX: modules of the version before that a page only asks for when a screen is opened stay at the host, so that a page which is still open finds them. The ones
+ * it opened with it has. For a release in which modules change their names; the one after it, without --later, takes them away. OLD_INDEX: the index.html that is live.
+ */
+export const laterOnes = (page) => {
+  const first = new Set([...page.matchAll(/rel="modulepreload" href="(js\/[\w-]+\.js)"/g)].map((m) => m[1]));
+  return (f) => /^js\/[\w-]+\.js$/.test(f) && !first.has(f);
+};
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const early = process.argv.includes("--early");
-  const [dir, list] = process.argv.slice(2).filter((a) => a !== "--early");
+  const args = process.argv.slice(2);
+  const early = args.includes("--early");
+  const k = args.indexOf("--later");
+  const keep = k < 0 ? undefined : laterOnes(fs.readFileSync(args.splice(k, 2)[1], "utf8"));
+  const [dir, list] = args.filter((a) => a !== "--early");
   if (!dir) throw new Error("give the folder that hosted.sh made");
   const files = fs.readdirSync(dir, { recursive: true }).filter((f) => fs.statSync(path.join(dir, f)).isFile()).sort().map((f) => {
     const b = fs.readFileSync(path.join(dir, f));
     return [f, b.length, createHash("sha256").update(b).digest("hex")];
   });
-  console.log(JSON.stringify(plan(files, liveOf(list ? fs.readFileSync(list, "utf8") : ""), { early }), null, 1));
+  console.log(JSON.stringify(plan(files, liveOf(list ? fs.readFileSync(list, "utf8") : ""), { early, keep }), null, 1));
 }

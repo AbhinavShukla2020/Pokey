@@ -21,7 +21,15 @@ const SCREEN = 6;
 const FIRST = "app.js"; // index.html names it, and start.js looks for it
 
 let acorn;
-const parser = () => (acorn ??= createRequire(import.meta.url)("internal/deps/acorn/acorn/dist/acorn"));
+const parser = () => {
+  try {
+    acorn ??= createRequire(import.meta.url)("internal/deps/acorn/acorn/dist/acorn");
+    if (typeof acorn.parse !== "function") throw new Error("it has no parse()");
+  } catch (e) {
+    throw new Error(`Node ${process.version} does not lend its parser any more (${e.message}). Run with --expose-internals, use an earlier Node, or give bundle.mjs a parser of its own.`);
+  }
+  return acorn;
+};
 const own = (n) => { const m = /^\.\/([\w-]+\.js)$/.exec(n.value); if (!m) throw new Error(`${n.value} is no module of ours`); return m[1]; };
 const kids = (n) => Object.entries(n).flatMap(([k, v]) => (k === "type" ? [] : Array.isArray(v) ? v.filter((x) => x?.type).map((x) => [k, x]) : v?.type ? [[k, v]] : []));
 /** The names a pattern makes. */
@@ -169,7 +177,8 @@ export function join(texts, screens = SCREENS, most = MOST) {
   const where = new Map();
   for (const l of files) {
     const later = new Set(Object.values(mods).flatMap((m) => m.later.map((x) => x.of)));
-    const name = l.includes(FIRST) ? FIRST : l.filter((f) => later.has(f)).sort((a, b) => mods[b].text.length - mods[a].text.length)[0] || [...l].sort((a, b) => mods[b].text.length - mods[a].text.length)[0];
+    // "in-" before the name: a page of the version before may still ask for js/practice.js, which must not be something else by then.
+    const name = l.includes(FIRST) ? FIRST : "in-" + (l.filter((f) => later.has(f)).sort((a, b) => mods[b].text.length - mods[a].text.length)[0] || [...l].sort((a, b) => mods[b].text.length - mods[a].text.length)[0]);
     l.forEach((f) => where.set(f, name));
   }
   /** Where an export really is: [module, its name there], or [module, "*"]. */

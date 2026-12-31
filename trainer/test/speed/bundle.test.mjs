@@ -61,10 +61,21 @@ test("what it does not know stops it", () => {
     fs.rmSync(dir, { recursive: true });
   }
 });
+test("Node still lends its parser (after an update of Node: see parser() in bundle.mjs), and says so plainly where it does not", () => {
+  const say = 'import { read } from ' + JSON.stringify(pathToFileURL(here("../../bundle.mjs")).href) + '; console.log(read("export const a = 1;").exports.get("a"));';
+  assert.equal(execFileSync(process.execPath, ["--expose-internals", "--input-type=module", "-e", say], { encoding: "utf8" }).trim(), "a");
+  assert.throws(() => execFileSync(process.execPath, ["--input-type=module", "-e", say], { stdio: "pipe" }), /does not lend its parser/);
+});
+test("the source stays as it is: single modules, which the dev server and the tests use", () => {
+  assert.ok(!fs.readdirSync(here("../../web/js")).some((f) => f.startsWith("in-")));
+  assert.match(fs.readFileSync(here("../../web/js/app.js"), "utf8"), /^import .* from "\.\/util\.js";$/m);
+});
 test("the app: every module is in one file, Home's files have nothing of others, and few files are left", () => {
   const { files, where } = JSON.parse(run(here("../../web/js")));
   assert.ok(Object.keys(files).length <= 48);
   assert.equal(new Set(where.map(([f]) => f)).size, fs.readdirSync(here("../../web/js")).length - 4);
   assert.ok(where.every(([f, w]) => files[w].includes(`/* ${f} */`)));
   assert.equal(new Map(where).get("app.js"), "app.js");
+  const plain = new Set(where.map(([f]) => f));
+  assert.ok(Object.keys(files).every((f) => f === "app.js" || !plain.has(f)), "no file has the name of a module that it is not");
 });
