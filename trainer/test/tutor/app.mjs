@@ -4,10 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import "../core/dom.mjs";
-import { install, stopWorkers } from "../core/shim.mjs";
+import { install, memory, stopWorkers } from "../core/shim.mjs";
 import { entries } from "../../web/js/stored.js";
 
 install();
+memory.on = true;
 globalThis.pokeyAllSpots ??= true; // see web/js/trust.js
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
 globalThis.addEventListener ??= () => {};

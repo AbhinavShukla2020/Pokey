@@ -1,10 +1,11 @@
 // NODE_PATH=<playwright>/node_modules URL=... node table.test.cjs   Hands really played in Play on phones, upright and on the side,
 // at tables of two to eight. Every table drawn on the way, showdowns included, is looked at: nothing on a bet, the pot, the
 // dealer button or a card, nothing cut off, no writing under 13 px, and the page never scrolls sideways.
-// SIZES=390x844 SEATS=6,8 HANDS=5 narrow it down, SHOTS=<folder> takes pictures.
+// SIZES=390x844 SEATS=6,8 HANDS=5 narrow it down, PART=2/4 is a quarter of it, SHOTS=<folder> takes pictures.
 const pw = require("playwright");
 const { watch, seen } = require("../eight/tables.cjs");
 const { choose } = require("../theme/dark.cjs");
+const { share } = require("../run/part.cjs");
 const { SIZES, SEATS, SHOTS, DARK } = process.env;
 const url = process.env.URL || "http://localhost:8123/";
 const HANDS = +process.env.HANDS || 4;
@@ -15,7 +16,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 (async () => {
   const b = await pw[process.env.ENGINE || "chromium"].launch();
   const errs = [];
-  for (const [w, h] of sizes) for (const n of seats) {
+  for (const [w, h, n] of share(sizes.flatMap((x) => seats.map((n) => [...x, n])))) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, reducedMotion: "reduce", hasTouch: true, isMobile: true });
     await choose(ctx, DARK);
     const p = await ctx.newPage();

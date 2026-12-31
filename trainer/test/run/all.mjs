@@ -1,0 +1,130 @@
+// The full test run: every browser suite, every node test, the server's tests and the WebKit part, as many at once as the Mac takes.
+//   PW=<folder with playwright>/node_modules node test/run/all.mjs [OUT]        from trainer/; results go to OUT (default: a new temporary folder)
+//   PLAYWRIGHT_BROWSERS_PATH, WEBKIT_BROWSERS_PATH   where the browsers are, if not in the usual place
+//   BROWSERS=3 NODES=3   how many of each at once      ONLY=study,node core   suites whose name contains one of these
+//   PARTS=browser,node   only these kinds              SAVE=1   write the measured times to times.json, by which the next run is ordered
+//   CALM=30              the load average past which no further suite is started beside the running ones (default: 3 for each core)
+//   QUEUE=<folder>       hold the two places of the shared browser queue (bq.sh) while browser suites run, so that nobody else's run beside them
+// Longest first. A suite that fails is run once more alone at the end: "passed on second try" says so in the table, with the first FAIL lines.
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { browserJobs, nodeJobs, root, serverJob } from "./jobs.mjs";
+import { checksOf } from "./names.mjs";
+
+const { PW, WEBKIT_BROWSERS_PATH, ONLY, PARTS, SAVE, QUEUE } = process.env;
+const LIMIT = { browser: +process.env.BROWSERS || 3, node: +process.env.NODES || 3 };
+const out = path.resolve(process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "tests-")));
+fs.mkdirSync(path.join(out, "shots"), { recursive: true });
+const timesFile = new URL("times.json", import.meta.url);
+const times = fs.existsSync(timesFile) ? JSON.parse(fs.readFileSync(timesFile)) : {};
+const t0 = Date.now();
+const secs = (ms) => Math.round(ms / 1000);
+const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => r(port)); }); });
+const kids = new Set();
+const start = (cmd, args, o) => { const c = spawn(cmd, args, o); kids.add(c); c.on("exit", () => kids.delete(c)); return c; };
+const clean = [];
+const quit = () => { for (const k of kids) try { process.kill(k.spawnfile === "/usr/bin/time" ? -k.pid : k.pid); } catch { /* gone */ } clean.forEach((f) => f()); };
+for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => (quit(), process.exit(130)));
+
+async function queue() {
+  if (!QUEUE) return;
+  fs.mkdirSync(QUEUE, { recursive: true });
+  for (const i of [1, 2]) for (const f = path.join(QUEUE, String(i)); ; ) {
+    try {
+      fs.writeFileSync(f, String(process.pid), { flag: "wx" });
+      clean.push(() => fs.rmSync(f, { force: true }));
+      break;
+    } catch {
+      const p = +(fs.existsSync(f) && fs.readFileSync(f, "utf8"));
+      try { if (p) process.kill(p, 0); } catch { fs.rmSync(f, { force: true }); continue; }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+}
+
+const log = (j, again) => path.join(out, `${j.name.replace(/[ /]/g, "_")}${again ? ".try2" : ""}.log`);
+async function run(j, again) {
+  const env = { ...process.env, ...j.env };
+  for (const k of ["PART", "ONLY", "SIZES", "SEATS", "SHOTS", "PARTS"]) if (!(k in j.env)) delete env[k];
+  let args, cwd = root;
+  if (j.server) (args = ["--disable-warning=ExperimentalWarning", "--test", "--test-reporter=spec", ...fs.readdirSync(path.join(root, "server/test")).filter((f) => f.endsWith(".test.js")).map((f) => "test/" + f)]), (cwd = path.join(root, "server"));
+  // A file ends with its last test: timers of the app (a resting solver goes after 90 s) would keep it open.
+  else if (j.kind === "node") args = ["--test-force-exit", "--test-reporter=spec", ...(j.env.PART ? ["--import", new URL("part.mjs", import.meta.url).href] : []), j.file];
+  else {
+    args = [j.file, ...(j.shots ? [path.join(out, "shots")] : [])];
+    Object.assign(env, { NODE_PATH: PW || process.env.NODE_PATH, URL: site, APP: j.name.startsWith("tutor-show") ? gallery : site, PORT: await freePort() });
+    if (j.webkit && WEBKIT_BROWSERS_PATH) env.PLAYWRIGHT_BROWSERS_PATH = WEBKIT_BROWSERS_PATH;
+  }
+  const t = Date.now();
+  const fd = fs.openSync(log(j, again), "w");
+  const code = await new Promise((r) => { const c = start("/usr/bin/time", ["-p", "nice", "-n", j.kind === "node" ? "12" : "5", process.execPath, ...args], { cwd, env, stdio: ["ignore", fd, fd], detached: true }); c.on("exit", (c, s) => r(c ?? s)); c.on("error", () => r(127)); });
+  fs.closeSync(fd);
+  const text = fs.readFileSync(log(j, again), "utf8");
+  const node = j.kind === "node";
+  const checks = checksOf(text, node).length;
+  const told = +(text.match(/^ℹ tests (\d+)$/m)?.[1] ?? -1), failed = +(text.match(/^ℹ (?:fail|cancelled) ([1-9]\d*)$/m)?.[1] || 0);
+  // A file that says nothing has not passed: cut off, or no test in it was run.
+  const good = code === 0 && !/^FAIL/m.test(text) && (node ? told > 0 && !failed && checks >= told : checks > 0);
+  const list = (node && text.split("✖ failing tests:")[1]) || text;
+  const bad = list.split("\n").flatMap((l, i, a) => (/^(FAIL|\s*✖ )/.test(l) ? [l, ...a.slice(i + 1, i + 4).filter((x) => /^\s{3,}\S/.test(x))] : [])).slice(0, 24);
+  if (!good) bad.push(...text.split("\n").filter((l) => /^\s*(\w*Error\b.*: |Error: )/.test(l) && !bad.includes(l)).slice(0, 3)); // what stopped a suite before it could say FAIL
+  if (!good && !bad.length) bad.push(`exit ${code}, ${checks} checks`, ...text.replace(/^(real|user|sys) .*\n/gm, "").trim().split("\n").slice(-6));
+  const cpu = Math.round([...text.matchAll(/^(?:user|sys)\s+([\d.]+)$/gm)].slice(-2).reduce((n, m) => n + +m[1], 0));
+  return { good, code, checks, cpu, ms: Date.now() - t, bad };
+}
+
+const want = (j) => (!PARTS || PARTS.split(",").includes(j.kind)) && (!ONLY || ONLY.split(",").some((x) => j.name.includes(x)));
+const jobs = [...browserJobs(), ...nodeJobs(), serverJob()].filter(want).sort((a, b) => (times[b.name] ?? 60) - (times[a.name] ?? 60));
+const free = await freePort();
+const site = `http://localhost:${free}/`;
+let gallery = "";
+start(process.execPath, ["dev.mjs", String(free)], { cwd: root, env: { ...process.env, TEST_FLOP: "1" }, stdio: "ignore" });
+if (jobs.some((j) => j.name.startsWith("tutor-show"))) {
+  const p = await freePort();
+  gallery = `http://localhost:${p}/`;
+  start(process.execPath, ["test/tutor/gallery.mjs", String(p)], { cwd: root, stdio: "ignore" });
+}
+const load = () => os.loadavg()[0].toFixed(0);
+const loads = [load()];
+const watch = setInterval(() => loads.push(load()), 60000);
+console.log(`${jobs.length} jobs, ${LIMIT.browser} browser and ${LIMIT.node} node at once, results in ${out}`);
+const res = new Map();
+// On a Mac that others use as well, one more browser only makes every page slower, until loading one takes longer than a suite waits for it. So
+// past CALM (load average) a lane rests instead of taking its next suite; one job of each kind always goes on.
+const CALM = +process.env.CALM || 3 * os.cpus().length;
+const running = { browser: 0, node: 0 };
+let rested = 0;
+const lane = async (kind) => {
+  for (let j; (j = jobs.find((x) => x.kind === kind && !res.has(x)));) {
+    if (running[kind] && os.loadavg()[0] > CALM) { rested += 5; await new Promise((r) => setTimeout(r, 5000)); continue; }
+    running[kind]++;
+    res.set(j, {});
+    const r = await run(j);
+    running[kind]--;
+    res.set(j, r);
+    if (!r.good) console.log(`failed: ${j.name}, runs once more at the end`);
+  }
+};
+const fleet = (kind) => Promise.all(Array.from({ length: LIMIT[kind] }, () => lane(kind)));
+let browsersDone = 0;
+await Promise.all([queue().then(() => fleet("browser")).then(() => { browsersDone = Date.now() - t0; }), fleet("node")]);
+const first = Date.now() - t0;
+for (const [j, r] of res) if (!r.good) r.second = await run(j, true);
+clearInterval(watch);
+quit();
+
+const row = ([j, r]) => `${j.name.padEnd(34)} ${String(secs(r.ms)).padStart(5)} ${String(r.cpu).padStart(5)} ${String(r.checks).padStart(6)}  ${r.good ? "ok" : r.second.good ? "passed on second try" : "FAILED twice"}`;
+const all = [...res].sort((a, b) => b[1].ms - a[1].ms);
+const table = [`${"suite".padEnd(34)} ${"sec".padStart(5)} ${"cpu".padStart(5)} ${"checks".padStart(6)}  result`, ...all.map(row)];
+const bad = all.filter(([, r]) => !r.good);
+for (const [j, r] of bad) table.push(`\n${j.name}, first try${r.second.good ? " (the second passed)" : ""}:`, ...r.bad, ...(r.second.good ? [] : ["second try:", ...r.second.bad]));
+const lost = bad.filter(([, r]) => !r.second.good).length;
+table.push(`\n${all.length} suites, ${all.reduce((n, [, r]) => n + r.checks, 0)} checks, ${lost} failed, ${bad.length - lost} passed on second try. ${(first / 60000).toFixed(1)} min (browser part ${(browsersDone / 60000).toFixed(1)}), with second tries ${((Date.now() - t0) / 60000).toFixed(1)} min.`);
+table.push(`Load of the Mac, minute by minute: ${loads.join(" ")}${rested ? `; lanes rested ${rested} s in all because it was over ${CALM}` : ""}`);
+console.log(table.join("\n"));
+fs.writeFileSync(path.join(out, "table.txt"), table.join("\n") + "\n");
+if (SAVE) fs.writeFileSync(timesFile, JSON.stringify({ ...times, ...Object.fromEntries(all.map(([j, r]) => [j.name, secs(r.ms)])) }, null, 1) + "\n");
+process.exit(lost ? 1 : 0);
