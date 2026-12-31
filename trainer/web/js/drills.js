@@ -900,7 +900,7 @@ async function postflopDeal(what, opt) {
   await tableKnown();
   let sides = sidesNow(what, opt);
   const to = what.sides ? 0 : await liveTo(what);
-  const last = hands ? 30 : 18;
+  const last = what.walk ? 60 : hands ? 30 : 18; // most flops that a line does not go to are left before anything is solved
   // A few close spots on purpose, the rest clear ones. Who asks for certain answers (`opt.tells`) or for spots like one (`sides`) chooses by that, unless it wants them `clear` all the same.
   let aim = opt.tells || what.sides || what.walk ? null : aimOf(opt, Math.min(...plan.street), id);
   // A few close ones belong to every level, and are drawn before what a hand looks like: the search for hard hands and look-alikes finds none.
@@ -1451,7 +1451,7 @@ export function customDrill(input, uid, { everything = false } = {}) {
     const own = new Set(d.lines);
     return { ...all, make: (opt = {}) => preflopDeal(d, lv(opt)) };
   }
-  const d = { id, only, ...specPlan(s), hands, ...(s.study?.line && { exact: !!s.study.flop, both: bothSides(), walk: (tree, how) => walkLine(tree, s.study, street, s.facing, (steps) => solved(tree, steps, how)) }) };
+  const d = { id, only, ...specPlan(s), hands, ...(s.study?.line && { exact: !!s.study.flop, both: bothSides(), walk: (tree, how) => walkLine({ study: s.study, street, facing: s.facing, node: (steps) => solved(tree, steps, how), enough: (n, p, more = 1) => total(n.reach[p]) >= more * THIN * total(tree.start.reach[p]) }) }) };
   let next;
   if (s.study && !s.study.flops && !s.study.line) return Object.defineProperty({ ...all, ...specPlan(s), make: async (opt = {}) => studyDeal(d, s.study, await (next ??= flopsIn.then(() => import("./hands.js")).then((m) => m.dealFrom(s.study, flops())).catch((e) => ((next = undefined), Promise.reject(e)))), lv(opt)) }, "quick", { get: () => atOnce(d) });
   const seen = (e, opt) => (s.study?.line && opt.avoid?.size && /^None of those hands|^No spot came up/.test(e.message) ? new Error("You have seen the hands we have for this. Take another card or another line in Study, or come back later.") : e);

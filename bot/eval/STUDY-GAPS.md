@@ -20,5 +20,5 @@ than the product. How much a live 1/2 or 2/5 player gains is a judgement, not a 
 On Turn cards and River cards, from either chair, and on Every turn card for the very card that is open. Practice then deals only that pot, that way through the flop and the turn, and that kind of card.
 It deals and grades by the rules it already had: only pots of `trust.js`, never a doubtful answer, no grade from a report. Turns and rivers are solved on the device as in the other turn and river drills.
 Hands to give up and hands to go on with come in turns (`bothSides()`): before that, somebody who always checked was never wrong in 8 hands. After it, in 36 hands of three such drills, always giving up was wrong 17 times and never giving up 14 times.
-Each hand took 2 to 27 seconds to come on a busy Mac, mostly 3 to 8. A phone was not measured.
+Each hand took 2 to 27 seconds to come on a busy Mac, mostly 3 to 8. The rarest line tried (BB facing a third bet after 75% on the flop) took 3 to 59 seconds in nine deals, half of them under 12. A phone was not measured.
 Program: `trainer/web/js/study-line.js`; test: `trainer/test/study/line-drill.test.mjs`.

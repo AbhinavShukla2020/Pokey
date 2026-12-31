@@ -2,7 +2,8 @@
 //   lineSpec(o)                          the drill description; o: {match, line, way, kind, street, side, who, foe, flop, card}. side: "bet" the raiser after a check, "answer" the big blind against a bet
 //   lineOf(x, street, facing)            `study` of such a description, checked, or null
 //   lineFits(study, entry)               may this stored flop be used for it
-//   walkLine(tree, study, street, node)  plays to such a decision: {steps, n}, or null where this flop does not go that way. node(steps) opens a place, solving what is needed
+//   walkLine(o)                          plays to such a decision: {steps, n}, or null where this flop does not go that way. node(steps) opens a place, solving what is needed;
+//                                        enough(n, p, more): has player p hands enough left there for Practice to ask, or `more` times as many
 //   bothSides()                          chooses among the hands of a place so that neither giving up every time nor going on every time does well
 //   keepInMind(o)                        what to think of first there, in words, from general reasoning; `lesson` comes from the report
 // Practice deals and grades it by its own rules: only pots it is sure of (trust.js), nothing where an answer is doubtful. No figure of a report is a grade.
@@ -49,12 +50,18 @@ export function lineFits(study, entry) {
   if (entry.reply && steps[1] >= 0 && !((entry.reply.mix[steps[1]] ?? 0) >= RARE)) return false;
   return study.way || study.card || !study.kind || deckWithout(b).some((c) => cardKind(c, b) === study.kind);
 }
-export async function walkLine(tree, study, street, facing, node, random = Math.random) {
+const RIVERS = 8; // river cards tried behind one solved turn before another flop is taken: a river is solved in a moment, a turn takes seconds
+export async function walkLine({ study, street, facing, node, enough, random = Math.random }) {
   const line = study.line.split(".").map(Number), size = SIZES[study.line];
   let steps = [], n = await node(steps);
   const to = async (i) => { if (!(n.mix[i] >= RARE)) return false; steps = [...steps, i]; const next = n.next(i); if (next === "node") n = await node(steps); return next; };
   /** The bet of the one who acts second, a size as often as it is made; not all the money, after which nobody decides any more. */
-  const bet = () => { const w = n.acts.map((a, i) => (isAggro(a) && !a.allin && n.mix[i] >= RARE ? n.mix[i] : 0)); return w.some(Boolean) ? to(draw(w, random)) : false; };
+  const bet = async (last) => {
+    const w = n.acts.map((a, i) => (isAggro(a) && !a.allin && n.mix[i] >= RARE ? n.mix[i] : 0));
+    // At the question itself only sizes that leave enough hands; on the way there a common size, or little is left of the range later.
+    if (last) for (let i = 0; i < w.length; i++) if (w[i] && !(n.next(i) === "node" && enough(await node([...steps, i]), 1))) w[i] = 0;
+    return w.some(Boolean) ? to(draw(last ? w : w.map((x) => x * x), random)) : false;
+  };
   const call = () => to(n.acts.findIndex((a) => a.t === "c"));
   const check = () => (n.acts[0]?.t === "x" ? to(0) : false);
   for (const i of line) {
@@ -62,6 +69,9 @@ export async function walkLine(tree, study, street, facing, node, random = Math.
     if (i === line[1] && size && steps.length === 1 && !(n.acts[i]?.t === "b" && Math.abs(n.acts[i].to / n.pot - size) < 0.06)) return null;
     if (!(await to(i))) return null;
   }
+  // Every bet leaves the raiser about four tenths of its hands. Where too few would be left at the question, nothing is solved for it.
+  const bets = (street > 2 && study.way === "b") + (facing === "bet");
+  if (!enough(n, 1, 2.5 ** bets)) return null;
   /** `later`: only a turn after which such a river can still come: a turn takes seconds to solve. */
   const deal = async (kind, card, later) => {
     const all = deckWithout(n.board).filter((c) => !later || deckWithout([...n.board, c]).some((r) => cardKind(r, [...n.board, c]) === later)), l = card ? all.filter((c) => c === parse(card)[0]) : kind ? all.filter((c) => cardKind(c, n.board) === kind) : all;
@@ -70,13 +80,20 @@ export async function walkLine(tree, study, street, facing, node, random = Math.
     n = await node(steps);
     return true;
   };
+  const ask = async () => !!(await check()) && (facing !== "bet" || !!(await bet(true)));
   if (!(await deal(street > 2 ? null : study.kind, study.card, street > 2 ? study.kind : null))) return null;
   if (street > 2) {
     if (!(await check()) || !(study.way === "x" ? await check() : (await bet()) && (await call()))) return null;
-    if (!(await deal(study.kind))) return null;
+    if (facing === "bet" && !enough(n, 1, 2)) return null;
+    const [before, at] = [steps, n];
+    for (let go = 0; go < RIVERS; go++) {
+      [steps, n] = [before, at];
+      if (!(await deal(study.kind))) return null;
+      if (await ask()) return { steps, n };
+    }
+    return null;
   }
-  if (!(await check()) || (facing === "bet" && !(await bet()))) return null;
-  return { steps, n };
+  return (await ask()) ? { steps, n } : null;
 }
 const GIVES = new Set(["fold", "check"]);
 /** Is every other kind of play wrong for this hand ("off": it gives up, "on": it goes on)? null where both are fine or something is not graded. `look`: lookOf() of habits.js. */
