@@ -267,7 +267,7 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
     const near = !d.proxy && odd === null && nearly(g, d, chosen);
     if (near) out[out.length - 1] = `The player chose: ${opts[chosen]}. The app shows "${labelOf(g)}" and gives no grade. ${near.say} It counts neither for nor against the player.`;
     if (d.note) out.push(d.note.replace("You raised", "The player raised"));
-    if (d.then) out.push(`When it was played this answer was graded ${GRADES[d.then].label}. ${o ? `Since then ${o.bb ? "the big blind's call with this hand" : "every opening hand of this seat"} was measured by itself` : "The solver's numbers have changed since"}, so the two do not agree. If the player asks about that grade, say so and go by the numbers here.`);
+    if (d.then) out.push(`When it was played this answer was graded ${GRADES[d.then].label}. ${o ? `Since then ${o.three ? "a call of the 3-bet with this hand" : o.bb ? "the big blind's call with this hand" : "every opening hand of this seat"} was measured by itself` : "The solver's numbers have changed since"}, so the two do not agree. If the player asks about that grade, say so and go by the numbers here.`);
   } else out.push("The player is looking at this spot and has not chosen an action.");
   out.push(...[moneyLine(d, chosen, { simple }), seatLine(d)].filter(Boolean));
   out.push(exactness(d));
@@ -480,7 +480,7 @@ const mainly = (v, names, ok = () => true) => {
 /** The word on one hand that contradicts its neighbours. */
 const CLEARLY = { raise: "Raising is clearly the better play.", fold: "Folding is clearly the better play.", call: "Calling is clearly the better play." };
 /** What our own measurement of this hand says, first in or in the big blind against one raise. Exact figures stay out: they are too rough to be quoted. */
-export const openFact = (o) => `${o.bb ? "Measured by itself, a call against a fold (this says nothing about a 3-bet)" : "Measured by itself, first in"}: ${openSay(o) || (o.bb ? CLEARLY[o.side].replace("play", "of the two") : CLEARLY[o.side])}${needsPlay(o) ? " The call pays only with good play after the flop. Say so once." : ""}${o.turned ? ` ${turnedSay(o)} No share is known for the better play, so give none, and argue for the ${o.side}. If the player asks, say that the chart alone would ${o.from ? "3-bet" : "do the other thing"}.` : ""}`;
+export const openFact = (o) => `${o.bb ? `Measured by itself, a call against a fold (this says nothing about a ${o.three ? "4" : "3"}-bet)` : "Measured by itself, first in"}: ${openSay(o) || (o.bb ? CLEARLY[o.side].replace("play", "of the two") : CLEARLY[o.side])}${needsPlay(o) ? " The call pays only with good play after the flop. Say so once." : ""}${o.turned ? ` ${turnedSay(o)} No share is known for the better play, so give none, and argue for the ${o.side}. If the player asks, say that the chart alone would ${o.from ? "3-bet" : "do the other thing"}.` : ""}`;
 const oddOne = (v, k) => {
   const o = v.measured?.[k];
   if (o) return { checked: openFact(o) };

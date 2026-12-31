@@ -6,7 +6,7 @@
 //   lately(sigs)             -> a Set of them, by when each came up last
 //   turnSay(turn)            -> the same in words, with the reason
 import { SEATS } from "./model.js";
-import { CHECKED_RAISES } from "./trust.js";
+import { CHECKED_RAISES, checkedThree } from "./trust.js";
 import { lookOf } from "./habits.js";
 
 /** The names of hands dealt, oldest first, each where it came up last: a Set by itself would keep the first time, and a hand that came again would still count as long ago. */
@@ -25,8 +25,9 @@ export function sheetOf(n, lines, ask, about = "") {
 }
 async function build(n, lines, ask) {
   const out = [];
-  for (const l of lines) for (const to of l.line.includes("R") ? CHECKED_RAISES : [0]) {
-    const line = l.line.map((t) => (t === "R" ? "r" + to : t));
+  for (const l of lines) for (const to of checkedThree(l.line, n) ? [2.5] : l.line.includes("R") ? CHECKED_RAISES : [0]) {
+    const three = checkedThree(l.line, n); // the opener against a 3-bet: only at the sizes that were measured
+    const line = three || l.line.map((t) => (t === "R" ? "r" + to : t));
     const hands = [];
     let key = null;
     for (let k = 0; k < 169; k++) {
@@ -35,7 +36,7 @@ async function build(n, lines, ask) {
       hands.push(d ? lookOf(d) : null);
     }
     const up = l.line.indexOf("R");
-    out.push({ line, key, to, hero: l.hero, seat: SEATS[n][((up < 0 ? l.hero : up) + 2) % n], order: up < 0 ? l.hero : up, hands });
+    out.push({ line, key, to, hero: l.hero, three: !!three, seat: SEATS[n][((up < 0 ? l.hero : up) + 2) % n], order: up < 0 ? l.hero : up, hands });
     await breath(); // a slow phone goes on drawing
   }
   for (const s of out) s.turns = s.hands.map((_, k) => turnOf(out, s, k));
@@ -47,8 +48,8 @@ const apart = (a, b) => a.clear && b?.clear && goesOn(a) !== goesOn(b) && (goesO
 /** The other spots of the same kind where it turns, those first that differ in one thing only. */
 function turnOf(sheet, at, k) {
   const me = at.hands[k];
-  if (!me) return null;
-  const l = sheet.filter((s) => s !== at && !s.to === !at.to && apart(me, s.hands[k])).map((s) => ({ s, far: (s.seat !== at.seat && s.to !== at.to ? 100 : 0) + Math.abs(s.order - at.order) + 2 * Math.abs(s.to - at.to) }));
+  if (!me || at.three) return null;
+  const l = sheet.filter((s) => s !== at && !s.three && !s.to === !at.to && apart(me, s.hands[k])).map((s) => ({ s, far: (s.seat !== at.seat && s.to !== at.to ? 100 : 0) + Math.abs(s.order - at.order) + 2 * Math.abs(s.to - at.to) }));
   if (!l.length) return null;
   const { s } = l.sort((a, b) => a.far - b.far)[0];
   const x = s.hands[k];

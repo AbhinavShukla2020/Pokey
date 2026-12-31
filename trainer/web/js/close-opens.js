@@ -37,7 +37,7 @@
 //   againstChart(n)     the sentence for `n` of them in a look back
 import { className, classOf } from "./cards.js";
 import { isAggro, kindOf, readAct, readPreKey } from "./model.js";
-import { TIED, bothWays, loadBB, recordOf, recordsFor, sayBB, sayUp, threeBetOf, turnedBB, upFor, oftenOff } from "./bb-exact.js";
+import { TIED, bothWays, unmeasured, loadBB, recordOf, recordsFor, sayBB, sayUp, threeBetOf, turnedBB, upFor, oftenOff } from "./bb-exact.js";
 import { pct } from "./util.js";
 
 const KNOWN = 0.05; // bb: an error above this is too much to say anything
@@ -104,7 +104,7 @@ const ROUGHLY = [UNCHECKED, "worse", "not sure", "good too"];
 export const checked = (freq, i) => !!freq.words && !ROUGHLY.includes(freq.words[i]);
 /** The big blind's answers: here the grid also has hands that were not measured or that the chart 3-bets, and `measured` has null for them. */
 function answers(pf, line) {
-  const by = pf.grid && !pf.over && pf.seat === 1 && recordsFor(line, pf.seats.length, pf.seats.map((s) => s.stack + s.bet));
+  const by = pf.grid && !pf.over && recordsFor(line, pf.seats.length, pf.seats.map((s) => s.stack + s.bet));
   if (!by) return pf;
   return { ...pf, ups: oftenOff(line, pf.seats.length, pf.seats.map((s) => s.stack + s.bet)), measured: by.map((o) => (o && o.side !== "raise" ? o : null)), chart: pf.grid, grid: pf.grid.map((q, k) => (q && by[k]?.turned ? turnedRow(by[k], pf.acts, q) : q)) };
 }
@@ -152,6 +152,8 @@ export function openSay(o) {
   return "";
 }
 export function closeness(q, i) {
+  const none = unmeasured(q, i);
+  if (none) return { v: "close", rough: true, right: false, say: none };
   const up = threeBetOf(q, i);
   if (up) return up.wrong || up.good ? null : { v: "close", rough: true, right: false, say: sayUp(up) };
   const o = q?.opened || (q?.ev ?? q?.e) ? null : openOf(q); // `opened`: the player made another size than the chart's

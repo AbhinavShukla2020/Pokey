@@ -865,6 +865,20 @@ function unknown(d, i, m, opt) {
   return { text, tip: told(d, "plain unknown", fitting(m, m.first ? PRE_RULES.open.slice(0, 1) : PRE_RULES.fold.slice(0, 1)))[1], code: "unknown" };
 }
 
+/** The opener against a 3-bet, where a call was measured against a fold on solved flops: what the hand can make, and who acts last. */
+function threeWords(d, i, m, o, opt) {
+  const hand = className(classOf(...d.hero.cards));
+  const { x, y, pair, suited } = shape(d);
+  const last = !firstAfter(d, m);
+  const slip = missedPre(d, i, { top: mainOf(d) }, m, opt);
+  const out = (l, rules) => ({ text: join([slip, foeRange(d, m), ...l]), tip: told(d, `plain three ${o.side}`, fitting(m, rules))[1], code: `three ${o.side}` });
+  if (o.how !== "clear") return out([slip.includes(openSay(o)) ? "" : openSay(o)], PRE_RULES.call.slice(0, 1));
+  if (o.side === "fold") return out([suited ? "Two cards of one suit are not enough: a flush draw comes on only about one flop in nine." : "", `When ${hand} makes a pair it is mostly a weak one, and the pot is already big by then.`, last ? "You act last, but that does not make up for it." : "And you have to act first after the flop."], PRE_RULES.fold.slice(0, 2));
+  const why = pair ? (x >= 5 ? `${hand} is ahead of all the hands without a pair, and now and then it makes three of a kind.` : `${hand} makes three of a kind on about one flop in eight and can then win a very big pot. When it misses and they bet on, you can let it go.`)
+    : y >= 8 ? `Both cards are high, so the pairs it makes are good ones${suited ? ", and it can make a flush" : ""}.` : `It can make a good pair${suited ? " or a flush" : ""}.`;
+  return out([why, last ? "You also act last on every street, and part of the price is already paid with your raise." : "Part of the price is already paid with your raise."], PRE_RULES.call);
+}
+
 /** Why, and, where the recommended play is not the chart's own, that it is not. */
 function pre(d, i, opt) {
   const out = preWords(d, i, opt);
@@ -878,6 +892,8 @@ function pre(d, i, opt) {
 function preWords(d, i, opt) {
   const x = becausePre(d);
   const m = d.meet;
+  const o3 = openOf(d);
+  if (o3?.three && m && !d.ev) return threeWords(d, i, m, o3, opt);
   if (!x) return m?.pre ? unknown(d, i, m, opt) : null;
   const hand = className(classOf(...d.hero.cards));
   const r = m.raise;
