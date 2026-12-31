@@ -23,6 +23,9 @@ cold call in position (4.90 / 1.87% and 5.70 / 2.70%). So 2 cannot be taken for 
 | rivers, raised pots, facing a bet | 51 to 78% | 42 to 67% |
 | rivers, raised pots, no bet yet | 2 to 22% | 1 to 21% |
 
+Counted again with the marks of 7304aa09 (4,682 marks on seldom bets gone from five flops): facing a bet 17 to 26% of the plays, the solver's own still **0%** on all eight, AhTh6s (24%) and AhJd3d (25%), which passed free
+solves of another solver, among them. Taking marks out can only lower this. The rivers are unchanged.
+
 **The marked flops fail 3** whatever 2 says: a right answer there never gets a grade. **Rivers before a bet fail 3** too. What is left are rivers of raised pots facing a bet: four pots, 38 places, but only two boards.
 
 ## The test of point 2 for those rivers, written before anything of it was solved
