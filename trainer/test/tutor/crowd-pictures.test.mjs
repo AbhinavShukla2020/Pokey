@@ -6,7 +6,8 @@ import { cards as C, drills, load, stop } from "./app.mjs";
 
 const S = await load("tutor-spot.js");
 const { crowdRough } = await load("tutor-crowd.js");
-const { openPot, DOUBT } = await load("multiway-lib.js");
+const { openPot, DOUBT, TURNS } = await load("multiway-lib.js");
+TURNS.shown = true; // turns are not shown for now (hidden-turns.test.mjs); what is tested here has to hold once they are again
 const { toolsFor } = await load("tutor-facts.js");
 const { manyway } = await load("tutor-why.js");
 after(stop);
