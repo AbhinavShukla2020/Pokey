@@ -12,8 +12,8 @@ import { deckPicker } from "./study-parts.js";
 import { toolbar, visited } from "./study-saved.js";
 import { CROWD_OFF, DEALS, crowdHands, inPieces } from "./study-multi-equity.js";
 import { cardJob, crowdRunouts, quietWay, stopCards } from "./study-multi-runouts.js";
-import { FURTHER, canGoOn, goOn, keptStreets, readKey, solveStreet } from "./multiway-solve.js";
-import { and, betShare, checkedTo, exactness, gradedStreets, label, margin, multiIndex, notGraded, openPot } from "./multiway-lib.js";
+import { FURTHER, canGoOn, goOn, hidden, keptStreets, readKey, solveStreet } from "./multiway-solve.js";
+import { FROM_TURN, and, betShare, checkedTo, exactness, gradedStreets, label, margin, multiIndex, noTurn, notGraded, openPot, turnSay } from "./multiway-lib.js";
 import { NO_MARK, howExact, ungraded } from "./how-exact.js";
 import { explains } from "./study-explain.js";
 import { crowdSays } from "./study-tutor.js";
@@ -75,7 +75,7 @@ function list(el, ctx, ix) {
   fill(el, h("div.mw-list",
     h("p.mw-lead", "How everybody should play when three or more see the flop. Tap a flop to open it, then follow the hand street by street."),
     h("details.other.mw-far", h("summary", h("b", "How far to trust them"), h("span.mw-brief", brief.map(([t, w, but]) => h("span", h("span.soft", t), h("b", w), but && h("small.soft", but))))),
-      h("p", cap(text), marked.length > 0 && ` Only on the ${marked.length} flops that say "Marks" are big mistakes marked. ${NO_MARK}`), h("p", "Turns and rivers that are not stored are solved on this device when you get there. You see how good the answer is.")),
+      h("p", cap(text), marked.length > 0 && ` Only on the ${marked.length} flops that say "Marks" are big mistakes marked. ${NO_MARK}`), h("p", "Rivers that are not stored are solved on this device when you get there, and you see how good the answer is. Turns are not exact enough yet, so none is shown. Through the stored ones you can still go on to the river.")),
     marked.length > 0 && h("p.soft.mw-lead", 'On flops that say "Marks", big mistakes are marked, but not all of them.'),
     kinds.filter((k) => !alone.includes(k)).map((k) => h("section", h("h2", cap(k) + "s"), pots(k))),
     alone.map((k) => h("details.other", h("summary", h("b", NAMES[k]), h("span.soft", "The same flops with only two players in, to see what more players change")), h("section", pots(k))))));
@@ -239,6 +239,7 @@ async function view(el, opt, ctx, x, ix) {
 
   /** The spot in words, to be pasted somewhere. */
   function spotText() {
+    if (v.veiled) return [`${x.title}, ${x.players} at the table, ${bb(pot.full)} bb`, `Before the flop: ${pot.before().join(", ")}`, `Board: ${prettyAll(pot.cards)}`, `Action: ${words().join(", ") || "none yet"}`, `${v.name} to act, pot ${bb(v.pot)} bb`, turnSay(v)].join("\n");
     const a = picked === null ? null : average(v.reach[v.p], members(picked));
     const said = (f) => v.acts.map((y, i) => `${label(v, y)} ${share(f[i])}`).join(", ");
     return [`${x.title}, ${x.players} at the table, ${bb(pot.full)} bb`, `Before the flop: ${pot.before().join(", ")}`, `Board: ${prettyAll(pot.cards)}`, `Action: ${words().join(", ") || "none yet"}`,
@@ -315,6 +316,29 @@ async function view(el, opt, ctx, x, ix) {
 
   let keys = () => {};
   let endCards = () => {};
+  const back = (steps) => {
+    if (cards) return go(v);
+    const t = steps.at(-1);
+    if (t) go(t.card === undefined ? t.node : pot.node(...pot.streets[t.k].from.map((y, i) => (i ? y.slice(0, -1) : y))));
+  };
+  /** A turn that is not exact enough: what can be done, by name alone, on the way to the river. */
+  function nameOnly(steps) {
+    endCards();
+    stopEquity();
+    improve();
+    says.hide();
+    fill(mainEl, h("div.mw-now.own", h("h2", `${v.name} to act`), h("p.soft.num", `${STREETS[v.street]}, ${amount(v.pot)} in the pot${v.toCall ? `, ${num(v.toCall)} to call` : ""}`)),
+      cards?.busy && covered(cards.busy), h("div.mw-rough.mw-veiled", cardRow(v.board), h("p", turnSay(v))));
+    fill(side, seats, h("div.mw-play", h("h3", "The plays here"), tiles(v.acts, null, { pot: v.pot, chosen: cards?.i, combos: null, onPick: pick })), cards && next());
+    visited(bar.spot());
+    keys = (e) => {
+      if (bar.key(e)) return e.preventDefault();
+      if (/^[1-9]$/.test(e.key) && v.acts[+e.key - 1]) pick(+e.key - 1);
+      else if (e.key === "Backspace" && (cards || steps.length)) back(steps);
+      else return;
+      e.preventDefault();
+    };
+  }
   function draw() {
     if (v.street === 3 && tab === "cards") tab = "over";
     const q = who ?? v.p;
@@ -332,10 +356,11 @@ async function view(el, opt, ctx, x, ix) {
     const said = {};
     for (const t of steps) if (t.card === undefined && t.k === v.k) said[t.node.p] = did(t.node, t.i);
     if (cards) said[v.p] = did(v, cards.i);
-    fill(seats, pot.names.map((nm, i) => h("button.mw-seat", { type: "button", class: `${v.in[i] ? "" : "out"} ${i === v.p ? "acts" : ""}`, disabled: !v.in[i], "aria-pressed": String(i === q), onclick: () => look(i) },
-      h("b", nm), h("span.mw-eq.num", v.in[i] ? pct(v.eq[i]) : ""), h("span.mw-eqbar", { "aria-hidden": "true" }, h("i", { style: { width: v.in[i] ? pct(v.eq[i]) : 0 } })),
+    fill(seats, pot.names.map((nm, i) => h("button.mw-seat", { type: "button", class: `${v.in[i] ? "" : "out"} ${i === v.p ? "acts" : ""}`, disabled: !v.in[i] || v.veiled, "aria-pressed": String(i === q), onclick: () => look(i) },
+      h("b", nm), h("span.mw-eq.num", v.in[i] && !v.veiled ? pct(v.eq[i]) : ""), !v.veiled && h("span.mw-eqbar", { "aria-hidden": "true" }, h("i", { style: { width: v.in[i] ? pct(v.eq[i]) : 0 } })),
       h("small.mw-did", said[i] || (!v.in[i] ? "folded" : i === v.p ? "to act" : "waits")), h("small.num", v.bets[i] > 0 ? `${amount(v.bets[i])} in front` : amount(v.stacks[i])))));
 
+    if (v.veiled) return nameOnly(steps);
     const acting = q === v.p;
     const f = facts();
     const views = viewsFor(f, acting).filter(([k]) => k !== "eqr" && (acting || k === "weight" || k === "eq"));
@@ -390,8 +415,9 @@ async function view(el, opt, ctx, x, ix) {
       const way = cards ? cards.end && v.mix[cards.i] >= 0.01 && { path: [...v.path, cards.i], end: cards.end, says: [[v, cards.i]] } : quietWay(pot, v);
       if (cards && !way) return (onCards = h("p.soft.empty", "No card follows this action."));
       const says = way && (way.says.length > 1 && way.says.every(([n, i]) => n.acts[i].t === "x") ? "everybody checks" : way.says.map(([n, i]) => `${n.name} ${did(n, i)}`).join(", "));
+      const shut = hidden(pot, v.k); // the equity of each card is counted, not solved, so it stays
       const job = way && cardJob(pot, v.k, way.path, way.end);
-      onCards = crowdRunouts({ pot, v, q, job, say: says, look: runs, onLook: (y) => (runs = y), take: way && ((c) => take(c, way.path)) });
+      onCards = crowdRunouts({ pot, v, q, job, say: says, look: runs, onLook: (y) => (runs = y), take: way && ((c) => take(c, way.path)), shut: shut && noTurn(pot.names.length) });
       endCards();
       endCards = onCards.begin();
       return onCards;
@@ -443,12 +469,12 @@ async function view(el, opt, ctx, x, ix) {
     fill(mainEl, h("div.mw-now", { class: acting ? "own" : "" }, h("h2", acting ? `${v.name} to act` : `${pot.names[q]}'s range`), h("p.soft.num", `${STREETS[v.street]}, ${amount(v.pot)} in the pot${v.toCall ? `, ${num(v.toCall)} to call` : ""}`)), cards?.busy ? covered(cards.busy) : box, !cards?.busy && view === "mix" && acting && onlyRow(v.acts, { pot: v.pot, value: only, onPick: (i) => ((only = i), redo(), grid.paint()) }), tools, readout);
     fill(side, seats, h("p.soft.small", "Percentages are equity: how often each player would win if the rest were dealt out now.", h("span.mw-behind", ` Chips behind: ${v.live.map((i) => `${pot.names[i]} ${num(v.stacks[i])}`).join(", ")}.`)), play,
       cards && next(),
-      lost && h("div.mw-rough", h("p", "This spot goes on with a card that was solved on a device and is not kept on this one. Solving it again can take a minute or two for a turn, a few seconds for a river."), h("button.btn.small", { type: "button", onclick: resolve }, "Solve it again")),
+      lost && (hidden(pot, v.k) ? h("div.mw-rough", h("p", noTurn(pot.names.length))) : h("div.mw-rough", h("p", "This spot goes on with a card that was solved on a device and is not kept on this one. Solving it again can take a minute or two for a turn, a few seconds for a river."), h("button.btn.small", { type: "button", onclick: resolve }, "Solve it again"))),
       v.solvedHere && !v.settled && !cards && h("div.mw-rough", h("p", "Not settled yet. Treat this as a first impression: answers are not graded on it."), h("button.btn.small", { type: "button", onclick: () => {
         const s = pot.streets[v.k];
         solve(s.from[0], s.from[1], s.cards.at(-1), true);
       } }, "Keep solving")),
-      picker, chips, tabs, h("section.mw-exactly", h("h3", "How exact this is"), h("p", howExact(v).say), h("p.soft.small", exactness(v)), pace,
+      picker, chips, tabs, h("section.mw-exactly", h("h3", "How exact this is"), h("p", howExact(v).say), h("p.soft.small", exactness(v)), v.street === 3 && pot.streets[v.k].from && h("p.soft.small", FROM_TURN), pace,
         h("p.soft", `Solved with a few bet sizes and rake of ${pct(x.rake[0])}, at most ${amount(x.rake[1])}. ${x.kind === "limped pot" ? "The limpers are modelled as loose players; the blinds play our own strategy." : "The ranges before the flop are our own strategy's."} Equity by hand is the solver's for the player to act; for the others it is worked out on this device from ${DEALS.toLocaleString("en-US")} deals, to about ${(CROWD_OFF.hand * 100).toFixed(1)} points.${x.old ? " These ranges come from an earlier version of the strategy." : ""}`)));
     drawTools();
     drawTab();
@@ -460,11 +486,8 @@ async function view(el, opt, ctx, x, ix) {
       if (bar.key(e)) return e.preventDefault();
       if (/^[1-9]$/.test(k) && acting && v.acts[+k - 1]) pick(+k - 1);
       else if (k === "backspace") {
-        if (cards) go(v);
-        else if (steps.length) {
-          const t = steps.at(-1);
-          go(t.card === undefined ? t.node : pot.node(...pot.streets[t.k].from.map((y, i) => (i ? y.slice(0, -1) : y))));
-        } else return;
+        if (!cards && !steps.length) return;
+        back(steps);
       } else if (k === "escape" && picked !== null) choose(null);
       else if (to) (lens = to), (only = null), draw();
       else if (k === "p") look(v.live[(v.live.indexOf(q) + 1) % v.live.length]);
@@ -481,21 +504,25 @@ async function view(el, opt, ctx, x, ix) {
     if (cards.busy) return null; // it stands over the chart
     const here = cards.end && v.mix[cards.i] >= 0.01;
     const ready = pot.after(v.k, [...v.path, cards.i]).map((k) => [pot.streets[k].cards.at(-1), k]);
+    if (here && hidden(pot, v.k)) return h("div.mw-deal",
+      ready.length > 0 && h("div.mw-next", h("span", "Go on with this turn"), ready.map(([c, k]) => h("button.mw-card", { type: "button", "aria-label": `${pretty(c)}, solved`, onclick: () => go(pot.node(k)) }, card(c)))),
+      h("p.soft", { role: "status" }, noTurn(pot.names.length)));
     if (here || ready.length) return h("div.mw-deal",
       h("div.mw-next", h("span", v.street === 1 ? "Turn card" : "River card"), ready.map(([c, k]) => h("button.mw-card", { type: "button", "aria-label": `${pretty(c)}, solved`, onclick: () => go(pot.node(k)) }, card(c))),
         here && h("button.btn.small", { type: "button", onclick: () => take(anyCard()) }, "Random card"),
         here && h("button.btn.small.quiet", { type: "button", "aria-expanded": String(!!cards.deck), onclick: () => ((cards.deck = !cards.deck), draw()) }, "Choose a card"),
-        here && h("button.btn.small.quiet", { type: "button", onclick: () => ((tab = "cards"), draw(), side.querySelector(".tabs")?.scrollIntoView({ block: "nearest" })) }, v.street === 1 ? "Every turn" : "Every river")),
+        here && !v.veiled && h("button.btn.small.quiet", { type: "button", onclick: () => ((tab = "cards"), draw(), side.querySelector(".tabs")?.scrollIntoView({ block: "nearest" })) }, v.street === 1 ? "Every turn" : "Every river")),
       here && h("p.soft", ready.length ? "The cards shown are solved already. Any other card is solved on your device" : "Any card is solved on your device", `, ${v.street === 1 ? "which can take a minute or two for a turn" : "in a few seconds for a river"}.`),
       cards.error && h("p", { role: "alert" }, cards.error),
       cards.deck && deckPicker({ off: v.board, stored: ready.map(([c]) => c), onPick: take }));
     const left = v.live.length - (a.t === "f" ? 1 : 0);
-    return h("p.mw-end", { role: "status" }, left < 2 ? "That ends the hand." : v.mix[cards.i] < 0.01 ? "The solver almost never does this, so what follows is not stored." : v.street === 3 && a.t !== "b" && a.t !== "r" ? "That ends the betting." : "What follows is not stored for this line.");
+    return h("p.mw-end", { role: "status" }, left < 2 ? "That ends the hand." : v.mix[cards.i] < 0.01 && !v.veiled ? "The solver almost never does this, so what follows is not stored." : v.street === 3 && a.t !== "b" && a.t !== "r" ? "That ends the betting." : "What follows is not stored for this line.");
   }
 
   const take = (c, path = [...v.path, cards.i]) => {
     const k = pot.after(v.k, path).find((n) => pot.streets[n].cards.at(-1) === c);
     if (k !== undefined) return go(pot.node(k));
+    if (hidden(pot, v.k)) return;
     stopCards(pot); // the player waits for this one now
     if (cards) return solve(v.k, path, c);
     // Asked for from further up: the panel with the progress stands at the last decision of the street.

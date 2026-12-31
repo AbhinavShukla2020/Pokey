@@ -1,7 +1,7 @@
 // Practice: pick a drill, then answer spot after spot with the solver's view of each choice.
 import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, troubleSay, uid } from "./util.js";
 import { without } from "./join.js";
-import { CLASS, classOf, className, combo, name } from "./cards.js";
+import { CLASS, classOf, className, combo, name, pretty } from "./cards.js";
 import { headingOf, never } from "./honest.js";
 import { byCheck, checked, tooClose } from "./close-opens.js";
 import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, betterThan, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, margin, wrongLine, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
@@ -35,6 +35,7 @@ import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, HARDNESS, canHard, choice, endlessMix, fits, hardness, suits } from "./mix.js";
 import { hardSay, lookOf } from "./habits.js";
 import { threeSum } from "./three-sum.js";
+import { SHARE as TWO, flopQuestion } from "./two-flop.js";
 import { partFor, whichHad, whichQuestion } from "./which-hand.js";
 import { lately, turnSay } from "./pre-sheet.js";
 import { holding } from "./multiway-lib.js";
@@ -253,9 +254,9 @@ function drillFeed(d) {
     if (++n % 12 === 0) pr = profile(store.all("sessions"));
     const deal = () => d.make({ ...opt, ...tuned(pr, d), pos: undefined, ...(hard() && { hard: true }) });
     // Drills with few hard hands compare two hands now and then, and go on with that when the hands have run out (which-hand.js).
-    const more = hard() && partFor(d.id);
+    const more = hard() && (partFor(d.id) || (!isBeginner() && !narrow() && TWO[d.id] && { share: TWO[d.id] }));
     if (!more) return deal();
-    const ask = () => whichQuestion({ ...opt, avoid: [...opt.avoid, ...whichHad(store.all("sessions"))], part: more.part }).then((q) => q && Object.assign(q, { picked: true }));
+    const ask = () => (d.street ? flopQuestion(d, opt) : whichQuestion({ ...opt, avoid: [...opt.avoid, ...whichHad(store.all("sessions"))], part: more.part })).then((q) => q && Object.assign(q, { picked: true }));
     return (Math.random() < more.share && (await ask())) || deal().catch(async (e) => {
       const q = e.spent && (await ask());
       if (!q) throw e;
@@ -749,7 +750,7 @@ function pairView(d, answers) {
 function rangeAnswer(e) {
   const { q } = e;
   hush();
-  const word = (i) => (q.options[i].cards ? className(classOf(...q.options[i].cards)) : q.options[i].text);
+  const word = (i) => (!q.options[i].cards ? q.options[i].text : q.street ? q.options[i].cards.map(pretty).join("") : className(classOf(...q.options[i].cards)));
   return h("div.pr-fb.land",
     h("div.pr-grade", { role: "status" }, h("span.pr-mark", { class: e.right ? "ok" : "bad" }, icon(e.right ? "check" : "cross")), h("h3", { class: e.right ? "ok" : "bad" }, e.right ? "Right" : "Wrong"),
       h("span.num", e.right ? word(e.i) : `Better: ${word(q.right)}`)),
@@ -1172,7 +1173,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     fill(fb, h("div.pr-wait", h("h2.pr-q", q.ask), h("section.pr-how", h("h3", "How it got here"), way(d, q.type !== "which")),
       h("p.soft.pr-wide", q.type === "which" ? q.note : "No cards this time: think of everything you could hold.")));
     now = { q, at: (changed = performance.now()) };
-    fill(dock, h("div.pr-opts", { class: !q.options[0].cards ? "" : q.type === "which" ? "duo" : "four", role: "group", "aria-label": q.ask }, q.options.map((o, i) => h("button.btn", { type: "button", "aria-label": o.cards ? className(classOf(...o.cards)) : undefined, onclick: (ev) => !quick(ev) && answerRange(i) }, o.cards ? h("span.cards", o.cards.map((c) => card(c, { small: true }))) : o.text, h("kbd", String(i + 1))))));
+    fill(dock, h("div.pr-opts", { class: !q.options[0].cards ? "" : q.type === "which" ? "duo" : "four", role: "group", "aria-label": q.ask }, q.options.map((o, i) => h("button.btn", { type: "button", "aria-label": o.cards ? (q.street && q.type === "which" ? o.cards.map(pretty).join(" ") : className(classOf(...o.cards))) : undefined, onclick: (ev) => !quick(ev) && answerRange(i) }, o.cards ? h("span.cards", o.cards.map((c) => card(c, { small: true }))) : o.text, h("kbd", String(i + 1))))));
     scrollTo(0, 0);
   }
   function answerRange(i) {

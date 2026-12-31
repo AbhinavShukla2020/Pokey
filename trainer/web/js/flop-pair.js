@@ -80,7 +80,7 @@ export async function show(el, opt, ctx, ix) {
     fill(box, top(p), h("div.fp-main.wide", h("div.fp-says.hr-says", h("ul", says.map((s) => h("li", { "data-id": s.id }, h("h4", s.head), h("p", s.text)))),
       tutorLink(() => asked({ kind: "topic", title: `${x.who}: ${p.sides.map((s) => s.name).join(" and ")}`, opener: "What should I learn from the difference between these two?", facts: [
         `No-limit hold'em, 100 bb, two players. ${p.sides.map((s) => `${s.x.who}, ${s.x.pot_type}, flop ${prettyAll(s.cards)}: ${p.job === "bet" ? `${seat(s.x, b)} bets ${some(s.go)}` : `${seat(s.x, 1 - b)} stays in ${some(s.go)} against a bet of ${s.size?.name}`}, ${seat(s.x, b)} has ${pct(s.eq)} equity and ${pct(s.strong[0])} strong hands against ${pct(s.strong[1])}`).join(". ")}. Strong is a good top pair or better.`,
-        ...changes(p).filter((c) => c.gap >= 0).map((c) => `${c.name}: ${c.go.map(about).join(" and ")}.`), ...says.map((s) => `${s.head}: ${s.text}`)] }, says))), chart(p), kinds(p)),
+        ...changes(p).filter((c) => c.gap >= 0).map((c) => `${c.name}: ${c.go.map(about).join(" and ")}.`), ...says.map((s) => `${s.head}: ${s.text}`)] }, says))), chart(p, opt), kinds(p)),
     h("p.soft.small", `Both are stored solutions, each within ${pct(Math.max(x.exploit || 0, y.exploit || 0), 1)} of the pot of perfect play. How often a player bets is known only roughly, so shares are shown to the nearest 5%, and a gap under about 10 points for the whole range or 20 for one hand is not called a difference. All bet sizes count as one play.`), rough.map((t) => h("p.soft.small", t)));
   }
 
@@ -95,56 +95,57 @@ export async function show(el, opt, ctx, ix) {
     })), seg([["bet", `${seat(x, b) === seat(y, b) ? seat(x, b) : "Raiser"}'s first bet`], ["answer", `${seat(x, 1 - b)}'s answer to it`]], opt.job, (v) => { opt.job = v; draw(); }, "Which decision")];
   }
 
-  /** Both charts with the hands marked that are played differently, or one of only the difference. */
-  function chart(p) {
-    const cls = p.sides.map((s) => classes({ reach: s.v.reach[s.v.player], board: s.v.board, node: s.v }));
-    const does = p.job === "bet" ? "bets" : "stays in";
-    const on = (i) => `${p.same ? "on" : "after"} ${p.sides[i].name}`;
-    const go = (i, k) => { const c = cls[i][k]; const a = p.sides[i].v.acts; return c?.freq && c.weight > 0.02 ? c.freq.reduce((t, f, j) => t + ((p.job === "bet" ? isAggro(a[j]) : a[j].t !== "f") ? f : 0), 0) : null; };
-    const differs = (k) => { const [m, n] = [go(0, k), go(1, k)]; return m !== null && n !== null && Math.abs(m - n) >= CLEAR; };
-    const own = (i) => (k) => { const f = go(i, k); return f === null ? null : { weight: 1, fill: mixFill([1 - f, f], ACTS[p.job]), title: `${does} ${some(f)}${differs(k) ? ", clearly different on the other" : ""}` }; };
-    const cells = (k) => {
-      const [m, n] = [go(0, k), go(1, k)];
-      if (m === null && n === null) return null;
-      if (m === null || n === null) return { fill: shade(0.02), weight: 1, dim: true, note: "\u2013", title: `only ${on(m === null ? 1 : 0)}` };
-      const d = m - n;
-      const small = Math.abs(d) < CLEAR;
-      return { weight: 1, fill: small ? shade(0.02) : `linear-gradient(0deg,color-mix(in oklab,var(--p${d > 0 ? 0 : 1}) ${Math.round(25 + 75 * Math.min(1, Math.abs(d)))}%,var(--panel)) 0 0)`, note: small ? "" : `${Math.round(Math.abs(d) * 20) * 5}`, title: small ? "no clear difference" : `${does} ${Math.round(Math.abs(d) * 20) * 5} points more ${on(d > 0 ? 0 : 1)}` };
-    };
-    const read = h("div.fp-hand", { "aria-live": "polite" });
-    const tell = () => {
-      if (!(opt.k >= 0)) return fill(read, h("p.soft", "Tap a hand to see what it is on each and how it is played."));
-      const l = handOn(p, opt.k);
-      fill(read, h("h4", className(opt.k)), h("div.fp-two", l.map((o, i) => h("div", h("p.fp-name", h("i", { class: `s${i}` }), h("b", p.sides[i].name)), o ? [h("p", cap(o.what[0]), o.what.length > 1 && h("small.soft", `, or ${o.what[1]}${o.what.length > 2 ? " and more" : ""} by suit`)), mixLine(o.freq, o.acts, p.sides[i].v.pot), usually(o, p.sides[i].x.pot)] : h("p.soft", "Not in the range here.")))));
-    };
-    /** The bet it makes most, in words: the bar has only the shares. */
-    const usually = (o, pot) => { const l = o.acts.map((a, j) => [a, o.freq[j]]).filter(([a, f]) => p.job === "bet" && isAggro(a) && f >= 0.05).sort((m, n) => n[1] - m[1]); return l.length > 0 && h("small.soft.num", l[0][0].allin ? "When it bets: all-in" : `When it bets: mostly ${pct(l[0][0].to / pot)} of the pot`); };
-    const pick = (k) => { opt.k = opt.k === k ? undefined : k; grids.forEach((g) => g.mark(opt.k)); tell(); };
-    let grids = [];
-    const place = h("div");
-    const n = Array.from({ length: 169 }, (_, k) => k).filter(differs).length;
-    const drawCharts = () => {
-      const gap = opt.look === "gap";
-      grids = gap ? [rangeGrid({ cells, picked: opt.k, label: "The difference, hand by hand", onPick: pick })] : [0, 1].map((i) => rangeGrid({ cells: own(i), picked: opt.k, label: `${cap(does)} or not ${on(i)}, hand by hand`, onPick: pick }));
-      if (gap) grids[0].classList.add("noted");
-      else for (const g of grids) for (const c of g.querySelectorAll("[data-k]")) c.classList.toggle("differs", differs(+c.dataset.k));
-      const only = Array.from({ length: 169 }, (_, k) => k).some((k) => (go(0, k) === null) !== (go(1, k) === null));
-      fill(place, gap ? h("p.fp-key.small", [0, 1].map((i) => h("span", h("i", { class: `s${i}` }), `${cap(does)} more ${on(i)}`)), h("span.soft", `Numbers: how many hands in 100 more. Plain: no clear difference.${only ? " Faint: only one of the two has it." : ""}`))
-        : h("p.fp-key.small", ACTS[p.job].map((a, i) => h("span", h("i.fp-act", { style: { background: actColor(a, ACTS[p.job]) } }), p.job === "bet" ? ["Checks", "Bets"][i] : ["Folds", "Stays in"][i])), h("span", h("i.fp-mark"), n ? `Clearly different, ${n} hands` : "No hand is clearly different")),
-      gap ? grids : h("div.fp-charts", grids.map((g, i) => h("div", h("p.fp-name", h("i", { class: `s${i}` }), h("b", cap(p.sides[i].name))), g))));
-    };
-    drawCharts();
-    tell();
-    return h("section.fp-chart", h("div.fp-look", h("h3", "Hand by hand"), seg([["both", "Both charts"], ["gap", "Difference"]], opt.look, (v) => { opt.look = v; drawCharts(); }, "What the chart shows")), place, read);
-  }
-
-  function kinds(p) {
-    const l = changes(p);
-    const bar = (k, i) => h("div", k.go[i] === null || k.w[i] < 0.005 ? h("span.soft.small", "hardly any") : [stack([1 - k.go[i], k.go[i]], ACTS[p.job], `${p.sides[i].name}: ${some(k.go[i])}`), h("b.num", about(k.go[i])), h("small.soft.num", `${pct(k.w[i])} of hands`)]);
-    return h("section.fp-kinds", h("h3", "By kind of hand"), h("p.soft.small", p.job === "bet" ? "How often each kind bets. The biggest change is on top." : "How often each kind stays in, by a call or a raise. The biggest change is on top."),
-      h("div.hr-kinds", h("div.fp-kind.fp-khead", h("span"), p.sides.map((s, i) => h("span.small", h("i", { class: `s${i}` }), s.name))), l.map((k) => h("div.fp-kind", { "data-kind": k.id }, h("div.fp-kname", h("b", k.name), k.gap >= 0 && k.gap < CLEAR ? h("small.soft", "No clear difference") : k.either && h("small.soft", "Either is mostly right")), bar(k, 0), bar(k, 1)))));
-  }
   draw();
   if (opt.choose) (opt.choose = false), choose(1); // once: coming back does not ask again
   return () => { gone = true; document.querySelector("dialog.sheet .fp-pick")?.closest("dialog").close(); };
+}
+
+/** Both charts with the hands marked that are played differently, or one of only the difference. opt: {k, look}, kept up to date; more(k): what else to say about the hand picked. Also for two lines on one board (line-pair.js). */
+export function chart(p, opt, more = () => null) {
+  const cls = p.sides.map((s) => classes({ reach: s.v.reach[s.v.player], board: s.v.board, node: s.v }));
+  const does = p.job === "bet" ? "bets" : "stays in";
+  const on = (i) => `${p.same ? "on" : "after"} ${p.sides[i].name}`;
+  const go = (i, k) => { const c = cls[i][k]; const a = p.sides[i].v.acts; return c?.freq && c.weight > 0.02 ? c.freq.reduce((t, f, j) => t + ((p.job === "bet" ? isAggro(a[j]) : a[j].t !== "f") ? f : 0), 0) : null; };
+  const differs = (k) => { const [m, n] = [go(0, k), go(1, k)]; return m !== null && n !== null && Math.abs(m - n) >= CLEAR; };
+  const own = (i) => (k) => { const f = go(i, k); return f === null ? null : { weight: 1, fill: mixFill([1 - f, f], ACTS[p.job]), title: `${does} ${some(f)}${differs(k) ? ", clearly different on the other" : ""}` }; };
+  const cells = (k) => {
+    const [m, n] = [go(0, k), go(1, k)];
+    if (m === null && n === null) return null;
+    if (m === null || n === null) return { fill: shade(0.02), weight: 1, dim: true, note: "\u2013", title: `only ${on(m === null ? 1 : 0)}` };
+    const d = m - n;
+    const small = Math.abs(d) < CLEAR;
+    return { weight: 1, fill: small ? shade(0.02) : `linear-gradient(0deg,color-mix(in oklab,var(--p${d > 0 ? 0 : 1}) ${Math.round(25 + 75 * Math.min(1, Math.abs(d)))}%,var(--panel)) 0 0)`, note: small ? "" : `${Math.round(Math.abs(d) * 20) * 5}`, title: small ? "no clear difference" : `${does} ${Math.round(Math.abs(d) * 20) * 5} points more ${on(d > 0 ? 0 : 1)}` };
+  };
+  const read = h("div.fp-hand", { "aria-live": "polite" });
+  const tell = () => {
+    if (!(opt.k >= 0)) return fill(read, h("p.soft", "Tap a hand to see what it is on each and how it is played."));
+    const l = handOn(p, opt.k);
+    fill(read, h("h4", className(opt.k)), h("div.fp-two", l.map((o, i) => h("div", h("p.fp-name", h("i", { class: `s${i}` }), h("b", p.sides[i].name)), o ? [h("p", cap(o.what[0]), o.what.length > 1 && h("small.soft", `, or ${o.what[1]}${o.what.length > 2 ? " and more" : ""} by suit`)), mixLine(o.freq, o.acts, p.sides[i].v.pot), usually(o, p.sides[i].v)] : h("p.soft", "Not in the range here.")))), more(opt.k));
+  };
+  /** The bet it makes most, in words: the bar has only the shares. */
+  const usually = (o, v) => { const l = o.acts.map((a, j) => [a, o.freq[j]]).filter(([a, f]) => p.job === "bet" && isAggro(a) && f >= 0.05).sort((m, n) => n[1] - m[1]); return l.length > 0 && h("small.soft.num", l[0][0].allin ? "When it bets: all-in" : `When it bets: mostly ${pct((l[0][0].to - v.bets[v.player]) / v.pot)} of the pot`); };
+  const pick = (k) => { opt.k = opt.k === k ? undefined : k; grids.forEach((g) => g.mark(opt.k)); tell(); };
+  let grids = [];
+  const place = h("div");
+  const n = Array.from({ length: 169 }, (_, k) => k).filter(differs).length;
+  const drawCharts = () => {
+    const gap = opt.look === "gap";
+    grids = gap ? [rangeGrid({ cells, picked: opt.k, label: "The difference, hand by hand", onPick: pick })] : [0, 1].map((i) => rangeGrid({ cells: own(i), picked: opt.k, label: `${cap(does)} or not ${on(i)}, hand by hand`, onPick: pick }));
+    if (gap) grids[0].classList.add("noted");
+    else for (const g of grids) for (const c of g.querySelectorAll("[data-k]")) c.classList.toggle("differs", differs(+c.dataset.k));
+    const only = Array.from({ length: 169 }, (_, k) => k).some((k) => (go(0, k) === null) !== (go(1, k) === null));
+    fill(place, gap ? h("p.fp-key.small", [0, 1].map((i) => h("span", h("i", { class: `s${i}` }), `${cap(does)} more ${on(i)}`)), h("span.soft", `Numbers: how many hands in 100 more. Plain: no clear difference.${only ? " Faint: only one of the two has it." : ""}`))
+      : h("p.fp-key.small", ACTS[p.job].map((a, i) => h("span", h("i.fp-act", { style: { background: actColor(a, ACTS[p.job]) } }), p.job === "bet" ? ["Checks", "Bets"][i] : ["Folds", "Stays in"][i])), h("span", h("i.fp-mark"), n ? `Clearly different, ${n} hands` : "No hand is clearly different")),
+    gap ? grids : h("div.fp-charts", grids.map((g, i) => h("div", h("p.fp-name", h("i", { class: `s${i}` }), h("b", cap(p.sides[i].name))), g))));
+  };
+  drawCharts();
+  tell();
+  return h("section.fp-chart", h("div.fp-look", h("h3", "Hand by hand"), seg([["both", "Both charts"], ["gap", "Difference"]], opt.look, (v) => { opt.look = v; drawCharts(); }, "What the chart shows")), place, read);
+}
+
+export function kinds(p) {
+  const l = changes(p);
+  const bar = (k, i) => h("div", k.go[i] === null || k.w[i] < 0.005 ? h("span.soft.small", "hardly any") : [stack([1 - k.go[i], k.go[i]], ACTS[p.job], `${p.sides[i].name}: ${some(k.go[i])}`), h("b.num", about(k.go[i])), h("small.soft.num", `${pct(k.w[i])} of hands`)]);
+  return h("section.fp-kinds", h("h3", "By kind of hand"), h("p.soft.small", p.job === "bet" ? "How often each kind bets. The biggest change is on top." : "How often each kind stays in, by a call or a raise. The biggest change is on top."),
+    h("div.hr-kinds", h("div.fp-kind.fp-khead", h("span"), p.sides.map((s, i) => h("span.small", h("i", { class: `s${i}` }), s.name))), l.map((k) => h("div.fp-kind", { "data-kind": k.id }, h("div.fp-kname", h("b", k.name), k.gap >= 0 && k.gap < CLEAR ? h("small.soft", "No clear difference") : k.either && h("small.soft", "Either is mostly right")), bar(k, 0), bar(k, 1)))));
 }
