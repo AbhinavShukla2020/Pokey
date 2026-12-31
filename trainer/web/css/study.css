@@ -64,7 +64,7 @@ button.st{cursor:pointer}@media(hover:hover){button.st:hover{background:color-mi
 .wk-seat b{font:800 17px/1.1 var(--disp)}.wk-seat span{color:var(--plate-soft)}.wk-seat em{font-style:normal;font-size:13px;font-weight:600}
 .wk-seat.left{left:12px}.wk-seat.right{right:12px}.wk-seat[aria-pressed=true]{background:var(--me);color:var(--me-ink)}.wk-seat[aria-pressed=true] span{color:var(--me-soft)}.wk-seat[disabled]{cursor:default}
 
-.wk-bet{position:absolute;bottom:16px;display:flex;align-items:center;gap:6px;font:700 16px/1 var(--disp);background:var(--plate);color:var(--plate-ink);border-radius:99px;padding:2px 10px 2px 6px}.wk-bet.right{padding:2px 6px 2px 10px}.wk-bet.left{left:22px}.wk-bet.right{right:22px;flex-direction:row-reverse}
+.wk-bet{--chip:20px;position:absolute;bottom:16px;display:flex;align-items:center;gap:6px;font:700 16px/1 var(--disp);background:var(--plate);color:var(--plate-ink);border-radius:99px;padding:2px 10px 2px 6px}.wk-bet.right{padding:2px 6px 2px 10px}.wk-bet.left{left:22px}.wk-bet.right{right:22px;flex-direction:row-reverse}
 
 /* what can be done, each tile filled as far as it is played */
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:6px}

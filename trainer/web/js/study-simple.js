@@ -55,7 +55,7 @@ export function simpleJob(tree, v, st) {
     try {
       const r = await tree.node(root);
       const make = (sizes) => new Tree({
-        board: r.board, pot: r.pot, stacks: r.stacks, rake: tree.rake, fine, sizes: { ...sizesFor(v.street, r.pot, r.stacks), ...tree.sizes, ...sizes },
+        board: r.board, pot: r.pot, stacks: r.stacks, rake: tree.rake, fine, hint: tree.hint, began: r.rare, sizes: { ...sizesFor(v.street, r.pot, r.stacks), ...tree.sizes, ...sizes },
         ranges: r.reach.map((x) => x.map((w, c) => (r.board.includes(COMBOS[c][0]) || r.board.includes(COMBOS[c][1]) ? 0 : w))),
       });
       const solve = async (t, words) => {
@@ -127,7 +127,7 @@ export function simplePanel({ tree, v, st, names, open }) {
 export function spotOf(row, title, names) {
   const t = row.tree;
   return {
-    board: t.board, names, title: `${title.split(", ").slice(0, 2).join(", ")}, one size`, pot: t.start.pot, stacks: t.start.stacks, ranges: t.start.reach, rake: t.rake !== "none", own: true,
+    board: t.board, names, title: `${title.split(", ").slice(0, 2).join(", ")}, one size`, pot: t.start.pot, stacks: t.start.stacks, ranges: t.start.reach, rake: t.rake !== "none", own: true, hint: t.hint, rare: t.began,
     ...Object.fromEntries([["flop", "flopBet"], ["flopRaise", "flopRaise"], ["turn", "turnBet"], ["turnRaise", "turnRaise"], ["river", "riverBet"], ["riverRaise", "riverRaise"]].map(([k, e]) => [k, t.sizes[e] || []])),
   };
 }
