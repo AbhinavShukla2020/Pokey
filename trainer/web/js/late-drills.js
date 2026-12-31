@@ -36,6 +36,8 @@ export function beaten(v, combos) {
 const kinds = (...k) => (l) => l.clear && k.includes(l.best);
 /** Hands of the river by how much they beat, from `lo` to `hi`. */
 const between = (lo, hi, ok) => (v, list, looks) => ((b) => list.map((_, i) => b[i] >= lo && b[i] <= hi && ok(looks[i])))(beaten(v, list.map(([c]) => c)));
+/** Only where both answers come up among hands some simple player gets wrong: where nearly every hand checks (first to act, after the other side bet last), checking without a look would win. */
+const both = (f) => (v, list, looks) => ((ok) => (new Set(looks.filter((l, i) => ok[i] && !l.trivial).map((l) => l.best)).size > 1 ? ok : ok.map(() => false)))(f(v, list, looks));
 const own = { own: { check: 0.5, raise: 0.5 }, facing: { fold: 0.5, call: 0.5 } };
 
 export const LATE_DRILLS = [
@@ -48,5 +50,5 @@ export const LATE_DRILLS = [
   { id: "turn-again", name: "Turn: bet again or give up", weight: 1.1, street: 2, blurb: "Your flop bet got called and you hold less than top pair. Fire again, or stop here?",
     plan: { street: [2], facing: "check", barrel: true }, even: own, picks: (v, list, looks) => list.map(([c], i) => kinds("check", "raise")(looks[i]) && ((r) => r.group < 4 && r.cat !== "top pair")(read(COMBOS[c], v.board))) },
   { id: "river-thin", name: "River: bet a medium hand for value", weight: 0.9, street: 3, blurb: "You are probably ahead, but not by much. Will enough worse hands pay a bet?",
-    plan: { street: [3], facing: "check" }, even: own, picks: between(0.5, 0.88, kinds("check", "raise")) },
+    plan: { street: [3], facing: "check" }, even: own, picks: both(between(0.5, 0.88, kinds("check", "raise"))) },
 ];

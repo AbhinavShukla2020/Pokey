@@ -13,7 +13,7 @@ import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
 import { deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine } from "./model.js";
-import { mainOf as mainPlay, meet } from "./because.js";
+import { because, mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
@@ -777,6 +777,9 @@ function looksAt(entry, v, list) {
   return list.map(([c, h]) => ((t) => lookOf({ ...base, hero: { seat, cards: [...COMBOS[c]].reverse() }, freq: h.freq.map((x) => x / t), ev: h.ev }))(sum(h.freq) || 1));
 }
 
+/** Can the app say why the best play is best here, in one clear reason? */
+const hasReason = async (d) => !!(await meet(d)) && !["none", "noise", "lean", "same", undefined].includes(because(d, mainPlay(d))?.code);
+
 const NO_FLOPS = "There is no solved flop for these spots yet. More are being solved. Spots before the flop work.";
 /** Deal a postflop decision for `d`: {id, plan, extra?, board?, hands?}, or with fixed `sides`: [{entry, p}]. `steps(entry)`: the very decision there; `ok(d)`: has the last word. */
 async function postflopDeal(what, opt) {
@@ -902,8 +905,13 @@ async function postflopDeal(what, opt) {
         if (better && sum(better)) better.forEach((x, i) => (w[i] = x));
         else if (looked++ < (v.street === 1 ? 6 : 3)) continue; // each other place may cost a solve, so only a few are looked at
       }
-      const j = draw(w);
-      const d = await postDecision(entry, found.steps, [...COMBOS[list[j][0]]].reverse(), await walk(entry, found.steps, p, list[j][0], how), { drill: id, hard: hard[j] });
+      const make = async (k) => postDecision(entry, found.steps, [...COMBOS[list[k][0]]].reverse(), await walk(entry, found.steps, p, list[k][0], how), { drill: id, hard: hard[k] });
+      let d = await make(draw(w));
+      // A drill about one decision is there for its reasons: a hand for which the app has no clear one is passed over for another one here.
+      for (let k = 0; picks && !d.proxy && !d.rough && !(await hasReason(d)); k++) {
+        w[list.findIndex(([c]) => COMBOS[c].every((x) => d.hero.cards.includes(x)))] = 0;
+        d = k < 5 && sum(w) ? await make(draw(w)) : { rough: true };
+      }
       if (d.proxy || d.rough) continue;
       if (what.ok && !what.ok(d)) continue;
       if (keeps(what) && d.acts.some((_, i) => doubtful(d, i))) continue; // the solution contradicts itself for this hand

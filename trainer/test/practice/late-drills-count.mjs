@@ -1,11 +1,11 @@
 // What the turn and river drills (web/js/late-drills.js) deal: how many hands there are to deal, how simple players do, and the words after the answer.
-//   slot.sh nice node test/practice/late-drills-count.mjs [DEALS, default 40] [SEED] [LEVEL 1-3]
+//   slot.sh nice node test/practice/late-drills-count.mjs [DEALS, default 40] [SEED] [LEVEL 1-3] [one drill id]
 import { install, nested, rng, stopWorkers } from "../core/shim.mjs";
 globalThis.pokeyAllSpots = false;
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 install({ library: "bare" });
 nested.cores = 2;
-const [, , n = "40", seed = "1", level = "2"] = process.argv;
+const [, , n = "40", seed = "1", level = "2", one] = process.argv;
 Math.random = rng(+seed);
 const D = await import("../../web/js/drills.js");
 const M = await import("../../web/js/model.js");
@@ -16,7 +16,7 @@ const { hardSay } = await import("../../web/js/habits.js");
 const { lowStakes } = await import("../../web/js/low-stakes.js");
 await D.flopsIn;
 const pct = (x) => `${Math.round(100 * x)}%`;
-for (const d of D.lateDrills()) {
+for (const d of D.lateDrills().filter((x) => !one || x.id === one)) {
   const pool = { places: 0, held: 0, clear: 0, fit: 0, live: 0, hard: 0, empty: 0 };
   const picks = d.picks;
   d.picks = (v, l, looks) => {
