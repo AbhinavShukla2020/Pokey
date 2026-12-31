@@ -15,7 +15,7 @@ test("the charts Home brings along are the solver's (else: node trainer/first-sp
 });
 
 test("the reasons it brings along are word for word what the app says once the solver is here (else: node trainer/first-spots.mjs)", async () => {
-  const { WHY } = await load("first-why");
+  const WHY = JSON.parse(fs.readFileSync(new URL("../../web/data/first-why.json", import.meta.url), "utf8"));
   // One hand in six, or all of them with ALL=1 (two minutes): they are made of the same sentences. Each has to be there, with the same words.
   for (const [line, hands] of Object.entries(await words(process.env.ALL ? 1 : 6))) for (const [k, said] of Object.entries(hands)) assert.deepEqual(WHY[line][k], said, `${k} in "${line}"`);
   assert.ok(WHY["f f f"].JTo.every(([lead, tip]) => lead && tip), "the hand of the first screen has them for both answers");

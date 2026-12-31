@@ -65,6 +65,8 @@ function dealHand(pf, sure, clear) {
   return a > b ? [a, b] : [b, a];
 }
 
+let asked = null;
+const brought = () => (asked ??= fetch(new URL("../data/first-why.json", import.meta.url)).then((r) => r.json()));
 /** A decision from one of the charts the page brings along: {spot, d, solver(), words}. `words`: the reasons for each action, brought along as well. `solver()` resolves once the solver's own chart stands behind it. */
 export function early(line, hand) {
   const x = FIRST.find((f) => f.line === line);
@@ -79,7 +81,7 @@ export function early(line, hand) {
     if (!real) (real = openingChart(at, opt).then((own) => weigh(Object.assign(d, preflopDecision(own, at, d.hero.cards, extra)), opt))).catch(() => (real = null));
     return real;
   };
-  const words = import("./first-why.js").then((m) => m.WHY[line]?.[className(classOf(...d.hero.cards))], () => null);
+  const words = settings().game ? null : brought().then((l) => l[line]?.[className(classOf(...d.hero.cards))], () => null);
   solver(); // it may fail: the hand can be played all the same, only its reasons need the solver
   return { spot, d, solver, words };
 }
@@ -205,9 +207,10 @@ export function liveHand(onPlayed, { wait, ask } = {}) {
     const tutor = h("span.link-slot");
     const mine = cur;
     const here = () => alive && cur === mine && chosen !== null;
-    // The very first answer has its reasons at once: the page brought them along (first-why.js). The panel says the same when it takes their place.
+    // The very first answer has its reasons at once: the page brought them along (data/first-why.json). The panel says the same when it takes their place.
     let said = null;
     const wait = (text) => fill(tutor, said, chartWait(text));
+    if (mine.solver) wait(coming.here ? "The solver is working it out" : "The reasons are loading. The first time takes a few seconds");
     if (count === 1 && !settings().game) mine.words?.then((l) => {
       if (!here() || coach || !l?.[chosen]) return;
       const [text, tip] = l[chosen];
@@ -219,7 +222,6 @@ export function liveHand(onPlayed, { wait, ask } = {}) {
       coach?.stop();
       fill(tutor, (coach = m.coachPanel({ kind: "decision", decision: d, chosen }, { score: grade(d, chosen).score })).el);
     }).catch(() => here() && fill(tutor, said, notHere(said ? "The tutor did not arrive" : "The reasons did not arrive", "Check your connection. Your answer is kept.", () => (wait("The solver is working it out"), reasons()))));
-    if (mine.solver) wait(coming.here ? "The solver is working it out" : "The reasons are loading. The first time takes a few seconds");
     reasons();
     const g = grade(d, chosen);
     if (!counts(g)) top.children[1].append(` ${unsureSay(g)} does not count.`);

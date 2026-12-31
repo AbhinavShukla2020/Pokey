@@ -1,7 +1,7 @@
 // The three opening charts that Home can deal from before the solver has arrived, and shows on a first visit: node trainer/first-spots.mjs
 // They are taken from the solver's own charts, never written by hand: run this after preflop.bin has changed. test/home/landing.test.mjs
 // compares them with the charts.
-// It also writes js/first-why.js: what the app itself says of these hands, so that the first answer has its reasons before the solver is there. Run it after the
+// It also writes data/first-why.json: what the app itself says of these hands, so that the first answer has its reasons before the solver is there. Run it after the
 // sentences of an answer before the flop have changed, too.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -47,7 +47,7 @@ export function chartOf({ pf, fold, up }) {
 `;
 }
 
-/** What js/first-why.js holds, or only every `step`-th hand of it: the words under the first answer of somebody who has read nothing yet, by the very code that writes them later. */
+/** What data/first-why.json holds, or only every `step`-th hand of it: the words under the first answer of somebody who has read nothing yet, by the very code that writes them later. */
 export async function words(step = 1) {
   await text(); // the page's surroundings
   const [{ FIRST }, { openingChart, preOpt }, { preflopDecision }, { weigh }, { className, classCombos, COMBOS }, { why }, { lowStakes, meetLow }, { rangeEquity }, { forget }] = await Promise.all(["first-spots", "seats", "model", "preflop-why", "cards", "why", "low-stakes", "drills", "told"].map((m) => import(`./web/js/${m}.js`)));
@@ -74,12 +74,11 @@ export async function words(step = 1) {
   forget();
   return out;
 }
-const reasons = async () => `// Written by trainer/first-spots.mjs with the app's own code: the reasons for the hands a first visit can be dealt, by line, hand and action.
-export const WHY = ${JSON.stringify(await words()).replace(/("[2-9TJQKA]{2}[os]?":)/g, "\n$1")};
+const reasons = async () => `${JSON.stringify(await words()).replace(/("[2-9TJQKA]{2}[os]?":)/g, "\n$1")}
 `;
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.writeFileSync(new URL("./web/js/first-spots.js", import.meta.url), await text());
-  fs.writeFileSync(new URL("./web/js/first-why.js", import.meta.url), await reasons());
+  fs.writeFileSync(new URL("./web/data/first-why.json", import.meta.url), await reasons());
   await stopWorkers();
 }
