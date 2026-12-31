@@ -10,6 +10,7 @@ import { h, fill, ago, bb, pct } from "./util.js";
 import { icon } from "./app.js";
 import { GRADES, SEATS, STREETS, actColor, counts, readAct, toneOf } from "./model.js";
 import { noLonger } from "./guessed-answers.js";
+import { shutTurn } from "./multiway-lib.js";
 import { card, cardRow, pokerTable, tableTop } from "./table.js";
 import { seg } from "./tools.js";
 import { inChipsOf, money, says } from "./hand.js";
@@ -82,6 +83,7 @@ export function spotTable(a) {
 /** Tiles of a stored answer. Anything odd in storage gives none. */
 export function spotTiles(a, showEv = true) {
   if (!Array.isArray(a?.acts) || !Array.isArray(a.f) || a.f.length !== a.acts.length || a.f.some((x) => !Number.isFinite(x))) return [];
+  if (shutTurn(a)) return [];
   const acts = a.acts.map((x) => readAct(String(x)));
   const ev = showEv && Array.isArray(a.e) && a.e.length === acts.length && a.e.every(Number.isFinite) ? a.e : null;
   return tilesOf(acts, inWords(a, a.f.map((x) => x / 100)), ev, a.s ? a.pot : undefined, a.a);

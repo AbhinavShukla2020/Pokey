@@ -11,6 +11,7 @@ import { examples, plainly } from "./finding-words.js";
 import * as store from "./store.js";
 import { go, icon } from "./app.js";
 import { SURE, onlySure } from "./trust.js";
+import { noTurn, shutTurn } from "./multiway-lib.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, suggestDrills } from "./leaks.js";
 import { leanOf, leanSay, leanWord } from "./lean.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
@@ -161,6 +162,7 @@ export async function askAbout(m) {
   openTutor(opened.get(key));
 }
 function factsOf(m) {
+  if (shutTurn(m)) return [`${m.n || "A hand"}: the player chose to ${m.kind}. ${noTurn()}`, "Say this openly and do not guess what the solver does here."];
   const d = {
     title: m.n, street: m.s, board: m.b || [], pot: m.pot || 1, toCall: 0, acts: m.x, freq: inWords(m, m.f.map((x) => x / 100)), ev: m.e || null,
     seats: [{ name: m.p || "the player's seat", stack: 0 }], hero: { seat: 0, cards: m.c }, view: null,

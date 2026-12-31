@@ -11,6 +11,7 @@ import { settings } from "./settings.js";
 import { sheet } from "./sheet.js";
 import { fromHistory } from "./hand.js";
 import { flatten } from "./leaks.js";
+import { noTurn, shutTurn } from "./multiway-lib.js";
 import { drillFor } from "./learn.js";
 import { spotName } from "./hhparse.js";
 import { unit } from "./setup.js";
@@ -254,7 +255,7 @@ export function handList(all, { kit, changed = () => {}, work, back = null }) {
     const best = m && m.f.indexOf(Math.max(...m.f));
     const pot = m?.s ? m.pot : undefined;
     return [
-      m && h("div.hf-was", h("p", `You chose to ${toDo(unit().act(m.x[m.a], { pot }))}${best === m.a ? ", as the solver does most" : `. The solver would ${toDo(unit().act(m.x[best], { pot }))}`}.`), mixBars(m.x, inWords(m, m.f.map((x) => x / 100)), { ev: settings().showEv ? m.e : undefined, pot, chosen: m.a, own: unit() })),
+      m && shutTurn(m) ? h("div.hf-was", h("p", `You chose to ${toDo(unit().act(m.x[m.a], { pot }))}. ${noTurn()}`)) : m && h("div.hf-was", h("p", `You chose to ${toDo(unit().act(m.x[m.a], { pot }))}${best === m.a ? ", as the solver does most" : `. The solver would ${toDo(unit().act(m.x[best], { pot }))}`}.`), mixBars(m.x, inWords(m, m.f.map((x) => x / 100)), { ev: settings().showEv ? m.e : undefined, pot, chosen: m.a, own: unit() })),
       h("div.wrap", e.x && h("button.btn.main", { type: "button", onclick: () => kit.open(e.key) }, "Open the hand"),
         m && !/^play/.test(m.k) && h("button.btn.main", { type: "button", onclick: () => go("practice", { spot: m }) }, "Play it again"),
         told && h("button.btn", { type: "button", onclick: () => openPlayed(told) }, "Talk it through"),

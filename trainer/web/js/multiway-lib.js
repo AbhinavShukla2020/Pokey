@@ -460,6 +460,15 @@ export function potOf(key) {
   const [head, id] = String(key).split("|");
   return head === "mw" && id ? { kind: /^limp/.test(id) ? LIMPED : undefined, saw: sawOf(id) || undefined, here: String(key).includes("~") } : {};
 }
+/**
+ * Turns are not solved on the device for now, and those kept on the device are not shown: in 14 of them a player could still win 3 to 11% of the pot
+ * against the solution (best reply on both streets, every river card dealt; bot/exact). The limit in crowd.rs asks for no more than 10%.
+ * Every way to a solved street leads through multiway-solve.js. `shown` is for tests, and for the day turns are exact enough.
+ */
+export const TURNS = { shown: false };
+export const noTurn = (many = 3) => `On turns ${many > 2 ? "with three or more players" : "in these pots"} our solver on this device is not exact enough yet: a player could still win about a tenth of the pot against it. So we show no solution here. The flop before it and rivers are not affected.`;
+/** Is this kept answer or card from such a turn? Its shares are not shown again either. A river after a stored turn is not meant. */
+export const shutTurn = (a) => !TURNS.shown && a?.s === 2 && (!!potOf(a.k).here || (!!a.here && a.np > 2));
 const NEVER = 99; // times the pot: no action loses that much
 /**
  * The line between "worse" and "too close to call". The solve leaves each player up to `gain` bb on average, and a
