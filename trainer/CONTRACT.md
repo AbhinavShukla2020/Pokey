@@ -252,6 +252,7 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   Old answers to 2 and 3 bb were graded by the list for 2.5 bb: they count only where the list for their size bears the grade out (`otherRaise` in `guessed-answers.js`; newer ones have `fi`). `test/core/bb-sizes.test.mjs` holds all of it to the file.
 * `js/why.js`: `why(d, i) -> {lines, tip, lead, plain}` (`lead`: index of the line that says most), `quiz(d)`, `hint(d)`. No Claude, no page.
   `quiz` asks and answers in words ("about one time in four"); its answers have rules in `post-claims.mjs`.
+  On rivers `js/why-parts.js` adds where the gain of one play over another comes from, hand by hand (`WHY-EXACT.md`): `meet(d)` keeps it as `d.meet.parts`, and `fromParts()` in `plain.js` turns the largest gain and cost into words.
   After the flop the reason comes from `js/because.js` (`meet(d)`, awaited inside `rangeEquity(d)`; `because(d, i)`; `aimOf(b)`, the one
   definition of value, bluff and protection that Study and the tutor also use). Every sentence it can write has a rule in
   `test/tutor/claims.mjs`, which works the numbers out again from the solution; `claims.test.mjs` fails on a false sentence and on one
