@@ -53,7 +53,7 @@ function long(y, x, hand, doc) {
   if (led) y = { ...y, g: null, said: undefined }; // no grade on such a river any more
   const d = { ...(led && { led }), kind: "postflop", key: "hand|" + x.at, drill: "hand", title: `${SEATS[hand.n][hand.hero]}, ${STREETS[x.street].toLowerCase()}`, street: x.street, board: x.step.board, pot: y.pot, toCall: y.call, seats: x.step.seats, hero: x.step.hero, history: x.step.history, acts: y.acts, freq: y.f, ev: y.e, view: null, ...(y.est && { estimate: true }) };
   if (y.hint) d.hint = true;
-  if (fresh && isAggro(d.acts[y.i])) { const g = grade(d, y.i); if (g.anySize) y = { ...y, g, said: undefined }; }
+  if (fresh && isAggro(d.acts[y.i])) { const g = grade(d, y.i); if (g.anySize || g.under) y = { ...y, g, said: undefined }; }
   return { state: "done", d, from: y.from, chosen: y.i, g: y.i === null ? null : y.g || grade(d, y.i), kept: true, ...Object.fromEntries(EXTRA.filter((k) => y[k] !== undefined).map((k) => [k, y[k]])) };
 }
 const kept = (hand, key) => ((doc) => (doc?.kind === "solved" && doc.v === charts(hand.n) && doc.of === same(hand) && Array.isArray(doc.spots) ? doc : null))(store.get("meta", idOf(key)));
