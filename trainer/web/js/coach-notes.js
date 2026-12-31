@@ -66,9 +66,10 @@ export function review(all, lean = null) {
   let pattern = null;
   if (worst) {
     const place = worst.id.split("-")[0];
-    const of = worst.id === "size" ? list.filter((e) => isAggro(e.d.acts[e.i])).length : list.filter((e) => placeOf(e.d) === place).length;
     const streets = [...new Set(worst.es.map((e) => e.d.street))];
     const where = place !== "pre" && streets.length === 1 && streets[0] ? ` on the ${STREETS[streets[0]].toLowerCase()}` : "";
+    // Where the words name one street, only the spots of that street are counted.
+    const of = list.filter((e) => (worst.id === "size" ? isAggro(e.d.acts[e.i]) : placeOf(e.d) === place) && (!where || e.d.street === streets[0])).length;
     const count = new Map();
     worst.es.forEach((e) => count.set(e.d.drill, (count.get(e.d.drill) || 0) + 1));
     pattern = { id: worst.id, text: SAY[worst.id][0] + where, fix: SAY[worst.id][1], n: worst.es.length, near: worst.es.filter((e) => tooClose(e.d, e.i)).length, of, street: streets.length === 1 ? streets[0] : null, drill: [...count].sort((a, b) => b[1] - a[1])[0][0] };

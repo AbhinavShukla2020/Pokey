@@ -87,6 +87,14 @@ test("a short run proves nothing, and says so", () => {
   assert.match(R.reviewText({ n: 3, right: 3, lost: 0, worst: [], pattern: null }), /^No mistakes in the 3 decisions of this run\. That is too few to prove/);
 });
 
+test("a pattern that names a street counts only the spots of that street", () => {
+  const e = (street, i, best, size = 5) => ({ i, g: { grade: i === best ? "best" : "mistake", score: i === best ? 100 : 25, loss: 0 }, d: { acts: [{ t: "x" }, { t: "b", to: size }], freq: best ? [0, 1] : [1, 0], toCall: 0, street, drill: "cbet-ip" } });
+  const p = notes.review([e(1, 0, 1), e(1, 0, 1), e(1, 1, 1), e(2, 1, 1), e(3, 1, 1), e(3, 0, 0)]).pattern;
+  assert.deepEqual([p.text, p.n, p.of], ["checking hands the solver bets on the flop", 2, 3]);
+  const all = notes.review([e(1, 0, 1), e(2, 0, 1), e(3, 1, 1)]).pattern;
+  assert.deepEqual([all.text, all.n, all.of], ["checking hands the solver bets", 2, 3], "without a street every one of them");
+});
+
 test("where the solver itself calls too much, only a wrong call is called wrong outright", async () => {
   // A 3-bet from the small blind (js/seats.js, loosely()).
   for (const c of ["8h8d", "Qc8c", "AhQd"]) {
