@@ -87,6 +87,8 @@ export function truth(d, rnd = dice(1)) {
   const foes = v.in.map((on, q) => (on && q !== v.p ? q : -1)).filter((q) => q >= 0);
   const behind = foes.filter((q) => v.stacks[q] > 0.005 && !did.has(q));
   const mine = v.stacks[v.p];
+  // Of those, who has chips beyond the highest bet: the others can call or fold, never raise.
+  const able = behind.filter((q) => v.stacks[q] > Math.max(...v.bets) - v.bets[q] + 0.005);
   const pay = Math.min(v.toCall, mine);
   const reach = v.bets[v.p] + pay; // chips above this are not the player's to win
   const win = v.pot - sum(v.bets.map((b) => Math.max(0, b - reach)));
@@ -98,7 +100,7 @@ export function truth(d, rnd = dice(1)) {
   const line = table && Math.max(table, wider); // no flop with several players is graded
   const gain = Math.max(v.gain, line / 2) * v.data.pot;
   return {
-    v, x, foes, behind, called, pay, win, need: pay > 0 ? pay / (win + pay) : null, over: !behind.length && (v.board.length === 5 || rich < 2),
+    v, x, foes, behind, able, called, pay, win, need: pay > 0 ? pay / (win + pay) : null, over: !behind.length && (v.board.length === 5 || rich < 2),
     many, rough: line === null, limits: x.noise.map((z) => (line === null ? Infinity : Math.max(0.05, 2 * gain + 2 * z))), kind: KIND(C.combo(...d.hero.cards), v.board), does: doing(v), eq: dealt(v, d.hero.cards, rnd),
     rnd, names: (l) => l.map((q) => pot.names[q]).join(", ").replace(/, ([^,]*)$/, " and $1"),
   };
@@ -154,7 +156,7 @@ const TIPS = [
   ["rule: weak hands fold", /^A bet into several players is a warning/, (m, t) => t.pay > 0 && which(m.input)[0] === t.kind && ["pair", "air"].includes(t.kind) && near(figs(m.input)[0], t.does[t.kind].fold) && t.does[t.kind].fold > 0.59],
   ["rule: draws go on", /^Draws can go on where smaller pairs and weaker top pairs cannot/, (m, t) => t.pay > 0 && t.v.board.length < 5 && near(figs(m.input)[0], t.does.draw.fold) && near(figs(m.input)[1], t.does.pair.fold) && t.does.pair.fold > t.does.draw.fold + 0.09],
   ["rule: exact price", /^When your call ends the betting, the price is exact\. Call when you win at least (\d+)%/, (m, t) => t.pay > 0 && t.over && near(+m[1] / 100, t.need, 0.006)],
-  ["rule: players behind", /^With players left behind you, a call can still be raised.* count (your outs|the hands you beat)\.$/, (m, t) => t.pay > 0 && t.behind.length > 0 && (m[1] === "your outs") === t.v.board.length < 5],
+  ["rule: players behind", /^With players left behind you, a call can still be raised.* count (your outs|the hands you beat)\.$/, (m, t) => t.pay > 0 && t.able.length > 0 && (m[1] === "your outs") === t.v.board.length < 5],
   ["rule: beat them all", /^You have to beat every hand still in/, (m, t) => t.pay > 0 && t.foes.length > 1],
   ["rule: calls before yours", /^Each call before yours .* pay ([\d.]+) bb for a final pot of ([\d.]+) bb\.$/, (m, t) => t.called > 0 && near(+m[1], t.pay, 0.06) && near(+m[2], t.win + t.pay, 0.06)],
   ["rule: strong hands bet", /^Into several players, bet your strong hands first/, (m, t) => !t.pay && ["strong", "top"].includes(t.kind) && which(m.input)[0] === t.kind && near(figs(m.input)[0], t.does[t.kind].raise) && near(figs(m.input)[1], t.does.all.raise) && t.does[t.kind].raise > t.does.all.raise + 0.09],

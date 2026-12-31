@@ -241,7 +241,7 @@ const RULES = [
   ["two ways to win", /^If (they all fold|(\S+) folds), you win right away, and if somebody goes on, you can still improve\.$/, (m, t, d, i, x) => (m[2] ? who(m[2], t) : t.foes.length > 1) && d.street < 3 && !!drawOf(d) && does(d) === "r" && !d.acts[betOf(d, i)].allin && x.best < 0.56 + E && t.foes.every((q) => t.v.stacks[q] > 0.005)
     && !((met(d, betOf(d, i))?.all ?? 1) < 0.14)], // known to be seldom, it is no reason; not known, the sentence only says what can happen,
   ["somebody bets behind", /^(.+) can still bet after your check, and often (does|one of them does)\.$/, (m, t, d) => list(m[1]) === list(t.names(t.behind)) && (m[2] === "does") === (t.behind.length === 1) && does(d) === "x" && later(d) > 0.44],
-  ["can still raise behind", /^(.+) can still raise behind you, so a call may cost more than it looks\.$/, (m, t, d, i) => !M.isAggro(d.acts[i]) && t.pay > 0 && t.behind.length > 0 && list(m[1]) === list(t.names(t.behind))],
+  ["can still raise behind", /^(.+) can still raise behind you, so a call may cost more than it looks\.$/, (m, t, d, i) => !M.isAggro(d.acts[i]) && t.pay > 0 && t.able.length > 0 && list(m[1]) === list(t.names(t.able))],
   ["the price", /^(?:Y|But y)ou put in ([\d.]+) bb to win ([\d.]+) bb, so you need to win (.*?), and (even )?against (.*) (you do not get there|you do)\.$/, (m, t, d, i, x) =>
     Math.abs(m[1] - t.pay) < 0.06 && Math.abs(m[2] - t.win) < 0.06 && timesOk(m[3], t.need) && !near(d) && who(m[5], t) && (m[6] === "you do" ? does(d) !== "f" && (!/^But/.test(m[0]) || x.best < 0.44 + E) && t.eq[0] > t.need - 4 * t.eq[1] - 0.01 : does(d) === "f" && t.eq[0] < t.need + 4 * t.eq[1] + 0.01)],
   ["price good, call loses", /^The price looks good enough, but more bets are still to come, and with them a call loses money\.$/, (m, t, d) => t.pay > 0 && !t.over && t.eq[0] > t.need && d.ev[d.acts.findIndex((a) => a.t === "c")] < 0],
@@ -257,13 +257,13 @@ const RULES = [
   ["slip: called", /^A call looks cheap, but (?:you have to beat every one of them, not only the one who bet|this hand does not earn it back)\.$/, (m, t, d, i) => slip(t, d, i, "c", "f") && t.need < 0.265 && (!/every one/.test(m[0]) || t.foes.length > 1)],
   ["slip: called", /^To call you have to beat every one of them, not only the one who bet\.$/, (m, t, d, i) => slip(t, d, i, "c", "f") && t.foes.length > 1],
   ["slip: called", /^A call feels safer than it is: it loses money here\.$|^A call to see one more card costs more than that card is worth here\.$/, (m, t, d, i) => slip(t, d, i, "c", "f") && d.ev[i] < 0 && (!/card/.test(m[0]) || d.street < 3)],
-  ["slip: called, with others behind", /^A call does not even buy you the next card for sure: (.*) can still raise\.$/, (m, t, d, i) => slip(t, d, i, "c", "f") && d.street < 3 && t.behind.length > 0 && list(m[1]) === list(t.names(t.behind))],
+  ["slip: called, with others behind", /^A call does not even buy you the next card for sure: (.*) can still raise\.$/, (m, t, d, i) => slip(t, d, i, "c", "f") && d.street < 3 && t.able.length > 0 && list(m[1]) === list(t.names(t.able))],
   ["slip: called, after a call", /^The call before yours makes the price look better, but it is one more hand to beat\.$/, (m, t, d, i) => slip(t, d, i, "c", "f") && t.called > 0],
   ["slip: called, as hands like it fold", /^A pair like yours looks like enough, but with (\w+) others still in it is mostly a fold\.$|^You cannot call just to see what happens: with (\w+) others still in, hands without a pair( or a draw)? mostly fold here\.$/, (m, t, d, i) =>
     slip(t, d, i, "c", "f") && NUM[m[1] || m[2]] === t.foes.length && t.kind === (m[1] ? "pair" : "air") && (!m[2] || !!m[3] === d.street < 3) && t.does[t.kind].fold > 0.59],
   ["slip: raised", /^If somebody does not fold, a raise leaves you in a bigger pot with a hand that is usually beaten\.$/, (m, t, d, i, x) => t.pay > 0 && slip(t, d, i, "r", "f") && x.best < 0.44 + E],
   ["slip: raised", /^A raise only wins at once if (.*) fold, and here that does not happen often enough\.$/, (m, t, d, i) => t.pay > 0 && slip(t, d, i, "r", "f") && who(m[1], t) && t.foes.every((q) => t.v.stacks[q] > 0.005) && d.ev[i] < 0],
-  ["slip: only called", /^Just calling lets (.*) in behind you for the same price\.$|^Just calling is too careful with this hand\.$/, (m, t, d, i) => slip(t, d, i, "c", "r") && (!m[1] || list(m[1]) === list(t.names(t.behind)))],
+  ["slip: only called", /^Just calling lets (.*) in behind you for the same price\.$|^Just calling is too careful with this hand\.$/, (m, t, d, i) => slip(t, d, i, "c", "r") && (!m[1] || t.behind.every((q) => Math.abs(t.v.bets[q] - t.v.bets[t.v.p]) < 0.005) && list(m[1]) === list(t.names(t.behind)))],
   ["slip: raised", /^A raise puts even more money in with a hand that is better let go\.$|^A raise feels strong, but this hand does better with a call\.$/, (m, t, d, i) => t.pay > 0 && slip(t, d, i, "r", /let go/.test(m[0]) ? "f" : "c")],
   ["slip: bet", /^A bet has to get past (.*), and one good hand among them is enough to spoil it\.$|^A bet feels strong, but this hand does better with a check\.$/, (m, t, d, i) => !t.pay && slip(t, d, i, "r", "x") && (!m[1] || (t.foes.length > 1 && who(m[1], t)))],
   ["uncertain", /^Take this answer as uncertain\.$|^(?:In a spot like this|With this many players) our solution is too rough to say which choice is right\.$/, (m, t) => t.rough],
@@ -280,7 +280,7 @@ const TIPS = [
   ["rule: weak hands fold", /^A bet into several players is a warning\. Let your weak hands go\.$/, (t, d) => does(d) === "f" && t.foes.length > 1 && ["pair", "air"].includes(t.kind) && t.does[t.kind].fold > 0.59],
   ["rule: draws before small pairs", /^Against several players, hold on to a draw/, (t) => t.pay > 0 && t.v.board.length < 5 && t.does.pair.fold > t.does.draw.fold + 0.09],
   ["rule: only the price", /^When your call ends the betting, only the price counts\.$/, (t, d) => (t.rough || does(d) !== "r") && t.pay > 0 && t.over],
-  ["rule: look behind", /^Before you call, look who can still raise behind you\.$/, (t) => t.pay > 0 && t.behind.length > 0],
+  ["rule: look behind", /^Before you call, look who can still raise behind you\.$/, (t) => t.pay > 0 && t.able.length > 0],
   ["rule: beat them all", /^You have to beat every hand still in, not only the one that bet\.$/, (t) => t.pay > 0 && t.foes.length > 1],
   ["rule: calls before yours", /^Each call before yours makes your price better, but/, (t) => t.called > 0],
   ["rule: bet strong hands", /^Into several players, bet your strong hands first\.$/, (t, d) => does(d) === "r" && !t.pay && t.foes.length > 1 && ["strong", "top"].includes(t.kind) && t.does[t.kind].raise > t.does.all.raise + 0.09],

@@ -12,7 +12,7 @@ import { sum } from "./util.js";
 import { COMBOS, combo, rank, read } from "./cards.js";
 import { isAggro, price, counts, grade } from "./model.js";
 import { draw, hope, nuts, own, priced, times, verb } from "./plain.js";
-import { against, closest, ends, markedPlays, scene, side } from "./multiway-read.js";
+import { against, closest, ends, markedPlays, raisers, scene, side } from "./multiway-read.js";
 import { and, byKind, CHECKING, judge, kindOf, NUMBERS } from "./multiway-lib.js";
 import { strength } from "./dealer.js";
 import { told } from "./told.js";
@@ -164,9 +164,9 @@ function folds(d, t, b, i) {
   if (t.foes.length > 1 && b.all < need - SAY.spare) return b.all < 0.06 ? `A bluff has to get past ${them(d, t)}, and they hardly ever all fold.` : `A bluff has to get past ${them(d, t)}, and that works only ${times(b.all)}.`;
   return "";
 }
-/** What a call may still cost: no word for somebody who raised. */
+/** What a call may still cost: no word for somebody who raised, and only of players who can still raise. */
 const behind = (d, i) => {
-  const l = d.multi.node.behind;
+  const l = raisers(d.multi.node);
   return l.length && d.toCall > 0 && !isAggro(d.acts[i]) ? `${names(d, l)} can still raise behind you, so a call may cost more than it looks.` : "";
 };
 
@@ -286,13 +286,13 @@ function slip(d, t, i, best) {
     const drops = mine?.share >= 0.04 && ["pair", "air"].includes(kind) && sum(mine.mix.filter((_, j) => d.acts[j].t === "f")) > 0.6;
     return told(d, "plain multi called", t.foes.length > 1 ? [
       drops && ["called kind", kind === "pair" ? `A pair like yours looks like enough, but with ${n} others still in it is mostly a fold.` : `You cannot call just to see what happens: with ${n} others still in, hands without a pair mostly fold here.`.replace("without a pair", d.street < 3 ? "without a pair or a draw" : "without a pair")],
-      v.behind.length && d.street < 3 && ["called behind", `A call does not even buy you the next card for sure: ${names(d, v.behind)} can still raise.`],
+      raisers(v).length && d.street < 3 && ["called behind", `A call does not even buy you the next card for sure: ${names(d, raisers(v))} can still raise.`],
       scene(v).called > 0 && ["called crowd", "The call before yours makes the price look better, but it is one more hand to beat."],
       need < 0.26 && ["called cheap", "A call looks cheap, but you have to beat every one of them, not only the one who bet."],
       ["called all", "To call you have to beat every one of them, not only the one who bet."],
     ] : [need < 0.26 && ["called cheap one", "A call looks cheap, but this hand does not earn it back."], ["called loses", "A call feels safer than it is: it loses money here."], d.street < 3 && ["called card", "A call to see one more card costs more than that card is worth here."]])[1];
   }
-  if (k === "c") return v.behind.length ? `Just calling lets ${names(d, v.behind)} in behind you for the same price.` : "Just calling is too careful with this hand.";
+  if (k === "c") return v.behind.length && v.behind.every((q) => Math.abs(v.bets[q] - v.bets[v.p]) < 0.005) ? `Just calling lets ${names(d, v.behind)} in behind you for the same price.` : "Just calling is too careful with this hand.";
   if (d.toCall > 0) return top === "f" ? told(d, "plain multi raised", [
     t.ahead <= SAY.less && ["raised big", "If somebody does not fold, a raise leaves you in a bigger pot with a hand that is usually beaten."],
     t.foes.length > 1 && t.foes.every((q) => v.stacks[q] > 0.005) && d.ev[i] < 0 && ["raised all", `A raise only wins at once if ${them(d, t)} fold, and here that does not happen often enough.`],
@@ -322,7 +322,7 @@ function rules(d, t, k) {
     k !== "up" && dr && pr && (kind === "draw" || kind === "pair") && part(pr, "f") > part(dr, "f") + 0.1 && ["pm draws", "Against several players, hold on to a draw before you hold on to a small pair."],
     d.marks && ["pm price", "The price comes first. Ask how often you have to win, then how often you do."],
     ends(d) && (v.doubt === null || !isAggro(d.acts[d.ev.indexOf(Math.max(...d.ev))])) && ["pm exact", "When your call ends the betting, only the price counts."],
-    !unfold && v.behind.length && k !== "up" && ["pm behind", "Before you call, look who can still raise behind you."],
+    !unfold && raisers(v).length && k !== "up" && ["pm behind", "Before you call, look who can still raise behind you."],
     many && !unfold && ["pm beat all", "You have to beat every hand still in, not only the one that bet."],
     scene(v).called > 0 && k !== "up" && ["pm calls", "Each call before yours makes your price better, but it is also one more hand to beat."],
   ] : [
