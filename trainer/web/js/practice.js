@@ -860,12 +860,12 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const bar = h("div.pr-bar");
   const stage = h("div.pr-stage");
   const fb = h("div.pr-side.split-side");
-  // On a phone the rule stands above Next whole, or begins under it: never cut in half by it.
+  // On a phone the rule stands above the solver's shares whole, or begins under them: never cut in half by them.
   const uncut = () => {
     const tip = fb.querySelector(".pr-fb .co-tip");
     if (!tip) return;
     tip.style.marginBlockStart = "";
-    const on = dock.querySelector(".pr-next");
+    const on = dock.querySelector(".told") || dock.querySelector(".pr-next");
     if (!on || !root.matches(".done") || !matchMedia("(max-width:760px) and (min-height:501px)").matches) return;
     const [r, end] = [tip.getBoundingClientRect(), on.getBoundingClientRect().top];
     const top = r.top + scrollY;
