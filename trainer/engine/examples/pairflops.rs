@@ -1,6 +1,6 @@
 //! Values of every hand of two ranges on many flops, by the flop solver that the app uses on the device. For bot/eval/RANGES-3BB.md.
 //!   pairflops JOBS.jsonl OUT_DIR [THREADS, default 2]
-//! A line of JOBS: {"id", "board", "pot", "stack", "ranges": [169 weights, 169 weights], "target": 0.0014} in bb, out of position first; `combos`: true for 1326 weights a side.
+//! A line of JOBS: {"id", "board", "pot", "stack", "ranges": [169 weights, 169 weights], "target": 0.0014, "steady", "buckets": see Config in live.rs} in bb, out of position first; `combos`: true for 1326 weights a side.
 //! Writes OUT_DIR/ID.json, complete or not at all: {id, exploit, iters, secs, mb, v: [[169 values], ..], n: [[169 weights of the other range that the hand meets], ..], w: [[..]]}. A value is what the hand
 //! wins from the flop on in bb, the pot counted, what it puts in later taken off. What is there is not solved again. GUARD=PROGRAM is asked before every flop: while it fails, nothing starts.
 //! One flop needs one thread, so two flops run side by side.
@@ -32,7 +32,7 @@ fn solve(j: &Value) -> Value {
     let sizes = Sizes { bet: [vec![0.33, 0.75, 1.3], vec![0.5, 1.0, 1.5], vec![0.33, 0.75, 1.3]], raise: [vec![0.75], vec![0.75], vec![0.75]], allin_spr: j["allinSpr"].as_f64().unwrap() as f32, max_raises: 2 };
     let spot = Spot { board, pot, stacks: [stack; 2], bets: [0; 2], to_act: 0, raises: 0, ranges, rake: Rake::MICRO };
     let t = Instant::now();
-    let mut s = LiveSolver::new(spot, &sizes, &[], Config { budget: 2_400_000_000, ..Default::default() }).expect("a range is empty");
+    let mut s = LiveSolver::new(spot, &sizes, &[], Config { budget: 2_400_000_000, steady: j["steady"].as_u64().map_or(u32::MAX, |x| x as u32), buckets: j["buckets"].as_u64().unwrap_or(64) as usize, ..Default::default() }).expect("a range is empty");
     let target = j["target"].as_f64().unwrap() as f32;
     let mut e = 1.0;
     let mut trail = vec![];

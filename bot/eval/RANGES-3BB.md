@@ -74,3 +74,10 @@ Jh7s4s and 8c5s3h for each opener, 2.5 bb, against the stored exact flops. The v
 
 - It is two boards, each seen four times, so the size of the lean is known only roughly.
 - Not tested: why. The engine puts river hands into 64 groups by strength and lets a small share of slips into the flop play; `steady: 150` in `typed.rs` makes those rarer. Either could cost the best hands. A change of setting would need this check again, on flops it has not seen, with the same limits.
+
+## C0 once more with another setting: the plan, before any solve of it
+
+Only the engine's setting may change. **One second try, no third.**
+1. *Choosing*, on the two boards already seen, for BTN and UTG (4 solves each): (a) `steady: 150`, slips get rarer; (b) (a) with 128 groups of river hands in place of 64. Taken is (a) if there no family of 5% of the hands or more leans by over 0.04 bb; else (b) by the same rule; else neither, and it ends.
+2. *Judging*, once, on 8 other flops, all different: down the list of `library.json`, each opener in turn takes the first one nobody has that is stored for it with three sizes. Same limits as C0: 0.05 bb on average, 0.05 bb in one direction for every family of each side, small families too.
+Not passed: this engine is out for this work.
