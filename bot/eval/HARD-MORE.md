@@ -40,3 +40,17 @@ I know the table above and the marks of the hands. I have not counted a question
 **Enough:** at least 20 different hands for A, and at least 30 different hard trios with at least 8 different odd hands in each of the two kinds of spots for B. What falls short is not built and is written down here.
 
 Answers are kept apart from hands played (`asks`), as for "Which is the better call?".
+
+## First count, and what it changes
+
+- **A is not built:** 85 hands can be asked, 10 of them are hard (KJo QTs QJs KJs QJo Q9s K8s K9s 32s 42s). The plan asks for 20. No hand has its first sure seat in the cutoff or on the button: the seat before is nearly always too close to call.
+- **B against a 3-bet is not built:** there are hundreds of hard trios, but against the small blind the player who goes by looks (and the one who never folds a pair) names the right hand every time, and against the big blind it is wrong only where 54s is one of the three. So the limit of 60% cannot be kept there, or only with the one hard hand the drill has already.
+- **B in the big blind against 3 bb** has enough trios. Taken as they come, the player who goes by looks is right in 72 to 100% of the hard ones, so the mix has to be chosen: that is what the 60% is for.
+
+## Addition, written before C and D were counted
+
+The mix is made while dealing: hard or easier by a coin, and out of several such questions the one that brings the players' shares nearest to half, with hands that came up lately put back. The limits stay.
+
+**C. Which one of these three do you open?, and: Which one of these three do you fold?** The same as B for the seats UTG, HJ, CO and BTN, everybody before out, with *in* and *out* of A for call and fold, and the players of B in the big blind. Enough: at least 30 different hard trios and at least 8 different odd hands, for each seat by itself; a seat that falls short is left out.
+
+**D. "Which is the better call?" inside the two drills.** The pairs of WHICH-HAND.md whose spot belongs to the drill: the 3-bet pots for Facing a 3-bet, raises to 3 bb for Big blind defence. The pairs and their orders are sure as they are. Here the limit is that no one of the seven players there is right in more than 60% inside the drill, which holds for the whole list but was never asked of a part. Enough: at least 20 hard pairs.
