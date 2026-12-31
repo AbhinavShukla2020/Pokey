@@ -100,9 +100,30 @@ Our measured speeds:
 ## How exact, and what has to be checked first
 
 **Rivers.** The river itself is nearly exact; the ranges that reach it are not. `RIVER-RIGHT.md`: of the marks for single plays 1.5% were false after a checked turn or a called bet of the second player, which are the first four lines here, 3.0% after a first player's bet, which is the fifth, 4.7% after a turn raise. A report grades nothing and speaks of averages, so it needs less than that. How far the averages move is not known.
-*First job, about $0.10:* 24 flops, one line of each kind, their turns solved again to 0.05% and the same rivers behind both. A share of bets that moves by more than 3 points on average over the flops, or a lesson that changes, stops the run. The same job gives the time a river takes.
+The first job and what it has to show are in the next part.
+
+### The limits
+
+Written before any river was solved for this. Program: `river-exact.mjs`. **The first job:** 24 flops, 6 of each pot, drawn at random from those with stored turns; on each one line of the flop, taken in turn from those it has but for the 130% bet (all of them would cost twice the $0.10), 6 turns and 8 rivers a way, solved twice: from the stored turn (0.2% of the pot) and from the same turn solved to 0.05%. The rivers are to 0.01% both times. What moves is the turn's doing.
+
+1. **The run may start** only if how often the raiser bets the river moves by at most 3 points on average over the flops, for each of the four ways to the river (flop checked or bet, turn checked or bet).
+2. **An average is shown** only where the error left stays under 2.5 points, half of the 5% it is rounded to: the mean shift plus twice what is left of the movement of single flops over as many flops as the cell has. So the job says for each figure from how many flops on it may be shown, never fewer than 8. A figure that shifts by 2.5 points or more is not shown at all.
+3. **A lesson** ("bets more on a flush") needs a gap of 8 points and more than four flops of five, as for turns, and the same error of that gap must stay under 4 points, half of it.
+4. **The draw** of 6 turns and 8 rivers adds its own error. It is worked out from the finished run by leaving out one flop after the other; a figure whose range (two standard errors either way) is wider than 5 points either way is not shown.
+5. Sizes are told only as how often each is used, if they pass by themselves. Single flops are not shown with figures.
+6. Cells the job has fewer than 6 flops for are not judged, so not shown.
+
+**The first job ran on 31 December (24 flops, 2,304 rivers, twice, $0.04) and passes.** How often the raiser bets the river moves by 0.0, 0.1, 0.0 and 0.3 points on average for the four ways (limit 3), 1.0 on the worst single flop. How often the big blind leads moves by at most 0.4, the folds by at most 0.4 on average (3.9 on one flop), the gap between one kind of river and the others by at most 0.2. So every figure may be shown from 8 flops on, as far as the turn's exactness goes. A line with the 130% bet was not in the job, so rivers behind it are not shown. The averages and the error of the draw: `river-averages.mjs`.
+
+**All rivers were solved on 31 December:** 833 flops, 184,888 rivers, $0.80 with the first job by the program's own count, none failed. `river-averages.mjs` gives 120 averages and 120 gaps between one kind of river and the others (the 130% line left out). The error of the draw is at most 4.3 points (two standard errors), so all of them pass limit 4. What they say, not in the app yet:
+- After a flop bet and a checked turn the raiser bets the river 30 to 39% of the time, less after the bigger flop bet; after two bets, or a checked flop, 44 to 48%.
+- The big blind bets first on 38 to 46% of rivers after the turn was checked, and on 4 to 7% after calling the turn.
+- The big blind folds to a river bet of 33% about 30 to 49% of the time, of 75% 47 to 61%, of 130% 61 to 74%; most after two checked streets. Only rivers on which that size is used at least 5% of the time count.
+- The kind of river moves how often the raiser bets by 8 points on more than four of five flops in only two of 120 cells, both UTG against BB on an overcard (+10 points, after a checked flop and a called turn bet, and after a called 75% bet and a checked turn). So a lesson of the form "bet more on this river" hardly exists on average.
 
 **Turns after a raise.** The solver of a flop spends little on lines that come in 2 to 4% of the cases, so these ranges are the roughest we would use.
+**Checked on 31 December, no solve** (`raise-ranges.mjs`, 130 lines on the flops of the five pots that are stored twice, with two bet sizes and with three): after bet, raise, call the share of strong hands moves by 1.0 points for the big blind and 1.1 for the raiser on average, 6.2 and 4.6 at most; how often the bet is raised by 0.6, 3.0 at most; equity by 0.3. After a plain call it is 0.4, 0.6 and 0.2. The limit was 5. **So the ranges after a raise are exact enough to solve turns from.** The turns wait all the same. How the check was planned:
+
 *First check, no solve:* the flops that are stored twice (`library-606-2026-12-26` and `library-three-606-2026-12-27`, the ones behind the "two bets or three" row of `turn-report-plan.md`). Compare how often the big blind raises and which kinds of hands do, then the ranges after the call. If the share of strong hands moves by more than 5 points on average, no turn is solved from them. The two were solved with different bet sizes, so passing is a good sign and failing is not yet proof: then six flops solved again to 0.05% decide (about $1 at $0.12 to $0.22 a flop).
 
 **In Study** the same limits as for turns: rounded to 5%, a figure only from 8 flops on, a lesson only where more than four flops of five agree, sizes not spoken of beyond small and big, nothing graded.

@@ -115,6 +115,7 @@ export async function show(el, opt, ctx) {
   if (opt.pair) return (await import("./flop-pair.js")).show(el, opt, ctx, ix);
   if (opt.find) return (await import("./flop-find-view.js")).show(el, opt, ctx, ix);
   if (opt.next) return (await import("./next-card-view.js")).show(el, opt, ctx, ix);
+  if (opt.rivers) return (await import("./rivers-report.js")).show(el, opt, ctx, ix);
   if (opt.turns) return (await import("./turns-report.js")).show(el, opt, ctx, ix);
   if (opt.report) Object.assign(opt, { match: opt.report });
   return library(el, opt, ctx, ix);
@@ -279,7 +280,8 @@ function library(el, opt, ctx, ix) {
       h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { facing: true, match: all[0].match }) }, "Facing a bet"),
       HANDS.includes(all[0].match) && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { hands: true, match: all[0].match }) }, "What each hand does"),
       HANDS.includes(all[0].match) && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { seats: true, match: all[0].match }) }, "Compare the seats"),
-      HANDS.includes(all[0].match) && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { turns: true, match: all[0].match }) }, "Turn cards")),
+      HANDS.includes(all[0].match) && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { turns: true, match: all[0].match }) }, "Turn cards"),
+      ["btn-bb", "co-bb", "hj-bb", "utg-bb"].includes(all[0].match) && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { rivers: true, match: all[0].match }) }, "River cards")),
     facets, list,
     h("div.wrap", known.length > 0 && tutorLink(facts), drillLink(postSpec({ street: 1, player: p, toCall: 0, bets: [0, 0] }, names, all[0].pot_type, all[0].players)),
       h("button.btn.small", { type: "button", onclick: () => ctx.open("solver") }, "Solve another board")),
