@@ -45,6 +45,7 @@ import { SPOTS, layout } from "./retest.js";
 import { foldsBySeat, habitOf, habitSay, leanIn, leanOf, leanSay, leanWord, seatsSum } from "./lean.js";
 import { reasonsPanel, verdictOf, whyPanel } from "./think.js";
 import { gradeAnswer, gradeStored, playOnly, sizeKept, wrongSize } from "./size-mark.js";
+import { fold } from "./study-fold.js";
 import { sizeReason, sizeRows, sizesOffer } from "./size-view.js";
 import { focusOn, testView } from "./retest-view.js";
 import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, whole } from "./practice-open.js";
@@ -726,7 +727,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     turned && h("p.pr-better.pr-turned", unit().text(turned)),
     planned,
     thinking?.el,
-    !e.since && sizeReason(e), sizesOffer(e),
+    !e.since && (wrongSize(g) ? sizeReason(e) : fold("size", "Why this size?", sizeReason(e))), sizesOffer(e),
     d.pair && pairView(d, answers),
     sizes && h("p.pr-better", sizes),
     !lead && rough && h("p.soft", rough),
@@ -739,13 +740,14 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     d.twice && h("p.soft.pr-twice", "You had just seen this hand, so it does not count towards your progress."),
     d.note && h("p.soft", unit().text(d.note)),
     coach.el, rest, tools,
-    fresh ? h("details.pr-deep", { ontoggle: (ev) => ev.target.open && !body.firstChild && ranges.firstChild.click() }, h("summary", "Look deeper"), ranges, body) : [ranges, body],
+    fresh ? h("details.pr-deep", { ontoggle: (ev) => ev.target.open && !body.firstChild && ranges.firstChild.click() }, h("summary", "Look deeper"), ranges, body) : fold("range", "Ranges and hand", h("div.pr-ranges", ranges, body), { start: !!first }),
     !fresh && !planned && d.street > 0 && !d.proxy && h("div.pr-mk", planLink(() => spotOf(d), ".quiet")),
-    !d.street && !fresh && bigOpen(d),
     // Once a visit for each reason: the player asked for a bigger table than this pot can be dealt at. Said after the answer, for before it the table needs the room.
     d.seats?.length === 6 && wantedSeats() > 6 && (sixSaid[!!d.multi] ??= d) === d && h("p.soft.pr-exact.pr-six", `${d.multi ? "Pots with three or more players" : "Spots like this one"} are dealt six-handed for now, not at a table of ${wantedSeats()} like yours.`),
-    !d.street && !fresh && h("p.soft.pr-exact", "The preflop charts come from self-play. They are rough for borderline hands and rare lines, so read 60% as mostly."),
-    !fresh && d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(Math.max(d.exploit, 0.001), 1)} of the pot for these bet sizes, on average. ${d.street > 1 && wrongLine(d) > margin(d) ? `One hand can be off by more, and other ranges or more bet sizes can change an answer. So a play the solver seldom makes is called wrong only from ${pct(wrongLine(d), 0)} of the pot` : `One hand can be off by more, so a gap under ${pct(wrongLine(d), 1)} of the pot is not held against you`}.`));
+    !fresh && fold("about", "About these numbers", h("div.pr-about",
+      !d.street && !fresh && bigOpen(d),
+      !d.street && !fresh && h("p.soft.pr-exact", "The preflop charts come from self-play. They are rough for borderline hands and rare lines, so read 60% as mostly."),
+      !fresh && d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(Math.max(d.exploit, 0.001), 1)} of the pot for these bet sizes, on average. ${d.street > 1 && wrongLine(d) > margin(d) ? `One hand can be off by more, and other ranges or more bet sizes can change an answer. So a play the solver seldom makes is called wrong only from ${pct(wrongLine(d), 0)} of the pot` : `One hand can be off by more, so a gap under ${pct(wrongLine(d), 1)} of the pot is not held against you`}.`))));
   lay();
   return out;
 }

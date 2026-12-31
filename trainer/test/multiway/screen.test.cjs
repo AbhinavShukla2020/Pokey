@@ -113,6 +113,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       if (id === "mw-face") await look("drill");
       await p.waitForTimeout(450); // a tap right after the deal is taken for a slip
       await tap(".act");
+      if (!(await p.locator(".pr-ranges").isVisible())) await tap('[data-fold="range"] summary');
       await tap('.pr-fb .seg button:has-text("Range")');
       ok(await shown(".mw-chart"), at(`${id} shows the range after the answer`));
       await look(`${id}-told`);

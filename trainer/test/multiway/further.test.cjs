@@ -124,7 +124,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.keyboard.press("Space"); // skip the way to the decision, if it is played
     await p.waitForTimeout(500);
     await tap(".act");
-    ok(await p.waitForSelector(".pr-fb .seg").then(() => true, () => false), at("an answer is graded as before"));
+    ok(await p.waitForSelector(".pr-fb .pr-grade").then(() => true, () => false), at("an answer is graded as before"));
     ok(!errs.length, at("no errors in practice") + (errs.length ? "\n" + errs.slice(0, 5).join("\n") : ""));
     await ctx.close();
   }
