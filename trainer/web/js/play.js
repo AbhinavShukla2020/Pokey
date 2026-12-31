@@ -1151,7 +1151,7 @@ function openRoom(root, leave) {
         T.cfg.only && h("p.soft.playwhich", steer.TABLES[T.cfg.only].name),
         h("p.playsaid", said.play),
         first ? h("section.playlead", h("h3", first.cost === null ? "The mistake to look at first" : more.length ? "What cost you most" : "What cost you"), costly(first, true), !more.length && unknown)
-          : learnt && h("p", "No graded decision here needs another look."),
+          : learnt && h("p", s.graded > (s.by?.best || 0) + (s.by?.good || 0) ? "The hands with the mistakes can no longer be replayed: they were too long ago, or the page was loaded again since." : "No graded decision here needs another look."),
         wait,
         h("div.playrows",
           more.length > 0 && fold("play-more", more.length > 1 ? `${more.length} more mistakes` : "One more mistake", h("div", more.map((q) => costly(q)), unknown, from)),

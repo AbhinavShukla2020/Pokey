@@ -196,7 +196,7 @@ button.mixrow{cursor:pointer;min-height:44px}@media(hover:hover){button.mixrow:h
 @media(prefers-reduced-motion:no-preference){.land .mixbar i{transform-origin:left;animation:grow .18s var(--ease) both}@keyframes grow{from{transform:scaleX(0)}}}
 /* tutor text */
 .md{overflow-wrap:break-word}.md h4{margin:14px 0 6px}.md ul,.md ol{margin:0 0 .7em;padding-inline-start:1.3em}.md li{margin:.2em 0}.md table{border-collapse:collapse;font-size:14px}.md td,.md th{border-bottom:1px solid var(--line);padding:5px 10px;text-align:start}.md code{background:var(--tint);padding:1px 5px;border-radius:5px;font-size:.92em}
-#toast{position:fixed;left:50%;bottom:calc(var(--nav) + var(--safe) + 18px);transform:translate(-50%,20px);background:var(--key);color:var(--onkey);padding:11px 18px;border-radius:12px;box-shadow:var(--sh2);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;z-index:50;font-weight:600;max-width:90vw}
+#toast{position:fixed;left:50%;bottom:calc(var(--nav) + var(--safe) + 18px);transform:translate(-50%,20px);background:var(--key);color:var(--onkey);padding:11px 18px;border-radius:12px;box-shadow:var(--sh2);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;z-index:50;font-weight:600;width:max-content;max-width:90vw}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 /* waiting: a quiet line that moves, unless the screen shows its own progress or has something to say */
 .load:not(:has(.bar,button,h2,h3))::before{content:"";width:96px;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--brand) 0 0) 0/34% 100% no-repeat,var(--track)}
