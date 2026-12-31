@@ -289,7 +289,7 @@ export async function change(d, id, { onProgress } = {}) {
     if (b && !["none", "noise", "lean", "only", "same", "odd"].includes(b.code)) why = b.lead;
   }
   const off = (x) => pct(x.view.exploit, 1);
-  const exact = after.multi ? `${roughOf(d.multi ? (after.multi.node.live.length > d.multi.node.live.length ? after : d) : after)}` : `${same ? `Both from one solution, within ${off(d)} of the pot of perfect play.` : `The changed spot was solved just now, within ${off(after)} of the pot of perfect play. The first one is within ${off(d)}.`} ${id === "seat" ? "Real players would hold other hands in the other seat. " : ""}${roughness(d)}`.trim();
+  const exact = d.behind ? "This is behind a flop that this device solved. It is rougher than a stored flop, so only clear differences mean something." : after.multi ? `${roughOf(d.multi ? (after.multi.node.live.length > d.multi.node.live.length ? after : d) : after)}` : `${same ? `Both from one solution, within ${off(d)} of the pot of perfect play.` : `The changed spot was solved just now, within ${off(after)} of the pot of perfect play. The first one is within ${off(d)}.`} ${id === "seat" ? "Real players would hold other hands in the other seat. " : ""}${roughness(d)}`.trim();
   return { id, title: NAMES[id], words, sides, verdict: verdictOf(d, after), moved: movedOf(rows[0], rows[1]), why, exact };
 }
 export const saySide = (s) => `${s.name}: ${s.acts.map((a, i) => `${actLabel(a, { pot: s.pot })} ${pct(s.freq[i])}`).join(", ")}; ${s.rows.map((r) => `${r.label.toLowerCase()} ${r.text}`).join(", ")}`;

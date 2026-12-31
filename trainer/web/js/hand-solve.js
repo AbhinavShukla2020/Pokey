@@ -237,7 +237,7 @@ export class HandSolve {
         const d = (view, h) => ({ ...x.n.d, kind: "postflop", key: "hand|" + x.at, street, board: x.step.board, pot: view.pot, toCall: view.toCall, acts: view.acts, freq: h.freq.map((y) => y / (sum(h.freq) || 1)), ev: h.ev, view, exploit: view.exploit });
         const mine = d(v, q);
         const g = ruled(mine, i, r && d(w, r), j);
-        if (x.state === "wait") this.done(x, { ...mine, tree: t.plain, steps: [...steps[0]] }, i, "own", { exploit: v.exploit, g, ...(g.own && { hint: true, why: g.own }) });
+        if (x.state === "wait") this.done(x, { ...mine, behind: true, tree: t.plain, steps: [...steps[0]] }, i, "own", { exploit: v.exploit, g, ...(g.own && { hint: true, why: g.own }) });
       }
       if (i < 0 || j < 0) return rest().forEach((y) => this.none(y, "A bet size on the way was not among those checked, so there is no verdict from here on."));
       steps[0].push(i);
@@ -406,7 +406,8 @@ export function howSure(x, hand) {
   const table = `${began} from a general rule`;
   return x.from === "sampled" ? `${said} ${table}. This is not graded.` : `An estimate. ${table}. This is not graded.`;
 }
-/** How far an answer behind a flop solved on this device can be trusted. */
+/** How far an answer behind a flop solved on this device can be trusted. The solver's own distance is never told there: for such a flop it is an estimate that was far off before, and a turn or
+ * river behind it is exact only for the ranges that flop left. A decision with `behind` says so to the tutor's pages (tutor-facts.js, tutor-spotcard.js). */
 export const OWN_SAY = "From the flop this device solved for your hand. It is rougher than a stored flop, so only clear answers are graded.";
 function exactness(x) {
   if (x.state === "wait") return "Not solved yet.";

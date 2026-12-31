@@ -13,7 +13,13 @@ import * as store from "./store.js";
 import { keyOf, kept } from "./own-hands.js";
 
 const mins = (x) => (x < 1.5 ? "about a minute" : `about ${Math.round(x)} minutes`);
-const span = ({ low, high }) => (low === high ? mins(low) : `between ${low} and ${high} minutes`);
+/** What is still to come, as a range, or that it is not known yet. */
+const togoSay = (x) => {
+  if (!x) return ". How long it takes shows after a minute or two.";
+  if (x.late) return ". This flop takes longer than most, and how long is not known.";
+  const [a, b] = [Math.floor(x.low), Math.ceil(x.high)];
+  return b < 2 ? ", less than a minute to go." : a < 1 ? `, at most ${b} minutes to go.` : `, ${a} to ${b} minutes to go.`;
+};
 const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 const both = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0]);
 
@@ -91,21 +97,21 @@ export function flopPanel(hand, key, solved) {
     if (s.state === "no") return fill(el, h("h3", ELSEWHERE), h("p", `${s.why} A computer can solve it, and then ${what()} can be judged.`), wish(".main"));
     if (s.state === "running") {
       const bar = same && el.querySelector("[role=status]");
-      const text = `${clock(s.ms)} so far${s.left === null ? "" : `, ${s.left < 1 ? "less than a minute" : mins(s.left)} to go`}.`;
+      const text = `${clock(s.ms)} so far${togoSay(s.left)}`;
       if (bar) return void (bar.textContent = text);
       return fill(el, h("h3", "Solving your flop"), h("p.of-time", { role: "status" }, text), h("p.soft", onPhone ? (s.saved === null ? "Keep Pokey open and in front. This phone has no room to write the work down, so it is lost if Pokey closes." : "Keep Pokey open and in front, best with the phone plugged in: it stops while the screen is dark or another app is open, and goes on when you come back. Every few minutes it is written down, so if the phone closes Pokey it goes on from there.") : "You can use the rest of Pokey while it runs. Keep Pokey open: if you close it, this starts again from the beginning."), button(".quiet.small", "Stop", () => stop(id)));
     }
     if (s.state === "checking") return fill(el, head, h("p", { role: "status" }, "Trying how fast this device is, about ten seconds."));
     if (s.state === "waiting") return fill(el, head, h("p", "It waits for the other flop that is being solved."), button(".quiet.small", "Do not solve it", () => stop(id)));
     if (s.state === "failed") return fill(el, h("h3", "This flop could not be solved"), h("p", s.why), button(".small", "Try again", () => ask((q) => begin(id, q, (r) => arrived(id, r)))), onPhone && wish(".quiet.small"));
-    if (s.mb) return fill(el, head, h("p.of-time", `On this device: ${span(s)}.`), h("p", `It takes about ${Math.round(s.mb / 50) * 50 || 50} MB of memory, ${onPhone ? "which is a lot for a phone" : "at times twice that"}, and ${onPhone ? "keeps one processor busy" : "most of the processor"}. On battery, plug it in first.`),
+    if (s.mb) return fill(el, head, h("p.of-time", "This device can do it. It takes many minutes, and how many shows once it has run for a minute or two."), h("p", `It takes about ${Math.round(s.mb / 50) * 50 || 50} MB of memory, ${onPhone ? "which is a lot for a phone" : "at times twice that"}, and ${onPhone ? "keeps one processor busy" : "most of the processor"}. On battery, plug it in first.`),
       h("p.soft", onPhone ? "It only runs while Pokey is in front. If you leave, it goes on when you come back. The solved flop stays on this phone. A computer is several times faster." : "Keep Pokey open until it is done. You can practise meanwhile. The solved flop stays on this device."), h("div.wrap", button(".main", "Start", () => ask((q) => begin(id, q, (r) => arrived(id, r))))), onPhone && wish(".quiet.small"));
     if (s.had) return fill(el, head, h("p", `${s.died ? "The phone closed Pokey while it solved this flop, most likely for want of memory." : "Pokey was closed while it solved this flop."} ${mins(s.had / 60000).replace(/^a/, "A")} of work ${s.had < 90000 ? "is" : "are"} kept, so it goes on from there.${s.died ? " Close other apps first. If it happens again, your computer has to do it." : ""}`),
       h("div.wrap", button(".main", "Go on", () => ask((q) => begin(id, q, (r) => arrived(id, r)))), button(".quiet", "Give it up", () => stop(id))), wish(".quiet.small"));
     fill(el, head, s.cut > 0 && h("p", s.cut > 1 ? "Pokey was closed twice while this ran. If you did not do that, this device probably has too little memory for it." : "Pokey was closed before this was done, so it has to start again."),
       h("p", `This flop is not in our library, but this device can solve it. Then ${what()} can be judged, where the answer is clear. About half of all plays are.`),
       h("p.soft", `Your play on the flop stays without a verdict: a solve on a device is not good enough for that.${it.plan.not.length ? ` ${it.plan.not[0].why}` : ""}`),
-      h("div.wrap", button(".main", "How long would it take?", (e) => {
+      h("div.wrap", button(".main", "Can this device do it?", (e) => {
         e.currentTarget.disabled = true;
         if (busy()) return ask((q) => begin(id, q, (r) => arrived(id, r))); // no room to try beside another solve
         ask((q) => check(id, q)).catch(() => toast("The charts could not be read. Try again."));
@@ -137,7 +143,7 @@ export function flopLine() {
     if (!id && rest) return fill(el, `The flop ${cardsOf(rest.id)} is half solved. `, h("button.btn.small", { type: "button", onclick: () => begin(rest.id, rest.req, (r) => arrived(rest.id, r)) }, "Go on"));
     if (!id) return fill(el, `Your phone asked for ${asked.length === 1 ? "a flop" : `${asked.length} flops`} to be solved here. It takes some minutes${asked.length === 1 ? "" : " each"}. `, h("button.btn.small", { type: "button", onclick: (e) => ((e.currentTarget.disabled = true), grant()) }, "Solve"));
     const s = stateOf(id);
-    el.textContent = `Solving the flop ${cardsOf(id)}: ${clock(s.ms)} so far${s.left === null ? "" : `, ${s.left < 1 ? "less than a minute" : mins(s.left)} to go`}. Keep Pokey open.`;
+    el.textContent = `Solving the flop ${cardsOf(id)}: ${clock(s.ms)} so far${togoSay(s.left)} Keep Pokey open.`;
   };
   draw();
   ready();

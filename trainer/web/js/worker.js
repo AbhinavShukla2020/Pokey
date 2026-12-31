@@ -558,7 +558,7 @@ onmessage = async ({ data: m }) => {
     if (m.req.op === "solveTo") {
       // Solve in slices so progress can be shown and a newer request can take over.
       // `alone`: by this worker only, in as little memory as it takes; `id`: written down under this name, and taken up again if it was left half done.
-      const { target = 0.006, maxMs = 20000, alone: single = false, id: name, ...q } = m.req;
+      const { target = 0.006, maxMs = 20000, maxIters = Infinity, alone: single = false, id: name, ...q } = m.req;
       const lived = stopwatch();
       let before = 0; // what was lived through on earlier pages
       const spent = () => before + lived();
@@ -611,7 +611,7 @@ onmessage = async ({ data: m }) => {
         hurry = false;
       };
       let was;
-      while (r.exploit > target && spent() < maxMs) {
+      while (r.exploit > target && spent() < maxMs && r.iters < maxIters) {
         // To measure how far it is costs as much as two rounds or more, so while the goal is surely not reached yet nothing is measured.
         for (let n = q.board.length > 6 ? unmeasured(was, r, target, step) : 0; n > 0 && spent() < maxMs; n -= step) {
           await breathe({ ...r, ...call({ op: "more", iters: Math.min(n, step), blind: true }) });

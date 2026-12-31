@@ -32,7 +32,7 @@ const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebK
   ok(/this device can solve it/.test(t) && /Solve it on my computer/.test(t), "the phone offers both: here, or on the computer");
   await shot(phone, "offer");
   await phone.click(".of-panel .btn.main");
-  await phone.waitForSelector(".of-panel :text('On this device')").catch(async () => console.log(await phone.innerText(".of-panel")));
+  await phone.waitForSelector(".of-panel :text('This device can do it')").catch(async () => console.log(await phone.innerText(".of-panel")));
   t = await phone.innerText(".of-panel");
   console.log("     " + t.replace(/\n+/g, " | "));
   ok(/only runs while Pokey is in front/.test(t), "it says what a phone does with it");

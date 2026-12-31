@@ -33,7 +33,7 @@ const top = (q) => q.indexOf(Math.max(...q));
 export function pack(d) {
   const { a, g, l, t, ...rest } = attempt(d, top(d.freq));
   const un = d.acts.map((_, i) => i).filter((i) => doubtful(d, i));
-  return { ...rest, t, ...(d.marks ? { mk: d.marks } : un.length && { un }), ...(isHint(d) && { hint: 1 }), ...(deepOnes(d).length && { dp: deepOnes(d) }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), ...(d.worth && { wo: d.worth }), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart"), ...(d.view?.close && d.street === 1 && { cu: d.view.close, ...(d.view.wrong && { wr: d.view.wrong }) }), ...(d.multi && { np: d.multi.node.many, here: d.multi.node.solvedHere ? 1 : 0 }) };
+  return { ...rest, t, ...(d.marks ? { mk: d.marks } : un.length && { un }), ...(isHint(d) && { hint: 1 }), ...(deepOnes(d).length && { dp: deepOnes(d) }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), ...(d.worth && { wo: d.worth }), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, ...(d.behind && { bh: 1 }), src: d.view?.source || (d.street ? "" : "chart"), ...(d.view?.close && d.street === 1 && { cu: d.view.close, ...(d.view.wrong && { wr: d.view.wrong }) }), ...(d.multi && { np: d.multi.node.many, here: d.multi.node.solvedHere ? 1 : 0 }) };
 }
 /** Its shares, or the words that stand for them. */
 export const told = (q) => inWords(thin(q), q.fr);
@@ -44,7 +44,7 @@ export const gradeOf = (q, i) => (q.mk ? grade(thin(q), i) : noLonger(q) ? { ...
 /** One kept without a grade tells again why. */
 const was = (q, i) => (!counts(q.was.g) && tiedBy(q, i) ? { ...UNGRADED, tied: tiedBy(q, i) } : { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score });
 /** A stored answer (model.js attempt) as a card's record. What it never kept, such as the betting, stays unknown. */
-export const unpack = (a) => ({ t: a.t, k: a.k, d: a.d, s: a.s || 0, c: a.c, b: a.b || [], p: a.p, acts: a.acts, f: a.f, e: a.e, fr: (a.f || []).map((x) => x / 100), ev: a.e || null, pot: a.pot, n: a.n || "A hand", was: { a: a.a, g: a.g, l: num(a.l) ? a.l : null }, ...(a.opened && { opened: a.opened }), ...(a.h && { h: a.h }), ...(a.src && { src: a.src, x: a.x ?? null }) });
+export const unpack = (a) => ({ t: a.t, k: a.k, d: a.d, s: a.s || 0, c: a.c, b: a.b || [], p: a.p, acts: a.acts, f: a.f, e: a.e, fr: (a.f || []).map((x) => x / 100), ev: a.e || null, pot: a.pot, n: a.n || "A hand", was: { a: a.a, g: a.g, l: num(a.l) ? a.l : null }, ...(a.opened && { opened: a.opened }), ...(a.h && { h: a.h }), ...(a.src && { src: a.src, x: a.x ?? null }), ...(a.bh && { bh: 1 }) });
 /** The stored form of an answer to it, as every other answer is stored. */
 export function answered(q, i, now = Date.now()) {
   const g = gradeOf(q, i);
@@ -86,6 +86,7 @@ function plainExact(q) {
   if (crowded(q)) return crowdWords(q);
   if (!q.s) return "From the preflop charts, which come from self-play: read 60% as mostly.";
   if (!q.src) return "Two players, solved for a few bet sizes.";
+  if (q.bh) return "Solved behind a flop that this device solved. It is rougher than a stored flop, so only clear answers count.";
   return `${q.src === "library" ? "A stored solution" : "Solved on this device"} for two players${num(q.x) ? `, within ${pct(q.x, 1)} of the pot of perfect play` : ""} for its bet sizes.`;
 }
 /** "Mistake. Costs 0.42 bb, 4.1% of the pot" */

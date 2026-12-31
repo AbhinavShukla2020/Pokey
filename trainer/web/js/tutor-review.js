@@ -159,7 +159,7 @@ export async function judgeImported(hands, { say = () => {}, stopped = () => fal
     const s = new Solve(f.hand, () => (stopped() ? s.stop() : say(`Solving big pot ${n + 1} of ${big.length} after the flop`)));
     say(`Solving big pot ${n + 1} of ${big.length} after the flop`);
     await s.run();
-    for (const y of s.spots) if (y.street && y.state === "done" && y.g && !unsure(y)) take(y.d, y.chosen, x, { src: y.from === "library" ? "library" : "live", x: y.exploit ?? null });
+    for (const y of s.spots) if (y.street && y.state === "done" && y.g && !unsure(y)) take(y.d, y.chosen, x, { src: y.from === "library" ? "library" : "live", x: y.exploit ?? null, ...(y.from === "own" && { bh: 1 }) });
     else if (y.street) skipped++;
   }
   return { list, skipped };

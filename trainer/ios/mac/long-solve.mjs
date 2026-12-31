@@ -37,7 +37,7 @@ try {
   await pause(5000);
   const was = await state();
   const most = (await a.send({ do: "state" })).mostMb;
-  console.log(`the page held ${Math.round(idle)} MB before and at most ${Math.round(most)} MB in the solve; ${Math.round(was.ms / 1000)} s in, ${Math.round(was.saved / 1000)} s of it written down; ${was.left?.toFixed(0) ?? "?"} minutes to go`);
+  console.log(`the page held ${Math.round(idle)} MB before and at most ${Math.round(most)} MB in the solve; ${Math.round(was.ms / 1000)} s in, ${Math.round(was.saved / 1000)} s of it written down; ${was.left?.low !== undefined ? `${was.left.low.toFixed(0)} to ${was.left.high.toFixed(0)}` : "?"} minutes to go`);
   await a.send({ do: "crash" });
   await up(a);
   const now = await a.js(`${AS_PHONE} const [s, job] = await Promise.all([import("${at("store")}"), import("${at("flop-job")}")]); await job.ready(); const h = job.half(); return { hands: ["before", "during"].map((k) => s.get("sessions", k)?.hands.length), note: JSON.parse(localStorage.getItem("pokey-flop-going") || "null"), h: h && { id: h.id, ms: h.ms } }`);

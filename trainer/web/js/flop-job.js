@@ -2,7 +2,7 @@
 // What it finds is kept on this device for good (IndexedDB) and never solved twice. What may be graded with it, and how, is in own-flop.js.
 //
 //   recordFor(id)          the solved flop, or null                       has(id)  the same without waiting, once ready() is over
-//   check(id, req)         tries this device for some seconds: {mb, low, high} in megabytes and minutes, or {why}
+//   check(id, req)         tries this device for some seconds: {mb}, what it takes in megabytes, or {why}
 //   begin(id, req, done)   solves it now or behind the one under way      stop(id)
 //   roomFor(id, req)       on a phone: whether it can solve this flop at all, before anything is begun
 //   half()                 what an earlier page left half solved: {id, req, ms}, or null
@@ -22,8 +22,10 @@ export const phone = () => ((n) => /Android|iPhone|iPad|iPod|Mobile/i.test(n.use
  */
 export const PHONE_MB = 450;
 const PHONE_HOURS = 3; // the same goal as on a computer, reached by one processor
+/** Rounds after which a phone gives up. Of 15 flops counted 14 were done after 580 to 1,700; the last one was not after 4,800, and hours of a hot phone for nothing are worse than an early word. */
+const PHONE_ROUNDS = 2500;
 const SLOW = 120; // minutes; a phone that needs at least this long is not asked
-const how = (id, req) => (phone() ? { ...req, id, alone: true, maxMs: PHONE_HOURS * 3600000 } : req);
+const how = (id, req) => (phone() ? { ...req, id, alone: true, maxMs: PHONE_HOURS * 3600000, maxIters: PHONE_ROUNDS } : req);
 export const ELSEWHERE = "Not on this phone.";
 
 /* ---------- what is kept ---------- */
@@ -121,27 +123,42 @@ if (left?.front && phone()) note({ ...left, front: false, died: (left.died || 0)
 const ears = new Set();
 const tell = () => ears.forEach((f) => f());
 export const listen = (f) => (ears.add(f), () => ears.delete(f));
-let job = null; // {id, req, done, desk, state, at, ms, exploit, iters, mb, low, high}
+let job = null; // {id, req, done, desk, state, at, ms, exploit, iters, mb}
 const line = []; // the ones behind it
 const failed = new Map(); // id -> words
-const tried = new Map(); // id -> {mb, low, high}
+const tried = new Map(); // id -> {mb}
 
+/*
+ * How long it still takes. Nothing is said before the solve has run a while: a try of some seconds said "3 to 12 minutes" for what took 24. Rounds to the goal do not depend on
+ * the device, so they were counted for 15 flops of the five pots, drawn at random, over the whole of each solve (engine/examples/rounds.rs, test/flops/flop-time.test.mjs). FALL says how the distance falls
+ * with the rounds from there to the goal: as rounds ** -p, p between the two numbers. The time of a round is this device's own, over the last minutes.
+ */
 /** The solver's own distance has a floor of 0.1% (`distance` in engine/src/lib.rs); what is above it falls with the rounds. */
 const above = (e) => Math.max(1e-6, e - 0.001);
-/** Rounds from the start to the goal: a low and a high guess before anything is known. Measured flops took ROUNDS. */
-const ROUNDS = [250, 1100];
-/** Minutes to go, by how the distance has fallen since the solve was half as old. */
-function rest(j) {
-  const now = j.seen.at(-1);
-  if (!now || now.ms < 20000) return null;
-  const was = j.seen.find((x) => x.iters >= now.iters / 2.5) || j.seen[0];
-  const pow = Math.min(2, Math.max(0.7, Math.log(above(was.exploit) / above(now.exploit)) / Math.log(now.iters / was.iters) || 1));
-  const rounds = now.iters * ((above(now.exploit) / above(GOAL.target)) ** (1 / pow) - 1);
-  return Math.max(0, (rounds * now.ms) / now.iters / 60000);
+/** [up to so many rounds, the slowest and the fastest fall] */
+const FALL = [[150, 1.2, 1.9], [350, 1, 1.8], [Infinity, 0.65, 1.6]];
+const TOTAL = [500, 2000]; // rounds, all in all
+const PACE = [0.75, 1.35]; // a phone gets warm, and other programs want their share
+const KNOWS = { rounds: 60, ms: 45000, most: 1700 }; // no flop that came to its end took more, so beyond that nobody knows
+/** Minutes to go: {low, high}, {late: true} for a flop that takes longer than any that was counted, or null while nothing is known. `seen`: [{iters, exploit, ms}], what was heard since this page began. */
+export function togo(seen) {
+  const now = seen.at(-1);
+  if (!now || now.iters < KNOWS.rounds || now.ms < KNOWS.ms) return null;
+  if (now.iters > KNOWS.most) return { late: true };
+  const from = seen.find((x) => x.ms >= now.ms - 180000);
+  if (now.ms - from.ms < 20000 || now.iters === from.iters) return null;
+  const pace = (now.ms - from.ms) / (now.iters - from.iters);
+  // One measurement jumps about: the middle one of the last few.
+  const last = seen.filter((x) => x.iters >= now.iters * 0.93).map((x) => above(x.exploit) * (x.iters / now.iters)).sort((a, b) => a - b);
+  const far = Math.max(1, last[last.length >> 1] / above(GOAL.target));
+  const [, slow, fast] = FALL.find(([n]) => now.iters < n);
+  const [low, high] = [Math.max(TOTAL[0], now.iters * far ** (1 / fast)), Math.min(Math.max(TOTAL[1], now.iters * 1.15), now.iters * far ** (1 / slow))];
+  const minutes = (total, k) => (Math.max(0, total - now.iters) * pace * k) / 60000;
+  return { low: minutes(Math.min(low, high), PACE[0]), high: minutes(Math.max(low, high), PACE[1]) };
 }
 
 export function stateOf(id) {
-  if (job?.id === id) return { state: job.state, mb: job.mb, ms: job.ms || 0, left: job.state === "running" ? rest(job) : null, saved: job.saved, ...tried.get(id) };
+  if (job?.id === id) return { state: job.state, mb: job.mb, ms: job.ms || 0, left: job.state === "running" ? togo(job.seen) : null, saved: job.saved, ...tried.get(id) };
   if (has(id)) return { state: "kept" };
   if (line.some((x) => x.id === id)) return { state: "waiting", ...tried.get(id) };
   if (failed.has(id)) return { state: "failed", why: failed.get(id) };
@@ -183,8 +200,9 @@ export async function check(id, req) {
     const half = seen.find((p) => p.ms > 3500) || seen[0];
     const end = seen.at(-1);
     const round = end && half !== end ? (end.ms - half.ms) / (end.iters - half.iters) : end.ms / end.iters;
-    const x = { mb: r.mb, low: Math.max(1, Math.round((ROUNDS[0] * round) / 60000)), high: Math.max(2, Math.ceil((ROUNDS[1] * round) / 60000)) };
-    if (phone() && x.low >= SLOW) return no.set(id, `This phone would need more than ${Math.round(x.low / 60)} hours for it.`), null;
+    const x = { mb: r.mb };
+    const least = (TOTAL[0] * round) / 60000;
+    if (phone() && least >= SLOW) return no.set(id, `This phone would need more than ${Math.floor(least / 60)} hours for it.`), null;
     tried.set(id, x);
     return x;
   } catch (e) {
@@ -244,7 +262,7 @@ async function next() {
       if (Date.now() - heard > 1000) (heard = Date.now()), tell();
     })]);
     if (me.gone) return;
-    if (!(info.exploit <= GOAL.target)) throw Object.assign(new Error("slow"), { say: `After ${phone() ? PHONE_HOURS + " hours" : "an hour"} this device had not come close enough to the end. What it has is not good enough to judge you by, so it is not kept.` });
+    if (!(info.exploit <= GOAL.target)) throw Object.assign(new Error("slow"), { say: phone() && info.iters >= PHONE_ROUNDS ? "This flop settles far more slowly than most, so the phone stopped. What it has is not good enough to judge you by, so it is not kept. A computer can go on for longer, but it may not get there either." : `After ${phone() ? PHONE_HOURS + " hours" : "an hour"} this device had not come close enough to the end. What it has is not good enough to judge you by, so it is not kept.` });
     const r = { id: me.id, ...(await recordOf(me.req, info, (steps) => me.desk.call({ op: "node", steps }))), ms: Math.round(me.ms), made: Date.now() };
     me.stays = await keep(r);
     done.add(me.id);
