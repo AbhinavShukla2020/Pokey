@@ -4,7 +4,7 @@
 // spots worked out beforehand. Solving happens beside it (`ahead`), so a player who answers fast never gets spots before
 // the flop only because a flop is not done yet.
 import * as store from "./store.js";
-import { DRILLS, atOnce, choose, flopsIn, onHandFor, owed, profile, similar, tuned } from "./drills.js";
+import { DRILLS, atOnce, choose, flops, flopsIn, onHandFor, owed, profile, similar, tuned } from "./drills.js";
 import { flopOf, onHand } from "./flop-pool.js";
 import { analyse } from "./leaks.js";
 import { isBeginner, narrow, opening, within } from "./beginner.js";
@@ -34,6 +34,8 @@ const AIM = 0.6; // share of new spots after the flop with Both; the later stree
 const PAIRS = { "vs-cbet": 0.5, "vs-raise": 0.35 }; // how often such a spot begins a pair: the same hand on two flops, one after the other (flop-pairs.js)
 const LATER = 3; // turn and river spots kept ready
 const drillOf = (d) => DRILLS.find((x) => x.id === d.drill);
+/** Are hands of this drill solved ahead and to be had now? They stand on stored flops: until their list is here, or where it cannot be had, a spot before the flop comes instead of a wait. */
+const readyNow = (d) => !!d.ready && flops().length > 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -157,7 +159,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     }
     const two = n > 3 && flopNow(c, random, hardness() === "hard");
     const from2 = two && DRILLS.find((x) => x.id === two);
-    if (from2 && (from2.ready || atOnce(from2, { wide: false }))) { // a turn only where it is solved ahead
+    if (from2 && (readyNow(from2) || atOnce(from2, { wide: false }))) { // a turn only where it is solved ahead
       const q = await flopQuestion(from2, { ...opt, random, wide: false, stored: true });
       if (q) return q;
     }
@@ -172,7 +174,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     if (old >= 0) later.splice(old, 1);
     const back = later.findIndex((x) => x.card);
     if (back >= 0) return later.splice(back, 1)[0];
-    const from = after().filter((x) => (x.multi ? x.quick : x.ready || atOnce(x, { wide: false })) || later.some((y) => y.drill === x.id));
+    const from = after().filter((x) => (x.multi ? x.quick : readyNow(x) || atOnce(x, { wide: false })) || later.some((y) => y.drill === x.id));
     if (!from.length) return c === "both" ? before(opt) : null;
     const d = next.after(pr, from);
     const i = later.findIndex((x) => x.drill === d.id);
