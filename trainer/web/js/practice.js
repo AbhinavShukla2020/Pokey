@@ -4,7 +4,7 @@ import { without } from "./join.js";
 import { CLASS, classOf, className, combo, name } from "./cards.js";
 import { headingOf, never } from "./honest.js";
 import { byCheck, checked, tooClose } from "./close-opens.js";
-import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, betterThan, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, wrongLine, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
+import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, betterThan, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, margin, wrongLine, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
 import { card, gather, glide, pokerTable as tableOf, stepTable, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
@@ -35,7 +35,7 @@ import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, HARDNESS, canHard, choice, endlessMix, fits, hardness, suits } from "./mix.js";
 import { hardSay, lookOf } from "./habits.js";
 import { threeSum } from "./three-sum.js";
-import { whichQuestion } from "./which-hand.js";
+import { partFor, whichHad, whichQuestion } from "./which-hand.js";
 import { lately, turnSay } from "./pre-sheet.js";
 import { holding } from "./multiway-lib.js";
 import { hint, why as reasonsOf } from "./why.js";
@@ -246,9 +246,18 @@ function drillFeed(d) {
   let pr = profile(store.all("sessions"));
   let n = 0;
   const hard = () => canHard(d) && hardness() === "hard";
-  const feed = new Feed((opt) => {
+  const feed = new Feed(async (opt) => {
     if (++n % 12 === 0) pr = profile(store.all("sessions"));
-    return d.make({ ...opt, ...tuned(pr, d), pos: undefined, ...(hard() && { hard: true }) });
+    const deal = () => d.make({ ...opt, ...tuned(pr, d), pos: undefined, ...(hard() && { hard: true }) });
+    // Drills with few hard hands compare two hands now and then, and go on with that when the hands have run out (which-hand.js).
+    const more = hard() && partFor(d.id);
+    if (!more) return deal();
+    const ask = () => whichQuestion({ ...opt, avoid: [...opt.avoid, ...whichHad(store.all("sessions"))], part: more.part }).then((q) => q && Object.assign(q, { picked: true }));
+    return (Math.random() < more.share && (await ask())) || deal().catch(async (e) => {
+      const q = e.spent && (await ask());
+      if (!q) throw e;
+      return q;
+    });
   }, d.street && !d.own ? async (opt, waiting) => {
     if (hard()) return null; // nothing but hard ones
     // Give the drill itself a moment first; only a real wait is worth filling with something else.
@@ -582,7 +591,7 @@ function inWords(xs, me, pre) {
 /** How the hand got here, in words: before the flop, then street by street. */
 function way(d, plain) {
   const me = plain ? null : d.seats[d.hero.seat].name;
-  const line = (x) => h("li", { class: x.folds ? "fold" : x.up ? "up" : "" }, h("b", x.who), " ", h("span", x.says));
+  const line = (x) => h("li", { class: `${x.folds ? "fold" : x.up ? "up" : ""} ${x.who === "You" ? "me" : ""}` }, h("b", x.who), " ", h("span", x.says));
   const turn = () => h("li.you", h("b", plain ? `${d.seats[d.hero.seat].name} to act` : "Your turn"));
   if (!d.street) return h("ol.pr-seats", inWords(d.history.map(step).filter(Boolean), me, true).map(line), turn());
   const streets = [{ name: "Preflop", cards: "", xs: [] }];
@@ -712,7 +721,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     // Once a visit for each reason: the player asked for a bigger table than this pot can be dealt at. Said after the answer, for before it the table needs the room.
     d.seats?.length === 6 && wantedSeats() > 6 && (sixSaid[!!d.multi] ??= d) === d && h("p.soft.pr-exact.pr-six", `${d.multi ? "Pots with three or more players" : "Spots like this one"} are dealt six-handed for now, not at a table of ${wantedSeats()} like yours.`),
     !d.street && !fresh && h("p.soft.pr-exact", "The preflop charts come from self-play. They are rough for borderline hands and rare lines, so read 60% as mostly."),
-    !fresh && d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(Math.max(d.exploit, 0.001), 1)} of the pot for these bet sizes, on average. One hand can be off by more, so a gap under ${pct(wrongLine(d), 1)} of the pot is not held against you.`));
+    !fresh && d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(Math.max(d.exploit, 0.001), 1)} of the pot for these bet sizes, on average. ${d.street > 1 && wrongLine(d) > margin(d) ? `One hand can be off by more, and other ranges or more bet sizes can change an answer. So a play the solver seldom makes is called wrong only from ${pct(wrongLine(d), 0)} of the pot` : `One hand can be off by more, so a gap under ${pct(wrongLine(d), 1)} of the pot is not held against you`}.`));
   lay();
   return out;
 }
@@ -1052,8 +1061,21 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     upcoming = d;
     root.classList.add("playing");
     const say = h("p", { role: "status" });
-    const stays = pace(steps, settings().playOut === "fast");
-    const over = h("div.pr-over", { style: { "--all": `${stays.reduce((x, y) => x + y, 0)}ms` } }, h("i", { "aria-hidden": "true" }), say, btn("", ["Skip", h("kbd", "space")], () => skip?.()));
+    let fast = settings().playOut === "fast";
+    let stays = pace(steps, fast);
+    // How fast hands are played out is set right here too, and kept.
+    const quick = btn(".pr-speed", "2×", (ev) => {
+      ev.stopPropagation();
+      fast = !fast;
+      setSetting("playOut", fast ? "fast" : true);
+      stays = pace(steps, fast);
+      over.firstElementChild.getAnimations?.().forEach((a) => a.updatePlaybackRate(a.playbackRate * (fast ? 2 : 0.5)));
+      quick.setAttribute("aria-pressed", String(fast));
+    });
+    quick.setAttribute("aria-pressed", String(fast));
+    quick.setAttribute("aria-label", "Twice as fast");
+    const over = h("div.pr-over", { style: { "--all": `${stays.reduce((x, y) => x + y, 0)}ms` } }, h("i", { "aria-hidden": "true" }), say, quick, btn("", ["Skip", h("kbd", "space")], () => skip?.()));
+    over.onclick = () => skip?.(); // anywhere on the strip, as on the table
     dock.append(over);
     scrollTo(0, 0);
     let timer;
@@ -1140,10 +1162,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   function askRange(q) {
     const { d } = q;
     fill(stage, h("div.pr-spot", h("b", q.title), h("span.soft", story(d))), pokerTable({ ...d, hero: { ...d.hero, cards: [] } }));
-    fill(fb, h("div.pr-wait", h("h2.pr-q", q.ask), h("section.pr-how", h("h3", "How it got here"), way(d, true)),
-      h("p.soft.pr-wide", q.type === "which" ? "Calls only, no raise. Even if you would fold both, or call with both, one call is worth more." : "No cards this time: think of everything you could hold.")));
+    fill(fb, h("div.pr-wait", h("h2.pr-q", q.ask), h("section.pr-how", h("h3", "How it got here"), way(d, q.type !== "which")),
+      h("p.soft.pr-wide", q.type === "which" ? q.note : "No cards this time: think of everything you could hold.")));
     now = { q, at: (changed = performance.now()) };
-    fill(dock, h("div.pr-opts", { class: q.options[0].cards && q.type !== "which" ? "four" : "", role: "group", "aria-label": q.ask }, q.options.map((o, i) => h("button.btn", { type: "button", "aria-label": o.cards ? className(classOf(...o.cards)) : undefined, onclick: (ev) => !quick(ev) && answerRange(i) }, o.cards ? h("span.cards", o.cards.map((c) => card(c, { small: true }))) : o.text, h("kbd", String(i + 1))))));
+    fill(dock, h("div.pr-opts", { class: !q.options[0].cards ? "" : q.type === "which" ? "duo" : "four", role: "group", "aria-label": q.ask }, q.options.map((o, i) => h("button.btn", { type: "button", "aria-label": o.cards ? className(classOf(...o.cards)) : undefined, onclick: (ev) => !quick(ev) && answerRange(i) }, o.cards ? h("span.cards", o.cards.map((c) => card(c, { small: true }))) : o.text, h("kbd", String(i + 1))))));
     scrollTo(0, 0);
   }
   function answerRange(i) {
@@ -1179,7 +1201,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     // In today's session the session is what there is to finish; elsewhere the player's own daily goal.
     const own = mode === "daily";
     const done = own ? earlier + count : doneToday + fresh().length;
-    const mark = averaged([...(known.get(d.drill) || []), ...flatten([{ hands: fresh().filter((e) => e.d.drill === d.drill && scored(e)).map((e) => e.a) }])]).map((a) => a.score);
+    // Of a hand whose verdicts wait for its end nothing shows here either.
+    const shut = held && hand ? run.all.slice(hand.from) : [];
+    const open = run.all.filter((e) => !shut.includes(e));
+    const mark = averaged([...(known.get(d.drill) || []).filter((a) => !shut.some((e) => e.a.t === a.t && e.a.k === a.k)), ...flatten([{ hands: fresh().filter((e) => e.d.drill === d.drill && scored(e) && !shut.includes(e)).map((e) => e.a) }])]).map((a) => a.score);
     const skill = mark.length ? mastery(mark) : null;
     const goal = own ? earlier + length : settings().dailyGoal || 16;
     const clue = h("div.pr-clue", btn(".small.quiet", "Give me a hint", () => (fill(clue, h("p", { role: "status" }, worded(unit().text(hint(d))))), explainWords([clue]))));
@@ -1199,7 +1224,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
         h("div", h("h3", nameOf(d.drill)), h("p.soft", mark.length ? `Your score over ${plural(mark.length, "spot")}` : d.marks ? "No score here: only big mistakes are marked" : "Your first spot of this kind")),
         ring(done / goal, String(done), { label: `${done} of ${goal} spots today`, cls: "goal" }),
         h("div", h("h3", done >= goal ? (own ? "Last one done" : "Goal reached today") : `${goal - done} to go ${own ? "in this session" : "today"}`),
-          run.all.length > 0 ? h("div.pr-marks", { role: "img", "aria-label": `${run.all.filter((e) => counts(e.g) && e.g.score === 100).length} right of ${run.all.filter(scored).length}` }, run.all.slice(-20).map((e) => h("i", { class: tone(e.g) }))) : h("p.soft", "This run starts now."))),
+          open.length > 0 ? h("div.pr-marks", { role: "img", "aria-label": `${open.filter((e) => counts(e.g) && e.g.score === 100).length} right of ${open.filter(scored).length}` }, open.slice(-20).map((e) => h("i", { class: tone(e.g) }))) : h("p.soft", "This run starts now."))),
       h("p.pr-wide.pr-keys.soft", "Keys: ", h("kbd", "1"), " to ", h("kbd", String(choices(d).length)), " for an action, or ", h("kbd", "f"), " ", h("kbd", "c"), " ", h("kbd", "r")));
   };
 
@@ -1263,6 +1288,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       // The hand goes on without a word: what every answer was worth is told when it is over.
       root.classList.remove("asking");
       keep(null); // it is answered: whoever leaves now is not asked it again
+      paintBar(); // the hand is counted from its first answer on; the figures stay those from before it
       goAhead(i);
       return void goOnHand();
     }
@@ -1546,7 +1572,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       (lost > 0.004 || graded.length < mine.length) && h("p.soft", graded.length < mine.length ? `${lost > 0.004 ? "Longer bars cost more. " : ""}Decisions that are too close to call, or where the solver's own answer is rough or uncertain, are not graded.` : "Longer bars cost more."),
       s.trail && h("details", h("summary", "The whole hand"), h("ol.pr-facts", [...(base?.history.slice(0, base.history.findIndex((x) => x.startsWith("Flop"))) || []).filter((x) => !/ folds$/.test(x)), ...s.trail.map((t) => (t.a ? `${STREETS[t.street]}: ${actSay(names[entry.seats[t.p]], t.a)}` : null)).filter(Boolean)].map((t) => h("li", unit().text(t)))))));
     if (l) fb.firstElementChild.before(leanCard(l));
-    if (s.over === "off" && !fb.querySelector(".pr-review")) fb.append(h("p.soft.pr-stop", "Why the hand stops here: ", s.say));
+    if (s.over === "off" && !fb.querySelector(".pr-review")) ((el, at) => (at ? at.after(el) : fb.append(el)))(h("p.pr-stop", h("b", "Why it stops here: "), s.say), fb.querySelector(".pr-grade"));
     const last = length && count >= length;
     fill(dock, btn(".main.pr-next", [mode === "hand" ? "Next hand" : last ? "See the summary" : "Next spot", h("kbd", "space")], mode === "hand" ? newHand : () => (dropHand(), last ? finish() : next())));
     scrollTo(0, 0);

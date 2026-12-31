@@ -229,11 +229,12 @@ export async function show(el) {
 
   /* how am I doing */
 
+  const hardWords = () => (a.tough?.n >= 20 && !a.tough.inAll ? `On your last ${a.tough.n} hard spots, which simple rules get wrong, you score ${a.tough.score}. Lower there is normal.` : "");
   function lead() {
     const d = direction(all);
     const early = a.hands < d.need; // direction() says how many it takes
     const score = a.hands >= ENOUGH ? ` So far you score ${a.score} of 100${a.tough ? (a.tough.inAll ? ", nearly all of it on hard spots, where lower is normal" : ", hard spots aside") : ""}. 100 is playing every spot the way the solver does.` : "";
-    const tough = a.tough?.n >= 20 && !a.tough.inAll ? ` On your last ${a.tough.n} hard spots, which simple rules get wrong, you score ${a.tough.score}. Lower there is normal.` : "";
+    const tough = hardWords() && ` ${hardWords()}`;
     const but = a.lean ? ` But it does not show that ${lower(leanSay(a.lean).head)}.` : "";
     const say = d.say === "few" ? (a.hands < ENOUGH ? "Just getting started" : "Too early to say if you are improving")
       : { up: "You are getting better", down: "Lately it has been harder going", same: "Holding steady" }[d.say];
@@ -241,7 +242,7 @@ export async function show(el) {
     const more = d.say === "few" ? (early ? `You have ${count(a.hands, "spot")}. From about ${d.need} on you will see here if you are getting better.` : "Your latest spots are too unlike the earlier ones to compare them fairly yet.") + score
       : `Your last ${d.late} spots score ${now} of 100, ${{ up: `up from ${was} on spots just as hard. That is more than luck explains.`, down: `down from ${was} on spots just as hard. A rest or an easier drill may help.`, same: `against ${was} before on spots just as hard. A gap that small can be chance.` }[d.say]}`;
     return h("div.pg-lead",
-      h("div.pg-top", h("h2", say), h("p", more + tough, but), h("div.pg-won", up && wonLine(up.works)), ROOM() && [easier(d), moods()]),
+      h("div.pg-top", h("h2", say), h("p", more, ROOM() && [tough, but]), h("div.pg-won", up && wonLine(up.works)), ROOM() && [easier(d), moods()]),
       ROOM() && over(), ROOM() && cost());
   }
   /** Haste, late hours, trusting a feeling: on a phone they come after the weakness. */
@@ -312,13 +313,15 @@ export async function show(el) {
     const chosen = !!up.plan?.wish;
     // Proven habits only, dearest first. What is no more than a sign is never named as a leak, only as what the week is about.
     const list = topLeaks(a, all, every, (m) => !onlySure() || !drills?.isSure || drills.isSure(m));
-    const shut = seen.leak === "";
+    // Under 800 px the open one would push the day's button below the first screen: there the three names come first, and a tap opens one.
+    const shut = seen.leak === "" || (seen.leak === null && list.length > 1 && !ROOM() && innerHeight < 800);
     const x = list.find((y) => y.id === seen.leak) || list[0];
     const few = a.hands < MANY;
     const rest = a.leaks.slice(MOST);
     const miss = x ? x.hands[0] : a.mistakes[0];
     const more = h("details.pg-ways", { open: seen.more, ontoggle: (e) => (seen.more = e.currentTarget.open) }, h("summary", x ? "What to do instead, and the numbers" : "More ways to work on it"),
       x && [h("p", h("b", "Do this instead: "), x.fix), x.figure && h("p.soft", x.figure), x.detail && h("p.soft", x.detail)],
+      !ROOM() && hardWords() && h("p.soft", hardWords()),
       up.plan && weekCost(up.plan) && h("p.soft", weekCost(up.plan)), // which answers it comes from; the week below only names the sum
       h("div.wrap", f && !x && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
         miss && !/^play/.test(miss.k) && h("button.btn", { type: "button", onclick: () => go("practice", { spot: miss }) }, "Play that hand again"),
@@ -341,6 +344,7 @@ export async function show(el) {
     seen.leak = open ? "" : id;
     body.querySelector(".pg-leak").replaceWith(next());
     body.querySelector(`[aria-controls="tl-${id}"]`)?.focus({ preventScroll: true });
+    if (!open) body.querySelector(`[aria-controls="tl-${id}"]`)?.closest("li").scrollIntoView({ block: "nearest" }); // the last one opens into the bar below
   }
   /** What starts a drill on one leak and nothing wider, or null when there is none that practice may deal now (trust.js). */
   async function drillOf(x) {

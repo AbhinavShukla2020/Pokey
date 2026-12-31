@@ -9,7 +9,7 @@
 //   again(list)              works out afresh the hands whose flop this device has solved since (flop-job.js)
 //   catchUp(list, hear)      works out many hands, one behind the other; a hand that is opened goes first
 import * as store from "./store.js";
-import { SEATS, STREETS, counts, grade, kindOf, margin, lateGrade } from "./model.js";
+import { SEATS, STREETS, counts, grade, kindOf, margin, lateGrade, LATE_LINE, ledTurn } from "./model.js";
 import { wrongFromLine } from "./menu.js";
 import { HandSolve, unsure } from "./hand-solve.js";
 import { follow as steps } from "./hand.js";
@@ -41,11 +41,15 @@ function long(y, x, hand, doc) {
   else if (x.street > 1 && y.from === "solver" && y.g) {
     const g = lateGrade(y.g, y.f, y.i, x.street, y.acts);
     if (g !== y.g) y = { ...y, g, said: undefined };
+    // Kept since the line above went to 4% and more, but with the old reason: that the solution can be off by so much. `m`: where it can, that reason stays the true one.
+    else if (g.near >= Math.max(LATE_LINE, y.m || 0) * y.pot && !g.ranges && !g.tied && !g.deep) y = { ...y, g: { ...g, ranges: "late" }, said: undefined };
   }
   // A flop graded before its pot had a line of its own (EARLY in menu.js).
   else if (x.street === 1 && y.from === "library" && counts(y.g) && y.g.score < 100 && y.g.share < wrongFromLine(hand.acts.slice(0, hand.n).map(String)) && y.f.filter((_, j) => kindOf(y.acts[j]) === kindOf(y.acts[y.i])).reduce((a, b) => a + b, 0) < 0.15)
     y = { ...y, g: { grade: "unsure", loss: null, share: null, score: 100, near: y.g.loss, ranges: true }, said: undefined };
-  const d = { kind: "postflop", key: "hand|" + x.at, drill: "hand", title: `${SEATS[hand.n][hand.hero]}, ${STREETS[x.street].toLowerCase()}`, street: x.street, board: x.step.board, pot: y.pot, toCall: y.call, seats: x.step.seats, hero: x.step.hero, history: x.step.history, acts: y.acts, freq: y.f, ev: y.e, view: null, ...(y.est && { estimate: true }) };
+  const led = x.street === 3 && x.step.seats.filter((s) => !s.folded).length === 2 && ledTurn(steps(hand).steps.slice(0, x.at).map((q) => q.act).filter(Boolean));
+  if (led) y = { ...y, g: null, said: undefined }; // no grade on such a river any more
+  const d = { ...(led && { led }), kind: "postflop", key: "hand|" + x.at, drill: "hand", title: `${SEATS[hand.n][hand.hero]}, ${STREETS[x.street].toLowerCase()}`, street: x.street, board: x.step.board, pot: y.pot, toCall: y.call, seats: x.step.seats, hero: x.step.hero, history: x.step.history, acts: y.acts, freq: y.f, ev: y.e, view: null, ...(y.est && { estimate: true }) };
   if (y.hint) d.hint = true;
   return { state: "done", d, from: y.from, chosen: y.i, g: y.i === null ? null : y.g || grade(d, y.i), kept: true, ...Object.fromEntries(EXTRA.filter((k) => y[k] !== undefined).map((k) => [k, y[k]])) };
 }

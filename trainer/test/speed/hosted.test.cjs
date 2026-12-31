@@ -5,6 +5,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
+const { ours } = require("./ours.cjs");
 const pw = require("playwright");
 const web = path.join(__dirname, "../../web");
 process.exitCode = 1; // until the end is reached: a host that does not start would otherwise end this quietly, as if all were well
@@ -65,10 +66,10 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
         await there(".study .grid13", `Study shows the chart at ${stack} bb`);
         await says(".tiles", "Raise[\\s\\S]*\\d", "with its numbers");
       }
-      const [flop, pot] = await p.evaluate(async () => {
-        const at = (f) => import(new URL("js/" + f, document.baseURI).href);
-        return [(await (await at("tree.js")).libraryIndex())[0], (await (await at("multiway-lib.js")).multiIndex())[0].file];
-      });
+      const [flop, pot] = await p.evaluate(async ([tree, multi]) => {
+        const at = ([f, n]) => import(new URL(f, document.baseURI).href).then((m) => m[n]);
+        return [(await (await at(tree)).libraryIndex())[0], (await (await at(multi)).multiIndex())[0].file];
+      }, [ours(app, "tree.js"), ours(app, "multiway-lib.js")]);
       await go("study", { mode: "flops", id: flop.id });
       await there(".study .grid13 [data-k]:not(.off)", "Study opens a stored flop");
       await go("study", { mode: "multi" });

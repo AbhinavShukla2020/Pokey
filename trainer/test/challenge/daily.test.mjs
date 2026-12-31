@@ -44,6 +44,13 @@ test("the app finds a day by its date, and a day that was never written is none"
   assert.deepEqual([x.day, x.hands.length], [days[0], 10]);
   assert.equal(await D.tenOf("2099-01-01"), null);
 });
+test("a run keeps the hands it was begun with when the list of its day was written again", async () => {
+  const [a, b] = [await D.tenOf(days[0]), await D.tenOf(days[1])];
+  assert.equal(await D.tenFor({ day: days[0], code: a.code }), a);
+  const old = await D.tenFor({ day: days[0], code: b.code });
+  assert.deepEqual(old.hands, b.hands);
+  assert.ok(old.hands.every((_, q) => old.streets(q) === undefined), "no street of other hands");
+});
 test("the text to send says how it went and nothing about the hands", () => {
   const ks = [{ kind: "fold", cost: 0 }, { kind: "call", cost: 0.1 }];
   const hands = Array.from({ length: 10 }, (_, q) => (q === 9 ? { q, out: true } : { q, ks, did: q % 3 ? 0 : 1, hard: q > 6 }));

@@ -1,4 +1,4 @@
-// How whole hands come and how players do in them who always do the same.   node test/practice/whole-hand-count.mjs [hands] [solver|check|call|fold|raise|random] [hard]
+// How whole hands come and how players do in them who always do the same.   node test/practice/whole-hand-count.mjs [hands] [solver|check|call|fold|raise|tight|stay|push|random] [hard]
 import { load, stop } from "../tutor/app.mjs";
 const [N, who = "solver", hard] = [+process.argv[2] || 40, process.argv[3], process.argv[4] === "hard"];
 const L = await load("lean.js");
@@ -15,6 +15,9 @@ const PLAY = {
   raise: (d) => { const i = d.acts.findIndex((a) => M.isAggro(a) && !a.allin); return i >= 0 ? i : Math.max(has(d, "c"), 0); },
   // Opens and defends as the solver does, then never puts in another chip.
   tight: (d) => (d.street ? PLAY.check(d) : PLAY.best(d)),
+  // The same before the flop, and after it always the call, or always the bet or raise.
+  stay: (d) => (d.street ? PLAY.call(d) : PLAY.best(d)),
+  push: (d) => (d.street ? PLAY.raise(d) : PLAY.best(d)),
   random: (d) => Math.floor(Math.random() * d.acts.length),
 };
 const n = { ends: {}, seat: {}, streets: {}, per: [0, 0, 0, 0], ok: [0, 0, 0, 0], score: [0, 0, 0, 0], hands: 0, clean: 0, judged: 0, hard: 0, picked: 0 };

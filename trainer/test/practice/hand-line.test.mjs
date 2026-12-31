@@ -58,6 +58,14 @@ test("a hand without a mistake is told by what carried it", () => {
   assert.equal(id([x(1, "check"), x(2, "check")]), "quiet");
   assert.equal(id([x(1, "check"), x(3, "raise", "raise", { aim: "bluff" })]), "bluff");
 });
+test("a play without a verdict keeps the head from saying the opposite", () => {
+  const open = { sure: false };
+  assert.equal(id([x(0, "raise"), x(1, "check"), x(2, "call", "call", open), x(3, "call", "call", open)]), "fine");
+  assert.equal(id([x(0, "raise"), x(1, "check")]), "fine", "a raise before the flop is no bet that was stopped");
+  assert.equal(id([x(1, "raise"), x(2, "check"), x(3, "call", "call", open)]), "fine");
+  assert.equal(id([x(1, "raise"), x(2, "check"), x(3, "check", "check", open)]), "brake");
+  assert.equal(id([x(1, "check"), x(2, "check"), x(3, "call", "call", open)]), "fine");
+});
 test("nothing is claimed where nothing was sure, and luck is called luck", () => {
   const none = L.lessonOf([x(1, "call", "call", { sure: false }), x(2, "call", "call", { sure: false })], { won: -40 });
   assert.equal(none.id, "none");
