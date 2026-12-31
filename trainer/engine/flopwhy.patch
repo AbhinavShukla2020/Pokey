@@ -1,0 +1,192 @@
+diff -ruN -x target -x Cargo.lock fwbase/bot/src/solver/against.rs fw/bot/src/solver/against.rs
+--- fwbase/bot/src/solver/against.rs	2026-12-31 11:41:48
++++ fw/bot/src/solver/against.rs	2026-12-31 11:43:32
+@@ -49,7 +49,7 @@
+     p: usize,
+     /// A play of less than this share of the range was not worked out by the other side.
+     rare: f32,
+-    sides: RefCell<HashMap<(u8, usize), std::rc::Rc<Vec<f32>>>>,
++    sides: RefCell<HashMap<(usize, usize, usize), std::rc::Rc<Vec<f32>>>>,
+ }
+ 
+ fn has(h: &Hand, c: u8) -> bool {
+@@ -76,6 +76,40 @@
+             .collect()
+     }
+ 
++    /// The part of the pot the hand wins at a showdown from here: over every card still to come where the board is not full.
++    fn side(&self, s: usize, slot: usize, hand: usize) -> std::rc::Rc<Vec<f32>> {
++        if let Some(x) = self.sides.borrow().get(&(s, slot, hand)) {
++            return x.clone();
++        }
++        let board = mask(&self.s.spot.board) | self.s.slot_mask(s, slot);
++        let h = &self.s.hands[self.p][hand];
++        let mine = bit(h.a) | bit(h.b);
++        let v = if s + self.s.street == 3 {
++            self.wins(board, hand)
++        } else {
++            let mut sum = vec![0.0f32; self.s.hands[1 - self.p].len()];
++            let mut n = 0.0;
++            if s + self.s.street == 2 {
++                for c in (0..52u8).filter(|&c| (board | mine) & bit(c) == 0) {
++                    sum.iter_mut().zip(self.wins(board | bit(c), hand)).for_each(|(s, x)| *s += x);
++                }
++                n += 44.0;
++            } else {
++                for c in (0..52u8).filter(|&c| (board | mine) & bit(c) == 0) {
++                    for d in (0..c).filter(|&d| (board | mine) & bit(d) == 0) {
++                        sum.iter_mut().zip(self.wins(board | bit(c) | bit(d), hand)).for_each(|(s, x)| *s += x);
++                    }
++                }
++                n += 990.0;
++            }
++            sum.iter_mut().for_each(|x| *x /= n);
++            sum
++        };
++        let v: std::rc::Rc<Vec<f32>> = v.into();
++        self.sides.borrow_mut().insert((s, slot, hand), v.clone());
++        v
++    }
++
+     /// Values against each of their hands after action `a`, and the weight of those whose play is not known.
+     fn after(&self, n: &Node, a: usize, at: &At, me: &[f32], foe: &[f32]) -> Option<(Vec<f32>, f32)> {
+         let s = self.s;
+@@ -143,7 +177,6 @@
+     /// Over all river cards.
+     fn cards(&self, k: &Node, at: &At, me: &[f32], foe: &[f32]) -> Option<(Vec<f32>, f32)> {
+         let (s, p, q) = (self.s, self.p, 1 - self.p);
+-        let board = mask(&s.spot.board);
+         let mut out = vec![0.0; foe.len()];
+         let mut loose = 0.0;
+         for (c, eq) in s.reps(at.s, at.slot) {
+@@ -157,8 +190,9 @@
+                 let turn = |who: usize, from: &[f32]| -> Vec<f32> {
+                     (0..from.len()).map(|i| if has(&s.hands[who][i], c) { 0.0 } else { from[to(who, i)] }).collect()
+                 };
+-                let side = self.sides.borrow_mut().entry((c, hand)).or_insert_with(|| self.wins(board | bit(c), hand).into()).clone();
+-                let there = At { s: at.s + 1, slot: c as usize, hand, side: &side };
++                let slot = if at.s == 0 { c as usize } else { at.slot * 52 + c as usize };
++                let side = self.side(at.s + 1, slot, hand);
++                let there = At { s: at.s + 1, slot, hand, side: &side };
+                 let (v, l) = self.worth(k, &there, &turn(p, me), &turn(q, foe))?;
+                 loose += l;
+                 for i in 0..foe.len() {
+@@ -170,7 +204,7 @@
+             }
+         }
+         // Neither player's two cards can come.
+-        let left = (52 - s.spot.board.len() - 4) as f32;
++        let left = (52 - s.spot.board.len() - at.s - 4) as f32;
+         out.iter_mut().for_each(|x| *x /= left);
+         Some((out, loose / left))
+     }
+@@ -180,7 +214,7 @@
+     /// See [`Against`]. For a decision on the street the solve began with, turn or river; None elsewhere, for a hand that is not in the
+     /// range the solve was given, and once an opponent was modelled.
+     pub fn against(&self, path: &[usize], combo: usize, rare: f32) -> Option<Against> {
+-        if self.street < 2 || self.foe.is_some() {
++        if self.foe.is_some() {
+             return None;
+         }
+         let mut reach = [0, 1].map(|p: usize| self.hands[p].iter().map(|h| h.w).collect::<Vec<f32>>());
+@@ -205,18 +239,7 @@
+             return None;
+         }
+         let w = Walk { s: self, p, rare, sides: Default::default() };
+-        let board = mask(&self.spot.board);
+-        let side = if self.street == 3 {
+-            w.wins(board, hand)
+-        } else {
+-            // All-in on the turn: every river card counts the same.
+-            let mut sum = vec![0.0f32; foe.len()];
+-            for c in (0..52u8).filter(|&c| (board | bit(a) | bit(b)) & bit(c) == 0) {
+-                sum.iter_mut().zip(w.wins(board | bit(c), hand)).for_each(|(s, x)| *s += x);
+-            }
+-            sum.iter_mut().for_each(|x| *x /= 44.0);
+-            sum
+-        };
++        let side = w.side(0, 0, hand);
+         let at = At { s: 0, slot: 0, hand, side: &side };
+         let sig = self.average(0, 0, n)?;
+         let keep: Vec<usize> = (0..foe.len()).filter(|&i| foe[i] > 0.0).collect();
+@@ -251,7 +274,7 @@
+     /// most rivers are looked up in others.
+     #[test]
+     fn adds_up_to_the_value_of_a_play() {
+-        for (board, stacks) in [("Th9h4c2d", 1500), ("Th9h4h2h", 900), ("QsTd5s8s", 4000), ("AcKc7d2d", 2500), ("Th9h4c2dKs", 2000)] {
++        for (board, stacks) in [("Th9h4c2d", 1500), ("Th9h4h2h", 900), ("QsTd5s8s", 4000), ("AcKc7d2d", 2500), ("Th9h4c2dKs", 2000), ("Th9h4c", 700), ("Kh8h3h", 900)] {
+             let spot = Spot {
+                 board: parse_cards(board).unwrap(),
+                 pot: 600,
+@@ -263,7 +286,7 @@
+                 rake: Rake::MICRO,
+             };
+             let mut s = Solver::new(spot, &Sizes::default(), &[]).unwrap();
+-            s.solve(120, Duration::from_secs(60), 0.0);
++            s.solve(if board.len() == 6 { 25 } else { 120 }, Duration::from_secs(60), 0.0);
+             let mut n = 0;
+             for path in [vec![], vec![0], vec![1], vec![0, 1]] {
+                 let steps: Vec<Step> = path.iter().map(|&i| Step::Act(i)).collect();
+diff -ruN fwbase/trainer/engine/src/bin/flopwhy.rs fw/trainer/engine/src/bin/flopwhy.rs
+--- fwbase/trainer/engine/src/bin/flopwhy.rs	1969-12-31 16:00:00
++++ fw/trainer/engine/src/bin/flopwhy.rs	2026-12-31 12:57:39
+@@ -0,0 +1,59 @@
++//! flopwhy OUT.json FILE.bin HANDS [SEED]: solves a stored flop again as it was and writes what each play is worth against each single hand.
++use pokey_bot::cards::*;
++use pokey_bot::game::Rake;
++use pokey_bot::solver::*;
++use serde_json::{json, Value};
++use std::io::Read;
++use std::time::{Duration, Instant};
++fn main() {
++    let a: Vec<String> = std::env::args().collect();
++    let raw = std::fs::read(&a[2]).unwrap();
++    let mut b = vec![];
++    if raw[0] == 0x1f { flate2::read::GzDecoder::new(&raw[..]).read_to_end(&mut b).unwrap(); } else { b = raw; }
++    let n = u32::from_le_bytes(b[..4].try_into().unwrap()) as usize;
++    let h: Value = serde_json::from_slice(&b[4..4 + n]).unwrap();
++    let data = &b[4 + n..];
++    let list = |k: &str, p: usize| h[k][p].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect::<Vec<f64>>();
++    let ranges = [0, 1].map(|p| { let mut r = vec![0.0f32; 1326]; list("hands", p).iter().zip(list("weights", p)).for_each(|(&c, w)| r[c as usize] = w as f32 / 1000.0); r });
++    let bet = &h["betting"];
++    let menu = |k: &str| [0, 1, 2].map(|s| bet[k][s].as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32).collect::<Vec<f32>>());
++    let sizes = Sizes { bet: menu("bet"), raise: menu("raise"), allin_spr: bet["allin"].as_f64().unwrap() as f32, max_raises: bet["raises"].as_u64().unwrap() as u8 };
++    let cents = |k: &str| (h[k].as_f64().unwrap() * 100.0).round() as i32;
++    let spot = Spot { board: parse_cards(h["board"].as_str().unwrap()).unwrap(), pot: cents("pot"), stacks: [cents("stack"); 2], bets: [0; 2], to_act: 0, raises: 0, ranges, rake: Rake::MICRO };
++    let mut s = Solver::new(spot, &sizes, &[]).unwrap();
++    if h["bits"] == 16 { s = s.with_width(Width::Half); }
++    eprintln!("{} needs {:.1} GB, took {} rounds, {} s", a[2], s.memory() as f64 / 1e9, h["iters"], h["secs"]);
++    if a.len() > 5 { return; }
++    let t = Instant::now();
++    let far = s.solve(h["iters"].as_u64().unwrap() as u32, Duration::from_secs(5400), 0.0);
++    eprintln!("solved: {} rounds, {:.0} s, exploit {}", s.iters, t.elapsed().as_secs_f64(), far);
++    let want: usize = a[3].parse().unwrap();
++    let seed: usize = a.get(4).map_or(1, |x| x.parse().unwrap());
++    let mut out = vec![];
++    for path in [vec![], vec![0usize]] {
++        let steps: Vec<Step> = path.iter().map(|&i| Step::Act(i)).collect();
++        let pr = s.prospects(&steps).unwrap();
++        let node = h["nodes"].as_array().unwrap().iter().find(|x| x["s"] == json!(path)).unwrap();
++        let (p, off, na) = (node["p"].as_u64().unwrap() as usize, node["off"].as_u64().unwrap() as usize, node["acts"].as_array().unwrap().len());
++        assert_eq!(na, pr.acts.len());
++        let kept = list("hands", p);
++        // How near this is to the stored flop.
++        let (mut d, mut w, mut worst, mut e) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
++        for x in &pr.hands { let i = kept.iter().position(|&c| c as usize == x.combo).unwrap(); for k in 0..na { let f = data[off + k * kept.len() + i] as f64 / 200.0; let q = off + na * kept.len() + 2 * (k * kept.len() + i); let v = i16::from_le_bytes([data[q], data[q + 1]]); let g = (f - x.strategy[k] as f64).abs(); d += g * x.reach as f64; if v != i16::MIN { e += (v as f64 / 100.0 - x.values[k] as f64 / 100.0).abs() * x.reach as f64; } if x.reach > 0.1 { worst = worst.max(g); } } w += x.reach as f64 * na as f64; }
++        eprintln!("{path:?}: frequencies {:.4} apart on average, worst {:.3}; values {:.4} bb", d / w, worst, e / w);
++        // Hands by a fixed step through the range, so that every kind comes.
++        let live: Vec<_> = pr.hands.iter().filter(|x| x.reach >= 0.25 && { let best = x.values[1..].iter().cloned().fold(f32::MIN, f32::max); (best - x.values[0]).abs() > 0.015 * cents("pot") as f32 }).collect();
++        eprintln!("{path:?}: {} of {} hands differ clearly", live.len(), pr.hands.len());
++        let t = Instant::now();
++        for j in 0..want.min(live.len()) {
++            let x = live[(j * live.len() / want.min(live.len()) + seed * 7) % live.len()];
++            let Some(g) = s.against(&path, x.combo, 0.05) else { continue };
++            let all: f32 = g.foe.iter().map(|f| f.1).sum();
++            let plays: Vec<Value> = g.plays.iter().map(|y| y.as_ref().map_or(Value::Null, |y| json!({"loose": y.loose, "deals": y.deals, "worth": y.worth.iter().map(|v| (v / 100.0 * 1e4).round() / 1e4).collect::<Vec<f32>>(),
++                "by": y.replies.iter().map(|r| json!({"t": format!("{:?}", r.act), "p": r.often.iter().map(|v| (v * 1e4).round() / 1e4).collect::<Vec<f32>>(), "v": r.worth.iter().map(|v| (v / 100.0 * 1e4).round() / 1e4).collect::<Vec<f32>>()})).collect::<Vec<_>>()}))).collect();
++            out.push(json!({"id": h["id"], "path": path, "combo": x.combo, "reach": x.reach, "freq": x.strategy, "ev": x.values.iter().map(|v| v / 100.0).collect::<Vec<f32>>(), "foe": g.foe.iter().map(|f| json!([f.0, f.1 / all])).collect::<Vec<_>>(), "acts": plays}));
++        }
++        eprintln!("{path:?}: hands taken apart in {:.0} s", t.elapsed().as_secs_f64());
++    }
++    std::fs::write(&a[1], serde_json::to_string(&out).unwrap()).unwrap();
++}
