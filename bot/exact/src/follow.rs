@@ -378,13 +378,38 @@ fn outside(costs: &str, ranges: &str) {
     };
     let bk = Buckets::near(&board);
     let deals = (ENOUGH[0].0 as usize / 8).max(120);
+    // MORE=16: so many times the rounds of a device.
+    let more: u32 = std::env::var("MORE").map_or(1, |x| x.parse().unwrap());
     let runs: Vec<_> = [1, 2].iter().map(|&seed| {
         let m = Multi::with_menu(s, &board, &ranges, Rake::MICRO, 4000, &menu).unwrap();
-        m.solve(&bk, ENOUGH[0].0, Duration::from_secs(36_000), seed);
+        m.solve(&bk, more * ENOUGH[0].0, Duration::from_secs(36_000), seed);
         let (a, b) = (m.worth_then(&bk, deals, 5, Then::Average), m.worth_then(&bk, deals, 5, Then::Best));
         (m, a, b)
     }).collect();
     println!("{} {} decisions, {} without outside figures", part("board"), runs[0].0.nodes.len(), runs[0].0.states().iter().filter(|(p, _)| { let mut t = vec![]; (0..p.len()).for_each(|i| t.push(runs[0].0.at(&p[..i]).acts[p[i]])); !acts.contains_key(&name(&t)) }).count());
+    // WATCH=x:900:QhTh follows one play: its price, and what the others do about it.
+    if let Ok(w) = std::env::var("WATCH") {
+        let x: Vec<&str> = w.split(':').collect();
+        let c = { let c = parse_cards(x[2]).unwrap(); combo(c[0], c[1]) };
+        for (m, a, b) in &runs {
+            for (path, t) in m.states() {
+                let mut hist = vec![];
+                (0..path.len()).for_each(|i| hist.push(m.at(&path[..i]).acts[path[i]]));
+                let at = name(&hist);
+                let node = m.at(&path);
+                if at == x[0] {
+                    let i = m.combos(node.player).iter().position(|&y| y == c).unwrap();
+                    let k = m.combos(node.player).len();
+                    let id = m.ids()[&path];
+                    println!("    {at}: {}", node.acts.iter().enumerate().map(|(j, y)| format!("{} {:.0}% of the time, worth {:.1} as learned, {:.1} at best", say(y, &t), 100.0 * m.strategy(&path, c).unwrap()[j], a[id].ev[j * k + i] / pot as f32 * 100.0, b[id].ev[j * k + i] / pot as f32 * 100.0)).collect::<Vec<_>>().join("; "));
+                } else if at.starts_with(&format!("{}.{}", x[0], x[1])) && path.len() <= 4 {
+                    let hands = m.combos(node.player);
+                    let w: f32 = hands.iter().map(|&h| ranges[node.player][h]).sum();
+                    println!("      after {at}, player {}: {}", node.player, node.acts.iter().enumerate().map(|(j, y)| format!("{} {:.1}%", say(y, &t), 100.0 * hands.iter().map(|&h| ranges[node.player][h] * m.strategy(&path, h).unwrap()[j]).sum::<f32>() / w)).collect::<Vec<_>>().join(", "));
+                }
+            }
+        }
+    }
     for (what, best) in [("today", false), ("mended", true)] {
         for (which, calls) in [("all", false), ("checks and calls", true)] {
             for rule in ["the app's line, one solve", "over 20% in both solves"] {
