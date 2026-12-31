@@ -143,6 +143,9 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   practice (`answersOf()`) and asks `analyse()`; nothing is stored among the practice answers or counted with them. Left out: estimates, grades in doubt, hands the charts
   hardly ever have there, and everything from the first guessed bet size on. A pattern has to be proven by `patterns.js` and to have gone wrong in `CASES` different hands.
   Until then `more` says how many hands it would take: the player's own answers are repeated until the same test is sure. Shown on My hands, with one line on Progress.
+  **Your table beside the solver:** `countedOf(hand)` gives what was done and the solver's shares for the same cards, `besideSolver()` compares them by kind of spot, `ownLeaks().beside` holds the lines. Limits are those of `lean.js`;
+  only lines and flops of `sureLine()` (trust.js) count, where the hand is 100 bb deep in effect, also decisions without a grade, and none of a running session. That somebody folds too rarely, calls or bets too much is told from
+  imported hands only: folded hands are seldom entered from memory. A line that says the same as a pattern (`sameThing()`) stands with it. No win rate and no amount per hour is ever shown there.
 * **Finding hands again.** `js/hand-filter.js` (pure): `entryOf(x, tags)` says what a kept hand can be found by, `find(entries, filter, sort)` which fit and for which decision, `said(filter)` the filter in words, `drillsOf(entry, hit)` drills
   of like spots. `WRONG` are the grades that count as a mistake; close, uncertain and ungraded decisions never do, and a new grade has to be sorted in there. A street and a grade have to meet in one decision. `js/hand-list.js` draws bar, filter and rows
   on My hands; practice answers appear only when asked for. A hand without its answers after the flop is named, not passed over. `js/hand-tags.js` keeps the player's tags.
@@ -276,7 +279,10 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   `fixed` former ones that seem gone (too unreliable to show: 10% of simulated players who changed nothing get it, 15% of those who improved); `moods` haste and late hours. Each leak has `sure`, `fix`, `topic`, `drills`.
 * `js/finding-words.js`: a finding in plain words, `plainly(id) -> {what, why}`, and `examples(id, all)`, the player's own hands of that kind. A new entry in `LIST` of
   `patterns.js` or in `crowd.js` needs words there (`test/progress/words.test.mjs`). `what` never says how often or how sure: `figure` and `detail` of the finding do.
-* Progress: the first screen of a phone (390 x 844) holds how it goes, the weakness with one hand, and one button; everything else is a row to open. `test/progress/screen.test.cjs` checks it.
+* `js/top-leaks.js`: "Your three biggest leaks", the card on Progress. `topLeaks(a, all, every)` takes proven leaks only, in the order of `costFirst()`, and the lean last (it has no price). Early signs are never
+  named there, only as what the week is about. One is open at a time: the habit, the reason in words, two of the player's own hands (`go("practice", {attempt, from: "progress"})`) and a drill on just that, or
+  a line that there is none practice may deal (`trust.js`). Figures and "Do this instead" are in the row below. With nothing proven it names nothing.
+* Progress: the first screen of a phone (390 x 844) holds how it goes, a leak with the player's hands, and the day's next step; everything else is a row to open. `test/progress/screen.test.cjs` checks it.
 * `js/how-exact.js`: how far to trust a pot with three or more players, `howExact(v) -> {id, tag, say}`, the same four words in Study, Practice and More. The figure behind it is `exactness()`.
 * `js/patterns.js` decides what is proven: a kind of mistake made clearly more often than the player's others, spots of the same price compared.
   `compareSets(now, before)` compares like with like; use it wherever the app says better or worse, never two plain averages.

@@ -54,6 +54,8 @@ const seed = (p, n, every) => p.evaluate(async ([n, every]) => {
     await p.waitForSelector(".hh-habit .btn.main");
     ok(await fits(), at + "it fits");
     await shot("own-many");
+    const beside = (await p.locator(".hh-habits").innerText()).replace(/\s+/g, " ");
+    ok(!/undefined|NaN|per hour|win rate/.test(beside) && /with the same cards|Your table beside the solver/i.test(beside), at + "the table beside the solver, or how far it is: " + beside.slice(0, 700));
     const n = +/See (\d+) hands/.exec(many)[1];
     await p.click(".hh-habit .btn:not(.main)");
     await p.waitForFunction((k) => document.querySelectorAll(".hands .hand-row").length === Math.min(40, k), n);
