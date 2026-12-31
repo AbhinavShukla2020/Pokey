@@ -11,7 +11,7 @@
 import { bb, sum } from "./util.js";
 import { COMBOS, classCombos, className, prettyAll, read } from "./cards.js";
 import { HINT_SAY, ROUGH, disorder, isAggro, kindOf, mainOf, offLine, preKey, preflopDecision, preflopMix, price } from "./model.js";
-import { SAY, own, plain, times, verb } from "./plain.js";
+import { SAY, nuts, own, plain, times, verb } from "./plain.js";
 import { MARKED_PLAYS, NO_MARK } from "./how-exact.js";
 
 /** From which share on a word is used. */
@@ -126,7 +126,7 @@ function certain(d, name) {
   const hold = d.toCall > 0 ? `the hands ${d.meet.foe} ${d.seats[d.hero.seat].bet > 0.01 ? "raises" : "bets"} here` : `${d.meet.foe}'s hands`;
   const s = cap(me[0]);
   const [is, beats] = [verb(me, "is", "are"), verb(me, "beats", "beat")];
-  return `${first} ${b >= SAY.nearlyAll ? `${s} ${beats} almost all of ${hold}.` : b >= SAY.most ? `${s} ${is} ahead of most of ${hold}.` : b >= SAY.half ? `${s} ${beats} about half of ${hold}.` : b >= SAY.few ? `${s} ${is} behind most of ${hold}.` : `${s} ${beats} almost none of ${hold}.`}`;
+  return `${first} ${b > 0.98 && nuts(d) ? `No hand beats ${me[0]} ${d.street < 3 ? "right now" : "here"}.` : b >= SAY.nearlyAll ? `${s} ${beats} almost all of ${hold}.` : b >= SAY.most ? `${s} ${is} ahead of most of ${hold}.` : b >= SAY.half ? `${s} ${beats} about half of ${hold}.` : b >= SAY.few ? `${s} ${is} behind most of ${hold}.` : `${s} ${beats} almost none of ${hold}.`}`;
 }
 
 const SET = { title: "Your own strategy", text: "You set how this range plays, so there is no reason of the solver's to give. Follow an action to see the best answer to it.", kind: "set" };
@@ -272,7 +272,7 @@ async function sayPost(at) {
     const did = v.bets[v.player] > 0.01 ? "raise" : "bet";
     const t = f.theirs;
     const rest = v.street < 3 ? " yet" : "";
-    said.push(`${what}.`, t.big >= 0.5 ? `${foe} ${did}s mostly with two pair or better here.` : t.big + t.top >= WORD.most ? `${foe} ${did}s mostly with top pair or better here.` : t.none >= 0.5 ? `More than half of the hands ${foe} ${did}s here have no pair${rest}.` : t.none >= 0.25 ? `${foe} ${did}s with good hands here, but also with plenty that have no pair${rest}.` : `${foe} mostly has a pair or better for this ${did}.`,
+    said.push(`${what}.`, t.big >= 0.55 ? `${foe} ${did}s mostly with two pair or better here.` : t.big + t.top >= WORD.most ? `${foe} ${did}s mostly with top pair or better here.` : t.none >= 0.5 ? `More than half of the hands ${foe} ${did}s here have no pair${rest}.` : t.none >= 0.25 ? `${foe} ${did}s with good hands here, but also with plenty that have no pair${rest}.` : `${foe} mostly has a pair or better for this ${did}.`,
       `For ${bb(toCall)} bb you can win ${bb(p.win)} bb, so a call has to win ${times(p.need)}${v.street < 3 && v.stacks.every((x, i) => x - (i === v.player ? toCall : 0) > 0.01) ? ", before any later bets" : ""}.`, groups(f.kinds, v.acts, f.by.fold >= WORD.nearly ? "fold" : null));
   } else {
     const bets = f.by.raise || 0;

@@ -11,7 +11,7 @@ import { under, verdict as judged } from "./honest.js";
 import { sum } from "./util.js";
 import { COMBOS, combo, rank, read } from "./cards.js";
 import { isAggro, price, counts, grade } from "./model.js";
-import { draw, hope, own, priced, times, verb } from "./plain.js";
+import { draw, hope, nuts, own, priced, times, verb } from "./plain.js";
 import { against, closest, ends, markedPlays, scene, side } from "./multiway-read.js";
 import { and, byKind, CHECKING, judge, kindOf, NUMBERS } from "./multiway-lib.js";
 import { strength } from "./dealer.js";
@@ -141,6 +141,7 @@ function stand(d, t) {
   const dr = d.street < 3 && draw(read(d.hero.cards, d.board));
   const n = t.foes.length;
   if (dr && t.ahead < SAY.less) return `${s} ${is} usually behind for now, but ${hope(d, dr)}.`;
+  if (t.ahead > 0.98 && nuts(d)) return `No hand beats ${me[0]} ${d.street === 3 ? "here" : "right now"}.`;
   if (t.ahead >= SAY.sure) return now(`${me[0]} ${is} almost always the best hand.`);
   if (t.ahead >= SAY.more) return now(`${me[0]} ${is} ahead of ${crowd(d, t)} more often than not.`);
   // The point of these pots: good enough against one, not good enough against all of them.
@@ -163,9 +164,10 @@ function folds(d, t, b, i) {
   if (t.foes.length > 1 && b.all < need - SAY.spare) return b.all < 0.06 ? `A bluff has to get past ${them(d, t)}, and they hardly ever all fold.` : `A bluff has to get past ${them(d, t)}, and that works only ${times(b.all)}.`;
   return "";
 }
-const behind = (d) => {
+/** What a call may still cost: no word for somebody who raised. */
+const behind = (d, i) => {
   const l = d.multi.node.behind;
-  return l.length && d.toCall > 0 ? `${names(d, l)} can still raise behind you, so a call may cost more than it looks.` : "";
+  return l.length && d.toCall > 0 && !isAggro(d.acts[i]) ? `${names(d, l)} can still raise behind you, so a call may cost more than it looks.` : "";
 };
 
 /** The hands of the player who bet or raised last: {name, raise, list}, or null. */
@@ -246,7 +248,9 @@ function reasons(d, t, best, i) {
   // Far from the price there is no need to do the sum.
   if (k === "f") return [first, /no pair/.test(they) ? "" : they, // that they often have nothing would speak for a call
     x.eq !== null && x.eq < SAY.far * need ? far(d) : fair < 0 ? `${priced(d)}, and against ${them(d, t)} you do not get there.` : odd?.loses ? "The price looks good enough, but more bets are still to come, and with them a call loses money." : !ends(d) && x.eq !== null && x.eq - need < 0.04 ? "The price is only just about right, and more bets can still follow." : "",
-    crowded(d) === "price" && third(d), behind(d)].filter(Boolean);
+    crowded(d) === "price" && third(d), behind(d, i)].filter(Boolean);
+  // Beside a raise that was wrong, who goes on against it says more than the price of a call.
+  if (isAggro(d.acts[i]) && b?.better >= SAY.calls && calls(b, raise)) return [first, calls(b, raise)];
   return [first, /no pair/.test(they) && they,
     fair > 0 ? `${weak ? `But y${priced(d).slice(1)}` : priced(d)}, and even against ${them(d, t)} you do.`.replace("even against", t.foes.length > 1 ? "even against" : "against") : odd && !odd.loses ? "The price alone is a little short, but the betting still to come makes up for it." : fair === 0 ? "The price is about right." : "",
     scene(v).called > 0 && "Somebody has called already, so there is more in the pot for the same price."].filter(Boolean);
@@ -353,7 +357,7 @@ function markedText(d, i, t, opt) {
   const wrong = counts(grade(d, i, opt));
   const about = wrong ? i : d.marks.find((j) => against1(d, t, j)) ?? d.marks[0];
   return [wrong ? `${cap(ING[d.acts[i].t])} is a big mistake here.` : d.marks.length ? `Marked as a big mistake for this hand: ${markedPlays(d)}.` : "No play is marked as a big mistake for this hand.",
-    about === undefined ? "" : (["f", "c"].includes(d.acts[about].t) && (crowded(d) === "price" ? d.acts[about].t === "c" : d.acts[about].t === "f") && third(d)) || against1(d, t, about), stand(d, t), d.marks.some((j) => d.acts[j].t === "f") ? "" : behind(d)]; // beside a wrong fold, a word against calling would take the lesson back
+    about === undefined ? "" : (["f", "c"].includes(d.acts[about].t) && (crowded(d) === "price" ? d.acts[about].t === "c" : d.acts[about].t === "f") && third(d)) || against1(d, t, about), stand(d, t), d.marks.some((j) => d.acts[j].t === "f") ? "" : behind(d, i)]; // beside a wrong fold, a word against calling would take the lesson back
 }
 
 export function plainMulti(d, i, opt = {}) {
@@ -367,12 +371,12 @@ export function plainMulti(d, i, opt = {}) {
   };
   if (d.marks) return out("marked", markedText(d, i, t, opt), null);
   const best = d.ev.indexOf(Math.max(...d.ev));
-  if (v.doubt === null) return out("rough", [v.notYet === CHECKING ? CHECKING : `Take this answer as uncertain. ${v.notYet || v.many < 3 ? "In a spot like this" : "With this many players"} our solution is too rough to say which choice is right.`, stand(d, t), behind(d)], null);
+  if (v.doubt === null) return out("rough", [v.notYet === CHECKING ? CHECKING : `Take this answer as uncertain. ${v.notYet || v.many < 3 ? "In a spot like this" : "With this many players"} our solution is too rough to say which choice is right.`, stand(d, t), behind(d, i)], null);
   // Behind by exactly as much as the solution can be off is not graded either (values are rounded), so it is said here too.
   const near = closest(d, i) < 0 && KIND(d.acts[i]) !== KIND(d.acts[best]) && !counts(grade(d, i, opt)) ? i : closest(d, i);
   if (near >= 0) {
-    if (!(d.limits[near] < 1e3)) return out("unseen", [`Our solver hardly looked at ${ING[d.acts[near].t]} here, so we cannot say how good it is.`, stand(d, t), behind(d)], null);
-    return out("near", [`${cap(ING[d.acts[best].t])} and ${ING[d.acts[near].t]} are too close here for our solution to tell apart, so neither counts as a mistake.`, stand(d, t), behind(d)], null);
+    if (!(d.limits[near] < 1e3)) return out("unseen", [`Our solver hardly looked at ${ING[d.acts[near].t]} here, so we cannot say how good it is.`, stand(d, t), behind(d, i)], null);
+    return out("near", [`${cap(ING[d.acts[best].t])} and ${ING[d.acts[near].t]} are too close here for our solution to tell apart, so neither counts as a mistake.`, stand(d, t), behind(d, i)], null);
   }
   const wrong = judge(d.ev, d.limits, i).sure;
   const why = reasons(d, t, best, i);

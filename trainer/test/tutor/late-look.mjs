@@ -1,6 +1,6 @@
 // The built-in words under turn and river answers, over hands that were solved ahead (data/late): the question, the solver's figures worked out beside them, and what a player reads after a right
 // answer, a wrong one and a wrong size. For reading by eye.
-//   short.sh nice node test/tutor/late-look.mjs [hands per drill, default 8] [seed] [one drill id]
+//   short.sh nice node test/tutor/late-look.mjs [hands per drill, default 8] [seed] [drill ids, flop drills too: cbet-ip,vs-cbet]
 import { install, nested, rng, stopWorkers } from "../core/shim.mjs";
 globalThis.pokeyAllSpots = false;
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
@@ -23,12 +23,12 @@ const kinds = (l, d) => {
   return [...by].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, w]) => `${k} ${pc(w / W(l))}`).join(", ");
 };
 const HANDS = ["turn-barrel", "turn-defence", "turn-probe", "turn-again", "river-call", "river-bet", "river-catch", "river-bluff"];
-for (const id of HANDS.filter((x) => !one || x === one)) {
+for (const id of one ? one.split(",") : HANDS) {
   const avoid = new Set();
   const flops = [];
   for (let k = 0; k < +n; k++) {
     const d = await D.drill(id).make({ level: 2, avoid, flops }).catch((e) => console.log(id, e.message));
-    if (!d?.ready) break; // the ready ones of this drill are used up
+    if (!d || (d.street > 1 && !d.ready)) break; // the ready ones of this drill are used up
     avoid.add(d.sig), flops.push(C.names(d.board.slice(0, 3)));
     await D.rangeEquity(d);
     const m = await B.meet(d);

@@ -275,7 +275,7 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   After the flop the reason comes from `js/because.js` (`meet(d)`, awaited inside `rangeEquity(d)`; `because(d, i)`; `aimOf(b)`, the one
   definition of value, bluff and protection that Study and the tutor also use). Every sentence it can write has a rule in
   `test/tutor/claims.mjs`, which works the numbers out again from the solution; `claims.test.mjs` fails on a false sentence and on one
-  without a rule. `late-words.test.mjs` does the same for hands solved ahead (`data/late`; `HANDS=20 SEED=11` for more), `late-look.mjs` prints them to read. "Mostly" needs 55 in 100 (`CLEAR` in
+  without a rule. `late-words.test.mjs` does the same for hands solved ahead (`data/late`; `HANDS=20 SEED=11` for more), `late-look.mjs` prints them to read. `flop-words.test.mjs` does it for stored flops (`dealt-words.mjs` deals both), `test/study/says-more.test.mjs` for Study over the whole library (`STEP=60`; rules in `says-rules.mjs` and `group-rules.mjs`). "Mostly" needs 55 in 100 (`CLEAR` in
   `plain.js`); a hand that nothing can beat is called that, not "ahead of almost all". Larger samples: `claims-sample.mjs`, then `FLOPS=<folder> node trainer/test/tutor/claims.mjs`.
   Before the flop the reason comes from `js/preflop-why.js` (`meetPre(d)`, awaited there too; `becausePre(d)`), and
   `test/tutor/pre-rules.mjs` holds the rules (`node trainer/test/tutor/pre-claims.mjs [all | false | KIND] [hands] [lines] [tables]`).
