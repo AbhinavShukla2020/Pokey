@@ -89,7 +89,20 @@ export function linkTerms(els, { seen = new Set(), here, onLesson, by = cut } = 
     while (walk.nextNode()) if (!walk.currentNode.parentElement.closest("button,a,h1,h2,h3,code")) texts.push(walk.currentNode);
     for (const t of texts) {
       const parts = by(t.data, seen);
-      if (parts.some((x) => typeof x !== "string")) t.replaceWith(...parts.map((x) => (typeof x === "string" ? x : h("button.term", { type: "button", "aria-expanded": "false", onclick: (e) => meant(e) || note(e.currentTarget, x.term, { here, onLesson }) }, x.word))));
+      if (!parts.some((x) => typeof x !== "string")) continue;
+      const out = [];
+      for (const [i, x] of parts.entries()) {
+        if (typeof x === "string") {
+          out.push(x);
+          continue;
+        }
+        const word = h("button.term", { type: "button", "aria-expanded": "false", onclick: (e) => meant(e) || note(e.currentTarget, x.term, { here, onLesson }) }, x.word);
+        // Safari breaks a line between a button and the full stop behind it, so the two are kept together.
+        const stop = typeof parts[i + 1] === "string" ? /^[.,;:!?)]+/.exec(parts[i + 1])?.[0] : "";
+        if (stop) parts[i + 1] = parts[i + 1].slice(stop.length);
+        out.push(stop ? h("span", { style: { display: "inline-block", whiteSpace: "nowrap" } }, word, stop) : word);
+      }
+      t.replaceWith(...out);
     }
   }
 }

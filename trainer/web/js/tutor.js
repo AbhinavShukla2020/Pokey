@@ -313,6 +313,7 @@ export class Chat {
     let at = null; // the quiz question or step of a hand this is about
     try {
       await Promise.race([this.prepare(), new Promise((r) => control.signal.addEventListener("abort", r, { once: true }))]);
+      if (control.signal.aborted) throw { code: "cancelled" }; // stopped before the facts were there
       if (!note && !control.signal.aborted) {
         at = await limit(more.aside(this), 9000, null);
         if (at?.note) note = at.note;
