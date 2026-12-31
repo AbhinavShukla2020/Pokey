@@ -146,7 +146,7 @@ function dataPart() {
     fill(now, store.status.problem && h("span.bad", store.status.problem, " "), `${store.statusText()}. `, n ? `${n} answer${n === 1 ? "" : "s"} from ${s.length} session${s.length === 1 ? "" : "s"}, ${store.all("cards").length} hands kept for review.` : "Nothing to keep yet: play a hand first.");
   };
   draw();
-  el.append(now, h("p.soft", h("small", "The copy is plain text for your own records: answers, reviews, chats and settings.")), acts, out, !window.pokeyApp && bringIn());
+  el.append(now, h("p.soft", h("small", "The copy is plain text: answers, reviews, chats and settings. Keep it, or add it where else you use Pokey.")), acts, out, !window.pokeyApp && bringIn());
   return { el, draw };
 }
 
