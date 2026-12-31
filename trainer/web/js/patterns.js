@@ -15,7 +15,7 @@
 import { sum } from "./util.js";
 import { read } from "./cards.js";
 import { lateLine, readPreKey } from "./model.js";
-import { wrongFromKey } from "./menu.js";
+import { leadFromKey, wrongFromKey } from "./menu.js";
 import { deals } from "./multiway-lib.js";
 import { sayingsOf } from "./habits.js";
 
@@ -99,6 +99,7 @@ export function traps(h, free = false) {
   const best = ev && Math.max(...ev);
   const least = Math.max(0.005, h.ac || 0);
   const line = lineOf(h);
+  const first = h.s === 1 && !(h.np > 2) && !/^mw/.test(h.k) ? leadFromKey(h.k) : 0; // the first player's first bet has a line of its own (LEAD in menu.js)
   const price = (l) => (best - Math.max(...l.map((i) => ev[i]))) / pot;
   const cls = (p) => EDGES.filter((e) => p >= e).length;
   const top = Math.max(...kinds.map((k) => often(of(k))));
@@ -110,7 +111,7 @@ export function traps(h, free = false) {
       open.push(k);
       continue;
     }
-    if (ev && p < line) continue;
+    if (ev && p < (k === "raise" ? Math.max(line, first) : line)) continue;
     // As good as the solver's own play, as far as can be told (defend.js): nobody can go wrong with it.
     if (Array.isArray(h.fi) && l.some((i) => h.fi.includes(i))) continue;
     out.push({ h, kind: k, price: ev ? p : null, c: ev ? cls(p) + (kinds.length > 2 ? TWO : 0) : PRE + (often(l) >= 4 ? 0 : h.hd !== undefined && h.hd !== null ? 3 - h.hd : top < 97 ? 1 : 2), fell: h.kind === k && h.lost > 0 });

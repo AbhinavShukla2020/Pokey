@@ -10,7 +10,7 @@
 //   catchUp(list, hear)      works out many hands, one behind the other; a hand that is opened goes first
 import * as store from "./store.js";
 import { SEATS, STREETS, counts, grade, isAggro, kindOf, margin, lateGrade, LATE_LINE, ledTurn } from "./model.js";
-import { wrongFromLine } from "./menu.js";
+import { leadFromLine, wrongFromLine } from "./menu.js";
 import { HandSolve, unsure } from "./hand-solve.js";
 import { follow as steps } from "./hand.js";
 import { sameRules } from "./join.js";
@@ -37,6 +37,8 @@ const fits = (y, x) => y && x.street > 0 && Array.isArray(y.acts) && y.acts.leng
  */
 const loose = (y, x, doc) => (!!y.hint && y.from !== "own") || (x.street > 1 && y.from === "solver" && !doc.spots.some((s) => s?.from === "library"));
 const NONE = Object.freeze({ grade: "unsure", loss: null, share: null, score: 100 });
+/** The line of the first player's first bet (LEAD in menu.js), or 0 for any other play. */
+const leads = (y, hand) => (!y.call && y.acts[y.i]?.t === "b" ? leadFromLine(hand.acts.slice(0, hand.n).map(String), hand.hero) : 0);
 /** The answer again, without the solution behind it (`view` is null). Its grade goes by the rules of today; what is stored stays as it is. */
 function long(y, x, hand, doc) {
   // `lost`: called wrong in its time and without a grade today, so it counts neither way (own-hands.js).
@@ -49,9 +51,9 @@ function long(y, x, hand, doc) {
     else if (g.near >= Math.max(LATE_LINE, y.m || 0) * y.pot && !g.ranges && !g.tied && !g.deep) y = { ...y, g: { ...g, ranges: "late" }, said: undefined };
     fresh = y.i !== null && counts(y.g) && !!y.e;
   }
-  // A flop graded before its pot had a line of its own (EARLY in menu.js).
-  else if (x.street === 1 && y.from === "library" && counts(y.g) && y.g.score < 100 && y.g.share < wrongFromLine(hand.acts.slice(0, hand.n).map(String)) && y.f.filter((_, j) => kindOf(y.acts[j]) === kindOf(y.acts[y.i])).reduce((a, b) => a + b, 0) < 0.15)
-    y = { ...y, g: { grade: "unsure", loss: null, share: null, score: 100, near: y.g.loss, ranges: true }, said: undefined };
+  // A flop graded before its pot, or the first player's first bet, had a line of its own (EARLY and LEAD in menu.js).
+  else if (x.street === 1 && y.from === "library" && counts(y.g) && y.g.score < 100 && y.g.share < Math.max(wrongFromLine(hand.acts.slice(0, hand.n).map(String)), leads(y, hand)) && y.f.filter((_, j) => kindOf(y.acts[j]) === kindOf(y.acts[y.i])).reduce((a, b) => a + b, 0) < 0.15)
+    y = { ...y, g: { grade: "unsure", loss: null, share: null, score: 100, near: y.g.loss, ranges: leads(y, hand) ? "lead" : true }, said: undefined };
   const led = x.street === 3 && x.step.seats.filter((s) => !s.folded).length === 2 && ledTurn(steps(hand).steps.slice(0, x.at).map((q) => q.act).filter(Boolean));
   if (led) y = { ...y, g: null, said: undefined }; // no grade on such a river any more
   const d = { ...(led && { led }), kind: "postflop", key: "hand|" + x.at, drill: "hand", title: `${SEATS[hand.n][hand.hero]}, ${STREETS[x.street].toLowerCase()}`, street: x.street, board: x.step.board, pot: y.pot, toCall: y.call, seats: x.step.seats, hero: x.step.hero, history: x.step.history, acts: y.acts, freq: y.f, ev: y.e, view: null, ...(y.est && { estimate: true }) };
