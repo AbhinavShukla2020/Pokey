@@ -58,6 +58,8 @@ if (mode === "judge") {
   for (const kind of ["wrong", "fine"]) {
     const r = count(P, kind, R[kind], flop);
     say(`${kind}, all`, r);
+    const marks = new Set(P.flatMap((p) => p.rows.filter(R[kind]).map((x) => [flop(p), x[17], x[16], x[SIZE]].join())));
+    console.log(`   marks counted as hand class, size and decision: ${marks.size}${kind === "wrong" && marks.size < 30 ? ", under 30: NOT TESTED" : ""}`);
     console.log("   worst:", r.worst.map(([id, t, l]) => `${id} ${t.toFixed(2)}/${l.toFixed(2)}`).join(", "));
     const parts = { pot: (p) => flop(p).replace(/-[^-]*$/, ""), source: (p) => /_([a-z0-9]+)-/.exec(p.id)?.[1] || "-" };
     for (const key of Object.values(parts)) for (const x of [...new Set(P.map(key))]) say(`   ${x}`, count(P.filter((p) => key(p) === x), kind, R[kind], flop));

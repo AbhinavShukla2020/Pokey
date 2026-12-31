@@ -1,12 +1,13 @@
 // Every bet size of every hand for which betting is right, at the flop decisions of a stored flop, and what the same flop says when it is solved otherwise. Plan: ../SIZE-FLOP.md
 //   node rows.mjs LIST OUT      LIST: lines "set id FILE.bin REFERENCE.bin", or "set id FILE.jsonl#name REFERENCE.jsonl#name" for the dumps of auto-sizes; OUT gets one JSON line a pair
 // A row: [w, hand, first decision?, player, size / pot, hand bets how often, share of its bets with this size, loss, whole range bets this size how often, whole range bets how often,
-//   there: loss against the best shared size, loss against the best of all sizes, share of the bets with shared sizes, favourite of those?, how often this size, how often it bets]
+//   there: loss against the best shared size, loss against the best of all sizes, share of the bets with shared sizes, favourite of those?, how often this size, how often it bets, hand class (0 to 168), decision]
 import fs from "node:fs";
 import zlib from "node:zlib";
 import readline from "node:readline";
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const { Tree } = await import("../../../trainer/web/js/tree.js");
+const { CLASS } = await import("../../../trainer/web/js/cards.js");
 const LEAST = 0.01; // decisions that come up less often are left out
 const RARE = 0.05; // after an action the whole range takes less often the app marks nothing (offLine in model.js)
 const sum = (l) => l.reduce((a, b) => a + b, 0);
@@ -47,11 +48,12 @@ export async function rows(mine, theirs) {
   const [x, y] = [await open(mine), await open(theirs)];
   if (x.same !== y.same) throw new Error(`not the same flop: ${x.same} ${y.same}`);
   const out = [];
-  let [hand, decisions, lost] = [0, 0, 0];
+  let [hand, decisions, lost, node] = [0, 0, 0, 0];
   const walk = async (s, t, came) => {
     const [v, w] = [await x.node(s), await y.node(t)];
     const at = v.acts.map((a) => w.acts.findIndex((b) => b.key === a.key));
     const bets = v.acts.map((_, i) => i).filter((i) => v.acts[i].bet);
+    node++;
     if (bets.length > 1) {
       const all = w.acts.map((_, i) => i).filter((i) => w.acts[i].bet);
       const both = bets.filter((i) => at[i] >= 0);
@@ -74,7 +76,7 @@ export async function rows(mine, theirs) {
         for (const i of both) {
           const q = o.freq[at[i]];
           out.push([+share.toPrecision(5), hand, s.length ? 0 : 1, v.player, cut(v.acts[i].to / v.pot, 2), cut(f, 4), cut(h.freq[i] / f, 4), cut((best - h.ev[i]) / v.pot), cut(v.mix[i], 4), cut(range, 4),
-            cut((bestBoth - o.ev[at[i]]) / v.pot), cut((bestAll - o.ev[at[i]]) / v.pot), g > 0 ? cut(q / g, 4) : 0, q >= most - 1e-6 && g > 1e-6 ? 1 : 0, cut(q, 4), cut(sum(all.map((k) => o.freq[k])), 4)]);
+            cut((bestBoth - o.ev[at[i]]) / v.pot), cut((bestAll - o.ev[at[i]]) / v.pot), g > 0 ? cut(q / g, 4) : 0, q >= most - 1e-6 && g > 1e-6 ? 1 : 0, cut(q, 4), cut(sum(all.map((k) => o.freq[k])), 4), CLASS[c], node]);
         }
       }
     }
