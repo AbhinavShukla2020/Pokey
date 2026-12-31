@@ -127,6 +127,7 @@ const DATA = { "pokey:sessions:r1": run };
         const [{ replay }, { parse }, { openTutor }] = await Promise.all([import("/js/drills.js"), import("/js/cards.js"), import("/js/tutor.js")]);
         openTutor({ kind: "decision", decision: await replay({ k: "btn-bb-Kd8c5h|0", c: parse("AcKh"), p: "BTN" }), chosen: 0 });
       });
+      await p.locator(".tchips .tmore:visible").click({ timeout: 2000 }).catch(() => {}); // a phone shows four at first
       await p.locator(".tchips .chip-btn", { hasText: "Compare with a spot" }).click();
       await p.waitForSelector(".is-spots:not(.tv-wait) .tm-two", { timeout: 30000 });
       await p.waitForTimeout(300);

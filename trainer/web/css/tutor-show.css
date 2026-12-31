@@ -77,3 +77,6 @@ body.tutor-on .tv-back{display:none}
 
 /* four options and an EV in a narrow chat: the colour stands over the name, so that "Bet 25%" is not cut to "Bet 2" */
 @media(max-width:1500px){.tv:not(.tv-large) .tv-acts:has(.tv-key>span:nth-child(5)) .tv-key{align-items:end;line-height:1.2}.tv:not(.tv-large) .tv-acts:has(.tv-key>span:nth-child(5)) .tv-key i{display:block;margin:0 0 2px auto;width:14px;height:5px}.tv:not(.tv-large) .tv-acts:has(.tv-key>span:nth-child(5)) .tv-row{grid-template-columns:minmax(52px,1fr) repeat(var(--n),minmax(0,1fr))}}
+
+/* on a phone a chart is a little wider than tall, so the words after it come into view sooner */
+@container(max-width:430px){.tv .grid13,.tv-hole.sq{aspect-ratio:1.32}}
