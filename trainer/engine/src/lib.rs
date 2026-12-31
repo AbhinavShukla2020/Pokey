@@ -389,9 +389,42 @@ impl Engine {
         Ok(json!({"iters": s.iters, "exploit": ex, "ev": [round(s.ev(0) / BB as f32, 1e3), round(s.ev(1) / BB as f32, 1e3)]}))
     }
 
-    /// One step of a flop solve shared between workers (see [`LiveSolver::advance`]). `web/js/worker.js`
+    /// One step of a turn solve shared between workers; as [`Engine::share`], with `b` = 1 to measure and learn nothing.
+    fn share_turn(&mut self, op: u32, a: usize, b: usize, data: &[f32]) -> Option<Vec<f32>> {
+        let s = self.solver.as_mut().filter(|s| s.shares())?;
+        if matches!(op, 1 | 8 | 9) && a >= s.rivers() || matches!(op, 2..=5 | 7) && a > 1 {
+            return None;
+        }
+        let check = b > 0;
+        match op {
+            0 => return Some(vec![s.rivers() as f32]),
+            1 => s.own(a, check),
+            2 => {
+                s.begin(a, check);
+                return Some(s.reach(a));
+            }
+            3 => s.work(a, check),
+            4 => s.add(data),
+            5 => s.end(a, check),
+            6 => s.advance(),
+            7 => {
+                s.follow(a, data, check);
+                s.work(a, check);
+                return Some(s.values());
+            }
+            8 => return Some(s.take(a)),
+            9 => s.give(a, data),
+            _ => return None,
+        }
+        Some(vec![])
+    }
+
+    /// One step of a flop or turn solve shared between workers (see [`LiveSolver::advance`] and `solver/share.rs`). `web/js/worker.js`
     /// drives it with these numbers.
     pub fn share(&mut self, op: u32, a: usize, b: usize, data: &[f32]) -> Option<Vec<f32>> {
+        if self.flop.is_none() {
+            return self.share_turn(op, a, b, data);
+        }
         let s = self.flop.as_mut()?;
         if matches!(op, 1 | 8 | 9) && a >= s.turns() || matches!(op, 2..=5 | 7) && a > 1 {
             return None;

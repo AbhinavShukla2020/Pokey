@@ -33,9 +33,10 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/opening.js` | `openingSheet(n, names)`: the opening hands of LJ, HJ, CO and BTN as raise, either way, not sure or fold, with a mark on close ones, as `js/close-opens.js` sorts them, and the short lists to learn. `js/opening-page.js` (`go("opening", {seat, from})`) is the page, from More and Study, with a print view in `css/opening.css` |
 | `js/app.js` | the shell; `go(screen, opts)`, `icon(name)`. Each screen exports `async show(el, opts)` and may return a cleanup function |
 
-`js/worker.js` shares a live flop between up to six workers. The solving worker starts the others itself, from the same
-file; each does some of the turn cards, and they only exchange messages (shared memory would need page headers that the
-hosted page cannot set). Where helpers cannot start, or fail, one worker does it all, more slowly. The engine is built for
+`js/worker.js` shares a live flop, and on computers a live turn, between up to six workers. The solving worker starts the others itself, from the same
+file; each does some of the next cards, and they only exchange messages (shared memory would need page headers that the
+hosted page cannot set). A shared turn is the same as one worker's to the last digit; phones solve turns in one worker, since helpers take memory
+(`test/core/shared.test.mjs`). Where helpers cannot start, or fail, one worker does it all, more slowly. The engine is built for
 WebAssembly SIMD: Safari 16.4, Chrome 91, Firefox 89 or later.
 
 **Wide screens**: `css/desk.css` is linked last with `media="(min-width: 900px)"` and holds everything that is only for a computer: the

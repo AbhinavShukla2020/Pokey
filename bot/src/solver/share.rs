@@ -3,7 +3,8 @@
 //! All of them hold the same spot. For both players in turn, one calls `begin`, sends its `reach` to the others, does
 //! its own `work`, takes in the `values` of the others with `add` and closes with `end`; the others call `follow`, `work` and
 //! `values`. Then all of them `advance`. With `check` nothing is learned: after both players the one in charge knows how far
-//! from perfect play they are. The answer is that of one solver but for the order of additions.
+//! from perfect play they are. Every card's values come back by themselves and are added up in the order one solver adds them, so
+//! the answer is that of one solver to the last digit, however many there are and whoever does which card.
 
 use super::*;
 
@@ -12,6 +13,8 @@ pub(super) struct Part {
     tab: Option<Tab>,
     /// River cards left to others, in the order of [`Solver::reps`].
     away: Vec<bool>,
+    /// What each card brought this time.
+    done: Vec<Option<Dealt>>,
     gain: f32,
 }
 
@@ -66,33 +69,45 @@ impl Solver {
 
     /// Play out our river cards.
     pub fn work(&mut self, p: usize, check: bool) {
-        let mut t = self.part.tab.take().unwrap();
-        let mut only: Vec<bool> = self.part.away.iter().map(|x| !x).collect();
-        only.resize(self.rivers(), true);
-        if check && t.top.is_empty() {
-            t.top = vec![0.0; t.val.len()];
-        }
-        self.deal(0, 0, p, &self.ctx(check), &mut t, false, Some(&only));
+        let t = self.part.tab.take().unwrap();
+        let c = self.ctx(check);
+        let any = self.plans[0].nexts.iter().any(|x| t.live[x.reach[p]]);
+        let mine = |k: usize| any && !self.part.away.get(k).is_some_and(|&x| x);
+        self.part.done = self.reps(0, 0).iter().enumerate().map(|(k, x)| mine(k).then(|| self.deal_one(0, 0, p, &c, &t, x.0))).collect();
         self.part.tab = Some(t);
     }
 
-    /// Values for `p` in every line that sees a river, from the cards worked on; with `check`, then those of the best answer.
-    pub fn values(&self, p: usize, check: bool) -> Vec<f32> {
-        let (t, n, w) = (self.part.tab.as_ref().unwrap(), self.hands[p].len(), self.wide);
-        let tables = [Some(&t.val), check.then_some(&t.top)];
-        let row = |v: &Vec<f32>, x: &Next| if t.live[x.reach[p]] { v[x.val * w..][..n].to_vec() } else { vec![0.0; n] };
-        tables.into_iter().flatten().flat_map(|v| self.plans[0].nexts.iter().flat_map(move |x| row(v, x))).collect()
-    }
-    pub fn add(&mut self, p: usize, values: &[f32], check: bool) {
-        let (n, w) = (self.hands[p].len(), self.wide);
-        let t = self.part.tab.as_mut().unwrap();
-        let mut rows = values.chunks_exact(n);
-        for v in [Some(&mut t.val), check.then_some(&mut t.top)].into_iter().flatten() {
-            for (x, r) in self.plans[0].nexts.iter().zip(&mut rows) {
-                if t.live[x.reach[p]] {
-                    v[x.val * w..][..n].iter_mut().zip(r).for_each(|(v, x)| *v += x);
-                }
+    /// What the cards worked on brought: for each its number, whether the best answer comes along, which lines are alive, and their rows.
+    pub fn values(&mut self) -> Vec<f32> {
+        let w = self.wide;
+        let mut out = vec![];
+        for (k, x) in std::mem::take(&mut self.part.done).into_iter().enumerate() {
+            let Some(x) = x else { continue };
+            out.extend([k as f32, !x.top.is_empty() as u8 as f32]);
+            out.extend(x.live.iter().map(|&l| l as u8 as f32));
+            for v in [&x.val, &x.top].into_iter().filter(|v| !v.is_empty()) {
+                (0..x.live.len()).filter(|&i| x.live[i]).for_each(|i| out.extend(&v[i * w..][..w]));
             }
+        }
+        out
+    }
+    pub fn add(&mut self, mut from: &[f32]) {
+        let (w, roots) = (self.wide, self.plans[1].roots);
+        while !from.is_empty() {
+            let (head, rest) = from.split_at(2 + roots);
+            from = rest;
+            let live: Vec<bool> = head[2..].iter().map(|&x| x > 0.0).collect();
+            let mut table = |there: bool| {
+                let mut v = vec![0.0; if there { roots * w } else { 0 }];
+                for i in (0..roots).filter(|&i| there && live[i]) {
+                    let (row, rest) = from.split_at(w);
+                    v[i * w..][..w].copy_from_slice(row);
+                    from = rest;
+                }
+                v
+            };
+            let (val, top) = (table(true), table(head[1] > 0.0));
+            self.part.done[head[0] as usize] = Some(Dealt { live, val, top });
         }
     }
 
@@ -100,6 +115,17 @@ impl Solver {
     pub fn end(&mut self, p: usize, check: bool) {
         let mut t = self.part.tab.take().unwrap();
         let c = self.ctx(check);
+        if check && t.top.is_empty() {
+            t.top = vec![0.0; t.val.len()];
+        }
+        self.clear_nexts(0, p, &c, &mut t);
+        for ((card, eq), x) in self.reps(0, 0).iter().zip(std::mem::take(&mut self.part.done)) {
+            let Some(x) = x else { continue };
+            self.add_card(0, 0, p, *card, eq, &x.live, &x.val, &mut t.val);
+            if !x.top.is_empty() {
+                self.add_card(0, 0, p, *card, eq, &x.live, &x.top, &mut t.top);
+            }
+        }
         self.pass(0, 0, p, &c, &mut t, false, None, Stage::Up);
         let v = self.finish(p, &c, t);
         if check {

@@ -11,7 +11,7 @@ use crate::game::Rake;
 use crate::kernel::*;
 use crate::pack;
 use rayon::prelude::*;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use crate::clock::Instant;
 use std::time::Duration;
 
@@ -262,6 +262,17 @@ impl Store {
         self.avg.is_empty() && self.avg16.is_empty()
     }
 
+    /// Give twins the same regrets, or averages, at one decision. Packed rows have one scale for all hands, so their numbers can be
+    /// copied as they are.
+    fn mirror_regrets(&mut self, at: usize, na: usize, n: usize, twins: &[[u16; 2]]) {
+        mirror(&mut self.regret, at, na, n, twins);
+        mirror(&mut self.regret16, at, na, n, twins);
+    }
+    fn mirror_averages(&mut self, at: usize, na: usize, n: usize, twins: &[[u16; 2]]) {
+        mirror(&mut self.avg, at, na, n, twins);
+        mirror(&mut self.avg16, at, na, n, twins);
+    }
+
     fn reserve(&mut self, width: Width, rows: usize, len: usize) {
         match width {
             Width::Full => (self.regret, self.avg) = (vec![0.0; len], vec![0.0; len]),
@@ -317,9 +328,9 @@ impl Store {
 /// Size of the numbers in the solver's tables.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Width {
-    /// 32 bits; used for spots that start on the river.
+    /// 32 bits; used unless something else is asked for.
     Full,
-    /// 16 bits, for half the memory; used for flops and turns.
+    /// 16 bits, for half the memory; some spots need more rounds with it (bot/eval/DEVICE-SPEED.md).
     Half,
 }
 
@@ -372,6 +383,13 @@ struct Term {
     reach: usize,
     show: bool,
     uses: Vec<(usize, f32, f32)>,
+}
+
+/// What one card brought: which roots of its street were reached, their values, and those of the best answer if asked for.
+struct Dealt {
+    live: Vec<bool>,
+    val: Vec<f32>,
+    top: Vec<f32>,
 }
 
 /// Betting is over for the street but not the hand.
@@ -547,8 +565,13 @@ pub struct Solver {
     /// swap[(player, suit pair)] -> hand permutation.
     perm: Vec<[Vec<u16>; 2]>,
     /// For the root and each turn card, where suits are alike: every hand's first look-alike, by player.
-    /// See [`Solver::even`].
-    twins: Vec<Option<[Vec<u16>; 2]>>,
+    /// See [`Solver::alike`].
+    twins: Vec<Option<Twins>>,
+    /// The same for the rivers, in the order of their rows, each worked out when it is first dealt.
+    river_twins: Vec<OnceLock<Option<Twins>>>,
+    /// Work out the solution's values and those of the best answer one after the other, not in one go: more work each time the
+    /// distance is measured, and one table less. In a browser, for phones.
+    apart: bool,
     /// Chance that both ranges deal compatible hands; normalises values to chips per hand.
     norm: f32,
     pub iters: u32,
@@ -562,6 +585,33 @@ pub struct Solver {
     foe: Option<(usize, Lean)>,
     locked: std::collections::HashMap<usize, Vec<f32>>,
     real: std::collections::HashMap<usize, usize>,
+}
+
+/// For each hand the most of any action.
+fn highest(vals: &[f32], w: usize, out: &mut [f32]) {
+    out.copy_from_slice(&vals[..out.len()]);
+    for v in vals.chunks_exact(w).skip(1) {
+        out.iter_mut().zip(v).for_each(|(o, &x)| *o = if x > *o { x } else { *o });
+    }
+}
+
+/// By player: hands with an earlier look-alike, and that hand.
+type Twins = [Box<[[u16; 2]]>; 2];
+
+/// From every hand's first look-alike, which may be the hand itself.
+fn pairs(first: &[u16]) -> Box<[[u16; 2]]> {
+    first.iter().enumerate().filter(|x| x.0 != *x.1 as usize).map(|(i, &j)| [i as u16, j]).collect()
+}
+
+/// Copy each first look-alike's numbers to the others, in `na` rows of `n` that start `at`. A table that is not used is empty.
+fn mirror<T: Copy>(x: &mut [T], at: usize, na: usize, n: usize, twins: &[[u16; 2]]) {
+    if !x.is_empty() {
+        for row in x[at..][..na * n].chunks_exact_mut(n) {
+            for &[i, j] in twins {
+                row[i as usize] = row[j as usize];
+            }
+        }
+    }
 }
 
 const NOHAND: u16 = u16::MAX;
@@ -583,6 +633,8 @@ enum Mode {
     Avg,
     /// The same, and beside it that of the best answer to the opponent's average.
     Best,
+    /// Only that of the best answer: `Best` without its second table of values. See [`Solver::apart`].
+    Top,
     /// Average strategies, recording the modelled opponent's expected play along the way.
     Model,
 }
@@ -681,7 +733,7 @@ impl Solver {
                                 }
                             }
                         }
-                        first
+                        pairs(&first)
                     })
                 })
             })
@@ -737,10 +789,12 @@ impl Solver {
             sym,
             perm,
             twins,
+            apart: cfg!(target_arch = "wasm32"),
+            river_twins: (0..[1, 52, 52 * 52][3 - street]).map(|_| OnceLock::new()).collect(),
             norm,
             iters: 0,
             // A river takes well under a megabyte either way, and full numbers are a little quicker.
-            width: if street == 3 { Width::Full } else { Width::Half },
+            width: Width::Full,
             worth: Default::default(),
             gain: Default::default(),
             part: Default::default(),
@@ -1032,6 +1086,7 @@ impl Solver {
         if st.is_empty() {
             st.reserve(self.width, pl.rows[0] + pl.rows[1], pl.rows[0] * n[0] + pl.rows[1] * n[1]);
         }
+        let twins = if c.mode == Mode::Cfr && from.is_none() { self.alike(s, slot) } else { None };
         let best = c.mode == Mode::Best;
         if best && t.top.is_empty() {
             t.top = vec![0.0; t.val.len()];
@@ -1069,10 +1124,13 @@ impl Solver {
                     } else {
                         spread(&st.regret[at..][..na * no], Some(&mut st.avg[at..][..na * no]), no, from, to, w, c.gam, live);
                     }
+                    if let Some(x) = twins {
+                        st.mirror_averages(at, na, no, &x[o]);
+                    }
                     continue;
                 }
                 // Outside training the real action gets no push, so the plain average is what is played.
-                if matches!(c.mode, Mode::Avg | Mode::Best) && !lock && na <= MOST {
+                if matches!(c.mode, Mode::Avg | Mode::Best | Mode::Top) && !lock && na <= MOST {
                     match self.width {
                         Width::Full => spread(&st.avg[at..][..na * no], None, no, from, to, w, 1.0, live),
                         Width::Half => pack::follow(&st.packed(at, na * no, row, na), no, from, to, w, live),
@@ -1090,6 +1148,9 @@ impl Solver {
                             g[i] = g[i] * c.gam + s[i] * from[i];
                         }
                     }
+                }
+                if let Some(x) = twins.filter(|_| train) {
+                    st.mirror_averages(at, na, no, &x[o]);
                 }
                 for (a, to) in to.chunks_exact_mut(w).enumerate() {
                     let r = onward(&sig[a * no..][..no], &from[..no], a, real.filter(|_| train));
@@ -1115,7 +1176,7 @@ impl Solver {
                     }
                 }
                 if stage == Stage::Whole {
-                    self.deal(s, slot, p, c, t, wide, None);
+                    self.deal(s, slot, p, c, t, wide);
                 }
             }
             if best {
@@ -1140,14 +1201,15 @@ impl Solver {
                     } else if lock {
                         blend(&self.sigma(d, at, row, nh, s, c, st), tops, nh, w, top);
                     } else {
-                        top[..nh].copy_from_slice(&tops[..nh]);
-                        for v in tops.chunks_exact(w).skip(1) {
-                            top[..nh].iter_mut().zip(v).for_each(|(o, &x)| *o = if x > *o { x } else { *o });
-                        }
+                        highest(tops, w, &mut top[..nh]);
                     }
                 }
                 if d.player != p {
                     gather_up(&t.live[d.kid_reach[p]..][..na], vals, w, &mut out[..nh]);
+                    continue;
+                }
+                if c.mode == Mode::Top && !lock {
+                    highest(vals, w, &mut out[..nh]);
                     continue;
                 }
                 if matches!(c.mode, Mode::Avg | Mode::Best) && !lock && na <= MOST {
@@ -1163,6 +1225,9 @@ impl Solver {
                         pack::settle(na, reg, k, nh, vals, w, &mut out[..nh], c.pos, c.neg, &mut t.tmp, seed(at));
                     } else {
                         settle(na, &mut st.regret[at..][..na * nh], nh, vals, w, &mut out[..nh], c.pos, c.neg);
+                    }
+                    if let Some(x) = twins {
+                        st.mirror_regrets(at, na, nh, &x[p]);
                     }
                     continue;
                 }
@@ -1203,46 +1268,31 @@ impl Solver {
                     if half {
                         pack::set_regrets(&unpacked, &mut st.regret16[at..][..na * nh], &mut st.scale[row..][..na], nh, seed(at));
                     }
-                }
-            }
-        }
-        if c.mode == Mode::Cfr && from.is_none() {
-            self.even(s, slot, p, n, st);
-        }
-    }
-
-    /// Give hands that differ only by suits that are alike the very same numbers: their play is the same but for rounding.
-    ///
-    /// Cards that are mirror images are solved once, which counts on this. Left alone, the last digit decides between
-    /// actions worth the same, and one hand of a pair drifts to one and the other to the other.
-    fn even(&self, s: usize, slot: usize, p: usize, n: [usize; 2], st: &mut Store) {
-        let river = if s + self.street == 3 { self.river_twins(s, slot) } else { None };
-        let first = if s + self.street == 3 { river.as_ref() } else { self.twins.get(if s == 0 { 0 } else { slot + 1 }).and_then(|x| x.as_ref()) };
-        let Some(first) = first else { return };
-        fn copy<T: Copy>(x: &mut [T], at: usize, na: usize, n: usize, first: &[u16]) {
-            if !x.is_empty() {
-                for row in x[at..][..na * n].chunks_exact_mut(n) {
-                    for (i, &j) in first.iter().enumerate() {
-                        row[i] = row[j as usize];
+                    if let Some(x) = twins {
+                        st.mirror_regrets(at, na, nh, &x[p]);
                     }
                 }
             }
         }
-        for d in &self.plans[s].decs {
-            let (at, na, q) = (d.before[0] * n[0] + d.before[1] * n[1], d.acts.len(), d.player);
-            if q == p {
-                // Packed rows have one scale for all hands, so their numbers can be copied as they are.
-                copy(&mut st.regret, at, na, n[q], &first[q]);
-                copy(&mut st.regret16, at, na, n[q], &first[q]);
-            } else {
-                copy(&mut st.avg, at, na, n[q], &first[q]);
-                copy(&mut st.avg16, at, na, n[q], &first[q]);
-            }
+    }
+
+    /// Hands that differ only by suits that are alike, on one board of a street.
+    ///
+    /// They are given the very same numbers whenever a decision is written ([`mirror`]): their play is the same but for rounding.
+    /// Cards that are mirror images are solved once, which counts on this. Left alone, the last digit decides between
+    /// actions worth the same, and one hand of a pair drifts to one and the other to the other.
+    fn alike(&self, s: usize, slot: usize) -> Option<&Twins> {
+        if self.sym.is_empty() {
+            None
+        } else if s + self.street == 3 {
+            self.river_twins[slot].get_or_init(|| self.find_river_twins(s, slot)).as_ref()
+        } else {
+            self.twins.get(if s == 0 { 0 } else { slot + 1 }).and_then(|x| x.as_ref())
         }
     }
 
-    /// For a river: every hand's first look-alike, in the order of its rows. Only suits that no card dealt since the root tells apart.
-    fn river_twins(&self, s: usize, slot: usize) -> Option<[Vec<u16>; 2]> {
+    /// For a river, in the order of its rows. Only suits that no card dealt since the root tells apart.
+    fn find_river_twins(&self, s: usize, slot: usize) -> Option<Twins> {
         let dealt = self.slot_mask(s, slot);
         let ok: Vec<usize> = (0..self.sym.len()).filter(|&i| (0..52u8).all(|c| dealt & bit(c) == 0 || swap(c, self.sym[i]) == c)).collect();
         if ok.is_empty() {
@@ -1261,7 +1311,7 @@ impl Solver {
                     }
                 }
             }
-            first
+            pairs(&first)
         }))
     }
 
@@ -1315,106 +1365,112 @@ impl Solver {
 
     /// Average over the next card for every line that sees one. Suits that are interchangeable are
     /// solved once and permuted.
-    /// With `only`, just the cards it says, in the order of [`Solver::reps`].
-    #[allow(clippy::too_many_arguments)]
-    fn deal(&self, s: usize, slot: usize, p: usize, c: &Ctx, t: &mut Tab, wide: bool, only: Option<&[bool]>) {
-        let (pl, w) = (&self.plans[s], self.wide);
-        for x in pl.nexts.iter().filter(|x| t.live[x.reach[p]]) {
-            t.val[x.val * w..][..w].fill(0.0);
-            if c.mode == Mode::Best {
-                t.top[x.val * w..][..w].fill(0.0);
-            }
-        }
-        if !pl.nexts.iter().any(|x| t.live[x.reach[p]]) {
+    fn deal(&self, s: usize, slot: usize, p: usize, c: &Ctx, t: &mut Tab, wide: bool) {
+        self.clear_nexts(s, p, c, t);
+        if !self.plans[s].nexts.iter().any(|x| t.live[x.reach[p]]) {
             return;
         }
-        let dead = mask(&self.spot.board) | self.slot_mask(s, slot);
-        let mut reps = self.reps(s, slot);
-        if let Some(only) = only {
-            let mut keep = only.iter();
-            reps.retain(|_| *keep.next().unwrap());
-        }
-        // Each player holds two of the unseen cards.
-        let odds = 1.0 / (52 - dead.count_ones() - 4) as f32;
-        let roots = self.plans[s + 1].roots;
-        // Play one card out in `u`; its first rows then hold the values.
-        let one = |card: u8, t: &Tab, u: &mut Tab| {
-            let next = if s == 0 { card as usize } else { slot * 52 + card as usize };
-            let b = self.board(s + 1, next);
-            u.live.fill(false);
-            for (i, x) in pl.nexts.iter().enumerate().filter(|(_, x)| t.live[x.reach[p]]) {
-                let from = &t.reach[x.reach[p] * w..][..self.hands[1 - p].len()];
-                let to = &mut u.reach[i * w..][..w];
-                self.fill(s + 1, next, 1 - p, from, to);
-                if b.is_none() {
-                    for (r, h) in to.iter_mut().zip(&self.hands[1 - p]) {
-                        if h.a == card || h.b == card {
-                            *r = 0.0;
-                        }
-                    }
-                }
-                u.live[i] = to.iter().any(|&x| x != 0.0);
-            }
-            if u.live[..roots].contains(&true) {
-                self.pass(s + 1, next, p, c, u, false, None, Stage::Whole);
-            }
-        };
-        let best = c.mode == Mode::Best;
-        let nh = self.hands[p].len();
-        let mut base = vec![0.0f32; nh];
-        let mut add = |card: u8, eq: &[usize], live: &[bool], val: &[f32], to: &mut [f32]| {
-            let next = if s == 0 { card as usize } else { slot * 52 + card as usize };
-            let b = self.board(s + 1, next);
-            for (i, x) in pl.nexts.iter().enumerate().filter(|x| live[x.0]) {
-                let (v, to) = (&val[i * w..][..w], &mut to[x.val * w..][..nh]);
-                if let (Some(b), true) = (b, eq.is_empty()) {
-                    v.iter().zip(&b.ord[p]).for_each(|(&v, &i)| to[i as usize] += v * odds);
-                    continue;
-                }
-                base.fill(0.0);
-                match b {
-                    Some(b) => v.iter().zip(&b.ord[p]).for_each(|(&v, &i)| base[i as usize] = v * odds),
-                    None => {
-                        for ((b, h), v) in base.iter_mut().zip(&self.hands[p]).zip(v) {
-                            *b = if h.a == card || h.b == card { 0.0 } else { v * odds };
-                        }
-                    }
-                }
-                (0..nh).for_each(|i| to[i] += base[i]);
-                for &e in eq {
-                    let pm = &self.perm[e][p];
-                    (0..nh).for_each(|i| to[i] += base[pm[i] as usize]);
-                }
-            }
-        };
+        let reps = self.reps(s, slot);
         if wide && !cfg!(target_arch = "wasm32") && rayon::current_num_threads() > 1 {
-            let all: Vec<_> = reps
-                .par_iter()
-                .map(|(card, _)| {
-                    let mut u = self.table(s + 1);
-                    one(*card, t, &mut u);
-                    let out = (u.live[..roots].to_vec(), u.val[..roots * w].to_vec(), if best { u.top[..roots * w].to_vec() } else { vec![] });
-                    self.tabs[s + 1].lock().unwrap().push(u);
-                    out
-                })
-                .collect();
+            let all: Vec<Dealt> = reps.par_iter().map(|(card, _)| self.deal_one(s, slot, p, c, t, *card)).collect();
             // Added up in a fixed order, so that the answer does not depend on timing.
-            for ((card, eq), (live, val, top)) in reps.iter().zip(&all) {
-                add(*card, eq, live, val, &mut t.val);
-                if best && live.contains(&true) {
-                    add(*card, eq, live, top, &mut t.top);
+            for ((card, eq), x) in reps.iter().zip(&all) {
+                self.add_card(s, slot, p, *card, eq, &x.live, &x.val, &mut t.val);
+                if !x.top.is_empty() {
+                    self.add_card(s, slot, p, *card, eq, &x.live, &x.top, &mut t.top);
                 }
             }
         } else {
             let mut u = self.table(s + 1);
             for (card, eq) in &reps {
-                one(*card, t, &mut u);
-                add(*card, eq, &u.live, &u.val, &mut t.val);
-                if best && u.live[..roots].contains(&true) {
-                    add(*card, eq, &u.live, &u.top, &mut t.top);
+                self.play_card(s, slot, p, c, t, *card, &mut u);
+                self.add_card(s, slot, p, *card, eq, &u.live, &u.val, &mut t.val);
+                if c.mode == Mode::Best && u.live[..self.plans[s + 1].roots].contains(&true) {
+                    self.add_card(s, slot, p, *card, eq, &u.live, &u.top, &mut t.top);
                 }
             }
             self.tabs[s + 1].lock().unwrap().push(u);
+        }
+    }
+
+    /// Nothing has been added up yet for the lines that see another card.
+    fn clear_nexts(&self, s: usize, p: usize, c: &Ctx, t: &mut Tab) {
+        let w = self.wide;
+        for x in self.plans[s].nexts.iter().filter(|x| t.live[x.reach[p]]) {
+            t.val[x.val * w..][..w].fill(0.0);
+            if c.mode == Mode::Best {
+                t.top[x.val * w..][..w].fill(0.0);
+            }
+        }
+    }
+
+    /// Play one card out in `u`; its first rows then hold the values.
+    #[allow(clippy::too_many_arguments)]
+    fn play_card(&self, s: usize, slot: usize, p: usize, c: &Ctx, t: &Tab, card: u8, u: &mut Tab) {
+        let (pl, w) = (&self.plans[s], self.wide);
+        let next = if s == 0 { card as usize } else { slot * 52 + card as usize };
+        let b = self.board(s + 1, next);
+        u.live.fill(false);
+        for (i, x) in pl.nexts.iter().enumerate().filter(|(_, x)| t.live[x.reach[p]]) {
+            let from = &t.reach[x.reach[p] * w..][..self.hands[1 - p].len()];
+            let to = &mut u.reach[i * w..][..w];
+            self.fill(s + 1, next, 1 - p, from, to);
+            if b.is_none() {
+                for (r, h) in to.iter_mut().zip(&self.hands[1 - p]) {
+                    if h.a == card || h.b == card {
+                        *r = 0.0;
+                    }
+                }
+            }
+            u.live[i] = to.iter().any(|&x| x != 0.0);
+        }
+        if u.live[..self.plans[s + 1].roots].contains(&true) {
+            self.pass(s + 1, next, p, c, u, false, None, Stage::Whole);
+        }
+    }
+
+    /// [`Solver::play_card`] with the values to take away.
+    fn deal_one(&self, s: usize, slot: usize, p: usize, c: &Ctx, t: &Tab, card: u8) -> Dealt {
+        let (roots, w) = (self.plans[s + 1].roots, self.wide);
+        let mut u = self.table(s + 1);
+        self.play_card(s, slot, p, c, t, card, &mut u);
+        let live = u.live[..roots].to_vec();
+        let top = if c.mode == Mode::Best && live.contains(&true) { u.top[..roots * w].to_vec() } else { vec![] };
+        let out = Dealt { val: u.val[..roots * w].to_vec(), live, top };
+        self.tabs[s + 1].lock().unwrap().push(u);
+        out
+    }
+
+    /// Add a card's values, and those of its mirror images, to the lines that lead to it.
+    #[allow(clippy::too_many_arguments)]
+    fn add_card(&self, s: usize, slot: usize, p: usize, card: u8, eq: &[usize], live: &[bool], val: &[f32], to: &mut [f32]) {
+        let (pl, w, nh) = (&self.plans[s], self.wide, self.hands[p].len());
+        let dead = mask(&self.spot.board) | self.slot_mask(s, slot);
+        // Each player holds two of the unseen cards.
+        let odds = 1.0 / (52 - dead.count_ones() - 4) as f32;
+        let next = if s == 0 { card as usize } else { slot * 52 + card as usize };
+        let b = self.board(s + 1, next);
+        let mut base = vec![0.0f32; nh];
+        for (i, x) in pl.nexts.iter().enumerate().filter(|x| live[x.0]) {
+            let (v, to) = (&val[i * w..][..w], &mut to[x.val * w..][..nh]);
+            if let (Some(b), true) = (b, eq.is_empty()) {
+                v.iter().zip(&b.ord[p]).for_each(|(&v, &i)| to[i as usize] += v * odds);
+                continue;
+            }
+            base.fill(0.0);
+            match b {
+                Some(b) => v.iter().zip(&b.ord[p]).for_each(|(&v, &i)| base[i as usize] = v * odds),
+                None => {
+                    for ((b, h), v) in base.iter_mut().zip(&self.hands[p]).zip(v) {
+                        *b = if h.a == card || h.b == card { 0.0 } else { v * odds };
+                    }
+                }
+            }
+            (0..nh).for_each(|i| to[i] += base[i]);
+            for &e in eq {
+                let pm = &self.perm[e][p];
+                (0..nh).for_each(|i| to[i] += base[pm[i] as usize]);
+            }
         }
     }
 
@@ -1481,7 +1537,15 @@ impl Solver {
         if let Some(x) = *self.gain.lock().unwrap() {
             return x;
         }
-        let gain = (0..2).map(|p| self.gained(p, &self.both(p, &Ctx::check()))).sum::<f32>() / 2.0;
+        let values = |p| {
+            if self.apart {
+                let plain = |mode| self.run(p, &Ctx { mode, ..Ctx::check() });
+                (plain(Mode::Avg), plain(Mode::Top))
+            } else {
+                self.both(p, &Ctx::check())
+            }
+        };
+        let gain = (0..2).map(|p| self.gained(p, &values(p))).sum::<f32>() / 2.0;
         *self.gain.lock().unwrap() = Some(gain);
         gain
     }
@@ -1610,7 +1674,7 @@ impl Solver {
     /// action is worth to a hand that never takes it: the solution's own play from there was hardly ever trained,
     /// so [`Solver::probe`] can put such an action well below its worth.
     pub fn prospects(&self, steps: &[Step]) -> Option<Probe> {
-        self.look(steps, Some(Mode::Best))
+        self.look(steps, Some(if self.apart { Mode::Top } else { Mode::Best }))
     }
 
     /// The average play of every hand at a decision, also of hands that never get there: (combo, one frequency per action).
@@ -1944,16 +2008,12 @@ mod tests {
         assert!(apart > 0.01, "{apart}");
     }
 
-    /// Two solvers that each do some of the rivers find what one finds, also when cards change hands on the way.
-    ///
-    /// The first iterations agree to rounding. Later ones need not: where regrets are nearly zero, the last digit decides
-    /// the play, and one solver that adds its rivers up in another order drifts just as far. So after that it is the
-    /// accuracy that must be right, measured again by one solver that holds all the cards, and the value of the game.
+    /// Two solvers that each do some of the rivers find what one finds, to the last digit, also when cards change hands on the way.
     #[test]
     fn a_shared_turn_is_the_same_turn() {
-        for board in ["Th9h4c2d", "Th9h4h2h"] {
+        for (board, width) in [("Th9h4c2d", Width::Full), ("Th9h4h2h", Width::Full), ("Th9h4h2h", Width::Half)] {
             let sp = spot(board, "22+,A8s+,KQo,87s", "55+,ATs+,AQo,JTs", 600, 900);
-            let make = || Solver::new(sp.clone(), &Sizes::default(), &[]).unwrap();
+            let make = || Solver::new(sp.clone(), &Sizes::default(), &[]).unwrap().with_width(width);
             let (mut one, mut a, mut b) = (make(), make(), make());
             let n = a.rivers();
             let mut with_b: Vec<bool> = (0..n).map(|c| c % 3 != 0).collect();
@@ -1967,11 +2027,11 @@ mod tests {
                     b.follow(p, &a.reach(p), check);
                     a.work(p, check);
                     b.work(p, check);
-                    a.add(p, &b.values(p, check), check);
+                    a.add(&b.values());
                     a.end(p, check);
                 }
             };
-            for i in 0..150 {
+            for i in 0..60 {
                 if i == 2 {
                     a.give(1, &b.take(1));
                     b.give(0, &a.take(0));
@@ -1981,26 +2041,39 @@ mod tests {
                 round(&mut a, &mut b, false);
                 a.advance();
                 b.advance();
-                if i < 4 {
+                if i % 10 == 3 {
                     round(&mut a, &mut b, true);
-                    let (x, y) = (a.exploitability() / 600.0, one.solve(1, LONG, 0.0));
-                    assert!((x / y - 1.0).abs() < 1e-5, "{board} {i}: {x} {y}");
+                    let far = one.solve(a.iters - one.iters, LONG, 0.0);
+                    assert_eq!(a.exploitability() / 600.0, far, "{board} {i}");
+                    assert_eq!((a.ev(0), a.ev(1)), (one.ev(0), one.ev(1)), "{board} {i}");
                 }
             }
-            round(&mut a, &mut b, true);
-            let shared = a.exploitability();
+            one.rounds(a.iters - one.iters);
             for c in (0..n).filter(|&c| with_b[c]) {
                 a.give(c, &b.take(c));
             }
-            a.changed(); // forget the shared measurement
-            let whole = a.exploitability();
-            assert!((shared / whole - 1.0).abs() < 1e-3, "{board}: {shared} {whole}");
-            one.solve(146, LONG, 0.0);
-            assert_eq!(a.iters, one.iters);
-            assert!(whole / 600.0 < 0.0025 && one.exploitability() / 600.0 < 0.0025, "{whole} {}", one.exploitability());
-            assert!((a.ev(0) - one.ev(0)).abs() < 0.1, "{} {}", a.ev(0), one.ev(0));
+            for steps in [vec![], vec![Step::Act(0)], vec![Step::Act(0), Step::Act(0), Step::Card(parse_cards("Kh").unwrap()[0])]] {
+                let (x, y) = (a.prospects(&steps).unwrap(), one.prospects(&steps).unwrap());
+                assert!(x.hands.iter().zip(&y.hands).all(|(x, y)| x.combo == y.combo && x.strategy == y.strategy && x.values == y.values), "{board} {steps:?}");
+            }
             // It can go on alone.
-            assert!(a.solve(50, LONG, 0.0) * 600.0 < whole);
+            assert_eq!(a.solve(10, LONG, 0.0), one.solve(10, LONG, 0.0));
+        }
+    }
+
+    /// Measuring in two goes, as in a browser, gives the numbers of measuring in one.
+    #[test]
+    fn measured_apart_or_in_one() {
+        for (board, width) in [("Th9h4h2h", Width::Full), ("Th9h4c2d", Width::Half), ("Th9h4c2d7s", Width::Full)] {
+            let mut s = Solver::new(spot(board, "22+,A8s+,KQo", "55+,ATs+,AQo", 600, 900), &Sizes::default(), &[]).unwrap().with_width(width);
+            s.rounds(40);
+            let mut all = [false, true].map(|apart| {
+                s.apart = apart;
+                s.changed();
+                let v = |x: Probe| x.hands.iter().flat_map(|h| h.values.clone()).collect::<Vec<_>>();
+                (s.exploitability(), s.ev(0), s.ev(1), v(s.prospects(&[]).unwrap()), v(s.prospects(&[Step::Act(0)]).unwrap()))
+            }).into_iter();
+            assert!(all.next() == all.next(), "{board}");
         }
     }
 
