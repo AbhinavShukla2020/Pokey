@@ -84,7 +84,7 @@ kbd{font:600 12px/1.3 var(--body);border:1px solid currentColor;border-radius:5p
 @media(max-width:760px){#app{grid-template-columns:minmax(0,1fr)}
 #rail{position:fixed;inset:auto 0 0 0;height:calc(var(--nav) + var(--safe));padding:0 4px var(--safe);flex-direction:row;border:0;border-top:1px solid var(--line);background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
 #rail .brand,#rail .foot{display:none}#rail nav{display:flex;flex:1;gap:0}
-#rail nav a{flex:1;min-height:0;font-size:12px;border-radius:0}
+#rail nav a{flex:1;min-height:0;font-size:13px;border-radius:0}
 #rail nav a:is(:hover,[aria-current=page]){background:none}#rail nav a.folds{display:none}#rail nav a.for-folded{color:var(--brand);font-weight:700}#rail nav a.for-folded .ico{fill:color-mix(in srgb,currentColor 22%,transparent)}
 #main{padding:14px 14px calc(var(--nav) + var(--safe) + 24px)}.panel{padding:14px}h1{font-size:29px}}
 /* cards: white faces, four inks, drawn suits */
@@ -156,8 +156,8 @@ kbd{font:600 12px/1.3 var(--body);border:1px solid currentColor;border-radius:5p
 @container (max-height:215px){.seat.top .theirs:has(.back){display:none}.seat.top:not(.out) .plate{display:flex;gap:.4em;padding-block:1px 2px}.bet.top{left:62%!important;top:34%!important}.felt:has(.board .card) .bet.top{top:9%!important}.felt:has(.board .card) .bet.low.right{left:74%!important}.felt:has(.board .card) .bet.low.left{left:27%!important;top:64%!important}}
 @container (max-height:215px){.felt.full:not(:has(.board .card)) .bet.top{left:50%!important;top:25%!important}.full .bet.high.left{left:31%!important}.full .bet.high.right{left:70%!important}}
 @media(prefers-reduced-motion:no-preference){.deal:not(.still){display:inline-flex;animation:deal .18s var(--ease) both;animation-delay:calc(var(--i)*30ms)}@keyframes deal{from{opacity:0;transform:translateY(-26px) scale(1.06)}}
-.fresh .bet .pile,.bet.fresh .pile{animation:put .16s var(--ease) both .04s}@keyframes put{from{opacity:0;transform:translateY(-12px)}}
-.land{animation:land .16s var(--ease) both}@keyframes land{from{opacity:0;transform:translateY(6px)}}}
+.fresh .bet .pile,.bet.fresh .pile{animation:put .18s var(--ease) both .04s}@keyframes put{from{opacity:0;transform:translateY(-12px)}}
+.land{animation:land .18s var(--ease) both}@keyframes land{from{opacity:0;transform:translateY(6px)}}}
 /* action buttons under the table */
 .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
 .act{border:0;border-radius:12px;min-height:60px;padding:8px;color:#fff;font:700 18px/1.1 var(--body);cursor:pointer;background:var(--c);display:grid;place-content:center;justify-items:center;gap:2px;transition:transform .12s var(--ease),filter .12s}
@@ -198,20 +198,20 @@ button.mixrow{cursor:pointer;min-height:44px}@media(hover:hover){button.mixrow:h
 @media(prefers-reduced-motion:no-preference){.land .mixbar i{transform-origin:left;animation:grow .18s var(--ease) both}@keyframes grow{from{transform:scaleX(0)}}}
 /* tutor text */
 .md{overflow-wrap:break-word}.md h4{margin:14px 0 6px}.md ul,.md ol{margin:0 0 .7em;padding-inline-start:1.3em}.md li{margin:.2em 0}.md table{border-collapse:collapse;font-size:14px}.md td,.md th{border-bottom:1px solid var(--line);padding:5px 10px;text-align:start}.md code{background:var(--tint);padding:1px 5px;border-radius:5px;font-size:.92em}
-#toast{position:fixed;left:50%;bottom:calc(var(--nav) + var(--safe) + 18px);transform:translate(-50%,20px);background:var(--key);color:var(--onkey);padding:11px 18px;border-radius:12px;box-shadow:var(--sh2);opacity:0;pointer-events:none;transition:opacity .16s,transform .16s;z-index:50;font-weight:600;max-width:90vw}
+#toast{position:fixed;left:50%;bottom:calc(var(--nav) + var(--safe) + 18px);transform:translate(-50%,20px);background:var(--key);color:var(--onkey);padding:11px 18px;border-radius:12px;box-shadow:var(--sh2);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;z-index:50;font-weight:600;max-width:90vw}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 /* waiting: a quiet line that moves, unless the screen shows its own progress or has something to say */
 .load:not(:has(.bar,button,h2,h3))::before{content:"";width:96px;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--brand) 0 0) 0/34% 100% no-repeat,var(--track)}
-@media(prefers-reduced-motion:no-preference){.load:not(:has(.bar,button,h2,h3))::before{animation:wait 1.1s ease-in-out infinite alternate}@keyframes wait{to{background-position:100% 0,0 0}}
-.screen{animation:open .14s ease-out}@keyframes open{from{opacity:0}}}
-.load{display:grid;place-items:center;align-content:center;gap:12px;padding:40px 16px;color:var(--soft);text-align:center}.load p{margin:0;max-width:42ch}.load :is(h2,h3){color:var(--ink)}.bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden;width:min(260px,70vw)}.bar i{display:block;height:100%;background:var(--brand);transition:width .2s}
+@media(prefers-reduced-motion:no-preference){.load:not(:has(.bar,button,h2,h3))::before{animation:wait 1.6s ease-in-out infinite alternate}@keyframes wait{to{background-position:100% 0,0 0}}
+.screen{animation:open .18s ease-out}@keyframes open{from{opacity:0}}}
+.load{display:grid;place-items:center;align-content:center;gap:12px;padding:40px 16px;color:var(--soft);text-align:center}.load p{margin:0;max-width:42ch}.load :is(h2,h3){color:var(--ink)}.bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden;width:min(260px,70vw)}.bar i{display:block;height:100%;background:var(--brand);transition:width .18s}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* a row that opens more: practice, progress, tutor */
 .morerow{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;padding:14px 24px;min-height:76px;text-align:start;border:0;border-radius:20px;background:var(--panel);box-shadow:var(--sh1);cursor:pointer}@media(hover:hover){.morerow:hover{box-shadow:var(--sh2)}}.morerow span{display:grid;gap:2px}.morerow b{font-size:18px;line-height:1.25}.morerow small{font-size:15px;color:var(--soft)}.morerow .ico{width:22px;height:22px;flex:none;color:var(--edge);rotate:90deg}.morerow[aria-expanded=true] .ico{rotate:-90deg}.tz-row .ico{rotate:none}
 @media(max-width:760px){.morerow{padding:12px 18px}}
 /* rows that open more show a quiet arrow everywhere, not the browser's triangle */
 details>summary:is(:not([class])):not(.ck-list *){list-style:none;display:flex;align-items:center;gap:10px}details>summary:not(.ck-list *)::-webkit-details-marker{display:none}
-details>summary:not([class]):not(.ck-list *)::after{content:"";flex:none;width:7px;height:7px;margin-inline:2px 6px;border:solid var(--edge);border-width:0 2px 2px 0;rotate:45deg;translate:0 -2px;transition:rotate .16s var(--ease)}details[open]>summary:not([class]):not(.ck-list *)::after{rotate:-135deg;translate:0 2px}
+details>summary:not([class]):not(.ck-list *)::after{content:"";flex:none;width:7px;height:7px;margin-inline:2px 6px;border:solid var(--edge);border-width:0 2px 2px 0;rotate:45deg;translate:0 -2px;transition:rotate .18s var(--ease)}details[open]>summary:not([class]):not(.ck-list *)::after{rotate:-135deg;translate:0 2px}
 /* what is on its way: the shape of a screen, and a line that says what is coming */
 #first,.waiting{padding:2px 0 24px}#first h1,.waiting h1{margin:0}#first p,.waiting>p{margin:6px 0 18px;color:var(--soft)}#first .btn{margin:0 0 20px}
 .shape{display:grid;gap:12px;max-width:680px}.shape i{display:block;height:64px;border-radius:18px;background:var(--panel);box-shadow:var(--sh1)}.shape .tall{height:clamp(180px,34dvh,300px)}#first.failed .shape{display:none}

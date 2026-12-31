@@ -155,6 +155,7 @@ for (const k of ["pointerdown", "keydown"]) addEventListener(k, () => (touched =
 function later() {
   if (looked) return;
   looked = true;
+  import("./word-notes.js").then((m) => m.watch(document.getElementById("main")), () => {});
   const quiet = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 600));
   const after = async () => {
     const old = await window.pokeyFresh?.().catch(() => false);

@@ -1,6 +1,6 @@
 // The ways into "Challenge a friend", for the front of Practice and for Home, and the talk with the server about challenges. Apart from challenge-view.js, so that nothing else has to load it.
-import { h } from "./util.js";
 import { go, icon } from "./app.js";
+import { day, h } from "./util.js";
 import * as store from "./store.js";
 
 /** Is there a server with accounts, and somebody signed in on it? Only then can hands go to a friend by name. */
@@ -45,6 +45,14 @@ export function challengeRow() {
   const line = h("small", "The same ten hands for both of you. Who plays them better?");
   onWaiting((l) => line.replaceChildren(h("b.cg-new", says(l))));
   return h("button.morerow.cg-row", { type: "button", onclick: open }, h("span", h("b", "Challenge a friend"), line), icon("next"));
+}
+/** The ten hands of the day, the same for everybody (daily-view.js). */
+export function dailyRow() {
+  const doc = store.get("meta", `ten-${day()}`);
+  const n = doc?.hands?.length || 0;
+  const right = doc?.end && doc.hands.filter((a) => a.ks && a.ks[a.did]?.cost === 0).length;
+  const line = doc?.end ? `Done: ${right} of ${doc.hands.filter((a) => a.ks).length} right. New hands at midnight.` : n ? `${n} of 10 played.` : "Ten hands, the same for everybody. One go a day.";
+  return h("button.morerow.cg-row10", { type: "button", onclick: () => go("practice", { mode: "daily10" }) }, h("span", h("b", "Daily challenge"), h("small", line)), icon("next"));
 }
 /** On Home only when a friend is waiting for an answer. */
 export function challengeNews() {

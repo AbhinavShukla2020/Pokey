@@ -1,6 +1,6 @@
 // The tutor's questions on whole hands, printed to be read: node trainer/test/tutor/ask-look.mjs [hands] [seed]
 import { drills, load, model, stop, cards as C } from "./app.mjs";
-const A = await load("tutor-ask-steps.js");
+const A = await load("tutor-ask.js");
 const store = await load("store.js");
 const { why } = await load("why.js");
 const [n, seed] = [+process.argv[2] || 4, +process.argv[3] || 1];
@@ -18,7 +18,8 @@ for (let k = 0; k < n; k++) {
   const steps = [{ d: x.d, kind: "", trunk: true, ask: "" }];
   for (let s = steps[0], t = 0; s; ) {
     const { d } = s;
-    const i = Math.floor(Math.random() * d.acts.length);
+    const l = A.asked(d);
+    const i = l[Math.floor(Math.random() * l.length)];
     await drills.rangeEquity(d);
     Object.assign(s, { i, g: model.grade(d, i), tip: why(d, i).plain?.tip || "" });
     console.log(` ${steps.length} [${s.kind || "start"}${s.trunk ? "" : ", aside"}] ${s.ask || d.title} | ${C.prettyAll(d.hero.cards)} on ${C.prettyAll(d.board || [])} | ${d.history.slice(-3).join(", ")} | ${d.acts.map((y, j) => `${model.actLabel(y, { pot: d.pot })} ${Math.round(100 * d.freq[j])}%`).join(", ")} (${t} ms)\n    ${model.actLabel(d.acts[i], { pot: d.pot })}: ${s.g.grade}. ${why(d, i).plain?.text}`);

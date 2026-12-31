@@ -19,7 +19,7 @@
 .pb-by small{display:block;font-size:14px;color:var(--soft)}.pb-by .off td:last-child{color:var(--bad)}.pb-by .off small{color:var(--ink)}
 .pb-show{list-style:none;margin:0;padding:0;display:grid;gap:8px}.pb-show button{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;width:100%;text-align:start;background:none;border:1px solid var(--line);border-radius:var(--r2);padding:8px 12px;cursor:pointer;min-height:52px}@media(hover:hover){.pb-show button:hover{border-color:var(--edge)}}
 .pb-cards{display:inline-flex;align-items:center;gap:8px}.pb-cards i{font-style:normal;color:var(--soft);font-size:14px}
-.pb-bar{height:6px;border-radius:9px;background:var(--track);overflow:hidden}.pb-bar i{display:block;height:100%;width:4%;background:var(--brand);transition:width .4s var(--ease)}@media(prefers-reduced-motion:reduce){.pb-bar i{transition:none}}
+.pb-bar{height:6px;border-radius:9px;background:var(--track);overflow:hidden}.pb-bar i{display:block;height:100%;width:4%;background:var(--brand);transition:width .5s var(--ease)}@media(prefers-reduced-motion:reduce){.pb-bar i{transition:none}}
 /* the form */
 .pb-form{display:grid;gap:24px}.pb-form h2{font-size:21px;margin:0 0 12px}.pb-said{flex:none;background:var(--panel);border-bottom:1px solid var(--line);padding:10px 18px;display:grid;gap:2px}.pb-said b{font-size:18px;line-height:1.25}.pb-said .pb-where{font-size:14px}
 .pb-does,.pb-spot{display:grid;gap:16px}.pb-row{min-width:0}.pb-or{margin:4px 0 0;font-size:15px}

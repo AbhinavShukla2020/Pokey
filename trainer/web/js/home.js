@@ -100,7 +100,7 @@ function week({ plan: w, p, focus: f }) {
   const c = w.cost;
   const title = w.leakTitle && !w.early && !w.wish ? w.leakTitle : f.title;
   return h("button.hm-week", { type: "button", onclick: () => go("progress") }, h("span", h("small.soft", "What to work on this week"), h("b", title),
-    h("span.soft", p.done === p.of ? p.verdict.text : c ? `It gave up about ${unit().say(c.bb)} in ${c.n} of your hands.` : w.wish ? "The goal you chose." : w.early ? "An early sign. This week shows whether it is real." : w.leak ? "From your own mistakes." : "Until your hands show one thing that costs you most.")),
+    h("span.soft", p.done === p.of ? p.verdict.text : c?.per100 >= 0.05 ? `At a table it costs you about ${unit().say(c.per100)} in every 100 hands.` : w.wish ? "The goal you chose." : w.early ? "An early sign. This week shows whether it is real." : w.leak ? "From your own mistakes." : "Until your hands show one thing that costs you most.")),
     h("span.hm-pips", { role: "img", "aria-label": `${p.done} of ${p.of} pieces done` }, p.steps.map((s) => h("i", { style: { "--n": `${s.done ? 100 : (100 * s.n) / s.goal}%` } }))), icon("next"));
 }
 
@@ -112,7 +112,7 @@ async function plan(el, alive, quick, setup, after) {
   const act = leaks?.activity(store.all("sessions"), day, undefined, rangeTimes());
   const first = dress(up.list.find((x) => !quick || x.id !== "lesson"), (id) => id && drills?.DRILLS?.find((d) => d.id === id));
   const about = week(up);
-  if (!about && first.id === "session" && first.session.state === "waiting" && up.focus && !common(first.session)) first.text += ` This week's focus, ${up.focus.name}, is among them.`;
+  if (!about && first.id === "session" && first.session.state === "waiting" && up.focus && !common(first.session)) first.text += " Some are for this week's focus.";
   const sign = !about && going();
   // One next step, then the doors. What the week is about stands between the two; while there is no plan a line at the end says how it goes. Both lead to Progress.
   fill(el, head(up.session, act?.today ?? 0),

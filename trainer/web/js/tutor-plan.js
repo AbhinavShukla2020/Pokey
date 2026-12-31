@@ -3,11 +3,11 @@
 // One idea a week, the one that has cost most (costFirst in leaks.js), and three to five pieces of work on it, each ten to fifteen minutes.
 // Lessons are no part of it. At the end stands whether it got better, or that there are too few hands to say (verdict).
 //
-//   plan: {topic, title, leak, leakTitle, why, cost: {bb, n, hard} | absent, made, base: {score, n} | null, ticked: {stepId: time}, note, words,
+//   plan: {topic, title, leak, leakTitle, why, cost: {per100, n, hard, open, before} (table-cost.js) | absent, made, base: {score, n} | null, ticked: {stepId: time}, note, words,
 //          steps: [{id, kind: "study" | "drill" | "range" | "quiz" | "review", text, sub, goal, min: minutes, go: [screen, opts], ...}],
 //          past: [{title, made, done, of, say, end}]}   `say` and `end`: how that week ended, from verdict()
 import { sum } from "./util.js";
-import { averaged, flatten, rated } from "./leaks.js";
+import { averaged, costsOf, flatten, rated } from "./leaks.js";
 import { leanSay } from "./lean.js";
 import { compareSets, gainOf } from "./patterns.js";
 import { dueFor, overcome, resultsOf } from "./retest.js";
@@ -35,6 +35,9 @@ const CLOSER = {
   "river-bet": [{ id: "river-bluff", act: "raise" }, { id: "river-thin" }], "thin-river": [{ id: "river-thin" }], "river-bluffs": [{ id: "river-bluff" }],
 };
 
+/** Their ids: such drills stand outside the list of drills, so whoever makes a plan has to say which can be played (`closers`). */
+export const CLOSERS = [...new Set(Object.values(CLOSER).flat().map((x) => x.id))];
+
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const bbSay = (n) => `about ${n < 10 ? n.toFixed(1) : Math.round(n)} bb`;
@@ -59,18 +62,19 @@ const belongs = (id) => {
   const own = !drills.length || drills.some((d) => topicOfDrill(d)?.id === id);
   return (h) => topicOfSpot(h)?.id === id || (!own && drills.includes(h.d));
 };
-/** Has `a` cost more than `times` as much as `b`? In bb where both have a price. */
-const dearer = (a, b, times = 1) => (a.gave?.bb && b.gave?.bb ? a.gave.bb > times * b.gave.bb : a.weight > times * b.weight);
-/** Where nothing is proven: the idea whose spots have cost most so far, {t, n, bb}, or null. Hard hands stay out, as in every average. */
+/** Does `a` cost more than `times` as much as `b`? In bb at the table where both have a price. */
+const dearer = (a, b, times = 1) => (a.gave?.per100 && b.gave?.per100 ? a.gave.per100 > times * b.gave.per100 : a.weight > times * b.weight);
+/** Where nothing is proven: the idea whose mistakes cost most at the table, {t, n, per100}, or null. Hard hands stay out, as in every average. */
 function costliest(all, ok) {
   const by = new Map();
   for (const h of averaged(all.slice(-900))) {
     const t = topicOfSpot(h);
     if (!t || !ok(t)) continue;
-    const x = by.get(t.id) || { t, n: 0, bb: 0, lost: 0 };
-    by.set(t.id, { ...x, n: x.n + 1, bb: x.bb + (h.l || 0), lost: x.lost + h.lost });
+    const x = by.get(t.id) || { t, n: 0, falls: [], lost: 0 };
+    by.set(t.id, { ...x, n: x.n + 1, falls: h.lost ? [...x.falls, h] : x.falls, lost: x.lost + h.lost });
   }
-  return [...by.values()].filter((x) => x.n >= 15 && x.lost > 0).sort((a, b) => b.bb - a.bb || b.lost - a.lost)[0] || null;
+  const costs = costsOf(all);
+  return [...by.values()].filter((x) => x.n >= 15 && x.lost > 0).map((x) => ({ ...x, per100: costs.of(x.falls).per100 || 0 })).sort((a, b) => b.per100 - a.per100 || b.lost - a.lost)[0] || null;
 }
 /** A spot worth looking at when the player has no mistake of their own on the idea. */
 const LOOK = {
@@ -85,10 +89,10 @@ const atTable = (line, n) => (line.length && !/^c/.test(line[0]) ? [...Array(Mat
 /**
  * A plan. x: {analysis, sessions, flops: [index entries], due, drills: Set of drill ids that can be
  * played, byName: those that open only when the player asks for them, now, avoid: topic id finished last, wish: {topic, at, name} a goal the player set in Progress, check: the starting check
- * (check.js), which stands in while there are few answers, seats: at the player's table, whole: can whole ranges be played,
+ * (check.js), which stands in while there are few answers, seats: at the player's table, closers: Map of those of CLOSERS that can be played to their names, whole: can whole ranges be played,
  * ranges: those played (range-progress.js)}
  */
-export function makePlan({ analysis: a, sessions, whole = false, flops = [], due = 0, drills = null, byName = null, now = Date.now(), avoid = null, wish = null, check = null, seats = 6 }) {
+export function makePlan({ analysis: a, sessions, whole = false, closers = null, flops = [], due = 0, drills = null, byName = null, now = Date.now(), avoid = null, wish = null, check = null, seats = 6 }) {
   const all = flatten(sessions);
   const can = (id) => !drills || drills.has(id);
   const open = (id) => can(id) || !!byName?.has(id); // a goal of the player's own may lead to drills that are not suggested
@@ -113,7 +117,7 @@ export function makePlan({ analysis: a, sessions, whole = false, flops = [], due
     const few = all.length < 30;
     const dear = !few && costliest(all, (x) => x.id !== avoid && x.drills.some(can));
     t = dear ? dear.t : COMMON.filter((id) => id !== avoid).map(topic).find((x) => x.drills.some(can)) || topic("opening");
-    const on = dear ? `this week is on ${t.name}, which has cost you most so far${dear.bb >= 0.05 ? `: ${bbSay(dear.bb)} in ${many(dear.n, "graded hand")}` : ""}. Some of that can be luck.` : "this week is on spots that come up all the time.";
+    const on = dear ? `this week is on ${t.name}, where your mistakes cost most${dear.per100 >= 0.05 ? `: ${bbSay(dear.per100)} in every 100 hands at a table` : ""}. Some of that can be luck.` : "this week is on spots that come up all the time.";
     // What practice holds back for now cannot be the week's work, but it is there, and saying that nothing is would be wrong.
     const held = a.leaks.find((l) => about(l) && !about(l).drills.some(can));
     why = held ? `Your results point to ${held.title[0].toLowerCase()}${held.title.slice(1)}. Practice leaves those spots out for now, because the answers there are rougher, so ${on} To work on it anyway, set the spots in Practice to All.`
@@ -137,7 +141,7 @@ export function makePlan({ analysis: a, sessions, whole = false, flops = [], due
   const f = !p && flops[0];
   const other = t.id === "multiway" ? { text: "Look through one pot with several players", sub: "Pick a solved pot and see which hands still bet", go: ["study", { mode: "multi" }] }
     : p || !f ? { text: "Study one chart", sub: `${(p || LOOK.opening)[1]}. Guess before you look`, go: ["study", { mode: "preflop", line: atTable((p || LOOK.opening)[0].split(" ").filter(Boolean), seats), players: Math.max(6, seats), stack: p?.[2] || 100 }] }
-    : { text: "Study one solved flop", sub: `${f.who}, ${f.pot_type}, ${boardWords(f.board)}. Tap a few hands and guess before you look`, go: ["study", { mode: "flops", id: f.id, steps: [] }] };
+    : { text: "Study one solved flop", sub: `${f.who}, ${f.pot_type}, ${boardWords(f.board)}. Guess before you look`, go: ["study", { mode: "flops", id: f.id, steps: [] }] };
   const looks = misses.length ? [...misses, other].slice(0, LOOKS) : [other];
   steps.push({ id: "study", kind: "study", goal: looks.length, min: 10, go: looks[0].go, looks: looks.map(({ sub, go }) => ({ sub, go })),
     ...(misses.length ? { text: misses.length > 1 ? `Look at ${misses.length} hands you missed in Study` : "Look at a hand you missed in Study", sub: "What does your hand do there, and which hands do the other thing?" } : { text: other.text, sub: other.sub }) });
@@ -146,9 +150,9 @@ export function makePlan({ analysis: a, sessions, whole = false, flops = [], due
   if (drill) {
     steps.push(play("drill", drill, { text: `Play ${HANDS} spots of ${t.name}`, sub: "In one go or in parts. Those in today's session count too" }));
     const act = lead?.l.focus?.act;
-    const close = [...(CLOSER[t.id] || []).filter((x) => !x.act || x.act === act).map((x) => x.id), ...t.drills].find((id) => id !== drill && drills?.has(id));
+    const close = [...(CLOSER[t.id] || []).filter((x) => !x.act || x.act === act).map((x) => x.id), ...t.drills].find((id) => id !== drill && (drills?.has(id) || closers?.has(id)));
     const street = whole && WHOLE[t.id];
-    if (close) steps.push(play("closer", close, { text: `Play ${HANDS} spots on one part of it`, sub: "One kind of decision, again and again" }));
+    if (close) steps.push(play("closer", close, { text: closers?.get?.(close) ? `Play ${HANDS} spots of "${closers.get(close)}"` : `Play ${HANDS} spots on one part of it`, sub: "One kind of decision, again and again" }));
     if (street) steps.push({ id: "range", kind: "range", street, text: `Play the whole range on ${RANGES} ${street === 2 ? "turns" : "flops"}`, sub: "Not one hand but all of them: which bet, which wait?", goal: RANGES, min: 10, go: ["range", { street }] });
     if (!close && !street) steps.push(play("again", drill, { from: HANDS, text: `${HANDS} more on another day`, sub: "What still works after a night's sleep is what you know" }));
   }
@@ -158,7 +162,7 @@ export function makePlan({ analysis: a, sessions, whole = false, flops = [], due
   steps.splice(5);
   const recent = mine.slice(-40);
   return {
-    topic: t.id, leak: lead?.l.id || null, ...(lead && { leakTitle: lead.l.title }), ...(lead?.l.gave?.bb >= 0.05 && { cost: lead.l.gave }), ...(lead && list.length > 1 && lead.l.gave?.bb > 0 && list.every((x) => (x.l.gave?.bb || 0) <= lead.l.gave.bb) && { top: true }), weight: lead?.l.weight || 0, ...(lead?.l.sure === "early" && { early: true }), ...(wished && { wish: true }), title: cap(t.name), why, made: now, answers: all.length,
+    topic: t.id, leak: lead?.l.id || null, ...(lead && { leakTitle: lead.l.title }), ...(lead?.l.gave && { cost: { ...lead.l.gave, ...(lead.l.focus?.street === 0 && a.before && { before: a.before }) } }), ...(lead && list.length > 1 && lead.l.gave?.per100 > 0 && list.every((x) => x.l.gave?.per100 <= lead.l.gave.per100) && { top: true }), weight: lead?.l.weight || 0, ...(lead?.l.sure === "early" && { early: true }), ...(wished && { wish: true }), title: cap(t.name), why, made: now, answers: all.length,
     base: recent.length >= 5 ? { score: Math.round(sum(recent.map((h) => h.score)) / recent.length), n: recent.length } : null, steps, ticked: {}, note: "", past: [], words: null,
   };
 }
@@ -296,7 +300,7 @@ export function planFacts(plan, p) {
     ...(plan.early ? ["That is an early sign, not a proven weakness. Say so if you mention it."] : []),
     ...(p.compared && p.compared.say !== "few" ? [`On spots just as hard the player scored ${p.compared.before} out of 100 on this before the plan and ${p.compared.now} over ${many(p.compared.n, "answer")} since. ${p.compared.say === "same" ? "That gap can be chance, so do not call it progress." : p.compared.say === "up" ? "That is more than chance explains." : "That drop is more than chance explains."}`] : []),
     ...(p.works || []).filter((w) => w.last).slice(0, 3).map((w) => `Re-test of an earlier focus, ${w.title}: wrong ${w.last.now.o} times in ${w.last.now.n} chances, before that ${w.last.before.o} in ${w.last.before.n}. ${w.state === "better" ? "That is a proven gain." : "That is not proven to be a gain, so do not call it one."}`),
-    ...(plan.cost ? [`It has given up ${bbSay(plan.cost.bb)} in ${many(plan.cost.n, "graded hand")}.`] : []),
+    ...(plan.cost?.per100 >= 0.05 ? [`It costs ${bbSay(plan.cost.per100)} in every 100 hands dealt, estimated from ${many(plan.cost.n, "graded mistake")} and how often such spots come up when everybody plays the charts.`] : []),
     ...(p.verdict ? [`Has it got better since the plan was made: ${p.verdict.text}`] : []),
     `Steps: ${p.steps.map((s, i) => `${i + 1}. ${s.text}${s.done ? " (done)" : s.n ? ` (${s.n} of ${s.goal})` : ""}`).join("; ")}.`,
   ];

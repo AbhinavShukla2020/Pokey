@@ -82,7 +82,7 @@
 .rp-legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;font-size:14px}.rp-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-inline-end:6px}
 @media(max-width:760px){.rp-pick{flex:1 1 100%}.rp-pick .rp-pot{flex:1 1 0}.rp-views[data-view=quick] .rp-kinds li{grid-template-columns:minmax(0,1fr) auto}.rp-views[data-view=quick] .rp-acts button{min-width:62px;padding-inline:6px}}
 /* every turn card on one flop (js/next-card-view.js) */
-.nc-top{display:flex;gap:14px 20px;align-items:center;margin-bottom:12px}.nc-top .baize{flex:none}.nc-top h2{font-size:22px;margin-bottom:4px}.nc-top .fr-say{margin:0;max-width:60ch}
+.nc-top{display:flex;gap:14px 20px;align-items:center;margin-bottom:12px}.nc-top .baize{flex:none;height:auto;padding:0;background:none;box-shadow:none}.nc-top h2{font-size:22px;margin-bottom:4px}.nc-top .fr-say{margin:0;max-width:60ch}
 .nc-main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"all range" "all hand" "all chart" "all why";grid-template-rows:auto auto auto 1fr;gap:26px 32px;align-items:start;margin:16px 0 18px}
 .nc-all{grid-area:all}.nc-why{grid-area:why}.nc-hand{scroll-margin-top:70px}.nc-range{grid-area:range}.nc-hand{grid-area:hand}.nc-chart{grid-area:chart;max-width:520px}.nc-lead{font-size:18px;line-height:1.4;font-weight:600;margin:0 0 12px}
 .nc-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.nc-kind{margin-top:16px}.nc-kind h4{font-size:17px;margin:0}.nc-head>.num{font-weight:600}
@@ -97,8 +97,8 @@
 @media(max-width:760px){.nc-top .card{--w:36px}.nc-top h2{font-size:19px}.nc-chart .grid13{width:calc(100% + 20px);margin-inline:-10px;border-radius:4px}.nc-cards{grid-template-columns:repeat(auto-fill,minmax(52px,1fr))}}
 .nc-bar{justify-content:flex-start}.nc-all[data-job=answer] .nc-card i{background:var(--call)}
 /* flops of all pots by what happens there (js/flop-find-view.js) */
-.ff-who{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.ff-who select{width:auto;min-height:44px}.ff-facets{margin-bottom:20px}.ff-facets .chip-btn:disabled{opacity:.4;cursor:default}
-.ff-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:28px;align-items:start;margin-bottom:18px}.ff-main h3{margin-bottom:10px}.ff-main .hr-says .btn{margin-top:6px}
+.ff-who{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.ff-who select{width:auto;min-height:44px}.hr .ff-facets{margin-bottom:26px}.ff-facets .facet{grid-template-columns:max-content minmax(0,1fr)}.ff-facets .facet>span{min-width:106px}.ff-facets .chip-btn:disabled{opacity:.4;cursor:default}
+.ff-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:28px;align-items:start;margin-bottom:18px}.ff-main h3{margin-bottom:10px}.ff-main .hr-says .btn{margin-top:6px}.ff-why{margin:8px 0 2px;padding-left:12px;border-left:2px solid var(--line)}.hr-says .ff-go{margin:4px 0 0}
 .ff-pot+.ff-pot{border-top:1px solid var(--line)}.ff-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;width:100%;min-height:56px;padding:10px 16px;border:0;background:none;color:inherit;text-align:start;cursor:pointer}
 .ff-head .stackbar{grid-column:1/-1;display:block;height:10px;border-radius:4px;width:100%}.ff-head>small{grid-column:1/-1;font-size:14px;color:var(--soft)}.ff-head[aria-expanded=true]{background:var(--tint)}
 .ff-list{padding:6px 16px 14px;display:grid;gap:2px}.ff-list .btn{justify-self:start;margin-top:8px}.ff-flop{display:grid;grid-template-columns:auto minmax(40px,1fr) 48px 66px;gap:12px;align-items:center;min-height:46px;padding:4px 0;border:0;background:none;color:inherit;text-align:start;cursor:pointer}.ff-flop .stackbar{display:block;height:10px;border-radius:4px;width:100%}

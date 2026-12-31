@@ -9,14 +9,16 @@ import { unit } from "./setup.js";
 import { analyse } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
 import { strayFigures } from "./tutor-check.js";
-import { gains, nextPlan, outdated, planFacts, progress, soundPlan, works } from "./tutor-plan.js";
+import { CLOSERS, gains, nextPlan, outdated, planFacts, progress, soundPlan, works } from "./tutor-plan.js";
 import { topic, topicOfSituation } from "./tutor-topics.js";
 import { goal, session } from "./next.js";
 import { kept as ranges } from "./range-progress.js";
 import { narrow } from "./beginner.js";
+import { closeOpens } from "./close-opens.js";
+import { KNOWN_BEFORE } from "./table-rates.js";
 import { SPOTS } from "./retest.js";
 import { startQuiz } from "./tutor-quiz.js";
-import { onlySure } from "./trust.js";
+import { SURE, onlySure } from "./trust.js";
 
 const DOC = "plan";
 const read = () => {
@@ -30,10 +32,11 @@ async function known() {
   const flops = await tree.libraryIndex().catch(() => []);
   const sessions = store.all("sessions");
   const now = Date.now();
+  await closeOpens(); // the measured values before the flop, which put the findings in order
   const g = goal();
   const about = topicOfSituation(g?.place);
   const wish = about ? { topic: about.id, at: g.start || 0, name: g.name } : null;
-  return { wish, seats: settings().seats || 6, check: store.get("meta", "check") || null, sessions, analysis: analyse(sessions), flops, ranges: ranges(), whole: !narrow() && !!spots?.hasRanges(flops), now, due: store.all("cards").filter((c) => c.due <= now && c.attempt && !noLonger(c.attempt) && (!onlySure() || dr?.isSure(c.attempt))).length, drills: dr?.DRILLS ? new Set(dr.DRILLS.filter((d) => d.available !== false).map((d) => d.id)) : null, byName: dr?.byName ? new Set(dr.byName().map((d) => d.id)) : null };
+  return { wish, seats: settings().seats || 6, check: store.get("meta", "check") || null, sessions, analysis: analyse(sessions), flops, ranges: ranges(), closers: new Map(CLOSERS.filter((id) => dr?.drill?.(id)?.available && (!onlySure() || SURE.has(id))).map((id) => [id, dr.drill(id).name])), whole: !narrow() && !!spots?.hasRanges(flops), now, due: store.all("cards").filter((c) => c.due <= now && c.attempt && !noLonger(c.attempt) && (!onlySure() || dr?.isSure(c.attempt))).length, drills: dr?.DRILLS ? new Set(dr.DRILLS.filter((d) => d.available !== false).map((d) => d.id)) : null, byName: dr?.byName ? new Set(dr.byName().map((d) => d.id)) : null };
 }
 /** The plan as it stands, made or changed when the results call for it. */
 export async function currentPlan(fresh = false) {
@@ -64,11 +67,16 @@ export function pieces(plan, p, tick) {
 }
 const DAYS = (n) => (n > 1 ? `${n} days left` : n ? "Last day" : "The week is over");
 export const weekSay = (p) => `${p.done} of ${p.of} done, ${DAYS(p.left).toLowerCase()}`;
-/** What the week costs and why it is this: the bb given up in the player's own graded hands, hard ones apart. */
-export function costSay(plan) {
+/** What the mistake costs at a table and what that rests on: measured prices only, hard hands apart. */
+export function costSay(plan, short = false) {
   const c = plan.cost;
-  if (!c) return "";
-  return `${plan.top ? "Nothing else your hands show has cost you more: " : "It has cost you "}about ${unit().say(c.bb)} in ${c.n} graded ${c.n === 1 ? "hand" : "hands"}.${c.hard ? ` ${c.hard} hard ${c.hard === 1 ? "hand is" : "hands are"} not counted in that.` : ""}`;
+  if (!c || c.per100 === undefined) return "";
+  if (c.per100 === null) return "What this costs at a table is not known: these were hard hands, or mistakes without a measured price.";
+  const out = [c.hard && `${c.hard} hard ${c.hard === 1 ? "hand" : "hands"}`, c.open && `${c.open} without a measured price`].filter(Boolean).join(" and ");
+  const size = c.per100 < 0.05 ? "At a table this costs less than 0.05 bb in every 100 hands, because such spots are rare" : `At a table this costs about ${unit().say(c.per100)} in every 100 hands`;
+  const head = `${size}${plan.top ? ", more than anything else we found" : ""}.`;
+  if (short) return c.per100 < 0.05 ? "Such spots are rare, so this costs little." : `It costs about ${unit().say(c.per100)} per 100 hands.`; // one line on a phone
+  return `${head} Worked out from ${c.n} graded ${c.n === 1 ? "mistake" : "mistakes"}${out ? `, without ${out}` : ""}.${c.before ? ` ${c.before.n} of your ${c.before.of} answers before the flop have a measured price; at a table about ${Math.round(100 * KNOWN_BEFORE)} of 100 do.` : ""}`;
 }
 /** Did it get better: said once there is something to say, at the end of the week in any case. And how the last week ended. */
 export function weekEnd(plan, p) {
@@ -126,7 +134,7 @@ export function planPart({ off }) {
     };
     fill(box,
       h("div.tm-plan-top", h("div", h("h3", `This week: ${topic(plan.topic).name}`), topic(plan.topic).term && h("small.soft", `Players say: ${topic(plan.topic).term}`), h("small.soft", DAYS(p.left))), h("span.num.tm-count", `${p.done} of ${p.of}`)),
-      plan.note && h("p.tm-note", { role: "status" }, plan.note), why, plan.cost && h("p.soft", costSay(plan)),
+      plan.note && h("p.tm-note", { role: "status" }, plan.note), why, costSay(plan) && h("p.soft", costSay(plan)),
       today.state !== "done" && !all && h("button.tm-first", { type: "button", onclick: () => go("practice", { mode: "daily" }) }, h("span", h("b", today.state === "begun" ? "First, carry on with today's session" : "First, today's session"), h("span.soft", `${today.left} spots, some of them on this`)), icon("next")),
       focuses.filter((w) => w.state === "ready").slice(0, 1).map((w) => h("button.tm-first", { type: "button", onclick: () => go("practice", { mode: "retest", focus: w.id }) }, h("span", h("b", "Take a re-test"), h("span.soft", `${SPOTS} spots show whether this has got better: ${w.title[0].toLowerCase()}${w.title.slice(1)}`)), icon("next"))),
       pieces(plan, p, tick),

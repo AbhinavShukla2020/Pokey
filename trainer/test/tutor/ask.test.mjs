@@ -7,8 +7,8 @@ process.env.FLOPS ??= fileURLToPath(new URL("./claims/", import.meta.url));
 const { decision, drills, load, model, stop, tutor } = await import("./app.mjs");
 after(stop);
 
-const A = await load("tutor-ask-steps.js");
-const K = await load("tutor-ask.js");
+const A = await load("tutor-ask.js");
+const K = A;
 const more = await load("tutor-more.js");
 const S = await load("tutor-spotcard.js");
 const P = await load("tutor-plan.js");

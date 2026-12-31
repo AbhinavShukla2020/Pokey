@@ -143,8 +143,8 @@ const shots = process.argv[2];
   await test("progress: verdict, map, drill from the map, review", async () => {
     const p = await open("progress", { hands: 700 });
     await p.waitForSelector(".pg-lead h2");
-    await p.waitForSelector(".chart .line.hard");
-    assert.ok(await p.locator(".chart .line.easy").count());
+    // Both in one look: the page is drawn anew when the drills and the measured lists arrive, and until its size is known, before the next paint, a new chart is empty.
+    await p.waitForSelector(".chart .line.easy ~ .line.hard");
     assert.equal(await p.locator(".sk, .miss, .pg-map").count(), 0, "maps and tables wait behind All the numbers");
     await numbers(p);
     assert.equal(await p.locator(".sk-row").count() > 2, true);
@@ -218,6 +218,17 @@ const shots = process.argv[2];
     await p.waitForSelector(".pg-leak h2"); // the focus card says "Looking at your results" until the plan is in
     assert.match(await p.locator(".screen").innerText(), /too few to show a habit/i);
     assert.equal(await p.locator(".chart .line").count(), 0);
+    await p.end();
+  });
+  // A first visit by its answers, but with a week's plan from before: next.js makes no plan then, and still knows the focus.
+  await test("a stored plan and hardly any answers: every screen that shows the focus opens", async () => {
+    const plan = { topic: "opening", title: "Opening the pot", why: "Kept from before.", made: Date.now() - 864e5, base: null, answers: 40, ticked: {}, past: [], note: "", steps: [{ id: "drill", kind: "drill", drill: "open", text: "Play", goal: 20, min: 10, go: ["practice", { drill: "open" }] }] };
+    const p = await open("progress", { hands: 3, sessions: { few: { start: Date.now() - 1e6, drill: "open", mode: "drill", hands: Object.values(made(12))[0].hands.slice(0, 3) } }, meta: { plan: { kind: "plan", plan } } });
+    await p.waitForSelector(".pg-leak h2");
+    assert.match(await p.locator(".pg-leak").innerText(), /Kept from before/);
+    for (const [at, see] of [["home", ".hm-lead, .ld-play"], ["practice", ".pr-day"], ["learn", "main h1, main h2"], ["tutor", ".tf-side"]]) await p.evaluate((x) => (location.hash = x), at), await p.waitForSelector(see);
+    await p.click("text=All topics");
+    await p.waitForSelector(".tm-steps li");
     await p.end();
   });
   // The first screen of a phone says how it goes, what goes wrong with a hand of one's own, and what to do, above the bar at the bottom.
