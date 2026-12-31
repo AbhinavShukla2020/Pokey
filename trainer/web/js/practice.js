@@ -1348,7 +1348,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       onSimilar: !good && counts(e.g) && mode !== "hand" && !test ? () => like(e) : null,
       onMatch: mode !== "hand" && !test ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
-      lead: d.soon && `${d.moved ? `The hand from ${plural(count - d.soon.asked, "hand")} ago in another spot` : d.near ? `A neighbour of the hand from ${plural(count - d.soon.asked, "hand")} ago, in the same spot` : `Same idea as ${plural(count - d.soon.asked, "hand")} ago`}${counts(e.g) ? (good ? ", right this time" : ", missed again") : ""}.`,
+      lead: d.soon && `${d.moved ? `The hand from ${plural(count - d.soon.asked, "hand")} ago in another spot` : d.near ? `A neighbour of the hand from ${plural(count - d.soon.asked, "hand")} ago, in the same spot` : d.paired ? `A hand like the one from ${plural(count - d.soon.asked, "hand")} ago, on another flop` : `Same idea as ${plural(count - d.soon.asked, "hand")} ago`}${counts(e.g) ? (good ? ", right this time" : ", missed again") : ""}.`,
     }), e.memory === "missed" && saved, e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."), !up && stand);
     if (!later) note(d, counts(e.g) ? good : null); // an uncertain one is done with, but neither right nor wrong
     keep(null);
@@ -1460,14 +1460,17 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const x = { a: e.a, id, times, asked: count, due: count + 4 + Math.floor(Math.random() * 3) };
     back2.push(x);
     const drop = () => (back2.splice(back2.indexOf(x), 1), false);
-    const like = () => similar(e.a, { avoid: new Set([...feed.avoid, e.d.sig]), flops: boards(), other: true, signal: feed.abort.signal });
+    const like = () => similar(e.a, { avoid: new Set([...feed.avoid, e.d.sig]), flops: boards(), other: true, hard: !!e.d.picked, signal: feed.abort.signal });
     const fit = (d) => d && String([...d.hero.cards].sort()) !== String([...e.a.c].sort()) && !d.proxy && !d.rough && !doubtful(d, mainOf(d));
-    // On Hard only another hard hand will do, with the score of the hard ones.
+    // Some play has to be graded wrong, or the hand asks nothing. A question of size (late-drills.js) and a pot of several players have their own marks.
+    const asks = (d) => d.multi || d.ready || lookOf(d).clear;
+    // On Hard another hard hand, or a clear one that belongs to the missed one, with the score of the hard ones. A turn or a river may have to be solved, so few of those are looked at.
     const seek = async (tries = 6) => {
       const d = await like();
-      if (!e.d.picked || !d) return d;
-      const look = Object.assign(lookOf(d), (d.moved || d.near) && { twin: true });
-      return (look.hard || d.moved || d.near) && fit(d) ? Object.assign(d, { look, picked: true }) : tries > 1 && !feed.abort.signal.aborted ? seek(tries - 1) : null;
+      if (!d) return d;
+      if (!e.d.picked) return asks(d) ? d : tries > (d.street > 1 ? 5 : 1) && !feed.abort.signal.aborted ? seek(tries - 1) : null;
+      const look = Object.assign(lookOf(d), (d.moved || d.near || d.paired) && { twin: true });
+      return (look.hard || d.moved || d.near || d.paired) && fit(d) ? Object.assign(d, { look, picked: true }) : tries > 1 && !feed.abort.signal.aborted ? seek(tries - 1) : null;
     };
     return seek().then((d) => {
       if (!fit(d)) return drop();

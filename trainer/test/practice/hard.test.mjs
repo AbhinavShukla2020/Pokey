@@ -229,6 +229,37 @@ test("a missed hand comes back in a clear spot whose answer is about as often th
   assert.ok(moved > all / 3 && stuck <= l.length / 10, `${stuck} of ${l.length} always come back with one answer`);
 });
 
+test("a missed flop hand comes back as one that can be missed, the answer about as often the other one", async () => {
+  globalThis.pokeyAllSpots = false;
+  try {
+    for (const id of ["cbet-ip", "vs-cbet"]) {
+      const l = (await dealt(id, 14, { hard: true })).filter((d) => lookOf(d).clear);
+      assert.ok(l.length > 8, `${id}: ${l.length}`);
+      const quiet = (d) => bestOf(d) === (d.toCall > 0 ? "fold" : "check");
+      let [all, turned, hard] = [0, 0, 0];
+      for (const [i, d] of l.entries()) {
+        for (let t = 0; t < 6; t++) {
+          seeded(i * 31 + t * 7919 + 77);
+          const x = await drills.similar({ ...M.attempt(d, 0), d: id }, { other: true, hard: true, avoid: new Set([d.sig]) });
+          if (!x.near && !x.paired) continue; // the same hand, which Practice drops: nothing fits
+          assert.notDeepEqual([...x.hero.cards].sort(), [...d.hero.cards].sort());
+          assert.ok(lookOf(x).clear && !M.doubtful(x, M.mainOf(x)));
+          hard += lookOf(x).hard;
+          if (x.near) assert.deepEqual([...x.board].sort(), [...d.board].sort());
+          all++;
+          turned += quiet(x) !== quiet(d);
+        }
+      }
+      assert.ok(all > 5 * l.length, `${id}: only ${all} of ${6 * l.length} come back`);
+      assert.ok(hard / all > 0.25, `${id}: only ${hard} of ${all} hard`);
+      console.log(id, { hands: l.length, all, turned, hard });
+      assert.ok(turned / all > 0.3 && turned / all < 0.7, `${id}: ${turned} of ${all} turned`);
+    }
+  } finally {
+    globalThis.pokeyAllSpots = true;
+  }
+});
+
 /* ---------- scores ---------- */
 
 const DAY = 864e5;
