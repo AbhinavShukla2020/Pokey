@@ -48,6 +48,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const offer = () => p.waitForSelector(".pr-left, .pr-day", { timeout: 20000 }).then(() => p.waitForTimeout(300)).then(() => p.locator(".pr-left").count());
   const ways = {
     reload: async () => (await p.reload(), await p.waitForSelector("#rail")),
+    list: async () => (await go("learn"), await p.waitForTimeout(400), await p.reload(), await p.waitForSelector("#rail"), await go("practice", {})), // a page loaded afresh, and Practice opened from another screen
     tab: async () => (await go("learn"), await p.waitForTimeout(400), await go("practice", {})),
     back: async () => void (await p.goBack()),
   };
@@ -70,12 +71,14 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     if (how === "reload") await p.evaluate(() => import("/js/store.js").then((m) => m.all("sessions").filter((s) => s.hands?.length).forEach((s) => m.put("sessions", s.id, { ...s, hands: s.hands.map((x) => ({ ...x, g: "mistake" })) }))));
     if (how === "reload") await p.waitForTimeout(300);
     await ways[how]();
-    const there = await offer();
-    ok(there === 1, `${name}, ${how}: it is offered`);
-    if (!there) return;
-    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".pr-left .btn").offsetHeight >= 44), "and fits a small phone");
-    if (process.env.SHOT) await p.screenshot({ path: `${process.env.SHOT}/left-${how}.png` });
-    await p.click(".pr-left .btn");
+    if (how !== "reload") { // a reload is no way out: the hand itself is there again
+      const there = await offer();
+      ok(there === 1, `${name}, ${how}: it is offered`);
+      if (!there) return;
+      ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".pr-left .btn").offsetHeight >= 44), "and fits a small phone");
+      if (process.env.SHOT) await p.screenshot({ path: `${process.env.SHOT}/left-${how}.png` });
+      await p.click(".pr-left .btn");
+    }
     await ready();
     ok((await seen()) === was, `the same question ${was.slice(0, 60)} / ${(await seen()).slice(0, 60)}`);
     ok((await count()) === n, `and the same count: ${n} / ${await count()}`);
@@ -116,7 +119,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   for (let i = 0; i < 40 && ((await p.locator(".pr-stage .board .card").count()) !== 4 || (await kept())); i++) await answer(), await onward();
   const turn = await seen();
   ok((await p.locator(".pr-stage .board .card").count()) === 4, "a question on the turn is open");
-  await ways.reload();
+  await ways.list();
   await offer();
   const board = await p.evaluate(() => Promise.all([import("/js/store.js"), import("/js/cards.js")]).then(([s, c]) => s.get("meta", "practice-open").q.a.b.map(c.name).join("")));
   // The same but for the names of the suits: a stored flop is dealt in any suits and solved on in its own.
@@ -132,7 +135,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(solved, `and it was its own street that was solved, ${board}`);
 
   // Tapped at once, and left at once: neither stops the question from coming back.
-  await ways.reload();
+  await ways.list();
   await p.click(".pr-left .btn");
   await p.waitForTimeout(100);
   await ways.tab();
@@ -145,7 +148,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await go("practice", { mode: "daily" });
   await ready();
   const [was, n] = [await seen(), await count()];
-  await ways.reload();
+  await ways.list();
   await p.waitForSelector(".pr-day");
   await p.click(".pr-day .btn.main");
   await ready();
@@ -171,7 +174,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await go("practice", { mode: "hand" });
   await ready();
   const h = await seen();
-  await ways.reload();
+  await ways.list();
   await offer();
   await p.click(".pr-left .btn");
   await ready();
@@ -191,7 +194,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       if (!O.openRun()) throw new Error("the question was not kept");
     }, [mode, gone]);
     await p.goto(url + "#practice");
-    await ways.reload();
+    await ways.list();
     ok((await offer()) === 1, `${mode}, ${gone}: the run is offered`);
     await p.click(".pr-left .btn");
     ok(await p.waitForFunction(() => /could not be brought back, so here is another one/.test(document.body.innerText), null, { timeout: 30000 }).then(() => true, () => false), `${mode}, ${gone}: it says that another hand comes`);
