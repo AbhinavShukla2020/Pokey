@@ -216,8 +216,10 @@ export const slight = (d, i) => (roughSizes(d) ? 0 : d.street > 1 && !d.limits &
 const WAS = [0, 0.005, 0.005, 0.0015];
 export const tooFine = (a) => a?.s > 0 && a.off === undefined && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && !(a.np > 2) && !/^mw/.test(a.k)
   && a.l / a.pot < SPREAD[a.s] * Math.max(WAS[a.s], (a.d !== "play" && a.ac) || 0);
+/** Of a hand with plays whose verdict longer solves of a river did not repeat (`d.again`, from `wide` in multiway-lib.js; bot/eval/RIVER-STEADY.md). How far such a play is behind is then not known, so it is neither close nor wrong. */
+export const AGAIN = "Solved again for longer, this hand came out differently";
 /** What is said instead of a cost where there is no grade. `say` writes an amount of big blinds. */
-export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.under ? `A ${g.under} is right here, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and we cannot tell well enough which size is right, so this` : g.anySize ? "Which size is best cannot be told here, so this" : g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.led ? "After this turn it is not sure enough who holds what on the river, so this" : g.thin ? "The solver does this only now and then with this hand: too seldom to call it right, and it loses too little to call it wrong, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${rangesSay(g)}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
+export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.again ? `${AGAIN}, so this` : g.under ? `A ${g.under} is right here, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and we cannot tell well enough which size is right, so this` : g.anySize ? "Which size is best cannot be told here, so this" : g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.led ? "After this turn it is not sure enough who holds what on the river, so this" : g.thin ? "The solver does this only now and then with this hand: too seldom to call it right, and it loses too little to call it wrong, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${rangesSay(g)}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
 /** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
 export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 /** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
@@ -495,6 +497,7 @@ export function fair(d, i) {
  */
 export function grade(d, i, opt = {}) {
   const g = gradeAll(d, i, opt);
+  if (d.again && !counts(g)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, again: true };
   return opt.simple || !(d.street > 1) || !d.ev || d.limits || d.marks || d.multi || g.deep || !isAggro(d.acts[i]) || sizesLike(d, i).length < 2 ? g : bySize(d, i, g);
 }
 /** Whether to bet, and how much: where the kind of play is right, a size of it is judged only by the rule that was tested for sizes. Elsewhere it is neither right nor wrong (`anySize`), but for the size the solver takes most. `wrongSize`: the grade is about the size alone, the play was right. */

@@ -60,7 +60,7 @@ import { notHere, tellCharts, waitShape } from "./waiting.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 import { followed, planBehind, runSay, spotOf } from "./playbook.js";
 import { skillRow, tests as skillTests } from "./skill-card.js";
-import { chooser, lookAt } from "./chooser.js";
+import { chooser, lookAt, openAt } from "./chooser.js";
 import { challengeRow, dailyRow } from "./challenge-card.js";
 import { lookUpNow, planLink, planNote } from "./playbook-link.js";
 
@@ -1190,7 +1190,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const old = dock.querySelector(".acts:not(.told)");
     const box = h("div.acts", list.map((x, k) => h("button.act", { type: "button", class: k > 0 && actColor(x.a, d.acts) === "var(--bet1)" ? "pale" : "", style: { "--c": x.all?.length > 1 ? "var(--bet2)" : actColor(x.a, d.acts) }, onclick: (ev) => !quick(ev) && pickAct(x.i) },
       x.text, sub(d, x, k))));
-    old ? old.replaceWith(box) : fill(dock, d.again && h("p.pr-ask", "You have had every hand of this drill. They now come again."), d.howMuch && h("p.pr-ask", "You bet. How much?"), box);
+    old ? old.replaceWith(box) : fill(dock, d.allHad && h("p.pr-ask", "You have had every hand of this drill. They now come again."), d.howMuch && h("p.pr-ask", "You bet. How much?"), box);
   };
   const sub = (d, { a, all }, i) => {
     const t = a.t === "c" ? unit().chips(d.toCall) : a.t === "b" && !a.allin && !(all?.length > 1) ? unit().chips(a.to) : "";
@@ -1348,7 +1348,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       onSimilar: !good && counts(e.g) && mode !== "hand" && !test ? () => like(e) : null,
       onMatch: mode !== "hand" && !test ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
-      lead: d.soon && `${d.moved ? `The hand from ${plural(count - d.soon.asked, "hand")} ago in another spot` : `Same idea as ${plural(count - d.soon.asked, "hand")} ago`}${counts(e.g) ? (good ? ", right this time" : ", missed again") : ""}.`,
+      lead: d.soon && `${d.moved ? `The hand from ${plural(count - d.soon.asked, "hand")} ago in another spot` : d.near ? `A neighbour of the hand from ${plural(count - d.soon.asked, "hand")} ago, in the same spot` : `Same idea as ${plural(count - d.soon.asked, "hand")} ago`}${counts(e.g) ? (good ? ", right this time" : ", missed again") : ""}.`,
     }), e.memory === "missed" && saved, e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."), !up && stand);
     if (!later) note(d, counts(e.g) ? good : null); // an uncertain one is done with, but neither right nor wrong
     keep(null);
@@ -1465,8 +1465,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const seek = async (tries = 6) => {
       const d = await like();
       if (!e.d.picked || !d) return d;
-      const look = Object.assign(lookOf(d), d.moved && { twin: true });
-      return (look.hard || d.moved) && fit(d) ? Object.assign(d, { look, picked: true }) : tries > 1 && !feed.abort.signal.aborted ? seek(tries - 1) : null;
+      const look = Object.assign(lookOf(d), (d.moved || d.near) && { twin: true });
+      return (look.hard || d.moved || d.near) && fit(d) ? Object.assign(d, { look, picked: true }) : tries > 1 && !feed.abort.signal.aborted ? seek(tries - 1) : null;
     };
     return seek().then((d) => {
       if (!fit(d)) return drop();
@@ -1973,16 +1973,16 @@ function picker(el) {
     options: [whyRow(), !onlySure() && seatsRow(), h("div.pr-seatrow.pr-which", h("span", h("b", "Spots per run"), h("small", "For Endless and drills. The day's session has its own length.")), seg([[0, "No limit"], [10, "10"], [25, "25"], [50, "50"]], settings().setLength || 0, (v) => setSetting("setLength", v), "Spots per run"))], tests: [!narrow() && !testWaits && skillRow()], friends: [challengeRow()] });
   fill(el, h("div.head", h("h1", "Practice"), h("button.btn.quiet.pr-mybook", { type: "button", onclick: () => lookUpNow() }, icon(BOOK), "My playbook")),
     dailyPanel(plan, () => startDaily(el, home), home),
-    dailyRow(),
     stepPanel(),
     left && h("section.panel.pr-left", h("div", h("h2", "Go on where you were"), h("p.soft", `${left.title}, ${left.from.count ? `${plural(left.from.count, "spot")} so far` : "at the first spot"}.`)), btn("", "Go on", () => begin(left))),
     testWaits && skillRow(".pr-waits"),
     ways.recent,
     h("div.pr-start",
       // When the day is done the panel above leads on to more, so Endless is only a quiet way in.
-      h("div.pr-endless", h("button.pr-big", { type: "button", onclick: () => begin({ mode: "endless", title: "Endless" }) }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(51), card(46))), h("b", "Endless"), endlessWords), streetsSeg(sayEndless)),
+      h("div.pr-endless", h("button.pr-big", { type: "button", onclick: () => begin({ mode: "endless", title: "Endless" }) }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(51), card(46))), h("b", "Endless", icon("next")), endlessWords), streetsSeg(sayEndless)),
       (kept > 0 || noReview()) && h("button.pr-again", { type: "button", onclick: () => (kept ? begin({ mode: "review", title: "Review" }) : toast(noReview())) }, icon("review"),
         h("b", "Review mistakes"), h("span", !kept ? noReview() : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
+    dailyRow(),
     ways.el);
   bigReady().then((ok) => ok && ways.el.isConnected && ways.draw());
   listsIn.then(() => ways.el.isConnected && ways.draw());
@@ -2183,6 +2183,7 @@ export async function show(el, opts = {}) {
   if (!s) studied?.of?.stop();
   studied = null;
   if (opts.goal) lookAt(opts.goal);
+  if (opts.door) openAt(opts.door);
   const o = s && s.mode !== "daily" && leftOpen();
   if (s?.run) (current = s.of), s.run.wake(el);
   else if (opts.mode === "warmup" || s?.mode === "warmup") startWarm(el, exit, s?.mode === "warmup" ? s : undefined);

@@ -75,8 +75,10 @@ export function flat(row, n, from = 0) {
  * row k of this player and kind, counted from the first decision of the flop (hands that were not there count 0).
  */
 export class Rows {
-  constructor(size) {
+  /** `far`: how many rows back write() looks for one that is like it. */
+  constructor(size, far = Infinity) {
     this.size = size;
+    this.far = far;
     this.past = [];
   }
   keep(cells, row) {
@@ -94,7 +96,7 @@ export class Rows {
     };
     const both = (how, r) => (tried(how, r), tried(how + 1, r.map((x, i) => x - (i ? r[i - 1] : 0))));
     both(0, row);
-    this.past.forEach((old, k) => both(2 + 2 * k, row.map((x, i) => x - old[cells[i]])));
+    this.past.forEach((old, k) => k >= this.past.length - this.far && both(2 + 2 * k, row.map((x, i) => x - old[cells[i]])));
     this.keep(cells, row);
     return best.text;
   }

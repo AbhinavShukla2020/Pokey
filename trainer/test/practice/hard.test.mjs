@@ -197,29 +197,36 @@ test("a hand that turns: both answers are clear, both spots are sure ones, and t
   assert.ok(met.length > 10 && share(met, Boolean) > 0.25 && share(met, Boolean) < 0.8, `the same answer again for ${share(met, Boolean)} of ${met.length}`);
 });
 
-test("a missed hand comes back in another sure spot, with a clear answer that is as often the other one", async () => {
+test("a missed hand comes back in a clear spot whose answer is about as often the other one, for nearly every hand", async () => {
   const l = (await run("bb-defend", 60, { hard: true })).filter((d) => d.look.hard);
-  let [moved, turned] = [0, 0];
+  assert.ok(l.length > 20);
+  const TIMES = 12;
+  let [all, turned, moved, stuck] = [0, 0, 0, 0];
   globalThis.pokeyAllSpots = false;
   try {
     for (const [i, d] of l.entries()) {
-      seeded(i + 77);
-      const a = { ...M.attempt(d, 0), d: "bb-defend" };
-      const x = await drills.similar(a, { other: true, avoid: new Set([d.sig]) });
-      const { line, players = 6, stack } = readLine(x);
-      assert.ok(sureLine(line, { n: players, stack }));
-      if (!x.moved) continue;
-      moved++;
-      assert.equal(cls(x), cls(d));
-      assert.notEqual(x.key, d.key);
-      assert.notDeepEqual([...x.hero.cards].sort(), [...d.hero.cards].sort());
-      assert.ok(lookOf(x).clear && !lookOf(x).trivial);
-      turned += (bestOf(x) === "fold") !== (bestOf(d) === "fold");
+      let mine = 0;
+      for (let t = 0; t < TIMES; t++) {
+        seeded(i * 31 + t * 7919 + 77);
+        const x = await drills.similar({ ...M.attempt(d, 0), d: "bb-defend" }, { other: true, avoid: new Set([d.sig]) });
+        const { line, players = 6, stack } = readLine(x);
+        assert.ok(sureLine(line, { n: players, stack }));
+        assert.notDeepEqual([...x.hero.cards].sort(), [...d.hero.cards].sort());
+        const other = (bestOf(x) === "fold") !== (bestOf(d) === "fold");
+        all++;
+        mine += other;
+        if (x.moved) moved++, assert.equal(cls(x), cls(d)), assert.notEqual(x.key, d.key);
+        if (x.near) assert.equal(x.key, d.key), assert.notEqual(cls(x), cls(d)), assert.ok(other);
+        if (x.moved || x.near) assert.ok(lookOf(x).clear && (other || !lookOf(x).trivial));
+      }
+      turned += mine;
+      stuck += !mine || mine === TIMES;
     }
   } finally {
     globalThis.pokeyAllSpots = true;
   }
-  assert.ok(moved > l.length / 2 && turned > moved / 6 && turned < (5 * moved) / 6, `${turned} of ${moved} turned, ${l.length} missed`);
+  assert.ok(turned / all > 0.4 && turned / all < 0.6, `${turned} of ${all} turned`);
+  assert.ok(moved > all / 3 && stuck <= l.length / 10, `${stuck} of ${l.length} always come back with one answer`);
 });
 
 /* ---------- scores ---------- */

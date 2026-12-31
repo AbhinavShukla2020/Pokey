@@ -12,6 +12,7 @@
 import { chartPreflop, preflop, preflopFor, untaught } from "./engine.js";
 import { SEATS, order, preKey, readPreKey } from "./model.js";
 import * as store from "./store.js";
+import { ask } from "./files.js";
 
 export const MOST = 8;
 
@@ -187,7 +188,7 @@ export async function printOf(ask = chartPreflop) {
 let loose = true; // until measured: rather one warning too many
 let asked;
 /** May pots with a 3-bet from a blind be called with too many hands? Not settled: the last count (bot/eval/THREEBET-POTS.md) is over its limit in two of four pots, by less than its error. */
-export const looseThreeBets = () => (asked ??= fetch(new URL("../data/threebets.json", import.meta.url))
+export const looseThreeBets = () => (asked ??= ask(new URL("../data/threebets.json", import.meta.url))
   .then((r) => (r.ok ? r.json() : null))
   .then(async (m) => (loose = !(m && m.loose === false && m.charts === (await printOf()))))
   .catch(() => ((asked = undefined), (loose = true))));
@@ -218,7 +219,7 @@ export async function openPrint(ask = chartPreflop) {
 }
 let checked;
 /** Table sizes whose charts for big opens passed the check, on these very charts. Without a check there are none. */
-export const bigOpens = () => (checked ??= fetch(new URL("../data/bigopens.json", import.meta.url))
+export const bigOpens = () => (checked ??= ask(new URL("../data/bigopens.json", import.meta.url))
   .then((r) => (r.ok ? r.json() : null))
   .then(async (m) => new Set(m?.tables?.length && m.charts === (await openPrint()) ? m.tables : []))
   .catch(() => ((checked = undefined), new Set())));

@@ -4,6 +4,7 @@ import { COMBOS, SUITS, className, parse, pretty, rank, suit } from "./cards.js"
 
 import { mixFill } from "./grid.js";
 import { costCell } from "./study-cost.js";
+import { cardsCell } from "./study-blockers.js";
 import { cardsText, holder, holdsOf, rankWord } from "./study-parts.js";
 import { actLabel, amount, classes, count, DRAWS, ev2, evIn, evs, evShort, families, FAMILIES, handKinds, members, mixLine, num, shade, share } from "./study-kit.js";
 
@@ -151,8 +152,8 @@ export function filterChips(f, v, change) {
 
 /* ---------- the chart ---------- */
 
-/** Everything the chart of player p shows under a view and a filter: {cells, cls, reach, span, top, match}. only: the one action to show, or null. `cost`: costs() of study-cost.js, for the view of that name, which prices `only`. */
-export function chart(v, p, { lens, filter, eq, only = null, cost }) {
+/** Everything the chart of player p shows under a view and a filter: {cells, cls, reach, span, top, match}. only: the one action to show, or null. `cost`: costs() of study-cost.js, for the view of that name, which prices `only`. `ground`: groundOf() of study-blockers.js for "Cards that matter", null until it is there. */
+export function chart(v, p, { lens, filter, eq, only = null, cost, ground }) {
   const acting = p === v.player;
   const node = acting ? v : null;
   const on = filtered(filter) > 0;
@@ -177,6 +178,8 @@ export function chart(v, p, { lens, filter, eq, only = null, cost }) {
       out.title = x.freq ? v.acts.map((a, i) => `${actLabel(a, { pot: v.pot })} ${share(x.freq[i])}`).join(", ") + (lens === "mixev" ? `, EV ${ev2(x.ev)}` : "") : "not solved";
     } else if (lens === "cost") {
       Object.assign(out, costCell(members(k).filter((c) => (y ? reach : v.reach[p])[c] > 0).map((c) => [v.reach[p][c], cost(c, only)])));
+    } else if (lens === "cards") {
+      if (ground) Object.assign(out, cardsCell(ground, members(k).filter((c) => (y ? reach : v.reach[p])[c] > 0).map((c) => [v.reach[p][c], c])));
     } else if (lens === "ev") {
       if (x.ev !== null) (out.fill = shade((x.ev - span[0]) / (span[1] - span[0] || 1))), (out.note = evShort(x.ev)), (out.title = `EV ${evs(x.ev)}`);
     } else if (lens === "eq") {

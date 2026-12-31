@@ -16,6 +16,7 @@ import { suitsOf } from "./study-say.js";
 import { comboOf, postDealer, quizPanel } from "./study-quiz.js";
 import { bucketsPanel, chart, comboTile, everyCombo, filterChips, filterPanel, filtered, handSays, hoverCard, kindsPanel, madeKey, madeOf, matcher, noFilter, totals, viewSays, viewsFor } from "./study-view.js";
 import { NOT_SURE, STEPS, costGate, costHand, costSay, costs, doing, plays } from "./study-cost.js";
+import { CARDS_KEY, groundOf, handSay } from "./study-blockers.js";
 import { otherBets } from "./menu.js";
 import { toolbar, visited } from "./study-saved.js";
 import { SetTree, canSet, compareWith, editStrategy } from "./study-lock.js";
@@ -25,6 +26,9 @@ import { explains } from "./study-explain.js";
 import { rangeText } from "./rangepicker.js";
 export { deckPicker } from "./study-parts.js";
 
+/** The views of the chart by what they answer. */
+const VIEW_GROUPS = [["What to do", ["mix", "mixev", "cost"]], ["Why", ["cards", "eq", "eqr", "ev"]], ["Who has what", ["weight"]]];
+
 /**
  * walk(el, {tree, names: [oop, ip], title, pos, before, opts, open, drill, extra, onBoard, tools})
  *   pos     {steps, at, k, combo, lens, who, tab, filter, both}: where we are; kept up to date in place
@@ -32,7 +36,8 @@ export { deckPicker } from "./study-parts.js";
  *   opts()  -> what go("study", ...) needs to come back to this tree, without the position
  *   open(opts), drill(node) -> description of a drill for "Practise this", or null
  *   plan(node, steps) -> the spot for a plan of the player's (playbook.js studySpot()), or a promise of it
- *   extra(node, steps, toLine) -> element shown under the overview, or null
+ *   extra(node, steps, toLine) -> what the caller adds, by the question it answers, each part an element, a list or null:
+ *           {top: said before anything else, range: under all hands, practise: things to do, more}; a list alone is `top`
  *   note(spot, steps) -> the panel for a note of the player's own at a decision, or null; spot as toolbar() has it
  *   sure    may Practice grade this pot? Where given, the chart can also show what a mistake costs (study-cost.js)
  *   shown() is told whenever a point has been reached and drawn
@@ -48,7 +53,7 @@ export function walk(el, o) {
   if (pos.combo !== null) pos.k ??= CLASS[pos.combo];
   pos.k ??= null;
   pos.lens ??= "mix";
-  pos.tab ??= pos.k === null ? "over" : "hands";
+  pos.tab ??= pos.k === null ? "kinds" : "hands";
   pos.filter ??= noFilter();
   const past = trail(pos.steps);
   let run = 0;
@@ -368,23 +373,26 @@ export function walk(el, o) {
     // What a mistake costs: one play at a time, at first the range's own favourite, which is what somebody does who always does the same.
     const priceable = o.sure !== undefined && !v.unpriced;
     const cost = priceable ? costs(v, { sure: o.sure, tree: o.tree, names }) : null;
+    // What the cards one holds take away from the other range, on turns and rivers. The answers to a bet are read out first.
+    const countable = v.street > 1 && !v.unpriced;
+    let ground = null;
     const choices = priceable ? plays(v) : [];
     const bare = (a) => (isAggro(a) && roughSizes({ street: v.street, view: v }) ? (a.t === "b" ? "Bet" : "Raise") : actLabel(a, { pot: v.pot }));
     const priced = () => (choices.includes(pos.only) ? pos.only : choices.reduce((a, b) => (v.mix[b] > v.mix[a] ? b : a)));
     // One chart per player shown. Each keeps what it was drawn from, so that a new filter or view only repaints it.
     const side = (q) => {
       const mine = q === me;
-      const views = [...viewsFor(v, mine), ...(mine && priceable ? [["cost", "Cost of a mistake"]] : [])];
+      const views = [...viewsFor(v, mine), ...(mine && priceable ? [["cost", "Cost of a mistake"]] : []), ...(mine && countable ? [["cards", "Cards that matter"]] : [])];
       const lens = views.some(([k]) => k === pos.lens) ? pos.lens : views[0][0] === "mix" && pos.lens !== "weight" ? "mix" : "weight";
       const s = { q, mine, lens, views };
-      s.work = () => (s.c = chart(v, q, { lens: s.lens, filter: mine ? pos.filter : loose(), eq, only: mine ? peek ?? (lens === "cost" ? priced() : pos.only ?? null) : null, cost }));
+      s.work = () => (s.c = chart(v, q, { lens: s.lens, filter: mine ? pos.filter : loose(), eq, only: mine ? peek ?? (lens === "cost" ? priced() : pos.only ?? null) : null, cost, ground }));
       s.work();
       s.grid = rangeGrid({
         cells: (k) => s.c.cells(k), picked: pos.k ?? undefined, tips: false, label: `${names[q]}'s hands`,
         onPick: (k) => choose(pos.k === k ? null : k),
         onHover: (k) => (k === null || k === pos.k ? s.tip.hide() : s.tip.show(k, s.grid.querySelector(`[data-k="${k}"]`))),
       });
-      s.grid.classList.toggle("noted", !["mix", "weight", "cost"].includes(s.lens));
+      s.grid.classList.toggle("noted", !["mix", "weight", "cost", "cards"].includes(s.lens));
       s.grid.classList.toggle("costs", s.lens === "cost");
       s.box = h("div.board13", s.grid);
       s.tip = hoverCard(s.box, (k) => handSays(v, s.c, k, mine));
@@ -397,7 +405,7 @@ export function walk(el, o) {
       if (pos.k !== k) pos.combo = null;
       pos.k = k;
       if (k !== null) pos.tab = "hands";
-      else if (pos.tab === "hands") pos.tab = "over";
+      else if (pos.tab === "hands") pos.tab = "kinds";
       shown.forEach((s) => (s.grid.mark(k), s.tip.hide()));
       drawTab();
       drawActs();
@@ -415,11 +423,11 @@ export function walk(el, o) {
     const tools = h("div.lens");
     const drawTools = () => {
       const n = filtered(pos.filter);
-      const view = h("select.view", { "aria-label": "What the chart shows" }, own.views.map(([k, t]) => h("option", { value: k, selected: k === own.lens }, t)));
+      const view = h("select.view", { "aria-label": "What the chart shows" }, VIEW_GROUPS.map(([t, l]) => [t, own.views.filter(([k]) => l.includes(k))]).filter(([, l]) => l.length).map(([t, l]) => h("optgroup", { label: t }, l.map(([k, n]) => h("option", { value: k, selected: k === own.lens }, n)))));
       view.addEventListener("change", () => { pos.only = null; pos.lens = view.value; render(); });
       const mode = (on, label, path, f, text = label) => h("button.btn.mode", { type: "button", "aria-pressed": String(!!on), "aria-label": label, title: label, onclick: f }, icon(path), h("span", text));
       fill(tools, seg([0, 1].map((x) => [x, names[x]]), p, look, "Whose range"), view,
-        mode(pos.tab === "filter", n ? `Filter, ${n} in use` : "Filter", "M4 6h16M7 12h10M10 18h4", () => { pos.tab = pos.tab === "filter" ? "over" : "filter"; drawTools(); drawTab(); if (innerWidth <= 760 && pos.tab === "filter") tab.scrollIntoView({ block: "start" }); }, n ? `Filter ${n}` : "Filter"),
+        mode(pos.tab === "filter", n ? `Filter, ${n} in use` : "Filter", "M4 6h16M7 12h10M10 18h4", () => { pos.tab = pos.tab === "filter" ? "kinds" : "filter"; drawTools(); drawTab(); if (innerWidth <= 760 && pos.tab === "filter") tab.scrollIntoView({ block: "start" }); }, n ? `Filter ${n}` : "Filter"),
         mode(pos.both, "Both ranges", "M4 5h6.5v14H4zM13.5 5H20v14h-6.5z", () => { pos.both = !pos.both; render(); }));
     };
     drawTools();
@@ -448,22 +456,48 @@ export function walk(el, o) {
         !shut && pos.k === null && h("p.soft.small", "Tap a hand for the figure. The steps are the marks Practice gives. Striped hands are not good, and not bad: we cannot tell."));
     };
 
+    const cardsKey = shown.some((s) => s.mine && s.lens === "cards") && h("section.cost-says", { "aria-label": "Cards that matter" });
+    const cardsBox = h("section.cards-says", { role: "status", hidden: true });
+    const drawCards = () => {
+      if (cardsKey) fill(cardsKey, !ground ? h("p.soft", "Counting") : ground.shut ? h("p", ground.shut) : [h("p.cost-key", CARDS_KEY(ground).map((t, n) => h("span", h("i", { style: { background: `var(--cards-${["good", "bad", "none"][n]})` } }), t))),
+        h("p.soft.small", ground.call ? `What a hand's own cards take out of ${ground.foe}'s range, next to a call.` : `What a hand's own cards take out of ${ground.foe}'s range, if ${ground.me} bets. Good for a bluff when calls go, bad when folds go.`)]);
+      const l = pos.k === null || !acting || !ground || ground.shut ? [] : members(pos.k).filter((c) => v.reach[me][c] > 0 && v.at(c) && (pos.combo === null || CLASS[pos.combo] !== pos.k || c === pos.combo));
+      const x = l.length ? handSay(ground, l) : null;
+      cardsBox.hidden = !x;
+      fill(cardsBox, x && [h("h3", "Do your cards matter?"), h("p", x.suits && h("b", `${x.suits}: `), x.text), x.more && h("p.soft.small", x.more)]);
+    };
+    if (countable) groundOf({ v, tree: o.tree, steps: st, names }).then((g) => { ground = g; if (cardsKey) shown.forEach((s) => (s.work(), s.grid.paint())); drawCards(); }, () => { ground = { shut: "This could not be counted here." }; drawCards(); });
+
     const against = h("div");
     const chips = h("div");
     const tab = h("div.wk-tab");
-    const tabs = [["over", "Overview"], ["hands", "Hands"], ["kinds", "Breakdown"], v.street < 3 && ["next", "Runouts"], ["eq", "Equity"], canSimplify(o.tree, v) && ["simple", "Simplify"], !v.unpriced && !o.tree.lean && ["quiz", "Quiz"]].filter(Boolean);
-    if (pos.tab !== "filter" && !tabs.some(([t]) => t === pos.tab)) pos.tab = "over";
-    const pickTab = seg(tabs, pos.tab, (t) => { pos.tab = t; drawTools(); drawTab(); }, "What to look at", "tabs");
+    // Below the chart the panels stand by the player's question: this hand, all hands, practise it, and the rest behind "More". The names of the panels are the old ones, as spots kept from before have them.
+    const added = !o.tree.lock ? o.extra?.(v, st, toLine, o.tree) : null;
+    const extra = Array.isArray(added) ? { top: added } : added || {};
+    const quizzes = !v.unpriced && !o.tree.lean;
+    const groups = {
+      practise: [(extra.practise || priceable || o.plan || o.drill?.(v)) && ["practise", "This spot"], quizzes && ["quiz", "Quiz"]].filter(Boolean),
+      over: [["over", "About this spot"], v.street < 3 && ["next", "Runouts"], ["eq", "Equity"], canSimplify(o.tree, v) && ["simple", "Simplify"]].filter(Boolean),
+    };
+    const groupOf = (t) => Object.keys(groups).find((g) => groups[g].some(([x]) => x === t)) || t;
+    if (!["filter", "hands", "kinds"].includes(pos.tab) && !groups[groupOf(pos.tab)]) pos.tab = /^(practise|quiz)$/.test(pos.tab) && groups.practise.length ? groups.practise[0][0] : "over";
+    const toTab = (t) => { pos.tab = t; drawTools(); drawTab(); };
+    const pickTab = seg([["hands", "This hand"], ["kinds", "All hands"], groups.practise.length > 0 && ["practise", "Practise"], ["over", "More"]].filter(Boolean), groupOf(pos.tab), (g) => toTab(groups[g]?.[0][0] ?? g), "What to look at", "tabs");
+    const inner = Object.fromEntries(Object.entries(groups).filter(([, l]) => l.length > 1).map(([g, l]) => [g, seg(l, pos.tab, toTab, g === "over" ? "More" : "Practise", "seg.subs")]));
+    const innerBox = h("div.subs-box");
     // Under the chart: the hand picked, or what the colours mean.
     const readout = h("p.soft.small.readout.num");
     const drawTab = () => {
-      pickTab.set(pos.tab);
+      pickTab.set(groupOf(pos.tab));
+      const sub = inner[groupOf(pos.tab)];
+      sub?.set(pos.tab);
+      if (innerBox.firstChild !== (sub || null)) fill(innerBox, sub);
       frame.classList.toggle("quizzing", pos.tab === "quiz");
       if (pos.tab !== "quiz") frame.classList.remove("asking");
       const x = pos.k === null ? null : own.c.all[pos.k];
       fill(readout, pos.k !== null && acting ? null : pos.k === null ? [viewSays(own.lens, own.c, names[p]), own.lens === "weight" && madeKey([p, 1 - p].map((q) => [names[q], v.reach[q]]), v.board)] : [h("b", className(pos.k)), " ", !x ? `is not in ${names[p]}'s range` : [x.freq && v.acts.map((a, i) => [x.freq[i], a]).filter(([f]) => f >= 0.005).map(([f, a]) => `${actLabel(a, { pot: v.pot })} ${share(f)}`).join(", "), x.ev !== null && !v.unpriced && `EV ${ev2(x.ev)}`, x.eq !== null && `equity ${pct(x.eq)}`].filter(Boolean).join(", ")]);
       fill(chips, filterChips(pos.filter, v, refilter));
-      fill(tab, { over, hands: () => hands(v, st, own, eq, choose, () => (drawTab(), drawActs())), kinds, eq: spreadOut, next: () => cards(v, v.reach, p, passive(v, st)), simple: () => simplePanel({ tree: o.tree, v, st, names, open: (row) => o.open({ mode: "solver", solve: true, tree: row.tree, spot: spotOf(row, o.title, names) }) }), quiz, filter: () => filterPanel(pos.filter, { v, acting, span: own.c.span, change: refilter, blockers: true }) }[pos.tab]());
+      fill(tab, { over, practise, hands: () => hands(v, st, own, eq, choose, () => (drawTab(), drawActs())), kinds, eq: spreadOut, next: () => cards(v, v.reach, p, passive(v, st)), simple: () => simplePanel({ tree: o.tree, v, st, names, open: (row) => o.open({ mode: "solver", solve: true, tree: row.tree, spot: spotOf(row, o.title, names) }) }), quiz, filter: () => filterPanel(pos.filter, { v, acting, span: own.c.span, change: refilter, blockers: true }) }[pos.tab]());
     };
 
     const follow = (i) => (pos.steps[st.length] === i ? goTo(st.length + 1) : toLine([...st, i]));
@@ -484,7 +518,8 @@ export function walk(el, o) {
         v.hint ? h("p.notice", HINT_SAY) : offLine({ street: v.street, view: v }) && h("p.notice", RARE_SAYS),
         !t ? h("p.notice", hand ? `The filter leaves no ${className(pos.k)}.` : "No hand fits the filter.")
           : hand ? h("div.act-foot", h("p.soft.small.num", [has > 0 && `${pct(has)} equity`, ...(v.unpriced || pricing ? [] : [`worth ${evs(t.ev)}`])].filter(Boolean).join(", ")), tutorLink(async () => says.told(await topic(v, st, pos.k)), `Ask about ${className(pos.k)}`))
-            : picked && h("p.soft.small", `${names[me]} never has ${className(pos.k)} here, so these are the numbers of the whole range.`)), groupBox, cardStep, says.el);
+            : picked && h("p.soft.small", `${names[me]} never has ${className(pos.k)} here, so these are the numbers of the whole range.`)), groupBox, cardStep, says.el, cardsBox);
+      drawCards();
       sayGroup(hand);
       sayStep(v, st, hand ? pos.k : null, one);
       says.show({ v, names, tree: o.tree, steps: st, title: o.title, ...(o.quizId && { id: `${o.quizId}|${st.join(".")}` }) }, hand ? pos.k : null, one, () => topic(v, st, hand ? pos.k : undefined));
@@ -503,17 +538,24 @@ export function walk(el, o) {
       fill(groupBox, x && [h("h3", "How these hands are played"), h("p", x.text), x.figures && h("p.soft.small.num", x.figures)]);
       groupBox.hidden = !x;
     };
-    /** What there is to say and to do about the decision as a whole. */
-    const over = () => {
-      const hand = pos.k !== null && acting;
-      return h("div.stackv",
-        !o.tree.lock ? o.extra?.(v, st, toLine, o.tree) : v.unpriced ? null : compareWith(o.tree.origin, o.tree, v, st, { title: "What changes", labels: ["Perfect", "Now"], note: "The EV of perfect play is against a perfect opponent, so part of the change is the other player's own mistakes." }),
-        o.note?.(bar.spot(), st),
-        h("div.wrap.wk-links", !hand && tutorLink(async () => says.told(await topic(v, st))), o.drill && drillLink(o.drill(v)), priceable && !pricing && h("button.btn.small", { type: "button", onclick: () => { pos.only = null; pos.who = null; pos.lens = "cost"; render(); if (innerWidth <= 760) scrollTo(0, 0); } }, "What a mistake costs"), o.plan && !hand && planLink(() => o.plan(v, st)), canSet(o.tree, v) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")),
-        !hand && v.unpriced && h("p.soft.small", "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it."),
-        // That a solve is rough is said without a tap.
-        isRough(v) ? h("p.soft.small", source(v)) : (!hand && !v.unpriced) || source(v) ? fold("numbers", "About these numbers", h("div.stackv", !hand && !v.unpriced && h("p.soft.small", "EV is the average of the hands that take the action, counted from here on, so folding is 0."), h("p.soft.small", source(v)))) : null);
+    /** Said before a panel of the whole decision: what the numbers rest on where that is not much, and what a set strategy or another solve changes. */
+    const first = () => [extra.top, o.tree.lock && !v.unpriced && compareWith(o.tree.origin, o.tree, v, st, { title: "What changes", labels: ["Perfect", "Now"], note: "The EV of perfect play is against a perfect opponent, so part of the change is the other player's own mistakes." }),
+      v.unpriced && h("p.soft.small", "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it."),
+      // That a solve is rough is said without a tap.
+      isRough(v) && h("p.soft.small", source(v))];
+    const askAll = () => h("div.wrap.wk-links", tutorLink(async () => says.told(await topic(v, st))));
+    /** What the whole range does, and what to take from it. A note of the player's own stands here once there is one. */
+    const kinds = () => {
+      const note = o.note?.(bar.spot(), st);
+      return h("div.stackv", first(), kindsPanel({ v, p, names, others: [1 - p], eq, filter: pos.filter, refilter }), extra.range, note?.querySelector(".sn-text,.sn-rest") && note, askAll());
     };
+    const practise = () => h("div.stackv",
+      h("div.wrap.wk-links", o.drill && drillLink(o.drill(v)), priceable && !pricing && h("button.btn.small", { type: "button", onclick: () => { pos.only = null; pos.who = null; pos.lens = "cost"; render(); if (innerWidth <= 760) scrollTo(0, 0); } }, "What a mistake costs"), o.plan && planLink(() => o.plan(v, st))),
+      extra.practise);
+    /** What can wait. */
+    const over = () => h("div.stackv", first(), extra.more, o.note?.(bar.spot(), st),
+      h("div.wrap.wk-links", canSet(o.tree, v) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")),
+      !isRough(v) && (!v.unpriced || source(v)) && fold("numbers", "About these numbers", h("div.stackv", !v.unpriced && h("p.soft.small", "EV is the average of the hands that take the action, counted from here on, so folding is 0."), source(v) && h("p.soft.small", source(v)))));
 
     /** Questions about this decision. The chart is covered until each is answered. */
     let asked = null;
@@ -525,7 +567,6 @@ export function walk(el, o) {
       why: (d) => { const c = comboOf(d); choose(CLASS[c]); pos.combo = c; drawTab(); drawActs(); },
     }));
 
-    const kinds = () => kindsPanel({ v, p, names, others: [1 - p], eq, filter: pos.filter, refilter });
     const n = [0, 1].map((x) => combosIn(v.reach[x], v.board));
     const spreadOut = () => h("div.stackv", eq ? [h("p.soft.num", `${names[0]} has ${count(n[0])} here, ${names[1]} ${count(n[1])}.`), bucketsPanel({ v, p, names, eq, filter: pos.filter, refilter }), h("h3", "From the weakest hand to the strongest"), equityCurve(names, v.reach, eq)] : h("p.soft", failed || "Working out equity"));
 
@@ -547,19 +588,19 @@ export function walk(el, o) {
     keys = (e) => {
       const k = e.key.toLowerCase();
       if (pos.tab === "quiz" && asked?.key(e)) return e.preventDefault();
-      const lens = { s: "mix", e: "ev", q: "eq", r: "weight", c: priceable && "cost" }[k];
+      const lens = { s: "mix", e: "ev", q: "eq", r: "weight", c: priceable && "cost", m: countable && "cards" }[k];
       if (e.key === "Backspace" && pos.at) goTo(pos.at - 1);
       else if (/^[1-9]$/.test(k) && v.acts[+k - 1]) toLine([...st, +k - 1]);
       else if (e.key === "Escape" && pos.k !== null) choose(null);
       else if (lens) (pos.lens = lens), render();
       else if (k === "p") look(1 - p);
       else if (k === "b") (pos.both = !pos.both), render();
-      else if (k === "f") (pos.tab = pos.tab === "filter" ? "over" : "filter"), drawTools(), drawTab();
+      else if (k === "f") (pos.tab = pos.tab === "filter" ? "kinds" : "filter"), drawTools(), drawTab();
       else return;
       e.preventDefault();
     };
-    lay([pos.both ? h("div.pair", shown.map((s) => h("section", h("h3", `${names[s.q]}${s.mine ? ", to act" : ""}`), s.box))) : own.box, only, costBox, tools, readout],
-      [h("div.spot-head.hush", h("h2", `${names[me]} to act on the ${STREETS[v.street].toLowerCase()}`)), locked(), against, pickTab, chips, tab], !!pos.both, says.el);
+    lay([pos.both ? h("div.pair", shown.map((s) => h("section", h("h3", `${names[s.q]}${s.mine ? ", to act" : ""}`), s.box))) : own.box, only, costBox, cardsKey, tools, readout],
+      [h("div.spot-head.hush", h("h2", `${names[me]} to act on the ${STREETS[v.street].toLowerCase()}`)), locked(), against, pickTab, innerBox, chips, tab], !!pos.both, says.el);
     drawActs();
   }
 
@@ -721,6 +762,11 @@ export function walk(el, o) {
       const at = costs(v, { sure: o.sure, tree: o.tree, names }), i = v.acts[pos.only] ? pos.only : v.mix.indexOf(Math.max(...v.mix)), label = bareLabel(v.acts[i], { pot: v.pot });
       const l = k === undefined || k === null ? [] : costHand(v, k, i, at);
       facts.push(`The player looks at what a mistake costs, for this play: ${label}. ${costSay(v, i, at, label).text}`, ...l.map((x) => `${x.cards.join(", ")}: ${x.cost.step === null ? `not sure. ${x.cost.why} Name no price for it and do not call it right or wrong.` : !x.cost.step ? "costs nothing." : `${STEPS[x.cost.step][0].toLowerCase()} mistake, gives up about ${x.loss.toFixed(1)} bb; better: ${v.street === 3 && isAggro(v.acts[x.best]) ? (v.acts[x.best].t === "b" ? "bet, the size is not settled" : "raise, the size is not settled") : bareLabel(v.acts[x.best], { pot: v.pot })}.`}`));
+    }
+    if (k !== undefined && k !== null && v.street > 1 && !v.unpriced) {
+      const g = await groundOf({ v, tree: o.tree, steps: st, names }).catch(() => null), l = members(k).filter((c) => v.reach[v.player][c] > 0 && v.at(c));
+      const x = g && !g.shut && l.length ? handSay(g, l) : null;
+      if (x) facts.push(`Cards held (blockers), counted from the two ranges: ${x.suits ? `${x.suits}: ` : ""}${x.text}${x.more ? ` ${x.more}` : ""} Give blockers no more weight than this.`);
     }
     const e = await equities(v.reach, v.board).catch(() => null);
     if (e) facts.push(`Equity: ${names[0]} ${pct(e.avg[0], 1)}, ${names[1]} ${pct(e.avg[1], 1)}.`);

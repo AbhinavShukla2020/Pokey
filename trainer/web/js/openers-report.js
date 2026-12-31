@@ -9,6 +9,7 @@ import { styles } from "./range-style.js";
 import { about, asked, practise } from "./hands-report.js";
 import { load, seatDrill } from "./hands.js";
 import { SETS, average, findings, flopSay, kindsOn, oneFlop, sentences, sharedBy } from "./openers.js";
+import { TRY } from "./menu.js";
 
 const ACTS = [{ t: "x" }, { t: "b" }];
 const FIRST = 10;
@@ -22,8 +23,8 @@ export async function show(el, opt, ctx, ix) {
   let data;
   try {
     data = await load();
-  } catch {
-    return sorry("The figures did not arrive", "Check your connection and try again.", h("button.btn", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again"));
+  } catch (e) {
+    return sorry("The figures did not arrive", e.away ? e.message : TRY, h("button.btn", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again"));
   }
   const sets = SETS.map((pots) => sharedBy(ix, data, pots));
   if (sets[1].length < FEW.all) return sorry("Too few flops for a comparison", "It needs the same flops solved for raises from different seats.");

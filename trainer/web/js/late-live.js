@@ -6,9 +6,10 @@ import { cardRow } from "./table.js";
 import { seg } from "./tools.js";
 import { KIND, lessonNode, trailSay } from "./lesson-spots.js";
 import { airOn, decision, riverOf } from "./late.js";
+import { ask } from "./files.js";
 
 let book;
-export const lateRules = () => (book ??= fetch(new URL("../data/late-rules.json", import.meta.url)).then((r) => {
+export const lateRules = () => (book ??= ask(new URL("../data/late-rules.json", import.meta.url)).then((r) => {
   if (!r.ok) throw new Error("The measured rules could not be loaded.");
   return r.json();
 }).catch((e) => ((book = null), Promise.reject(e))));

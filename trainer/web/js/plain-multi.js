@@ -10,9 +10,9 @@
 import { under, verdict as judged } from "./honest.js";
 import { sum } from "./util.js";
 import { COMBOS, combo, rank, read } from "./cards.js";
-import { isAggro, price, counts, grade } from "./model.js";
+import { AGAIN, isAggro, price, counts, grade } from "./model.js";
 import { draw, hope, nuts, own, priced, times, verb } from "./plain.js";
-import { against, closest, ends, markedPlays, raisers, scene, side } from "./multiway-read.js";
+import { against, another, closest, ends, markedPlays, raisers, scene, side } from "./multiway-read.js";
 import { and, byKind, CHECKING, judge, kindOf, NUMBERS } from "./multiway-lib.js";
 import { strength } from "./dealer.js";
 import { told } from "./told.js";
@@ -234,7 +234,7 @@ function bettor(d) {
 }
 
 /** Why a hand that wins far less often than the price asks is a fold: what these cards and this board leave it, before any general word. */
-function far(d) {
+function far(d, i) {
   const r = read(d.hero.cards, d.board);
   const a = aggressor(d);
   const s = a && duel(d, a.list);
@@ -248,7 +248,7 @@ function far(d) {
     scene(d.multi.node).ups > 1 && d.multi.node.bets[d.multi.node.p] < 0.005 && ["far raised", "There has been a bet and a raise already, so you pay for both at once."],
   ].filter(Boolean);
   const any = [["far price", "You win far too seldom to pay for it."], ["far no bet", "Even if nobody bet again, this call would lose money."], ["far back", "You would win too few of these pots to get your chips back."]];
-  return told(d, "plain multi far", own.length > 1 ? own : [...own, ...any])[1];
+  return told(d, "plain multi far", own.length > 1 ? own : [...own, ...any.filter(([id]) => id !== "far no bet" || !isAggro(d.acts[i]))])[1];
 }
 const MANY = ["deuces", "threes", "fours", "fives", "sixes", "sevens", "eights", "nines", "tens", "jacks", "queens", "kings", "aces"];
 const CARD = ["a deuce", "a three", "a four", "a five", "a six", "a seven", "an eight", "a nine", "a ten", "a jack", "a queen", "a king", "an ace"];
@@ -293,7 +293,7 @@ function reasons(d, t, best, i) {
   const they = bettor(d);
   // Far from the price there is no need to do the sum.
   if (k === "f") return [first, /no pair/.test(they) ? "" : they, // that they often have nothing would speak for a call
-    x.eq !== null && x.eq < SAY.far * need ? far(d) : fair < 0 ? `${priced(d)}, and against ${them(d, t)} you do not get there.` : odd?.loses ? "The price looks good enough, but more bets are still to come, and with them a call loses money." : !ends(d) && x.eq !== null && x.eq - need < 0.04 ? "The price is only just about right, and more bets can still follow." : "",
+    x.eq !== null && x.eq < SAY.far * need ? far(d, i) : fair < 0 ? `${priced(d)}, and against ${them(d, t)} you do not get there.` : odd?.loses ? "The price looks good enough, but more bets are still to come, and with them a call loses money." : !ends(d) && x.eq !== null && x.eq - need < 0.04 ? "The price is only just about right, and more bets can still follow." : "",
     crowded(d) === "price" && third(d), behind(d, i)].filter(Boolean);
   // Beside a raise that was wrong, who goes on against it says more than the price of a call.
   if (isAggro(d.acts[i]) && b?.better >= SAY.calls && calls(b, raise)) return [first, calls(b, raise)];
@@ -348,7 +348,7 @@ function thought(d, t, i, best) {
     const raise = d.toCall > 0;
     const did = raise ? "raised" : "bet";
     const need = (d.acts[i].to - d.multi.node.bets[d.multi.node.p]) / (d.acts[i].to - d.multi.node.bets[d.multi.node.p] + d.pot);
-    if (!weak) return b?.better >= SAY.calls && b.called >= 0.05 ? `If you ${did} because ${ahead} often ahead: when somebody goes on, it is mostly with a better hand.` : b?.better >= 0.45 && b.called >= 0.05 ? `If you ${did} because ${ahead} often ahead: when somebody goes on, that is with a better hand about half the time.` : t.ahead < SAY.more ? `If you ${did} because ${me[0]} looked good enough: ${verb(me, "it is", "they are")} ahead of ${crowd(d, t)} only about half the time.` : "";
+    if (!weak) return b?.better >= SAY.calls && b.called >= 0.05 ? `If you ${did} because ${ahead} often ahead: when somebody goes on, it is mostly with a better hand.` : b?.better >= 0.45 && b.better <= 0.55 && b.called >= 0.05 ? `If you ${did} because ${ahead} often ahead: when somebody goes on, that is with a better hand about half the time.` : t.ahead < SAY.more ? `If you ${did} because ${me[0]} looked good enough: ${verb(me, "it is", "they are")} ahead of ${crowd(d, t)} only about half the time.` : "";
     if (pair && b?.better >= SAY.calls && b.called >= 0.05) return `If you ${did} because ${me[0]} looked good enough: when somebody goes on, it is mostly with a better hand.`;
     if (b && b.all !== null && b.all < need - SAY.spare) return `If you ${did} to make ${many ? "them all" : names(d, t.foes)} fold: that works ${times(b.all)}, and to pay by itself it has to work ${times(need)}.`;
     if (pair) return `If you ${did} because ${me[0]} looked good enough: ${else_}`;
@@ -478,10 +478,11 @@ function markedText(d, i, t, opt) {
 export function plainMulti(d, i, opt = {}) {
   const v = d.multi.node;
   const t = table(d);
+  let idea = "";
   const out = (code, l, k) => {
     // As much as fits on a phone above the button, the most telling first.
     let text = "";
-    for (const s of l.filter(Boolean)) if (!(/can still raise/.test(text) && /can still raise/.test(s)) && (!text || text.length + s.length < 300)) text = join([text, s]);
+    for (const s of l.filter(Boolean)) if (!(/can still raise/.test(text) && /can still raise/.test(s)) && (!text || text.length + s.length < (idea ? 285 : 300))) text = join([text, s]);
     return { text, tip: told(d, `plain multi ${code}`, rules(d, t, k))[1], code };
   };
   if (d.marks) return out("marked", markedText(d, i, t, opt), null);
@@ -490,11 +491,12 @@ export function plainMulti(d, i, opt = {}) {
   // Behind by exactly as much as the solution can be off is not graded either (values are rounded), so it is said here too.
   const near = closest(d, i) < 0 && KIND(d.acts[i]) !== KIND(d.acts[best]) && !counts(grade(d, i, opt)) ? i : closest(d, i);
   if (near >= 0) {
+    if (another(d, near)) return out("again", [`${AGAIN}, so neither ${ING[d.acts[best].t]} nor ${ING[d.acts[near].t]} counts as a mistake.`, stand(d, t), behind(d, i)], null);
     if (!(d.limits[near] < 1e3)) return out("unseen", [`Our solver hardly looked at ${ING[d.acts[near].t]} here, so we cannot say how good it is.`, stand(d, t), behind(d, i)], null);
     return out("near", [`${cap(ING[d.acts[best].t])} and ${ING[d.acts[near].t]} are too close here for our solution to tell apart, so neither counts as a mistake.`, stand(d, t), behind(d, i)], null);
   }
   const wrong = judge(d.ev, d.limits, i).sure;
-  const idea = wrong ? thought(d, t, i, best) : "";
+  if (wrong) idea = thought(d, t, i, best);
   const why = reasons(d, t, best, i).filter((s) => !idea || !again(idea, s));
   // A free showdown is reason enough for a hand in the middle, not for one that is usually ahead; and that others check says nothing about this one.
   const real = idea ? [idea] : why.slice(1).filter((x) => !/^Nearly all your hands/.test(x) && !(t.ahead >= SAY.more && /showdown for free/.test(x)));

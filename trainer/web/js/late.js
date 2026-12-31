@@ -5,16 +5,19 @@ import { COMBOS, GROUPS, deckWithout, name, parse, prettyAll, read } from "./car
 import { LATE_LINE, grade } from "./model.js";
 import { bb, pct, sum } from "./util.js";
 import { Tree } from "./tree.js";
+import { flat } from "./rows.js";
 import { CLEAR, KIND, askPost, clearHands, hopeOf } from "./lesson-spots.js";
+import { ask } from "./files.js";
 
 let book;
 /** {made, preflop, spots: [{who, seats, line, flop, exploit, starts: [{id, board, pot, stacks, trail, reach}]}]} */
-export const lateBook = () => (book ??= fetch(new URL("../data/late-spots.json", import.meta.url)).then((r) => {
+export const lateBook = () => (book ??= ask(new URL(`../${globalThis.window?.pokeyData?.spots || "data/late-spots.json"}`, import.meta.url)).then((r) => {
   if (!r.ok) throw new Error("The solved pots could not be loaded.");
   return r.json();
 }).catch((e) => ((book = null), Promise.reject(e))));
 
-const weights = (text) => Float32Array.from(atob(text), (c) => c.charCodeAt(0) / 255);
+/** How much of each of the 1,326 hands is there: bytes as text, or in the hosted copy plain numbers with equal ones counted (pack.mjs). */
+const weights = (t) => (typeof t === "string" ? Float32Array.from(atob(t), (c) => c.charCodeAt(0) / 255) : Float32Array.from(flat(t, COMBOS.length), (x) => x / 255));
 /**
  * Where a street can begin. `from` says how the pot got there: "bet" (flop bet and call), "quiet" (flop checked by both),
  * "bet bet" and "bet quiet" (the same on the turn after a flop bet and call).

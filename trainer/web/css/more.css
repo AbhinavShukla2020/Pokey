@@ -94,3 +94,9 @@
 .oa .hh-bar{padding:0;gap:4px 10px;flex-wrap:nowrap}.oa .hh-bar .back{margin-inline-start:-12px;padding-inline:8px}.oa .hh-bar .hand-title{flex:1;white-space:nowrap}.oa .hh-bar .num{white-space:nowrap}
 .hh-enter:not(.oa-card) .wrap>.btn.main{flex-basis:100%}}
 .hh-habits>h2:not(:first-child){border-top:1px solid var(--line);padding-top:18px;margin-top:6px}
+
+/* settings: every group is a row that says what is set now */
+.mo-fold>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:14px;cursor:pointer;min-height:44px;margin-bottom:8px}.mo-fold>summary::-webkit-details-marker{display:none}.mo-fold>summary h2{margin:0}.mo-fold>summary>span{display:flex;flex-wrap:wrap;gap:0 12px;align-items:baseline}.mo-fold>summary small{font-size:15px;line-height:1.35;color:var(--soft)}
+button.mo-to{width:100%;border:0;border-top:1px solid var(--line);background:none;text-align:start;cursor:pointer;font:inherit}.mo-to>.ico{width:18px;height:18px;flex:none;color:var(--edge)}
+@media(min-width:981px){.mo-fold[open]>summary small{display:none}}
+@media(max-width:980px){.mo-cols:has(.mo-fold),.mo-cols>div:has(.mo-fold){gap:10px}.mo-fold{background:var(--panel);border-radius:20px;overflow:hidden}.mo-fold>summary{min-height:66px;margin:0;padding:10px 16px}.mo-fold>summary>span{display:grid;gap:1px}.mo-fold>summary h2{font-size:18px}.mo-fold>.panel{box-shadow:none;border-radius:0;border-top:1px solid var(--line)}}

@@ -32,7 +32,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(long < 1250, `More is short: ${long} px ${at}`);
     await shot("more", true);
     await p.click(".mo-tile:has-text('Settings')");
-    await p.waitForSelector(".mo-group");
+    await p.waitForSelector(".mo-fold");
+    ok((await p.locator(".mo-fold[open]").count()) === (await p.evaluate(() => innerWidth > 980 ? 5 : 1)), `a phone shows one group open, a wide screen all ${at}`);
+    for (const x of (await p.locator(".mo-fold:not([open]) > summary").all()).reverse()) await x.click(); // on a phone the groups are closed rows
     const text = await p.innerText(".more");
     ok(!/NL\d/.test(text) && ["Theme", "How you play", "Daily goal", "Starting check", "Time to decide", "Every kind of spot", "Speaks up under answers", "Remember our talks"].every((t) => text.includes(t)), `every setting is there, and no stakes nobody chose ${at}`);
     ok(!(await p.locator(".mo-row", { hasText: "Every kind of spot" }).locator("input").isChecked()), `only the most reliable spots to begin with ${at}`);

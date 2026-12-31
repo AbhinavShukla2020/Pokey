@@ -124,6 +124,7 @@ const LINES = [
     near(num(m[2]), top(d), 0.006) && near(worth(d, m[1]), top(d), 1e-9) && m[3] === label(d, i) && near(num(m[4]), t.x.ev[i], 0.006) && near(num(m[5]), t.limits[i], 0.006) && top(d) - t.x.ev[i] > t.limits[i]
     // Only a loss far over the limit is called real: some of those just over it are none by a longer solve.
     && (/^the gap is real/.test(m[6]) ? d.street > 1 && top(d) - t.x.ev[i] > 2 * t.limits[i] : /^the gap/.test(m[6]) === d.street > 1)],
+  ["solved again", /^Solved again for longer, this hand came out differently, so (\w+) has no grade\.$/, (m, t, d) => d.acts.some((x, i) => ING[x.t] === m[1] && t.x.wide?.some((j) => d.acts[j].t === x.t) && !M.counts(M.grade(d, i)))],
   ["too close", /^Too close to call: (\w+) is worth (\S+) bb and (\w+) (\S+)\. With (\w+) players on the (\w+), this solution cannot tell (?:differences under (\S+) bb|such choices apart)\.$/, (m, t, d) => {
     const [a, b] = [worth(d, m[1]), worth(d, m[3])];
     if (t.rough || COUNT[t.many] !== m[5] || ROUND[t.v.board.length - 3] !== m[6]) return false;

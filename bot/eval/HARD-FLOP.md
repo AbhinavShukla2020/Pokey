@@ -82,4 +82,6 @@ For a call the whole lead is what the call is worth: it is said when the better 
 
 The bigger draw for a check-raise is just at the limit. One order was not measured: "take the draw when the other hand has no pair, else the pair". In most hard pairs the draw is right and in most easier ones the hand that is ahead, so somebody who tells the two apart is right more often. That is the skill the question is for.
 
+**Measured later on December 31, and it was worse than this says:** who sorts draws and pairs in steps got 79 to 91% of these questions right, so they were not as hard as they were called. The mix was made again; the table above is the old one. See HARD-LATE.md.
+
 "Hard" means that most of five simple players are wrong; no real player was measured. The grades rest on the ranges and flop solutions of the app, as every other flop answer does.
