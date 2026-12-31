@@ -5,13 +5,13 @@ import { h, bb, pct } from "./util.js";
 import { checked, inWords, mixSaid, nearly, openOf, tiedBy, turnedSay } from "./close-opens.js";
 import { never } from "./honest.js";
 import { deepOnes, isHint, openKept, STREETS, actColor, actLabel, attempt, betterThan, counts, doubtful, GRADES, grade, kindOf, labelOf, isAggro, markOf, readAct, readPreKey, toneOf, unsureSay } from "./model.js";
-import { prettyAll, read } from "./cards.js";
+import { combo, prettyAll, read } from "./cards.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
 import { roughness } from "./tutor-facts.js";
 import { crowdRough } from "./tutor-crowd.js";
 import { MARKED_PLAYS, MARK_SAY, NO_MARK } from "./how-exact.js";
-import { faced, noTurn, potOf, shutTurn } from "./multiway-lib.js";
+import { faced, noTurn, openPot, potOf, shutTurn } from "./multiway-lib.js";
 import { UNGRADED, hinted, noLonger } from "./guessed-answers.js";
 
 /** The icons live with the app's frame, which this file must not start by itself (tests draw cards without a page). */
@@ -29,9 +29,27 @@ const top = (q) => q.indexOf(Math.max(...q));
 /**
  * By which rule marks were given (three-flops.mjs). A card kept with a chat from before rule 2, which also asks what a play costs with the best play on later
  * streets, may have marks that are gone now. It does not say which, so none of its marks counts any more.
+ * Later rules took marks away as well. So a card keeps only those of its marks that the stored flop of today still has: marksToday() looks them up when the card is
+ * opened, and until then, or without the file, the card has none. A mark that the card did not have is never added.
  */
 const MARKS = 2;
-const marksOf = (q) => q.mk && (q.mv === MARKS ? q.mk : []);
+const still = new Map(); // by decision and hand: the plays marked in today's file, "r19.67"
+const cardOf = (q) => `${q.k}:${q.c}`;
+const wrote = ({ t, to }) => (to === undefined ? t : t + Math.round(to * 100));
+const marksOf = (q) => q.mk && (q.mv === MARKS ? q.mk.filter((i) => still.get(cardOf(q))?.has(wrote(readAct(q.acts[i])))) : []);
+/** To be waited for before a card from a stored chat is drawn or spoken of. Never fails. */
+export async function marksToday(q) {
+  if (!q?.mk || still.has(cardOf(q))) return;
+  try {
+    const [, id, key] = q.k.split("|");
+    const v = (await openPot(id)).place(key);
+    still.set(cardOf(q), new Set(v?.marked ? (v.at(combo(...q.c))?.marks || []).map((i) => wrote(v.acts[i])) : []));
+  } catch (e) {
+    console.warn("marks", e);
+  }
+}
+/** Has the card lost a mark since it was kept? Then the reasons kept with it speak of a mark that is gone. */
+export const lostMark = (q) => !!q.mk && marksOf(q).length < q.mk.length;
 /**
  * A decision as plain data: an attempt (model.js) without its choice, plus what the card shows.
  *   fr, ev exact shares and values, call to call, st the player's stack, h the story, x how far the solve is from perfect
@@ -39,6 +57,7 @@ const marksOf = (q) => q.mk && (q.mv === MARKS ? q.mk : []);
 export function pack(d) {
   const { a, g, l, t, ...rest } = attempt(d, top(d.freq));
   const un = d.acts.map((_, i) => i).filter((i) => doubtful(d, i));
+  if (d.marks) still.set(cardOf(rest), new Set(d.marks.map((i) => wrote(d.acts[i])))); // dealt from today's file
   return { ...rest, t, ...(d.marks ? { mk: d.marks, mv: MARKS } : un.length && { un }), ...(isHint(d) && { hint: 1 }), ...(deepOnes(d).length && { dp: deepOnes(d) }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), ...(d.worth && { wo: d.worth }), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart"), ...(d.behind && { bh: 1 }), ...(d.view?.close && d.street === 1 && { cu: d.view.close, ...(d.view.wrong && { wr: d.view.wrong }) }), ...(d.multi && { np: d.multi.node.many, here: d.multi.node.solvedHere ? 1 : 0 }) };
 }
 /** Its shares, or the words that stand for them. */
