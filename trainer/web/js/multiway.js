@@ -106,7 +106,7 @@ function latest(d) {
   const v = old.from.place(old.key)?.priced();
   const x = v && v.data !== old.data && v.at(combo(...d.hero.cards));
   if (!x || v.acts.some((a, j) => a.t !== d.acts[j]?.t || a.to !== d.acts[j].to) || v.acts.length !== d.acts.length) return;
-  Object.assign(d, { freq: x.freq, ev: x.ev, limits: x.ev.map((_, j) => v.margin(x, j)), open: v.open, multi: voice(d, v, x) });
+  Object.assign(d, { freq: x.freq, ev: x.ev, limits: x.ev.map((_, j) => v.margin(x, j)), usual: v.usual(x), open: v.open, multi: voice(d, v, x) });
 }
 /** The turn that is worth more work now: that of the next spot, then the one just solved, then any that is still to be dealt from. */
 function better() {
@@ -259,7 +259,7 @@ export function decision(at, cards, extra = {}) {
   const d = {
     kind: "postflop", key, street: v.street, board: v.board, pot: v.pot, toCall: Math.min(v.toCall, v.stacks[v.p]),
     title: v.from.title, seats: seatsAt(v), hero: { seat: v.from.seats[v.p], cards }, history: history(v.from, v.k, v.path),
-    acts: v.acts, freq: x.freq, ev: v.marked ? null : x.ev, limits: x.ev.map((_, i) => v.margin(x, i)), ...(v.open.length && { open: v.open }), eq: null, sig: `${key}:${cardsText(cards)}`,
+    acts: v.acts, freq: x.freq, ev: v.marked ? null : x.ev, limits: x.ev.map((_, i) => v.margin(x, i)), ...(v.ownDoubt && { usual: v.usual(x) }), ...(v.open.length && { open: v.open }), eq: null, sig: `${key}:${cardsText(cards)}`,
     // Only mistakes can be marked, so an average over such answers would say nothing fair about the player: they are not kept (`rough`).
     ...(v.marked && { marks: x.marks, rough: true }), ...extra,
   };

@@ -312,3 +312,25 @@ test("the river of 9s8s6d has a wider line of its own: marks can only go, and no
   console.log(`   ${stay} marks stay, ${gone} go`);
   assert.ok(stay > 0 && gone > 0);
 });
+
+test("the wider line of 9s8s6d never makes a play look better than no grade", async () => {
+  const ID = "btn-sb-bb-9s8s6d", own = L.OWN_DOUBT[ID];
+  const pot = await L.openPot(ID);
+  const nodes = pot.streets.flatMap((s) => s.nodes.map((x) => pot.node(s.k, x.s))).filter((v) => v?.street === 3 && v.acts.length > 1);
+  const marks = (v, opt) => [...v.hands].map(([c]) => { const d = MW.decision(v, C.COMBOS[c]); return d.acts.map((_, i) => M.grade(d, i, opt).grade); });
+  const RANK = { blunder: 0, mistake: 1, inaccuracy: 2 };
+  assert.equal(nodes.length, 21);
+  for (const opt of [{}, { simple: true }]) {
+    const now = nodes.map((v) => marks(v, opt));
+    delete L.OWN_DOUBT[ID];
+    try {
+      nodes.forEach((v, n) => marks(v, opt).forEach((was, h) => was.forEach((g, i) => {
+        const to = now[n][h][i];
+        const ok = to === g || to === "unsure" || (g in RANK && to in RANK && RANK[to] > RANK[g]); // gone, or a step milder and still wrong
+        assert.ok(ok, `${v.key} ${i}: ${g} became ${to}`);
+      })));
+    } finally {
+      L.OWN_DOUBT[ID] = own;
+    }
+  }
+});

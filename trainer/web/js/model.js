@@ -571,6 +571,8 @@ function gradeAll(d, i, opt = {}) {
   const g = graded(d, i, opt);
   const tied = (g.score < 100 || unmeasured(d, i)) && tiedBy(d, i);
   if (tied) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, tied };
+  // A pot with a wider line of its own (OWN_DOUBT in multiway-lib.js): more doubt never makes a wrong play a good one, it only takes the mark away.
+  if (d.usual && g.score === 100 && graded({ ...d, limits: d.usual }, i, opt).score < 100) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: g.loss };
   const fold = d.acts?.[i]?.t === "f";
   if (g.score < 60 && ((d.lean === "tight" && fold) || (d.lean === "loose" && !fold))) return { ...g, grade: "inaccuracy", score: 60 };
   return g;

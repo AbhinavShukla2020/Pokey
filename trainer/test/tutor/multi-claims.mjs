@@ -92,7 +92,10 @@ export function truth(d, rnd = dice(1)) {
   const win = v.pot - sum(v.bets.map((b) => Math.max(0, b - reach)));
   const rich = foes.filter((q) => v.stacks[q] > 0.005).length + (mine - pay > 0.005 ? 1 : 0);
   const many = v.data.nodes[0].in.filter(Boolean).length;
-  const line = v.board.length === 3 && many > 2 ? null : DOUBT[v.solvedHere ? "device" : "stored"][v.board.length - 2][Math.min(many, 4)]; // no flop with several players is graded
+  // The river of this pot has a wider line of its own; written out here, so that a slip in the app's table is seen.
+  const wider = !v.solvedHere && v.from.id === "btn-sb-bb-9s8s6d" && v.board.length === 5 ? 0.06 : 0;
+  const table = v.board.length === 3 && many > 2 ? null : DOUBT[v.solvedHere ? "device" : "stored"][v.board.length - 2][Math.min(many, 4)];
+  const line = table && Math.max(table, wider); // no flop with several players is graded
   const gain = Math.max(v.gain, line / 2) * v.data.pot;
   return {
     v, x, foes, behind, called, pay, win, need: pay > 0 ? pay / (win + pay) : null, over: !behind.length && (v.board.length === 5 || rich < 2),

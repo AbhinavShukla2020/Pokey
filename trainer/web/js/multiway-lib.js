@@ -312,6 +312,11 @@ export class PotNode {
   get live() {
     return this.in.map((x, q) => (x ? q : -1)).filter((q) => q >= 0);
   }
+  /** The limits that DOUBT alone would give (`usual` of a decision), where the pot has a wider line of its own, else undefined. What is wrong by these and not by the wider ones has no grade (gradeAll() in model.js). */
+  usual(h) {
+    const line = this.ownDoubt && doubtOf(this.street, this.many, false, this.from.kind, faced(this.acts));
+    return line ? h.ev.map((_, i) => margin(Math.max(this.held, line / 2) * this.start, h.noise[i])) : undefined;
+  }
   /** The bets and raises that get no mark here, by SELDOM. */
   get open() {
     return this.acts.map((_, i) => i).filter((i) => isAggro(this.acts[i]) && this.mix[i] < SELDOM.share);
@@ -319,7 +324,9 @@ export class PotNode {
   /** How much an action must lose, in bb, before the solution can be sure that it is worse: see `sure`. */
   margin(h, i) {
     if (this.doubt !== null && this.open.includes(i)) return Infinity;
-    return this.doubt === null ? NEVER * this.start : margin(Math.max(this.held, this.doubt / 2) * this.start, h.noise[i]);
+    if (this.doubt === null) return NEVER * this.start;
+    // A wider line of a pot's own only takes marks away or softens them. What loses exactly as much as the line has no grade: without this hair it came out as "good".
+    return margin(Math.max(this.held, this.doubt / 2) * this.start, h.noise[i]) + (this.ownDoubt ? 2e-6 : 0);
   }
   /**
    * This decision with values fit to grade by. While a turn gets better, Study may show it with quicker, rougher ones for a while
@@ -343,10 +350,14 @@ export class PotNode {
   get marked() {
     return !!this.data.marks;
   }
+  /** The wider line of OWN_DOUBT for this street of a stored pot, or undefined. */
+  get ownDoubt() {
+    return this.solvedHere ? undefined : OWN_DOUBT[this.from.id]?.[this.street];
+  }
   /** The line of DOUBT for this decision, as a share of the pot, or null where nothing is graded. */
   get doubt() {
     const line = this.marked ? null : doubtOf(this.street, this.many, this.solvedHere, this.from.kind, faced(this.acts));
-    const own = this.solvedHere ? undefined : OWN_DOUBT[this.from.id]?.[this.street];
+    const own = this.ownDoubt;
     return line === null || !own ? line : Math.max(line, own);
   }
   /** Why nothing is graded here where that is only the kind of pot or the bet to answer, or "". */
