@@ -206,7 +206,7 @@ export function verdict(plan, { sessions }) {
 
 const REMADE = "Your week is now three to five pieces of ten to fifteen minutes, all on one thing.";
 const PROVEN = "What was only a sign has now shown often enough to call it a weakness.";
-const RECOUNT = "Some hands are picked because habits fail there. Counted without them, this is no weakness of yours, so the plan has changed.";
+const RECOUNT = " was a false alarm: it came from hands picked because they are exceptions. They no longer count for this, so the plan has changed.";
 /** Plans made before this may rest on such hands (odd-hands.js): the turns and rivers solved ahead came on 31 December 2026, and were left out of what is found about a player soon after. */
 const LEFT_OUT = Date.UTC(2027, 0, 3);
 const restsOnOdd = (plan, x) => plan.made < LEFT_OUT && !!plan.leak && ![...x.analysis.leaks, ...(x.analysis.signs || [])].some((l) => l.id === plan.leak)
@@ -220,7 +220,7 @@ export function outdated(plan, x) {
   if (now - plan.made > WEEK) return `A new week: ${p.done} of ${p.of} pieces done in the last one.`;
   if (x.wish?.at > plan.made && x.wish.topic !== plan.topic) return "You set a goal in Progress, so the plan follows it.";
   if (x.check?.at > plan.made && x.check.level > 1 && !plan.leak && (a.hands || 0) < 30) return "Your starting check is in, so the plan follows it.";
-  if (!plan.wish && restsOnOdd(plan, x)) return RECOUNT;
+  if (!plan.wish && restsOnOdd(plan, x)) return `“${plan.leakTitle || plan.title}”${RECOUNT}`;
   if (plan.wish) return null; // the player's own choice stands until the week is over
   if (plan.leak && overcome(flatten(x.sessions), x.sessions).get(plan.leak) > plan.made && !a.leaks.some((l) => l.id === plan.leak)) return `A re-test shows that this has got better, so the plan has moved on: ${(plan.leakTitle || plan.title).toLowerCase()}.`;
   const drill = plan.steps.find((s) => s.kind === "drill")?.drill;
@@ -247,7 +247,7 @@ export const nextPlan = (old, x, note = "", asked = false) => {
   // Proven weaknesses that were a focus, each from the first time on, for gains() below. At most ten, for four months.
   // One that comes back after a re-test had shown it gone starts anew.
   const gone = overcome(flatten(x.sessions), x.sessions);
-  const kept = focusesOf(old).filter((f) => plan.made - f.at < 120 * 864e5 && !(!plan.early && f.id === plan.leak && gone.get(f.id) > f.at) && !(note === RECOUNT && f.id === old.leak)).slice(-9);
+  const kept = focusesOf(old).filter((f) => plan.made - f.at < 120 * 864e5 && !(!plan.early && f.id === plan.leak && gone.get(f.id) > f.at) && !(note.endsWith(RECOUNT) && f.id === old.leak)).slice(-9);
   const lead = !plan.early && plan.leak && !kept.some((f) => f.id === plan.leak) ? [focusOf(plan)] : [];
   if (note === REMADE && plan.topic === old.topic) return { ...plan, made: old.made, answers: old.answers, base: old.base, note, focuses: [...kept, ...lead], past: old.past || [] };
   const end = old && verdict(old, x);
