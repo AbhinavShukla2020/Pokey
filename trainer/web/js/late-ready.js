@@ -36,6 +36,7 @@ const text64 = (b) => {
 const bytes64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
 const NONE = -32768;
 /**
+ * The form is kept: other lists written weeks ahead (data/day/) use it too.
  * {exploit, value, sum, nodes} of tree.fill() as an object of plain values. How often as a 250th, the last action being what is left, and values as a hundredth of a big blind, as in the files
  * of the flops; high and low bytes apart, which packs better.
  */
