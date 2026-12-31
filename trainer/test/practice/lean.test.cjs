@@ -73,7 +73,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     await p.waitForSelector(".pg-lead");
     await p.waitForTimeout(500);
     const prog = await p.locator(".prog").innerText();
-    ok(who === "solver" ? !/a score does not show/.test(prog) : /a score does not show how often you bet/.test(prog), at("Progress beside the score"));
+    ok(who === "solver" ? !/it does not show that you/.test(prog) : /it does not show that you (bet|check) /.test(prog), at("Progress beside the score"));
     ok(await fits(), at("Progress fits"));
     await shot("progress");
     ok(!errs.length, at("no errors") + (errs.length ? "\n" + errs.join("\n") : ""));

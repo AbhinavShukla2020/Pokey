@@ -107,6 +107,8 @@ the three-dot menu, then Add to home screen or Install app.
 * **Challenge a friend** sends ten hands to somebody else with an account. Players see each other's names (without one, the part of the address before the @),
   and in a challenge the other's answers to those ten hands once their own are in; nothing else. The notice says so, and everybody who agreed to
   an older notice is asked again (`NOTICE` in `src/people.js`). A challenge goes with either account, when either removes it, or after 180 days.
+* **Daily challenge**: the answers to the ten hands of the day, one row a player and day, sent when the tenth is answered. Whoever has sent their own sees those of all others who
+  agreed to the notice, before that only how many there are. They cannot be changed, go with the account and are deleted after 60 days.
 * Deleting an account and joining again starts no new tutor share for the day and lifts no limit the owner set: a fingerprint of the address keeps both (`carried`).
 * **Moving in:** More, Account and data, "Bring your history here" takes the text of "Copy my data" from claude.ai or the file from "Download my data".
 * Somebody who was switched off and then deleted the account can be let in again with `npm run owner -- allow ben@example.com`.

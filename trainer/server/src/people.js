@@ -3,8 +3,8 @@
 import crypto from "node:crypto";
 import { isWrong } from "./tally.js";
 
-/** Raise it when the notice (noticeText in web/js/account.js) says something new: everybody is asked again. 2: other players see the name, and the answers to a challenge. */
-export const NOTICE = 2;
+/** Raise it when the notice (noticeText in web/js/account.js) says something new: everybody is asked again. 2: other players see the name, and the answers to a challenge. 3: and those to the daily challenge. */
+export const NOTICE = 3;
 const print = (s) => crypto.createHash("sha256").update("pokey barred " + s).digest("base64url");
 const parse = (s) => {
   try {
@@ -16,7 +16,7 @@ const parse = (s) => {
 const whole = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const text = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
 
-export function people(db, cfg, coach, duels) {
+export function people(db, cfg, coach, duels, tens) {
   /** Is the notice part of this server? It is as soon as somebody could be looking. */
   const notice = cfg.requireAccount || cfg.ownerEmails.length > 0;
   /**
@@ -89,7 +89,7 @@ export function people(db, cfg, coach, duels) {
       const day = (t) => t && new Date(t).toISOString();
       const head = JSON.stringify({ app: "pokey", saved: day(Date.now()), account: { ...own, created: day(own.created), accepted: day(own.accepted), seen: day(own.seen) }, tutor: db.q("SELECT day, questions, tokens FROM usage WHERE user = ? ORDER BY day").all(u.id) });
       // Challenges as this person may see them: a friend's answers are only in there once their own are.
-      yield `${head.slice(0, -1)},"challenges":${JSON.stringify(duels.list(u.id))},"docs":[\n`;
+      yield `${head.slice(0, -1)},"challenges":${JSON.stringify(duels.list(u.id))},"daily":${JSON.stringify(tens.export(u.id))},"docs":[\n`;
       // One document at a time, as fast as it is read: a full account is 50 MB, which a small machine must not hold at once.
       let first = true;
       for (const { kind, id } of db.q("SELECT kind, id FROM docs WHERE user = ? ORDER BY kind, at").all(u.id)) {

@@ -197,7 +197,7 @@ export function handList(all, { kit, changed = () => {}, work, back = null }) {
 
   function draw() {
     turn++;
-    const found = picked ? (ready ? picked.hands.flatMap((y) => own.filter((e) => e.key === y.key).map((e) => ({ e, hit: y }))) : null) : look(view.f, view.sort);
+    const found = picked ? (ready ? picked.hands.flatMap((y) => own.filter((e) => e.key === y.key).map((e) => ({ e, hit: y.grade ? y : undefined }))) : null) : look(view.f, view.sort);
     head(found);
     totals(found || []);
     let last = null;
