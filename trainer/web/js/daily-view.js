@@ -9,7 +9,7 @@
 import { day, h, fill, toast, troubleSay } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
-import { LENGTH, compare, dayName, picksOf, shareText } from "./challenge.js";
+import { LENGTH, compare, dayName, picksOf, shareText, unpack } from "./challenge.js";
 import { isHardHand, openHand, tenFor, tenOf } from "./challenge-deal.js";
 import { btn, copyBox, handRow, many, runHands, saver, styles } from "./challenge-view.js";
 import { online } from "./challenge-card.js";

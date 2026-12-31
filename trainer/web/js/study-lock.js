@@ -5,7 +5,7 @@ import { actColor } from "./model.js";
 import { solveSpot, solvedNode, live } from "./engine.js";
 import { NOT_STORED, deviceFlops, noFlop } from "./menu.js";
 import { mixFill, rangeGrid } from "./grid.js";
-import { LATE, TURN, Tree } from "./tree.js";
+import { FLOP, LATE, TURN, Tree } from "./tree.js";
 import { actLabel, classes, families, members, mixLine, plain, seg, share } from "./study-kit.js";
 
 /** Whether a decision can be set: not where an opponent's leanings already bend the solution, and not on a flop, whose answers would have to be solved here (menu.js). */
