@@ -63,10 +63,12 @@ export function plan(files, live = new Set(), call = CALL, most = VERSION) {
   const first = calls.flat();
   // What finds no room beside the files of now goes along with the app, as far as that call has room.
   let bytes = last.reduce((s, f) => s + size.get(f), 0);
-  for (let over = live.size + first.length - most, i = first.length - 1; over > 0 && i >= 0 && last.length < call.files; i--) {
-    if (bytes + size.get(first[i]) > call.bytes) continue;
-    bytes += size.get(first[i]);
-    last.unshift(...first.splice(i, 1));
+  // The smallest first: then the most files go along, and the fewest of the old ones have to leave early.
+  let over = live.size + first.length - most;
+  for (const f of [...first].sort((a, b) => size.get(a) - size.get(b))) {
+    if (over <= 0 || last.length >= call.files || bytes + size.get(f) > call.bytes) break;
+    bytes += size.get(f);
+    last.unshift(f);
     over--;
   }
   const out = [];
