@@ -1052,8 +1052,21 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     upcoming = d;
     root.classList.add("playing");
     const say = h("p", { role: "status" });
-    const stays = pace(steps, settings().playOut === "fast");
-    const over = h("div.pr-over", { style: { "--all": `${stays.reduce((x, y) => x + y, 0)}ms` } }, h("i", { "aria-hidden": "true" }), say, btn("", ["Skip", h("kbd", "space")], () => skip?.()));
+    let fast = settings().playOut === "fast";
+    let stays = pace(steps, fast);
+    // How fast hands are played out is set right here too, and kept.
+    const quick = btn(".pr-speed", "2×", (ev) => {
+      ev.stopPropagation();
+      fast = !fast;
+      setSetting("playOut", fast ? "fast" : true);
+      stays = pace(steps, fast);
+      over.firstElementChild.getAnimations?.().forEach((a) => a.updatePlaybackRate(a.playbackRate * (fast ? 2 : 0.5)));
+      quick.setAttribute("aria-pressed", String(fast));
+    });
+    quick.setAttribute("aria-pressed", String(fast));
+    quick.setAttribute("aria-label", "Twice as fast");
+    const over = h("div.pr-over", { style: { "--all": `${stays.reduce((x, y) => x + y, 0)}ms` } }, h("i", { "aria-hidden": "true" }), say, quick, btn("", ["Skip", h("kbd", "space")], () => skip?.()));
+    over.onclick = () => skip?.(); // anywhere on the strip, as on the table
     dock.append(over);
     scrollTo(0, 0);
     let timer;
