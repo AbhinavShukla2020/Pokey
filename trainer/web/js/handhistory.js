@@ -11,7 +11,7 @@ import { guessed, preflop } from "./engine.js";
 import { deviceFlops } from "./menu.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
-import { cardRow, pokerTable } from "./table.js";
+import { cardRow, gather, stepTable } from "./table.js";
 import { flopDistance, headsUp, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
 import { drillFor } from "./learn.js";
 import { OWN, actions, blank, follow as play, fromHistory, standIn, toHistory } from "./hand.js";
@@ -37,6 +37,7 @@ import { dropTags } from "./hand-tags.js";
 import { drillsOf, entryOf } from "./hand-filter.js";
 import { MOST as SEATS_MOST, bigNow, bigTables } from "./seats.js";
 import { openOf, turnedSay } from "./close-opens.js";
+import { againCard } from "./own-again.js";
 
 const PER_DOC = 40;
 /**
@@ -49,7 +50,7 @@ const ROOM = `Only ${MOST.toLocaleString("en")} hands are kept, and none is dele
 const FULL = "This browser has no room left, so not every hand could be kept. Nothing was deleted. Sign in under Account and data, or delete hands you no longer need.";
 export { kept };
 /** Amounts as the hand was told: dollars for one the player entered, big blinds for one from a site. */
-const unitOf = (x) => writer(x.site === OWN && x.cur === "$" ? x.bb : 0, null, wholeDollars(x) && x);
+export const unitOf = (x) => writer(x.site === OWN && x.cur === "$" ? x.bb : 0, null, wholeDollars(x) && x);
 /** Keep a hand the player entered. Returns the key it opens under, or "" when there is no room. `session`: the live session it belongs to, the one running now if nothing is said, "" for none. */
 export function keepOwn(hand, { when = Date.now(), session = current()?.id } = {}) {
   const x = { ...toHistory(hand, { id: uid(), when }), ...(session && { session }) };
@@ -174,6 +175,8 @@ export function show(root, { key, open, close, exit = close }) {
     const { rows } = found;
     /** What goes wrong again and again in these hands, or how far that is from being known. */
     const habits = h("section.hh-habits", { "aria-label": "Patterns in your hands", hidden: true });
+    const twice = h("div"); // "Your own spots again", once there is something to deal
+    const deal = () => againCard(hands, () => open("again", true)).then((c) => alive && fill(twice, c), (e) => console.warn("own again", e));
     async function look() {
       const own = await ownLeaks(hands).catch((e) => console.warn("own hands", e));
       if (!alive || !rows.isConnected || !own) return;
@@ -278,8 +281,8 @@ export function show(root, { key, open, close, exit = close }) {
     stop?.();
     stop = solvingNow.leave;
     fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "My hands"))), solvingNow.el, first, unfinished, log, hands.length > 0 && said,
-      hands.length > 0 && [found.bar, found.sum, habits, chores, talk, rows, found.more], adding, paste, hands.length > 0 && wipe));
-    if (hands.length) begun(), found.start().then((ok) => ok && look());
+      hands.length > 0 && [twice, found.bar, found.sum, habits, chores, talk, rows, found.more], adding, paste, hands.length > 0 && wipe));
+    if (hands.length) begun(), found.start().then((ok) => ok && look().then(deal));
   }
 
   /* ---------- one hand ---------- */
@@ -296,11 +299,20 @@ export function show(root, { key, open, close, exit = close }) {
     const range = h("input", { type: "range", min: "0", max: String(st.length - 1), "aria-label": "Position in the hand" });
     const prev = h("button.btn", { type: "button", "aria-label": "Back one step", onclick: () => move(at - 1) }, icon("M15 5l-7 7 7 7"));
     const next = h("button.btn.main.grow", { type: "button", onclick: () => move(at + 1) }, "Next");
+    const DID = { f: "Fold", x: "Check", c: "Call", b: "Bet", r: "Raise" };
     function move(k) {
+      const from = at;
       at = Math.max(0, Math.min(st.length - 1, k));
       const s = st[at];
       const end = at === st.length - 1;
-      fill(table, pokerTable(end ? uncalled(hand, s) : s, { reveal: end ? hand.shown : {}, num: u.num }));
+      // One step on, the table goes on from where it was: only what was done moves.
+      const was = at === from + 1 ? table.querySelector(".felt") : null;
+      const act = was && hand.acts[st[from].act];
+      const next_ = was && s.street > st[from].street;
+      const el = stepTable({ ...(end ? uncalled(hand, s) : s), did: act && !next_ ? { [act.p]: act.allin ? "All-in" : DID[act.t] } : {}, fresh: next_ ? s.board.length - st[from].board.length : 0 }, { reveal: end ? hand.shown : {}, num: u.num, was });
+      const chips = next_ ? gather(was) : null;
+      fill(table, el);
+      chips?.(el);
       range.value = String(at);
       range.style.setProperty("--p", (at / (st.length - 1)) * 100 + "%");
       [...jumps.children].forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.s === s.street)));

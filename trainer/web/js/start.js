@@ -118,9 +118,11 @@
   /** Load the page again, but only when there is a connection: without one the player would be left with nothing. */
   window.pokeyRetry = async (mixed, tell) => {
     tell?.("Trying again");
-    const ok = await fetch(own("js/app.js"), { cache: "no-store" }).then((r) => r.ok, () => false);
-    if (!ok) return void tell?.("There is still no connection. Your history is safe.");
-    if (mixed) await renew();
+    const app = (cache) => fetch(own("js/app.js"), { cache }).then((r) => (r.ok ? r.text() : null)).catch(() => null);
+    const now = await app("no-store");
+    if (now === null) return void tell?.("There is still no connection. Your history is safe.");
+    // An old js/app.js in the browser's store asks for files that the host no longer has. That looks like a broken connection, and loading alone would end there again.
+    if (mixed || (await app("force-cache")) !== now) await renew();
     location.reload();
   };
 

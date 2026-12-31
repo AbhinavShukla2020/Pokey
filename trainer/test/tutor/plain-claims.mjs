@@ -96,6 +96,9 @@ const real = (t) => t.gap > t.low * 0.99 || (t.flat && t.gap > -1e-6);
 const later = (t) => t.call.later;
 const G = { folding: "f", calling: "c", checking: "x", betting: "r", raising: "r" };
 const DOES = { folds: "f", calls: "c", checks: "x", bets: "r", raises: "r" };
+/** The same band as in claims.mjs, written down again: better by more than that, and without a grade because other ranges or more bet sizes could change it. */
+const MARKED = [0, 0, 0.04, 0.08];
+const unsettled = (gap, d) => d.street > 1 && !d.limits && gap >= OFF(d) - 1e-6 && gap < MARKED[d.street] + 1e-6;
 /** More than nothing, and less than this solution can be off. */
 const leans = (t, d) => Math.abs(t.gap) >= (d.street === 1 && !d.limits && d.view?.close > 0 ? 0.005 / t.pot : t.gap > 0 ? t.low : t.noise) - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6;
 const pair = (m, t, d, i) => { const k = [G[m[1].toLowerCase()], G[m[2]]]; return k.includes(t.does) && k[0] !== k[1] && k.every((x) => d.acts.some((a) => kind(a) === x)); };
@@ -206,7 +209,7 @@ function betsWith(d, risk, t) {
 }
 const split = (z) => z.mid < 0.21 && z.strong > 0.14 && z.weak > 0.14;
 const SIZES = [
-  ["size: cannot be told", /^The play is right\.$|^Which size is best cannot be told here\.$/, (m, t, d, b, i) => !!model.grade(d, i).anySize],
+  ["size: cannot be told", /^The play is right\.$|^(?:Betting|Raising) is right too\.$|^Which size is best cannot be told here\.$/, (m, t, d, b, i) => !!model.grade(d, i).anySize],
   ["size: worse hands pay the bigger one", /^Most of the worse hands that call the smaller (?:bet|raise) pay the bigger one too(?:, such as .*)?\.$/, (m, t, d, b, i) => { const z = two(t, i); return z?.up && W(behind(z.x.stay, t)) > 0.59 * W(behind(z.y.stay, t)) && (!/such as/.test(m[0]) || named(eg(m), behind(z.x.stay, t), t.theirs, d, (c) => t.ahead(c) > 0)); }],
   ["size: money left behind", /^The small one leaves money behind\.$/, (m, t, d, b, i) => { const z = two(t, i); return z?.up && W(behind(z.x.stay, t)) * z.x.risk > W(behind(z.y.stay, t)) * z.y.risk; }],
   ["size: fewer pay, but more", /^Fewer worse hands call the bigger (?:bet|raise), but those that do pay so much more that it earns more\.$/, (m, t, d, b, i) => { const z = two(t, i); const [x, y] = z ? [W(behind(z.x.stay, t)), W(behind(z.y.stay, t))] : []; return z?.up && x < y && x * z.x.risk > y * z.y.risk && d.ev[t.at] > d.ev[i]; }],
@@ -609,7 +612,9 @@ export const POST = [
     const most = m[1] ? DOES[m[1]] : G[m[2]];
     return leans(t, d) && t.gap > 0 && !model.counts(model.grade(d, i)) && most === t.does && G[m[3]] === kind(d.acts[i]) && (!m[1] || sum(d.freq.filter((_, j) => kind(d.acts[j]) === most)) >= 0.89);
   }],
-  ["plain: better with our ranges only", /^With our ranges (\S+) is better here, but other good ranges could change that, so (\S+) gets no grade\.$/, (m, t, d, b, i) => leans(t, d) && t.gap > 0 && model.grade(d, i).ranges === true && G[m[1]] === t.does && G[m[2]] === kind(d.acts[i])],
+  ["plain: better, but not settled", /^(\S+) is the better play here, but other ranges or more bet sizes could change that, so (\S+) gets no grade\.$/, (m, t, d, b, i) => unsettled(t.gap, d) && !model.counts(model.grade(d, i)) && G[m[1].toLowerCase()] === t.does && G[m[2]] === kind(d.acts[i])],
+  ["plain: another size better, but not settled", /^Another size does better, but other ranges or more bet sizes could change that, so yours gets no grade\.$/, (m, t, d, b, i) => kind(d.acts[d.ev.indexOf(Math.max(...d.ev))]) === "r" && kind(d.acts[i]) === "r" && !model.counts(model.grade(d, i)) && unsettled((Math.max(...d.ev) - d.ev[i]) / t.pot, d)],
+  ["plain: better with our ranges only", /^With our ranges (\S+) is better here, but other good ranges could change that, so (\S+) gets no grade\.$/, (m, t, d, b, i) => leans(t, d) && t.gap > 0 && d.street === 1 && model.grade(d, i).ranges === true && G[m[1]] === t.does && G[m[2]] === kind(d.acts[i])],
   ["plain: both are fine", /^Both are fine here: the solver (\w+) (most of the time|more often|about half the time), and (\S+) earns at least as much\.$/, (m, t, d, b, i) => leans(t, d) && t.gap < 0 && DOES[m[1]] === t.does && G[m[3]] !== t.does && Math.max(...d.ev.filter((_, j) => kind(d.acts[j]) === G[m[3]])) > d.ev[t.at]
     && ((x) => (/most of/.test(m[2]) ? x > 0.59 : /half/.test(m[2]) ? x > 0.3 && x < 0.55 : x > 0.33))(sum(d.freq.filter((_, j) => kind(d.acts[j]) === t.does)))],
   ["plain: a stack where a bet is right", /^The right idea is (betting|raising), but (going all-in|this size) is a mistake here\.$/, (m, t, d, b, i) => { const g = model.grade(d, i); const a = d.acts[i]; return model.counts(g) && g.score < 100 && kind(a) === "r" && t.does === "r" && (m[1] === "betting") === (d.acts[t.at].t === "b") && (m[2] === "going all-in") === !!a.allin; }],

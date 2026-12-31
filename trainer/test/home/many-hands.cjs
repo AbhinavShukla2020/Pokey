@@ -21,14 +21,14 @@ const { ENGINE = "chromium" } = process.env;
       for (let i = 0; i < hands.length; i += 40) put("hh-m" + i, { kind: "hands", created: 1, hands: hands.slice(i, i + 40) });
       const o = { hands: hands.length, keepMs: Math.round(performance.now() - t), handsChars: used() - before };
       // Every hand that can be worked out after the flop, with answers as long as the usual ones.
-      const v = `3|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
+      const v = (n) => `3${n > 6 ? "t" : ""}|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
       const said = { text: "You have top pair with a good kicker. Many worse hands call this bet, and few better ones are left in the range.".repeat(2), tip: "Bet good pairs while worse hands still pay you." };
       const list = own.waiting(own.kept());
       const at = used();
       for (const { hand: h, key } of list) {
         const x = hands.find((y) => y.site + y.id === key);
         const spots = x.acts.flatMap((a, i) => (a.p === x.hero && a.s ? [{ at: i, from: "solver", i: 0, g: { grade: i % 3 ? "best" : "mistake", score: i % 3 ? 100 : 25, loss: i % 3 ? 0 : 1.2345, share: 0.1234 }, pot: 12.3456, call: 5, m: 0.005, acts: [{ t: "f" }, { t: "c", to: 5 }, { t: "r", to: 16.25 }], f: [0.0312, 0.9012, 0.0676], e: [0, 1.6123, 1.4123], exploit: 0.0002, why: "", said }] : []));
-        put("hs-" + key.replace(/[^\w-]/g, ""), { kind: "solved", v, over: true, of: JSON.stringify([h.n, h.hero, h.cards, h.board, h.acts, h.stacks.map((q) => Math.round(q * 100))]), spots });
+        put("hs-" + key.replace(/[^\w-]/g, ""), { kind: "solved", v: v(h.n), over: true, of: JSON.stringify([h.n, h.hero, h.cards, h.board, h.acts, h.stacks.map((q) => Math.round(q * 100))]), spots });
       }
       Object.assign(o, { workedOut: list.length, answersChars: used() - at, all: used(), documentsWithoutRoom: lost });
       t = performance.now();

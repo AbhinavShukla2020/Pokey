@@ -257,6 +257,13 @@ export async function show(el, opt = {}) {
       if (me === run) leave = m.show(at, { exit: () => pg.close(), key: id.slice(5), open: (k, page) => pg.open(page ? k : "hand:" + k), close: () => pg.close() });
       return;
     }
+    if (id === "again") {
+      const at = h("div");
+      fill(el, at);
+      const [m, { unitOf }] = await Promise.all([import("./own-again.js"), import("./handhistory.js")]);
+      if (me === run) leave = m.show(at, { unitOf, open: (k) => pg.open(k), close: () => pg.close() });
+      return;
+    }
     if (id === "live" || id?.startsWith("live:")) {
       const at = h("div");
       fill(el, at);

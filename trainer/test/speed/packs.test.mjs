@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { install, stopWorkers } from "../core/shim.mjs";
 import { FLOPS, SWITCHED, flopFor, joined, packFlops, recut, sameFlop, together } from "../../pack.mjs";
 import { listText } from "../../plain.mjs";
-import { ALL, CALL, VERSION, liveOf, plan } from "../../batches.mjs";
+import { ALL, CALL, VERSION, laterOnes, liveOf, plan } from "../../batches.mjs";
 
 /* ---------- a small IndexedDB: enough for js/kept-files.js, with a disk that can be full ---------- */
 const disk = { files: new Map(), notes: new Map(), room: Infinity };
@@ -289,6 +289,18 @@ test("publishing: no call has more than its paths and bytes, no version more tha
   assert.ok(steps(was, now, { early: true }).some((c) => c.early));
   assert.throws(() => plan([...data("new", 500, 1), ...app(90)]), /holds 512/);
   assert.throws(() => plan([["data/a-0123456789ab.json", 40 * 2 ** 20]]), /bigger/);
+});
+test("publishing: where modules change their names, those an open page may still ask for stay for one release", () => {
+  const page = '<link rel="modulepreload" href="js/home.js">';
+  const live = new Map(["index.html", "js/app.js", "js/home.js", "js/practice.js", "css/old.css", "data/flops/a-1.json"].map((f) => [f, { sum: "x", bytes: 10 }]));
+  const files = [["index.html", 9, "a"], ["js/app.js", 9, "b"], ["js/in-practice.js", 9, "c"]];
+  const gone = (o) => plan(files, live, o).flatMap((c) => c.remove).sort();
+  assert.deepEqual(gone({ keep: laterOnes(page) }), ["css/old.css", "data/flops/a-1.json", "js/home.js"]);
+  assert.deepEqual(gone(), ["css/old.css", "data/flops/a-1.json", "js/home.js", "js/practice.js"]);
+  assert.throws(() => plan(files, live, { keep: laterOnes(page), most: 3 }), /no room/); // what stays counts
+  // From then on: the files of the page that is live stay, all of them, and those of the release before it go.
+  const keep = laterOnes('<link rel="modulepreload" href="js/app.js"><link rel="modulepreload" href="js/in-home-0123abcd.js">');
+  assert.deepEqual(["js/in-home-0123abcd.js", "js/in-study-saved-0123abcd.js", "js/in-home-99999999.js", "js/practice.js", "js/app.js", "css/in-0123abcd.js"].filter(keep), ["js/in-home-0123abcd.js", "js/in-study-saved-0123abcd.js"]);
 });
 test("publishing: what is there with the same content is not sent again, and an app of more files than one call takes goes out by its changes", () => {
   const sum = (x) => createHash("sha256").update(x).digest("hex");

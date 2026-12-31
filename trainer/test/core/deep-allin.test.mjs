@@ -33,9 +33,9 @@ test("a play is not wrong only because the all-in is better, and stays wrong whe
   // The solver makes the play seldom, and only the all-in is better: neither right nor wrong.
   assert.deepEqual(grades(spot([0, 0, 0.05, 0.95], [6, 8, 9, 11])), ["blunder", "unsure", "unsure", "unsure"]);
 });
-test("such an all-in is wrong where betting is; where betting is right, it is a size and no river size is wrong", () => {
+test("such an all-in called wrong is wrong", () => {
   const d = spot([0.1, 0.9, 0, 0], [8, 9, 8.9, 5]);
-  assert.deepEqual([M.grade(d, 3).grade, M.grade(d, 1).grade], ["unsure", "best"]);
+  assert.deepEqual([M.grade(d, 3).grade, M.grade(d, 1).grade], ["blunder", "best"], "behind the check as well, so it is no question of size");
   assert.equal(M.grade(spot([1, 0, 0, 0], [9, 7, 6, 3]), 3).grade, "blunder");
   assert.equal(M.deepSay(d, 1), "");
 });
