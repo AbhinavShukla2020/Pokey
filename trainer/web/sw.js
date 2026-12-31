@@ -61,6 +61,7 @@ async function store(path, want) {
 
 /** Keep the solved flops within their room. The shell never goes. */
 async function room(version) {
+  if (await note(at("all"))) return; // the player wants all of them
   const r = await (await caches.open(LISTS)).match(listKey(version));
   if (!r) return;
   const size = new Map((await r.json()).flops.map(([p, print, n]) => [fileKey(p, print), n]));
@@ -138,6 +139,48 @@ async function font(url) {
   return r;
 }
 
+/* All solved spots at once, for whoever wants them (js/keep-all.js). The page asks for one after the other, so that it can count and stop. */
+
+const keeping = {
+  /** What there is for a page's version, and what of it is here already. */
+  async state(m, version) {
+    const r = version && (await (await caches.open(LISTS)).match(listKey(version)));
+    if (!r) return null;
+    const here = new Set((await (await caches.open(FILES)).keys()).map((k) => k.url));
+    const out = { all: !!(await note(at("all"))), files: 0, bytes: 0, have: 0, kept: [], todo: [] };
+    for (const [p, print, n] of (await r.json()).flops) {
+      const on = here.has(fileKey(p, print));
+      out.files++;
+      out.bytes += n;
+      if (on) out.have += n;
+      on ? out.kept.push(p) : out.todo.push([p, n]);
+    }
+    return out;
+  },
+  async spot({ path }, version) {
+    const want = (await listOf(version))?.get(path);
+    if (!want || !FLOPS.test(path)) return { why: "newer" };
+    try {
+      if (!(await (await caches.open(FILES)).match(fileKey(path, want)))) await store(path, want);
+      return { ok: true };
+    } catch (e) {
+      return { why: e.later ? "account" : e.changed ? "newer" : /quota/i.test(e.name + e.message) ? "room" : "away" };
+    }
+  },
+  /** Said once, and it holds until it is taken back: nothing makes room for others, and what a new version brings is fetched too. */
+  async want({ on }) {
+    const lists = await caches.open(LISTS);
+    await (on ? lists.put(at("all"), new Response("1")) : lists.delete(at("all")));
+    return { ok: true };
+  },
+  async clear() {
+    await keeping.want({ on: false });
+    const files = await caches.open(FILES);
+    for (const k of await files.keys()) if (FLOPS.test(decodeURIComponent(new URL(k.url).pathname.slice(BASE.length)))) await files.delete(k);
+    return { ok: true };
+  },
+};
+
 /* Answering */
 
 /** Which list a page or worker was started with. */
@@ -182,7 +225,11 @@ async function answer(e, path) {
 
 self.addEventListener("install", (e) => e.waitUntil(update().then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim().then(() => self.clients.matchAll({ type: "all" })).then((l) => Promise.all(l.map((c) => versionFor(c.id))))));
-self.addEventListener("message", (e) => e.data === "update" && e.waitUntil(update().catch(() => {})));
+self.addEventListener("message", (e) => {
+  if (e.data === "update") return e.waitUntil(update().catch(() => {}));
+  if (!Object.hasOwn(keeping, e.data?.keep || "") || !e.ports?.[0]) return;
+  e.waitUntil(versionFor(e.source?.id).then((v) => keeping[e.data.keep](e.data, v)).catch(() => null).then((x) => e.ports[0].postMessage(x)));
+});
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET") return;

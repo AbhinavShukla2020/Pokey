@@ -8,7 +8,7 @@ import { RARE, RARE_SAYS } from "./model.js";
 import { after, lines, openStory, storedFlop, told } from "./study-story.js";
 import { BORROWED, borrowed } from "./seats.js";
 import { card, tableTop } from "./table.js";
-import { MENU, NOT_STORED, deviceFlops } from "./menu.js";
+import { MENU, NOT_STORED, deviceFlops, notHere } from "./menu.js";
 import { canon } from "./flop-pool.js";
 import { flopDistance, shape } from "./hhparse.js";
 import { combosIn, postSpec, resolve, seg, spread } from "./study-kit.js";
@@ -385,7 +385,7 @@ export async function show(el, opt, ctx) {
         const onTurn = turning;
         turning = false;
         console.warn("what happened before:", e.message);
-        without(onTurn ? "The turn could not be worked out well enough here." : `The solved flop ${flop} could not be loaded.`);
+        without(onTurn ? "The turn could not be worked out well enough here." : e.away ? notHere(`The solved flop ${flop}`) : `The solved flop ${flop} could not be loaded.`);
       }
     };
     // What the choice above put in, in words.

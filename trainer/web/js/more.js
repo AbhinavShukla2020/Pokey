@@ -276,7 +276,17 @@ export async function show(el, opt = {}) {
       return;
     }
     const m = () => import("./handhistory.js");
-    if (id === "settings") return void fill(el, back(), h("div.head", h("h1", "Settings")), h("div.mo-cols", ((p) => [h("div", p.slice(0, 3)), h("div", p.slice(3))])(settingsPart())));
+    if (id === "settings") {
+      const own = h("div");
+      fill(el, back(), h("div.head", h("h1", "Settings")), h("div.mo-cols", ((p) => [h("div", p.slice(0, 3)), h("div", p.slice(3), own)])(settingsPart())));
+      if (window.claude || window.pokeyApp || !navigator.serviceWorker) return; // only our own server has it
+      const m = await import("./keep-all.js").catch(() => null);
+      if (!m || me !== run) return;
+      const row = m.keepAllRow();
+      own.append(row.el);
+      leave = row.stop;
+      return;
+    }
     if (id !== "account") {
       const enter = () => m().then((x) => x.enterHand((k) => pg.open("hand:" + k))).catch(() => toast("That could not be loaded. Check the connection."));
       return void fill(el, h("div.head", h("h1", "More")),

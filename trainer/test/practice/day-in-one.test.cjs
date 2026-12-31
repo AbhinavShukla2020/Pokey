@@ -20,9 +20,14 @@ const ok = (x, t) => { if (!x) bad++; console.log(x ? "ok  " : "FAIL", t); };
         const [store, U] = await Promise.all(["store", "util"].map((f) => import(`/js/${f}.js`)));
         const ids = ["open", "open", "bb-defend", "open", "bb-defend", "open"];
         store.put("meta", "daily", { kind: "daily", day: U.day(), size: ids.length, todo: ids.map((id) => ({ t: "drill", id })), done: 0, right: 0, ticks: {}, why: [], repeats: 0, past: [] });
+        // The last button is pressed each time. The first hand of each kind is one where that is a clear mistake, whatever is dealt after it.
+        const { drill } = await import("/js/drills.js");
+        for (const id of ["open", "bb-defend"]) {
+          const d = drill(id), make = d.make;
+          d.make = async (...x) => { for (let i = 0; ; i++) { const s = await make.apply(d, x); if (d.had || i > 60 || (!s.unsure && s.freq.at(-1) < 0.01 && s.freq[0] > 0.95)) return (d.had = true), s; } };
+        }
         (await import("/js/app.js")).go("practice", { mode: "daily" });
       });
-      // Always the last button, the biggest raise: with six hands from the charts some of these are plain mistakes.
       const grades = [];
       for (let i = 0; i < 120 && !(await p.locator(".pr-sum").count()); i++) {
         await p.waitForSelector(".th-chips button, .pr-next, .pr-dock .act, .pr-sum");

@@ -151,3 +151,42 @@ test("the page of the first visit, opened before there was a worker, keeps its f
   assert.equal((await b.get("two", "js/late.js")).text, "late 2");
   assert.equal((await b.get("first", "js/app.js")).text, "app 1");
 });
+
+/* All solved spots at once (web/js/keep-all.js) */
+const say = async (b, id, m) => {
+  let got;
+  const r = await b.fire("message", { data: m, ports: [{ postMessage: (x) => (got = x) }], source: { id } });
+  await r.rest();
+  return got;
+};
+test("all solved spots can be kept, counted, played without a connection and removed again", async () => {
+  const b = await installed();
+  const s = await say(b, "one", { keep: "state" });
+  assert.deepEqual([s.all, s.files, s.have, s.kept.length, s.todo.length], [false, 2, 0, 0, 2]);
+  await say(b, "one", { keep: "want", on: true });
+  for (const [path] of s.todo) assert.equal((await say(b, "one", { keep: "spot", path })).ok, true);
+  b.net = false;
+  b.wake();
+  assert.equal((await b.get("one", "data/flops/b.bin")).text, "flop b 1");
+  const t = await say(b, "one", { keep: "state" });
+  assert.deepEqual([t.all, t.have === t.bytes, t.todo.length], [true, true, 0]);
+  await say(b, "one", { keep: "clear" });
+  const u = await say(b, "one", { keep: "state" });
+  assert.deepEqual([u.all, u.have, u.todo.length], [false, 0, 2]);
+  assert.equal((await b.get("one", "js/late.js")).text, "late 1", "the app itself stays");
+});
+test("why a spot cannot be kept is told apart: no connection, no room, no account, another version, no spot", async () => {
+  const b = await installed();
+  const why = async (path = "data/flops/a.bin") => (await say(b, "one", { keep: "spot", path })).why;
+  b.net = false;
+  assert.equal(await why(), "away");
+  b.net = (p) => (p.startsWith("data/") ? new Response("{}", { status: 401 }) : null);
+  assert.equal(await why(), "account");
+  b.net = () => { throw new DOMException("The quota has been exceeded.", "QuotaExceededError"); };
+  assert.equal(await why(), "room");
+  b.net = true;
+  assert.equal(await why("js/app.js"), "newer");
+  b.site = site(2);
+  assert.equal(await why(), "newer");
+  assert.equal(await say(b, "one", { keep: "constructor" }), undefined);
+});

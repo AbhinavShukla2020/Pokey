@@ -21,7 +21,7 @@ import { carefulOf } from "./flop-notes.js";
 import { notesPanel } from "./flop-notes-view.js";
 import { fold } from "./study-fold.js";
 import { hasNext } from "./next-card.js";
-import { NEWER, deviceFlops, noFlop, recorded, ungraded } from "./menu.js";
+import { NEWER, deviceFlops, noFlop, notHere, recorded, ungraded } from "./menu.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const seats = (x) => x.seats.map((s) => seatsOf(x)[s]);
@@ -74,7 +74,7 @@ const tableSay = (x) => (x.players ? `${x.players} seats` : "6-max");
 const book = (x) => (x.live ? openBook(x).catch(() => { throw noFlop("That flop is no longer kept on this device."); }) : openFlop(x.id));
 /** The same, with words for a file that cannot be loaded. No flop is solved here in its place (menu.js). */
 const bookOr = (x) => book(x).catch((e) => {
-  throw e.newer ? Object.assign(noFlop(NEWER), { newer: true }) : e.lost ? noFlop(`${prettyAll(x.cards)} could not be loaded. Check your connection and try again.`) : e;
+  throw e.newer ? Object.assign(noFlop(NEWER), { newer: true }) : e.away ? noFlop(notHere(prettyAll(x.cards))) : e.lost ? noFlop(`${prettyAll(x.cards)} could not be loaded. Check your connection and try again.`) : e;
 });
 const OTHER = deviceFlops() ? "Any other board goes to the custom solver, with the same ranges." : "On any other board the custom solver can start from the turn, with the same ranges.";
 /** What sets a line apart from the usual one of its name: stacks, or a bigger open. */
