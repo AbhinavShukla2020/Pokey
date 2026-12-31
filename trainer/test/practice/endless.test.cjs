@@ -148,7 +148,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await q.focus("text=Switch to all streets");
   await q.keyboard.press("Enter");
   const t = Date.now();
-  await q.waitForSelector(".act");
+  await q.waitForSelector(".act, .pr-opts .btn"); // a hand to play, or a question about two hands
   ok(Date.now() - t < 3000 && !(await q.locator(".board .card").count()), "which deals a spot before the flop at once");
   ok((await q.textContent(".pr-name")) === "Endless", "the run is Endless again");
   ok(!q.errs.length, "no errors " + q.errs.slice(0, 2));
