@@ -206,7 +206,7 @@ export function endData(chat) {
   const cost = rows.filter((r) => r.loss >= 0.005).sort((a, b) => b.loss - a.loss)[0];
   const sure = solve.spots.filter((x) => x.state === "done" && !unsure(x) && x.g && counts(x.g));
   const said = solve.spots.some((x) => x.state === "wait") ? "" : ruling({ near: solve.spots.filter((x) => x.state === "done" && !unsure(x) && x.g?.tied).length, judged: sure.length, bad: sure.filter((x) => x.g.score < 100).length, lost: sure.reduce((n, x) => n + (x.g.loss || 0), 0), cost: (l) => worth(hand, l) });
-  return { rules: RULES, verdict: said, title: titleOf(hand), c: hand.cards, b: hand.board, rows, worst: cost ? `The decision that cost most: the ${cost.street.toLowerCase()}, about ${worth(hand, cost.loss)}.` : "", ...(hand.cur && { unit: unitOf(hand) }) };
+  return { rules: RULES, verdict: said, title: titleOf(hand), c: hand.cards, b: hand.board, rows, ...(chat.versions[0].tale && { tale: (({ head, text, rule }) => ({ head, text: inMoney(hand)(text), rule }))(chat.versions[0].tale) }), worst: cost ? `The decision that cost most: the ${cost.street.toLowerCase()}, about ${worth(hand, cost.loss)}.` : "", ...(hand.cur && { unit: unitOf(hand) }) };
 }
 const soundEnd = (e) => !!e && cards(e.c, 2) && cards(e.b, 5) && Array.isArray(e.rows) && e.rows.every((r) => r && strings([r.street, r.did, r.best, r.result]));
 function endCard(e) {
@@ -216,6 +216,7 @@ function endCard(e) {
     h("div.tm-hand", h("div", h("small", "You"), cardRow(e.c, { small: true })), e.b.length > 0 && h("div", h("small", "Board"), cardRow(e.b, { small: true }))),
     h("table.tm-diff.tm-steps-table.tm-played", h("thead", h("tr", h("td"), ["You", "Solver, mostly", "Result"].map((t) => h("th", { scope: "col" }, t)))),
       h("tbody", e.rows.map((r) => h("tr", h("th", { scope: "row" }, r.street), h("td", r.did), h("td", r.best || "No answer"), h("td", r.result, num(r.loss) && r.loss >= 0.005 && h("span.num", ` ${worth(soundUnit(e.unit), r.loss)}`)))))),
+    typeof e.tale?.text === "string" && h("p.tm-line", h("b", `${e.tale.head}. `), e.tale.text), e.tale?.rule && h("p.tm-line", h("b", "Next time: "), String(e.tale.rule)),
     e.worst && h("p.tm-line", String(e.worst)),
     e.rows.some((r) => r.est) && h("p.tm-rough", "An answer that is only an estimate is not graded: on a turn or river after a flop that is not in our library, with three or more players in, after betting before the flop that the charts do not know, or at a table of 7 or 8 where an early seat played."),
     h("p.tm-exact", "How the hand ended says nothing about how well you played: each decision is judged by what you could know then."));
@@ -276,7 +277,7 @@ export async function playedCard(a, ctx, env) {
       };
       put();
       const { solve } = chat.versions[0];
-      if (!solve.over) chat.work()?.then(put);
+      if (!solve.over || chat.versions[0].tale === undefined) chat.work?.()?.then(put);
     } else return { el: h("p.tv-gone", "This hand was not kept."), say: "Nothing: the hand was not kept." };
     return { el: box, say: env.memo()?.say || "The whole hand." };
   }

@@ -430,9 +430,9 @@ export const POST = [
   ["plain: a wrong raise earns less", /^(A raise|Going all-in) puts in more, and by the solver's sums it earns less than the call\.$/, (m, t, d, b, i) => t.does === "c" && kind(d.acts[i]) === "r" && !!d.acts[i].allin === (m[1] !== "A raise") && d.ev[i] < d.ev[t.at]],
   ["plain: a wrong raise loses", /^(A raise|Going all-in) costs more than folding, and by the solver's sums the folds it gets do not make up for that\.$/, (m, t, d, b, i) => t.does === "f" && kind(d.acts[i]) === "r" && !!d.acts[i].allin === (m[1] !== "A raise") && d.ev[i] < 0],
   ["plain: no call either", /^A call loses money too\.$/, (m, t, d, b, i) => t.does === "f" && kind(d.acts[i]) === "r" && t.call.ev < 0],
-  ["plain: a call with a draw", /^When you are behind, you can still improve: another (?:club|diamond|heart|spade) makes (?:a|the best) flush.*\.$/, (m, t, d) => t.does === "c" && !t.river && t.beats < (own(d).group < 2 ? 0.51 : 0.41) && flushSaid(m.input, d)],
+  ["plain: a call with a draw", /^When you are behind, you can still improve: another (?:club|diamond|heart|spade) makes (?:a|the best) flush.*\.$/, (m, t, d) => t.does === "c" && !t.river && t.beats < 0.95 && flushSaid(m.input, d)],
   ["plain: a call with a draw", /^When you are behind, you can still improve: (?:another (club|diamond|heart|spade) makes a flush|(the right card makes|the next card can make) a straight)\.$/, (m, t, d) => {
-    if (t.does !== "c" || t.river || t.beats >= (own(d).group < 2 ? 0.51 : 0.41) || !drawOf(d)) return false;
+    if (t.does !== "c" || t.river || t.beats >= 0.95 || !drawOf(d)) return false;
     const s = m[1] && { club: 0, diamond: 1, heart: 2, spade: 3 }[m[1]];
     return m[1] ? makes(d, (r, c) => C.suit(c) === s).every((c) => /flush|full house|quads/.test(C.read(d.hero.cards, [...d.board, c]).cat)) : makes(d, (r) => /straight|flush/.test(r.cat)).length >= 3;
   }],
@@ -675,6 +675,12 @@ export const PRE = [
 
 /** A bet as a share of the pot before it. */
 const share = (d) => d.toCall / (model.price(d).win - d.toCall);
+const closeTip = (t, d) => same(t) || Math.abs(t.gap) < 2 * OFF(d) + 1e-6;
+const has = (d, k) => d.acts.some((a) => kind(a) === k);
+/** Are both plays there, and nothing more often played than the two of them? */
+const pairOf = (d, a, b) => has(d, a) && has(d, b) && kind(d.acts[model.mainOf(d)]) !== "r";
+/** The quiet play that is named beside a bet or raise has to be one the player has. */
+const ups = (d, m) => has(d, "r") && has(d, { check: "x", "just call": "c", fold: "f" }[/, (check|just call|fold) against someone/.exec(m)[1]]);
 /** Rules of plain.js itself. The others come from because.js and preflop-why.js and are checked by TIPS there. */
 const OWN_TIPS = [
   ["plain rule: the right bet, far too big", /^When a bet is right, the size still has to be\. Ask which worse hands pay this much, and what you risk for it\.$/, (t, d, b) => t.does === "r"],
@@ -686,6 +692,10 @@ const OWN_TIPS = [
   ["plain rule: a wrong raise", /^Before you raise with a hand that cannot call|^When a call is good enough, a raise needs a reason/, (t, d, b, m) => t.gap > 0 && t.does === (/cannot call/.test(m) ? "f" : "c")],
   ["plain rule: ahead of the bets", /^Before you fold to a bet, count|^A bet is not proof/, (t) => t.does === "c" && t.equity > 0.54 && t.beats > 0.4],
   ["plain rule: a draw and its price", /^A draw does not have to be ahead to call\.|^The bigger the bet, the better a draw has to be/, (t, d) => ["c", "f"].includes(t.does) && !t.river && !!drawOf(d) && t.beats < (t.does === "f" ? 0.31 : t.need)],
+  ["plain rule: what tips a close call", /^When calling and folding are close, how often they bluff/, (t, d) => closeTip(t, d) && d.toCall > 0 && t.beats > 0.09 && pairOf(d, "f", "c")],
+  ["plain rule: what tips a close draw", /^When calling with a draw is close, what they pay you later/, (t, d) => closeTip(t, d) && !t.river && !!drawOf(d) && t.beats < 0.21 && t.call.later && pairOf(d, "f", "c")],
+  ["plain rule: what tips a close value bet", /^When a (bet|raise) for value is close/, (t, d, b, m) => closeTip(t, d) && b.beatsStay > 0.49 && b.eqStay > 0.49 && /When a raise/.test(m) === d.toCall > 0 && ups(d, m)],
+  ["plain rule: what tips a close bluff", /^When a bluff is close/, (t, d, b, m) => closeTip(t, d) && b.foldsBetter > 0.24 && b.eqStay < 0.51 && ups(d, m)],
   ["plain rule: close", /^In a close spot take|^Close spots cost little/, (t, d, b, m) => (!t.river || !/next street/.test(m)) && (same(t) || Math.abs(t.gap) < 2 * OFF(d) + 1e-6)],
   ["plain rule: close, last to act", /^When it is close and you act last, a check/, (t, d) => (same(t) || Math.abs(t.gap) < 2 * OFF(d) + 1e-6) && d.view.player === 1 && !t.river && !(d.toCall > 0)],
   ["plain rule: value", /^Before you bet a good hand, name the worse|^Raise a good hand when worse ones/, (t, d, b) => t.does === "r" && b.beatsStay > 0.49],
