@@ -46,8 +46,9 @@ The words are used only when the largest part is more than the solution can be o
 |---|---|---|
 | River solved on the device | **yes, built** | every decision of the street is read out after the solve (`Tree.solveNow`) |
 | River of a pack (`web/data/late`) | **yes** | a pack keeps the whole street, and `Tree.fill` puts it in the same place: 12 of 12 river spots dealt from it could be split. The stored rivers in `test/tutor/claims/`, kept to 1/200, are at most 1% of the pot off, 0.01% in the middle; the limit above refuses what is further off |
-| Turn solved on the device | **yes, built; its time not measured yet** | one request to the engine (`why`, `bot/src/solver/against.rs`) walks the solved turn once, rivers included, while the turn is still in it; `turnParts` in why-parts.js. Once another spot is there, the old words stay |
-| Turn of a pack, turn report | no | the rivers behind it are not stored. Most turns in Practice come from packs now, so they keep the old words. The parts could be worked out when a pack is made |
+| Turn solved on the device | **yes, built** | one request to the engine (`why`, `bot/src/solver/against.rs`) walks the solved turn once, rivers included, while the turn is still in it; `turnParts` in why-parts.js. Once another spot is there, the old words stay. It adds about 2% to the processor time of the solve (12 turns: 15 ms next to 850 in the middle, 5.4% at most) |
+| Turn of a pack | **where its parts were made** | the rivers behind it are not stored, but `late-pack.mjs why` solves the turn once more (about 4 s of processor time), makes sure that it is the same solution, and keeps what the hand is worth after each answer: field `y` of the street, about 600 letters a hand (`packWhy` in late-ready.js). The rest stands in the street already. A hand without `y` keeps the old words |
+| Turn report | no | the rivers behind it are not stored |
 | Stored flop | no | first decisions only, nothing of what follows. How the value splits by answer is known, but not what the same hands would have done after a check |
 | Three or more players | no | what one player's fold brings cannot be told from what the other one's does |
 | Play against the table bot | no | decisions are built without a tree |
@@ -68,4 +69,4 @@ the worst 0.66% (0.32 bb). A decision takes about 0.3 ms.
 same parts. `plain-claims.mjs` (`PARTS`) holds every sentence against `parts-truth.mjs`: which part is the largest, "mostly", "far less", and the hands named.
 `why-turn.test.mjs`: on turns solved in the test the parts add up to the engine's values, and asking it one decision after another, hundreds of times, finds the same parts. Where the player
 could as well go on in another way, single hands bring more or less while the sum stays, so there the part has to lie between the two. Asking that way cannot see how bets are answered that
-the player's range never makes; the engine's own request can.
+the player's range never makes; the engine's own request can. The last test puts the same turns into the form of a pack and reads them back in other suits.

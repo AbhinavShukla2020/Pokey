@@ -271,11 +271,11 @@ export class Tree {
   /** A street solved ahead (late-ready.js), read as if it had just been solved here. `g`: {exploit, value, nodes: [{s: actions from its start, player, acts, hands}]}, parents first. */
   fill(g, steps, from) {
     const seen = new Map();
-    for (const { s, player, acts, hands } of g.nodes) {
+    for (const { s, player, acts, hands, why } of g.nodes) {
       const up = seen.get(s.slice(0, -1).join("."));
       const i = s.at(-1);
       const f = s.length ? { ...up.after(i), reach: up.reachAfter(i), board: up.board } : from;
-      seen.set(s.join("."), this.keep([...steps, ...s].join("."), f, { player, acts, hands: new Map([...hands].map(([c, h]) => [c, { freq: [...h.freq], ev: [...h.ev] }])) }, { source: "live", exploit: g.exploit, value: g.value, frame: from, frameSteps: steps }));
+      seen.set(s.join("."), this.keep([...steps, ...s].join("."), f, { player, acts, hands: new Map([...hands].map(([c, h]) => [c, { freq: [...h.freq], ev: [...h.ev] }])) }, { source: "live", exploit: g.exploit, value: g.value, frame: from, frameSteps: steps, ...(why && { why }) }));
     }
     return seen.get("");
   }

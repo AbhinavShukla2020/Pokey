@@ -6,6 +6,7 @@ const { cards: C, engine, load, stop } = await import("./app.mjs");
 const { Tree } = await load("tree.js");
 const { lateBook } = await load("late.js");
 const { turnParts, split } = await load("why-parts.js");
+const { give, openStreet, packStreet, packWhy } = await load("late-ready.js");
 const { against, turnPlayedOut } = await import("./parts-truth.mjs");
 after(stop);
 
@@ -42,7 +43,36 @@ for (const s of chosen) {
   const some = spots.filter(most).sort((x, y) => most(y) - most(x)).filter((_, i, l) => i === 0 || i === l.length >> 1);
   const played = [];
   for (const d of some) played.push([d, await turnPlayedOut(d), await turnPlayedOut(d, { second: true })]);
-  all.push({ spots, same, played });
+  all.push({ spots, same, played, ahead: ahead(s, tree, spots) });
+}
+/** The same hands from a street stored with its parts and read back in other suits: [[in the solver, from the text]]. */
+function ahead(s, tree, spots) {
+  const root = tree.cache.get("");
+  const to = [2, 0, 3, 1];
+  const suit = (c) => (c & ~3) | to[c & 3];
+  const hold = (c) => C.combo(...C.COMBOS[c].map(suit));
+  const nodes = [...tree.cache].map(([k, v]) => ({ s: k ? k.split(".").map(Number) : [], player: v.player, acts: v.acts.map(({ t, to }) => (to === undefined ? { t } : { t, to })), hands: v.hands })).sort((a, b) => a.s.length - b.s.length);
+  const text = packStreet({ exploit: root.exploit, value: root.value, sum: root.reach.map((r) => r.reduce((x, y) => x + y, 0)), nodes });
+  const range = text.h.map((l) => ((t) => l.map((d) => (t += d)))(0));
+  // Each hand comes with a street of its own, as two hands of one street do in the files.
+  const ranges = s.ranges.map((r) => r.reduce((o, w, c) => ((w && (o[hold(c)] = w)), o), new Float32Array(1326)));
+  const other = new Tree({ ranges, board: s.board.map(suit), pot: s.pot, stacks: s.stacks });
+  const mine = spots.filter((d) => d.parts);
+  for (const d of mine) {
+    const c = C.combo(...d.hero.cards);
+    const y = packWhy(d.parts, c, range[1 - d.view.player], d.view.mix);
+    give(other, [{ steps: [], ...openStreet(JSON.parse(JSON.stringify({ ...text, ...(y && { y: { [`${d.steps.join(".")}:${c}`]: y } }) }))) }], to);
+  }
+  return { n: mine.length, read: async () => {
+    await other.node([]);
+    const l = [];
+    for (const d of mine) {
+      const view = other.cache.get(d.steps.join("."));
+      const e = { ...d, view, tree: other, board: other.board ?? s.board.map(suit), hero: { cards: d.hero.cards.map(suit) } };
+      l.push([d, await turnParts(e)]);
+    }
+    return l;
+  } };
 }
 
 test("the parts of a turn play add up to what the engine says it is worth", () => {
@@ -83,4 +113,20 @@ test("once another spot is in the solver nothing is said, and that spot stays th
   assert.equal(await turnParts({ ...spots[0] }), null);
   assert.equal(engine.live.key, key);
   assert.ok(engine.live.info);
+});
+
+test("a turn solved ahead brings its parts along, in any suits", async () => {
+  let [n, most] = [0, 0];
+  for (const { ahead } of all) for (const [d, parts] of await ahead.read()) {
+    // Said the other way round too: nothing is lost on the way, and nothing is added.
+    pairs(d, (a, b) => {
+      const [x, y] = [split(d.parts, a, b), split(parts, a, b)];
+      assert.equal(!y, !x, `${d.steps} ${d.hero.cards} ${a} ${b}`);
+      if (!x) return;
+      n++;
+      const of = Object.fromEntries(y.parts.map((q) => [`${q.reply} ${q.side}`, q.sum]));
+      for (const q of x.parts) most = Math.max(most, Math.abs(q.sum - (of[`${q.reply} ${q.side}`] ?? 0)) / d.pot);
+    });
+  }
+  assert.ok(n > 20 && most < 0.01, `${n} comparisons, the furthest part ${most} of the pot off`);
 });
