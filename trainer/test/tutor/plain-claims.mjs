@@ -908,6 +908,8 @@ const PRE_TIPS = [
 ];
 
 /** "Folding is a mistake here.": the choice was another one, by a margin the solver can vouch for, and the grade above the words says the same. */
+/** With several players: every size of this bet is graded a mistake by itself, whatever is said of betting taken as one. */
+const everySize = (d, i) => !!d.multi && model.isAggro(d.acts[i]) && d.acts.every((a, j) => !model.isAggro(a) || ((g) => model.counts(g) && g.score < 100)(model.grade(d, j)));
 export function calledWrong(m, d, i, { simple } = {}) {
   const KINDS = { Folding: "f", Checking: "x", Calling: "c", Raising: "r", Betting: "b" };
   const a = d.acts[i];
@@ -937,6 +939,7 @@ export function calledWrong(m, d, i, { simple } = {}) {
   if (!d.ev && /probably a small/.test(m[0])) return !d.ev && mine.reduce((n, j) => n + d.freq[j], 0) >= 0.15 && g.grade === "inaccuracy";
   if (!loose && /probably/.test(m[0])) return !d.ev && mine.reduce((n, j) => n + d.freq[j], 0) < 0.04 && g.grade === "inaccuracy";
   if (!d.ev) return / is a mistake/.test(m[0]) && g.grade === "mistake";
+  if (everySize(d, i) && !((x) => model.counts(x) && x.score < 100)(model.grade(d, i, { simple: true }))) return / is a mistake here/.test(m[0]);
   const short = Math.max(...d.ev) - Math.max(...mine.map((j) => d.ev[j]));
   return short > 0 && (g.grade === "inaccuracy" && mine.reduce((n, j) => n + d.freq[j], 0) < 0.001 ? "mistake" : g.grade) === (/small/.test(m[0]) ? "inaccuracy" : /big/.test(m[0]) ? "blunder" : "mistake") && /very likely/.test(m[0]) === (!!d.multi && d.street === 1);
 }
@@ -1100,7 +1103,7 @@ const nearFirst = (p) => { const s = sentences(p.text)[0]; return NEAR.test(s) |
 export function verdictFault(p, d, i) {
   const [g, all] = [model.grade(d, i), model.grade(d, i, { simple: true })];
   const best = d.multi ? d.ev.indexOf(Math.max(...d.ev)) : model.mainOf(d);
-  const bad = [g, all].every((x) => model.counts(x) && x.score < 100) && model.kindOf(d.acts[i]) !== model.kindOf(d.acts[best]);
+  const bad = ([g, all].every((x) => model.counts(x) && x.score < 100) || everySize(d, i)) && model.kindOf(d.acts[i]) !== model.kindOf(d.acts[best]);
   if (g.tied || (g.score === 100 && nearFirst(p))) return nearFirst(p) ? "" : "plain: an open too close to call is called that in the first words";
   const said = sentences(p.text).findIndex((s) => WRONG.test(s) || NEAR.test(s) || BB_NEAR.test(s) || UP_UNSURE.test(s) || UP_OFF.test(s));
   if (/uncertain|no sure answer|equally good|worth (about )?the same|No mistake to make|too little to call \S+ wrong|gets no grade|costs almost nothing|costs little|is not far behind|Both are fine/.test(p.text)) return said >= 0 ? "plain: unsure, and still called a mistake" : "";

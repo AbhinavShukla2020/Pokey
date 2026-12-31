@@ -135,7 +135,8 @@ export const bytes = (t) => {
   return out.buffer;
 };
 
-export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, onProgress, lane: id = "front", more = false, spare = false, patient: calm = false } = {}) {
+/** `rounds`: look every so many rounds, and not by the clock, until it is settled. For tests: the same solution on every computer, however busy. */
+export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, onProgress, lane: id = "front", more = false, spare = false, patient: calm = false, rounds = 0 } = {}) {
   if (hidden(pot, k)) return Promise.reject(refused(pot));
   const patient = calm && !handheld();
   const had = pot.live(k, path, card);
@@ -167,10 +168,10 @@ export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, on
         t0 += performance.now() - t; // resting does not count
         check();
       }
-      p = await l.w.call({ op: "multiMore", ms: SLICE });
+      p = await l.w.call(rounds ? { op: "multiMore", iters: (p?.iters || 0) + rounds, ms: 600000 } : { op: "multiMore", ms: SLICE });
       check();
       onProgress?.({ ...p, ms: performance.now() - t0, patient });
-    } while (!p.settled && !enough?.aborted && (patient || performance.now() - t0 < ms));
+    } while (!p.settled && !enough?.aborted && (patient || rounds || performance.now() - t0 < ms));
     // The engine deals fewer hands out for the equities of a river. With its own number they were up to 8 points off.
     const river = pot.streets[k].cards.length === 4;
     const r = await l.w.call({ op: "multiStreet", ...(river && { runs: 4000 }) });
