@@ -91,6 +91,8 @@ function postHardness(h, acts, pot) {
   const gap = y === undefined ? 1 : (x - y) / Math.max(pot, 1);
   return gap < 0.003 ? 1 : gap < 0.07 ? 2 : gap < 0.2 ? 1 : 0;
 }
+/** The same for a decision that is made already. */
+export const hardnessOf = (d) => postHardness(d, d.acts, d.pot);
 /**
  * How many of the spots after the flop are close ones, by level. Between two players about seven hands in ten are: the two best kinds of play are
  * then nearer to each other than the solution can be off (margin in model.js), and the answer ends "close" or without a grade. Such spots
@@ -135,7 +137,7 @@ function clearer(w, gaps, plays, names) {
  * too: there most hands that are not trivial are hard ones. Too few twins and the opposite wins: with a third of them it was right on 67% of the flops and rivers and on 80% of the turns to bet.
  */
 const AIMS = {
-  1: { hard: 0.1, twin: 0, dull: 1 }, 2: { hard: 0.35, twin: 0, dull: 0.12, flop: { hard: 0.4, twin: 0.2 }, late: { hard: 0.25, twin: 0.35 } }, 3: { hard: 0.55, twin: 0, dull: 0.04, flop: { hard: 0.55, twin: 0.25 }, late: { hard: 0.4, twin: 0.33 } },
+  1: { hard: 0.1, twin: 0, dull: 1 }, 2: { hard: 0.35, twin: 0, dull: 0.12, flop: { hard: 0.4, twin: 0.2 }, late: { hard: 0.33, twin: 0.27 } }, 3: { hard: 0.55, twin: 0, dull: 0.04, flop: { hard: 0.55, twin: 0.25 }, late: { hard: 0.47, twin: 0.26 } },
   hard: { hard: 0.5, twin: 0.5, dull: 0 },
 };
 /** Drills where nearly every hand that is not trivial is a hard one: so many more of the look-alikes there, and fewer hard hands. */
@@ -424,7 +426,7 @@ async function bookOf(entry) {
 
 const seatName = (e, p) => seatsOf(e)[e.seats[p]];
 /** The table pots after the flop are dealt at: the player's. With every kind of spot only where the charts are known to cover it, as before the flop. */
-const tableNow = () => (onlySure() || bigNow() ? wantedSeats() : 6);
+export const tableNow = () => (onlySure() || bigNow() ? wantedSeats() : 6);
 const tableKnown = async () => wantedSeats() > 6 && (await bigTables().catch(() => false));
 /**
  * A flop as it is dealt at a table of `n`, or null: told with the first seats folding, which is the same hand with the same ranges
@@ -1517,6 +1519,8 @@ export function playOn(d) {
   return hand;
 }
 
+/** How often the next card of a hand played on is chosen to leave a hard decision, as long as nobody is waiting for it. */
+const KEEN = 0.4;
 /** A hand in progress. `at` is the node the opponent's cards are dealt from. */
 function playFrom(entry, p, hc, at) {
   const mine = [...COMBOS[hc]].reverse();
@@ -1580,7 +1584,11 @@ function playFrom(entry, p, hc, at) {
     const got = await goOn(steps, i, w, how);
     const at = i === null || w.node.next(i) !== "card" ? -1 : w.node.street - 1;
     const dull = (x) => x.over || x.decision.proxy || x.decision.rough || x.decision.look.trivial;
-    if (!lively || at < 0 || got.over || !dull(got)) return got;
+    // Now and then a card is looked for after which most simple rules go wrong. Left to chance the later streets are too often what they look like.
+    const keen = lively && Math.random() < KEEN;
+    const fine = (x) => !dull(x) && (!keen || x.decision.look.hard);
+    if (!lively || at < 0 || got.over || fine(got)) return got;
+    let spare = dull(got) ? null : { got, run: [...run] }; // one with something to decide, where no harder one turns up
     const [was, look] = [[...run], (c) => sayings({ ...got.decision, board: [...w.node.board, c], acts: got.decision.acts }).map((x) => x.kind).join()];
     for (let k = 0; k < 2 && !hurried && !how.signal?.aborted; k++) {
       const others = deck.filter((c) => !was.includes(c) && !run.includes(c));
@@ -1592,11 +1600,12 @@ function playFrom(entry, p, hc, at) {
       const waits = new Promise((res) => (hurry = () => res(null)));
       const next = await Promise.race([goOn(steps, i, w, { ...how, onProgress: undefined, signal: stop.signal }).catch(() => null), waits]);
       how.signal?.removeEventListener("abort", end);
-      if (next && !dull(next)) return next;
-      end();
+      if (next && fine(next)) return next;
+      if (next && !spare && !dull(next)) spare = { got: next, run: [...run] };
+      else end();
     }
-    run.splice(0, 2, ...was);
-    return got;
+    run.splice(0, 2, ...(spare?.run || was));
+    return spare?.got || got;
   };
   const hand = { entry, hero: p, state: null };
   let ahead = null;
