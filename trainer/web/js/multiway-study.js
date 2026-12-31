@@ -13,7 +13,7 @@ import { toolbar, visited } from "./study-saved.js";
 import { CROWD_OFF, DEALS, crowdHands, inPieces } from "./study-multi-equity.js";
 import { cardJob, crowdRunouts, quietWay, stopCards } from "./study-multi-runouts.js";
 import { FURTHER, canGoOn, goOn, hidden, keptStreets, readKey, solveStreet } from "./multiway-solve.js";
-import { FROM_TURN, and, betShare, checkedTo, exactness, gradedStreets, label, margin, multiIndex, noTurn, notGraded, openPot, turnSay } from "./multiway-lib.js";
+import { FROM_TURN, TURNS, and, betShare, checkedTo, exactness, gradedStreets, label, margin, multiIndex, noTurn, notGraded, openPot, turnSay } from "./multiway-lib.js";
 import { NO_MARK, howExact, ungraded } from "./how-exact.js";
 import { explains } from "./study-explain.js";
 import { crowdSays } from "./study-tutor.js";
@@ -42,17 +42,18 @@ export async function show(el, opt, ctx) {
 
 /** How far to trust the pots of the list, street by street, and what is not graded there. */
 function trustSay() {
+  const closed = !TURNS.shown; // no turn is shown at all then, so it is neither a rough guide nor a good one
   const shut = (s) => [3, 4].some((n) => !gradedStreets({ street: [s] }, { saw: [n] }).length);
-  const none = notGraded();
+  const none = notGraded().filter((t) => !closed || !t.startsWith("turns"));
   // "flops", and by themselves those of a street on which only some are graded: "rivers with four or more players".
   const [whole, part] = [[...new Set(["flops", ...none.filter((t) => !/ with /.test(t))])], none.filter((t) => / with /.test(t))];
   const [good, near] = [2, 3].map((s) => (!shut(s) ? "" : part.some((t) => t.startsWith(["", "", "turns", "rivers"][s])) ? "other " : null));
-  const rest = [good !== null && `${good}turns are a good guide`, near !== null && `${near}rivers are nearly exact`].filter(Boolean);
+  const rest = [good !== null && !closed && `${good}turns are a good guide`, near !== null && `${near}rivers are nearly exact`].filter(Boolean);
   // The same at a glance, a word for each street, and for whom it is worse.
   const brief = ["flops", "turns", "rivers"].map((t, i) => {
     const all = whole.includes(t);
     const but = part.find((x) => x.startsWith(t));
-    return [cap(t), all ? "Rough guide" : i === 2 ? "Nearly exact" : "Good guide", !all && but ? `rough${but.slice(t.length)}` : ""];
+    return [cap(t), i === 1 && closed ? "Not shown" : all ? "Rough guide" : i === 2 ? "Nearly exact" : "Good guide", !all && but ? `rough${but.slice(t.length)}` : ""];
   });
   const text = `the ${and(whole)} are a rough guide${part.length ? `, and so are ${and(part)}` : ""}, because no solver can promise a perfect answer with this many players. Trust what most hands do, not small differences.${rest.length ? ` ${cap(rest.join(", and "))}.` : ""}${none.length ? ` Single plays are not graded on these ${and(none.filter((t) => whole.includes(t)))}${part.length ? `, nor on ${and(part)}` : ""}.` : ""}`;
   return { brief, text };

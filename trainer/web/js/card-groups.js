@@ -69,6 +69,16 @@ function edge(g, side) {
   const of = (f, x) => (x[f][0] - x[f][1]) * side;
   return ["very", "strong"].find((f) => of(f, g) - of(f, g.rest) >= PLAN[f]) || null;
 }
+/** A kind that stands further off than the one named has its figure on the same screen: why it is not the one named. "" where there is none. */
+function further(l, top, key, line) {
+  const far = (g) => Math.abs(g[key] ?? 0);
+  const o = l.filter((g) => g !== top && far(g) >= line && (!top || Math.round(far(g) * 100) > Math.round(far(top) * 100))).sort((x, y) => far(y) - far(x))[0];
+  if (!o) return "";
+  const it = `${cap(o.inside)}${o.id === "blank" ? "" : ` (${cardsSay(o)})`} ${top ? "changes more" : "looks different"}`;
+  const n = key === "gap" ? o.known : o.cards.length;
+  if (key === "gap" ? o.moves : o.side) return `${it}, but comes only ${pc(o.share)} of the time.`;
+  return n < 3 ? `${it}, but that is only ${n === 1 ? "one card" : `${n} cards`}, too few to go by.` : `${it} on average, but such cards differ too much among themselves to say one thing.`;
+}
 export function groupSays(d, { who, foe, street }) {
   const l = groupCards(d);
   const named = (g) => `${cap(g.inside)} (${cardsSay(g)})`;
@@ -91,15 +101,17 @@ export function groupSays(d, { who, foe, street }) {
     if (known.length < PLAN.same * d.cards.length) return { id: "rare", text: `${foe} hardly ever checks to ${who} in this line, so how ${who} would play is not worked out well enough to compare the cards.` };
     const top = l.filter((g) => g.moves).sort((x, y) => Math.abs(y.gap) * Math.sqrt(y.share) - Math.abs(x.gap) * Math.sqrt(x.share))[0]; // a big change on cards that come often
     const all = mean(known, (x) => x.bet, (x) => x.w * x.open);
-    if (!top) return { id: "same", text: `No clear difference: ${who} bets ${some(all)} over all ${street} cards, and no kind of card changes that clearly.`, why: "So here your hand decides more than the card." };
+    const other = further(l, top, "gap", PLAN.bet);
+    if (!top) return { id: "same", other, text: `No clear difference: ${who} bets ${some(all)} over all ${street} cards, and no kind of card changes that clearly.`, why: other || "So here your hand decides more than the card." };
     const more = top.moves > 0;
     const r = top.side && reason(top);
     const why = !top.side ? "It clearly helps neither side, so this is not about who is ahead." : top.side === top.moves ? `${r.text} So ${who} ${more ? "bets more" : "slows down"}.`
       : `${r.text} Still ${who} bets ${more ? "more" : "less"}, so it is not about being ahead: look at the hands on such a card.`;
-    return { id: "plan", group: top.id, f: r?.f || null, text: `${name(top)} changes the plan most: ${who} bets ${some(top.bet)} there and ${some(top.rest.bet)} on the other cards.`, why, figures: eqs(top) };
+    return { id: "plan", other, group: top.id, f: r?.f || null, text: `${name(top)} changes the plan${other ? "" : " most"}: ${who} bets ${some(top.bet)} there and ${some(top.rest.bet)} on the other cards.`, why: [why, other].filter(Boolean).join(" "), figures: eqs(top) };
   }
   const top = l.filter((g) => g.side).sort((x, y) => Math.abs(y.up) * Math.sqrt(y.share) - Math.abs(x.up) * Math.sqrt(x.share))[0];
-  if (!top) return { id: "even", text: `No kind of ${street} card clearly helps ${who} or ${foe}.`, why: "So here your hand decides more than the card." };
+  if (!top) return { id: "even", text: `No kind of ${street} card clearly helps ${who} or ${foe}.`, why: further(l, null, "up", PLAN.up) || "So here your hand decides more than the card." };
   const r = reason(top);
-  return { id: "helps", group: top.id, f: r.f, text: `${name(top)} changes most who is ahead.`, why: r.text, figures: eqs(top) };
+  const other = further(l, top, "up", PLAN.up);
+  return { id: "helps", other, group: top.id, f: r.f, text: `${name(top)} changes ${other ? "" : "most "}who is ahead.`, why: [r.text, other].filter(Boolean).join(" "), figures: eqs(top) };
 }

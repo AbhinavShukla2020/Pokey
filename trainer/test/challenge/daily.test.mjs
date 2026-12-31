@@ -44,6 +44,18 @@ test("the app finds a day by its date, and a day that was never written is none"
   assert.deepEqual([x.day, x.hands.length], [days[0], 10]);
   assert.equal(await D.tenOf("2099-01-01"), null);
 });
+test("a hand that has lost its clear answer is left out and nothing breaks: no grade, no point, for nobody", async () => {
+  const x = read(days[0]);
+  const { hands } = C.unpack(x.code);
+  const q = hands.findIndex((h, i) => x.streets[i]);
+  // As if the grades had moved: the stored fingerprint is not the one of today.
+  assert.equal(await D.openHand({ ...hands[q], m: "000000" }, { streets: x.streets[q].map(R.readStreet) }), null);
+  const ks = [{ kind: "fold", cost: 0 }, { kind: "call", cost: 0.1 }];
+  const mine = hands.map((_, i) => (i === q ? { q: i, out: true } : { q: i, ks, did: 0, hard: false }));
+  const c = C.compare(mine, "ffffffffff");
+  assert.deepEqual([c.left, c.plain, c.rows[q].out, C.picksOf(mine)[q]], [9, { n: 9, mine: 9, theirs: 9 }, true, "-"]);
+  assert.match(C.shareText(days[0], C.compare(mine, null), ""), /9 of 9 right/);
+});
 test("a run keeps the hands it was begun with when the list of its day was written again", async () => {
   const [a, b] = [await D.tenOf(days[0]), await D.tenOf(days[1])];
   assert.equal(await D.tenFor({ day: days[0], code: a.code }), a);

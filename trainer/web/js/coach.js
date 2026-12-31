@@ -60,7 +60,7 @@ const answers = new Map();
 /** The cards keep their suits after the flop, where they matter. */
 export const spotKey = (ctx) => {
   const d = ctx.decision;
-  return `${d.key}|${d.street ? names([...d.board, ...[...d.hero.cards].sort((a, b) => b - a)]) : className(classOf(...d.hero.cards))}|${ctx.chosen}${ctx.sm ? "|sm" : ""}|${settings().stakes}${settings().money ? "|money" : ""}${isBeginner() ? "|new" : ""}`;
+  return `${d.key}|${d.street ? names([...d.board, ...[...d.hero.cards].sort((a, b) => b - a)]) : className(classOf(...d.hero.cards))}|${ctx.chosen}${ctx.sm ? "|sm" : ""}${ctx.sized ? `|${ctx.sized}` : ""}|${settings().stakes}${settings().money ? "|money" : ""}${isBeginner() ? "|new" : ""}`;
 };
 const stored = () => {
   const l = store.get("meta", DOC)?.list;
@@ -256,9 +256,9 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
     if (fresh) explainWords([...reasons.querySelectorAll(".co-lead,.co-next,.co-tip")]);
   };
   const words = () => {
-    const w = why(d, chosen, { simple: !!ctx.sm });
+    const w = why(d, chosen, { simple: !!ctx.sm, sized: ctx.sized });
     const text = (t) => worded(unit().text(t)); // amounts as the table above writes them
-    const p = w.plain && { ...w.plain, text: ctx.sized ? w.plain.text.replace(ON_SCREEN, "") : w.plain.text };
+    const p = w.plain && { ...w.plain, text: ctx.sized === "wrong" ? w.plain.text.replace(ON_SCREEN, (t) => `${d.acts[chosen].t === "r" ? "Raising" : "Betting"} is right, only the size is wrong. `) : w.plain.text };
     if (p) {
       // First what a coach would say, then the rule. The figures behind it are one tap away and stay open once opened.
       reasons.classList.toggle("long", p.text.length + p.tip.length > 230);
@@ -305,8 +305,8 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
 
 /* ---------- after a run ---------- */
 
-/** `lean`: what lean.js says about the player on these streets; nothing is praised then that it speaks against. */
-export function sessionPanel(all, { onTen, list, lean = null } = {}) {
+/** `habit`: the habit of whole hands that the screen names above (habitOf() in lean.js), so it is not told again, only trained. `lean`: what lean.js says about the player on these streets; nothing is praised then that it speaks against. */
+export function sessionPanel(all, { onTen, list, lean = null, habit = null } = {}) {
   const r = review(all, lean);
   if (!r.n) return { el: h("div"), stop() {}, ideas: [] };
   const kept = remember(r);
@@ -321,6 +321,7 @@ export function sessionPanel(all, { onTen, list, lean = null } = {}) {
   // The screen says at its top how often they bet or check. A pattern of the same habit is not told a second time.
   const told = lean && p?.id === (lean.act === "bet" ? "first-raise" : "first-x") && (!lean.street || !p.street || lean.street === p.street);
   const [top, next] = r.ideas;
+  const habitual = habit && top && !top.reason && top.hand.d.street === habit.street && top.id.startsWith(`${habit.free ? "first" : "facing"}-${{ bet: "raise", check: "x", call: "c", fold: "f" }[habit.act]}`);
   let ten = null;
   try {
     ten = top && onTen ? tenFor(top, drills) : null;
@@ -328,7 +329,7 @@ export function sessionPanel(all, { onTen, list, lean = null } = {}) {
     // An odd stored hand costs the button, never the summary.
   }
   const el = h("div.co.co-run", h("h2", "What to take from it"),
-    top ? lookAt(r, top, next, list)
+    habitual ? h("p", "The habit you just read about is what to work on. It is also what cost most.") : top ? lookAt(r, top, next, list)
       : p && !told && p.near === p.n ? h("p.co-tip", h("b", "Against the chart: "), `${p.text} (${p.n} of ${p.of} spots).${nearWords(p)}`)
         : h("p", lean ? `How often you ${lean.act} is the thing to work on, not a single hand.` : r.good < r.n ? "Some answers were wrong, but they have nothing in common." : `Nothing wrong in this run.${r.n < FEW ? ` ${r.n} ${r.n === 1 ? "spot is" : "spots are"} too few to prove that you play this well.` : ""}`),
     r.well.length > 0 && h("ul.co-well", r.well.map((t) => h("li", icon("check"), h("span", worded(t))))),

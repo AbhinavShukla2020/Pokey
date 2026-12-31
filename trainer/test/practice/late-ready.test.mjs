@@ -51,3 +51,17 @@ test("ready hands are dealt at once, each once, sure and without a solve", { ski
   }
   assert.equal(solves(), 0);
 });
+
+test("a drill of ready hands only is hidden without them, and never searches", async () => {
+  const solves = () => workers.reduce((n, w) => n + w.sent.filter((m) => m.req?.op === "solveTo").length, 0);
+  const before = solves();
+  for (const id of ["river-thin", "how-much"]) {
+    const d = D.drill(id);
+    assert.equal(d.available, R.readyIds().has(id));
+    if (!d.available) {
+      assert.ok(!D.lateDrills().includes(d) && d.name);
+      await assert.rejects(d.make({ level: 2 }));
+    }
+  }
+  assert.equal(solves(), before);
+});
