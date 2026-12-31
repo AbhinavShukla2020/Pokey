@@ -1,6 +1,7 @@
 // The grades of "Solve this flop properly" against the measurement they rest on (bot/eval/LATER-STREETS.md, way D with the shift, line 4%).
 //   nice node trainer/test/flops/own-flop-check.mjs FOLDER ID ...      FOLDER: what later-streets.mjs wrote (bot/data/deep-runs/later-streets-2026-12-30/ls-all)
 // Solves each flop as the app does, walks the lines that were dealt there, and holds every mark against the reference's mark and against the stored flop. CORES: processors the workers are told of (3).
+// LINES=1 also says for each line what the marks that the reference has and the app has not were lost to. STREETS=t leaves the rivers out.
 import fs from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { install, nested, stopWorkers } from "../core/shim.mjs";
@@ -46,8 +47,9 @@ for (const id of ids) {
   const T = { t: {}, r: {} };
   const add = (o, k, w) => (o[k] = (o[k] || 0) + w);
   for (const L of ref.lines) for (const s of ["t", "r"]) {
-    if (!L[s].D) continue;
+    if (!L[s].D || !(process.env.STREETS || "tr").includes(s)) continue;
     const by = {};
+    const lost = {};
     for (const row of L[s].D) {
       const [a, d] = [L[s].A.find((x) => x.at === row.at), L[s].d.find((x) => x.at === row.at)];
       if (!a || !d) continue;
@@ -81,10 +83,19 @@ for (const id of ids) {
           if (m !== null && want !== null && m !== want) add(by, "opposite", w);
           if (m !== null) add(by, "given", w), m !== +T0[i].fine && add(by, "wrong", w);
           if (want !== null) add(by, "refGiven", w);
+          if (want !== null && m === null) add(lost, `${row.at || "first"} ${row.acts[i]}: ${(got.own || "no such hand").slice(0, 32)}`, w);
+          if (want === null && m !== null) add(by, "more", w);
+          // Each of the two solves by itself: how much has a mark behind the flop as it is, and behind the shifted one.
+          if (q && q2) [[views[0], q, R], [views[1], q2, R2]].forEach(([v, x, r], k) => { const d1 = D(v, x); add(by, `app${k}`, counts(O.ruled(d1, i, d1, i)) ? w : 0); add(by, `ref${k}`, mark(r, i, O.LINE) === null ? 0 : w); });
         });
       }
     }
     for (const k of Object.keys(by)) add(T[s], k, by[k] / by.all);
+    if (process.env.LINES) {
+      const p = (x) => (100 * (x || 0) / by.all).toFixed(1);
+      console.log(`  ${s} ${L.flop.join(" ")} ${L.turn}: graded ${p(by.given)} (reference ${p(by.refGiven)}), more ${p(by.more)}; plain ${p(by.app0)} (${p(by.ref0)}), shifted ${p(by.app1)} (${p(by.ref1)})`);
+      Object.entries(lost).sort((x, y) => y[1] - x[1]).slice(0, 8).forEach(([k, w]) => console.log(`      lost ${p(w)}  ${k}`));
+    }
     // The whole way of the app for one hand of the line: the same decision out of HandSolve.
     const row = L[s].D[0];
     const h = [...row.hands].sort((x, y) => y[1] - x[1])[7 % row.hands.length];

@@ -14,13 +14,12 @@
 import { COMBOS, combo, name } from "./cards.js";
 import { counts, grade, isAggro, offLine } from "./model.js";
 import { alive, inBB, strength } from "./dealer.js";
-import { follow } from "./hand.js";
+import { follow, money } from "./hand.js";
 import { chartPreflop } from "./engine.js";
 import { matchFlop } from "./playbot.js";
 import { MENU } from "./menu.js";
 import { spread } from "./hhparse.js";
 import { LATE, TURN, Tree } from "./tree.js";
-import { bb } from "./util.js";
 
 export const POTS = ["btn-bb", "co-bb", "hj-bb", "utg-bb", "sb-bb"];
 /** The solve of the measurement. `maxMb` is how fine it may be, not what it takes: about 150 to 340 MB. It stops by its own distance, never by a clock, but for one hour. */
@@ -78,8 +77,8 @@ export function planOf(hand, index) {
     if (hand.n > 6 && !pots.some((e) => e.seats.includes(live.find((p) => p !== 1) - hand.n + 6)) && live[0] !== 0) return no("This was checked only for raises from the last five seats, and yours came from an earlier one.");
     const to = inBB(ups[0].to);
     const usual = live[0] === 0 ? 3 : 2.5;
-    if (Math.abs(Math.log(to / usual)) >= 0.13) return no(`This was checked only for a raise to about ${usual} bb. Here it was ${bb(to)} bb, and that changes what both players hold.`);
-    return no(`This was checked only with about 100 bb. Here the smaller stack was ${bb(deep)} bb.`);
+    if (Math.abs(Math.log(to / usual)) >= 0.13) return no(`This was checked only for a raise to about ${money(hand, usual)}. Here it was ${money(hand, to)}, and that changes what both players hold.`);
+    return no(`This was checked only with about ${money(hand, 100)}${hand.cur ? " in front of both, 100 big blinds" : ""}. Here the smaller stack was ${money(hand, deep)}.`);
   }
   const { entry } = m;
   // From the first bet on that the measured tree does not have, the hand is another one.

@@ -21,11 +21,17 @@ for (const [why, acts, o, says] of [
   ["a 3-bet pot", "f f f r2.5 f r11 c x x x x", {}, /raised again/],
   ["a limped pot", "f f f c f x x x x x", {}, /limped/],
   ["a caller in between", "f f r2.5 c f f x x x x", { hero: 5 }, /big blind/],
-  ["an open to 5 bb", "f f f r5 f c x x x x", {}, /5 bb/],
-  ["short stacks", `${BTN} x x x x`, { stacks: Array(6).fill(40) }, /40 bb/],
+  ["an open to 5 bb", "f f f r5 f c x x x x", { cur: "" }, /5 bb/],
+  ["short stacks", `${BTN} x x x x`, { cur: "", stacks: Array(6).fill(40) }, /40 bb/],
   ["a flop bet of half the pot", `${BTN} x b2.75 c x x`, {}, /50%/],
   ["a hand that ended on the flop", `${BTN} x b4.1 f`, {}, /ended on the flop/],
 ]) test(`not for ${why}`, () => { const p = planOf(hand(acts, o), index); assert.equal(p.ok, false); assert.match(p.why, says); });
+test("the reason is told in the money of the hand: $15 at $2/$5", () => {
+  const live = { cur: "$", live: true, sb: 2, bb: 5 };
+  const why = planOf(hand("f f f r3 f c x x x x", live), index).why;
+  assert.match(why, /\$12\.50\. Here it was \$15,/);
+  assert.doesNotMatch(why + planOf(hand(`${BTN} x x x x`, { ...live, stacks: Array(6).fill(40) }), index).why, /\d bb/);
+});
 test("an odd bet ends it from there on, not before", () => {
   const p = planOf(hand(`${BTN} x x x b2.75 c x b20 c`), index);
   assert.deepEqual([p.can, p.not.map((x) => x.at)], [[8, 10, 11], [13]].map((x) => x), JSON.stringify(p));
