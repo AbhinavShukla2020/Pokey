@@ -392,7 +392,7 @@ export function handOn(p, k, only = null) {
 export const STEP = { play: 0.2, eq: 0.04, close: 0.01, made: 0.02, edge: 0.03 };
 const SUIT = ["clubs", "diamonds", "hearts", "spades"];
 const VERY = new Set(["big", "set", "two"]);
-const very = (h) => sum(Object.entries(h).map(([k, w]) => (VERY.has(k) ? w : 0)));
+export const very = (h) => sum(Object.entries(h).map(([k, w]) => (VERY.has(k) ? w : 0)));
 const andList = (l) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`);
 
 /** The hands that the last card of the board made for each player: {big | two | top: {w: [share of the range of 0, of 1], by: Map name -> weight in both}}. Everything else stood before it came. */
