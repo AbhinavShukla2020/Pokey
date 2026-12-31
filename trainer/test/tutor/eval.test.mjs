@@ -28,6 +28,7 @@ function sent(messages) {
 // A whole flop solve is left to run.mjs --requests, or to SLOW=1.
 for (const x of CASES.filter((y) => !y.slow || process.env.SLOW)) test(x.id, async () => {
   const r = await playCase(x);
+  assert.ok(r.requests.length, `Claude was never asked: ${r.turns.map((t) => t.error).filter(Boolean).join("; ") || "no error given"}. The app's side or server/src/tutor.js stopped before the request`);
   for (const b of r.requests) {
     checkRequest({ messages: sent(b.messages), tools: b.tools, effort: b.output_config.effort });
     assert.ok(b.tools === undefined || b.tools.length <= 16);

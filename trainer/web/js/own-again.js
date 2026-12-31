@@ -14,9 +14,8 @@ import { STREETS, byKind, counts, grade, kindOf } from "./model.js";
 import { wrongFromLine } from "./menu.js";
 import { classOf } from "./cards.js";
 import { follow, fromHistory } from "./hand.js";
-import { guessedFrom, judge, kept, keyOf, later } from "./own-hands.js";
+import { guessedFrom, judge, kept, keyOf, later, onceEach, realOnes } from "./own-hands.js";
 import { unsure } from "./hand-solve.js";
-import { held } from "./notes.js";
 
 export const ROUND = 10;
 const KEEP = 300;
@@ -38,8 +37,8 @@ export function verdictOn(x, kind) {
 
 export async function dealable(hands) {
   const out = [];
-  for (const hand of hands) {
-    const own = !held(hand) && fromHistory(hand).hand;
+  for (const hand of onceEach(realOnes(hands))) {
+    const own = fromHistory(hand).hand;
     if (!own) continue;
     const { steps } = follow(own);
     const from = guessedFrom(hand);

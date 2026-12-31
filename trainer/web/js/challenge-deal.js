@@ -121,3 +121,8 @@ export async function tenOf(d) {
   had.set(d, out);
   return out;
 }
+/** The ten a run was begun with, also where the list of its day is gone or was written again since: then without the streets solved ahead. */
+export async function tenFor(doc) {
+  const ten = await tenOf(doc.day);
+  return ten?.code === doc.code ? ten : { day: doc.day, code: doc.code, hands: unpack(doc.code).hands, streets: () => undefined };
+}

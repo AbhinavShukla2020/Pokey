@@ -274,6 +274,7 @@ test("a copy made ready names files that are there, and other names for other co
   try {
     const names = [];
     for (const more of ["", "\n"]) {
+      fs.rmSync(dir, { recursive: true }); // an export starts in an empty folder: joined files of the round before are no modules of this one
       for (const d of ["js", "css", "data", "data/flops", "data/next", "data/turns"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
       for (const f of ["index.html", "data/preflop.bin", "data/flops/index.json", ...entries(JSON.parse(fs.readFileSync(web + "data/flops/index.json"))).map((x) => `data/flops/${x.id}.bin`), ...["js", "css"].flatMap((d) => fs.readdirSync(web + d).map((x) => d + "/" + x))]) fs.copyFileSync(web + f, path.join(dir, f));
       fs.writeFileSync(path.join(dir, "data/engine.wasm"), Buffer.concat([wasm, Buffer.from(more && [0, 1, 0])]));

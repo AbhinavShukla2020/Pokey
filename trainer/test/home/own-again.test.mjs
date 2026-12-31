@@ -40,6 +40,21 @@ test("nothing without a safe grade is dealt", async () => {
   assert.equal(post(await dealable([make(4, true, { i: 1 })])).length, 0, "the rules say something else than the grade");
   assert.equal(post(await dealable([make(5, false, { f: [0.5, 0.5, 0], e: [1, 1, 0.99] })])).length, 0, "nothing is wrong there");
 });
+test("hands against bots are not dealt, and one entered twice comes once", async () => {
+  const [bad, good] = [make(6, true), make(7, false)];
+  const bots = { ...bad, site: "Against bots" }; // kept only where something went wrong: it would give the answer away
+  store.put("meta", "hs-Againstbotsa6", store.get("meta", "hs-Enteredbyyoua6"));
+  assert.ok(known(fromHistory(bots).hand, "Against botsa6"), "it has an answer that could be dealt");
+  assert.equal(post(await dealable([bots])).length, 0);
+  const twice = { ...good, id: "b7" };
+  store.put("meta", "hs-Enteredbyyoub7", store.get("meta", "hs-Enteredbyyoua7"));
+  assert.equal(post(await dealable([good, twice])).length, 1);
+});
+test("a kept answer without a grade says that other ranges could change it only where the solution can tell the loss", () => {
+  const near = (loss, m) => { const x = make(8, true, { g: { grade: "unsure", loss: null, share: null, score: 100, near: loss }, m }); return known(fromHistory(x).hand, "Entered by youa8").find((y) => y.street === 2).g.ranges; };
+  assert.equal(near(0.3, 0.035), undefined, "2.4% of the pot, with a solution that can be off by 3.5%");
+  assert.equal(near(0.3, 0.015), "late");
+});
 test("a round mixes wrong with right, one spot a hand, and rests what was answered", async () => {
   const all = post(await dealable(Array.from({ length: 10 }, (_, i) => make(i, i < 6))));
   const l = roundOf(all);

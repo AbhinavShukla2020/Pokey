@@ -5,7 +5,7 @@ import { app } from "./load.mjs";
 import { tutor as proxy } from "../../../server/src/tutor.js";
 
 /** A database that counts nothing, and limits an evaluation will not meet. */
-const db = { q: () => ({ get: () => null, run() {} }) };
+const db = { q: (sql) => ({ get: () => (/coalesce\(sum/.test(sql) ? { n: 0 } : null), run() {} }) }; // a sum always comes back as a row, as in SQLite
 const cfg = { on: true, dailyRequests: 1e9, dailyTokens: 1e12, dailyTotal: 1e12, maxTokens: 16000, concurrent: 9, maxMillis: 300000 };
 
 /**
@@ -64,7 +64,10 @@ globalThis.fetch = async (u, opt) => {
   };
   // Through JSON, as over the wire.
   const job = way.answer("eval", JSON.parse(opt.body), res);
-  job.catch(() => done());
+  job.catch((e) => {
+    if (!e.code || !e.status) console.error("eval: the server's code failed:", e); // a fault of the code, or of the stand-ins here, and no answer it gives on purpose
+    done();
+  });
   await ended;
   await job;
   return new Response(parts.join(""), { status: 200 });

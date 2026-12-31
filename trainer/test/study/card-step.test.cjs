@@ -31,6 +31,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await told("10♣ instead of 9♣");
     ok(/ATs is /.test(await says()), at("the hand that was looked at is told about"));
     ok(await p.locator(`.board13 [data-k="${k}"][aria-pressed=true], .board13 [data-k="${k}"].on, .board13 [data-k="${k}"].picked`).count() > 0 || /ATs/.test(await p.locator(".wk-say").first().innerText()), at("and it is still picked"));
+    await p.locator(".card-says").scrollIntoViewIfNeeded();
     await shot("turn");
     await p.keyboard.press("-");
     await told("9♣ instead of 10♣");
@@ -46,10 +47,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await told("A♦ instead of K♦");
     ok(await p.locator(up).isDisabled(), at("the ace is the end"));
     ok(await p.locator(".st-by").count() === 2, at("only the card of this street has the buttons"));
+    await p.locator(".card-says").scrollIntoViewIfNeeded();
     await shot("river");
-    if (w > 760) await p.locator(".toolbar .undo").click();
-    else await p.keyboard.press("z"); // a phone has the button on the sheet of saved spots
+    // A phone has no room for it in the bar: there it is under the bookmark.
+    if (await p.locator(".toolbar .undo").isVisible()) await p.locator(".toolbar .undo").click();
+    else await p.locator(".toolbar .keep").click(), await p.locator("dialog[open] button", { hasText: /^Undo$/ }).click();
     await p.waitForFunction(() => document.querySelector(".card-says")?.hidden);
+    await p.waitForFunction(() => !document.querySelector('.st-by[data-by="1"]')?.disabled);
     ok(await p.locator(down).isEnabled(), at("undo goes back to the card before"));
   }
   await b.close();
