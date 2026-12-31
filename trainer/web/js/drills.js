@@ -1117,7 +1117,7 @@ const ALL = [
   ...MULTI_DRILLS,
 ];
 /** Turn and river drills about one decision each. They are not in DRILLS: chosen by the player, never mixed into Endless or the day by themselves. */
-const LATE = LATE_DRILLS.map(({ id, name: nm, weight, street, blurb, plan, picks, even, sizes, packed }) => ({ ...post(id, nm, weight, "Turn and river", street, blurb, plan), picks, even, ...(sizes && { sizes }), ...(packed && { packed }) }));
+const LATE = LATE_DRILLS.map(({ id, name: nm, weight, street, blurb, plan, picks, even, sizes, packed, onHard }) => ({ ...post(id, nm, weight, "Turn and river", street, blurb, plan), picks, even, ...(sizes && { sizes }), ...(packed && { packed }), ...(onHard && { onHard }) }));
 /** A drill of hands solved ahead only, while it is not known yet which of those there are: it waits for their list by itself, and says so if there is none. */
 export const coming = (d) => !!d.packed && !readyTold();
 /** May this drill have hands solved ahead for the next question? They are fetched and not solved here. */
@@ -1192,7 +1192,8 @@ export async function readyPlace(d, opt = {}, ids = [d.id]) {
  *  `wait(promise)` goes round whatever comes over the connection; `mine()` says once whether this hand is still wanted, and only then does it count as had (eitherDeal below). */
 async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
   if (!(d.street > 1) || d.sides || (!d.packed && (opt.tells || opt.clear || isBeginner()))) return null;
-  const all = readyFor(await wait(readyList()), d.id);
+  const some = opt.hard && d.onHard;
+  const all = (some || ((l) => l))(readyFor(await wait(readyList()), d.id));
   if (!all.length) return null;
   const had = hadNow();
   let again = false;
@@ -1219,12 +1220,14 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
       const slot = pick([...new Set(here.map((x) => x.slot))]);
       [aim, l] = [null, here.filter((x) => x.slot === slot)];
     }
+    if (some) l = here; // these were chosen as a whole: hard hands first would bring the balance of them only at the end
     // Another flop than lately, where there is one.
     const isNew = unseen(l.map((x) => by.get(x.f)), opt.flops);
     const fresh = l.filter((x) => isNew(by.get(x.f)));
     if (fresh.length) l = fresh;
     const seat = (x) => seatName(dealtAt(by.get(x.f), tableNow()), x.p);
     const x = l[draw(l.map((y) => (opt.tend ? (y.best === opt.tend ? 0.5 : 2) : 1) * (opt.pos?.[seat(y)] ?? 1)))];
+    if (some) aim = x.hard ? "hard" : "twin";
     try {
       const q = await fromReady(by.get(x.f), x, d.id, opt, undefined, wait);
       const l = q && lookOf(q);

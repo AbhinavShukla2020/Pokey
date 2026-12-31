@@ -2,7 +2,7 @@
 // They deal only turns and rivers after stored flops of the sure pots (trust.js), like every drill there, and of those only hands whose answer is certain:
 // today's rules (grade() in model.js) call the play right and another kind of play wrong. No limit of a grade is touched here.
 //
-//   LATE_DRILLS                          [{id, name, weight, street, blurb, plan, picks, even}], made into drills by drills.js
+//   LATE_DRILLS                          [{id, name, weight, street, blurb, plan, picks, even}], made into drills by drills.js; `onHard(l)`: which of the hands solved ahead are dealt on Hard
 //   picks(v, list, looks, raiser)        which hands of one decision a drill is about: [true or false]. `list`: [[combo, {freq, ev}]], `looks`: lookOf() of each
 //   beaten(v, combos)                    river: the share of what the other player holds that each hand beats, ties half
 import { COMBOS, read } from "./cards.js";
@@ -41,6 +41,13 @@ const own = { own: { check: 0.5, raise: 0.5 }, facing: { fold: 0.5, call: 0.5 } 
 
 /** Medium hands. */
 const THIN = between(0.5, 0.88, kinds("check", "raise"));
+/** River: of the hands solved ahead, nearly all that act first are checks (19 of 21) and most that act last are bets, so whoever knew only that was right on 71%. On Hard just some of those
+ * checks are dealt, each on another flop: then it is 64%. The others stay in every other drill and at the other levels. */
+const CHECKS = 6;
+export function fewerChecks(l) {
+  const flops = new Set();
+  return l.filter((x) => x.p || x.best !== "check" || (flops.size < CHECKS && !flops.has(x.f) && flops.add(x.f)));
+}
 export const LATE_DRILLS = [
   { id: "river-catch", name: "River: call or fold", weight: 1.1, street: 3, blurb: "They bet, and your hand beats only some of what they hold. Which worse hands would bet like this? These rivers are picked because habits fail: at the table, top pair is a call more often than here.",
     plan: { street: [3], facing: "bet" }, even: own,
@@ -52,7 +59,7 @@ export const LATE_DRILLS = [
     plan: { street: [2], facing: "check", barrel: true }, even: own, picks: (v, list, looks) => list.map(([c], i) => kinds("check", "raise")(looks[i]) && ((r) => r.group < 4 && r.cat !== "top pair")(read(COMBOS[c], v.board))) },
   // `packed`: only hands solved ahead, never looked for here, and no such drill where the list has none. A missed thin bet seldom costs the 12% that a river needs (RIVER_WRONG): a search dealt 3 of 8.
   { id: "river-thin", name: "River: bet a medium hand for value", weight: 0.9, street: 3, blurb: "You are probably ahead, but not by much. Will enough worse hands pay a bet?",
-    plan: { street: [3], facing: "check" }, even: own, picks: THIN, packed: true },
+    plan: { street: [3], facing: "check" }, even: own, picks: THIN, packed: true, onHard: fewerChecks },
   // Only hands solved ahead, whose best size is in the list (late-pack.mjs): that is how small, middle and big ones come equally often. `sizes`: the bet is given, the size is the question.
   { id: "how-much", name: "How much to bet", weight: 1, street: 2, blurb: "You bet this hand on the turn. Which size? Only hands where one size is clearly best.",
     plan: { street: [2], facing: "check" }, sizes: true, packed: true },

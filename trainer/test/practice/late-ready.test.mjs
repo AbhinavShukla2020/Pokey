@@ -78,3 +78,29 @@ test("when all hands of such a drill were had they come again, the first one say
   }
   assert.equal(said, 1);
 });
+
+test("on Hard who acts first does not give away a thin bet: only some of the checks there are dealt, the others stay everywhere else", { skip: !fs.existsSync(new URL("../../web/data/late/index.json", import.meta.url)) }, async () => {
+  const d = D.drill("river-thin");
+  if (!d.available) return;
+  const l = R.readyFor(await R.readyList(), d.id);
+  const some = d.onHard(l);
+  assert.ok(some.length > 40);
+  const by = (p, best) => some.filter((x) => x.p === p && x.best === best).length;
+  assert.ok(by(0, "check") >= 5 && by(0, "check") <= 7);
+  assert.ok((by(0, "check") + by(1, "raise")) / some.length <= 0.65, "first: check, last: bet");
+  assert.deepEqual(l.filter((x) => !some.includes(x)).filter((x) => x.p || x.best !== "check" || !x.ids.includes("river-bet")), [], "what is left out is a check of the first player, and river-bet has it");
+  // One whole round on Hard, begun where the last one ends.
+  let x;
+  do x = await d.make({ hard: true }); while (!x.allHad);
+  const names = new Set([x.pack.name]);
+  for (let i = 1; i < some.length; i++) names.add((await d.make({ hard: true })).pack.name);
+  assert.deepEqual([...names].sort(), some.map((y) => y.name).sort());
+  // At the other levels those left out come and have a grade.
+  const out = new Set(l.filter((y) => !some.includes(y)).map((y) => y.name));
+  let met = 0;
+  for (let i = 0; i < 2 * l.length && met < 5; i++) {
+    const y = await d.make({ level: 2 });
+    if (out.has(y.pack.name)) met++, assert.ok(y.acts.some((_, k) => grade(y, k, { simple: true }).score === 100));
+  }
+  assert.equal(met, 5);
+});
