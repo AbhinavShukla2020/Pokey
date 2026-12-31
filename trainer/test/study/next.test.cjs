@@ -18,7 +18,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const tap = (s) => (phone ? p.tap(s) : p.click(s));
     const has = (s, t = 30000) => p.waitForSelector(s, { timeout: t }).then(() => true, () => false);
     await p.goto(url + "#study");
-    await has(".study .grid13");
+    await has(".sf-find");
     await go({ mode: "flops", id: "btn-bb-Qs7h4h", steps: [0] });
     ok(await has(".nc-link .btn"), at("the flop has a way to all turn cards"));
     ok(asked.every((f) => f === "index.json"), at("no turn data is fetched before that is opened"));
@@ -48,6 +48,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await has(".ff .hr-says li") && (await p.locator(".ff-pot").count()) > 5, at("flops of all pots by what happens there"));
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), at("and they fit"));
     await tap('.ff [data-chip="paired"]');
+    ok(await has(".ff-go .btn"), at("a pattern has its button to Practice"));
     await tap(".ff-head");
     ok(await has(".ff-flop"), at("a pot opens its flops"));
     await tap(".ff-flop");

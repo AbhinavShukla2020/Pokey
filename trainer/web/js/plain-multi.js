@@ -16,6 +16,7 @@ import { against, closest, ends, markedPlays, scene, side } from "./multiway-rea
 import { and, byKind, judge, kindOf, NUMBERS } from "./multiway-lib.js";
 import { strength } from "./dealer.js";
 import { told } from "./told.js";
+import { crowded } from "./third-man.js";
 
 /** From which share on a word is used: more often than not, less than half the time, seldom, about half. */
 const SAY = { sure: 0.88, more: 0.56, less: 0.44, seldom: 0.18, calls: 0.57, seen: 0.02, bets: 0.45, spare: 0.03, mostly: 0.6, far: 0.6, few: 0.2, many: 0.4, blocks: 0.1, part: 0.6 };
@@ -245,7 +246,7 @@ function reasons(d, t, best, i) {
   // Far from the price there is no need to do the sum.
   if (k === "f") return [first, /no pair/.test(they) ? "" : they, // that they often have nothing would speak for a call
     x.eq !== null && x.eq < SAY.far * need ? far(d) : fair < 0 ? `${priced(d)}, and against ${them(d, t)} you do not get there.` : odd?.loses ? "The price looks good enough, but more bets are still to come, and with them a call loses money." : !ends(d) && x.eq !== null && x.eq - need < 0.04 ? "The price is only just about right, and more bets can still follow." : "",
-    behind(d)].filter(Boolean);
+    crowded(d) === "price" && third(d), behind(d)].filter(Boolean);
   return [first, /no pair/.test(they) && they,
     fair > 0 ? `${weak ? `But y${priced(d).slice(1)}` : priced(d)}, and even against ${them(d, t)} you do.`.replace("even against", t.foes.length > 1 ? "even against" : "against") : odd && !odd.loses ? "The price alone is a little short, but the betting still to come makes up for it." : fair === 0 ? "The price is about right." : "",
     scene(v).called > 0 && "Somebody has called already, so there is more in the pot for the same price."].filter(Boolean);
@@ -307,7 +308,9 @@ function rules(d, t, k) {
   const weak = kind === "pair" || kind === "air";
   const many = t.foes.length > 1;
   const [dr, pr, air] = ["draw", "pair", "air"].map((y) => (of[y]?.share >= 0.04 ? of[y] : null));
+  const unfold = !!d.marks?.some((j) => d.acts[j].t === "f"); // folding is the marked mistake: no rule that speaks for a fold
   const l = d.toCall > 0 ? [
+    crowded(d) === "price" && ["pm third", "A price that is good against one player can be too high against two. Count everybody who is still in."],
     against(d)?.loses && ["pm least", "While others can still bet, the price is only the least a call needs."],
     k === "up" && kind === "strong" && mine && part(mine, "up") > part(of.all, "up") + 0.1 && ["pm strong raise", "With several players in, raise your strong hands. There are more who can pay you."],
     k === "c" && kind === "strong" && mine && part(mine, "c") > 0.5 && ["pm strong call", "A strong hand does not have to raise every time."],
@@ -315,8 +318,8 @@ function rules(d, t, k) {
     k !== "up" && dr && pr && (kind === "draw" || kind === "pair") && part(pr, "f") > part(dr, "f") + 0.1 && ["pm draws", "Against several players, hold on to a draw before you hold on to a small pair."],
     d.marks && ["pm price", "The price comes first. Ask how often you have to win, then how often you do."],
     ends(d) && (v.doubt === null || !isAggro(d.acts[d.ev.indexOf(Math.max(...d.ev))])) && ["pm exact", "When your call ends the betting, only the price counts."],
-    v.behind.length && k !== "up" && ["pm behind", "Before you call, look who can still raise behind you."],
-    many && ["pm beat all", "You have to beat every hand still in, not only the one that bet."],
+    !unfold && v.behind.length && k !== "up" && ["pm behind", "Before you call, look who can still raise behind you."],
+    many && !unfold && ["pm beat all", "You have to beat every hand still in, not only the one that bet."],
     scene(v).called > 0 && k !== "up" && ["pm calls", "Each call before yours makes your price better, but it is also one more hand to beat."],
   ] : [
     k === "up" && strong && mine && many && part(mine, "up") > part(of.all, "up") + 0.1 && ["pm value", "Into several players, bet your strong hands first."],
@@ -339,12 +342,18 @@ function against1(d, t, i) {
   if (k === "x") return t.ahead >= SAY.more ? "A check asks nothing of the worse hands that are still in." : "";
   return t.ahead <= SAY.less ? `A ${k === "b" ? "bet" : "raise"} puts more money in with a hand that is usually behind.` : "";
 }
+/** What the third player changes, where the hand's chances against the one who bet alone say something else (third-man.js). */
+function third(d) {
+  const { name } = d.multi.alone || {};
+  const others = d.multi.node.live.length > 3 ? "the others" : names(d, d.multi.node.live.filter((q) => q !== d.multi.node.p && d.multi.node.from.names[q] !== name));
+  return { price: `Against ${name} alone you would win often enough for this price. With ${others} in as well you do not.`, less: `With ${others} in as well you win less often than against ${name} alone, but still often enough for this price.` }[crowded(d)] || "";
+}
 /** On a flop where only big mistakes are marked: never which play is right, for nobody has measured that. */
 function markedText(d, i, t, opt) {
   const wrong = counts(grade(d, i, opt));
   const about = wrong ? i : d.marks.find((j) => against1(d, t, j)) ?? d.marks[0];
   return [wrong ? `${cap(ING[d.acts[i].t])} is a big mistake here.` : d.marks.length ? `Marked as a big mistake for this hand: ${markedPlays(d)}.` : "No play is marked as a big mistake for this hand.",
-    about === undefined ? "" : against1(d, t, about), stand(d, t), behind(d)];
+    about === undefined ? "" : (["f", "c"].includes(d.acts[about].t) && (crowded(d) === "price" ? d.acts[about].t === "c" : d.acts[about].t === "f") && third(d)) || against1(d, t, about), stand(d, t), d.marks.some((j) => d.acts[j].t === "f") ? "" : behind(d)]; // beside a wrong fold, a word against calling would take the lesson back
 }
 
 export function plainMulti(d, i, opt = {}) {

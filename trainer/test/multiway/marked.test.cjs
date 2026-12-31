@@ -64,6 +64,7 @@ const NO_MARK = /No mark does not mean right: about half of the big mistakes her
       // Study: the list, a decision after a bet, one hand.
       await p.evaluate(async () => (await import("/js/app.js")).go("study", { mode: "multi" }));
       await p.waitForSelector(".mw-pot");
+      await p.evaluate(() => document.querySelectorAll(".mw-list details").forEach((d) => (d.open = true)));
 const tagged = await p.locator(".mw-pot", { hasText: "Marks" }).count();
       ok(tagged > 1 && (await p.innerText(".mw-list")).includes(`Only on the ${tagged} flops that say "Marks" are big mistakes marked.`), at("Study says on which flops, and they are the ones with the word on them"));
       const hand = await p.evaluate(async () => {

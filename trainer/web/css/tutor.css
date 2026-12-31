@@ -17,9 +17,9 @@
 /* working on it: three cards being turned, and a mark where the next word will be */
 .thinking{color:var(--soft);margin:0;display:flex;align-items:center;gap:10px;font-size:15px}.tv-answer:not(:empty)~.thinking{margin-top:14px}
 .thinking::before{content:"";flex:none;width:34px;height:16px;--k:linear-gradient(currentColor,currentColor);background:var(--k) 0 0/10px 100% no-repeat,var(--k) 12px 0/10px 100% no-repeat,var(--k) 24px 0/10px 100% no-repeat;border-radius:3px;opacity:.55}
-@media(prefers-reduced-motion:no-preference){.thinking::before{animation:tcards 1.3s steps(1) infinite}
+@media(prefers-reduced-motion:no-preference){.thinking::before{animation:tcards 1.6s steps(1) infinite}
 @keyframes tcards{0%{background-size:10px 100%,10px 25%,10px 25%;background-position:0 0,12px 100%,24px 100%}33%{background-size:10px 25%,10px 100%,10px 25%;background-position:0 100%,12px 0,24px 100%}66%{background-size:10px 25%,10px 25%,10px 100%;background-position:0 100%,12px 100%,24px 0}}
-.live .md:last-child>:last-child::after{content:"";display:inline-block;width:8px;height:1em;margin-inline-start:4px;vertical-align:-.15em;border-radius:2px;background:var(--soft);animation:tpulse 1s ease-in-out infinite}@keyframes tpulse{50%{opacity:.15}}}
+.live .md:last-child>:last-child::after{content:"";display:inline-block;width:8px;height:1em;margin-inline-start:4px;vertical-align:-.15em;border-radius:2px;background:var(--soft);animation:tpulse 1.6s ease-in-out infinite}@keyframes tpulse{50%{opacity:.15}}}
 .tfacts{font-size:14px;color:var(--soft);margin-top:-10px}.tfacts ul{margin:4px 0 0;padding-inline-start:1.2em}.tfacts li{margin:.3em 0;overflow-wrap:break-word}
 .terr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 10px;align-items:center;background:var(--panel);border-radius:var(--r);padding:8px 10px 8px 14px;min-height:60px}.terr .ico{color:var(--warn)}.terr p{margin:0;font-size:15px;line-height:1.35}
 .tjump-at{position:relative;height:0;z-index:2}.tjump{position:absolute;left:50%;bottom:10px;translate:-50% 0;border-radius:99px;box-shadow:0 4px 14px #0002}.tjump svg{width:18px;height:18px}
@@ -45,7 +45,7 @@
 .tutor{inset:auto 0 var(--kb,0px) 0;width:100%;height:calc(94vh - var(--kb,0px));height:calc(94dvh - var(--kb,0px));border:0;border-radius:18px 18px 0 0;overflow:hidden}
 .tchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.tchips .chip-btn{white-space:nowrap;min-height:44px;border-radius:99px;flex:none}
 }
-@media(max-width:760px) and (prefers-reduced-motion:no-preference){.tutor{animation:tup .2s ease-out}@keyframes tup{from{transform:translateY(24px);opacity:0}}}
+@media(max-width:760px) and (prefers-reduced-motion:no-preference){.tutor{animation:tup .18s ease-out}@keyframes tup{from{transform:translateY(24px);opacity:0}}}
 /* a phone on its side: suggestions in one row, or they push the box out of the window */
 @media(max-height:480px){.tchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.tchips .chip-btn{white-space:nowrap;min-height:44px;flex:none}.typing .tchips{display:none}}
 

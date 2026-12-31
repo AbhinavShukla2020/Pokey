@@ -155,7 +155,7 @@ export function walk(el, o) {
         busy = spot;
         const n = st.filter(isCard).length + o.tree.board.length;
         panel = progressPanel(`Solving the ${STREETS[n - 2].toLowerCase()}`, null, back);
-        lay(covered(panel), null, false, tilesToCome(["A flop takes some minutes, because every turn and river is worked out with it.", "A turn takes some seconds, up to a minute when both ranges are wide.", "A river takes a few seconds."][n - 3]));
+        lay(covered(panel), null, false, tilesToCome(["A flop takes some minutes, because every turn and river is worked out with it.", "A turn takes some seconds, up to a minute when both can hold many hands.", "A river takes a few seconds."][n - 3]));
         toTop();
         drawStrip(id);
       }
@@ -321,7 +321,7 @@ export function walk(el, o) {
     const over = () => {
       const hand = pos.k !== null && acting;
       return h("div.stackv",
-        !o.tree.lock ? o.extra?.(v, st, toLine, o.tree) : v.unpriced ? null : compareWith(o.tree.origin, o.tree, v, st, { title: "What changes", labels: ["GTO", "Now"], note: "GTO's EV is against perfect play, so part of the change is the other player's own mistakes." }),
+        !o.tree.lock ? o.extra?.(v, st, toLine, o.tree) : v.unpriced ? null : compareWith(o.tree.origin, o.tree, v, st, { title: "What changes", labels: ["Perfect", "Now"], note: "The EV of perfect play is against a perfect opponent, so part of the change is the other player's own mistakes." }),
         h("div.wrap.wk-links", !hand && tutorLink(async () => says.told(await topic(v, st))), o.drill && drillLink(o.drill(v)), o.plan && !hand && planLink(() => o.plan(v, st)), canSet(o.tree, v) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")),
         !hand && h("p.soft.small", v.unpriced ? "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it." : "EV is the average of the hands that take the action, counted from here on, so folding is 0."), h("p.soft.small", source(v)));
     };
@@ -384,7 +384,7 @@ export function walk(el, o) {
     const l = o.tree.lock;
     if (!l) return null;
     const { origin: base, set: mine } = o.tree;
-    return h("div.notice.locked", h("p", `${names[mine.player]}'s play on the ${STREETS[mine.street].toLowerCase()} is set by you. What follows is the best answer to it; what came before stays GTO.`),
+    return h("div.notice.locked", h("p", `${names[mine.player]}'s play on the ${STREETS[mine.street].toLowerCase()} is set by you. What follows is the best answer to it; what came before stays perfect play.`),
       h("div.wrap", h("button.btn.small", { type: "button", onclick: () => setPlay(base.cache.get(l.join(".")), l, mine) }, "Change"), h("button.btn.small", { type: "button", onclick: () => { o.tree = base; render(); } }, "Remove")));
   };
 
