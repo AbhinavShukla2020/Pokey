@@ -15,7 +15,6 @@ import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, sugg
 import { leanOf, leanSay, leanWord } from "./lean.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
 import { crowdSay } from "./crowd.js";
-import { loadBB } from "./bb-exact.js";
 import { GRADES, STREETS, kindOf, mainOf, tooFine } from "./model.js";
 import { guessedIn, noLonger, otherRaise } from "./guessed-answers.js";
 import { crowdView, date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
@@ -28,7 +27,7 @@ import { aiReady, ask } from "./ai.js";
 import { RULES, decisionFacts, toolSay, toolsFor } from "./tutor-facts.js";
 import { taught } from "./beginner-words.js";
 import { drillCard, drillHelp, drillsReady, drillTool, liveView, openTutor } from "./tutor.js";
-import { inWords } from "./close-opens.js";
+import { closeOpens, inWords } from "./close-opens.js";
 import { reasoning, reasoningFacts, weekLine } from "./reasoning.js";
 import { reasoningSay, reasoningView } from "./reasoning-view.js";
 
@@ -327,6 +326,7 @@ export async function show(el) {
     const rest = a.leaks.filter((x) => x !== l);
     const more = h("details.pg-ways", { open: seen.more, ontoggle: (e) => (seen.more = e.currentTarget.open) }, h("summary", l ? "The numbers, and more ways to work on it" : "More ways to work on it"),
       l && h("p.soft", l.detail),
+      up.plan && weekCost(up.plan) && h("p.soft", weekCost(up.plan)), // which answers it comes from; the week below only names the sum
       h("div.wrap", f && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
         miss && !/^play/.test(miss.k) && h("button.btn", { type: "button", onclick: () => go("practice", { spot: miss }) }, "Play that hand again"),
         h("button.btn.quiet", { type: "button", onclick: () => talk(l?.title || f?.title || "My results", [l ? `Shown to the player as ${early ? "worth watching, not proven" : "their biggest weakness"}: ${l.title}. ${l.detail}` : "No weakness is proven yet.", f && `This week's focus, chosen by the app from the player's results: ${f.title}. ${f.why}`].filter(Boolean)) }, "Talk it through"),
@@ -364,7 +364,7 @@ export async function show(el) {
     piecesBox.hidden = !up?.p;
     if (!up?.p) return;
     const done = up.p.done === up.p.of;
-    fill(piecesBox, h("div.tm-plan-top", h("h2", "This week"), h("span.soft", weekDone(up.p))), up.plan.note && h("p.tm-note", up.plan.note), up.plan.cost && h("p.soft", weekCost(up.plan)), weekLine(thought, a.leaks) && h("p", weekLine(thought, a.leaks)), pieces(up.plan, up.p), weekEnd(up.plan, up.p),
+    fill(piecesBox, h("div.tm-plan-top", h("h2", "This week"), h("span.soft", weekDone(up.p))), up.plan.note && h("p.tm-note", up.plan.note), weekCost(up.plan, true) && h("p.soft", weekCost(up.plan, true)), weekLine(thought, a.leaks) && h("p", weekLine(thought, a.leaks)), pieces(up.plan, up.p), weekEnd(up.plan, up.p),
       done && h("button.btn.main", { type: "button", onclick: () => currentPlan(true).then(look) }, "Plan the next week"));
   }
   /** Is the work paying off: a card where there is room, else a row that opens by itself when a re-test waits. */
@@ -700,7 +700,7 @@ export async function show(el) {
   const stop = store.watch(draw);
   watchers.add(drawCoach);
   draw();
-  loadBB().then(() => ((listed = true), (sig = ""), draw()));
+  closeOpens().then(() => ((listed = true), (sig = ""), draw()));
   drillsReady().then((m) => ((drills = m), draw()));
   aiReady().then((r) => ((why = r.ok ? null : r.why), drawCoach()));
   return () => {
