@@ -11,7 +11,7 @@ import { guessed, preflop } from "./engine.js";
 import { deviceFlops } from "./menu.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
-import { cardRow, pokerTable } from "./table.js";
+import { cardRow, gather, stepTable } from "./table.js";
 import { flopDistance, headsUp, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
 import { drillFor } from "./learn.js";
 import { OWN, actions, blank, follow as play, fromHistory, standIn, toHistory } from "./hand.js";
@@ -262,7 +262,7 @@ export function show(root, { key, open, close, exit = close }) {
       take(files.length ? (await Promise.all(files.map((f) => f.text()))).join("\n\n") : e.dataTransfer.getData("text"));
     });
     // A hand from tonight comes first; pasting is for those who also play online.
-    const first = h("section.hh-enter", h("h2", hands.length ? "Another hand?" : "A hand from tonight"), h("p.soft", "Tap it in from memory, about half a minute. What they held and the exact bets can be left out."),
+    const first = h("section.hh-enter", h("h2", hands.length ? "Another hand?" : "A hand from tonight"), h("p.soft", hands.length ? "From memory, in about half a minute. Exact bets can be left out." : "Tap it in from memory, about half a minute. What they held and the exact bets can be left out."),
       h("div.wrap", h("button.btn.main", { type: "button", onclick: enter(false) }, "Enter a hand"), h("button.btn", { type: "button", onclick: () => quickNote(null, () => list()) }, "Quick note"), h("button.btn", { type: "button", onclick: enter(true) }, "Tell it in words")));
     const undone = toFinish();
     const unfinished = undone.length > 0 && h("section.nt-todo", { "aria-label": "To finish" }, h("h2", "To finish"), h("p.soft", "Tap one to tell the rest. Then it is graded like any other hand."), noteRows(undone, { finish: (x) => finishNote(x, open).catch(() => toast("That could not be loaded. Check the connection.")), changed: () => list() }));
@@ -280,8 +280,8 @@ export function show(root, { key, open, close, exit = close }) {
     const solvingNow = flopLine();
     stop?.();
     stop = solvingNow.leave;
-    fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "My hands"))), solvingNow.el, first, unfinished, log, hands.length > 0 && said,
-      hands.length > 0 && [twice, found.bar, found.sum, habits, chores, talk, rows, found.more], adding, paste, hands.length > 0 && wipe));
+    fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "My hands"))), solvingNow.el, first, unfinished, (now || !hands.length) && log, hands.length > 0 && said,
+      hands.length > 0 && [twice, found.bar, found.sum, habits, chores, talk, rows, found.more, !now && log], adding, paste, hands.length > 0 && wipe));
     if (hands.length) begun(), found.start().then((ok) => ok && look().then(deal));
   }
 
@@ -299,11 +299,20 @@ export function show(root, { key, open, close, exit = close }) {
     const range = h("input", { type: "range", min: "0", max: String(st.length - 1), "aria-label": "Position in the hand" });
     const prev = h("button.btn", { type: "button", "aria-label": "Back one step", onclick: () => move(at - 1) }, icon("M15 5l-7 7 7 7"));
     const next = h("button.btn.main.grow", { type: "button", onclick: () => move(at + 1) }, "Next");
+    const DID = { f: "Fold", x: "Check", c: "Call", b: "Bet", r: "Raise" };
     function move(k) {
+      const from = at;
       at = Math.max(0, Math.min(st.length - 1, k));
       const s = st[at];
       const end = at === st.length - 1;
-      fill(table, pokerTable(end ? uncalled(hand, s) : s, { reveal: end ? hand.shown : {}, num: u.num }));
+      // One step on, the table goes on from where it was: only what was done moves.
+      const was = at === from + 1 ? table.querySelector(".felt") : null;
+      const act = was && hand.acts[st[from].act];
+      const next_ = was && s.street > st[from].street;
+      const el = stepTable({ ...(end ? uncalled(hand, s) : s), did: act && !next_ ? { [act.p]: act.allin ? "All-in" : DID[act.t] } : {}, fresh: next_ ? s.board.length - st[from].board.length : 0 }, { reveal: end ? hand.shown : {}, num: u.num, was });
+      const chips = next_ ? gather(was) : null;
+      fill(table, el);
+      chips?.(el);
       range.value = String(at);
       range.style.setProperty("--p", (at / (st.length - 1)) * 100 + "%");
       [...jumps.children].forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.s === s.street)));

@@ -117,7 +117,7 @@ const shots = process.argv[2];
       await p.evaluate(async () => (await import("./js/app.js")).go("progress"));
       await p.waitForSelector(".find");
       assert.equal(await note.count(), 0, "once is enough");
-      assert.equal(await p.evaluate(async () => (await import("./js/store.js")).get("sessions", "old").hands.filter((x) => x.g === "inaccuracy").length), 3, "nothing is deleted");
+      assert.equal(await p.evaluate(async () => (await import("./js/store.js")).get("sessions", "old").hands.filter((x) => x.g !== "best").length), 4, "nothing is deleted");
       await p.end();
     }
   });
@@ -265,7 +265,13 @@ const shots = process.argv[2];
     await p.shot(`leaks-${size[0]}`);
     if (size[0] < 700) assert.ok((await p.evaluate(() => document.documentElement.scrollHeight)) < 2100, "short on a phone: " + (await p.evaluate(() => document.documentElement.scrollHeight)));
     for (let i = 0; i < 3; i++) {
-      if (i) await p.locator(".tl-head").nth(i).click();
+      // On a short phone all are shut to begin with, so that the names and the day's button are on the first screen.
+      if (!i && size[1] === 740) {
+        assert.equal(await p.locator(".tl-in").count(), 0, "shut on a short phone");
+        const low = await p.evaluate(() => { const b = document.querySelector(".pg-leak .btn.main").getBoundingClientRect(); return [b.bottom, document.elementFromPoint(b.left + b.width / 2, b.bottom - 3)?.closest(".btn.main") !== null]; });
+        assert.ok(low[1] && low[0] < 684, "the button is on the first screen: " + low);
+      }
+      if (i || size[1] === 740) await p.locator(".tl-head").nth(i).click();
       assert.equal(await p.locator(".tl-in").count(), 1, "one is open");
       assert.equal(await p.locator(".tl-head").nth(i).getAttribute("aria-expanded"), "true");
       assert.equal(await p.locator(".tl-hand").count(), 2);

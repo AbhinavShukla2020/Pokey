@@ -9,7 +9,7 @@
 //   again(list)              works out afresh the hands whose flop this device has solved since (flop-job.js)
 //   catchUp(list, hear)      works out many hands, one behind the other; a hand that is opened goes first
 import * as store from "./store.js";
-import { SEATS, STREETS, counts, grade, kindOf, ledTurn, margin, lateGrade } from "./model.js";
+import { SEATS, STREETS, counts, grade, kindOf, margin, lateGrade, LATE_LINE, ledTurn } from "./model.js";
 import { wrongFromLine } from "./menu.js";
 import { HandSolve, unsure } from "./hand-solve.js";
 import { follow as steps } from "./hand.js";
@@ -41,6 +41,8 @@ function long(y, x, hand, doc) {
   else if (x.street > 1 && y.from === "solver" && y.g) {
     const g = lateGrade(y.g, y.f, y.i, x.street, y.acts);
     if (g !== y.g) y = { ...y, g, said: undefined };
+    // Kept since the line above went to 4% and more, but with the old reason: that the solution can be off by so much. `m`: where it can, that reason stays the true one.
+    else if (g.near >= Math.max(LATE_LINE, y.m || 0) * y.pot && !g.ranges && !g.tied && !g.deep) y = { ...y, g: { ...g, ranges: "late" }, said: undefined };
   }
   // A flop graded before its pot had a line of its own (EARLY in menu.js).
   else if (x.street === 1 && y.from === "library" && counts(y.g) && y.g.score < 100 && y.g.share < wrongFromLine(hand.acts.slice(0, hand.n).map(String)) && y.f.filter((_, j) => kindOf(y.acts[j]) === kindOf(y.acts[y.i])).reduce((a, b) => a + b, 0) < 0.15)

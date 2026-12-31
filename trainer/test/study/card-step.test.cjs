@@ -14,7 +14,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const shot = (n) => shots && p.waitForTimeout(500).then(() => p.screenshot({ path: `${shots}/${w}-card-${n}.png` }));
     const up = '.st-by[data-by="1"]', down = '.st-by[data-by="-1"]';
     const says = () => p.locator(".card-says").innerText();
-    const told = (t) => p.waitForFunction((x) => { const e = document.querySelector(".card-says"); return e && !e.hidden && e.innerText.startsWith(x); }, t);
+    const told = (t) => p.waitForFunction((x) => { const e = document.querySelector(".card-says"); return e && !e.hidden && e.innerText.startsWith(x); }, t).catch(async (e) => {
+      console.log(`FAIL waited for "${t}": ` + JSON.stringify(await p.evaluate(() => ({ hidden: document.querySelector(".card-says")?.hidden, says: document.querySelector(".card-says")?.innerText, line: document.querySelector(".wk-line")?.innerText, toast: document.querySelector(".toast")?.innerText }))));
+      throw e;
+    });
     await p.goto(url + "#study");
     await p.waitForSelector(".sf-flops button");
     const k = await p.evaluate(async () => { const [a, c] = await Promise.all([import("/js/app.js"), import("/js/cards.js")]); const k = c.classFrom("ATs"); a.go("study", { mode: "flops", id: "btn-bb-Qs7h4h", steps: [0, 0, "9c", 0], k }); return k; });
@@ -28,6 +31,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await told("10♣ instead of 9♣");
     ok(/ATs is /.test(await says()), at("the hand that was looked at is told about"));
     ok(await p.locator(`.board13 [data-k="${k}"][aria-pressed=true], .board13 [data-k="${k}"].on, .board13 [data-k="${k}"].picked`).count() > 0 || /ATs/.test(await p.locator(".wk-say").first().innerText()), at("and it is still picked"));
+    await p.locator(".card-says").scrollIntoViewIfNeeded();
     await shot("turn");
     await p.keyboard.press("-");
     await told("9♣ instead of 10♣");
@@ -43,9 +47,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await told("A♦ instead of K♦");
     ok(await p.locator(up).isDisabled(), at("the ace is the end"));
     ok(await p.locator(".st-by").count() === 2, at("only the card of this street has the buttons"));
+    await p.locator(".card-says").scrollIntoViewIfNeeded();
     await shot("river");
-    await p.locator(".toolbar .undo").click();
+    // A phone has no room for it in the bar: there it is under the bookmark.
+    if (await p.locator(".toolbar .undo").isVisible()) await p.locator(".toolbar .undo").click();
+    else await p.locator(".toolbar .keep").click(), await p.locator("dialog[open] button", { hasText: /^Undo$/ }).click();
     await p.waitForFunction(() => document.querySelector(".card-says")?.hidden);
+    await p.waitForFunction(() => !document.querySelector('.st-by[data-by="1"]')?.disabled);
     ok(await p.locator(down).isEnabled(), at("undo goes back to the card before"));
   }
   await b.close();

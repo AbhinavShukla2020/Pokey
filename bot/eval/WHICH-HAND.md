@@ -107,3 +107,15 @@ Written before the pairs were chosen again:
 - **Lessons of the hard ones, by the cards:** dominated 78, connected 63, suited 60, small pair 6, nut flush 2, other 2.
 - **Causes, counted in spots of the hard pairs:** the suit in 122, domination in 53, none shown in 270. Of the 78 hard pairs called dominated by the cards, the check shows domination in 18, in the spot with the clearest order. In 9 it shows the suit, and in 51 nothing. So the label by cards was mostly not a proven cause, and the app does not use it.
 - **Turned round:** KJo over 76s, 65s, 64s, 54s and T9s against a raise from the button, and below them against a 3-bet from the big blind; AJo and 33 or 55 likewise; JTs and 76s in the cutoff against the button's 3-bet. Domination is shown for AJo only. For KJo the all-in equity does not carry half of the difference, so the app says that the order turns round and gives no reason. In those 3-bet pots KJo and JTs are clear folds by themselves, which the rule for the other pairs would not let in; that was decided for these eight on purpose.
+
+## Again with all flops of the library in the 3-bet pots, December 31, 2026
+
+Same rules, `count.py` and `pick.py` again on the 3-bet values over 174, 180 and 157 flops (VS-THREEBET.md). The big blind's values are the old ones, but the mix is made over everything, so many pairs there changed places too. The section above is the state of December 30.
+
+- **3-bet pots:** 1,326 clear orders, 1,102 before. No clear order turned round. Of the 81 questions dealt there before, 6 are no longer clear and are out: A9s over AJo, 88 over A4s, QTs over K4s and ATs over JTs v BB, 55 over 87s v SB, and 76s over JTs v BTN. They were not shown to be wrong, only not sure enough.
+- **Dealt now:** 453 pairs, 216 hard, 216 easier, 21 turned round (8 before). 221 pairs are the same as before. Questions in 3-bet pots: 105.
+- **Left out:** AQo and KJs, which turn round between the two blinds' 3-bets. The rule has no place for that.
+- **Right in the pairs dealt:** high 41%, sum 58%, pair 53%, ace 59%, suited 59%, pretty 59%, strength 59%; "take the uglier one" 41%.
+- **Lessons of the hard ones, by the cards:** dominated 76, suited 65, connected 64, small pair 8, other 2, nut flush 1.
+- **Causes, in spots of the hard pairs:** suit 104, domination 56, none shown 252.
+- **Turned round:** domination is shown in 9 of the 21, in the 3-bet pot. For KJo only against 64s and 43s; against 54s, 65s, 76s, 87s, T8s, T9s, K4s and K7s still not.
