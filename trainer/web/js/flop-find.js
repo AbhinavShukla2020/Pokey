@@ -4,14 +4,15 @@
 //   DOES                  what can happen on a flop, each with a test for a row
 //   find(rows, want)      the rows that fit {tex: [keys of FACETS], does: [keys of DOES], pot, seat}
 //   byPot(rows, all)      for each pot with enough of them: the raiser's bets there against all its other flops
-//   patterns(rows, want)  what the kinds of flops clearly show, over pots: sentences with their figures
+//   patterns(rows, want, known)  what the kinds of flops clearly show, over pots: sentences with their figures, and with `known` (flop-why.js) why
 //
 // Shares inside a pot count a flop by its weight; pots count alike. How often a player bets is known to about 5 points, so a line is drawn well inside "often" and "seldom".
 import { parse } from "./cards.js";
 import { seatsOf } from "./model.js";
-import { FACETS, fitsFacets } from "./study-kit.js";
+import { FACETS, fitsFacets } from "./flop-kinds.js";
 import { FEW } from "./facing.js";
 import { bettor } from "./flop-notes.js";
+import { reasons } from "./flop-why.js";
 import { sum } from "./util.js";
 
 const bets = (n) => { const all = sum(n.mix) || 1; const l = n.acts.map((a, i) => [a, n.mix[i] / all]).filter(([a]) => a.t === "b"); return { l, f: sum(l.map((y) => y[1])) }; };
@@ -52,10 +53,10 @@ const NAMED = { ace: "ace-high flops", king: "king-high flops", mid: "queen or j
 const pc = (x) => (x < 0.025 ? "less than 5%" : `about ${Math.round(x * 20) * 5}%`);
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 /**
- * [{id, more, head, text, figures, tex}], the clearest first, four at most.
+ * [{id, more, head, text, figures, tex, why}], the clearest first, four at most.
  * With something that happens chosen: on which kinds of flops it happens more, or less, than on the other flops of the same pot. With kinds chosen: whether the raiser bets them more than the other flops.
  */
-export function patterns(rows, want) {
+export function patterns(rows, want, known) {
   const pool = find(rows, { pot: want.pot, seat: want.seat, tex: want.does?.length ? want.tex : [] });
   const pots = [...new Set(pool.map((r) => r.x.match))].map((m) => pool.filter((r) => r.x.match === m));
   const against = (inside, f, gap) => {
@@ -65,19 +66,23 @@ export function patterns(rows, want) {
     const same = l.filter(([y, z]) => (y - z) * (a - b) > 0).length;
     return Math.abs(a - b) >= gap && same >= APART.most * l.length ? { a, b, same, n: l.length, more: a > b } : null;
   };
+  const why = (inside, what, play, more) => (known ? reasons(pots, inside, { what, play, more }, known) : []);
+  /** What a pattern was counted by, for whoever wants to count it in other pots; not a part of what is said. */
+  const by = (s, inside, play) => Object.defineProperties(s, { inside: { value: inside }, play: { value: play } });
   const inPots = (o) => (o.same === o.n ? `in all ${o.n} pots` : `in ${o.same} of ${o.n} pots`);
   if (want.does?.length) {
     const on = DOES.filter(([k]) => want.does.includes(k));
     const does = (r) => +on.every(([, , , f]) => f(r));
     const said = on.map((d) => d[2]).join(" and ");
     return KINDS.filter(([k]) => !want.tex?.includes(k)).map(([id, , f]) => ({ id, o: against((r) => f(r.cards), does, APART.does) })).filter((y) => y.o).sort((y, z) => Math.abs(z.o.a - z.o.b) - Math.abs(y.o.a - y.o.b)).slice(0, 4)
-      .map(({ id, o }) => ({ id, more: o.more, tex: id, head: `${o.more ? "Look for" : "Not on"} ${NAMED[id]}`, text: `${cap(said)} on ${o.more ? "more" : "fewer"} of them than of the other flops of the same pot, ${inPots(o)} with enough flops.`, figures: `On ${pc(o.a)} of them, on ${pc(o.b)} of the other flops.` }));
+      .map(({ id, o }) => by({ id, more: o.more, tex: id, why: on.length === 1 ? why((r) => KINDS.find(([k]) => k === id)[2](r.cards), on[0][0], does, o.more) : [], head: `${o.more ? "Look for" : "Not on"} ${NAMED[id]}`, text: `${cap(said)} on ${o.more ? "more" : "fewer"} of them than of the other flops of the same pot, ${inPots(o)} with enough flops.`, figures: `On ${pc(o.a)} of them, on ${pc(o.b)} of the other flops.` }, (r) => KINDS.find(([k]) => k === id)[2](r.cards), does));
   }
   if (!want.tex?.length) return KINDS.map(([id, , f]) => ({ id, o: against((r) => f(r.cards), (r) => r.f, APART.bets) })).filter((y) => y.o).sort((y, z) => Math.abs(z.o.a - z.o.b) - Math.abs(y.o.a - y.o.b)).slice(0, 4).map(say);
   const o = against((r) => fitsFacets(r.cards, want.tex), (r) => r.f, APART.bets);
   return o ? [say({ id: "these", o })] : [];
   function say({ id, o }) {
     const name = NAMED[id] || "these flops";
-    return { id, more: o.more, tex: NAMED[id] ? id : null, head: `The raiser bets ${name} ${o.more ? "more" : "less"}`, text: `More hands ${o.more ? "bet" : "check"} there than on the other flops of the same pot, ${inPots(o)} with enough flops.`, figures: `Bets ${pc(o.a)}, on the other flops ${pc(o.b)}.` };
+    const fits = NAMED[id] ? KINDS.find(([k]) => k === id)[2] : (c) => fitsFacets(c, want.tex);
+    return by({ id, more: o.more, tex: NAMED[id] ? id : null, why: why((r) => fits(r.cards), "bets", (r) => r.f, o.more), head: `The raiser bets ${name} ${o.more ? "more" : "less"}`, text: `More hands ${o.more ? "bet" : "check"} there than on the other flops of the same pot, ${inPots(o)} with enough flops.`, figures: `Bets ${pc(o.a)}, on the other flops ${pc(o.b)}.` }, (r) => fits(r.cards), (r) => r.f);
   }
 }

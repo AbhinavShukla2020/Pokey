@@ -28,6 +28,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const wide = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
     await p.goto(url + "#study");
+    await p.click(".sf-row:has-text('Preflop')");
     await p.waitForSelector(".study .grid13");
     ok(await fits(), at("the whole preflop chart is on the first screen"));
     await tap('.tile:has-text("Raise")');
@@ -262,13 +263,15 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     // A preflop spot whose pot is changed is not that spot any more: neither its name nor its preflop actions stay.
     await open({ mode: "solver", board: "Kd8c5h2s7d" });
     await p.waitForSelector(".solve-bar .btn.main:not([disabled])");
-    ok((await p.locator(".set-rest > select").inputValue()) === "0", at("the custom solver starts from a preflop spot"));
+    ok((await p.locator(".set-who > select").inputValue()) === "0", at("the custom solver starts from a preflop spot"));
+    await p.evaluate(() => document.querySelectorAll(".setup .other").forEach((d) => (d.open = true)));
     await p.locator(".set-rest .fields input").first().fill("30");
-    ok((await p.locator(".set-rest > select").inputValue()) === "", at("which a changed pot lets go"));
+    ok((await p.locator(".set-who > select").inputValue()) === "", at("which a changed pot lets go"));
     await tap(".solve-bar .btn.main");
     ok(await see(".study h1", "BB vs BTN, your own spot"), at("and the solve has a name of its own"));
     await open({ mode: "solver", board: "Kd8c5h2s7d" });
-    await p.waitForSelector(".range-row");
+    await p.waitForSelector(".range-row", { state: "attached" });
+    await p.evaluate(() => document.querySelectorAll(".setup .other").forEach((d) => (d.open = true)));
     await tap(".range-row >> nth=0");
     await p.waitForSelector("dialog .range-io");
     const before = await p.inputValue("dialog textarea");
@@ -296,7 +299,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('.btn:has-text("Use this strategy")');
     ok(await see(".locked", "set by you"), at("a strategy is set by hand"));
     await tap(".over .tile:has-text('Bet')");
-    ok(await see(".versus2 table", "GTO"), at("and answered, next to GTO"));
+    ok(await see(".versus2 table", "Perfect"), at("and answered, next to perfect play"));
     await tap('.locked .btn:has-text("Remove")');
     // Setting exactly what the solver plays must not change what the answer is worth.
     const [was, is] = await p.evaluate(async () => {

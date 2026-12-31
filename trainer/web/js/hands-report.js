@@ -1,4 +1,4 @@
-// Study, "By hand": what each kind of hand does on the flop, over all stored flops of a pot. The figures and the sentences come from hands.js.
+// Study, "What each hand does": what each kind of hand does on the flop, over all stored flops of a pot. The figures and the sentences come from hands.js.
 import { fill, h } from "./util.js";
 import { CLASS, COMBOS, flopLabel, prettyAll } from "./cards.js";
 import { actColor, seatsOf } from "./model.js";
@@ -31,7 +31,7 @@ const FIRST = 10; // flops listed until all are asked for
 export async function show(el, opt, ctx, ix) {
   await styles();
   const pots = potsOf(ix.filter((x) => !x.live && POTS.includes(x.match) && x.root && x.reply));
-  ctx.head({ title: "By hand", back: "Solved flops", onBack: () => ctx.open("flops", { match: opt.match }), tools: null });
+  ctx.head({ title: "What each hand does", back: "Solved flops", onBack: () => ctx.open("flops", { match: opt.match }), tools: null });
   const sorry = (t, p, ...more) => (fill(el, h("div.load", h("h2", t), h("p", p), ...more)), null);
   if (!pots.length) return sorry("No solved flops yet", "This report needs stored flops of a raise that the big blind called.");
   const pot = pots.find((p) => p.match === opt.match) || pots[0];

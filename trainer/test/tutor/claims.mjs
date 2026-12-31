@@ -67,7 +67,7 @@ export async function truth(d) {
       eqCall: eqOf(calls), eqStay: eqOf(stay), eqRaise: eqOf(ups), beatsCall: beats(calls), beatsStay: beats(stay),
       foldsBetter: W(folds) ? 1 - beats(folds) : 0, foldsEq: W(folds) ? 1 - eqOf(folds) : 0,
       worseFold: W(worse) ? W(part(worse, f)) / W(worse) : 0, worseCall: W(worse) ? W(part(worse, (x) => !f(x))) / all : 0,
-      worseStay: stay.filter(([c]) => ahead.get(c) > 0), folds, stay, stay0: s0,
+      worseStay: stay.filter(([c]) => ahead.get(c) > 0), folds, stay, stay0: s0, folds0: f0,
       // Exact, later streets and all: what this bet is worth when it is not folded to, against the pot it wins when it is.
       called: F < 0.995 ? (d.ev[i] - F * d.pot) / (1 - F) : null,
     };

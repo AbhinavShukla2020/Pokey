@@ -116,7 +116,7 @@ async function look(d, v) {
       i, a, fold, fold0: W(f0) / (W(f0) + W(s0)), risk, need: risk / (risk + d.pot), pot: d.pot, river: out.river, size: risk / d.pot, beats: beats(stay), eq: eqOf(stay),
       better: W(folds) ? 1 - beats(folds) : 0, foldEq: W(folds) ? 1 - eqOf(folds) : 0, raise: W(raise) / all, eqRaise: eqOf(raise),
       worseFold: W(worse) ? W(part(worse, (q) => q[f] || 0)) / W(worse) : 0, called: fold < 0.99 ? (d.ev[i] - fold * d.pot) / (1 - fold) : null,
-      stay, folds, all0: s0, calls: part(theirs, (q) => sum(n.acts.map((x, j) => (x.t === "c" ? q[j] || 0 : 0)))),
+      stay, folds, all0: s0, folds0: f0, up: raise, calls: part(theirs, (q) => sum(n.acts.map((x, j) => (x.t === "c" ? q[j] || 0 : 0)))),
     };
     out.bets[i] = { ...b, aim: aimOf(b) };
   }

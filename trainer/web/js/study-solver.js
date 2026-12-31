@@ -2,7 +2,7 @@
 import { h, fill, ago, bb, pct, pick } from "./util.js";
 import { COMBOS, name, parse, pretty, prettyAll } from "./cards.js";
 import { SEATS } from "./model.js";
-import { Tree, libraryIndex } from "./tree.js";
+import { ENOUGH, LATE, Tree, libraryIndex } from "./tree.js";
 import { sizeNote } from "./engine.js";
 import { BORROWED, borrowed } from "./seats.js";
 import { card, tableTop } from "./table.js";
@@ -17,11 +17,11 @@ import { deckPicker, walk } from "./study-walk.js";
 import { spotAt } from "./playbook-link.js";
 import { handFinder } from "./study-saved.js";
 
-/** How the usual opponents stray from equilibrium: shifts in log-odds (see engine.leanAgainst). */
+/** How the usual opponents stray from equilibrium: shifts in log-odds (see engine.leanAgainst). `label` stands in a narrow list, `as` in a sentence. */
 export const FOES = {
-  station: { label: "Station", lean: { fold: -1.2, bet: -0.3, raise: -0.5 }, blurb: "folds far too little and rarely bets or raises" },
-  nit: { label: "Nit", lean: { fold: 0.8, bet: -0.5, raise: -0.5 }, blurb: "folds too much and bets or raises only strong hands" },
-  maniac: { label: "Maniac", lean: { fold: -0.4, bet: 1.0, raise: 0.8 }, blurb: "bets and raises far too often" },
+  station: { label: "Caller", as: "a caller", lean: { fold: -1.2, bet: -0.3, raise: -0.5 }, blurb: "folds far too little and rarely bets or raises" },
+  nit: { label: "Tight", as: "a tight player", lean: { fold: 0.8, bet: -0.5, raise: -0.5 }, blurb: "folds too much and bets or raises only strong hands" },
+  maniac: { label: "Wild", as: "a wild player", lean: { fold: -0.4, bet: 1.0, raise: 0.8 }, blurb: "bets and raises far too often" },
 };
 /** The fewest cards that can be solved: a flop only where menu.js allows it. */
 const fewest = () => (deviceFlops() ? 3 : 4);
@@ -63,7 +63,7 @@ export async function show(el, opt, ctx) {
   if (past) Object.assign(opt, { spot: { ...past.s }, solve: true, again: undefined, tree: past.tree });
   const given = opt.ranges || opt.board || opt.pot;
   if (!opt.spot) {
-    const base = (!given && kept) || { board: parse("Kd8c5h2s"), names: ["OOP", "IP"], title: "Custom spot", rake: true, ...START };
+    const base = (!given && kept) || { board: parse("Kd8c5h2s"), sample: !given, names: ["OOP", "IP"], title: "Custom spot", rake: true, ...START };
     const s = (opt.spot = { ...base });
     if (!given && kept) { /* carry on with the last spot */ }
     else if (!opt.ranges) await preset(s, 0, MATCHUPS[0]);
@@ -113,7 +113,7 @@ export async function show(el, opt, ctx) {
       else if (n < 3) say(h("p", `Pick ${fewest() - n} more cards.`)); else if (empty >= 0) say(h("p", `${s.names[empty]}'s range has no hands left on this board.`));
       else if (!money) say(h("p", "The pot and both stacks must be more than zero."));
       else if (!bets) say(h("p", "Choose at least one bet size for each street."));
-      else fill(warn, h("p.soft.small", ["Up to three minutes, since every turn and river is worked out too. You see how close it is as it goes.", "A few seconds, up to a minute when both ranges are wide, longer on a slow device. You see how close it is as it goes.", "A few seconds."][n - 3]));
+      else fill(warn, h("p.soft.small", ["Up to three minutes, since every turn and river is worked out too. You see how close it is as it goes.", "Takes a few seconds, up to a minute when both can hold many hands, longer on a slow device.", "Takes a few seconds."][n - 3]));
     };
     /** Three cards: the stored flop for these two players if there is one, else the nearest to it, or a turn card. */
     const noFlopHere = async (say) => {
@@ -136,10 +136,13 @@ export async function show(el, opt, ctx) {
       const b = parse(typed.value);
       if (!b || b.length > 5) return;
       s.board = b;
+      s.sample = false;
       drawBoard(false);
       typed.focus();
     });
     const flip = (c) => {
+      if (s.sample && !s.board.includes(c)) s.board = []; // the first card of one's own takes the example away
+      s.sample = false;
       if (s.board.includes(c)) s.board = s.board.filter((x) => x !== c);
       else if (s.board.length < 5) s.board = [...s.board, c];
       else return;
@@ -152,13 +155,17 @@ export async function show(el, opt, ctx) {
       const y = document.activeElement?.closest?.(".deck") && document.activeElement.getAttribute("aria-label");
       fill(deck, deckPicker({ on: s.board, onPick: flip }));
       if (y) deck.querySelector(`[aria-label="${y}"]`)?.focus();
+      hint.hidden = !s.sample;
       check();
       drawSizes();
+      drawNote();
     };
-    const tools = h("div.tools", typed, h("button.btn", { type: "button", onclick: () => { s.board = []; drawBoard(); } }, "Clear"),
+    const hint = h("p.soft.small", "This is an example. Tap a card to put in your own board.");
+    const tools = h("div.tools", typed, h("button.btn", { type: "button", onclick: () => { s.board = []; s.sample = false; drawBoard(); } }, "Clear"),
       h("button.btn", { type: "button", onclick: () => {
         const n = Math.max(fewest(), s.board.length);
         s.board = [];
+        s.sample = false;
         while (s.board.length < n) s.board.push(pick(Array.from({ length: 52 }, (_, c) => c).filter((c) => !s.board.includes(c))));
         drawBoard();
       } }, "Random"));
@@ -167,6 +174,8 @@ export async function show(el, opt, ctx) {
     const own = () => {
       Object.assign(s, { preset: undefined, hint: undefined, line: undefined, conf: undefined, title: `${s.names.join(" vs ")}, your own spot` });
       from.value = "";
+      nameOwn();
+      drawNote();
     };
 
     const drawRanges = () => {
@@ -181,6 +190,7 @@ export async function show(el, opt, ctx) {
         } }, rangePreview(r), h("span", h("b", s.names[p]), h("span.soft", p ? "Acts last" : "Acts first"), h("span.soft.num", `${pct(n / 1326, 1)} of hands`), h("span.edit", "Edit")));
       }));
       check();
+      drawNote();
     };
 
     const money = (label, get, put) => {
@@ -191,6 +201,7 @@ export async function show(el, opt, ctx) {
         put(x);
         check();
         drawSizes();
+        drawNote();
       });
       return h("label", h("span", label), i);
     };
@@ -235,23 +246,45 @@ export async function show(el, opt, ctx) {
         sizes("River bets, up to three", RIVER, "river", 3), sizes("River raises, up to two", RAISE, "riverRaise", 2));
     };
 
-    const from = h("select", { "aria-label": "Start from a preflop spot" }, h("option", { value: "" }, "Start from a preflop spot"), MATCHUPS.map(([t], i) => h("option", { value: String(i) }, t)));
+    const mine = h("option", { value: "" });
+    const nameOwn = () => (mine.textContent = s.preset === undefined ? s.title : "Choose who is playing");
+    nameOwn();
+    const from = h("select", { "aria-label": "Who is playing" }, mine, MATCHUPS.map(([t], i) => h("option", { value: String(i) }, t)));
     if (s.preset !== undefined) from.value = String(s.preset);
     from.addEventListener("change", async () => {
       if (!from.value) return;
       await preset(s, +from.value, MATCHUPS[+from.value]);
+      nameOwn();
       drawRanges();
       drawCash();
     });
+    // What the choice above put in, in words, and what it takes for granted: nobody bet the streets before.
+    const note = h("p.set-note");
+    const inBrief = h("span.soft.num");
+    const drawNote = () => {
+      const [a, b] = s.names;
+      const streets = s.board.length === 5 ? "the flop and the turn" : s.board.length === 4 ? "the flop" : "";
+      fill(note, s.preset !== undefined ? `${bb(s.pot)} bb in the pot, ${bb(Math.min(...s.stacks))} bb behind. ${streets ? `That is as if nobody bet ${streets}. If there was a bet, change the pot and the hands below.` : ""}` : `${bb(s.pot)} bb in the pot, ${bb(Math.min(...s.stacks))} bb behind.`);
+      fill(inBrief, `${a} can hold ${pct(combosIn(s.ranges[0], []) / 1326)} of all hands, ${b} ${pct(combosIn(s.ranges[1], []) / 1326)}. Pot ${bb(s.pot)} bb.`);
+    };
+    const wide = innerWidth > 980 && innerHeight > 940;
     drawBoard();
     drawRanges();
     drawCash();
     fill(el, h("div.setup",
-      h("section.set-board", h("h2", "Board"), felt, deck, tools),
-      h("section.set-rest", h("div.wk-say", h("h2", "Who is playing"), h("button.btn.quiet", { type: "button", onclick: () => handFinder((x) => ctx.open(x.mode, x)) }, "Open a hand you played")), from, ranges, cash,
-        h("details.other", { open: innerWidth > 980 && innerHeight > 940 }, tree, h("div.stackv", sizeBox,
+      h("p.set-lead", `Works out how two players should play ${deviceFlops() ? "a hand from the flop on" : "a hand from the turn or the river on"}. Say who is in and what lies on the table, then press Solve. The rest is filled in.`),
+      h("section.set-who", h("div.wk-say", h("h2", "Who is playing"), h("button.btn.quiet", { type: "button", onclick: () => handFinder((x) => ctx.open(x.mode, x)) }, "Open a hand you played")), from, note),
+      h("section.set-board", h("h2", "On the table"), felt, hint, deck, tools),
+      h("section.set-rest",
+        h("details.other", { open: wide || s.preset === undefined }, h("summary", h("b", "Hands, pot and stacks"), inBrief), h("div.stackv", h("p.soft.small", "The hands each player can still have at this point. They matter more than anything else you put in."), ranges, cash)),
+        h("details.other", { open: wide }, tree, h("div.stackv", sizeBox,
           h("p.soft.small", "In percent of the pot, the same for both players. All-in is added when the stacks are short enough. More sizes take longer to solve."),
-          seg([[true, "Rake 5%, at most 4 bb"], [false, "No rake"]], s.rake, (v) => { s.rake = v; drawTree(); }, "Rake")))),
+          seg([[true, "Rake 5%, at most 4 bb"], [false, "No rake"]], s.rake, (v) => { s.rake = v; drawTree(); }, "Rake"))),
+        h("details.other.set-trust", h("summary", h("b", "How far can I trust the answer?"), h("span.soft", "Close to exact for what you put in, and only for that")), h("div.stackv",
+          h("p", `On a turn it aims to come within ${pct(LATE.turn.target, 1)} of the pot of perfect play, on a river nearer still. The answer says how near it came. If it stays more than ${pct(ENOUGH, 1)} away, you get no answer.`),
+          h("p", "That holds for these hands and these bet sizes. If your opponent plays other hands, the best play can be another one."),
+          h("p", "Two plays that are close to each other could swap places. Go by clear differences."),
+          !deviceFlops() && h("p", "Flops are not solved here: this device cannot do that well enough. Those solved beforehand are under Solved flops.")))),
       h("div.solve-bar", warn, btn),
       solves.length > 0 && h("section.set-done", h("h2", "Solved this session"), h("div.sp-list", solves.map((x) => h("div.sp-row", h("button.sp-open", { type: "button", onclick: () => ctx.open("solver", { again: x.id }) }, h("b", x.s.title), h("span.soft.num", inWords(x.s))), h("span.soft.small", ago(x.t))))))));
   }
@@ -285,7 +318,7 @@ export async function show(el, opt, ctx) {
       say();
       w?.swap(tree());
     }, "Which player you are"));
-    const foes = h("select.foe", { "aria-label": "Opponent" }, [["gto", "vs GTO"], ...Object.entries(FOES).map(([k, f]) => [k, `vs ${f.label.toLowerCase()}`])].map(([k, t]) => h("option", { value: k, selected: k === opt.foe }, t)));
+    const foes = h("select.foe", { "aria-label": "How the opponent plays" }, h("optgroup", { label: "The opponent plays" }, [["gto", "Perfect"], ...Object.entries(FOES).map(([k, f]) => [k, f.label])].map(([k, t]) => h("option", { value: k, selected: k === opt.foe }, t))));
     foes.addEventListener("change", () => {
       opt.foe = foes.value;
       say();
@@ -332,7 +365,7 @@ export async function show(el, opt, ctx) {
       extra: (v, st, _, now) => {
         const foe = FOES[opt.foe];
         const x = solves.find((y) => y.id === opt.vs && y.tree !== gto);
-        return [doubts.map((t) => h("p.notice", t)), versus, foe && compareWith(gto, now, v, st, v.player === opt.hero ? { title: `Your play against a ${foe.label.toLowerCase()}`, labels: ["GTO", "Adjusted"], note: "GTO's EV is against a perfect opponent, so the change is not all yours to win by adjusting: part of it is the opponent's own mistakes." } : { title: `How the ${foe.label.toLowerCase()} strays`, labels: ["GTO", foe.label] }),
+        return [doubts.map((t) => h("p.notice", t)), versus, foe && compareWith(gto, now, v, st, v.player === opt.hero ? { title: `Your play against ${foe.as}`, labels: ["Perfect", "Adjusted"], note: "The EV of perfect play is against a perfect opponent, so the change is not all yours to win by adjusting: part of it is the opponent's own mistakes." } : { title: `How ${foe.as} strays`, labels: ["Perfect", foe.label] }),
           x && compareWith(x.tree, now, v, st, { title: "Next to the other solve", labels: ["Other", "This one"], note: `The other solve: ${inWords(x.s)}.` })];
       },
     });

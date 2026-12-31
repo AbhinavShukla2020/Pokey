@@ -23,7 +23,7 @@ export const HARDNESS = [["adapts", "Adapts"], ["hard", "Hard"]];
 /** "adapts": as hard as the player does well. "hard": only hands that simple rules get wrong, and some that look the same and are not (AIMS in drills.js). Beginner mode has steps of its own. */
 export const hardness = () => (!isBeginner() && store.get("meta", "settings")?.hardness === "hard" ? "hard" : "adapts");
 /** Can a drill be asked for hard hands only? Not one with three or more players, or one that chooses its hands by itself, as the pairs of flops do. */
-export const canHard = (d) => !!d && !d.multi && !d.own && !d.pairs && !d.spec?.study;
+export const canHard = (d) => !!d && !d.multi && !d.own && !d.pairs && (!d.spec?.study || !!d.spec.study.flops);
 /** Was a spot dealt for the choice as it stands? */
 export const suits = (d) => d.kind === "question" || !!d.picked === (hardness() === "hard");
 const ALL_SEEN = "You have had all the hard hands we have ready for this choice.";

@@ -34,4 +34,7 @@ button.mw-row{cursor:pointer;min-height:44px;border-radius:8px}@media(hover:hove
 .mw-exact summary{font-size:14px;color:var(--soft)}.mw-exact p{font-size:14px}
 /* a street solved on the spot */
 .mw-deal,.mw-rough{display:grid;gap:12px;justify-items:start}.mw-deal>p,.mw-rough p{margin:0}.mw-deal .deck{width:100%}.mw-deal .btn,.mw-rough .btn{min-height:44px}
-.mw-list>.mw-lead+.mw-lead{margin-top:-10px}
+.mw-list>.mw-lead+.mw-lead,.mw-list>.other+.mw-lead{margin-top:-10px}
+/* how far to trust the pots, a word for each street, before anything is opened */
+.mw-list>.other{background:var(--panel);border-radius:var(--r);box-shadow:var(--sh1)}.mw-list>.other>summary:not([class]){border:0;margin:0}.mw-list>.other>:not(summary){margin:0;padding:0 14px 14px;line-height:1.45;max-width:74ch}.mw-list>.other>section{display:grid;gap:10px;max-width:none}.mw-list>.other .mw-match{background:var(--bg);box-shadow:none}
+.mw-brief{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:6px;width:100%;max-width:560px}.mw-brief>span{display:grid;align-content:start}.mw-brief b{font-size:16px;color:var(--ink)}.mw-brief small{font-size:14px;line-height:1.25}

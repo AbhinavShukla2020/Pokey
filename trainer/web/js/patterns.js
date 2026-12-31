@@ -179,6 +179,8 @@ function placeOf(h) {
   const hand = !r ? null : r.group >= 5 ? "strong" : r.group >= 2 ? "pair" : r.draws.some((x) => x.k !== "backdoor") ? "draw" : "air";
   return { place: h.x.some((a) => a.t === "f") ? "facing" : "first", street: h.s, pot, hand, small: h.tc > 0 && h.tc / ((h.pot || 0) + h.tc) <= SMALL };
 }
+/** The kind of pot an answer after the flop was in: "raised", "3bet", "4bet", "limped" or "multi". */
+export const potOf = (h) => placeOf(h).pot;
 const ON = ["", "on the flop", "on the turn", "on the river"];
 const NOUN = ["", "flop", "turn", "river"];
 const cap = (t) => t[0].toUpperCase() + t.slice(1);

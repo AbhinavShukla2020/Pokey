@@ -9,6 +9,7 @@ import { cards as C, load, model as M, stop } from "./app.mjs";
 const L = await load("multiway-lib.js");
 const { DOUBT } = L;
 const MW = await load("multiway.js");
+const { alone } = await load("third-man.js");
 const S = await load("multiway-solve.js");
 const { plainMultiVerdicts } = await import("./plain-multi-claims.mjs");
 const { why } = await load("why.js");
@@ -202,20 +203,20 @@ export async function everyRule(d, t) {
 }
 export const show = (d) => `${d.key} ${C.prettyAll(d.hero.cards)} on ${C.prettyAll(d.board)}, pot ${d.pot}, to call ${d.toCall}, ${d.acts.map((a, i) => `${M.actLabel(a)} ${Math.round(d.freq[i] * 100)}% ${d.ev[i].toFixed(2)}`).join(" | ")}`;
 
-function* hands(pot, streets, most, rnd) {
+async function* hands(pot, streets, most, rnd) {
   const list = streets.flatMap((s) => s.nodes.map((x) => [s.k, x.s])).filter(([k, p]) => { const v = pot.node(k, p); return v && v.live.length > 2 && v.acts.length > 1 && v.odds > 0.005; });
   for (let n = 0; n < most; n++) {
     const [k, p] = list[Math.floor(rnd() * list.length)];
     const v = pot.node(k, p);
     const l = [...v.hands].filter(([c, x]) => v.reach[v.p][c] > 0.03 && (v.doubt === null || MW.sound(v, x))); // where nothing is graded, words are shown all the same
-    if (l.length) yield MW.decision(v, [...C.COMBOS[l[Math.floor(rnd() * l.length)][0]]].reverse());
+    if (l.length) { const d = MW.decision(v, [...C.COMBOS[l[Math.floor(rnd() * l.length)][0]]].reverse()); await alone(d); yield d; }
   }
 }
 /** Decisions of every stored pot with three and more players, then of streets solved here. */
 export async function* sample({ per = 20, seed = 1, live = 2, ms } = {}) {
   const rnd = dice(seed);
   const pots = (await L.multiIndex()).filter((x) => x.live > 2 && !x.marks); // without values: marked.test.mjs
-  for (const e of pots) for (const d of hands(await L.openPot(e.id), (await L.openPot(e.id)).streets.filter((s) => !s.live), per, rnd)) yield d;
+  for await (const e of pots) for await (const d of hands(await L.openPot(e.id), (await L.openPot(e.id)).streets.filter((s) => !s.live), per, rnd)) yield d;
   for (let n = 0; n < live; n++) {
     // Turns and rivers by turns, after the likeliest line of a flop or turn that keeps three players in.
     const cards = n % 2 ? 3 : 4;
