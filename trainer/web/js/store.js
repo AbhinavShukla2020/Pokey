@@ -281,6 +281,48 @@ export function remove(kind, id) {
   tell();
 }
 
+/* A copy of everything as one text: how a history moves from claude.ai to our own server, or back */
+
+export const copyOut = () => JSON.stringify({ app: "pokey", saved: new Date().toISOString(), ...Object.fromEntries(KINDS.map((k) => [k, all(k)])) });
+const answers = (docs) => docs.reduce((n, d) => n + (Array.isArray(d?.hands) ? d.hands.length : 0), 0);
+
+/**
+ * Add what a copy holds: the text of copyOut(), or the file our server gives (api/export). Nothing is deleted. Of a document that is on
+ * both sides the later version stands, or both together where join.js can join them, so adding the same copy twice changes nothing.
+ * Returns {taken, kept, hands}: documents added or changed, documents left as they were, practice answers in the copy.
+ */
+export function copyIn(text) {
+  const c = parse(String(text).replace(/^\uFEFF/, "").trim());
+  const old = c?.app === "pokey" && !Array.isArray(c.docs);
+  if (c?.app !== "pokey" || (old && !KINDS.some((k) => Array.isArray(c[k])))) throw new Error("That is not a whole copy of Pokey data. It starts with {\"app\":\"pokey\" and ends with a curly bracket.");
+  const docs = old ? KINDS.flatMap((kind) => (Array.isArray(c[kind]) ? c[kind] : []).filter((x) => x && typeof x === "object").map(({ id, ...doc }) => ({ kind, id, doc }))) : c.docs;
+  const hands = answers(docs.filter((d) => d?.kind === "sessions").map((d) => d.doc));
+  // Where this account has played less than the copy, it is the new one, and the settings it began with give way.
+  const moving = hands > answers([...data.sessions.values()]);
+  let taken = 0;
+  let kept = 0;
+  for (const d of docs) {
+    const { kind, id } = d || {};
+    if (!KINDS.includes(kind) || typeof id !== "string" || !/^[\w-]{1,128}$/.test(id) || !d.doc || typeof d.doc !== "object" || Array.isArray(d.doc) || d.doc.gone === true) {
+      kept++;
+      continue;
+    }
+    const k = kind + "/" + id;
+    const at = moving && PERSONAL.has(k) ? nextTime(kind, id) : Number.isSafeInteger(d.doc.at) && d.doc.at > 0 ? Math.min(d.doc.at, Date.now()) : 1;
+    const doc = mend(k, { ...d.doc, at });
+    const mine = data[kind].get(id);
+    const both = join(k, mine, doc);
+    if (both) keep(kind, id, both);
+    else if (mine ? at > (mine.at || 0) : !(buried.get(k) >= at)) keep(kind, id, doc);
+    else {
+      kept++;
+      continue;
+    }
+    taken++;
+  }
+  return { taken, kept, hands };
+}
+
 /* Accounts */
 
 /** Written afresh on every device (the plan as soon as Home opens), so the account's version wins over one made before signing in. */
@@ -389,6 +431,7 @@ export async function signOut({ force = false } = {}) {
   status.stale = true;
   return { ok: true, left: 0 };
 }
+export const signOutOthers = () => server.call("logout-others", {}, owner?.id);
 export const changePassword = (current, next) => server.call("password", { current, next }, owner?.id);
 export async function deleteAccount(password) {
   await server.call("delete-account", { password }, owner?.id || server.info?.user?.id);

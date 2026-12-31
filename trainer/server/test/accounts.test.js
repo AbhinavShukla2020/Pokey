@@ -255,7 +255,7 @@ test("a public server does not start with open sign-ups and a key", () => {
   assert.match(why({ HOST: "0.0.0.0" }), /INVITE_CODE/);
   assert.equal(why({}), "");
   assert.equal(why(pub, false), "");
-  for (const e of [{ INVITE_CODE: "x" }, { SIGNUPS: "closed" }, { TUTOR: "off" }, { ALLOW_EMAILS: "a@example.com", ...g }]) assert.equal(why({ ...pub, ...e }), "", JSON.stringify(e));
+  for (const e of [{ INVITE_CODE: "x7-river-41" }, { SIGNUPS: "closed" }, { TUTOR: "off" }, { ALLOW_EMAILS: "a@example.com", ...g }]) assert.equal(why({ ...pub, ...e }), "", JSON.stringify(e));
   assert.match(why({ ...pub, ALLOW_EMAILS: "a@example.com" }), /GOOGLE_CLIENT_ID/);
   for (const o of ["http://p.example", "https://p.example/app", "p.example"]) assert.match(why({ PUBLIC_ORIGIN: o, SIGNUPS: "closed", ...g }), /PUBLIC_ORIGIN/, o);
   assert.equal(readConfig({ ...pub, PUBLIC_ORIGIN: "https://p.example/", ...g }).google.redirect, "https://p.example/api/google/callback");
@@ -282,7 +282,7 @@ test("only the owner has the owner's page, and it is looked up every time", asyn
 });
 
 test("signing up with the owner's address makes nobody owner; the command on the server does", async (t) => {
-  const { s } = await site(t);
+  const { s } = await site(t, { change: (c) => (c.google.id = "") }); // with Google that address cannot even sign up like this
   const d = device(s.base);
   await d.join(OWNER);
   assert.equal((await d.get("owner/people")).status, 404);
@@ -481,7 +481,7 @@ test("the owner sets limits, sees estimates, and has no limit of their own", asy
   const boss = await joined("1", OWNER);
   const ana = await joined("2", "ana@example.com");
   for (const v of [-1, 101, "1", null, NaN]) assert.equal((await boss.post("owner/limits", { person: v })).status, 400);
-  assert.deepEqual((await boss.post("owner/limits", { person: 0, total: 2 })).limits, { person: 0, total: 2 });
+  assert.deepEqual((await boss.post("owner/limits", { person: 0, total: 2 })).limits, { person: 0, total: 2, month: 30 });
   assert.equal((await ask(ana)).code, "day_limit");
   assert.equal((await ask(boss)).status, 200);
   assert.equal((await boss.post("owner/person", { id: ana.id, limit: 0.5 })).limit, 0.5);

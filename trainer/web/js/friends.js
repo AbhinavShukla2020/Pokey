@@ -27,7 +27,7 @@ const fig = (value, words) => h("span.fr-fig", h("b", value), h("small", words))
 /** One stored answer, with everything of the wrong kind left out. */
 function read(a) {
   const cards = (v, most) => (Array.isArray(v) ? v.filter((c) => Number.isInteger(c) && c >= 0 && c < 52).slice(0, most) : []);
-  const acts = Array.isArray(a.acts) ? a.acts.slice(0, 12).filter((x) => /^[fxcbr][\d.]*!?$/.test(x)).map(readAct) : [];
+  const acts = Array.isArray(a.acts) ? a.acts.slice(0, 12).filter((x) => typeof x === "string" && /^[fxcbr][\d.]*!?$/.test(x)).map(readAct) : [];
   const f = Array.isArray(a.f) ? a.f.slice(0, 12).map((x) => num(x) ?? 0) : [];
   return { t: num(a.t), c: cards(a.c, 2), b: cards(a.b, 5), p: text(a.p, 12), n: text(a.n) || text(a.d), g: !Object.hasOwn(GRADES, a.g) ? null : noLonger(a) ? "unsure" : a.g, l: noLonger(a) ? null : num(a.l), acts, a: Number.isInteger(a.a) ? a.a : -1, f };
 }
@@ -107,7 +107,7 @@ const TABS = [["hands", "Hands"], ["leaks", "Leaks"], ["chats", "Chats"], ["stud
 
 /** A small form for one or more amounts in dollars. `null` when a field is left empty. */
 function amounts(fields, save, words) {
-  const inputs = fields.map(([k, label, v, hint]) => [k, h("input", { type: "number", min: "0", max: "500", step: "0.01", inputmode: "decimal", value: v ?? "", placeholder: hint ?? "", "aria-label": label }), label]);
+  const inputs = fields.map(([k, label, v, hint]) => [k, h("input", { type: "number", min: "0", max: "5000", step: "0.01", inputmode: "decimal", value: v ?? "", placeholder: hint ?? "", "aria-label": label }), label]);
   const b = h("button.btn", { type: "submit" }, "Save");
   return h("form.stackv", { onsubmit: async (e) => {
     e.preventDefault();
@@ -144,13 +144,13 @@ async function front(el, pg, alive) {
     h("section.fr-part", h("h2", "What the tutor costs you"),
       h("div.fr-cost",
         h("div.panel", h("b.num", usd(r.today)), h("span", `today, of ${usd(r.limits.total)}`), h("div.fr-bar", { "aria-hidden": "true" }, h("i", { style: { width: pct(share) } }))),
-        h("div.panel", h("b.num", usd(r.month)), h("span", "this month"))),
+        h("div.panel", h("b.num", usd(r.month)), h("span", `this month, of ${usd(r.limits.month)}`))),
       h("p.soft", h("small", "An estimate from the tokens used and Claude's list prices, by UTC day. The bill in the Claude Console is what counts.")),
-      h("details", h("summary", h("b", "Daily limits")), amounts([["person", "Each person, a day", r.limits.person], ["total", "Everybody together, a day", r.limits.total]], async (v) => {
-        if (v.person === null || v.total === null) throw new Error("Enter both amounts. 0 turns the tutor off.");
+      h("details", h("summary", h("b", "Limits")), amounts([["person", "Each person, a day", r.limits.person], ["total", "Everybody together, a day", r.limits.total], ["month", "Everybody together, a month", r.limits.month]], async (v) => {
+        if (v.person === null || v.total === null || v.month === null) throw new Error("Enter all three amounts. 0 turns the tutor off.");
         await call("limits", v);
         front(el, pg, alive);
-      }, "You have no limit of your own, but what you use counts towards everybody's. When a limit is reached only the tutor stops, until midnight UTC."))),
+      }, "You have no limit of your own, but what you use counts towards everybody's. When a limit is reached only the tutor stops, until midnight UTC or the 1st of the month. The limit in the Claude Console holds even if this one fails."))),
     h("section.fr-part", h("h2", `${n(count)}${r.more ? "+" : ""} ${count === 1 ? "person" : "people"}`), list, more,
       r.waiting > 0 && h("p.soft", h("small", `${n(r.waiting)} more ${r.waiting === 1 ? "has" : "have"} an account but ${r.waiting === 1 ? "has" : "have"} not agreed yet that you can see what they do. Until then they cannot use the app, and you see nothing of them.`))));
 }

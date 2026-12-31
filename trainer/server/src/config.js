@@ -22,7 +22,12 @@ function originFor(origin, host, port) {
   }
 }
 
-export function readConfig(env = process.env) {
+/** Values are pasted by hand: spaces, line ends and quotes around them are not part of them. */
+export const clean = (v) => (v || "").trim().replace(/^(["'])(.*)\1$/s, "$2").trim();
+const TYPED = ["PUBLIC_ORIGIN", "OWNER_EMAILS", "ALLOW_EMAILS", "INVITE_CODE", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "SIGNUPS", "CLIENT_IP_HEADER"];
+
+export function readConfig(given = process.env) {
+  const env = { ...given, ...Object.fromEntries(TYPED.filter((k) => given[k] !== undefined).map((k) => [k, clean(given[k])])) };
   const host = env.HOST || "127.0.0.1";
   const publicOrigin = (env.PUBLIC_ORIGIN || "").trim().replace(/\/+$/, "");
   const isPublic = !!publicOrigin || !LOCAL.test(host) || yes(env.TRUST_PROXY);
@@ -59,6 +64,8 @@ export function readConfig(env = process.env) {
     inviteCodes: codes,
     maxUserBytes: num(env.MAX_USER_MB, 50) * 1024 * 1024,
     maxUserDocs: 20000,
+    /** Together with maxUserBytes this is what keeps the disk from filling up. */
+    maxAccounts: num(env.MAX_ACCOUNTS, 50),
     maxDocBytes: 512 * 1024,
     syncPageBytes: 4 * 1024 * 1024,
     sessionDays: 90,
@@ -68,6 +75,8 @@ export function readConfig(env = process.env) {
       /** What one person's questions may cost the owner in a UTC day, in US dollars, and everybody's together. The owner can change both in the app. */
       dailyDollars: num(env.TUTOR_DAILY_DOLLARS, 1),
       dailyTotalDollars: num(env.TUTOR_DAILY_TOTAL_DOLLARS, 5),
+      /** Everybody's together in a calendar month (UTC). */
+      monthlyDollars: num(env.TUTOR_MONTHLY_DOLLARS, 30),
       maxTokens: num(env.TUTOR_MAX_TOKENS, 16000),
       maxBodyBytes: 512 * 1024,
       maxMillis: 5 * 60 * 1000,
@@ -85,13 +94,29 @@ export function readConfig(env = process.env) {
       ownerPerUser: [600, 60e3],
       exportPerUser: [10, 60e3],
     },
+    /** How many of one person's requests may be under way at once, each held in memory. The app itself sends four documents at a time. */
+    atOnce: { sync: 8, doc: 12, tutor: 4, export: 1 },
+    packDir: env.PACK_DIR || "",
   };
 }
 
 export const hasGoogle = (cfg) => !!(cfg.google.id && cfg.google.secret && cfg.google.redirect);
 
+/** Something left standing from the instructions, or cut short while pasting. */
+const SAMPLE = /^\.*$|\.\.\.|^(a |the |your)|pick-a-name|the-name-you-picked/i;
+const isMail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+
 /** Why this server must not start as it is set up, or "". `key`: are there credentials that people's questions would be paid with? */
-export function refusal(cfg, key) {
+export function refusal(cfg, key, env = {}) {
+  if (cfg.publicOrigin.includes("pick-a-name")) return "Not started: PUBLIC_ORIGIN still says pick-a-name. Put your own app's name in server/fly.toml, in both places, and deploy again.";
+  const { id, secret } = cfg.google;
+  if (!!id !== !!secret) return `Not started: ${id ? "GOOGLE_CLIENT_SECRET" : "GOOGLE_CLIENT_ID"} is missing. Google sign-in needs both.`;
+  if (id && (SAMPLE.test(id) || SAMPLE.test(secret))) return "Not started: GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is not a real value.";
+  const typed = clean(env.ANTHROPIC_API_KEY);
+  if (cfg.tutor.on && env.ANTHROPIC_API_KEY && (SAMPLE.test(typed) || /\s/.test(typed))) return "Not started: ANTHROPIC_API_KEY is not a whole key. Paste it again, on one line.";
+  const odd = [...cfg.ownerEmails, ...cfg.allowEmails].find((e) => !isMail(e));
+  if (odd) return "Not started: OWNER_EMAILS and ALLOW_EMAILS take full email addresses, with commas between them.";
+  if (cfg.publicOrigin.startsWith("https:") && cfg.signups === "invite" && cfg.inviteCodes.some((c) => c.length < 10 || SAMPLE.test(c))) return "Not started: INVITE_CODE is too easy to guess. Use at least 10 characters that nobody would think of.";
   if (cfg.isPublic && cfg.tutor.on && key && cfg.signups === "open") {
     return "Not started: anybody could make an account here and spend your Claude credit. Set INVITE_CODE to a long random word, or ALLOW_EMAILS to the Google addresses that may join, or SIGNUPS=closed, or TUTOR=off.";
   }

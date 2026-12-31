@@ -15,9 +15,26 @@ const TYPES = {
   ".wasm": "application/wasm", ".bin": "application/octet-stream", ".png": "image/png", ".ico": "image/x-icon", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2",
 };
 const PACK = new Set([".html", ".js", ".mjs", ".css", ".json", ".webmanifest", ".svg", ".txt", ".wasm", ".bin"]);
-const KEEP = 160 * 1024 * 1024; // memory for compressed copies
+const KEEP = 64 * 1024 * 1024; // memory for compressed copies
+const BIG = 1 << 20;
+const squeeze = (bytes, quality) => br(bytes, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: quality, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length } });
+const nameOf = (bytes) => crypto.createHash("sha256").update(bytes).digest("base64url").slice(0, 22);
 
-export function statics(root) {
+/** Compress everything once, while the container is built, so that a small machine never has to (src/prepack.js). */
+export async function prepack(root, to) {
+  await fs.mkdir(to, { recursive: true });
+  let count = 0;
+  for (const e of await fs.readdir(root, { recursive: true, withFileTypes: true })) {
+    if (!e.isFile() || !PACK.has(path.extname(e.name))) continue;
+    const bytes = await fs.readFile(path.join(e.parentPath, e.name));
+    if (bytes.length <= 512) continue;
+    await fs.writeFile(path.join(to, nameOf(bytes) + ".br"), await squeeze(bytes, 10));
+    count++;
+  }
+  return count;
+}
+
+export function statics(root, packDir = "") {
   root = path.resolve(root);
   const known = new Map(); // file -> {stamp, promise of hash}
   const packed = new Map(); // hash + encoding -> promise of bytes, oldest first
@@ -27,7 +44,7 @@ export function statics(root) {
     const stamp = `${st.mtimeMs}:${st.size}`;
     const k = known.get(file);
     if (k?.stamp === stamp) return k.p;
-    const p = fs.readFile(file).then((b) => crypto.createHash("sha256").update(b).digest("base64url").slice(0, 22));
+    const p = fs.readFile(file).then(nameOf);
     known.set(file, { stamp, p });
     p.catch(() => known.delete(file));
     return p;
@@ -42,10 +59,9 @@ export function statics(root) {
       packed.set(key, hit);
       return hit.p;
     }
-    const big = size > 1 << 20;
-    const p = fs.readFile(file).then((bytes) => (enc === "br"
-      ? br(bytes, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: big ? 6 : 10, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length } })
-      : gz(bytes, { level: big ? 6 : 9 })));
+    const big = size > BIG;
+    const now = () => fs.readFile(file).then((bytes) => (enc === "br" ? squeeze(bytes, big ? 6 : 10) : gz(bytes, { level: big ? 6 : 9 })));
+    const p = packDir && enc === "br" ? fs.readFile(path.join(packDir, hash + ".br")).catch(now) : now();
     const item = { p, size: 0 };
     packed.set(key, item);
     p.then((b) => {

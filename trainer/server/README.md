@@ -83,10 +83,13 @@ the three-dot menu, then Add to home screen or Install app.
 | `SIGNUPS` | open | `closed` stops new accounts. |
 | `INVITE_CODE` | | New accounts need this code. Several can be separated by commas. |
 | `MAX_USER_MB` | `50` | History kept per account. |
+| `MAX_ACCOUNTS` | `50` | After that nobody new gets in, except an owner. With `MAX_USER_MB` it keeps the disk from filling up. |
+| `PACK_DIR` | | Compressed copies made by `src/prepack.js` while the container is built. |
 | `TUTOR` | on | `off` turns the tutor off even when there are credentials. |
 | `TUTOR_DAILY_REQUESTS` | `200` | Per account and UTC day. |
 | `TUTOR_DAILY_DOLLARS` | `1` | What one person's questions may cost a UTC day, estimated from tokens and list prices. An owner has no such limit. |
-| `TUTOR_DAILY_TOTAL_DOLLARS` | `5` | The same for everybody together, the owner and deleted accounts included. Both can be changed on the Friends page, which then counts instead of these. |
+| `TUTOR_DAILY_TOTAL_DOLLARS` | `5` | The same for everybody together, the owner and deleted accounts included. |
+| `TUTOR_MONTHLY_DOLLARS` | `30` | Everybody together in a calendar month (UTC). All three can be changed on the Friends page, which then counts instead of these. |
 | `TUTOR_MAX_TOKENS` | `16000` | Longest answer, thinking included. |
 
 `npm start` also reads these from `trainer/server/.env`.
@@ -100,6 +103,8 @@ the three-dot menu, then Add to home screen or Install app.
 * **Friends** shows the owner everybody's practice hands, results, studied spots, tutor chats and estimated cost. It can change
   tutor limits and switch somebody's access off. It cannot change or delete anybody's data.
 * **Everybody is told that first** and has to agree, and it stays written in More, Account and data. The owner sees nothing of anybody who has not agreed.
+* Deleting an account and joining again starts no new tutor share for the day and lifts no limit the owner set: a fingerprint of the address keeps both (`carried`).
+* **Moving in:** More, Account and data, "Bring your history here" takes the text of "Copy my data" from claude.ai or the file from "Download my data".
 * Somebody who was switched off and then deleted the account can be let in again with `npm run owner -- allow ben@example.com`.
 
 ## The tutor and your data
@@ -111,8 +116,9 @@ When a safety check declines a question, Anthropic's API automatically has anoth
 
 ## Looking after it
 
-* **Backup:** stop the server and copy the whole data folder. To restore, put it back. Devices then send up anything
-  the older copy lacks.
+* **Backup:** `node src/backup.js` writes `backup.db` into the data folder while the server runs. To restore, put such a file there as
+  `restore.db` and start the server again: it checks the file, and keeps the present database as `before-restore-....db`. Devices then send up
+  anything the older copy lacks.
 * **Forgotten password:** there is no reset by email. Run `npm run set-password -- ana@example.com` in `trainer/server`; in the
   container, `docker exec -it pokey node src/set-password.js ana@example.com`.
 * **Updating the app:** replace the files and restart. Installed apps fetch the new version in the background and use it the next time they are opened.

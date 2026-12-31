@@ -46,6 +46,9 @@ export function openDb(file) {
     CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
     -- Somebody whose access was switched off and who then deleted the account: only fingerprints, so that they cannot come straight back.
     CREATE TABLE IF NOT EXISTS barred (email TEXT PRIMARY KEY, google TEXT, at INTEGER NOT NULL) STRICT;
+    -- What somebody who deleted their account had used of today's tutor share, and the limit the owner had set for them. Only a fingerprint
+    -- of the address, so that deleting and joining again does not start a new share.
+    CREATE TABLE IF NOT EXISTS carried (who TEXT PRIMARY KEY, day TEXT NOT NULL, requests INTEGER NOT NULL, tokens INTEGER NOT NULL, dollars REAL) STRICT;
   `);
   // Columns that came later. An account from before gets the default; pw is empty for one that only signs in with Google.
   const add = (table, columns) => {
