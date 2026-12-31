@@ -298,6 +298,9 @@ test("publishing: where modules change their names, those an open page may still
   assert.deepEqual(gone({ keep: laterOnes(page) }), ["css/old.css", "data/flops/a-1.json", "js/home.js"]);
   assert.deepEqual(gone(), ["css/old.css", "data/flops/a-1.json", "js/home.js", "js/practice.js"]);
   assert.throws(() => plan(files, live, { keep: laterOnes(page), most: 3 }), /no room/); // what stays counts
+  // From then on: the files of the page that is live stay, all of them, and those of the release before it go.
+  const keep = laterOnes('<link rel="modulepreload" href="js/app.js"><link rel="modulepreload" href="js/in-home-0123abcd.js">');
+  assert.deepEqual(["js/in-home-0123abcd.js", "js/in-study-saved-0123abcd.js", "js/in-home-99999999.js", "js/practice.js", "js/app.js", "css/in-0123abcd.js"].filter(keep), ["js/in-home-0123abcd.js", "js/in-study-saved-0123abcd.js"]);
 });
 test("publishing: what is there with the same content is not sent again, and an app of more files than one call takes goes out by its changes", () => {
   const sum = (x) => createHash("sha256").update(x).digest("hex");

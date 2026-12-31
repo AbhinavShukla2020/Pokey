@@ -59,7 +59,7 @@ const lost = async () => [...new Set((await call("__log")).filter((x) => x.statu
         // Whatever it may still import is there and fits what it has.
         const kept = fs.readdirSync(path.join(AFTER, "js")).filter((f) => !fs.existsSync(path.join(NEW, "js", f)));
         const bad = await p.evaluate((l) => Promise.all(l.map((f) => import(new URL("js/" + f, document.baseURI).href).then(() => null, (e) => `${f}: ${e.message}`))).then((r) => r.filter(Boolean)), kept);
-        ok(kept.length > 100 && !bad.length, `${kind}: it can load all of the ${kept.length} modules that stayed ${bad.slice(0, 4).join(" | ")}`);
+        ok(kept.length > (fs.existsSync(path.join(OLD, "js/practice.js")) ? 100 : 30) && !bad.length, `${kind}: it can load all of the ${kept.length} modules that stayed ${bad.slice(0, 4).join(" | ")}`);
         const none = await lost();
         ok(!none.length, `${kind}: nothing it asks for is missing ${none.slice(0, 6).join(" ")}`);
         await again.click();

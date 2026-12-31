@@ -81,7 +81,7 @@ A training writes `bot/data/cache/night*.bp`.
 5. `trainer/jobs.sh test`. Every stored flop is opened and checked against the ranges.
 6. Commit `bot/data/blueprint.bin` and `trainer/web/data`, then `trainer/hosted.sh OUT_DIR` (it copies what is
    committed, and writes charts, flops and pots there as readable JSON in place of the `.bin` files; it stops if they do not come out the same to the
-   last byte). A publish call takes 256 paths, added and removed ones together, and 64 MB. `node trainer/batches.mjs OUT_DIR LIVE` prints the calls: send them in that order, each
+   last byte). A publish call takes 256 paths, added and removed ones together, and 64 MB. `node trainer/batches.mjs OUT_DIR LIVE --later OLD_INDEX` prints the calls: send them in that order, each
    with its `add` as files and its `remove` as they stand (LIVE is what the host's `list_files` answers, saved as it came; by its sums everything that has not changed stays out). New data goes first, `index.html` comes in one call with the
    app, old files leave with it or after it, so neither the old page nor the new one ever lacks a file. It refuses where that cannot be done within the 512 files and 256 MiB of a version, old and new counted together. The files of `data/` with a sum in their name have new names whenever their content is new. Take away
    those of the release before the last one (`remove`), not of the last one, which a page that is still open may ask for. **The first time after the change to
@@ -102,13 +102,13 @@ RUN is the folder of the solver job (`flops/`, `ledger.jsonl`), LIVE the answer 
     node --test trainer/test/library/*.test.mjs trainer/test/speed/packs.test.mjs trainer/test/study/*.test.mjs
     git add trainer/web/data && git commit                  # hosted.sh takes what is committed
     trainer/hosted.sh OUT_DIR | wc -l                       # files: at most 512, and 256 MiB (du -sm OUT_DIR)
-    node trainer/batches.mjs OUT_DIR LIVE                   # the publish calls
+    node trainer/batches.mjs OUT_DIR LIVE --later OLD_INDEX # the publish calls; OLD_INDEX: the index.html that is live
 
 "Turn cards" in Study does not grow with it: its figures need every turn solved (`turns.mjs`). It says how many flops they rest on, which stays true.
 
 **When a folder of `data/` gets new names for all its files** (`SWITCHED` in `pack.mjs`), do one or two folders a release, since old and new files stand together for a moment. Run `batches.mjs` on
-the real LIVE first. **The release in which the modules go into bundles** (once): `node trainer/batches.mjs OUT_DIR LIVE --later OLD_INDEX`, where OLD_INDEX
-is the index.html that is live. The single modules that an open page may still ask for then stay for one release; the next one, without `--later`, takes them away. `test/speed/screens.test.cjs` looks at both.
+the real LIVE first. **At every release:** `node trainer/batches.mjs OUT_DIR LIVE --later OLD_INDEX`, where OLD_INDEX
+is the index.html that is live. The files of modules have new names whenever a module has changed; those that an open page may still ask for stay for one release, and what the release before it left goes. `test/speed/screens.test.cjs` looks at both.
 
 ### The flop library
 

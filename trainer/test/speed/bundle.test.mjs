@@ -52,6 +52,16 @@ test("joined modules do what they did: names that hide others, names two modules
     }
   } finally { fs.rmSync(dir, { recursive: true }); }
 });
+test("a release in which a module has changed shares no file but app.js with the one before; the same modules give the same files", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pokey-bundle-"));
+  try {
+    const make = (more) => { for (const [f, t] of Object.entries({ ...APP, ...more })) fs.writeFileSync(path.join(dir, f), t); return Object.keys(JSON.parse(run(dir, ', { home: ["app.js"] }')).files).sort(); };
+    const was = make();
+    assert.ok(was.length > 2 && was.every((f) => f === "app.js" || /^in-[\w-]+-[0-9a-f]{8}\.js$/.test(f)), was.join());
+    assert.deepEqual(make(), was);
+    assert.deepEqual(make({ "far.js": `${APP["far.js"]} export const more = 1;` }).filter((f) => was.includes(f)), ["app.js"]);
+  } finally { fs.rmSync(dir, { recursive: true }); }
+});
 test("what it does not know stops it", () => {
   for (const [bad, says] of [['export default 1;', /ExportDefaultDeclaration/], ['const f = "./a.js"; import(f);', /worked out/], ['import { nobody } from "./a.js"; nobody();', /has no nobody/], ['import x from "node:fs";', /a default import/]]) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pokey-bundle-"));

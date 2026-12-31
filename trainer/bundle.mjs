@@ -6,6 +6,7 @@
 // Node brings the parser it uses itself, which is why this needs --expose-internals. What it does not know stops it, and nothing is written.
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { SCREENS } from "./loads.mjs";
@@ -19,6 +20,8 @@ export const MOST = [8, 40];
 /** What opens a screen counts for more than a panel that somebody may open there. */
 const SCREEN = 6;
 const FIRST = "app.js"; // index.html names it, and start.js looks for it
+/** Stands for the mark of the release in the names of the files, until everything is written. */
+const MARK = "-@release@";
 
 let acorn;
 const parser = () => {
@@ -177,8 +180,9 @@ export function join(texts, screens = SCREENS, most = MOST) {
   const where = new Map();
   for (const l of files) {
     const later = new Set(Object.values(mods).flatMap((m) => m.later.map((x) => x.of)));
-    // "in-" before the name: a page of the version before may still ask for js/practice.js, which must not be something else by then.
-    const name = l.includes(FIRST) ? FIRST : "in-" + (l.filter((f) => later.has(f)).sort((a, b) => mods[b].text.length - mods[a].text.length)[0] || [...l].sort((a, b) => mods[b].text.length - mods[a].text.length)[0]);
+    // "in-" before the name: a page of the version before may still ask for js/practice.js, which must not be something else by then. And the mark of the release after it: which
+    // modules share a file, and the names they give each other, are others in every release, so a page that is still open must never be handed a file of the next one.
+    const name = l.includes(FIRST) ? FIRST : "in-" + (l.filter((f) => later.has(f)).sort((a, b) => mods[b].text.length - mods[a].text.length)[0] || [...l].sort((a, b) => mods[b].text.length - mods[a].text.length)[0]).replace(/\.js$/, `${MARK}.js`);
     l.forEach((f) => where.set(f, name));
   }
   /** Where an export really is: [module, its name there], or [module, "*"]. */
@@ -252,7 +256,10 @@ export function join(texts, screens = SCREENS, most = MOST) {
     ].join("\n") + "\n";
     parser().parse(out[name], { ecmaVersion: "latest", sourceType: "module" }); // a name that is there twice stops it here
   }
-  return { files: out, where };
+  if (Object.values(texts).some((t) => t.includes(MARK))) throw new Error(`a module has ${MARK} in it`);
+  const mark = "-" + createHash("sha256").update(JSON.stringify(out)).digest("hex").slice(0, 8);
+  const named = (t) => t.replaceAll(MARK, mark);
+  return { files: Object.fromEntries(Object.entries(out).map(([f, t]) => [named(f), named(t)])), where: new Map([...where].map(([f, w]) => [f, named(w)])) };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {

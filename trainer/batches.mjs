@@ -106,10 +106,13 @@ export function plan(files, live = new Map(), { call = CALL, most = VERSION, all
 
 /**
  * --later OLD_INDEX: modules of the version before that a page only asks for when a screen is opened stay at the host, so that a page which is still open finds them. The ones
- * it opened with it has. For a release in which modules change their names; the one after it, without --later, takes them away. OLD_INDEX: the index.html that is live.
+ * it opened with it has. OLD_INDEX: the index.html that is live. Needed at every release: the files of modules (bundle.mjs) have new names whenever a module has changed. Of a page with such files
+ * all of its own stay, known by the mark in their names, and what an earlier release left goes.
  */
 export const laterOnes = (page) => {
   const first = new Set([...page.matchAll(/rel="modulepreload" href="(js\/[\w-]+\.js)"/g)].map((m) => m[1]));
+  const mark = [...first].map((f) => /^js\/in-[\w-]+(-[0-9a-f]{8}\.js)$/.exec(f)?.[1]).find(Boolean);
+  if (mark) return (f) => f.startsWith("js/in-") && f.endsWith(mark);
   return (f) => /^js\/[\w-]+\.js$/.test(f) && !first.has(f);
 };
 
