@@ -32,7 +32,7 @@ Practice needs right answers of both kinds: a pot where fewer than five hands ar
 
 ## Results, December 30, 2026
 
-Marks: `vs-threebet-marks.tsv`; scripts: `vs-threebet/` (paths in `lib.py` have to be set, they need the flop files). The Modal run was still going, so its finished flops were read once.
+Marks: `vs-threebet-marks.tsv`; scripts: `vs-threebet/`; `redo.sh` there does all of it again with other flops, and says which marks changed. The Modal run was still going, so its finished flops were read once.
 
 | Pot | Flops | Hands | Call | Fold | Close | Chart calls that are clear folds | Halves of the flops apart |
 |---|---|---|---|---|---|---|---|
@@ -47,3 +47,25 @@ Marks: `vs-threebet-marks.tsv`; scripts: `vs-threebet/` (paths in `lib.py` have 
 - **Dealt** are clear hands that the chart 4-bets under 10% of the time. v BB: call AQs ATs 88 77 55 33, fold J8s J7s J5s J2s Q6s Q5s 96s T6s. v SB: call AJs KQs KJs 99 77 33, fold Q8s Q7s J8s J7s 96s 86s 75s.
 - **Not covered:** hands the chart folds outright (KTo, JTo, A5o ...) have no value here. Practice does not ask them; elsewhere the chart's own answer stands as before.
 - **Not hard.** By `habits.js` none of the 27 is a hard hand: 11 catch one of the three simple players, 16 none.
+
+## Hard hands: the plan, written down before anything was counted (December 30, 2026)
+
+The simple players before the flop (`habits.js`) judge a hand as if it were dealt a moment ago. Whoever faces a 3-bet has already picked the hand to raise with, and has other habits.
+
+**What was known by then, and it matters:** the 27 clear hands and their answers, and that none is hard for the three players of today. So the players below cannot be called blind. To keep them from being fitted, they are the four habits the task itself named as examples, plus the player who goes by looks, unchanged. Nobody was added, left out or redrawn after a look at whom they catch.
+
+Five players, as many as after the flop:
+1. *looks*: plays what looks good (the chart by look used everywhere before the flop).
+2. *attached*: calls with whatever it opened that is suited or a pair.
+3. *scared*: folds all but the best: tens or better, AK and AQ.
+4. *pairs*: never folds a pair, and else goes on only with AK and AQ.
+5. *pretty*: with the last word after the flop, calls with hands that look pretty: a suited ace, two suited cards next to each other or with one rank between them, two cards of ten or higher. Small pairs are not pretty. Without the last word it does as *scared*.
+
+QQ or better and AK they raise again, as today.
+
+**Hard** stays what it is everywhere: the grade is clear and at least half of the players are wrong, so three of the five. It holds for the opener against one 3-bet with nobody else in, for every opener and 3-bettor. If nothing or hardly anything comes out as hard, that is the result, and the drill goes on saying so.
+
+### What came out
+
+**None of the 27 is hard.** Each hand catches at most two of the five players: the pairs and the pretty calls catch *scared* and one other, the folds catch *attached*, and 75s and 86s *pretty* as well. Only one hand (AQs v BB) now catches nobody, where 16 did before, so the drill deals fewer dull hands on Adapts. Nothing was changed after the count.
+Why: the clear hands are the ends of the range. Those that would fool most players are close, and close hands are not graded.
