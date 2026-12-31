@@ -63,11 +63,11 @@ export function changes({ here }) {
 /** Do steps `a` begin with `b`? */
 const begins = (a, b) => b.every((x, i) => a[i] === x);
 const CHANGED = 0.005;
-/** The decisions of the other player on the way to ours or behind it where their play is not the solver's any more, those next to ours first: [{steps, before, acts, mix, came, by}]. */
+/** The decisions of the other player on the way to ours or behind it where their play is not the solver's any more, the one we answer first, then those next to ours: [{steps, before, acts, mix, came, by}]. */
 export function theirs(r, at) {
   return r.foe.map((x) => ({ ...x, before: x.steps.length < at.length && begins(at, x.steps), by: total(x.mix[0].map((q, i) => Math.abs(q - x.mix[1][i]))) / 2 }))
     .filter((x) => (x.before || begins(x.steps, at)) && x.by >= CHANGED && Math.max(...x.came) >= 0.02)
-    .sort((x, y) => Math.abs(x.steps.length - at.length) - Math.abs(y.steps.length - at.length) || y.by - x.by);
+    .sort((x, y) => (y.steps.length === at.length - 1 && y.before) - (x.steps.length === at.length - 1 && x.before) || Math.abs(x.steps.length - at.length) - Math.abs(y.steps.length - at.length) || y.by - x.by);
 }
 
 const points = (x) => Math.round(x * 100);

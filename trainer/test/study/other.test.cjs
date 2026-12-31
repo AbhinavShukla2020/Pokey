@@ -14,7 +14,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.goto(url + "#study");
     await p.waitForSelector(".sf-flops button");
     const go = (steps) => p.evaluate(async (steps) => (await import("/js/app.js")).go("study", { mode: "flops", id: "btn-bb-Ks8c3d", steps }), steps);
-    await go([0, 1, 1, "5h", 0, 0]);
+    await go([0, 1, 1, "5h", 0]);
     await p.waitForFunction(() => /to act on the turn/.test(document.querySelector(".wk-more")?.textContent || ""));
     ok(!(await p.locator(".other-open").count()), at("not before the river"));
     await go([0, 1, 1, "5h", 0, 0, "Jc", 1]);
@@ -40,8 +40,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForFunction((t) => document.querySelector(".other-play.now .num")?.innerText !== t, was);
     ok(true, at("another step, another answer"));
     await dlg.getByRole("button", { name: "Close" }).click();
-    ok(!(await dlg.count()), at("closed, it is gone"));
-    ok(await p.evaluate(() => JSON.stringify({ ...localStorage })) === before, at("nothing is written down"));
+    await dlg.waitFor({ state: "detached" });
+    ok(true, at("closed, it is gone"));
+    const [was0, now0] = [JSON.parse(before), await p.evaluate(() => ({ ...localStorage }))];
+    const wrote = Object.keys({ ...was0, ...now0 }).filter((k) => was0[k] !== now0[k] && !/meta[:/]study$/.test(k)); // Study's own list of spots looked at
+    ok(!wrote.length, at(`nothing is written down${wrote.map((k) => ` | ${k}: ${was0[k]} -> ${now0[k]}`).join("").slice(0, 600)}`));
   }
   await b.close();
   console.log(failed ? `${failed} failed` : "all passed");
