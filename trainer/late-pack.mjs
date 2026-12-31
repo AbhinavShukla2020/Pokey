@@ -302,11 +302,28 @@ function chosen(l, most) {
   }
   return out;
 }
+/** No answer of a drill much more often than its share in DRILLS, or always giving that one would win: a drill leaves out what it has too much of, first where that also is the opposite of the look. */
+function evened(l) {
+  const random = rng(SEED + 2);
+  const hands = l.flatMap((x) => x.hands).map((h) => [random(), h]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  for (const [d, cells] of Object.entries(DRILLS)) {
+    const share = {};
+    for (const [k, w] of Object.entries(cells)) share[k.split(" ")[0]] = (share[k.split(" ")[0]] || 0) + w;
+    const by = Object.fromEntries(Object.keys(share).map((k) => [k, hands.filter((h) => h.ids.includes(d) && h.best === k)]));
+    const whole = Math.min(...Object.entries(share).map(([k, w]) => by[k].length / w));
+    for (const [k, w] of Object.entries(share)) {
+      const over = by[k].length - Math.ceil(1.1 * w * whole);
+      const off = by[k].sort((a, b) => (a.best === a.seems) - (b.best === b.seems)).slice(0, Math.max(0, over));
+      for (const h of off) h.ids = h.ids.filter((id) => id !== d);
+    }
+  }
+  return l.map((x) => ({ ...x, hands: x.hands.filter((h) => h.ids.length) }));
+}
 async function write() {
   const o = new Set(outs().out);
   const most = Number(a3) || Infinity;
   const every = lines().filter((x) => x.hands).map((x) => ({ ...x, hands: x.hands.filter((h) => !o.has(h.name)) })).filter((x) => x.hands.length);
-  const l = most < Infinity ? chosen(every, most) : every;
+  const l = evened(most < Infinity ? chosen(every, most) : every).filter((x) => x.hands.length);
   const names = new Set();
   const dir = new URL("./web/data/late/", import.meta.url);
   const own = [];
