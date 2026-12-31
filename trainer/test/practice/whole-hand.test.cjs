@@ -82,6 +82,35 @@ const HANDS = 90; // checking was named after 40 hands when it was counted
     came.rows = await p.locator(".pr-review .pr-list button").count();
     came.after = await p.evaluate(() => import("/js/store.js").then((s) => s.get("meta", "practice-open").q));
   }
+  // On Hard, always betting: when the hand has gone on with another play than the player's own, that is still said after a reload, and the end has no result.
+  await p.evaluate(() => import("/js/settings.js").then((s) => s.setSetting("hardness", "hard")));
+  let went = null;
+  for (let go = 0; go < 40 && !went; go++) {
+    await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { mode: "hand" })));
+    for (let k = 0; k < 14; k++) {
+      await p.waitForFunction(() => document.querySelector(".acts .act") || document.querySelector(".pr-next"));
+      if (await p.locator(".pr-next").count()) break;
+      await p.waitForTimeout(320);
+      const note = (await p.locator(".pr-went").count()) ? await p.innerText(".pr-went") : "";
+      if (!went && /went on/.test(note)) {
+        await p.waitForTimeout(500);
+        await p.reload();
+        await p.waitForSelector("#rail");
+        await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { mode: "hand", resume: true })));
+        await p.waitForSelector(".acts .act");
+        went = { note, after: (await p.locator(".pr-went").count()) ? await p.innerText(".pr-went") : "" };
+        await p.waitForTimeout(320);
+      }
+      const l = await p.locator(".acts .act").allInnerTexts();
+      const at = (...r) => r.map((x) => l.findIndex((y) => x.test(y))).find((i) => i >= 0) ?? 0;
+      await p.locator(".acts .act").nth(went ? at(/^Check/, /^Call/) : k ? at(/^Bet/, /^Raise/, /^Call/) : at(/^Raise to 2/, /^Call/)).click();
+      await p.waitForTimeout(80);
+    }
+    await p.waitForTimeout(300);
+    if (went) went.end = [await p.innerText(".pr-stage .pr-spot"), await p.innerText(".pr-side")].join(" ");
+  }
+  ok("a hand that went on with another play says the same after a reload", () => assert.ok(went && went.after === went.note, JSON.stringify(went)));
+  ok("and its end tells no result, and why", () => { assert.match(went?.end || "", /No result|stops here/); assert.ok(went.end.includes(went.note.trim()) || /stops here/.test(went.end), JSON.stringify(went)); });
   ok("a hand left on the flop comes back with the same figures", () => assert.equal(came?.now, came?.was));
   ok("and its end tells the answers from before, too", () => assert.ok(came?.rows > 1, JSON.stringify(came)));
   ok("a hand that is over is not asked again", () => assert.equal(came?.after, null));

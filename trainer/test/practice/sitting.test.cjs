@@ -1,12 +1,13 @@
 // NODE_PATH=<playwright>/node_modules URL=http://localhost:PORT/ node sitting.test.cjs   What a sitting does over many hands: a missed idea comes
-// back after a few hands with other cards, the summary deals the missed hands again without counting them, and coming back from Study shows the answer that was left.
-const { chromium } = require("playwright");
+// back after a few hands with other cards, the summary deals the missed hands again without counting them, and coming back from Study shows the answer that was left, or the summary as it stood. ENGINE=webkit for Safari's engine.
+const engine = require("playwright")[process.env.ENGINE || "chromium"];
 const url = process.env.URL || "http://localhost:8123/";
 let failed = 0;
+const NUMS = '.pr details:is(.co-nums, [data-fold="numbers-hand"])'; // the row with the numbers, before and since the rows under an answer
 const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await engine.launch();
   for (const [w, height] of [[390, 844], [1280, 800]]) {
     const at = `at ${w}`;
     const ctx = await b.newContext({ viewport: { width: w, height }, reducedMotion: "reduce", hasTouch: w < 900 });
@@ -31,8 +32,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     };
     const onward = () => p.evaluate(() => (document.querySelector(".pr-on .quiet") || document.querySelector(".pr-next")).click());
     await go({ drill: "open" });
-    const backs = [];
-    for (let i = 0; i < 40 && !backs.length; i++) {
+    const backs = []; // about one open in ten is a real miss, so 40 hands were too few once in 25 runs
+    for (let i = 0; i < 100 && !backs.length; i++) {
       await answer(-1);
       const line = await p.evaluate(() => document.querySelector(".pr-soon")?.textContent || "");
       if (line) backs.push({ i, line, now: (await stored()).at(-1), low: await p.evaluate(() => document.querySelector(".pr-soon").getBoundingClientRect().bottom > innerHeight) });
@@ -61,6 +62,37 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.click(".pr-end");
     await p.waitForSelector(".pr.over");
     ok(await p.locator(".pr-replay").count(), `the summary offers the missed hands ${at}`);
+    // An answer opened from the summary, its spot in Study and back: the answer as it stood, then the summary at the same place.
+    const row = p.locator(".pr-list button").last();
+    /** Every part that can be scrolled, a good way down: a short screen, so that there is something to scroll. */
+    const down = () => p.evaluate(() => { scrollTo(0, 90); document.querySelectorAll(".pr, .pr *").forEach((x) => /auto|scroll/.test(getComputedStyle(x).overflowY) && (x.scrollTop = 90)); return [document.documentElement, ...document.querySelectorAll(".pr, .pr *")].every((x) => x.scrollHeight < x.clientHeight + 2 || !(x === document.documentElement || /auto|scroll/.test(getComputedStyle(x).overflowY))); });
+    await p.setViewportSize({ width: w, height: w < 900 ? 560 : 520 });
+    await p.waitForTimeout(300);
+    const short = await down(); // a run with few misses may fit whole
+    const spot = () => p.evaluate(() => [scrollY, ...[...document.querySelectorAll(".pr, .pr *")].filter((x) => x.scrollTop > 0).map((x) => x.scrollTop)].join());
+    const sums = () => p.evaluate(() => document.querySelector(".pr").innerText.length);
+    const [stood, long] = [await spot(), await sums()];
+    await row.evaluate((x) => x.click());
+    await p.waitForSelector(".pr.done .pr-next");
+    await p.locator(NUMS).locator("> summary").first().click();
+    await p.waitForTimeout(400);
+    await down();
+    await p.waitForTimeout(200);
+    const [answerLeft, there] = [await cards(), await spot()];
+    await p.locator(".pr-study").evaluate((x) => x.click());
+    await p.waitForFunction(() => location.hash === "#study" && document.querySelector(".screen.study")?.innerText.length > 50);
+    await p.waitForTimeout(500);
+    await p.goBack();
+    await p.waitForSelector(".pr.done .pr-next");
+    await p.waitForTimeout(400);
+    ok((await cards()) === answerLeft && (await p.locator(NUMS).first().getAttribute("open")) !== null && (await spot()) === there && /[1-9]/.test(there), `back from Study the answer from the summary stands as it was ${at}: ${there} ${await spot()}`);
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/back-${process.env.ENGINE || "chromium"}-${w}.png` });
+    await p.locator(".pr-next").click();
+    await p.waitForSelector(".pr.over .pr-replay");
+    await p.waitForTimeout(300);
+    ok((await sums()) === long && (await spot()) === stood && (short || /[1-9]/.test(stood)), `and then the summary at the same place ${at}: ${stood} ${await spot()}`);
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/back-sum-${process.env.ENGINE || "chromium"}-${w}.png` });
+    await p.setViewportSize({ width: w, height });
     const [before, first] = [(await stored()).length, await p.evaluate(() => [...document.querySelectorAll(".pr-list button")].length)];
     await p.click(".pr-replay");
     await answer(0);
@@ -80,6 +112,17 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     }
     const hard = (await stored()).slice(before);
     ok(hard.length === n - before && hard.every((x) => x.hc), `on Hard every answer is one to a hard hand, ${again ? "also one that came back" : "none came back"} ${at}: ${hard.length}`);
+    // Once more from a summary, and out of it: the list of drills, and nothing of the run is left behind.
+    if (!(await p.locator(".pr.over").count())) await p.click(".pr-end");
+    await p.locator(".pr-list button").first().click();
+    await p.locator(".pr-study").evaluate((x) => x.click());
+    await p.waitForFunction(() => location.hash === "#study");
+    await p.waitForTimeout(400);
+    await p.goBack();
+    await p.waitForSelector(".pr.done .pr-next");
+    await p.locator(".pr-next").click();
+    await p.locator(".pr-dock .btn", { hasText: "All drills" }).click();
+    ok(await p.waitForSelector(".pr-day", { timeout: 8000 }).then(() => true, () => false), `All drills still leads to the list ${at}`);
     ok(!errs.length, `no errors ${at} ${errs.slice(0, 2).join(" ")}`);
     await ctx.close();
   }

@@ -232,6 +232,7 @@ function crowdAdvice(f) {
     }
     if (!f.facing && f.better >= 0.57 && f.ahead <= 0.44 && f.ev[f.main] - f.ev[best(f, "check")] < 0.1 * f.pot) return is("crowd bluff", best(f, "check"), ["calls", "crowd"], "Check. A bluff has to get past everybody, and somebody here often calls.");
   }
+  if (main.k === "check" && f.street === 3 && f.foes > 1 && f.ahead <= 0.18) return is("crowd check", f.main, ["calls", "crowd"], `${SAME} A bluff into several players works even less when they often call too much.`, { same: true });
   // A call that earns next to nothing already, against a big bet that several players could have.
   if (main.k === "call" && f.street >= 2 && f.size >= BIG && f.ev[f.main] < 0.03 * f.pot) return is("crowd fold", best(f, "fold"), ["honest", "crowd"], `Fold more often. A big ${STREET[f.street]} bet into several players is rarely a bluff at these stakes.`);
   return null;

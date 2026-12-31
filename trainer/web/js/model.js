@@ -216,8 +216,10 @@ export const slight = (d, i) => (roughSizes(d) ? 0 : d.street > 1 && !d.limits &
 const WAS = [0, 0.005, 0.005, 0.0015];
 export const tooFine = (a) => a?.s > 0 && a.off === undefined && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && !(a.np > 2) && !/^mw/.test(a.k)
   && a.l / a.pot < SPREAD[a.s] * Math.max(WAS[a.s], (a.d !== "play" && a.ac) || 0);
+/** Of a hand with plays whose verdict longer solves of a river did not repeat (`d.again`, from `wide` in multiway-lib.js; bot/eval/RIVER-STEADY.md). How far such a play is behind is then not known, so it is neither close nor wrong. */
+export const AGAIN = "Solved again for longer, this hand came out differently";
 /** What is said instead of a cost where there is no grade. `say` writes an amount of big blinds. */
-export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.under ? `A ${g.under} is right here, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and we cannot tell well enough which size is right, so this` : g.anySize ? "Which size is best cannot be told here, so this" : g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.led ? "After this turn it is not sure enough who holds what on the river, so this" : g.thin ? "The solver does this only now and then with this hand: too seldom to call it right, and it loses too little to call it wrong, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${rangesSay(g)}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
+export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.again ? `${AGAIN}, so this` : g.under ? `A ${g.under} is right here, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and we cannot tell well enough which size is right, so this` : g.anySize ? "Which size is best cannot be told here, so this" : g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.led ? "After this turn it is not sure enough who holds what on the river, so this" : g.thin ? "The solver does this only now and then with this hand: too seldom to call it right, and it loses too little to call it wrong, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${rangesSay(g)}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
 /** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
 export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 /** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
@@ -337,13 +339,13 @@ export function noisy(d, i) {
 }
 /**
  * With several players (`limits`): an action of another kind that cannot be told from this answer, or -1. An answer that loses more
- * than its limit is wrong for certain, so it has none.
+ * than its limit is wrong for certain, so it has none. A play whose cost is open (`d.open`, SELDOM in multiway-lib.js) is no rival of another one.
  */
 export function rival(d, i) {
   const best = Math.max(...d.ev);
-  const near = (j) => best - d.ev[j] <= d.limits[j];
+  const near = (j) => best - d.ev[j] <= d.limits[j] + 1e-6; // values are rounded: the line of grade()
   if (!d.acts[i] || !near(i)) return -1;
-  return d.ev.reduce((m, e, j) => (kindOf(d.acts[j]) !== kindOf(d.acts[i]) && near(j) && (m < 0 || e > d.ev[m]) ? j : m), -1);
+  return d.ev.reduce((m, e, j) => (kindOf(d.acts[j]) !== kindOf(d.acts[i]) && near(j) && !d.open?.includes(j) && (m < 0 || e > d.ev[m]) ? j : m), -1);
 }
 /**
  * After the flop with two players: a line the solver seldom takes. An action below this share of the range that takes it is hardly
@@ -495,6 +497,7 @@ export function fair(d, i) {
  */
 export function grade(d, i, opt = {}) {
   const g = gradeAll(d, i, opt);
+  if (d.again && !counts(g)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, again: true };
   return opt.simple || !(d.street > 1) || !d.ev || d.limits || d.marks || d.multi || g.deep || !isAggro(d.acts[i]) || sizesLike(d, i).length < 2 ? g : bySize(d, i, g);
 }
 /** Whether to bet, and how much: where the kind of play is right, a size of it is judged only by the rule that was tested for sizes. Elsewhere it is neither right nor wrong (`anySize`), but for the size the solver takes most. `wrongSize`: the grade is about the size alone, the play was right. */
@@ -571,6 +574,8 @@ function gradeAll(d, i, opt = {}) {
   const g = graded(d, i, opt);
   const tied = (g.score < 100 || unmeasured(d, i)) && tiedBy(d, i);
   if (tied) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, tied };
+  // A pot with a wider line of its own (OWN_DOUBT in multiway-lib.js): more doubt never makes a wrong play a good one, it only takes the mark away.
+  if (d.usual && g.score === 100 && graded({ ...d, limits: d.usual }, i, opt).score < 100) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: g.loss };
   const fold = d.acts?.[i]?.t === "f";
   if (g.score < 60 && ((d.lean === "tight" && fold) || (d.lean === "loose" && !fold))) return { ...g, grade: "inaccuracy", score: 60 };
   return g;
@@ -585,13 +590,15 @@ export function closeSize(d, i, g) {
 function graded(d, i, { simple = false } = {}) {
   simple ||= roughSizes(d);
   const first = i;
-  let { freq, ev, limits } = d; // limits: multiway pots know for every action how far, in bb, its value can be trusted
+  let { freq, ev, limits, open } = d; // limits: multiway pots know for every action how far, in bb, its value can be trusted
   if (simple) {
     const groups = byKind(d);
     i = groups.findIndex((x) => x.all.includes(i));
     freq = groups.map((x) => sum(x.all.map((j) => d.freq[j])));
-    ev = ev && groups.map((x) => Math.max(...x.all.map((j) => d.ev[j])));
-    limits = limits && groups.map((x) => Math.max(...x.all.map((j) => d.limits[j])));
+    const known = (x) => (d.open && x.all.some((j) => !d.open.includes(j)) ? x.all.filter((j) => !d.open.includes(j)) : x.all);
+    ev = ev && groups.map((x) => Math.max(...known(x).map((j) => d.ev[j])));
+    limits = limits && groups.map((x) => Math.max(...known(x).map((j) => d.limits[j])));
+    open = d.open && groups.flatMap((x, k) => (x.all.every((j) => d.open.includes(j)) ? [k] : []));
   }
   const f = freq[i];
   const top = Math.max(...freq);
@@ -611,7 +618,7 @@ function graded(d, i, { simple = false } = {}) {
     if (g === "best" && share > Math.max(0.01, m)) g = "good";
     if (d.street === 3 && !limits && GRADES[g].score === 100 && thinRight(d.freq, d.acts, first)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, thin: true };
     const same = (k) => (limits ? tell(k) : slight(d));
-    const close = GRADES[g].score === 100 && share < same(i) && ev.filter((x, k) => (best - x) / base < same(k)).length > 1;
+    const close = GRADES[g].score === 100 && share < same(i) && ev.filter((x, k) => (k === i || !open?.includes(k)) && (best - x) / base < same(k)).length > 1;
     return { grade: g, loss, share, score: GRADES[g].score, ...(close && { close }) };
   }
   // First in, where the hand was measured: that decides and not how often the chart does it. The lines are those above.
@@ -658,7 +665,7 @@ export function attempt(d, i, extra = {}) {
     t: Date.now(), k: d.key, d: d.drill, s: d.street, c: d.hero.cards, b: d.board, p: d.seats[d.hero.seat].name,
     a: i, acts: d.acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")), f: d.freq.map((x) => Math.round(x * 100)), e: d.ev && d.ev.map((x) => Math.round(x * 100) / 100),
     g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: d.pot, n: d.title,
-    ...(d.street && margin(d) > 0.005 && { ac: Math.round(margin(d) * 1e4) / 1e4 }), ...(d.street > 0 && !d.limits && { off: Math.round(reached(d) * 1e4) / 1e4 }), ...(g.close && { cl: 1 }), ...(isHint(d) && { hint: 1 }), ...(d.opened && { opened: d.opened }), ...(d.hard !== undefined && { hd: d.hard }), ...(d.worth && { fi: fineOf(d) }), ...(d.step && { st: d.step }), ...openKept(d, i, g), ...(d.street && d.toCall > 0 && { tc: Math.round(d.toCall * 100) / 100 }), ...extra,
+    ...(d.street && margin(d) > 0.005 && { ac: Math.round(margin(d) * 1e4) / 1e4 }), ...(d.street > 0 && !d.limits && { off: Math.round(reached(d) * 1e4) / 1e4 }), ...(g.close && { cl: 1 }), ...(isHint(d) && { hint: 1 }), ...(d.opened && { opened: d.opened }), ...(d.hard !== undefined && { hd: d.hard }), ...(d.worth && { fi: fineOf(d) }), ...(d.step && { st: d.step }), ...(d.odd && { od: 1 }), ...openKept(d, i, g), ...(d.street && d.toCall > 0 && { tc: Math.round(d.toCall * 100) / 100 }), ...extra,
   };
 }
 /** What a stored answer says where the play was right and nobody can tell which size is best (size-mark.js). "unsure" alone counts for nothing, then and later. */

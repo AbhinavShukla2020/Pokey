@@ -102,13 +102,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok((await p.locator(".strip .st").count()) >= 10, at("preflop and postflop share the strip"));
     ok((await p.locator(".strip .st.wait").count()) === 1, at("the turn waits at the end of the line"));
     ok(await p.evaluate(() => { const s = document.querySelector(".strip").getBoundingClientRect(), n = document.querySelector(".st.now").getBoundingClientRect(); return n.left >= s.left - 1 && n.right <= s.right + 1; }), at("the current column is in view"));
-    await tap('.tabs button:has-text("Breakdown")');
+    await tap('.tabs button:has-text("All hands")');
     ok(await see(".kinds", "Value[\\s\\S]*equity"), at("hand types with equity"));
     const shares = await p.locator(".kind:not(.sub) .kind-top .num").allInnerTexts();
     ok(Math.abs(shares.reduce((t, x) => t + parseFloat(x), 0) - 100) < 2, at("hand types add up to the range"));
     await tap(".kind >> nth=0");
     ok((await p.locator(".fchip").count()) === 2 && (await p.locator(".grid13 .dim").count()) > 5, at("a hand type filters the chart"));
-    await tap('.tabs button:has-text("Overview")');
+    await tap('.wk-more .tabs button:has-text("More")');
     ok(await see(".over h3", "filtered hands"), at("the totals follow the filter"));
     await tap(".mode >> nth=0");
     await tap('.suitset button[aria-label="Higher card: Hearts"]');
@@ -131,6 +131,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await p.hover('.grid13 [data-k="154"]');
       ok(/KK[\s\S]*EV[\s\S]*Equity/.test(await text(".hover")), at("hovering tells a hand's numbers"));
       await p.mouse.move(1, 1);
+      await p.evaluate(() => scrollTo(0, 0)); // the filters above scrolled down; from there a hand shows its numbers in the Hands tab beside the chart, and the page does not jump
     }
     await tap('.grid13 [data-k="154"]');
     ok((await p.locator(".combo-tiles .combo").count()) === 6, at("a hand shows its suit combinations"));
@@ -157,11 +158,12 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('.lens .seg button:has-text("BB")');
     ok((await p.getAttribute(".study .grid13", "aria-label")) === "BB's hands", at("the other player's chart"));
     await tap('.lens .seg button:has-text("BTN")');
-    await tap('.tabs button:has-text("Runouts")');
+    await tap('.wk-more .tabs button:has-text("More")');
+    await tap('.subs button:has-text("Runouts")');
     await tap('.run-top button:has-text("Equity")');
     ok(await see(".best", "Best for BTN"), at("every next card has a figure"));
     ok((await p.locator(".run small:not(:empty)").count()) === 49, at("49 cards are marked"));
-    await tap('.tabs button:has-text("Equity")');
+    await tap('.subs button:has-text("Equity")');
     ok(await see(".buckets", "Best hands[\\s\\S]*Very weak"), at("strong and weak hands of both players"));
     const strong = (await p.locator(".bk b.num").allInnerTexts()).map(parseFloat);
     ok([0, 1].every((q) => Math.abs(strong.filter((_, i) => i % 2 === q).reduce((t, x) => t + x, 0) - 100) < 2), at("they add up to each range"));
@@ -187,7 +189,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await now("BB"), at("an option in the strip is followed"));
     ok(await see(".over", "BB, whole range[\\s\\S]*BB never has KK"), at("a hand the next player cannot have gives way to the whole range"));
     await tap('.grid13 [data-k="154"]');
-    await tap('.tabs button:has-text("Overview")');
+    await tap('.wk-more .tabs button:has-text("More")');
     if (!phone) {
       await p.keyboard.press("z");
       ok(await now("BTN"), at("undo"));
@@ -215,7 +217,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await see(".wk-main", "Pick the turn card") && (await p.locator('.st-act[aria-pressed="true"]:has-text("Check")').count()) === 2, at("one tap checks through to the next card"));
     await p.keyboard.press("Backspace");
     await now("BTN");
-    await tap('.tabs button:has-text("Quiz")');
+    await tap('.wk-more .tabs button:has-text("Practise")');
+    await tap('.subs button:has-text("Quiz")');
     ok((await p.locator(".quiz .act").count()) === 4 && await covered(), at("a quiz hides the answer"));
     await tap(".quiz .act >> nth=0");
     ok(await see(".quiz", "of 1 right") && !(await covered()), at("and shows it afterwards"));
@@ -293,6 +296,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('.deck [aria-label="2♠"]');
     await tap('.deck [aria-label="7♦"]');
     await tap(".solve-bar .btn.main");
+    await p.waitForSelector('.wk-more .tabs', { timeout: 60000 });
+    await tap('.wk-more .tabs button:has-text("More")');
+    await tap('[data-fold="numbers"] summary');
     ok(await see(".wk-more", "Solved here just now, to within [\\d.]+% of the pot"), at("a river is solved, with its accuracy"));
     await tap('.btn:has-text("Set this strategy")');
     await tap("dialog .kind >> nth=0");
@@ -330,12 +336,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     // A river runout and one size, both solved here.
     await open({ mode: "solver", solve: true, board: "Kd8c5h2s", pot: 20, stacks: [90, 90], ranges: ["22+,ATs+,KTs+,AJo+", "22+,A8s+,KTs+,QJs,AJo+"], names: ["BB", "BTN"], title: "Test spot", rake: "none" });
     await p.waitForSelector(".tabs", { timeout: 60000 });
-    await tap('.tabs button:has-text("Runouts")');
+    await tap('.wk-more .tabs button:has-text("More")');
+    await tap('.subs button:has-text("Runouts")');
     await tap('.run-top button:has-text("Strategy")');
     await tap('.run-tools button:has-text("Solve all")');
     ok(await p.waitForFunction(() => document.querySelectorAll(".run.filled").length === 48, null, { timeout: 90000 }).then(() => true, () => false), at("every river is solved"));
     ok(await see(".run-kinds", "Pairs the board") && await see(".runouts", "Each within (less than )?[\\d.]+% of the pot"), at("grouped, with the accuracy"));
-    await tap('.tabs button:has-text("Simplify")');
+    await tap('.subs button:has-text("Simplify")');
     await tap('.simple button:has-text("Work it out")');
     ok(await p.waitForSelector(".simple-row.best", { timeout: 100000 }).then(() => true, () => false), at("one size is priced"));
     await tap('.simple button:has-text("See it") >> nth=0');

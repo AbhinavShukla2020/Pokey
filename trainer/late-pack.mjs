@@ -1,11 +1,13 @@
 // Turns and rivers for Practice, solved ahead: web/data/late/, read by web/js/late-ready.js.
 //   node late-pack.mjs build WORK [HOURS] [STREETS] [DRILL]   goes on in WORK/hands.jsonl where it stopped; end it at any time. The same seed gives the same hands. STREETS "old": only look through WORK/old.jsonl again
 //   node late-pack.mjs check WORK [HANDS]             solves a sample again about 2.5 times as finely and compares every verdict; hands that flip go into WORK/out.json
+//   node late-pack.mjs why WORK [HANDS]               solves the turns again and keeps where each play's gain comes from (WORK/why.jsonl); goes on where it stopped. A turn that comes out otherwise is left without
 //   node late-pack.mjs write WORK [FILES]             chooses the hands and writes web/data/late/: all of them, or with at most so many files the drills of FIRST
 //   node late-pack.mjs players                        how players with one habit do on the pack, and one who counts
 //   node late-pack.mjs count WORK
 //   node late-pack.mjs hard WORK NEW                  chooses the hands that face a bet again, on the same streets, so that no habit of HABITS is right too often; into NEW/hands.jsonl, WORK stays as it is
 //   node late-pack.mjs sizes                          adds the hands of the drill "How much?" to the list that is there, from the streets in the files: nothing is solved (write does it as well)
+//   node late-pack.mjs odd                            writes web/js/odd-list.js: the exceptions in the pack that is there, with those of earlier packs (write does it as well)
 //   node late-pack.mjs habits                         how always the smallest, the middle and the biggest size do in that drill
 // Turns and rivers are solved as the app does it (LATE in tree.js), but to half the distance. Which hands fit a drill, what is sure and whether there is a clear reason is asked of the app's own code (drills.js), nothing of it is told here.
 import fs from "node:fs";
@@ -186,6 +188,58 @@ async function dealt(x, h) {
   R.give(tree, l.map(R.readStreet), [0, 1, 2, 3]);
   return D.lateDeal(D.flops().find((e) => e.id === x.f), h.steps, h.c, h.ids[0]);
 }
+/** What turn hands are to be explained by (why-parts.js) rests on every river, which the pack leaves out: the turn is solved once more, exactly as by build. */
+async function why() {
+  const { turnParts } = await import("./web/js/why-parts.js");
+  const to = path.join(work, "why.jsonl");
+  const had = new Set(whys().map((x) => x.id));
+  const out = fs.openSync(to, "a");
+  if (fs.statSync(to).size && !fs.readFileSync(to, "utf8").endsWith("\n")) fs.writeSync(out, "\n");
+  finer(2);
+  let [n, none, other, bytes] = [0, 0, 0, 0];
+  const cpu = process.cpuUsage();
+  for (const x of lines().filter((l) => l.hands)) for (const h of x.hands) {
+    const [root, more] = roots(h.steps);
+    if (more || had.has(idOf(x, h)) || n >= (Number(a3) || Infinity)) continue;
+    n++;
+    const line = { id: idOf(x, h), at: h.at[0], e: x.streets[h.at[0]].e, key: `${h.steps.slice(root.length).join(".")}:${h.c}` };
+    try {
+      const tree = await T.openFlop(x.f);
+      if (![...tree.cache.keys()].some((k) => k === root.join(".") && tree.cache.get(k).solvedAs)) tree.cache.clear();
+      tree.given = undefined;
+      const d = await D.lateDeal(D.flops().find((e) => e.id === x.f), h.steps, h.c, h.ids[0], { why: false });
+      const { y, ...was } = x.streets[h.at[0]];
+      if (!d || !alike(part(tree, root, h.steps, true), was)) line.not = d ? "comes out otherwise" : "not dealt";
+      else {
+        const parts = await turnParts(d);
+        const s = R.openStreet(was);
+        line.y = parts && R.packWhy(parts, h.c, handsOf(was)[1 - s.nodes.find((q) => q.s.join() === h.steps.slice(root.length).join()).player], d.view.mix);
+      }
+    } catch (e) {
+      line.not = String(e.message || e);
+    }
+    if (line.not) other++;
+    else if (!line.y) none++;
+    else bytes += line.y.length;
+    fs.writeSync(out, JSON.stringify(line) + "\n");
+  }
+  const t = process.cpuUsage(cpu);
+  console.log(`${n} hands: ${n - none - other} kept, ${Math.round(bytes / Math.max(1, n - none - other))} letters each; ${none} with nothing to say, ${other} left out as not the same; ${((t.user + t.system) / 1e6 / Math.max(1, n)).toFixed(1)} s of processor time a hand`);
+}
+/** The same solution: to the letter in how exact it is, in the values and the ranges. Of each hand's numbers the last digit may differ: streets taken over from an earlier run were rounded twice. */
+function alike(a, b) {
+  if (["k", "e", "v", "w", "h"].some((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])) || a.n.length !== b.n.length) return false;
+  const at = new Map(R.openStreet(b).nodes.map((n) => [n.s.join("."), n]));
+  return R.openStreet(a).nodes.every((n) => {
+    const o = at.get(n.s.join("."));
+    return o && JSON.stringify(o.acts) === JSON.stringify(n.acts) && o.hands.size === n.hands.size && [...n.hands].every(([c, x]) => ((y) => y && x.freq.every((v, i) => Math.abs(v - y.freq[i]) < 0.0085) && x.ev.every((v, i) => Math.abs(v - y.ev[i]) < 0.011))(o.hands.get(c)));
+  });
+}
+/** Not its name: that is the same for a hand in other suits. */
+const idOf = (x, h) => `${x.f}|${h.steps.join(".")}|${h.c}`;
+const whys = () => (fs.existsSync(path.join(work, "why.jsonl")) ? fs.readFileSync(path.join(work, "why.jsonl"), "utf8").split("\n").filter((x) => x.endsWith("}")).map((x) => JSON.parse(x)) : []);
+const handsOf = (s) => s.h.map((l) => ((t) => l.map((d) => (t += d)))(0));
+
 async function check() {
   const all = lines().filter((x) => x.hands).flatMap((x) => x.hands.map((h) => [x, h]));
   const o = outs();
@@ -455,6 +509,11 @@ async function write() {
   const most = Number(a3) || Infinity;
   const every = lines().filter((x) => x.hands).map((x) => ({ ...x, hands: x.hands.filter((h) => !o.has(h.name)) })).filter((x) => x.hands.length);
   const l = evened(most < Infinity ? chosen(every, most) : every).filter((x) => x.hands.length);
+  const kept = new Map(whys().filter((w) => w.y).map((w) => [w.id, w]));
+  for (const x of l) for (const h of x.hands) {
+    const w = kept.get(idOf(x, h));
+    if (w && x.streets[w.at]?.e === w.e) x.streets[w.at] = { ...x.streets[w.at], y: { ...x.streets[w.at].y, [w.key]: w.y } };
+  }
   const names = new Set();
   const dir = new URL("./web/data/late/", import.meta.url);
   const own = [];
@@ -485,8 +544,35 @@ async function write() {
   fs.writeFileSync(new URL("index.json", dir), R.listText(own.filter((h) => h.ids.length)));
   report(own, l.length);
   await addSizes();
+  await odd();
   const sizes = [...files.map((_, i) => `${i}.json`), "index.json"].map((f) => fs.readFileSync(new URL(f, dir)));
   console.log(`${files.length} files, ${(sum(sizes.map((b) => b.length)) / 1e6).toFixed(1)} MB, ${(sum(sizes.map((b) => gzipSync(b).length)) / 1e6).toFixed(1)} MB on the way; the list ${(gzipSync(sizes.at(-1)).length / 1e3).toFixed(0)} kB. ${createHash("sha256").update(Buffer.concat(sizes)).digest("hex").slice(0, 12)}`);
+}
+
+/* ---------- exceptions, for the answers already stored ---------- */
+
+async function odd() {
+  const { isException } = await import("./web/js/habits.js");
+  const { placeName } = await import("./web/js/odd-hands.js");
+  const at = new URL("./web/js/odd-list.js", import.meta.url);
+  const all = new Set(Object.entries((await import(at)).ODD).flatMap(([k, l]) => l.split(" ").map((x) => `${k}|${x}`)));
+  const count = {};
+  for (const x of await R.readyList()) {
+    const entry = D.flops().find((e) => e.id === x.f);
+    if (!entry) continue;
+    const tree = await T.openFlop(x.f);
+    tree.cache.clear();
+    tree.given = new Map();
+    R.give(tree, await R.readyStreets(x), [0, 1, 2, 3]);
+    const q = await D.lateDeal(entry, x.steps, x.c, x.ids[0], { why: false });
+    const is = !!q && isException(q);
+    for (const d of x.ids) (count[d] ??= [0, 0])[0]++, (count[d][1] += +is);
+    if (is) all.add(placeName(x.name));
+  }
+  const by = {};
+  for (const k of [...all].sort()) (by[k.split("|")[0]] ??= []).push(k.split("|")[1]);
+  fs.writeFileSync(at, `// Written by late-pack.mjs, read by odd-hands.js: the way to the decision, then cards of the board and hand as nameOf() in late-ready.js writes them. What was in it stays: answers are kept for good.\nexport const ODD = {\n${Object.entries(by).map(([k, l]) => `  "${k}": "${l.join(" ")}",`).join("\n")}\n};\n`);
+  console.log(`exceptions: ${all.size}; ${Object.entries(count).map(([d, [n, m]]) => `${d} ${m} of ${n}`).join(", ")}`);
 }
 
 /* ---------- the drill "How much?" ---------- */
@@ -553,6 +639,6 @@ async function habits() {
   for (const [k, [n, r]] of Object.entries(t)) console.log(`${k.padEnd(60)} ${r} of ${n}`);
 }
 
-await { build, check, count, habits, hard, players, sizes: addSizes, write }[job]();
+await { build, check, why, count, habits, hard, odd, players, sizes: addSizes, write }[job]();
 await stopWorkers();
 process.exit(0);

@@ -95,17 +95,17 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     await set({ stall: "data/" });
     p = await visit(c);
     await p.click(".ld-play");
-    ok(await p.waitForSelector(".hm-hand button.act", { timeout: 5000 }).then(() => true, () => false), "a first visit plays a hand before the solver has arrived");
+    ok(await p.waitForSelector(".playing .hm-hand button.act", { timeout: 5000 }).then(() => true, () => false), "a first visit plays a hand before the solver has arrived");
     await p.waitForTimeout(400);
     await p.click(".hm-hand button.act");
-    ok(/working it out/.test(await p.innerText(".hm-after")) && (await p.locator(".told").count()) === 1, "  it is answered and graded, and says that the reasons are on their way");
+    ok(/reasons are loading/.test(await p.innerText(".hm-after")) && (await p.locator(".told").count()) === 1, "  it is answered and graded, and says that the reasons are on their way");
     await shot(p, "early-hand");
     await c.close();
     c = await context({ fresh: true });
     await set({ cut: "data/charts-100" });
     p = await visit(c);
     await p.click(".ld-play");
-    await p.waitForSelector(".hm-hand button.act");
+    await p.waitForSelector(".playing .hm-hand button.act");
     await p.waitForTimeout(400);
     await p.click(".hm-hand button.act");
     const more = p.locator(".hm-after").getByRole("button", { name: "Try again" });
@@ -242,7 +242,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     await c.close();
 
     /* the release before is in the browser's store: its js/app.js, which has the same name in every release, and the files that one asks for */
-    const prior = await copy("prior", (edit) => edit("js/trust.js", (s) => s + "\nwindow.oldTrust = true;\n"));
+    const prior = await copy("prior", (edit) => edit("js/trust.js", (s) => s + "\nif (globalThis.window) window.oldTrust = true;\n"));
     for (const kept of [true, false]) {
       c = await lasting();
       // Gone: the browser never got them whole, so it has only js/app.js, and the host no longer has them. (Not with route(): that turns the browser's store off.)
@@ -267,7 +267,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
       await c.close();
     }
 
-    const same = await copy("same", (edit) => edit("js/trust.js", (s) => s + "\nwindow.oldTrust = true;\n"));
+    const same = await copy("same", (edit) => edit("js/trust.js", (s) => s + "\nif (globalThis.window) window.oldTrust = true;\n"));
     c = await lasting();
     await set({ root: same, cache: "max-age=600" });
     p = await visit(c);

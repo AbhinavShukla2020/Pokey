@@ -122,6 +122,8 @@ try {
   });
 
   await step("lessons finished on both devices are joined", async () => {
+    // The server goes away in this step. The files for offline use come first, or their arrival would be broken off.
+    await a.page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 90000 });
     await a.run((s) => s.put("meta", "lessons", { done: { x: 1 } }));
     await a.synced();
     await down();
@@ -175,7 +177,7 @@ try {
 
   await step("a different account on the same device sees nothing", async () => {
     let p = await a.panel();
-    await a.afresh(() => p.getByRole("button", { name: "Sign out" }).click()); // nothing of the last person stays in the page
+    await a.afresh(() => p.getByRole("button", { name: "Sign out", exact: true }).click()); // nothing of the last person stays in the page
     p = await a.panel();
     await p.getByRole("heading", { name: "Your account" }).waitFor();
     assert.deepEqual(await a.page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("pokey"))), []);
@@ -242,7 +244,7 @@ try {
     await a.run((s) => s.put("chats", "big", { title: "x".repeat(1500), turns: [] }));
     await a.until((s) => !!s.status.problem);
     const p = await a.panel();
-    await p.getByRole("button", { name: "Sign out" }).click();
+    await p.getByRole("button", { name: "Sign out", exact: true }).click();
     await p.getByText("1 change has not reached your account").waitFor();
     await a.shot("6-warning-phone");
     await p.getByRole("button", { name: "Stay signed in" }).click();

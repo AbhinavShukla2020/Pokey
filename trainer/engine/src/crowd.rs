@@ -358,6 +358,47 @@ mod tests {
         }
     }
 
+    /// The nuts always bet here, so nobody has learned what they do after a check. Counted by hand: 10 each in the pot and one bet
+    /// of 30. A bet makes both others fold and wins the 30 in the middle. After a check the second player always bets 30 and the third
+    /// folds: a call wins 60, a fold nothing. Half and half, which is all that is known of it, makes 30, as much as the bet.
+    #[test]
+    fn a_play_never_made_is_priced_with_the_best_that_can_follow() {
+        use crate::multi::{Multi, Then};
+        use pokey_bot::{buckets::Buckets, cards::*, game::*};
+        use Action::*;
+        let mut s = State::new(&[4000; 3]);
+        s.apply(RaiseTo(1000));
+        while s.street < 3 {
+            s.apply(Call);
+        }
+        assert_eq!((s.pot(), s.to_act), (3000, 0));
+        let board = parse_cards("Ks8d4c2h7s").unwrap();
+        let ranges: Vec<Range> = ["KhKd", "QhJh", "TcTd"].map(|x| {
+            let c = parse_cards(x).unwrap();
+            let mut r = vec![0.0; NC];
+            r[combo(c[0], c[1])] = 1.0;
+            r
+        }).to_vec();
+        let menu = |s: &State, _: &[Action]| if s.to_call() > 0 { vec![Fold, Call] } else { vec![Call, RaiseTo(3000)] };
+        let mut m = Multi::with_menu(s, &board, &ranges, Rake::NONE, 99, &menu).unwrap();
+        m.lock(&[], |_, a| (a == 1) as u8 as f32); // the nuts bet
+        m.lock(&[0], |_, a| (a == 1) as u8 as f32); // after a check the second player bets
+        for path in [&[0, 1][..], &[1], &[1, 0]] {
+            m.lock(path, |_, a| (a == 0) as u8 as f32); // and everybody else folds to a bet
+        }
+        let bk = Buckets::near(&board);
+        let root = m.ids()[&vec![]];
+        let ev = |then| m.worth_then(&bk, 240, 5, then)[root].ev.iter().map(|x| x.round() as i32).collect::<Vec<_>>();
+        assert_eq!(ev(Then::Average), [3000, 3000]);
+        assert_eq!(ev(Then::Best), [6000, 3000]);
+        let one = m.worth_at(&bk, &[], 240, std::time::Duration::from_secs(60), 5);
+        assert_eq!(one.ev.iter().map(|x| x.round() as i32).collect::<Vec<_>>(), [6000, 3000]);
+        // The second player is priced against the others' average play, not against their best.
+        let second = m.worth_then(&bk, 240, 5, Then::Best)[m.ids()[&vec![0]]].ev.clone();
+        // Betting 30 with queen high: the third folds, the nuts call half of the time: half of 30 won, half of 30 lost.
+        assert_eq!(second[1].round() as i32, 0);
+    }
+
     #[test]
     fn more_work_is_never_called_less_exact() {
         use super::{enough, left, rounds};

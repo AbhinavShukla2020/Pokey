@@ -31,7 +31,7 @@
 .pr-lesson{display:grid;gap:12px}
 /* one rule to an answer: the pair brings its own */.pr-fb .pr-pair~* .co-tip{display:none}
 
-.pr .pr-fb>.pr-pair{order:0}.pr-fb .pr-instead{margin:0}
+.pr .pr-fb>.pr-pair{order:0}.pr-fb .pr-instead{margin:0;order:3}
 .pr-two small{color:var(--soft);font-size:14px}
 /* what was played lately, and the ways to practise by what the player wants (js/chooser.js) */
 .practice .pr-waits{margin:0 0 14px}.pr-recent{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}.pr-recent>.chip-btn{max-width:260px}.pr-recent>.chip-btn span{display:block;overflow:hidden;text-overflow:ellipsis}.pr-recent>span{font-size:15px;margin-inline-end:4px}
@@ -50,3 +50,10 @@
 .sz-mark{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,currentColor 17%,transparent)}.sz-mark .ico{width:17px;height:17px;stroke-width:3}
 .sz-better{display:block;font-size:17px;line-height:1.35;color:var(--soft)}.sz-better b{color:var(--ink)}.sz-quiet,.sz-offer,.sz-why{margin:0}.sz-quiet{font-size:15px;line-height:1.35}.sz-why{font-size:16px;line-height:1.45}
 @media(max-width:760px){.sz-row p{font-size:18px;line-height:25px}.sz-mark{width:25px;height:25px}.sz-better,.sz-why{font-size:15px}}
+/* the one offer to leave replays out: in the place of the words about the seats, so the answers stay where they are */
+.pr-noplay{display:flex;align-items:center;gap:4px;margin:4px 0 0;min-height:44px}.pr-noplay .btn{min-height:44px}.pr-noplay .btn:first-child{margin-inline-start:-12px}.pr-side:has(>.pr-noplay) p.pr-seats{display:none}
+
+/* the first page: Endless reads as a button, and choosing for oneself begins within one screen of a phone */
+.pr-big>b .ico{width:.7em;height:.7em;margin-inline-start:.25em;vertical-align:-.02em}.practice .pr-endless .seg button[aria-pressed=true]{background:var(--tint);color:var(--ink)}
+.practice .pr-start+.morerow{margin-top:12px}
+@media(max-width:760px){.pr-endless .pr-big{min-height:150px;padding-bottom:70px}.pr-endless .pr-big>b{font-size:28px}.pr-endless .pr-art .mine .card{--w:50px}.practice .pr-ways-top{flex-wrap:nowrap;gap:12px}.pr-ways-top h2{font-size:19px;white-space:nowrap}.pr-ways .pr-find{flex:1 1 0}.practice .pr-doors .pr-door{min-height:60px;padding-block:8px}.pr-ways{margin-top:16px;gap:10px}}

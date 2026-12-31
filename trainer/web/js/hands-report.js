@@ -4,19 +4,25 @@ import { CLASS, COMBOS, flopLabel, prettyAll } from "./cards.js";
 import { actColor, seatsOf } from "./model.js";
 import { openFlop } from "./tree.js";
 import { cardRow } from "./table.js";
-import { FACETS, fitsFacets, seg, stack, tutorLink } from "./study-kit.js";
+import { FACETS, drillLink, fitsFacets, seg, stack, tutorLink } from "./study-kit.js";
+import { keepInMind, lineSpec } from "./study-line.js";
 import { go } from "./app.js";
 import { FEW } from "./facing.js";
 import { aiReady } from "./ai.js";
 import { potsOf } from "./range-spots.js";
 import { dealt, kindOn } from "./range-score.js";
 import { styles } from "./range-style.js";
-import { wrongFrom } from "./menu.js";
+import { TRY, wrongFrom } from "./menu.js";
 import { POTS, handDrill, jobsOf, lessons, load, listSay, raisedAgain, sentences, table, verdict, where } from "./hands.js";
 
 
 /** The button to Practice with what it deals, or the reason why there is none. `d`: handDrill() or seatDrill(). */
 export const practise = (d, note) => h("div.hr-go", d.spec ? [h("button.btn.small.main", { type: "button", onclick: () => go("practice", { spec: d.spec }) }, "Practise this"), h("p.soft.small", h("b.num", `${d.n} flops. `), note)] : h("p.soft.small", d.say));
+
+/** The way to Practice from a turn or river report: the same line and the same kind of card, from either chair. `o` as for lineSpec() in study-line.js, without `side`; `lesson`: what the report teaches about this card. */
+export const practiseLine = ({ lesson, ...o }) => h("section.pl-do", { "aria-label": "Practise it" }, h("h3", "Practise it"),
+  h("div.pl-sides", ["bet", "answer"].map((side) => { const s = lineSpec({ ...o, side }), me = side === "bet" ? o.who : o.foe; return h("div", h("h4", `You are ${me}`), h("p", s.blurb), h("p.soft", keepInMind({ ...o, side, lesson: side === "bet" || o.street > 2 ? lesson : undefined })), drillLink(s, `Practise as ${me}`)); })),
+  h("p.soft.small", `Practice marks each hand by its own solution, not by the averages here. ${o.street > 2 ? "Turn and river are" : "The turn is"} solved on this device, so each hand takes some seconds to come.`));
 
 const BET = [{ t: "x" }, { t: "b" }];
 const ANSWER = [{ t: "f" }, { t: "c" }, { t: "r" }];
@@ -40,8 +46,8 @@ export async function show(el, opt, ctx, ix) {
   let figures;
   try {
     figures = await load();
-  } catch {
-    return sorry("The figures did not arrive", "Check your connection and try again.", h("button.btn", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again"));
+  } catch (e) {
+    return sorry("The figures did not arrive", e.away ? e.message : TRY, h("button.btn", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again"));
   }
   const jobs = jobsOf(pot.flops, figures);
   if (!jobs.length) return sorry("Too few flops for a report", `${pot.who} has fewer than ${FEW.all} flops to go by.`);

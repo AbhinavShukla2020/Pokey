@@ -45,17 +45,18 @@ The words are used only when the largest part is more than the solution can be o
 | decision | exact? | why |
 |---|---|---|
 | River solved on the device | **yes, built** | every decision of the street is read out after the solve (`Tree.solveNow`) |
-| River of a late-street pack (branch late-pack) | **should be; not tested** | a pack keeps the whole street, and `Tree.fill` puts it in the same place. Shares are kept to 1/250, values to 0.01 bb. The stored rivers in `test/tutor/claims/`, kept to 1/200, are at most 1% of the pot off, 0.01% in the middle; the limit above refuses the worst |
-| Turn solved on the device | **possible, not built** | what a check is worth against one hand depends on the river. The engine still holds the rivers while the turn is in it and gives them one decision at a time |
-| Turn of a pack, turn report | no | the rivers behind it are not stored |
+| River of a pack (`web/data/late`) | **yes** | a pack keeps the whole street, and `Tree.fill` puts it in the same place: 12 of 12 river spots dealt from it could be split. The stored rivers in `test/tutor/claims/`, kept to 1/200, are at most 1% of the pot off, 0.01% in the middle; the limit above refuses what is further off |
+| Turn solved on the device | **yes, built** | one request to the engine (`why`, `bot/src/solver/against.rs`) walks the solved turn once, rivers included, while the turn is still in it; `turnParts` in why-parts.js. Once another spot is there, the old words stay. It adds about 2% to the processor time of the solve (12 turns: 15 ms next to 850 in the middle, 5.4% at most) |
+| Turn of a pack | **where its parts were made** | the rivers behind it are not stored, but `late-pack.mjs why` solves the turn once more (about 4 s of processor time), makes sure that it is the same solution, and keeps what the hand is worth after each answer: field `y` of the street, about 600 letters a hand (`packWhy` in late-ready.js). The rest stands in the street already. A hand without `y` keeps the old words |
+| Turn report | no | the rivers behind it are not stored |
 | Stored flop | no | first decisions only, nothing of what follows. How the value splits by answer is known, but not what the same hands would have done after a check |
 | Three or more players | no | what one player's fold brings cannot be told from what the other one's does |
 | Play against the table bot | no | decisions are built without a tree |
 
 **Turns, measured.** For one hand and two plays, following only the hand's own best play, it takes 365 to 983 questions to the engine and 0.4 to 1.8 s on the laptop (five turns, a busy
 machine; a phone was not measured). Two things speak against doing it like that: by the time a player answers, the engine mostly holds the next spot already, so the turn would have to
-be solved again; and cards solved as the mirror image of another suit are refused and have to be turned over first. One request inside the engine that walks the same tree once would avoid
-the questions and could be asked while the turn is still there. That is a change to the engine and was not made.
+be solved again; and cards solved as the mirror image of another suit are refused and have to be turned over first. So the engine has one request of its own that walks
+the same tree once. It is asked when Practice has a spot ready, before the solver goes on. `test/tutor/why-turn.test.mjs` compares it with the questions one by one.
 
 ## How exact it is
 
@@ -66,3 +67,15 @@ the worst 0.66% (0.32 bb). A decision takes about 0.3 ms.
 
 `test/tutor/why-parts.test.mjs`: the parts add up on rivers solved in the test, rare plays give nothing, and `parts-truth.mjs`, which works it out in another way (hand by hand), finds the
 same parts. `plain-claims.mjs` (`PARTS`) holds every sentence against `parts-truth.mjs`: which part is the largest, "mostly", "far less", and the hands named.
+`why-turn.test.mjs`: on turns solved in the test the parts add up to the engine's values, and asking it one decision after another, hundreds of times, finds the same parts. Where the player
+could as well go on in another way, single hands bring more or less while the sum stays, so there the part has to lie between the two. Asking that way cannot see how bets are answered that
+the player's range never makes; the engine's own request can. The last test puts the same turns into the form of a pack and reads them back in other suits.
+
+Turns solved ahead come without their rivers. `AGAIN=1 words-look.mjs` solves such a turn once more (`solvedAgain`) and checks the sentences on it. A sentence counts as "not checkable", neither true nor false, where the
+second method does not bring each play to the value the solution gives.
+
+## Rivers: do the words already say what decides?
+
+Counted on 200 river hands of the pack (Dec 31): with the exact parts beside the text, the side that decides (worse hands that call or bet, better hands that fold or call) was named in 52 of 52 bets and checks that could be
+compared, and facing a bet in 94 of 98 texts after a right answer and 91 of 98 after a wrong one. So nothing was added there but one sentence, for a call with a hand that is mostly behind. In the other 48 bets and checks no
+comparison is possible, for 33 of them because the range hardly ever makes the other play; the other 15 were not looked into.

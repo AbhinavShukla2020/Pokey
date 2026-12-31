@@ -20,6 +20,7 @@ import { matchFlop } from "./playbot.js";
 import { MENU } from "./menu.js";
 import { spread } from "./hhparse.js";
 import { LATE, TURN, Tree } from "./tree.js";
+import { ask } from "./files.js";
 
 export const POTS = ["btn-bb", "co-bb", "hj-bb", "utg-bb", "sb-bb"];
 /**
@@ -28,12 +29,12 @@ export const POTS = ["btn-bb", "co-bb", "hj-bb", "utg-bb", "sb-bb"];
  */
 export const MORE = { on: false, pots: [] };
 let asked;
-export const loadMore = () => (asked ??= !MORE.on ? Promise.resolve() : fetch(new URL("../data/open-ranges.json", import.meta.url)).then((r) => (r.ok ? r.json() : { pots: [] })).then((d) => takeMore(d.pots)).catch(() => {}));
+export const loadMore = () => (asked ??= !MORE.on ? Promise.resolve() : ask(new URL("../data/open-ranges.json", import.meta.url)).then((r) => (r.ok ? r.json() : { pots: [] })).then((d) => takeMore(d.pots)).catch(() => {}));
 /** `pots`: [{match: "btn-bb@3", to, line, seats: [big blind, opener], pot, stack, ranges: [169 shares, 169 shares], passed: {ranges, rule}}] */
 export function takeMore(pots) {
   MORE.pots = (pots || []).filter((e) => e.passed?.ranges === true && e.passed.rule === true && e.ranges?.length === 2 && e.ranges.every((r) => r.length === 169));
 }
-/** The solve of the measurement. `maxMb` is how fine it may be, not what it takes: about 150 to 340 MB. It stops by its own distance, never by a clock, but for one hour. */
+/** The solve of the measurement. `maxMb` is how fine it may be, not what it takes: 210 to 420 MB with these pots, and less would be a rougher solve. It stops by its own distance, never by a clock, but for one hour. */
 export const GOAL = { target: 0.0014, maxMs: 3600000, maxMb: 3000 };
 export const LINE = 0.04; // rivers have 8% from grade() (lateLine in model.js)
 const NEAR = 0.12; // a bet this close to one of the tree, by ratio, was that bet: the same as for stored flops

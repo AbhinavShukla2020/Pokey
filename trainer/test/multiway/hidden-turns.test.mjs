@@ -103,3 +103,10 @@ test("stored turns: no decision, no lesson question, no way into one in the tuto
     await assert.rejects(T.dealCard(spot, pot.streets[1].cards[3]), figure);
   }
 });
+
+test("rivers solved here: four players are said to be tried on few, five not at all, three without a remark", () => {
+  const say = (many) => L.exactness({ solvedHere: true, settled: true, street: 3, many, gain: 0.01, held: 0.01, start: 10, live: [], ref: 0 });
+  assert.doesNotMatch(say(3), /tried|not been measured|graded/);
+  assert.match(say(4), /With four only eight rivers were tried, all after the same flop and turn, so nothing is graded/);
+  assert.match(say(5), /With five or more, how exact a river is has not been measured, so nothing is graded/);
+});

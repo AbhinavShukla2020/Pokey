@@ -151,7 +151,7 @@ async function look(d, v) {
 /* ---------- words ---------- */
 
 const MANY = {
-  "no pair": "hands without a pair", "ace high": "ace-high hands", "two overcards": "two overcards", underpair: "lower pocket pairs", "low pair": "low pairs", "second pair": "second pairs", "top pair": "top pairs",
+  "no pair": "hands without a pair", "ace high": "ace-high hands", "two overcards": "two overcards", underpair: "pocket pairs", "low pair": "low pairs", "second pair": "second pairs", "top pair": "top pairs",
   overpair: "overpairs", "two pair": "two pairs", trips: "trips", set: "sets", straight: "straights", flush: "flushes", "full house": "full houses", quads: "four of a kind", "straight flush": "straight flushes",
   "board flush": "the flush on the board", "board trips": "the trips on the board", "flush draw": "flush draws", "straight draw": "straight draws", gutshot: "gutshots",
 };

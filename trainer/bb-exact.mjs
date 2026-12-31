@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 import { install, stopWorkers } from "./test/core/shim.mjs";
+import { famOf } from "../bot/eval/ranges-3bb/lib.mjs";
 
 /** Seat of the opener at six seats -> the line to the big blind. */
 export const linesTo = (to) => Object.fromEntries(["UTG", "HJ", "CO", "BTN"].map((s, i) => [s, [...Array(i).fill("f"), `r${to}`, ...Array(4 - i).fill("f")]]));
@@ -13,6 +14,20 @@ export const LINES = linesTo(2.5);
 /** Marks that hold only just and that nothing backs up: too close to go against a chart that never calls. */
 export const EITHER = { UTG: ["96s", "85s"] };
 
+/**
+ * What the few bet sizes behind these values do to a call, by family (famOf in bot/eval/ranges-3bb/lib.mjs), in bb: the value with those sizes less the stored
+ * value with three sizes on every street. Measured on two boards only, BTN's pot, Jh7s4s and 8c5s3h (bot/eval/RANGES-3BB-EXACT.md, menu a), so no value is changed
+ * by it. But a doubt keeps no mark: see leant().
+ */
+export const LEAN = { "22-66": -0.512, "77-99": -0.443, "TT-AA": 0.293, "A2s-A5s": -0.154, "A6s-A9s": -0.031, "suited big": 0.108, "suited conn": -0.062, "other suited": -0.037, "A2o-A9o": -0.052, "offsuit big": 0.091, "other offsuit": 0.058 };
+/** A mark that would not clear its error, or 0.05 bb, with that taken out of the value is close. It only ever takes a mark away. */
+export function leant(marks) {
+  return Object.fromEntries(Object.entries(marks).map(([s, l]) => [s, Object.fromEntries(Object.entries(l).map(([h, m]) => {
+    if (m.mark !== "call" && m.mark !== "fold") return [h, m];
+    const left = (m.mark === "call" ? 1 : -1) * (m.value - LEAN[famOf(h)]);
+    return [h, left > Math.max(m.error, 0.05) ? m : { ...m, mark: "close", clear: "" }];
+  }))]));
+}
 /** {opener: {hand: {mark, value, error, own, shares: [fold, call, 3-bet] in per cent, clear: "clear" | "borderline" | ""}}} */
 export function readMarks(text) {
   const [head, ...rows] = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("\t"));
@@ -68,7 +83,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   install();
   globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
   const [{ openPrint }, { chartPreflop }, cards] = await Promise.all(["seats", "engine", "cards"].map((f) => import(`./web/js/${f}.js`)));
-  const marks = readMarks(fs.readFileSync(process.argv[2] || new URL("../bot/eval/bb-live-marks.tsv", import.meta.url), "utf8"));
+  const marks = leant(readMarks(fs.readFileSync(process.argv[2] || new URL("../bot/eval/bb-live-marks.tsv", import.meta.url), "utf8")));
   const pots = readPots(fs.readFileSync(process.argv[3] || new URL("../bot/eval/threebet-footings.tsv", import.meta.url), "utf8"));
   const bad = await misfits(marks, chartPreflop, cards);
   const ups = {};
@@ -83,7 +98,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [more, morePots] = ["marks", "footings"].map((x) => fs.readFileSync(new URL(`../bot/eval/bb-sizes-${x}.tsv`, import.meta.url), "utf8"));
   const sizes = [];
   for (const to of [2, 3]) {
-    const m = readMarks(ofSize(more, to));
+    const m = leant(readMarks(ofSize(more, to)));
     bad.push(...(await misfits(m, chartPreflop, cards, to)).map((x) => `${x} to ${to} bb`));
     sizes.push(sized(to, m, readPots(ofSize(morePots, to)), shares));
   }
@@ -96,6 +111,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       ups,
       pots,
       sizes,
+      lean: { what: "How far the few bet sizes behind these values move a call, in bb by family of hands, on two boards. A mark whose value less this does not clear its error, or 0.05 bb, is close (leant in trainer/bb-exact.mjs).", by: LEAN },
     };
     fs.writeFileSync(new URL("./web/data/bb-exact.json", import.meta.url), JSON.stringify(out) + "\n");
     console.log([out, ...sizes].flatMap((z) => Object.entries(z.marks).map(([s, m]) => `${z.to} bb, ${s}: ${["call", "close", "fold"].map((x) => `${Object.values(m).filter((r) => r[0] === x).length} ${x}`).join(", ")}`)).join("\n"));

@@ -81,7 +81,7 @@ async function main() {
     await p.keyboard.press("Space");
     if (last) break;
   }
-  await ready(".pr-work");
+  await ready(".pr-work, .co-run");
   day = await today();
   ok(!day.todo.length && day.done === day.size && day.work?.text.length > 20, `one thing to work on: ${day.work?.drill}: ${day.work?.text}`);
   ok(asks === 2, "two questions about whole ranges");
@@ -188,7 +188,9 @@ async function main() {
   await ready(".pr-day");
   // The number of seats is one choice, however many buttons it is made of, and so is what Endless deals.
   // The playbook in the heading is a look-up, not a way to practise.
-  ok((await p.locator(".practice button:visible:not(.pr-seatrow button, .pr-endless .seg button, .pr-mybook, .pr-recent button)").count()) <= 10, "the list opens with a handful of choices");
+  // The day's own panel stands above the list; once the day is done it has two buttons for what comes next.
+  const choices = await p.locator(".practice button:visible:not(.pr-seatrow button, .pr-endless .seg button, .pr-mybook, .pr-recent button, .pr-day button)").evaluateAll((l) => l.map((x) => x.innerText.replace(/\s+/g, " ").slice(0, 30)));
+  ok(choices.length <= 9, `the list opens with a handful of choices${choices.length > 9 ? `: ${choices.join(" | ")}` : ""}`);
   await p.click("text=One kind of decision");
   await p.fill(".pr-find input", "bluff");
   ok((await p.locator(".pr-line").count()) > 1 && (await p.locator(".pr-line", { hasText: "Calling a river bet" }).count()) === 1, "search finds drills in every subject");
@@ -199,14 +201,12 @@ async function main() {
   await p.click(".pr-form .seg >> text=\"Flop\"");
   const chip = (t) => p.click(`.pr-form .chip-btn >> text="${t}"`);
   await chip("3-bet");
-  ok(/from the blinds/.test(await p.textContent(".pr-loose")), "pots with a 3-bet from the blinds come with a warning");
+  ok(/not among the most reliable/.test(await p.textContent(".pr-loose")), "spots the solver is not sure of come with a warning");
   await shot("builder");
-  await chip("Raised");
   await chip("3-bet");
-  ok((await p.textContent(".pr-loose")) === "", "which goes away");
-  await chip("Raised");
   await chip("4-bet"); // the pot of the stored flop
   await p.click("text=Save and play");
+  await p.click("text=Deal them anyway"); // asked first, since Practice deals only sure spots by itself
   await ready(".pr-dock .act", 20000);
   ok((await p.locator(".board .deal").count()) >= 3, "a stored flop is dealt");
   await shot("lead-up");

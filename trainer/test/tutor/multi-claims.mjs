@@ -87,15 +87,20 @@ export function truth(d, rnd = dice(1)) {
   const foes = v.in.map((on, q) => (on && q !== v.p ? q : -1)).filter((q) => q >= 0);
   const behind = foes.filter((q) => v.stacks[q] > 0.005 && !did.has(q));
   const mine = v.stacks[v.p];
+  // Of those, who has chips beyond the highest bet: the others can call or fold, never raise.
+  const able = behind.filter((q) => v.stacks[q] > Math.max(...v.bets) - v.bets[q] + 0.005);
   const pay = Math.min(v.toCall, mine);
   const reach = v.bets[v.p] + pay; // chips above this are not the player's to win
   const win = v.pot - sum(v.bets.map((b) => Math.max(0, b - reach)));
   const rich = foes.filter((q) => v.stacks[q] > 0.005).length + (mine - pay > 0.005 ? 1 : 0);
   const many = v.data.nodes[0].in.filter(Boolean).length;
-  const line = v.board.length === 3 && many > 2 ? null : DOUBT[v.solvedHere ? "device" : "stored"][v.board.length - 2][Math.min(many, 4)]; // no flop with several players is graded
+  // The river of this pot has a wider line of its own; written out here, so that a slip in the app's table is seen.
+  const wider = !v.solvedHere && v.from.id === "btn-sb-bb-9s8s6d" && v.board.length === 5 ? 0.06 : 0;
+  const table = v.board.length === 3 && many > 2 ? null : DOUBT[v.solvedHere ? "device" : "stored"][v.board.length - 2][Math.min(many, 4)];
+  const line = table && Math.max(table, wider); // no flop with several players is graded
   const gain = Math.max(v.gain, line / 2) * v.data.pot;
   return {
-    v, x, foes, behind, called, pay, win, need: pay > 0 ? pay / (win + pay) : null, over: !behind.length && (v.board.length === 5 || rich < 2),
+    v, x, foes, behind, able, called, pay, win, need: pay > 0 ? pay / (win + pay) : null, over: !behind.length && (v.board.length === 5 || rich < 2),
     many, rough: line === null, limits: x.noise.map((z) => (line === null ? Infinity : Math.max(0.05, 2 * gain + 2 * z))), kind: KIND(C.combo(...d.hero.cards), v.board), does: doing(v), eq: dealt(v, d.hero.cards, rnd),
     rnd, names: (l) => l.map((q) => pot.names[q]).join(", ").replace(/, ([^,]*)$/, " and $1"),
   };
@@ -119,10 +124,11 @@ const LINES = [
     near(num(m[2]), top(d), 0.006) && near(worth(d, m[1]), top(d), 1e-9) && m[3] === label(d, i) && near(num(m[4]), t.x.ev[i], 0.006) && near(num(m[5]), t.limits[i], 0.006) && top(d) - t.x.ev[i] > t.limits[i]
     // Only a loss far over the limit is called real: some of those just over it are none by a longer solve.
     && (/^the gap is real/.test(m[6]) ? d.street > 1 && top(d) - t.x.ev[i] > 2 * t.limits[i] : /^the gap/.test(m[6]) === d.street > 1)],
+  ["solved again", /^Solved again for longer, this hand came out differently, so (\w+) has no grade\.$/, (m, t, d) => d.acts.some((x, i) => ING[x.t] === m[1] && t.x.wide?.some((j) => d.acts[j].t === x.t) && !M.counts(M.grade(d, i)))],
   ["too close", /^Too close to call: (\w+) is worth (\S+) bb and (\w+) (\S+)\. With (\w+) players on the (\w+), this solution cannot tell (?:differences under (\S+) bb|such choices apart)\.$/, (m, t, d) => {
     const [a, b] = [worth(d, m[1]), worth(d, m[3])];
     if (t.rough || COUNT[t.many] !== m[5] || ROUND[t.v.board.length - 3] !== m[6]) return false;
-    return near(num(m[2]), a, 0.006) && near(num(m[4]), b, 0.006) && near(a, top(d), 1e-9) && d.acts.some((x, i) => ING[x.t] === m[3] && t.x.ev[i] === b && a - b <= t.limits[i] && (m[7] ? near(num(m[7]), t.limits[i], 0.006) : t.limits[i] >= 1e3));
+    return near(num(m[2]), a, 0.006) && near(num(m[4]), b, 0.006) && near(a, top(d), 1e-9) && d.acts.some((x, i) => ING[x.t] === m[3] && t.x.ev[i] === b && a - b <= t.limits[i] + 1e-6 && (m[7] ? near(num(m[7]), t.limits[i], 0.006) : t.limits[i] >= 1e3));
   }],
   ["hardly looked at", /^This solution hardly looked at (\w+), so it cannot be judged\. Its rough estimate is (\S+) bb, against (\S+) for (\w+)\.$/, (m, t, d) =>
     near(num(m[2]), worth(d, m[1]), 0.006) && near(num(m[3]), top(d), 0.006) && near(worth(d, m[4]), top(d), 1e-9) && !t.rough && d.acts.some((x, i) => ING[x.t] === m[1] && !Number.isFinite(t.limits[i]))],
@@ -151,7 +157,7 @@ const TIPS = [
   ["rule: weak hands fold", /^A bet into several players is a warning/, (m, t) => t.pay > 0 && which(m.input)[0] === t.kind && ["pair", "air"].includes(t.kind) && near(figs(m.input)[0], t.does[t.kind].fold) && t.does[t.kind].fold > 0.59],
   ["rule: draws go on", /^Draws can go on where smaller pairs and weaker top pairs cannot/, (m, t) => t.pay > 0 && t.v.board.length < 5 && near(figs(m.input)[0], t.does.draw.fold) && near(figs(m.input)[1], t.does.pair.fold) && t.does.pair.fold > t.does.draw.fold + 0.09],
   ["rule: exact price", /^When your call ends the betting, the price is exact\. Call when you win at least (\d+)%/, (m, t) => t.pay > 0 && t.over && near(+m[1] / 100, t.need, 0.006)],
-  ["rule: players behind", /^With players left behind you, a call can still be raised.* count (your outs|the hands you beat)\.$/, (m, t) => t.pay > 0 && t.behind.length > 0 && (m[1] === "your outs") === t.v.board.length < 5],
+  ["rule: players behind", /^With players left behind you, a call can still be raised.* count (your outs|the hands you beat)\.$/, (m, t) => t.pay > 0 && t.able.length > 0 && (m[1] === "your outs") === t.v.board.length < 5],
   ["rule: beat them all", /^You have to beat every hand still in/, (m, t) => t.pay > 0 && t.foes.length > 1],
   ["rule: calls before yours", /^Each call before yours .* pay ([\d.]+) bb for a final pot of ([\d.]+) bb\.$/, (m, t) => t.called > 0 && near(+m[1], t.pay, 0.06) && near(+m[2], t.win + t.pay, 0.06)],
   ["rule: strong hands bet", /^Into several players, bet your strong hands first/, (m, t) => !t.pay && ["strong", "top"].includes(t.kind) && which(m.input)[0] === t.kind && near(figs(m.input)[0], t.does[t.kind].raise) && near(figs(m.input)[1], t.does.all.raise) && t.does[t.kind].raise > t.does.all.raise + 0.09],
@@ -214,7 +220,7 @@ async function* hands(pot, streets, most, rnd) {
   }
 }
 /** Decisions of every stored pot with three and more players, then of streets solved here. */
-export async function* sample({ per = 20, seed = 1, live = 2, ms } = {}) {
+export async function* sample({ per = 20, seed = 1, live = 2, ms, rounds } = {}) {
   const rnd = dice(seed);
   const pots = (await L.multiIndex()).filter((x) => x.live > 2 && !x.marks); // without values: marked.test.mjs
   for await (const e of pots) for await (const d of hands(await L.openPot(e.id), (await L.openPot(e.id)).streets.filter((s) => !s.live), per, rnd)) yield d;
@@ -232,7 +238,7 @@ export async function* sample({ per = 20, seed = 1, live = 2, ms } = {}) {
     if (!from.length) continue;
     const [pot, k, path] = from[Math.floor(rnd() * from.length)];
     const deck = C.deckWithout(pot.streets[k].cards);
-    const at = await S.solveStreet(pot, k, path, deck[Math.floor(rnd() * deck.length)], ms ? { ms } : {});
+    const at = await S.solveStreet(pot, k, path, deck[Math.floor(rnd() * deck.length)], { ...(ms && { ms }), ...(rounds && { rounds }) });
     if (pot.streets[at].settled) yield* hands(pot, [pot.streets[at]], per, rnd);
     else console.error(`${pot.id}: a street that did not settle in time is not graded, so it is left out`);
   }

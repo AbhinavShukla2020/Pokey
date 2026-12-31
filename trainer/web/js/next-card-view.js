@@ -1,16 +1,18 @@
 // Study, "Every turn card" on one stored flop: all cards by what they do to the board, for the whole range or for one hand. Figures and sentences: next-card.js.
 //   go("study", {mode: "flops", next: flop id, line: "0.1.1", hand: combo or undefined, card, job: "bet" the raiser after a check | "lead" the big blind first to act | "answer" the big blind against a bet})
 import { fill, h, pct } from "./util.js";
+import { TRY } from "./menu.js";
 import { CLASS, COMBOS, SUITS, className, face, name, parse, pretty, prettyAll, rank, suit, symbol } from "./cards.js";
 import { seatsOf } from "./model.js";
 import { openFlop } from "./tree.js";
 import { equity } from "./engine.js";
 import { cardRow } from "./table.js";
 import { mixFill, rangeGrid } from "./grid.js";
-import { members, seg, tutorLink } from "./study-kit.js";
+import { drillLink, members, seg, tutorLink } from "./study-kit.js";
 import { cardsText } from "./study-parts.js";
 import { styles } from "./range-style.js";
 import { asked } from "./hands-report.js";
+import { lineSpec } from "./study-line.js";
 import { about, some } from "./flop-notes.js";
 import { JOBS, askedOf, betOn, bySort, handOn, load, loadBB, listed, rangeSays, suitsLike } from "./next-card.js";
 
@@ -32,7 +34,7 @@ export async function show(el, opt, ctx, ix) {
     [d, tree] = await Promise.all([load(x), openFlop(x.id)]);
   } catch (e) {
     if (gone) return null;
-    return sorry("The turn cards did not arrive", e.newer ? e.message : "Check your connection and try again.", h("button.btn.main", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again"));
+    return sorry("The turn cards did not arrive", e.newer || e.away ? e.message : TRY, h("button.btn.main", { type: "button", onclick: () => show(el, opt, ctx, ix) }, "Try again"));
   }
   if (!d) {
     const other = await listed().then((l) => l.pots[x.match]?.map((b) => ix.find((y) => y.match === x.match && y.board === b)).find(Boolean), () => null);
@@ -134,7 +136,7 @@ export async function show(el, opt, ctx, ix) {
     const open = c && h("div.nc-open", { "aria-live": "polite" }, h("h4", pretty(c.c)),
       h("p", c.known ? `${who} ${J.does} ${job === "answer" ? "with " : ""}${some(c.bet)} of ${job === "lead" ? "all hands before anybody acts" : job === "answer" ? "its hands" : "all hands after a check"}.${job === "answer" && c.raise >= 0.025 ? ` It raises ${about(c.raise)}.` : ""}${one && at.has(c.c) ? ` ${hand} ${PLAY[at.get(c.c).play]}.` : ""}` : `${never} on this card, so there is nothing to say about ${who}'s play.`),
       h("p.soft.small.num", `${who}'s equity ${pct(c.eq)}, ${pct(line.eq)} before the card.${c.lead >= 0.025 ? ` ${foe} bets first ${about(c.lead)}.` : ""}`),
-      h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { id: x.id, steps: [...line.steps, name(c.c), ...(job === "lead" ? [] : job === "answer" ? [0, bbs.get(opt.line).size] : [0])], ...(opt.hand !== undefined && { combo: opt.hand }) }) }, "Walk through this turn"), h("small.soft", "Solved on this device, which takes some seconds."));
+      h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { id: x.id, steps: [...line.steps, name(c.c), ...(job === "lead" ? [] : job === "answer" ? [0, bbs.get(opt.line).size] : [0])], ...(opt.hand !== undefined && { combo: opt.hand }) }) }, "Walk through this turn"), job !== "lead" && drillLink(lineSpec({ match: x.match, line: plain.key, street: 2, side: job, who: raiser, foe: bb, flop: x.board, card: name(c.c) }), `Practise this card as ${who}`), h("small.soft", "Solved on this device, which takes some seconds."));
 
     const handPart = () => {
       if (failed) return h("p.soft", "The figures of this hand could not be worked out. ", h("button.btn.small", { type: "button", onclick: () => draw() }, "Try again"));

@@ -1,5 +1,5 @@
 // The hands of a challenge: ten new ones out of Practice's own drills, and those of a friend opened again. challenge.js has the rules.
-import { LENGTH, isFair, markOf, unpack } from "./challenge.js";
+import { LENGTH, isFair, markOf, pack, unpack } from "./challenge.js";
 import { canHard } from "./mix.js";
 import { drill, flopsIn, isSure, replay } from "./drills.js";
 import { flopOf, inLibrary, openBook } from "./flop-pool.js";
@@ -9,6 +9,7 @@ import { attempt } from "./model.js";
 import { preflop } from "./engine.js";
 import { lookOf } from "./habits.js";
 import { SURE } from "./trust.js";
+import { json } from "./files.js";
 
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 const STREET = { pre: ["open", "bb-defend"], flop: ["cbet-ip", "vs-cbet", "vs-raise"], turn: ["turn-barrel", "turn-defence", "turn-probe"], river: ["river-call", "river-bet"] };
@@ -93,7 +94,7 @@ export const isHardHand = (d, what) => what === "hard" || lookOf(d).hard;
 
 /* ---------- the daily challenge: ten hands written ahead (daily-ten.mjs) ---------- */
 
-const get = (f) => fetch(new URL(`../${f}`, import.meta.url)).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error("The hands could not be loaded. Check your connection and try again."))));
+const get = (f) => json(new URL(`../${f}`, import.meta.url), "This list of hands").catch((e) => (e.status === 404 ? null : Promise.reject(e.away ? e : new Error("The hands could not be loaded. Check your connection and try again."))));
 /** A file asked for once; again after it failed. */
 const asked = new Map();
 const once = (f) => {
@@ -108,8 +109,11 @@ async function fileOf(d) {
   const kit = globalThis.window?.pokeyData;
   if (!kit) return (await once("data/day/index.json"))?.days.includes(d) ? once(`data/day/${d}.json`) : null;
   const at = kit.day?.find(([from, to]) => from <= d && d <= to);
-  return at ? (await once(at[2]))?.[d] : null;
+  const x = at && (await once(at[2]))?.[d];
+  return x ? codeOf(x) : null;
 }
+/** In the hosted copy the ten hands are written out (pack.mjs), and their code is made here. */
+export const codeOf = ({ what, hands, ...x }) => (hands ? { ...x, code: pack({ what, hands }) } : x);
 const had = new Map();
 /** The ten of a day: {day, code, hands, streets(q)}, or null where there is no list for it. `streets(q)`: what openHand() needs for a turn or river. */
 export async function tenOf(d) {

@@ -3,7 +3,7 @@
 //   dealWhole({n, flops, avoid, hard})  -> a hand: {state, entry, act(i, onProgress), think(), hurry(), stop()}, used like the hands of fullHand() in drills.js
 //     state   {decision}, or how it ended: {over: "fold" | "showdown", ...} as there; {over: "pre", won, net, say}: it ended before the flop;
 //             {over: "off", why, say}: nobody can say how to play on. No result is given then.
-//   wholeFrom(d, {flops, hard})         the same, from a decision that was open when the page was left
+//   wholeFrom(d, {flops, hard, turned}) the same, from a decision that was open when the page was left
 //   OFF                                 why a hand stops, in words
 //
 // Which hands come: the table is played by the charts. The seat is drawn, everybody before the player acts as the charts do on average, and so does everybody after them, so
@@ -249,19 +249,18 @@ export async function dealWhole({ n = 6, flops: had = [], avoid, hard = false } 
   return hand(d, page.line, { n, had, hard, plan });
 }
 /** The hand a decision belongs to, to go on with: after the page was left and opened again. */
-export function wholeFrom(d, { flops: had = [], hard = false } = {}) {
+export function wholeFrom(d, { flops: had = [], hard = false, turned = false } = {}) {
   const x = d.street ? null : readPreKey(d.key);
   const inner = d.street ? playOn(d, !hard) : null;
   if (d.street && !inner) return null;
-  return hand(d, x?.line || [], { n: x?.players || d.seats.length, had, hard, inner });
+  return hand(d, x?.line || [], { n: x?.players || d.seats.length, had, hard, inner, turned });
 }
 
-function hand(d, line0, { n, had, hard, plan = null, inner = null }) {
+function hand(d, line0, { n, had, hard, plan = null, inner = null, turned = false }) {
   const { seat, cards } = d.hero;
   let stage = { d, line: line0 }; // before the flop: the decision the player is at
-  // `inner`: the hand after the flop
+  // `inner`: the hand after the flop. `turned`: it went on with another play than the player's own
   let gone = false;
-  let turned = false; // did the hand go on with another play than the player's own?
   let ahead = null;
 
   /** The flop of a pot, with the player's own cards: {inner} or {over}. */
@@ -342,7 +341,7 @@ function hand(d, line0, { n, had, hard, plan = null, inner = null }) {
   }
 
   const it = {
-    state: { decision: d },
+    state: { decision: d, ...(turned && { turned }) },
     get entry() { return inner?.entry || null; },
     /** Works out what follows the solver's own play while the player thinks. */
     think() {

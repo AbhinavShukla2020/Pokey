@@ -69,4 +69,17 @@ test("switched on it takes a pot only when its ranges and the rule have passed, 
   } finally { MORE.on = false; takeMore([]); }
 });
 test("the same flop in other suits has one name", () => assert.equal(plainFlop(parse("AhKh2s")).cards.join(), plainFlop(parse("2dKcAc")).cards.join()));
+test("how exact it is has no figure behind a flop that this device solved", async () => {
+  const [{ exactness }, { exactWords, pack, unpack }] = await Promise.all(["tutor-facts.js", "tutor-spotcard.js"].map((f) => import("../../web/js/" + f)));
+  const { NodeView } = await import("../../web/js/tree.js");
+  const cards = parse("KcQc");
+  const view = new NodeView({ player: 0, street: 2, board: parse("Kh7s2d4c"), pot: 10, bets: [0, 0], stacks: [90, 90], reach: [new Float32Array(1326).fill(1), new Float32Array(1326).fill(1)], acts: [{ t: "x" }, { t: "b", to: 5 }], hands: new Map(), source: "live", exploit: 0.0019 });
+  const d = { kind: "postflop", key: "hand|9", street: 2, board: view.board, pot: 10, toCall: 0, history: [], hero: { seat: 0, cards }, exploit: 0.0019, seats: [0, 1].map((i) => ({ name: ["BB", "BTN"][i], stack: 90, bet: 0, folded: false })), acts: view.acts, freq: [1, 0], ev: [5, 2], view };
+  assert.match(exactness(d), /within 0\.2% of the pot/);
+  assert.match(exactWords(pack(d)), /within 0\.2%/);
+  const own = { ...d, behind: true };
+  assert.doesNotMatch(exactness(own), /\d%|perfect play/);
+  assert.doesNotMatch(exactWords(pack(own)), /\d%|perfect play/);
+  assert.doesNotMatch(exactWords(unpack({ t: 1, k: "hand|9", s: 2, c: cards, b: view.board, p: "BB", acts: ["x", "b5"], f: [100, 0], e: [5, 2], pot: 10, a: 0, src: "live", x: 0.0019, bh: 1 })), /\d%|perfect play/);
+});
 test.after(() => stopWorkers());

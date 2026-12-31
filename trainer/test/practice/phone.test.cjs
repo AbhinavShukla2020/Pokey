@@ -39,11 +39,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await p.waitForTimeout(350);
       await p.waitForSelector(".co-lead"); // the words take a moment to work out
       ok((await see(".pr-grade")).free && (await see(".co-lead")).free, `${at}verdict and the whole reason in view (${drill})`);
-      if (h > 800) ok((await see(".co-tip")).free, `${at}and the rule to remember (${drill})`);
+      if (h > 800) ok((await p.evaluate(() => { const e = document.querySelector(".co-low"); return !!e && !e.hidden; })) ? (await see(".co-low p")).free : (await see(".co-tip")).free, `${at}and what changes at low stakes, or else the rule to remember (${drill})`);
       if (w < 500) ok(await p.evaluate(() => { const [t, n] = [".co-tip", ".told"].map((q) => document.querySelector(q).getBoundingClientRect()); return t.bottom <= n.top || t.top >= n.top; }), `${at}the rule is not cut in half by the shares (${drill})`);
-      ok(await p.evaluate(() => { const y = (q) => document.querySelector(q)?.getBoundingClientRect(); const [g, l, t, plan] = [".pr-grade", ".co-lead", ".co-tip", ".co-plan:not([hidden])"].map(y); return g.bottom <= l.top && l.bottom <= t.top && (!plan || plan.top >= t.bottom); }), `${at}verdict, reason, rule, and only then the rest of the hand (${drill})`);
+      ok(await p.evaluate(() => { const y = (q) => document.querySelector(q)?.getBoundingClientRect(); const [g, l, t, plan] = [".pr-grade", ".co-lead", ".co-tip", ".pr-fb .cf:not(:has(>[hidden]))"].map(y); return g.bottom <= l.top && l.bottom <= t.top && (!plan || plan.top >= t.bottom); }), `${at}verdict, reason, rule, and only then the rest of the hand (${drill})`);
       ok((await see(".pr-next")).free && (await see(".told")).free, `${at}Next and the solver's shares too (${drill})`);
-      await p.evaluate(() => document.querySelector(".pr-exact").scrollIntoView({ block: "center" }));
+      await p.evaluate(() => [...document.querySelectorAll(".pr-fb .cf")].at(-1).scrollIntoView({ block: "center" }));
       ok((await see(".pr-next")).free, at + "Next stays at the end of the page");
       ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), at + "nothing sideways");
     }

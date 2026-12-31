@@ -9,12 +9,13 @@ import { COMBOS, name, parse, prettyAll, read } from "./cards.js";
 import { SEATS, STREETS, actLabel, actSay, isAggro } from "./model.js";
 import { listOf, stored } from "./stored.js";
 import { strength } from "./dealer.js";
+import { json } from "./files.js";
 
 const NC = 1326;
 
 let index;
 /** [{id, match, title, kind, solo, players, line, seats, board, pot, stack, streets: [[board, gain]], worst: [flop, turn, river], old}] */
-export const multiIndex = () => (index ??= fetch(listOf("multi")).then((r) => (r.ok ? r.json() : [])).then((l) => l.map((x) => ({ ...x, live: x.seats.length, names: x.seats.map((s) => SEATS[x.players][s]) }))).catch((e) => ((index = undefined), Promise.reject(e))));
+export const multiIndex = () => (index ??= json(listOf("multi"), "The list of multiway pots").catch((e) => (e.status ? [] : Promise.reject(e))).then((l) => l.map((x) => ({ ...x, live: x.seats.length, names: x.seats.map((s) => SEATS[x.players][s]) }))).catch((e) => ((index = undefined), Promise.reject(e))));
 
 const MOST = 12; // streets solved here that a pot keeps before it is opened afresh
 const books = new Map();
@@ -214,6 +215,7 @@ export class PotNode {
     this.key = [street.tag, ...path].join(".");
     this.data = street;
     this.off = x.off;
+    this.wide = x.wide;
   }
   get hands() {
     if (this.map) return this.map;
@@ -224,6 +226,8 @@ export class PotNode {
     const at = at0 + this.off;
     this.map = new Map();
     const { marked } = this;
+    const wide = new Map();
+    this.wide?.forEach((l, a) => l.forEach((c) => wide.set(c, [...(wide.get(c) || []), a])));
     list.forEach((c, i) => {
       if (this.reach[this.p][c] <= 0) return;
       const freq = [];
@@ -242,7 +246,7 @@ export class PotNode {
       if (marked) return void this.map.set(c, { freq, ev: this.acts.map(() => NaN), noise: this.acts.map(() => Infinity), eq: q === 255 ? null : q / 200, marks: this.acts.map((_, a) => a).filter((a) => data.getInt16(at + na * n + 2 * (a * n + i), true) === 1) });
       if (ev.some(Number.isNaN)) return;
       const t = sum(freq) || 1;
-      this.map.set(c, { freq: freq.map((f) => f / t), ev, noise, eq: q === 255 ? null : q / 200 });
+      this.map.set(c, { freq: freq.map((f) => f / t), ev, noise, eq: q === 255 ? null : q / 200, ...(wide.has(c) && { wide: wide.get(c) }) });
     });
     return this.map;
   }
@@ -312,9 +316,23 @@ export class PotNode {
   get live() {
     return this.in.map((x, q) => (x ? q : -1)).filter((q) => q >= 0);
   }
+  /** The limits that DOUBT alone would give (`usual` of a decision), where the pot or the hand (`wide`) has a wider line of its own, else undefined. What is wrong by these and not by the wider ones has no grade (gradeAll() in model.js). */
+  usual(h) {
+    const line = (this.ownDoubt || h.wide) && doubtOf(this.street, this.many, false, this.from.kind, faced(this.acts));
+    return line ? h.ev.map((_, i) => margin(Math.max(this.held, line / 2) * this.start, h.noise[i])) : undefined;
+  }
+  /** The bets and raises that get no mark here, by SELDOM. */
+  get open() {
+    return this.acts.map((_, i) => i).filter((i) => isAggro(this.acts[i]) && this.mix[i] < SELDOM.share);
+  }
   /** How much an action must lose, in bb, before the solution can be sure that it is worse: see `sure`. */
   margin(h, i) {
-    return this.doubt === null ? NEVER * this.start : margin(Math.max(this.held, this.doubt / 2) * this.start, h.noise[i]);
+    if (this.doubt !== null && this.open.includes(i)) return Infinity;
+    if (this.doubt === null) return NEVER * this.start;
+    // A wider line of a pot's own only takes marks away or softens them. What loses exactly as much as the line has no grade: without this hair it came out as "good".
+    const line = margin(Math.max(this.held, this.doubt / 2) * this.start, h.noise[i]) + (this.ownDoubt || h.wide ? 2e-6 : 0);
+    // Plays of a hand whose verdict longer solves did not repeat (`wide` of a stored decision, made by bot/eval/river-steady/keep.mjs): their line is as wide as what they lose, so nothing is said against them.
+    return h.wide?.includes(i) ? Math.max(line, Math.max(...h.ev) - h.ev[i] + 0.002) : line;
   }
   /**
    * This decision with values fit to grade by. While a turn gets better, Study may show it with quicker, rougher ones for a while
@@ -338,9 +356,15 @@ export class PotNode {
   get marked() {
     return !!this.data.marks;
   }
+  /** The wider line of OWN_DOUBT for this street of a stored pot, or undefined. */
+  get ownDoubt() {
+    return this.solvedHere ? undefined : OWN_DOUBT[this.from.id]?.[this.street];
+  }
   /** The line of DOUBT for this decision, as a share of the pot, or null where nothing is graded. */
   get doubt() {
-    return this.marked ? null : doubtOf(this.street, this.many, this.solvedHere, this.from.kind, faced(this.acts));
+    const line = this.marked ? null : doubtOf(this.street, this.many, this.solvedHere, this.from.kind, faced(this.acts));
+    const own = this.ownDoubt;
+    return line === null || !own ? line : Math.max(line, own);
   }
   /** Why nothing is graded here where that is only the kind of pot or the bet to answer, or "". */
   get notYet() {
@@ -387,6 +411,8 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  *   against the stored play and against a second solve: 0.16% of 66,376 were wrong. The line rests on those two rivers. A pot with four or more
  *   players that is added to the library needs its own check first; `test/multiway/pots.test.mjs` fails until then.
  * - Turns and rivers solved on the device, 4 and more players: NOT GRADED. Never held against an exact price.
+ *   What a player could still win was sampled on eight rivers with four players (two pots, all Kd8c5h2s): 0.29 to 0.74% of the pot after the app's 877
+ *   rounds. That says how good the play is on average, and nothing about single prices.
  * - Turns solved on the device, 3 players: seven raised ones with the app's own engine, two seeds: 0.44 and 1.13% of the marks wrong, 5.0% on the
  *   worst board, where the limits are 5 and 7.5%. All followed a checked flop. The line is wide there: twice `gain`, near 20%.
  * - Rivers: nearly exact, but with no floor a river 0.2% from the end marked 5.6% of answers wrongly by a longer solve.
@@ -402,6 +428,19 @@ export const DOUBT = {
   stored: { 1: { 2: 0.2, 3: null, 4: null, limped: null, facing: null }, 2: { 2: 0.05, 3: null, 4: null }, 3: { 2: 0.04, 3: 0.04, 4: 0.04 } },
   device: { 1: { 2: null, 3: null, 4: null }, 2: { 2: 0.05, 3: null, 4: null }, 3: { 2: 0.04, 3: 0.04, 4: null } },
 };
+/**
+ * Stored pots with a wider line of their own on a street, {pot: {street: line}}. It can only be more careful than DOUBT, and opens nothing.
+ * The river of 9s8s6d3d2h (button and both blinds): with the best play after it, 16.4 and 9.6% of the marks at 4% truly cost less than that, held against
+ * two solves. At 6% it is 7.1 and 0.9%. Of the marks 89% stay, or 66% counted by how often their
+ * spots come up.
+ */
+export const OWN_DOUBT = { "btn-sb-bb-9s8s6d": { 3: 0.06 } };
+/**
+ * A bet or raise that less than this share of the whole range makes gets no mark: the solution has no reason to work out how the others answer a bet that
+ * nobody makes, so what it costs is open. Another solver with the same values of the game put such a bet at 2 to 10% of the pot where ours had 20%
+ * (bot/eval/GTOPEN-THREE.md). It never stands in the way of the grade of another play. 0: off. It holds wherever three or more players are graded.
+ */
+export const SELDOM = { share: 0 };
 export const LIMPED = "limped pot";
 /** Is a bet faced? By the choices, as they are or as they are stored ("f", "c", "r9"): only then is there a fold among them. */
 export const faced = (acts) => !!acts?.some((a) => (a?.t ?? a) === "f");
@@ -486,10 +525,10 @@ const NEVER = 99; // times the pot: no action loses that much
  */
 export const margin = (gain, noise) => Math.max(0.05, 2 * gain + 2 * noise);
 
-/** What an answer gave up and whether that says anything: {loss, limit, sure}. */
+/** What an answer gave up and whether that says anything: {loss, limit, sure}. A loss as large as the limit, up to rounding, is not sure: grade() and rival() in model.js draw the same line. */
 export function judge(ev, limits, i) {
   const loss = Math.max(0, Math.max(...ev) - ev[i]);
-  return { loss, limit: limits[i], sure: loss > limits[i] };
+  return { loss, limit: limits[i], sure: loss > limits[i] + 1e-6 };
 }
 
 /* ---------- counting ---------- */
@@ -574,6 +613,7 @@ export const holding = (r) => and([r.text, ...r.draws.filter((x) => x.k !== "bac
 export const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
 const one = (x) => (x < 0.1 ? x.toFixed(2) : x.toFixed(1)) + "%";
 /** How exact a street is, in plain words: what was measured, and on what. */
+const FEW_TESTED = (many) => ` Most of those test spots had three players. ${many > 4 ? "With five or more, how exact a river is has not been measured" : "With four only eight rivers were tried, all after the same flop and turn"}, so nothing is graded on it.`;
 export function exactness(v) {
   // More work on this device makes a turn better, but by how much differs: a limped one went from 8.2 to only 7.8% of the pot with a browser's
   // memory, where 6.8% was expected. So the figure of the first answer (`held`) is the one that is said.
@@ -581,7 +621,7 @@ export function exactness(v) {
   const cost = far * v.start;
   const most = `${one(far * 100)} of the pot (${cost < 0.005 ? "under 0.01" : cost.toFixed(2)} bb)`;
   if (v.marked) return `Two solutions were made for this flop. In neither did a check over eight turn cards find a player who could win more than ${most} extra by changing only their flop play. That is an average over all hands. A single play can be off by more.`;
-  if (v.solvedHere) return `Solved on this device. After as much work on test spots, a check found that a player could win at most ${most} more by changing only their own play.${far > v.gain ? " It has been solved further since, which helps some turns more than others." : ""}${v.settled ? "" : " That is too rough to grade answers by, so take it as a first impression."}${v.street === 3 && v.many > 3 ? " Those test spots had three players. With more, how exact a river is has not been measured, so nothing is graded on it." : ""}`;
+  if (v.solvedHere) return `Solved on this device. After as much work on test spots, a check found that a player could win at most ${most} more by changing only their own play.${far > v.gain ? " It has been solved further since, which helps some turns more than others." : ""}${v.settled ? "" : " That is too rough to grade answers by, so take it as a first impression."}${v.street === 3 && v.many > 3 ? FEW_TESTED(v.many) : ""}`;
   if (v.ref && !(v.found > v.ref)) return v.street === 1
     ? `On test flops solved with as much work, an exact check found that a player could win up to ${most} more by changing only their flop play. The turns and rivers it expects are rougher still, so read a flop as a guide.${v.live.length > 3 ? " That check covers three players. With more it is probably rougher." : ""}`
     : `On test spots solved with as much work, a check found that a player could win at most ${most} more by changing only their own play.`;

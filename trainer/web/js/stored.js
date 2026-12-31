@@ -4,7 +4,8 @@
 // when something in it is opened and then kept on the device (js/kept-files.js). All ways end in the same bytes, which Tree (tree.js) and
 // Pot (multiway-lib.js) read.
 import { drop, keep, take } from "./kept-files.js";
-import { NEWER } from "./menu.js";
+import { NEWER, notHere } from "./menu.js";
+import { ask } from "./files.js";
 import { COMBOS, parse } from "./cards.js";
 import { Rows, cellsOf, flat, order } from "./rows.js";
 
@@ -33,16 +34,17 @@ async function bytes(kind, id, list) {
       throw sorry(); // where nothing can be checked by its sum
     }
   }
-  const r = await fetch(at(`data/${kind}/${id}.bin`)).catch(() => null);
+  const r = await ask(at(`data/${kind}/${id}.bin`)).catch(() => null);
+  if (!r) throw Object.assign(new Error(notHere(`That ${WORDS[kind][0]}`)), { lost: true, away: true });
   if (!r?.ok) throw Object.assign(sorry(), { gone: r?.status === 410 }); // sw.js: the server has another one by now
-  const b = await r.arrayBuffer();
+  const b = await r.arrayBuffer().catch(() => null);
+  if (!b) throw Object.assign(new Error(notHere(`That ${WORDS[kind][0]}`)), { lost: true, away: true }); // it broke off on the way
   const [x, y] = new Uint8Array(b, 0, 2);
   if (x !== 0x1f || y !== 0x8b) return b; // a server may have unpacked it, and the first pots never were packed
   if (typeof DecompressionStream !== "function") throw new Error(`This browser is too old to open ${WORDS[kind][1]}. Update it to use them.`);
   return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer().catch(() => Promise.reject(sorry()));
 }
 
-const LONG = 30000; // a phone between two networks may never answer; then the flop is solved here
 const texts = new Map(); // the last files, since the next flop is often in the same one; two asked for at once are fetched once
 function textOf(file, sorry) {
   if (!texts.has(file)) {
@@ -119,7 +121,7 @@ async function whole(file, sorry) {
     drop(file);
   }
   for (const how of [undefined, { cache: "reload" }]) {
-    const b = await fetch(at(file), { ...how, signal: globalThis.AbortSignal?.timeout?.(LONG) }).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+    const b = await ask(at(file), how).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
     if (!b) continue;
     if (!checks) return b;
     if (await sure(b)) {

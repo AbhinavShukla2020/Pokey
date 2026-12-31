@@ -51,3 +51,9 @@
 
 /* once the talk is under way the questions to pick from take one line, and the answer gets the room */
 @media(min-width:761px){.tutor:has(.say.you)>.tchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.tutor:has(.say.you)>.tchips .chip-btn{white-space:nowrap;flex:none}}
+
+/* before the first question on a phone: the likeliest ones whole, one under the other, just over the box to write in */
+.tmore{display:none}
+@media(max-width:760px) and (min-height:640px){.tutor:not(.typing)>.tchips.is-rows{display:grid;gap:8px;overflow:visible;padding-block:4px 12px}.tutor:not(.typing)>.tchips.is-rows .chip-btn{white-space:normal;min-height:48px;border-radius:var(--r2);padding-inline:14px;font-size:16px}
+.tutor:not(.typing)>.tchips.is-rows:not(.is-all) .chip-btn:nth-child(n+5){display:none}.tutor:not(.typing)>.tchips.is-rows:not(.is-all) .tmore{display:block;min-height:44px;justify-self:start}
+.tutor:not(.typing)>.tchips.is-rows.is-all{max-height:min(52dvh,460px);overflow-y:auto}}

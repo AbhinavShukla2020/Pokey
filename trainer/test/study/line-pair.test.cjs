@@ -24,6 +24,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await has(".sf-find");
     // The checked flop: the flop's own first bet, from the stored answer.
     await go({ mode: "flops", id: "btn-bb-Kh8s7s", steps: [0, 0, "2c"] });
+    await has('.wk-more .tabs button:has-text("More")', 90000);
+    await p.click('.wk-more .tabs button:has-text("More")');
+    await tap('[data-fold="line"] summary');
     ok(await has(".lp-link .btn"), at("a turn in the walk offers the other line"));
     await shot("walk");
     await tap(".lp-link .btn");

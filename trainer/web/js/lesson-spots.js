@@ -5,10 +5,11 @@ import { CLASS, COMBOS, className, deckWithout, parse, prettyAll, read } from ".
 import { ROUGH, SEATS, disorder, doubtful, grade, outOfOrder, preflopMix, readAct } from "./model.js";
 import { preflop } from "./engine.js";
 import { weigh } from "./preflop-why.js";
+import { ask } from "./files.js";
 
 let book;
 /** {made, preflop, spots: [{id, board, line, stack, who, seats, pot, left, nodes: {name: node}}]}; node as packed by lesson-data.mjs. */
-export const lessonBook = () => (book ??= fetch(new URL("../data/lesson-spots.json", import.meta.url)).then((r) => {
+export const lessonBook = () => (book ??= ask(new URL("../data/lesson-spots.json", import.meta.url)).then((r) => {
   if (!r.ok) throw new Error("The solved examples could not be loaded.");
   return r.json();
 }).catch((e) => ((book = null), Promise.reject(e))));

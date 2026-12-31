@@ -18,6 +18,8 @@ export const ends = (d) => {
   const v = d.multi.node;
   return !v.behind.length && (v.street === 3 || v.live.filter((q) => (q === v.p ? v.stacks[q] - d.toCall : v.stacks[q]) > 0.005).length < 2);
 };
+/** Who is behind and could still raise: with chips beyond the bet to call. Against an all-in the others can only call or fold. */
+export const raisers = (v) => v.behind.filter((q) => v.stacks[q] + v.bets[q] > Math.max(...v.bets) + 0.005);
 /**
  * Does the hand win often enough for the price? 1 yes, -1 no, 0 too near to say: dealt figures (turns, flops, rivers with more
  * players) can be off by two points. null without a price.
@@ -44,8 +46,10 @@ export function closest(d, i) {
   if (!d.ev) return -1;
   const best = d.ev.indexOf(Math.max(...d.ev));
   return rival(d, i) < 0 ? -1 : KIND(d.acts[i]) === KIND(d.acts[best]) ? rival(d, i)
-    : d.ev.reduce((m, e, k) => (KIND(d.acts[k]) === KIND(d.acts[i]) && d.ev[best] - e <= d.limits[k] && e > d.ev[m] ? k : m), i);
+    : d.ev.reduce((m, e, k) => (KIND(d.acts[k]) === KIND(d.acts[i]) && d.ev[best] - e <= d.limits[k] + 1e-6 && e > d.ev[m] ? k : m), i);
 }
+/** Is this a kind of play whose verdict longer solves did not repeat (`d.again`)? Then "too close" would be a wrong word for it. */
+export const another = (d, j) => !!d.again?.some((k) => KIND(d.acts[k]) === KIND(d.acts[j]));
 /** The plays marked as big mistakes for this hand, in words: "folding", "calling and raising", "betting 75% and 125%". Sizes only where another size has no mark. */
 export function markedPlays(d) {
   const out = [];

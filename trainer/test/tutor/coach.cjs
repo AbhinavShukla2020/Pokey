@@ -219,6 +219,7 @@ const claude = (opt) => {
     await p.waitForTimeout(2500);
     assert.equal((await p.log()).length, 1);
     await p.evaluate(() => (window.failWith = null));
+    await p.click('[data-fold="tutor"] summary');
     await p.click(".co-line .btn");
     await done(p);
   });
@@ -229,6 +230,7 @@ const claude = (opt) => {
     await answer(p);
     await p.waitForTimeout(2400);
     assert.equal((await p.log()).length, 0);
+    await p.click('[data-fold="tutor"] summary');
     await p.click(".co-line .btn");
     await done(p);
     assert.match(await p.text(".co-log"), /king helps/);
@@ -296,7 +298,7 @@ const claude = (opt) => {
     await p.waitForSelector(".act");
     await p.click(".pr-end");
     await p.waitForSelector(".co-run");
-    assert.match(await p.text(".co-run"), /Biggest problem:/);
+    assert.match(await p.text(".co-run"), /What cost most:|Against the chart:/);
     await done(p);
     await p.shot("run");
     const note = (await p.docs("meta")).find((x) => x.kind === "coach-notes");
@@ -319,7 +321,7 @@ const claude = (opt) => {
   // Somebody who has played before, and a first visit, which opens with a page of its own.
   const data = Object.fromEntries(Object.entries(sessions()).map(([k, v]) => ["sessions:" + k, v]));
   for (const [who, opt] of [["who has played before", { data }], ["on a first visit", {}]]) await test(`the hand on Home is coached the same way, for somebody ${who}`, opt, async (p) => {
-    if (!opt.data) await p.click("text=Deal me a hand");
+    if (!opt.data) await p.click("text=Deal me a hand"), await p.waitForSelector(".home .hm-hand .hm-top"); // the show has answer buttons of its own, and stays until the hand is there
     await p.waitForSelector(".home button.act:visible"); // not the empty places that stand there before the hand
     await p.waitForTimeout(350); // a tap right after a change is taken for a slip
     await p.locator(".home button.act:visible").first().click();
@@ -336,8 +338,10 @@ const claude = (opt) => {
 
   await test("the front: own mistakes, leak, lesson; the chat survives leaving", { at: "#tutor", data }, async (p) => {
     await p.waitForSelector(".tfront .morerow");
-    assert.equal(await p.locator(".tf-asks").first().locator("li:visible").count(), 3);
-    assert.match(await p.text(".tfront"), /costliest mistake[^]*From your practice/);
+    // On a phone the mistake is a card of its own over two rows, on a wide screen it is the table beside three.
+    assert.equal(await p.locator(".tf-asks").first().locator("li:visible").count(), p.viewportSize().width < 761 ? 2 : 3);
+    assert.ok(await p.locator(".tf-stage .btn.main").isVisible());
+    assert.match(await p.text(".tfront"), /costliest recent mistake[^]*From your practice/);
     await p.shot("front");
     await p.locator(".tf-ask", { hasText: "From your practice" }).first().click();
     await done(p);

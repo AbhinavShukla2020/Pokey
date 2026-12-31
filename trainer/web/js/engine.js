@@ -3,6 +3,7 @@
 import { classSize } from "./cards.js";
 import { tooBig } from "./open-limit.js";
 import { closeOpens, corrected } from "./close-opens.js";
+import { ask as askFile } from "./files.js";
 
 /** The files this page belongs with, if it was made ready by trainer/pack.mjs (js/start.js reads their names off the page). */
 const kit = globalThis.pokeyData;
@@ -58,7 +59,7 @@ export function start(files, lost) {
   // What the page's own script asks for has to be the same (js/start.js).
   // The mail is read a moment later: whoever called has to hold this worker before `lost()` can take it away from them.
   if (early) queueMicrotask(() => early.mail.splice(0).forEach(([k, x]) => (k === "error" ? w.onerror(x) : w.onmessage(x))));
-  else w.postMessage({ boot: true, wasm: at("engine.wasm"), preflop: files.preflop && at("preflop.bin"), ...(kit && { kit: { ...kit, engine: own(kit.engine), tables: kit.tables?.map(own) } }), saving: !!globalThis.navigator?.connection?.saveData });
+  else w.postMessage({ boot: true, wasm: at("engine.wasm"), preflop: files.preflop && at("preflop.bin"), ...(kit && { kit: { ...kit, engine: own(kit.engine), tables: kit.tables?.map(own) } }), saving: !!globalThis.navigator?.connection?.saveData, tablet: /Mac/.test(globalThis.navigator?.userAgent || "") && globalThis.navigator.maxTouchPoints > 1 });
   return {
     ready,
     call: (req, onProgress) =>
@@ -68,6 +69,8 @@ export function start(files, lost) {
         w.postMessage({ id, req });
       }),
     stop: () => w.postMessage({ stop: id }),
+    /** The page is about to be put away: a solve that is written down (`id` in solveTo) does so now. */
+    hurry: () => w.postMessage({ hurry: true }),
     end: () => w.terminate(),
   };
 }
@@ -81,7 +84,7 @@ const solver = () => (heavy ??= start({}, () => ((heavy = null), (live.info = nu
 /** What each preflop action is worth, for the common lines ("6|100|f f r2.5" -> [act][class], 0.01 bb). */
 let prices;
 const worth = () =>
-  (prices ??= fetch(new URL("../data/worth.json", import.meta.url)).then((r) => (r.ok ? r.json() : {})).catch(() => ((prices = null), {})));
+  (prices ??= askFile(new URL("../data/worth.json", import.meta.url)).then((r) => (r.ok ? r.json() : {})).catch(() => ((prices = null), {})));
 
 /**
  * An even split over every action is what training starts from: nobody ever got there with that hand, so it is no answer. It is
@@ -229,4 +232,6 @@ const ask = (req) => {
   });
 };
 export const solvedNode = (steps) => ask({ op: "node", steps });
+/** What every play of one hand is worth against each hand of the other player, on the turn or river that `key` names; null once another spot is in the solver. */
+export const solvedAgainst = (key, steps, hand) => (live.key === key && live.info ? ask({ op: "why", steps, hand }) : Promise.resolve(null));
 export const leanAgainst = (q) => ask({ op: "exploit", ...q });

@@ -20,7 +20,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     await p.goto(url);
     if (theme === "light") await p.evaluate(() => import("/js/settings.js").then((m) => m.setSetting("theme", "light")));
     await p.click(".ld-play");
-    await p.waitForSelector(".hm-hand .act:not(.empty)");
+    await p.waitForSelector(".playing .hm-hand .act:not(.empty)");
     await p.waitForTimeout(600);
     await p.click(".hm-hand .act >> nth=1");
     await p.waitForTimeout(600);
@@ -68,7 +68,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
         wrong++;
         ok(/^(Mistake|Blunder)/.test(await p.locator(".pr-grade h3").innerText()) && / is a (small |big )?mistake here\./.test(await p.locator(".co-lead").innerText()), at + "a wrong play is called wrong, and the words begin with it");
         ok(/Better: .*Costs about|Better: /.test(await p.locator(".pr-grade").innerText()) && !/%/.test(await p.locator(".pr-grade").innerText()), at + "with the better play, and no percentage");
-        ok(await p.evaluate(() => { const next = document.querySelector(".pr-next").getBoundingClientRect(); const r = document.querySelector(".co-tip").getBoundingClientRect(); return innerWidth > 980 || r.bottom <= next.top + 1; }), at + "the reason and the rule are in view above Next");
+        ok(await p.evaluate(() => { const next = document.querySelector(".pr-next").getBoundingClientRect(); const l = document.querySelector(".co-low p"); const r = (l?.offsetHeight ? l : document.querySelector(".co-tip")).getBoundingClientRect(); return innerWidth > 980 || r.bottom <= next.top + 1; }), at + "the reason and what comes under it are in view above Next");
         ok(!(await p.locator(".pr-fb .seg").isVisible()), at + "charts wait behind one tap");
         const t = p.locator(".co-lead .term, .co-tip .term").first();
         ok((await t.count()) === 1, at + "words can be tapped");
@@ -107,6 +107,8 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     await p.click(".bg-all");
 
     await go("more", { page: "settings" });
+    await p.waitForSelector(".mo-fold");
+    for (const x of (await p.locator(".mo-fold:not([open]) > summary").all()).reverse()) await x.click(); // on a phone the groups are closed rows
     const box = p.getByRole("switch", { name: /Beginner mode/ });
     ok(await box.isChecked(), at + "Settings has the switch");
     const ev = p.getByRole("switch", { name: /Show values/ });

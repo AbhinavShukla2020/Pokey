@@ -30,7 +30,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
         const seen = (e) => e.getClientRects().length > 0;
         // 44 px for a thumb; a mouse on a wide screen gets the 36 px of css/desk.css.
         const least = matchMedia("(min-width:900px) and (pointer:fine)").matches ? 35.5 : 43.5;
-        const small = [...box.querySelectorAll("[class^=mw] button, button[class^=mw]")].filter(seen).filter((e) => !e.closest(".grid13") && e.getBoundingClientRect().height < least).map((e) => e.className + " " + e.innerText);
+        // An explained word in running text has its area around it, not in its own box (learn.css).
+        const small = [...box.querySelectorAll("[class^=mw] button, button[class^=mw]")].filter(seen).filter((e) => !e.closest(".grid13") && (e.matches(".term") ? parseFloat(getComputedStyle(e, "::after").height) : e.getBoundingClientRect().height) < least).map((e) => e.className + " " + e.innerText);
         const bad = /NaN|undefined|\bnull\b|Infinity/.exec(box.innerText)?.[0];
         return { wide: document.documentElement.scrollWidth - innerWidth, small, bad };
       });
@@ -112,6 +113,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       if (id === "mw-face") await look("drill");
       await p.waitForTimeout(450); // a tap right after the deal is taken for a slip
       await tap(".act");
+      if (!(await p.locator(".pr-ranges").isVisible())) await tap('[data-fold="range"] summary');
       await tap('.pr-fb .seg button:has-text("Range")');
       ok(await shown(".mw-chart"), at(`${id} shows the range after the answer`));
       await look(`${id}-told`);

@@ -18,6 +18,8 @@ function register() {
     stop();
     try {
       await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
+      // Whoever keeps all hands here gets those of a new version too, once the start is over.
+      setTimeout(() => navigator.serviceWorker.controller && import("./keep-all.js").then((m) => m.goOn()).catch(() => {}), 20000);
       // Phones keep an installed app open for days. Look for a new version when it comes back.
       let last = Date.now();
       document.addEventListener("visibilitychange", () => {

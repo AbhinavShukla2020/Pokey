@@ -20,6 +20,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.goto(url + "#study");
     await has(".sf-find");
     await go({ mode: "flops", id: "btn-bb-Qs7h4h", steps: [0] });
+    await has('.wk-more .tabs button:has-text("More")');
+    await tap('.wk-more .tabs button:has-text("More")');
+    await tap('[data-fold="next"] summary');
     ok(await has(".nc-link .btn"), at("the flop has a way to all turn cards"));
     ok(asked.every((f) => f === "index.json"), at("no turn data is fetched before that is opened"));
     await tap(".nc-link .btn");
@@ -60,6 +63,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.reload();
     await has(".study");
     await go({ mode: "flops", id: "btn-bb-Kh8s7s", steps: [0] });
+    await has('[data-fold="remember"]');
+    await tap('[data-fold="remember"] summary');
     ok(await has(".fn-list li") && !(await p.locator(".nc-link").count()), at("without the files the flop opens and the link is not there"));
     ok(!errs.length, at("no errors " + errs.slice(0, 2).join(" | ")));
     await c.close();

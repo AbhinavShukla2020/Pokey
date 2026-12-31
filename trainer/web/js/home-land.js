@@ -5,12 +5,12 @@ import { go } from "./app.js";
 import { parse, className, classOf } from "./cards.js";
 import { card, pokerTable, toldActs } from "./table.js";
 import { rangeGrid, preflopCells } from "./grid.js";
-import { preflopMix } from "./model.js";
+import { actColor, preflopMix } from "./model.js";
 import { becausePre, meetPre } from "./preflop-why.js";
 import { suggestions } from "./tutor-facts.js";
 import { STEPS } from "./review-cards.js";
 import { chartWait } from "./waiting.js";
-import { asking, setupCard, unit } from "./setup.js";
+import { asking, full, setupCard, unit } from "./setup.js";
 import { clothOf, still } from "./chart-cloth.js";
 import { early, liveHand } from "./home-hand.js";
 import { FIRST, chartOf } from "./first-spots.js";
@@ -62,14 +62,17 @@ function count(el, to, ms = 520) {
   step(from);
 }
 
-/** The first screen. The button deals at once, whatever the show is doing. */
+/** How long a question of the show stands before it answers itself: the first one long enough to read the page and tap. */
+const [READ, SEEN] = [6000, 3000];
+
+/** The first screen: the hand in the show can be answered as long as the show has not done it, and the button deals another one at any time. */
 function hero(onPlay, ask) {
   const spots = new Map([["f f f", early("f f f", HAND)], ["", early("", HAND)]]);
   const hand = liveHand(() => {}, { wait: true, ask });
   const cap = h("p.ld-cap");
-  const button = h("button.btn.main.ld-play", { type: "button", onclick: play }, "Deal me a hand");
+  const button = h("button.btn.main.ld-play", { type: "button", onclick: () => play() }, "Deal me a hand");
   const el = h("section.ld-hero", { "aria-label": "Play a hand" },
-    h("div.ld-words", h("h1", "Would you play this hand?"), h("p", "You decide. Then the solver shows what it would do, and why.")), hand.el, button);
+    h("div.ld-words", h("h1", "Would you play this hand?"), h("p", "Tap your answer. Then the solver, a program that works out the best play, shows its own and why.")), hand.el, button);
   const time = clock(el);
   let cloth = null;
   let on = true;
@@ -79,32 +82,29 @@ function hero(onPlay, ask) {
     const { d } = spots.get(line);
     const table = pokerTable(d, { deal: moves, num: unit().num });
     fill(table.querySelector(".seat.hero .plate"), h("b", "You")); // the seats' names can wait until a hand is played
-    const told = toldActs(d.acts, d.freq, { own: { ...unit(), act: unit().full } });
-    told.classList.add("asks");
-    // Nothing may give the answer away before it is shown, to a screen reader either.
-    const names = [...told.children].map((e) => e.ariaLabel);
-    d.acts.forEach((a, i) => (told.children[i].ariaLabel = unit().full(a)));
+    const asks = h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: () => play(spots.get(line), i) }, full(a))));
     cloth?.stop();
-    fill(hand.el, table, h("div.hm-dock", cap, told));
+    fill(hand.el, table, h("div.hm-dock", cap, asks));
     fill(cap, text);
     cloth = clothOf(table, d);
     now.light = () => {
       mine.lit = true;
-      told.classList.replace("asks", "lit");
-      names.forEach((x, i) => (told.children[i].ariaLabel = x));
+      mine.at = performance.now();
+      const told = toldActs(d.acts, d.freq, { own: { ...unit(), act: full } });
+      told.classList.add("lit");
+      asks.replaceWith(told);
       told.children[d.freq.indexOf(Math.max(...d.freq))].classList.add("best");
       if (!d.freq.words) told.querySelectorAll("b").forEach((b, i) => count(b, d.freq[i]));
       cloth?.light();
     };
   }
   (async () => {
-    if (still()) return scene(SCENES[0]), now.light();
-    for (const s of SCENES) {
+    for (const s of still() ? SCENES.slice(0, 1) : SCENES) {
       scene(s);
-      await time.wait(1700);
+      await time.wait(s === SCENES[0] ? READ : SEEN);
       if (!on) return;
       now.light();
-      if (s === SCENES.at(-1)) return;
+      if (s === SCENES.at(-1) || still()) return;
       await time.wait(4200);
       if (!on) return;
     }
@@ -119,7 +119,8 @@ function hero(onPlay, ask) {
     scene([line, text], false);
     if (lit) now.light();
   };
-  function play() {
+  /** `spot` and `i`: the hand of the show, answered. Without them a new one is dealt. */
+  function play(spot, i) {
     if (!on) return;
     on = false;
     onPlay();
@@ -128,14 +129,15 @@ function hero(onPlay, ask) {
     const swap = () => {
       el.classList.add("playing");
       button.remove();
-      hand.play();
+      spot ? hand.take(spot, i) : hand.play();
     };
     // The table moves to its new place where the browser can do that by itself.
     if (document.startViewTransition && !still()) document.startViewTransition(swap).ready.catch(() => {});
     else swap();
     if (scrollY > 0) scrollTo(0, 0);
   }
-  hand.el.addEventListener("click", play);
+  // A tap on the table deals too, once the answer is out. Before that, and right after, it was meant for an answer.
+  hand.el.addEventListener("click", (e) => !e.target.closest("button") && now?.lit && performance.now() - now.at > 700 && play());
   // The cards lean towards the pointer.
   let lean = 0;
   const tilt = (e) => {
@@ -226,7 +228,7 @@ function returns() {
 export function landing(el, { onPlay, onSet }) {
   const game = h("section.ld-part.lp-game", setupCard({ alone: true, done: onSet }));
   // One hand first. How they play is asked before the second, in its place, unless it has been said further down.
-  const top = hero(onPlay, (go) => asking() && (game.remove(), setupCard({ alone: true, done: go })));
+  const top = hero(onPlay, (go) => asking() && (game.remove(), setupCard({ alone: true, quick: true, done: go })));
   const parts = [reasons(top.spot), charts(), tutor(top.spot), returns(), game];
   fill(el, h("div.ld", top.el, parts));
   const eye = new IntersectionObserver((l) => l.forEach((e) => {

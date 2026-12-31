@@ -1,5 +1,6 @@
 // A hand after the flop: walks a solved flop from the library and, past what is stored, solves the
 // turn and river live. Steps are action indices and card names: [0, 2, 1, "Th", 0].
+import { json } from "./files.js";
 import { sum } from "./util.js";
 import { CLASS, COMBOS, name, parse } from "./cards.js";
 import { leanAgainst, live, solveSpot, solvedNode } from "./engine.js";
@@ -40,7 +41,7 @@ let index;
  * betting: the sizes it was solved with. Flops with the simplified tree are left out (menu.js), so nobody deals, shows or grades them.
  * w: how much this flop counts in an average that should stand for every flop; the flops of one line add up to 1.
  */
-export const libraryIndex = () => (index ??= fetch(listOf("flops")).then((r) => r.json()).then(entries).then((l) => l.filter((x) => !simplified(recorded(x.betting)))).catch((e) => ((index = undefined), Promise.reject(e))));
+export const libraryIndex = () => (index ??= json(listOf("flops"), "The list of solved flops").catch((e) => Promise.reject(e.status ? new Error("The solved flops could not be loaded.") : e)).then(entries).then((l) => l.filter((x) => !simplified(recorded(x.betting)))).catch((e) => ((index = undefined), Promise.reject(e))));
 
 const books = new Map();
 export function openFlop(id) {
@@ -271,11 +272,11 @@ export class Tree {
   /** A street solved ahead (late-ready.js), read as if it had just been solved here. `g`: {exploit, value, nodes: [{s: actions from its start, player, acts, hands}]}, parents first. */
   fill(g, steps, from) {
     const seen = new Map();
-    for (const { s, player, acts, hands } of g.nodes) {
+    for (const { s, player, acts, hands, why } of g.nodes) {
       const up = seen.get(s.slice(0, -1).join("."));
       const i = s.at(-1);
       const f = s.length ? { ...up.after(i), reach: up.reachAfter(i), board: up.board } : from;
-      seen.set(s.join("."), this.keep([...steps, ...s].join("."), f, { player, acts, hands: new Map([...hands].map(([c, h]) => [c, { freq: [...h.freq], ev: [...h.ev] }])) }, { source: "live", exploit: g.exploit, value: g.value, frame: from, frameSteps: steps }));
+      seen.set(s.join("."), this.keep([...steps, ...s].join("."), f, { player, acts, hands: new Map([...hands].map(([c, h]) => [c, { freq: [...h.freq], ev: [...h.ev] }])) }, { source: "live", exploit: g.exploit, value: g.value, frame: from, frameSteps: steps, ...(why && { why }) }));
     }
     return seen.get("");
   }
@@ -321,7 +322,7 @@ export class Tree {
       const v = this.keep(st.join("."), f, {
         player: r.player, acts: r.acts,
         hands: new Map(r.hands.map(([c, , freq, ev]) => [c, { freq, ev }])),
-      }, { source: "live", exploit: info.exploit, value: info.ev, frame: from, frameSteps: steps });
+      }, { source: "live", exploit: info.exploit, value: info.ev, frame: from, frameSteps: steps, solvedAs: id });
       for (let i = 0; i < v.acts.length; i++) if (v.next(i) === "node") await read([...st, i], { ...v.after(i), reach: v.reachAfter(i), board: v.board });
       return v;
     };

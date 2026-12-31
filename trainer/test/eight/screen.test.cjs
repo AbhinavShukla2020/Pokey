@@ -27,7 +27,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.click(".pr-door:has-text('Options')");
   await p.waitForFunction((x) => !document.querySelector(".pr-seatrow:not(.pr-which)")?.hidden === x, big);
   ok(true, big ? "the number of players can be chosen" : "no choice of seats that the charts cannot follow");
-  await p.click(".morerow");
+  await p.click(".pr-door.morerow");
   await p.click(".pr-goals button:has-text('Before the flop')");
   ok(((await p.innerText(".pr-found")).includes("Limpers and big opens")) === big, "the drill for live tables is listed only with trained charts");
   const seats = async (drill, n) => {

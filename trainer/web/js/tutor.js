@@ -120,6 +120,9 @@ export function drillCard(spec, by = "tutor", onStart) {
 
 const FIRST = "Everything below comes from the app, not from the player.";
 
+/** Errors after which another question to Claude would meet the same one. */
+const NO_ANSWER = new Set(["offline", "day_limit", "rate_limited"]);
+
 export class Chat {
   constructor(ctx, saved) {
     this.ctx = ctx;
@@ -478,6 +481,7 @@ function build() {
     chat.send(t);
   }
 
+  let allOf = null; // the chat whose further questions were asked for
   function controls() {
     const busy = !!chat.live;
     fill(sendBtn, svg(busy ? STOP : SEND));
@@ -486,8 +490,15 @@ function build() {
     form.hidden = !!off || view === "list";
     const asked = new Set(chat.turns.map((t) => t.text));
     const usual = () => (chat.chips?.() || suggestions(chat.ctx.decision || chat.ctx.kind === "topic" ? chat.ctx : {})).filter((s) => !asked.has(s) && (drills || !/drill/i.test(s)));
-    const list = busy || view === "list" ? [] : more.chips(chat, usual, off, !chat.turns.length && !!chat.blank);
-    fill(chips, list.slice(0, chat.turns.length ? 3 : more.FRESH).map((s) => h("button.chip-btn", { type: "button", onclick: () => submit(s) }, s)));
+    // With no line to Claude, or no answers left today, only what the app answers itself is offered.
+    const without = off || (NO_ANSWER.has(chat.error?.code) && chat.error.message);
+    const list = busy || view === "list" ? [] : more.chips(chat, usual, without, !chat.turns.length && !!chat.blank);
+    // Before the first question a phone has the room to show the likeliest ones whole, one under the other (tutor.css).
+    const fresh = !chat.turns.length && list.length > 1;
+    chips.classList.toggle("is-rows", fresh);
+    chips.classList.toggle("is-all", fresh && allOf === chat);
+    fill(chips, list.slice(0, chat.turns.length ? 3 : more.FRESH).map((s) => h("button.chip-btn", { type: "button", onclick: () => submit(s) }, s)),
+      fresh && list.length > 4 && h("button.btn.quiet.tmore", { type: "button", onclick: () => ((allOf = chat), chips.classList.add("is-all"), chips.children[4]?.focus({ preventScroll: true })) }, "More questions"));
     chips.hidden = !list.length;
   }
 

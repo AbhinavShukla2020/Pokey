@@ -59,7 +59,7 @@
 .pr-seats{margin:0;font-size:15px;line-height:1.4}.pr-wait>.pr-keys{font-size:14px;margin-top:8px}
 .pr-fb{display:grid;gap:14px}.pr-grade{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;align-items:center}.pr-grade h3{font-size:32px;letter-spacing:-.03em;line-height:1}.pr-grade .num{grid-column:2;font-size:17px;line-height:1.25}
 .pr-mark{grid-row:1/3;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,currentColor 17%,transparent)}.pr-mark .ico{width:28px;height:28px;stroke-width:2.6}
-.pr-better{margin:0;font-size:17px;line-height:1.3}.pr-hardsay{margin:0}.pr-looks{display:block;margin-top:3px}@media(max-width:760px) and (max-height:860px){.pr-looks>span{display:none}}.pr-why{font-size:17px}.pr-why p{margin:0 0 .45em}.pr-fb .seg{justify-self:stretch}.pr-fb .seg button{flex:1 0 auto;padding-inline:8px}
+.pr-better{margin:0;font-size:17px;line-height:1.3}.pr-hardsay{margin:0}.pr-looks{display:block;margin-top:3px}@media(max-width:760px) and (max-height:860px){.pr-looks>span,.pr-looks.twice{display:none}}.pr-why{font-size:17px}.pr-why p{margin:0 0 .45em}.pr-fb .seg{justify-self:stretch}.pr-fb .seg button{flex:1 0 auto;padding-inline:8px}
 .pr-side>p.soft{margin-top:14px}
 .pr-tools{flex-wrap:nowrap;gap:6px}.pr-tools .btn{flex:1 1 auto;padding-inline:8px;white-space:nowrap}.pr-tools .pr-star{flex:0 0 44px}.pr-tools>.pr-study:first-child{justify-content:start;padding-inline:0}.pr-slot{display:contents}.pr-star[aria-pressed=true] svg{fill:var(--ink)}
 .pr-facts{margin:0;padding-inline-start:1.2em;display:grid;gap:6px;font-size:16px}
@@ -136,9 +136,9 @@
 @media(max-width:760px){.pr-part{font-size:14px;column-gap:8px}.pr-rougher .btn{flex:1 1 auto}}
 /* the answer in one calm order: verdict and cost, the reason, the rule; the other reasons on request */
 .pr-fb:not(.all) .co-rest,.pr-fb:not(:has(.co-rest>p:not(:empty))) .pr-rest{display:none}
-.pr-fb .pr-rest{order:1;justify-self:start;padding-inline:0;margin-block:-6px}.pr-fb.pr-fb .co-check{order:2}
+.pr-fb .pr-rest{order:1;justify-self:start;padding-inline:0;margin-block:-6px}
 .tell.best em{background:var(--ok)}
-@media(max-width:980px){.pr-fb>.co,.pr-fb .co-body{display:contents}.pr-fb .co-why{order:1}.pr-fb .co-plan{order:2}.pr-fb .co-talk{order:5}.pr-fb>.pr-rest~p.soft:not(.pr-exact){order:2}.pr-fb>:is(.pr-tools,.seg,.seg+div,.pr-exact.pr-exact){order:4}}
+@media(max-width:980px){.pr-fb>.co,.pr-fb .co-body{display:contents}.pr-fb>.pr-rest~p.soft:not(.pr-exact){order:2}.pr-fb>:is(.pr-tools,.pr-exact.pr-exact){order:5}}
 /* a tablet upright: side by side the words lay over the cards, so each has the full width */
 @media(min-width:761px) and (max-width:980px){.pr-start{grid-template-columns:minmax(0,1fr)}.pr-start .pr-again{grid-template:auto auto/auto minmax(0,1fr);gap:1px 16px;padding:16px 20px;align-items:center}.pr-start .pr-again .ico{grid-row:1/3}}
 /* On the shortest phones the table needs the room more than the words about the seats */
@@ -147,4 +147,11 @@
 .pr-plan{border-inline-start:3px solid var(--soft);padding:2px 0 0 12px;margin:2px 0}.pr-plan p{margin:0}.pr-plan button{border:0;background:none;padding:6px 0;min-height:44px;color:var(--soft);font:inherit;font-size:15px;text-align:start;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.pr-kept{font-weight:600}.pr-fb>.pr-plan{order:0}.pr-mybook{margin-inline-start:auto}.pr-fb>.pr-mk{order:4}.pr-mk .btn{margin-inline-start:-12px}
 @media(max-width:760px){.pr-bar .pr-book{padding-inline:6px;min-width:44px}}
 /* The narrowest phones: the reason and its rule stand above Next without scrolling. */
-@media(max-width:374px){.pr.done .pr-fb :is(.co-lead,.co-tip){font-size:14px;line-height:1.38}.pr.done .pr-fb .co-tip{padding:8px 11px;margin-block-start:8px}.pr.done .pr-grade{margin-block:0 6px}.pr.done .pr-grade h3{font-size:21px;line-height:1.1}}
+@media(max-width:374px){.pr.done .pr-fb :is(.co-lead,.co-tip){font-size:14px;line-height:1.38}.pr.done .pr-fb .co-tip{padding:6px 11px}.pr.done .pr-grade{margin-block:0 6px}.pr.done .pr-grade h3{font-size:21px;line-height:1.1}}
+
+/* On a phone the line under the verdict has the whole width: with the mark beside it, it broke for one word. */
+@media(max-width:760px){.pr-fb .pr-grade:not(.sized){gap:4px 10px}.pr-fb .pr-grade:not(.sized) .num{grid-column:1/-1}.pr-fb .pr-grade:not(.sized) .pr-mark{grid-row:1;width:32px;height:32px}.pr-fb .pr-grade:not(.sized) .pr-mark .ico{width:20px;height:20px}}
+/* An answer from the top: verdict, the reason, low stakes, the rule. Then rows, each one tap away (js/study-fold.js), and the buttons. */
+.pr-fb :is(.co,.co-body,.co-why){display:contents}.pr-fb :is(.co-lead,.co-next,.co-why>.soft){order:1}.pr-fb .co-low{order:2}.pr-fb :is(.co-tip,.co-rest,.pr-rest){order:3}.pr-fb.rule-first .co-low{order:3}.pr-fb .cf{order:4;margin-block-start:-12px}.pr-fb :is(.pr-tools,.pr-mk,.co-check){order:5}
+.pr-fb :is(.co-lead,.co-next,.co-tip,.co-later){margin:0;text-wrap:pretty}.pr-fb .co-tip{margin-block-end:10px}@media(min-width:375px) and (max-width:760px){.pr-fb .co-why.long .co-lead{font-size:17px}.pr-fb .co-low p{font-size:16px}}.pr-fb .cf>summary h3{font-size:16px;letter-spacing:0}.cf>.co-plan h4{display:none}.cf .co-talk{padding-top:0;border-top:0}.pr-ranges,.pr-about{display:grid;gap:12px}.pr-about p{margin:0}.cf>.sz-why{margin:0}
+.cf:has(>.co-talk>.co-log:empty):has(>.co-talk>.co-line:empty):has(>.co-talk>.co-chips[hidden]):has(>.co-talk>.co-form[hidden]),.cf:not(:has(>.pr-about>:not(:empty))):has(>.pr-about){display:none}

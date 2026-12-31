@@ -166,6 +166,7 @@ impl Engine {
             "more" => self.more(v),
             "node" => self.node(v),
             "exploit" => self.lean(v),
+            "why" => self.against(v),
             "equity" => equity(v),
             "multi" => {
                 // One spot at a time: a phone has no room for two.
@@ -426,7 +427,7 @@ impl Engine {
             return self.share_turn(op, a, b, data);
         }
         let s = self.flop.as_mut()?;
-        if matches!(op, 1 | 8 | 9) && a >= s.turns() || matches!(op, 2..=5 | 7) && a > 1 {
+        if matches!(op, 1 | 8..=10) && a >= s.turns() || matches!(op, 2..=5 | 7) && a > 1 {
             return None;
         }
         match op {
@@ -440,6 +441,10 @@ impl Engine {
             4 => s.add(a, data),
             5 => s.end(a),
             6 => s.advance(),
+            // A solve that is written down half way and taken up again: every card, the flop, and back with `a` = rounds done.
+            10 => return Some(s.copy(a)),
+            11 => return Some(s.notes()),
+            12 => return s.resume(a as u32, data).then(Vec::new),
             7 => {
                 s.follow(a, data);
                 s.work(a);
@@ -505,6 +510,39 @@ impl Engine {
                 h.values.iter().map(|&x| round((x + pr.put[pr.player] as f32) / BB as f32, 1e2)).collect::<Vec<_>>(),
             ])).collect::<Vec<_>>(),
         }))
+    }
+}
+
+impl Engine {
+    /// What every play of one hand is worth against each hand of the other player, by the answer: `{op: "why", steps: [action numbers], hand: combo}`
+    /// for a decision on the street that was solved. Values in bb from this decision on, as in [`Engine::node`].
+    /// `{foe: [[combo, weight]], acts: [null or {loose, deals, by: [{t, p: how often each hand answers so, v: worth then}]}]}`; "end" where nobody answers.
+    /// null when no turn or river is solved, when it was bent against an opponent, or when the hand or the decision is not in it.
+    fn against(&self, v: &Value) -> Res<Value> {
+        // Not an error: the page takes an error as the loss of what was solved.
+        let Some(s) = self.solver.as_ref().filter(|_| !self.leant) else { return Ok(Value::Null) };
+        let path: Vec<usize> = v["steps"].as_array().into_iter().flatten().map(|x| x.as_u64().map(|i| i as usize).ok_or("a step must be an action number")).collect::<Result<_, _>>()?;
+        let hand = v["hand"].as_u64().ok_or("which hand?")? as usize;
+        let Some(x) = s.against(&path, hand, num(v, "rare", 0.05) as f32) else { return Ok(Value::Null) };
+        let bbs = |l: &[f32]| l.iter().map(|&y| round((y + x.put as f32) / BB as f32, 1e3)).collect::<Vec<_>>();
+        let acts: Vec<Value> = x
+            .plays
+            .iter()
+            .map(|p| {
+                let Some(p) = p else { return Value::Null };
+                let facing = p.replies.first().is_some_and(|r| r.act == Act::Fold);
+                let by: Vec<Value> = if p.replies.is_empty() {
+                    vec![json!({"t": "end", "v": bbs(&p.worth)})]
+                } else {
+                    p.replies
+                        .iter()
+                        .map(|r| json!({"t": act_json(&r.act, facing)["t"], "p": r.often.iter().map(|&y| round(y, 1e4)).collect::<Vec<_>>(), "v": bbs(&r.worth)}))
+                        .collect()
+                };
+                json!({"loose": round(p.loose, 1e4), "deals": p.deals, "by": by})
+            })
+            .collect();
+        Ok(json!({"foe": x.foe.iter().map(|f| json!([f.0, round(f.1, 1e5)])).collect::<Vec<_>>(), "acts": acts}))
     }
 }
 
@@ -622,6 +660,16 @@ mod web {
     use std::cell::RefCell;
 
     thread_local!(static ENGINE: RefCell<Engine> = RefCell::default());
+
+    /// Makes room for this many bytes in one step and leaves it free, or says that there is none (0). Nothing is written, so nothing is used up yet.
+    /// Memory that grows bit by bit is copied by some browsers at every step, and then it is there twice.
+    #[no_mangle]
+    pub extern "C" fn reserve(n: usize) -> i32 {
+        let mut v: Vec<u8> = vec![];
+        let ok = v.try_reserve_exact(n).is_ok();
+        std::hint::black_box(v.as_ptr());
+        ok as i32
+    }
 
     #[no_mangle]
     pub extern "C" fn alloc(n: usize) -> *mut u8 {

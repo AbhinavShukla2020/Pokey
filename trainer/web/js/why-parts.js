@@ -1,6 +1,7 @@
 // Where a play's gain over another one comes from, taken from the solution: which of the other player's hands bring it, by which answer, and what it costs.
 //
 //   partsOf(d)           -> what every play is worth against each single hand of the other player, by its answer (null where that is not known exactly)
+//   turnParts(d)         -> the same for a turn that is still in the solver, or was solved ahead with its parts (a promise; null once another spot has taken its place). Ask early
 //   split(p, a, b)       -> {gap, parts: [{reply, side, sum, met, worth, hands: [[combo, bb, how often]]}]}: what a earns more than b, taken apart. The parts add
 //                           up to the gap. `met`: how often it comes to that, `worth`: what a brings in then
 //   moved(p, a, b)       -> the same as {gap, gain, cost, gains, costs}: the largest part for and against a, and all of them on each side
@@ -11,6 +12,7 @@
 // the stored average: a hand that never checks has no play stored for after a check. WHY-EXACT.md has the definitions and where this holds.
 import { COMBOS, combo, listed } from "./cards.js";
 import { RAKE, strength } from "./dealer.js";
+import { solvedAgainst } from "./engine.js";
 import { RARE, isAggro } from "./model.js";
 
 /** More of the other player's hands than this whose answer was not worked out, and nothing is said. */
@@ -115,6 +117,68 @@ export function partsOf(d) {
   return { foe: foe.map(([c], k) => [c, w[k]]), side, acts, ev: acts.map(total), said: d.ev, pot: v.pot, mix: v.mix };
 }
 
+const asked = new WeakMap();
+/**
+ * A turn: what a check is worth against one hand depends on every river, and only the solver has those. So it is asked, once a decision, while the turn is
+ * still there; the answer has the form of partsOf() and says so by itself where the range hardly goes.
+ */
+export function turnParts(d) {
+  if (!asked.has(d)) asked.set(d, askTurn(d).catch(() => null));
+  return asked.get(d);
+}
+async function askTurn(d) {
+  const v = d.view;
+  if (d.street !== 2 || d.multi || d.proxy || d.hint || !d.ev || !v || v.rare < RARE) return null;
+  const kept = v.why?.get(combo(...d.hero.cards));
+  if (kept) return fromPack(d, v, kept);
+  if (!v.solvedAs) return null;
+  const r = await solvedAgainst(v.solvedAs, d.steps.slice(v.frameSteps.length), combo(...d.hero.cards));
+  const all = r ? r.foe.reduce((s, x) => s + x[1], 0) : 0;
+  if (!(all > 0)) return null;
+  const foe = r.foe.map(([c, w]) => [c, w / all]);
+  const mine = strength([...d.hero.cards, ...d.board]);
+  const side = foe.map(([c]) => Math.sign(mine - strength([...COMBOS[c], ...d.board])));
+  const acts = r.acts.map((x, i) => {
+    if (!x) return null;
+    const by = {};
+    for (const { t, p, v: worth } of x.by) {
+      const e = (by[t === "end" ? t : answer(v.acts[i], { t })] ??= { p: foe.map(() => 0), v: foe.map(() => 0) });
+      foe.forEach((_, k) => {
+        const [q, sum] = [p ? p[k] : 1, e.p[k] + (p ? p[k] : 1)];
+        if (sum > 0) e.v[k] = (e.v[k] * e.p[k] + worth[k] * q) / sum;
+        e.p[k] = sum;
+      });
+    }
+    return { loose: x.loose, deals: x.deals, by };
+  });
+  return { foe, side, acts, ev: acts.map((x) => x && foe.reduce((s, [, w], k) => s + w * whole(x, k), 0)), said: d.ev, pot: v.pot, mix: v.mix };
+}
+
+/** The same for a turn solved ahead: the worths come with it (late-ready.js), and how often each hand answers so stands in the street. */
+function fromPack(d, v, kept) {
+  const next = v.acts.map((_, i) => (v.next(i) === "node" ? d.tree.cache.get([...d.steps, i].join(".")) : null));
+  const known = new Set(kept.flatMap((a) => Object.values(a.by).flatMap((m) => [...m.keys()])));
+  const open = listed(v.reach[1 - v.player]).filter(([c]) => known.has(c) && (!next.some(Boolean) || next.some((n) => n?.at(c))));
+  const all = open.reduce((s, x) => s + x[1], 0);
+  if (!(all > 0)) return null;
+  const foe = open.map(([c, w]) => [c, w / all]);
+  const mine = strength([...d.hero.cards, ...d.board]);
+  const side = foe.map(([c]) => Math.sign(mine - strength([...COMBOS[c], ...d.board])));
+  const acts = v.acts.map((a, i) => {
+    const k = kept.find((x) => x.i === i);
+    if (!k || (!k.by.end && !next[i])) return null;
+    const by = {};
+    for (const [r, worth] of Object.entries(k.by)) {
+      const js = r === "end" ? [] : next[i].acts.map((b, j) => [answer(a, b), j]).filter((x) => x[0] === r).map((x) => x[1]);
+      by[r] = { p: foe.map(([c]) => (r === "end" ? 1 : js.reduce((s, j) => s + (next[i].at(c)?.freq[j] || 0), 0))), v: foe.map(([c]) => worth.get(c) ?? 0) };
+    }
+    return { loose: k.loose, deals: v.next(i) === "card", by };
+  });
+  return { foe, side, acts, ev: acts.map((x) => x && foe.reduce((s, [, w], k) => s + w * whole(x, k), 0)), said: d.ev, pot: v.pot, mix: v.mix };
+}
+/** What an answer to play `a` is called: all sizes of a raise are one. */
+const answer = (a, b) => (isAggro(b) ? (a.t === "x" ? "bet" : "raise") : { f: "fold", c: "call", x: "check" }[b.t]);
+
 /** What each play is worth against one hand, whatever it answers. */
 const whole = (x, k) => Object.values(x.by).reduce((s, r) => s + r.p[k] * r.v[k], 0);
 
@@ -122,8 +186,8 @@ const whole = (x, k) => Object.values(x.by).reduce((s, r) => s + r.p[k] * r.v[k]
 export function split(p, a, b) {
   const [x, y] = [p?.acts[a], p?.acts[b]];
   if (!x || !y) return null;
-  // A play the range hardly makes was not worked out: what the others answer to it is no answer. A fold, and a call that ends the hand, are answered by nobody.
-  if ([a, b].some((i) => p.acts[i].loose > LOOSE || (p.mix[i] < RARE && !p.acts[i].by.end) || Math.abs(p.ev[i] - p.said[i]) > OFF * p.pot + 0.02)) return null;
+  // A play the range hardly makes was not worked out: what the others answer to it is no answer. A fold, and a call that ends the hand, are answered by nobody; after another call there are rivers to come (`deals`).
+  if ([a, b].some((i) => p.acts[i].loose > LOOSE || (p.mix[i] < RARE && (!p.acts[i].by.end || p.acts[i].deals)) || Math.abs(p.ev[i] - p.said[i]) > OFF * p.pot + 0.02)) return null;
   const parts = new Map();
   let gap = 0;
   p.foe.forEach(([c, w], k) => {

@@ -9,6 +9,7 @@
 import { h, fill } from "./util.js";
 import { settings } from "./settings.js";
 import { unit } from "./setup.js";
+import { leadOf } from "./study-fold.js";
 import { say } from "./study-say.js";
 import { explainWords } from "./beginner-view.js";
 import { worded } from "./beginner-words.js";
@@ -46,13 +47,14 @@ function words(at, k, c) {
 }
 /** How much room a full paragraph takes: held free from the start, so that nothing moves when it comes. */
 const LONG = 380; // letters
-const roomFor = (el) => { const s = getComputedStyle(el); return Math.ceil(LONG / Math.max(20, el.clientWidth / (parseFloat(s.fontSize) * 0.475))) * parseFloat(s.lineHeight); };
+const LEAD = 260; // of the idea of a range
+const roomFor = (el, n) => { const s = getComputedStyle(el); const line = parseFloat(s.lineHeight); return Math.max(Math.ceil(n / Math.max(20, el.clientWidth / (parseFloat(s.fontSize) * 0.475))) * line, 3 * line + 44); }; // never less than three lines and "Read on"
 
 export function explains() {
   const title = h("h4.sx-title");
   const by = h("span.sx-by.soft");
   const text = h("p.sx-text");
-  const on = h("button.btn.quiet.small.sx-on", { type: "button", hidden: true, onclick: () => { text.style.maxHeight = ""; text.classList.remove("cut"); on.hidden = true; } }, "Read on");
+  const on = h("button.btn.quiet.small.sx-on", { type: "button", hidden: true, onclick: () => { text.style.maxHeight = ""; text.classList.remove("cut"); on.hidden = true; if (shown?.cut) put(shown.text); } }, "Read on");
   const rest = h("div.sx-rest");
   const heard = h("p.sx-heard", { role: "status" });
   if (mode() === "full") claude().then((m) => m.aiReady()).then((r) => { can = r.ok; if (!can && open === me && !shown?.better) (text.style.minHeight = ""), text.classList.remove("will"); }, () => {});
@@ -61,9 +63,13 @@ export function explains() {
   let shown = null; // {x, text}
   const me = { el, seen: () => el.isConnected && !el.hidden && el.getClientRects().length > 0 };
 
-  const put = (t) => {
+  /** `lead`: only the first sentences, with the rest behind "Read on". `shown.text` is always the whole. */
+  const put = (t, lead = false) => {
+    const x = lead ? leadOf(t) : { lead: t, rest: "" };
     shown.text = t;
-    fill(text, worded(unit().text(t)));
+    shown.cut = !!x.rest;
+    if (x.rest) on.hidden = false;
+    fill(text, worded(unit().text(x.lead)));
     explainWords([text]);
   };
   /** Claude's words take the place of the app's. They get the room that is there; what does not fit waits behind "Read on". */
@@ -73,7 +79,9 @@ export function explains() {
     text.classList.toggle("will", state === "asking");
     if (state !== "done") return;
     const [room, tall] = [text.offsetHeight, el.offsetHeight];
-    put(t);
+    const had = !on.hidden;
+    on.hidden = true;
+    put(t, kept && shown.x.kind === "range");
     shown.better = true;
     if (!kept && room && text.scrollHeight > room + 3) {
       const line = parseFloat(getComputedStyle(text).lineHeight);
@@ -82,7 +90,7 @@ export function explains() {
       const foot = el.offsetHeight - tall - (text.offsetHeight - room); // what the button takes comes off the text
       text.style.minHeight = "";
       text.style.maxHeight = `${Math.max(3 * line, room - foot)}px`;
-    }
+    } else if (!kept && had) el.style.minHeight = `${tall}px`; // the button is gone, and what stands below stays where it is
     if (!kept) heard.textContent = "Claude's fuller explanation is there.";
   };
   const clear = () => {
@@ -121,11 +129,11 @@ export function explains() {
         shown = { id, x };
         title.textContent = x.title;
         el.hidden = false;
-        put(x.text);
+        put(x.text, x.kind === "range"); // a hand picked is a question, and gets its whole answer
         fill(rest, x.change && h("p.sx-change", h("b", "What would change it "), unit().text(x.change)), x.low && h("div.sx-low", h("h5", "At low stakes"), h("p", unit().text(x.low)), h("p.soft.small", "A judgement about usual players there, not a solver result.")),
           (x.note || (x.mark && !x.marked)) && h("p.soft.small", [!x.marked && x.mark, x.note].filter(Boolean).join(" ")), ask);
         const room = full && can !== false && me.seen() && shared().may();
-        text.style.minHeight = room ? `${roomFor(text)}px` : "";
+        text.style.minHeight = room ? `${roomFor(text, x.kind === "range" ? LEAD : LONG)}px` : "";
         text.classList.toggle("will", !!room); // faint lines where the rest will stand
         el.style.minHeight = "";
         el.classList.remove("waits");

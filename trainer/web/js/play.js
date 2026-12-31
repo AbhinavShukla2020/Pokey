@@ -7,6 +7,7 @@ import { HINT_SAY, SEATS, STREETS, GRADES, actLabel, counts, grade, labelOf, ton
 import { guessed, preflop, sizeDoubt, start } from "./engine.js";
 import { LATE, libraryIndex, openFlop, NodeView } from "./tree.js";
 import { mixBars } from "./grid.js";
+import { fold } from "./study-fold.js";
 import { bigNow, bigTables } from "./seats.js";
 import { settings } from "./settings.js";
 import { unit as usualUnit } from "./setup.js";
@@ -1086,17 +1087,17 @@ function openRoom(root, leave) {
     return h("div.playlog",
       h("h2", "This session"),
       s.graded > 0 && h("button.btn.playtaught", { type: "button", onclick: () => panel(summary(), true) }, "What it taught you"),
-      T.run.length > 1 && runChart(T.run),
       h("div.playstats",
         cell(String(s.hands), "hands"), cell(`${gain(s.won)}`, unit().money ? "won" : "bb won", s.won > 0 ? "ok" : ""),
         cell(s.hands >= 30 ? signed(k.rate, 0) : "\u2013", "bb per 100 hands"), cell(none ? "\u2013" : unit().money ? cost(s.evLost) : s.evLost.toFixed(1), unit().money ? "given up" : "bb given up"),
         s.seen > 0 && cell(share(s.vp, s.seen), "of hands played"), s.seen > 0 && cell(share(s.pf, s.seen), "raised before the flop")),
+      h("section", h("h3", "Hands"),
+        recent.length ? handList(recent) : h("p.soft", "Finished hands are listed here. Open one to replay it.")),
+      T.run.length > 1 && runChart(T.run),
       s.graded > 0 && gradeBar(s),
       off > 0 && h("p.soft", h("small", "What a wrong play before the flop costs is mostly not known, so it is not in what you gave up.")),
       k && h("p.soft", h("small", s.hands < 30 ? "Far too few hands for the win rate to mean anything." : `Luck alone can move a sample this size by about ${Math.round(k.swing)} bb per 100 either way.`, " Decisions tell you more than results.")),
-      s.ungraded > 0 && h("p.soft", h("small", `${plural(s.ungraded, "decision")} could not be graded, for lack of an exact answer.`)),
-      h("h3", "Hands"),
-      recent.length ? handList(recent) : h("p.soft", "Finished hands are listed here. Open one to replay it."));
+      s.ungraded > 0 && h("p.soft", h("small", `${plural(s.ungraded, "decision")} could not be graded, for lack of an exact answer.`)));
   }
   const share = (x, n) => `${Math.round((x / n) * 100)}%`;
   /** Single decisions, each with what was done, what the solver mostly does and the cost. A tap opens the replay there. */
@@ -1120,40 +1121,58 @@ function openRoom(root, leave) {
     if (!parts.length) return h("p.soft", h("small", `${plural(s.graded, "decision")} graded, ${plural(s.mistakes, "mistake")}.`));
     return h("div.playgrades", h("h3", "Decisions"), h("div.gradestrip", { "aria-hidden": "true" }, parts.map(([c, , n]) => h("i", { class: c, style: { "flex-grow": n } }))), h("p", parts.map(([c, t, n]) => h("span", h("b", { class: c }, String(n)), " " + t))));
   }
-  /** The end of a session: the result, the decisions, and the hands worth another look. */
-  /** What the session taught: the play apart from the money, the dearest decisions to play again, and one drill. */
+  /**
+   * The end of a session: one line on the play, the dearest mistake with the button that leads to it, and the rest in rows: the other mistakes, one drill,
+   * how the decisions split, the money, the hands that were kept. An answer that comes late is put in place.
+   */
   function summary() {
-    const s = T.stats;
-    const k = bot.luck(s);
-    const said = review.sessionOf(s, k, { gain: (x) => (unit().money ? unit().num(x) : `${bb(x)} bb`), cost: (x) => (unit().money ? cost(x) : `${x.toFixed(1)} bb`) });
-    const solving = recent.some((r) => r.g.notes.some((x) => x.state === "wait"));
-    const learnt = h("div", { role: "status" });
-    if (s.graded > 0) import("./play-after.js").then((A) => A.taught(recent).then(({ top, drill }) => fill(learnt,
-      !top.length ? h("p", "No graded decision here needs another look.") : [
-        h("h3", top.length > 1 ? "What cost you most" : "What cost you"),
-        top.map((q) => costly(q)),
-        top.some((q) => q.cost === null) && h("p.soft", h("small", "Where no cost is given it is not known, so those come last.")),
-        recent.length < s.hands && h("p.soft", h("small", `Chosen from the last ${plural(recent.length, "hand")}, the ones still open to replay.`))],
-      drill && h("section.playtwo.playdrill", h("h3", "What to practise"), h("p", A.drillSay(drill)), h("button.btn", { type: "button", onclick: () => (closePanel(), open("practice", { drill: drill.id })) }, `Practise: ${drill.name}`))))).catch((e) => console.warn("play", e));
-    return h("div.playlog.playsummary",
-      h("h2", "What this session taught you"),
-      T.cfg.only && h("p.soft", steer.TABLES[T.cfg.only].name),
-      h("section.playtwo", h("h3", "How you played"), h("p", said.play), s.graded > 0 && gradeBar(s)),
-      learnt,
-      solving && h("p.soft", h("small", "The solver is still working on some decisions.")),
-      h("section.playtwo", h("h3", "The money"), h("div.playtotal", h("b", { class: s.won > 0 ? "ok" : "" }, `${gainIn(s.won)}`), h("span", `over ${plural(s.hands, "hand")}`)),
-        T.run.length > 1 && runChart(T.run),
-        h("p", said.money, s.hands >= 100 && h("span.soft", ` ${signed(k.rate, 0)} bb per 100, and luck alone moves it by about ${Math.round(k.swing)} either way.`))),
-      keptLine(),
-      h("div.playends", h("button.btn", { type: "button", onclick: () => (closePanel(), T.g?.over && dealNext()) }, "Keep playing"), h("button.btn.main", { type: "button", onclick: () => (closePanel(), leave()) }, "Leave the table")));
+    const body = h("div.playlog.playsummary");
+    const kept = keptLine();
+    const state = () => `${T.stats.graded} ${T.stats.ungraded} ${recent.map((r) => r.g.notes.filter((x) => x.state === "wait").length)}`;
+    let was = null;
+    let turn = 0;
+    const paint = async () => {
+      was = state();
+      const me = ++turn;
+      const s = T.stats;
+      const k = bot.luck(s);
+      const said = review.sessionOf(s, k, { gain: (x) => (unit().money ? unit().num(x) : `${bb(x)} bb`), cost: (x) => (unit().money ? cost(x) : `${x.toFixed(1)} bb`) });
+      const solving = recent.some((r) => r.g.notes.some((x) => x.state === "wait"));
+      let learnt = null;
+      if (s.graded > 0) try { const A = await import("./play-after.js"); learnt = { ...(await A.taught(recent)), drillSay: A.drillSay }; } catch (e) { console.warn("play", e); }
+      if (me !== turn) return;
+      const [first, ...more] = learnt?.top || [];
+      const drill = learnt?.drill;
+      const wait = solving && h("p.soft", h("small", first ? "The solver is still working on some decisions, so another one may turn out to have cost more." : "The solver is still working on some decisions."));
+      const from = recent.length < s.hands && h("p.soft", h("small", `Chosen from the last ${plural(recent.length, "hand")}, the ones still open to replay.`));
+      const unknown = first && [first, ...more].some((q) => q.cost === null) && h("p.soft", h("small", first.cost === null ? "What it cost is not known, so this is the plainest mistake, not surely the dearest." : "Where no cost is given it is not known, so those come last."));
+      fill(body,
+        h("h2", "What this session taught you"),
+        T.cfg.only && h("p.soft.playwhich", steer.TABLES[T.cfg.only].name),
+        h("p.playsaid", said.play),
+        first ? h("section.playlead", h("h3", first.cost === null ? "The mistake to look at first" : more.length ? "What cost you most" : "What cost you"), costly(first, true), !more.length && unknown)
+          : learnt && h("p", "No graded decision here needs another look."),
+        wait,
+        h("div.playrows",
+          more.length > 0 && fold("play-more", more.length > 1 ? `${more.length} more mistakes` : "One more mistake", h("div", more.map((q) => costly(q)), unknown, from)),
+          drill && fold("play-drill", "What to practise", h("section.playtwo.playdrill", h("p", learnt.drillSay(drill)), h("button.btn", { type: "button", onclick: () => (closePanel(), open("practice", { drill: drill.id })) }, `Practise: ${drill.name}`))),
+          s.graded > 0 && fold("play-split", "How you played", h("div", gradeBar(s))),
+          fold("play-money", `The money: ${gainIn(s.won)} over ${plural(s.hands, "hand")}`, h("section.playtwo", T.run.length > 1 && runChart(T.run),
+            h("p", said.money, s.hands >= 100 && h("span.soft", ` ${signed(k.rate, 0)} bb per 100, and luck alone moves it by about ${Math.round(k.swing)} either way.`)))),
+          kept && fold("play-kept", "Hands kept", kept)),
+        h("div.playends", h("button.btn", { type: "button", onclick: () => (closePanel(), T.g?.over && dealNext()) }, "Keep playing"), h("button.btn", { class: first ? "" : "main", type: "button", onclick: () => (closePanel(), leave()) }, "Leave the table")));
+    };
+    paint();
+    redraw = () => sheet?.contains(body) && state() !== was && paint();
+    return body;
   }
 
-  /** One of the dearest decisions: what was done, why it was wrong, and the same hand once more. */
-  function costly({ r, x, cost: c }) {
+  /** One of the dearest decisions: what was done, why it was wrong, and the same hand once more. `first`: the one the page is about. */
+  function costly({ r, x, cost: c }, first) {
     const why = h("p", { role: "status" }, h("span.soft", "Working out why"));
     review.lessonOf(x).then((l) => fill(why, l ? unit().text(l.text) : bot.solverDoes(x.d, unit().act)));
     const price = typeof x.loss !== "number" && c ? h("p.soft", h("small", `Cost about ${unit().money ? cost(c) : `${c.toFixed(2)} bb`}, measured before the flop.`)) : null;
-    return h("section.playcostly", lookList([{ r, x }]), price, why, h("div.wrap", h("button.btn.playretry", { type: "button", onclick: () => playAgain(r, x, true) }, "Play that hand again")));
+    return h("section.playcostly", lookList([{ r, x }]), price, why, h("button.btn.playretry", { class: first ? "main big" : "", type: "button", onclick: () => playAgain(r, x, true) }, "Play that hand again"));
   }
   /** "Practise this": the table waits, and coming back carries on with it. */
   function practise(x) {

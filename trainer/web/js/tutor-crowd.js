@@ -4,10 +4,10 @@
 //   crowdFacts(d, chosen)  lines for the first message
 //   crowdView(d)           that place in the shape the tools for two players read ({acts, hands, reach, player, board})
 //   replies(v, i)          what the others do after a bet, each one asked while everybody before has folded
-import { markedPlays, side } from "./multiway-read.js";
+import { markedPlays, raisers, side } from "./multiway-read.js";
 import { pct, sum } from "./util.js";
 import { combo, read } from "./cards.js";
-import { isHint, doubtful, isAggro, mainOf, price } from "./model.js";
+import { AGAIN, isHint, doubtful, isAggro, mainOf, price } from "./model.js";
 import { MARK_SAY, NO_MARK } from "./how-exact.js";
 import { and, byKind, CHECKING, doubtOf, faced, kindNames, kindOf, notYet } from "./multiway-lib.js";
 import { optionNames } from "./tutor-facts.js";
@@ -83,7 +83,7 @@ export function goesOn(n) {
  */
 export function settled(d) {
   const x = d?.multi?.hand;
-  if (!x || isHint(d) || d.multi.node.doubt === null || x.eq === null || !(d.toCall > 0) || !d.ev || !doubtful(d, mainOf(d))) return null;
+  if (!x || isHint(d) || d.multi.node.doubt === null || x.eq === null || !(d.toCall > 0) || !d.ev || !doubtful(d, mainOf(d)) || d.again?.some((i) => d.acts[i].t === "f")) return null;
   const { need } = price(d);
   return d.acts.some((a) => a.t === "f") && x.eq >= need + 0.25 && Math.max(...d.ev) >= 0.5 * d.pot ? { wrong: "fold", eq: x.eq, need } : null;
 }
@@ -103,6 +103,7 @@ export function openLine(d) {
   if (d.multi.node.doubt === null) return `${d.multi.node.notYet === CHECKING ? CHECKING : "Spots like this one are not graded: the solution is too rough to say that a single play is right or wrong."} Say so once. Do not call the player's choice right or wrong, name no choice as the better one, and do not read a gap between the EVs as a mistake. What the hand is, what it wins against everybody and what the price asks for hold all the same.`;
   const s = settled(d);
   if (s) return `Not in doubt: folding is wrong here. Dealt out, the hand wins ${pct(s.eq)} and a call asks for ${pct(s.need)}, and in the solution going on is worth ${(Math.max(...d.ev)).toFixed(2)} bb against 0 for a fold. In doubt: which of the other choices is best. With this many players the solution cannot rank them, so call none of those better.`;
+  if (d.again) return `${AGAIN}, so the app does not grade every play of it. Say so, and do not call the player's choice a mistake or read a gap between the EVs as one.`;
   return `With this many players the solution cannot tell the best choices apart here, so its answer for this hand is uncertain. Say so, and do not call the player's choice a mistake.${leansFold(d) ? ` Every figure leans to folding, though: the hand wins ${pct(d.multi.hand.eq)} against everybody, the price asks for ${pct(price(d).need)}, and every other choice loses in the solution. Call that a lean, not a proof.` : ""}`;
 }
 
@@ -113,7 +114,7 @@ export function crowdFacts(d, chosen) {
   const n = v.live.length - 1;
   const out = [];
   if (x.eq !== null) out.push(`Dealt out against ${n > 1 ? `${n === 2 ? "both" : `all ${n}`} opponents at once` : "the one opponent left"}, this hand wins ${pct(x.eq)} of the time; an equal share would be ${pct(1 / (n + 1))}${d.toCall > 0 ? `, and the price of a call asks for ${pct(price(d).need)}${side(d) ? "" : ". That is about the right price: the first figure can be off by two points, so do not say that it is more or less than the price"}` : ""}. That counts no later betting.${d.ev ? " The EVs do count it, so where the two disagree, go by the EV." : ""}`);
-  if (v.behind.length) out.push(`Still to act after the player: ${and(v.behind.map(of))}.${d.toCall > 0 ? " So a call can still be raised." : ""}`);
+  if (v.behind.length) out.push(`Still to act after the player: ${and(v.behind.map(of))}.${d.toCall > 0 && raisers(v).length ? " So a call can still be raised." : ""}`);
   else if (d.toCall > 0) out.push("Nobody can act after the player's call on this street.");
   const kind = kindOf(combo(...d.hero.cards), v.board);
   const mine = byKind(v)[kind];

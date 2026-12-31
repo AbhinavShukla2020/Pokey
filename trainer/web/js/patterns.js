@@ -90,6 +90,7 @@ export function isTough(h, list) {
 }
 /** The traps in an answer: [{h, kind, price: what it costs as a share of the pot or null (of a wrong size the mildest, `usual`: their average), c: price class, fell}], and with `free` also its free choices: [{h, kind, q: how often to expect it, chose}]. `kind` is fold, check, call, raise, or "small"/"big" for a wrong bet size. */
 export function traps(h, free = false) {
+  if (h.od) return []; // an exception among the hands solved ahead (odd-hands.js): going wrong there is no sign of a habit
   const out = [];
   const pot = Math.max(h.s ? 1 : 5, h.pot || 1);
   const kinds = [...new Set(h.x.map((a) => kindOf(a.t)))];
@@ -293,7 +294,7 @@ function since(l, rate) {
  */
 export function patterns(all, weights = new Map(), gone = new Map()) {
   const old = outgrown(gone);
-  const recent = all.slice(-LOOK);
+  const recent = all.filter((h) => !h.od).slice(-LOOK);
   const list = [];
   const places = recent.map((h) => [h, placeOf(h)]);
   for (const [h, p] of places) {

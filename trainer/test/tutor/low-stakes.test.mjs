@@ -48,6 +48,7 @@ const RULES = [
   ["fold", pre({ ...three, freq: [1, 0, 0], main: 0, ups: 2, tight: 0.25 }), 0, /like the solver/],
   ["crowd value", crowd(), 1, /^Bet bigger/],
   ["crowd bluff", crowd({ ahead: 0.2, worse: 0.2, better: 0.8, ev: [1, 1.5] }), 0, /^Check/],
+  ["crowd check", crowd({ street: 3, main: 0, ahead: 0.1, freq: [1, 0], ev: [1, 0.5], worse: null, better: null }), 0, /like the solver/],
   ["crowd fold", crowd({ facing: true, size: 0.8, acts: [a("fold"), a("call")], ev: [0, 0.2], worse: null }), 0, /^Fold more often/],
 ];
 test("a thin river bet comes with what to do when it is raised, only where that changes something", () => {

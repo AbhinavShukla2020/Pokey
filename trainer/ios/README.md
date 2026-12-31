@@ -84,11 +84,20 @@ General tab. This was not tried.
 
 ## Put a new version on the phone
 
-Every build takes the trainer's files as they are at that moment. Plug in the phone and press Run in Xcode, or in Terminal:
+About 3 minutes. For a phone that has the app already; otherwise start at "The short version" above.
 
-    trainer/ios/build.sh install
+1. Plug the iPhone into the Mac and unlock it.
+2. Double-click `trainer/ios/Pokey.xcodeproj` in the same folder as last time: your team and your app's name are kept there. If Team is empty or the
+   name says `com.example.pokey` again, enter **the same name as before** (step 5 above), or the phone takes it for another app with an empty history.
+3. Pick your iPhone at the top and press **Run**. Keep the phone unlocked until Pokey opens on it.
 
-The history on the phone stays.
+Or, instead of 2 and 3, in Terminal:
+
+    ~/Pokey/trainer/ios/build.sh install
+
+*You see* "The new version is on the iPhone." Every build takes the trainer's files as they are at that moment, and all hands with them: nothing has to be
+downloaded on the phone. Your history stays. **Do not delete the old app first**, that deletes the history. If you want to be sure, make a copy before: More,
+**Phone settings**, Save a copy.
 
 ## Your history
 
@@ -129,7 +138,7 @@ A key on the phone goes before the server's.
 ## For whoever changes this
 
     trainer/ios/build.sh                      build without signing, to see that it fits together
-    node trainer/ios/mac/run.mjs [PICTURES]   run the page in a real web view on the Mac and test it
+    node trainer/ios/mac/run.mjs [PICTURES]   run the page in a real web view on the Mac and test it: no Simulator is needed
 
 | part | |
 |---|---|

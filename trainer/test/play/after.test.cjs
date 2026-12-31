@@ -34,7 +34,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.click(".playquit");
     const page = p.locator(".playsummary");
     await page.locator(".playcostly").first().waitFor();
-    await page.locator(".playdrill").waitFor();
+    await page.locator(".playdrill").waitFor({ state: "attached" });
+    // First the one mistake with its button, in view with the way out; the rest is closed rows.
+    const at = (s) => page.locator(s).first().boundingBox();
+    const [again, ends] = [await at(".playlead .playretry"), await at(".playends")];
+    ok(again.y + again.height <= ends.y && ends.y + ends.height <= hh + 1, `${w}: the mistake, its button and the way out are in view without scrolling`);
+    ok((await page.locator(".playcostly:visible").count()) === 1 && (await page.locator(".cf[open]").count()) === 0, `${w}: one mistake is shown, the others wait in rows`);
+    for (const x of await page.locator(".cf:visible > summary").all()) await x.click();
     await p.waitForTimeout(1500);
     await shot("session");
     const text = await page.innerText();
