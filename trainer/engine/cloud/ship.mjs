@@ -55,11 +55,11 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   }
   console.log(`${made.length} flops: ${(full / 1e6).toFixed(1)} MB in full, ${(short / 1e6).toFixed(1)} MB without turns`);
   if (pack) {
-    const { packSolved, together } = await import(pathToFileURL(path.resolve(pack)));
-    const { bytesOf } = await import(new URL("web/js/stored.js", pathToFileURL(path.resolve(pack))));
-    const texts = made.map(([f, b]) => ({ id: f.slice(0, -4), match: open(b)[0].match, text: packSolved(b, bytesOf) }));
+    const { flopFor, packFlops, together } = await import(pathToFileURL(path.resolve(pack)));
+    const { flopOf } = await import(new URL("web/js/stored.js", pathToFileURL(path.resolve(pack))));
+    const texts = made.map(([f, b]) => flopFor(open(b)[0].match, f.slice(0, -4), b));
     const files = together(texts);
-    const all = files.map((x) => x.flops.map((y) => y.text).join("\n"));
+    const all = files.map((x) => packFlops(x.flops, flopOf));
     console.log(`as text for the plain host: ${files.length} files, ${(all.reduce((s, t) => s + Buffer.byteLength(t), 0) / 1e6).toFixed(1)} MB, about ${(all.reduce((s, t) => s + zlib.brotliCompressSync(t).length, 0) / 1e6).toFixed(1)} MB as a browser fetches them`);
   }
 }

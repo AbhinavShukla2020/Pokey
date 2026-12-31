@@ -33,7 +33,12 @@ const solved = (s, h) => {
 /** Is a 3-bet that the chart makes at least one time in ten no longer judged by the chart? `main`: it is what the chart does most. */
 const off = (s, h, main) => { const v = solved(s, h); return file.ups[s][h][5] >= 10 && !!v?.behind && (!main || v.firm); };
 /** How many seldom 3-bets get which word, how many of them have no solved pot, and the often made ones that fall behind. */
-const COUNTED = [{ Mistake: 148, Good: 7, "Not sure": 363 }, 95];
+const COUNTED = { // 148, 7 and 363 in all, 95 without a solved pot
+  UTG: [{ Mistake: 22, Good: 3, "Not sure": 111 }, 28],
+  HJ: [{ Mistake: 49, Good: 0, "Not sure": 84 }, 24],
+  CO: [{ Mistake: 34, Good: 4, "Not sure": 92 }, 23],
+  BTN: [{ Mistake: 43, Good: 0, "Not sure": 76 }, 20],
+};
 const OFF = ["BTN 82s"];
 const right = (g) => M.counts(g) && g.score === 100;
 const wrong = (g) => M.counts(g) && g.score < 100;
@@ -130,10 +135,11 @@ test("98s against UTG: a call, a fold is a mistake, and the words say why and on
   assert.match(T.openFact(O.openOf(d)), /this says nothing about a 3-bet/);
 });
 
-test("a 3-bet the chart seldom makes: a mistake or good only where solved pots say so on both footings, and else nobody says", async () => {
+// One test for each raiser, because each takes minutes; test/run/jobs.mjs spreads them.
+for (const s in SEATS) test(`a 3-bet the chart seldom makes: a mistake or good only where solved pots say so on both footings, and else nobody says, against ${s}`, async () => {
   const n = { Mistake: 0, Good: 0, "Not sure": 0 };
   let bare = 0;
-  for (const s in SEATS) for (const h in file.ups[s]) {
+  for (const h in file.ups[s]) {
     if (file.ups[s][h][5] >= 10) continue;
     const { d, own } = await at(against(s), h);
     const j = i(d, "r");
@@ -147,7 +153,7 @@ test("a 3-bet the chart seldom makes: a mistake or good only where solved pots s
     assert.notEqual(M.kindOf(d.acts[M.mainOf(d)]), "raise", name);
     if (want === "Mistake") assert.ok(M.counts(g) && g.score < 100 && g.grade !== "blunder", `${name}: ${g.grade}`);
     else assert.ok(M.counts(g) === (want === "Good") && M.labelOf(g) === want, `${name}: ${g.grade}, not ${want}`);
-    if (Object.values(n).reduce((x, y) => x + y) % 8 === 0 || want === "Good") { // the words take a while; test/tutor/pre-claims.mjs can read them all
+    if (Object.values(n).reduce((x, y) => x + y) % 8 === 1 || want === "Good") { // the words take a while; test/tutor/pre-claims.mjs can read them all
       await D.rangeEquity(d);
       await W.meetPre(d);
       const [first, ...rest] = Y.why(d, j).plain.text.split(/(?<=\.) /);
@@ -168,7 +174,7 @@ test("a 3-bet the chart seldom makes: a mistake or good only where solved pots s
     // At seven and eight seats, with a table that has folded in front, it is the same spot.
     if (K[h] % 9 === 0) for (const seats of [7, 8]) assert.deepEqual(M.grade((await at(against(s, seats), h, seats)).d, j), g, `${name} at ${seats}`);
   }
-  assert.deepEqual([n, bare], COUNTED);
+  assert.deepEqual([n, bare], COUNTED[s]);
 });
 
 test("a 3-bet the chart makes at least one time in ten is never called wrong, and not right where it falls behind", async () => {

@@ -7,7 +7,8 @@ import * as store from "./store.js";
 import { DRILLS, atOnce, choose, flopsIn, onHandFor, owed, profile, similar, tuned } from "./drills.js";
 import { flopOf, onHand } from "./flop-pool.js";
 import { analyse } from "./leaks.js";
-import { isBeginner, opening, within } from "./beginner.js";
+import { isBeginner, narrow, opening, within } from "./beginner.js";
+import { pairOf } from "./flop-pairs.js";
 
 export const CHOICES = [["both", "All streets"], ["pre", "Preflop"], ["post", "Postflop"]];
 /** What the player wants Endless to deal: "both", "pre" or "post". */
@@ -21,13 +22,14 @@ export const fits = (street, c = choice()) => c === "both" || (c === "pre") === 
 export const HARDNESS = [["adapts", "Adapts"], ["hard", "Hard"]];
 /** "adapts": as hard as the player does well. "hard": only hands that simple rules get wrong, and some that look the same and are not (AIMS in drills.js). Beginner mode has steps of its own. */
 export const hardness = () => (!isBeginner() && store.get("meta", "settings")?.hardness === "hard" ? "hard" : "adapts");
-/** Can a drill be asked for hard hands only? Not one with three or more players, or one that chooses its hands by itself. */
-export const canHard = (d) => !!d && !d.multi && !d.own && !d.spec?.study;
+/** Can a drill be asked for hard hands only? Not one with three or more players, or one that chooses its hands by itself, as the pairs of flops do. */
+export const canHard = (d) => !!d && !d.multi && !d.own && !d.pairs && !d.spec?.study;
 /** Was a spot dealt for the choice as it stands? */
 export const suits = (d) => d.kind === "question" || !!d.picked === (hardness() === "hard");
-const ALL_SEEN = "You have seen all the different hard hands we have ready for this choice. Choose Adapts for every kind of hand, or come back when there are more.";
+const ALL_SEEN = "You have had all the hard hands we have ready for this choice.";
 
 const AIM = 0.6; // share of new spots after the flop with Both; the later streets of a hand played on come on top
+const PAIRS = { "vs-cbet": 0.5, "vs-raise": 0.35 }; // how often such a spot begins a pair: the same hand on two flops, one after the other (flop-pairs.js)
 const LATER = 3; // turn and river spots kept ready
 const drillOf = (d) => DRILLS.find((x) => x.id === d.drill);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -88,6 +90,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
   const next = dealer(random);
   const { recent } = next;
   const used = new Set(); // missed spots that have come up in this run
+  let second = null; // the other flop of a pair, dealt next
   const held = []; // missed spots that need solving first
   const later = []; // decisions that took solving, ready to be dealt
   const poor = new Set(); // drills the flops on hand have nothing for
@@ -117,7 +120,23 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     return d && Object.assign(d, { card: c.id, again: true });
   };
 
+  /** The first of two flops for the same hand, or null: then a single spot is dealt as ever. Not on Hard, where every hand has to be a hard one, nor for somebody new. */
+  const pair = async (d, opt) => {
+    if (hardness() === "hard" || narrow() || !(random() < (PAIRS[d.id] || 0))) return null;
+    const two = await pairOf(opt).catch((e) => {
+      if (opt.signal?.aborted || e.newer) throw e;
+      return null;
+    });
+    second = two?.[1] || null;
+    return two?.[0] || null;
+  };
+
   async function deal(c, opt) {
+    if (second) {
+      const d = second;
+      second = null;
+      if (fits(d.street, c) && suits(d)) return d;
+    }
     // About one spot in six is an idea that was missed before and is due again.
     if (n % 6 === 4 && hardness() !== "hard") {
       const card = due(found).find((x) => !used.has(x.id) && fits(x.attempt.s, c));
@@ -132,7 +151,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     if (hardness() === "hard") {
       // A drill may run out of hard hands. Then another one, and when none is left that is said, never the same hands again.
       const [pre, post] = [early().length, after().length];
-      if (!(c === "pre" ? pre : c === "post" ? post : pre + post)) throw Object.assign(new Error(ALL_SEEN), { spent: true });
+      if (!(c === "pre" ? pre : c === "post" ? post : pre + post)) throw Object.assign(new Error(ALL_SEEN), { spent: true, again: c !== "post" }); // those before the flop can be gone through once more
       if (c === "both" && !(pre && post)) c = pre ? "pre" : "post";
     }
     if (c === "pre" || (c === "both" && ((n <= 4 && opening()) || !next.wantsPost(pr)))) return before(opt);
@@ -144,7 +163,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     if (!from.length) return c === "both" ? before(opt) : null;
     const d = next.after(pr, from);
     const i = later.findIndex((x) => x.drill === d.id);
-    return i >= 0 ? later.splice(i, 1)[0] : make(d, opt);
+    return i >= 0 ? later.splice(i, 1)[0] : (await pair(d, opt)) || make(d, opt);
   }
 
   mix.source = async (opt) => {
@@ -214,6 +233,8 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
   };
   mix.turn = () => {
     next.turn();
+    done.clear();
+    second = null;
     later.splice(0, later.length, ...later.filter(suits));
     if (choice() === "pre") {
       work.abort();

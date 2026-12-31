@@ -265,8 +265,8 @@ function boot(m) {
   return me.first;
 }
 
-/* ----- a flop shared between workers -----
-   Every helper is this same script holding the same spot, and does some of the turn cards. They only send
+/* ----- a flop or turn shared between workers -----
+   Every helper is this same script holding the same spot, and does some of the next cards. They only send
    each other messages, because shared memory needs page headers that the hosted page cannot set. */
 
 const [CARDS, OWN, BEGIN, WORK, ADD, END, ADVANCE, PART, TAKE, GIVE] = Array(10).keys();
@@ -292,6 +292,9 @@ function help({ op, a, b, data }) {
 
 let crew; // helpers, kept for the next flop
 let alone = false; // set once they have failed
+/** Turns are shared on computers only: every helper takes memory of its own, and a phone has little. The answer is the same, digit for digit. */
+const phone = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+const SHARED_MB = 300; // a turn bigger than this is solved here alone: at the end all of it is here, beside the helpers' parts
 /** Enough helpers for this device, leaving some of it to the page. */
 const wanted = () => Math.min(6, Math.ceil((navigator.hardwareConcurrency || 2) * 0.6)) - 1;
 
@@ -346,7 +349,7 @@ const within = (p, ms) => new Promise((res, rej) => {
   p.then(res, rej).finally(() => clearTimeout(t));
 });
 
-/** Solve the flop that has just been set up here together with helpers, for at most `maxMs` on the stopwatch. `each(result)` is told how it is
+/** Solve the flop or turn that has just been set up here together with helpers, for at most `maxMs` on the stopwatch. `each(result)` is told how it is
     going and may throw to end it. Throws `{lost: true}` if a helper fails; the spot is then half done. */
 async function together(q, target, spentMs, maxMs, each) {
   const lost = (e) => Object.assign(e, { lost: true });
@@ -358,6 +361,7 @@ async function together(q, target, spentMs, maxMs, each) {
   }
   await safe(Promise.all(crew.map((h) => h.up)), 4000);
   await safe(Promise.all(crew.map((h) => h.ask({ id: 1, req: { ...q, op: "solve" } }))));
+  const turn = q.board.length > 6;
   const n = new Float32Array(share(CARDS))[0];
   const all = [null, ...crew]; // this worker comes first
   const of = Array.from({ length: n }, (_, c) => c % all.length); // who has which card
@@ -365,32 +369,46 @@ async function together(q, target, spentMs, maxMs, each) {
   of.forEach((o, c) => share(OWN, c, +(o === 0)));
   let spent = all.map(() => 0);
   let told = performance.now();
-  for (let i = 1; ; i++) {
+  /** Once through for both players; with `check` = 1 nothing is learned, only measured (turns). */
+  const round = async (check) => {
     for (const p of [0, 1]) {
-      const reach = share(BEGIN, p);
-      const parts = crew.map((h) => h.ask({ help: { op: PART, a: p, data: reach } }));
+      const reach = share(BEGIN, p, check);
+      const parts = crew.map((h) => h.ask({ help: { op: PART, a: p, b: check, data: reach } }));
       parts.forEach((x) => x.catch(() => {})); // this worker's own share below may fail first, and then nobody waits for these
       const t0 = performance.now();
-      share(WORK, p);
+      share(WORK, p, check);
       spent[0] += performance.now() - t0;
       for (const [k, r] of (await safe(Promise.all(parts))).entries()) {
-        share(ADD, p, 0, r.out);
+        share(ADD, p, check, r.out);
         spent[k + 1] += r.ms;
       }
-      share(END, p);
+      share(END, p, check);
     }
+  };
+  const step = 8;
+  let last = { exploit: 1, iters: 0 };
+  let due = step; // the round after which a turn is measured next, the same as for one worker alone
+  for (let i = 1; ; i++) {
+    await round(0);
     share(ADVANCE);
     const moved = crew.map((h) => h.ask({ help: { op: ADVANCE } }));
     moved.forEach((m) => m.catch(() => {})); // a failure shows with the next request
     const now = performance.now();
     const over = spentMs() > maxMs;
-    if (now - told > 400 || i % 8 === 0 || over) {
+    if (turn ? i === due || over : now - told > 400 || i % 8 === 0 || over) {
       told = now;
-      const r = call({ op: "more", iters: 0 });
       await safe(Promise.all(moved));
+      if (turn) await round(1);
+      const r = call({ op: "more", iters: 0 });
       each(r);
-      if (r.exploit <= target || over) return r;
-    }
+      if (r.exploit <= target || over) {
+        // A solved turn can be asked about its rivers, so all of them come back here.
+        if (turn) for (const [c, k] of of.entries()) if (k) share(GIVE, c, 0, (await safe(all[k].ask({ help: { op: TAKE, a: c } }))).out);
+        return r;
+      }
+      due = i + unmeasured(last, r, target, step) + step;
+      last = r;
+    } else if (turn && i % step === 0) each({ ...last, iters: i });
     // Processors differ in speed and get busy with other things: give everyone what they can manage.
     if ([2, 5, 10].includes(i) || i % 20 === 0) {
       const have = all.map((_, k) => of.filter((o) => o === k).length);
@@ -450,7 +468,8 @@ onmessage = async ({ data: m }) => {
       const info = call({ ...q, op: "solve" });
       let r = { exploit: 1, iters: 0 };
       const tell = (r) => postMessage({ id: m.id, progress: { ...r, ms: spent(), target } });
-      if (q.board.length === 6 && !alone && typeof Worker === "function" && wanted() > 0) {
+      const shared = q.board.length === 6 || (q.board.length === 8 && !phone() && info.mb <= SHARED_MB);
+      if (shared && !alone && typeof Worker === "function" && wanted() > 0) {
         try {
           r = await together(q, target, spent, maxMs, (r) => {
             tell(r);

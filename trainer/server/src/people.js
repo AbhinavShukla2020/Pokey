@@ -12,6 +12,7 @@ const parse = (s) => {
     return null;
   }
 };
+const whole = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const text = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
 
 export function people(db, cfg, coach) {
@@ -22,6 +23,8 @@ export function people(db, cfg, coach) {
    * command on the server (src/owner.js). Signing up with an address proves nothing. Looked up afresh with every request.
    */
   const isOwner = (u) => !!u && ((!!u.google && cfg.ownerEmails.includes(u.google_email)) || (!!u.made_owner && cfg.ownerEmails.includes(u.email)));
+  /** Fingerprints of a person: of the address, and of Google's number for them. */
+  const prints = (u) => [print(u.google_email || u.email), ...(u.google ? [print("google " + u.google)] : [])];
   /** What still stands between this person and the app: "off", "notice" or "". */
   const waits = (u) => (u.off && !isOwner(u) ? "off" : notice && !u.accepted ? "notice" : "");
 
@@ -58,20 +61,42 @@ export function people(db, cfg, coach) {
     /** The account and all it holds. Somebody switched off leaves a fingerprint of the address, so that a new account does not switch them on. */
     remove(u) {
       db.tx(() => {
+        const day = TODAY();
+        const used = db.q("SELECT requests, tokens FROM usage WHERE user = ? AND day = ?").get(u.id, day);
+        db.q("DELETE FROM carried WHERE day < ? AND dollars IS NULL").run(day);
+        if (used || u.dollars !== null) for (const who of prints(u)) {
+          db.q("INSERT OR REPLACE INTO carried (who, day, requests, tokens, dollars) VALUES (?,?,?,?,?)").run(who, day, used?.requests || 0, used?.tokens || 0, u.dollars);
+        }
         if (u.off) db.q("INSERT OR REPLACE INTO barred (email, google, at) VALUES (?,?,?)").run(print(u.google_email || u.email), u.google ? print(u.google) : null, Date.now());
         db.q("DELETE FROM users WHERE id = ?").run(u.id);
       });
       db.q("PRAGMA wal_checkpoint(TRUNCATE)").get(); // or it would stay readable in the write-ahead file
     },
+    /** Somebody new. If they were here before, today's tutor share and a limit of their own go on where they were. */
+    welcome(id) {
+      const u = db.q("SELECT id, email, google, google_email FROM users WHERE id = ?").get(id);
+      const was = prints(u).map((who) => db.q("SELECT * FROM carried WHERE who = ?").get(who)).find(Boolean);
+      if (!was) return;
+      if (was.dollars !== null) db.q("UPDATE users SET dollars = ? WHERE id = ?").run(was.dollars, id);
+      if (was.day === TODAY()) db.q("INSERT INTO usage (user, day, requests, tokens) VALUES (?,?,?,?) ON CONFLICT DO NOTHING").run(id, was.day, was.requests, was.tokens);
+    },
+    isFull: () => db.q("SELECT count(*) AS n FROM users").get().n >= cfg.maxAccounts,
     forgive: (email) => db.q("DELETE FROM barred WHERE email = ?").run(print(email)).changes,
     /** Everything the server holds about one person, for that person. */
-    export: (u) => {
+    export: function* (u) {
       const own = db.q("SELECT id, email, google_email, name, created, accepted, seen FROM users WHERE id = ?").get(u.id);
       const day = (t) => t && new Date(t).toISOString();
       const head = JSON.stringify({ app: "pokey", saved: day(Date.now()), account: { ...own, created: day(own.created), accepted: day(own.accepted), seen: day(own.seen) }, tutor: db.q("SELECT day, questions, tokens FROM usage WHERE user = ? ORDER BY day").all(u.id) });
-      const docs = [];
-      for (const r of db.q("SELECT kind, id, body FROM docs WHERE user = ? ORDER BY kind, at").iterate(u.id)) if (r.body !== "") docs.push(`{"kind":"${r.kind}","id":"${r.id}","doc":${r.body}}`);
-      return `${head.slice(0, -1)},"docs":[\n${docs.join(",\n")}\n]}\n`;
+      yield `${head.slice(0, -1)},"docs":[\n`;
+      // One document at a time, as fast as it is read: a full account is 50 MB, which a small machine must not hold at once.
+      let first = true;
+      for (const { kind, id } of db.q("SELECT kind, id FROM docs WHERE user = ? ORDER BY kind, at").all(u.id)) {
+        const r = db.q("SELECT body FROM docs WHERE user = ? AND kind = ? AND id = ?").get(u.id, kind, id);
+        if (!r) continue;
+        yield `${first ? "" : ",\n"}{"kind":"${kind}","id":"${id}","doc":${r.body}}`;
+        first = false;
+      }
+      yield "\n]}\n";
     },
 
     owner: {
@@ -90,8 +115,8 @@ export function people(db, cfg, coach) {
         if (!r) return null;
         const meta = (like) => db.q("SELECT id, at, body FROM docs WHERE user = ? AND kind = 'meta' AND id LIKE ? AND body NOT LIKE '{\"gone\":true%' ORDER BY at DESC LIMIT 60").all(id, like).map((d) => ({ at: d.at, doc: parse(d.body) || {} }));
         const recent = meta("study")[0]?.doc.recent;
-        const spots = (Array.isArray(recent) ? recent : []).slice(0, 12).map((x) => ({ name: text(x?.name, 200), sub: text(x?.sub, 200), at: Number(x?.t) || 0 }));
-        const saved = meta("spot-%").map(({ doc, at }) => ({ name: text(doc.name, 200), sub: text(doc.sub, 200), at: Number(doc.created) || at }));
+        const spots = (Array.isArray(recent) ? recent : []).slice(0, 12).map((x) => ({ name: text(x?.name, 200), sub: text(x?.sub, 200), at: whole(x?.t) }));
+        const saved = meta("spot-%").map(({ doc, at }) => ({ name: text(doc.name, 200), sub: text(doc.sub, 200), at: whole(doc.created) || at }));
         const own = meta("hh-%").reduce((n, { doc }) => n + (Array.isArray(doc.hands) ? doc.hands.length : 0), 0);
         return { ...row(r), spots, saved, own };
       },

@@ -23,3 +23,14 @@
 .pr :is(.btn,.act) kbd{background:none;color:inherit;border-color:currentColor}
 @media(max-width:480px){.pr-menu .pr-set{flex-wrap:wrap}.pr-menu .pr-set>span{flex:1 0 auto}}
 .pr-day span.ring.goal b{font-size:calc(var(--ring)*.27)!important}.pr-day span.ring.goal b:has(.ico){font-size:inherit!important}
+/* The same hand on two flops (flop-pairs.js), and what a whole hand teaches (hand-line.js) */
+.pr-pair{background:var(--panel);border-radius:var(--r);padding:14px 16px 16px;display:grid;gap:12px}
+.pr-pair h3,.pr-pair p{margin:0}
+.pr-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pr-two>div{display:grid;justify-items:center;gap:8px;min-width:0}
+.pr-two>div>b{font:600 17px/1.2 var(--body);padding:4px 14px;border-radius:99px;background:color-mix(in srgb,var(--c) 30%,transparent)}
+.pr-lesson{display:grid;gap:12px}
+/* one rule to an answer: the pair brings its own */.pr-fb .pr-pair~* .co-tip{display:none}
+
+.pr .pr-fb>.pr-pair{order:0}.pr-fb .pr-instead{margin:0}
+.pr-two small{color:var(--soft);font-size:14px}

@@ -7,6 +7,14 @@ let [passed, failed] = [0, 0];
 const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++, console.log("FAIL " + what)));
 (async () => {
   const b = await webkit.launch();
+  // How many flops all four seats have in common: counted here from the names alone.
+  const { entries } = await import("../../web/js/stored.js");
+  const { key } = await import("../../flop-set.mjs");
+  const { parse } = await import("../../web/js/cards.js");
+  const all = entries(JSON.parse(require("fs").readFileSync(path.join(__dirname, "../../web/data/flops/index.json"), "utf8")));
+  const of = (m) => new Set(all.filter((x) => x.match === m).map((x) => key(parse(x.board))));
+  const [first, ...rest] = ["utg-bb", "hj-bb", "co-bb", "btn-bb"].map(of);
+  const shared = [...first].filter((k) => rest.every((s) => s.has(k))).length;
   for (const [w, h, light] of [[360, 740], [1280, 860], [360, 740, true], [1280, 860, true]]) {
     const phone = w < 700;
     const at = (n) => `${n} at ${w}${light ? ", light" : ""}`;
@@ -137,7 +145,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     });
     await p3.goto(url + "#study");
     await p3.waitForSelector(".study .grid13");
-    for (const [o, want] of [[{ hands: true, match: "btn-bb", job: "r33" }, [/answers a raise of the 33% bet/, /Low pairs: fold \d+%, go on \d+%/, /nearest 5%/, /not graded/]], [{ seats: true, match: "btn-bb" }, [/50 flops, the same for every seat/, /UTG: strong \d+%, BB strong \d+%/, /good top pair or better/]]]) {
+    for (const [o, want] of [[{ hands: true, match: "btn-bb", job: "r33" }, [/answers a raise of the 33% bet/, /Low pairs: fold \d+%, go on \d+%/, /nearest 5%/, /not graded/]], [{ seats: true, match: "btn-bb" }, [new RegExp(`\\b${shared} flops, the same for every seat`), /UTG: strong \d+%, BB strong \d+%/, /good top pair or better/]]]) {
       await p3.evaluate((x) => import("/js/app.js").then((m) => m.go("study", { mode: "flops", ...x })), o);
       await p3.waitForSelector(o.hands ? ".hr-kinds" : ".os-one");
       const n = await p3.evaluate(() => window.sent.length);

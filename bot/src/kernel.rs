@@ -2,6 +2,7 @@
 //! natively and in WebAssembly. Tables hold one row of hands per slot, padded to whole vectors.
 
 use crate::eval::{bit, eval};
+use crate::simd::V;
 use crate::solver::Hand;
 
 pub(crate) const L: usize = 8;
@@ -14,22 +15,19 @@ pub(crate) fn pad(n: usize) -> usize {
 }
 
 #[inline(always)]
-fn ld(s: &[f32], i: usize) -> F {
-    s[i..i + L].try_into().unwrap()
-}
-#[inline(always)]
-fn put(s: &mut [f32], i: usize, x: &F) {
-    s[i..i + L].copy_from_slice(x);
-}
-#[inline(always)]
 fn add(a: &mut F, b: &F) {
-    for l in 0..L {
-        a[l] += b[l];
-    }
+    (V::of(a) + V::of(b)).to(a);
 }
+/// Play by regret matching for one vector of hands: the share of each action.
 #[inline(always)]
-fn rows<const N: usize>(s: &[f32], w: usize, n: usize) -> [&[f32]; N] {
-    std::array::from_fn(|a| &s[a * w..][..n])
+pub(crate) fn matching<const N: usize>(r: [V; N]) -> [V; N] {
+    let (zero, one) = (V::all(0.0), V::all(1.0));
+    let r = r.map(|r| r.max(zero));
+    let sum = r[1..].iter().fold(r[0], |s, &r| s + r);
+    let some = sum - V::all(LEAST);
+    let k = one.over(some.pick(sum, one));
+    let u = some.pick(zero, V::all(1.0 / N as f32));
+    r.map(|r| r * k + u)
 }
 
 /// Sums below this count as nothing. One over a smaller sum is infinite, and infinity times a zero is no number: the play of
@@ -37,58 +35,46 @@ fn rows<const N: usize>(s: &[f32], w: usize, n: usize) -> [&[f32]; N] {
 /// longer arrive fade away.
 const LEAST: f32 = f32::MIN_POSITIVE;
 
-/// Play by regret matching for one vector of hands: the share of each action.
+/// [`matching`] for plain numbers.
 #[inline(always)]
 pub(crate) fn play<const N: usize>(r: &[F; N]) -> [F; N] {
     let mut p = [Z; N];
-    let mut sum = Z;
-    for a in 0..N {
-        for l in 0..L {
-            p[a][l] = if r[a][l] > 0.0 { r[a][l] } else { 0.0 };
-            sum[l] += p[a][l];
-        }
-    }
-    let (mut k, mut u) = (Z, Z);
-    for l in 0..L {
-        let some = sum[l] >= LEAST;
-        k[l] = 1.0 / if some { sum[l] } else { 1.0 };
-        u[l] = if some { 0.0 } else { 1.0 / N as f32 };
-    }
-    for a in 0..N {
-        for l in 0..L {
-            p[a][l] = p[a][l] * k[l] + u[l];
-        }
-    }
+    let s = matching::<N>(std::array::from_fn(|a| V::of(&r[a])));
+    (0..N).for_each(|a| s[a].to(&mut p[a]));
     p
 }
 
-fn spread_n<const N: usize>(reg: &[f32], avg: &mut [f32], n: usize, from: &[f32], to: &mut [f32], w: usize, gam: f32, live: &mut [bool]) {
-    let r = rows::<N>(reg, n, n);
-    let mut any = [[0u32; L]; N];
-    for i in (0..n).step_by(L) {
-        let s = play(&std::array::from_fn::<F, N, _>(|a| ld(r[a], i)));
-        let f = ld(from, i);
-        for a in 0..N {
-            let mut g = ld(avg, a * n + i);
-            let mut y = Z;
-            for l in 0..L {
-                y[l] = s[a][l] * f[l];
-                g[l] = g[l] * gam + y[l];
-                any[a][l] |= y[l].to_bits();
-            }
-            put(avg, a * n + i, &g);
-            put(to, a * w + i, &y);
-        }
-    }
-    for a in 0..N {
-        live[a] = any[a].iter().any(|&x| x != 0);
+fn spread_n<const N: usize>(reg: &[f32], avg: Option<&mut [f32]>, n: usize, from: &[f32], to: &mut [f32], w: usize, gam: f32, live: &mut [bool]) {
+    match avg {
+        Some(avg) => spread_to::<N, true>(reg, avg, n, from, to, w, gam, live),
+        None => spread_to::<N, false>(reg, &mut [], n, from, to, w, gam, live),
     }
 }
 
-/// The other player's decision: share their reach among the actions and add it to their average.
+fn spread_to<const N: usize, const AVG: bool>(reg: &[f32], avg: &mut [f32], n: usize, from: &[f32], to: &mut [f32], w: usize, gam: f32, live: &mut [bool]) {
+    let gam = V::all(gam);
+    let mut any = [V::all(0.0); N];
+    for i in (0..n).step_by(L) {
+        let s = matching::<N>(std::array::from_fn(|a| V::load(reg, a * n + i)));
+        let f = V::load(from, i);
+        for a in 0..N {
+            let y = s[a] * f;
+            any[a] = any[a].or(y);
+            if AVG {
+                (V::load(avg, a * n + i) * gam + y).store(avg, a * n + i);
+            }
+            y.store(to, a * w + i);
+        }
+    }
+    for a in 0..N {
+        live[a] = any[a].some();
+    }
+}
+
+/// The other player's decision: share their reach among the actions and add it to their average, if given.
 /// `n` hands per row of regrets, `w` per row of reach.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn spread(reg: &[f32], avg: &mut [f32], n: usize, from: &[f32], to: &mut [f32], w: usize, gam: f32, live: &mut [bool]) {
+pub(crate) fn spread(reg: &[f32], avg: Option<&mut [f32]>, n: usize, from: &[f32], to: &mut [f32], w: usize, gam: f32, live: &mut [bool]) {
     match live.len() {
         1 => spread_n::<1>(reg, avg, n, from, to, w, gam, live),
         2 => spread_n::<2>(reg, avg, n, from, to, w, gam, live),
@@ -103,24 +89,18 @@ pub(crate) fn spread(reg: &[f32], avg: &mut [f32], n: usize, from: &[f32], to: &
 }
 
 fn settle_n<const N: usize>(reg: &mut [f32], n: usize, val: &[f32], w: usize, out: &mut [f32], pos: f32, neg: f32) {
-    let v = rows::<N>(val, w, n);
+    let (pos, neg) = (V::all(pos), V::all(neg));
     for i in (0..n).step_by(L) {
-        let r: [F; N] = std::array::from_fn(|a| ld(reg, a * n + i));
-        let s = play(&r);
-        let v: [F; N] = std::array::from_fn(|a| ld(v[a], i));
-        let mut o = Z;
-        for a in 0..N {
-            for l in 0..L {
-                o[l] += s[a][l] * v[a][l];
-            }
+        let r: [V; N] = std::array::from_fn(|a| V::load(reg, a * n + i));
+        let s = matching(r);
+        let v: [V; N] = std::array::from_fn(|a| V::load(val, a * w + i));
+        let mut o = s[0] * v[0];
+        for a in 1..N {
+            o = o + s[a] * v[a];
         }
-        put(out, i, &o);
+        o.store(out, i);
         for a in 0..N {
-            let mut x = r[a];
-            for l in 0..L {
-                x[l] = x[l] * if x[l] > 0.0 { pos } else { neg } + v[a][l] - o[l];
-            }
-            put(reg, a * n + i, &x);
+            (r[a] * r[a].pick(pos, neg) + v[a] - o).store(reg, a * n + i);
         }
     }
 }
@@ -140,6 +120,33 @@ pub(crate) fn settle(na: usize, reg: &mut [f32], n: usize, val: &[f32], w: usize
         x => unreachable!("{x} actions"),
     }
 }
+
+fn weigh_n<const N: usize>(avg: &[f32], n: usize, val: &[f32], w: usize, out: &mut [f32]) {
+    for i in (0..n).step_by(L) {
+        let s = matching::<N>(std::array::from_fn(|a| V::load(avg, a * n + i)));
+        let mut o = s[0] * V::load(val, i);
+        for a in 1..N {
+            o = o + s[a] * V::load(val, a * w + i);
+        }
+        o.store(out, i);
+    }
+}
+
+/// The value of our own decision when we play our average.
+pub(crate) fn weigh(na: usize, avg: &[f32], n: usize, val: &[f32], w: usize, out: &mut [f32]) {
+    match na {
+        1 => weigh_n::<1>(avg, n, val, w, out),
+        2 => weigh_n::<2>(avg, n, val, w, out),
+        3 => weigh_n::<3>(avg, n, val, w, out),
+        4 => weigh_n::<4>(avg, n, val, w, out),
+        5 => weigh_n::<5>(avg, n, val, w, out),
+        6 => weigh_n::<6>(avg, n, val, w, out),
+        7 => weigh_n::<7>(avg, n, val, w, out),
+        8 => weigh_n::<8>(avg, n, val, w, out),
+        x => unreachable!("{x} actions"),
+    }
+}
+
 /// The most actions [`spread`] and [`settle`] handle.
 pub(crate) const MOST: usize = 8;
 
@@ -244,9 +251,7 @@ impl Board {
                 let two = if lo == hi { 2.0 } else { 1.0 };
                 for i in i..end {
                     let (u, v) = (&by[me[i][0] as usize & 63], &by[me[i][1] as usize & 63]);
-                    for l in 0..L {
-                        won[i][l] = two * (z[l] - u[l] - v[l]);
-                    }
+                    (V::all(two) * (V::of(&z) - V::of(u) - V::of(v))).to(&mut won[i]);
                 }
                 if lo < hi {
                     while j < hi {
@@ -256,9 +261,7 @@ impl Board {
                     for i in i..end {
                         // The identical hand ties with us and was taken out twice, once for each card.
                         let (u, v, o) = (&by[me[i][0] as usize & 63], &by[me[i][1] as usize & 63], &x[own[i] as usize]);
-                        for l in 0..L {
-                            won[i][l] += z[l] - u[l] - v[l] + o[l];
-                        }
+                        (V::of(&won[i]) + (V::of(&z) - V::of(u) - V::of(v) + V::of(o))).to(&mut won[i]);
                     }
                 }
                 i = end;
@@ -271,9 +274,7 @@ impl Board {
         let all = &mut all[..n];
         for i in 0..n {
             let (u, v, o) = (&by[me[i][0] as usize & 63], &by[me[i][1] as usize & 63], &x[own[i] as usize]);
-            for l in 0..L {
-                all[i][l] = z[l] - u[l] - v[l] + o[l];
-            }
+            (V::of(&z) - V::of(u) - V::of(v) + V::of(o)).to(&mut all[i]);
         }
     }
 }
@@ -282,7 +283,7 @@ type Q = [f32; 4];
 
 /// Turn rows into columns. The compiler does not find the shuffles for this by itself.
 #[inline(always)]
-fn turn(r: [Q; 4]) -> [Q; 4] {
+pub(crate) fn turn(r: [Q; 4]) -> [Q; 4] {
     #[cfg(target_arch = "aarch64")]
     // Safety: every aarch64 processor has these instructions, and the types are plain numbers.
     unsafe {

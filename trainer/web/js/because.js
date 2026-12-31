@@ -10,7 +10,7 @@
 // sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, combo, listed, name, read } from "./cards.js";
-import { deepSay, fair, isHint, HINT_SAY, byPrice, mainOf, noisy, offLine, isAggro, kindOf, margin, price, roughSizes, slight, wrongLine, RANGES_SAY } from "./model.js";
+import { counts, grade, deepSay, fair, isHint, HINT_SAY, byPrice, mainOf, noisy, offLine, isAggro, kindOf, margin, price, roughSizes, slight, wrongLine, RANGES_SAY } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
@@ -328,11 +328,12 @@ export function because(d, i) {
     const [x, y] = [m.bets[top], m.bets[i]];
     if (x && y) {
       const big = y.risk > x.risk;
+      const wrong = `The right idea at ${((g) => counts(g) && g.score === 100)(grade(d, i)) ? "another" : "the wrong"} size.`; // one that the solver uses often is graded right
       const word = `the ${big ? "bigger" : "smaller"} ${best.t === "b" ? "bet" : "raise"}`;
-      if (big && x.aim === "value" && y.beats < x.beats - 0.03) return out("size", `The right idea at the wrong size. Against ${word} worse hands are only ${pct(y.beats)} of what stays in, against ${pct(x.beats)}.`, "The bigger the bet, the stronger the hands that call it. Bet as much as worse hands will still pay.");
-      if (!big && x.aim === "value") return out("size", `The right idea at the wrong size. Against the bigger ${best.t === "b" ? "bet" : "raise"} worse hands are still ${pct(x.beats)} of what stays in, so the smaller one wins less from them.`, "When enough worse hands also call a bigger bet, make the bigger bet.");
-      if (!big && x.aim === "bluff" && y.fold < x.fold - 0.03) return out("size", `The right idea at the wrong size. ${o} folds ${pct(y.fold)} of the time to ${word} and ${pct(x.fold)} to the bigger one.`, "When you want better hands to fold, bet enough to make them.");
-      if (big && x.aim === "bluff" && y.fold - x.fold < y.need - x.need) return { ...out("size", `The right idea at the wrong size. The bigger ${best.t === "b" ? "bet" : "raise"} risks ${bb(y.risk - x.risk)} bb more, and ${o} folds ${pct(y.fold)} of the time instead of ${pct(x.fold)}.`, y.fold - x.fold <= NEARLY ? "When a smaller bluff folds out nearly as much, risk less." : "A bigger bluff has to work more often. When it does not get enough more folds for that, risk less."), more: y.fold - x.fold > NEARLY };
+      if (big && x.aim === "value" && y.beats < x.beats - 0.03) return out("size", `${wrong} Against ${word} worse hands are only ${pct(y.beats)} of what stays in, against ${pct(x.beats)}.`, "The bigger the bet, the stronger the hands that call it. Bet as much as worse hands will still pay.");
+      if (!big && x.aim === "value") return out("size", `${wrong} Against the bigger ${best.t === "b" ? "bet" : "raise"} worse hands are still ${pct(x.beats)} of what stays in, so the smaller one wins less from them.`, "When enough worse hands also call a bigger bet, make the bigger bet.");
+      if (!big && x.aim === "bluff" && y.fold < x.fold - 0.03) return out("size", `${wrong} ${o} folds ${pct(y.fold)} of the time to ${word} and ${pct(x.fold)} to the bigger one.`, "When you want better hands to fold, bet enough to make them.");
+      if (big && x.aim === "bluff" && y.fold - x.fold < y.need - x.need) return { ...out("size", `${wrong} The bigger ${best.t === "b" ? "bet" : "raise"} risks ${bb(y.risk - x.risk)} bb more, and ${o} folds ${pct(y.fold)} of the time instead of ${pct(x.fold)}.`, y.fold - x.fold <= NEARLY ? "When a smaller bluff folds out nearly as much, risk less." : "A bigger bluff has to work more often. When it does not get enough more folds for that, risk less."), more: y.fold - x.fold > NEARLY };
       return { usual: usualSize(d, i, best.t), ...out("size", `The right idea at another size. ${cap(sized(x))} is worth ${two(d.ev[top] - d.ev[i])} bb more than ${sized(y)}.`, sizeTip(d, best, d.ev[top], tell, slight(d) * stake)) };
     }
   }

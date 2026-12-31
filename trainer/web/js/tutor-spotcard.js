@@ -4,7 +4,7 @@ import { firstLines } from "./realise.js";
 import { h, bb, pct } from "./util.js";
 import { checked, inWords, mixSaid, nearly, openOf, tiedBy, turnedSay } from "./close-opens.js";
 import { never } from "./honest.js";
-import { deepOnes, isHint, STREETS, actColor, actLabel, attempt, betterThan, counts, doubtful, GRADES, grade, kindOf, labelOf, isAggro, markOf, readAct, toneOf, unsureSay } from "./model.js";
+import { deepOnes, isHint, STREETS, actColor, actLabel, attempt, betterThan, counts, doubtful, GRADES, grade, kindOf, labelOf, isAggro, markOf, readAct, readPreKey, toneOf, unsureSay } from "./model.js";
 import { prettyAll, read } from "./cards.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
@@ -112,7 +112,7 @@ export function spotSay(q, i) {
   return `${base}. The player chose ${low(l[i])}. Solver: ${told(q).words ? `${mixSaid(l, told(q))}. ${turnedSay(openOf(thin(q)))} There is no share for it, so give none` : l.map((x, k) => `${x} ${pct(q.fr[k])}${q.ev ? ` (EV ${q.ev[k].toFixed(2)} bb)` : ""}`).join(", ")}. ${near ? (g.tied ? `${near.say} The app shows "${labelOf(g)}" and gives no grade` : `${near.say} The label ${GRADES[g.grade].label} is from before that was known`) : `Grade: ${GRADES[g.grade].label}`}${g.loss >= 0.005 ? `, ${never(q.fr[i]) ? "about " : ""}${g.loss.toFixed(2)} bb lost` : ""}`;
 }
 
-/** What happened, a line per street, in words. */
+/** What happened, a line per street, in words. The folds are left out of `h`; with nobody before the player there were none (`first`, or the name of the spot). */
 export function story(q) {
   if (!Array.isArray(q.h)) return null;
   const rows = [{ name: "Preflop", xs: [] }];
@@ -121,7 +121,7 @@ export function story(q) {
     m ? rows.push({ name: m[1], xs: [] }) : rows.at(-1).xs.push(q.cash ? t : t.replace(/(\d)$/, "$1 bb"));
   }
   const l = rows.filter((x) => x.xs.length);
-  return l.length ? h("dl.tm-story", l.map((x) => [h("dt", x.name), h("dd", x.xs.join(", "))])) : h("p.tm-story.soft", "Everyone folds to you.");
+  return l.length ? h("dl.tm-story", l.map((x) => [h("dt", x.name), h("dd", x.xs.join(", "))])) : h("p.tm-story.soft", q.first || readPreKey(q.k)?.line.length === 0 ? "You act first." : "Everyone folds to you.");
 }
 
 /**

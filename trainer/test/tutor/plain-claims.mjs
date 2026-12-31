@@ -407,7 +407,7 @@ export const POST = [
     const n = new Set((d.trail || []).filter((x) => x.a && x.p !== d.view.player && model.isAggro(x.a)).map((x) => x.street)).size;
     const did = m[1] === "raises" ? reraised(d) : !reraised(d) && (m[1] === "has bet every street" ? n === 3 : m[1] === "has bet twice now" ? n === 2 : n < 2);
     const trips = d.board.some((c) => d.board.filter((x) => C.rank(x) === C.rank(c)).length === 3);
-    const what = /full house/.test(m[2]) ? group(t, d, (g) => g >= 7) > 0.49 : /mostly with a pair/.test(m[2]) ? weak > 0.11 && weak < 0.26 : /two pair/.test(m[2]) ? !trips && group(t, d, (g) => g >= 5) > 0.49 : /top pair/.test(m[2]) ? group(t, d, (g) => g >= 4) > 0.59 : /more than half/.test(m[2]) ? weak > 0.49 : /plenty/.test(m[2]) ? weak > 0.24 : weak < 0.13;
+    const what = /full house/.test(m[2]) ? W(t.theirs.filter(([c]) => /^(full house|quads|straight flush)$/.test(C.read(C.COMBOS[c], d.board).cat))) / W(t.theirs) > 0.49 : /mostly with a pair/.test(m[2]) ? weak > 0.11 && weak < 0.26 : /two pair/.test(m[2]) ? !trips && group(t, d, (g) => g >= 5) > 0.49 : /top pair/.test(m[2]) ? group(t, d, (g) => g >= 4) > 0.59 : /more than half/.test(m[2]) ? weak > 0.49 : /plenty/.test(m[2]) ? weak > 0.24 : weak < 0.13;
     return did && what && (/yet/.test(m[2]) ? !t.river : !/no pair/.test(m[2]) || t.river);
   }],
   ["plain: what a bet does", /^(?:A bet|A raise|a raise|[Gg]oing all-in) (still gets called by worse hands|is mostly called by better hands|is called by better and worse hands about equally)(.*?)(, and \S+ hardly ever folds|, (?:and|but) it also makes better hands(.*?) fold|, and what folds was mostly beaten already|, and some of the hands that fold would have beaten you by the end)?\.$/, (m, t, d, b, i) => {
@@ -500,6 +500,7 @@ export const POST = [
   ["plain: which way it leans", /^That speaks (against a fold|for a call|for a fold), but take it as uncertain\.$|^So take this one as uncertain\.$/, (m, t, d) => t.rare(d) && (m[1] === "for a fold" ? t.equity < t.need - 0.049 : m[1] ? t.equity > t.need + 0.049 && (m[1] === "for a call") !== !!later(t) : Math.abs(t.equity - t.need) < 0.051)],
   ["plain: a rare line", /^There is no sure answer here\.$|^The solver hardly ever plays the hand this way, so it has not worked out well what comes next\.$|^Take this one as uncertain\.$/, (m, t, d) => t.rare(d)],
   ["plain: another size", /^The right idea, but (too big|too small|another size earns more with this hand)\.$/, (m, t, d, b, i) => { const [x, y] = [t.bets[t.at], t.bets[i]]; return t.does === "r" && d.ev[t.at] > d.ev[i] && (/another/.test(m[1]) || (y.risk > x.risk) === /big/.test(m[1])); }],
+  ["plain: another size, and this one is fine", /^This size is fine too, but (a bigger|a smaller|another) one earns a little more\.$/, (m, t, d, b, i) => { const [x, y, g] = [t.bets[t.at], t.bets[i], model.grade(d, i)]; return t.does === "r" && model.counts(g) && g.score === 100 && d.freq[i] >= 0.15 && d.ev[t.at] > d.ev[i] && (m[1] === "another" || (y.risk > x.risk) === (m[1] === "a smaller")); }],
   ["plain: the size used here", /^The right idea, but too (big|small)\. When the solver|^When the solver (?:bets|raises) here, it mostly goes (smaller|bigger), with its other hands too\.$/, (m, t, d, b, i) => {
     const l = d.acts.map((a, j) => [a, d.view.mix[j]]).filter(([a]) => model.isAggro(a));
     const all = sum(l.map((x) => x[1]));
@@ -998,7 +999,7 @@ export function plainPost(p, t0, d, i, { TIPS, judge, seldom, settled }) {
   // A stored flop without reliable sizes: a word on how close it is stands in front, and what speaks for the solver's play may be said however little it is ahead.
   const t = { ...t0, flat: model.roughSizes(d), rare: seldom, settled: () => settled?.(t0, d) ?? null, gap: k === t0.does ? t0.gap : (d.ev[t0.at] - d.ev[i]) / t0.pot, ...(k !== t0.does && { low: d.street > 1 && !d.limits && d.freq[i] < 0.15 ? 0.009 / t0.pot : t0.noise }) };
   const b = betOf(t, d, i);
-  const size = /^The right idea/.test(p.text);
+  const size = /^The right idea|^This size is fine too/.test(p.text);
   const out = sentences(p.text).map((s) => run(POST, s, t, d, b, i));
   if (verdictFault(p, d, i)) out.push({ kind: verdictFault(p, d, i), ok: false, text: p.text });
   if (fineFault(p, d, i)) out.push({ kind: fineFault(p, d, i), ok: false, text: p.text });

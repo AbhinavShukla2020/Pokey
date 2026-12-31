@@ -2,6 +2,8 @@
 import http from "node:http";
 import crypto from "node:crypto";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { openDb } from "./db.js";
 import { hashPassword, checkPassword, sessions, sameText } from "./auth.js";
 import { docs, DocError } from "./docs.js";
@@ -39,7 +41,7 @@ export async function createApp(cfg, { claude } = {}) {
   const db = openDb(cfg.dbFile || path.join(cfg.dataDir, "pokey.db"));
   const store = docs(db, cfg);
   const seats = sessions(db, cfg.sessionDays);
-  const files = statics(cfg.webDir);
+  const files = statics(cfg.webDir, cfg.packDir);
   let hinted = false;
   const coach = tutor(db, cfg.tutor, claude);
   const folk = people(db, cfg, coach);
@@ -162,15 +164,31 @@ export async function createApp(cfg, { claude } = {}) {
     return folk.notice ? Date.now() : null;
   };
 
-  const reading = new Map(); // user -> sync answers on their way out
+  /** Each of these can be megabytes held in memory, so one person has only a few under way. Counted until the answer has been read. */
+  const under = new Map();
+  function oneMore(what, user, res) {
+    const key = what + " " + user.id;
+    const n = under.get(key) || 0;
+    if (n >= cfg.atOnce[what]) throw new HttpError(429, SLOW, "rate_limited", 5);
+    under.set(key, n + 1);
+    res.once("close", () => {
+      const left = under.get(key) - 1;
+      left ? under.set(key, left) : under.delete(key);
+    });
+  }
+  const FULL = "This site has as many accounts as it can hold. Ask the person who runs it.";
   const GET = {
     me: ({ res, user }) => json(res, 200, {
       user: user && folk.me(user), tutor: coach.ready(), signups: cfg.signups, required: cfg.requireAccount, google: !!goog, notice: folk.notice,
       ...(folk.isOwner(user) && { tutorWhy: coach.ready() ? "" : coach.trouble()?.why }),
     }),
-    export: ({ res, user }) => {
+    export: async ({ res, user }) => {
       allow(lim.exportPerUser, user.id);
-      json(res, 200, folk.export(user), { "Content-Disposition": 'attachment; filename="pokey-my-data.json"' });
+      oneMore("export", user, res);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Content-Disposition": 'attachment; filename="pokey-my-data.json"' });
+      await pipeline(Readable.from(folk.export(user)), res).catch((e) => {
+        if (!res.destroyed) throw e; // else they stopped reading
+      });
     },
     "google/callback": async ({ req, res, url, user, secure, ip }) => {
       // Always back to our own front page: where to is never taken from the address.
@@ -192,7 +210,8 @@ export async function createApp(cfg, { claude } = {}) {
         return back(!f ? "expired" : "failed", [over]);
       }
       const mail = email(who.email);
-      if (!who.verified || !mail) return back("unverified", [over]);
+      // An address that only looks like somebody else's once it is tidied up is not theirs.
+      if (!who.verified || !mail || mail !== who.email.trim().toLowerCase()) return back("unverified", [over]);
       const known = db.q("SELECT id FROM users WHERE google = ?").get(who.sub);
 
       if (f.prove) {
@@ -213,6 +232,7 @@ export async function createApp(cfg, { claude } = {}) {
       if (there) return back("link", [flow.begin({ kind: "link", who: { ...who, email: mail }, to: there.id }, secure)]);
       const free = named || cfg.allowEmails.includes(mail) || cfg.signups === "open";
       if (!named && (cfg.signups === "closed" || (cfg.signups === "list" && !free))) return back("closed", [over]);
+      if (folk.isFull() && !named) return back("full", [over]);
       back("join", [flow.begin({ kind: "join", who: { ...who, email: mail }, invite: !free }, secure)]);
     },
     /** What this browser still has to do to finish signing in with Google. */
@@ -231,14 +251,7 @@ export async function createApp(cfg, { claude } = {}) {
       allow(lim.syncPerUser, user.id);
       const since = Number(url.searchParams.get("since") || 0);
       if (!Number.isSafeInteger(since) || since < 0) throw new HttpError(400, "That is not a sync position.", "bad_since");
-      // Each answer can be megabytes, held in memory until it has been read.
-      const n = reading.get(user.id) || 0;
-      if (n >= 8) throw new HttpError(429, SLOW, "rate_limited", 5);
-      reading.set(user.id, n + 1);
-      res.once("close", () => {
-        const left = reading.get(user.id) - 1;
-        left ? reading.set(user.id, left) : reading.delete(user.id);
-      });
+      oneMore("sync", user, res);
       json(res, 200, store.since(user.id, since));
     },
   };
@@ -254,14 +267,18 @@ export async function createApp(cfg, { claude } = {}) {
       }
       const mail = email(b.email);
       if (!mail) throw new HttpError(400, "Enter a full email address.", "bad_email");
+      // Whoever is expected with Google proves the address there. Otherwise anybody with the code could take it first and keep them out.
+      if (goog && (cfg.ownerEmails.includes(mail) || cfg.allowEmails.includes(mail))) throw new HttpError(403, "That address signs in with Google here. Use Continue with Google.", "google_only");
       const pw = newPassword(b.password);
       const yes = agreed(b);
+      if (folk.isFull()) throw new HttpError(403, FULL, "full");
       if (folk.isBarred(mail)) throw new HttpError(403, "New accounts are closed on this server.", "signups_closed");
       allow(lim.signupPerIp, ip);
       const hash = await hashPassword(pw);
       const id = crypto.randomUUID();
       const made = db.q("INSERT INTO users (id, email, pw, created, accepted) VALUES (?,?,?,?,?) ON CONFLICT (email) DO NOTHING").run(id, mail, hash, Date.now(), yes);
       if (!made.changes) throw new HttpError(409, "An account cannot be made with that email. If it is yours, sign in instead.", "email_unavailable");
+      folk.welcome(id);
       if (user) seats.end(user.hash);
       json(res, 200, { user: folk.me(userOf(id)) }, { "Set-Cookie": seats.start(id, secure) });
     },
@@ -292,6 +309,13 @@ export async function createApp(cfg, { claude } = {}) {
       json(res, 200, { ok: true }, { "Set-Cookie": seats.clearCookie(secure) });
     },
 
+    /** For a lost or lent device: every sign-in of this account ends, and this browser gets a new one. */
+    async "logout-others"({ req, res, secure, user }) {
+      sameUser(req, user);
+      seats.endAll(user.id);
+      json(res, 200, { ok: true }, { "Set-Cookie": seats.start(user.id, secure, user.proved) });
+    },
+
     async password({ req, res, secure, user }) {
       const b = await readJson(req, AUTH_BODY);
       sameUser(req, user);
@@ -316,6 +340,7 @@ export async function createApp(cfg, { claude } = {}) {
 
     async doc({ req, res, user }) {
       allow(lim.docPerUser, user.id);
+      oneMore("doc", user, res);
       const b = await readJson(req, cfg.maxDocBytes + 1024);
       sameUser(req, user);
       json(res, 200, { ok: true, ...store.put(user.id, b.kind, b.id, b.doc) });
@@ -323,6 +348,7 @@ export async function createApp(cfg, { claude } = {}) {
 
     async tutor({ req, res, user }) {
       allow(lim.tutorPerUser, user.id);
+      oneMore("tutor", user, res);
       const b = await readJson(req, cfg.tutor.maxBodyBytes).catch((e) => {
         throw e.status === 413 ? new HttpError(413, "This chat has grown too long.", "prompt_too_large") : e;
       });
@@ -363,11 +389,13 @@ export async function createApp(cfg, { claude } = {}) {
       const yes = agreed(b);
       if (f.invite && !codeFits(b.invite)) throw new HttpError(403, "That invite code is not right.", "bad_invite");
       allow(lim.signupPerIp, ip);
+      if (folk.isFull() && !cfg.ownerEmails.includes(f.who.email)) throw new HttpError(403, FULL, "full");
       flow.take(req);
       const id = crypto.randomUUID();
       const made = db.q("INSERT INTO users (id, email, pw, created, accepted, google, google_email, name) VALUES (?,?,'',?,?,?,?,?) ON CONFLICT DO NOTHING")
         .run(id, f.who.email, Date.now(), yes, f.who.sub, f.who.email, f.who.name || null);
       if (!made.changes) throw new HttpError(409, "That did not work. Press Continue with Google again.", "expired");
+      folk.welcome(id);
       if (user) seats.end(user.hash);
       json(res, 200, { user: folk.me(userOf(id)) }, { "Set-Cookie": [flow.clearCookie(secure), seats.start(id, secure, Date.now())] });
     },
@@ -401,13 +429,13 @@ export async function createApp(cfg, { claude } = {}) {
     async "owner/limits"({ req, res, user }) {
       const b = await readJson(req, AUTH_BODY);
       sameUser(req, user);
-      coach.setLimits({ ...(b.person !== undefined && { person: usd(b.person, 100) }), ...(b.total !== undefined && { total: usd(b.total, 500) }) });
+      coach.setLimits({ ...(b.person !== undefined && { person: usd(b.person, 100) }), ...(b.total !== undefined && { total: usd(b.total, 500) }), ...(b.month !== undefined && { month: usd(b.month, 5000) }) });
       json(res, 200, { limits: coach.limits() });
     },
   };
   const PUBLIC = new Set(["me", "signup", "login", "logout", "google/start", "google/callback", "google/pending", "google/join", "google/link"]);
   /** What somebody can still do who has not agreed to the notice or whose access is switched off: read their data, take it along, and go. */
-  const ALWAYS = new Set([...PUBLIC, "accept", "export", "delete-account"]);
+  const ALWAYS = new Set([...PUBLIC, "accept", "export", "delete-account", "logout-others"]);
   /** The same question for the solver's files. */
   const stop = (user) => {
     if (!user) return new HttpError(401, "Sign in first.", "signed_out");
