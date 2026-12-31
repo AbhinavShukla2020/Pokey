@@ -463,7 +463,114 @@ fn outside(costs: &str, ranges: &str) {
     }
 }
 
+/// `pokey-exact follow far SPEC..`: what each player can still win against a street with the rounds of a device, and with TIMES (1,4,16) as many.
+/// Exact: a best reply on this street and later ones, every river card dealt. "Here" changes this street alone, "later" the river alone.
+/// WHICH: 2 the turn, 3 the river after three checks, 23 both. The river's ranges come from the turn with the first of TIMES.
+fn far(files: &[String]) {
+    let times: Vec<u32> = std::env::var("TIMES").map_or(vec![1, 4, 16], |x| x.split(',').map(|x| x.parse().unwrap()).collect());
+    let which = std::env::var("WHICH").unwrap_or("23".into());
+    let seed: u64 = std::env::var("SEED").map_or(1, |x| x.parse().unwrap());
+    for file in files {
+        let text = std::fs::read_to_string(file).unwrap();
+        let mut lines = text.lines().take_while(|l| *l != "marks").peekable();
+        let mut get = |k: &str| lines.next_if(|l| l.starts_with(k)).map(|l| l[k.len()..].trim().to_string());
+        let (name, board, river) = (get("name").unwrap(), parse_cards(&get("board").unwrap()).unwrap(), get("river").map(|x| parse_cards(&x).unwrap()[0]));
+        let (pot, agg, n) = (chips(get("pot").unwrap().parse().unwrap()), get("agg").unwrap().parse::<i32>().unwrap(), get("seats").unwrap().parse::<usize>().unwrap());
+        let (mut stacks, mut put, mut ranges) = (vec![], vec![], vec![]);
+        for l in lines {
+            let mut x = l.split(' ');
+            stacks.push(chips(x.next().unwrap().parse().unwrap()));
+            put.push(chips(x.next().unwrap().parse().unwrap()));
+            let mut r = vec![0.0f32; NC];
+            x.for_each(|x| { let (c, w) = x.split_once(':').unwrap(); r[c.parse::<usize>().unwrap()] = w.parse().unwrap(); });
+            trim(&mut r);
+            ranges.push(r);
+        }
+        assert_eq!(ranges.len(), n);
+        let pct = |v: &dyn Fn(usize) -> f64| (0..n).map(|p| format!("{:.2}", v(p) / pot as f64 * 100.0)).collect::<Vec<_>>().join(" ");
+        let street = board.len() as u8 - 2;
+        let s = table(street, pot, &stacks, &put, u8::try_from(agg).ok());
+        ranges.resize(s.n as usize, vec![0.0; NC]);
+        let on_river = |s: State, board: &[Card], ranges: &[Vec<f32>], name: &str| {
+            let bk = Buckets::near(board);
+            let m = Multi::new(s, board, ranges, Rake::MICRO, &[]).unwrap();
+            let x = Exact::new(s, board, ranges, Rake::MICRO, &|_, p| m.at(p).acts.clone(), &later_menu);
+            let mut spent = 0.0;
+            for &k in &times {
+                let t = crate::cpu();
+                m.solve(&bk, k * ENOUGH[1].0, Duration::from_secs(36_000), seed ^ (m.iterations() as u64) << 20);
+                spent += crate::cpu() - t;
+                // Sampled: a best reply trained against the others' play, 200,000 rounds each. The only figure with four players, where the exact one takes hours.
+                if n > 3 || std::env::var("BOTH").is_ok() {
+                    let g: Vec<f64> = (0..n).map(|p| m.gain(&bk, p, 200_000, 9).total as f64).collect();
+                    println!("{name} river x{k}: worst {:.2}% sampled | {} | {} rounds, {spent:.1} s of processor time", g.iter().fold(0.0, |a, &b| f64::max(a, b)) / pot as f64 * 100.0, pct(&|p| g[p]), m.iterations());
+                }
+                if n > 3 {
+                    continue;
+                }
+                let g = x.gains(&Fast::new(&x, &m, &bk), false);
+                println!("{name} river x{k}: worst {:.2}% | {} | {} rounds, {spent:.1} s of processor time", g.iter().map(|g| g.total).fold(0.0, f64::max) / pot as f64 * 100.0, pct(&|p| g[p].total), m.iterations());
+            }
+        };
+        if street == 3 {
+            on_river(s, &board, &ranges, &name);
+            continue;
+        }
+        let bk = Buckets::near(&board);
+        let m = Multi::new(s, &board, &ranges, Rake::MICRO, &[]).unwrap();
+        let mut spent = 0.0;
+        for (i, &k) in times.iter().enumerate() {
+            if i > 0 && !which.contains('2') {
+                break;
+            }
+            let t = crate::cpu();
+            m.solve(&bk, k * ENOUGH[0].0, Duration::from_secs(36_000), seed ^ (m.iterations() as u64) << 20);
+            spent += crate::cpu() - t;
+            if which.contains('2') {
+                let mut j = Judge::new(s, &board, &ranges, Rake::MICRO, &bk);
+                j.least = 1e-5;
+                let c = j.case(&m);
+                let done: Vec<_> = (0..52).filter(|c| !board.contains(c)).map(|x| c.deal(x)).collect();
+                let v = c.verdict(&done.iter().collect::<Vec<_>>());
+                if let Ok(x) = std::env::var("AGAIN") {
+                    // What the app shows: this turn, and each river solved again from the ranges it is reached with.
+                    let mut j = Judge::new(s, &board, &ranges, Rake::MICRO, &bk);
+                    (j.least, j.again, j.again_own) = (1e-5, [None, Some(x.parse().unwrap())], true);
+                    let (c, t) = (j.case(&m), Instant::now());
+                    let done: Vec<_> = (0..52).filter(|c| !board.contains(c)).map(|x| c.deal(x)).collect();
+                    let v = c.verdict(&done.iter().collect::<Vec<_>>());
+                    println!("{name} joined x{k}, rivers again {x}: worst {:.2}% | {} | here alone {} | later alone {} | {} ends, left out at most {} | {:.0?}", v.iter().map(|v| v.total).fold(0.0, f64::max) / pot as f64 * 100.0, pct(&|p| v[p].total), pct(&|p| v[p].street), pct(&|p| v[p].later), c.leaves(), pct(&|p| c.missed()[p]), t.elapsed());
+                }
+                println!("{name} turn x{k}: worst {:.2}% | {} | here alone {} | later alone {} | {} rounds, {spent:.0} s of processor time", v.iter().map(|v| v.total).fold(0.0, f64::max) / pot as f64 * 100.0, pct(&|p| v[p].total), pct(&|p| v[p].street), pct(&|p| v[p].later), m.iterations());
+            }
+            if i == 0 && which.contains('3') {
+                let mut ranges = ranges.clone();
+                let river = river.unwrap();
+                let (mut r, mut at) = (s, vec![]);
+                while !r.done && r.street == 2 {
+                    let p = r.to_act as usize;
+                    let i = m.at(&at).acts.iter().position(|a| *a == Action::Call).unwrap();
+                    m.combos(p).into_iter().for_each(|c| ranges[p][c] *= m.strategy(&at, c).unwrap()[i]);
+                    at.push(i);
+                    r.apply(Action::Call);
+                }
+                ranges.iter_mut().for_each(|r| {
+                    (0..NC).filter(|&c| COMBOS[c].0 == river || COMBOS[c].1 == river).for_each(|c| r[c] = 0.0);
+                    if r.iter().any(|&x| x > 0.0) {
+                        trim(r);
+                    }
+                });
+                on_river(table(3, pot, &stacks, &put, None), &[&board[..], &[river]].concat(), &ranges, &name);
+            }
+        }
+        std::io::stdout().flush().unwrap();
+    }
+}
+
 pub fn run(files: &[String]) {
+    if files.first().is_some_and(|x| x == "far") {
+        return far(&files[1..]);
+    }
     if files.first().is_some_and(|x| x == "outside") {
         return files[1..].chunks(2).for_each(|x| outside(&x[0], &x[1]));
     }

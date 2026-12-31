@@ -131,3 +131,21 @@ Our own exact price keeps the answers of the solve that made the mark, so it can
   other play by whether such a bet of another player is on the way to it;
 - for each group: its share of the marks (mended prices, first solve), how far the exact costs lie apart between the first solve and each other one, and
   the marks that cost under 1% and under 10% of the pot in the cheapest of the other three. That last one is a hard test on purpose.
+
+## How much can still be won against a turn: plan of 31 December (written before the joined figures were looked at)
+
+Known before: against the device's own solve of a three-player turn (3,967 rounds, a browser's memory) the worst-off player can still win 3 to 11% of
+the pot, nearly all of it on the river. The rivers inside a turn solve share groups of hands. The app never shows those: it solves each river again
+(877 rounds) from the ranges the turn leaves, and there 0.2 to 0.5% is left.
+
+**Joined play.** The turn play of the device, and behind every line and every river card the river solved again from those ranges with the app's own
+sizes and 877 rounds. A best reply over both streets is taken against it, for every player: whoever steers on the turn towards rivers that pay more
+is paid for it. Rivers that the other two reach less than 0.05% of the time keep the rough play. Also given: a best reply on the turn alone.
+
+1. T17 and T13, with 1 and 4 times the rounds on the turn.
+2. If every player is under **1.5%** on both: the other turns of the first twenty.
+3. One setting is then fixed, and judged on at least eight turns that nobody has looked at, two seeds each. **It passes only if every player on every
+   turn and seed is under 1.5% of the pot.** Otherwise turns stay hidden.
+4. Prices on the turn must then come from the rivers solved again as well, or none are shown. That is a judgement of its own.
+
+**Memory.** T13 with 250 million numbers for the river in place of a browser's 40 million, 1, 4 and 16 times the rounds: does it go on falling?

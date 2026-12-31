@@ -232,6 +232,8 @@ pub struct Judge<'a> {
     pub again: [Option<u32>; 2],
     /// Lines rarer than this keep the play learned earlier instead of being solved again.
     pub again_from: f64,
+    /// Offer the sizes of a street solved for itself when solving again, as the app does, and not those of a street inside a bigger solve.
+    pub again_own: bool,
     orders: Vec<OnceLock<Order>>,
     /// At most how much the lines left out are worth, by player, in chips.
     missed: Mutex<[f64; N]>,
@@ -291,7 +293,7 @@ impl<'a> Judge<'a> {
             }
             h
         });
-        Judge { base, board: board.to_vec(), hands, seats, rake, bk, least: 1e-6, again: [None; 2], again_from: 5e-4, orders: (0..52 * 52).map(|_| OnceLock::new()).collect(), missed: Default::default() }
+        Judge { base, board: board.to_vec(), hands, seats, rake, bk, least: 1e-6, again: [None; 2], again_from: 5e-4, again_own: false, orders: (0..52 * 52).map(|_| OnceLock::new()).collect(), missed: Default::default() }
     }
 
     fn start(&self) -> Reach {
@@ -470,7 +472,8 @@ impl<'a> Judge<'a> {
                     self.hands[k].combo.iter().zip(&r[k]).for_each(|(&c, &x)| ranges[self.seats[k]][c] = x);
                 }
                 let menu = |s: &State, _: &[Action]| { let m = abstraction::menu(s); m.act[..m.n].to_vec() };
-                match Multi::with_menu(*s, &board, &ranges, self.rake, 9999, &menu) {
+                let new = if self.again_own { Multi::new(*s, &board, &ranges, self.rake, &[]) } else { Multi::with_menu(*s, &board, &ranges, self.rake, 9999, &menu) };
+                match new {
                     Some(m) => {
                         m.solve(self.bk, its, std::time::Duration::from_secs(3600), 1 + c as u64);
                         let src = Self::source_of(&m, &self.hands, s, &board, &r);
