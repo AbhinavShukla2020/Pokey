@@ -115,6 +115,10 @@ BTN alone, two laps (96 flops) and the judging set (36): 132 x 2527 s = 93 hours
 
 - S (`steady: 150`): **not good.** TT to AA still -0.158 bb (big blind) and -0.061 (BTN), as before (-0.155 and -0.063). Rarer slips are not the cause.
 
+- G (128 groups of river hands): **not good.** TT to AA -0.112 bb (big blind) and -0.063 (BTN). The grouping is not the main cause.
+- *Found while looking* (31 December, before the results of R): both players come out low, together by 0.014 bb on Jh7s4s and 0.034 on 8c5s3h. Same rake, sizes and all-ins on both sides, so it is how a value is read. The engine gives the average over all its rounds, early play and slips included (`read` and `leaf` in `bot/src/live.rs`);
+  a stored file gives what a hand earns by its best play against the final play of the other (`"values": "best"`). The first is lower by construction, and more so for hands that win big pots. More rounds should shrink it, which is what R asks. The rule for the choice stays.
+
 ## A stand-in for question F of RULE-3BB.md (decides nothing)
 
 Marks of one opener's 2.5 bb flop used for the next opener's, 12 flops stored for all four, no limits set before: with a line of 6%, 2.3 to 5.2% of the marks given are wrong, with 1.5% 5.2 to 9.0%. The big blind's ranges there overlap by 65 to 76%; the stored 2.5 bb ranges and my guess at 3 bb by 68 to 73%.
