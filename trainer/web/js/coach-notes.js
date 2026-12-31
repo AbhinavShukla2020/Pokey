@@ -6,6 +6,7 @@ import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { tooClose } from "./close-opens.js";
 import { leanFact } from "./lean.js";
+import { evOfRun } from "./leaks.js";
 import { reasonFacts } from "./reasons.js";
 import { STREETS, counts, isAggro } from "./model.js";
 
@@ -66,9 +67,10 @@ export function review(all, lean = null) {
   let pattern = null;
   if (worst) {
     const place = worst.id.split("-")[0];
-    const of = worst.id === "size" ? list.filter((e) => isAggro(e.d.acts[e.i])).length : list.filter((e) => placeOf(e.d) === place).length;
     const streets = [...new Set(worst.es.map((e) => e.d.street))];
     const where = place !== "pre" && streets.length === 1 && streets[0] ? ` on the ${STREETS[streets[0]].toLowerCase()}` : "";
+    // Where the words name one street, only the spots of that street are counted.
+    const of = list.filter((e) => (worst.id === "size" ? isAggro(e.d.acts[e.i]) : placeOf(e.d) === place) && (!where || e.d.street === streets[0])).length;
     const count = new Map();
     worst.es.forEach((e) => count.set(e.d.drill, (count.get(e.d.drill) || 0) + 1));
     pattern = { id: worst.id, text: SAY[worst.id][0] + where, fix: SAY[worst.id][1], n: worst.es.length, near: worst.es.filter((e) => tooClose(e.d, e.i)).length, of, street: streets.length === 1 ? streets[0] : null, drill: [...count].sort((a, b) => b[1] - a[1])[0][0] };
@@ -98,7 +100,7 @@ export const nearWords = (p) => (!p?.near ? "" : p.near === p.n ? ` ${p.n === 1 
 /** The run in lines for Claude. */
 export function runFacts(all, r, lean = null) {
   all = all.filter((e) => counts(e.g)); // where the solver itself is in doubt there is nothing to say about the player
-  const lost = sum(all.map((e) => e.g.loss || 0));
+  const lost = evOfRun(all).evLost;
   const out = [`A practice run of ${all.length} spots has just ended: ${all.filter((e) => e.g.score === 100).length} answers were the solver's own play${lost > 0.005 ? `, and the postflop answers gave up ${lost.toFixed(2)} bb in total` : ""}.`];
   if (lean) out.push(leanFact(lean));
   if (r.pattern) out.push(`${r.pattern.near === r.pattern.n ? "What went against the solver most, by the app's count, and no problem yet" : "Biggest problem, the most costly pattern as counted by the app"}: ${r.pattern.text} (${r.pattern.n} of ${r.pattern.of} spots).${nearWords(r.pattern)}${r.once ? " That is a single hand, so it may be chance." : ""}`);

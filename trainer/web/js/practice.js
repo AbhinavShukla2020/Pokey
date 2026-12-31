@@ -17,7 +17,7 @@ import { figures, isBeginner, narrow, simple as sizeless, within } from "./begin
 import { worded } from "./beginner-words.js";
 import { explainWords, stepPanel, stepWatch } from "./beginner-view.js";
 import { NEW_FOR, seatsSay } from "./seat-names.js";
-import { activity, analyse, averaged, flatten } from "./leaks.js";
+import { activity, analyse, averaged, evOf, evOfRun, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
 import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { handSum, oneThing, plan as planDay } from "./daily.js";
@@ -414,7 +414,7 @@ class Run {
     return l.length ? Math.round(sum(l.map((e) => e.g.score)) / l.length) : null;
   }
   get lost() {
-    return sum(this.all.map((e) => e.g.loss || 0));
+    return evOfRun(this.all).evLost;
   }
 }
 
@@ -1502,7 +1502,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const part = flatten(parts);
     const said = parts.flatMap((x) => x.asks || []);
     const one = part.length > 0 && oneThing(part, DRILLS);
-    const rows = part.length ? part.map((a) => [a.d, a.score, a.l || 0]) : run.all.filter(scored).map((e) => [e.d.drill, e.g.score, e.g.loss || 0]);
+    const rows = part.length ? part.map((a) => [a.d, a.score]) : run.all.filter(scored).map((e) => [e.d.drill, e.g.score]);
+    const after = part.length ? evOf(part) : evOfRun(run.all.filter(scored));
     const open = part.length ? parts.flatMap((x) => x.hands).filter((a) => !counts(a.g)).map((a) => tooClose(a, a.a)) : run.all.filter((e) => !counts(e.g) && !e.d.marks).map((e) => !!e.g.tied);
     const unsure = open.length;
     const why = [open.includes(true) && "too close to call wrong", open.includes(false) && "the solver is not sure there"].filter(Boolean).join(", or ");
@@ -1524,7 +1525,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("div", h("b.num", String(rows.length)), h("span", rows.length === 1 ? "spot" : "spots")),
       h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right")),
       q2 > 0 && h("div", h("b.num", `${q1} of ${q2}`), h("span", "range questions right")),
-      run.all.some((e) => e.g.loss !== null) && h("div", h("b.num", unit().money ? unit().say(sum(rows.map((x) => x[2]))) : sum(rows.map((x) => x[2])).toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
+      after.evHands > 0 && h("div", h("b.num", unit().money ? unit().say(after.evLost) : after.evLost.toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
       chosen?.book && ((t) => t && h("p.pr-kept", t))(runSay(run.all)),
       !test && stepPanel(),
       ((l) => l.length > 0 && h("p.soft.pr-hardrun", `${plural(l.length, "hard hand")}, ${l.filter((e) => e.g.score === 100).length} right. Hard hands do not lower your averages in Progress.`))(run.all.filter((e) => scored(e) && (e.d.picked || e.d.look?.hard))),
