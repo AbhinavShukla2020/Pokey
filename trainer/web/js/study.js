@@ -1,10 +1,12 @@
-// Study: preflop charts, solved flops, multiway pots and the custom solver behind one switch.
+// Study: a front page (study-front.js), and behind it preflop charts, solved flops, multiway pots and the custom solver, with one switch between them.
 import { h, fill } from "./util.js";
 import { icon, part, unopened } from "./app.js";
 import { pages } from "./pages.js";
 import { seg } from "./study-kit.js";
 import { isBeginner } from "./beginner.js";
 
+const FRONT = "front";
+const front = () => import("./study-front.js");
 const MODES = {
   preflop: ["Preflop", () => import("./study-preflop.js")],
   flops: ["Solved flops", () => import("./study-flops.js")],
@@ -15,18 +17,19 @@ const MODES = {
 // so going back lands on the same line and hand.
 const visits = new Map();
 let count = 0;
-let last = { mode: "preflop" };
+let last = { mode: FRONT };
 let whole = false; // in beginner mode: whether everything has been asked for, for this visit
 
-/** opts: {mode: "preflop", line, players, stack} | {mode: "flops", id, steps, combo} | {mode: "solver", ...} */
+/** opts: {mode: "preflop", line, players, stack} | {mode: "flops", id, steps, combo} | {mode: "solver", ...}, or nothing for the front page */
 export async function show(el, opts = {}) {
   let leave = null;
   let run = 0;
   const title = h("div.title");
-  const tabs = seg(Object.entries(MODES).map(([k, [t]]) => [k, t]), last.mode, (mode) => {
+  const tabs = seg(Object.entries(MODES).map(([k, [t]]) => [k, t]), MODES[last.mode] ? last.mode : "preflop", (mode) => {
     const key = pg.now();
     const o = { mode };
     if (visits.has(key)) visits.set(key, o);
+    else mark(o);
     draw(o);
   }, "Study mode");
   const body = h("div.study-body");
@@ -46,7 +49,7 @@ export async function show(el, opts = {}) {
   /** Names what is open, with a way back and what else can be done with it. On a phone it takes the place of the switch. */
   const head = (x) => {
     top.classList.toggle("inside", !!x);
-    fill(title, x ? [h("button.btn.quiet.back", { type: "button", "aria-label": x.back, title: x.back, onclick: x.onBack }, icon("M14.5 5.5L8 12l6.5 6.5")), h("h1", x.title), x.tools] : h("h1", "Study"));
+    fill(title, x ? [h("button.btn.quiet.back", { type: "button", "aria-label": x.back, title: x.back, onclick: x.onBack }, icon("M14.5 5.5L8 12l6.5 6.5")), h("h1", x.title), x.tools] : [last.mode !== FRONT && h("button.btn.quiet.st-all", { type: "button", "aria-label": "All of Study", title: "All of Study", onclick: () => open(FRONT) }, icon("M14.5 5.5L8 12l6.5 6.5")), h("h1", "Study")]);
   };
 
   const off = () => {
@@ -61,12 +64,13 @@ export async function show(el, opts = {}) {
     const id = ++run;
     off();
     last = o;
-    tabs.set(o.mode);
+    top.classList.toggle("front", o.mode === FRONT);
+    if (o.mode !== FRONT) tabs.set(o.mode);
     head(null);
     const at = h("div");
     fill(body, at);
     try {
-      const m = await part("study " + o.mode, MODES[o.mode][1]);
+      const m = await part("study " + o.mode, o.mode === FRONT ? front : MODES[o.mode][1]);
       if (id !== run) return;
       const done = await m.show(at, o, { open, head: (x) => id === run && head(x) });
       if (id === run) leave = done;
@@ -85,13 +89,23 @@ export async function show(el, opts = {}) {
     if (visits.size > 40) visits.delete(visits.keys().next().value);
     pg.open(key);
   }
+  /** The page of the history that is open now stands for `o`, so that coming back to it from another screen finds it again. */
+  function mark(o) {
+    const key = "s" + ++count;
+    visits.set(key, o);
+    try {
+      history.replaceState({ page: key }, "", "#study");
+    } catch { /* a sandboxed page may not touch history */ }
+  }
   let root = last;
   const pg = pages("study", (key) => draw(visits.get(key) || root));
   const asked = opts.mode || opts.id || opts.line ? { ...opts, mode: MODES[opts.mode] ? opts.mode : opts.id ? "flops" : "preflop" } : null;
-  root = asked || last;
+  // The tab leads to the front page; a new player sees the chart first (beginner.js). A step back from another screen finds what was open there.
+  root = asked || visits.get(pg.now()) || { mode: isBeginner() && !whole ? "preflop" : FRONT };
   // Called for from outside while a deeper page is open: that entry of the history now stands for what was asked.
   if (asked && visits.has(pg.now())) visits.set(pg.now(), asked);
-  await draw(asked || visits.get(pg.now()) || last);
+  else if (asked) mark(asked);
+  await draw(root);
   return () => {
     run++;
     el.classList.remove("bg-study");

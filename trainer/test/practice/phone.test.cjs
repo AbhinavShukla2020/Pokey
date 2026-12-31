@@ -82,6 +82,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     if (w === 390) {
       // Study: the hand under the finger and what is done with it are in one view.
       await p.evaluate(() => (location.hash = "#study"));
+      await p.click(".sf-row:has-text('Preflop')");
       await p.waitForSelector(".study .grid13");
       await p.waitForTimeout(500);
       await p.locator(".study .grid13 button").nth(47).tap();
