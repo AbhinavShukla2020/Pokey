@@ -2,7 +2,7 @@
 import { fold } from "./study-fold.js";
 import { h, fill, bb, pct, pick, sum, toast } from "./util.js";
 import { CLASS, COMBOS, className, name, parse, pretty, prettyAll, texture } from "./cards.js";
-import { HINT_SAY, RARE_SAYS, STREETS, actLabel as bareLabel, actSay as bareSay, isAggro, kindOf, offLine, roughSizes, toDo } from "./model.js";
+import { HINT_SAY, SHUT_SAY, RARE_SAYS, STREETS, actLabel as bareLabel, actSay as bareSay, isAggro, kindOf, offLine, roughSizes, toDo } from "./model.js";
 import { stopSolve } from "./engine.js";
 import { rangeGrid } from "./grid.js";
 import { card, cardRow } from "./table.js";
@@ -20,6 +20,7 @@ import { CARDS_KEY, groundOf, handSay } from "./study-blockers.js";
 import { otherBets } from "./menu.js";
 import { toolbar, visited } from "./study-saved.js";
 import { SetTree, canSet, compareWith, editStrategy } from "./study-lock.js";
+import { askOther, canAsk } from "./study-other.js";
 import { icon } from "./app.js";
 import { planLink } from "./playbook-link.js";
 import { explains } from "./study-explain.js";
@@ -515,7 +516,7 @@ export function walk(el, o) {
       fill(acts, h("div.stackv.over",
         h("div.wk-say", { class: hand || own.c.on ? "" : "whole" }, h("h3", hand ? `${names[me]} ${what}` : `${names[me]}, ${what}`), hand ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : h("span.soft.num", t ? [count(t.n), ...worth(own.c.on ? t.ev : v.ev)].join(", ") : "")),
         tiles(v.acts, t ? t.freq : null, { ev: v.unpriced || !t || pricing ? null : hand ? t.evs : t.taken, combos: hand ? undefined : t?.n ?? 0, pot: v.pot, chosen: pos.steps[st.length], onPick: follow, onPeek: own.mine && ((i) => { peek = i; own.work(); own.grid.paint(); }) }),
-        v.hint ? h("p.notice", HINT_SAY) : offLine({ street: v.street, view: v }) && h("p.notice", RARE_SAYS),
+        v.hint ? h("p.notice", HINT_SAY) : v.ungraded === "pot" ? h("p.notice", SHUT_SAY) : offLine({ street: v.street, view: v }) && h("p.notice", RARE_SAYS),
         !t ? h("p.notice", hand ? `The filter leaves no ${className(pos.k)}.` : "No hand fits the filter.")
           : hand ? h("div.act-foot", h("p.soft.small.num", [has > 0 && `${pct(has)} equity`, ...(v.unpriced || pricing ? [] : [`worth ${evs(t.ev)}`])].filter(Boolean).join(", ")), tutorLink(async () => says.told(await topic(v, st, pos.k)), `Ask about ${className(pos.k)}`))
             : picked && h("p.soft.small", `${names[me]} never has ${className(pos.k)} here, so these are the numbers of the whole range.`)), groupBox, cardStep, says.el, cardsBox);
@@ -600,7 +601,7 @@ export function walk(el, o) {
       e.preventDefault();
     };
     lay([pos.both ? h("div.pair", shown.map((s) => h("section", h("h3", `${names[s.q]}${s.mine ? ", to act" : ""}`), s.box))) : own.box, only, costBox, cardsKey, tools, readout],
-      [h("div.spot-head.hush", h("h2", `${names[me]} to act on the ${STREETS[v.street].toLowerCase()}`)), locked(), against, pickTab, innerBox, chips, tab], !!pos.both, says.el);
+      [h("div.spot-head.hush", h("h2", `${names[me]} to act on the ${STREETS[v.street].toLowerCase()}`)), locked(), against, canAsk(o.tree, v) && h("button.btn.small.other-open", { type: "button", onclick: () => askOther({ tree: o.tree, v, steps: st, names }) }, `What if ${names[1 - me]} plays differently?`), pickTab, innerBox, chips, tab], !!pos.both, says.el);
     drawActs();
   }
 

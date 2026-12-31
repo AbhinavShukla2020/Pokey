@@ -39,7 +39,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await p.waitForTimeout(350);
       await p.waitForSelector(".co-lead, .co-tip"); // the words take a moment to work out; after a right answer that no habit gets wrong only the rule stands there
       ok((await see(".pr-grade")).free && ((await see(".co-lead")) || (await see(".co-tip"))).free, `${at}verdict and the whole reason in view (${drill})`);
-      if (h > 800) ok((await p.evaluate(() => { const e = document.querySelector(".co-low"); return !!e && !e.hidden; })) ? (await see(".co-low p")).free : (await see(".co-tip")).free, `${at}and what changes at low stakes, or else the rule to remember (${drill})`);
+      if (h > 800) ok((await p.evaluate(() => { const e = document.querySelector(".co-low"); return !!e && !e.hidden && !e.closest(".rule-first"); })) ? (await see(".co-low p")).free : (await see(".co-tip")).free, `${at}and what changes at low stakes, or else the rule to remember (${drill})`);
       if (w < 500 && h <= 700) {
         ok((await see(".pr-strip")).free && !(await see(".pr-stage .felt")) && (await see(".pr-strip")).bottom - (await see(".pr-strip")).top >= 44, `${at}the table is folded into one row (${drill})`);
         if (w > 360) ok((await see(".co-tip")).free, `${at}the rule in view as well (${drill})`);

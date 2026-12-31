@@ -1454,12 +1454,14 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     next();
   }
 
+  const OTHER_NOW = "The hand you left could not be brought back, so here is another one.";
   /** The question that was open when the player left. If it cannot be brought back, the run goes on with another one. */
   async function sameAgain() {
     const onProgress = (x) => bringing?.(x);
     if (brought) brought.hear = onProgress;
     const d = (await brought?.d) || (gone ? null : await openQuestion(left, { onProgress }));
     if (d || gone) return d;
+    toast(OTHER_NOW);
     if (!feed) return null;
     feed.stop();
     feed = deal();
@@ -1544,6 +1546,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       w.stop();
       if (mode === "hand") {
         const x = d && wholeFrom(d, { flops: boards(), hard: hardness() === "hard", turned: !!left?.hand?.turned });
+        if (d && !x && mine) toast(OTHER_NOW);
         return x ? take(x, mine ? left.hand : null) : void newHand();
       }
       d ? ask(d) : finish();

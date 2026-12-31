@@ -42,7 +42,7 @@ const own = { own: { check: 0.5, raise: 0.5 }, facing: { fold: 0.5, call: 0.5 } 
 /** Medium hands. */
 const THIN = between(0.5, 0.88, kinds("check", "raise"));
 export const LATE_DRILLS = [
-  { id: "river-catch", name: "River: call or fold", weight: 1.1, street: 3, blurb: "They bet, and your hand beats only some of what they hold. Which worse hands would bet like this?",
+  { id: "river-catch", name: "River: call or fold", weight: 1.1, street: 3, blurb: "They bet, and your hand beats only some of what they hold. Which worse hands would bet like this? These rivers are picked because habits fail: at the table, top pair is a call more often than here.",
     plan: { street: [3], facing: "bet" }, even: own,
     // Never the hands that want to raise, nor those that beat nothing or most of what is bet: there is nothing to ask there.
     picks: between(0.05, 0.7, kinds("fold", "call")) },

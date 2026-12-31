@@ -6,7 +6,7 @@
 import { otherSize, usualRaise } from "./trust.js";
 import { recordOf, threeBetOf } from "./bb-exact.js";
 import { GRADES, LEVEL, RIVERS, RIVER_RIGHT, SEATS, counts, grade, kindOf, lateLine, readAct, readPreKey, tooFine } from "./model.js";
-import { leadFromKey, wrongFromKey } from "./menu.js";
+import { leadFromKey, shutKey, wrongFromKey } from "./menu.js";
 import { gradeStored, sizeOpen } from "./size-mark.js";
 import { doubtOf, faced, openPot, potOf } from "./multiway-lib.js";
 import { combo } from "./cards.js";
@@ -44,8 +44,11 @@ const led = (a) => a?.s === 3 && !(a.np > 2) && !/^(mw|play|hand|study)/.test(a.
 const untold = (a) => a?.s === 3 && /^play\|/.test(a.k || "") && !(a.np > 2) && (counts(a.g) || !!a.sz) && !a.x?.tq;
 
 /** A flop answer called wrong before its pot, or the first player's first bet, had a line of its own (EARLY and LEAD in menu.js). Since then such a one gets no grade to begin with. All bets of a hand are one play. */
-const early = (a) => a?.s === 1 && !(a.np > 2) && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && Array.isArray(a.f) && Array.isArray(a.acts) && a.l / a.pot < Math.max(wrongFromKey(a.k), /^b/.test(a.acts[a.a]) ? leadFromKey(a.k) : 0)
+const early = (a, first = true) => a?.s === 1 && !(a.np > 2) && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && Array.isArray(a.f) && Array.isArray(a.acts) && a.l / a.pot < Math.max(wrongFromKey(a.k), first && /^b/.test(a.acts[a.a]) ? leadFromKey(a.k) : 0)
   && a.f.filter((_, j) => a.acts[j]?.[0] === a.acts[a.a]?.[0]).reduce((x, y) => x + y, 0) < 15;
+
+/** A flop answer from a pot whose flop has no grades any more (SHUT in menu.js). */
+export const shut = (a) => a?.s === 1 && !(a.np > 2) && !/^mw/.test(a.k || "") && shutKey(a.k);
 
 /**
  * The big blind's answer to a raise that was graded by the answers to 2.5 bb: one of a size that was never checked (otherSize() in trust.js), or one to
@@ -104,11 +107,13 @@ export const riversKept = (store) => riversToday([...store.all("sessions").flatM
  * wrong for less than its solution can have been off. How many saw a turn or river that was solved on the device is not kept with every
  * answer. Where it could have been a number that is not graded, the answer is left out.
  */
-export const noLonger = (a) => hinted(a) || ((underLine(a) || sizeOpen(a)) && !gradeStored(a)) || thin(a) || led(a) || untold(a) || early(a) || otherRaise(a) || lostRiver(a) || before(a); // in Practice play and size have a grade each (gradeStored)
+export const noLonger = (a) => shut(a) || open(a, true);
+const fourth = (a) => open(a, false); // totals cleaned by these rules kept the first player's first bets
+const open = (a, first) => hinted(a) || ((underLine(a) || sizeOpen(a)) && !gradeStored(a)) || thin(a) || led(a) || untold(a) || early(a, first) || otherRaise(a) || lostRiver(a) || before(a); // in Practice play and size have a grade each (gradeStored)
 /** The rules by which the totals of a table were cleaned before (playbot.js): with the lines for turns and rivers of 30 December 2026, before sizes and rivers had rules of their own, and those before `otherRaise`. */
 const late = (street) => (street === 2 ? 0.04 : 0.06);
 const third = (a) => sized(a) || otherRaise(a);
-const sized = (a) => hinted(a) || underLine(a, late) || early(a) || before(a);
+const sized = (a) => hinted(a) || underLine(a, late) || early(a, false) || before(a);
 /** The same by the rules from before `hinted` and `underLine`: totals that were cleaned by them (playbot.js) are not cleaned of these again. */
 function before(a) {
   if (tooFine(a)) return true;
@@ -139,7 +144,7 @@ function own(a) {
   return a.f.length > 2 || (l.up && l.names.length > 0);
 }
 
-/** Which of the answers in these sessions were graded that way, or on a street that is not graded any more: a test for one answer. `rules`: 1 for those from before `hinted`, 2 for those from before `otherRaise`, 3 for those from before river answers and sizes had rules of their own. */
+/** Which of the answers in these sessions were graded that way, or on a street that is not graded any more: a test for one answer. `rules`: 1 for those from before `hinted`, 2 for those from before `otherRaise`, 3 for those from before river answers and sizes had rules of their own, 4 for those from before `shut`. */
 export function guessedIn(sessions, rules) {
   const out = new Set(); // hands with such an answer before the flop
   const limped = new Map(); // hand to who limped in it
@@ -155,6 +160,6 @@ export function guessedIn(sessions, rules) {
     const m = /^\S+ vs (\S+), (?!limped)/.exec(a.n || "");
     return !!m && !!limped.get(a.x.hand)?.has(m[1]);
   };
-  const gone = rules === 1 ? before : rules === 2 ? sized : rules === 3 ? third : noLonger;
+  const gone = rules === 1 ? before : rules === 2 ? sized : rules === 3 ? third : rules === 4 ? fourth : noLonger;
   return (a) => gone(a) || a?.d === "play" && (a.s ? a.s > 1 && !!a.x?.hand && (out.has(a.x.hand) || caller(a)) : own(a));
 }

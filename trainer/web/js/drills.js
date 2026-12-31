@@ -13,14 +13,14 @@ import { alone } from "./third-man.js";
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine, byKind, byRanges, rangesSay } from "./model.js";
+import { SHUT_SAY, deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine, byKind, byRanges, rangesSay } from "./model.js";
 import { because, mainOf as mainPlay, meet } from "./because.js";
 import { turnParts } from "./why-parts.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { fitsFacets } from "./flop-kinds.js";
 import { engine, equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
-import { recorded, ungraded } from "./menu.js";
+import { recorded, shutPot, ungraded } from "./menu.js";
 import { MATCHUPS, between as suitsOf, bigOpen, byShare, canon, depthOf, flopOf, inLibrary, kept, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, plainLine, recolour, tellAt, useLibrary } from "./flop-pool.js";
 import { GONE, NEWER, noFlop } from "./menu.js";
 import { openLimit } from "./open-limit.js";
@@ -406,6 +406,10 @@ async function preflopDeal(what, opt) {
   const met = book && metLately(book, opt.avoid);
   const last = clear ? 60 : opt.hard ? 80 : aim ? 40 : 20;
   const wish = answerFor(aim, 14, blind && (aim === "twin" || only) && { ...EVEN, facing: aim === "twin" ? { fold: 0.9, call: 0.07, raise: 0.03 } : { fold: 0.12, call: 0.6, raise: 0.28 } });
+  // `half`: on Hard a fold is right in about half of the hands and wrong in the others, drawn before the spot is. Asking for a certain play (EVEN) was not enough there: hands to go on with are rare
+  // in most spots, so the search gave up on them, and always folding was right in 68% of these hands against an open and in 75% against a big one (test/practice/tells.mjs).
+  const stay = what.half && opt.hard && aim ? Math.random() < 0.5 : null;
+  let tries = 0;
   for (let go = 0; go < last; go++) {
     // Where it is known which spots have such a hand, one of those; otherwise any of the drill.
     const left = book && aim && leftOf(aim);
@@ -442,9 +446,14 @@ async function preflopDeal(what, opt) {
       if (aim === "twin" && page) fit.forEach((x, k) => x && (page.turns[k] || !looks[k].trivial) && (w[k] *= TURNED));
       // A look-alike to fold should be one somebody might play: J7 offsuit, not 72.
       const near = aim === "twin" && fit.map((x, k) => x && (best[k] !== "fold" || somewhat(COMBOS[classCombos(k)[0]])));
-      const ok = (near && wish(near, best, pf.acts, !pf.raises)) || wish(fit, best, pf.acts, !pf.raises);
+      const side = stay !== null && tries < 36 && fit.map((x, k) => x && looks[k].marks.fold === !stay);
+      const ok = side ? side.some(Boolean) && side : (near && wish(near, best, pf.acts, !pf.raises)) || wish(fit, best, pf.acts, !pf.raises);
       if (!ok) {
-        wish.missed();
+        if (!side) wish.missed();
+        // Rather a hand of the other kind, a hard one or a look-alike, than the other answer.
+        else if (++tries % 12 === 0) aim = aim === "hard" ? "twin" : "hard";
+        // Against a big open there are some seventy hands to go on with: once they are used up only folds would come, and that is said instead.
+        if (stay && tries === 36 && opt.avoid?.size >= 60) throw spent();
         continue;
       }
       const even = balance(w, ok, best, aim === "live" ? asDealt(w, looks.map((l) => l?.best)) : evenOf(pf.acts, !pf.raises));
@@ -852,8 +861,8 @@ export async function lateHands(d, drills, entry, p) {
   for (const q of drills.filter((x) => x.plan.street.includes(street))) for (const x of await around(q.plan, tree, found, p)) all.set(x.steps.join("."), x);
   return { found, places: await latePlaces(drills, entry, p, [...all.values()].map((x) => x.steps)) };
 }
-/** The hands that these drills may ask about at each of these decisions. */
-export async function latePlaces(drills, entry, p, list) {
+/** The hands that these drills may ask about at each of these decisions. `easy`: also those that every simple player gets right. */
+export async function latePlaces(drills, entry, p, list, { easy = false } = {}) {
   const tree = await bookOf(entry);
   const places = [];
   const full = total(tree.start.reach[1 - p]);
@@ -871,7 +880,7 @@ export async function latePlaces(drills, entry, p, list) {
     const looks = looksAt(entry, x.n, l);
     const ok = q.picks?.(x.n, l, looks) || looks.map(() => true);
     l.forEach(([c], i) => {
-      if (!ok[i] || !looks[i].clear || looks[i].trivial) return;
+      if (!ok[i] || !looks[i].clear || (looks[i].trivial && !easy)) return;
       if (!at.hands.has(c)) at.hands.set(c, { c, look: looks[i], ids: [] });
       at.hands.get(c).ids.push(q.id);
     });
@@ -935,7 +944,7 @@ async function postflopDeal(what, opt) {
   let sought = 0; // places without a hand clear enough for the step (beginner.js)
   for (let go = 0; go < last; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
-    if (!sides.length) throw noFlop(why === "lost" ? OFFLINE : NO_FLOPS);
+    if (!sides.length) throw noFlop(why === "lost" ? OFFLINE : why === "shut" ? SHUT_SAY : NO_FLOPS);
     // First a matchup, then one of its flops, so a matchup with many flops does not crowd out the rest.
     const isNew = unseen(sides.map((s) => s.entry), opt.flops);
     const isFresh = (s) => isNew(s.entry);
@@ -947,6 +956,13 @@ async function postflopDeal(what, opt) {
     // Dealt in new suits each time: the same problem, so the same solution, but not the same picture.
     const entry = what.exact ? it.entry : recolour(it.entry); // the very cards that stood in Study
     const street = opt.street || pick(plan.street); // `opt.street`: only that one of the drill (two-flop.js)
+    if (street === 1 && shutPot(it.entry.match)) {
+      // The flop of this pot has no grades, so nothing is asked about it (SHUT in menu.js); its turns still are.
+      why = "shut";
+      sides = sides.filter((s) => !shutPot(s.entry.match));
+      go--;
+      continue;
+    }
     try {
       const tree = await bookOf(entry);
       const found = what.walk ? await what.walk(tree, how) : what.steps ? { steps: what.steps(it.entry), n: await solved(tree, what.steps(it.entry), how) } : await playTo(what, tree, p, street, how, opt.fast && go < 8 ? "hurry" : opt.fast ? "fast" : "");
@@ -1086,24 +1102,24 @@ const ALL = [
   pre("open", "Opening the pot", 1.4, "Everyone folds to you. Raise or fold; the small blind may also just call.", (l) => l.spot === "rfi"),
   pre("bb-defend", "Big blind defence", 1.3, "Someone opens and it folds to you in the big blind.", (l) => l.hero === l.n - 1 && (l.spot === "vs_open" || (l.spot === "bvb" && l.line.length === l.n - 1 && l.line.at(-1) === R))),
   pre("vs-3bet", "Facing a 3-bet", 1.1, "You opened and got reraised.", (l) => l.spot === "vs_3bet"),
-  pre("vs-open", "Facing an open", 0.9, "Somebody raised in front of you, and you are not the big blind. Re-raise (a 3-bet), call or fold.", (l) => l.spot === "vs_open" && l.hero < l.n - 1),
+  pre("vs-open", "Facing an open", 0.9, "Somebody raised in front of you, and you are not the big blind. Re-raise (a 3-bet), call or fold.", (l) => l.spot === "vs_open" && l.hero < l.n - 1, { half: true }),
   post("cbet-ip", "Flop bet, acting last", 1.3, "Flop", 1, "You raised, they called and checked. Bet (a c-bet) or check back.", { street: [1], side: "ip", role: "agg", facing: "check", pots: ["raised pot"] }),
   post("vs-cbet", "Facing a flop bet", 1.3, "Flop", 1, "You called before the flop and the raiser bets (a c-bet).", { street: [1], role: "def", facing: "bet", pots: ["raised pot"] }),
   post("cbet-oop", "Flop bet, acting first", 0.9, "Flop", 1, "You raised, got called, and act first on the flop. Bet (a c-bet) or check.", { street: [1], side: "oop", role: "agg", facing: "check", pots: ["raised pot"] }),
   post("turn-barrel", "Betting again on the turn", 1.1, "Turn and river", 2, "Your flop bet got called. Bet again (a second barrel) or slow down.", { street: [2], facing: "check", barrel: true }),
-  post("turn-defence", "Facing a turn bet", 1, "Turn and river", 2, "They bet the turn. Call, raise or fold.", { street: [2], facing: "bet" }),
-  post("river-call", "Calling a river bet", 1.1, "Turn and river", 3, "They bet the river. Do they bluff often enough to call (bluff-catching)?", { street: [3], facing: "bet" }),
+  post("turn-defence", "Facing a turn bet", 1, "Turn and river", 2, "They bet the turn. Call, raise or fold. Many of these hands are picked because habits fail: at the table, top pair is a call more often than here.", { street: [2], facing: "bet" }),
+  post("river-call", "Calling a river bet", 1.1, "Turn and river", 3, "They bet the river. Do they bluff often enough to call (bluff-catching)? Many of these hands are picked because habits fail: at the table, top pair is a call more often than here.", { street: [3], facing: "bet" }),
   post("3bet-pots", "3-bet pots", 1, "Big pots", 1, "Bigger pot, shorter stacks, in and out of position.", { street: [1, 1, 2], facing: "any", pots: ["3-bet pot"] }),
   pre("limpers", "Playing against limpers", 0.8, "Players in front just called the big blind. Raise, call behind or fold.", (l) => l.spot === "vs_limp"),
   post("river-bet", "River value and bluffs", 1, "Turn and river", 3, "No bet yet on the river. Bet for value, bluff or give up.", { street: [3], facing: "check" }),
   post("turn-probe", "Turn after a checked flop", 0.7, "Turn and river", 2, "Nobody bet the flop. Choose between betting now and checking again.", { street: [2], facing: "check", quiet: true }),
-  pre("squeeze", "Squeezing", 0.6, "An open and a call in front of you, or several calls at a bigger table.", (l) => l.spot === "squeeze"),
+  pre("squeeze", "Squeezing", 0.6, "An open and a call in front of you, or several calls at a bigger table.", (l) => l.spot === "squeeze", { half: true }),
   // Only where the charts are trained for it, which is known once they have loaded: see `available` below.
   pre("live-pots", "Limpers and big opens", 0.8, "Live tables: two to five limpers, raises over them, and opens of 4 bb with callers. The solver takes limpers to be loose, passive players.",
     (l) => l.n > 6 && (l.spot === "vs_limp" ? l.limpers > 1 : l.spot === "vs_iso" || l.spot === "squeeze"),
     { least: 7, live: true, stacks: [100], share: (l) => (l.spot === "vs_limp" ? [0, 0, 1, 1.2, 1.4, 1.6][l.limpers] : l.spot === "squeeze" ? [0, 0.5, 0.8, 1, 1][l.callers] : 0.6) }),
   // The larger opens the charts were trained on, a little over 4 bb: what live tables open to.
-  pre("big-opens", "Facing a big open", 0.5, "An open of about four big blinds, as at live tables. Call, 3-bet or fold.", (l) => l.spot === "vs_open", { live: true, stacks: [100] }),
+  pre("big-opens", "Facing a big open", 0.5, "An open of about four big blinds, as at live tables. Call, 3-bet or fold.", (l) => l.spot === "vs_open", { live: true, stacks: [100], half: true }),
   { ...post("draws", "Playing draws", 0.5, "Flop", 1, "You have a flush or straight draw on the flop or turn. Bet, call, raise or fold.", { street: [1, 1, 2], facing: "any", pots: ["raised pot"] }), hands: (c, b) => read(c, b).group < 2 && read(c, b).draws.some((x) => x.k !== "backdoor") },
   pre("blinds", "Blind against blind", 0.9, "Both sides once it folds to the small blind: limps, raises and reraises.", (l) => l.spot === "bvb"),
   post("vs-raise", "Facing a check-raise", 0.7, "Flop", 1, "You bet and got raised.", { street: [1, 1, 2], facing: "raise", pots: ["raised pot", "3-bet pot", "limped pot"] }),
@@ -1169,10 +1185,10 @@ async function fromReady(lib, x, id, opt, why, wait = (p) => p) {
   return lateDeal(entry, t.steps, t.c, id, { why, how: opt.now ? { now: true, signal: opt.signal } : { signal: opt.signal } });
 }
 /** One of the places solved ahead for this drill, for who wants the whole decision and no certain hand (two-flop.js), or null. Counts for nothing that was dealt. */
-export async function readyPlace(d, opt = {}) {
+export async function readyPlace(d, opt = {}, ids = [d.id]) {
   await flopsIn;
   const by = new Map(flops().map((e) => [e.id, e]));
-  const l = readyFor(await readyList(), d.id).filter((x) => by.has(x.f) && dealtAt(by.get(x.f), tableNow()));
+  const l = (await readyList()).filter((x) => x.ids.some((id) => ids.includes(id)) && by.has(x.f) && dealtAt(by.get(x.f), tableNow()));
   const isNew = unseen(l.map((x) => by.get(x.f)), opt.flops);
   const fresh = l.filter((x) => isNew(by.get(x.f)));
   const places = [...new Map((fresh.length ? fresh : l).map((x) => [`${x.f}|${x.steps.join(".")}`, x])).values()];
@@ -1220,7 +1236,7 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
     try {
       const q = await fromReady(by.get(x.f), x, d.id, opt, undefined, wait);
       const l = q && lookOf(q);
-      if (!q || (!d.sizes && (l.best !== x.best || !l.clear || l.trivial || (d.picks && Object.keys(d.even[q.toCall > 0 ? "facing" : "own"]).some((k) => k !== l.best && l.marks[k] !== false))))) {
+      if (!q || (!d.sizes && (l.best !== x.best || !l.clear || (l.trivial && !x.easy) || (d.picks && Object.keys(d.even[q.toCall > 0 ? "facing" : "own"]).some((k) => k !== l.best && l.marks[k] !== false))))) {
         x.off = true; // it no longer is what it was when it was solved: the flop or the rules are newer
         continue;
       }
@@ -1992,7 +2008,7 @@ export async function fullHand(opt = {}) {
   await opened;
   await tableKnown();
   const how = { now: true, onProgress: opt.onProgress };
-  const pool = flops().flatMap((e) => dealtAt(e, tableNow()) || []).filter((e) => depthOf(e) === 100 && (opt.entry || !onlySure() || sureFlop(e)));
+  const pool = flops().flatMap((e) => dealtAt(e, tableNow()) || []).filter((e) => depthOf(e) === 100 && (opt.entry || ((!onlySure() || sureFlop(e)) && !shutPot(e.match))));
   const isFresh = unseen(pool, opt.flops);
   let from = pool;
   if (!opt.entry && !from.length) throw noFlop(NO_FLOPS);

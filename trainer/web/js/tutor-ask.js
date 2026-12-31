@@ -27,7 +27,7 @@ import { simple, eased, narrow, within } from "./beginner.js";
 import { keep } from "./tutor-quiz.js";
 import { keepRule, rules, turnKinds } from "./playbook.js";
 import { classOf, parse, pretty, prettyAll, suit } from "./cards.js";
-import { recorded, ungraded } from "./menu.js";
+import { unjudged } from "./menu.js";
 import { gradeAnswer, sizeKept, tooWhat, wrongSize } from "./size-mark.js";
 import { SURE } from "./trust.js";
 import { analyse, flatten, handKind } from "./leaks.js";
@@ -652,7 +652,7 @@ async function* toFlop(m, d, random) {
   const me = names.indexOf(seat);
   const foe = names[1 - me];
   if (me < 0 || !foe) return;
-  const all = (await libraryIndex()).filter((e) => e.match === pot.match && !e.players && m.sureEntry(e) && !ungraded(recorded(e.betting)) && !parse(e.board).some((c) => d.hero.cards.includes(c)));
+  const all = (await libraryIndex()).filter((e) => e.match === pot.match && !e.players && m.sureEntry(e) && !unjudged(e) && !parse(e.board).some((c) => d.hero.cards.includes(c)));
   for (const e of shuffled(all, random).slice(0, 8)) {
     const at = await m.replay({ k: `${e.id}|`, c: d.hero.cards, p: seat, d: "full-hand" }).catch(() => null);
     if (!at) continue;

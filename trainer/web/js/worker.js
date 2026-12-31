@@ -203,7 +203,7 @@ const hex = async (b) => (self.crypto?.subtle ? [...new Uint8Array(await crypto.
 /* ----- starting ----- */
 
 const alone100 = (r) => (r.stacks ? r.stacks.every((s) => s === 100) : (r.stack ?? 100) === 100);
-const NO_CHARTS = /^(equity|names|solve|solveTo|more|node|exploit|why|multi\w*)$/;
+const NO_CHARTS = /^(equity|names|solve|solveTo|more|node|exploit|why|locked|multi\w*)$/;
 const REFUSED = "the preflop strategy could not be read";
 let up; // {engine, first, all()}: promises of what this start has loaded
 

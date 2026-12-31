@@ -6,7 +6,7 @@ import { CLASS, COMBOS, name, parse } from "./cards.js";
 import { leanAgainst, live, solveSpot, solvedNode } from "./engine.js";
 import { entries, listOf, stored } from "./stored.js";
 import { RARE, isAggro } from "./model.js";
-import { closeUnder, MENU, NOT_STORED, OLD_FLOP, deviceFlops, noFlop, recorded, simplified, ungraded, leadFrom, wrongFrom } from "./menu.js";
+import { closeUnder, MENU, NOT_STORED, OLD_FLOP, deviceFlops, noFlop, recorded, simplified, shutPot, ungraded, leadFrom, wrongFrom } from "./menu.js";
 
 const NC = 1326;
 /** Bet sizes for a turn, unless a tree brings its own: small, big and an overbet. `turn_sizes` in the engine has the same turn bets for stored turns, but still one river bet behind them. */
@@ -251,7 +251,7 @@ export class Tree {
   keep(key, from, n, extra) {
     const p = n.player;
     const acts = n.acts.map((a) => ({ ...a, allin: a.to !== undefined && a.to >= from.bets[p] + from.stacks[p] - 0.011 || undefined }));
-    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, simple: this.simple || undefined, hint: this.hint || undefined, close: (from.board.length === 3 && closeUnder(this.menu)) || undefined, wrong: (from.board.length === 3 && this.buf && wrongFrom(this.match)) || undefined, lead: (!key && from.board.length === 3 && this.buf && leadFrom(this.match)) || undefined, ungraded: (from.board.length === 3 && ungraded(this.menu)) || undefined, then: undefined, ...this.way(key) });
+    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, simple: this.simple || undefined, hint: this.hint || undefined, close: (from.board.length === 3 && closeUnder(this.menu)) || undefined, wrong: (from.board.length === 3 && this.buf && wrongFrom(this.match)) || undefined, lead: (!key && from.board.length === 3 && this.buf && leadFrom(this.match)) || undefined, ungraded: (from.board.length === 3 && (ungraded(this.menu) || (this.buf && shutPot(this.match) && "pot"))) || undefined, then: undefined, ...this.way(key) });
     this.cache.set(key, v);
     return v;
   }
@@ -281,6 +281,23 @@ export class Tree {
     return seen.get("");
   }
 
+  /** What the solver is asked for a street that begins as `from` says. */
+  request(from) {
+    const flop = from.board.length === 3;
+    const turn = from.board.length === 4;
+    const list = (r) => {
+      const top = Math.max(...r);
+      const out = [];
+      r.forEach((x, c) => x > top * 0.01 && out.push([c, Math.round((x / top) * 1e4) / 1e4]));
+      return out;
+    };
+    return {
+      board: from.board.map(name).join(""), pot: from.pot, stack: from.stacks, ranges: from.reach.map(list),
+      rake: this.rake, sizes: (!flop && this.late?.[from.board.length - 2]) || this.sizes || (turn ? TURN : undefined), ...(turn ? LATE.turn : LATE.river), ...(this.patience && { maxMs: this.patience }), maxMb: 700,
+      ...(flop && { ...FLOP, ...this.limit }), ...(!flop && this.fine),
+    };
+  }
+
   async solveNow(key, steps, from, onProgress, again) {
     // `given`: such streets by their steps. Asked `again` for a decision that they leave out, the street is solved here after all.
     const g = !again && !this.lean && this.given?.get(key);
@@ -289,17 +306,7 @@ export class Tree {
     const flop = from.board.length === 3;
     const turn = from.board.length === 4;
     if (flop && !deviceFlops()) throw noFlop(NOT_STORED);
-    const list = (r) => {
-      const top = Math.max(...r);
-      const out = [];
-      r.forEach((x, c) => x > top * 0.01 && out.push([c, Math.round((x / top) * 1e4) / 1e4]));
-      return out;
-    };
-    const req = {
-      board: from.board.map(name).join(""), pot: from.pot, stack: from.stacks, ranges: from.reach.map(list),
-      rake: this.rake, sizes: (!flop && this.late?.[from.board.length - 2]) || this.sizes || (turn ? TURN : undefined), ...(turn ? LATE.turn : LATE.river), ...(this.patience && { maxMs: this.patience }), maxMb: 700,
-      ...(flop && { ...FLOP, ...this.limit }), ...(!flop && this.fine),
-    };
+    const req = this.request(from);
     // Named by its contents, so the same spot asked for by another tree needs no second solve.
     let id = JSON.stringify(req);
     let info = await solveSpot(id, req, onProgress);

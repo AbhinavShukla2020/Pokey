@@ -8,7 +8,7 @@ import { equity, preflop } from "./engine.js";
 import { chartWait } from "./waiting.js";
 import { byShare } from "./flop-pool.js";
 import { libraryIndex, openFlop } from "./tree.js";
-import { recorded, ungraded } from "./menu.js";
+import { unjudged } from "./menu.js";
 import * as store from "./store.js";
 import { GAMES, betsReady, make, nextLevel, score } from "./quickfire-games.js";
 
@@ -44,7 +44,7 @@ const env = {
   preflop: (line) => preflop(line, { players: 6, stack: 100 }),
   openFlop,
   async flops() {
-    const all = (await libraryIndex()).filter((x) => !x.players && !ungraded(recorded(x.betting))); // the game seats six
+    const all = (await libraryIndex()).filter((x) => !x.players && !unjudged(x)); // the game seats six
     if (!some || ++used > 12) {
       used = 0;
       some = [];

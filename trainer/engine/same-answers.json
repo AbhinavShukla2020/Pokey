@@ -80,5 +80,32 @@
   ],
   "decisions": 47,
   "from": "f90ed41390ea with a build folder's path in its texts overwritten; every other byte is the same, the code included"
+ },
+ "98ecbc62ee39": {
+  "as": "6f6ff72891d9",
+  "shown": "2026-12-31",
+  "spots": [
+   "QhJd8hTd",
+   "TsTh2h3s",
+   "7d5h3c6d",
+   "AcTh5h2d",
+   "Ac6d3dTd",
+   "Ad8h4h3d",
+   "KsQc4dJd",
+   "6d5h3c9s",
+   "Tc7c4dAc",
+   "Jd6s6c3c",
+   "Ad8h4h3d6s",
+   "KsQc4dJd3c",
+   "6d5h3c9sTs",
+   "Tc7c4dAc2s",
+   "Jd6s6c3c4d",
+   "Ad7h2cJsJh",
+   "6s6c2d9c9d",
+   "Ts9d3d7s4h",
+   "QsQc7hQh7d",
+   "AsAd9hAh5c"
+  ],
+  "decisions": 47
  }
 }

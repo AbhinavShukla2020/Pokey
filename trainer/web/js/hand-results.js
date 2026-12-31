@@ -10,7 +10,7 @@
 //   catchUp(list, hear)      works out many hands, one behind the other; a hand that is opened goes first
 import * as store from "./store.js";
 import { SEATS, STREETS, counts, grade, isAggro, kindOf, margin, lateGrade, LATE_LINE, ledTurn } from "./model.js";
-import { leadFromLine, wrongFromLine } from "./menu.js";
+import { leadFromLine, shutLine, wrongFromLine } from "./menu.js";
 import { HandSolve, unsure } from "./hand-solve.js";
 import { follow as steps } from "./hand.js";
 import { sameRules } from "./join.js";
@@ -51,6 +51,8 @@ function long(y, x, hand, doc) {
     else if (g.near >= Math.max(LATE_LINE, y.m || 0) * y.pot && !g.ranges && !g.tied && !g.deep) y = { ...y, g: { ...g, ranges: "late" }, said: undefined };
     fresh = y.i !== null && counts(y.g) && !!y.e;
   }
+  // The flop of a pot without grades (SHUT in menu.js).
+  else if (x.street === 1 && y.from === "library" && shutLine(hand.acts.slice(0, hand.n).map(String))) y = { ...y, shut: true, g: null, said: undefined };
   // A flop graded before its pot, or the first player's first bet, had a line of its own (EARLY and LEAD in menu.js).
   else if (x.street === 1 && y.from === "library" && counts(y.g) && y.g.score < 100 && y.g.share < Math.max(wrongFromLine(hand.acts.slice(0, hand.n).map(String)), leads(y, hand)) && y.f.filter((_, j) => kindOf(y.acts[j]) === kindOf(y.acts[y.i])).reduce((a, b) => a + b, 0) < 0.15)
     y = { ...y, g: { grade: "unsure", loss: null, share: null, score: 100, near: y.g.loss, ranges: leads(y, hand) ? "lead" : true }, said: undefined };
@@ -58,6 +60,7 @@ function long(y, x, hand, doc) {
   if (led) y = { ...y, g: null, said: undefined }; // no grade on such a river any more
   const d = { ...(led && { led }), kind: "postflop", key: "hand|" + x.at, drill: "hand", title: `${SEATS[hand.n][hand.hero]}, ${STREETS[x.street].toLowerCase()}`, street: x.street, board: x.step.board, pot: y.pot, toCall: y.call, seats: x.step.seats, hero: x.step.hero, history: x.step.history, acts: y.acts, freq: y.f, ev: y.e, view: null, ...(y.est && { estimate: true }) };
   if (y.hint) d.hint = true;
+  if (y.shut) d.shut = true;
   if (fresh && y.g && isAggro(d.acts[y.i])) { const g = grade(d, y.i); const [was, now] = [y.g.score === 100, !counts(g) ? "open" : g.score === 100];
     if (now === "open") y = { ...y, g: { ...g, ...(!was && { lost: true }) }, said: undefined };
     else if (now && !was) y = { ...y, g: { ...NONE, lost: true }, said: undefined };
