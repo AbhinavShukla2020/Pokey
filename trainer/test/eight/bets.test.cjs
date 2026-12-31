@@ -4,6 +4,7 @@
 // the screens, ENGINE=webkit the browser.
 const { chromium, webkit } = require("playwright");
 const { look } = require("./tables.cjs");
+const { share } = require("../run/part.cjs");
 const url = process.env.URL || "http://localhost:8123/";
 const SCREENS = (process.env.SIZES || "360x740,390x844,430x932,844x390,1280x800").split(",").map((x) => x.split("x").map(Number));
 let failed = 0;
@@ -39,7 +40,7 @@ const run = async ([look, every]) => {
 
 (async () => {
   const b = await (process.env.ENGINE === "webkit" ? webkit : chromium).launch();
-  for (const [width, height] of SCREENS) {
+  for (const [width, height] of share(SCREENS)) {
     const p = await (await b.newContext({ viewport: { width, height }, reducedMotion: "reduce" })).newPage();
     p.setDefaultTimeout(60000);
     await p.goto(url);

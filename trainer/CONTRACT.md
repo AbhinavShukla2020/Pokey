@@ -22,6 +22,7 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/grid.js` | `rangeGrid`, `mixFill`, `preflopCells`, `mixBars` |
 | `js/table.js` | `pokerTable(decision, {reveal})`, `card`, `cardRow`, `settle(el)`: moves a bet or the dealer button that lies on something else to the nearest free place, once the table is on the page and again when its size changes. `glide(el)`: called before the table changes its height, lets everything on it move to its new place. `stepTable(step, {num, was})`: one step of a hand being played out; what nobody touched since the table `was` keeps its place. `gather(was)`: the bets of a finished street move to the pot |
 | `js/store.js` | account-synced documents: `all(kind)`, `get`, `put`, `remove`, `watch(fn)`, `status` |
+| `store.copyOut()`, `store.copyIn(text)` | a whole history as one text, and adding one: how a player moves from claude.ai to our own server ("Bring your history here" in More, Account and data). Takes the server's `api/export` file as well. Later versions stand, `join.js` joins, nothing is deleted. "Save my data as a file" shows on claude.ai only when the page was declared with `downloads: true` |
 | `js/gate.js`, `js/friends.js` | only on our own server: the sign-in screen when an account is required (`store.gate()`), and the owner's page. On claude.ai neither appears. What people are told about who sees their data is `noticeText()` in `js/account.js`; keep it true |
 | `js/settings.js` | `settings()`, `setSetting(k, v)` |
 | `js/beginner.js` | beginner mode: `isBeginner()`, `standing()`, `narrow()`, `simple()`, `figures()`; see "Beginner mode" below |
@@ -88,8 +89,9 @@ the ones it belongs to (`<meta name="pokey-data">`: `tables`, `flops` and `multi
 `js/worker.js` keeps charts and engine in the browser's cache `pokey-data` and drops older ones. Without that `<meta>`, as in `web/`, the `.bin` files are read.
 The engine gets the entries in pieces of 256 KB (`load_more`), so that the charts
 are never in its memory both as a file and as tables; an engine built before that takes the whole file and needs twice the room. `web/` itself, our own server and the tests use the plain files. `node trainer/test/speed/measure.cjs` measures the start on a slow phone.
-**Solved flops on the hosted copy.** `pack.mjs` puts flops of one kind of pot together, up to 1.4 MB of text a file (about 350 kB on the way), or 2 MB (about 490 kB) in a pot with more than 500 flops, since a version may hold 512 files: 419 with the 1,983 flops of 30 December 2026. When room runs out, 2 MB for all pots frees about 20 more, at the price of fetching those files once more (`together`, `packText`); a flop with turns and every
-multiway pot has its own. New flops come last in their pot, so earlier files keep their names. The list says once what the flops of a pot share (`listText`, turned back by
+**Solved flops on the hosted copy.** `pack.mjs` puts flops of one kind of pot together, up to 800 kB of text a file (about 270 kB on the way), since a version may hold 512 files (`together`, `packText`); every
+multiway pot has its own. `js/rows.js` says how a flop is written: still numbers that anybody can read, but each row as its difference from one before it, equal numbers counted, and what the flops of a file share said once. That is 45% of the text and 64% of the way through the network
+that all numbers in full took, and loses nothing: `packFlops` reads every flop back and compares it with its `.bin` (`sameFlop`), at every export, before anything is written. New flops come last in their pot, so earlier files keep their names. The list says once what the flops of a pot share (`listText`, turned back by
 `entries()` in `stored.js`); `libraryIndex()` gives the same entries as ever, and a plain array, single files and `.bin` files are still read. `openFlop(id)` fetches the
 file a flop is in, checks it by the sum in its name, and `js/kept-files.js` keeps it on the device (80 MB, least recently opened goes first; where nothing can
 be stored it is fetched each time). `js/sw.js` does the same on our own server, with 150 MB. The iPhone app ships all `.bin` files and needs neither.
@@ -380,6 +382,12 @@ Import other people's modules lazily (`await import("./tutor.js")`) inside try/c
   (`{pair: [id, id], job: "bet" | "answer", k, choose}`), also the same flop after a raise from another seat (`others()`). `contrast()` finds the flop that looks alike and is bet differently. All bets count as one play and shares go to the nearest 5%.
   A mistake is named only by `grade()`, in pots `sureEntry()` allows, and only if it costs less than a quarter of the pot: dearer ones hardly anybody makes. Every sentence has a rule in `test/study/notes.test.mjs` (`EVERY=4` takes one flop in four); a new one fails until it has one.
 * `betFindings()` and `betSentences()` in `facing.js`: "What the pattern teaches" over the list of solved flops, with the same strict line as `findings()`. Where nothing stands out it says that.
+* **The full test run**: `PW=<playwright>/node_modules node test/run/all.mjs OUT` in `trainer/`: all browser suites, node tests, the server's tests and the WebKit part side by side, longest first (`times.json`,
+  renewed with `SAVE=1`), with a table at the end. New `*.test.cjs` and `*.test.mjs` files are found by themselves; a browser suite of the tutor is added in `jobs.mjs`. A suite that fails runs once more alone
+  and is then called "passed on second try": look at its first FAIL lines all the same. Long suites run in parts (`SPLIT`, `part.cjs`: `share(list)` around the outer loop). `names.mjs OLD NEW` shows whether a check
+  got lost, `timing.cjs` where a suite spends its time, `release.sh` holds the checks of a release. A wait for a number of rounds or seconds must be followed by a check that what it waited for has happened.
+  `QUICK=1` runs only what must never break (`quickJobs` in `jobs.mjs`): opening the app in Chromium and WebKit, a graded hand before and after the flop, Study, Tutor, Progress, the grading rules, the hosted copy and its scan. About three minutes.
+  The node tests that load `tutor/app.mjs` get an equity that was asked before from memory (`memory` in `core/shim.mjs`, `MEMORY=0` turns it off).
 * Tests: `test/range/*.test.mjs` and `test/range/screen.test.cjs`, with `FLOPS=<folder>` on a library that is not in the app yet.
 
 ## Pictures and links in the tutor's answers

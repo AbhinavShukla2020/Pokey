@@ -116,8 +116,7 @@ function dataPart() {
   const now = h("p", { role: "status" });
   const out = h("div");
   const copy = async () => {
-    const all = Object.fromEntries(["sessions", "cards", "chats", "meta"].map((k) => [k, store.all(k)]));
-    const text = JSON.stringify({ app: "pokey", saved: new Date().toISOString(), ...all });
+    const text = store.copyOut();
     try {
       await navigator.clipboard.writeText(text);
       fill(out);
@@ -131,14 +130,66 @@ function dataPart() {
       area.select();
     }
   };
+  const acts = h("div.wrap", h("button.btn", { type: "button", onclick: copy }, "Copy my data"));
+  // Where the page is allowed to hand over a file, that is easier than a long text. The host says so late, or never.
+  window.claude?.use?.("downloads").then((d) => d && acts.prepend(h("button.btn", { type: "button", onclick: async () => {
+    try {
+      await d.save({ filename: "pokey-my-data.json", data: store.copyOut() });
+      toast("Saved. Look in your downloads.");
+    } catch {
+      toast("No file was saved. You can use Copy my data instead.");
+    }
+  } }, "Save my data as a file"))).catch(() => {});
   const draw = () => {
     const s = store.all("sessions");
     const n = s.reduce((t, x) => t + (x.hands?.length || 0), 0);
     fill(now, store.status.problem && h("span.bad", store.status.problem, " "), `${store.statusText()}. `, n ? `${n} answer${n === 1 ? "" : "s"} from ${s.length} session${s.length === 1 ? "" : "s"}, ${store.all("cards").length} hands kept for review.` : "Nothing to keep yet: play a hand first.");
   };
   draw();
-  el.append(now, h("p.soft", h("small", "The copy is plain text for your own records: answers, reviews, chats and settings.")), h("div", h("button.btn", { type: "button", onclick: copy }, "Copy my data")), out);
+  el.append(now, h("p.soft", h("small", "The copy is plain text: answers, reviews, chats and settings. Keep it, or add it where else you use Pokey.")), acts, out, !window.pokeyApp && bringIn());
   return { el, draw };
+}
+
+/** A copy from another place where the player used Pokey: a file, or the text of "Copy my data". */
+function bringIn() {
+  const said = h("div", { role: "status" });
+  const area = h("textarea", { rows: "4", spellcheck: "false", autocapitalize: "none", "aria-label": "The copied text" });
+  const s = (n, one) => `${n.toLocaleString("en-GB")} ${one}${n === 1 ? "" : "s"}`;
+  let busy = false;
+  async function add(text) {
+    if (busy) return;
+    busy = true;
+    try {
+      const r = store.copyIn(text);
+      if (!r.taken) return void fill(said, h("p", r.hands ? `Everything in this copy (${s(r.hands, "answer")}) is here already.` : "There is nothing in this copy that is not here already."));
+      area.value = "";
+      // Sent before the page is left: a long history may not fit into this browser, and then the account has the only copy.
+      let left = store.status.pending;
+      for (let still = 0; left && still < 3; ) {
+        fill(said, h("p", `Adding it to your account. ${s(left, "record")} to go. Keep this page open.`));
+        const now = await store.flush(4000);
+        still = now < left ? 0 : still + 1;
+        left = now;
+      }
+      fill(said, left
+        ? h("p.warn", `Added here, but ${s(left, "record")} ${left === 1 ? "has" : "have"} not reached your account yet. ${store.status.problem || "Keep this page open while you have a connection, and look here again."}`)
+        : h("p", `Added: ${s(r.hands, "practice answer")} from the copy, with its reviews, chats and settings.${store.status.where === "device" ? " They are kept in this browser." : " They are on your account."} ${store.status.problem}`),
+      !left && h("button.btn", { type: "button", onclick: () => location.reload() }, "Open Pokey with them"));
+    } catch (e) {
+      fill(said, h("p.bad", { role: "alert" }, e.message));
+    } finally {
+      busy = false;
+    }
+  }
+  const file = h("input", { type: "file", accept: ".json,.txt,application/json,text/plain", "aria-label": "A file with your data", onchange: async () => {
+    const f = file.files[0];
+    file.value = "";
+    if (f) add(await f.text().catch(() => ""));
+  } });
+  return h("details", h("summary", h("b", "Bring your history here")), h("div.stackv",
+    h("p", "Played somewhere else before, for example on claude.ai? Open More, Account and data there and save or copy your data. Then choose the file here, or paste the text."),
+    h("p.soft", h("small", "Nothing here is deleted. Adding the same copy twice changes nothing.")),
+    file, area, h("div", h("button.btn", { type: "button", onclick: () => (area.value.trim() ? add(area.value) : area.focus()) }, "Add the pasted text")), said));
 }
 
 /* ---------- about the solver ---------- */
