@@ -1,14 +1,16 @@
+import AuthenticationServices
 import SwiftUI
 import UIKit
 import WebKit
 
 /// The one screen: the trainer's page, edge to edge, with the phone's own manners around it.
-final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate, ASWebAuthenticationPresentationContextProviding {
     private var page: Page!
     private var web: WKWebView!
     private var watching: NSKeyValueObservation?
     private var ends: [Date] = []
     private var afterLoad: String?
+    private var signingIn: ASWebAuthenticationSession?
     private var dark = true
     private let tap = UIImpactFeedbackGenerator(style: .light)
     private let verdict = UINotificationFeedbackGenerator()
@@ -39,8 +41,31 @@ final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate
             }
         }
         page.onProblem = { [weak self] in self?.warn("Something could not be saved", $0) }
+        page.api.browse = { [weak self] in self?.browse($0, $1, $2) }
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            // A moment later the page's last writes of today's session have arrived.
+            guard let page = self?.page else { return }
+            Reminder.plan(page.history)
+        }
         openPage()
     }
+
+    /// The sheet that Google and Apple both want for signing in: Safari's own, with its address bar, out of the app's reach.
+    private func browse(_ url: URL, _ scheme: String, _ back: @escaping (URL?) -> Void) {
+        let s = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { [weak self] url, _ in
+            DispatchQueue.main.async {
+                self?.signingIn = nil
+                back(url)
+            }
+        }
+        s.presentationContextProvider = self
+        signingIn = s
+        if !s.start() {
+            signingIn = nil
+            back(nil)
+        }
+    }
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { view.window ?? ASPresentationAnchor() }
 
     private func openPage() {
         web = WKWebView(frame: .zero, configuration: page.configuration())
@@ -52,6 +77,7 @@ final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate
         web.backgroundColor = .clear
         web.scrollView.backgroundColor = .clear
         web.scrollView.bounces = false
+        web.scrollView.showsHorizontalScrollIndicator = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
         #if DEBUG
         web.isInspectable = true // Safari on the Mac can look inside a build made for testing
@@ -81,6 +107,7 @@ final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate
         var white: CGFloat = 1
         c.getWhite(&white, alpha: nil)
         dark = white < 0.5
+        view.window?.overrideUserInterfaceStyle = dark ? .dark : .light // the app's own sheets go with the page
         setNeedsStatusBarAppearanceUpdate()
     }
 

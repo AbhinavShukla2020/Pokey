@@ -401,7 +401,8 @@ export async function agree() {
 }
 /** Off to Google. `prove`: only to confirm who is signed in, before a change that matters. */
 export async function toGoogle(prove) {
-  const { url } = await server.call("google/start", prove ? { prove: true } : {});
+  // In the iPhone app this answers only when the phone's sign-in sheet has closed, with the way back already in the address (ios/Pokey/Core/Api.swift).
+  const { url } = await server.call("google/start", prove ? { prove: true } : {}, undefined, window.pokeyApp ? 15 * 60e3 : undefined);
   location.assign(url);
 }
 /**
@@ -501,13 +502,13 @@ async function claudeBackend() {
 
 /** This site's own server, when the app is hosted outside Claude. */
 export const server = {
-  async call(path, body, as) {
+  async call(path, body, as, ms = 30000) {
     const text = body === undefined ? undefined : JSON.stringify(body);
     const headers = { ...(text !== undefined && { "content-type": "application/json" }), ...(as && { "x-pokey-user": as }) };
     let r;
     try {
       // A small last write still goes out while the page is closing.
-      r = await fetch("api/" + path, { method: text === undefined ? "GET" : "POST", headers, body: text, signal: AbortSignal.timeout?.(30000), keepalive: document.visibilityState === "hidden" && !!text && text.length < 20000 });
+      r = await fetch("api/" + path, { method: text === undefined ? "GET" : "POST", headers, body: text, signal: AbortSignal.timeout?.(ms), keepalive: document.visibilityState === "hidden" && !!text && text.length < 20000 });
     } catch {
       throw Object.assign(new Error("The server could not be reached. Check your connection."), { code: "offline" });
     }
