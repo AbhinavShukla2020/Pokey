@@ -72,7 +72,7 @@ const totalOf = (d, key) => sum(Object.values(d.kinds).map((o) => o.w * o[key]))
 const shareOf = (kinds, ok) => sum(Object.entries(kinds).filter(([k]) => ok(k)).map(([, o]) => o.w));
 
 /** The kinds held by one player before anybody acts, or on the way to a decision: {id: share}. */
-function held(reach, player, board, kindOn) {
+export function held(reach, player, board, kindOn) {
   const out = {};
   let all = 0;
   dealt({ player, reach }).forEach((w, c) => {
@@ -84,7 +84,7 @@ function held(reach, player, board, kindOn) {
   for (const k in out) out[k] /= all;
   return out;
 }
-const strong = (h) => sum(Object.entries(h).map(([k, w]) => (STRONG.has(k) ? w : 0)));
+export const strong = (h) => sum(Object.entries(h).map(([k, w]) => (STRONG.has(k) ? w : 0)));
 const listed = (r, ok = () => true) => Array.from(r, (w, c) => [c, w]).filter(([c, w]) => w > 0 && ok(c));
 
 const betOf = (n) => 1 - (n?.mix[n.acts.findIndex((a) => a.t === "x")] ?? 1);
@@ -434,33 +434,42 @@ const mainMade = (m) => ["big", "two", "top"].filter((k) => m[k] && Math.max(...
  */
 export async function cardPair(a, b, cards, eqs, names) {
   const { kindOn } = await import("./range-score.js");
+  const sides = [a, b].map((v, i) => ({ ...sideOf(v, eqs[i], kindOn), card: cards[i], name: pretty(cards[i]), made: mainMade(madeBy(v, kindOn)) }));
+  return { ...rolesOf(a, b, names), same: true, what: "", sides };
+}
+/** Who does what in one decision of two solved streets: who bets comes first in `names` and in the figures, as in pairOf(). */
+export function rolesOf(a, b, names) {
   const me = b.player;
   const job = b.toCall > 0 ? "answer" : "bet";
-  const roles = job === "bet" ? [me, 1 - me] : [1 - me, me]; // as in pairOf(): who bets comes first
-  const sides = [a, b].map((v, i) => {
-    const w = dealt(v);
-    const kinds = {};
-    let all = 0;
-    for (const [c, q] of v.hands) {
-      if (!(w[c] > 0)) continue;
-      const o = (kinds[kindOn(COMBOS[c], v.board)] ??= { w: 0, p: 0, a: 0, both: 0 });
-      const t = sum(q.freq) || 1;
-      const up = sum(q.freq.filter((_, j) => isAggro(v.acts[j]))) / t;
-      all += w[c];
-      o.w += w[c];
-      o.a += w[c] * up;
-      o.p += w[c] * (job === "bet" ? 1 - up : q.freq[0] / t);
-      if (closeCall(v, q, job)) o.both += w[c];
-    }
-    for (const o of Object.values(kinds)) {
-      for (const k of ["p", "a", "both"]) o[k] /= o.w;
-      o.w /= all;
-    }
-    const h = roles.map((p) => held(v.reach, p, v.board, kindOn));
-    const total = (key) => sum(Object.values(kinds).map((o) => o.w * o[key]));
-    return { v, card: cards[i], name: pretty(cards[i]), kinds, eq: eqs[i].avg[roles[0]], by: eqs[i].by[me], strong: h.map(strong), very: h.map(very), risk: strong(h[0]), go: job === "bet" ? total("a") : 1 - total("p"), made: mainMade(madeBy(v, kindOn)), need: v.toCall / (v.pot + v.toCall) };
-  });
-  return { sure: !a.unpriced && !b.unpriced, job, same: true, what: "", b: roles[0], me, names: roles.map((p) => names[p]), who: names[me], foe: names[1 - me], sides };
+  const roles = job === "bet" ? [me, 1 - me] : [1 - me, me];
+  return { sure: !a.unpriced && !b.unpriced, job, b: roles[0], me, names: roles.map((p) => names[p]), who: names[me], foe: names[1 - me] };
+}
+/** The figures of one of them. eq: equities() of study-kit.js. */
+export function sideOf(v, eq, kindOn) {
+  const me = v.player;
+  const job = v.toCall > 0 ? "answer" : "bet";
+  const roles = job === "bet" ? [me, 1 - me] : [1 - me, me];
+  const w = dealt(v);
+  const kinds = {};
+  let all = 0;
+  for (const [c, q] of v.hands) {
+    if (!(w[c] > 0)) continue;
+    const o = (kinds[kindOn(COMBOS[c], v.board)] ??= { w: 0, p: 0, a: 0, both: 0 });
+    const t = sum(q.freq) || 1;
+    const up = sum(q.freq.filter((_, j) => isAggro(v.acts[j]))) / t;
+    all += w[c];
+    o.w += w[c];
+    o.a += w[c] * up;
+    o.p += w[c] * (job === "bet" ? 1 - up : q.freq[0] / t);
+    if (closeCall(v, q, job)) o.both += w[c];
+  }
+  for (const o of Object.values(kinds)) {
+    for (const k of ["p", "a", "both"]) o[k] /= o.w;
+    o.w /= all;
+  }
+  const h = roles.map((p) => held(v.reach, p, v.board, kindOn));
+  const total = (key) => sum(Object.values(kinds).map((o) => o.w * o[key]));
+  return { v, kinds, eq: eq.avg[roles[0]], by: eq.by[me], strong: h.map(strong), very: h.map(very), risk: strong(h[0]), go: job === "bet" ? total("a") : 1 - total("p"), need: v.toCall / (v.pot + v.toCall) };
 }
 /** Is the best of the one play (bet, or stay in) worth about as much as the best of the other? */
 function closeCall(v, q, job) {
@@ -530,7 +539,8 @@ export function cardSays(p, k = null, combo = null) {
   return out;
 }
 
-function handStep(p, k, combo, { on, does, d }) {
+/** What one hand does on the first and on the second, and why where the figures fit: {id, moved, text, figures} or null. on(side), does: words; d: 1 or -1 where the whole range clearly moves. */
+export function handStep(p, k, combo, { on, does, d }) {
   const [s, t] = p.sides;
   const label = combo === null ? className(k) : prettyAll([...COMBOS[combo]].reverse());
   const [a, b] = handOn(p, k, combo);
@@ -553,7 +563,7 @@ function handStep(p, k, combo, { on, does, d }) {
   const moved = Math.abs(go) >= STEP.play;
   const win = eq.includes(null) ? 0 : eq[1] - eq[0];
   const same = a.what[0] === b.what[0];
-  const is = same ? `${label} is ${b.what[0]} on both.` : `${label} is ${b.what[0]} now, and ${a.what[0]} ${on(s)}.`;
+  const is = p.what === "line" ? `${label} is ${b.what.length > 1 ? "mostly " : ""}${b.what[0]}.` : same ? `${label} is ${b.what[0]} on both.` : `${label} is ${b.what[0]} now, and ${a.what[0]} ${on(s)}.`;
   const how = !moved ? `It ${play((a.go + b.go) / 2)} either way.` : play(a.go) === play(b.go) ? `It ${does} ${go > 0 ? "more" : "less"} often ${on(t)}.` : `It ${play(b.go)} ${on(t)} and ${play(a.go)} ${on(s)}.`;
   const wins = `It wins ${win > 0 ? "more" : "less"} often against ${p.foe}'s hands ${on(t)}`;
   const why = !moved ? (Math.abs(win) >= STEP.eq ? `${wins}, but the play stays the same.` : "")
