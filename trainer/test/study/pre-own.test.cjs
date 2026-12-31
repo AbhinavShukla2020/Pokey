@@ -43,9 +43,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(/Our chart: fold/.test(await p.locator(".own-hand").innerText()), at("a tapped hand is told about"));
     ok(await fits(), at("the page fits"));
     await shot("beside");
-    await p.reload();
-    await p.waitForSelector(".study");
-    await p.evaluate(() => import("/js/app.js").then((m) => m.go("study", { mode: "preflop", mine: true })));
+    await p.reload(); // Study opens where it was (study.js keeps its pages for the tab)
     await p.waitForSelector(".own-says");
     ok(/raise/.test(await label("K3o")), at("it is still there after a reload"));
     await tap("Print all four");

@@ -16,7 +16,7 @@ import { WORTH, because, helps, rulesFor } from "./because.js";
 import { becausePre, beside } from "./preflop-why.js";
 import { modelLimper } from "./tutor-facts.js";
 import { told } from "./told.js";
-import { sizeWhy } from "./size-mark.js";
+import { sizeMark, sizeWhy } from "./size-mark.js";
 import { strength } from "./dealer.js";
 import { moved } from "./why-parts.js";
 import { allDraws, bare, blocks, cardName, kindOfAll, passes, seatsSay } from "./telling.js";
@@ -264,8 +264,45 @@ function rules(d, x) {
   return [...pick, ...(["same", "lean"].includes(x.code) && !x.late ? closeRules(d, x) : []), ...((drawing || missing ? DRAW : nobody ? NOBODY : good ? AHEAD : RULES[x.code]?.[k])?.filter((y) => !(d.toCall > 0) || sizedRule(d, y)) || []), ...(good || drawing || missing ? [] : rulesFor(d, x).map(([id, t]) => [id, t.replace(/ Here \S+ at the right size is worth [\d.]+ bb more than \S+\.$/, "")]).filter(([, t]) => !FIGURE.test(t)))];
 }
 
+/**
+ * What a bet does for this hand, where the solution shows it: {text, tip}, or null. Every one is a count of the hands that go on or fold, never a comparison with a check.
+ */
+function works(d, b, act) {
+  const m = d.meet;
+  if (!b) return null;
+  const [pay, stay] = [m.worse(b.stay), W(b.stay)];
+  if (stay > 0 && W(pay) >= SAY.most * stay) return { text: `Most hands that stay in against the ${act} are worse than yours${eg(like(pay, m.worse(m.theirs), d))}, so they pay you.`, tip: `Before you ${act}, name the worse hands that stay in. If you can, the ${act} has a point.` };
+  const [gone, over] = [m.over(b.folds), W(m.over(m.theirs))];
+  if (over > 0 && W(gone) >= SAY.many * over) return { text: `Your ${act} makes many better hands fold${eg(like(gone, m.over(m.theirs), d, true))}.`, tip: `When few worse hands stay in, ask the other question: which better hands fold? If you can name some, the ${act} has a point.` };
+  if (b.fold >= b.risk / (b.risk + d.pot)) return { text: `${m.foe} folds often enough to pay for the ${act}, whatever you hold.`, tip: `A ${act} needs no good hand when they fold often enough.` };
+  return null;
+}
+const eg = (t) => t.replace(/^ like/, ", such as");
+/**
+ * Under "Bet: right" (size-view.js) the words are for the bet, whatever the solver does more often: betting is right, what it does for the hand, and only then what is wrong with the size.
+ * `said`: the mark of the size there. Null where the usual words do that already. test/practice/right-bet.test.mjs reads some hundred of them.
+ */
+function rightBet(d, i, { sized: said, simple }, x) {
+  const off = said === "wrong";
+  const top = mainOf(d);
+  const same = kindOf(d.acts[top]) === kindOf(d.acts[i]);
+  if (!isAggro(d.acts[i]) || !(off ? simple || x?.code !== "size" || !same : !same)) return null;
+  const act = d.acts[i].t === "b" ? "bet" : "raise";
+  const mark = off ? sizeMark(d, i) : null;
+  const all = d.acts.map((_, j) => j).filter((j) => d.acts[j].t === d.acts[i].t);
+  const j = off && mark.best !== null ? mark.best : d.meet.bets[i] ? i : all.reduce((a, b) => (d.freq[b] > d.freq[a] ? b : a));
+  const other = ing(d.acts[top]);
+  const level = d.ev && (d.ev[top] - Math.max(...all.map((k) => d.ev[k]))) / Math.max(1, d.pot) < 0.01;
+  const first = same ? `${cap(ing(d.acts[i]))} is right, only the size is wrong.` : `${cap(ing(d.acts[i]))} is right here, and so is ${other}${level ? ": they earn about the same" : `, which earns only a little more`}.${off ? " Only your size is wrong." : ""}`;
+  const why = works(d, d.meet.bets[j], act);
+  const line = off && mark.best !== null ? sizeLine(d, mark.best, i) : null;
+  const size = !off ? "" : line ? join([line.text, line.more]) : mark.best === null ? "" : `No single reason stands out for the size: the solver simply wins more with the ${d.acts[mark.best].to < d.acts[i].to ? "smaller" : "bigger"} one.`;
+  return { text: join([first, why?.text, size]), tip: line?.tip || why?.tip || "When two plays earn about the same, neither is a mistake. Put your effort into spots where one is clearly better.", code: off ? "size" : "same" };
+}
 function post(d, i, opt) {
   const x = because(d, i);
+  const right = opt?.sized && d.street ? rightBet(d, i, opt, x) : null;
+  if (right) return right;
   if (!x || x.code === "only") return null;
   const m = d.meet;
   const o = m.foe;

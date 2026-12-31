@@ -54,8 +54,8 @@ const ASK = (read, asked, how) => `[From the app: the player sees this right und
 export const SHORT = "[From the app: this chat sits under a practice result. Keep the answer under 90 words unless the player asks for more. Reasons in plain words first, about what each player is likely to hold and what a bet or call does; numbers only when they ask for them, or one that carries the point. Verdict first, with no cushion: if what the player says is wrong or does not matter here, say that at once, and when they push back change your mind only for a better argument or a new fact, and say which. If the question is about something other than this hand, answer that and leave this hand out of it.]";
 
 /** The app's own first request under an answer: {text, note}. `asked`: the question that came before it, if any. */
-export function opening({ decision: d, chosen, sm }, asked) {
-  const { lines, tip, plain } = why(d, chosen, { simple: !!sm });
+export function opening({ decision: d, chosen, sm, sized }, asked) {
+  const { lines, tip, plain } = why(d, chosen, { simple: !!sm, sized });
   const read = plain ? [plain.text, `Remember: ${plain.tip}`] : [...lines, `Remember: ${tip}`];
   return { text: "Explain this decision to me briefly.", note: taught(ASK(unit().text(read.join(" ")), asked, aim(d, chosen, sm))) }; // in the amounts the player sees
 }

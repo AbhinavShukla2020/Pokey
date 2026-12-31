@@ -129,9 +129,10 @@ export function askPost(n, h) {
     answer(i) {
       const g = grade(d, i);
       const top = d.freq.indexOf(Math.max(...d.freq));
-      // The size of a bet is not what is asked: whatever costs next to nothing is right.
-      const right = g.share < 0.01;
-      return { right, why: `With ${prettyAll(d.hero.cards)}, ${read(d.hero.cards, d.board).label}, the solver ${/^go/.test(doSay(d.acts[top], n.pot)) ? "goes all-in" : third(doSay(d.acts[top], n.pot))} ${pct(d.freq[top])} of the time.${right ? "" : ` ${DOING[d.acts[i].t]} gives up ${bb(g.loss)} bb in a pot of ${bb(n.pot)}.`} ${groupSay(n, d.hero.cards)}` };
+      // The size of a bet is not what is asked: whatever costs next to nothing is right. A play without a grade is right only if it is the kind the solver
+      // makes and earns no less than not betting (`under`), or costs next to nothing too; an all-in for many pots stays neither.
+      const right = g.share < 0.01 && !g.under && (typeof g.share === "number" || !!g.deep || KIND(d.acts[i]) === h.kind || (Math.max(...d.ev) - d.ev[i]) / n.pot < 0.01);
+      return { right, why: `With ${prettyAll(d.hero.cards)}, ${read(d.hero.cards, d.board).label}, the solver ${/^go/.test(doSay(d.acts[top], n.pot)) ? "goes all-in" : third(doSay(d.acts[top], n.pot))} ${pct(d.freq[top])} of the time.${right ? "" : typeof g.loss !== "number" || !g.share ? " It seldom plays it your way." : ` ${DOING[d.acts[i].t]} gives up ${bb(g.loss)} bb in a pot of ${bb(n.pot)}.`} ${groupSay(n, d.hero.cards)}` };
     },
   };
 }
@@ -146,10 +147,7 @@ export function askKind(n, kind) {
   if (!h) throw new Error("rare hand");
   const q = askPost(n, h);
   const all = n.acts.map((_, i) => q.answer(i));
-  // It is asked what the solver does: another kind of play that costs something is not that, also where the app gives such a play no grade.
-  const top = Math.max(...h.ev);
-  const good = all.map((r, i) => r.right && (KIND(n.acts[i]) === h.kind || (top - h.ev[i]) / n.pot < 0.01));
-  return { cards: q.d.hero.cards, board: n.board, acts: n.acts, pot: n.pot, freq: h.freq, good, why: all.find((r) => r.right).why, kind: h.kind, gap: h.gap };
+  return { cards: q.d.hero.cards, board: n.board, acts: n.acts, pot: n.pot, freq: h.freq, good: all.map((r) => r.right), why: all.find((r) => r.right).why, kind: h.kind, gap: h.gap };
 }
 const third = (t) => t.replace(/^(\w+)/, "$1s");
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
