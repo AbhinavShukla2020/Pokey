@@ -271,6 +271,7 @@ function drillFeed(d) {
     });
   }, d.street && !d.own ? async (opt, waiting) => {
     if (hard()) return null; // nothing but hard ones
+    if (d.spec?.study?.line) return null; // one line and one kind of card, chosen in Study: another decision would not be what was asked for
     // Give the drill itself a moment first; only a real wait is worth filling with something else.
     await new Promise((r) => setTimeout(r, 1200));
     // Who has chosen one decision of the river came for that one: a few seconds of waiting are better than a hand before the flop.
