@@ -64,7 +64,8 @@ test("one habit comes first, with a hand of it and ten hands on it", () => {
   const pre = N.review(session((d) => (!d.street ? of(d, "fold") : best(d))));
   show("folds everything before the flop", pre);
   assert.equal(pre.ideas[0].id, "pre-f");
-  assert.equal(N.tenFor(pre.ideas[0], drills).spec?.street, "preflop");
+  const more = N.tenFor(pre.ideas[0], drills); // a drill of the app where no description of the spot is sure enough
+  assert.equal(more.spec ? more.spec.street : drills.drill(more.drill).street, more.spec ? "preflop" : 0);
 });
 
 test("a wrong reason behind the wrong plays is the idea, not the play a second time", () => {

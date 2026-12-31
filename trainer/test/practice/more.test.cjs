@@ -201,7 +201,8 @@ async function main() {
   await p.click(".pr-form .seg >> text=\"Flop\"");
   const chip = (t) => p.click(`.pr-form .chip-btn >> text="${t}"`);
   await chip("3-bet");
-  ok(/not among the most reliable/.test(await p.textContent(".pr-loose")), "spots the solver is not sure of come with a warning");
+  const warned = await p.textContent(".pr-loose");
+  ok(/not among the most reliable/.test(warned), `spots the solver is not sure of come with a warning${/not among/.test(warned) ? "" : `: "${warned}" ${await p.locator(".pr-form [role=alert]").innerText()} ${await p.locator(".pr-form [aria-pressed=true]").allInnerTexts()}`}`);
   await shot("builder");
   await chip("3-bet");
   await chip("4-bet"); // the pot of the stored flop
