@@ -10,7 +10,7 @@
 //   limpers, squeezes, big opens               rare in training, single hands out of order
 //   three or more players after the flop       2 to 8% of the pot off
 //     three-way flops solved for a few minutes are about 2 to 3% of the pot off in flop play alone, measured on three flops
-//     on two flops big mistakes are marked all the same (trainer/three-flops.mjs): a drill of its own, only with every kind of spot, and not in any score
+//     on the flops that passed a test of their own big mistakes are marked all the same (trainer/three-flops.mjs): a drill of its own, only with every kind of spot, and not in any score
 //   stacks other than 100 bb                   not measured
 // What stays: opens before the small blind, the big blind's answer to one raise, and two-player pots after the big blind's call.
 //

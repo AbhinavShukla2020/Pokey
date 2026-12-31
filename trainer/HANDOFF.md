@@ -38,7 +38,7 @@ First in, `js/close-opens.js` has the last word over the chart: hand by hand val
 | Practice, reasons, verdicts | `web/js/{practice,drills,trust,think,reasons,plain,honest,why}.js` | in use |
 | Play against bots | `web/js/{play,playbot,dealer}.js`, `engine/src/table.rs` | in use |
 | My hands | `web/js/{hand-builder,hand-results,hand-solve,handhistory,own-hands,hhparse}.js` | in use |
-| Three and more players | `web/js/multiway*.js`, `web/data/multi/` | stored pots in `index.json`. Turns and rivers are solved on the device, flops are a rough guide and no answer there is graded, except that big mistakes are marked on two three-way flops (CONTRACT.md, "Three-way flops with marks"; made by `three-flops.mjs`) |
+| Three and more players | `web/js/multiway*.js`, `web/data/multi/` | stored pots in `index.json`. Turns and rivers are solved on the device, flops are a rough guide and no answer there is graded, except that big mistakes are marked on eight three-way flops (CONTRACT.md, "Three-way flops with marks"; made by `three-flops.mjs`) |
 | Study, Learn, Quickfire, Progress | `web/js/{study*,learn,lessons,quickfire*,leaks,patterns,skills,progress*}.js` | in use |
 | Tutor | `web/js/{ai,tutor*,coach*}.js` | tested against a stand-in; answers of the real model have not been checked. With a key, run `node trainer/test/tutor/eval/run.mjs --live --yes DIR` first (CONTRACT.md, "Evaluation set"). It costs money |
 | Hosted copy | `hosted.sh`, `pack.mjs`, `plain.mjs` | in use; see step 6 below |
