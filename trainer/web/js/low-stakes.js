@@ -48,7 +48,7 @@ function postOf(d) {
   const look = (c) => seen.get(c) || (seen.set(c, read(COMBOS[c], d.board)), seen.get(c));
   const put = d.seats[d.hero.seat].bet;
   const f = {
-    street: d.street, group: r.group, cat: r.cat, draw: r.draws.find((x) => x.k !== "backdoor")?.k || "", main: mainOf(d), facing: d.toCall > 0, raised: put > 0.01, beats: pc(m.beats), equity: pc(m.equity), pot: d.pot,
+    street: d.street, group: r.group, cat: r.cat, trips: d.board.some((c) => d.board.filter((x) => c >> 2 === x >> 2).length > 2), draw: r.draws.find((x) => x.k !== "backdoor")?.k || "", main: mainOf(d), facing: d.toCall > 0, raised: put > 0.01, beats: pc(m.beats), equity: pc(m.equity), pot: d.pot,
     acts: d.acts.map((a) => ({ k: kindOf(a), t: a.t, size: a.to ? pc((a.to - put) / d.pot) : 0, allin: !!a.allin })), ev: d.ev.map(pc), freq: d.freq.map(pc), mix: d.view.mix.map(pc), own: own(d)[0],
   };
   if (f.facing) {
@@ -166,7 +166,7 @@ function postAdvice(f) {
       // A bluff that earns the solver a lot is not given up on a guess about how often they call.
       if (to < 0 || f.ev[f.main] - f.ev[to] >= 0.1 * f.pot) return null;
       return f.facing ? is("bluff raise", to, ["calls"], `${f.acts[to].k === "call" ? "Just call" : "Fold"}. A raise is a bluff here, and low-stakes players often do not fold a pair.`)
-        : is("bluff", to, ["calls"], `${f.street === 3 ? "Check and give up" : "Check more often"}. A bet needs folds, and players here often call with any pair.`, { but: "Keep betting against a tight player who folds too much." });
+        : is("bluff", to, ["calls"], `${f.street === 3 ? "Check and give up" : "Check more often"}. A bet needs folds, and players here often call ${f.trips ? "anyway" : "with any pair"}.`, { but: "Keep betting against a tight player who folds too much." });
     }
     return null;
   }

@@ -28,3 +28,5 @@
 .pb-foot .bad{color:var(--bad)}.pb-foot .main{min-width:120px}.pb-sheet .hb-foot{padding-inline:14px}
 @media(min-width:761px){.hb.pb-sheet{width:min(640px,100%)}.pb-row:has(>.pb-chips:not(.four,.three)){display:grid;grid-template-columns:170px minmax(0,1fr);gap:14px;align-items:center}.pb-row:has(>.pb-chips:not(.four,.three)) h3{margin:0}}
 @media(max-width:760px){.pb-said{padding-inline:14px}.pb-top h1{font-size:26px}.pb-check{padding:14px}.pb-card b{font-size:18px}}
+
+.pb-rules ul{list-style:none;margin:0;padding:0}.pb-rules li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line)}.pb-rules p{margin:0;font-weight:650;line-height:1.35}

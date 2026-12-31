@@ -11,7 +11,7 @@ import { pages } from "./pages.js";
 import { settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { MEANS } from "./seat-names.js";
-import { DOES, FLOP, POTS, TURN, blank, checkOf, doing, dropPlan, handsOn, keepCheck, lookUp, planOf, planSay, plans, savePlan, seatNo, uidOf, whereSay } from "./playbook.js";
+import { DOES, FLOP, POTS, TURN, blank, checkOf, doing, dropPlan, dropRule, handsOn, keepCheck, lookUp, planOf, planSay, plans, rules, savePlan, seatNo, uidOf, whereSay } from "./playbook.js";
 
 export const BOOK = "M6.5 3.5H18a1 1 0 011 1v15a1 1 0 01-1 1H6.5A1.5 1.5 0 015 19V5a1.5 1.5 0 011.5-1.5zM5 17.5h14M9 8h6M9 11.5h4";
 const BACK = "M15 5l-7 7 7 7";
@@ -66,12 +66,19 @@ export function lookup(o) {
       : h("div.pb-none", h("p", every.length ? "No plan for that yet." : "Nothing in here yet. A plan is one sentence for one kind of spot, such as: bet small on dry ace-high flops.")),
       btn(hits.length ? "" : ".main", asked && !hits.length ? "Make a plan for this" : "Make a plan", start));
   };
+  // What the tutor's questions left behind.
+  const kept = h("div");
+  const drawRules = () => {
+    const l = rules();
+    fill(kept, l.length > 0 && h("section.pb-rules", h("h3", "To remember"), h("ul", l.map((r) => h("li", h("div", h("p", r.text), r.from && h("small.soft", `From a question of the tutor's: ${r.from}`)), h("button.btn.small.quiet", { type: "button", "aria-label": `Delete: ${r.text}`, onclick: () => (dropRule(r.id), drawRules()) }, "Delete"))))));
+  };
+  drawRules();
   draw();
   const el = h("div.pb-look",
     h("div", h("h3", "Your seat"), choice("Your seat", seatOpts(n), last.seat, (v) => ((last.seat = v), draw()), { cls: ".four" })),
     h("div", h("h3", "The flop"), choice("Highest card", FLOP.high, last.flop.high, (v) => ((last.flop.high = v), draw()), { cls: ".three" }), choice("Kind of flop", FLOP.shape, last.flop.shape, (v) => ((last.flop.shape = v), draw()), { cls: ".three" })),
-    h("section", { "aria-label": "Your plans", "aria-live": "polite" }, list));
-  el.again = draw;
+    h("section", { "aria-label": "Your plans", "aria-live": "polite" }, list), kept);
+  el.again = () => (draw(), drawRules());
   return el;
 }
 /** The look-up over the page. `at`: a spot to begin with. */

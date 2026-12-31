@@ -132,7 +132,9 @@ export function show(el, opt = {}) {
     const [mineCut, whole] = [openWalk(), cutWalk()];
     const cut = whole && !(mineCut?.when > whole.when) ? whole : mineCut;
     const back = cut && line("Go on with your hand", cut === mineCut ? `${cut.title}, decision ${cut.at}` : `A whole hand against the solver, step ${cut.n}`, () => resume(cut.id).then(() => (last = panel.chat)));
-    const fits = h("ul.tf-asks", back, mine, asks[0] || quiz, walk, asks[1]);
+    // The tutor asks: the one thing here that needs no idea of what to ask, so it comes first.
+    const me = line("Ask me about a hand", "The tutor puts the questions: your play, your reason, then one step deeper", () => import("./tutor-ask.js").then((x) => x.startCoach()), "tf-coach");
+    const fits = h("ul.tf-asks", back, me, mine, asks[0] || quiz, walk, asks[1]);
     const { lesson, planned } = nextLesson();
     const next = !planned && lesson; // the plan already names its own lesson
     const [plan, quizzes, look] = more({ off });
