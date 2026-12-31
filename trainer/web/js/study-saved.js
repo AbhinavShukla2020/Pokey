@@ -39,7 +39,7 @@ async function copy(text, host) {
   }
 }
 
-const KEYS = [["1 to 9", "take that action"], ["Backspace", "one step back"], ["Z, Y", "undo, redo"], ["S, E, Q, R", "chart: strategy, EV, equity, range"], ["P", "the other player's chart"], ["B", "both ranges side by side"], ["F", "filter"], ["Arrows", "move in the chart"], ["Esc", "let go of the hand"], ["K", "save, copy and recent spots"], ["?", "this list"]];
+const KEYS = [["1 to 9", "take that action"], ["Backspace", "one step back"], ["Z, Y", "undo, redo"], ["S, E, Q, R", "chart: strategy, EV, equity, range"], ["P", "the other player's chart"], ["-, +", "the turn or river one card lower, higher"], ["B", "both ranges side by side"], ["F", "filter"], ["Arrows", "move in the chart"], ["Esc", "let go of the hand"], ["K", "save, copy and recent spots"], ["?", "this list"]];
 const keyTable = () => h("dl.keys", KEYS.map(([k, t]) => h("div", h("dt", k.split(", ").map((x) => h("kbd", x))), h("dd", t))));
 
 /** The dialog that opens a hand at its key decision. Loaded when it is wanted. */

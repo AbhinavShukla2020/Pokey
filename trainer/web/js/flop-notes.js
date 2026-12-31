@@ -8,12 +8,13 @@
 //   pairOf(x, y, job, all)   the figures of two flops for one decision: "bet" or "answer"
 //   pairSays(p)              [{id, head, text}]: what changes from one to the other, and what goes with it
 //   changes(p), handOn(p, k) the same by kind of hand, and for one hand
+//   cardPair(a, b, eqs, names), cardSays(p, k, combo)   the same for one decision on two turn or river cards: what the other card changes, and why (Study's step to the next card)
 //
 // Both players are called by their seat. "Strong" is a good top pair or better, as in openers.js. Bets of all sizes are one play, because a stored flop
 // says reliably that a hand bets and not how much (menu.js). What is a mistake is grade()'s word, and only pots the solver is sure of (trust.js) get such a note.
 // test/study/notes.test.mjs works every sentence out anew; one without a rule there fails.
 import { sum } from "./util.js";
-import { CLASS, COMBOS, names as cardNames, parse, prettyAll, rank, read } from "./cards.js";
+import { CLASS, COMBOS, RANKS, className, names as cardNames, parse, pretty, prettyAll, rank, read, suit } from "./cards.js";
 import { RARE, isAggro, seatsOf } from "./model.js";
 import { equity } from "./engine.js";
 import { FACETS, readLine } from "./study-kit.js";
@@ -364,13 +365,13 @@ export function pairSays(p) {
 }
 
 /** What one starting hand is on each and what is done with it: [{w: combos held, go, freq by action, acts, what: ["Top pair", ...]} or null]. */
-export function handOn(p, k) {
+export function handOn(p, k, only = null) {
   return p.sides.map((s) => {
     let n = 0;
     const freq = s.v.acts.map(() => 0);
     const what = new Map();
     for (const [c, q] of s.v.hands) {
-      const w = CLASS[c] === k && !COMBOS[c].some((y) => s.v.board.includes(y)) ? s.v.reach[s.v.player][c] : 0;
+      const w = CLASS[c] === k && (only === null || c === only) && !COMBOS[c].some((y) => s.v.board.includes(y)) ? s.v.reach[s.v.player][c] : 0;
       if (!(w > 0)) continue;
       const t = sum(q.freq) || 1;
       n += w;
@@ -383,4 +384,183 @@ export function handOn(p, k) {
     const go = p.job === "bet" ? sum(mix.filter((_, i) => isAggro(s.v.acts[i]))) : 1 - mix[0];
     return { n, go, freq: mix, acts: s.v.acts, what: [...what].sort((a, b) => b[1] - a[1]).map(([t]) => t) };
   });
+}
+
+/* ---------- one card higher or lower ---------- */
+
+/** What is said about two cards: a hand played differently, its equity, how far apart two plays may be to be worth the same (share of the pot), hands a card makes, and one range gaining on the other. */
+export const STEP = { play: 0.2, eq: 0.04, close: 0.01, made: 0.02, edge: 0.03 };
+const SUIT = ["clubs", "diamonds", "hearts", "spades"];
+const VERY = new Set(["big", "set", "two"]);
+const very = (h) => sum(Object.entries(h).map(([k, w]) => (VERY.has(k) ? w : 0)));
+const andList = (l) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`);
+
+/** The hands that the last card of the board made for each player: {big | two | top: {w: [share of the range of 0, of 1], by: Map name -> weight in both}}. Everything else stood before it came. */
+function madeBy(v, kindOn) {
+  const card = v.board.at(-1);
+  const was = v.board.slice(0, -1);
+  const out = {};
+  for (const p of [0, 1]) {
+    const w = dealt({ player: p, reach: v.reach });
+    const all = sum(Array.from(w));
+    w.forEach((x, c) => {
+      if (!(x > 0) || COMBOS[c].some((y) => v.board.includes(y))) return;
+      const [a, b] = [kindOn(COMBOS[c], was), kindOn(COMBOS[c], v.board)];
+      const id = b === "big" ? (a !== "big" && "big") : b === "set" || b === "two" ? (!VERY.has(a) && "two") : (b === "top" || b === "topweak") && !["top", "topweak"].includes(a) && COMBOS[c].some((y) => rank(y) === rank(card)) && "top";
+      if (!id) return;
+      const cat = read(COMBOS[c], v.board).cat;
+      const name = id !== "big" ? [...COMBOS[c]].map(rank).sort((q, r) => r - q).map((r) => RANKS[r]).join("") : cat === "straight" ? [...COMBOS[c]].map(rank).sort((q, r) => r - q).map((r) => RANKS[r]).join("") : cat === "full house" || cat === "quads" ? "full houses" : `flushes in ${SUIT[suit(card)]}`;
+      const o = (out[id] ??= { w: [0, 0], by: new Map() });
+      o.w[p] += x / all;
+      o.by.set(name, (o.by.get(name) || 0) + x / all);
+    });
+  }
+  return out;
+}
+/** Those of them that come often enough to speak of, the most telling first: straights and better, then trips and two pair, then top pairs. */
+const mainMade = (m) => ["big", "two", "top"].filter((k) => m[k] && Math.max(...m[k].w) >= STEP.made).map((id) => {
+  const l = [...m[id].by].sort((a, b) => b[1] - a[1]);
+  const all = sum(l.map(([, w]) => w));
+  const main = l.filter(([, w], i) => i < 3 && w >= 0.12 * all).map(([n]) => n);
+  // Where many hands are made and none stands out, naming one or two of them would mislead.
+  const told = sum(l.filter(([n]) => main.includes(n)).map(([, w]) => w)) >= 0.5 * all;
+  const whole = main.length === l.length;
+  return { id, w: m[id].w, hands: told ? andList(main) : "", whole };
+});
+
+/**
+ * One decision on two boards that differ by a card, a the one left and b the one now shown: two NodeViews with the same player to act. eqs: equities() of study-kit.js for each. names: [out of position, in position].
+ * The answer goes into changes(), pairSays() and handOn() as that of pairOf() does.
+ */
+export async function cardPair(a, b, cards, eqs, names) {
+  const { kindOn } = await import("./range-score.js");
+  const me = b.player;
+  const job = b.toCall > 0 ? "answer" : "bet";
+  const roles = job === "bet" ? [me, 1 - me] : [1 - me, me]; // as in pairOf(): who bets comes first
+  const sides = [a, b].map((v, i) => {
+    const w = dealt(v);
+    const kinds = {};
+    let all = 0;
+    for (const [c, q] of v.hands) {
+      if (!(w[c] > 0)) continue;
+      const o = (kinds[kindOn(COMBOS[c], v.board)] ??= { w: 0, p: 0, a: 0, both: 0 });
+      const t = sum(q.freq) || 1;
+      const up = sum(q.freq.filter((_, j) => isAggro(v.acts[j]))) / t;
+      all += w[c];
+      o.w += w[c];
+      o.a += w[c] * up;
+      o.p += w[c] * (job === "bet" ? 1 - up : q.freq[0] / t);
+      if (closeCall(v, q, job)) o.both += w[c];
+    }
+    for (const o of Object.values(kinds)) {
+      for (const k of ["p", "a", "both"]) o[k] /= o.w;
+      o.w /= all;
+    }
+    const h = roles.map((p) => held(v.reach, p, v.board, kindOn));
+    const total = (key) => sum(Object.values(kinds).map((o) => o.w * o[key]));
+    return { v, card: cards[i], name: pretty(cards[i]), kinds, eq: eqs[i].avg[roles[0]], by: eqs[i].by[me], strong: h.map(strong), very: h.map(very), risk: strong(h[0]), go: job === "bet" ? total("a") : 1 - total("p"), made: mainMade(madeBy(v, kindOn)), need: v.toCall / (v.pot + v.toCall) };
+  });
+  return { sure: !a.unpriced && !b.unpriced, job, same: true, what: "", b: roles[0], me, names: roles.map((p) => names[p]), who: names[me], foe: names[1 - me], sides };
+}
+/** Is the best of the one play (bet, or stay in) worth about as much as the best of the other? */
+function closeCall(v, q, job) {
+  if (v.unpriced) return false;
+  const go = (i) => (job === "bet" ? isAggro(v.acts[i]) : v.acts[i].t !== "f");
+  const of = (yes) => Math.max(...q.ev.filter((_, i) => go(i) === yes));
+  return Math.abs(of(true) - of(false)) <= STEP.close * v.pot;
+}
+
+const MADE = { two: "makes trips or two pair", top: "makes top pair" };
+/** Whom such hands favour, seen by the player to act: 1, -1 or 0. */
+const favours = (p, m) => (Math.abs(m.w[p.me] - m.w[1 - p.me]) < STEP.made ? 0 : Math.sign(m.w[p.me] - m.w[1 - p.me]));
+/** "completes QJ and 98, which BB has more often". m: one of mainMade() */
+function madeSay(p, m) {
+  const more = ["", p.who, p.foe].at(favours(p, m));
+  if (m.id === "big") return `completes ${m.hands || "several straights and flushes"}, which ${more ? `${more} has more often` : "both have about as often"}`;
+  return `${MADE[m.id]}${m.hands ? `${m.whole ? "" : ", mostly"} with ${m.hands}` : ""}, and ${more ? `${more} has such hands more often` : "both have such hands about as often"}`;
+}
+
+/**
+ * [{id, text, figures}] about p of cardPair(): "hand" for the hand looked at (k, and one combination of it or null), "card" for both ranges and why, "kind" for the kind of hand that changes sides,
+ * or a single "none" where hardly anything changes. A reason is only given where the figures of both cards point the same way as the play.
+ */
+export function cardSays(p, k = null, combo = null) {
+  const [s, t] = p.sides;
+  const on = (z) => `on the ${z.name}`;
+  const out = [];
+  const RAREST = Math.min(s.v.rare ?? 1, t.v.rare ?? 1);
+  if (RAREST < RARE) return [{ id: "rare", text: "Hardly any hand gets here on one of these two cards, so the difference between them says little." }];
+  const d = t.go - s.go;
+  const clear = Math.abs(d) >= LINE.sure;
+  const does = p.job === "bet" ? "bets" : "stays in";
+
+  // Who the new card favours, seen by the player to act: very strong hands, and equity.
+  const mine = p.b === p.me ? 0 : 1;
+  const edge = (z) => z.very[mine] - z.very[1 - mine];
+  const share = (z) => (mine ? 1 - z.eq : z.eq);
+  const [e, q] = [edge(t) - edge(s), share(t) - share(s)];
+  const signs = [Math.abs(e) >= STEP.edge && Math.sign(e), Math.abs(q) >= LINE.eq && Math.sign(q)].filter(Boolean);
+  const helps = signs.length && signs.every((x) => x === signs[0]) ? signs[0] : 0;
+  const fits = helps && helps === Math.sign(d);
+  const torn = "the card helps one side in strong hands and the other in equity";
+  const move = `${p.who} ${does} ${Math.abs(d) >= LINE.much ? "far " : ""}${d > 0 ? "more" : "less"} often`;
+
+  const kind = pairSays(p).find((x) => x.id === "kind");
+  const said = k === null ? null : handStep(p, k, combo, { on, does, d: clear ? Math.sign(d) : 0 });
+  if (said) out.push(said);
+  // The hands a card makes are named only where they point the way the figures of both ranges do: those of the new card, or those that went with the old one.
+  const came = helps ? t.made.find((m) => favours(p, m) === helps) : signs.length ? null : t.made[0];
+  const went = helps && !came ? s.made.find((m) => favours(p, m) === -helps && !t.made.some((n) => n.id === m.id && favours(p, n) === -helps)) : null;
+  const named = came ? `The ${t.name} ${madeSay(p, came)}` : went ? `The ${s.name} ${madeSay(p, went)}; with the ${t.name} that is gone` : "";
+  const good = helps ? (helps > 0 ? p.who : p.foe) : "";
+  const figures = `${p.who} ${does} ${some(t.go)} ${on(t)}, ${some(s.go)} ${on(s)}. Equity of ${p.who}: ${pc(share(t))} and ${pc(share(s))}. Two pair or better: ${p.who} ${pc(t.very[mine])} and ${pc(s.very[mine])}, ${p.foe} ${pc(t.very[1 - mine])} and ${pc(s.very[1 - mine])}.`;
+  const still = !clear && !signs.length && !kind && !said?.moved;
+  if (still) out.push({ id: "none", text: `Hardly anything changes: ${t.made.length || s.made.length ? `the ${t.name} is about as good for either side as the ${s.name}` : "neither card makes anybody many strong hands"}, and ${p.who} ${does} about as often.`, figures });
+  else {
+    const hint = named ? `${named}. ` : "";
+    const text = clear
+      ? fits ? `${hint}Next to the ${s.name} it is the better card for ${good}, so ${move}.`
+        : helps ? `${hint}Next to the ${s.name} it is the better card for ${good}, and still ${move}. So this is not about being stronger: look at which hands change.`
+          : `${hint}${move[0].toUpperCase()}${move.slice(1)}, though ${signs.length ? torn : `neither side is clearly stronger than ${on(s)}`}. Look at which hands change.`
+      : helps ? `${hint}Next to the ${s.name} it is the better card for ${good}, but ${p.who} ${does} about as often.`
+        : signs.length ? `${torn[0].toUpperCase()}${torn.slice(1)}, and ${p.who} ${does} about as often.` : `${hint}For both ranges as a whole hardly anything changes, and ${p.who} ${does} about as often.`;
+    out.push({ id: "card", helps, move: clear ? Math.sign(d) : 0, text, figures });
+  }
+  if (kind) out.push({ id: "kind", kind: kind.kind, text: `${kind.head}. ${kind.text.replaceAll(` on ${s.name}`, ` ${on(s)}`).replaceAll(` on ${t.name}`, ` ${on(t)}`)}` });
+  return out;
+}
+
+function handStep(p, k, combo, { on, does, d }) {
+  const [s, t] = p.sides;
+  const label = combo === null ? className(k) : prettyAll([...COMBOS[combo]].reverse());
+  const [a, b] = handOn(p, k, combo);
+  if (!a && !b) return null;
+  if (!a || !b) return { id: "hand", moved: true, text: `${p.who} hardly ever has ${label} here ${on(a ? t : s)}, so there is nothing to compare for this hand.` };
+  const play = (x) => (p.job === "bet" ? (x >= LINE.mostly ? "mostly bets" : x <= 1 - LINE.mostly ? "mostly checks" : "does some of each") : x >= LINE.mostly ? "mostly stays in" : x <= 1 - LINE.mostly ? "mostly folds" : "does some of each");
+  const near = [];
+  const eq = [s, t].map((z) => {
+    let [w, x, n] = [0, 0, 0];
+    for (const [c, q] of z.v.hands) {
+      const r = CLASS[c] === k && (combo === null || c === combo) && z.by.has(c) ? z.v.reach[p.me][c] : 0;
+      if (!(r > 0)) continue;
+      (w += r), (x += r * z.by.get(c));
+      if (closeCall(z.v, q, p.job)) n += r;
+    }
+    near.push(w > 0 && n / w >= 0.5);
+    return w ? x / w : null;
+  });
+  const go = b.go - a.go;
+  const moved = Math.abs(go) >= STEP.play;
+  const win = eq.includes(null) ? 0 : eq[1] - eq[0];
+  const same = a.what[0] === b.what[0];
+  const is = same ? `${label} is ${b.what[0]} on both.` : `${label} is ${b.what[0]} now, and ${a.what[0]} ${on(s)}.`;
+  const how = !moved ? `It ${play((a.go + b.go) / 2)} either way.` : play(a.go) === play(b.go) ? `It ${does} ${go > 0 ? "more" : "less"} often ${on(t)}.` : `It ${play(b.go)} ${on(t)} and ${play(a.go)} ${on(s)}.`;
+  const wins = `It wins ${win > 0 ? "more" : "less"} often against ${p.foe}'s hands ${on(t)}`;
+  const why = !moved ? (Math.abs(win) >= STEP.eq ? `${wins}, but the play stays the same.` : "")
+    : near.every(Boolean) ? "Both plays are worth nearly the same with it, so this is no rule to learn."
+      : Math.abs(win) >= STEP.eq && win * go > 0 ? `${wins}, and that fits.`
+        : p.job === "bet" && go > 0 && win <= -STEP.eq && eq[1] < 0.4 ? `${wins}, so checking is worth less and it bets as a bluff.`
+          : d === Math.sign(go) ? "The whole range moves the same way, and this hand goes along."
+            : "Neither its equity nor the rest of the range explains that, so do not learn it as a rule.";
+  return { id: "hand", moved, text: [is, how, why].filter(Boolean).join(" "), figures: `${label} ${does} ${some(b.go)} ${on(t)}, ${some(a.go)} ${on(s)}.${eq.includes(null) ? "" : ` Equity ${pc(eq[1])} and ${pc(eq[0])}.`}` };
 }

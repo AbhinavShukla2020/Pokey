@@ -43,6 +43,7 @@ button.st{cursor:pointer}@media(hover:hover){button.st:hover{background:color-mi
 @media(hover:hover){.st-act:hover{background:var(--tint);color:var(--ink)}}.st-act[aria-pressed=true],div.st-act[aria-current]{background:color-mix(in srgb,var(--c) 15%,var(--panel));color:var(--ink);font-weight:700}
 .st.now{background:color-mix(in srgb,var(--brand) 8%,var(--panel));box-shadow:inset 0 0 0 1.5px var(--brand);border-inline-end-color:transparent}.st.now:first-child{border-start-start-radius:var(--r);border-end-start-radius:var(--r)}.st.now:last-child{border-start-end-radius:var(--r);border-end-end-radius:var(--r)}.st.now .st-act{color:var(--ink)}
 .st.wait{min-width:76px;color:var(--soft)}.st.end,.st.dealt{min-width:92px}
+.st-step{display:flex;align-items:center}.st-by{width:44px;min-height:44px;flex:none;border:0;border-radius:8px;background:none;color:var(--soft);font:700 20px/1 var(--disp);cursor:pointer;touch-action:manipulation}.st-by:disabled{opacity:.3;cursor:default}@media(hover:hover){.st-by:not(:disabled):hover{background:var(--tint);color:var(--ink)}}.st .st-step .cards{padding-inline:0}.st-step.busy .cards{opacity:.45}.card-says{display:grid;gap:6px}.card-says p{margin:0}.card-says[hidden]{display:none}
 .st-note{padding:4px 8px;color:var(--soft)}.st .cards{padding:3px 8px;gap:3px}.st .cards .card.small{--w:34px}.st .slot{width:34px;height:48px;display:grid;place-items:center;border:1.5px dashed var(--edge);border-radius:5px;font-weight:700;color:var(--soft)}
 .st :focus-visible,button.st:focus-visible{outline-offset:-2px}
 
