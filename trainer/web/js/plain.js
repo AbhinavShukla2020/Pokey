@@ -566,6 +566,7 @@ function thought(d, i, x, m, sizeOnly = false) {
     return !sizeOnly && b.fold > b.need + 0.01 && m.equity >= SAY.few && ["x", "c"].includes(quiet) && d.ev[x.top] > d.ev[i] ? `If you ${did} to make ${o} fold: it does so often enough, but ${me[0]} can also win without that, and ${quiet === "c" ? "a call" : "a check"} earns more.` : "";
   }
   const win = times(m.equity ?? 0);
+  const still = m.later ? " if nobody bets again" : ""; // how often it wins is counted without the bets to come
   const need = m.need === undefined ? "" : times(m.need);
   if (k === "call" && top === "fold") {
     if (m.equity >= m.need) return x.code === "later" ? "If you called because the price is good: for this one bet it is." : "";
@@ -585,8 +586,8 @@ function thought(d, i, x, m, sizeOnly = false) {
     if (over <= 1 - CLEAR) return over < 0.01 ? "" : `If you folded for fear of a better hand: ${over < SAY.few ? "hardly any" : over < 0.3 ? "few" : "fewer than half"} of the hands ${o} ${bets} here beat you.`;
     if (top === "raise" && b && b.eq !== null && m.beats < SAY.half && b.better >= SAY.already && b.fold >= SAY.chance) return `If you folded because you are behind: you do not have to be ahead here, because a raise makes better hands${better(b.folds)} fold.`;
     if (!(m.equity > m.need) || win === need) return "";
-    if (dr) return `If you folded because you have nothing yet: with ${drawn} you win ${win}, and this price needs only ${need}.`;
-    return over >= CLEAR ? `If you folded because most of these hands beat you: that is true, but you win ${win}, and this price needs only ${need}.` : under < 0.33 ? "" : `If you folded because the ${raised(d) ? "raise" : "bet"} looked strong: ${o} ${bets} worse hands${worse(m.theirs)} here too, and this price needs only ${need}.`;
+    if (dr) return `If you folded because you have nothing yet: with ${drawn} you win ${win}${still}, and this price needs only ${need}.`;
+    return over >= CLEAR ? `If you folded because most of these hands beat you: that is true, but you win ${win}${still}, and this price needs only ${need}.` : under < 0.33 ? "" : `If you folded because the ${raised(d) ? "raise" : "bet"} looked strong: ${o} ${bets} worse hands${worse(m.theirs)} here too, and this price needs only ${need}.`;
   }
   if (!b || b.eq === null) return "";
   if (b.beats >= CLEAR) return !m.last && m.check && m.check.bets <= 1 - CLEAR ? `If you checked so that ${o} would bet: mostly it checks too, and worse hands${worse(b.stay)} would have called a bet.` : `If you checked for fear of a better hand: most of the hands that call a bet are worse than yours${worse(b.stay) && `, hands${worse(b.stay)}`}.`;
@@ -596,9 +597,16 @@ function thought(d, i, x, m, sizeOnly = false) {
 }
 /** Letters for the whole answer where it begins with the player's own idea. */
 const ROOM = 285;
+/** What an answer rests on. It is part of the claim and never left out for want of room: the rest gives way. */
+const RESTS = /only pays if you play well after the flop\.$|is not worked out, so this is only part|this is very likely, not certain\.$|^By our own check |so neither is wrong\.$|^This hand is on the edge|^We checked a call against a fold here|^The solver often goes all-in here|gets no grade\.$/;
 /** As much of the older reason as fits: first the sentence on where the hand stands goes, then the last ones. */
 function room(main, left, stands = "") {
   let l = main.split(/(?<=\.) (?=[A-Z0-9])/).filter(Boolean);
+  const held = l.filter((s) => RESTS.test(s));
+  if (held.length && main.length > left) {
+    const short = held.map((s) => s.replace(/^It .*, but the call only pays/, "The call only pays"));
+    return join([room(l.filter((s) => !held.includes(s)).join(" "), left - short.join(" ").length - 15, stands), ...short]);
+  }
   const long = () => l.join(" ").length > left;
   if (long() && stands && l.length > 1 && !/ behind for now, but /.test(stands)) // what a draw can still make is the reason itself
     l = l.filter((s) => s !== stands);
@@ -648,7 +656,7 @@ export function afterRight(d, i, p, opt, idea, less, stands) {
   if (g.close) return p;
   const all = [first, ...more];
   const best = l.trivial ? "" : TELLS.map((re) => all.find((s) => re.test(s))).find(Boolean) || first;
-  const keep = (s) => s === best || /^Our chart |is no mistake|is fine now and then/.test(s);
+  const keep = (s) => s === best || RESTS.test(s) || /^Our chart |is no mistake|is fine now and then/.test(s);
   return { ...p, short: all.filter(keep).join(" ").replace(/^(?:But|So|And) (\w)/, (_, c) => c.toUpperCase()), more: all.filter((s) => !keep(s)).join(" ") };
 }
 /** What the thought has said already does not come again below it. */
@@ -1362,8 +1370,12 @@ function pre(d, i, opt) {
   }
   const more = out && !openEnd(d, i) && (turnedSay(openOf(d)) || (kindOf(d.acts[i]) !== "fold" && levelOf(d))); // there it stands under "The numbers", and there is enough to say
   if (!more) return out;
-  if (said && out.text.length + more.length > ROOM) out.text = out.text.slice(0, out.text.indexOf(said) + said.length);
-  const text = join([out.text, more]);
+  if (said && out.text.length + more.length > ROOM) {
+    const at = out.text.indexOf(said) + said.length;
+    out.text = join([out.text.slice(0, at), room(out.text.slice(at).trim(), ROOM - at - more.length)]);
+  }
+  // With a condition to name as well, the word on the chart is what can be missed: the bars show what it does.
+  const text = join([out.text, said && out.text.length + more.length > 325 && RESTS.test(out.text) ? "" : more]);
   // Too much for a phone: what is known of the raiser's range before the hand itself comes in goes first.
   const range = text.length > 390 && d.meet?.foe ? `${foeRange(d, d.meet)} ` : "";
   return { ...out, text: range.length > 1 ? text.replace(range, "") : text };
@@ -1459,7 +1471,7 @@ function preWords(d, i, opt) {
   if (kindOf(d.acts[i]) === "raise" && r && r.eq !== null && wrong && !m.behind.length && !m.inn.length) {
     const [on, gone] = [duel(m, goOn), duel(m, dropped(d, m, goOn))];
     const why = on.behind >= CLEAR && gone.ahead >= CLEAR ? `Raise, and ${m.foe} folds mostly hands you are ahead of and goes on mostly with hands that are ahead of you.` : on.behind > on.ahead + 0.08 ? `When a raise is called, ${hand} is behind more often than ahead.` : r.eq < 0.5 ? "When a raise is called, you win less than half the time." : "";
-    if (why) return out(join([who, why, "A call keeps the weaker hands in."]), PRE_RULES.call.slice(1));
+    if (why) return out(join([who, why, "A call keeps the weaker hands in.", needsPlay(o) ? "The call only pays if you play well after the flop." : ""]), PRE_RULES.call.slice(1));
   }
   const raised2 = / A raise would leave/.test(x.lead) ? against(d, m, goOn, "If you raise and get called") : "";
   const blind = d.seats[d.hero.seat].name === "BB" && m.raises === 1;

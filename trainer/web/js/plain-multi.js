@@ -490,7 +490,7 @@ function answer(d, i, opt) {
   const out = (code, l, k) => {
     // As much as fits on a phone above the button, the most telling first.
     let text = "";
-    for (const s of l.filter(Boolean)) if (!(/can still raise/.test(text) && /can still raise/.test(s)) && (!text || text.length + s.length < (idea ? 285 : 300))) text = join([text, s]);
+    for (const s of l.filter(Boolean)) if (!(/can still raise/.test(text) && /can still raise/.test(s)) && (!text || /very likely, not certain\.$/.test(s) /* what the answer rests on always stays */ || text.length + s.length < (idea ? 285 : 300))) text = join([text, s]);
     return { text, tip: told(d, `plain multi ${code}`, rules(d, t, k))[1], code };
   };
   if (d.marks) return out("marked", markedText(d, i, t, opt), null);
