@@ -7,7 +7,7 @@ import { guessed, sizeDoubt } from "./engine.js";
 import { openingChart } from "./seats.js";
 import { GRADES, HINT_SAY, isHint, OPEN_LIMP, RARE_SAYS, SEATS, STREETS, actSay, attempt, byKind, counts, grade, ledTurn, offLine, potName, preflopDecision, seatedAt, turnDoubt, TURN_SAYS } from "./model.js";
 import { guessedIn } from "./guessed-answers.js";
-import { Pot, doubtOf } from "./multiway-lib.js";
+import { Pot, doubtOf, notYet } from "./multiway-lib.js";
 import { SLICE, bytes } from "./multiway-solve.js";
 import { act, alive, deal, inBB, legal, pot, publicLog, token } from "./dealer.js";
 import { withNever } from "./close-opens.js";
@@ -617,7 +617,7 @@ export async function gradeCrowd(g, spot, notes, call, ms) {
   if (!mine.length) return;
   const all = (why) => mine.forEach((x) => none(x, why));
   if (!spot.known) return all(CROWD_HINT); // no flop of three players is stored for the table to go by, so for now this is always so
-  if (doubtOf(spot.street, spot.seats.length, true) === null) return all(TOO_MANY); // nothing would be graded, so nothing is solved
+  if (doubtOf(spot.street, spot.seats.length, true) === null) return all(notYet(spot.street, spot.seats.length, true) || TOO_MANY); // nothing would be graded, so nothing is solved
   const line = g.h.log.slice(spot.from).filter((e) => e.street === spot.street).map(token).map(say);
   let pot;
   try {

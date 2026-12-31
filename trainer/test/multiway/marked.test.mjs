@@ -1,6 +1,6 @@
 // The three-way flops on which big mistakes are marked.   node --test trainer/test/multiway/marked.test.mjs
-// The marks are held against the counted costs of both solutions (counted/*.txt.gz: decision, action, hand, then own and exact cost of solution 1 and 2 in % of
-// the pot, "-" where the judge did not look), which were written out by other code than the files of the app. Then every sentence about such a hand.
+// The marks are held against the counted costs of both solutions (counted/*.txt.gz: decision, action, hand, then own and exact cost of solution 1 and 2, then
+// the exact cost with the best play on turn and river, of 1 and 2, in % of the pot, "-" where the judge did not look), which were written out by other code than the files of the app. Then every sentence about such a hand.
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -43,9 +43,14 @@ test("every mark, and only those, is one that both solutions give by the tested 
     const lines = counted(f);
     const way = ways(lines.filter((l) => l.startsWith("# ")).map((l) => l.slice(2)));
     const want = new Set();
+    let gone = 0;
     for (const l of lines) if (!l.startsWith("#")) {
       const [n, a, c, ...x] = l.split(" ");
-      if (!x.includes("-") && +x[0] > 20 && +x[2] > 20 && +x[1] > 10 && +x[3] > 10) want.add(`${n} ${a} ${c}`);
+      assert.equal(x.length, 6);
+      if (x.includes("-") || !(+x[0] > 20 && +x[2] > 20 && +x[1] > 10 && +x[3] > 10)) continue;
+      // Far behind only for a player who plays turn and river badly: no mark.
+      if (+x[4] > 10 && +x[5] > 10) want.add(`${n} ${a} ${c}`);
+      else gone++;
     }
     const pot = await open(f);
     const got = new Set();
@@ -62,6 +67,7 @@ test("every mark, and only those, is one that both solutions give by the tested 
     assert.equal(got.size, want.size, f);
     for (const k of want) assert.ok(got.has(k), `${f} ${k}`);
     assert.ok(want.size > 500);
+    assert.ok(gone > 200, `${f}: ${gone}`);
   }
 });
 
@@ -175,6 +181,67 @@ test("Study says what is marked and what a missing mark means, also for the whol
     assert.ok(Math.abs(most - 100 * ix.find((x) => x.board === f).worst[0]) < 0.051 && most <= 1.5, `${f} ${most}`);
   }
   assert.ok(!G.UNGRADED.open);
+});
+
+test("on every flop the drill has enough hands of each kind left: folding wrong, calling wrong, only raising wrong", async () => {
+  for (const f of FLOPS) {
+    const pot = await open(f);
+    const n = { f: 0, c: 0, r: 0 };
+    const places = { f: 0, c: 0, r: 0 };
+    for (const y of pot.streets[0].nodes) {
+      const v = pot.node(0, y.s);
+      if (!(v.toCall > 0) || v.path.some((i, j) => pot.node(0, v.path.slice(0, j)).mix[i] < 0.04)) continue; // as dealMarked() in multiway.js picks them
+      const reach = v.reach[v.p];
+      const top = Math.max(...reach);
+      const here = { f: 0, c: 0, r: 0 };
+      for (const [c, h] of v.hands) if (reach[c] > top * 0.1) {
+        const l = h.marks.map((i) => v.acts[i].t);
+        const k = l.includes("f") ? (l.includes("c") ? "" : "f") : l.includes("c") ? "c" : l.length ? "r" : "";
+        if (k) here[k]++;
+      }
+      for (const k of Object.keys(n)) (n[k] += here[k]), (places[k] += here[k] >= 6);
+    }
+    if (process.env.SHOW) console.log(f, n, places);
+    assert.ok(n.f > 500 && n.c > 1000 && n.r > 200, `${f} ${JSON.stringify(n)}`);
+    assert.ok(places.f >= 8 && places.c >= 8 && places.r >= 4, `${f} ${JSON.stringify(places)}`);
+  }
+});
+
+test("answers on these flops are never kept or counted, and a mark kept with a chat from before the present rule counts no more", async () => {
+  const SC = await load("tutor-spotcard.js");
+  for (let n = 0; n < 20; n++) {
+    const d = await D.drill("mw-flop").make({});
+    assert.ok(d.rough, "practice.js keeps no answer to such a decision");
+    for (const i of d.acts.keys()) {
+      const a = M.attempt(d, i);
+      assert.equal(a.l, null);
+      assert.ok(G.noLonger(a), "one that came in all the same counts for nothing");
+    }
+    const q = JSON.parse(JSON.stringify(SC.pack(d)));
+    assert.equal(q.mv, 2);
+    const { mv, ...old } = q;
+    for (const i of d.acts.keys()) {
+      assert.equal(SC.gradeOf(q, i).grade, d.marks.includes(i) ? "mistake" : "unsure");
+      assert.deepEqual([SC.gradeOf(old, i).grade, SC.gradeOf(old, i).open, SC.gradeOf(old, i).loss], ["unsure", true, null]);
+      assert.match(SC.costWords(old, i), /^No mark does not mean right/);
+      assert.match(SC.spotSay(old, i), /not marked\. .*Marked here: none/);
+    }
+  }
+});
+
+test("a mark has one severity and no price anywhere, so no cost with the own play later is ever shown", async () => {
+  for (const f of FLOPS) {
+    const pot = await open(f);
+    for (const y of pot.streets[0].nodes) {
+      const v = pot.node(0, y.s);
+      for (const [c, h] of v.hands) {
+        assert.ok(h.ev.every(Number.isNaN));
+        if (!h.marks.length || c % 7) continue;
+        const d = MW.decision(v, [...C.COMBOS[c]].reverse());
+        for (const i of h.marks) { const g = M.grade(d, i); assert.deepEqual([g.grade, g.loss, g.share], ["mistake", null, null]); }
+      }
+    }
+  }
 });
 
 test("the tutor's cards: two plays side by side, and a decision kept with a chat", async () => {
