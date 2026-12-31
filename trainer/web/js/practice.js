@@ -867,16 +867,18 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const bar = h("div.pr-bar");
   const stage = h("div.pr-stage");
   const fb = h("div.pr-side.split-side");
-  // On a phone the rule stands above Next whole, or begins under it: never cut in half by it.
+  // On a phone the rule stands above the solver's shares whole, or begins under them: never cut in half by them.
   const uncut = () => {
     const tip = fb.querySelector(".pr-fb .co-tip");
     if (!tip) return;
     tip.style.marginBlockStart = "";
-    const on = dock.querySelector(".pr-next");
+    const told = dock.querySelector(".told");
+    const on = told ? dock : dock.querySelector(".pr-next");
     if (!on || !root.matches(".done") || !matchMedia("(max-width:760px) and (min-height:501px)").matches) return;
     const [r, end] = [tip.getBoundingClientRect(), on.getBoundingClientRect().top];
     const top = r.top + scrollY;
-    if (top < end && top + r.height > end) tip.style.marginBlockStart = `${Math.ceil(end - top + parseFloat(getComputedStyle(tip).marginBlockStart) + 6)}px`;
+    // offsetTop: where the shares come to rest, they may still be on their way up
+    if (top < end + (told?.offsetTop || 0) && top + r.height > end) tip.style.marginBlockStart = `${Math.ceil(end + (told?.offsetTop || 0) - top + parseFloat(getComputedStyle(tip).marginBlockStart) + 6)}px`;
   };
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => requestAnimationFrame(uncut)).observe(fb); // in the next frame: a change of what is observed, made while it is told of one, is an error to the browser
   const dock = h("div.pr-dock");
