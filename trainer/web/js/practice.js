@@ -646,11 +646,11 @@ const gain = (x, d = 2) => (unit().money ? (x > 0 ? "+" : "") + unit().say(x) : 
 const sixSaid = {}; // the spots at which it was said that the table is smaller than the player's: one for each reason, for this visit
 let skips = 0; // replays skipped by hand in a row
 let allReasons = false; // whether every reason is open, for this visit
-let studied = null; // the answer whose spot was opened in Study, with the run it belongs to: coming back shows it again
+let studied = null; // the answer whose spot was opened in Study, with the run it belongs to: coming back shows it again. Or the summary of a run, kept as it stands: {run, t}
 /** The very spot in Study, with every hand of both players. The practice left open waits (practice-open.js). */
 async function inStudy(d) {
   const o = await import("./tutor-spot.js").then(async (m) => m.studyLink(await m.findSpot({ decision: d }, {}), d.hero?.cards?.length === 2 ? combo(...d.hero.cards) : null)).catch(() => null);
-  if (o) studied = current?.answered?.() || null, go("study", o);
+  if (o) studied = current?.answered?.() || current?.summary?.() || null, go("study", o);
   else toast("This spot cannot be opened in Study.");
 }
 /** Everything about one answer. The solver's shares are on the action tiles (`told`); under the verdict is room for words. `more` holds the buttons that only make sense while practising. */
@@ -1663,6 +1663,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const keep = [...root.children].map((x) => [x, [...x.childNodes]]);
     const was = [root.className, now];
     const at = scrollY;
+    const sides = [stage, fb].map((x) => [x, x.scrollTop]); // on a computer the columns scroll by themselves
     now = on ? { d: e.d, e } : null;
     root.className = "pr split done";
     fill(stage, h("div.pr-spot", h("b", e.d.title), h("span.soft", story(e.d))), pokerTable(e.d));
@@ -1674,6 +1675,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       [root.className, now] = was;
       hush();
       scrollTo(0, at);
+      sides.forEach(([x, y]) => (x.scrollTop = y));
     }))));
     scrollTo(0, 0);
   }
@@ -1828,6 +1830,32 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     answered: () => (over || chosen?.own || !now?.e || hand?.state?.trail?.length > 1 ? null : { e: now.e, mode, drill: chosen?.id, soon: back2.filter((x) => x.d), t: Date.now() }),
     /** What show() needs to go on with this later. A hand from the tutor or the history has no such name. */
     place: () => (over || chosen?.own ? null : { ...(mode === "drill" ? { drill: chosen.id, ...(chosen.everything && { everything: true }) } : { mode, ...(test && { focus: about.id }) }), resume: true }),
+    /** The summary, or an answer opened from it, for the way back from Study: the same elements, so rows stay open and nothing is worked out again. */
+    summary() {
+      if (!over) return null;
+      const at = [root, ...root.querySelectorAll("*")].filter((x) => x.scrollTop > 0).map((x) => [x, x.scrollTop]);
+      const [page, main] = [scrollY, document.getElementById("main")?.scrollTop || 0];
+      const run = {
+        sleep() {
+          calm();
+          document.removeEventListener("keydown", onKey);
+        },
+        wake(to) {
+          el = to;
+          fill(el, root);
+          document.addEventListener("keydown", onKey);
+          const back = () => {
+            if (!root.isConnected) return;
+            at.forEach(([x, y]) => (x.scrollTop = y));
+            document.getElementById("main")?.scrollTo?.(0, main);
+            scrollTo(0, page);
+          };
+          back();
+          requestAnimationFrame(back); // the screen puts itself at its top once more when it is there
+        },
+      };
+      return { run, of: this, t: Date.now() };
+    },
     stop() {
       gone = true;
       ticket++;
@@ -2136,13 +2164,15 @@ export async function show(el, opts = {}) {
     picker(el);
   });
   const mine = pg;
-  const exit = () => mine.close();
+  const exit = () => pg.close(); // of the screen as it is then: a summary outlives a visit to Study
   // Back from Study: the answer again and the run it belongs to, not the list.
   const s = studied && Date.now() - studied.t < 30 * 60000 && !Object.keys(opts).length ? studied : null;
+  if (!s) studied?.of?.stop();
   studied = null;
   if (opts.goal) lookAt(opts.goal);
   const o = s && s.mode !== "daily" && leftOpen();
-  if (opts.mode === "warmup" || s?.mode === "warmup") startWarm(el, exit, s?.mode === "warmup" ? s : undefined);
+  if (s?.run) (current = s.of), s.run.wake(el);
+  else if (opts.mode === "warmup" || s?.mode === "warmup") startWarm(el, exit, s?.mode === "warmup" ? s : undefined);
   else if (s?.mode === "daily" && today().todo.length) startDaily(el, exit, s);
   else if (o && o.mode === s.mode && o.d?.id === s.drill) start(el, { ...o, exit, shows: s });
   else if (opts.attempt) opts.from === "progress" ? review(el, opts.attempt, () => go("progress"), "Back to Progress") : review(el, opts.attempt, exit);
@@ -2188,7 +2218,7 @@ export async function show(el, opts = {}) {
     warming?.abort();
     reopening?.stop.abort();
     reopening = null;
-    current?.stop();
+    studied?.of && studied.of === current ? studied.run.sleep() : current?.stop();
     current = null;
   };
 }
