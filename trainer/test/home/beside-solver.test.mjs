@@ -112,6 +112,9 @@ test("after the flop a decision too close for a grade counts, an estimate or a d
   assert.equal((await flop()).length, 1);
   put({ grade: "unsure", score: 100, loss: null });
   assert.equal((await flop()).length, 0);
+  // A right bet whose size nobody can judge is a bet all the same: without it only the checks would be left, and look like a habit.
+  put({ grade: "unsure", score: 100, loss: null, anySize: true });
+  assert.equal((await flop()).length, 1);
   put({ grade: "best", score: 100, loss: 0 }, { from: "sampled", players: 2 });
   assert.equal((await flop()).length, 0);
 });

@@ -171,7 +171,7 @@ export async function countedOf(x) {
   }
   const before = lineTo(x);
   for (const y of (sureLine(before, { n: x.n, flop: true }) && later(x)) || []) {
-    if (y.street >= from || unsure(y) || !y.g || !y.d?.freq || y.d.limits || (y.g.grade === "unsure" && y.g.near === undefined && !y.g.tied)) continue;
+    if (y.street >= from || unsure(y) || !y.g || !y.d?.freq || y.d.limits || (y.g.grade === "unsure" && y.g.near === undefined && !y.g.tied && !y.g.anySize)) continue;
     if (!isDeep(x, y.at)) { list.deep++; continue; }
     const act = nearest(y.d.acts, x.acts[y.at]);
     if (act >= 0) add({ at: y.at, s: y.street, kind: kindOf(y.d.acts[act]), x: y.d.acts, f: y.d.freq.map((q) => q * 100), place: y.d.acts.some((a) => a.t === "f") ? "facing" : "first" });
