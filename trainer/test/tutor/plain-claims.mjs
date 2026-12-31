@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import { cards as C, load, model } from "./app.mjs";
 import * as pre from "./pre-rules.mjs";
+import { afterLead } from "./after-lead.mjs";
 
 const { openOf } = await load("close-opens.js"); // only for how often the chart itself opens a hand
 
@@ -97,7 +98,7 @@ const later = (t) => t.call.later;
 const G = { folding: "f", calling: "c", checking: "x", betting: "r", raising: "r" };
 const DOES = { folds: "f", calls: "c", checks: "x", bets: "r", raises: "r" };
 /** The same band as in claims.mjs, written down again: better by more than that, and without a grade because other ranges or more bet sizes could change it. */
-const MARKED = [0, 0, 0.04, 0.08];
+const MARKED = [0, 0, 0.04, 0.12];
 const unsettled = (gap, d) => d.street > 1 && !d.limits && gap >= OFF(d) - 1e-6 && gap < MARKED[d.street] + 1e-6;
 /** More than nothing, and less than this solution can be off. */
 const leans = (t, d) => Math.abs(t.gap) >= (d.street === 1 && !d.limits && d.view?.close > 0 ? 0.005 / t.pot : t.gap > 0 ? t.low : t.noise) - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6;
@@ -629,6 +630,8 @@ export const POST = [
   }],
   ["plain: what makes it close", /^What makes it close: more bets can follow\.$/, (m, t, d) => leans(t, d) && t.does === "c" && later(t) && t.call.kept < t.equity - 0.04],
   ["plain: uncertain, two answers", /^Take this answer as uncertain: the solver most often goes for (\S+), yet (\S+) does better in its own sums\.$/, (m, t) => t.gap < -t.noise && G[m[1]] === t.does],
+  ["plain: uncertain after a turn", /^After this turn it is not sure enough who holds what on the river\.$|^So take this answer as uncertain\.$/, (m, t, d) => afterLead(d)],
+  ["plain: uncertain after a turn, what the solver does", /^The solver most often goes for (\S+) here\.$/, (m, t, d) => afterLead(d) && G[m[1]] === t.does],
   ["plain: no lesson", /^There is no lesson in that\.$/, (m, t) => t.gap < -t.noise],
   // After a rare line. What the price settles by itself is worked out in claims.mjs.
   ["plain: far from the price", /^You put in .*, and you win far (more|less) often than that\.$/, (m, t, d) => priceSaid(m.input, d) && t.settled()?.wrong === (m[1] === "more" ? "f" : "c")],

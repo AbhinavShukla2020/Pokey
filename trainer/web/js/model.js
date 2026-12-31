@@ -164,7 +164,7 @@ export const RIVER_RIGHT = 0.3;
  * A river of two players after a turn on which the player who acts first bet, or somebody raised. Who then holds what hangs on the bet sizes the turn was solved with: with ranges from a finer turn 3%
  * of the marks there were false, after other turns half as many, and more time or more sizes on the device do not mend it. So nothing is graded there.
  */
-export const TURN_SAYS = "After this turn it is not sure enough who holds what on the river. So this answer is uncertain and gets no grade.";
+export const TURN_SAYS = "After this turn it is not sure enough who holds what on the river. So take this answer as uncertain.";
 /** The same from what was really done in a hand: `acts` [{street, p, t}] in order. Whoever acts first on the turn is the first player. */
 export const ledTurn = (acts) => {
   const l = acts.filter((x) => x.street === 2);

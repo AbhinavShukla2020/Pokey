@@ -14,10 +14,10 @@ const DAY = 864e5;
 const spot = { s: 3, k: "btn-bb-Kd8c5h|0", d: "river-call", c: [40, 33], b: [46, 24, 13, 2, 7], p: "BB", acts: ["f", "c", "r9"], f: [5, 90, 5], e: [0, 2, 0.4], pot: 10, n: "BB vs BTN, raised pot" };
 const right = { ...spot, a: 1, g: "best", l: 0 };
 const fold = { ...spot, a: 0, g: "blunder", l: 2 };
-// Here the fold is right and the call costs a big blind.
-const other = { ...spot, f: [95, 3, 2], e: [0, -1, -2] };
+// Here the fold is right and the call costs two big blinds, enough to be called wrong on a river (RIVER_WRONG).
+const other = { ...spot, f: [95, 3, 2], e: [0, -2, -3] };
 const wellFolded = { ...other, a: 0, g: "best", l: 0 };
-const badCall = { ...other, a: 1, g: "mistake", l: 1 };
+const badCall = { ...other, a: 1, g: "mistake", l: 2 };
 const ID = "facing-fold-river";
 const focus = { id: ID, title: "Folding too much to bets on the river", at: 100 * DAY };
 const run = (from, l) => l.map((h, i) => ({ ...h, t: from + i * 1000 }));
