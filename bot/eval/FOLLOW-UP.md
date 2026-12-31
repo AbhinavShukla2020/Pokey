@@ -172,6 +172,19 @@ Worst-off player, % of the pot. "Turn part" is what a player wins by changing th
   holds a wide turn back, not only its rounds. T17, narrow, falls with 40 million too: 3.9, 2.1, 0.8%.
 - 4x is 62 s of processor time on T13 and 28 s on T17, natively; a browser was not timed. The rivers solved again come on top.
 
+### Joined play: the other turns at 4x (31 December, seed 1, lines down to 1 in 10 million)
+
+| | T18 | T19 | T20 | T7 | T10 | T15 | T9 | T12 |
+|---|---|---|---|---|---|---|---|---|
+| Rough rivers | 1.65 | 1.59 | 1.92 | 5.00 | 4.14 | 4.75 | 4.96 | 4.45 |
+| **Joined** | 0.73 | 0.55 | 0.65 | 1.44 | 1.36 | 1.32 | 1.24 | **1.51** |
+| Turn part, same player | 0.46 | 0.33 | 0.39 | 1.07 | 0.98 | 0.93 | 0.93 | 1.02 |
+| River part, same player | 0.26 | 0.18 | 0.25 | 0.31 | 0.34 | 0.29 | 0.28 | 0.42 |
+
+**T12 is over the limit (1.51%, the limit is under 1.5%), so 4x has failed**, by its turn part. The four turns with 15 to 30 bb behind (T17 to T20) are far
+under it, the others so far lie between 1.2 and 1.5 (T13: 1.18). The ten unseen turns are not touched with this setting. T8, T11, T14, T16
+and T1 to T6 are still measured, to know where it holds.
+
 ### Stored river 9s8s6d3d2h: a line of its own
 
 Marks truly under the line, against two solves: at 4% 16.4 and 9.6%, at 6% 7.1 and 0.9%. It has 6% now (`OWN_DOUBT`, multiway-lib.js); 89% of its marks
