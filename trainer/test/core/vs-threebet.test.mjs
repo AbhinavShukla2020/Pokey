@@ -67,7 +67,13 @@ test("the drill deals clear hands only, both answers, at six and eight seats", a
     }
     assert.ok(n.call >= 8 && n.fold >= 8, JSON.stringify(n));
   }
-  await assert.rejects(drill.make({ hard: true }), /none fools most/);
+  // One hand fools three of the five players since the values are over all flops: 54s against the big blind.
+  const avoid = new Set();
+  const hard = new Set();
+  await assert.rejects(async () => {
+    for (let go = 0; go < 80; go++) { const d = await drill.make({ hard: true, avoid }); avoid.add(d.sig); if (d.look.hard) hard.add(C.className(C.classOf(...d.hero.cards))); }
+  }, /the one hard hand/);
+  assert.deepEqual([...hard], ["54s"]);
 });
 test("what the summary says of all these hands is true of the file", async () => {
   const { threeSum, TRAP } = await load("three-sum.js");

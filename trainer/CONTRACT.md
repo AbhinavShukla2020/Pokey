@@ -146,6 +146,8 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   **Your table beside the solver:** `countedOf(hand)` gives what was done and the solver's shares for the same cards, `besideSolver()` compares them by kind of spot, `ownLeaks().beside` holds the lines. Limits are those of `lean.js`;
   only lines and flops of `sureLine()` (trust.js) count, where the hand is 100 bb deep in effect, also decisions without a grade, and none of a running session. That somebody folds too rarely, calls or bets too much is told from
   imported hands only: folded hands are seldom entered from memory. A line that says the same as a pattern (`sameThing()`) stands with it. No win rate and no amount per hour is ever shown there.
+* `js/own-again.js`: "Your own spots again" on My hands (`go("more", {page: "again"})`): graded decisions of kept hands dealt once more, mistakes mixed with as many right ones, one a hand. It judges nothing anew: `dealable()` lets a decision in only when `grade()` without sizes says the same of the old play as the kept grade,
+  and `verdictOn()` leaves a raise against a river bet open. `meta/own-again` is `{kind: "own-again", seen: {"<key>|<at>": [time, 1 | 0]}}`, the last 300; no score counts it. `test/home/own-again.test.mjs`, `.cjs`. Where the idea comes from and what else is worth having: `GTOPEN-IDEAS.md`.
 * **Finding hands again.** `js/hand-filter.js` (pure): `entryOf(x, tags)` says what a kept hand can be found by, `find(entries, filter, sort)` which fit and for which decision, `said(filter)` the filter in words, `drillsOf(entry, hit)` drills
   of like spots. `WRONG` are the grades that count as a mistake; close, uncertain and ungraded decisions never do, and a new grade has to be sorted in there. A street and a grade have to meet in one decision. `js/hand-list.js` draws bar, filter and rows
   on My hands; practice answers appear only when asked for. A hand without its answers after the flop is named, not passed over. `js/hand-tags.js` keeps the player's tags.
@@ -252,6 +254,7 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   Old answers to 2 and 3 bb were graded by the list for 2.5 bb: they count only where the list for their size bears the grade out (`otherRaise` in `guessed-answers.js`; newer ones have `fi`). `test/core/bb-sizes.test.mjs` holds all of it to the file.
 * `js/why.js`: `why(d, i) -> {lines, tip, lead, plain}` (`lead`: index of the line that says most), `quiz(d)`, `hint(d)`. No Claude, no page.
   `quiz` asks and answers in words ("about one time in four"); its answers have rules in `post-claims.mjs`.
+  On rivers `js/why-parts.js` adds where the gain of one play over another comes from, hand by hand (`WHY-EXACT.md`): `meet(d)` keeps it as `d.meet.parts`, and `fromParts()` in `plain.js` turns the largest gain and cost into words.
   After the flop the reason comes from `js/because.js` (`meet(d)`, awaited inside `rangeEquity(d)`; `because(d, i)`; `aimOf(b)`, the one
   definition of value, bluff and protection that Study and the tutor also use). Every sentence it can write has a rule in
   `test/tutor/claims.mjs`, which works the numbers out again from the solution; `claims.test.mjs` fails on a false sentence and on one
