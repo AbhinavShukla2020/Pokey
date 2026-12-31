@@ -1183,7 +1183,7 @@ async function readyDeal(d, opt) {
         q.howMuch = s.of;
       }
       had.add(x.name);
-      return withLook(Object.assign(q, { ready: true, ...(again && { again }) }), opt, aim);
+      return withLook(Object.assign(q, { ready: true, pack: x, ...(again && { again }) }), opt, aim);
     } catch (e) {
       if (opt.signal?.aborted) throw new Error("cancelled");
       if (e.missing) return null; // no connection: the search here goes on
@@ -1191,6 +1191,17 @@ async function readyDeal(d, opt) {
     }
   }
   return null;
+}
+/** The solution of a decision that was let go of in a long run (`Run.lighten` in practice.js), put back: a hand solved ahead from its file, any other solved again. */
+export async function relive(d, a) {
+  if (d.pack) {
+    const tree = await bookOf(d.entry);
+    give(tree, await readyStreets(d.pack), suitsOf(parse(flops().find((e) => e.id === d.pack.f).board), parse(d.entry.board)));
+    for (let i = 0; i <= d.steps.length; i++) if (typeof d.steps[i] !== "string") await tree.node(d.steps.slice(0, i));
+    return Object.assign(d, { tree });
+  }
+  const x = await replay(a);
+  return Object.assign(d, { tree: x.tree, steps: x.steps }); // what was on screen, view and grade, stays
 }
 // What the player waits for goes ahead of the queue; everything else takes its turn.
 const deal = (d, opt) => flopsIn.then(() => readyDeal(d, opt)).then((x) => x || (d.packed ? Promise.reject(new Error("These hands could not be loaded. Check the connection and try again.")) : atOnce(d, opt) ? postflopDeal(d, opt) : opt.now ? first(() => postflopDeal(d, opt)) : inLane(() => postflopDeal(d, opt))));

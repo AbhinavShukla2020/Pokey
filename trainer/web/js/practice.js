@@ -20,7 +20,7 @@ import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, averaged, evOf, evOfRun, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
 import { turnParts } from "./why-parts.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, drill, flops, isSure, tableNow, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, drill, flops, isSure, tableNow, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, relive, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { dealWhole, wholeFrom } from "./whole-hand.js";
 import { goesOn, lessonOf, lowGame, storyOf } from "./hand-line.js";
 import { JUDGEMENT, isLive } from "./low-stakes.js";
@@ -417,7 +417,7 @@ class Run {
   /** A turn or river keeps 1 to 3 MB of its solution, which a long run piled up. What can still be opened keeps it: the last hands, the worst and those with a reason given. */
   lighten() {
     const worst = new Set(this.all.filter((e) => e.g.score < 100).sort((a, b) => a.g.score - b.g.score || (b.g.loss || 0) - (a.g.loss || 0)).slice(0, 30));
-    for (const e of this.all.slice(0, -20)) if (e.d.tree && !e.think && !worst.has(e)) e.d.tree = null;
+    for (const e of this.all.slice(0, -20)) if (e.d.tree && !e.think && !worst.has(e)) Object.assign(e.d, { tree: null }), (e.light = true);
   }
   add(d, i, extra) {
     const g = gradeAnswer(d, i, { simple: extra?.sm });
@@ -1651,6 +1651,14 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     h("span.num", { class: judged(e) ? tone(e.g) : "soft" }, !counts(e.g) ? labelOf(e.g) : !judged(e) && !e.d.rough ? "Not graded" : e.g.close && !closeSize(e.d, e.i, e.g) ? "Close" : labelOf(e.g), h("small", e.g.loss > 0.004 && !e.d.rough && !e.d.proxy ? gain(-e.g.loss) : "")))));
   /** One answer once more. `on`: what comes after it, in place of the way back. */
   function reopen(e, on) {
+    if (e.light) {
+      // Its solution was let go of (Run.lighten): it comes back first, so that the tutor and Study have what they had. Without it the answer still opens.
+      if (e.light === "coming") return;
+      e.light = "coming";
+      const say = setTimeout(() => toast("Opening the hand"), 300);
+      const open = () => (clearTimeout(say), (e.light = false), root.isConnected && !gone && reopen(e, on));
+      return void relive(e.d, e.a).then(open, open);
+    }
     if (e.bare) return void whole(e).then(() => root.isConnected && !gone && reopen(e), () => toast("This hand cannot be opened."));
     const keep = [...root.children].map((x) => [x, [...x.childNodes]]);
     const was = [root.className, now];
