@@ -447,6 +447,8 @@ export function unseen(entries, flops = []) {
   }
   return (e) => !rests.has(canon(e.board));
 }
+/** A flop with its turn, as `opt.turns` names those that were dealt before: the same in all suits, whatever came on the river. `board`: names of the cards. */
+export const turnName = (board) => canon(board.slice(0, 6)) + canon(board.slice(0, 8));
 /** Is the way to this flop one the solver is sure of? Told at six seats where that can be done, since the rule is about those. */
 const sureFlop = (e) => ((x) => sureLine(x.line, { n: x.players, flop: true, stack: depthOf(x) }))(tellAt({ who: "", seats: [], ...e }, 6) || e);
 /** Which side raised last before the flop: 0 out of position, 1 in position, null in a limped pot. */
@@ -631,7 +633,8 @@ export async function stock(d, opt = {}) {
 /**
  * Play a solved flop from its start to a decision of player `p` that the plan is after, each action about as often as the solver takes it.
  * {steps, n}, or null when this try led elsewhere. `what.turn(flop, card)`: the only turn cards wanted. `pace`: "hurry" gives up rather than
- * have a turn solved, "fast" takes turns that are solved.
+ * have a turn solved, "fast" takes turns that are solved. `how.turns`: names (turnName) of flops with a turn that the player has had; another card comes
+ * while there is one.
  */
 async function playTo(what, tree, p, street, how, pace = "") {
   const { plan } = what;
@@ -656,8 +659,10 @@ async function playTo(what, tree, p, street, how, pace = "") {
     trail.push({ street: n.street, p: n.player, a: n.acts[i] });
     steps = [...steps, i];
     if (n.next(i) === "card") {
-      const deck = tree.deck(n.board).filter((c) => !what.turn || n.street !== 1 || what.turn(n.board, c)).map(name);
-      if (!deck.length) break;
+      const all = tree.deck(n.board).filter((c) => !what.turn || n.street !== 1 || what.turn(n.board, c)).map(name);
+      if (!all.length) break;
+      const news = how.turns?.size && n.street === 1 ? all.filter((c) => !how.turns.has(turnName(n.board.map(name).join("") + c))) : all;
+      const deck = news.length ? news : all;
       const ready = deck.filter((c) => tree.has([...steps, c]));
       // In a hurry, stay with lines that need no turn solving for as long as there are some.
       if (pace === "hurry" && n.street === 1 && !ready.length) break;
@@ -699,7 +704,7 @@ const NO_FLOPS = "There is no solved flop for these spots yet. More are being so
 async function postflopDeal(what, opt) {
   const { id, plan, hands } = what;
   let why = "";
-  const how = { signal: opt.signal, now: opt.now, onProgress: opt.onProgress };
+  const how = { signal: opt.signal, now: opt.now, onProgress: opt.onProgress, turns: opt.turns };
   await opened;
   await looseThreeBets();
   await tableKnown();

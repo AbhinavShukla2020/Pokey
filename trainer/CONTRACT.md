@@ -614,6 +614,7 @@ Tests: `test/tutor/teach.test.mjs`, `test/tutor/teach.cjs` (browser), `test/tuto
 * With most hands on the flop a bet and a check are both right, so grades hardly notice somebody who always bets or always checks. `leanOf(answers)` counts the bets against the solver's own frequencies
   for the same hands. It needs the answers without a grade too: `flatten(sessions, { all: true })`. No grade, score or stored field depends on it.
 * Where a score or praise stands (the run, its summary, the list of drills, Progress, Home, the facts for the tutor), the lean is said as well. New praise has to ask it first.
+* Turns are not dealt twice: `opt.turns` holds the flops with a turn (`turnName()`, the same in all suits) of the last 1,500 turn and river answers, and `playTo()` in `drills.js` draws another card while the flop has one. By chance 7.4% of a thousand turn and river questions had a flop and turn that were there before, now none (`bot/eval/later-streets-deal.mjs`, tests `test/practice/turn-again.test.*`). Turns and rivers after a flop that is not stored stay without a grade: `bot/eval/LATER-STREETS.md`.
 * `cbet-ip` deals about 3 in 10 spots from hands where a bet, or a check, is graded wrong (`sharpBets` in `hands.js`). So its spots are no fair sample of flops: never use them for an average.
 * Tests: `test/practice/lean.test.mjs` and `.cjs`. `test/practice/habits.mjs` measures what blind habits score, `habits-table.mjs` prints it.
 
