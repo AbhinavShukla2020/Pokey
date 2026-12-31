@@ -31,10 +31,16 @@ func answer(_ v: [String: Any]) {
 final class Sheet: NSObject, URLSessionTaskDelegate {
     let scheme: String
     var back: ((URL?) -> Void)?
+    var cookies: [String: String] = [:]
     init(_ s: String, _ b: @escaping (URL?) -> Void) { (scheme, back) = (s, b) }
     func end(_ u: URL?) { DispatchQueue.main.async { self.back?(u); self.back = nil } }
     func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection r: HTTPURLResponse, newRequest n: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         if n.url?.scheme == scheme { end(n.url); return completionHandler(nil) }
+        // A browser sends a Lax cookie along when Google leads back to the site; URLSession by itself does not, so it is done by hand.
+        if let c = r.value(forHTTPHeaderField: "Set-Cookie")?.split(separator: ";").first { cookies[r.url!.host!] = String(c) }
+        var n = n
+        n.httpShouldHandleCookies = false
+        n.setValue(cookies[n.url!.host!], forHTTPHeaderField: "Cookie")
         completionHandler(n)
     }
 }

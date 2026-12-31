@@ -403,8 +403,8 @@ test("Continue with Google goes through the phone's sheet, and the page asks wha
   const { start: serve } = await import("../../server/test/help.js");
   const { fakeGoogle } = await import("../../server/test/google.js");
   const g = await fakeGoogle(t);
-  const s = await serve(t, { env: { REQUIRE_ACCOUNT: "1", OWNER_EMAILS: "ana@example.com" }, change: (c) => g.into(c, "http://127.0.0.1:1") });
-  s.cfg.google.redirect = s.base + "/api/google/callback"; // the port is known only now
+  const port = await new Promise((r) => { const x = http.createServer().listen(0, "127.0.0.1", () => { const p = x.address().port; x.close(() => r(p)); }); });
+  const s = await serve(t, { port, env: { REQUIRE_ACCOUNT: "1", OWNER_EMAILS: "ana@example.com" }, change: (c) => g.into(c, `http://127.0.0.1:${port}`) });
   const a = await open(t);
   await a.js(`(await import("${at("store")}")).put("sessions", "s1", { start: 1, hands: [1] }); return 1`);
   await a.send({ do: "server", address: s.base });
@@ -419,7 +419,7 @@ test("Continue with Google goes through the phone's sheet, and the page asks wha
   await a.until(`return document.body.innerText.includes("You left Google before finishing")`);
   await a.send({ do: "closes", on: false });
   await press();
-  await a.until(`return !!document.querySelector('.acc input[name="accept"]')`);
+  await a.until(`return document.querySelector(".acc")?.innerText.includes("You are joining as")`);
   await a.js(`document.querySelector('.acc input[name="accept"]').click(); document.querySelector(".acc form button[type=submit]").click(); return 1`);
   await a.until(`const s = await import("${at("store")}"); return s.status.state === "synced" && !s.status.pending && !!s.get("sessions", "s1")`);
   assert.equal(await a.js(`return document.cookie`), "");

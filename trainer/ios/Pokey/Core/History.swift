@@ -153,7 +153,7 @@ final class History {
         do {
             for (kind, id, read) in docs {
                 var doc = read
-                guard id.range(of: "^[A-Za-z0-9_-]{1,128}$", options: .regularExpression) != nil else { kept += 1; continue }
+                guard !id.isEmpty else { continue }
                 let name = "pokey\(side):\(kind):\(id)", mark = "pokey-dirty\(side):\(kind)/\(id)"
                 let here = get(name).flatMap { Self.object($0) == nil ? nil : $0 }
                 if moving, kind == "meta", ["settings", "profile", "plan"].contains(id) {
