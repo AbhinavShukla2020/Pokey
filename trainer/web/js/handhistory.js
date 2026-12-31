@@ -24,7 +24,7 @@ import { plainly } from "./finding-words.js";
 import { finding } from "./patterns.js";
 import { studyOpts } from "./study-hand.js";
 import { openPlayed } from "./tutor-played.js";
-import { changeNote, current, differs, dropNote, hours, lasted, noteOf, notes, sessions, tableOf, toFinish, told } from "./notes.js";
+import { changeNote, current, differs, dropNote, held, hours, lasted, noteOf, notes, sessions, tableOf, toFinish, told } from "./notes.js";
 import { noteRows } from "./note-rows.js";
 import { quickNote } from "./quick-note.js";
 import { handList, resetList, tagEditor } from "./hand-list.js";
@@ -160,7 +160,7 @@ export function show(root, { key, open, close, exit = close }) {
         habits.hidden = narrow || !habits.firstChild;
         chores.hidden = narrow || !chores.firstChild;
         if (same && talk.firstChild) return;
-        fill(talk, l.length > 1 && importedButton(l));
+        ((free) => fill(talk, free.length > 1 && importedButton(free)))(l.filter((x) => !held(x)));
         fill(wipe, (l.length > 0 || !narrow) && del());
       },
     });
@@ -303,7 +303,8 @@ export function show(root, { key, open, close, exit = close }) {
     jumps.hidden = jumps.children.length < 2;
     addEventListener("keydown", keys);
     const pre = h("div.stackv", h("p.soft", "Asking the solver."));
-    judge(hand).then(async (v) => {
+    const waits = held(hand);
+    !waits && judge(hand).then(async (v) => {
       // Why, in words, as under an answer in Practice.
       for (const x of v) if (x.grade && (counts(x.grade) || x.grade.tied) && x.said === undefined) x.said = await reason(x.decision, x.chosen).catch(() => null);
       return v;
@@ -311,16 +312,17 @@ export function show(root, { key, open, close, exit = close }) {
     // The solver works on the flop by itself while the rest is read. A hand it cannot follow, with a straddle for one, is only compared by its ranges.
     const own = fromHistory(hand);
     const jot = noteOf(keyOf(hand));
-    const after = own.hand ? solved(hand, own.hand, (k) => move(k)) : { el: h("div.stackv", h("p", own.error), hand.site !== OWN && post(hand, st)) };
+    const after = waits ? {} : own.hand ? solved(hand, own.hand, (k) => move(k)) : { el: h("div.stackv", h("p", own.error), hand.site !== OWN && post(hand, st)) };
     stop = () => (removeEventListener("keydown", keys), after.leave?.(), (was = { key: keyOf(hand), at: Date.now() }));
     const back = h("button.btn.quiet.small.back", { type: "button", onclick: close }, icon("M15 5l-7 7 7 7"), "All hands");
     fill(root, h("div.hh-room.split",
       h("div.hh-main", h("div.hh-bar", back, h("h1.hand-title", cardRow(hand.cards, { small: true }), "in " + names[hand.hero])),
         table, h("div.hh-dock", say, jumps, h("div.hh-steps", prev, range, next))),
       h("div.split-side.hh-side",
-        walk(hand), h("div.hh-total", jot && h("p.soft", h("b", "Your note: "), told(jot).join(" ") || "only your cards."), hand.net !== null && h("b", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "" }, won(hand)), h("p.soft", `${hand.site}, ${stakes(hand)}, ${u.money ? `${u.chips(hand.stacks[hand.hero])} in front of you` : `${bb(hand.stacks[hand.hero])} bb deep`}`),
+        !waits && walk(hand), h("div.hh-total", jot && h("p.soft", h("b", "Your note: "), told(jot).join(" ") || "only your cards."), hand.net !== null && h("b", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "" }, won(hand)), h("p.soft", `${hand.site}, ${stakes(hand)}, ${u.money ? `${u.chips(hand.stacks[hand.hero])} in front of you` : `${bb(hand.stacks[hand.hero])} bb deep`}`),
           hand.unsure?.length > 0 && h("p.soft", `Guessed: ${hand.unsure.join("; ")}. ${hand.unsure.some((t) => /^The suit/.test(t)) ? `Suits were chosen so that they make no flush, which you would have remembered.${hand.unsure.some((t) => !/^The suit/.test(t)) ? " Another size could change the answer." : ""}` : "Another size could change the answer."}`)),
-        h("section", h("h2", "Before the flop"), pre), h("section", h("h2", "After the flop"), after.el), h("section.hh-tags", { "aria-label": "Tags" }, h("h2", "Tags"), tagEditor(keyOf(hand))))));
+        waits ? h("section.hh-held", h("h2", "Judged after the session"), h("p", "You are still playing, so Pokey says nothing about this hand yet. It is for before and after the table, never for a hand in progress. The hand is kept."), h("button.btn", { type: "button", onclick: () => open("live", true) }, "To the session"))
+          : [h("section", h("h2", "Before the flop"), pre), h("section", h("h2", "After the flop"), after.el)], h("section.hh-tags", { "aria-label": "Tags" }, h("h2", "Tags"), tagEditor(keyOf(hand))))));
     move(at);
   }
 

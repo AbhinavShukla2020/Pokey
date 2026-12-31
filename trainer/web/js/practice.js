@@ -24,6 +24,8 @@ import { goesOn, lessonOf, storyOf } from "./hand-line.js";
 import { boardName as ranksOf, pairDrill } from "./flop-pairs.js";
 import { handSum, oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
+import { begin as beginWarm, tick as tickWarm, warmLeft, warmPlan } from "./warmup.js";
+import { current as playingLive } from "./notes.js";
 import { questionOf, record } from "./range-questions.js";
 import { inOrder, nextCard, putOff } from "./review-cards.js";
 import { coachPanel, sessionPanel } from "./coach.js";
@@ -816,14 +818,14 @@ const NAMES = { endless: "Endless", review: "Review", hand: "Full hand", ranges:
 function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: left, brought, shows }) {
   const test = mode === "retest"; // nothing but its own spots: no hints, no look-alikes, no later streets
   const run = new Run(mode === "hand" ? "full-hand" : mode === "drill" ? chosen.id : mode, mode, about);
-  const length = test ? SPOTS : mode === "daily" ? todo.length : mode === "review" || mode === "hand" ? 0 : chosen?.again || settings().setLength || 0;
+  const length = test ? SPOTS : mode === "daily" || mode === "warmup" ? todo.length : mode === "review" || mode === "hand" ? 0 : chosen?.again || settings().setLength || 0;
   const broken = test && cutShort(about);
   // Answers go into a session of their own from here on: the run may have been left on another device (as in play.js).
   if (left && !test) Object.assign(run, answersBefore(left), { streak: left.streak || 0 });
   const ids = new Set(left && !test ? left.ids : []);
   if (broken) Object.assign(run, { id: broken.id, start: broken.start, hands: [...broken.hands] });
   // With a question still open the rest begins after it.
-  const deal = (open) => ({ hand: () => null, endless: mixFeed, review: () => reviewFeed(open?.card), ranges: rangeFeed, daily: () => dailyFeed(open?.item ? without(todo, open.item) : todo), drill: () => drillFeed(chosen), retest: () => retestFeed(about.id, run.hands.length + (open ? 1 : 0)) })[mode]();
+  const deal = (open) => ({ hand: () => null, endless: mixFeed, review: () => reviewFeed(open?.card), ranges: rangeFeed, daily: () => dailyFeed(open?.item ? without(todo, open.item) : todo), warmup: () => dailyFeed(todo), drill: () => drillFeed(chosen), retest: () => retestFeed(about.id, run.hands.length + (open ? 1 : 0)) })[mode]();
   let feed = deal(left?.q?.more);
   const earlier = mode === "daily" ? today().done : 0; // done before the session was left and opened again
   let count = test ? run.hands.length : left?.count || 0; // spots so far; the later streets of a hand played on belong to the spot it began with
@@ -996,7 +998,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const dealAll = () => (gone = true, start(el, { mode, d: wider(chosen), title, exit }));
   /** The run as it stands, with the question on screen, for whoever leaves now. A hand from the tutor or the history cannot be named. */
   function keep(d) {
-    if (chosen?.own) return;
+    if (chosen?.own || mode === "warmup") return; // a warm-up keeps what is left of it (warmup.js)
     if (run.hands.length || run.asks.length) ids.add(run.id);
     keepOpen({ mode, count, streak: run.streak, ids: [...ids], ...(mode === "drill" && { drill: chosen.id, ...(chosen.everything && { everything: true }) }), ...(test && { focus: about.id, since: about.at }), ...(date && { date }) }, d);
   }
@@ -1140,7 +1142,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     if (settings().autoNext && e.right && !last) auto = setTimeout(onward, 1600);
   }
   /** Today's list gets shorter with every answer, so a session can be left and picked up again. */
-  const note = (d, right) => mode === "daily" && d.item && tickOff(d.item, right, date);
+  const note = (d, right) => mode === "warmup" ? d.item && tickWarm(without(warmLeft()?.todo || [], d.item)) : mode === "daily" && d.item && tickOff(d.item, right, date);
   /** While the player thinks: the figures that matter, how it came to this, and how the day is going. */
   const wideHint = (d) => {
     const me = d.seats[d.hero.seat];
@@ -1527,7 +1529,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     ticket++;
     feed?.stop();
     dropHand();
-    if (count && !chosen?.own) dropOpen(mode);
+    if (count && !chosen?.own && mode !== "warmup") dropOpen(mode);
     if (!count || !(run.all.length + run.asked.length)) {
       exit();
       if (test && !count && feed.done) toast("No spots of this kind could be dealt just now. The re-test stays on offer.");
@@ -1541,7 +1543,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const by = new Map();
     const asked = run.asked.length;
     const right2 = run.asked.filter((e) => e.right).length;
-    fill(bar, h("h1", mode === "daily" ? (length && count >= length ? "Today's session is done" : "So far today") : "Summary"));
+    fill(bar, h("h1", mode === "daily" ? (length && count >= length ? "Today's session is done" : "So far today") : mode === "warmup" && count >= length ? "You are warmed up" : "Summary"));
     if (!run.all.length) {
       fill(stage, h("div.pr-sum", h("div", h("b.num", `${right2} of ${asked}`), h("span", "right"))));
       fill(fb, h("div.stackv", h("h2", "What to look at"), run.asked.filter((e) => !e.right).slice(0, 12).map((e) => h("p", h("b", e.q.title), ". ", e.q.after[0])), right2 === asked && h("p.soft", "Every answer was right.")));
@@ -1549,7 +1551,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       return;
     }
     // Today's session may have been played in parts, and a re-test cut short: the summary covers all of them.
-    const parts = test ? [store.get("sessions", run.id)].filter(Boolean) : mode === "daily" ? store.all("sessions").filter((x) => x.mode === "daily" && day(x.start) === date) : [];
+    const parts = test || mode === "warmup" ? [store.get("sessions", run.id)].filter(Boolean) : mode === "daily" ? store.all("sessions").filter((x) => x.mode === "daily" && day(x.start) === date) : [];
     const part = flatten(parts);
     const said = parts.flatMap((x) => x.asks || []);
     const one = part.length > 0 && oneThing(part, DRILLS);
@@ -1571,7 +1573,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const byDrill = by.size > 1 && h("div.stackv", h("h2", "By drill"), h("div.pr-table", [...by].map(([id, es]) => [id, es, sum(es.map((x) => x[1])) / es.length]).sort((a, b) => a[2] - b[2])
       .map(([id, es, s]) => h("div", h("span", nameOf(id)), h("span.num.soft", plural(es.length, "spot")), h("b.num", String(Math.round(s)))))));
     const narrow = matchMedia("(max-width:760px)").matches;
-    fill(stage, test && testView(about.id), lean && leanPanel(lean), mode === "daily" && !(lean && !one) && workOn(one, length && count >= length, { graded: rows.length, open: unsure > 0 || !run.all.every(judged), harder }), h("div.pr-sum",
+    fill(stage, test && testView(about.id), lean && leanPanel(lean), mode === "warmup" && h("div.panel.pr-work", h("h2", one ? "One thing to take to the table" : "Ready"), h("p", one ? unit().text(`${nameOf(one.drill)}: ${lower(one.text)}`) : "Nothing went wrong that is worth thinking about tonight."), h("p.soft", "Ten hands are a warm-up, not a test. The score says nothing about how tonight will go.")),
+      mode === "daily" && !(lean && !one) && workOn(one, length && count >= length, { graded: rows.length, open: unsure > 0 || !run.all.every(judged), harder }), h("div.pr-sum",
       h("div", h("b.num", mean(rows)), h("span", "score out of 100")),
       h("div", h("b.num", String(rows.length)), h("span", rows.length === 1 ? "spot" : "spots")),
       h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right")),
@@ -1584,7 +1587,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       run.all.some((e) => e.d.marks) && h("p.soft", `Three-way flops are not in the score, because only big mistakes are marked there. You made ${plural(run.all.filter((e) => e.d.marks && counts(e.g)).length, "marked mistake")} in ${plural(run.all.filter((e) => e.d.marks).length, "spot")}.`),
       seats.length > 0 && h("div.stackv.pr-seatsum", h("h2", "How often you folded"), h("p", seatsSum(seats)), h("div.pr-table", seats.map((x) => h("div", h("span", `Against ${x.seat}`), h("span.num.soft", `solver about ${x.solver}`), h("b.num", `${x.folds} of ${x.n}`))))),
       !narrow && byDrill);
-    lookBack = mode === "daily" || chosen?.again ? null : sessionPanel(fresh(), { lean, nameOf, onDrill: (id) => drill(id) && go("practice", { drill: id }) });
+    lookBack = mode === "daily" || mode === "warmup" || chosen?.again ? null : sessionPanel(fresh(), { lean, nameOf, onDrill: (id) => drill(id) && go("practice", { drill: id }) });
     // One verdict is enough when the session above already says that nothing stood out.
     const quiet = mode === "daily" && !wrong.length && length && count >= length;
     fill(fb, reasonsPanel(run.all, (es) => list(es)), lookBack?.el, !quiet && h("div.stackv", h("h2", wrong.length ? "Worth another look" : !graded ? "Nothing was graded" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : lean ? "No single answer to fix" : "Nothing to fix"),
@@ -1596,7 +1599,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       const on = btn(".main", more ? `Carry on, ${more} left` : "Play on in the endless mix", () => (gone = true, more ? startDaily(el, exit) : start(el, { mode: "endless", title: "Endless", exit })));
       fill(dock, on, btn("", "All drills", exit));
       if (!more) upNext(on, () => (gone = true));
-    } else if (test) fill(dock, btn(".main", "See your progress", () => (gone = true, go("progress"))), btn("", "All drills", exit));
+    } else if (mode === "warmup") fill(dock, count < length ? btn(".main", `Carry on, ${length - count} left`, () => (gone = true, startWarm(el, exit))) : btn(".main", playingLive() ? "To your session" : "Start the session", () => (gone = true, go("more", { page: "live" }))), btn("", "All drills", exit));
+    else if (test) fill(dock, btn(".main", "See your progress", () => (gone = true, go("progress"))), btn("", "All drills", exit));
     else if (chosen?.again) fill(dock, btn(".main", "Endless practice", () => (gone = true, start(el, { mode: "endless", title: "Endless", exit }))), btn("", "All drills", exit));
     else fill(dock, btn(".main", "Go again", () => (gone = true, start(el, { mode, d: chosen, title, exit }))), btn("", "All drills", exit));
     scrollTo(0, 0);
@@ -1977,6 +1981,24 @@ async function review(el, a, exit, back = "Back to practice") {
     fill(el, h("div.load", h("h2", "This hand cannot be opened"), h("p", e.message), btn("", back, exit)));
   }
 }
+/** Ten hands before a live session (warmup.js): the one that was left, or a new one. The player's own hands are asked for a moment at most. */
+function startWarm(el, exit, shows) {
+  const run = (w) => start(el, { mode: "warmup", title: "Warm-up", exit, todo: w.todo, shows });
+  const left = warmLeft();
+  if (left) return run(left);
+  current?.stop();
+  let gone = false;
+  const mine = (current = { place: () => ({ mode: "warmup" }), stop: () => (gone = true) });
+  fill(el, waitShape("Warm-up", "Choosing your ten hands."));
+  const own = import("./own-hands.js").then((m) => m.ownLeaks()).then((o) => [...o.leaks, ...o.early.map((l) => ({ ...l, early: true }))]).catch(() => []);
+  Promise.race([own, new Promise((r) => setTimeout(r, 2500, []))]).then((leaks) => {
+    if (gone || current !== mine) return;
+    const sessions = store.all("sessions");
+    const found = analyse(sessions);
+    const made = warmPlan(profile(sessions, found), dueCards(found).filter((c) => !isWide(c.attempt)), within(DRILLS), ALIKE, leaks);
+    made.todo.length ? run(beginWarm(made)) : start(el, { mode: "endless", title: "Endless", exit });
+  });
+}
 /** The skill test (skill-view.js), which stores its answers apart from all others. */
 function skill(el, exit) {
   warming?.abort();
@@ -1993,7 +2015,7 @@ function skill(el, exit) {
 }
 
 /**
- * opts: {mode: "daily"} for today's session | {mode: "ranges"} | {mode: "skill"} for the skill test | {mode: "retest", focus: id of a weakness} | {drill: id, everything: of a custom one also what the solver is less sure of} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
+ * opts: {mode: "daily"} for today's session | {mode: "warmup"} for ten hands before a live session | {mode: "ranges"} | {mode: "skill"} for the skill test | {mode: "retest", focus: id of a weakness} | {drill: id, everything: of a custom one also what the solver is less sure of} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
  */
 export async function show(el, opts = {}) {
   offer(); // the choice may have come from another device
@@ -2009,7 +2031,8 @@ export async function show(el, opts = {}) {
   const s = studied && Date.now() - studied.t < 30 * 60000 && !Object.keys(opts).length ? studied : null;
   studied = null;
   const o = s && s.mode !== "daily" && leftOpen();
-  if (s?.mode === "daily" && today().todo.length) startDaily(el, exit, s);
+  if (opts.mode === "warmup" || s?.mode === "warmup") startWarm(el, exit, s?.mode === "warmup" ? s : undefined);
+  else if (s?.mode === "daily" && today().todo.length) startDaily(el, exit, s);
   else if (o && o.mode === s.mode && o.d?.id === s.drill) start(el, { ...o, exit, shows: s });
   else if (opts.attempt) review(el, opts.attempt, exit);
   else if (opts.mode === "daily") startDaily(el, exit);

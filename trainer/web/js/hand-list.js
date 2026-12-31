@@ -14,6 +14,7 @@ import { flatten } from "./leaks.js";
 import { drillFor } from "./learn.js";
 import { spotName } from "./hhparse.js";
 import { unit } from "./setup.js";
+import { held } from "./notes.js";
 import { grades, later, mine, rankOf, solvable } from "./own-hands.js";
 import { openPlayed } from "./tutor-played.js";
 import { PARTS, SORTS, SUGGESTED, TAGS_MOST, TAG_MOST, TIMES, WRONG, drillsFor, drillsOf, entryOf, find, fits, flip, handsIn, isEmpty, needsGrades, practisedOf, said, sameTag, tidyTag, verdictOf, without } from "./hand-filter.js";
@@ -237,7 +238,7 @@ export function handList(all, { kit, changed = () => {}, work, back = null }) {
     };
     const close = () => under.hidden || toggle();
     const front = h("button.hand-row", { type: "button", ...(e.m && { "aria-expanded": "false" }), onclick: () => (e.m ? toggle() : kit.open(e.key)) }, cardRow(e.x ? e.x.cards : e.m.c, { small: true }), h("span.grow", h("b", title), sub),
-      h("span.hand-end", e.x && kit.money(e.x), hit ? kit.badge(hit, street) : e.list && (e.list.length || e.m || at !== undefined) ? h("span.soft", "Not graded") : null, price));
+      h("span.hand-end", e.x && kit.money(e.x), hit ? kit.badge(hit, street) : e.list && (e.list.length || e.m || at !== undefined) ? h("span.soft", e.x && held(e.x) ? "After the session" : "Not graded") : null, price));
     const dots = h("button.hf-dots", { type: "button", "aria-expanded": "false", "aria-label": "Tutor, drill and tags", onclick: toggle }, icon(DOTS));
     add(li, [front, dots, under]);
     return li;
