@@ -50,7 +50,7 @@ test("a plan made on them is left at once, and its weakness is not kept as one t
   const old = { ...plan.makePlan(x), leak: "facing-call-river", leakTitle: "Calling bets too often on the river", made: 1e12 + 1e5 };
   delete old.wish;
   const why = plan.outdated(old, x);
-  assert.match(why || "", /picked because habits fail/);
+  assert.match(why || "", /^“Calling bets too often on the river” was a false alarm/);
   assert.ok(!plan.focusesOf(plan.nextPlan(old, x, why)).some((f) => f.id === "facing-call-river"));
 });
 
@@ -60,4 +60,22 @@ test("a hand is an exception when its kind mostly plays otherwise", () => {
   assert.ok(isException(d([1, 0], [51, 46]))); // top pair that folds a river
   assert.ok(!isException(d([0, 1], [51, 46])));
   assert.ok(!isException({ ...d([1, 0], [51, 46]), multi: true }));
+});
+
+test("a tutor note that rests on them is not told to the tutor, and stays where it is", async () => {
+  const N = await import("../../web/js/coach-notes.js");
+  const store = await import("../../web/js/store.js");
+  const hands = (o) => rivers.slice(0, 8).map((x, i) => called(x, i, o?.(x)));
+  const note = { id: "facing-c3", t: 1e12 + 100, text: "Calling bets you could let go or raise on the river: 8 of 8 spots in one run", drill: "river-call" };
+  const other = (x) => ({ k: `${x.k}.9` });
+  assert.ok(N.restsOnOdd(note, [{ start: 1, hands: hands() }]));
+  assert.ok(!N.restsOnOdd(note, [{ start: 1, hands: hands(other) }]));
+  assert.ok(!N.restsOnOdd({ ...note, id: "facing-f3" }, [{ start: 1, hands: hands() }]));
+  assert.ok(!N.restsOnOdd(note, []));
+  store.put("meta", "coach-notes", { kind: "coach-notes", list: [note], dropped: {} });
+  store.put("sessions", "one", { start: 1, hands: hands() });
+  assert.ok(!N.noteLines().some((l) => /could let go/.test(l)));
+  assert.equal(N.notes().length, 1);
+  store.put("sessions", "one", { start: 1, hands: hands(other) });
+  assert.ok(N.noteLines().some((l) => /could let go/.test(l)));
 });
