@@ -497,7 +497,7 @@ export async function createApp(cfg, { claude } = {}) {
       json(res, 200, { list: duels.list(user.id) });
     },
 
-    /** This player's answers to the ten hands of a day: {day, picks}. They cannot be changed. Gives what `daily` gives then. */
+    /** This player's answers to the ten hands of a day: {day, ten, picks}, `ten` being which hands they were. They cannot be changed. Gives what `daily` gives then. */
     async daily({ req, res, user }) {
       allow(lim.challengePerUser, user.id);
       const b = await readJson(req, AUTH_BODY);

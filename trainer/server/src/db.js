@@ -55,9 +55,9 @@ export function openDb(file) {
       picks TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (challenge, user)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS challenge_answers_user ON challenge_answers(user);
-    -- The daily challenge: what each player answered to the ten hands of a day.
+    -- The daily challenge: what each player answered to the ten hands of a day. ten: which hands they were (the id of web/js/challenge.js).
     CREATE TABLE IF NOT EXISTS daily_answers (
-      day TEXT NOT NULL, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, picks TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (day, user)
+      day TEXT NOT NULL, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, ten TEXT NOT NULL, picks TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (day, user)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS daily_answers_user ON daily_answers(user);
     CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;

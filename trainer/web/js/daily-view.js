@@ -91,7 +91,9 @@ export function startDaily10(el, { words, review, keep, exit }) {
     }
     if (gone || mine !== turn) return;
     save(doc);
-    const { hands } = ten || unpack(doc.code);
+    // The hands are those the run was begun with, should the day have been written anew since.
+    const { hands } = unpack(doc.code);
+    if (ten?.code !== doc.code) ten = null;
     table = runHands({ el, title: NAME, doc, save, words, open: (q, how) => openHand(hands[q], { ...how, streets: ten?.streets(q) }), isHard: (d) => isHardHand(d, "all"), onStop: front, onEnd: () => {
       doc.end ||= Date.now();
       save(doc);
@@ -104,7 +106,7 @@ export function startDaily10(el, { words, review, keep, exit }) {
     if (!online()) return null;
     const user = store.server.info.user.id;
     const got = await store.server.call(`daily?day=${doc.day}`, undefined, user);
-    return got.on && got.mine === null && got.open ? store.server.call("daily", { day: doc.day, picks: picksOf(doc.hands) }, user) : got;
+    return got.on && got.mine === null && got.open ? store.server.call("daily", { day: doc.day, ten: unpack(doc.code).id, picks: picksOf(doc.hands) }, user) : got;
   }
 
   /** `got`: of others(); `who`: the one to compare with. */
