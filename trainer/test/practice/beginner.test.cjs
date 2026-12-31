@@ -20,7 +20,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     await p.goto(url);
     if (theme === "light") await p.evaluate(() => import("/js/settings.js").then((m) => m.setSetting("theme", "light")));
     await p.click(".ld-play");
-    await p.waitForSelector(".hm-hand .act:not(.empty)");
+    await p.waitForSelector(".playing .hm-hand .act:not(.empty)");
     await p.waitForTimeout(600);
     await p.click(".hm-hand .act >> nth=1");
     await p.waitForTimeout(600);

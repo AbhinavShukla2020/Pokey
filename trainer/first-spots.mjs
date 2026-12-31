@@ -20,7 +20,7 @@ export async function text() {
     let sure = "";
     for (let k = 0; k < 169; k++) {
       const cards = [...COMBOS[classCombos(k)[0]]].sort((a, b) => b - a);
-      sure += pf.grid[k] && !doubtful(await weigh(preflopDecision(pf, at, cards), opt)) ? 1 : 0;
+      sure += !pf.grid[k] || doubtful(await weigh(preflopDecision(pf, at, cards), opt)) ? 0 : (pf.measured?.[k]?.how ?? "clear") !== "clear" ? 2 : 1;
     }
     const { grid: played, chart: grid = played, seats, measured, ...rest } = pf;
     // Where the play to learn is not the chart's own: what was measured there, by hand class.
@@ -29,7 +29,7 @@ export async function text() {
     out.push({ line, sure, fold: Array.from(grid, (q) => Math.round(q[0] * 1e5)), up: Array.from(grid, (q) => Math.round(q[1] * 1e5)), pf: { ...rest, ...(measured && { measured: turned }), seats: seats.map(({ reach, ...s }) => s) } });
   }
   return `// Written by trainer/first-spots.mjs from the solver's own charts: before anything else has loaded, Home can deal from these.
-// fold, up: how often each of the 169 hands folds and raises, in 1 of 100000. sure: 1 for the hands whose answer is not in doubt.
+// fold, up: how often each of the 169 hands folds and raises, in 1 of 100000. sure: 1 for the hands whose answer is not in doubt, 2 where the two plays were measured to be close.
 // measured: the hands whose play to learn is not the chart's own, by class (close-opens.js).
 import { turnedRow } from "./close-opens.js";
 

@@ -19,7 +19,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   p.on("console", (m) => m.type() === "error" && !/404|Failed to load/.test(m.text()) && errs.push(m.text()));
   const go = (n, o) => p.evaluate(([n, o]) => import("/js/app.js").then((m) => m.go(n, o)).then(() => 0), [n, o]);
   const step = async (what, f) => { try { const r = await f(); ok(r === true, `${kind}: ${what}${r === true ? "" : ` (${JSON.stringify(r)})`}`); } catch (e) { ok(false, `${kind}: ${what}: ${e.message.split("\n")[0]}; on screen: ${(await p.innerText("body").catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`); } };
-  await step("the app opens", async () => { await p.goto(url); await p.click(".ld-play"); await p.waitForSelector(".hm-hand button.act"); return true; });
+  await step("the app opens", async () => { await p.goto(url); await p.click(".ld-play"); await p.waitForSelector(".playing .hm-hand button.act"); return true; });
   await p.evaluate(() => import("/js/settings.js").then((m) => (m.setSetting("playOut", false), m.setSetting("coach", "ask"))));
   for (const [name, drill, street] of [["before the flop", "open", 0], ["after the flop", "vs-cbet", 1]]) await step(`a hand ${name} is dealt, answered and graded, and the grade is kept`, async () => {
     await go("practice", { drill });

@@ -69,8 +69,8 @@ body:has(.ck) #main{max-width:none}
 /* The show has three things to read: the question, the two cards, the answer. Seats, stacks and the pot wait for the hand. */
 .ld-hero:not(.playing) :is(.seat.out,.seat:not(.hero) .plate,.pot,.bet){display:none}.ld-hero:not(.playing) .theirs{opacity:.7}
 @media(min-width:761px){.ld .hm-hand{padding-inline-end:clamp(20px,3vw,56px)}.ld-hero:not(.playing) .hm-hand{grid-template-rows:auto auto;align-content:center}.ld-hero:not(.playing) .felt{width:100%;height:auto;aspect-ratio:1.2;max-height:calc(100dvh - 200px)}.ld .hm-dock{padding-inline:0}}
-/* before the answer: the choices, without a word about them. Then the solver's own lights up */
-.told.asks .tell{background:none;box-shadow:inset 0 0 0 1px var(--line)}.told.asks .tell :is(b,i){opacity:0;visibility:hidden}.told.asks .tell>i::before{animation:none}
+/* before the answer: the choices, to be tapped. Then the solver's own lights up */
+.ld-hero:not(.playing) .act{min-height:78px;padding:6px;text-wrap:balance}
 .told :is(.tell b,.tell i){transition:opacity .2s}.told.lit .tell>i::before{animation:fillup .7s var(--ease) both}.told.lit .best{box-shadow:0 0 0 2px var(--ink)}
 /* playing: the words make room for the question, the table and the answers; the reasons follow */
 .ld-hero.playing{height:auto;max-height:none;min-height:100dvh;display:block;overflow:visible}.ld-hero.playing .ld-words{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
@@ -82,7 +82,7 @@ body:has(.ck) #main{max-width:none}
 /* the deal: across the table to each seat, the player's own cards last, face up */
 .ld-hero:not(.playing) .deal:not(.still){animation:ld-deal .5s cubic-bezier(.2,1.1,.35,1) both;animation-delay:calc(.28s + var(--i)*.11s)}@keyframes ld-deal{from{opacity:0;transform:translateY(-46cqh) rotate(-38deg) scale(.7)}}
 .ld-hero:not(.playing) .theirs .card{animation:ld-their .36s var(--ease) both .08s}@keyframes ld-their{from{opacity:0;transform:translate(6cqw,8cqh) rotate(30deg)}}
-.ld-hero:not(.playing) .told .tell{animation:ld-rise .3s var(--ease) both .75s}.told.lit .tell{animation:none!important}
+.ld-hero:not(.playing) .act{animation:ld-rise .3s var(--ease) both .2s}.told.lit .tell{animation:none!important}
 .told.lit .best{animation:ld-best .34s cubic-bezier(.2,1.5,.4,1)!important}@keyframes ld-best{from{transform:scale(.95)}}
 ::view-transition-group(ld-hand),::view-transition-old(root),::view-transition-new(root){animation-duration:.24s}}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){.ld-hero:not(.playing) .cards.mine{transform:perspective(700px) rotateY(calc(var(--tx,0)*22deg)) rotateX(calc(var(--ty,0)*-16deg));transition:transform .18s ease-out}}
@@ -111,7 +111,7 @@ body:has(.ck) #main{max-width:none}
 @media(max-width:760px){
 .ld-hero{height:calc(100dvh - var(--nav) - var(--safe));min-height:430px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
 .ld-words{grid-area:1/1;padding:clamp(14px,2.6vh,26px) 18px 0;z-index:1}.ld-words h1{font-size:clamp(33px,10.4vw,46px);max-width:9ch}.ld-words p{font-size:16px;margin-top:8px;line-height:1.35}
-.ld .tt{inset:0 -9% 7%}.ld .hm-hand{grid-area:2/1;display:grid;border-radius:0}.ld .hm-hand .felt{height:100%}.ld .hm-dock{padding:8px 18px 12px;gap:8px}.ld-cap{font-size:15px}.ld-hero:not(.playing) .tell{min-height:58px;padding:4px 6px 13px}.ld-hero:not(.playing) .tell b{font-size:21px}
+.ld .tt{inset:0 -9% 7%}.ld .hm-hand{grid-area:2/1;display:grid;border-radius:0}.ld .hm-hand .felt{height:100%}.ld .hm-dock{padding:8px 18px 12px;gap:8px}.ld-cap{font-size:15px}.ld-hero:not(.playing) .act{min-height:62px;font-size:17px}.ld-hero:not(.playing) .tell{min-height:62px;padding:4px 6px 13px}.ld-hero:not(.playing) .tell b{font-size:21px}
 .ld .ld-play.btn{grid-area:3/1;justify-self:stretch;margin:0 18px 14px;min-height:58px;font-size:19px}
 .ld-hero.playing{min-height:calc(100dvh - var(--nav) - var(--safe))}.ld-hero.playing .hm-hand{display:block}.ld-hero.playing .hm-top{padding:14px 18px 8px}.ld-hero.playing .hm-top h2{font-size:25px}.ld-hero.playing .hm-top p{font-size:16px;margin-top:3px}
 .ld-hero.playing .felt{height:calc(100dvh - var(--nav) - var(--safe) - 262px - clamp(0px,50dvh - 320px,104px));min-height:236px;margin:0}.ld-hero.playing .hm-dock{min-height:160px;padding-top:12px}.ld-hero.playing .hm-after{padding:2px 18px 24px}
