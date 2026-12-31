@@ -26,7 +26,7 @@ import { thenLine } from "./leak-then.js";
 import { CASES, docs, forgetJudged, judge, kept, keyOf, mine, ownLeaks, rankOf, sameThing, waiting } from "./own-hands.js";
 import { actBars } from "./progress-parts.js";
 import { LEAN } from "./lean.js";
-import { plainly } from "./finding-words.js";
+import { examples, plainly } from "./finding-words.js";
 import { finding } from "./patterns.js";
 import { studyOpts } from "./study-hand.js";
 import { openPlayed } from "./tutor-played.js";
@@ -194,7 +194,7 @@ export function show(root, { key, open, close, exit = close }) {
       const beside = (l) => table.find((t) => sameThing(l, t));
       const bars = (t) => h("details.hh-bars", h("summary", "On a chart"), h("p.soft", "The bar is you, the line is the solver with the same cards."), actBars(t.rows, (k) => ((w) => w[0].toUpperCase() + w.slice(1))(t.rows.find((r) => r.kind === k).name)));
       const one = (l, n) => {
-        const p = plainly(l.id);
+        const p = plainly(l.id, examples(l.id, own.all, 900));
         const t = beside(l);
         const body = [h("p", p ? `${p.what} ${p.why}` : l.detail), thenLine(l, own.all, { own: true }), t ? h("p", t.say) : p && l.figure && h("p.soft", l.figure), h("p.hh-do", h("b", "Do this instead: "), l.fix), h("div.wrap", drill(l), see(l)), t && bars(t)];
         // The costliest one is what to work on; the others are one tap away.

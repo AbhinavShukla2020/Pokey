@@ -246,7 +246,7 @@ export function besideSolver(list) {
     const by = new Map();
     for (const h of t.l.filter((y) => y.kind === t.act && share(y) < 50).sort((a, b) => share(a) - share(b))) if (!by.has(h.own)) by.set(h.own, { key: h.own, at: h.at, street: h.s });
     lines.push({ id, place: p.place, street: p.street ?? null, act: t.act, n, you, solver, z: t.r.z, told: t.act === "fold" || t.act === "check" ? 0 : t.left,
-      say: `${p.where} you ${did} ${you === n ? `all ${n}` : `${you} of ${n}`} ${p.street === 0 ? "times" : "hands"}. With the same cards the solver ${does} ${often(solver)}.`, why: plainly(id)?.why || "",
+      say: `${p.where} you ${did} ${you === n ? `all ${n}` : `${you} of ${n}`} ${p.street === 0 ? "times" : "hands"}. With the same cards the solver ${does} ${often(solver)}.`, why: plainly(id, t.l.filter((y) => y.kind === t.act && share(y) < 50))?.why || "",
       rows: t.rows.filter((r) => r.you > 0 || r.solver > 0.002).map((r) => ({ ...r, name: verb(p, r.kind)[1] })), hands: [...by.values()] });
   }
   return { lines: lines.sort((a, b) => b.z - a.z), next: !most || most.n < LEAN.n ? { where: most?.where || null, n: most?.n || 0, need: LEAN.n - (most?.n || 0) } : null, enough: !!most && most.n >= LEAN.n, half };

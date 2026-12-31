@@ -28,6 +28,15 @@ test("an example of a finding is a mistake of that kind, dearest first", () => {
   assert.deepEqual(examples("nothing", all), []);
 });
 
+test("that the hands you beat fold is said of a raise only where calling was right", () => {
+  const h = (e) => ({ x: ["f", "c", "r"].map((t) => ({ t, to: 30 })), f: [0, 0, 0], e });
+  const [call, fold] = [h([0, 3, 1]), h([0, -2, -5])];
+  const why = (l) => plainly("facing-raise-river", l).why;
+  assert.match(why([call, call]), /^The hands you beat fold/);
+  assert.match(why([fold]), /do not fold often enough/);
+  for (const l of [[], [call, fold]]) assert.doesNotMatch(why(l), /fold/);
+});
+
 test("all that was played and what the results rest on are two numbers, and Progress says why", async () => {
   const { activity, playedSay } = await import("../../web/js/leaks.js");
   const hand = (g, i) => ({ t: 1e12 + i, k: "x|0", d: "open", s: 0, acts: ["f", "r2.5"], a: 1, f: [0, 100], g });
