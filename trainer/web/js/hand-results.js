@@ -13,6 +13,7 @@ import { SEATS, STREETS, counts, grade, isAggro, kindOf, margin, lateGrade, LATE
 import { wrongFromLine } from "./menu.js";
 import { HandSolve, unsure } from "./hand-solve.js";
 import { follow as steps } from "./hand.js";
+import { sameRules } from "./join.js";
 
 const RULES = 3; // goes up when hands are solved or graded another way
 const FULL = 6; // hands kept with their whole solutions
@@ -61,7 +62,7 @@ function long(y, x, hand, doc) {
     else if (g.wrongSize && !was) y = { ...y, g: { ...y.g, wrongSize: true } }; }
   return { state: "done", d, from: y.from, chosen: y.i, g: y.i === null ? null : y.g || ((g) => (counts(g) ? NONE : g))(grade(d, y.i)), kept: true, ...Object.fromEntries(EXTRA.filter((k) => y[k] !== undefined).map((k) => [k, y[k]])) };
 }
-const kept = (hand, key) => ((doc) => (doc?.kind === "solved" && doc.v === charts(hand.n) && doc.of === same(hand) && Array.isArray(doc.spots) ? doc : null))(store.get("meta", idOf(key)));
+const kept = (hand, key) => ((doc) => (doc?.kind === "solved" && sameRules(doc.v, charts(hand.n)) && doc.of === same(hand) && Array.isArray(doc.spots) ? doc : null))(store.get("meta", idOf(key)));
 function recall(solve, hand, key) {
   const doc = kept(hand, key);
   if (doc) for (const x of solve.spots) {

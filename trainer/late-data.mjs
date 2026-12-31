@@ -95,7 +95,9 @@ async function run([who, flop, ...turns]) {
 
 if (!process.argv[2]) throw new Error("say where to keep the parts");
 const sha = (f) => createHash("sha256").update(fs.readFileSync(new URL(f, import.meta.url))).digest("hex").slice(0, 12);
-const from = { preflop: sha("./web/data/preflop.bin"), engine: sha("./web/data/engine.wasm") };
+const [engine, alike] = [sha("./web/data/engine.wasm"), new URL("./engine/same-answers.json", import.meta.url)];
+// An engine shown to give the very answers of an older one goes by that one's name, as in late-measure.mjs.
+const from = { preflop: sha("./web/data/preflop.bin"), engine: (fs.existsSync(alike) && JSON.parse(fs.readFileSync(alike))[engine]?.as) || engine };
 // Flops solved with other charts, another engine or other bets lie in a folder of their own and are not mixed in.
 const dir = path.join(process.argv[2], createHash("sha256").update(JSON.stringify([from, TURN, LATE])).digest("hex").slice(0, 12));
 fs.mkdirSync(dir, { recursive: true });
