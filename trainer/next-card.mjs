@@ -1,4 +1,5 @@
 // Writes web/data/next/, what Study shows of every next card on one flop (web/js/next-card.js): node trainer/next-card.mjs FOLDER [how many flops, to try it out]
+// One digit for each hand takes a third less room than the rows of js/rows.js (20 kB a flop against 30), and is as easy to read.
 // FOLDER is one that turns.mjs reads: stored flops with all their turn cards solved with three bet sizes. This solves nothing, and it only reads there.
 import fs from "node:fs";
 import { execFile } from "node:child_process";
@@ -15,7 +16,7 @@ const OUT = new URL("./web/data/next/", import.meta.url);
 export async function flops(folder, files) {
   install({ library: "bare" });
   const { Tree, libraryIndex } = await import("./web/js/tree.js");
-  const { pack, cardsToStore, sealOf } = await import("./web/js/next-card.js");
+  const { pack, unpack, cardsToStore, sealOf } = await import("./web/js/next-card.js");
   const { COMBOS, parse, name } = await import("./web/js/cards.js");
   const { dealt, kindOn } = await import("./web/js/range-score.js");
   const list = new Map((await libraryIndex()).map((x) => [x.id, x]));
@@ -42,7 +43,12 @@ export async function flops(folder, files) {
         const share = (p, ids) => { let [all, some] = [0, 0]; first.reach[p].forEach((q, i) => { if (!q || COMBOS[i].some((y) => first.board.includes(y))) return; all += q; if (ids.includes(kind(i, first.board))) some += q; }); return some / all; };
         l.push({ c, eq: x.cards[name(c)][2] / 1000, bet: 1 - v.mix[0], lead: 1 - first.mix[0], s0: share(1, STRONG), s1: share(0, STRONG), p0: share(1, PAIRS), p1: share(0, PAIRS), at: (i) => { const q = v.at(i); return q && w[i] > 0 ? [w[i], 1 - q.freq[0]] : null; } });
       }
-      lines[key] = [x.eq, ...pack(flop, l)];
+      const text = pack(flop, l);
+      // Read as the app reads it, and written again: nothing is stored that does not come out the same.
+      const back = unpack(flop, JSON.parse(JSON.stringify(text)));
+      const again = cards.map((c) => { const o = back.find((y) => y.c === c); return { ...o, s0: o.strong[0], s1: o.strong[1], p0: o.pairs[0], p1: o.pairs[1], at: (i) => { const q = o.at(i); return q === null ? null : [1, q]; } }; });
+      if (JSON.stringify(pack(flop, again)) !== JSON.stringify(text)) say("it does not come out the same: nothing was written");
+      lines[key] = [x.eq, ...text];
     }
     if (Object.keys(lines).length) (pots[h.match] ??= {})[h.board] = { is: sealOf(list.get(h.id)), lines };
   }

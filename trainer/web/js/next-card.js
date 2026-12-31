@@ -10,7 +10,7 @@
 // A turn card: {c, kind (turns.js), like (cards that differ only by a suit), eq, bet, lead, strong: [raiser, big blind], pairs: [raiser, big blind], at(combo) -> how often it bets, or null}.
 // Everything is a turn solved with three bet sizes from the ranges the stored flop ends with (turns.mjs says how exact that is). How often one hand bets on one card is kept in sevenths only,
 // for hands whose suits do the same: it is no closer than that, and nothing here says that a play is wrong.
-import { CLASS, COMBOS, RANKS, classFrom, className, deckWithout, parse, prettyAll, rank, suit } from "./cards.js";
+import { CLASS, COMBOS, RANKS, classFrom, className, deckWithout, parse, pretty, rank, suit } from "./cards.js";
 import { RARE } from "./model.js";
 import { KINDS, kindOn } from "./range-score.js";
 import { CARDS, cardKind, markOf } from "./turns.js";
@@ -150,9 +150,11 @@ export function rangeSays(line, { who, foe }) {
     const [me, him] = up ? [who, foe] : [foe, who];
     const p = up ? 0 : 1;
     const gap = (f) => (g[f][p] - g[f][1 - p]) - (g.rest[f][p] - g.rest[f][1 - p]);
-    const f = !g.rest.bet && g.rest.bet !== 0 ? null : gap("strong") >= LINE.strong ? "strong" : gap("pairs") >= LINE.pairs ? "pairs" : null;
+    // Somebody has to gain or lose such hands on these cards, and by more than the other one does.
+    const how = (f, q) => (gap(f) < LINE[f] ? 0 : g[f][q] - g.rest[f][q]);
+    const [f, more] = ["strong", "pairs"].flatMap((k) => [[k, how(k, p) >= LINE[k] ? 1 : 0], [k, how(k, 1 - p) <= -LINE[k] ? -1 : 0]]).find(([, m]) => m) || [null, 0];
     const thing = { strong: "two pair or better", pairs: "top pair or better" }[f];
-    const why = f ? `${me} has ${thing} more often than on the other cards, compared with ${him}.`
+    const why = f ? `${more > 0 ? me : him} has ${thing} ${more > 0 ? "more" : "less"} often than on the other cards${more > 0 ? `, and ${him} gains less` : `, and ${me} does not lose as much`}.`
       : g.id === "blank" && up && line.eq > 0.5 ? `It changes little, so ${who}, who was ahead before it, stays ahead.`
         : `${me}'s hands do better against ${him}'s as a whole; no single kind of strong hand explains it.`;
     const d = g.bet === null || g.rest.bet === null ? null : g.bet - g.rest.bet;
@@ -161,8 +163,16 @@ export function rangeSays(line, { who, foe }) {
     return { id: g.id, side: g.side, f, head: `${g.name}: good for ${me}`, text: `${why} ${does}`, figures: `${figures}.` };
   });
   const lead = line.cards.filter((x) => x.lead >= LINE.lead);
-  if (lead.length) list.push({ id: "lead", head: `${foe} may bet first`, text: `On ${lead.length === 1 ? "this card" : "these cards"} ${foe} does not always wait: ${prettyAll(lead.slice(0, 8).map((x) => x.c))}${lead.length > 8 ? " and others" : ""}. What ${who} does here is after a check.`, figures: `${foe} bets first up to ${about(Math.max(...lead.map((x) => x.lead)))} of the time.` });
+  if (lead.length) list.push({ id: "lead", head: `${foe} may bet first`, text: `${foe} does not always wait on ${lead.length > line.cards.length / 2 ? `most cards, above all ${few([...lead].sort((x, y) => y.lead - x.lead).slice(0, 4), line.cards)}` : few(lead, line.cards)}. What ${who} does here is after a check.`, figures: `${foe} bets first up to ${about(Math.max(...lead.map((x) => x.lead)))} of the time.` });
   return { head, list };
+}
+/** Cards in a few words: "any Q", or one by one. */
+export function few(l, all) {
+  const r = [...new Set(l.map((x) => rank(x.c)))].sort((a, b) => b - a);
+  const whole = r.filter((q) => l.filter((x) => rank(x.c) === q).length === all.filter((x) => rank(x.c) === q).length);
+  const rest = l.filter((x) => !whole.includes(rank(x.c))).map((x) => pretty(x.c));
+  const words = [...whole.map((q) => `any ${RANKS[q] === "T" ? "10" : RANKS[q]}`), ...rest];
+  return words.length === 1 ? words[0] : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 }
 const pc = (x) => `${Math.round(x * 100)}%`;
 
