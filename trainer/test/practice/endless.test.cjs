@@ -9,6 +9,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const b = await chromium.launch();
   const open = async (before) => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce", serviceWorkers: "block" });
+    // Kept to the most reliable spots, as it ships, also on a test server that opens every drill.
+    await ctx.addInitScript(() => Object.defineProperty(window, "pokeyAllSpots", { get: () => false, set() {} }));
     await before?.(ctx);
     const p = await ctx.newPage();
     p.setDefaultTimeout(60000);
@@ -23,10 +25,18 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     p.answer = async (n) => {
       const boards = [];
       while (boards.length < n) {
-        await p.waitForFunction(() => document.querySelector(".act, .pr-review"));
+        await p.waitForFunction(() => document.querySelector(".act, .pr-opts .btn, .pr-review"));
         if (await p.$(".pr-review")) {
           await p.keyboard.press("Space");
           await p.waitForFunction(() => !document.querySelector(".pr-review"));
+          continue;
+        }
+        // Now and then Endless asks which of two hands is the better one: answered like a hand, but no decision of its own.
+        if (await p.$(".pr-opts")) {
+          await p.keyboard.press("1");
+          await p.waitForSelector(".pr-next");
+          await p.keyboard.press("Space");
+          await p.waitForFunction(() => !document.querySelector(".pr-next") || document.querySelector(".pr-review"));
           continue;
         }
         boards.push(await p.locator(".board .card").count());
@@ -86,7 +96,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(after.some((n) => n > 3), "with turns and rivers among them");
 
   // To preflop in the middle of a run, with the keyboard only.
-  await p.waitForFunction(() => document.querySelector(".act, .pr-review"));
+  await p.waitForFunction(() => document.querySelector(".act, .pr-opts .btn, .pr-review"));
   await p.focus(".pr-bar [aria-label='Practice settings']");
   await p.keyboard.press("Enter");
   await p.waitForSelector(".pr-menu:not([hidden])");
@@ -115,6 +125,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(before.length > 6 && before.every((n) => n === 0), "then only spots before the flop: " + before.join(" "));
   ok((await p.hands()).length > n0, "graded and stored as usual");
   ok((await p.textContent(".pr-name")) === "Preflop", "and the name follows");
+  // Nothing outside trust.js, hands and questions alike.
+  const dealt = await p.evaluate(async () => {
+    const [S, D, T] = await Promise.all([import("/js/store.js"), import("/js/drills.js"), import("/js/trust.js")]);
+    const l = S.all("sessions").flatMap((s) => [...s.hands, ...(s.asks || [])]);
+    return { n: l.length, only: T.onlySure(), odd: l.filter((a) => !D.isSure(a)).map((a) => `${a.d || a.y} ${a.k}`) };
+  });
+  ok(dealt.only && dealt.n >= 40 && !dealt.odd.length, `all ${dealt.n} spots are ones the solver is sure of ${dealt.odd.slice(0, 3).join("; ")}`);
   ok(!p.errs.length, "no errors " + p.errs.slice(0, 2));
   await p.context().close();
 

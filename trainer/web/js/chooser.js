@@ -22,8 +22,6 @@ export const GOALS = [
   { id: "face", name: "Facing a bet", find: "raise call fold defend bluff-catch", has: ONLY("vs-cbet", "vs-raise", "draws", "turn-defence", "river-call") },
   // Turn and river drills by decision (late-drills.js).
   { id: "late", name: "Turn and river", find: "bluff catch call fold barrel give up thin value medium hand how much size sizes sizing bet too small too big", has: () => false, more: () => (!D.noFlops() && !narrow() && D.lateDrills()) || [] },
-  // One hand with all its decisions (whole-hand.js): not a drill, a mode of its own. It stands under "Whole hands" too.
-  { id: "hand", name: "The whole hand", has: () => false, mode: { mode: "hand", title: "Play the hand out" }, say: "From before the flop to the river. You hear at the end what each street was worth" },
   { id: "multi", name: "Three or more players", find: "pots multiway callers live", has: (d) => d.multi },
   { id: "deep", name: "Big pots, short stacks", find: "all-in stack depth", has: ONLY("3bet-pots", "4bet-pots", "short") },
 ];
@@ -33,6 +31,8 @@ const at = { door: null, goal: null, q: "" };
 
 /** Practice opens with this kind of decision unfolded: go("practice", {goal: "late"}). */
 export const lookAt = (goal) => Object.assign(at, { door: "one", goal, q: "" });
+/** Practice opens with this door open: go("practice", {door: "options"}). */
+export const openAt = (door) => Object.assign(at, { door, q: "" });
 
 /** What was played last, newest first and each once: [{name, go}]. Endless and today's session have their own place above. */
 export function lately(o, most = 3) {
@@ -62,7 +62,7 @@ export function chooser(o) {
   const goals = () => [
     ...GOALS.map((g) => ({ ...g, drills: [...(g.id === "face" ? o.pairs() : []), ...(g.more?.() || []), ...D.DRILLS.filter(g.has)] })),
     { id: "own", name: "Your own drills", own: true, drills: D.customDrills(), foot: () => [!D.customDrills().length && h("p.soft", "Build one here, or ask the tutor to make one for you."), h("div", build), form] },
-  ].filter((g) => g.own || g.drills.length || (g.mode && !D.noFlops()));
+  ].filter((g) => g.own || g.drills.length);
   const whole = () => [
     !D.noFlops() && ["Play the hand out", "One hand from before the flop to the river. You hear at the end what each street was worth", () => begin({ mode: "hand", title: "Play the hand out" }), "whole full hand streets"],
     SCREENS.play && ["Play against bots", "A cash table for as long as you like", () => go("play"), "table game computer"],
@@ -82,18 +82,18 @@ export function chooser(o) {
     const all = goals();
     const now = all.find((g) => g.id === at.goal) || all[0];
     fill(nav, all.map((g) => h("button", { type: "button", "aria-pressed": String(g === now), onclick: () => ((at.goal = g.id), drawGoals(), nav.querySelector("[aria-pressed=true]")?.focus({ preventScroll: true })) }, g.name)));
-    fill(list, h("h3.sr", now.name), now.mode ? lines([line(now.mode.title, now.say, null, () => begin(now.mode))]) : lines(now.drills.map((d) => row(d, d.custom && o.remover(d, drawGoals)))), now.foot?.());
+    fill(list, h("h3.sr", now.name), lines(now.drills.map((d) => row(d, d.custom && o.remover(d, drawGoals)))), now.foot?.());
   }
 
-  const hardText = () => (o.isHard() ? "On now, for Endless and drills. Switch it off here." : "Mostly hands that simple rules get wrong, with a score of their own.");
+  const hardText = () => (o.isHard() ? "On now, for Endless and drills. Switch it off here." : "Hands that simple rules get wrong");
   const DOORS = [
-    { id: "weak", art: "leak", name: "Work on a weakness", text: () => (weak.length ? `What costs you most: ${weak[0].title[0].toLowerCase()}${weak[0].title.slice(1)}.` : "What your answers get wrong, and a test of how good you are."),
+    { id: "weak", art: "leak", name: "Work on a weakness", text: () => (weak.length ? `First: ${weak[0].title[0].toLowerCase()}${weak[0].title.slice(1)}` : "What you get wrong, and a skill test"),
       body: () => [weak.length ? lines(weak.map((l) => line(l.title, l.detail, null, () => play(D.drill(l.drill))))) : h("p.soft", "No weakness is proven yet. Your answers in today's session and in Endless will show one."), o.tests] },
-    { id: "one", art: "goal", name: "One kind of decision", text: () => "Pick one situation and play only that.", cls: ".morerow", body: () => (drawGoals(), h("div.pr-more-body", nav, list)) },
-    { id: "whole", art: "play", name: "Whole hands", text: () => "From the deal to the river, a table against bots, or a friend.", body: () => [lines(whole().map(extra)), o.friends] },
-    { id: "skills", art: "bolt", name: "Ranges and quick games", text: () => "All the hands somebody can hold, pot odds, and games against the clock.", body: () => lines(skills().map(extra)) },
+    { id: "one", art: "goal", name: "One kind of decision", text: () => "Pick one situation, play only that", cls: ".morerow", body: () => (drawGoals(), h("div.pr-more-body", nav, list)) },
+    { id: "whole", art: "play", name: "Whole hands", text: () => "To the river, bots, or a friend", body: () => [lines(whole().map(extra)), o.friends] },
+    { id: "skills", art: "bolt", name: "Ranges and quick games", text: () => "Whole ranges, pot odds, the clock", body: () => lines(skills().map(extra)) },
     o.hard && { id: "hard", art: "progress", name: "Hard hands", text: hardText, body: () => [o.hard, h("div", h("button.btn.pr-hardgo", { type: "button", onclick: o.startHard }, "Start hard hands")), h("p.soft", "Hard stays on until you set it back to Adapts.")] },
-    { id: "options", art: "more", name: "Options", text: () => "Give your reason first, and how many spots a run has.",
+    { id: "options", art: "more", name: "Options", text: () => "Your reason first, spots per run",
       body: () => o.options },
   ].filter(Boolean);
 
@@ -115,7 +115,7 @@ export function chooser(o) {
   /* the search goes through every door */
   const note = h("p.sr", { role: "status" });
   const hitsBox = h("div.pr-found.pr-hits", { hidden: true });
-  const find = h("input", { type: "search", placeholder: "Find a drill or a game", "aria-label": "Find a drill or a game", value: at.q, oninput: () => ((at.q = find.value), search()) });
+  const find = h("input", { type: "search", placeholder: "Find a drill", "aria-label": "Find a drill or a game", value: at.q, oninput: () => ((at.q = find.value), search()) });
   function search() {
     const words = at.q.toLowerCase().split(/\s+/).filter(Boolean);
     doors.hidden = words.length > 0;

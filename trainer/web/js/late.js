@@ -6,10 +6,11 @@ import { LATE_LINE, grade } from "./model.js";
 import { bb, pct, sum } from "./util.js";
 import { Tree } from "./tree.js";
 import { CLEAR, KIND, askPost, clearHands, hopeOf } from "./lesson-spots.js";
+import { ask } from "./files.js";
 
 let book;
 /** {made, preflop, spots: [{who, seats, line, flop, exploit, starts: [{id, board, pot, stacks, trail, reach}]}]} */
-export const lateBook = () => (book ??= fetch(new URL("../data/late-spots.json", import.meta.url)).then((r) => {
+export const lateBook = () => (book ??= ask(new URL("../data/late-spots.json", import.meta.url)).then((r) => {
   if (!r.ok) throw new Error("The solved pots could not be loaded.");
   return r.json();
 }).catch((e) => ((book = null), Promise.reject(e))));

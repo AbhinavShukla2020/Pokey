@@ -111,14 +111,15 @@ export function tiles(acts, freq, { ev, notes, pot, chosen, combos, onPick, onPe
 }
 
 /** The key under a chart: every action in its colour, and one tap shows the hands of that action alone. onPick(i | null) */
-export function onlyRow(acts, { pot, value = null, label = actLabel, onPick }) {
-  const el = h("div.only", { role: "group", "aria-label": "Show one action alone" });
+/** `all: false`: one action is always chosen, there is no "All". */
+export function onlyRow(acts, { pot, value = null, label = actLabel, onPick, all = true }) {
+  const el = h("div.only", { role: "group", "aria-label": all ? "Show one action alone" : "The play to price" });
   const paint = (v) => {
     value = v;
-    [...el.children].forEach((b, i) => b.setAttribute("aria-pressed", String((i ? i - 1 : null) === v)));
+    [...el.children].forEach((b, i) => b.setAttribute("aria-pressed", String((all ? (i ? i - 1 : null) : i) === v)));
   };
   const pick = (v) => (paint(v), onPick(v));
-  el.append(h("button", { type: "button", onclick: () => pick(null) }, h("span", "All")), ...acts.map((a, i) => h("button", { type: "button", "aria-label": `Only ${label(a, { pot }).toLowerCase()}`, style: { "--c": actColor(a, acts) }, onclick: () => pick(value === i ? null : i) },
+  el.append(...(all ? [h("button", { type: "button", onclick: () => pick(null) }, h("span", "All"))] : []), ...acts.map((a, i) => h("button", { type: "button", "aria-label": `${all ? "Only" : "What it costs to"} ${label(a, { pot }).toLowerCase()}`, style: { "--c": actColor(a, acts) }, onclick: () => pick(all && value === i ? null : i) },
     h("span", h("i", { "data-m": markOf(a) }), label(a, { pot }).replace("Raise to", "Raise")))));
   paint(value);
   return el;

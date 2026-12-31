@@ -31,6 +31,7 @@
 import { className, classOf } from "./cards.js";
 import { readPreKey } from "./model.js";
 import { asSix, otherSize, usualRaise } from "./trust.js";
+import { ask } from "./files.js";
 
 export const TIED = 0.02; // bb: below this no side is called better
 const OFTEN = 10; // %: from here on the chart makes a 3-bet often enough that it is not called wrong against it
@@ -84,7 +85,7 @@ let list = null; // {stack, sizes: [{to, up, by: {seat: [record or null per clas
 let asked;
 export const loadBB = () => Promise.all([loadBlind(), loadThrees()]).then(([l]) => l);
 let askedThrees;
-const loadThrees = () => (askedThrees ??= fetch(new URL("../data/vs-threebet.json", import.meta.url))
+const loadThrees = () => (askedThrees ??= ask(new URL("../data/vs-threebet.json", import.meta.url))
   .then((r) => (r.ok ? r.json() : null))
   .then(async (m) => {
     if (!m?.pots || m.charts !== (await (await import("./seats.js")).openPrint())) return (threes = null);
@@ -98,7 +99,7 @@ function threeAt(line, players, stacks) {
   return threes.find((p) => p.line.length === l.length && p.line.every((t, i) => t === l[i] || (t[0] === "r" && /^r[\d.]+$/.test(l[i]) && Math.abs(l[i].slice(1) - t.slice(1)) <= 0.1))) || null;
 }
 const NOBODY = Array(169).fill(null);
-const loadBlind = () => (asked ??= fetch(new URL("../data/bb-exact.json", import.meta.url))
+const loadBlind = () => (asked ??= ask(new URL("../data/bb-exact.json", import.meta.url))
   .then((r) => (r.ok ? r.json() : null))
   .then(async (m) => {
     if (!m?.marks || m.charts !== (await (await import("./seats.js")).openPrint())) return (list = null);

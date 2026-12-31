@@ -2,6 +2,7 @@
 //   node --test trainer/test/practice/two-flop.test.mjs
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 globalThis.pokeyAllSpots = false;
 const { load, stop } = await import("../tutor/app.mjs");
 const [D, T, M, C, B, R, L] = await Promise.all(["drills.js", "two-flop.js", "model.js", "cards.js", "because.js", "range-questions.js", "leaks.js"].map(load));
@@ -11,13 +12,17 @@ await D.flopsIn;
 const text = (d) => d.hero.cards.map(C.pretty).join("");
 const same = (x, y) => Math.abs(x - y) < 0.0051;
 const share = (t) => +t.replace("%", "") / 100;
-test("50 questions of each drill: right by grade(), wrong by grade(), and a reason that bears checking", async () => {
-  for (const id of ["vs-cbet", "vs-raise"]) for (let i = 0; i < 50; i++) {
+const late = fs.existsSync(new URL("../../web/data/late/index.json", import.meta.url));
+for (const id of ["vs-cbet", "vs-raise", "turn-probe"]) test(`50 questions of ${id}: right by grade(), wrong by grade(), and a reason that bears checking`, { skip: id === "turn-probe" && !late }, async () => {
+  const votes = {};
+  for (let i = 0; i < 50; i++) {
     const q = await T.flopQuestion(D.drill(id));
     assert.ok(q, id);
-    assert.equal(q.d.street, 1);
-    assert.equal(new Set(q.options.flatMap((o) => o.cards).concat(q.board)).size, 7);
-    const play = q.about.ask === "raise" ? "raise" : "call";
+    for (const k of ["over", "small", "ladder"]) (votes[k] ??= []).push(q.about.votes[k]);
+    assert.equal(q.d.street, id === "turn-probe" ? 2 : 1);
+    assert.equal(new Set(q.options.flatMap((o) => o.cards).concat(q.board)).size, 4 + q.board.length);
+    assert.equal(q.board.length, q.d.street + 2);
+    const play = ["raise", "bet"].includes(q.about.ask) ? "raise" : "call";
     // Both hands graded again from the stored flop itself, not from what the question carries.
     const at = (c) => D.replay({ k: q.d.key, c, p: q.d.seats[q.d.hero.seat].name });
     const [good, bad] = [await at(q.options[q.right].cards), await at(q.options[1 - q.right].cards)];
@@ -42,7 +47,10 @@ test("50 questions of each drill: right by grade(), wrong by grade(), and a reas
     assert.equal(r.ok, 1);
     assert.equal(L.flatten([{ hands: [], asks: [r] }]).length, 0);
   }
+  // Who sorts draws and pairs in steps is right about half the time. The measure is in bot/eval/HARD-LATE.md, this only catches a mix that has come apart.
+  for (const [k, l] of Object.entries(votes)) assert.ok(l.filter((v) => v > 0).length <= 36, `${k} is right in ${l.filter((v) => v > 0).length} of 50`);
 });
+test("without turns solved ahead there is no question about them", { skip: late }, async () => assert.equal(await T.flopQuestion(D.drill("turn-probe")), null));
 test("no question where a drill has none, and Endless asks none before the flop", async () => {
   assert.equal(await T.flopQuestion(D.drill("cbet-ip")), null);
   assert.equal(T.flopNow("pre", () => 0), null);

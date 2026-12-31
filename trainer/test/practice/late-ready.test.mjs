@@ -65,3 +65,16 @@ test("a drill of ready hands only is hidden without them, and never searches", a
   }
   assert.equal(solves(), before);
 });
+
+test("when all hands of such a drill were had they come again, the first one says so and nothing else is claimed", { skip: !fs.existsSync(new URL("../../web/data/late/index.json", import.meta.url)) }, async () => {
+  const d = D.drill("river-thin");
+  if (!d.available) return;
+  const n = R.readyFor(await R.readyList(), d.id).length;
+  let said = 0;
+  for (let i = 0; i < n + 3; i++) {
+    const x = await d.make({ level: 2 });
+    if (x.allHad) said++;
+    assert.ok(x.ready && x.again === undefined);
+  }
+  assert.equal(said, 1);
+});

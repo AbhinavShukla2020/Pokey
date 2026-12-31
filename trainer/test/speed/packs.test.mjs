@@ -4,12 +4,14 @@
 import test, { after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import vm from "node:vm";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { install, stopWorkers } from "../core/shim.mjs";
-import { FLOPS, SWITCHED, flopFor, joined, packFlops, recut, sameFlop, together } from "../../pack.mjs";
+import { FLOPS, flopFor, joined, packFlops, recut, sameFlop, together } from "../../pack.mjs";
 import { listText } from "../../plain.mjs";
 import { ALL, CALL, VERSION, laterOnes, liveOf, plan } from "../../batches.mjs";
 
@@ -319,16 +321,21 @@ test("publishing: what is there with the same content is not sent again, and an 
   assert.throws(() => plan(now), /Give LIVE with sums/);
   assert.throws(() => liveOf('{"error": "no"}'), /list_files/);
 });
-test("the library that ships leaves room in a version of the hosted copy, and every flop in it comes out as it went in", () => {
+test("every flop of the library that ships comes out of its file as it went in", () => {
   const dir = fileURLToPath(new URL("../../web/data/flops/", import.meta.url));
   const l = entries(JSON.parse(fs.readFileSync(dir + "index.json", "utf8")));
   const packs = together(l.map((x) => flopFor(x.match, x.id, fs.readFileSync(`${dir}${x.id}.bin`))), FLOPS);
   assert.deepEqual(packs.flatMap((x) => x.flops.map((f) => f.id)).sort(), l.map((x) => x.id).sort());
   assert.ok(packs.every((x) => x.size <= FLOPS), "no file is slow to fetch");
-  const web = fileURLToPath(new URL("../../web/", import.meta.url));
-  const others = fs.readdirSync(web, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.endsWith(".bin") && !/(next|icons)$/.test(f.parentPath) && !/^(sw\.js|manifest\.webmanifest|package\.json)$/.test(f.name)).length + 45; // turn cards and pots in large files
-  assert.ok(!SWITCHED.includes("flops") && SWITCHED.includes("next") && SWITCHED.includes("multi"));
-  assert.ok(packs.length + others <= 512, `${packs.length} files of flops and about ${others} others`);
+});
+/** hosted.sh itself says which files the copy of the last commit has: nothing is counted here by a rule of its own. A new release stands beside the old one for a while, so the warning comes before the version is full. */
+test("the hosted copy of the last commit stays well under what a version holds", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hosted-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const files = execFileSync("sh", [fileURLToPath(new URL("../../hosted.sh", import.meta.url)), path.join(dir, "copy")], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1e8 }).split("\n").filter((f) => f && fs.existsSync(path.join(dir, "copy", f)));
+  assert.ok(files.includes("index.html") && files.some((f) => f.startsWith("data/flops/")), "it is the list of the copy");
+  t.diagnostic(`${files.length} files of ${VERSION}`);
+  assert.ok(files.length <= VERSION * 0.9, `${files.length} files, and a version holds ${VERSION}`);
 });
 test("a whole library", { skip: !process.env.LIBRARY }, () => {
   const l = entries(JSON.parse(fs.readFileSync(path.join(process.env.LIBRARY, "index.json"))));
