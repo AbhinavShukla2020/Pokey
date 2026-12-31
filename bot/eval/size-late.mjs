@@ -55,12 +55,14 @@ const treeOf = (reach, f, g, rake) => Object.assign(new Tree({ ranges: reach, bo
 
 async function deal() {
   const [half, street, deals, seed] = rest;
+  const begun = Date.now();
   const { drill } = D;
   await D.flopsIn;
   const seen = new Set(lines(out).filter((r) => r.half === half && r.street === +street).map((r) => r.i));
   for (let i = 0; i < +deals; i++) {
     if (seen.has(i)) continue;
     if (!fit()) { console.log("lid closed or heat, stopped before", i); break; }
+    if (Date.now() - begun > +(process.env.PART || Infinity)) break; // the rest in the next part
     Math.random = rng(hash(`${seed}|${half}|${street}|${i}`));
     const id = DRILLS[street][i % DRILLS[street].length];
     const base = drill(id);

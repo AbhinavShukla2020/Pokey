@@ -73,3 +73,4 @@ Opponents far from the solution, ranges before the flop, ranges of other flop so
 
 - The finer turn has six bets and two raises, not seven and three: one turn took four minutes. These are the sizes `turn-sizes.mjs` uses for the same purpose. Only times had been looked at.
 - Numbers: up to 150 turns and 150 rivers for choosing and as many for judging, fixed before a mark was looked at. The finer solves run on Modal with the app's own solver; one turn solved here as well was the same in all 5,044 numbers.
+- The first look at today's marks is on the choosing half alone, as soon as about 60 turns or rivers are solved, and gives a verdict only if it is clear: false marks at 3% or more less two standard errors still over 1.5% is "clearly fails", under 1% with two added is "clearly passes". The judging half is not looked at for anything before the rule is written down.
