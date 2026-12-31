@@ -305,7 +305,7 @@ const linesAt = (d, n) => (n === 6 && d.lines ? d.lines : linesOf(n).filter(d.ke
 async function tableOf(d, opt) {
   if (d.seats === 6 || (d.lines && !d.keep)) return 6;
   // A reliable spot needs no charts for the extra seats: they have folded, and what is left has the six-handed ones (trust.js).
-  if (keeps(d)) return d.seats || opt.seats || wantedSeats();
+  if (keeps(d) || d.safe) return d.seats || opt.seats || wantedSeats();
   const n = d.seats || opt.seats || (await seatsFor());
   const least = d.least || 6;
   if (Math.max(n, least) > 6 && !(await bigTables())) {
@@ -1266,7 +1266,7 @@ export function customDrill(input, uid, { everything = false } = {}) {
   const only = () => !whole || (onlySure() && !everything && sure !== "none");
   const all = { ...base, name: s.name, spec: s, street, blurb: s.blurb || describe(s), available: true, sure, everything, whole, only };
   if (!street) {
-    const d = { id, only, seats: s.seats || 6, keep: s.seats && ((l) => own.has(l)), lines: specLines(s), stacks: s.stacks || [100], hands };
+    const d = { id, only, safe: sure === "all", seats: s.seats || 6, keep: s.seats && ((l) => own.has(l)), lines: specLines(s), stacks: s.stacks || [100], hands };
     const own = new Set(d.lines);
     return { ...all, make: (opt = {}) => preflopDeal(d, lv(opt)) };
   }
