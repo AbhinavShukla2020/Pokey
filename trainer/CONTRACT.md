@@ -292,6 +292,8 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
 * Progress: the first screen of a phone (390 x 844) holds how it goes, a leak with the player's hands, and the day's next step; everything else is a row to open. `test/progress/screen.test.cjs` checks it.
 * `js/how-exact.js`: how far to trust a pot with three or more players, `howExact(v) -> {id, tag, say}`, the same four words in Study, Practice and More. The figure behind it is `exactness()`.
 * `js/patterns.js` decides what is proven: a kind of mistake made clearly more often than the player's others, spots of the same price compared.
+* `js/leak-then.js`: "leaks then and now". Under each proven leak on Progress (`leaksView`) and My hands: was it smaller, larger, no clear change or too early to say in the last three weeks (`LATELY`), with one thing to do. The test is `gainOf()` with the limits of `gains()` (`GAIN`, `FAIR` in `tutor-plan.js`), both ways round;
+  it has no limits of its own. Old answers count by today's rules because they come from `flatten()`. Own hands: undated ones are left out, typed-in and imported ones are never held against each other. Tests `progress/leak-then`.
   `compareSets(now, before)` compares like with like; use it wherever the app says better or worse, never two plain averages.
   A new habit to look for is one entry in `LIST`. After any change there run `node trainer/test/progress/run.mjs 20 28 40` (players with known
   habits, about ten minutes) and compare how often it finds them and how often it claims something that is not there; `players.test.mjs` is the short version.
