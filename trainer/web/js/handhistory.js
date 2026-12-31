@@ -22,7 +22,9 @@ import { HandSolve, doubtSay, howSureAll, unsure, verdict } from "./hand-solve.j
 import { ownLesson } from "./hand-story.js";
 import { THUMB, factLines, knownOf, thumb } from "./no-verdict.js";
 import { JUDGEMENT } from "./low-stakes.js";
-import { CASES, docs, forgetJudged, judge, kept, keyOf, mine, ownLeaks, rankOf, waiting } from "./own-hands.js";
+import { CASES, docs, forgetJudged, judge, kept, keyOf, mine, ownLeaks, rankOf, sameThing, waiting } from "./own-hands.js";
+import { actBars } from "./progress-parts.js";
+import { LEAN } from "./lean.js";
 import { plainly } from "./finding-words.js";
 import { finding } from "./patterns.js";
 import { studyOpts } from "./study-hand.js";
@@ -182,18 +184,31 @@ export function show(root, { key, open, close, exit = close }) {
         drillFor([l.drill, ...(finding(l.id)?.drills || [])]).then((k) => k && fill(slot, h("button.btn.main", { type: "button", title: k.name, onclick: () => go("practice", { drill: k.id }) }, "Practise this")));
         return slot;
       };
-      const see = (l) => h("button.btn", { type: "button", onclick: () => show(l) }, `See ${l.hands.length} hands`);
+      const see = (l, words = `See ${l.hands.length} hands`) => h("button.btn", { type: "button", onclick: () => show(l) }, words);
+      // How often it is done, beside the solver with the same cards. Where a pattern says the same thing, the count stands with the pattern.
+      const table = own.beside.lines.slice(0, 3);
+      const beside = (l) => table.find((t) => sameThing(l, t));
+      const bars = (t) => h("details.hh-bars", h("summary", "On a chart"), h("p.soft", "The bar is you, the line is the solver with the same cards."), actBars(t.rows, (k) => ((w) => w[0].toUpperCase() + w.slice(1))(t.rows.find((r) => r.kind === k).name)));
       const one = (l, n) => {
         const p = plainly(l.id);
-        const body = [h("p", p ? `${p.what} ${p.why}` : l.detail), p && l.figure && h("p.soft", l.figure), h("p.hh-do", h("b", "Do this instead: "), l.fix), h("div.wrap", drill(l), see(l))];
+        const t = beside(l);
+        const body = [h("p", p ? `${p.what} ${p.why}` : l.detail), t ? h("p", t.say) : p && l.figure && h("p.soft", l.figure), h("p.hh-do", h("b", "Do this instead: "), l.fix), h("div.wrap", drill(l), see(l)), t && bars(t)];
         // The costliest one is what to work on; the others are one tap away.
         return n ? h("details.hh-habit", h("summary", l.title), body) : h("article.hh-habit", h("h3", l.title), body);
       };
+      const shown = own.leaks.slice(0, 3);
+      const apart = table.filter((t) => !shown.some((l) => beside(l) === t));
+      const { next, deep } = own.beside;
+      const besides = [h("h2", "Your table beside the solver"),
+        apart.map((t) => h("article.hh-habit", h("p", h("b", t.say)), t.why && h("p", t.why), t.told > 0 && h("p.soft.small", "Only imported hands are counted here. From memory one enters the hands that were played, not the ones that were folded."),
+          t.hands.length > 0 && h("div.wrap", drill({ id: t.id }), see({ ...t, early: true }, t.hands.length === 1 ? "See the hand that differs most" : `See the ${t.hands.length} hands that differ most`)), bars(t))),
+        !table.length && h("p", next ? `Too few hands to say how often you fold, call or raise. It takes ${LEAN.n} of one kind of spot${next.n ? `. ${next.where} you have ${next.n}, so ${next.need} more are needed` : ", and there is none yet that can be compared"}.` : "No gap between you and the solver is large enough to be more than chance."),
+        !table.length && deep > 0 && h("p.soft.small", `${deep} ${deep === 1 ? "decision is" : "decisions are"} left out: the players in the hand were not 100 big blinds deep, and only there are our answers sure enough to count by.`)];
       const soon = own.more ? `If it goes on like this, about ${own.more} more hands would show whether there is one.` : "";
       const first = own.early[0];
       const none = first ? [h("p", h("b", `${first.title}? `), `That went wrong in ${first.hands.length} hands, which can still be chance. ${own.more ? `About ${own.more} more hands would tell.` : "More hands would tell."}`), h("div.wrap", see({ ...first, early: true }))]
         : [h("p", !own.n ? "None of your own hands is graded yet. Hands against bots are not counted here." : own.wrong ? `Nothing goes wrong again and again so far. A pattern needs at least ${CASES} hands with the same mistake, and more of them than chance explains. ${soon}` : `Nothing went wrong in ${own.graded === 1 ? "the graded hand" : `the ${own.graded} graded hands`}, so there is nothing to look for yet.${own.graded < 20 ? " So few hands do not prove that you play well." : ""}`)];
-      fill(habits, h("h2", own.leaks.length ? "What goes wrong again and again" : "Patterns in your hands"), own.leaks.length ? own.leaks.slice(0, 3).map(one) : none,
+      fill(habits, h("h2", own.leaks.length ? "What goes wrong again and again" : "Patterns in your hands"), own.leaks.length ? shown.map(one) : none, own.hands > 0 && (apart.length > 0 || !table.length) && besides,
         own.n > 0 && h("p.soft.small", `From ${own.graded} graded ${own.graded === 1 ? "hand" : "hands"} of your own. Practice is counted apart.${own.guessed ? ` ${own.guessed} ${own.guessed === 1 ? "decision is" : "decisions are"} left out, because a bet size was guessed.` : ""}`));
     }
     /** Hands nobody opened yet have no answers after the flop. They can be worked out in one go, in the background. */
