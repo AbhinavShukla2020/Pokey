@@ -72,3 +72,4 @@ Opponents far from the solution, ranges before the flop, ranges of other flop so
 ## Changed before anything was counted
 
 - The finer turn has six bets and two raises, not seven and three: one turn took four minutes. These are the sizes `turn-sizes.mjs` uses for the same purpose. Only times had been looked at.
+- Numbers: up to 150 turns and 150 rivers for choosing and as many for judging, fixed before a mark was looked at. The finer solves run on Modal with the app's own solver; one turn solved here as well was the same in all 5,044 numbers.
