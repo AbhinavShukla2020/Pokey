@@ -54,6 +54,12 @@ fn solve(j: &Value, give: &mut dyn FnMut(&str, Value)) {
         e = 2.5 * s.solve(25, Duration::MAX) + 0.001; // `distance` in lib.rs
         trail.push(json!([s.iters, e, (t.elapsed() - idle).as_secs_f32()]));
     }
+    // `times`: that many times the rounds the goal took, and only that answer is given.
+    let goal = s.iters;
+    while s.iters < goal * j["times"].as_u64().unwrap_or(1) as u32 {
+        idle += wait();
+        e = 2.5 * s.solve(25, Duration::MAX) + 0.001;
+    }
     let done = s.iters;
     give(j["id"].as_str().unwrap(), values(j, &s, e, (t.elapsed() - idle).as_secs_f32(), &trail));
     for x in j["also"].as_array().into_iter().flatten().filter_map(|x| x.as_u64()) {

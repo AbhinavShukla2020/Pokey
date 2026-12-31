@@ -119,3 +119,13 @@ BTN alone, two laps (96 flops) and the judging set (36): 132 x 2527 s = 93 hours
 
 Marks of one opener's 2.5 bb flop used for the next opener's, 12 flops stored for all four, no limits set before: with a line of 6%, 2.3 to 5.2% of the marks given are wrong, with 1.5% 5.2 to 9.0%. The big blind's ranges there overlap by 65 to 76%; the stored 2.5 bb ranges and my guess at 3 bb by 68 to 73%.
 The limit of F is 1.5%, so this speaks **against** a pass.
+
+## The rounds on Modal (31 December 2026, before anything is started there)
+
+Decided by the main session: if C0 passes at attempt 2, BTN's rounds run on Modal, **$9 at most in all**, account-wide stop $200, nothing billed. If C0 does not pass, nothing runs there. Program: `ranges-3bb/cloud.py`; the plan, its order and all limits stay as they are.
+1. *A paid trial, at most $0.50*: the program is built there and solves BTN's three pots on Jh7s4s, with the settings the Mac used for the clock, and once more with the settings that were chosen.
+   - **The machines agree** if with the same settings no hand of 5% weight or more differs by over 0.05 bb, and by at most 0.01 bb on average, in each pot. Else it stops.
+   - **The price**: the three pots with the chosen settings, times 132 flops (two laps and the judging set), times 1.15 because Jh7s4s is one flop of many. With what the trial cost and $0.60 for the driver it has to stay within $9. Else it stops.
+2. *The rounds*, each solve kept as it ends. After every round the program itself reckons what is still to come, and ends if that would not fit. Four laps may not fit; then BTN has no ranges from this run.
+3. *The judging set* and C1 to C4, once, by `step.mjs judge`, written and tried on made-up data before a real value was there.
+The Mac checks the account every ten minutes only while it is awake; the limit of $9 is kept by the program there.
