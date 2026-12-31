@@ -22,7 +22,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.goto(url + "#home");
     await p.waitForSelector(".hm-doors");
     ok((await p.locator(".hm-lead .btn.main").count()) === 1 && (await p.locator(".hm-door").count()) <= 4, `Home: one next step and at most four doors ${at}`);
-    ok((await p.getAttribute('meta[name="theme-color"]', "content")) === "#000000", `black by default ${at}`);
+    ok(/^(#000000|rgb\(0, 0, 0\))$/.test(await p.getAttribute('meta[name="theme-color"]', "content")), `black by default ${at}`);
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Home fits ${at}`);
     const when = await p.evaluate(() => import("/js/news.js").then(({ newest, NEWS }) => {
       const day = new Date(NEWS[0].day + "T00:00").getTime();

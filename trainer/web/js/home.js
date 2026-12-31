@@ -57,7 +57,7 @@ function tonight() {
   const left = toFinish().length;
   const to = (page) => () => go("more", { page });
   return (left > 0 || now) && h("div.hm-note",
-    left > 0 && h("button.hm-side", { type: "button", onclick: to("hands") }, h("b", String(left)), h("span", `${left === 1 ? "hand" : "hands"} to finish`)),
+    left > 0 && h("button.hm-side", { type: "button", "aria-label": `${left} ${left === 1 ? "hand" : "hands"} to finish`, onclick: to("hands") }, h("b", String(left)), h("span", "to finish")),
     now && h("button.hm-side", { type: "button", onclick: to("live") }, h("b", lasted(hours(now))), h("span", "session running")));
 }
 
