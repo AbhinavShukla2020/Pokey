@@ -1,5 +1,5 @@
 // Turns and rivers for Practice, solved ahead: web/data/late/, read by web/js/late-ready.js.
-//   node late-pack.mjs build WORK [HOURS] [STREETS]   goes on in WORK/hands.jsonl where it stopped; end it at any time. The same seed gives the same hands
+//   node late-pack.mjs build WORK [HOURS] [STREETS]   goes on in WORK/hands.jsonl where it stopped; end it at any time. The same seed gives the same hands. STREETS "old": only look through WORK/old.jsonl again
 //   node late-pack.mjs check WORK [HANDS]             solves a sample again about 2.5 times as finely and compares every verdict; hands that flip go into WORK/out.json
 //   node late-pack.mjs write WORK [FILES]             chooses the hands and writes web/data/late/: all of them, or with at most so many files the drills of FIRST
 //   node late-pack.mjs players                        how players with one habit do on the pack, and one who counts
@@ -17,6 +17,9 @@ export const WANT = 300;
 /** Each action on the way there has to be this usual: with one at just over 5% (RARE in model.js) a finer solve put 2 of 60 hands under that line. */
 const WAY = 0.07;
 const OF_STREET = 2;
+/** Drills that cannot have as many: a thin bet on the river seldom wins or loses the 12% of what is at stake that a grade needs there (RIVER_WRONG in model.js). 15 hands came of 605 streets. */
+const FEWER = { "river-thin": 60 };
+const wants = (d) => FEWER[d] ?? WANT;
 const OF_FLOP = 6;
 /**
  * Drills built for, and the share of each kind of hand: the answer, and whether it is what the hand looks like by the plain rules of habits.js ("as") or not. Both come to about half, so that neither
@@ -57,7 +60,7 @@ function tally(hands) {
   for (const h of hands) for (const d of h.ids) t[d][cell(h)] = (t[d][cell(h)] || 0) + 1;
   return t;
 }
-const goal = (d, h) => (DRILLS[d][cell(h)] || 0) * WANT;
+const goal = (d, h) => (DRILLS[d][cell(h)] || 0) * wants(d);
 /** How much a hand is wanted: how far the drills it fits are from what they should have of its kind. */
 const wanted = (t, h) => Math.max(0, ...h.ids.map((d) => 1 - (t[d][cell(h)] || 0) / (goal(d, h) || 1e-9))) * (h.hard ? 1.5 : 1);
 
@@ -93,16 +96,17 @@ async function build() {
   let n = had.length ? had.at(-1).i + 1 : 0;
   const end = Date.now() + (Number(a3) || 1e3) * 3600e3;
   const most = Number(a4) || Infinity;
+  const last = a4 === "old" ? before.length : Infinity;
   const out = fs.openSync(file, "a");
   // A line that was cut short by a stop is closed off first.
   if (fs.statSync(file).size && !fs.readFileSync(file, "utf8").endsWith("\n")) fs.writeSync(out, "\n");
   let made = 0;
-  for (; Date.now() < end && made < most; n++) {
+  for (; Date.now() < end && made < most && n < last; n++) {
     const random = rng(SEED + n * 7919);
     Math.random = random;
     const t0 = Date.now();
     const t = tally(hands);
-    const short = (d) => sum(Object.entries(DRILLS[d]).map(([k, w]) => Math.max(0, w * WANT - (t[d][k] || 0)))) / WANT;
+    const short = (d) => sum(Object.entries(DRILLS[d]).map(([k, w]) => Math.max(0, w * wants(d) - (t[d][k] || 0)))) / WANT * (FIRST.includes(d) ? 2 : 1);
     const need = drills.map((d) => short(d.id));
     if (!(sum(need) > 0.02)) break;
     const old = before[n];
