@@ -64,6 +64,15 @@ exports.fakeClaude = (opt) => {
   window.claude = { use: (n) => (n === "sample" ? (opt.none ? Promise.resolve(null) : Promise.resolve(sample)) : Promise.resolve(null)) };
 };
 
+/** Names the app's files import from drills.js: a stand-in without one of them stops every file that asks for it. */
+const imported = () => {
+  const fs = require("node:fs");
+  const dir = require("node:path").join(__dirname, "../../web/js/");
+  const all = fs.readdirSync(dir).filter((f) => f.endsWith(".js")).flatMap((f) => [...fs.readFileSync(dir + f, "utf8").matchAll(/^(?:import|export) \{([^}]*)\} from "\.\/drills\.js"/gm)].flatMap((m) => m[1].split(",").map((x) => x.trim().split(" as ")[0])));
+  return [...new Set(all)].filter(Boolean);
+};
+/** A stand-in with every name: what `body` does not define does nothing. */
+exports.standIn = (body) => body + imported().filter((x) => !new RegExp(`export (?:const|function|async function) ${x}\\b`).test(body)).map((x) => `export const ${x} = ${x === "validateSpec" ? "null" : "() => null"};`).join("\n");
 exports.drills = `
 export const SPEC_HELP = "name, blurb: text. street: preflop, flop, turn or river. hero, villain: a seat.";
 export const DRILLS = [{ id: "btn-rfi", name: "BTN first in" }, { id: "facing-cbet", name: "Facing a flop bet" }];

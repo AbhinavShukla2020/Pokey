@@ -6,7 +6,7 @@ const { chromium } = require("playwright");
 const theme = require("../theme/dark.cjs");
 const assert = require("node:assert/strict");
 const { entries } = require("../../web/js/stored.js");
-const { fakeClaude, drills, sessions } = require("./fakes.js");
+const { fakeClaude, drills, sessions, standIn } = require("./fakes.js");
 
 const URL = process.env.APP || "http://localhost:8123/";
 const shots = process.argv[2];
@@ -21,10 +21,10 @@ const shots = process.argv[2];
     p.bad = [];
     // Hands and boards below are those of the sample flop, whatever else ships with the app.
     await p.route("**/data/flops/index.json", async (r) => r.fulfill({ json: entries(await (await r.fetch()).json()).filter((x) => x.id === "btn-bb4-Kd8c5h") }));
-    // The test server has no api/, and a missing drills.js is one of the cases.
+    // The test server has no api/.
     p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && p.bad.push(m.text()));
     p.on("pageerror", (e) => p.bad.push(String(e)));
-    if (stub !== "real") await p.route("**/js/drills.js", (r) => (stub ? r.fulfill({ contentType: "text/javascript", body: stub }) : r.fulfill({ status: 404, body: "" })));
+    if (stub !== "real") await p.route("**/js/drills.js", (r) => r.fulfill({ contentType: "text/javascript", body: standIn(stub || "") }));
     await p.route("**/js/practice.js", (r) => r.fulfill({ contentType: "text/javascript", body: "export const show = (el, o) => { window.started = o; el.textContent = 'practice'; };" }));
     if (claude) await p.addInitScript(fakeClaude, claude);
     await p.addInitScript((d) => {
@@ -152,7 +152,7 @@ const shots = process.argv[2];
     await p.waitForFunction(() => window.started?.spec?.name === "Facing the flop bet");
   });
 
-  await test("drills.js missing: the tutor still works and offers no drills", { stub: null }, async (p) => {
+  await test("no drills to give: the tutor still works and offers none", { stub: null }, async (p) => {
     await ask(p);
     await p.waitForSelector(".tchips button");
     assert.doesNotMatch(await text(p, ".tchips"), /drill/i);
@@ -252,8 +252,7 @@ const shots = process.argv[2];
     await p.click("text=Make me new drills");
     await p.waitForSelector(".makes .drillcard");
     assert.match(await text(p, ".coach"), /connection to Claude/);
-    await p.click("text=All the numbers");
-    await p.click("text=Practise this");
+    await p.click("text=Work on exactly this");
     await p.waitForFunction(() => window.started?.[window.started.spec ? "spec" : "drill"]);
   });
 

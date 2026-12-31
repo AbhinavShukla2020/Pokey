@@ -50,7 +50,7 @@ async function main() {
     ok((await p.evaluate(() => import("/js/trust.js").then((m) => m.onlySure()))) && !(await p.locator(".pr-seatrow:has-text('Every kind of spot'), .pr-which:not(:has-text('Say why first')):not(:has-text('How hard'))").count()), `the most reliable spots are dealt to begin with, and the list does not ask about it ${at}`);
     if (out) await p.screenshot({ path: `${out}/${w}-sure-list.png`, fullPage: true });
     ok(!/3-bet|limp|three or more|multiway|crowd/i.test(await p.textContent(".pr-day")), `today's session promises nothing else ${at}`);
-    await p.click(".morerow");
+    await p.click(".pr-door.morerow");
     const names = () => p.$$eval(".pr-goals button", (l) => l.map((x) => x.textContent));
     ok(!(await names()).includes("Three or more players"), `other drills are not in the list ${at}: ${await names()}`);
     await play({ mode: "endless" });
@@ -66,11 +66,13 @@ async function main() {
     await play({});
     await p.waitForSelector(".pr-day");
     await p.evaluate(() => import("/js/app.js").then((m) => m.go("more", { page: "settings" })));
+    await p.waitForSelector(".mo-fold");
+    for (const x of (await p.locator(".mo-fold:not([open]) > summary").all()).reverse()) await x.click(); // on a phone the groups are closed rows
     await p.locator(".mo-row", { hasText: "Every kind of spot" }).locator("input").click();
     await p.waitForTimeout(500);
     await play({});
     await p.waitForSelector(".pr-day");
-    if (!(await p.isVisible(".pr-goals"))) await p.click(".morerow");
+    if (!(await p.isVisible(".pr-goals"))) await p.click(".pr-door.morerow");
     ok((await names()).includes("Three or more players"), `all of them come back when asked for ${at}`);
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `it fits ${at}`);
     await set("allSpots", false);

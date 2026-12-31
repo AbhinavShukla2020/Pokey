@@ -107,6 +107,8 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     await p.click(".bg-all");
 
     await go("more", { page: "settings" });
+    await p.waitForSelector(".mo-fold");
+    for (const x of (await p.locator(".mo-fold:not([open]) > summary").all()).reverse()) await x.click(); // on a phone the groups are closed rows
     const box = p.getByRole("switch", { name: /Beginner mode/ });
     ok(await box.isChecked(), at + "Settings has the switch");
     const ev = p.getByRole("switch", { name: /Show values/ });

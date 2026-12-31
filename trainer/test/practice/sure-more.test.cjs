@@ -88,6 +88,8 @@ async function main() {
     ok(!steps.includes("review"), `and the week's plan does not ask to replay them ${at}`);
     const every = async () => {
       await p.evaluate(() => import("/js/app.js").then((m) => m.go("more", { page: "settings" })));
+      await p.waitForSelector(".mo-fold");
+      for (const x of (await p.locator(".mo-fold:not([open]) > summary").all()).reverse()) await x.click(); // on a phone the groups are closed rows
       await p.locator(".mo-row", { hasText: "Every kind of spot" }).locator("input").click();
       await play({});
       await p.waitForSelector(".pr-again");

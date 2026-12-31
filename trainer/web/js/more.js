@@ -44,9 +44,26 @@ const beginnerRow = () => {
   const box = h("input", { type: "checkbox", role: "switch" });
   box.checked = isBeginner();
   box.addEventListener("change", () => (setBeginner(box.checked), box.closest(".mo-cols")?.querySelectorAll("[data-now]").forEach((x) => (x.checked = figures()))));
-  return h("label.mo-row", name("Beginner mode", "Clear hands first, harder ones as you get them right. Fewer figures, short reasons, and poker words that explain themselves when you tap them. Mistakes are still called mistakes."), box);
+  return h("label.mo-row", name("Beginner mode", "Clear hands first, short reasons, fewer figures. Mistakes are still called mistakes."), box);
 };
-const group = (title, ...rows) => h("section", h("h2", title), h("div.panel.mo-group", rows));
+const kept = new Map(); // by group: opened or closed by the player, until the app is closed
+/** One group. On a phone it is a row that says what is set now (`now()`), closed but for the first one; a wide screen has room for all of them. */
+const group = (id, title, now, ...rows) => {
+  const said = h("small");
+  const el = h("details.mo-fold", { "data-group": id, open: kept.get(id) ?? (id === "game" || matchMedia("(min-width:981px)").matches) },
+    h("summary", { onclick: () => kept.set(id, !el.open) }, h("span", h("h2", title), said)), h("div.panel.mo-group", rows));
+  const say = () => (said.textContent = now());
+  say();
+  for (const t of ["click", "change"]) el.addEventListener(t, () => setTimeout(say));
+  return el;
+};
+const SAYS = {
+  game: () => [GAMES.find((g) => g.id === settings().game)?.name || "Not chosen", `${settings().seats > 7 ? "8 or 9" : settings().seats} seats`, isBeginner() && "beginner mode"].filter(Boolean).join(", "),
+  look: () => ({ light: "Light", dark: "Dark", device: "As on my device" })[settings().theme],
+  day: () => `${settings().dailyGoal} spots`,
+  practise: () => `${settings().timer ? `${settings().timer} seconds to decide` : "No time limit"}, ${settings().allSpots ? "every kind of spot" : "the most reliable spots"}`,
+  tutor: () => ({ all: "Speaks up after every answer", mistakes: "Speaks up after mistakes", ask: "Speaks up when asked" })[settings().coach],
+};
 
 /** The daily goal: steps of five by thumb, any number by typing. */
 function goalRow() {
@@ -91,24 +108,25 @@ function gamePart() {
   return el;
 }
 const settingsPart = () => [
-  group("Your game", gamePart(), beginnerRow()),
-  group("Look", h("div.mo-row.mo-wide", name("Theme"), seg([["light", "Light"], ["dark", "Dark"], !window.pokeyApp && ["device", "Match my device"]].filter(Boolean), settings().theme, (v) => setSetting("theme", v), "Theme")),
-    toggle("marks", "Lines on actions", "Level lines on checks and calls, slanting ones on bets and raises, for when the colours look alike"),
-    toggle("words", "Explain poker words", "A word with a dotted line says what it means when you tap it. Each word once on a page. Lessons always have it.")),
-  group("Each day", goalRow(), h("div.mo-row", name("Starting check", "Eight spots that set how hard your first hands are"), h("button.btn.small", { type: "button", onclick: () => go("home", { check: true }) }, store.get("meta", "check")?.right === undefined ? "Take it" : "Take it again"))),
-  group("While you practise",
+  group("game", "Your game", SAYS.game, gamePart(), beginnerRow()),
+  group("look", "Look", SAYS.look, h("div.mo-row.mo-wide", name("Theme"), seg([["light", "Light"], ["dark", "Dark"], !window.pokeyApp && ["device", "Match my device"]].filter(Boolean), settings().theme, (v) => setSetting("theme", v), "Theme")),
+    toggle("marks", "Lines on actions", "Tells checks and calls from bets where the colours look alike"),
+    toggle("words", "Explain poker words", "Tap a word with a dotted line to see what it means. Lessons always have it.")),
+  group("day", "Each day", SAYS.day, goalRow(), h("div.mo-row", name("Starting check", "Eight spots that set how hard your first hands are"), h("button.btn.small", { type: "button", onclick: () => go("home", { check: true }) }, store.get("meta", "check")?.right === undefined ? "Take it" : "Take it again"))),
+  group("practise", "While you practise", SAYS.practise,
     h("div.mo-row.mo-wide", name("Time to decide"), seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], settings().timer, (v) => setSetting("timer", v), "Time to decide")),
     toggle("autoNext", "Next hand by itself", "After a right answer"),
     toggle("showEv", "Show values", "What each action is worth", undefined, figures),
     toggle("askConfidence", "Ask how sure you are", "Finds the wrong ideas you trust most"),
     // Which spots count is decided in trust.js; the list of drills has to follow the answer.
     toggle("allSpots", "Every kind of spot", "Off: only spots where our answers are most reliable. On: also raises you face or call outside the big blind, re-raised pots, limpers and three or more players, where they are rougher.", () => import("./drills.js").then((m) => m.offer())),
+    h("button.mo-row.mo-to", { type: "button", onclick: () => go("practice", { door: "options" }) }, name("Your reason first, and spots per run", "These two are set on the Practice page"), icon("next")),
   ),
-  group("The tutor",
-    h("div.mo-row.mo-wide", name("Speaks up under answers", "The solver's reasons always show. Claude adds to them, from your allowance."), seg([["all", "Always"], ["mistakes", "Mistakes"], ["ask", "When asked"]], settings().coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
+  group("tutor", "The tutor", SAYS.tutor,
+    h("div.mo-row.mo-wide", name("Speaks up under answers", "Claude adds to the solver's reasons, from your allowance. Those always show."), seg([["all", "Always"], ["mistakes", "Mistakes"], ["ask", "When asked"]], settings().coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
     h("div.mo-row.mo-wide", name("Explain spots in Study by itself", "Short: the app's own reasons, free and offline. Full: Claude adds a fuller one once you stay on a spot, from your allowance."), seg([["full", "Full"], ["short", "Short"], ["off", "Off"]], settings().studyExplain, (v) => setSetting("studyExplain", v), "Explain spots in Study by itself")),
     toggle("socratic", "Question first", "It asks you one question before it explains"),
-    toggle("lowStakes", "At low stakes", "Under an answer: what to do differently against the players you usually meet there. A judgement, not a solver result. It never changes your grade."),
+    toggle("lowStakes", "At low stakes", "What to do differently against the players there. A judgement, not a solver result, and it never changes your grade."),
     memoryPart()),
 ];
 
