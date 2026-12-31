@@ -108,7 +108,8 @@ export function together(list, most = TOGETHER) {
  * "flops" stays out: with the large files a slow phone opens a flop in 0.74 s in place of 0.52 (measured Dec 30), and it would save about 70 files.
  */
 export const SWITCHED = ["next", "multi"];
-const BEFORE = 800e3;
+/** The most text in a file of flops (and of whatever has not switched). */
+export const FLOPS = 800e3;
 
 /** The last files of the pots, where they are far from full, go together: what comes in here has flops of one pot in each file. */
 export function joined(packs, most = TOGETHER) {
@@ -180,7 +181,7 @@ export async function prepare(dir, switched = SWITCHED) {
     });
     const file = {};
     const large = switched.includes(kind);
-    const packs = kind === "flops" ? (large ? joined(together(texts)) : together(texts, BEFORE))
+    const packs = kind === "flops" ? (large ? joined(together(texts)) : together(texts, FLOPS))
       : large ? together(texts.map((x) => ({ ...x, match: "pots" }))) : texts.map((x) => ({ match: x.id, flops: [x] }));
     for (const { match, flops } of packs) {
       const name = kind === "flops" ? put(`${kind}/${match}-${flops.length}`, ".json", packFlops(flops, flopOf))

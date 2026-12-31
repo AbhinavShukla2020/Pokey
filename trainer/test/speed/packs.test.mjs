@@ -9,7 +9,7 @@ import vm from "node:vm";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { install, stopWorkers } from "../core/shim.mjs";
-import { TOGETHER, flopFor, joined, packFlops, recut, sameFlop, together } from "../../pack.mjs";
+import { FLOPS, SWITCHED, flopFor, joined, packFlops, recut, sameFlop, together } from "../../pack.mjs";
 import { listText } from "../../plain.mjs";
 import { ALL, CALL, VERSION, liveOf, plan } from "../../batches.mjs";
 
@@ -310,12 +310,13 @@ test("publishing: what is there with the same content is not sent again, and an 
 test("the library that ships leaves room in a version of the hosted copy, and every flop in it comes out as it went in", () => {
   const dir = fileURLToPath(new URL("../../web/data/flops/", import.meta.url));
   const l = entries(JSON.parse(fs.readFileSync(dir + "index.json", "utf8")));
-  const packs = joined(together(l.map((x) => flopFor(x.match, x.id, fs.readFileSync(`${dir}${x.id}.bin`)))));
+  const packs = together(l.map((x) => flopFor(x.match, x.id, fs.readFileSync(`${dir}${x.id}.bin`))), FLOPS);
   assert.deepEqual(packs.flatMap((x) => x.flops.map((f) => f.id)).sort(), l.map((x) => x.id).sort());
-  assert.ok(packs.every((x) => x.size <= TOGETHER), "no file is slow to fetch");
+  assert.ok(packs.every((x) => x.size <= FLOPS), "no file is slow to fetch");
   const web = fileURLToPath(new URL("../../web/", import.meta.url));
-  const others = fs.readdirSync(web, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.endsWith(".bin")).length;
-  assert.ok(packs.length + others < 430, `${packs.length} files of flops and about ${others} others`);
+  const others = fs.readdirSync(web, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.endsWith(".bin") && !f.parentPath.endsWith("next")).length + 45; // turn cards and pots in large files
+  assert.ok(!SWITCHED.includes("flops") && SWITCHED.includes("next") && SWITCHED.includes("multi"));
+  assert.ok(packs.length + others < 505, `${packs.length} files of flops and about ${others} others`);
 });
 test("a whole library", { skip: !process.env.LIBRARY }, () => {
   const l = entries(JSON.parse(fs.readFileSync(path.join(process.env.LIBRARY, "index.json"))));
