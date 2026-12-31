@@ -86,6 +86,13 @@ test("on Hard a chosen flop has one right kind of play, a habit goes wrong there
     x.stop();
   }
   assert.ok(n > 25, `${n} chosen`);
-  assert.ok(folds >= 4, `${folds} folds`);
+  // About 13 in 100 are ones to fold. Over 70 hands luck alone went under four once, so more of them are dealt for this.
+  for (let k = 0; k < 230; k++) {
+    const x = await W.dealWhole({ hard: true });
+    const d = x.state.decision;
+    if (d.acts[M.mainOf(d)].t === "f") folds++;
+    x.stop();
+  }
+  assert.ok(folds >= 18 && folds <= 75, `${folds} folds of 300`);
   assert.ok(Math.max(...Object.values(right)) <= 0.6 * n, JSON.stringify(right));
 });
