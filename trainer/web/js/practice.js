@@ -2074,6 +2074,11 @@ function picker(el) {
     const now = reviewing();
     if (now) again ? again.replaceWith(now) : el.querySelector(".pr-start").append(now);
     session.replaceWith(dailyPanel(today(sessions, found), () => startDaily(el, home), home));
+  // Left open over midnight it would offer yesterday's session.
+  const [front, date] = [el.firstChild, day()];
+  const off = store.watch(() => {
+    if (!front.isConnected) return off();
+    if (day() !== date) off(), picker(el);
   });
   bigReady().then((ok) => ok && ways.el.isConnected && ways.draw());
   listsIn.then(() => ways.el.isConnected && ways.draw());

@@ -11,6 +11,7 @@
 import { sum } from "./util.js";
 import { COMBOS, read } from "./cards.js";
 import { byKind, counts, grade, isAggro, kindOf } from "./model.js";
+import { gradeAnswer } from "./size-mark.js";
 
 /** What a hand has here, strongest first: [id, name on a button, its name after "too many"]. Every hand belongs to exactly one. */
 export const KINDS = [
@@ -65,7 +66,9 @@ export function lineup(d) {
     if (!(w[c] > 0) || q.ev.some((x) => !Number.isFinite(x)) || COMBOS[c].some((x) => v.board.includes(x))) continue;
     const one = withHand(d, c);
     hands.push({ c, w: w[c], kind: kindOn(COMBOS[c], v.board), freq: one.freq, ev: q.ev, marks: v.acts.map((_, i) => {
-      const g = grade(one, i);
+      // On a turn a right bet whose size cannot be judged is right, as in Practice. Flops keep the marks their levels were measured with.
+      const both = v.street === 2 && gradeAnswer(one, i);
+      const g = both && (both.score === 100 || both.loss !== null) ? both : grade(one, i); // a size without a price cannot go into the sum
       return { loss: g.score < 100 ? g.loss : 0, wrong: g.score < 100, open: !counts(g) };
     }) });
   }

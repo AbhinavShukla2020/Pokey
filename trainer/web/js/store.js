@@ -12,6 +12,7 @@
 //   pokey-owner                  the account this browser last opened
 
 import { join, mend } from "./join.js";
+import { day } from "./util.js";
 
 const KINDS = ["sessions", "cards", "chats", "meta"];
 const data = Object.fromEntries(KINDS.map((k) => [k, new Map()]));
@@ -610,6 +611,14 @@ function look() {
 }
 let tries = 0; // Claude's storage can take longer to open than the app waits for it
 
+/** A page left open over midnight, as an app on a phone often is, would go on showing yesterday: whoever watches is told of the new day. */
+let shown = day();
+function newDay() {
+  if (document.visibilityState !== "visible" || shown === day()) return;
+  shown = day();
+  tell();
+}
+
 /** Another tab changed something. */
 function heard({ key, newValue }) {
   if (key === "pokey-owner") {
@@ -649,8 +658,8 @@ export async function open() {
     if (backend) status.state = "offline";
     tell();
   });
-  document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? look() : pump()));
-  setInterval(look, 20000);
+  document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? (newDay(), look()) : pump()));
+  setInterval(() => (newDay(), look()), 20000);
   await connect();
 }
 
