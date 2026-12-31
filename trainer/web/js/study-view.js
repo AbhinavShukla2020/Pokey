@@ -53,7 +53,8 @@ export function matcher(f, v, node, eq) {
 }
 
 /** Totals over some combos, each counted as often as it is dealt against the other range.
- *  freq per action, evs: value of each action, taken: value of each action over the hands that take it. */
+ *  freq per action, evs: value of each action, taken: value of each action over the hands that take it.
+ *  Where the other player never comes this far (`alone`) there is nobody to win from: the plays stand, the values are null. */
 export function totals(v, reach, combos) {
   const foe = v.reach[1 - v.player];
   const by = new Float64Array(52);
@@ -79,7 +80,8 @@ export function totals(v, reach, combos) {
       ev += d * f * q.ev[i];
     });
   }
-  return n && deals ? { n, freq: freq.map((x) => x / n), evs: evs.map((x) => x / deals), taken: taken.map((x, i) => (took[i] > 1e-9 ? x / took[i] : NaN)), ev: ev / deals } : null;
+  if (n && !deals) return { n, freq: freq.map((x) => x / n), evs: null, taken: null, ev: null, alone: true };
+  return n ? { n, freq: freq.map((x) => x / n), evs: evs.map((x) => x / deals), taken: taken.map((x, i) => (took[i] > 1e-9 ? x / took[i] : NaN)), ev: ev / deals } : null;
 }
 export const everyCombo = Array.from({ length: NC }, (_, c) => c);
 

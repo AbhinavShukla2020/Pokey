@@ -12,7 +12,7 @@
 
 /* the workspace: line on top, chart on the left, table and answers on the right */
 /* the class .wk also exists in Progress, so its surface is taken off here */
-.study .wk{display:grid;gap:14px 24px;grid-template-columns:minmax(0,1fr);background:none;box-shadow:none;border-radius:0;padding:0}.wk>*{min-width:0}
+.study .wk{overflow-anchor:none;display:grid;gap:14px 24px;grid-template-columns:minmax(0,1fr);background:none;box-shadow:none;border-radius:0;padding:0}.wk>*{min-width:0}
 .wk-main,.wk-acts,.wk-more{display:grid;gap:12px;align-content:start}.wk-main:empty,.wk-acts:empty,.wk-more:empty{display:none}
 .wk-main>p,.wk-acts p,.wk-more p{margin:0}
 /* hands whose percentages are no rule to learn: one plain grey in the chart, and a line that says what it means */
@@ -64,7 +64,7 @@ button.st{cursor:pointer}@media(hover:hover){button.st:hover{background:color-mi
 .wk-seat b{font:800 17px/1.1 var(--disp)}.wk-seat span{color:var(--plate-soft)}.wk-seat em{font-style:normal;font-size:13px;font-weight:600}
 .wk-seat.left{left:12px}.wk-seat.right{right:12px}.wk-seat[aria-pressed=true]{background:var(--me);color:var(--me-ink)}.wk-seat[aria-pressed=true] span{color:var(--me-soft)}.wk-seat[disabled]{cursor:default}
 
-.wk-bet{position:absolute;bottom:16px;display:flex;align-items:center;gap:6px;font:700 16px/1 var(--disp);background:var(--plate);color:var(--plate-ink);border-radius:99px;padding:2px 10px 2px 6px}.wk-bet.right{padding:2px 6px 2px 10px}.wk-bet.left{left:22px}.wk-bet.right{right:22px;flex-direction:row-reverse}
+.wk-bet{--chip:22px;position:absolute;bottom:16px;display:flex;align-items:center;gap:6px;font:700 16px/1 var(--disp);background:var(--plate);color:var(--plate-ink);border-radius:99px;padding:2px 10px 2px 6px}.wk-bet.right{padding:2px 6px 2px 10px}.wk-bet.left{left:22px}.wk-bet.right{right:22px;flex-direction:row-reverse}
 
 /* what can be done, each tile filled as far as it is played */
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:6px}
@@ -215,7 +215,7 @@ button.combo[aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}
 .simple-rows{display:grid}.simple-row{display:grid;grid-template-columns:86px minmax(60px,1fr) minmax(96px,auto) 72px;gap:12px;align-items:center;min-height:56px;border-bottom:1px solid var(--line);font-size:15px}.simple-row>.num{text-align:end}.simple-row.best>b{color:var(--ok)}
 
 /* questions from the spot on screen: the chart waits under cover */
-.quiz-top{display:flex;gap:16px;align-items:center}.quiz-top .card{--w:58px}.quiz-top p{margin:3px 0 0}.quiz-top h3{font-size:20px}
+.quiz-top{display:flex;gap:16px;align-items:center}.quiz-hand{flex:none}.quiz-top .card{--w:58px}.quiz-top p{margin:3px 0 0}.quiz-top h3{font-size:20px}
 .quiz .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.quiz-foot{display:flex;gap:8px;align-items:center;justify-content:end;min-height:44px}.quiz-foot>span{margin-inline-end:auto}
 .asking .board13>*,.asking .readout,.asking .st.now em,.asking .wk-main .lens,.asking .versus{visibility:hidden}.asking .board13::after{content:"Covered until you answer";position:absolute;inset:0;display:grid;place-content:center;border-radius:12px;background:var(--tint);color:var(--soft);font-weight:600}
 
@@ -322,7 +322,7 @@ summary.why-top{min-height:44px}
 @media(max-width:760px){.wk.post .over:has(>.act-foot){display:contents}.wk.post .over>.act-foot{order:1}
 .wk.post>.wk-main>.only.on{order:0}.wk.post>.wk-main .grid13{scroll-margin-top:112px}}
 .act-foot>p{min-width:0}
-@media(max-width:760px){.tiles{scroll-margin-block:0 calc(var(--nav) + var(--safe) + 10px)}}
+@media(max-width:760px){.tiles,.quiz-foot{scroll-margin-block:0 calc(var(--nav) + var(--safe) + 10px)}}
 
 /* ---------- a phone: where you are and how you got there, at one glance ---------- */
 /* the tiles carry the names of the options, so the open column of the line keeps only colour and share, and the decisions before it fit beside it */
@@ -446,3 +446,5 @@ summary.why-top{min-height:44px}
 @media(max-width:760px){.wk.post>.wk-main>.cost-says{order:0}}
 /* Which cards matter (study-blockers.js). */
 .study{--cards-good:light-dark(#0b7280,#14808e);--cards-bad:light-dark(#c2500c,#bb5a10);--cards-none:light-dark(#e3e9ef,#1c1c1c)}.cards-says{display:grid;gap:6px}.cards-says :is(h3,p){margin:0}
+/* two charts leave the tiles little room: "283 combos" ran over the edge */
+@media(min-width:761px){.wk.both>.wk-acts .tile{padding-inline:6px}}
