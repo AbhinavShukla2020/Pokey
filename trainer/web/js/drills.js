@@ -1151,7 +1151,11 @@ async function fromReady(lib, x, id, opt, why, wait = (p) => p) {
   const p = suitsOf(parse(lib.board), parse(entry.board));
   give(await book, streets, p);
   const t = turned(p, x);
-  return lateDeal(entry, t.steps, t.c, id, { why, how: opt.now ? { now: true, signal: opt.signal } : { signal: opt.signal } });
+  const how = opt.now ? { now: true, signal: opt.signal } : { signal: opt.signal };
+  // Every hand of the list had a clear reason when it was made. That is looked at again where the engine is here; the first hand on a slow line does not wait for it.
+  const d = await lateDeal(entry, t.steps, t.c, id, { why: why ?? able, how });
+  if (d && !able && why === undefined) meet(d); // for the words after the answer, as soon as it can be worked out
+  return d;
 }
 /** One of the places solved ahead for this drill, for who wants the whole decision and no certain hand (two-flop.js), or null. Counts for nothing that was dealt. */
 export async function readyPlace(d, opt = {}) {
@@ -1267,14 +1271,24 @@ function eitherDeal(d, opt) {
     readyDeal(d, opt, wait, mine).then((x) => (x ? (stop.abort(), end(res)(x)) : won || search().catch(end(rej))), end(rej));
   });
 }
-/** The first hand of a drill whose hands are all solved ahead needs no chart, so on a slow line it comes before them. */
+let able = false; // has the engine answered in this visit?
+const engineHere = () => engine().call({ op: "names" }).then(() => (able = true), () => {});
+let begun = false; // has such a hand been dealt?
+/** The first hand of a drill whose hands are all solved ahead needs neither the engine nor a chart, so on a slow line it comes before them. The next ones leave the line to the engine first, which the words after an answer need. */
 async function beforeCharts(make, signal) {
+  const here = able || engineHere();
+  if (begun) {
+    await Promise.race([here, sleep(6000)]);
+    return make();
+  }
   const go = () => engine().hold(false);
   if (signal?.aborted) return make();
   engine().hold(true);
   signal?.addEventListener("abort", go, { once: true }); // the player went elsewhere, where the charts may be waited for
   try {
-    return await make();
+    const d = await make();
+    begun = true;
+    return d;
   } finally {
     signal?.removeEventListener("abort", go);
     go();

@@ -94,7 +94,7 @@ async function get(u, { keep, ...how } = {}) {
   }
   // A file that arrived short or as something else (the sign-in page of a hotel's network) must never be kept: it would stay for good.
   const ask = (how) => fetch(u, how).then((r) => bytesOf(r, u)).then(async (b) => { if (await sound(b, u)) return b; throw 0; }).catch((e) => { throw e.gone ? e : new Error(lost(u)); });
-  const b = await ask(how).catch((e) => { if (e.gone) throw e; return pause(700).then(() => ask({ ...how, cache: "reload" })); });
+  const b = await ask(how).catch((e) => { if (e.gone || how.signal?.aborted) throw e; return pause(700).then(() => ask({ ...how, cache: "reload" })); });
   if (box) box.put(u, new Response(b)).catch(() => {}); // no room, or not allowed: it is fetched again next time
   return b;
 }
@@ -207,12 +207,29 @@ const NO_CHARTS = /^(equity|names|solve|solveTo|more|node|exploit|why|multi\w*)$
 const REFUSED = "the preflop strategy could not be read";
 let up; // {engine, first, all()}: promises of what this start has loaded
 
-/** While a hand that needs no chart is fetched, the charts wait for it: on a slow line they would share it. The page says when that is over (beforeCharts in drills.js), and after 20 seconds it is in any case. */
+/** While the first hand solved ahead is fetched, the engine and the charts wait for it, for it needs neither: on a slow line they would share it. What is less than half here is let go of and begun again after it. The page says when that is over (beforeCharts in drills.js), and after 20 seconds it is in any case. */
 let held = null; // {over, go}
+const flying = new Set(); // what is on its way: {u, half: bytes, stop}
+async function patient(u, half) {
+  for (;;) {
+    await held?.over;
+    const me = { u, half, stop: new AbortController() };
+    flying.add(me);
+    got[u] = 0;
+    try {
+      return await get(u, { keep: true, signal: me.stop.signal });
+    } catch (e) {
+      if (!me.stop.signal.aborted) throw e;
+    } finally {
+      flying.delete(me);
+    }
+  }
+}
 function hold(on) {
   if (!on) return held?.go(), void (held = null);
   if (held) return;
   const me = (held = {});
+  for (const f of flying) if ((got[f.u] || 0) < f.half) f.stop.abort();
   me.over = new Promise((go) => (me.go = go));
   setTimeout(() => held === me && hold(false), 20000);
 }
@@ -221,7 +238,7 @@ function hold(on) {
 function boot(m) {
   const kit = m.kit?.tables && m.preflop ? m.kit : null;
   const engine = (async () => {
-    const bytes = m.bytes || (code = await get(m.kit?.engine || m.wasm, { keep: !!m.kit }));
+    const bytes = m.bytes || (code = await (m.kit?.engine ? patient(m.kit.engine, 540e3) : get(m.wasm)));
     x = (await WebAssembly.instantiate(bytes, { env: { now_ms: () => performance.now() } })).instance.exports;
   })();
   const me = (up = { engine, first: engine, all: () => me.first });
@@ -250,9 +267,9 @@ function boot(m) {
     if (m.cramped) me.all = () => me.first.then(() => Promise.reject(new Error(TIGHT)));
     return me.first;
   }
-  const part = (i) => get(kit.tables[i], { keep: true }).then(tables);
+  const part = (i) => (i ? get(kit.tables[i], { keep: true }) : patient(kit.tables[i], 1450e3)).then(tables);
   let whole;
-  let one = engine.catch(() => {}).then(() => held?.over).then(() => part(0));
+  let one = engine.catch(() => {}).then(() => part(0));
   me.first = Promise.all([one, engine]).then(([a]) => {
     feed(a.version, a.list);
     if (x.load_more) one = null; // not needed any more
