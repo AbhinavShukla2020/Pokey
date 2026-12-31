@@ -155,6 +155,39 @@ export function recut(texts, most = NEXT) {
   return files;
 }
 
+/**
+ * Turns and rivers solved ahead, the days of the challenge and the pots of the lessons have bytes written as letters in web/. Here they become rows of numbers, each record read back with
+ * the code of the app (js/late-ready.js, js/challenge-deal.js) and compared to the last letter.
+ */
+const same = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what} does not come out the same: nothing was written`); };
+export function plainStreets(list, { plainStreet, packedStreet }) {
+  return list.map((x) => {
+    const text = JSON.stringify(plainStreet(x));
+    same("a street", packedStreet(JSON.parse(text)), x);
+    return text;
+  });
+}
+export const lateText = (list, R) => `{"about":${JSON.stringify(R.ABOUT)},\n"streets":[\n${plainStreets(list, R).join(",\n")}\n]}\n`;
+const DAY = "The ten hands of the daily challenge for some days. hands: k the way to the decision, d its drill, p the seat, c the two cards (0 = 2c, 1 = 2d, 2 = 2h, 3 = 2s, 4 = 3c up to 51 = As), m a check of the possible answers, r the first raise offered or 0. "
+  + "streets: for the hands on a turn or river, by number, the streets as the solver left them. ";
+/** One day (daily-ten.mjs): its code written out as the ten hands, its streets as rows. `C`: js/challenge.js. */
+export function dayText({ code, streets, ...x }, C, R) {
+  const { what, hands } = C.unpack(code);
+  if (C.pack({ what, hands }) !== code) throw new Error("the code of a day does not come out the same: nothing was written");
+  return `{${JSON.stringify({ ...x, what }).slice(1, -1)},"hands":[\n${hands.map((h) => JSON.stringify(h)).join(",\n")}],"streets":{${Object.entries(streets).map(([q, l]) => `${JSON.stringify(q)}:[\n${plainStreets(l, R).join(",\n")}]`).join(",\n")}}}`;
+}
+const POTS = "Pots that have played the flop, or the flop and the turn, for the lessons. reach: for each of the two players how much of each hand is there, 255 meaning all of it, for all 1,326 hands of two cards. "
+  + "With cards numbered 0 = 2c, 1 = 2d, 2 = 2h, 3 = 2s, 4 = 3c up to 51 = As, the hand of two cards has the number high * (high - 1) / 2 + low. [n] stands for n zeros and [n, x] for n times x.";
+export function potsText(book, { runs, flat }) {
+  const start = (x) => {
+    const reach = x.reach.map((t) => runs([...Buffer.from(t, "base64")]));
+    same("a pot", reach.map((l) => Buffer.from(flat(l, 1326)).toString("base64")), x.reach);
+    return JSON.stringify({ ...x, reach });
+  };
+  const { spots, ...head } = book;
+  return `{"about":${JSON.stringify(POTS)},\n${JSON.stringify(head).slice(1, -1)},"spots":[\n${spots.map(({ starts, ...s }) => `{${JSON.stringify(s).slice(1, -1)},"starts":[\n${starts.map(start).join(",\n")}]}`).join(",\n")}]}\n`;
+}
+
 /** The modules in fewer files (bundle.mjs), the style sheets of the page in one. Returns the page that asks for them. */
 function joinCode(dir, page) {
   console.log(execFileSync(process.execPath, ["--expose-internals", fileURLToPath(new URL("./bundle.mjs", import.meta.url)), dir], { encoding: "utf8" }).trim());
@@ -236,12 +269,14 @@ export async function prepare(dir, switched = SWITCHED) {
     names[kind] = put(`${kind}/index`, ".json", `${JSON.stringify({ ...list, files })}\n`);
     gone.push(`data/${kind}/index.json`);
   }
-  // Turns and rivers solved ahead for Practice (late-pack.mjs): text already. The list says which file is which.
+  const own = (f) => import(pathToFileURL(at(`js/${f}.js`)));
+  const [R, C, W] = [await own("late-ready"), await own("challenge"), await own("rows")];
+  // Turns and rivers solved ahead for Practice (late-pack.mjs). The list says which file is which.
   if (fs.existsSync(at("data/late/index.json"))) {
     const list = JSON.parse(fs.readFileSync(at("data/late/index.json"), "utf8"));
     const files = fs.readdirSync(at("data/late")).filter((x) => /^\d+\.json$/.test(x)).sort((a, b) => parseInt(a) - parseInt(b)).map((f) => {
       gone.push(`data/late/${f}`);
-      return put(`late/${parseInt(f)}`, ".json", fs.readFileSync(at(`data/late/${f}`)));
+      return put(`late/${parseInt(f)}`, ".json", lateText(JSON.parse(fs.readFileSync(at(`data/late/${f}`), "utf8")), R));
     });
     names.late = put("late/index", ".json", `${JSON.stringify({ ...list, files })}\n`);
     gone.push("data/late/index.json");
@@ -250,8 +285,12 @@ export async function prepare(dir, switched = SWITCHED) {
   if (fs.existsSync(at("data/day/index.json"))) {
     const { days } = JSON.parse(fs.readFileSync(at("data/day/index.json"), "utf8"));
     const half = Math.ceil(days.length / 2);
-    names.day = [days.slice(0, half), days.slice(half)].filter((l) => l.length).map((l) => [l[0], l.at(-1), put(`day/${l[0]}`, ".json", `{${l.map((d) => `"${d}":${fs.readFileSync(at(`data/day/${d}.json`), "utf8").trim()}`).join(",\n")}}\n`)]);
+    names.day = [days.slice(0, half), days.slice(half)].filter((l) => l.length).map((l) => [l[0], l.at(-1), put(`day/${l[0]}`, ".json", `{"about":${JSON.stringify(DAY + R.ABOUT)},\n${l.map((d) => `"${d}":${dayText(JSON.parse(fs.readFileSync(at(`data/day/${d}.json`), "utf8")), C, R)}`).join(",\n")}}\n`)]);
     gone.push("data/day/index.json", ...days.map((d) => `data/day/${d}.json`));
+  }
+  if (fs.existsSync(at("data/late-spots.json"))) {
+    names.spots = put("late-spots", ".json", potsText(JSON.parse(fs.readFileSync(at("data/late-spots.json"), "utf8")), W));
+    gone.push("data/late-spots.json");
   }
   const engine = fs.readFileSync(at("data/engine.wasm"));
   names.engine = put("engine", ".wasm", engine);
@@ -286,6 +325,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const of = (kind) => Object.keys(sizes).filter((f) => f.startsWith(`data/${kind}/`) && f !== names[kind]);
   names.tables.forEach((f, i) => console.error(`${i ? "other stacks" : "charts at 100 bb"}: ${add([sizes[f]])}`));
   for (const kind of ["flops", "multi"]) if (names[kind]) console.error(`${kind} in ${of(kind).length} files: ${add(of(kind).map((f) => sizes[f]))}`);
-  for (const [kind, what] of [["turns", "the turn over a pot"], ["next", "turn cards"]]) if (names[kind]) console.error(`${what} in ${of(kind).length} files: ${add(of(kind).map((f) => sizes[f]))}`);
+  for (const [kind, what] of [["turns", "the turn over a pot"], ["next", "turn cards"], ["late", "turns and rivers solved ahead"], ["day", "days of the challenge"]]) if (names[kind]) console.error(`${what} in ${of(kind).length} files: ${add(of(kind).map((f) => sizes[f]))}`);
   console.error("all of them come out the same to the last byte");
 }
