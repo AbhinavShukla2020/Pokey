@@ -55,6 +55,53 @@ export function leanSay(l) {
     fix: bet ? "Before you bet, name a worse hand that calls or a better one that folds. Without either, check." : "When you hold a good hand or a draw, ask who would call or fold to a bet before you check.",
   };
 }
+/**
+ * The habit of one run of whole hands: the same play nearly every time in the same place, and the answers where the solver is sure that another one was better. Unlike leanOf() this claims nothing about
+ * other days: it counts what was done and names the hands. {street, free: nobody had bet yet, act, n, did, solver, at: places in `answers`, dearest first, better: the kind that was right in all
+ * of them, or ""}, or null. The habit that cost the most comes first. `least`: decisions in that place, and wrong ones, before anything is said.
+ */
+export function habitOf(answers, { least = 4, wrong = 2 } = {}) {
+  const l = answers.map((a, at) => {
+    if (!(a.s > 0) || a.guess || a.hint || a.np > 2 || !a.acts?.[a.a] || !Array.isArray(a.f)) return null;
+    const kinds = a.acts.map((x) => ((t) => ({ x: "check", f: "fold", c: "call" })[t] || "bet")(readAct(x).t));
+    const share = (k) => sum(a.f.map((f, i) => (kinds[i] === k ? f || 0 : 0))) / 100;
+    const best = [...new Set(kinds)].sort((x, y) => share(y) - share(x))[0];
+    const act = kinds[a.a];
+    return { at, s: a.s, free: kinds.includes("check"), act, share, best, bad: ["inaccuracy", "mistake", "blunder"].includes(a.g) && best !== act, loss: a.l || 0 };
+  }).filter(Boolean);
+  const out = [];
+  for (const s of [1, 2, 3]) for (const free of [true, false]) {
+    const here = l.filter((x) => x.s === s && x.free === free);
+    for (const act of new Set(here.map((x) => x.act))) {
+      const did = here.filter((x) => x.act === act);
+      const bad = did.filter((x) => x.bad).sort((x, y) => y.loss - x.loss);
+      if (here.length < least || did.length < 0.8 * here.length || bad.length < wrong) continue;
+      const better = new Set(bad.map((x) => x.best));
+      out.push({ street: s, free, act, n: here.length, did: did.length, solver: Math.round(sum(here.map((x) => x.share(act)))), at: bad.map((x) => x.at), better: better.size === 1 ? [...better][0] : "", loss: sum(bad.map((x) => x.loss)) });
+    }
+  }
+  return out.sort((x, y) => y.loss - x.loss)[0] || null;
+}
+const NUMBER = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const PLACE = ["", "flop", "turn", "river"];
+/** {head, count, why, fix}: in words. `shown`: how many of the hands are listed under it. */
+export function habitSay(h, shown = h.at.length) {
+  const up = h.act === "bet" && !h.free ? "raise" : h.act;
+  const [past, s3] = { bet: ["bet", "bets"], check: ["checked", "checks"], call: ["called", "calls"], fold: ["folded", "folds"], raise: ["raised", "raises"] }[up];
+  const ways = { bet: h.free ? "betting" : "raising", check: "checking", call: "calling", fold: "folding" };
+  const all = h.did === h.n;
+  const what = h.free ? (all ? `every ${PLACE[h.street]}` : `${h.did} of ${h.n} ${PLACE[h.street]}s`) : all ? `every time there was a bet on the ${PLACE[h.street]}` : `${h.did} of ${h.n} times there was a bet on the ${PLACE[h.street]}`;
+  const num = NUMBER[h.at.length] || h.at.length;
+  return {
+    head: `You ${past} ${what}; here are ${shown < h.at.length ? `the ${NUMBER[shown] || shown} dearest of ${num}` : `the ${num}`} where ${ways[h.better] || "another play"} was better`,
+    count: `${h.free ? "Counted where nobody had bet before you" : "Counted where you had to answer a bet"}: you ${past} ${all ? `all ${h.n}` : `${h.did} of ${h.n}`}, the solver ${s3} about ${h.solver} of the same ones.`,
+    why: { bet: h.free ? "A bet needs a reason: a worse hand that calls, or a better one that folds. These hands had neither often enough." : "A raise mostly gets called by hands that beat you when yours is only fair.", check: "Checking a good hand or a good draw lets the other player see the next card for free, and the pot stays small when you are ahead.",
+      call: "Calling feels safe, but the other player's bet says something. Your hand has to win often enough for the price, or be good enough to raise.", fold: "Folding feels safe, but whoever bets a lot is often bluffing. Hands that win often enough for the price have to stay in." }[h.act],
+    fix: { bet: h.free ? "Before you bet, name a worse hand that calls or a better one that folds. Without either, check." : "Before you raise, name a worse hand that calls or a better one that folds.", check: "With a good hand or a draw, ask who would call or fold to a bet before you check.",
+      call: "Before you call, name the bluffs and the worse hands they can bet. If you can name neither, fold. If many worse hands would call you, raise.", fold: "Before you fold, look at the price and name the bluffs they can have. If there are enough, call." }[h.act],
+  };
+}
+
 /** Beside the score of a drill. */
 export const leanWord = (l) => (l.act === "bet" ? "you bet too often" : "you check too often");
 /** The same for Claude, in one line. */
