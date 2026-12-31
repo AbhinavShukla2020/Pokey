@@ -10,7 +10,7 @@ name, look for the nearest one.
 
 | | A month | |
 |---|---|---|
-| Fly.io, one small machine and 1 GB of disk | **$3.84**, and your first $5 of use each month is free on the Free plan | [prices](https://docs.fly.io/about/pricing): machine $3.69, disk $0.15. A card is needed. Data sent out is $0.02 per GB in North America and Europe |
+| Fly.io, one small machine and 1 GB of disk | **$3.84**, and your first $5 of use each month is free on the Free plan | [prices](https://docs.fly.io/about/pricing): machine $3.69, disk $0.15. A card is needed. Data sent out is $0.02 per GB in North America and Europe; a friend's first visit is about 5 MB |
 | Google sign-in | $0 | |
 | The tutor, paid to Anthropic | **what you allow: the limit in step 3, for example $30** | [prices](https://platform.claude.com/docs/en/about-claude/pricing): an answer of 1,000 tokens and 5,000 tokens read is about 4 cents. No free start; $5 is the least you can buy |
 
@@ -28,10 +28,20 @@ You need the Terminal app and [Homebrew](https://brew.sh).
    asked: without one the account stops after 7 days or $1.
 3. Choose a name with small letters, digits and hyphens, for example `anas-pokey`. Nobody else on Fly may have it. Your address will be
    `https://anas-pokey.fly.dev`.
-4. Open `server/fly.toml` in a text editor. Put the name in **both** places that say `pick-a-name`. Set `primary_region` to the nearest of
-   `sjc` (California), `iad` (Virginia), `fra`, `lhr`, `nrt`, `sin`. (Fly closes its other places in 2027.) Save.
-5. In Terminal go to the `trainer` folder. **Every `fly` line below is typed there.** `ls` must show `server` and `web`.
-6. Type `fly apps create anas-pokey` with your name. *You see* `New app created: anas-pokey`. If the name is taken, choose another and change `fly.toml` again.
+4. Go to the folder with the app. **Every line below is typed there**, also after you have opened a new window:
+
+       cd ~/Pokey/trainer
+
+   `ls` must show `server` and `web` among others.
+5. Put your name into the settings file, in both places at once. Write your own name instead of `anas-pokey`:
+
+       sed -i '' 's/pick-a-name/anas-pokey/g' server/fly.toml
+       grep anas-pokey server/fly.toml
+
+   *You see* two lines with your name. The machine will stand in Virginia (`iad`). To have it nearer, open the file with `open -e server/fly.toml` and change
+   `primary_region` to `sjc` (California), `fra`, `lhr`, `nrt` or `sin`. (Fly closes its other places in 2027.) Save.
+6. Type `fly apps create anas-pokey` with your name. *You see* `New app created: anas-pokey`. If the name is taken, choose another and change it in the file too:
+   `sed -i '' 's/anas-pokey/the-other-name/g' server/fly.toml`.
 
 Costs nothing yet.
 
@@ -96,6 +106,7 @@ accounts, each with a tutor share of its own. The list is safer.
 
     fly deploy . --config server/fly.toml --dockerfile server/Dockerfile --ignorefile server/Dockerfile.dockerignore --remote-only --ha=false
 
+It sends about 140 MB from your computer and then compresses all of it over there, so the first time takes a while. Keep the lid open and the window as it is.
 *You see* it build, make a volume `pokey_data` and one machine, and end without an error. From now on it costs what the table says. Then type `fly logs --config server/fly.toml` (Ctrl-C ends it). *You see*:
 
     Pokey is at https://anas-pokey.fly.dev
@@ -119,7 +130,8 @@ Once it runs, `fly secrets import` restarts it by itself.
 1. Open your address, **Continue with Google**, with the address in `OWNER_EMAILS`. *You see* what the owner can see, agree, and are in. **Friends** is in the menu (on a phone under More).
 2. Ask the tutor something. *You see* an answer, and its cost on Friends.
 3. In a private window sign in with a friend's address, or ask one friend. *They see* the notice first, and no Friends page. An address that is not listed is turned away.
-4. Send your friends the address. Tell them yourself, too, that you can see their hands and what they write to the tutor.
+4. On a phone, open the address, sign in, then add it to the home screen: in Safari Share, **Add to Home Screen**; in Chrome the three dots, **Add to home screen**. From then on it opens without a connection too.
+5. Send your friends the address. Tell them yourself, too, that you can see their hands and what they write to the tutor.
 
 ## 7. Bring your history from claude.ai
 

@@ -10,7 +10,8 @@ const FILES = "pokey-files";
 const LISTS = "pokey-lists";
 const FONTS = "pokey-fonts";
 const FONT_HOSTS = new Set(["https://fonts.googleapis.com", "https://fonts.gstatic.com"]);
-const FLOPS = /^data\/(flops|multi)\/.*\.bin$/;
+// Solved spots: far too many to bring onto every phone at the first visit. Each is stored when it is opened. The same rule stands in server/src/static.js.
+const FLOPS = /^data\/((flops|multi)\/.*\.bin|(late|next|turns|day)\/(?!index\.json$).+\.json)$/;
 const ROOM = 150e6; // bytes for solved flops and pots; the ones stored first go first
 const NEVER = /^(api\/|precache\.json$|healthz$|sw\.js$)/;
 

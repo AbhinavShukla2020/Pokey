@@ -15,8 +15,10 @@ const TYPES = {
   ".wasm": "application/wasm", ".bin": "application/octet-stream", ".png": "image/png", ".ico": "image/x-icon", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2",
 };
 const PACK = new Set([".html", ".js", ".mjs", ".css", ".json", ".webmanifest", ".svg", ".txt", ".wasm", ".bin"]);
+/** Solved spots, which a device stores only when they are opened (FLOPS in web/sw.js): flops, pots, and the turns, rivers and days solved ahead. Their lists belong to the app. */
+export const SPOTS = /^data\/((flops|multi)\/.*\.bin|(late|next|turns|day)\/(?!index\.json$).+\.json)$/;
 const KEEP = 64 * 1024 * 1024; // memory for compressed copies
-const BIG = 1 << 20;
+const BIG = 1 << 18; // from here on the best compression takes seconds, and somebody is waiting
 const squeeze = (bytes, quality) => br(bytes, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: quality, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length } });
 const nameOf = (bytes) => crypto.createHash("sha256").update(bytes).digest("base64url").slice(0, 22);
 
@@ -24,13 +26,15 @@ const nameOf = (bytes) => crypto.createHash("sha256").update(bytes).digest("base
 export async function prepack(root, to) {
   await fs.mkdir(to, { recursive: true });
   let count = 0;
-  for (const e of await fs.readdir(root, { recursive: true, withFileTypes: true })) {
-    if (!e.isFile() || !PACK.has(path.extname(e.name))) continue;
-    const bytes = await fs.readFile(path.join(e.parentPath, e.name));
-    if (bytes.length <= 512) continue;
-    await fs.writeFile(path.join(to, nameOf(bytes) + ".br"), await squeeze(bytes, 10));
-    count++;
-  }
+  const files = (await fs.readdir(root, { recursive: true, withFileTypes: true })).filter((e) => e.isFile() && PACK.has(path.extname(e.name)));
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let e; (e = files.pop()); ) {
+      const bytes = await fs.readFile(path.join(e.parentPath, e.name));
+      if (bytes.length <= 512) continue;
+      await fs.writeFile(path.join(to, nameOf(bytes) + ".br"), await squeeze(bytes, 10));
+      count++;
+    }
+  }));
   return count;
 }
 
@@ -132,7 +136,7 @@ export function statics(root, packDir = "") {
     return true;
   }
 
-  /** What the service worker keeps: [path, version, bytes]; solved flops are listed apart, as they are fetched when opened. */
+  /** What the service worker keeps: [path, version, bytes]; solved spots are listed apart, as they are fetched when opened. */
   let list = { until: 0 };
   async function precache() {
     if (list.until > Date.now()) return list.text;
@@ -146,7 +150,7 @@ export function statics(root, packDir = "") {
         else if (e.isFile() && TYPES[path.extname(e.name)] && rel !== "sw.js" && rel !== "package.json") {
           const file = path.join(root, rel);
           const st = await fs.stat(file);
-          (/^data\/(flops|multi)\/.*\.bin$/.test(rel) ? flops : shell).push([rel, await hashOf(file, st), st.size]);
+          (SPOTS.test(rel) ? flops : shell).push([rel, await hashOf(file, st), st.size]);
         }
       }
     };
