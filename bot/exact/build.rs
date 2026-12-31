@@ -28,6 +28,13 @@ fn main() {
     } else {
         text
     };
+    // With a play for every card a group has added up one card and not about a dozen when hands are told apart.
+    let text = if split.contains("card") {
+        assert_eq!(text.matches("HEAD_START / (12.0 * held[b])").count(), 1, "split() changed");
+        text.replace("HEAD_START / (12.0 * held[b])", "HEAD_START / held[b]")
+    } else {
+        text
+    };
     // The trainer's prices of actions, to hold them against exact ones. FAST_HELD=40000000 keeps to a browser's memory.
     println!("cargo:rerun-if-env-changed=FAST_HELD");
     let text = match env::var("FAST_HELD") {
@@ -42,6 +49,12 @@ fn main() {
     // the pot in all rounds so far, as far as it was made.
     let text = format!("{text}\n{}", r#"
 impl Multi {
+    /// Numbers held for the river, of four bytes: of groups, and of single hands on single cards.
+    pub fn numbers(&self) -> [usize; 2] {
+        let mut n = [0; 2];
+        self.later.iter().for_each(|m| m.read().unwrap().values().for_each(|b| n[b.sharp as usize] += b.v.len()));
+        n
+    }
     pub fn unlock(&mut self) {
         let t = self.iterations() as f32;
         let ahead = 0.1 * self.base.pot() as f32 * t * t / 2.0;

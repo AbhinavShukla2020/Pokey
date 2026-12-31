@@ -526,6 +526,11 @@ fn far(files: &[String]) {
             let t = crate::cpu();
             m.solve(&bk, k * ENOUGH[0].0, Duration::from_secs(36_000), seed ^ (m.iterations() as u64) << 20);
             spent += crate::cpu() - t;
+            let [groups, single] = m.numbers().map(|x| x as f64 / 1e6);
+            println!("{name} turn x{k}: {spent:.0} s of processor time, {groups:.1} million numbers in groups, {single:.1} million of single hands");
+            if std::env::var("COUNT").is_ok() {
+                continue;
+            }
             if which.contains('2') {
                 let mut j = Judge::new(s, &board, &ranges, Rake::MICRO, &bk);
                 j.least = 1e-5;

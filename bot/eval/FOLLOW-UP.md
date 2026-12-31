@@ -185,6 +185,23 @@ Worst-off player, % of the pot. "Turn part" is what a player wins by changing th
 under it, the others so far lie between 1.2 and 1.5 (T13: 1.18). The ten unseen turns are not touched with this setting. T8, T11, T14, T16
 and T1 to T6 are still measured, to know where it holds.
 
+### What brings the turn part down: plan (written before any of these runs)
+
+Known: at 4x the turn part of the joined play (the most any player wins by changing the turn alone) is 1.05% on T12 and 1.07% on T7. Suspected cause:
+the turn is learned against rough rivers. River hands share 200 groups for each of 4 kinds of river card. A spot visited 1,000 times gets a play for every
+single hand and card, but only while fewer than 40 million numbers (160 MB) are held, the limit in a browser.
+
+One change at a time, T12 and T7, seed 1, rivers again 877, lines down to 1 in 10 million:
+
+1. **Rounds:** 8x and 16x, nothing else changed.
+2. **Groups:** 4x, with 200 groups for every single river card (`FAST_SPLIT=card`, 48 kinds and not 4) under the same 40 million. The numbers held are given.
+   If the groups alone need more than 40 million, a coarser split that fits is taken instead, and named here.
+
+Measured: how far the turn part falls, mean of the two turns, for each second of processor time more than at 4x. A change that costs no more time and lowers it wins
+outright. The better one decides the next setting. That setting then has to pass the seen turns before the ten unseen ones are touched.
+
+The rest of the first twenty at 4x stops after T8 and T11.
+
 ### Stored river 9s8s6d3d2h: a line of its own
 
 Marks truly under the line, against two solves: at 4% 16.4 and 9.6%, at 6% 7.1 and 0.9%. It has 6% now (`OWN_DOUBT`, multiway-lib.js); 89% of its marks
