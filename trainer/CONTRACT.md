@@ -306,6 +306,9 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
 * A line of its own for one decision: the first player's first bet on the flop in btn-bb and in the ten pots with a caller who is not the big blind (`LEAD`, `leadFrom(match)`, `leadFromLine(line, seat)`, `leadFromKey(key)` in `menu.js`,
   `view.lead` at the first decision only). Such a bet is wrong only from 2.0% of the pot; below it the grade is `{grade: "unsure", near, ranges: "lead"}` and `rangesSay()` gives the reason. A check keeps its line. Not in sb-bb.
   Old answers and hands follow (`guessed-answers.js`, `hand-results.js`, `own-again.js`, `patterns.js`). Chosen after seeing the flops: `bot/eval/OUTSIDE-CHECK.md`. Test `core/lead-line`.
+* A pot whose flop has no grades at all: `SHUT` in `menu.js`, now hj-bb3 (`shutPot(match)`, `shutLine(line)`, `shutKey(key)`, `unjudged(entry)`). It missed a limit of the outside check (`bot/eval/OUTSIDE-CHECK.md`, sixth part).
+  A flop decision there has `view.ungraded === "pot"` (without its solution: `d.shut`), `isShut(d)` is true, the grade is `{grade: "unsure", shut: true}` and `SHUT_SAY` says why. Practice asks nothing about that flop, Study shows the solution.
+  Turns and rivers keep their grades. Old answers, hands and totals follow (`shut` in `guessed-answers.js`, `CLEAN` 5). To give the grades back take the pot out of `SHUT`. Test `core/shut-pot`.
 * `js/hand.js`: a hand the player brings, as plain data; `follow`, `problem`, `vary`, `assemble`. `js/hand-solve.js` works out each
   decision and always says which part of the solver answered and how exact it is. `go("tutor", {hand})` opens a chat about one.
 * Chats are drawn only through `bubble` and `liveView` in `js/tutor.js`, so anything added there shows everywhere.

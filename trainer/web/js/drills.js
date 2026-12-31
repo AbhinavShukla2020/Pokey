@@ -13,14 +13,14 @@ import { alone } from "./third-man.js";
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine, byKind, byRanges, rangesSay } from "./model.js";
+import { SHUT_SAY, deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine, byKind, byRanges, rangesSay } from "./model.js";
 import { because, mainOf as mainPlay, meet } from "./because.js";
 import { turnParts } from "./why-parts.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { fitsFacets } from "./flop-kinds.js";
 import { engine, equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
-import { recorded, ungraded } from "./menu.js";
+import { recorded, shutPot, ungraded } from "./menu.js";
 import { MATCHUPS, between as suitsOf, bigOpen, byShare, canon, depthOf, flopOf, inLibrary, kept, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, plainLine, recolour, tellAt, useLibrary } from "./flop-pool.js";
 import { GONE, NEWER, noFlop } from "./menu.js";
 import { openLimit } from "./open-limit.js";
@@ -929,7 +929,7 @@ async function postflopDeal(what, opt) {
   let sought = 0; // places without a hand clear enough for the step (beginner.js)
   for (let go = 0; go < last; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
-    if (!sides.length) throw noFlop(why === "lost" ? OFFLINE : NO_FLOPS);
+    if (!sides.length) throw noFlop(why === "lost" ? OFFLINE : why === "shut" ? SHUT_SAY : NO_FLOPS);
     // First a matchup, then one of its flops, so a matchup with many flops does not crowd out the rest.
     const isNew = unseen(sides.map((s) => s.entry), opt.flops);
     const isFresh = (s) => isNew(s.entry);
@@ -941,6 +941,13 @@ async function postflopDeal(what, opt) {
     // Dealt in new suits each time: the same problem, so the same solution, but not the same picture.
     const entry = what.exact ? it.entry : recolour(it.entry); // the very cards that stood in Study
     const street = opt.street || pick(plan.street); // `opt.street`: only that one of the drill (two-flop.js)
+    if (street === 1 && shutPot(it.entry.match)) {
+      // The flop of this pot has no grades, so nothing is asked about it (SHUT in menu.js); its turns still are.
+      why = "shut";
+      sides = sides.filter((s) => !shutPot(s.entry.match));
+      go--;
+      continue;
+    }
     try {
       const tree = await bookOf(entry);
       const found = what.walk ? await what.walk(tree, how) : what.steps ? { steps: what.steps(it.entry), n: await solved(tree, what.steps(it.entry), how) } : await playTo(what, tree, p, street, how, opt.fast && go < 8 ? "hurry" : opt.fast ? "fast" : "");
@@ -1979,7 +1986,7 @@ export async function fullHand(opt = {}) {
   await opened;
   await tableKnown();
   const how = { now: true, onProgress: opt.onProgress };
-  const pool = flops().flatMap((e) => dealtAt(e, tableNow()) || []).filter((e) => depthOf(e) === 100 && (opt.entry || !onlySure() || sureFlop(e)));
+  const pool = flops().flatMap((e) => dealtAt(e, tableNow()) || []).filter((e) => depthOf(e) === 100 && (opt.entry || ((!onlySure() || sureFlop(e)) && !shutPot(e.match))));
   const isFresh = unseen(pool, opt.flops);
   let from = pool;
   if (!opt.entry && !from.length) throw noFlop(NO_FLOPS);

@@ -8,7 +8,7 @@ import { levelOf, needsPlay, sayUp, threeBetOf } from "./bb-exact.js";
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
 import { sizeMark } from "./size-mark.js";
-import { deepOnes, isHint, ROUGH, byPrice, kindOf, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin, wrongLine, rangesSay, lateOpen, roughSizes, SIZES_SAY, turnDoubt } from "./model.js";
+import { deepOnes, isHint, isShut, ROUGH, byPrice, kindOf, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin, wrongLine, rangesSay, lateOpen, roughSizes, SIZES_SAY, turnDoubt } from "./model.js";
 import { crowdFacts, crowdView, markLine, openLine, replies, roughOf } from "./tutor-crowd.js";
 import { unit } from "./setup.js";
 import { moneyLine, seatLine } from "./tutor-units.js";
@@ -216,6 +216,9 @@ export function exactness(d) {
 /** What the tutor has to know about a turn or river after a flop that is not stored (`hint`, HINT_SAY in model.js). */
 export const HINT_FACT = "ONLY AN ESTIMATE: this flop is not in the app's library, so who holds what on this street is worked out roughly from the betting. The app gives no grade here. Say once that it is an estimate. Do not call the player's choice right or wrong, good or bad, and do not say what it costs. Say which way the figures lean and what there is to think about.";
 
+/** A flop of a pot without grades (SHUT_SAY). */
+export const SHUT_FACT = "NO GRADES IN THIS POT: a check with another solver put a different price on some raises on this flop. The app gives no grade here. Say so once. Do not call the player's choice right or wrong, and do not say what it costs. What the solver does most often is still a fair guide: explain that and what there is to think about.";
+
 /** The same where an all-in for more than DEEP pots is among the choices (model.js). */
 export const DEEP_FACT = "The all-in here is for more than two and a half pots. Whether so big an all-in is right is not settled, even where the solver likes it: never call it the right play, and do not call another play wrong because of it. Compare the other plays with each other.";
 
@@ -255,9 +258,10 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   if (odd !== null) out.push(`The chart contradicts itself here: ${className(classOf(...cs))} mostly ${d.freq[d.acts.findIndex((a) => a.t === "f")] > 0.5 ? "folds" : "plays"} and ${className(odd)}, ${betterThan(odd, classOf(...cs)) ? "a better" : "a worse"} hand, does the opposite. That is noise from training. Say that the answer for this hand is uncertain and do not call the player's choice a mistake.${around(d)}`);
   if (d.proxy) out.push(`The solver never gets here with the player's hand, so it has no answer for it. The play and EVs above belong to the nearest hand that does get here, ${prettyAll(d.proxy)}. Say so. Advice for the player's own hand is judgement.`);
   if (isHint(d)) out.push(HINT_FACT);
+  else if (isShut(d)) out.push(SHUT_FACT);
   else if (deepOnes(d).length) out.push(DEEP_FACT);
   if (d.marks) out.push(markLine(d, chosen));
-  else if (!isHint(d) && odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(d.multi ? openLine(d) : `${offLine(d) ? "The solver seldom takes the line that led here, so it has hardly worked out what follows" : turnDoubt(d) ? "After this turn (the first player bet, or somebody raised) it is not sure enough who holds what on the river" : d.unsure === "3-bet in doubt" ? "Our chart mostly 3-bets this hand, but by our own check that falls behind, and what is best instead is not known" : d.unsure === "other size" ? "The big blind's answers were checked for raises to 2, 2.5 and 3 bb only, and the chart answers this other size in the same way, so it is only a rough guide here" : d.unsure === "odd raiser" ? "Our small blind raises an odd mix of hands, so the chart is only a rough guide here" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, say which way the facts below lean, and do not call the player's choice a mistake.`);
+  else if (!isHint(d) && !isShut(d) && odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(d.multi ? openLine(d) : `${offLine(d) ? "The solver seldom takes the line that led here, so it has hardly worked out what follows" : turnDoubt(d) ? "After this turn (the first player bet, or somebody raised) it is not sure enough who holds what on the river" : d.unsure === "3-bet in doubt" ? "Our chart mostly 3-bets this hand, but by our own check that falls behind, and what is best instead is not known" : d.unsure === "other size" ? "The big blind's answers were checked for raises to 2, 2.5 and 3 bb only, and the chart answers this other size in the same way, so it is only a rough guide here" : d.unsure === "odd raiser" ? "Our small blind raises an odd mix of hands, so the chart is only a rough guide here" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, say which way the facts below lean, and do not call the player's choice a mistake.`);
   const sure = !d.multi && byPrice(d);
   if (sure) out.push(`The solver seldom takes the line that led here, so what the opponent holds is only roughly known, and so are the EVs. One thing is as good as certain all the same: ${kindOf(d.acts[sure.right])} is better than ${kindOf(d.acts[sure.wrong])}. The hand wins ${pct(sure.equity)} and the price asks for ${pct(sure.need)}; were two out of three of the ${d.acts[sure.wrong].t === "f" ? "worse" : "better"} hands missing, it would still win ${pct(sure.edge)}. Say that outright.${d.acts.some(isAggro) ? " Whether a raise is better still is not known." : ""}`);
   if (d.doubt) out.push(d.doubt);
