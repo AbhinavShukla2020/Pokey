@@ -7,7 +7,7 @@ import { THREE_WEEKS, threeWeeks } from "./weeks.mjs";
 import { poolOf } from "./run.mjs";
 import { loadApp } from "./the-app.mjs";
 import { analyse, flatten } from "../../web/js/leaks.js";
-import { MIN_SKILL, direction, drillFor, focusProgress, goingSay, skillFacts, skillMap } from "../../web/js/skills.js";
+import { MIN_SKILL, direction, drillFor, focusProgress, goingSay, look, skillFacts, skillMap } from "../../web/js/skills.js";
 import { works } from "../../web/js/tutor-plan.js";
 const X = await import("../../web/js/leak-then.js");
 const pool = await poolOf();
@@ -65,6 +65,21 @@ test("no proof is not called steady", () => {
   assert.equal(s.head, "No sure change lately");
   assert.match(s.text, /neither better nor worse/);
   assert.equal(goingSay({ say: "few" }), null);
+});
+
+test("better or worse is said after two practice days that say so, and the tutor says what the pages say", () => {
+  // 300 answers over some days with half of them wrong, then good ones, a day at a time.
+  const days = (...l) => { let k = 0; return flatten([{ start: START, hands: l.flatMap(([on, n, wrong]) => Array.from({ length: n }, (_, i) => ({ ...spot(k++, { wrong: i % 10 < wrong }), t: START + on * DAY + i * 6e4 }))) }]); };
+  const old = [[0, 100, 5], [1, 100, 5], [2, 100, 5]];
+  const one = days(...old, [3, 60, 0]);
+  const two = days(...old, [3, 60, 0], [4, 40, 0]);
+  const late = days(...old, [3, 60, 0], [12, 40, 0]);
+  assert.deepEqual([look(one).say, direction(one).say], ["up", "same"], "one day says so: nothing is said of it");
+  assert.match(goingSay(direction(one)).head, /No sure change/);
+  assert.deepEqual([direction(two).say, direction(late).say], ["up", "up"], "a week without practice does not count");
+  const worse = [[0, 100, 1], [1, 100, 1], [2, 100, 1], [3, 60, 8]];
+  assert.deepEqual([look(days(...worse)).say, direction(days(...worse)).say, direction(days(...worse, [4, 40, 8])).say], ["down", "same", "down"]);
+  for (const l of [one, two]) assert.ok(skillFacts(l).join(" ").includes(goingSay(direction(l)).text));
 });
 
 test("a leak of two or three weeks is compared with its own first half", () => {
