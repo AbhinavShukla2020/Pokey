@@ -79,3 +79,27 @@ For the other charts there is no limit of before on turns and rivers of these po
 **In any case**, no answer rather than a bad one: a hand of either group with a mark that A or B calls false, or three of the four charts, leaves the list.
 
 **Turns and rivers solved on the device** have no list; Hard looks for such hands there by itself. For them the other clear hands at the same decisions count, those against their kind and those not, by 1 and 2. If they fail, the device does not look for them on turns and rivers.
+
+## Changed on January 1, 2027, before any verdict of the other charts was read
+
+**A fault of the script.** Hands of ours that another range lacks were kept at 0.1% of its commonest hand, and the engine drops exactly those (the same fault as in `THREEBET-TURNS-2.md`). The floor is 0.11% now. Counted without reading a verdict:
+
+| | judged hands missing: of the rare ones | of the others | places that lacked any clear hand |
+|---|---|---|---|
+| `long`, all 615 places | 77 of 467 | 54 of 467 | 493 |
+| `dec23`, 581 places | 134 of 437 | 115 of 443 | 532 |
+| `s102`, 229 places | 24 of 182 | 21 of 177 | 173 |
+| `s103` | not begun | | |
+| B, 198 rivers | 2 of 128 | 1 of 128 | 65 |
+
+In at least one of them: 151 rare hands and 124 others. A is not touched: it has our own ranges, and no hand was missing.
+Places where the judged hand was there do not stay either. What was dropped at the start of a turn is 0.03 to 0.08% of a range in the middle and 0.42% at most. With some 100 bb behind, that can move a value by up to 0.03 to 0.4 bb directly, and the rest of the play shifts with it: too little for most large marks, enough to turn a close one (the line is 0.5% of the pot).
+
+**What was known.** A, and B with the fault, had been counted for both groups before the fault was told. Of the other charts nothing was read but the numbers of missing hands. That count already says "not as they are": by point 3, since A and B cannot say anything on 13 to 15% of the marks (limit 5%; the finer solve hardly goes there). Point 1 and 2 hold under A and B. The device's search fails point 1 by a little (0.32% large under A, 0.37 under B, limit 0.3).
+So what is left to find out is which rare hands A, B and all four charts confirm.
+
+**What is solved again**, in a new folder (`rare-check-2-2027-01-01`), the old one stays as it is: the 330 places with a rare hand by all four charts, and B on the 100 rivers among them.
+**Dropped:** the other group under the charts. It was there for the comparison, which decides nothing any more, and `LATE-RANGES.md` asks of turns and rivers as a whole what other ranges do to them, with more care. The others are then held only against A and B: what those call false leaves the list, as written. "Three of four charts" counts for rare hands alone.
+The rule for what stays is as it was: confirmed in every mark by A, B and all four charts; who cannot say does not confirm.
+
+**What the charts cannot show.** Each hand plays the flop as in our own solution, only the hands dealt are another chart's. That makes the other ranges more like ours when the turn comes (in 3-bet pots 33% apart by this count, 43% in truth). So a miss counts in full, and a pass is a pass of the easier test.

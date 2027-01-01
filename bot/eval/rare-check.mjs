@@ -72,10 +72,10 @@ async function follow(t, acts) {
   return steps;
 }
 /** Our hands that another range lacks are kept at a sliver, as in threebet-turns/solve.mjs: what is asked is how they are played against it. */
-const FLOOR = 0.001;
+const FLOOR = 0.0011; // the engine drops what is not more than 0.1% of the commonest hand. With 0.001, as it was until the first charts were solved, those hands were gone again (HARDER.md)
 class Wide extends Tree {
   request(from) {
-    const list = (r) => ((top) => r.flatMap((x, c) => (x >= top * FLOOR * 0.99 && x > 0 ? [[c, Math.round((x / top) * 1e5) / 1e5]] : [])))(Math.max(...r));
+    const list = (r) => ((top) => r.flatMap((x, c) => (x >= top * 0.00105 && x > 0 ? [[c, Math.round((x / top) * 1e5) / 1e5]] : [])))(Math.max(...r));
     return { ...super.request(from), ranges: from.reach.map((r) => list([...r])) };
   }
 }
@@ -128,7 +128,8 @@ async function solve() {
   const [share, of, ref, max] = [+a3, +a4, a5, +(a6 || 1e9)];
   const to = file(`${ref}.${share}.jsonl`);
   const seen = new Set(fs.readdirSync(out).filter((f) => f.startsWith(ref + ".") && f.endsWith(".jsonl")).flatMap((f) => read(file(f)).map((r) => r.place)));
-  const spots = JSON.parse(fs.readFileSync(file("spots.json"), "utf8"));
+  const only = process.env.ONLY === "rare"; // places with a rare hand, and of `fine` the rivers alone
+  const spots = JSON.parse(fs.readFileSync(file("spots.json"), "utf8")).filter((s) => !only || (s.hands.some((h) => h.g === "rare") && (ref !== "fine" || streetOf(s.x) === 3)));
   const charts = ref === "fine" ? null : JSON.parse(fs.readFileSync(file("ranges.json"), "utf8"));
   await D.flopsIn;
   for (const [n, s] of spots.entries()) {
