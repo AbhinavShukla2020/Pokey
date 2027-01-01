@@ -1851,8 +1851,12 @@ async function sharpDeal(d, opt) {
     const sides = sidesNow(d, opt).filter((x) => by.has(flopName(x.entry)));
     if (!sides.length) return null;
     const live = Math.random() >= AIMS[clamp(Math.round(opt.level || 2), 1, 3)].dull; // from level 2 on hardly ever one that every simple player gets right
-    const on = (b) => new Set(sides.filter((x) => canon(x.entry.board) === canon(b.map(name).join(""))).flatMap((x) => [...by.get(flopName(x.entry))]));
-    return await postflopDeal({ ...d, sides, hands: (c, b) => on(b).has(kindOn(c, b)), ok: (x) => settled(x, side) && !(live && lookOf(x).trivial) }, { ...opt, tend: undefined, tells: (h) => +(gives(h.x[mainOf(h.f)]) === (side === "off")) });
+    // Asked of every hand of a flop, so what each board has is put together once: gone through anew for each hand, this took longer than all the rest of the deal.
+    const has = new Map();
+    for (const { entry } of sides) ((k) => by.get(flopName(entry)).forEach((x) => has.set(k, (has.get(k) || new Set()).add(x))))(canon(entry.board));
+    let last = []; // the board asked about before, and its kinds
+    const on = (b) => (last[0] === b ? last : (last = [b, has.get(canon(b.map(name).join("")))]))[1];
+    return await postflopDeal({ ...d, sides, hands: (c, b) => !!on(b)?.has(kindOn(c, b)), ok: (x) => settled(x, side) && !(live && lookOf(x).trivial) }, { ...opt, tend: undefined, tells: (h) => +(gives(h.x[mainOf(h.f)]) === (side === "off")) });
   } catch (e) {
     if (opt.signal?.aborted || e.newer) throw e;
     return null; // the usual deal
