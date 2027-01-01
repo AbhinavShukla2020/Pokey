@@ -41,8 +41,7 @@ for (const [id, dull] of [["river-call", 0.1], ["river-bet", 0.24], ["turn-barre
   assert.ok(share(l, (d) => H.lookOf(d).trivial) < dull, String(share(l, (d) => H.lookOf(d).trivial)));
   // The mark in the list is what the decision itself says, and the play of its kind is wrong with it.
   for (const d of l) if (d.pack?.rare) assert.ok(H.isRare(H.usualHere(d.view), H.lookOf(d), d.hero.cards, d.board), d.sig);
-  const rare = share(l, (d) => !!d.pack?.rare);
-  assert.ok(rare > 0.08 && rare < 0.6, String(rare));
+  // None is marked as long as they have not passed (bot/eval/HARDER.md): see late-out.test.mjs.
   assert.ok(knowsKind(l) < 0.72, String(knowsKind(l)));
 });
 
@@ -60,8 +59,8 @@ test("who gets most hard hands right is dealt them on Adapts too; who does not, 
   const [some, more] = [[], []]; // in turns, since a hand of the list is dealt once
   for (let i = 0; i < 90; i++) for (const [l, opt] of [[some, {}], [more, { strong: true }]]) l.push(...(await deal(["turn-defence", "turn-probe", "river-call"][i % 3], 1, opt)));
   assert.ok(more.every((d) => !d.picked), "these are no hands of the player's own choice Hard");
-  const rare = (x) => share(x, (d) => !!d.pack?.rare);
-  assert.ok(rare(more) > rare(some) + 0.05, `${rare(some)} -> ${rare(more)}`);
+  const dull = (x) => share(x, (d) => H.lookOf(d).trivial);
+  assert.ok(dull(more) <= dull(some) && dull(more) < 0.1, `${dull(some)} -> ${dull(more)}`);
 });
 
 test("who folds rivers that should call turns the mix there after few of them, exceptions or not; who plays well does not, and nothing is told", async () => {

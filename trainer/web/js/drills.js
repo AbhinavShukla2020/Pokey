@@ -1177,8 +1177,8 @@ async function postflopDeal(what, opt) {
       const near = clear && list.map(([, h]) => leadOf({ acts: v.acts, freq: h.freq, ev: h.ev, pot: v.pot }) >= Math.max(clear.lead, 2 * at.ac));
       const easy = clear && balance(w, near, list.map(([, h]) => KIND(v.acts[mainPlay({ acts: v.acts, freq: h.freq })])), splitOf(v.acts));
       if ((opt.hard || opt.strong) && found.fit && aim !== "live" && !picks) {
-        const here = usualHere(v);
-        looksAt(entry, v, list).forEach((look, i) => (w[i] *= lureOf({ street: v.street, facing: v.toCall > 0, cards: COMBOS[list[i][0]], board: v.board, best: look.best, raiser: aggressor(entry) === p, rare: isRare(here, look, COMBOS[list[i][0]], v.board) })));
+        const here = usualHere(v); // for the flop alone: on turns and rivers such hands miss the limit for large errors by a little (bot/eval/HARDER.md)
+        looksAt(entry, v, list).forEach((look, i) => (w[i] *= lureOf({ street: v.street, facing: v.toCall > 0, cards: COMBOS[list[i][0]], board: v.board, best: look.best, raiser: aggressor(entry) === p, rare: v.street === 1 && isRare(here, look, COMBOS[list[i][0]], v.board) })));
       }
       if (easy) easy.forEach((x, i) => (w[i] = x));
       else if (clear && sought++ < (v.street === 1 ? 12 : 2)) {
