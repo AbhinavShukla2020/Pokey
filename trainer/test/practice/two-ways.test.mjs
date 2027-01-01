@@ -85,7 +85,8 @@ test("leaving while the file is on its way ends both at once", async () => {
 test("every hand solved ahead still comes, each once", { timeout: 170000 }, async () => {
   const all = R.readyFor(await R.readyList(), ID);
   while (dealt.length < all.filter((x) => !x.off).length) {
-    const d = await D.drill(ID).make({ level: 2 });
+    // As the mix asks, which solves nothing. A drill by itself has another turn solved here before one comes a second time (same-turn.test.mjs).
+    const d = await D.drill(ID).make({ level: 2, stored: true });
     assert.ok(d.ready, `${dealt.length} of ${all.length} dealt, and then none was ready`);
     dealt.push(nameOf(d));
   }
