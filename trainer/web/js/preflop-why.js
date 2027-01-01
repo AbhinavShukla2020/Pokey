@@ -234,7 +234,25 @@ export function beside(d) {
   if (at(near[0]) === "close") return { even: near[0], close: true };
   let top = -1;
   while (top + 1 < near.length && at(near[top + 1]) === "fold") top++;
-  return top >= 0 ? { even: near[top], close: false } : null;
+  if (top >= 0) return { even: near[top], close: false };
+  return better(a, b, suited, at, of);
+}
+/** For a fold with no line among its own kind: a hand that is better in every way, and that is a fold too or only close. The same cards suited say most, then both cards
+ * moved up together, then a higher first card. Hands that nobody knows are passed over, and where one that close is played, there is no such word. */
+function better(a, b, suited, at, of) {
+  if (a === b) return null;
+  if (!suited && at(of(a, b, true)) === "close") return { even: of(a, b, true), close: true };
+  const l = [1, 2, 3].filter((y) => a + y <= 12).map((y) => of(a + y, b + y, suited));
+  let even = null;
+  for (const k of l) {
+    const does = at(k);
+    if (does === "play") break;
+    if (does === "close") return { even: k, close: true };
+    if (does === "fold") even = { even: k, close: false };
+  }
+  if (even) return even;
+  const high = a < 12 ? of(a + 1, b, suited) : null;
+  return high === null || !["fold", "close"].includes(at(high)) ? null : { even: high, close: at(high) === "close" };
 }
 /** By the charts themselves: seats are compared with each other, and only some were measured hand by hand. */
 async function playShare(line, opt) {

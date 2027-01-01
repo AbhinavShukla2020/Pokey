@@ -151,7 +151,7 @@ export async function preTruth(d) {
 const marks = JSON.parse(fs.readFileSync(new URL("../../web/data/close-opens.json", import.meta.url), "utf8")).marks;
 /** What may be said of a measured hand: its mark, or for a close one "close", or the side of its value where the error is small enough. */
 function may([mark, value, error, , f, c, r, note], up) {
-  if (up === "call" && r > f && r > c) return null; // the chart mostly 3-bets, which was not measured: its own shares hold, as in the grade
+  if (up === "call" && r > f && r > c) return mark === "call" && !note && value >= 0.05 ? ["play"] : null; // the chart mostly 3-bets, which was not measured: its own shares hold, but where even a call clearly beats a fold, a fold is graded wrong
   if (note === "either") return ["close"];
   if (mark !== "close") return [mark === up ? "play" : "fold", ...(note === "borderline" ? ["close"] : [])]; // settled by little more than its error
   return error > (up === "call" ? 0.2 : 0.05) ? ["close"] : Math.abs(value) < 0.02 ? ["close"] : ["close", value > 0 ? "play" : "fold"];
