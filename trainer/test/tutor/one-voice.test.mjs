@@ -43,7 +43,7 @@ test("ahead by more than the solution can be off: the solver's play is not calle
 test("a fold that comes out a little behind: which way it leans, why, and what makes it close", () => {
   const l = [...each()].filter((x) => x.p.code === "lean" && x.d.toCall > 0 && x.d.acts[x.i].t === "f" && x.g.near && x.d.acts[M.mainOf(x.d)].t === "c");
   assert.ok(l.length > 3, String(l.length));
-  for (const { p, g } of l) assert.match(p.text, g.ranges === true ? /^Calling looks better here, but that depends on exactly which hands each of you got here with, so folding gets no grade\. \S/ : g.ranges === "late" ? /^Calling is the better play here, but other ranges or more bet sizes could change that, so folding gets no grade\. \S/ : /^The solver (nearly always calls here, but it gains|leans towards calling, but by) too little to call folding wrong\. \S/);
+  for (const { p, g } of l) assert.match(p.text, g.ranges === true ? /^Calling looks better here, but that depends on exactly which hands you both have, so folding gets no grade\. \S/ : g.ranges === "late" ? /^Calling is the better play here, but other ranges or more bet sizes could change that, so folding gets no grade\. \S/ : /^The solver (nearly always calls here, but it gains|leans towards calling, but by) too little to call folding wrong\. \S/);
   for (const { p, g } of l) if (/What makes it close/.test(p.text)) assert.notEqual(g.ranges, "late", p.text);
 });
 

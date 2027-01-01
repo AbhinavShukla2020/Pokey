@@ -53,7 +53,7 @@ const shots = process.argv[2];
       if (shots) await p.screenshot({ path: `${shots}/low-${name}.png` });
       const first1 = await p.evaluate(() => document.querySelector(".pr-fb").classList.contains("rule-first"));
       assert.ok(at.low >= at.lead - 1 && (first1 ? at.tip <= at.low : at.tip >= at.said - 1), "right under the reason, before the rule, or after it where there is no room for both");
-      assert.ok(size[0] !== 390 || at.rule <= at.end + 1, `the rule is in sight either way: ${JSON.stringify(at)}`);
+      assert.ok(size[0] !== 390 || at.low < at.end - 20, `the note is in sight, and the rule gives way to it where there is no room for both: ${JSON.stringify(at)}`);
       assert.ok(at.said <= at.end || first1 || size[0] !== 390, `in view without scrolling: ${JSON.stringify(at)}`);
       assert.ok(at.small >= 13 && at.wide <= 0, JSON.stringify(at));
       if (shots) {

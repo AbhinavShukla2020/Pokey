@@ -4,7 +4,7 @@
 // Money: `l` on an answer is what the choice gave up in big blinds. A best or good answer counts as nothing
 // lost, because the solver's own values are not finer than that. Preflop answers have no value in big blinds
 // until the app has prices for them, so preflop is counted in answers off the solver's play instead.
-import { sum, clamp } from "./util.js";
+import { sum, clamp, day } from "./util.js";
 import { STREETS } from "./model.js";
 import { MIN_TENDENCY, averaged, compare, drillWeights, rated, sureness } from "./leaks.js";
 import { compareSets, isTough, patterns } from "./patterns.js";
@@ -191,7 +191,7 @@ const FIRST = 3;
  * more of a weak spot in it, does not count as getting worse.
  *   {now, before, diff, say: "up"|"down"|"same"|"few", raw, easier}
  */
-export function direction(all, late = clamp(Math.round(all.length / 3), 40, 300)) {
+export function look(all, late = clamp(Math.round(all.length / 3), 40, 300)) {
   const [old, now] = [all.slice(0, -late).slice(-600), all.slice(-late)];
   const few = { say: "few", n: all.length, need: 120 };
   if (old.length < 80 || now.length < 40) return few;
@@ -202,7 +202,19 @@ export function direction(all, late = clamp(Math.round(all.length / 3), 40, 300)
   return { n: all.length, late: now.length, now: c.now, before: c.before, diff, z: c.z, raw, say: Math.abs(c.z) >= (all.length < 600 ? FIRST : SAY) && Math.abs(diff) >= 3 && c.z * diff > 0 ? (diff > 0 ? "up" : "down") : "same", easier: raw - diff > 2 ? "easier" : raw - diff < -2 ? "harder" : null };
 }
 
-/** The same in words, for Home and Progress alike. "No sure change" is not "steady": two weeks of real work are often too little to prove. {head, text}, or null when it is "few". */
+/**
+ * What is said: "up" or "down" only when the look at the end of the practice day before said so too. The app looks again every day, and a verdict by chance lasts for one look.
+ * Yesterday's is worked out from the answers, so every device says the same, and days without practice do not count.
+ */
+export function direction(all, late) {
+  const d = look(all, late);
+  if (d.say !== "up" && d.say !== "down") return d;
+  const last = day(all.at(-1).t);
+  const before = all.slice(0, all.findLastIndex((h) => day(h.t) !== last) + 1);
+  return look(before).say === d.say ? d : { ...d, say: "same" };
+}
+
+/** The same in words, for Home, Progress and the tutor alike. "No sure change" is not "steady": two weeks of real work are often too little to prove. {head, text}, or null when it is "few". */
 export function goingSay(d) {
   if (d.say === "few") return null;
   const [now, was] = [Math.round(d.now), Math.round(d.before)];
@@ -301,7 +313,8 @@ export function skillFacts(all) {
   const d = direction(all);
   const n1 = (x) => (Math.round(x * 10) / 10).toString();
   const out = [];
-  if (d.say !== "few") out.push(`Over the same mix of easy and hard spots the latest ${d.late} spots score ${Math.round(d.now)}, the ones before ${Math.round(d.before)}. ${d.say === "same" ? "That gap can be chance." : d.say === "up" ? "That is more than chance explains." : "That drop is more than chance explains."}${d.easier ? ` The recent spots were ${d.easier} than before.` : ""}`);
+  // The tutor speaks to the player, so it gets the words the player reads.
+  if (d.say !== "few") out.push(`Is the player getting better, as Home and Progress say it: "${goingSay(d).head}. ${goingSay(d).text}"${d.easier ? ` The recent spots were ${d.easier} than before, and the comparison allows for that.` : ""}`);
   if (m.overall.n >= MIN_SKILL) out.push(`After the flop the player loses ${n1(m.overall.per100)} bb per 100 spots (90% range ${n1(m.overall.lo)} to ${n1(m.overall.hi)}).`);
   for (const c of m.worst.slice(0, 6)) out.push(`${c.name}: ${c.unit === "bb" ? `${n1(c.per100)} bb lost per 100 spots` : `${Math.round(c.per100)} of 100 answers off the solver's play`}, 90% range ${n1(c.lo)} to ${n1(c.hi)}, ${c.n} hands, ${SURE_SAY[c.sure].toLowerCase()}${c.hard ? ", all of them hard spots, where losing more is normal" : ""}.`);
   return out;

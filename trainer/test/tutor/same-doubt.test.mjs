@@ -36,7 +36,7 @@ async function compare(e, tree, steps) {
       assert.deepEqual([OPEN.test(w.lines[0]), OPEN.test(w.plain.text)], [split, split], show);
       assert.equal(split, M.unagreed(d, i) && !M.offLine(d), show);
       if (split) assert.ok(!M.counts(g) && /^When a solution is not sure of itself/.test(w.tip) && /^Other good preflop ranges/.test(M.unsureSay(g)), show);
-      if (g.ranges === true) assert.ok(/other good (?:preflop )?ranges could change that|depends on exactly which hands/i.test(w.plain.text) && /Other good preflop ranges could change that/.test(w.lines[0]), show);
+      if (g.ranges === true) assert.ok(/other good (?:preflop )?ranges could change that|depends on exactly which hands you both have/i.test(w.plain.text) && /Other good preflop ranges could change that/.test(w.lines[0]), show);
       if (M.counts(g)) assert.ok(!/uncertain/.test(w.lines[0] + w.plain.text), show);
       const x = cost(c, i);
       if (!M.counts(g)) assert.equal(x.step, null, show);

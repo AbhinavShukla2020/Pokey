@@ -772,7 +772,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   // One idea that comes back and a word on how rough the answer is: one paragraph.
   const rough = d.wide && !d.proxy && !d.doubt && WIDE;
   const body = h("div");
-  const tabs = { range: () => rangeView(d), facts: () => h("ul.pr-facts", rangeSummary(d).map((t) => h("li", unit().text(t)))), hand: () => h("ol.pr-facts", linesOf(d).filter((x) => !/ folds$/.test(x)).map((t) => h("li", unit().text(t)))) };
+  const tabs = { range: () => rangeView(d), facts: () => h("ul.pr-facts", rangeSummary(d).map((t) => h("li", textOf(d)(t)))), hand: () => h("ol.pr-facts", linesOf(d).filter((x) => !/ folds$/.test(x)).map((t) => h("li", unit().text(t)))) };
   // On a computer there is room for the range beside the reasons (css/desk.css), so it is open from the start.
   const first = !brief && !fresh && matchMedia("(min-width:981px)").matches ? "range" : null;
   if (first) fill(body, tabs[first]());
@@ -822,7 +822,7 @@ function pairView(d, answers) {
   };
   // What the player chose there, for as long as this sitting knows it.
   const did = (x) => ((e) => e && h("small", e.i === mainOf(x) || kindOf(x.acts[e.i]) === kindOf(x.acts[mainOf(x)]) ? "You got it" : `You: ${{ fold: "fold", call: "call", raise: "raise", check: "check" }[kindOf(x.acts[e.i])]}`))(answers?.findLast((e) => e.d === x));
-  return h("section.pr-pair", h("h3", same ? "Another flop, the same play" : "Same hand, other flop, other play"), h("div.pr-two", side(first), side(d)), h("p", unit().text(text)), h("p.pr-pairrule", h("b", "Remember: "), rule));
+  return h("section.pr-pair", h("h3", same ? "Another flop, the same play" : "Same hand, other flop, other play"), h("div.pr-two", side(first), side(d)), h("p", textOf(d, first)(text)), h("p.pr-pairrule", h("b", "Remember: "), rule));
 }
 
 /** The answer to a question about a range, with the chart it comes from. */
@@ -1770,7 +1770,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       whys.forEach((el, e) => ((x) => x?.wrong && x.why && e !== worst && fill(el, textOf(e.d)(x.why.split(/(?<=[.!?]) /).slice(0, 2).join(" "))))(story[mine.indexOf(e)])); // the worst one is what the words above are about
       const l = lessonOf(story, { won: s.turned ? 0 : s.net || 0 });
       if (!l || !lead.isConnected) return;
-      fill(lead, h("h2", l.head), h("p", unit().text(l.text)), l.rule && h("div.co-tip", h("b", "Remember: "), l.rule), l.low && h("p", h("b", "At low stakes. "), unit().text(`${l.low.where}: ${l.low.text}`), h("span.soft", ` ${JUDGEMENT}`)), worst && h("p.soft", `The dearest decision, on the ${STREETS[worst.d.street].toLowerCase()}, cost about ${value2(worst.g.loss || 0)}${lost - (worst.g.loss || 0) < 0.005 ? "" : ` of ${value2(lost)} in all`}.`));
+      fill(lead, h("h2", l.head), h("p", textOf(...mine.map((e) => e.d))(l.text)), l.rule && h("div.co-tip", h("b", "Remember: "), l.rule), l.low && h("p", h("b", "At low stakes. "), textOf(...mine.map((e) => e.d))(`${l.low.where}: ${l.low.text}`), h("span.soft", ` ${JUDGEMENT}`)), worst && h("p.soft", `The dearest decision, on the ${STREETS[worst.d.street].toLowerCase()}, cost about ${value2(worst.g.loss || 0)}${lost - (worst.g.loss || 0) < 0.005 ? "" : ` of ${value2(lost)} in all`}.`));
       explainWords([lead]);
     }).catch((e) => console.warn("hand", e));
     // A hand of one decision: the answer to it says all there is.

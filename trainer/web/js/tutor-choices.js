@@ -123,7 +123,7 @@ export async function sideBySide(d, i, j) {
     close = o.how !== "clear";
     const up = roles.includes(null) && threeBetOf(d, two[roles.indexOf(null)]);
     const rest = up && two[1 - roles.indexOf(null)];
-    verdict = up?.often && up.behind[kindOf(d.acts[rest])] ? `By our own check ${doing(d, rest)} does better. But our chart makes this 3-bet itself, so we do not call it wrong.` : up && up.behind[kindOf(d.acts[rest])] ? `${cap(doing(d, rest))} is better: a 3-bet falls behind by more than our check can be off.` : up?.good ? sayUp(up) : roles.includes(null) ? `A 3-bet was not checked as exactly as folding and calling, so which of these two is better is not certain.${turnedSay(o) && ` ${turnedSay(o)}`}`
+    verdict = up?.often && up.behind[kindOf(d.acts[rest])] ? `${cap(doing(d, rest))} probably does better, but that is not sure enough to call a 3-bet wrong.` : up && up.behind[kindOf(d.acts[rest])] ? `${cap(doing(d, rest))} is better: a 3-bet falls behind by more than our check can be off.` : up?.good ? sayUp(up) : roles.includes(null) ? `A 3-bet was not checked as exactly as folding and calling, so which of these two is better is not certain.${turnedSay(o) && ` ${turnedSay(o)}`}`
       : [openSay(o) || `${cap(doing(d, two[roles.indexOf("best")]))} is worth about ${Math.abs(o.value).toFixed(2)} bb more than ${doing(d, two[roles.indexOf("other")])}.`, turnedSay(o)].filter(Boolean).join(" ");
   } else if (d.freq.words) {
     const o = openOf(d);

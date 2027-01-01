@@ -110,7 +110,7 @@ test("a recommendation that is not the chart's own is never shown as a share: ti
     const o = C.openOf(d);
     const own = Math.round(100 * Math.max(o.was, 1 - o.was));
     const say = C.turnedSay(o);
-    assert.match(say, own === 100 ? / this every time, but/ : new RegExp(` this ${own}% of the time, but`));
+    assert.match(say, new RegExp(`^A ${o.side} is (?:better here, and that is well checked|probably a little better here), even if a chart shows a ${o.side === "raise" ? "fold" : "raise"}\\.$`));
     const words = o.how === "lean" ? ["a little better", "close"] : ["better", ""];
     assert.deepEqual(d.freq.words, o.side === "raise" ? [words[1], words[0]] : words);
     assert.deepEqual([...pf.chart[k]].map((x) => Math.round(100 * x)), o.side === "raise" ? [own, 100 - own] : [100 - own, own], "the chart itself is untouched");
@@ -171,7 +171,7 @@ test("A2s in the cutoff: the raise is the play, a fold is close, and nothing arg
     const [fold, raise] = [0, 1].map((i) => why(d, i).plain.text);
     assert.match(fold, /^Raising is probably a little better here, and folding costs next to nothing\./);
     for (const t of [fold, raise]) {
-      assert.match(t, /Our chart folds this 93% of the time, but a more exact check found the raise slightly better\.$/);
+      assert.match(t, /A raise is probably a little better here, even if a chart shows a fold\.$/);
       assert.match(t, /Three players still have to act/);
       assert.match(t, /your ace makes AA and better aces a little less likely/);
       assert.doesNotMatch(t, /not get enough folds|mistake/);

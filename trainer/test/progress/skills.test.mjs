@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { flatten } from "../../web/js/leaks.js";
 import { parse } from "../../web/js/cards.js";
 import { day } from "../../web/js/util.js";
-import { MIN_SKILL, direction, drillFor, estimate, focusProgress, habits, isHard, lessonsFor, lossOf, reviewList, sayWhere, situation, skillMap, sureOf, trends, week } from "../../web/js/skills.js";
+import { MIN_SKILL, direction, drillFor, estimate, focusProgress, habits, isHard, lessonsFor, look, lossOf, reviewList, sayWhere, situation, skillMap, sureOf, trends, week } from "../../web/js/skills.js";
 import { LESSONS } from "../../web/js/lessons.js";
 import { rng } from "../core/shim.mjs";
 
@@ -116,9 +116,9 @@ test("an easier week is not called progress", () => {
 
 test("real improvement and real decline are seen", () => {
   const part = (n, good) => many(n, (i) => (i % 2 ? easyRight() : hardSpot(i % 20 < good * 20)));
-  assert.equal(direction(all(part(200, 0.3), part(100, 0.9)), 100).say, "up");
-  assert.equal(direction(all(part(200, 0.9), part(100, 0.3)), 100).say, "down");
-  assert.equal(direction(all(part(60, 0.9))).say, "few");
+  assert.equal(look(all(part(200, 0.3), part(100, 0.9)), 100).say, "up");
+  assert.equal(look(all(part(200, 0.9), part(100, 0.3)), 100).say, "down");
+  assert.equal(look(all(part(60, 0.9))).say, "few");
 });
 
 test("trend steps cover the answers and leave out dots made of a few hands", () => {
