@@ -13,6 +13,7 @@ const shots = process.argv[2];
   let failed = 0;
   async function open(hash, { size = [1280, 800], dark, hands = 0, sessions, meta = {}, settings } = {}) {
     const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, colorScheme: dark ? "dark" : "light", hasTouch: size[0] < 700, reducedMotion: "reduce" });
+    await ctx.addInitScript(() => (globalThis.pokeyLate = "on")); // its turns and rivers are looked at with their grades, also while trust.js holds those back
     const p = await ctx.newPage();
     p.setDefaultTimeout(30000);
     p.bad = [];

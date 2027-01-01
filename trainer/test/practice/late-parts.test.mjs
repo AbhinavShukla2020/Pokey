@@ -123,7 +123,7 @@ test("3-bet pots do not fill the gap with the same few flops: three a day, and a
   const now = Date.now();
   const had = (n) => [{ mode: "endless", hands: Array.from({ length: n }, () => ({ d: "3bet-pots", t: now })) }];
   assert.deepEqual([0, 2, 3, 9].map((n) => roomFor("3bet-pots", had(n), now)), [3, 1, 0, 0]);
-  assert.ok(MOST["3bet-pots"].session < 3);
+  assert.ok(MOST["3bet-pots"].session < 3 && MOST["4bet-pots"].day === 1);
   const flops = [];
   const back = [];
   for (let k = 0; k < 40; k++) {
