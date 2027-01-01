@@ -31,6 +31,8 @@ function clear(d, cards, x = d.view.at(combo(...cards))) {
 }
 /** From which share on a hand "mostly" does something, and by how much of the pot that has to be the better play. */
 const MOSTLY = 0.85, AHEAD = 0.01;
+/** So many ranks below the player's own card the line may run and still be worth a word. */
+const NEAR = 3;
 /** What all hands of a name do together, each as often as it gets here: their side, "close" where it makes next to no difference, or "" where the suits decide. */
 function most(d, l) {
   // Where only hands that several solutions agree on are graded (3-bet pots), no other one is named.
@@ -85,6 +87,8 @@ function find(d, v) {
     if (!does) continue;
     const name = pair.map((x) => RANKS[x]).join("");
     if (does === side) { even = { side, name, other: false }; continue; }
+    // "Not much lower" with the line ten kickers down would say nothing: then the hand is far from it.
+    if (up < 0 && does !== side && Math.abs(r - moves) > NEAR) return null;
     if (does === "close") return { side, name, other: false, close: true };
     const [low, high] = [d.hero.cards, same[0][1]].map((x) => strength([...x, ...d.board])).sort((x, y) => x - y);
     return { side, name, other: true, between: d.meet.theirs.filter(([c]) => ((s) => s > low && s < high)(strength([...COMBOS[c], ...d.board]))) };
