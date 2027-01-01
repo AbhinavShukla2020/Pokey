@@ -73,8 +73,8 @@ for (const [hard, n, hands] of [[false, 6, 700], [true, 6, 300], [false, 8, 200]
       for (const q of entry.seats) assert.ok(near(d.seats[q].stack + d.seats[q].bet, 90));
       assert.ok(P.playout(d), "the way here can be replayed");
     }
-    assert.ok(["fold", "showdown"].includes(s.over) || (s.over === "off" && ["flop", "split"].includes(s.why)), `${s.over} ${s.why}`);
-    if (s.over === "off") assert.match(s.say, s.why === "flop" ? /for the flop only/ : /do not agree/);
+    assert.ok(["fold", "showdown"].includes(s.over) || (s.over === "off" && ["flop", "split", "thin"].includes(s.why)), `${s.over} ${s.why}`);
+    if (s.over === "off") assert.match(s.say, { flop: /for the flop only/, split: /do not agree/, thin: /Few hands play this way/ }[s.why]);
     const id = nameOf(flops[0], x);
     met.set(id, (met.get(id) || 0) + 1);
   }
@@ -134,7 +134,7 @@ test("the button's answer to a 3-bet is not always the same, and a hand left ope
       if (t.decision && back < 4) {
         const y = W.wholeFrom(t.decision);
         const end = (await play(y)).s;
-        assert.ok(["fold", "showdown"].includes(end.over) || ["flop", "split"].includes(end.why));
+        assert.ok(["fold", "showdown"].includes(end.over) || ["flop", "split", "thin"].includes(end.why));
         back++;
       }
     }

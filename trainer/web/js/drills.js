@@ -2055,7 +2055,7 @@ async function alike(a, opt) {
  *   state at the end: {over: "fold"|"showdown", won 0..1, pot, rake, net (after rake), villain: [cards], seat, board, stacks, trail}
  */
 /** `cards`: the player's own two, with `entry` and `hero`; it fails with `out` where they never get to this flop. `fair`: the next card and the opponent's play come as they fall, none picked for a harder decision.
- * `ends`: the hand ends on the flop (agree.js): {over: "card"} where a turn would come, with `why` where it ends before that: "rare" after a play the solver hardly makes, "split" where the player's next decision has no right answer. */
+ * `ends`: the hand ends on the flop (agree.js): {over: "card"} where a turn would come, with `why` where it ends before that: "thin" after a play the solver hardly makes with all its hands, "split" where the player's next decision has no right answer. */
 export async function fullHand(opt = {}) {
   await opened;
   await tableKnown();
@@ -2172,7 +2172,7 @@ function playFrom(entry, p, hc, at, fair = false, via = null, late = false, ends
         const next = w.node.next(i);
         if (next === "fold" || next === "show") return finish(w.node, i, w.trail, foe);
         if (ends && next === "card") return { over: "card" };
-        if (ends && (w.node.mix[i] < RARE || !w.tree.has([...w.local, i]))) return { over: "card", why: "rare" };
+        if (ends && (w.node.mix[i] < RARE || !w.tree.has([...w.local, i]))) return { over: "card", why: "thin" };
         steps = [...steps, i, ...(next === "card" ? [name(run[w.node.street - 1])] : [])];
       }
       w = await walk(entry, steps, p, hc, how);

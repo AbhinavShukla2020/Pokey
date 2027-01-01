@@ -67,6 +67,7 @@ export const OFF = {
   // bot/eval/pot-trust.md: 4.65% of the grades turn around in such pots, 1.5% is the most we allow.
   three: "This pot was raised twice before the flop, and our answers after such a flop failed our own test: about one grade in twenty would be wrong.",
   flop: "In a pot with a 3-bet our answers hold for the flop only, not for the turn and the river.",
+  thin: "Few hands play this way on this flop, so the solver has no reliable answer for what comes next.",
   split: "The other player acts, and your next decision on this flop is one our solutions do not agree on. So it is not asked.",
   seldom: "The solver seldom plays this hand this way, so there is no reliable answer for the flop that would follow.",
   four: "The other player raises once more. We have no reliable answers after that.",
