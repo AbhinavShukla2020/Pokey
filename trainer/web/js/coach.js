@@ -249,11 +249,10 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   if (!isOff()) ready.then(() => !gone && meetLow(d)).then(() => {
     const x = !gone && lowStakes(d, chosen, { simple: !!ctx.sm });
     if (!x || (x.same && !x.wrong && alike.has(x.text))) return;
-    const again = x.same && alike.has(x.text) && /^Play it like the solver\. /.test(x.text); // its reason was read before
     if (x.same) alike.add(x.text);
     low.hidden = false;
     low.classList.toggle("other", !x.same); // another play than the solver's: its condition is not cut off
-    fill(low, h("p", h("b", "At low stakes: "), again ? "Play it like the solver." : unit().text(x.text)), !said && h("p.soft.co-judge", JUDGEMENT), more);
+    fill(low, h("p", h("b", "At low stakes: "), unit().text(x.text)), !said && h("p.soft.co-judge", JUDGEMENT), more);
     explainWords([low]);
     seen();
     // "More" only where there is more: words that are cut off, or the word on judgement.

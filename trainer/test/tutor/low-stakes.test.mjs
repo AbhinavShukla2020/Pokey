@@ -28,18 +28,18 @@ const three = { acts: [a("fold"), a("call"), a("raise")], freq: [0, 0, 1], main:
 const crowd = (more) => ({ multi: true, street: 2, foes: 3, ahead: 0.7, main: 1, facing: false, pot: 10, size: 0, acts: [a("check"), a("raise")], freq: [0, 1], ev: [1, 2], worse: 0.7, better: 0.3, own: "your set", ...more });
 const RULES = [
   ["bigger", post({ main: 1, bets: [null, bet(1, 0.33, 0.8), bet(2, 0.75, 0.7)] }), 2, /^Bet bigger/],
-  ["value", post({ main: 2, bets: [null, bet(1, 0.33, 0.8), bet(2, 0.75, 0.7)] }), 2, /^Play it like the solver/],
+  ["value", post({ main: 2, bets: [null, bet(1, 0.33, 0.8), bet(2, 0.75, 0.7)] }), 2, /^The same play, and it earns more/],
   ["thin", post({ bets: [null, bet(1, 0.33, 0.7), bet(2, 0.75, 0.5)] }), 1, /for value/],
   ["bluff", post({ main: 2, pot: 20, bets: [null, null, bet(2, 0.75, 0, { aim: "bluff" })] }), 0, /give up.*tight player/],
-  ["no bluff", post({ beats: 0.1, bets: [null, null, bet(2, 0.75, 0, { aim: "bluff" })] }), 0, /like the solver/],
+  ["no bluff", post({ beats: 0.1, bets: [null, null, bet(2, 0.75, 0, { aim: "bluff" })] }), 0, /^The same play, for one more reason/],
   ["raise", face({ group: 6, beats2: 0.9, equity2: 0.9, bets: [null, null, bet(2, 3, 0.8)] }), 2, /^Raise your/],
   ["bluff raise", face({ main: 2, ev: [0, -1, 0.5], bets: [null, null, bet(2, 3, 0, { aim: "bluff" })] }), 0, /^Fold/],
   ["fold to a big bet", face(), 0, /^Fold more often. A big river bet is rarely/],
   ["fold to a raise", face({ raised: true, street: 1, size: 0.4 }), 0, /^Fold more often. A raise on the flop/],
   ["call", face({ equity2: 0.6 }), 1, /But with your [a-z ]+ you still win often enough\./],
-  ["fold", face({ main: 0 }), 0, /like the solver/],
+  ["fold", face({ main: 0, equity: 0.3 }), 0, /^An even clearer fold/],
   ["fold to a reraiser", face({ street: 1, size: 0.33, tight: 0.25 }), 0, /^Fold your top pair against anybody who seldom reraises/],
-  ["fold to a reraiser", face({ street: 1, size: 0.33, tight: 0.25, main: 0 }), 0, /like the solver/],
+  ["fold to a reraiser", face({ street: 1, size: 0.33, tight: 0.25, main: 0, equity: 0.35 }), 0, /^An even clearer fold/],
   ["call a reraiser", face({ street: 1, size: 0.33, tight: 0.5 }), 1, /you still win often enough for this price\./],
   ["raise limpers", pre({ limps: true, called: 0.6 }), 1, /^Raise bigger/],
   ["open less", pre({ first: true, light: true, live: false }), 0, /^With loose callers behind, fold K9o/],
@@ -48,10 +48,10 @@ const RULES = [
   ["reraise bigger", pre({ ...three, called: 0.6 }), 2, /^Raise bigger/],
   ["light reraise", pre({ ...three, called: 0.35 }), 0, /^Fold/],
   ["fold to a reraise", pre({ ...three, freq: [0, 1, 0], main: 1, ups: 2, tight: 0.25 }), 0, /^Fold K9o against anybody who seldom/],
-  ["fold", pre({ ...three, freq: [1, 0, 0], main: 0, ups: 2, tight: 0.25 }), 0, /like the solver/],
+  ["fold", pre({ ...three, freq: [1, 0, 0], main: 0, ups: 2, tight: 0.25 }), 0, /^An even clearer fold/],
   ["crowd value", crowd(), 1, /^Bet bigger/],
   ["crowd bluff", crowd({ ahead: 0.2, worse: 0.2, better: 0.8, ev: [1, 1.5] }), 0, /^Check/],
-  ["crowd check", crowd({ street: 3, main: 0, ahead: 0.1, freq: [1, 0], ev: [1, 0.5], worse: null, better: null }), 0, /like the solver/],
+  ["crowd check", crowd({ street: 3, main: 0, ahead: 0.1, freq: [1, 0], ev: [1, 0.5], worse: null, better: null }), 0, /^Even more of a check/],
   ["crowd fold", crowd({ facing: true, size: 0.8, acts: [a("fold"), a("call")], ev: [0, 0.2], worse: null }), 0, /^Fold more often/],
 ];
 test("with three of a kind on the board a bluff raise is not said to meet somebody who holds a pair", () => {
@@ -60,6 +60,12 @@ test("with three of a kind on the board a bluff raise is not said to meet somebo
   assert.match(low.adviceOf(face({ ...f, trips: true })).say, /often call anyway/);
 });
 
+test("a fold that loses to the bluffs as well gets no word about bluffs, and a call is called closer only where it is", () => {
+  assert.equal(low.adviceOf(face({ main: 0, equity: 0.2 })), null);
+  assert.equal(low.adviceOf(face({ street: 1, size: 0.33, tight: 0.25, main: 0, equity: 0.25 }))?.rule === "fold to a reraiser", false);
+  assert.match(low.adviceOf(face({ equity: 0.65, equity2: 0.6 })).say, /^Still a call, but a closer one\./);
+  assert.match(low.adviceOf(face({ equity: 0.6, equity2: 0.6 })).say, /^Still a call\. /);
+});
 test("a tight reraiser changes nothing for draws, strong hands, clear calls and hands near the price", () => {
   const f = { street: 1, size: 0.33, tight: 0.25 };
   for (const more of [{ draw: "flush draw" }, { group: 6 }, { ev: [0, 2, 0] }, { tight: 0.31 }]) assert.notEqual(low.adviceOf(face({ ...f, ...more }))?.rule, "fold to a reraiser");
@@ -107,7 +113,7 @@ test("over dealt spots: nothing contradicts the grade or the solver's reason, an
     assert.match(x.text, /often|usual|rarely|seldom|mostly|too much/i, at);
     assert.doesNotMatch(x.text, /[—–]|\d ?%|undefined|NaN|solver (?:is|was) wrong/, at);
     assert.ok(x.text.length < 230, at);
-    if (x.same) assert.match(x.text, /^(?:Play it like the solver|Here it does matter: (?:bet|check|call|fold|raise))\./, at);
+    if (x.same) assert.match(x.text, /^(?:The same play, (?:and it earns more|for one more reason)|An even clearer fold|Still a call(?:, but a closer one)?|Even more of a check|Here it does matter: (?:bet|check|call|fold|raise))\./, at);
     // "It does matter" is for two plays that are worth about the same to the solver.
     if (/^Here it does matter/.test(x.text)) assert.ok(d.acts.some((a, j) => model.kindOf(a) !== model.kindOf(d.acts[model.mainOf(d)]) && d.ev[model.mainOf(d)] - d.ev[j] < 0.0101 * d.pot), at);
     // "Fine" only for a wrong play, always with the word that it is wrong first.
