@@ -38,7 +38,7 @@ test("it deals only those, all of it when asked, and all of it with all spots ch
   assert.equal(D.sureSays("none"), "", "nothing to say with all spots");
   assert.ok((await dealt(D.customDrill(s, "a"))).some((x) => !x));
   all(false);
-  assert.match(D.sureSays("some"), /Only the most reliable/);
+  assert.match(D.sureSays("some"), /Only the spots of this drill that we checked most/);
   // One with nothing reliable in it is dealt as it is: the screen asks first.
   assert.ok((await dealt(D.customDrill(spec({ hero: ["CO"], spots: ["vs_open"], street: "preflop" }), "b"), 5)).every((x) => !x));
 });

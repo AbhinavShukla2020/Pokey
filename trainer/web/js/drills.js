@@ -1778,7 +1778,7 @@ const openShut = (s) => {
   const from = me.join() === "bb" ? they : they.join() === "bb" ? me : [];
   return from.length > 0 && from.every(openerShut);
 };
-export const sureSays = (sure, spec) => (openShut(spec) ? "Flops after this raise have no grade for now: with other good starting ranges slightly too many grades change. You see the solver's play after your answer." : specShut(spec) ? `${lateBack() || "We grade a turn or river only where we have solved it with several sets of starting ranges, and these are not."} Until then you see the solver's play after your answer, without a grade.` : !onlySure() || sure === "all" ? "" : sure === "none" ? "These spots are not among the most reliable ones. Our answers there are rougher." : "Only the most reliable spots of this drill are dealt.");
+export const sureSays = (sure, spec) => (openShut(spec) ? "Flops after this raise have no grade for now: with other good starting ranges slightly too many grades change. You see the solver's play after your answer." : specShut(spec) ? `${lateBack() || "We grade a turn or river only where we have solved it with several sets of starting ranges, and these are not."} Until then you see the solver's play after your answer, without a grade.` : !onlySure() || sure === "all" ? "" : sure === "none" ? "These spots are not among those we checked most. Our answers there are rougher." : "Only the spots of this drill that we checked most are dealt.");
 
 /** Check a drill description and fill in what follows from it. `error` says in words what is wrong. */
 export function validateSpec(input) {

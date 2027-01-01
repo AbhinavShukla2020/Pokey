@@ -1,7 +1,7 @@
 // The one place that says what gets a grade today, what does not, and why. Other pages link here and do not explain it again.
 // The lists follow the switches in trust.js, so a part that is opened or closed there changes its line here by itself.
 import { h } from "./util.js";
-import { lateOwn, lateState, openersBy } from "./trust.js";
+import { SURE, aloneIn, lateOwn, lateState, openersBy } from "./trust.js";
 
 /** Turns and rivers of two players: [graded, not graded], each a name or "". */
 function lateParts() {
@@ -17,18 +17,19 @@ const cap = (t) => t && t[0].toUpperCase() + t.slice(1);
 export function gradedLists() {
   const [on, off] = lateParts();
   const [good, bad] = openersBy();
+  const reraised = !aloneIn(["f", "f", "f", "r2.5", "f", "r10"]); // the button against a blind's 3-bet
   return {
     yes: [
-      ["Before the flop, with about 100 big blinds", "Everybody folds to you, from the first seat to the button. Or you are in the big blind against one raise of 2 to 3 big blinds. Or you raised on the button and a blind raises again. From the cutoff only some hands against such a raise."],
-      good.length > 0 && ["The flop, with two players", `After a raise from ${orOf(good)} and a call from the big blind: bet or check, facing a bet, facing a check-raise, and draws.`],
-      ["The flop in 3-bet and 4-bet pots", "Only on some flops, where solves with several sets of starting ranges agree."],
+      ["Before the flop, with about 100 big blinds", `Everybody folds to you, from the first seat to the button. Or you are in the big blind against one raise of up to 3.5 big blinds.${reraised ? " Or you raised on the button and a blind raises again." : ""} How sure: each hand was worked out by itself with our own ranges, and another program mostly agrees. It is not tested yet against players with other ranges.`],
+      good.length > 0 && ["The flop, with two players", `After a raise from ${orOf(good)} and a call from the big blind: bet or check, facing a bet, facing a check-raise, and draws. How sure: solved again with other good starting ranges, and nearly all grades stayed.`],
+      (SURE.has("3bet-pots") || SURE.has("4bet-pots")) && ["The flop in 3-bet and 4-bet pots", "When a blind made the 3-bet, or when it is the cutoff against the button after a 4-bet. Only on some flops, where solves with several sets of starting ranges agree."],
       on && [`${cap(on)}, with two players`, lateOwn("turn") ? "The play itself." : "Only where solves with several sets of starting ranges agree."],
-      ["How much you bet", "Only where we tested it, such as a bet that is far too big on some flops. Elsewhere only the choice to bet or raise counts."],
+      ["How much you bet", "On some flops you hear that your size is a good one. We do not call a size wrong: we cannot tell that well enough. What counts is the choice to bet or raise."],
     ].filter(Boolean),
     more: ["A raise in front of you when you are not in the big blind", "Betting the flop when you act first", "Rivers with three or more players"],
     no: [
       off && [`${cap(off)}, with two players`, "We solved them again with other good starting ranges, and about 4 in 100 grades changed. We allow 1.5. They come back when they pass."],
-      ["Before the flop: limpers or callers in the pot, blind against blind, the small blind first in, 4-bets, and most other 3-bets", "We trained our solver again, and 4 to 9 in 100 grades changed."],
+      [`Before the flop: limpers or callers in the pot, blind against blind, the small blind first in, 4-bets, and ${reraised ? "most other 3-bets" : "3-bets"}`, "We trained our solver again, and 4 to 9 in 100 grades changed."],
       ["Before the flop: a table of two, and stacks far from 100 big blinds", "The same reason. Under about 65 or over 140 big blinds our charts are only a rough guide."],
       bad.length > 0 && [`The flop after a raise from ${orOf(bad)}`, "With other good starting ranges slightly too many grades changed. They come back when they pass."],
       ["Flops and turns with three or more players", "These solutions are too rough to call one play right or wrong. On a few flops big mistakes are marked, and those do not count."],
@@ -42,7 +43,7 @@ export function gradedPage() {
   const list = (l) => h("ul", l.map(([a, b]) => h("li", h("b", `${a}. `), b)));
   return h("article.lesson",
     h("header", h("h1", "What gets a grade"), h("p.soft", "And what does not, and why")),
-    h("p", "A wrong grade teaches you a wrong habit. So a kind of spot is graded only after a test: we solve it again in other ways, and nearly all grades have to stay the same."),
+    h("p", "A wrong grade teaches you a wrong habit. So we grade only what we checked, and say here how well. Everything else you see without a verdict."),
     h("h2", "Graded today"), list(yes),
     h("h2", "Graded only if you ask for it"), h("p", "These are rougher, so Practice leaves them out until you turn on Every kind of spot in Settings."), h("ul", more.map((t) => h("li", t))),
     h("h2", "Not graded"), list(no),

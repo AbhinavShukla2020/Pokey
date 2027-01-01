@@ -53,7 +53,7 @@ async function main() {
     await p.waitForSelector(".pr-rougher, .pr-dock .act");
     ok(await p.$(".pr-rougher"), `a drill outside the reliable spots says so first ${at}`);
     if (await p.$(".pr-rougher")) {
-      ok(/not among the most reliable/.test(await p.innerText(".pr-rougher")) && (await fits()), `in plain words ${at}`);
+      ok(/not among those we checked most/.test(await p.innerText(".pr-rougher")) && (await fits()), `in plain words ${at}`);
       await shot("rougher");
       await p.click(".pr-rougher .btn.main");
     }
@@ -63,14 +63,14 @@ async function main() {
     // Facing a 3-bet only the button's clear hands against a blind are sure: those alone are dealt, and it says so.
     await play({ spec: { name: "After a 3-bet", street: "preflop", spots: ["vs_3bet"] } });
     await p.waitForSelector(".pr-dock .act");
-    ok(!(await p.$(".pr-rougher")) && /Only the most reliable spots of this drill/.test(await p.innerText(".pr")), `after a 3-bet only a part is dealt, and it says so ${at}`);
+    ok(!(await p.$(".pr-rougher")) && /Only the spots of this drill that we checked most/.test(await p.innerText(".pr")), `after a 3-bet only a part is dealt, and it says so ${at}`);
     await answer(3);
     ok((await hands("drill")).find((s) => s.n === 3)?.sure, `and that part is sure ${at}`);
 
     // One that is partly reliable deals that part, with a way to the rest.
     await play({ spec: { name: "On the button", street: "preflop", hero: ["BTN"], stacks: [100, 40] } });
     await p.waitForSelector(".pr-dock .act");
-    ok(/Only the most reliable spots of this drill/.test(await p.innerText(".pr")), `a mixed drill says that only a part is dealt ${at}`);
+    ok(/Only the spots of this drill that we checked most/.test(await p.innerText(".pr")), `a mixed drill says that only a part is dealt ${at}`);
     await shot("partly");
     ok(await fits(), `it fits ${at}`);
     await answer(8);
@@ -78,7 +78,7 @@ async function main() {
     await p.keyboard.press("Space");
     await p.waitForSelector(".pr-part .btn", { timeout: 5000 }).then(() => p.click(".pr-part .btn"), () => {});
     await p.waitForSelector(".pr-dock .act");
-    ok(!/Only the most reliable/.test(await p.innerText(".pr")), `the rest is one tap away ${at}`);
+    ok(!/Only the spots of this drill/.test(await p.innerText(".pr")), `the rest is one tap away ${at}`);
 
     // Missed hands of the rougher kind wait, and the page does not pretend there are none.
     const attempt = await p.evaluate(async () => {

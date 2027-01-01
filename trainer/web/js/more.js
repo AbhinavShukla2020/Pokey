@@ -62,7 +62,7 @@ const SAYS = {
   game: () => [GAMES.find((g) => g.id === settings().game)?.name || "Not chosen", `${settings().seats > 7 ? "8 or 9" : settings().seats} seats`, isBeginner() && "beginner mode"].filter(Boolean).join(", "),
   look: () => ({ light: "Light", dark: "Dark", device: "As on my device" })[settings().theme],
   day: () => `${settings().dailyGoal} spots`,
-  practise: () => `${settings().timer ? `${settings().timer} seconds to decide` : "No time limit"}, ${settings().allSpots ? "every kind of spot" : "the most reliable spots"}`,
+  practise: () => `${settings().timer ? `${settings().timer} seconds to decide` : "No time limit"}, ${settings().allSpots ? "every kind of spot" : "the spots we checked most"}`,
   tutor: () => ({ all: "Speaks up after every answer", mistakes: "Speaks up after mistakes", ask: "Speaks up when asked" })[settings().coach],
 };
 
@@ -120,7 +120,7 @@ const settingsPart = () => [
     toggle("showEv", "Show values", "What each action is worth", undefined, figures),
     toggle("askConfidence", "Ask how sure you are", "Finds the wrong ideas you trust most"),
     // Which spots count is decided in trust.js; the list of drills has to follow the answer.
-    toggle("allSpots", "Every kind of spot", `Off: only spots where our answers are most reliable. On: also raises you face outside the big blind, and three or more players after the flop, where they are rougher${lateGraded() ? "" : ", and turns and rivers without a grade"}.`, () => import("./drills.js").then((m) => m.offer())),
+    toggle("allSpots", "Every kind of spot", `Off: only the spots we checked most. On: also raises you face outside the big blind, and three or more players after the flop, where they are rougher${lateGraded() ? "" : ", and turns and rivers without a grade"}.`, () => import("./drills.js").then((m) => m.offer())),
     h("button.mo-row.mo-to", { type: "button", onclick: () => go("practice", { door: "options" }) }, name("Your reason first, and spots per run", "These two are set on the Practice page"), icon("next")),
   ),
   group("tutor", "The tutor", SAYS.tutor,

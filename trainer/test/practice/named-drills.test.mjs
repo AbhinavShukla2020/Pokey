@@ -50,9 +50,10 @@ test("the page on grades names every drill that is dealt and every kind that is 
   const { yes, no } = R.gradedLists();
   const [graded, not] = [yes, no].map((l) => l.flat().join(" "));
   const SAID = { open: /Everybody folds to you/, "bb-defend": /in the big blind against one raise/, "vs-3bet": /a blind raises again/, "cbet-ip": /bet or check/, "vs-cbet": /facing a bet/, "vs-raise": /check-raise/, draws: /draws/, "3bet-pots": /3-bet and 4-bet pots/, "4bet-pots": /3-bet and 4-bet pots/ };
-  for (const id of offered()) assert.ok(SAID[id] && SAID[id].test(graded), `${id} is dealt and not on the page (js/graded.js)`);
+  for (const id of offered()) assert.ok(SAID[id]?.test(graded), `${id} is dealt and not on the page (js/graded.js)`);
   const SHUT = { limpers: /limpers/, squeeze: /callers/, "live-pots": /limpers/, blinds: /blind against blind/, "vs-4bet": /4-bets/, short: /stacks far from 100/ };
   for (const d of D.closedDrills()) assert.match(not, SHUT[d.id] || /turns|rivers/i, `${d.id} is closed and not on the page`);
+  assert.doesNotMatch(graded, /passed|most reliable/); // before the flop nothing was tested with the ranges of other players
   const [on, off] = T.openersBy();
   for (const w of off) assert.ok(no.some(([t]) => /^The flop after a raise/.test(t) && t.includes(w)), w);
   for (const w of on) assert.ok(yes.some(([, t]) => t.startsWith("After a raise") && t.includes(w)), w);
