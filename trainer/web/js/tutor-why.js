@@ -9,7 +9,7 @@ import { bb, pct, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, className, classOf, combo, listed, name, prettyAll, pretty, rank, read, suit, symbol } from "./cards.js";
 import { levelOf } from "./bb-exact.js";
 import { openOf } from "./close-opens.js";
-import { deepOnes, isHint, SEATS, STREETS, actLabel, isAggro, preflopMix, price, readPreKey, byRanges, margin, slight, wrongLine, rangesSay } from "./model.js";
+import { deepOnes, isHint, isLate, isShut, SEATS, STREETS, actLabel, isAggro, preflopMix, price, readPreKey, byRanges, margin, slight, wrongLine, rangesSay } from "./model.js";
 import { strength } from "./dealer.js";
 import { WORTH, aimOf } from "./because.js";
 import { chartFamily, outOfOrder, opponent, optionNames, rangeText } from "./tutor-facts.js";
@@ -125,7 +125,7 @@ async function postflop(d, chosen) {
       const s = g / d.pot;
       second = rest[1];
       if (deepOnes(d).some((k) => k === t || k === rest[1])) lines.push("One of the two is an all-in for more than two and a half pots. Whether that is right is not settled, whatever the margin says.");
-      lines.push(isHint(d) ? `Margin, by an estimate only: ${names[t]} comes out ${two(g)} bb ahead of ${names[rest[1]]}. Call neither of the two right or wrong.` : s < slight(d, rest[1]) ? `Margin: ${names[t]} and ${names[rest[1]]} are worth nearly the same (${two(g)} bb apart, ${pct(s, 1)} of the pot), so either is fine.` : `Margin: ${names[t]} is worth ${two(g)} bb more than ${names[rest[1]]}, ${pct(s, 1)} of the pot: ${s < margin(d) || (s < wrongLine(d, rest[1]) && !byRanges(d, s, rest[1])) ? "less than this solution can be off, so call it a lean and neither of the two right or wrong" : s < wrongLine(d, rest[1]) ? `a real edge with these ranges, but one that ${rangesSay(d)}, so do not call ${names[rest[1]]} wrong` : s < 0.03 ? "a small but real edge" : "a clear difference"}.${d.acts[chosen] && chosen !== t && chosen !== rest[1] && d.ev[t] - d.ev[chosen] > g + 0.005 ? ` The player's ${names[chosen]} is further behind, by ${two(d.ev[t] - d.ev[chosen])} bb.` : ""}`);
+      lines.push(isHint(d) ? `Margin, by an estimate only: ${names[t]} comes out ${two(g)} bb ahead of ${names[rest[1]]}. Call neither of the two right or wrong.` : isShut(d) || isLate(d) ? `Margin in this solution alone: ${names[t]} comes out ${two(g)} bb ahead of ${names[rest[1]]}. Nothing is graded here, so call it a lean, not a cost, and neither of the two right or wrong.` : s < slight(d, rest[1]) ? `Margin: ${names[t]} and ${names[rest[1]]} are worth nearly the same (${two(g)} bb apart, ${pct(s, 1)} of the pot), so either is fine.` : `Margin: ${names[t]} is worth ${two(g)} bb more than ${names[rest[1]]}, ${pct(s, 1)} of the pot: ${s < margin(d) || (s < wrongLine(d, rest[1]) && !byRanges(d, s, rest[1])) ? "less than this solution can be off, so call it a lean and neither of the two right or wrong" : s < wrongLine(d, rest[1]) ? `a real edge with these ranges, but one that ${rangesSay(d)}, so do not call ${names[rest[1]]} wrong` : s < 0.03 ? "a small but real edge" : "a clear difference"}.${d.acts[chosen] && chosen !== t && chosen !== rest[1] && d.ev[t] - d.ev[chosen] > g + 0.005 ? ` The player's ${names[chosen]} is further behind, by ${two(d.ev[t] - d.ev[chosen])} bb.` : ""}`);
     }
   }
 

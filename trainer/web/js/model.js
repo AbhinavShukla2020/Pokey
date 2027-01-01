@@ -429,7 +429,7 @@ const MISSING = 3;
 const priced = new WeakMap();
 export function byPrice(d) {
   const v = d.view;
-  if (isHint(d) || !offLine(d) || d.street !== 3 || d.proxy || !d.ev || !(d.toCall > 0) || !d.seats || !v?.then || !v.seldom || d.hero?.cards?.length !== 2) return null;
+  if (isHint(d) || isLate(d) || !offLine(d) || d.street !== 3 || d.proxy || !d.ev || !(d.toCall > 0) || !d.seats || !v?.then || !v.seldom || d.hero?.cards?.length !== 2) return null;
   const me = combo(...d.hero.cards);
   if (!priced.has(v)) priced.set(v, new Map());
   const known = priced.get(v);
