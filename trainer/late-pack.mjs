@@ -46,6 +46,7 @@ const DRILLS = {
 
 const [, , job, work, a3, a4, a5] = process.argv;
 globalThis.pokeyAllSpots = false;
+globalThis.pokeyLate ??= "on"; // hands are chosen by what the solution itself says, also while LATE_PARTS in trust.js gives no grades
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 install({ library: "bare" });
 nested.cores = 2;
