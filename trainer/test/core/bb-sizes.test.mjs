@@ -1,6 +1,7 @@
 // The big blind against a raise to 2 and to 3 bb: every hand against its own list in data/bb-exact.json (bot/eval/BB-SIZES.md), the sizes against each other, the
 // words, seven and eight seats, and what becomes of old answers. 2.5 bb has test/core/bb-exact.test.mjs.
 //   node --test trainer/test/core/bb-sizes.test.mjs
+import "./late-on.mjs"; // its subject is the lists, every hand of them
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

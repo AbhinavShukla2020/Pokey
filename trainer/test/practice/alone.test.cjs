@@ -16,14 +16,14 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const shot = (n) => process.env.SHOTS && p.screenshot({ path: `${process.env.SHOTS}/${n}-${width}.png` });
     await p.goto(url + "#practice");
     await p.waitForSelector(".pr-day");
-    for (const drill of ["blinds", "vs-4bet", "short"]) {
+    for (const drill of ["blinds", "vs-4bet", "short", "vs-open", "vs-3bet"]) {
       await go("practice", { drill });
       await p.waitForFunction(() => /we do not know the right play well enough/.test(document.body.innerText));
       await shot("closed-" + drill);
       ok(!(await p.$(".pr-dock .act")), `${width}: ${drill} deals nothing and says why`);
       await p.waitForTimeout(400);
     }
-    for (const [name, o, shut] of [["small blind", { line: ["f", "f", "f", "f"] }, true], ["4-bet", { line: ["f", "f", "f", "r2.5", "f", "r10", "r24"] }, true], ["40 bb", { line: ["f", "f", "f"], stack: 40 }, true], ["button", { line: ["f", "f", "f"] }, false], ["big blind", { line: ["f", "f", "f", "r2.5", "f"] }, false], ["3-bet", { line: ["f", "f", "f", "r2.5", "f", "r10"] }, false]]) {
+    for (const [name, o, shut] of [["small blind", { line: ["f", "f", "f", "f"] }, true], ["4-bet", { line: ["f", "f", "f", "r2.5", "f", "r10", "r24"] }, true], ["40 bb", { line: ["f", "f", "f"], stack: 40 }, true], ["button", { line: ["f", "f", "f"] }, false], ["big blind", { line: ["f", "f", "f", "r2.5", "f"] }, false], ["3-bet", { line: ["f", "f", "f", "r2.5", "f", "r10"] }, true]]) {
       await go("study", { mode: "preflop", players: 6, ...o });
       await p.waitForSelector(".board13");
       await p.waitForTimeout(700);

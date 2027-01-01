@@ -1,4 +1,5 @@
 // After the flop the grade, the reason and the figures must tell the same story, and turns and rivers must be solved well enough to grade by.
+import "../core/late-on.mjs"; // its subject is every kind of reason, also where no grade is given now
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { nested } from "../core/shim.mjs";

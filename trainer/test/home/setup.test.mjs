@@ -64,7 +64,7 @@ test("a single card reads 10, a hand's name and typed cards keep the T", () => {
   assert.deepEqual(parse("10\u2665 10\u2666"), parse("ThTd"));
   assert.equal(className(classFrom("ATs")), "ATs");
 });
-test("opens in practice follow the player's table, and only where the charts were trained for it", async () => {
+test("the big blind is asked about the raises that were checked, whatever the player's table opens to", async () => {
   const sizes = async (id, n = 14) => {
     const out = [];
     for (let i = 0; i < n; i++) {
@@ -78,11 +78,9 @@ test("opens in practice follow the player's table, and only where the charts wer
   };
   store.put("meta", "settings", { opens: 4 });
   const big = await sizes("bb-defend");
-  assert.ok(big.length && big.every((x) => x.to === 4 || x.to === 5), JSON.stringify(big));
-  store.put("meta", "settings", { opens: 5 });
-  assert.ok((await sizes("bb-defend", 6)).every((x) => x.to === 5));
+  assert.ok(big.length && big.every((x) => [2, 2.5, 3].includes(x.to)), JSON.stringify(big)); // against 4 and 5 bb nothing is graded (aloneIn in trust.js)
   store.put("meta", "settings", {});
-  assert.ok((await sizes("bb-defend")).every((x) => x.to <= 3.5));
+  assert.ok((await sizes("bb-defend")).every((x) => x.to <= 3));
 });
 test("every drill has a place behind One kind of decision", async () => {
   const fs = await import("node:fs");
