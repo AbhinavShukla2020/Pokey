@@ -111,7 +111,7 @@ export function together(list, most = TOGETHER) {
  */
 export const SWITCHED = ["next", "multi"];
 /** The most text in a file of flops (and of whatever has not switched). */
-export const FLOPS = 800e3;
+export const FLOPS = 720e3; // about 270 kB on the way
 
 /** The last files of the pots, where they are far from full, go together: what comes in here has flops of one pot in each file. */
 export function joined(packs, most = TOGETHER) {
@@ -160,21 +160,24 @@ export function recut(texts, most = NEXT) {
  * the code of the app (js/late-ready.js, js/challenge-deal.js) and compared to the last letter.
  */
 const same = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what} does not come out the same: nothing was written`); };
-export function plainStreets(list, { plainStreet, packedStreet }) {
-  return list.map((x) => {
-    const text = JSON.stringify(plainStreet(x));
+/** The board of a street: its flop and the cards on the way there. */
+const boardOf = (flop, x) => flop && flop + x.k.split(".").filter((s) => /^[2-9TJQKA][cdhs]$/.test(s)).join("");
+/** `flops`: the flop of each, "Ks7s4d"; where it is not told, a street takes more room. */
+export function plainStreets(list, { plainStreet, packedStreet }, flops = []) {
+  return list.map((x, i) => {
+    const text = JSON.stringify(plainStreet(x, boardOf(flops[i], x)));
     same("a street", packedStreet(JSON.parse(text)), x);
     return text;
   });
 }
-export const lateText = (list, R) => `{"about":${JSON.stringify(R.ABOUT)},\n"streets":[\n${plainStreets(list, R).join(",\n")}\n]}\n`;
+export const lateText = (list, R, flops) => `{"about":${JSON.stringify(R.ABOUT)},\n"streets":[\n${plainStreets(list, R, flops).join(",\n")}\n]}\n`;
 const DAY = "The ten hands of the daily challenge for some days. hands: k the way to the decision, d its drill, p the seat, c the two cards (0 = 2c, 1 = 2d, 2 = 2h, 3 = 2s, 4 = 3c up to 51 = As), m a check of the possible answers, r the first raise offered or 0. "
   + "streets: for the hands on a turn or river, by number, the streets as the solver left them. ";
 /** One day (daily-ten.mjs): its code written out as the ten hands, its streets as rows. `C`: js/challenge.js. */
 export function dayText({ code, streets, ...x }, C, R) {
   const { what, hands } = C.unpack(code);
   if (C.pack({ what, hands }) !== code) throw new Error("the code of a day does not come out the same: nothing was written");
-  return `{${JSON.stringify({ ...x, what }).slice(1, -1)},"hands":[\n${hands.map((h) => JSON.stringify(h)).join(",\n")}],"streets":{${Object.entries(streets).map(([q, l]) => `${JSON.stringify(q)}:[\n${plainStreets(l, R).join(",\n")}]`).join(",\n")}}}`;
+  return `{${JSON.stringify({ ...x, what }).slice(1, -1)},"hands":[\n${hands.map((h) => JSON.stringify(h)).join(",\n")}],"streets":{${Object.entries(streets).map(([q, l]) => `${JSON.stringify(q)}:[\n${plainStreets(l, R, l.map(() => /^f:[^:]*:[^:]*:(\w{6})\|/.exec(hands[q].k)?.[1])).join(",\n")}]`).join(",\n")}}}`;
 }
 const POTS = "Pots that have played the flop, or the flop and the turn, for the lessons. reach: for each of the two players how much of each hand is there, 255 meaning all of it, for all 1,326 hands of two cards. "
   + "With cards numbered 0 = 2c, 1 = 2d, 2 = 2h, 3 = 2s, 4 = 3c up to 51 = As, the hand of two cards has the number high * (high - 1) / 2 + low. [n] stands for n zeros and [n, x] for n times x.";
@@ -274,9 +277,10 @@ export async function prepare(dir, switched = SWITCHED) {
   // Turns and rivers solved ahead for Practice (late-pack.mjs). The list says which file is which.
   if (fs.existsSync(at("data/late/index.json"))) {
     const list = JSON.parse(fs.readFileSync(at("data/late/index.json"), "utf8"));
+    const on = new Map(R.openList(list).flatMap((x) => x.at.map((i) => [`${x.n}.${i}`, x.f.split("-").at(-1)])));
     const files = fs.readdirSync(at("data/late")).filter((x) => /^\d+\.json$/.test(x)).sort((a, b) => parseInt(a) - parseInt(b)).map((f) => {
       gone.push(`data/late/${f}`);
-      return put(`late/${parseInt(f)}`, ".json", lateText(JSON.parse(fs.readFileSync(at(`data/late/${f}`), "utf8")), R));
+      return put(`late/${parseInt(f)}`, ".json", ((l) => lateText(l, R, l.map((_, i) => on.get(`${parseInt(f)}.${i}`))))(JSON.parse(fs.readFileSync(at(`data/late/${f}`), "utf8"))));
     });
     names.late = put("late/index", ".json", `${JSON.stringify({ ...list, files })}\n`);
     gone.push("data/late/index.json");

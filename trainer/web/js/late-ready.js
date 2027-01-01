@@ -11,7 +11,7 @@
 //   packStreet() / openStreet() a street as text and back. listText() / openList() the same for the list
 import { COMBOS, combo, name, parse } from "./cards.js";
 import { json } from "./files.js";
-import { Rows, flat, runs } from "./rows.js";
+import { Near, Rows, flat, leads, runs, turnsOf, twins } from "./rows.js";
 
 const PERMS = (() => {
   const out = [];
@@ -55,7 +55,6 @@ export function packStreet({ exploit, value, sum, nodes, why }) {
     const v = n.acts.map((_, i) => l.map((c) => ((x) => (x ? Math.max(-32767, Math.min(32767, Math.round(x.ev[i] * 100))) : NONE) & 0xffff)(n.hands.get(c))));
     for (const s of [8, 0]) for (const r of v) for (const x of r) out[o++] = (x >> s) & 255;
   }
-  const near = (l) => l.map((c, i) => c - (i ? l[i - 1] : 0));
   return { e: exploit, v: value, w: sum, h: h.map(near), n: nodes.map((n) => [n.s.join("."), n.player, n.acts.map(({ t, to }) => (to === undefined ? t : t + to)).join(" ")]), d: text64(out), ...(why && { y: why }) };
 }
 
@@ -65,20 +64,38 @@ export function packStreet({ exploit, value, sum, nodes, why }) {
 // `r` in place of `d`: for each decision its rows, each about the player's hands in the order of `h`: how often in 250ths for every play but the last, then what each play is worth in hundredths
 // of a big blind (-32768: the hand is not there). A row is written as rows.js says, looking back among those of the same player and kind. `y` in place of its text: [play, how much was not worked
 // out in 500ths, [[answer, lowest worth, how far the highest is from it, a row of 0 to 254, 255 for none], ...]].
+//
+// A record with a board, `b`, says it shorter: hands that differ only by suits the board treats alike are played alike, so one stands for all (twins() in rows.js), the values come before how often, and `Near` writes the rows.
 export const ABOUT = "Turns and rivers solved ahead by Pokey for two players, one street a line. Two cards are one number: with cards numbered 0 = 2c, 1 = 2d, 2 = 2h, 3 = 2s, 4 = 3c up to 51 = As, it is high * (high - 1) / 2 + low. "
-  + "k: the way there from the flop. e: how far from perfect the solution is. v: what each player gets, w: how much of each range is there. h: the hands of each player, each as its difference from the one before. "
-  + "n: the decisions: the way there in the street, the player, what they can do (x check, b bet, f fold, c call, r raise, with the size in big blinds). r: for each decision its rows, in the order of the player's hands: "
-  + "how often each play but the last is made, 250 meaning always, then what each play is worth in hundredths of a big blind, -32768 where the hand is not there. In a row [n] stands for n zeros and [n, x] for n times x. "
-  + "The first number of a row says how to read the others: 0 as they are, 1 each as its difference from the one before, 2 + 2k and 3 + 2k the same for the difference from row k of this player and kind, counted from the first decision. "
+  + "b: the board, the flop first. k: the way there from the flop. e: how far from perfect the solution is. v: what each player gets, w: how much of each range is there. "
+  + "All hands that the board leaves stand sorted by higher rank, lower rank, suited or not, suits, where of hands that differ only by suits the board treats alike one stands for all. h: for each player how many of these are in the range, how many of the next are not, and so on in turn. "
+  + "n: the decisions: the way there in the street, the player, what they can do (x check, b bet, f fold, c call, r raise, with the size in big blinds). g: for each decision how many of the player's hands get there, how many of the next do not, and so on, 0 where all do. "
+  + "r: for each decision its rows, in the order of the player's hands: what each play is worth in hundredths of a big blind, then how often each play but the last is made, 250 meaning always. In a row [n] stands for n zeros and [n, x] for n times x. "
+  + "The first number of a row is a + 2b + 4q and says how to read the others. a = 1: each as its difference from the one before. b = 1: before that, odd numbers stand for those below zero (1 for -1, 3 for -2) and even ones for those above (2 for 1). "
+  + "q = 1 + 2k: to be added to row k of this player and kind, counted from the first decision. q = 2 + 2k: the hands in another order, the lowest first: for a worth by row k of it, for how often by how much more this play is worth than the best of the others. "
+  + "A street without b is one where that cannot be told: there h has each hand as its difference from the one before, r first how often and then what it is worth, -32768 where the hand is not there, and the first number of a row is 0 for the numbers as they are, 1 for differences from the one before, 2 + 2k and 3 + 2k for the same from row k. "
   + "y, for some hands of a turn (way:hand): for each play its number, how much was not worked out in 500ths, and for each answer to it: the answer, the lowest worth in hundredths of a big blind, how far the highest is from it, "
   + "and where between the two each hand of the other player lies that shares no card with this one, 254 being the highest, 255 not known.";
-const handsOf = (x) => x.h.map((l) => ((t) => l.map((d) => (t += d)))(0));
+const near = (l) => l.map((c, i) => c - (i ? l[i - 1] : 0));
+/** All hands a board leaves, twins in one list. */
+const leftBy = (b) => ((on) => ((l) => twins(b, l).map((t) => t.map((i) => l[i])))([...COMBOS.keys()].filter((c) => !COMBOS[c].some((k) => on.has(k)))))(new Set(parse(b)));
+const held = (l, turns) => { // those of `l` that `turns` says are there (turnsOf)
+  let k = 0;
+  const out = turns.flatMap((many, j) => l.slice(k, (k += many)).filter(() => j % 2 === 0));
+  if (k !== l.length) throw new Error("a stored solution is not whole");
+  return out;
+};
+const handsOf = (x) => x.b ? ((all) => x.h.map((t) => held(all, t).flat().sort((a, b) => a - b)))(leftBy(x.b)) : x.h.map((l) => ((t) => l.map((d) => (t += d)))(0));
 const rowsFor = (h) => h.map((l) => [new Rows(l.length, 8), new Rows(l.length, 8)]);
 const places = (l) => l.map((_, i) => i);
 const count = (acts) => acts.split(" ").length;
-export function plainStreet({ d, y, ...x }) {
+/** `board`: the flop and what has come since; without it, or where twins are not played alike, every hand has its place in the rows. */
+export function plainStreet({ d, y, ...x }, board) {
   const h = handsOf(x);
   const b = bytes64(d);
+  const why = y && { y: Object.fromEntries(Object.entries(y).map(([k, t]) => [k, plainWhy(bytes64(t), rivals(x, h, k))])) };
+  const short = board && shortStreet(x, h, b, board);
+  if (short) return { ...short, ...why };
   const by = rowsFor(h);
   let o = 0;
   const r = x.n.map(([, p, acts]) => {
@@ -88,7 +105,35 @@ export function plainStreet({ d, y, ...x }) {
     o += 2 * a * m;
     return [...freq, ...ev];
   });
-  return { ...x, r, ...(y && { y: Object.fromEntries(Object.entries(y).map(([k, t]) => [k, plainWhy(bytes64(t), rivals(x, h, k))])) }) };
+  return { ...x, r, ...why };
+}
+/** `x` with a board: null where its hands or plays are not the same for twins. `h`: the hands, `b`: the bytes behind `d`. */
+function shortStreet(x, h, b, board) {
+  const all = leftBy(board);
+  const sets = h.map((l) => ((on) => all.map((t) => t.filter((c) => on.has(c)).length / t.length))(new Set(l)));
+  if (sets.some((l, p) => l.some((n) => n % 1) || l.reduce((s, n, i) => s + n * all[i].length, 0) !== h[p].length)) return null;
+  const mine = h.map((l, p) => ((at) => all.filter((_, i) => sets[p][i]).map((t) => t.map((c) => at.get(c))))(new Map(l.map((c, i) => [c, i]))));
+  const by = h.map((l) => [new Near(l.length), new Near(l.length)]);
+  const g = [];
+  const r = [];
+  let o = 0;
+  for (const [, p, acts] of x.n) {
+    const [m, a] = [h[p].length, count(acts)];
+    const [f, hi] = [o, o + (a - 1) * m];
+    const lo = hi + a * m;
+    o = lo + a * m;
+    const ev = Array.from({ length: a }, (_, k) => h[p].map((_, i) => ((b[hi + k * m + i] << 24) >> 16) | b[lo + k * m + i]));
+    const freq = Array.from({ length: a - 1 }, (_, k) => [...b.subarray(f + k * m, f + (k + 1) * m)]);
+    if (mine[p].some(([i, ...l]) => l.some((j) => [...ev, ...freq].some((w) => w[i] !== w[j])))) return null;
+    const here = mine[p].map(([i]) => ev[0][i] !== NONE);
+    if (mine[p].some(([i], k) => !here[k] && (ev.some((w) => w[i] !== NONE) || freq.some((w) => w[i])))) return null;
+    const cells = mine[p].filter((_, k) => here[k]).map(([i]) => i);
+    const worth = ev.map((w) => cells.map((i) => w[i]));
+    const lead = leads(worth);
+    g.push(here.includes(false) ? turnsOf(here) : 0);
+    r.push([...worth.map((w) => by[p][1].write(cells, w)), ...freq.map((w, k) => by[p][0].write(cells, cells.map((i) => w[i]), [lead[k]]))]);
+  }
+  return { b: board, ...x, h: sets.map((l) => turnsOf(l.map((n) => n === 1))), g, r };
 }
 /** The hands of the other player that `y` is about under this name. */
 const rivals = (x, h, k) => ((s, c) => against(h[1 - x.n.find((n) => n[0] === s)[1]], +c))(...k.split(":"));
@@ -105,12 +150,31 @@ function plainWhy(b, l) {
   return out;
 }
 const whyBytes = (t, l) => Uint8Array.from(t.flatMap(([i, loose, by]) => [i, loose, by.length, ...by.flatMap(([r, lo, far, row]) => [REPLIES.indexOf(r), (lo >> 8) & 255, lo & 255, far >> 8, far & 255, ...(far ? flat(row, l.length) : [])])]));
-/** The bytes behind `d`, from either form. */
+/** The bytes behind `d`, from any of the forms. */
 function bytesOf(x, h) {
   if (!x.r) return bytes64(x.d);
-  const by = rowsFor(h);
   const b = new Uint8Array(x.n.reduce((t, [, p, acts]) => t + (3 * count(acts) - 1) * h[p].length, 0));
   let o = 0;
+  if (x.b) {
+    const all = leftBy(x.b);
+    const mine = h.map((l, p) => ((at) => held(all, x.h[p]).map((t) => t.map((c) => at.get(c))))(new Map(l.map((c, i) => [c, i]))));
+    const near = h.map((l) => [new Near(l.length), new Near(l.length)]);
+    x.n.forEach(([, p, acts], j) => {
+      const [m, a] = [h[p].length, count(acts)];
+      if (x.r[j].length !== 2 * a - 1) throw new Error("a stored solution is not whole");
+      const sets = x.g[j] ? held(mine[p], x.g[j]) : mine[p];
+      const cells = sets.map(([i]) => i);
+      const hi = o + (a - 1) * m;
+      for (let i = 0; i < a * m; i++) b[hi + i] = NONE >> 8; // who is not there; its low byte is 0
+      const ev = x.r[j].slice(0, a).map((w) => near[p][1].read(cells, w));
+      const lead = leads(ev);
+      for (let k = 0; k < a - 1; k++) near[p][0].read(cells, x.r[j][a + k], [lead[k]]).forEach((v, q) => { for (const i of sets[q]) b[o + k * m + i] = v; });
+      ev.forEach((w, k) => w.forEach((v, q) => { for (const i of sets[q]) (b[hi + k * m + i] = v >> 8), (b[hi + (a + k) * m + i] = v); }));
+      o = hi + 2 * a * m;
+    });
+    return b;
+  }
+  const by = rowsFor(h);
   x.n.forEach(([, p, acts], j) => {
     const [m, a, at] = [h[p].length, count(acts), places(h[p])];
     if (x.r[j].length !== 2 * a - 1) throw new Error("a stored solution is not whole");
@@ -122,8 +186,9 @@ function bytesOf(x, h) {
 }
 /** And back: the record as packStreet() made it, to the last letter. */
 export function packedStreet(x) {
-  const { r, y, ...rest } = x;
+  const { b, g, r, y, ...rest } = x;
   const h = handsOf(x);
+  if (b) rest.h = h.map(near);
   return { ...rest, d: text64(bytesOf(x, h)), ...(y && { y: Object.fromEntries(Object.entries(y).map(([k, t]) => [k, text64(whyBytes(t, rivals(x, h, k)))])) }) };
 }
 
