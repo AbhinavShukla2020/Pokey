@@ -36,7 +36,7 @@ test("no sentence is false or unknown", async () => {
 });
 
 test("a hand next to the player's own is always named where there is one", () => {
-  const due = main.filter((x) => x.d.street && nextSay(x.d) && !["size", "only", "none", "noise"].includes(x.w.plain.code) && !/uncertain/.test(x.w.plain.text));
+  const due = main.filter((x) => x.d.street && nextSay(x.d) && !["size", "only", "noise"].includes(x.w.plain.code) && !/uncertain/.test(x.w.plain.text));
   assert.ok(due.length >= N / 2, `${due.length}`);
   for (const x of due) assert.ok(x.w.plain.text.includes(nextSay(x.d)), `${nextSay(x.d)}\n${x.w.plain.text}\n${show(x.d)}`);
 });

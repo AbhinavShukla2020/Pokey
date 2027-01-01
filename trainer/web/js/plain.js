@@ -437,14 +437,15 @@ function post(d, i, opt) {
   if (reraisedBefore(d)) for (const re of PLAIN3) if (slip.length + body.length + more.length >= (!three ? 380 : idea1 ? ROOM : 320) && body.replace(re, "").trim()) body = body.replace(re, "").trim();
   let full = more && slip.length + body.length + more.length < (idea1 ? ROOM : pass || late ? 340 : three ? (near ? 295 : 320) : 300) ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
   // The hand next to this one tells more than most other sentences: where there is no room for it, the last ones give way.
-  const line = /uncertain/.test(said) || ["size", "only", "none", "noise"].includes(x.code) ? "" : nextSay(d);
+  const line = /uncertain/.test(said) || ["size", "only", "noise"].includes(x.code) ? "" : nextSay(d); // where no single reason is known, where the play ends is the best there is
   if (line && !full.includes(line)) {
     const left = (idea1 ? ROOM + 25 : three && near ? 295 : 320) - slip.length - line.length; // the note on low stakes stays in view below it
     let all = full.slice(slip.length).trim();
-    const shorter = all.length > left ? all.replace(/(^|\. )\S+ (?:bets|raises|has bet)\b[^.]*\. /, "$1") : all; // what they bet with is true of every hand here: it goes before what is true of this one
+    const shorter = all.length > left ? noStory(all) : all;
     if (shorter.length <= left) all = shorter;
     full = join([slip, all.length <= left || first || !more || !full.includes(more) ? room(all, left, stand(d, m)) : room(body, left, stand(d, m)), line]);
   }
+  if (!slip && full.length > 330) full = noStory(full); // after a right answer the note on low stakes stands in view below it
   // Too long for a phone: the remark on one card of the hand goes first, then what the grade above says as well, then what holds for most close calls.
   const text = [/ Your [^.:]* works against you here: [^.]*\./, / That is too seldom to call it right, and it loses too little to call it wrong, so it gets no grade\./, / What makes it close: more bets can follow\./].reduce((t, r) => (t.length > 420 ? t.replace(r, "") : t), full);
   return text ? { text, tip: up || (x.code === "raiseCosts" && did === "raise") ? told(d, "plain raise", RAISED[kindOf(best)])[1] : stack && near ? "When a bet is right, the size still has to be. Ask which worse hands pay this much, and what you risk for it." : known?.tip ? known.tip : beaten ? "On the river a good hand bets to be called by worse ones. When most calls come from better hands, check." : (x.code === "size" && sizeLine(d, x.top, i)?.tip) || rule(d, x, did, pass && !near, text), code: x.code } : null;
@@ -717,7 +718,8 @@ const TELLS = [/ (?:reraised|4-bet) before the flop, so /, /^(?:You do not have 
  */
 export function afterRight(d, i, p, opt, idea, less, stands) {
   const g = grade(d, i, opt);
-  if (!counts(g) || g.score < 100 || d.marks || d.rough || opt.sized === "wrong" || ["same", "lean", "noise", "clear", "near", "size", "rough", "unseen", "odd"].includes(p.code) || /uncertain|too close|gets no grade/.test(p.text)) return p;
+  if (!counts(g) || g.score < 100 || d.marks || d.rough || opt.sized === "wrong" || ["same", "lean", "noise", "clear", "near", "size", "rough", "unseen", "odd", "none"].includes(p.code) || /uncertain|too close|gets no grade/.test(p.text)) return p;
+  // ("none": what breaks the tempting play is counted for one size, and another size has no such fault: no reason to give in front of the word that there is none.)
   const l = lookOf(d);
   if (!l.clear) return p;
   const [first, ...more] = p.text.split(/(?<=\.) (?=[A-Z0-9])/);
@@ -1864,7 +1866,7 @@ const lower = (t) => t[0].toLowerCase() + t.slice(1);
 const firstBlind = (d, m) => m.first && d.seats.length > 2 && m.behind.length === 1;
 
 /** No single reason, but a bet that is ahead of those that call it and wins less than half by the end, where the solver checks. */
-const endsBehind = (d, x) => { const b = d.meet.bets[x.alt]; return x.code === "none" && d.acts[x.top].t === "x" && !d.meet.river && !!b && b.beats >= CLEAR && b.eq !== null && b.eq <= 0.48; };
+const endsBehind = (d, x) => { const b = d.meet.bets[x.alt]; return x.code === "none" && d.acts[x.top].t === "x" && !d.meet.river && !!b && b.beats >= 0.5 && b.eq !== null && b.eq < 0.495; };
 const DEEP_OUT = "The solver often goes all-in here, but nobody knows whether so big an all-in is right, so it is left out.";
 export function plain(d, i, opt = {}) {
   const p = answer(d, i, opt);
@@ -1874,6 +1876,12 @@ export function plain(d, i, opt = {}) {
 }
 /** What goes from an answer too long for a phone, one sentence at a time and in this order: the other side of the sum, what holds for every hand, then remarks. Never the play, nor what an answer rests on. */
 const SPARE = [/^It (?:gives something up against|loses money to|does gain something) /, /^(?:After a check|If they stay|When worse hands stay), they /, /^When it misses and they bet on, you can let it go\.$/, /^(?:You also act last on every street, and part|Part) of the price is already paid/, /^\S+ raised with \S+ players still to act/, /^\S+ (?:bets|raises) with good hands here, but also/, /^Your hand (?:is|beats) /, /^\S+ (?:bets|raises|has bet)\b/];
+/** Without the sentence on what they bet with: it is true of every hand here, so it goes before what is true of this one. It stays where the next sentence leans on it. */
+function noStory(text) {
+  const l = text.split(/(?<=\.) (?=[A-Z0-9])/);
+  const k = l.findIndex((s, j) => /^\S+ (?:bets|raises|has bet)\b/.test(s) && l[j + 1] && !LEANS.test(l[j + 1]));
+  return k < 0 ? text : l.filter((_, j) => j !== k).join(" ");
+}
 function fits(text) {
   let l = text.split(/(?<=\.) (?=[A-Z0-9])/);
   for (const re of SPARE) if (l.join(" ").length > 400) { const k = l.findIndex((s, j) => re.test(s) && !LEANS.test(l[j + 1] || "")); if (k >= 0) l = l.filter((_, j) => j !== k); }
