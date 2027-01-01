@@ -497,6 +497,8 @@ function post(d, i, opt) {
   }
   if (!slip && full.length > 330) full = noStory(full); // after a right answer the note on low stakes stands in view below it
   // Too long for a phone: the remark on one card of the hand goes first, then what the grade above says as well, then what holds for most close calls.
+  // With what speaks for each side said, where the hand stands is the first to go: that an answer gets no grade is not.
+  if (full.length > 420 && / For a (?:bet|raise): /.test(full)) full = full.replace(stand(d, m), "").replace(/ {2,}/g, " ").trim();
   const text = [/ Your [^.:]* works against you here: [^.]*\./, / That is too seldom to call it right, and it loses too little to call it wrong, so it gets no grade\./, / What makes it close: more bets can follow\./].reduce((t, r) => (t.length > 420 ? t.replace(r, "") : t), full);
   return text ? { text, tip: up || (x.code === "raiseCosts" && did === "raise") ? told(d, "plain raise", RAISED[kindOf(best)])[1] : stack && near ? "When a bet is right, the size still has to be. Ask which worse hands pay this much, and what you risk for it." : known?.tip ? known.tip : beaten ? "On the river a good hand bets to be called by worse ones. When most calls come from better hands, check." : (x.code === "size" && sizeLine(d, x.top, i)?.tip) || rule(d, x, did, pass && !near, text), code: x.code } : null;
 }

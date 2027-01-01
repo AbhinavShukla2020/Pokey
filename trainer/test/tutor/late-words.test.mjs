@@ -31,6 +31,20 @@ test("the rules find each kind of false sentence that was here", () => {
   for (const x of checks) if (x.t.check && !(x.t.check.beats > 0.54)) assert.equal(say(x, `Let ${foe(x.d)} do the betting: after a check it bets often enough, and mostly with worse hands.`), false);
 });
 
+test("where calling and folding against the next raise are worth the same, nothing is said of which hands that raise pay and which cost", async () => {
+  const { moved } = await load("why-parts.js");
+  // One hand pair against a raise: worse and better hands raise again, and the player's own answer to that is a toss-up (`even`) or is not.
+  const part = (v, even) => ({ p: [0, 0, 1, 1], v: [0, 0, ...v], ...(even && { even }) });
+  const p = (v, even) => ({ foe: [[1, 0.25], [2, 0.25], [3, 0.25], [4, 0.25]], side: [1, -1, 1, -1], ev: [0, 0], said: [0, 0], pot: 10, mix: [0.5, 0.5], acts: [{ loose: 0, by: { call: { p: [1, 1, 0, 0], v: [8, -2, 0, 0] }, raise: part(v, even) } }, { loose: 0, by: { end: { p: [1, 1, 1, 1], v: [0, 0, 0, 0] } } }] });
+  for (const v of [[9, -15], [-3, -3]]) { // called, or folded: the same sum, and the opposite sentence
+    const x = p(v, false);
+    x.ev[0] = x.said[0] = 0.25 * (8 - 2 + v[0] + v[1]);
+    assert.equal(moved(x, 0, 1).parts.find((y) => y.reply === "raise" && y.side === 1).sum > 0, v[0] > 0);
+    x.acts[0].by.raise.even = true;
+    assert.equal(moved(x, 0, 1), null);
+  }
+});
+
 test("pocket pairs that are ahead are not called lower ones", () => assert.deepEqual(said.filter((x) => /lower pocket pairs/.test(x.w.lines.join(" "))).map((x) => show(x.d)), []));
 
 test("the low-stakes word fits: no fold against a small bet, no value bet that most calls beat", () => {
