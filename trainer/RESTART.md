@@ -23,7 +23,7 @@ The live site is a hosted copy of what is committed here: version `1798827071-77
 | Flops of 3-bet pots | a blind reraised: graded where all sets of ranges agree (`bot/eval/THREEBET-AGREE.md`). Reraised in position: failed the same test, not graded. Turns and rivers: not graded, test planned in `THREEBET-TURNS.md`. 4-bet pots: CO against BTN graded by the same rule, BTN against BB failed, all others untested and not graded (`FOURBET-AGREE.md`) |
 | Three-way flops | only big mistakes are marked, on a few flops, where two solutions agree |
 | Turns with three or more players | hidden and not graded |
-| Rivers with three or four players | graded, unsteady marks taken off |
+| Rivers with three or four players | graded, unsteady marks taken off; dealt only when asked for, since other ranges before the flop turn too many grades (`../bot/eval/THREE-AGREE.md`) |
 | A flop typed in by the player | off (`SHOW_HERE` in `menu.js`): the device solves it too roughly. The user is asked before it is ever switched on |
 
 ## Open ideas, most useful first
