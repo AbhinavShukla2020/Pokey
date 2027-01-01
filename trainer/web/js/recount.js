@@ -4,8 +4,7 @@ import { h } from "./util.js";
 import * as store from "./store.js";
 import { GRADES, counts } from "./model.js";
 import { guessedIn } from "./guessed-answers.js";
-import { FLOP_OPENERS, canGrade, lateShut, lateVotes, openerShut } from "./trust.js";
-import { FLOP_SIZES } from "./menu.js";
+import { FLOP_OPENERS, FLOP_SIZES, canGrade, lateShut, lateVotes, openerShut, sizeOn } from "./trust.js";
 
 const DOC = "recounted";
 /** How many answers counted by the rules of before (`of`), and how many of those do not by the rules of today (`n`). */
@@ -21,15 +20,23 @@ export function recounted(sessions) {
 }
 const either = (l, word = "or") => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} ${word} ${l.at(-1)}`);
 const cap = (t) => t && t[0].toUpperCase() + t.slice(1);
-/** Which kinds of spots have lost their grades, asked of the switches themselves (trust.js, menu.js), so that it stays true when one of them comes back. */
+/** Which kinds of spots have lost their grades, asked of the switches themselves (trust.js), so that it stays true when one of them comes back. */
 export function takenBack() {
   const late = [[2, true, "turns"], [3, false, "rivers with no bet yet"], [3, true, "rivers facing a bet"]].filter(([s, facing]) => lateShut(s, facing) || lateVotes(s, facing)).map(([s, facing, name]) => (lateVotes(s, facing) ? `most ${name}` : name));
   const streets = (late.length === 3 && new Set(late.map((t) => t.startsWith("most"))).size === 1 ? [`${late[0]} and rivers`] : late);
-  const seats = Object.keys(FLOP_OPENERS).filter(openerShut).map((x) => x.toUpperCase());
+  const [off, on] = [true, false].map((x) => Object.keys(FLOP_OPENERS).filter((who) => who !== "other" && openerShut(who) === x).map((who) => who.toUpperCase()));
+  const other = openerShut("other");
+  const flops = other && off.length ? `most flops${on.length ? ` except after a raise from ${either(on)}` : ""}` : off.length ? `flops after a raise from ${either(off)}` : other && "flops of less common pots";
   const none = (line, n) => !canGrade(line.split(" ").filter(Boolean), n);
-  const pre = [none("c") && "a limper", none("r2.5 c") && "a caller", none("f f f r2.5 f r10") && "a 3-bet", none("f f f r2.5 f r10 r22") && "a 4-bet", none("f f f r2.5") && "a raise when you are not in the big blind", none("f f f f") && "only the blinds left"].filter(Boolean);
-  const all = [streets.length && `${either(streets, "and")} against one player`, seats.length && `flops after a raise from ${either(seats)}`, pre.length && `before the flop most spots with ${either(pre)}`, none("f", 4) && "tables of fewer than six"].filter(Boolean);
-  return `${cap(all.length > 2 ? `${all.slice(0, -1).join(", ")}, and ${all.at(-1)}` : either(all, "and"))}.${FLOP_SIZES.wrong ? "" : " A bet size we called wrong no longer counts as wrong either."}`;
+  const [limper, caller, three, four, one, blinds] = ["c", "r2.5 c", "f f f r2.5 f r10", "f f f r2.5 f r10 r22", "f f f r2.5", "f f f f"].map((l) => none(l));
+  const few = none("f", 4);
+  // Nearly all of it gone is said shorter by what is left.
+  const left = limper && caller && three && four && one && !none("f f f") && !none("f f f r2.5 f");
+  const spots = [limper && "a limper", caller && "a caller", three && "a 3-bet", four && "a 4-bet", one && "a raise when you are not in the big blind", blinds && "only the blinds left"].filter(Boolean);
+  const pre = left ? `before the flop everything but opening the pot and defending the big blind against one raise${few ? ", at tables of six or more" : ""}` : spots.length > 0 && `before the flop most spots with ${either(spots)}`;
+  const all = [streets.length > 0 && `${either(streets, "and")} against one player`, flops, pre, !left && few && "tables of fewer than six"].filter(Boolean);
+  const sizes = Object.keys(FLOP_SIZES).some((who) => sizeOn(who, "wrong"));
+  return `${cap(all.length > 2 ? `${all.slice(0, -1).join(", ")}, and ${all.at(-1)}` : either(all, "and"))}.${sizes ? "" : " Where we called only the size of your bet wrong, that no longer counts either."}`;
 }
 let last = { at: "", x: null }; // the pages draw often, and five thousand answers take a moment
 const count = (x) => x.toLocaleString("en");

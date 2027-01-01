@@ -17,7 +17,7 @@ import { noTurn, shutTurn } from "./multiway-lib.js";
 import { recountNote } from "./recount.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, suggestDrills } from "./leaks.js";
 import { leanOf, leanSay, leanWord } from "./lean.js";
-import { MIN_SKILL, direction, drillFor, focusProgress, goingSay, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
+import { MIN_SKILL, direction, drillFor, focusProgress, goingSay, habits, keyOf, lessonsFor, shutPlace, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
 import { crowdSay } from "./crowd.js";
 import { GRADES, STREETS, tooFine } from "./model.js";
 import { guessedIn, noLonger, otherRaise, riversKept } from "./guessed-answers.js";
@@ -417,7 +417,7 @@ export async function show(el) {
 
   function thisWeek(act) {
     const g = goalDoc();
-    return weekView(act.days, day, { days: clamp(+settings().weekDays || 3, 1, 7), hands: Math.max(1, +settings().dailyGoal || 16) }, g && { name: g.name, p: focusProgress(all, g), now: topicOfSituation(g.place)?.id === (up?.focus || focus())?.id, shut: !!drills?.closed().has(drillFor(g.place).drill) }, {
+    return weekView(act.days, day, { days: clamp(+settings().weekDays || 3, 1, 7), hands: Math.max(1, +settings().dailyGoal || 16) }, g && { name: g.name, p: focusProgress(all, g), now: topicOfSituation(g.place)?.id === (up?.focus || focus())?.id, shut: !!drills && shutPlace(g.place, drills.closed()) }, {
       plan: (k, v) => setSetting(k, v), practise: () => practiseSkill(g.place), clear: () => store.remove("meta", "goal"),
     });
   }

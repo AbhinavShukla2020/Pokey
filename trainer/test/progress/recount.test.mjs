@@ -11,8 +11,8 @@ const { drillShut } = await import("../../web/js/trust.js");
 
 const WHO = [200, 1000, 5000];
 const read = (n) => JSON.parse(gunzipSync(fs.readFileSync(new URL(`before-recount/${n}.json.gz`, import.meta.url))));
-const shut = new Set([...["turn-barrel", "turn-defence", "turn-probe", "turn-again", "how-much", "river-bet", "river-bluff", "river-thin", "river-call", "river-catch"].filter(drillShut), "blinds", "vs-4bet", "short", "limpers", "squeeze", "live-pots"]);
-const open = new Set(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "draws", "vs-raise", "3bet-pots"]);
+const shut = new Set([...["turn-barrel", "turn-defence", "turn-probe", "turn-again", "how-much", "river-bet", "river-bluff", "river-thin", "river-call", "river-catch"].filter(drillShut), "blinds", "vs-3bet", "vs-open", "big-opens", "cbet-oop", "vs-4bet", "short", "limpers", "squeeze", "live-pots"]);
+const open = new Set(["open", "bb-defend", "cbet-ip", "vs-cbet", "draws", "vs-raise", "3bet-pots"]);
 const known = (S, sessions) => ({ sessions, analysis: L.analyse(sessions), drills: open, byName: new Set(), shut, now: S.now, flops: [], ranges: [] });
 
 for (const n of WHO) {
@@ -109,14 +109,18 @@ test("a copy saved before the update and read in after it holds everything, and 
 
 test("which ones: the note asks the switches, and says no more than that earlier answers may count again", () => {
   const all = R.takenBack();
-  assert.match(all, /^Turns and rivers against one player, flops after a raise from UTG, HJ or CO/);
-  assert.match(all, /a limper, a caller, .*only the blinds left/);
+  assert.equal(all, "Turns and rivers against one player, most flops except after a raise from BTN, and before the flop everything but opening the pot and defending the big blind against one raise, at tables of six or more. Where we called only the size of your bet wrong, that no longer counts either.");
   globalThis.pokeyLate = { turn: "on", open: "on", facing: "agreed" };
-  globalThis.pokeyOpeners = { co: "on" };
+  globalThis.pokeyOpeners = { co: "on", other: "on" };
   assert.match(R.takenBack(), /^Most rivers facing a bet against one player, flops after a raise from UTG or HJ/);
   globalThis.pokeyLate = "agreed";
   globalThis.pokeyOpeners = "on";
-  assert.match(R.takenBack(), /^Most turns and rivers against one player(,| and) (before|most|tables)/);
+  assert.match(R.takenBack(), /^Most turns and rivers against one player and before the flop everything but/);
   delete globalThis.pokeyLate;
   delete globalThis.pokeyOpeners;
+});
+test("a goal waits where practice deals none of it: before the flop, flops bet first or in limped pots, turns and rivers", () => {
+  const at = (o) => K.shutPlace({ street: 1, pot: "raised", side: "ip", act: "bet", ...o }, shut);
+  for (const o of [{ street: 0, spot: "vs3bet" }, { street: 0, spot: "vsopen" }, { side: "oop" }, { pot: "limped" }, { street: 2 }, { street: 3, act: "face" }]) assert.equal(at(o), true, JSON.stringify(o));
+  for (const o of [{ street: 0, spot: "open" }, { street: 0, spot: "bb" }, {}, { act: "face", side: "oop" }, { pot: "3bet", side: "oop" }]) assert.equal(at(o), false, JSON.stringify(o));
 });
