@@ -34,7 +34,7 @@ function sizeOf(x) {
 /** A hand that has something is not bet to make them fold. */
 function motiveOf(x) {
   const r = C.read(x.d.hero.cards, x.d.board);
-  if (!(x.d.meet.beats >= 0.5 || (r.group >= 2 && !/on the board|the board's|counterfeited/.test(r.text))) || !isAggro(x.d.acts[x.i]) || !wrong(x)) return;
+  if (!(x.d.meet.beats >= 0.41 || (r.group >= 2 && !/on the board|the board's|counterfeited/.test(r.text))) || !isAggro(x.d.acts[x.i]) || !wrong(x)) return;
   seen.something++;
   if (/to make \S+ fold|so that \S+ folds|has to work .* to pay by itself/.test(x.w.plain.text)) seen.motive.push(`${x.w.plain.text}\n${show(x.d)}`);
 }

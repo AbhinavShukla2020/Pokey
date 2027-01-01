@@ -1450,7 +1450,7 @@ function forRest(d, m, b, k) {
   if (k === "fold") return "";
   if (!m.river && b.raise >= 0.1 && b.eqRaise !== null && b.eqRaise < SAY.better && it === "bet") return `a bet can be raised, and then you are usually behind`;
   if (b.worseFold >= CLEAR && m.beats >= SAY.half && (m.river || b.foldEq < 0.2)) return `a ${it} makes most of the hands you beat fold${eg(like(m.worse(b.folds), m.worse(m.theirs), d))}`;
-  if (b.beats < CLEAR) return `about half of the hands that ${on} a ${it} beat you`;
+  if (b.beats > 1 - CLEAR && b.beats < CLEAR) return `about half of the hands that ${on} a ${it} beat you`;
   if (!m.river && b.eq < 0.52) return `by the end, the hands that ${on} a ${it} win about as often as you do`;
   const [few, up] = [like(m.worse(b.folds), m.worse(m.theirs), d), like(m.over(b.stay), m.over(m.theirs), d, true)];
   if (!m.river && m.beats >= SAY.most && b.fold >= SAY.chance && few) return `worse hands${few} that fold to a ${it} stay in, and can still pay you later`;
