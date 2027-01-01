@@ -79,7 +79,7 @@ test("a hand missed in a 3-bet pot comes back as another hand that is graded", a
   const d3 = D.drill("3bet-pots");
   if (!D.DRILLS.includes(d3)) return; // fewer flops than it takes
   let [n, other, none] = [0, 0, 0];
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 80; i++) {
     const d = await d3.make({ level: 2, avoid: new Set(), flops: [] });
     const l = H.lookOf(d);
     if (!l.clear) continue;
@@ -91,8 +91,9 @@ test("a hand missed in a 3-bet pot comes back as another hand that is graded", a
     n++;
     other += H.lookOf(y).best !== l.best;
   }
-  assert.ok(none <= 1, `${none} have no other`);
-  assert.ok(n > 8 && other > 0.25 * n, `${other} of ${n}`);
+  console.log(`${n} came back, ${other} with another answer, ${none} have no other like them`); // among 16 hands the shares were mostly luck
+  assert.ok(none <= 4, `${none} have no other`);
+  assert.ok(n > 60 && other > 0.25 * n, `${other} of ${n}`);
 });
 
 test("a re-test takes hands solved ahead that say something about the habit", async () => {
