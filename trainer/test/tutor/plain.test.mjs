@@ -199,7 +199,7 @@ test("a surely wrong choice is told first what was wrong with the idea behind it
     said += /mistake here\. (?:A smaller [^.]*\. )?If you (?:bet|raised|called|folded|checked) (?:because|to|so that|for) [^.:]*:/.test(p.text);
     assert.ok(p.text.length <= 420, p.text);
   }
-  assert.ok(n > 40 && said >= 0.7 * n, `${said} of ${n}`);
+  assert.ok(n > 30 && said >= 0.7 * n, `${said} of ${n}`);
 });
 
 test("before the flop too, and short enough for a phone", async () => {

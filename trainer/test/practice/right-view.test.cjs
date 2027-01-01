@@ -1,5 +1,5 @@
 // NODE_PATH=<playwright>/node_modules URL=http://localhost:PORT/ node right-view.test.cjs   SHOTS=folder keeps pictures
-// After a right answer on a phone of 390x844: the reason, the rule and the start of the note on low stakes stand in view without scrolling, in dollars too. 3-bet pots and the usual mix, as an ordinary player gets them.
+// After a right answer on a phone of 390x844: the reason and the start of the note on low stakes stand in view without scrolling, and the rule too unless the note before it took its place; amounts in dollars. 3-bet pots and the usual mix, as an ordinary player gets them.
 const { chromium } = require("playwright");
 const url = process.env.URL || "http://localhost:8123/";
 let bad = 0;
@@ -46,7 +46,7 @@ const ok = (x, t) => (console.log(`${x ? "ok  " : "FAIL"} ${t}`), x || bad++);
         seen++;
         if (/right|best|good/i.test(v.grade || "")) right++;
         if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/right-${w}-${id}-${i}.png` });
-        if (v.lead && w < 900) ok(v.lead <= v.foot + 1 && (!v.tip || v.tip <= v.foot + 1), `${w} ${id} ${i}: reason ${Math.round(v.lead)} and rule ${Math.round(v.tip)} above ${Math.round(v.foot)} [${v.grade}]`);
+        if (v.lead && w < 900) ok(v.lead <= v.foot + 1 && (!v.tip || v.tip <= v.foot + 1 || (v.low !== null && v.low < v.tip && v.low <= v.foot + 1)), `${w} ${id} ${i}: reason ${Math.round(v.lead)} and rule ${Math.round(v.tip)} above ${Math.round(v.foot)} [${v.grade}]`);
         if (v.low !== null && w < 900) lows++, ok(v.low <= v.foot + 1, `${w} ${id} ${i}: low stakes ${Math.round(v.low)} above ${Math.round(v.foot)} (${v.words?.length} letters)`);
         ok(!/\bbb\b/.test(v.words || ""), `${w} ${id} ${i}: no big blinds among the dollars`);
         await p.evaluate((id) => import("/js/app.js").then((m) => m.go("practice", { drill: id })), id); // afresh: a hand that goes on has another screen at its end

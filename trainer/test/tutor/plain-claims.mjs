@@ -1113,7 +1113,7 @@ const OWN_TIPS = [
   ["plain rule: what tips a close bluff", /^When a bluff is close/, (t, d, b, m) => closeTip(t, d) && b.foldsBetter > 0.24 && b.eqStay < 0.51 && ups(d, m)],
   ["plain rule: close", /^In a close spot take|^Close spots cost little/, (t, d, b, m) => (!t.river || !/next street/.test(m)) && (same(t) || Math.abs(t.gap) < 2 * OFF(d) + 1e-6)],
   ["plain rule: close, last to act", /^When it is close and you act last, a check/, (t, d) => (same(t) || Math.abs(t.gap) < 2 * OFF(d) + 1e-6) && d.view.player === 1 && !t.river && !(d.toCall > 0)],
-  ["plain rule: value", /^Before you bet a good hand, name the worse|^Before you raise a good hand, name some worse ones that will pay\./, (t, d, b) => t.does === "r" && b.beatsStay > 0.49],
+  ["plain rule: value", /^Before you bet a good hand, name the worse|^Before you raise, name worse hands that will pay\./, (t, d, b) => t.does === "r" && b.beatsStay > 0.49],
   ["plain rule: bluff", /^Before you bluff, name the better hands that will fold|^Bluff with hands that can win in two ways/, (t, d, b, m) => t.does === "r" && b.foldsBetter > 0.24 && (!/two ways/.test(m) || (!t.river && b.eqStay > (drawOf(d) ? 0.09 : 0.19)))],
   ["plain rule: nobody calls", /^When the other player can hardly have anything, bet/, (t, d, b) => t.does === "r" && b.fold > 0.95],
   ["plain rule: what a bet does", /^Ask what a bet does\. If/, (t, d, b) => t.does === "x" && b.beatsStay < 0.505 && b.foldsBetter < 0.505],

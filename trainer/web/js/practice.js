@@ -988,9 +988,9 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     if (!on || !root.matches(".done") || !matchMedia("(max-width:760px) and (min-height:501px)").matches) return;
     const [r, end] = [tip.getBoundingClientRect(), on.getBoundingClientRect().top];
     const top = r.top + scrollY;
-    // Without room for low stakes and the rule, the rule comes first: pushed off the screen nobody would know of it.
+    // Without room for low stakes and the rule, the rule comes first, as long as the note on low stakes still begins above the shares (its gap and a line: 40). Else the note stays and the rule goes under them.
     const low = all.querySelector(".co-low:not([hidden])")?.getBoundingClientRect();
-    if (low && low.top < r.top && top + r.height > end && low.top + scrollY + r.height <= end) return all.classList.add("rule-first");
+    if (low && low.top < r.top && top + r.height > end && low.top + scrollY + r.height + 40 <= end) return all.classList.add("rule-first");
     // offsetTop: where the shares come to rest, they may still be on their way up
     if (top < end + (told?.offsetTop || 0) && top + r.height > end) tip.style.marginBlockStart = `${Math.ceil(end + (told?.offsetTop || 0) - top + parseFloat(getComputedStyle(tip).marginBlockStart) + 6)}px`;
   };

@@ -213,7 +213,7 @@ const RULES = {
   implied: { c: [["win more", "A hand that can win a big pot later may pay a little too much now."]] },
   value: { r: [["name three", "Before you bet a good hand, name the worse hands that will call. If you can, bet."]] },
   thin: { r: [["name three", "Before you bet a good hand, name the worse hands that will call. If you can, bet."]] },
-  raise: { r: [["raise for calls", "Before you raise a good hand, name some worse ones that will pay. If you cannot, just call."]] },
+  raise: { r: [["raise for calls", "Before you raise, name worse hands that will pay. If you cannot, just call."]] },
   bluff: { r: [["who folds", "Before you bluff, name the better hands that will fold. If you cannot name any, do not bet."]] },
   semi: { r: [["two ways", "Bluff with hands that can win in two ways: they fold now, or you improve later."]] },
   neither: { x: [["what does it do", "Ask what a bet does. If mostly better hands call, and few better ones fold, check."]] },
