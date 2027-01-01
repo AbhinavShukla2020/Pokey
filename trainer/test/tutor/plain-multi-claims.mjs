@@ -105,6 +105,19 @@ function lastUp(d) {
   const l = [...v.reach[last.q]].map((w, c) => [c, w]).filter(([c, w]) => w > 0 && !C.COMBOS[c].some((y) => [...d.hero.cards, ...d.board].includes(y)));
   return { ...last, l };
 }
+/** Who called the last bet on this street, and how much of a list beats the player. */
+function callers(d) {
+  const v = d.multi.node;
+  let out = [];
+  v.path.forEach((a, j) => { const u = v.from.node(v.k, v.path.slice(0, j)); if (M.isAggro(u.acts[a])) out = []; else if (u.acts[a].t === "c") out.push(u.p); });
+  return out;
+}
+function beats(d, list) {
+  const seen = [...d.hero.cards, ...d.board];
+  const me = strength(seen);
+  const l = list.filter(([c, w]) => w > 0 && !C.COMBOS[c].some((y) => seen.includes(y)));
+  return W(l.filter(([c]) => strength([...C.COMBOS[c], ...d.board]) > me)) / W(l);
+}
 const ups = (d) => d.multi.node.path.filter((a, j) => M.isAggro(d.multi.node.from.node(d.multi.node.k, d.multi.node.path.slice(0, j)).acts[a])).length;
 /** Too close to the price for a dealt figure to say which side of it the hand is on; a river against one or two is counted. */
 const near = (d) => Math.abs(d.multi.hand.eq - M.price(d).need) <= (d.board.length === 5 && d.multi.node.live.length < 4 ? 0.01 : 0.02);
@@ -285,6 +298,25 @@ const RULES = [
   ["price about right, called", /^The price is about right\.$/, (m, t, d) => t.pay > 0 && does(d) !== "f" && near(d) && Math.abs(t.eq[0] - t.need) < 0.045 + 4 * t.eq[1]],
   ["price about right", /^The price is only just about right, and more bets can still follow\.$/, (m, t, d) => t.pay > 0 && !t.over && does(d) === "f" && Math.abs(t.eq[0] - t.need) < 0.045 + 3 * t.eq[1]],
   ["price short, call earns", /^The price alone is a little short, but the betting still to come makes up for it\.$/, (m, t, d) => t.pay > 0 && !t.over && t.eq[0] < t.need && d.ev[d.acts.findIndex((a) => a.t === "c")] > 0],
+  ["who called already", /^(\S+) has already called, and mostly holds a hand that beats yours\.$/, (m, t, d) => {
+    const l = callers(d);
+    return does(d) === "f" && l.length === 1 && t.v.from.names[l[0]] === m[1] && beats(d, [...t.v.reach[l[0]]].map((w, c) => [c, w])) > 0.59;
+  }],
+  ["draws that can still pass", /^Many of the hands (\S+) (bets|raises) here are draws, which can still pass yours\.$/, (m, t, d) => {
+    const u = lastUp(d);
+    const is = ([c]) => { const r = C.read(C.COMBOS[c], d.board); return r.group < 2 && r.draws.some((x) => x.k !== "backdoor"); };
+    return d.street < 3 && u.name === m[1] && (u.t === "r") === (m[2] === "raises") && W(u.l.filter(is)) / W(u.l) > 0.39;
+  }],
+  ["who acts after a call", /^(\S+) still acts after you, but (mostly folds|seldom raises)\.$/, (m, t, d) => {
+    const v = t.v;
+    const c = d.acts.findIndex((a) => a.t === "c");
+    const x = v.from.node(v.k, [...v.path, c]);
+    if (does(d) !== "c" || !x || t.names(t.behind) + "" !== m[1] || t.able.length !== 1 || x.p !== v.behind[0]) return false;
+    let [all, out, up] = [0, 0, 0];
+    for (const [y, h] of x.hands) if (!C.COMBOS[y].some((z) => [...d.hero.cards, ...d.board].includes(z))) { const w = x.reach[x.p][y]; all += w; h.freq.forEach((f, j) => { if (x.acts[j].t === "f") out += w * f; if (M.isAggro(x.acts[j])) up += w * f; }); }
+    return up / all < 0.11 && (m[2] === "seldom raises" || out / all > 0.59);
+  }],
+  ["slip, thought: nearly enough folds", /^If you (bet|raised) to make (?:them all|(\S+)) fold: that works not quite often enough to pay by itself\.$/, (m, t, d, i) => { const r = d.acts[i].to - t.v.bets[t.v.p]; const { all } = met(d, i); const need = r / (r + d.pot); return slip(t, d, i, "r") && (m[1] === "raised") === d.toCall > 0 && (m[2] ? who(m[2], t) : t.foes.length > 1) && all < need && need - all < 0.12; }],
   ["calls before", /^Somebody has called already, so there is more in the pot for the same price\.$/, (m, t) => t.called > 0],
   // What may have been behind the player's choice, as an "if" (thought() in plain-multi.js). "slip" in the name: a wrong choice is answered.
   ["slip, thought: a bet on a hand that is ahead", /^If you (bet|raised) because (your .*) (?:is|are) often ahead: when somebody goes on, it is mostly with a better hand\.$/, (m, t, d, i, x) => slip(t, d, i, "r") && (m[1] === "raised") === d.toCall > 0 && mine(`Your${m[2].slice(4)} is`, d) && x.best > 0.44 - E && met(d, i).more > 0.55],
