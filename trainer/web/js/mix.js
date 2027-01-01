@@ -150,7 +150,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
   /** The first of two flops for the same hand, or null: then a single spot is dealt as ever. Not on Hard, where every hand has to be a hard one, nor for somebody new. */
   const pair = async (d, opt) => {
     if (hardness() === "hard" || narrow() || !(random() < (PAIRS[d.id] || 0))) return null;
-    const two = await pairOf(opt).catch((e) => {
+    const two = await pairOf({ ...opt, looks: 24 }).catch((e) => {
       if (opt.signal?.aborted || e.newer) throw e;
       return null;
     });
