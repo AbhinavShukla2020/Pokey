@@ -449,7 +449,9 @@ test("the reasons under a mark are true for the hand, by hands dealt out here", 
   const bad = new Set();
   const kinds = {};
   const see = (k, ok, s, d) => { kinds[k] = (kinds[k] || 0) + 1; ok || bad.add(`${k}: ${s} | ${d.key} ${C.prettyAll(d.hero.cards)}`); };
-  const PRICE = /^You win (often enough|too seldom) for this price(?:, so a fold gives up too much)?\.$/;
+  const PRICE = /^(?:Against (both of them|all \w+ of them) y|Y)ou win (often enough|too seldom) for this price(?:(?:, even against (both of them|all \w+ of them))?, so a fold gives up too much)?\.$/;
+  // Where the price alone does not speak against a marked play: only that it does not, and that the betting is not over.
+  const ALONE = /^The price alone (?:is (a little short|only just about right), but what you can still win later makes up for it|looks (good enough|about right), but more bets can still follow, and with them this call loses too much)\.$/;
   const SAID = /^(?:(?:Folding|Checking|Calling|Betting|Raising) is a big mistake here\.|Marked as a big mistake for this hand: .*|No play is marked as a big mistake for this hand\.)$/;
   for (const f of FLOPS) {
     const pot = await open(f);
@@ -466,7 +468,13 @@ test("the reasons under a mark are true for the hand, by hands dealt out here", 
         for (const s of plain.text.split(/(?<=\.) (?=[A-Z])/)) {
           const p = PRICE.exec(s);
           if (SAID.test(s)) see("verdict", /^Marked|^No play/.test(s) || d.marks.includes(i), s, d);
-          else if (p) see(p[1], p[1] === "too seldom" ? t.eq[0] < t.need + 3 * t.eq[1] : t.eq[0] > t.need - 3 * t.eq[1], s, d);
+          else if (p) see(p[2], t.foes.length === (p[1] || p[3] ? 2 : 1) && (p[2] === "too seldom" ? t.eq[0] < t.need + 3 * t.eq[1] : t.eq[0] > t.need - 3 * t.eq[1]), s, d);
+          else if (ALONE.test(s)) {
+            const [, short, good] = ALONE.exec(s);
+            const j = d.acts.findIndex((a) => a.t === (short ? "f" : "c"));
+            const off = t.eq[0] - t.need;
+            see("price alone", d.marks.includes(j) && !t.over && (/about/.test(s) ? Math.abs(off) < 0.045 + 3 * t.eq[1] : short ? off < 0.01 : off > -0.01), s, d);
+          }
           else if (/^A (?:bet|raise) puts more money in with a hand that is usually behind\.$/.test(s)) see("behind", t.x.eq < 0.55, s, d);
           else { const x = seenSay(s, d, i, t); see(x.kind, x.ok, s, d); }
         }
@@ -477,7 +485,7 @@ test("the reasons under a mark are true for the hand, by hands dealt out here", 
   }
   if (process.env.SHOW) console.log(kinds);
   assert.deepEqual([...bad], []);
-  assert.ok(kinds["often enough"] > 20 && kinds["too seldom"] > 20 && kinds.behind > 5);
+  assert.ok(kinds["often enough"] > 20 && kinds["too seldom"] > 20 && kinds["price alone"] > 0 && kinds.behind > 5);
 });
 
 test("the sentence about a bet hardly anybody makes stands only at such bets, and is no verdict", async () => {

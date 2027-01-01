@@ -114,6 +114,11 @@
 @media(min-width:981px),(max-height:500px){.pr.pr.playing>.pr-dock{position:relative}}
 .pr-over{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 18px;z-index:2}.pr-over p{margin:0;font-weight:700;font-size:18px}.pr-over .btn{flex:none}
 .plate:has(.pr-did){position:relative}.plate .pr-did{color:var(--bg)}.pr-soon{color:var(--brand);font-weight:600}.pr-fb>:is(.pr-soon,.pr-twice){margin:0}.pr.over .pr-side>.stackv+.stackv{margin-top:26px}.seat:is(.out,.hero) .pr-did{display:none}
+/* who still acts after the player, in a pot with several */
+.plate:has(.pr-after){position:relative}.pr-after{position:absolute;left:50%;bottom:calc(100% - 4px);translate:-50% 0;font-size:max(12px,calc(var(--pl)*.74));font-weight:600;line-height:1;color:var(--brand);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.25em .5em;z-index:3;white-space:nowrap}.pr.done .pr-after{display:none}
+/* on a low table the seat across touches the upper edge: a word over its plate would be cut off */
+@container (max-height:340px){.seat.top .plate :is(.pr-did,.pr-after){bottom:auto;top:calc(100% - 4px)}}
+.pr-who,.pr-bigonly{margin:0;font-size:15px;line-height:1.4}.pr-who>b{font-weight:600}.pr.playing .pr-bigonly{visibility:visible}
 .pr-did{position:absolute;left:50%;bottom:calc(100% - 4px);translate:-50% 0;font-size:max(13px,calc(var(--pl)*.82));font-weight:700;line-height:1;background:var(--ink);border-radius:6px;padding:.3em .6em;z-index:3;white-space:nowrap}
 @media(prefers-reduced-motion:no-preference){.pr-did{animation:land .18s var(--ease) both}}
 /* the hand once more, from the line over the table: a small phone has no free corner on it */

@@ -42,6 +42,7 @@ import { SHARE as TWO, flopQuestion } from "./two-flop.js";
 import { partFor, whichHad, whichQuestion } from "./which-hand.js";
 import { lately, turnSay } from "./pre-sheet.js";
 import { holding } from "./multiway-lib.js";
+import { whoIsIn } from "./multiway-read.js";
 import { hint, why as reasonsOf } from "./why.js";
 import { SPOTS, layout } from "./retest.js";
 import { foldsBySeat, habitOf, habitSay, leanIn, leanOf, leanSay, leanWord, seatsSum } from "./lean.js";
@@ -678,7 +679,7 @@ function way(d, plain) {
     }
   }
   return h("ol.pr-streets", streets.map((x, i) => h("li", h("h4", x.name), x.cards && h("span.pr-dealt", x.cards), i > 0 && h("span.cards.pr-wide", { "aria-hidden": "true" }, (i === 1 ? d.board.slice(0, 3) : d.board.slice(i + 1, i + 2)).map((c) => card(c, { small: true }))),
-    h("ol", inWords(x.xs, me, i === 0).filter((y) => !y.folds).map(line), i === streets.length - 1 && turn()))));
+    h("ol", inWords(x.xs, me, i === 0).filter((y) => i > 0 || !y.folds).map(line), i === streets.length - 1 && turn()))));
 }
 
 /** At a table with bigger opens: how much tighter the solver opens from this seat when its raise is 4.2 bb. From the charts, or nothing. */
@@ -1382,8 +1383,11 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       chosen?.spec?.study && !run.all.length && h("p.soft.pr-mixed", chosen.blurb),
       WAYS.has(chosen?.id) && !d.picked && !run.all.length && h("p.soft.pr-mixed", "With most single hands here a bet and a check are both fine. What matters is how often you bet, so that is counted too."),
       partly() && h("p.soft.pr-part", partly(), " ", chosen.whole && h("button.btn.small.quiet", { type: "button", onclick: dealAll }, "Deal all of it")),
+      // Before the hand and not only after it, or a play without a mark would be taken for a right one.
+      d.marks && h("p.soft.pr-bigonly", "Only big mistakes are marked here. ", !run.all.length && "Any other play gets no grade, and nothing counts towards your progress."),
       h("section.pr-how", h("h3", "How you got here"), way(d)),
-      !test && sum([...known.values()].map((l) => l.length)) + run.all.length < NEW_FOR && h("p.soft.pr-seats", seatsSay(d)),
+      !test && sum([...known.values()].map((l) => l.length)) + run.all.length < NEW_FOR && !d.multi && h("p.soft.pr-seats", seatsSay(d)),
+      d.multi && ((l) => h("p.pr-who", h("b", l[0]), " ", l[1]))(whoIsIn(d)),
       !test && clue,
       h("div.pr-run.pr-wide", skill === null ? ring(null, "") : ring(skill / 100, String(skill), { cls: leant ? "warn" : skillTone(skill, mark.length), label: `Score ${skill} out of 100` }),
         h("div", h("h3", nameOf(d.drill)), h("p.soft", mark.length ? `Your score over ${plural(mark.length, "spot")}` : d.marks ? "No score here: only big mistakes are marked" : "Your first spot of this kind")),
@@ -1862,6 +1866,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     now = null;
     root.className = "pr split over";
     menu.hidden = true;
+    const onlyBig = run.all.length > 0 && run.all.every((e) => e.d.marks); // nothing but flops on which big mistakes are marked: there is no score, and no play was right
     const wrong = run.all.filter((e) => e.g.score < 100).sort((a, b) => a.g.score - b.g.score || (b.g.loss || 0) - (a.g.loss || 0));
     const by = new Map();
     const asked = run.asked.length;
@@ -1918,10 +1923,12 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const missed = run.asked.filter((e) => !e.right);
     const shown1 = wrong.length === 1 && idea?.hand === wrong[0]; // the one miss stands above already
     fill(stage, test && testView(about.id), habitPanel, lean && !(habit?.free && habit.act === lean.act && habit.street === lean.street) && leanPanel(lean), mode === "warmup" && h("div.panel.pr-work", h("h2", one ? "One thing to take to the table" : "Ready"), h("p", one ? unit().text(`${nameOf(one.drill)}: ${lower(one.text)}`) : "Nothing went wrong that is worth thinking about tonight."), h("p.soft", "Ten hands are a warm-up, not a test. The score says nothing about how tonight will go.")),
-      mode === "daily" && !lookBack && !(lean && !one) && workOn(one, length && count >= length, { graded: rows.length, open: unsure > 0 || !run.all.every(judged), harder }), h("div.pr-sum",
+      mode === "daily" && !lookBack && !(lean && !one) && workOn(one, length && count >= length, { graded: rows.length, open: unsure > 0 || !run.all.every(judged), harder }), h("div.pr-sum", onlyBig ? [
+      h("div", h("b.num", String(run.all.length)), h("span", run.all.length === 1 ? "spot" : "spots")),
+      h("div", h("b.num", String(wrong.length)), h("span", wrong.length === 1 ? "marked mistake" : "marked mistakes"))] : [
       h("div", h("b.num", mean(rows)), h("span", "score out of 100")),
       h("div", h("b.num", String(rows.length)), h("span", rows.length === 1 ? "spot" : "spots")),
-      h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right")),
+      h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right"))],
       q2 > 0 && h("div", h("b.num", `${q1} of ${q2}`), h("span", run.asked.some((e) => e.t.y === "which") ? "questions right" : "range questions right")),
       after.evHands > 0 && h("div", h("b.num", unit().money ? unit().say(after.evLost) : after.evLost.toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
       chosen?.book && ((t) => t && h("p.pr-kept", t))(runSay(run.all)),
@@ -1932,10 +1939,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       !narrow && byDrill);
     // One verdict is enough when the session above already says that nothing stood out.
     const quiet = !wrong.length && (mode === "daily" ? length && count >= length : lookBack?.clean && !run.all.some((e) => e.a.why?.v === "wrong"));
-    fill(fb, lookBack?.el, words?.reasonsPanel(run.all, (es) => list(es), { told: lookBack?.ideas.some((x) => x.reason) }), !quiet && h("div.stackv", h("h2", wrong.length ? (shows.length && wrong.length > shows.length ? "Also worth another look" : "Worth another look") : !graded ? "Nothing was graded" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : lean ? "No single answer to fix" : "Nothing to fix"),
+    fill(fb, lookBack?.el, words?.reasonsPanel(run.all, (es) => list(es), { told: lookBack?.ideas.some((x) => x.reason) }), !quiet && h("div.stackv", h("h2", wrong.length ? (shows.length && wrong.length > shows.length ? "Also worth another look" : "Worth another look") : onlyBig ? "No marked mistake" : !graded ? "Nothing was graded" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : lean ? "No single answer to fix" : "Nothing to fix"),
       wrong.length > 10 && h("p.soft", `The ten worst of ${wrong.length}. The others come back in Review mistakes.`),
       wrong.length > 0 && btn(".small.pr-replay", wrong.length > 1 ? `Play ${wrong.length > 10 ? "these ten" : wrong.length > 2 ? `these ${wrong.length}` : "both"} again` : "Play it again", () => playAgain(wrong.slice(0, 10))),
-      shown1 ? null : wrong.length ? list(wrong.slice(0, 10).filter((e) => !shows.includes(e))) : h("p.soft", lean ? "No single answer was marked as a mistake. How often you do it is what to work on: see above." : `${flawless(graded, graded < run.all.length)} ${graded ? "Try a harder drill" : "Try another drill"} or the endless mix.`)),
+      shown1 ? null : wrong.length ? list(wrong.slice(0, 10).filter((e) => !shows.includes(e))) : h("p.soft", onlyBig ? NO_MARK : lean ? "No single answer was marked as a mistake. How often you do it is what to work on: see above." : `${flawless(graded, graded < run.all.length)} ${graded ? "Try a harder drill" : "Try another drill"} or the endless mix.`)),
       missed.length > 0 && h("div.stackv.pr-askmiss", h("h2", missed.length > 1 ? "Range questions you missed" : "The range question you missed"), missed.slice(0, 12).map((e) => h("p", h("b", e.q.title), ". ", h("span.soft", e.q.ask), " ", e.q.after[0]))), narrow && byDrill, narrow && notes.length > 0 && h("div.stackv.pr-notes", notes));
     if (mode === "daily") {
       const more = date === day() && store.get("meta", "daily")?.todo?.length;
