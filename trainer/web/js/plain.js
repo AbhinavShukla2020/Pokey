@@ -1184,7 +1184,7 @@ const does = (a) => DOES[kindOf(a)] || (a.t === "b" ? "bets" : "raises");
 function level(d, i, x, best, g) {
   const alt = d.acts[x.alt];
   // A flop where several solutions have to agree (agree.js): the other play has no grade, so it is not called fine either.
-  if (agreed(d) && counts(g) && kindOf(d.acts[i]) === kindOf(best) && kindOf(alt) !== kindOf(best) && !voted(d, x.alt)) return `${cap(ing(best))} is the safe answer here. ${cap(ing(alt))} ${x.gap < 0.01 * x.stake ? "may be just as good" : x.gap < 0.02 * x.stake ? "may be nearly as good" : "looks worse"}, but that depends on exactly which hands each of you got here with.`;
+  if (agreed(d) && counts(g) && kindOf(d.acts[i]) === kindOf(best) && kindOf(alt) !== kindOf(best) && !voted(d, x.alt)) return `${cap(ing(best))} is the safe answer here. ${cap(ing(alt))} ${x.gap < 0.01 * x.stake ? "may be just as good" : x.gap < 0.02 * x.stake ? "may be nearly as good" : "looks worse"}, but that depends on exactly which hands you both have.`;
   if (x.code === "same") {
     const [p, q] = [ing(best), ing(alt)];
     return told(d, "plain same words", [["equal", `${cap(p)} and ${q} are so close that it does not matter which you pick.`], ["either", `Either is fine here: ${p} and ${q} earn about the same.`], ["no mistake", `No mistake to make here, because ${p} and ${q} come to about the same.`]])[1];
@@ -1199,7 +1199,7 @@ function level(d, i, x, best, g) {
   if (x.gap < 0) return `Both are fine here: the solver ${does(best)} ${often >= 0.97 ? "nearly every time" : often >= 0.6 ? "most of the time" : often - other < 0.05 ? "about half the time" : "more often"}, and ${ing(alt)} earns at least as much.`;
   if (x.late && lateOpen(g) && kindOf(d.acts[i]) !== kindOf(best)) return `${cap(ing(best))} is the better play here, but ${rangesSay(g)} that, so ${ing(alt)} gets no grade.`;
   if (g.ranges === "lead" && kindOf(d.acts[i]) !== kindOf(best)) return `${cap(ing(best))} is a little better here, but ${rangesSay(g)} that, so ${ing(alt)} gets no grade.`;
-  if (g.ranges === true && kindOf(d.acts[i]) !== kindOf(best)) return `${cap(ing(best))} looks better here, but that depends on exactly which hands each of you got here with, so ${ing(alt)} gets no grade.`;
+  if (g.ranges === true && kindOf(d.acts[i]) !== kindOf(best)) return `${cap(ing(best))} looks better here, but that depends on exactly which hands you both have, so ${ing(alt)} gets no grade.`;
   if (!counts(g) && kindOf(d.acts[i]) !== kindOf(best)) return often >= 0.9 ? `The solver nearly always ${does(best)} here, but it gains too little to call ${ing(alt)} wrong.` : `The solver leans towards ${ing(best)}, but by too little to call ${ing(alt)} wrong.`;
   if (!counts(g)) return ""; // about the size: below
   const cost = x.gap / x.stake;
