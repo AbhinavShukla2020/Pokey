@@ -4,6 +4,7 @@ import { h } from "./util.js";
 import * as store from "./store.js";
 import { GRADES, counts } from "./model.js";
 import { guessedIn } from "./guessed-answers.js";
+import { gradedLink } from "./graded.js";
 
 const DOC = "recounted";
 /** How many answers counted by the rules of before (`of`), and how many of those do not by the rules of today (`n`). */
@@ -32,7 +33,7 @@ export function recountNote(after) {
     h("p", "They had grades that did not pass our check. That was our mistake, not yours. Your score, level, weaknesses and plan now rest on the others, so they can change today although you play the same."),
     h("details", h("summary", "Which ones, and what now?"),
       h("p", "Turns and rivers against one player, flops after a raise from UTG, HJ or CO, and before the flop most spots with a limper, a caller, a 4-bet or only the blinds left. Right or wrong, answers there count for nothing, and your missed hands from there do not come back."),
-      h("p", "We deal no such hands until their grades pass. Nothing was deleted: an answer counts again when its grade does.")),
+      h("p", "We deal no such hands until their grades pass. Nothing was deleted: an answer counts again when its grade does."), h("p", gradedLink())),
     h("button.btn", { type: "button", onclick: () => { store.put("meta", DOC, { kind: DOC, n, of, start: Date.now() }); el.remove(); after?.(); } }, "Got it"));
   return el;
 }
