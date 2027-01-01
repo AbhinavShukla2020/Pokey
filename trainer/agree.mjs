@@ -34,7 +34,7 @@ export function open(file) {
 const step = (a) => a.t + (a.to ? a.to.toFixed(2) : "");
 const cut = (x) => Math.round(x * 1e4) / 1e4;
 /** A decision as Practice builds it (postDecision in drills.js), without what grade() does not look at. */
-function decision(v, c, h) {
+export function decision(v, c, h) {
   const p = v.player;
   const t = h.freq.reduce((a, b) => a + b, 0) || 1;
   return { kind: "postflop", street: v.street, board: v.board, pot: v.pot, toCall: Math.min(v.toCall, v.stacks[p]), seats: v.stacks.map((stack, i) => ({ stack, bet: v.bets[i], hero: i === p })), hero: { seat: p, cards: [...COMBOS[c]].reverse() }, acts: v.acts, freq: h.freq.map((x) => x / t), ev: h.ev, view: v, exploit: v.exploit, trail: [] };
