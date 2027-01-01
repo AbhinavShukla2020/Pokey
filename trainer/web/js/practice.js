@@ -736,7 +736,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     : g.loss === null ? g.score === 100 ? does
       : share(mine) < 0.005 ? `${cap(word(mine))} is almost never the solver's play` : `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`
     : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : does
-    : g.score === 100 ? (g.share < slight(d) ? `Too close to matter: ${value2(g.loss)}` : `${does}, worth ${value2(g.loss)} less`)
+    : g.score === 100 ? (g.share < slight(d) ? `Too close to matter: ${value2(g.loss)}` : (d.freq[i] >= 0.5 ? does : `${does}, worth ${value2(g.loss)} less`))
     : `Costs ${least ? "at least " : never(d.freq[i]) ? "about " : ""}${value2(g.loss)}${g.loss > d.pot ? "" : `, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`}`;
   const label = headingOf(d, i, g);
   const sized = e.since || d.marks ? null : sizeRows(e, { amount: (a) => lower(own().act(a, { pot: potOf(d) })).replace(/^(?:bet|raise to) /, ""), value: value2 }); // play and size, each with its own verdict
