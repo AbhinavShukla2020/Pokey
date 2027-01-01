@@ -7,7 +7,7 @@ import { openFlop } from "./tree.js";
 import { replay, sureEntry } from "./drills.js";
 import { onlySure } from "./trust.js";
 import { FACETS } from "./study-kit.js";
-import { unjudged } from "./menu.js";
+import { shutPot, unjudged } from "./menu.js";
 import { spotsOf } from "./range-score.js";
 
 /* ---------- the turn after a stored flop ---------- */
@@ -67,8 +67,8 @@ export async function spotAt(e, steps) {
   return d;
 }
 
-/** The stored flops that may be practised, none that nothing is graded by (menu.js): with "every kind of spot" off only pots the solver is sure of. `every`: whatever is there. */
-export const usable = (list, every = !onlySure()) => list.filter((e) => !e.live && e.root && e.reply && !unjudged(e) && (every || sureEntry(e)));
+/** The stored flops that may be practised, none that nothing is graded by (menu.js): with "every kind of spot" off only pots the solver is sure of. `every`: whatever is there. Never one whose flop has no grades for now: with no hand marked, any way to play the range would be called good. */
+export const usable = (list, every = !onlySure()) => list.filter((e) => !e.live && e.root && e.reply && !unjudged(e) && !shutPot(e.match) && (every || sureEntry(e)));
 /** By pot: [{match, who, pot_type, note, flops}], in the order of the library. */
 export function potsOf(list) {
   const by = new Map();

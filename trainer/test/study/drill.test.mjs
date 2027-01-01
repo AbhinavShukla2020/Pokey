@@ -1,5 +1,6 @@
 // "Practise this" from By hand and By seat: what is offered, what is really dealt, and that no answer given by habit does well.
 // node --test trainer/test/study/drill.test.mjs
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 globalThis.pokeyAllSpots = false;

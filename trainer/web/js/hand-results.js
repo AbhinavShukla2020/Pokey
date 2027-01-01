@@ -9,7 +9,7 @@
 //   again(list)              works out afresh the hands whose flop this device has solved since (flop-job.js)
 //   catchUp(list, hear)      works out many hands, one behind the other; a hand that is opened goes first
 import * as store from "./store.js";
-import { SEATS, STREETS, counts, grade, isAggro, kindOf, margin, lateGrade, LATE_LINE, ledTurn } from "./model.js";
+import { SEATS, STREETS, counts, grade, isAggro, kindOf, margin, lateGrade, LATE_LINE, ledTurn, isLate } from "./model.js";
 import { leadFromLine, shutLine, wrongFromLine } from "./menu.js";
 import { HandSolve, unsure } from "./hand-solve.js";
 import { follow as steps } from "./hand.js";
@@ -72,6 +72,8 @@ function long(y, x, hand, doc) {
     if (now === "open") y = { ...y, g: { ...g, ...(!was && { lost: true }) }, said: undefined };
     else if (now && !was) y = { ...y, g: { ...NONE, lost: true }, said: undefined };
     else if (g.wrongSize && !was) y = { ...y, g: { ...y.g, wrongSize: true } }; }
+  // A turn or river graded before its part lost the grades (LATE_PARTS in trust.js), wherever its solution came from.
+  if (counts(y.g) && isLate(d)) y = { ...y, g: null, said: undefined };
   return { state: "done", d, from: y.from, chosen: y.i, g: y.i === null ? null : y.g || ((g) => (counts(g) ? NONE : g))(grade(d, y.i)), kept: true, ...Object.fromEntries(EXTRA.filter((k) => y[k] !== undefined).map((k) => [k, y[k]])) };
 }
 const kept = (hand, key) => ((doc) => (doc?.kind === "solved" && sameRules(doc.v, charts(hand.n)) && doc.of === same(hand) && Array.isArray(doc.spots) ? doc : null))(store.get("meta", idOf(key)));
