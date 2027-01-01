@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""ranges.json of the 4-bet pots, in the form of the one of the 3-bet pots: ranges.py DUMP.json RANGES.json NAME=CHART ..   {pot: {source: [[169], [169]]}}, the player who acts first after the flop comes first.
+"""ranges.json of the 4-bet pots, in the form of the one of the 3-bet pots: ranges.py DUMP.json,.. RANGES.json NAME=CHART ..   {pot: {source: [[169], [169]]}}, the player who acts first after the flop comes first.
 
-DUMP.json: `ranges lines.json CHART ..` (trainer/engine/examples/ranges.rs); CHART as it was written there. "app" has to be among the names. Hands held under 6% of the time are left out, as in library.rs.
-Checked here: the app's ranges are those its stored flops were solved with, and sizes and overlaps are those of ../pot-trust/sources.txt, where these pots were measured on December 27 with every source.
+DUMP.json: `ranges lines.json CHART ..` (trainer/engine/examples/ranges.rs); CHART as it was written there. That of `gtopen` is from gtopen.py. "app" has to be among the names. Hands held under 6% of the time are left out, as in library.rs.
+Checked here: the app's ranges are those its stored flops were solved with, and sizes and overlaps are those of ../pot-trust/sources.txt, where these pots were measured on December 27 with every source;
+of `long`, `s102` and `s103` only the trainings of that time were measured, so those are printed and not compared.
 """
 import glob, gzip, json, os, re, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLOPS = os.path.join(HERE, "../../../trainer/web/data/flops/")
 RANKS = "23456789TJQKA"
 SLIVER = 0.06
+MEASURED = ("app", "dec23", "next")
 
 
 def classes():
@@ -24,7 +26,7 @@ def head(path):
 
 
 def main():
-    dump, to = json.load(open(sys.argv[1])), sys.argv[2]
+    dump, to = {k: v for f in sys.argv[1].split(",") for k, v in json.load(open(f)).items()}, sys.argv[2]
     k = classes()
     n = [k["of"].count(c) for c in range(169)]
     size = lambda r: sum(a * b for a, b in zip(r, n))
@@ -52,7 +54,7 @@ def main():
         print(f"{pot:9}" + " | ".join(f"{s} {size(r[0]):.0f} / {size(r[1]):.0f}" + ("" if s == "app" else f" ({100 * over(r[0], a[0]):.0f}% / {100 * over(r[1], a[1]):.0f}%)") for s, r in by.items()))
         for s, r in by.items():
             want = f"{size(a[0]):4.0f} {size(a[1]):4.0f}" if s == "app" else f"| {s:3}{size(r[0]):4.0f} {100 * over(r[0], a[0]):3.0f}%{size(r[1]):5.0f} {100 * over(r[1], a[1]):3.0f}%"
-            if pot in text and want not in text[pot]:
+            if pot in text and s in MEASURED and want not in text[pot]:
                 bad += 1
                 print(f"{pot} {s}: not as measured on December 27: {want}")
     print(f"{bad} faults")

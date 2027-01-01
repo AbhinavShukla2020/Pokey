@@ -45,7 +45,7 @@ It is *wrong* if the app says so, it loses at least 3% of the pot there, and in 
 |---|---|---|
 | app, `dec23`, `next` | in `fourbet-agree/ranges.json` | nothing |
 | `long`, `s102`, `s103` | **gone**: the charts lay in a temporary folder that was emptied at midnight on January 1. Of these pots only the sizes above are left; the ranges kept from the 3-bet test end before the 4-bet | the files back, or three trainings |
-| `gtopen` | **not on disk**: its dump ends at the answer to the 3-bet, so the 4-bet is there but not the call of it | its saved solution opened once and asked for two more spots, no new solve |
+| `gtopen` | read on January 1, before any flop was solved | done: `gtopen-ask.mjs` and `gtopen.py`; the saved solution of the 3-bet test, nothing solved anew |
 
 **Decided on January 1, 2027, before any of them was trained and before any flop was solved:** `long`, `s102` and `s103` are trained again, since the old charts were deleted. In this test these names mean **new trainings of the same kind, not the charts of the 3-bet test**.
 
@@ -54,7 +54,9 @@ It is *wrong* if the app says so, it loses at least 3% of the pot there, and in 
 It is held while the Mac is hot or short of memory; its clock runs on, so a long hold makes a shorter training, which is then said. Threads make each run a little different in any case. **The first run of each seed counts, whatever its ranges look like**; none is done again or swapped for its ranges or results.
 Beside them it is printed how much they have in common with the old ones in the 3-bet pots. Save the charts in `bot/data/cache/`, not in a temporary folder.
 
-**`gtopen`**: the game is the one of the 3-bet pots, and its 4-bets are to 22 and 18 bb, as here. The folder of the user's GTOpen is not needed for the data, but its server is.
+**`gtopen`**: a copy of its server in a folder of ours, on this Mac alone, cut off from the network, SHARE SOLVES off. Its opens and 3-bets on the 14 spots that the 3-bet test read too are the same to the last digit.
+**Seen with it, and nothing was changed because of it:** `btn-bb4` 56 / 70 combos (28 / 64% in common with the app's), `co-btn4` 97 / 93 (53 / 35%). It is the furthest from the app. In `btn-bb4` the app's big blind calls the 4-bet with no pair at all (AQo, J9s, ATs, KQs, AQs, QTs, 86s ..), that of GTOpen with TT, 99, 66, JJ and 88 too.
+So the app's own range for that call looks trained too little, and it is the range which the stored flops were solved with.
 
 ## How it is run
 
