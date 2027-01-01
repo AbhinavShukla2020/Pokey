@@ -15,6 +15,7 @@ The live site is a hosted copy of what is committed here: version `1798827071-77
 | Spot | State |
 |---|---|
 | Before the flop, 100 bb, opens of 2 to 3 bb | charts for 6, 7 and 8 seats; close hands are "Close" and count neither way |
+| Before the flop with a limper or a caller in the pot | not graded, its three drills closed: trainings of our own solver disagree too often (`bot/eval/PREFLOP-AGREE.md`, which also lists the other grades that rest on our chart alone) |
 | Flop, two players | stored solves only, checked against GTOpen on 30 flops. HJ against BB 3-bet pots failed: shown, not graded |
 | Flop bet sizes | "fine" or "too big" only, in the pots that passed |
 | Turn, two players | wrong from 4% of the pot; bet sizes graded |
@@ -22,7 +23,7 @@ The live site is a hosted copy of what is committed here: version `1798827071-77
 | Flops of 3-bet pots | a blind reraised: graded where all sets of ranges agree (`bot/eval/THREEBET-AGREE.md`). Reraised in position: failed the same test, not graded. Turns and rivers: not graded, test planned in `THREEBET-TURNS.md`. 4-bet pots: CO against BTN graded by the same rule, BTN against BB failed, all others untested and not graded (`FOURBET-AGREE.md`) |
 | Three-way flops | only big mistakes are marked, on a few flops, where two solutions agree |
 | Turns with three or more players | hidden and not graded |
-| Rivers with three or four players | graded, unsteady marks taken off |
+| Rivers with three or four players | graded, unsteady marks taken off; dealt only when asked for, since other ranges before the flop turn too many grades (`../bot/eval/THREE-AGREE.md`) |
 | A flop typed in by the player | off (`SHOW_HERE` in `menu.js`): the device solves it too roughly. The user is asked before it is ever switched on |
 
 ## Open ideas, most useful first
@@ -43,6 +44,7 @@ Each has its question and limits written down already. Keep to them: they were s
 
 **Tried and dropped, do not repeat without a new reason:** marks for river bet sizes (`SIZE-RIVER.md`), forcing rare bets in three-way solves (`FORCED-BETS.md`), marks for turns with three players at today's accuracy, a neural net in place of the solver (December 26 and 27: a net for the value of turns, taught by about 99,000 turns of our own
 solver, beat the exact solver at equal time on 40 test flops, but about 15% of the grades came out differently; not tried: a net only to give the exact solver a head start).
+Shelved, not started: settling hand by hand what the blinds call with three players in (`../bot/eval/THREE-CALLS.md`). It takes 7 to 10 days of this Mac for one pot that may be no part of good play (GTOpen's small blind never calls there), and it would not open the three-way pots of live 1/2. Whoever takes it up begins with step 0, one night.
 Lessons are paused by the user. Never checked at all: four or more players against another solver, pots after a 5 bb raise, raises over a limper.
 
 ## Known faults that are still there

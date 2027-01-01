@@ -146,7 +146,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(/today's session/i.test(await lead(p)), "then today's session leads");
   await p.context().close();
 
-  // The solved flops do not load: their spots are left out, the three before the flop are still asked.
+  // The solved flops do not load: their spots are left out, the two before the flop are still asked.
   p = await open("home");
   await p.route(/lesson-spots\.json/, (r) => r.abort());
   await p.evaluate(() => import("/js/setup.js").then((m) => m.choose("live12")));
@@ -163,7 +163,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForTimeout(350);
     await p.evaluate(() => (document.querySelectorAll("#alone .act").forEach((x) => (x.dataset.seen = 1)), document.querySelector("#alone .act").click()));
   }
-  ok(asked === 3 && (await kept(p, "check")).of === 3, `spots that do not load are left out alone, the others are asked (${asked})`);
+  ok(asked === 2 && (await kept(p, "check")).of === 2, `spots that do not load are left out alone, the others are asked (${asked})`);
   await p.context().close();
 
   // Skipped.

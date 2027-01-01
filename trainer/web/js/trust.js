@@ -9,7 +9,8 @@
 //   a raise called outside the big blind       with three other sources of ranges 5 to 6% of the grades on the flop turn around, 2 to 3% at a
 //                                              large cost; with the big blind's call it is 0.7 to 1.2% (27 December, bot/eval/pot-trust.md; the button's raise by the usual
 //                                              rule, the three earlier seats' by EARLY in menu.js)
-//   limpers, squeezes, big opens               rare in training, single hands out of order
+//   limpers, a raise and a call                not graded at all (severalIn below): trainings of our own solver disagree too often there (bot/eval/PREFLOP-AGREE.md)
+//   big opens                                  rare in training, single hands out of order
 //   three or more players after the flop       2 to 8% of the pot off
 //     three-way flops solved for a few minutes are about 2 to 3% of the pot off in flop play alone, measured on three flops
 //     on the flops that passed a test of their own big mistakes are marked all the same (trainer/three-flops.mjs): a drill of its own, only with every kind of spot, and not in any score
@@ -57,6 +58,13 @@ export function otherSize(line, n = 6, stack = 100) {
   const to = usualRaise(line, n, stack);
   return to !== null && CHECKED_RAISES.every((x) => Math.abs(to - x) > 0.1 + 1e-9) ? to : null;
 }
+/**
+ * Before the flop: did somebody limp, or call a raise, before this decision? Such a decision has no grade, whoever makes it. Our chart was held against other trainings of the same solver: where the others agreed, one more still turned
+ * 8.7% of the grades against limpers and 3.9% with a raise and a call, hands that everybody folds left out (allowed: 1.5%, bot/eval/PREFLOP-AGREE.md). Not meant: the small blind's own limp, with only the big blind left. `line` as in sureLine().
+ */
+export const severalIn = (line, n = 6) => Array.isArray(line) && n > 2 && line.some((t) => /^c/i.test(t)) && line.findIndex((t) => t !== "f") !== n - 2;
+export const SEVERAL_SAY = "With a limper or a caller in the pot before the flop, our charts are only a rough guide. Trained again, our solver often answers differently. So nothing is graded here.";
+export const SEVERAL_SHUT = "Closed for now. With a limper or a caller in the pot, we do not know the right play well enough before the flop to grade yours.";
 /** A line at a table of `n` as six seats see it, or null when a seat that six do not have is still to act or did more than fold. */
 export function asSix(line, n) {
   const extra = n - 6;

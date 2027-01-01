@@ -1,0 +1,77 @@
+AhTh6s 
+   all                                                         100.0% of hands    8504  wrong 0.00%  by 2.5% of the pot 0.00%
+   named right                                                  97.8% of hands    8272  wrong 0.38%  by 2.5% of the pot 0.07%
+     GTOpen makes it under half the time                        97.8% of hands    8272  wrong 4.20%  by 2.5% of the pot 0.00%
+     costs 0.5% or more by GTOpen free, however often made      97.8% of hands    8272  wrong 2.73%  by 2.5% of the pot 0.85%
+     folds                                                      67.8% of hands    5913  wrong 0.41%  by 2.5% of the pot 0.01%
+   CONTROL: the other plays called right instead               190.6% of hands   15034  wrong 82.20%  by 2.5% of the pot 75.82%
+     calls                                                      24.0% of hands    1757  wrong 0.24%  by 2.5% of the pot 0.18%
+     next play within 5% by GTOpen free                         39.5% of hands    2779  wrong 0.88%  by 2.5% of the pot 0.11%
+     made 50 to 80% of the time                                 15.3% of hands    1165  wrong 2.10%  by 2.5% of the pot 0.40%
+   not named: no play is at 50% in both                          2.2% of hands     232  wrong 0.00%  by 2.5% of the pot 0.00%
+     held says it costs 0.5% or more                            15.8% of hands    1210  wrong 2.23%  by 2.5% of the pot 0.35%
+     raises                                                      6.0% of hands     602  wrong 0.71%  by 2.5% of the pot 0.32%
+AhJd3d 
+   all                                                         100.0% of hands    8093  wrong 0.00%  by 2.5% of the pot 0.00%
+   named right                                                  97.5% of hands    7890  wrong 0.23%  by 2.5% of the pot 0.07%
+     GTOpen makes it under half the time                        97.5% of hands    7890  wrong 4.40%  by 2.5% of the pot 0.00%
+     costs 0.5% or more by GTOpen free, however often made      97.5% of hands    7890  wrong 2.21%  by 2.5% of the pot 0.70%
+     folds                                                      65.5% of hands    5826  wrong 0.20%  by 2.5% of the pot 0.02%
+   CONTROL: the other plays called right instead               191.2% of hands   14887  wrong 80.04%  by 2.5% of the pot 75.68%
+     calls                                                      26.7% of hands    1590  wrong 0.27%  by 2.5% of the pot 0.14%
+     next play within 5% by GTOpen free                         39.7% of hands    2333  wrong 0.56%  by 2.5% of the pot 0.16%
+     made 50 to 80% of the time                                 15.3% of hands     891  wrong 1.14%  by 2.5% of the pot 0.37%
+     held says it costs 0.5% or more                            16.1% of hands     980  wrong 1.27%  by 2.5% of the pot 0.41%
+   not named: no play is at 50% in both                          2.5% of hands     203  wrong 0.00%  by 2.5% of the pot 0.00%
+     raises                                                      5.3% of hands     474  wrong 0.43%  by 2.5% of the pot 0.31%
+Js8s4c (GTOpen stopped at 0.34%, over its goal)
+   all                                                         100.0% of hands    8777  wrong 0.00%  by 2.5% of the pot 0.00%
+   named right                                                  96.7% of hands    8542  wrong 0.70%  by 2.5% of the pot 0.08%
+     GTOpen makes it under half the time                        96.7% of hands    8542  wrong 5.50%  by 2.5% of the pot 0.00%
+     costs 0.5% or more by GTOpen free, however often made      96.7% of hands    8542  wrong 5.55%  by 2.5% of the pot 3.51%
+     folds                                                      65.0% of hands    6007  wrong 0.65%  by 2.5% of the pot 0.06%
+   CONTROL: the other plays called right instead               186.6% of hands   15536  wrong 81.37%  by 2.5% of the pot 76.45%
+     calls                                                      24.0% of hands    1883  wrong 0.11%  by 2.5% of the pot 0.07%
+     next play within 5% by GTOpen free                         37.5% of hands    2825  wrong 1.70%  by 2.5% of the pot 0.09%
+     held says it costs 0.5% or more                            16.1% of hands    1156  wrong 2.41%  by 2.5% of the pot 0.33%
+     made 50 to 80% of the time                                 16.9% of hands    1121  wrong 2.72%  by 2.5% of the pot 0.27%
+     raises                                                      7.7% of hands     652  wrong 3.00%  by 2.5% of the pot 0.26%
+   not named: no play is at 50% in both                          3.3% of hands     235  wrong 0.00%  by 2.5% of the pot 0.00%
+
+NO BET YET
+AhTh6s 
+   all                                                         100.0% of hands    1573  wrong 0.00%  by 2.5% of the pot 0.00%
+   named right                                                  97.8% of hands    1529  wrong 0.58%  by 2.5% of the pot 0.07%
+     GTOpen makes it under half the time                        97.8% of hands    1529  wrong 7.92%  by 2.5% of the pot 0.00%
+     costs 0.5% or more by GTOpen free, however often made      97.8% of hands    1529  wrong 0.58%  by 2.5% of the pot 0.07%
+     calls                                                      66.0% of hands    1081  wrong 0.00%  by 2.5% of the pot 0.00%
+   CONTROL: the other plays called right instead                97.8% of hands    1529  wrong 43.42%  by 2.5% of the pot 27.03%
+     raises                                                     31.8% of hands     448  wrong 1.79%  by 2.5% of the pot 0.21%
+     next play within 5% by GTOpen free                         82.2% of hands    1268  wrong 0.69%  by 2.5% of the pot 0.08%
+     held says it costs 0.5% or more                            17.0% of hands     248  wrong 2.98%  by 2.5% of the pot 0.39%
+     made 50 to 80% of the time                                 40.5% of hands     411  wrong 1.22%  by 2.5% of the pot 0.16%
+   not named: no play is at 50% in both                          2.2% of hands      44  wrong 0.00%  by 2.5% of the pot 0.00%
+AhJd3d 
+   all                                                         100.0% of hands    1615  wrong 0.00%  by 2.5% of the pot 0.00%
+   named right                                                  98.1% of hands    1584  wrong 0.55%  by 2.5% of the pot 0.01%
+     GTOpen makes it under half the time                        98.1% of hands    1584  wrong 7.14%  by 2.5% of the pot 0.00%
+     costs 0.5% or more by GTOpen free, however often made      98.1% of hands    1584  wrong 0.55%  by 2.5% of the pot 0.01%
+     raises                                                     28.0% of hands     419  wrong 1.94%  by 2.5% of the pot 0.03%
+     next play within 5% by GTOpen free                         78.8% of hands    1161  wrong 0.69%  by 2.5% of the pot 0.01%
+   CONTROL: the other plays called right instead                98.1% of hands    1584  wrong 44.01%  by 2.5% of the pot 26.43%
+     calls                                                      70.1% of hands    1165  wrong 0.00%  by 2.5% of the pot 0.00%
+     held says it costs 0.5% or more                            16.2% of hands     226  wrong 2.76%  by 2.5% of the pot 0.06%
+     made 50 to 80% of the time                                 35.2% of hands     370  wrong 1.14%  by 2.5% of the pot 0.00%
+   not named: no play is at 50% in both                          1.9% of hands      31  wrong 0.00%  by 2.5% of the pot 0.00%
+Js8s4c (GTOpen stopped at 0.34%, over its goal)
+   all                                                         100.0% of hands    1626  wrong 0.00%  by 2.5% of the pot 0.00%
+   named right                                                  97.9% of hands    1601  wrong 0.48%  by 2.5% of the pot 0.03%
+     GTOpen makes it under half the time                        97.9% of hands    1601  wrong 13.52%  by 2.5% of the pot 0.00%
+     costs 0.5% or more by GTOpen free, however often made      97.9% of hands    1601  wrong 4.55%  by 2.5% of the pot 0.03%
+     calls                                                      67.6% of hands    1153  wrong 0.00%  by 2.5% of the pot 0.00%
+   CONTROL: the other plays called right instead                97.9% of hands    1601  wrong 43.68%  by 2.5% of the pot 27.06%
+     raises                                                     30.3% of hands     448  wrong 1.55%  by 2.5% of the pot 0.09%
+     next play within 5% by GTOpen free                         79.3% of hands    1304  wrong 0.59%  by 2.5% of the pot 0.03%
+     made 50 to 80% of the time                                 38.1% of hands     387  wrong 1.19%  by 2.5% of the pot 0.07%
+     held says it costs 0.5% or more                            21.4% of hands     272  wrong 2.03%  by 2.5% of the pot 0.13%
+   not named: no play is at 50% in both                          2.1% of hands      25  wrong 0.00%  by 2.5% of the pot 0.00%

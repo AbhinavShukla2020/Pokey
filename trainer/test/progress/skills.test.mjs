@@ -33,8 +33,7 @@ test("preflop situations come from the line, not the name", () => {
   assert.equal(at("pf|f f f"), "open");
   assert.equal(at("pf|f f f r2.5 f", "BB"), "bb");
   assert.equal(at("pf|f f r2.5", "BTN"), "vsopen");
-  assert.equal(at("pf|c f f"), "limpers");
-  assert.equal(at("pf|r2.5 c f f f", "BB"), "squeeze");
+  for (const k of ["pf|c f f", "pf|r2.5 c f f f"]) assert.equal(all(pre({ k, p: "BB" })).length, 0, "with a limper or a caller in nothing is graded");
   assert.equal(at("pf|f f r2.5 r7.5 f f", "CO"), "vs3bet");
   assert.equal(at("pf|f f f r2.5 f r11 r24|60", "BB"), "vs4bet");
 });
@@ -84,7 +83,7 @@ test("an unlucky start does not outrank a leak seen often", () => {
 });
 
 test("every situation leads to a drill or a spec, and names are words", () => {
-  for (const h of all(a(), a({ s: 2 }), a({ s: 3, p: "BTN", acts: ["x", "b3"], a: 0, f: [50, 50] }), pre(), pre({ k: "pf|c f f" }))) {
+  for (const h of all(a(), a({ s: 2 }), a({ s: 3, p: "BTN", acts: ["x", "b3"], a: 0, f: [50, 50] }), pre())) {
     const s = situation(h);
     assert.ok(drillFor(s).drill);
     if (s.street) assert.equal(drillFor(s).spec.street, ["", "flop", "turn", "river"][s.street]);

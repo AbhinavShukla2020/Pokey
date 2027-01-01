@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Do judge.py and queue.py do what THREEBET-TURNS.md says? With made-up results in a temporary folder; nothing is solved: python3 check.py"""
+"""Do judge.py and queue.py do what THREEBET-TURNS-2.md says? With made-up results in a temporary folder; nothing is solved: python3 check.py"""
 import fcntl, gzip, json, os, pathlib, subprocess, sys, tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -99,6 +99,22 @@ with tempfile.TemporaryDirectory() as t:
     write(g, "choose", turn=turned(["finer"], range(3)))
     judge("choose", g, t / "g.json")
     assert json.loads((t / "g.json").read_text())["turn"] is None and "turn: not judged" in judge("judge", a, t / "g.json")
+    # One voter who cannot say leaves the grades alone, two take them away; by the rules of the first test one is enough.
+    def without(who):
+        h = new("h" + str(len(who)))
+        for p in a.glob("*.json.gz"):
+            r = json.loads(gzip.decompress(p.read_bytes()))
+            if r["source"] in who:
+                r["turn"]["rows"] = [x for x in r["turn"]["rows"] if x[1] >= 50]
+                r["river"]["at"][1] = 0.04
+            (h / p.name).write_bytes(gzip.compress(json.dumps(r).encode(), 1))
+        return h
+    out = judge("judge", without(["long"]), t / "a.json")
+    assert figure(out, "turn", "next", "graded") == 100 and figure(out, "facing", "next", "graded") == 100
+    out = judge("judge", without(["long", "s103"]), t / "a.json")
+    assert figure(out, "turn", "next", "graded") == 50 and "facing: no verdict" in out, out
+    r = subprocess.run([sys.executable, HERE / "judge.py", "judge", t / "h1", "--rule", t / "a.json", "--first"], capture_output=True, text=True)
+    assert figure(r.stdout, "turn", "next", "graded") == 50, r.stdout + r.stderr
     # Something lacking: no verdict and no figure at all.
     os.remove(a / f"{[x for x in SPOTS if x['set'] == 'judge'][0]['id']}.next.json.gz")
     out = judge("judge", a, t / "a.json", good=False)
@@ -127,4 +143,7 @@ with tempfile.TemporaryDirectory() as t:
     assert [x["why"] for x in log if x["end"] == "failed"] == ["failed: as asked"] * 2 and log[0]["source"] == "app"
     r = subprocess.run([*cmd[:2], "judge", *cmd[3:]], capture_output=True, text=True)
     assert r.returncode and "first `choose`" in r.stderr
-print("right: the judge on 7 made-up outcomes, the queue on 16 made-up solves")
+    (q / "rule-2.json").write_text('{"turn": null, "open": 0, "facing": null}')
+    r = subprocess.run([*cmd[:2], "judge", *cmd[3:]], capture_output=True, text=True)
+    assert r.returncode and "stay unsolved" in r.stderr
+print("right: the judge on 10 made-up outcomes, the queue on 16 made-up solves")

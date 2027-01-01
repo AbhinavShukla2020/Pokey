@@ -8,6 +8,7 @@ import { certainty, checked, tiedBy } from "./close-opens.js";
 import { AGAIN, RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, betterThan, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, margin, wrongLine, markOf as gradeMark, preflopMix, price, readPreKey, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
 import { card, gather, glide, pokerTable as tableOf, stepTable, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
+import { readyList } from "./late-ready.js";
 import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
 import { SCREENS, go, icon } from "./app.js";
 import { pages } from "./pages.js";
@@ -2184,6 +2185,7 @@ function picker(el) {
   });
   bigReady().then((ok) => ok && ways.el.isConnected && ways.draw());
   listsIn.then(() => ways.el.isConnected && ways.draw());
+  listsIn.then(readyList).then(() => ways.el.isConnected && ways.draw()); // drills of hands solved ahead only join when their list is here
   warm(plan.todo, [left?.mode !== "retest" && left?.from, plan.todo.length > 0 && dayOpen(plan)].filter((x) => x?.q).sort((a, b) => b.t - a.t)[0]);
 }
 
@@ -2283,7 +2285,7 @@ function builder(onDone, onCancel) {
       (onlySure() || bigNow()) && h("div.pr-field", h("span", "Players at the table"), seg([[6, "6"], [7, "7"], [8, "8"]], table(), (v) => ((s.seats = v), paint()), "Players at the table")),
       many("You sit in", "hero", seats), many("Against", "villain", seats),
       s.street === "preflop" ? [
-        many("Situation", "spots", [["rfi", "First in"], ["vs_open", "Facing an open"], ["vs_3bet", "Facing a 3-bet"], ["vs_4bet", "Facing a 4-bet"], ["squeeze", "Squeeze"], ["vs_limp", "Against limpers"], ...(table() > 6 && bigNow() ? [["vs_iso", "Raise over limpers"]] : []), ["bvb", "Blind vs blind"]]),
+        many("Situation", "spots", [["rfi", "First in"], ["vs_open", "Facing an open"], ["vs_3bet", "Facing a 3-bet"], ["vs_4bet", "Facing a 4-bet"], ["bvb", "Blind vs blind"]]),
       ] : [
         many("Pot", "pot", [["raised", "Raised"], ["3bet", "3-bet"], ["4bet", "4-bet"], ["limped", "Limped"]]),
         many("Flop", "texture", [["ace_high", "Ace-high"], ["low", "Low"], ["paired", "Paired"], ["connected", "Connected"], ["monotone", "One suit"], ["two_tone", "Two suits"], ["rainbow", "Three suits"]]),
