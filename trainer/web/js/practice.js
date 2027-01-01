@@ -61,7 +61,7 @@ import { coming as charts, onComing, preflop } from "./engine.js";
 import { notHere, tellCharts, waitShape } from "./waiting.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 import { followed, planBehind, runSay, spotOf } from "./playbook.js";
-import { skillRow, tests as skillTests } from "./skill-card.js";
+import { skillRow, tests as skillTests, SKILL_SHUT, skillShut } from "./skill-card.js";
 import { chooser, lookAt, openAt } from "./chooser.js";
 import { challengeRow, dailyRow } from "./challenge-card.js";
 import { lookUpNow, planLink, planNote } from "./playbook-link.js";
@@ -1123,7 +1123,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   };
 
   /** A custom drill of which only the reliable part is dealt (trust.js), and the way to the rest. */
-  const partly = () => !!chosen?.sure && !chosen.everything && chosen.sure === "some" && sureSays(chosen.sure);
+  const partly = () => !!chosen?.sure && !chosen.everything && chosen.sure === "some" && sureSays(chosen.sure, chosen.spec);
   const dealAll = () => (gone = true, start(el, { mode, d: wider(chosen), title, exit, most }));
   /** The run as it stands, with the question on screen, for whoever leaves now. A hand from the tutor or the history cannot be named. */
   function keep(d) {
@@ -2114,11 +2114,11 @@ function start(el, o) {
 /** `most`: so many hands and then the summary, as after "Ten hands on exactly this". */
 function startDrill(el, d, exit, most) {
   const begin = (x) => start(el, { mode: "drill", d: x, title: x.book ? "My plan" : x.name, exit, most });
-  if (d.sure !== "none" || d.everything || !sureSays(d.sure)) return begin(d);
+  if (d.sure !== "none" || d.everything || !sureSays(d.sure, d.spec)) return begin(d);
   warming?.abort();
   current?.stop();
   current = null;
-  fill(el, h("div.load.pr-rougher", h("h2", d.name), h("p", sureSays(d.sure)), h("p.soft", "Practice leaves them out unless you turn on Every kind of spot in Settings. You can still play them: take close answers loosely."),
+  fill(el, h("div.load.pr-rougher", h("h2", d.name), h("p", sureSays(d.sure, d.spec)), h("p.soft", "Practice leaves them out unless you turn on Every kind of spot in Settings. You can still play them: take close answers loosely."),
     h("div.wrap", btn(".main", "Deal them anyway", () => begin(wider(d))), btn("", "Back to practice", exit))));
 }
 
@@ -2143,7 +2143,7 @@ function picker(el) {
     const l = by.get(d.id) || [];
     const lean = l.length > 0 && leanOf(every.filter((a) => a.d === d.id));
     const s = l.length ? mastery(averaged(l).map((a) => a.score)) : null;
-    return line(d.name, d.error || [d.id === "open" && onlySure() ? "Everyone folds to you. Raise or fold." : d.blurb, sureSays(d.sure || "all")].filter(Boolean).join(" "), s !== null && h("span.pr-score.num", ring(s / 100, String(s), { cls: lean ? "warn" : skillTone(s, l.length), label: `Score ${s} out of 100` }), h("small", lean ? leanWord(lean) : plural(l.length, "spot"))), () => play(d), extra);
+    return line(d.name, d.error || [d.id === "open" && onlySure() ? "Everyone folds to you. Raise or fold." : d.blurb, sureSays(d.sure || "all", d.spec)].filter(Boolean).join(" "), s !== null && h("span.pr-score.num", ring(s / 100, String(s), { cls: lean ? "warn" : skillTone(s, l.length), label: `Score ${s} out of 100` }), h("small", lean ? leanWord(lean) : plural(l.length, "spot"))), () => play(d), extra);
   };
   // Two stored flops for the same hand: only where Practice deals such flops, and not for somebody new, whose hands have to be clear ones.
   const pairs = () => (!noFlops() && !narrow() ? [pairDrill()] : []);
@@ -2151,7 +2151,7 @@ function picker(el) {
   const endlessWords = h("span");
   const sayEndless = () => fill(endlessWords, hardness() === "hard" ? `Hard hands${{ pre: " before the flop", post: " after the flop" }[choice()] || ""}, with a score of their own.` : narrow() ? `Hands of your step, one after another.${{ pre: " Only before the flop.", post: " Only after the flop." }[choice()] || ""}` : { pre: "Only decisions before the flop.", post: "Only flops, turns and rivers." }[choice()] || (all.length < 20 ? "Mixed spots, one after another. They adapt as you play." : "Mixed spots that lean on what you miss most."));
   sayEndless();
-  const testWaits = !narrow() && !!skillTests().open; // begun and not finished: it does not hide behind a door
+  const testWaits = !narrow() && !skillShut() && !!skillTests().open; // begun and not finished: it does not hide behind a door
   const ways = chooser({ begin, play, row, line, weak, pairs, remover,
     builder: (close) => builder((spec) => {
       const id = saveSpec(spec, "me");
@@ -2278,7 +2278,7 @@ function builder(onDone, onCancel) {
     err.textContent = v.ok ? "" : v.error;
     const blind = (l) => !l?.length || l.some((x) => x === "SB" || x === "BB");
     const big = s.street === "preflop" ? s.spots?.includes("vs_3bet") && blind(s.villain) : s.pot?.includes("3bet") && (blind(s.hero) || blind(s.villain));
-    const sure = v.ok ? sureSays(sureOf(v.spec)) : "";
+    const sure = v.ok ? sureSays(sureOf(v.spec), v.spec) : "";
     loose.textContent = sure ? `${sure} ${/^Only/.test(sure) ? (table() > 6 && !bigNow() ? "" : "You can deal the rest too once it starts.") : "You can still play them."}` : big && looseNow() ? "3-bets from the blinds are included. It is not settled whether our solver calls those with too many hands, so take their numbers loosely. The daily session leaves them out." : "";
     return v;
   };
@@ -2402,6 +2402,7 @@ export async function show(el, opts = {}) {
   else if (o && o.mode === s.mode && o.d?.id === s.drill) start(el, { ...o, exit, shows: s });
   else if (opts.attempt) opts.from === "progress" ? review(el, opts.attempt, () => go("progress"), "Back to Progress") : review(el, opts.attempt, exit);
   else if (opts.mode === "daily") startDaily(el, exit);
+  else if (opts.mode === "skill" && skillShut()) picker(el), toast(SKILL_SHUT);
   else if (opts.mode === "skill") skill(el, exit);
   else if (opts.mode === "daily10") daily10(el, exit);
   else if (opts.mode === "challenge") challenge(el, exit, opts.code);

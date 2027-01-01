@@ -15,7 +15,7 @@ import { roughness } from "./tutor-facts.js";
 import { KINDS, MIX, manyOf, beside, blind, judge, levelOf, lineup, plain, telling } from "./range-score.js";
 import { keep, kept as past } from "./range-progress.js";
 import { sureEntry } from "./drills.js";
-import { onlySure } from "./trust.js";
+import { onlySure, lateState } from "./trust.js";
 import { deal, jobs, keyOf, potsOf, similarTo, spotAt, turnsOf, usable } from "./range-spots.js";
 import { explain } from "./range-words.js";
 import { styles } from "./range-style.js";
@@ -57,8 +57,9 @@ export async function show(el, opt = {}) {
   const back = h("button.btn.quiet.back", { type: "button", "aria-label": "Back", onclick: () => (opt.from ? history.back() : go("practice")) }, icon("M14.5 5.5L8 12l6.5 6.5"));
   const pots = potsOf(pool);
   const body = h("div.rp-body");
-  let street = opt.street === 2 ? 2 : 1;
-  const streets = seg([[1, "Flop"], [2, "Turn"]], street, (v) => ((street = v), next()), "Which street");
+  const turns = lateState("turn") !== "off"; // no turns while nothing on them has a grade
+  let street = opt.street === 2 && turns ? 2 : 1;
+  const streets = turns && seg([[1, "Flop"], [2, "Turn"]], street, (v) => ((street = v), next()), "Which street");
   const picker = h("select.rp-pot", { "aria-label": "Which pot" });
   const drawPicker = () => {
     const all = pot && !pots.some((p) => p.match === pot) ? [...pots, ...potsOf(mine())] : pots;
@@ -347,7 +348,7 @@ export async function show(el, opt = {}) {
     const place = { flop: x.e.id, steps: x.s.steps };
     const turn = (at) => nextTurn(mine(), ++run, past().map((y) => y.k), at);
     const again = h("div.rp-next", x.s.card ? h("button.btn.main", { type: "button", onclick: () => turn(x) }, "Another turn card") : h("button.btn.main", { type: "button", onclick: alikeOne }, "Try a similar flop"),
-      !x.s.card && h("button.btn", { type: "button", onclick: () => turn({ e: x.e, s: { card: "", steps: [], side: x.s.side } }) }, "Go on to a turn"),
+      turns && !x.s.card && h("button.btn", { type: "button", onclick: () => turn({ e: x.e, s: { card: "", steps: [], side: x.s.side } }) }, "Go on to a turn"),
       h("button.btn", { type: "button", onclick: () => ask(x, full, paint.slice()) }, "Fix my range"), h("button.btn", { type: "button", onclick: next }, "Another spot"), h("button.btn", { type: "button", onclick: () => go("study", { mode: "flops", id: x.e.id, steps: x.s.steps }) }, "Open in Study"));
     async function alikeOne() {
       const s = similarTo(usable(list, true), x, past().map((y) => y.k));

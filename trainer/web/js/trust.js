@@ -15,6 +15,7 @@
 //     three-way flops solved for a few minutes are about 2 to 3% of the pot off in flop play alone, measured on three flops
 //     on the flops that passed a test of their own big mistakes are marked all the same (trainer/three-flops.mjs): a drill of its own, only with every kind of spot, and not in any score
 //     the stored three-player rivers: with other starting ranges 3% of the grades turn, twice what is allowed below (bot/eval/THREE-SURE.md)
+//   turns and rivers                           by parts, see LATE_PARTS below
 //   stacks other than 100 bb                   not measured
 // What stays: opens before the small blind, the big blind's answer to one raise, two-player pots after the big blind's call, and the button against a blind's 3-bet.
 //
@@ -29,8 +30,33 @@
 // A check by another solver that was given our ranges shows 1 only. Drills with three players, point by point: bot/eval/THREE-SURE.md.
 import * as store from "./store.js";
 
+/**
+ * Turns and rivers of pots with two players, part by part. Solved again with other starting ranges, all three missed the limits of point 2 (bot/eval/LATE-RANGES.md: 3.5, 4.1 and 4.0% of the grades turn, 0.8, 1.1 and 1.7% at a large
+ * cost). So since 1 January 2027 each is one of
+ *   "off"     nothing there has a grade, whoever deals it, and its drills are not on SURE. Older answers count for nothing (noLonger in guessed-answers.js)
+ *   "agreed"  a play has a grade only where several sources of ranges agree, kept with the street that was solved ahead (`a` in late-ready.js)
+ * "on", for tests only: graded by our own solution alone, as before.
+ */
+export const LATE_PARTS = Object.freeze({ turn: "off", open: "off", facing: "off" });
+/** The state of a part: of turns, of rivers with no bet to answer (`open`), of rivers facing a bet. Tests set `pokeyLate` to look at the others: one word for all, or the parts as above. */
+export const lateState = (part) => { const t = globalThis.pokeyLate; return (typeof t === "string" ? t : t?.[part]) ?? LATE_PARTS[part]; };
+export const partOf = (street, facing) => (street === 2 ? "turn" : street === 3 ? (facing ? "facing" : "open") : null);
+/** Has nothing a grade on this street, with two players? */
+export const lateShut = (street, facing) => street > 1 && lateState(partOf(street, facing)) === "off";
+const LATE_NAMES = { turn: "turns", open: "rivers with no bet to answer", facing: "rivers facing a bet" };
+const PART_DRILLS = { turn: ["turn-barrel", "turn-defence", "turn-probe", "turn-again", "how-much"], open: ["river-bet", "river-bluff", "river-thin"], facing: ["river-call", "river-catch"] };
+/** The part a drill is about, or null. */
+export const drillPart = (id) => Object.keys(PART_DRILLS).find((p) => PART_DRILLS[p].includes(id)) || null;
+/** Is a drill closed for that reason? */
+export const drillShut = (id) => lateState(drillPart(id)) === "off";
+const offNames = () => { const l = Object.keys(LATE_NAMES).filter((p) => lateState(p) === "off"); return !l.length ? "" : l.length === 3 ? "turns and rivers" : l.length === 2 && !l.includes("turn") ? "rivers" : l.map((p) => LATE_NAMES[p]).join(" and "); };
+/** Why such a decision has no grade. */
+export const lateSay = (street, facing) => `Our grades for ${LATE_NAMES[partOf(street, facing)]} did not pass our last check: with other good preflop ranges too many of them change. So nothing is graded here. Take the solver's play as a guide.`;
+/** Said once where a player looks for such drills, "" when none is closed. */
+export const lateBack = () => ((t) => t && `We are checking ${t} again. They come back when their grades hold.`)(offNames());
+
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
-export const SURE = new Set(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"]);
+export const SURE = new Set(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"].filter((id) => !drillShut(id)));
 /**
  * 3-bet and 4-bet pots: the one drill on each counts as sure only on flops that were solved with several sets of starting ranges, graded where all of those agree (agree.js, bot/eval/THREEBET-AGREE.md and
  * FOURBET-AGREE.md: of the 4-bet pots only the cutoff against the button passed), and only once there are AGREED such flops of that kind. Until then it is not on the list. drills.js counts them and says so here. Everything else about these pots stays out, custom drills too. "Play the hand out" goes on to the flops of 3-bet pots, and ends there.

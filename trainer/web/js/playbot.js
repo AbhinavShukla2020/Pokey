@@ -5,7 +5,7 @@ import { weigh } from "./preflop-why.js";
 import { COMBOS, combo, classOf, names, parse, pretty, read } from "./cards.js";
 import { guessed, sizeDoubt } from "./engine.js";
 import { openingChart } from "./seats.js";
-import { GRADES, HINT_SAY, isHint, isShut, SHUT_SAY, AGREE_SAY, unagreed, OPEN_LIMP, RARE_SAYS, SEATS, STREETS, actSay, attempt, byKind, counts, grade, ledTurn, offLine, potName, preflopDecision, seatedAt, turnDoubt, TURN_SAYS } from "./model.js";
+import { GRADES, HINT_SAY, isHint, isShut, SHUT_SAY, unagreed, OPEN_LIMP, RARE_SAYS, SEATS, STREETS, actSay, attempt, byKind, counts, grade, ledTurn, offLine, potName, preflopDecision, seatedAt, turnDoubt, TURN_SAYS, agreeSay } from "./model.js";
 import { guessedIn } from "./guessed-answers.js";
 import { sizeKept, withFlopSize } from "./size-mark.js";
 import { Pot, doubtOf, notYet } from "./multiway-lib.js";
@@ -193,7 +193,7 @@ export function lifetime(sessions) {
 /** The answers of a session that went into its totals. */
 const judged = (s) => (s.hands || []).filter((a) => a?.d === "play" && GRADES[a.g] && counts(a.g));
 /** The rules of guessed-answers.js that the totals of a table go by. */
-export const CLEAN = 6;
+export const CLEAN = 7;
 /**
  * The totals of a table saved before the app knew which answers it had graded by a guess (guessed-answers.js), without those answers.
  * They were added up as they came, so the table's own sessions are looked up again: the newest at such a table, as far back as
@@ -305,7 +305,7 @@ function graded(x, d, i, log = null, { sizes = false } = {}) {
   const rare = offLine(d) ? RARE_SAYS : "";
   if (isHint(d)) return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: null, hint: true, why: HINT_SAY });
   const near = real.to !== undefined && d.acts[i].to !== undefined && off(real.to, d.acts[i].to) > 0.12;
-  return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: g.loss, tied: g.tied, ...(g.anySize && { anySize: true }), ...(g.under && { under: g.under }), ...(g.wrongSize && { wrongSize: true, size: g.size }), why: rare || (isShut(d) ? SHUT_SAY : "") || (unagreed(d, i) ? AGREE_SAY : "") || (turnDoubt(d) ? TURN_SAYS : "") || (near ? `Your size was graded as ${inWords(d.acts[i])}, the nearest one solved.` : "") });
+  return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: g.loss, tied: g.tied, ...(g.anySize && { anySize: true }), ...(g.under && { under: g.under }), ...(g.wrongSize && { wrongSize: true, size: g.size }), why: rare || (isShut(d) ? SHUT_SAY : "") || (unagreed(d, i) ? agreeSay(d) : "") || (turnDoubt(d) ? TURN_SAYS : "") || (near ? `Your size was graded as ${inWords(d.acts[i])}, the nearest one solved.` : "") });
 }
 const inWords = (a) => (a.allin ? "all-in" : `${Math.round(a.to * 10) / 10} bb`);
 

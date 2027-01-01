@@ -18,6 +18,7 @@ import { isBeginner, narrow } from "./beginner.js";
 import { sayings } from "./habits.js";
 import { byKind, counts, grade, isAggro, kindOf, mainOf } from "./model.js";
 import { pct } from "./util.js";
+import { drillShut } from "./trust.js";
 
 const ASKS = {
   call: { ask: "Which is the better call?", note: "One of these hands can call here, the other should not.", play: "call", noun: "a call" },
@@ -39,7 +40,8 @@ const WHICH = [[0.5, "vs-cbet"], [0.7, "vs-raise"], [0.85, "turn-probe"], [1, "t
 export const flopNow = (c, random = Math.random, hard = false) => {
   if (isBeginner() || narrow() || !(random() < (ENDLESS[c] || 0) * (hard ? HARDER : 1))) return null;
   const x = random();
-  return WHICH.find(([y]) => x < y)[1];
+  const id = WHICH.find(([y]) => x < y)[1];
+  return drillShut(id) ? WHICH[+(x >= 0.5)][1] : id; // no grades on a turn (LATE_PARTS in trust.js): then one on a flop
 };
 
 const as = (d, c, x) => {

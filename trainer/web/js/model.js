@@ -5,7 +5,7 @@ import { judged } from "./defend.js";
 import { recordOf, threeBetOf, unmeasured } from "./bb-exact.js";
 import { COMBOS, classOf, classSize, combo } from "./cards.js";
 import { strength } from "./dealer.js";
-import { SEVERAL_SAY, severalIn } from "./trust.js";
+import { SEVERAL_SAY, lateSay, lateShut, severalIn } from "./trust.js";
 
 /** Seats are numbered in postflop order, as in the engine. */
 export const SEATS = { 2: ["BB", "BTN"], 3: ["SB", "BB", "BTN"], 4: ["SB", "BB", "CO", "BTN"], 5: ["SB", "BB", "HJ", "CO", "BTN"], 6: ["SB", "BB", "UTG", "HJ", "CO", "BTN"],
@@ -103,7 +103,7 @@ export const GRADES = {
   unsure: { label: "Uncertain", score: 100 },
 };
 /** What the screen calls a grade. `tied`: ungraded because the hand is too close to call (true) or not measured well enough ("rough"), not because the answer is in doubt. */
-export const labelOf = (g) => (g.size?.mark === "wrong" || g.wrongSize ? "Wrong size" : g.under ? "Not graded" : g.anySize ? "Right play, size open" : g.open ? "Not marked" : g.hint ? "Estimate" : g.shut || g.several ? "Not graded" : g.tied === "rough" ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
+export const labelOf = (g) => (g.size?.mark === "wrong" || g.wrongSize ? "Wrong size" : g.under ? "Not graded" : g.anySize ? "Right play, size open" : g.open ? "Not marked" : g.hint ? "Estimate" : g.shut || g.several || g.late ? "Not graded" : g.tied === "rough" ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
 /** Why such a choice has no grade, inside a sentence. */
 export const tieSay = (g) => (g.tied === "rough" ? "this hand is not known well enough to call that wrong" : "it is too close to call wrong");
 /**
@@ -123,6 +123,10 @@ export const isSeveral = (d) => {
   const at = Array.isArray(d.line) ? { line: d.line, players: d.seats?.length || readPreKey(d.key || d.k)?.players } : readPreKey(d.key || d.k);
   return !!at && severalIn(at.line, at.players);
 };
+/** A turn or river of two players in a part without grades (LATE_PARTS in trust.js). Pots with more players have marks of their own. */
+export const isLate = (d) => d.street > 1 && !d.limits && !d.marks && !d.multi && lateShut(d.street, d.toCall > 0);
+/** Has nothing on this street a grade, for that reason or because of the flop it follows (agree.js)? For a NodeView. */
+export const laterOff = (v) => v.ungraded === "later" || isLate(v);
 /** Does a grade say anything about the player? */
 export const counts = (g) => !!g && (g.grade || g) !== "unsure";
 /** The colour and the mark of a grade or its key: an uncertain one is neither right nor wrong. */
@@ -209,8 +213,10 @@ const leads = (d, i) => d.street === 1 && !d.limits && d.view?.lead > 0 && (i ==
 export const agreed = (d) => d.street === 1 && !!d.view?.agree;
 export const voted = (d, i) => (d.hero?.cards?.length === 2 && d.acts[i] && d.view.at?.(combo(...d.hero.cards))?.agree?.[kindOf(d.acts[i])]) || 0;
 /** Right by our own solution alone, or a turn or river after such a flop (unless the betting on the turn is the nearer reason, TURN_SAYS): then nothing is graded, and AGREE_SAY is the reason. A play that is wrong by ours alone has RANGES_SAY instead. */
-export const unagreed = (d, i) => (d.street > 1 && d.view?.ungraded === "later" && !turnDoubt(d)) || (agreed(d) && voted(d, i) !== 1 && right(graded(d, i)));
+export const unagreed = (d, i) => isLate(d) || (d.street > 1 && d.view?.ungraded === "later" && !turnDoubt(d)) || (agreed(d) && voted(d, i) !== 1 && right(graded(d, i)));
 export const AGREE_SAY = "Other good preflop ranges could change this answer. So take it as uncertain.";
+/** The reason for unagreed(), for a decision or a NodeView. */
+export const agreeSay = (d) => (isLate(d) ? lateSay(d.street, d.toCall > 0) : AGREE_SAY);
 const open3 = (d, i) => agreed(d) && i !== undefined && voted(d, i) !== -1;
 /** From here on play `i` is called wrong: margin(), but for a seldom play in three pots on the flop (`wrong` in menu.js) and on turns and rivers (lateLine), which has to lose more. Without `i`: for any seldom play. */
 export const wrongLine = (d, i) => (open3(d, i) ? Infinity : d.street > 1 && !d.limits && (i === undefined || seldomPlay(d.freq, i)) ? Math.max(margin(d), lateLine(d.street)) : roughSizes(d) && (d.view.wrong > 0 || leads(d, i)) && (i === undefined || oftenKind(d, i) < 0.15) ? Math.max(margin(d), d.view.wrong || 0, leads(d, i) ? d.view.lead : 0) : margin(d));
@@ -249,7 +255,7 @@ export const RIVERS = 1;
 /** Of a hand with plays whose verdict longer solves of a river did not repeat (`d.again`, from `wide` in multiway-lib.js; bot/eval/RIVER-STEADY.md). How far such a play is behind is then not known, so it is neither close nor wrong. */
 export const AGAIN = "Solved again for longer, this hand came out differently";
 /** What is said instead of a cost where there is no grade. `say` writes an amount of big blinds. */
-export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.split ? "Other good preflop ranges could change this answer, so this" : g.several ? "With a limper or a caller in the pot our charts are only a rough guide before the flop, so this" : g.again ? `${AGAIN}, so this` : g.under ? `A ${g.under} is right here, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and we cannot tell well enough which size is right, so this` : g.anySize ? "Which size is best cannot be told here, so this" : g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.shut ? "The flop in this pot has no grades for now, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.led ? "After this turn it is not sure enough who holds what on the river, so this" : g.thin ? "The solver does this only now and then with this hand: too seldom to call it right, and it loses too little to call it wrong, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${rangesSay(g)}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
+export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.split ? "Other good preflop ranges could change this answer, so this" : g.late ? "Our grades for turns and rivers are being checked again, so this" : g.several ? "With a limper or a caller in the pot our charts are only a rough guide before the flop, so this" : g.again ? `${AGAIN}, so this` : g.under ? `A ${g.under} is right here, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and we cannot tell well enough which size is right, so this` : g.anySize ? "Which size is best cannot be told here, so this" : g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.shut ? "The flop in this pot has no grades for now, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.led ? "After this turn it is not sure enough who holds what on the river, so this" : g.thin ? "The solver does this only now and then with this hand: too seldom to call it right, and it loses too little to call it wrong, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${rangesSay(g)}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
 /** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
 export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 /** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
@@ -447,8 +453,9 @@ const settles = (d, i) => { const s = byPrice(d); return !!s && (i === s.wrong |
  * whole, values that contradict the chart, or `d.unsure`, which
  * weigh() in preflop-why.js finds out before the player answers (it needs other seats' charts or equity).
  */
-export function doubtful(d, i) {
+export function doubtful(d, i, raw = false) {
   if (d.marks) return !d.marks.includes(i);
+  if (!raw && isLate(d)) return true;
   if (isHint(d) || isShut(d) || isSeveral(d)) return true;
   if (d.unsure || d.view?.simple || d.view?.ungraded) return true; // from a flop solved with too few sizes (menu.js)
   if (offLine(d)) return !settles(d, i);
@@ -528,14 +535,15 @@ export function fair(d, i) {
  * With `d.marks` (the three-way flops that passed a test of their own, `marked` in multiway-lib.js) a play in it is a mistake at no exact price, and any other has no grade: `open`, never right.
  * Where one play first in was measured to be clearly better, the other is graded by the value it gives up (openOf in close-opens.js).
  */
+/** `opt.raw`: what our own solution alone says, also in a part without grades: to choose a hand worth asking about there (drills.js), and for the lessons, whose few hands are far from close. Never for an answer in Practice, Play or Study. */
 export function grade(d, i, opt = {}) {
   const g = gradeAll(d, i, opt);
   if (d.again && !counts(g)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, again: true };
-  return opt.simple || !(d.street > 1) || !d.ev || d.limits || d.marks || d.multi || g.deep || !isAggro(d.acts[i]) || sizesLike(d, i).length < 2 ? g : bySize(d, i, g);
+  return opt.simple || g.late || !(d.street > 1) || !d.ev || d.limits || d.marks || d.multi || g.deep || !isAggro(d.acts[i]) || sizesLike(d, i).length < 2 ? g : bySize(d, i, g, opt.raw);
 }
 /** Whether to bet, and how much: where the kind of play is right, a size of it is judged only by the rule that was tested for sizes. Elsewhere it is neither right nor wrong (`anySize`), but for the size the solver takes most. `wrongSize`: the grade is about the size alone, the play was right. */
-function bySize(d, i, g) {
-  const play = gradeAll(d, i, { simple: true });
+function bySize(d, i, g, raw) {
+  const play = gradeAll(d, i, { simple: true, raw });
   if (!right(play)) {
     if (counts(play) || !counts(g) || g.score === 100) return g;
     // Whether to bet is in doubt: this bet is still wrong where the check or call alone beats it by enough, and never for what another size earns.
@@ -546,7 +554,7 @@ function bySize(d, i, g) {
   const deep = deepOnes(d); // an all-in of many pots is set aside here as well
   const usual = !deep.includes(i) && d.freq[i] >= Math.max(...sizesLike(d, i).filter((j) => !deep.includes(j)).map((j) => d.freq[j])) - 1e-6;
   if (usual && counts(g) && g.score === 100) return g;
-  const { mark } = lateSize(d, i);
+  const { mark } = lateSize(d, i, raw);
   // The play is right with another size, but this one earns less than no bet at all: that is not called right. Where a turn's rule calls the size wrong, that says it.
   const other = Math.max(...d.ev.filter((_, j) => kindOf(d.acts[j]) !== kindOf(d.acts[i])));
   if (mark === "unsure" && !deep.includes(i) && other - d.ev[i] > margin(d) * Math.max(1, d.toCall > 0 && d.seats ? price(d).win : d.pot)) {
@@ -567,9 +575,9 @@ const right = (g) => counts(g) && g.score === 100;
  * An all-in for more than two and a half pots (deepOnes) is never fine and never the best size. `never`: nobody in the range makes this size, so that it is not made is sure, but not what it costs.
  */
 export const LATE_SIZE = Object.freeze({ 2: Object.freeze({ wrong: 0.04, clear: 0.015, often: 0.25 }) });
-export function lateSize(d, i) {
+export function lateSize(d, i, raw = false) {
   const line = LATE_SIZE[d.street];
-  if (!line || !d.ev || d.acts?.[i]?.t !== "b" || !right(grade(d, i, { simple: true }))) return NO_SIZE;
+  if (!line || !d.ev || d.acts?.[i]?.t !== "b" || !right(grade(d, i, { simple: true, raw }))) return NO_SIZE;
   const all = sizesLike(d, i);
   const deep = deepOnes(d);
   const own = all.filter((j) => !deep.includes(j));
@@ -585,7 +593,7 @@ export function lateSize(d, i) {
 function gradeAll(d, i, opt = {}) {
   // Without sizes a bet is marked only if every size of it is.
   if (d.marks) return d.acts.every((a, j) => (opt.simple ? kindOf(a) !== kindOf(d.acts[i]) : j !== i) || d.marks.includes(j)) ? { grade: "mistake", loss: null, share: null, score: GRADES.mistake.score } : { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, open: true };
-  if (doubtful(d, i)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, ...(isHint(d) ? { hint: true } : isShut(d) ? { shut: true } : isSeveral(d) ? { several: true } : !offLine(d) && unagreed(d, i) ? { split: true } : turnDoubt(d) && !offLine(d) && { led: true }) };
+  if (doubtful(d, i, opt.raw)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, ...(isHint(d) ? { hint: true } : isShut(d) ? { shut: true } : isSeveral(d) ? { several: true } : !opt.raw && isLate(d) ? { late: true } : !offLine(d) && unagreed(d, i) ? { split: true } : turnDoubt(d) && !offLine(d) && { led: true }) };
   if (offLine(d)) {
     const s = byPrice(d);
     if (i === s.right) return { grade: "best", loss: 0, share: 0, score: GRADES.best.score };

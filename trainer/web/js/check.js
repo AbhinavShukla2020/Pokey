@@ -11,17 +11,19 @@ import { settings } from "./settings.js";
 import { pokerTable } from "./table.js";
 import { nextQuestion } from "./lesson-spots.js";
 import { prettyAll } from "./cards.js";
+import { drillShut } from "./trust.js";
 
-/** Before the flop, on it, on the turn and on the river; to bet and facing a bet; every kind has clear answers only. */
+/** Before the flop, on it and, where they have grades, on the turn and river; to bet and facing a bet; every kind has clear answers only. */
+const SHUT = ["turn-barrel", "turn-defence", "river-call", "river-bet"].some(drillShut); // no grades on a turn or river (LATE_PARTS in trust.js): other spots take those places
 export const SPOTS = [
   { drill: "open", name: "Opening the pot", from: [{ line: "f" }, { line: "f f" }, { line: "f f f" }] },
   { drill: "cbet-ip", name: "Betting the flop", from: [{ spot: "srp", node: "cbet" }] },
   { drill: "bb-defend", name: "Defending the big blind", from: [{ line: "f f f R f" }, { line: "f f R f f" }] },
-  { drill: "turn-barrel", name: "The second bet on the turn", from: ["blank", "ace", "nine", "king"].map((x) => ({ spot: "srp", node: `turn-${x}-bet` })) },
-  { drill: "vs-cbet", name: "Facing a flop bet", from: [{ spot: "srp", node: "small" }, { spot: "srp", node: "big" }] },
-  { drill: "turn-defence", name: "Facing a bet on the turn", from: [{ spot: "srp", node: "turn-blank-face" }] },
-  { drill: "river-call", name: "Facing a river bet", from: [{ spot: "srp", node: "river0-face" }, { spot: "srp", node: "river1-face" }, { spot: "srp", node: "river2-face" }] },
-  { drill: "river-bet", name: "Value and bluffs on the river", from: [{ spot: "srp", node: "river0-bet" }, { spot: "srp", node: "river1-bet" }] },
+  SHUT ? { drill: "vs-raise", name: "Facing a check-raise", from: [{ spot: "srp", node: "raised" }] } : { drill: "turn-barrel", name: "The second bet on the turn", from: ["blank", "ace", "nine", "king"].map((x) => ({ spot: "srp", node: `turn-${x}-bet` })) },
+  { drill: "vs-cbet", name: SHUT ? "Facing a small flop bet" : "Facing a flop bet", from: [{ spot: "srp", node: "small" }, ...(SHUT ? [] : [{ spot: "srp", node: "big" }])] },
+  SHUT ? { drill: "vs-cbet", name: "Facing a big flop bet", from: [{ spot: "srp", node: "big" }] } : { drill: "turn-defence", name: "Facing a bet on the turn", from: [{ spot: "srp", node: "turn-blank-face" }] },
+  SHUT ? { drill: "bb-defend", name: "Big blind against an early raise", from: [{ line: "R f f f f" }, { line: "f R f f f" }] } : { drill: "river-call", name: "Facing a river bet", from: [{ spot: "srp", node: "river0-face" }, { spot: "srp", node: "river1-face" }, { spot: "srp", node: "river2-face" }] },
+  SHUT ? { drill: "cbet-ip", name: "Betting another flop", from: [{ spot: "srp", node: "cbet" }] } : { drill: "river-bet", name: "Value and bluffs on the river", from: [{ spot: "srp", node: "river0-bet" }, { spot: "srp", node: "river1-bet" }] },
 ];
 /** Guessing gets three or four right, so that much proves nothing. */
 export const levelOf = (right) => (right <= 4 ? 1 : right <= 6 ? 2 : 3);

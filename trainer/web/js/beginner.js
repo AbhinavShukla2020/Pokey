@@ -11,6 +11,7 @@
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { sum } from "./util.js";
+import { drillShut } from "./trust.js";
 import { byKind, counts, grade, kindOf, mainOf, margin, wrongLine, price } from "./model.js";
 
 export const isBeginner = () => settings().beginner === true;
@@ -30,14 +31,18 @@ export const figures = () => (isBeginner() ? chosen("showEv") === true : setting
 
 export const [NEED, OF] = [10, 12];
 const CHART = 0.8;
+/** While any of these turns or rivers has no grades (LATE_PARTS in trust.js) the second and third step do without them all. */
+const LATER = ["turn-defence", "river-call", "turn-barrel", "river-bet"].some(drillShut);
 /**
  * `lead`: after the flop the best play is ahead of every other one by this share of the pot at least. Flop bets of one's own come last on purpose: on most
  * flops betting and checking are nearly as good, and with the few clear hands the answer would be "bet" every time in one seat and "check" in the other.
  */
 export const STEPS = [
   { n: 1, name: "Clear hands", drills: ["open", "vs-cbet"], lead: 0.05, words: "Is this hand worth a raise when nobody has played yet, and is it worth a call when somebody bets the flop?" },
-  { n: 2, name: "Facing a raise or a bet", drills: ["open", "bb-defend", "vs-cbet", "turn-defence", "river-call"], lead: 0.04, words: "Now also calls from the big blind, and bets on the last two cards." },
-  { n: 3, name: "Your own bets", drills: ["open", "bb-defend", "vs-cbet", "turn-defence", "river-call", "turn-barrel", "river-bet"], lead: 0.025, words: "Now also when to bet yourself, and hands that are less clear." },
+  LATER ? { n: 2, name: "Facing a raise or a bet", drills: ["open", "bb-defend", "vs-cbet"], lead: 0.04, words: "Now also calls from the big blind, and closer hands when somebody bets the flop." }
+    : { n: 2, name: "Facing a raise or a bet", drills: ["open", "bb-defend", "vs-cbet", "turn-defence", "river-call"], lead: 0.04, words: "Now also calls from the big blind, and bets on the last two cards." },
+  LATER ? { n: 3, name: "Draws and raises", drills: ["open", "bb-defend", "vs-cbet", "draws", "vs-raise"], lead: 0.025, words: "Now also hands that can still get better, what to do when your bet is raised, and hands that are less clear." }
+    : { n: 3, name: "Your own bets", drills: ["open", "bb-defend", "vs-cbet", "turn-defence", "river-call", "turn-barrel", "river-bet"], lead: 0.025, words: "Now also when to bet yourself, and hands that are less clear." },
   { n: 4, name: "Every spot", drills: null, lead: 0, words: "All common spots, close ones too." },
 ];
 const graded = (a) => !!a?.st && counts(a.g);

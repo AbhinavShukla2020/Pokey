@@ -12,7 +12,8 @@ import * as store from "./store.js";
 import * as D from "./drills.js";
 import { narrow } from "./beginner.js";
 import { hasRanges } from "./range-spots.js";
-import { SURE, onlySure } from "./trust.js";
+import { skillShut } from "./skill-card.js";
+import { SURE, onlySure, lateBack, lateState } from "./trust.js";
 
 const ONLY = (...ids) => (d) => ids.includes(d.id);
 /** One kind of decision: which drills belong together. `more()`: drills that are not in DRILLS. `find`: words a player may search by. */
@@ -21,7 +22,7 @@ export const GOALS = [
   { id: "bet", name: "Bet or check", find: "bluff value c-bet barrel continuation", has: ONLY("cbet-ip", "cbet-oop", "turn-barrel", "turn-probe", "river-bet") },
   { id: "face", name: "Facing a bet", find: "raise call fold defend bluff-catch", has: ONLY("vs-cbet", "vs-raise", "draws", "turn-defence", "river-call") },
   // Turn and river drills by decision (late-drills.js).
-  { id: "late", name: "Turn and river", find: "bluff catch call fold barrel give up thin value medium hand how much size sizes sizing bet too small too big", has: () => false, more: () => (!D.noFlops() && !narrow() && D.lateDrills()) || [] },
+  { id: "late", name: "Turn and river", find: "bluff catch call fold barrel give up thin value medium hand how much size sizes sizing bet too small too big", has: () => false, more: () => (!D.noFlops() && !narrow() && D.lateDrills()) || [], foot: () => lateBack() && !narrow() && h("p.soft", lateBack()) },
   { id: "multi", name: "Three or more players", find: "pots multiway callers live", has: (d) => d.multi },
   { id: "deep", name: "Big pots, short stacks", find: "all-in stack depth", has: ONLY("3bet-pots", "4bet-pots", "short") },
 ];
@@ -62,13 +63,13 @@ export function chooser(o) {
   const goals = () => [
     ...GOALS.map((g) => ({ ...g, drills: [...(g.id === "face" ? o.pairs() : []), ...(g.more?.() || []), ...D.DRILLS.filter(g.has)] })),
     { id: "own", name: "Your own drills", own: true, drills: D.customDrills(), foot: () => [!D.customDrills().length && h("p.soft", "Build one here, or ask the tutor to make one for you."), h("div", build), form] },
-  ].filter((g) => g.own || g.drills.length);
+  ].filter((g) => g.own || g.drills.length || g.foot?.());
   const whole = () => [
     !D.noFlops() && ["Play the hand out", "One hand from before the flop to the river, or to the flop where somebody 3-bets. You hear at the end what each street was worth", () => begin({ mode: "hand", title: "Play the hand out" }), "whole full hand streets 3-bet pot reraised"],
     SCREENS.play && ["Play against bots", "A cash table for as long as you like", () => go("play"), "table game computer"],
   ].filter(Boolean);
   const skills = () => [
-    hasRanges(D.flops()) && ["Play the whole range", "Bet, check or both, for every kind of hand you hold. On a flop or a turn, in a minute", () => go("range"), "range paint build"],
+    hasRanges(D.flops()) && ["Play the whole range", lateState("turn") === "off" ? "Bet, check or both, for every kind of hand you hold. On a flop, in a minute" : "Bet, check or both, for every kind of hand you hold. On a flop or a turn, in a minute", () => go("range"), "range paint build"],
     ["Think in ranges", "Questions about everything a player can hold", () => begin({ mode: "ranges", title: "Whole ranges" }), "range"],
     !narrow() && ["Which is the better call?", "Two hands in the same spot before the flop. Pick the one worth more", () => begin({ mode: "which-hand", title: "Which is the better call" }), "preflop compare two hands domination suited hard"],
     SCREENS.quickfire && ["Quickfire skill games", "Pot odds, outs, reading boards, against the clock", () => go("quickfire"), "odds equity math games"],
@@ -87,7 +88,7 @@ export function chooser(o) {
 
   const hardText = () => (o.isHard() ? "On now, for Endless and drills. Switch it off here." : "Hands that simple rules get wrong");
   const DOORS = [
-    { id: "weak", art: "leak", name: "Work on a weakness", text: () => (weak.length ? `First: ${weak[0].title[0].toLowerCase()}${weak[0].title.slice(1)}` : "What you get wrong, and a skill test"),
+    { id: "weak", art: "leak", name: "Work on a weakness", text: () => (weak.length ? `First: ${weak[0].title[0].toLowerCase()}${weak[0].title.slice(1)}` : skillShut() ? "What you get wrong most" : "What you get wrong, and a skill test"),
       body: () => [weak.length ? lines(weak.map((l) => line(l.title, l.detail, null, () => play(D.drill(l.drill))))) : h("p.soft", "No weakness is proven yet. Your answers in today's session and in Endless will show one."), o.tests] },
     { id: "one", art: "goal", name: "One kind of decision", text: () => "Pick one situation, play only that", cls: ".morerow", body: () => (drawGoals(), h("div.pr-more-body", nav, list)) },
     { id: "whole", art: "play", name: "Whole hands", text: () => "To the river, bots, or a friend", body: () => [lines(whole().map(extra)), o.friends] },
@@ -125,11 +126,13 @@ export function chooser(o) {
     const fits = (...t) => words.every((w) => plain(t.join(" ").toLowerCase()).includes(plain(w)));
     const hits = [
       ...goals().flatMap((g) => g.drills.filter((d) => fits(d.name, d.blurb, g.name, g.find || "")).map((d) => row(d))),
-      ...[...whole(), ...skills(), ["Skill test", "How good are you, honestly?", () => go("practice", { mode: "skill" }), "level exam"]].filter(([t, w, , more]) => fits(t, w, more)).map(extra),
+      ...[...whole(), ...skills(), ...(skillShut() ? [] : [["Skill test", "How good are you, honestly?", () => go("practice", { mode: "skill" }), "level exam"]])].filter(([t, w, , more]) => fits(t, w, more)).map(extra),
       ...(o.hard && fits("Hard hands difficult", hardText()) ? [line("Hard hands", hardText(), null, o.startHard)] : []),
     ];
     note.textContent = hits.length ? `${hits.length} found` : "Nothing found";
-    fill(hitsBox, h("h3", hits.length ? `Found for "${at.q.trim()}"` : "Nothing by that name"), lines(hits) || h("p.soft", "Try another word, such as bluff, blind or river."));
+    // Somebody who looks for turns or rivers by name learns why there are none.
+    const late = lateBack() && words.some((w) => /^(turns?|rivers?|barrels?|probe)$/.test(w)) && lateBack();
+    fill(hitsBox, h("h3", hits.length ? `Found for "${at.q.trim()}"` : "Nothing by that name"), late && h("p.soft", late), lines(hits) || (!late && h("p.soft", `Try another word, such as bluff, blind or ${lateBack() ? "flop" : "river"}.`)));
   }
   const last = lately(o);
   show();

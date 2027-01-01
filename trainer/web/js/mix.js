@@ -10,7 +10,7 @@ import { analyse } from "./leaks.js";
 import { isBeginner, narrow, opening, within } from "./beginner.js";
 import { pairOf } from "./flop-pairs.js";
 import { MOST, roomFor } from "./daily.js";
-import { day } from "./util.js";
+import { day, sum } from "./util.js";
 import { flopNow, flopQuestion } from "./two-flop.js";
 import { endlessPart, whichNow, whichQuestion } from "./which-hand.js";
 
@@ -135,7 +135,9 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
   const instead = (c) => {
     const l = early();
     if (c !== "both" || hardness() === "hard" || narrow() || l.every((d) => open(d.id)) || open(choose(pr, recent, l).id) || random() >= STAKE.after) return 0;
-    return 1 + STAKE.street.findIndex(((t) => (x) => (t -= x) < 0)(random()));
+    // Only streets that are dealt at all (LATE_PARTS in trust.js).
+    const at = STAKE.street.map((x, i) => (after().some((d) => d.street === i + 1 && !d.multi) ? x : 0));
+    return 1 + at.findIndex(((t) => (x) => (t -= x) < 0)(random() * (sum(at) || 1)));
   };
   const after = () => left(within(DRILLS.filter((x) => x.street)));
   /** Can a spot like this missed one be dealt without solving? */

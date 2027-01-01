@@ -73,7 +73,7 @@ export async function drillTool(onSpec) {
       if (!v?.ok) throw new Error(`That drill does not work: ${v?.error || "it does not follow the format"} Correct it and call create_drill again.`);
       shown++;
       onSpec(v.spec || raw);
-      const says = m.sureSays?.(m.sureOf(v.spec || raw)) || "";
+      const says = m.sureSays?.(m.sureOf(v.spec || raw), v.spec || raw) || "";
       return { shown: true, name: (v.spec || raw).name, note: `The player sees a card with Start and Save. It has not started.${says && ` The card also says, because the setting Every kind of spot is off: "${says}" The player can still have all of it dealt.`}` };
     },
   };
@@ -99,7 +99,7 @@ export function drillCard(spec, by = "tutor", onStart) {
   const sure = h("p.soft", { hidden: true });
   drillsReady().then((m) => {
     const v = m?.validateSpec(spec);
-    const says = v?.ok && m.sureSays?.(m.sureOf(v.spec || spec));
+    const says = v?.ok && m.sureSays?.(m.sureOf(v.spec || spec), v.spec || spec);
     if (says) fill(sure, h("small", says)), (sure.hidden = false);
   });
   return h("div.drillcard",

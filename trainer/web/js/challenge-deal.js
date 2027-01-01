@@ -8,16 +8,21 @@ import { noLonger } from "./guessed-answers.js";
 import { attempt } from "./model.js";
 import { preflop } from "./engine.js";
 import { lookOf } from "./habits.js";
-import { SURE } from "./trust.js";
+import { SURE, drillShut } from "./trust.js";
 import { json } from "./files.js";
 import { NEWER } from "./menu.js";
 
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
+/** A street of the ten: the drills of it that may be dealt; while none of a turn or river may (LATE_PARTS in trust.js) a flop takes its place. */
 const STREET = { pre: ["open", "bb-defend"], flop: ["cbet-ip", "vs-cbet", "vs-raise"], turn: ["turn-barrel", "turn-defence", "turn-probe"], river: ["river-call", "river-bet"] };
+const open = (street) => STREET[street].some((id) => !drillShut(id));
+const dealt = (l) => l.map((street) => (open(street) ? street : "flop"));
+/** Can turns or rivers be had at all? */
+export const hasLate = () => open("turn") || open("river");
 /** The streets of the ten, in order. A turn or river is solved while the hand before it is played, so two of them seldom follow each other. */
 export const MAKE = {
-  all: ["pre", "flop", "turn", "pre", "river", "flop", "turn", "pre", "river", "flop"], pre: Array(LENGTH).fill("pre"), flop: Array(LENGTH).fill("flop"),
-  late: Array.from({ length: LENGTH }, (_, i) => (i % 2 ? "river" : "turn")), hard: ["pre", "flop", "flop", "turn", "flop", "pre", "flop", "river", "flop", "flop"],
+  all: dealt(["pre", "flop", "turn", "pre", "river", "flop", "turn", "pre", "river", "flop"]), pre: Array(LENGTH).fill("pre"), flop: Array(LENGTH).fill("flop"),
+  late: dealt(Array.from({ length: LENGTH }, (_, i) => (i % 2 ? "river" : "turn"))), hard: dealt(["pre", "flop", "flop", "turn", "flop", "pre", "flop", "river", "flop", "flop"]),
 };
 
 /** May a decision be one of the ten? Only what Practice may grade for sure (trust.js), whatever the player has turned on; no hand of an estimate, a rare line or more than two players after the flop. */
@@ -38,7 +43,7 @@ export const dealing = () => ({ avoid: new Set(), flops: [], hards: 0, spent: ne
 export async function dealOne(what, street, so, { signal, last } = {}) {
   // A street that has nothing just now is replaced by one that needs no solving.
   for (let go = 0; go < 40; go++) {
-    const ids = STREET[go < 12 ? street : go % 2 ? "flop" : "pre"].filter((id) => !so.spent.has(id) && (what !== "hard" || canHard(drill(id))));
+    const ids = STREET[go < 12 ? street : go % 2 ? "flop" : "pre"].filter((id) => !drillShut(id) && !so.spent.has(id) && (what !== "hard" || canHard(drill(id))));
     if (!ids.length) continue;
     const id = pick(ids);
     const d = await drill(id).make({ avoid: so.avoid, flops: so.flops, signal, level: 2, wide: false, stored: true, ...(what === "hard" && { hard: true }) }).catch((e) => {

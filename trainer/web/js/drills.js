@@ -13,7 +13,7 @@ import { alone } from "./third-man.js";
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { agreed, SHUT_SAY, deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine, byKind, byRanges, rangesSay } from "./model.js";
+import { agreed, SHUT_SAY, deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine, byKind, byRanges, rangesSay, isLate } from "./model.js";
 import { because, mainOf as mainPlay, meet } from "./because.js";
 import { turnParts } from "./why-parts.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
@@ -32,7 +32,7 @@ import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
-import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, checkedThree, onlySure, severalIn, sureLine } from "./trust.js";
+import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, checkedThree, onlySure, severalIn, sureLine, lateShut, lateState, lateBack, drillPart, drillShut } from "./trust.js";
 import { loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
@@ -43,7 +43,7 @@ import { isException, isRare, lookOf, lureOf, raiserOf, sayings, usualHere } fro
 import { sheetOf } from "./pre-sheet.js";
 import { leanIn } from "./lean.js";
 import { bothSides, lineFits, lineOf as studyLine, walkLine } from "./study-line.js";
-import { hinted, noLonger } from "./guessed-answers.js";
+import { hinted, lateGone, noLonger } from "./guessed-answers.js";
 import { MULTI_DRILLS, pots, potsIn, replayMulti, similarMulti, stockMulti } from "./multiway.js";
 import { openOf as openHand, turnedSay, withNever } from "./close-opens.js";
 
@@ -897,7 +897,7 @@ export async function flopAsks(entry, p, lead = false) {
       const [look, d] = looksAt(entry, v, [[c, h]], true)[0];
       const bad = {};
       for (const g of byKind(d)) {
-        const y = grade(d, g.i, { simple: true });
+        const y = grade(d, g.i, { simple: true, raw: true });
         if (counts(y)) bad[g.kind === "raise" && !v.toCall ? "bet" : g.kind] = 100 - y.score;
       }
       out.push({ c, w: v.reach[p][c] / top, bad, trivial: look.trivial, best: ((k) => (k === "raise" && !v.toCall ? "bet" : k))(kindOf(d.acts[mainPlay(d)])), hard: look.hard, check, steps });
@@ -907,7 +907,7 @@ export async function flopAsks(entry, p, lead = false) {
 }
 
 /** Can the app say why the best play is best here, in one clear reason? */
-const hasReason = async (d) => !!(await meet(d)) && !["none", "noise", "lean", "same", undefined].includes(because(d, mainPlay(d))?.code);
+const hasReason = async (d) => !!(await meet(d)) && (isLate(d) || !["none", "noise", "lean", "same", undefined].includes(because(d, mainPlay(d))?.code));
 
 /* What late-pack.mjs works with to solve turns and rivers ahead, by the very rules of a deal here. */
 /** The flops and seats a drill deals. */
@@ -966,7 +966,7 @@ export async function lateDeal(entry, steps, c, drill, { why = true, how = {} } 
   const tree = await bookOf(entry);
   const p = (await solved(tree, steps, how)).player;
   const d = await postDecision(entry, steps, [...COMBOS[c]].reverse(), await walk(entry, steps, p, c, how), { drill });
-  if (d.proxy || d.rough || d.acts.some((_, i) => doubtful(d, i)) || (why && !(await hasReason(d))) || (why && drill === "how-much" && !saysSize(d))) return null;
+  if (d.proxy || d.rough || d.acts.some((_, i) => doubtful(d, i, true)) || (why && !(await hasReason(d))) || (why && drill === "how-much" && !saysSize(d))) return null;
   d.hard = hardnessOf(d);
   return d;
 }
@@ -1163,7 +1163,7 @@ async function postflopDeal(what, opt) {
       }
       if (d.proxy || d.rough) continue;
       if (what.ok && !what.ok(d)) continue;
-      if (keeps(what) && (d.view.agree ? doubtful(d) : d.acts.some((_, i) => doubtful(d, i)))) continue; // the solution contradicts itself for this hand
+      if (keeps(what) && (d.view.agree ? doubtful(d) : d.acts.some((_, i) => doubtful(d, i, true)))) continue; // the solution contradicts itself for this hand
       if (easy && !clearHand(d, clear) && sought++ < (v.street === 1 ? 12 : 2)) {
         go--;
         continue;
@@ -1551,6 +1551,11 @@ for (const d of [...ALL, ...LATE]) {
   if (SHUT.has(d.id)) Object.assign(d, { available: false, error: SEVERAL_SHUT });
   else if (d.least) Object.defineProperty(d, "available", { get: () => bigNow() !== false, enumerable: true }); // unknown until the charts have loaded; make() waits for them
   else if (d.lines) d.available = d.lines.length > 0;
+  else if (drillPart(d.id)) {
+    // Closed by LATE_PARTS in trust.js, but for who asks for every kind of spot: who does gets these without a grade. But which size is right can only be asked where a size has a grade.
+    const shut = () => (onlySure() || d.sizes) && drillShut(d.id);
+    Object.defineProperties(d, { available: { get: () => !shut() && (d.packed ? readyIds().has(d.id) : !known || sidesNow(d).length > 0), enumerable: true }, error: { get: () => (shut() ? lateBack() : undefined), enumerable: true } });
+  }
   else if (d.packed) Object.defineProperty(d, "available", { get: () => readyIds().has(d.id), enumerable: true });
   else Object.defineProperty(d, "available", { get: () => !known || sidesNow(d).length > 0, enumerable: true }); // the same: unknown until the list is here
 }
@@ -1561,6 +1566,13 @@ for (const d of [...ALL, ...LATE]) {
     const { plan } = d;
     const flop = { ...plan, street: [1] };
     Object.defineProperty(d, "plan", { get: () => (held(id) ? flop : plan), enumerable: true });
+  }
+  // These have turns among their flops. While turns have no grades (LATE_PARTS in trust.js) they are dealt only to who asks for every kind of spot.
+  for (const id of ["draws", "vs-raise"]) {
+    const d = ALL.find((x) => x.id === id);
+    const { plan } = d;
+    const flop = { ...plan, street: [1] };
+    Object.defineProperty(d, "plan", { get: () => (onlySure() && lateShut(2) ? flop : plan), enumerable: true });
   }
   // One kind of 4-bet pot is graded, CO against BTN. By the charts it comes up in 0.10% of hands, the graded 3-bet pots together in 1.76%; times the pot that is a tenth of their weight (bot/eval/FOURBET-AGREE.md).
   const four = ALL.find((x) => x.id === FOUR);
@@ -1689,6 +1701,7 @@ export function sureOf(s) {
   const stacks = s.stacks || [100];
   const deep = stacks.includes(100);
   let [all, sure] = [0, 0];
+  if (specShut(s)) return "none";
   if (s.street === "preflop") {
     const l = specLines(s);
     [all, sure] = [l.length, l.filter((x) => sureLine(x.line, { n: x.n })).length];
@@ -1696,7 +1709,9 @@ export function sureOf(s) {
   return !deep || !sure ? "none" : sure === all && stacks.length === 1 ? "all" : "some";
 }
 /** What a player is told about that before the drill begins, "" when there is nothing to say. */
-export const sureSays = (sure) => (!onlySure() || sure === "all" ? "" : sure === "none" ? "These spots are not among the most reliable ones. Our answers there are rougher." : "Only the most reliable spots of this drill are dealt.");
+/** Does a description ask for nothing but a street without grades (LATE_PARTS in trust.js)? */
+const specShut = (s) => ({ turn: ["turn"], river: { check: ["open"], bet: ["facing"], raise: ["facing"] }[s?.facing] || ["open", "facing"] })[s?.street]?.every((p) => lateState(p) === "off") || false;
+export const sureSays = (sure, spec) => (specShut(spec) ? `${lateBack()} Until then you see the solver's play after your answer, without a grade.` : !onlySure() || sure === "all" ? "" : sure === "none" ? "These spots are not among the most reliable ones. Our answers there are rougher." : "Only the most reliable spots of this drill are dealt.");
 
 /** Check a drill description and fill in what follows from it. `error` says in words what is wrong. */
 export function validateSpec(input) {
@@ -2066,6 +2081,7 @@ export function isSure(a) {
     const x = readPreKey(k);
     return !x.stacks && sureLine(x.line, { n: x.players, stack: x.stack }) && mayDeal(a);
   }
+  if (a.s > 1 && lateGone(a)) return false;
   const live = lineOf(id);
   const voted = live ? libraryId(live) : id;
   if (a.s === 1 && hasAgreed(voted) && SURE.has(agreeDrill(voted))) return true;
@@ -2347,9 +2363,9 @@ const KEEN = 0.4;
 const LATE_PLAY = { tries: [0, 3, 10], ms: 500, slow: 400, folds: 0.5, mixed: 0.8, share: 0.15 };
 /** What a decision of turn or river asks: {sure: the solver's play has a grade, right: its kind, trap: another kind of play is surely wrong}. */
 function askOf(d) {
-  const top = grade(d, mainPlay(d), { simple: true });
+  const top = grade(d, mainPlay(d), { simple: true, raw: true });
   const sure = counts(top) && top.score === 100;
-  return { sure, right: kindOf(d.acts[mainPlay(d)]), trap: sure && byKind(d).some((g) => ((x) => counts(x) && x.score < 100)(grade(d, g.i, { simple: true }))) };
+  return { sure, right: kindOf(d.acts[mainPlay(d)]), trap: sure && byKind(d).some((g) => ((x) => counts(x) && x.score < 100)(grade(d, g.i, { simple: true, raw: true }))) };
 }
 /** A hand in progress. `at` is the node the opponent's cards are dealt from. */
 function playFrom(entry, p, hc, at, fair = false, via = null, late = false, ends = false) {
