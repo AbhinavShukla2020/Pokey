@@ -1,4 +1,4 @@
-// What stands open under a right answer on a phone, and how often it is only a rule: nice -n 15 node trainer/test/tutor/right-words.mjs [how many] [seed]   LIST=1 prints each one, CHECK=1 holds every open sentence against the solution
+// What stands open under a right answer on a phone, and how often it is only a rule: nice -n 15 node trainer/test/tutor/right-words.mjs [how many] [seed]   LIST=1 prints each one
 // Deals what an ordinary player gets (pokeyAllSpots false) and answers with the solver's main play.
 globalThis.pokeyAllSpots = false;
 const { cards: C, drills: D, load, model: M, stop } = await import("./app.mjs");
@@ -29,7 +29,7 @@ for (let k = 0; k < +n; k++) {
   if (!p) { add("no plain words"); continue; }
   const [lead, later] = opened(p, false);
   const l = lookOf(d);
-  const kind = p.short === undefined ? (p.lure ? "habit named" : "whole reason") : lead ? "one sentence" : "ONLY A RULE";
+  const kind = p.short === undefined ? (p.lure ? "habit named" : "whole reason") : lead ? "reason at a glance" : "ONLY A RULE";
   add(kind);
   add(`${kind}, ${d.street ? "after" : "before"} the flop`);
   if (!lead) bare++, add(`  only a rule: ${d.street ? "flop+" : "pre"} ${M.kindOf(d.acts[i])} ${p.code}${l.trivial ? " trivial" : ""}`);
