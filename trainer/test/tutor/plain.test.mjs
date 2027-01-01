@@ -290,7 +290,7 @@ test("a wrong fold first in is not answered with a rule that asks for better han
   assert.ok([...tips.raise].some((t) => /the better your hand must be|from (?:UTG|every seat)/.test(t)), "after a raise it is about seats: " + [...tips.raise].join(" | "));
 });
 
-test("a right answer on a hand the habits get wrong begins with the play they make, and a plain one is one sentence", async () => {
+test("a right answer on a hand the habits get wrong begins with the play they make, and a plain one is its reason at a glance", async () => {
   const at = async (line, cards) => { const d = await decision(line, cards); await drills.rangeEquity(d); return [d, await preTruth(d), model.mainOf(d)]; };
   const [d, t, i] = await at("pf|f f", "Kd9d");
   const p = why(d, i).plain;
@@ -301,8 +301,23 @@ test("a right answer on a hand the habits get wrong begins with the play they ma
   assert.equal(ok("Folding feels safe because K9s looks weak, but a raise wins the blinds right there nine times in ten."), false);
   assert.equal(ok("Calling is tempting because K9s looks good enough, but it is mostly better hands that go on."), false);
   const [e, , j] = await at("pf|", "7d2c");
-  assert.equal(why(e, j).plain.short, "", "nobody opens 72");
+  assert.match(why(e, j).plain.short, /players still have to act behind you, and somebody goes on .*\. That is mostly with hands that are ahead of 72o\./, "nobody opens 72, and still it says why");
   assert.ok(why(e, j).plain.text.length > 40, "the whole reason is still there");
+});
+
+test("after a right answer a reason stands open, never a rule alone, and no sentence without the one it leans on", () => {
+  let n = 0;
+  for (const { d, t } of all) {
+    const p = why(d, t.at).plain;
+    if (p?.short === undefined) continue;
+    n++;
+    assert.ok(p.short.length > 30, `${p.short}|${p.text}`);
+    assert.ok(p.short.length <= 340, p.short);
+    assert.doesNotMatch(p.short, /^(?:It|They|That|This|And|So|But)\b/);
+    for (const s of p.short.split(/(?<=[.!?]) (?=[A-Z0-9])/).slice(1)) if (/^(?:It|They|That|But)\b/.test(s)) assert.ok(p.text.includes(p.short.slice(Math.max(0, p.short.indexOf(s) - 25), p.short.indexOf(s) + s.length)), `"${s}" follows what it followed: ${p.text}`);
+    assert.doesNotMatch(p.more, /^(?:So check|Just call)[^.]*\.$/);
+  }
+  assert.ok(n > 10, `${n} plain hands`);
 });
 
 test("a price that is missed by less than the count can tell is not the reason", async () => {

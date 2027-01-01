@@ -115,7 +115,7 @@ function handFor(page, avoid, hard, rate = FOLDS) {
   }
   const folds = looks.map((l) => l?.best === "fold");
   // The folds that come are mostly ones somebody would think about.
-  folds.forEach((f, k) => f && looks[k].trivial && (w[k] *= 0.15));
+  folds.forEach((f, k) => f && looks[k].trivial && (w[k] *= 0.03));
   const [f, p] = [sum(w.filter((_, k) => folds[k])), sum(w.filter((_, k) => !folds[k]))];
   if (f && p) folds.forEach((x, k) => x && (w[k] *= (rate / (1 - rate)) * (p / f)));
   return draw(w);

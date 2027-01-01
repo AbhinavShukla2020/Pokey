@@ -232,7 +232,7 @@ export async function show(el, opt = {}) {
       back.disabled = !undo.length;
       clear.disabled = s.blank > 0.995;
     }
-    const views = h("div.rp-views", { "data-view": view }, h("div.rp-kinds", h("ul", rows.map((r) => r.el))), h("div.rp-chart", grid, brushes));
+    const views = h("div.rp-views", { "data-view": view }, h("div.rp-kinds", h("ul", rows.map((r) => r.el))), h("div.rp-chart", grid, brushes, h("p.rp-key.soft", notIn())));
     fill(body, situation(x, l, names, l.mix ? "Bet, check, or some of both?" : "What does each hand do?"),
       h("div.rp-tools", h("div.rp-tab", seg([["quick", "Quick"], ["kinds", "Sizes"], ["chart", "By hand"]], view, (v) => {
         const other = quick !== (v === "quick"); // without sizes it is another question
@@ -243,6 +243,8 @@ export async function show(el, opt = {}) {
     draw();
   }
   let view = "quick";
+  /** What a gray square is, beside every chart of this page. */
+  const notIn = () => h("span.rp-not", { title: "Folded or played another way earlier, or a card of it is on the board" }, h("i"), h("span", "Not in range here"));
 
   function situation(x, l, names, question) {
     return h("header.rp-spot", cardRow(l.board), h("div", h("p.rp-title.soft", `${names[0]} vs ${names[1]}, ${x.e.pot_type}${x.e.note ? `, ${x.e.note}` : ""}`), h("p.rp-story", storyOf(x.e, x.s, names)), question && h("h2", question)));
@@ -316,7 +318,7 @@ export async function show(el, opt = {}) {
     const sides = h("dl.rp-sides", [["You", r.mix], ["Solver", r.solver]].map(([t, m]) => h("div", h("dt", t), h("dd", mixLine(m, acts, l.pot)))));
     function chart() {
       grid.paint();
-      key.textContent = only ? "Only the hands of that mistake are lit." : look === "cost" ? "The redder, the more the hand gave up. Tap one for its numbers." : look === "you" ? "What you chose." : "How often the solver does each. Tap a hand for its numbers.";
+      fill(key, h("span", only ? "Only the hands of that mistake are lit." : look === "cost" ? "The redder, the more the hand gave up. Tap one for its numbers." : look === "you" ? "What you chose." : "How often the solver does each. Tap a hand for its numbers."), " ", notIn());
     }
     const tabs = seg([judged && ["cost", "What it cost"], ["you", "You"], ["solver", "Solver"]].filter(Boolean), look, (v) => ((look = v), chart()), "Chart");
     /** One square: every suit of it with what was done and what it is worth. Suits that are played alike stand together. */
