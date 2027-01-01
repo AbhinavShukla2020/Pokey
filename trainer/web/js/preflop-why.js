@@ -404,7 +404,7 @@ function calling(d, m, r, out) {
   const o = openOf(d);
   const call = d.acts.findIndex((a) => a.t === "c");
   if (d.ev && d.ev[call] > TELL) return out("earns", `A call earns ${two(d.ev[call])} bb when the hand is played to the end, although the price alone falls ${short}: ${equal}. This hand wins more after the flop than its equity says.`, [["implied", "Some hands seldom win, but win big pots when they hit. They can call for a little less than the price asks."]]);
-  return out("short", o?.side === "call" && o.how === "clear" ? `A call earns more than a fold here, although the price alone falls ${short}: ${equal}. Played out on many flops, this hand wins enough after the flop to make up for that.` : `The price alone falls ${short}: ${equal}. So a call lives on what you win after the flop.${d.ev || o ? "" : " The chart calls, but how much that is worth it does not say."}`, tips.slice(0, 1));
+  return out("short", o?.side === "call" && o.how === "clear" ? `A call earns more than a fold here, although the price alone falls ${short}: ${equal}. Played out on many flops, this hand wins enough after the flop to make up for that.` : `The price alone falls ${short}: ${equal}. So a call lives on what you win after the flop.${d.ev || o ? "" : " The chart calls, but how much that is worth it does not say."}`, [["beyond the price", "Equity and price are only the start: a call can also win more money after the flop, or lose more."]]);
 }
 
 /** One more fact, when there is one. */

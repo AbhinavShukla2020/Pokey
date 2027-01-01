@@ -1247,7 +1247,7 @@ export function calledWrong(m, d, i, { simple } = {}) {
   return short > 0 && (g.grade === "inaccuracy" && mine.reduce((n, j) => n + d.freq[j], 0) < 0.001 ? "mistake" : g.grade) === (/small/.test(m[0]) ? "inaccuracy" : /big/.test(m[0]) ? "blunder" : "mistake") && /very likely/.test(m[0]) === (!!d.multi && d.street === 1);
 }
 /** "Raising is probably a little better here ...": the hand is marked close for this seat, table, size and depth, and the player did the other thing. */
-export const NEAR = /^(?:(Raising|Folding) is probably a little better here, and (raising|folding) costs next to nothing|(Either way) is fine here: as far as we can measure, raising and folding come out about the same|This one is close: our chart always (raise|fold)s it, but as far as we can measure, (raising|folding) costs next to nothing|(Not sure): our chart (raise|fold)s this hand more often but does both, and we could not measure it exactly enough to say which is better|The (raise|fold) is the play to learn here, though we could not measure this hand exactly enough to call the (raise|fold) wrong)\.$/;
+export const NEAR = /^(?:(Raising|Folding) is probably a little better here, and (raising|folding) costs next to nothing|(Either way) is fine here: raising and folding come out about the same|This one is close: a (raise|fold) is the usual play, but (raising|folding) costs next to nothing|(Not sure): a (raise|fold) is the more usual play, but which of the two is better is not known|The (raise|fold) is the play to learn here, but that is not sure enough to call the (raise|fold) wrong)\.$/;
 /** "Our chart folds this 93% of the time, but a more exact check found the raise slightly better." */
 /** The play to learn is not the chart's own: what to do, how sure that is, and which play charts show. */
 export const TURNED = /^A (fold|call|raise) (is better|is probably a little better|does better) here(?: against (this 3-bet)| against a raise to (\d(?:\.\d)?) bb)?( as far as we can tell|, and that is well checked|), even if a chart shows a (fold|call|raise|3-bet)\.$/;
@@ -1367,9 +1367,9 @@ function calledUp(side, to, d) {
   const [r, t] = [measuredBB(d), upCount(d)];
   return sizeNamed(to, d) && !!r && !!t && t.behind && t.firm && t.share >= 10 && sideBB(r) === "raise" && sideFor(d, r) === side;
 }
-const BB_NEAR = /^(?:(Calling|Folding) is probably a little better here, but (calling|folding) is too close to call wrong|(Calling|Folding) (is too close) to call wrong here|(Either way is fine) here: as far as we can measure, calling and folding come out about the same|This one is close: our chart never (call|fold)s it, but as far as we can measure, (calling|folding) comes out about the same|Not sure: our chart (call|fold)s this hand( more often|), but we could not measure it exactly enough to call the (call|fold) wrong)\.$/;
+const BB_NEAR = /^(?:(Calling|Folding) is probably a little better here, but (calling|folding) is too close to call wrong|(Calling|Folding) (is too close) to call wrong here|(Either way is fine) here: calling and folding come out about the same|This one is close: a (call|fold) is the usual play, but (calling|folding) comes out about the same|Not sure: a (call|fold) is the (more |)usual play, but that is no proof that a (call|fold) is wrong here)\.$/;
 export function calledNearBB(text, d, i) {
-  const [, better, other, less, , either, never, free, does, more, not] = BB_NEAR.exec(text);
+  const [, better, other, less, , either, usual, free, does, more, not] = BB_NEAR.exec(text);
   const r = measuredBB(d);
   const g = model.grade(d, i);
   if (!r || !(g.tied || g.score === 100) || model.isAggro(d.acts[i])) return false;
@@ -1381,7 +1381,7 @@ export function calledNearBB(text, d, i) {
   if (better) return is(better) && !is(other) && (side === "call") === (v > 0) && (note === "borderline" || Math.abs(v) >= Math.max(0.02, e / 2));
   if (less) return !is(less) && note === "borderline" && mark === side && (c > f) !== (side === "call");
   if (does) return is(does) && !is(not) && e > 0.2 && !!more === both;
-  return (e <= 0.2 || note === "either") && (either ? both : !is(never) && !is(free) && !both);
+  return (e <= 0.2 || note === "either") && (either ? both : is(usual) && !is(free) && !both);
 }
 function calledBlind(side, does, slightly, to, d) {
   const r = measuredBB(d);

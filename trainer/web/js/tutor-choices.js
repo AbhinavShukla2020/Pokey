@@ -15,7 +15,7 @@ import { Gone, matchAct } from "./tutor-spot.js";
 import { frame } from "./tutor-pictures.js";
 import { levelOf, recordOf, sayUp, threeBetOf, unmeasured } from "./bb-exact.js";
 import { MARK_SAY, NO_MARK, rareSay } from "./how-exact.js";
-import { byCheck, openOf, openSay, roleOf, saidShare, turnedSay } from "./close-opens.js";
+import { certainty, openOf, openSay, roleOf, saidShare, turnedSay } from "./close-opens.js";
 
 const low = (t) => t[0].toLowerCase() + t.slice(1);
 const share = (x) => (x > 0 && x < 0.01 ? "<1%" : pct(x));
@@ -54,7 +54,7 @@ export async function sideBySide(d, i, j) {
   const names = two.map((k) => label(d, k));
   const rows = [];
   const put = (id, text, cells) => cells.some((x) => x !== null) && rows.push({ id, label: text, cells: cells.map((x) => x ?? "") });
-  put("freq", d.freq.words ? byCheck(d) : d.marks ? "One of the two solutions does it" : "The solver does it", two.map((k) => saidShare(d.freq, k, share) || "worse"));
+  put("freq", d.freq.words ? certainty(d) : d.marks ? "One of the two solutions does it" : "The solver does it", two.map((k) => saidShare(d.freq, k, share) || "worse"));
   if (d.ev) put("ev", "Worth", two.map((k) => `${d.ev[k].toFixed(2).replace("-", "\u2212")} bb`));
   const facts = [];
   let what = "";
@@ -128,12 +128,12 @@ export async function sideBySide(d, i, j) {
   } else if (d.freq.words) {
     const o = openOf(d);
     close = o?.how === "lean";
-    verdict = o ? [openSay(o), turnedSay(o)].filter(Boolean).join(" ") : `${cap(doing(d, two[hi]))} is the better play by a more exact check than our chart.`;
+    verdict = o ? [openSay(o), turnedSay(o)].filter(Boolean).join(" ") : `${cap(doing(d, two[hi]))} is the better play here.`;
   } else if (!d.ev) {
     close = Math.min(d.freq[i], d.freq[j]) >= 0.15;
     const g = grade(d, two[lo]); // the grade under the answer names this cost, so it is known here too
     const known = !close && counts(g) && two[hi] === mainOf(d) ? g.loss : 0;
-    verdict = close ? `The solver mixes the two, so neither is a mistake. What the difference is worth is not known here.` : `The solver prefers ${doing(d, two[hi])}: ${share(d.freq[two[hi]])} against ${share(d.freq[two[lo]])}. ${known > 0 ? `By a more exact check, ${doing(d, two[lo])} costs about ${known.toFixed(2)} bb.` : "What the other one costs is not known here."}`;
+    verdict = close ? `The solver mixes the two, so neither is a mistake. What the difference is worth is not known here.` : `The solver prefers ${doing(d, two[hi])}: ${share(d.freq[two[hi]])} against ${share(d.freq[two[lo]])}. ${known > 0 ? `${cap(doing(d, two[lo]))} costs about ${known.toFixed(2)} bb.` : "What the other one costs is not known here."}`;
   } else {
     const gap = d.ev[two[hi]] - d.ev[two[lo]];
     close = tooClose(d, i, j);

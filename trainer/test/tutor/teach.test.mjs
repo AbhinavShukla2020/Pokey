@@ -49,7 +49,7 @@ test("side by side: a first raise that was measured has the cost its grade names
   const { loss } = model.grade(d, fold);
   assert.ok(!d.ev && loss > 0.05);
   const { verdict } = await X.sideBySide(d, fold, X.other(d, fold));
-  assert.ok(verdict.includes(`By a more exact check, folding costs about ${loss.toFixed(2)} bb.`), verdict);
+  assert.ok(verdict.includes(`Folding costs about ${loss.toFixed(2)} bb.`), verdict);
   assert.doesNotMatch(verdict, /not known/);
 });
 test("side by side: a small gap is never called a loss", () => {
