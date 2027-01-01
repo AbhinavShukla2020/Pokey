@@ -17,7 +17,7 @@ const sum = (l) => l.reduce((a, b) => a + b, 0);
 
 /** Is the reason for the bet true? Counted from the solution alone. */
 async function holds(d, i, text) {
-  const m = /^(?:Betting|Raising) is right[^.]*\.(?: Only your size is wrong\.)? (Most hands that stay in|Your (?:bet|raise) makes many better|\S+ folds often enough)/.exec(text)?.[1];
+  const m = /^(?:Betting|Raising) is right.*\. (Most hands that stay in|Your (?:bet|raise) makes many better|\S+ folds often enough)/.exec(text)?.[1];
   if (!m) return true;
   const v = d.view, mine = D.strength([...d.hero.cards, ...d.board]), told = [];
   for (const j of d.acts.map((_, k) => k).filter((k) => d.acts[k].t === d.acts[i].t)) {
