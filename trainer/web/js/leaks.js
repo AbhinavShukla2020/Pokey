@@ -299,6 +299,7 @@ export function analyse(sessions) {
   const all = flatten(sessions);
   const table = (f, name = (k) => k) => [...groupBy(all, f)].map(([id, l]) => ({ id, name: name(id, l), last: l[l.length - 1].t, ...stat(l) })).sort((a, b) => !!a.hard - !!b.hard || a.score - b.score || b.n - a.n);
   const gone = overcome(all, sessions); // by a re-test
+  const every = flatten(sessions, { all: true });
   const many = crowd(all, drillWeights, gone);
   const costs = costsOf(all);
   const { leaks, signs, fixed } = findLeaks(all, many, gone, costs);
@@ -316,7 +317,8 @@ export function analyse(sessions) {
     tendencies: tendencies(all, leaks),
     before: costs.before,
     leaks, signs, fixed, moods: [...moods(all), trusting(all)].filter(Boolean), crowd: many,
-    lean: leanIn(flatten(sessions, { all: true })),
+    lean: leanIn(every),
+    gone: every.filter((h) => h.guess && counts(h.g)).length, // had a grade once and have none now
     trend: trendOf(all),
     preflop: preflopMap(all),
     mistakes: worst(all),
@@ -358,6 +360,7 @@ export function analysisFacts(a) {
   const small = (n) => (n < 30 ? " (small sample)" : "");
   const row = (x) => `${x.name}: ${x.score} out of 100 over ${plural(x.n, "spot")}${ev(x)}${small(x.n)}`;
   const out = [`${plural(a.hands, "answered spot")} in total. Average score ${a.score} out of 100${ev(a)}. 100 means the solver would play it that way; big blinds lost are counted after the flop only.`];
+  if (a.gone) out.push(`${plural(a.gone, "more answer")} stored from before ${a.gone === 1 ? "counts" : "count"} for nothing: the app took the grades of such spots back because they did not pass its check, above all turns and rivers against one player. So where a score, a weakness or the plan is not what it was, that is no sign that the player has changed.`);
   if (a.tough?.inAll) out.push("Nearly all of these were hard hands, which simple rules get wrong. A low average is usual there and says little about how the player does otherwise.");
   else if (a.tough) out.push(`Hard hands, which simple rules get wrong, are left out of every average here and have their own: ${a.tough.score} out of 100 over ${plural(a.tough.n, "spot")}. A lower score there is usual and no sign of getting worse.`);
   if (a.recent) out.push(`The last ${a.recent.n} spots score ${a.recent.score}, everything before them ${a.recent.before}. That compares unlike spots, so it is no sign of progress or decline by itself.`);

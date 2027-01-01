@@ -15,6 +15,7 @@ import { go, icon } from "./app.js";
 import { SURE, onlySure, lateBack, lateOwn } from "./trust.js";
 import { gradedLink } from "./graded.js";
 import { noTurn, shutTurn } from "./multiway-lib.js";
+import { recountNote } from "./recount.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, suggestDrills } from "./leaks.js";
 import { leanOf, leanSay, leanWord } from "./lean.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, goingSay, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
@@ -417,7 +418,7 @@ export async function show(el) {
 
   function thisWeek(act) {
     const g = goalDoc();
-    return weekView(act.days, day, { days: clamp(+settings().weekDays || 3, 1, 7), hands: Math.max(1, +settings().dailyGoal || 16) }, g && { name: g.name, p: focusProgress(all, g), now: topicOfSituation(g.place)?.id === (up?.focus || focus())?.id }, {
+    return weekView(act.days, day, { days: clamp(+settings().weekDays || 3, 1, 7), hands: Math.max(1, +settings().dailyGoal || 16) }, g && { name: g.name, p: focusProgress(all, g), now: topicOfSituation(g.place)?.id === (up?.focus || focus())?.id, shut: !!drills?.closed().has(drillFor(g.place).drill) }, {
       plan: (k, v) => setSetting(k, v), practise: () => practiseSkill(g.place), clear: () => store.remove("meta", "goal"),
     });
   }
@@ -663,11 +664,11 @@ export async function show(el) {
   function doubted(sessions) {
     const told = store.get("meta", "doubted")?.n || 0; // there may be more of them since: the line for turns came later, and those for sizes and rivers after it
     if (!fewer && !(told && store.get("meta", "doubted").turns > 2)) {
-      const before = guessedIn(sessions, 1);
-      fewer = sum(sessions.map((s) => (s.hands || []).filter((x) => GRADES[x?.g]?.score < 100 && x.s > 0 && noLonger(x) && !before(x)).length)) - told;
+      const [before, then] = [guessedIn(sessions, 1), guessedIn(sessions, 5)]; // those of January 2027 are told by recount.js
+      fewer = sum(sessions.map((s) => (s.hands || []).filter((x) => GRADES[x?.g]?.score < 100 && x.s > 0 && then(x) && !before(x)).length)) - told;
       if (fewer > 0) store.put("meta", "doubted", { kind: "regraded", n: told + fewer, turns: 3, start: Date.now() });
     }
-    return fewer > 0 && note(`${count(fewer, "older answer")} from after the flop no longer ${fewer === 1 ? "counts" : "count"} as wrong.`, `${lateBack() ? `${lateBack()} Until then answers there count for nothing, right or wrong. The same goes for flops that the big blind saw after a raise from UTG, HJ or CO. For some others there is another reason: ` : ""}Either the flop is not in our library, so who held what was only an estimate, or we are no longer sure enough that it was a mistake: the loss is too small, it was only the size of the bet, or the hands on that river are not known well enough. Nothing was deleted.`);
+    return fewer > 0 && note(`${count(fewer, "older answer")} from after the flop no longer ${fewer === 1 ? "counts" : "count"} as wrong.`, `Either the flop is not in our library, so who held what was only an estimate, or we are no longer sure enough that it was a mistake: the loss is too small, it was only the size of the bet, or the hands on that river are not known well enough. Nothing was deleted.`);
   }
 
   /** And for the big blind's answers to raises that were graded by the answers to 2.5 bb (otherRaise() in guessed-answers.js). Told once the lists for each size are there. */
@@ -711,7 +712,7 @@ export async function show(el) {
     const test = skillRow();
     if (!tests().done.length) test?.querySelector("small")?.remove(); // nothing found yet: the name says what it is
     // First how it goes, the biggest leak with one hand, and one button. Everything else is a row, and a row says more than its name only where something was found.
-    fill(body, !starting && [regraded(sessions), doubted(sessions), resized(sessions)],
+    fill(body, !starting && (recountNote(() => ((sig = ""), draw())) || [regraded(sessions), doubted(sessions), resized(sessions)]),
       h("section.find", lead(), next()),
       h("div.pg-more",
         piecesRow, piecesBox,

@@ -2,6 +2,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 globalThis.pokeyAllSpots = false;
+globalThis.pokeyLate ??= "on"; // turns and rivers stand for drills in general here (test/core/late-on.mjs)
 process.env.LISTED = "1";
 const { drills, load, stop } = await import("./app.mjs");
 const { SURE } = await load("trust.js");

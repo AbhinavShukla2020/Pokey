@@ -296,7 +296,7 @@ let pressed = null;
 
 const DAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /**
- * days: activity().days; plan {days, hands}; goal null or {name, p: focusProgress(), now: is it this week's plan}; act: {plan(k, v), practise(), clear()}
+ * days: activity().days; plan {days, hands}; goal null or {name, p: focusProgress(), now: is it this week's plan, shut: has practice no such spots for now}; act: {plan(k, v), practise(), clear()}
  * Counts what was done and never what was missed.
  */
 export function weekView(days, dayOf, plan, goal, act) {
@@ -311,9 +311,9 @@ export function weekView(days, dayOf, plan, goal, act) {
       h("p", met ? `${count(w.played, "day")} played, your aim for this week is met. Rest counts too.` : w.played ? `${count(w.played, "day")} played of the ${plan.days} you aim for.` : `Your aim is ${count(plan.days, "day")} a week, about ${plan.hands} spots each. Any day is fine.`),
       planOpen && h("div.wk-plan", step("Days a week", plan.days, 1, 7, 1, (v) => act.plan("weekDays", v)), step("Spots a day", plan.hands, 5, 300, 5, (v) => act.plan("dailyGoal", v))),
       goal && h("div.wk-goal", h("b", `${goal.now === false ? "Your goal, for another week" : "Your goal, and this week's work"}: ${goal.name[0].toLowerCase() + goal.name.slice(1)}`),
-        h("p.soft", p.n < MIN_SKILL ? `${count(p.n, "spot")} since you chose it. After ${MIN_SKILL} you will see how it is going.`
+        h("p.soft", goal.shut ? "We deal none of these spots for now, since our grades there did not pass our check. Your goal can wait here, or you drop it." : p.n < MIN_SKILL ? `${count(p.n, "spot")} since you chose it. After ${MIN_SKILL} you will see how it is going.`
           : `${per(p.per100)} ${p.unit === "hands" ? "of 100 off the solver's play" : "bb per 100"} over ${count(p.n, "spot")} since you chose it, ${per(p.before)} before.${p.better ? " Good enough to pick the next one." : p.sure === "early" ? " Still an early sign." : ""}`),
-        h("div.wrap", h("button.btn.small", { type: "button", onclick: act.practise }, "Practise it"), h("button.btn.small.quiet", { type: "button", onclick: act.clear }, p.better ? "Finish this goal" : "Drop it"))));
+        h("div.wrap", !goal.shut && h("button.btn.small", { type: "button", onclick: act.practise }, "Practise it"), h("button.btn.small.quiet", { type: "button", onclick: act.clear }, p.better ? "Finish this goal" : "Drop it"))));
   };
   draw();
   // The page is drawn anew when a setting changes, so the finger stays on the button it was on.
