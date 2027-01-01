@@ -1,5 +1,5 @@
 // Three weeks of 30 to 100 hands a day, by players of whom it is known how they change: what do Home, Progress and the plan tell them after one, two and three weeks, and is it true?
-//   POOL=<file from deal-pool.mjs, dealt with SURE_ONLY=1> SURE_ONLY=1 [SEED=1] [DAYS=21] nice -n 15 node trainer/test/progress/weeks.mjs [players each] [name;name] [--read: print one player's words]
+//   POOL=trainer/test/progress/pool-sure.jsonl.gz SURE_ONLY=1 [SEED=1] [DAYS=21] nice -n 15 node trainer/test/progress/weeks.mjs [players each] [name;name] [--read: print one player's words]
 import { rng } from "../core/shim.mjs";
 import { live } from "./players.mjs";
 import { poolOf } from "./run.mjs";

@@ -1,5 +1,8 @@
 // What a made-up player of three weeks reads on Home and Progress (weeks.mjs), at the size of a phone and of a desk.
-//   NODE_PATH=<playwright>/node_modules URL=http://localhost:8397/ [POOL=file SURE_ONLY=1] [SHOTS=dir] node weeks.test.cjs
+//   NODE_PATH=<playwright>/node_modules URL=http://localhost:8123/ [POOL=file, dealt with SURE_ONLY=1] [SHOTS=dir] node weeks.test.cjs
+// The spots are those practice deals unless asked for all (pool-sure.jsonl.gz, from deal-pool.mjs). With pool.jsonl.gz it is another story: most of its river bets come with three or more players
+// in the pot, where the habit goes on under the name of folding too much with many players, and Progress rightly does not say that it no longer stands out.
+process.env.SURE_ONLY = "1";
 const { chromium } = require("playwright");
 const url = process.env.URL || "http://localhost:8123/";
 let failed = 0;
@@ -9,7 +12,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const { poolOf } = await import("./run.mjs");
   const { loadApp } = await import("./the-app.mjs");
   const X = await import("../../web/js/leak-then.js");
-  const [pool, app] = [await poolOf(process.env.POOL), await loadApp()];
+  const [pool, app] = [await poolOf(process.env.POOL || new URL("pool-sure.jsonl.gz", `file://${__dirname}/`)), await loadApp()];
   const players = ["better, on harder hands each week", "stopped folding rivers after a week", "does not change, with a leak"].map((name) => {
     const r = threeWeeks(name, app, X, pool, +process.env.SEED || 9007, { every: 99 });
     const by = Date.now() - 36e5 - r.sessions.at(-1).hands.at(-1).t;
