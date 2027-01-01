@@ -101,3 +101,57 @@ test("the cards named for the turn do what is said, counted again card by card",
   }
   assert.ok(said >= 4, `${said} told`);
 });
+
+test("a flop that rests is never asked about, in any suits", async () => {
+  const random = rng(31);
+  const key = (b) => b.slice(0, 3).map((c) => c >> 2).sort().join();
+  const [past, had] = [[], new Set()];
+  for (let k = 0; k < 40; k++) {
+    const [a] = await B.betPair({ random, flops: past });
+    assert.ok(!had.has(key(a.board)), `${a.flop} again`);
+    had.add(key(a.board));
+    past.push(a.flop);
+  }
+});
+
+test("Endless begins some of its pairs with two sizes of a bet, and both hands of a pair come one after the other", async () => {
+  const [X, settings] = [await import("../../web/js/mix.js"), await import("../../web/js/settings.js")];
+  settings.setSetting("endless", "post");
+  const random = rng(11);
+  const was = Math.random;
+  Math.random = random;
+  try {
+    const mix = X.endlessMix({ random });
+    const signal = new AbortController().signal;
+    const [avoid, seen, n] = [new Set(), [], { sizes: 0, flops: 0 }];
+    for (let k = 0; k < 160 && !(n.sizes > 0 && n.flops > 0); k++) {
+      const d = await mix.source({ avoid, flops: seen, turns: new Set(), signal, fast: false });
+      if (d.kind === "question") continue;
+      if (d.pair) {
+        n[d.pair.sizes ? "sizes" : "flops"]++;
+        assert.ok([...avoid].at(-1) === d.pair.first.sig, "right after its first hand");
+        assert.ok(d.pair.sizes ? d.drill === "vs-cbet" : ["vs-cbet", "vs-raise"].includes(d.drill));
+      }
+      avoid.add(d.sig);
+      seen.push(d.board.slice(0, 3).map(C.name).join(""));
+    }
+    assert.ok(n.sizes > 0 && n.flops > 0, JSON.stringify(n));
+  } finally { Math.random = was; }
+});
+
+test("who gets many wrong still gets hands that somebody misses, facing a flop bet", async () => {
+  const H = await import("../../web/js/habits.js");
+  const was = Math.random;
+  Math.random = rng(4);
+  try {
+    const [avoid, seen] = [new Set(), []];
+    let easy = 0;
+    for (let k = 0; k < 120; k++) {
+      const d = await D.drill("vs-cbet").make({ level: 1, avoid, flops: seen, wide: false });
+      avoid.add(d.sig);
+      seen.push(d.board.slice(0, 3).map(C.name).join(""));
+      easy += H.lookOf(d).trivial;
+    }
+    assert.ok(easy < 0.42 * 120 && easy > 0.1 * 120, `${easy} of 120 that no simple player gets wrong (more than half before)`);
+  } finally { Math.random = was; }
+});
