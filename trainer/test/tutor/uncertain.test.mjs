@@ -47,7 +47,7 @@ const compare = (d, bad, say) => {
     }
     // Several solutions have to agree here and do not (3-bet and 4-bet pots): the grade says so, and the words have to as well.
     if (g.split) {
-      if (!/^Other good preflop ranges could change this answer\.|^After this turn it is not sure enough who holds what on the river\. So take this answer as uncertain\./.test(why(d, i).lines[0])) bad.push(`other ranges could change it, and not said: ${why(d, i).lines[0]}\n${say(d)}`);
+      if (!text || ![why(d, i).lines[0], why(d, i).plain.text].every((x) => x.startsWith(M.AGREE_SAY))) bad.push(`other ranges could change it, and not said: ${why(d, i).lines[0]}\n${say(d)}`);
       continue;
     }
     if (text !== (g.grade === "unsure" && g.near === undefined)) bad.push(`${text ? "text" : "grade"} alone is unsure (${g.grade}, ${d.unsure}): ${why(d, i).lines[0]}\n${say(d)}`);

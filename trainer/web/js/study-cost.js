@@ -24,7 +24,7 @@ export const NOT_SURE = "Not sure";
 export function costGate(v, { sure, tree } = {}) {
   if (tree?.lock || tree?.lean || v.unpriced) return "One side's play was set by hand here, so what a mistake costs cannot be told.";
   if (v.ungraded === "pot") return SHUT_SAY;
-  if (v.ungraded === "later") return AGREE_SAY;
+  if (v.ungraded === "later") return turnDoubt({ street: v.street, view: v }) ? TURN_SAYS : AGREE_SAY;
   if (!sure || limitOf(v, tree)) return "We are not sure enough of this pot to say what a mistake costs in it.";
   if (v.hint) return HINT_SAY;
   if (v.rare === undefined || offLine({ street: v.street, view: v })) return RARE_SAYS;

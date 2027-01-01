@@ -201,8 +201,8 @@ const leads = (d, i) => d.street === 1 && !d.limits && d.view?.lead > 0 && (i ==
  */
 export const agreed = (d) => d.street === 1 && !!d.view?.agree;
 export const voted = (d, i) => (d.hero?.cards?.length === 2 && d.acts[i] && d.view.at?.(combo(...d.hero.cards))?.agree?.[kindOf(d.acts[i])]) || 0;
-/** Right by our own solution alone, or a turn or river after such a flop: then nothing is graded, and AGREE_SAY is the reason. A play that is wrong by ours alone has RANGES_SAY instead. */
-export const unagreed = (d, i) => (d.street > 1 && d.view?.ungraded === "later") || (agreed(d) && voted(d, i) !== 1 && right(graded(d, i)));
+/** Right by our own solution alone, or a turn or river after such a flop (unless the betting on the turn is the nearer reason, TURN_SAYS): then nothing is graded, and AGREE_SAY is the reason. A play that is wrong by ours alone has RANGES_SAY instead. */
+export const unagreed = (d, i) => (d.street > 1 && d.view?.ungraded === "later" && !turnDoubt(d)) || (agreed(d) && voted(d, i) !== 1 && right(graded(d, i)));
 export const AGREE_SAY = "Other good preflop ranges could change this answer. So take it as uncertain.";
 const open3 = (d, i) => agreed(d) && i !== undefined && voted(d, i) !== -1;
 /** From here on play `i` is called wrong: margin(), but for a seldom play in three pots on the flop (`wrong` in menu.js) and on turns and rivers (lateLine), which has to lose more. Without `i`: for any seldom play. */

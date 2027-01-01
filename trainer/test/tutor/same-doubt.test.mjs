@@ -21,8 +21,9 @@ async function compare(e, tree, steps) {
   const history = [...M.lineSays?.(e.line) || [], `Flop ${C.prettyAll(v.board.slice(0, 3))}`];
   const at = { v, tree, steps, names: names(e), history, title: `${names(e)[v.player]} vs ${names(e)[1 - v.player]}, ${e.pot_type}` };
   const cost = K.costs(v, { sure: true, tree, names: names(e) });
+  const later = M.turnDoubt({ street: v.street, view: v }) ? M.TURN_SAYS : M.AGREE_SAY; // a bet by the first player on the turn is the nearer reason on the river
   const gate = K.costGate(v, { sure: true, tree });
-  if (v.ungraded === "later") assert.equal((await S.sayRange(at)).mark, M.AGREE_SAY);
+  if (v.ungraded === "later") assert.equal((await S.sayRange(at)).mark, later);
   for (const c of hands) {
     const study = await S.sayHand(at, C.CLASS[c], c);
     const d = study.d;
@@ -41,7 +42,8 @@ async function compare(e, tree, steps) {
       const x = cost(c, i);
       if (!M.counts(g)) assert.equal(x.step, null, show);
       if ((split || g.ranges === true) && !gate && !/hardly ever makes this play/.test(x.why)) assert.equal(x.why, M.AGREE_SAY, show);
-      if (v.ungraded === "later") assert.equal(x.why, M.AGREE_SAY, show);
+      if (v.ungraded === "later") assert.equal(x.why, later, show);
+      if (later === M.TURN_SAYS && !M.offLine(d)) assert.ok(g.led && w.lines[0].startsWith(M.TURN_SAYS) && /^After this turn/.test(w.plain.text), show);
       if (i === M.mainOf(d)) { if (split) assert.equal(study.text, w.plain.text, show); assert.equal(OPEN.test(study.text), split, show); assert.equal(study.uncertain, split || /uncertain|no sure answer/.test(w.plain.text), show); }
     }
   }
@@ -85,6 +87,13 @@ for (const [pot, match] of [["3-bet pot", "btn-bb3"], ["4-bet pot", "co-btn4"]])
       }
       s.push(card(e.board, k));
       const n = await compare(e, t, s); assert.ok(!n.graded && n.split + n.other > 20 && n.split > 0, `${s} ${JSON.stringify(n)}`); }
+    const turn = s.findIndex((x) => typeof x === "string") + 1;
+    const v = await t.node(s.slice(0, turn));
+    const bet = v.acts.findIndex((x) => x.t === "b");
+    const to = [...s.slice(0, turn), bet];
+    const call = (await t.node(to)).acts.findIndex((x) => x.t === "c");
+    const led = await compare(e, t, [...to, call, card(e.board, 30)]);
+    assert.ok(!led.graded && !led.split, `led ${JSON.stringify(led)}`);
   });
 }
 for (const match of ["btn-bb4", "co-btn3"]) test(`${match}, which failed the test: no verdicts, and nothing speaks of them`, async () => {
