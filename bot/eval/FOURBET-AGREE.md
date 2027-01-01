@@ -60,7 +60,7 @@ Beside them it is printed how much they have in common with the old ones in the 
 |---|---|---|---|---|---|---|---|
 | `long` | 187 million | 102 million, at its 34 minutes | 1 minute | 69% | 67% (65) | 34 / 65 (45 / 63%) | 68 / 51 (69 / 63%) |
 | `s102` | 84 | 75 | 6 seconds | 66% | 66% (66) | 27 / 68 (56 / 69%) | 70 / 44 (69 / 60%) |
-| `s103` | 164 | **26** | **23 of its 24 minutes, in and out, memory was short** | 57% | 59% (64) | 34 / 63 (37 / 68%) | 54 / 29 (54 / 39%) |
+| `s103` | 164 | **26** | **3 minutes in many short holds, then one of 20 from its 20th minute on, after which it ended; memory was short, and it ran slowly besides** | 57% | 59% (64) | 34 / 63 (37 / 68%) | 54 / 29 (54 / 39%) |
 
 The old ones had 67% in common with each other, the new ones 61%. **`s103` is a much shorter training than it was meant to be.** By the rule above it stays: its ranges were seen before anybody could decide otherwise. A rough voter mostly takes grades away, so it makes "at least 40% graded" harder to meet.
 If the test fails on that limit alone, that says little about these pots.
