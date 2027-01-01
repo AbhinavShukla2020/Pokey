@@ -1,6 +1,5 @@
 #!/bin/sh
-# Copies the committed app into a folder for the claude.ai page: trainer/hosted.sh OUT_DIR [--flops-as-before]
-# --flops-as-before: the solved flops keep the files they had until the end of 2026 (pack.mjs says when that is needed).
+# Copies the committed app into a folder for the claude.ai page: trainer/hosted.sh OUT_DIR
 # That page has no service worker or home-screen install, so those files stay out.
 set -e
 out="$1"
@@ -16,7 +15,7 @@ mv "$out/index.tmp" "$out/index.html"
 sh trainer/no-paths.sh "$out" || { echo "a file names a folder on this computer; run build.sh first"; exit 1; }
 # Charts, flops and pots go out as readable JSON in place of .bin files, under names that change with their content (pack.mjs says why).
 node trainer/loads.mjs "$out"
-node trainer/pack.mjs "$out" $2
+node trainer/pack.mjs "$out"
 # The host reads every file before others may open the page: nothing encoded goes out.
 node trainer/encoded.mjs "$out" || { echo "the copy has something in it that nobody can read"; exit 1; }
 cd "$out" && find . -type f | sed 's|^\./||' | sort

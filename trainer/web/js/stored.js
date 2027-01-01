@@ -66,6 +66,7 @@ export function partOf(text, id) {
 export function flopOf(text, id) {
   const { head: { group = 0, tree, every, ...own }, nodes } = JSON.parse(partOf(text, id));
   const { rows, same, ranges, trees } = [JSON.parse(text.split("\n", 2)[1].slice('"shared":'.length, -1))].flat()[group];
+  if (rows !== 2) throw new Error("a file of a form this version does not read");
   const head = { ...same, ...own };
   if (!head.hands) {
     const on = new Set(parse(head.board));
@@ -89,9 +90,9 @@ export function flopOf(text, id) {
   const see = new DataView(out);
   see.setUint32(0, lead.length, true);
   new Uint8Array(out).set(lead, 4);
-  // `rows` 2: written by `Near`, and of twins one stands for all, unless the flop says `every`. Files without it have the longer form of before, and every hand stands in them.
-  const sets = head.hands.map((l) => twins(head.board, l).flatMap((t) => (rows === 2 && !every ? [t] : t.map((i) => [i]))));
-  const kinds = head.hands.map((l) => Array.from({ length: 3 }, () => (rows === 2 ? new Near(l.length) : new Rows(l.length))));
+  // Of twins one stands for all, unless the flop says `every`.
+  const sets = head.hands.map((l) => twins(head.board, l).flatMap((t) => (every ? t.map((i) => [i]) : [t])));
+  const kinds = head.hands.map((l) => Array.from({ length: 3 }, () => new Near(l.length)));
   head.nodes.forEach((x, i) => {
     const { hands, round, freq, ev } = nodes[i];
     const n = head.hands[x.p].length;
@@ -103,7 +104,7 @@ export function flopOf(text, id) {
     if (hands) for (let j = 0; j < na * n; j++) see.setInt16(at + na * n + 2 * j, NEVER, true);
     const [rounds, freqs, evs] = kinds[x.p];
     const worth = ev.map((text) => evs.read(cells, text));
-    const lead = rows === 2 ? leads(worth) : [];
+    const lead = leads(worth);
     const first = rounds.read(cells, round, [lead[0]]).map((v) => 200 - v);
     const put = (a, l) => l.forEach((v, j) => mine[j].forEach((c) => see.setUint8(at + a * n + c, v)));
     freq.forEach((text, a) => ((l) => (put(a + 1, l), l.forEach((v, j) => (first[j] -= v))))(freqs.read(cells, text, [lead[a + 1]])));
