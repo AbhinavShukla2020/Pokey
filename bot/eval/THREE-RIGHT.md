@@ -8,6 +8,8 @@ The first can be tested here in about 50 processor hours. The second cannot be t
 
 All figures: three players still in, facing a bet, places that come up at least 1% of the time, by weight. "False": called right, but at least 0.5% of the pot behind, made under 15% of the time and not the favourite. Programs and full output: `three-right/`.
 
+**Added the same day: the range test should not be run.** Checked on paper, its two vetoes leave at most 26% of plays graded, and GTOpen's charts do not have this pot. See `THREE-RIGHT-PLAN.md`, which replaces the test described in part 2.
+
 ## 1. Why the solver's own play has no mark
 
 **By construction, not by a measured error.** On these flops `gradeAll()` in `model.js` knows "mistake" and "open", nothing else. Only the wrong marks were ever tested, so nothing else was allowed.
