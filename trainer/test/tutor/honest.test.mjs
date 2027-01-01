@@ -49,8 +49,8 @@ test("the heading says close only where the words do not say that nobody could m
       const g = model.grade(d, i);
       const say = Near.closeness(d, i)?.say || "";
       const head = H.headingOf(d, i, g);
-      if (/close/.test(head)) close++, assert.doesNotMatch(say, /Not sure|could not measure/, `${line} ${d.hero.cards}: ${head}`);
-      if (head === "Good, the chart does both") rough++, assert.ok(g.score === 100 && Math.min(d.freq[i], 1 - d.freq[i]) >= 0.15 && /Not sure|could not measure/.test(say));
+      if (/close/.test(head)) close++, assert.doesNotMatch(say, /Not sure|not sure enough/, `${line} ${d.hero.cards}: ${head}`);
+      if (head === "Good, the chart does both") rough++, assert.ok(g.score === 100 && Math.min(d.freq[i], 1 - d.freq[i]) >= 0.15 && /Not sure|not sure enough/.test(say));
     }
   }
   assert.ok(rough > 0 && close > 20, `${rough} rough, ${close} close`);
@@ -148,7 +148,7 @@ const noted = (d, i) => F.decisionFacts(d, i).join(" ");
 /* ---------- opens that were measured to be close ---------- */
 const HARD = /\b(?:mistakes?|wrong)\b/i;
 /** What is said about a close one may hold "too close to call wrong" and the name of the label, and nothing else of the kind. */
-const left = (t) => t.replace(/too close to call wrong|exactly enough to call the \w+ wrong|(?:not measured )?well enough to call (?:it |that )?wrong|not proven wrong|from before that was known|Do not call it wrong|The label (?:on the screen )?(?:is )?(?:Mistake|Inaccuracy)/g, "");
+const left = (t) => t.replace(/too close to call wrong|not sure enough to call the \w+ wrong|no proof that a \w+ is wrong here|(?:not measured )?well enough to call (?:it |that )?wrong|not proven wrong|from before that was known|Do not call it wrong|The label (?:on the screen )?(?:is )?(?:Mistake|Inaccuracy)/g, "");
 
 test("a close open is never called a mistake, in no place", async () => {
   const { runFacts, review } = notes;
@@ -161,7 +161,7 @@ test("a close open is never called a mistake, in no place", async () => {
     assert.equal(model.labelOf(g), label);
     n++;
     const v = H.verdict(d, i);
-    assert.match(v, label === "Close" ? /next to nothing|^Either way is fine/ : /could not measure (it|this hand) exactly enough/);
+    assert.match(v, label === "Close" ? /next to nothing|^Either way is fine/ : /^Not sure: a |not sure enough to call/);
     const p = why(d, i).plain.text;
     assert.ok(p.startsWith(v), p);
     const a = { ...model.attempt(d, i), t: 1 };

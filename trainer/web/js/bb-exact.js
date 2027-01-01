@@ -226,8 +226,8 @@ export const turnedBB = (o) => !o.turned ? "" : turnedWords(o.side, o.from ? "3-
 export function sayBB(o) {
   if (o.how === "lean" && o.turned) return `${cap(ING[other(o)])} is too close to call wrong here.`; // turnedBB() names the better side
   if (o.how === "lean") return `${cap(ING[o.side])} is probably a little better here, but ${ING[other(o)]} is too close to call wrong.`;
-  if (o.how === "even") return bothWays(o, 0.005) ? "Either way is fine here: as far as we can measure, calling and folding come out about the same." : `This one is close: our chart never ${other(o)}s it, but as far as we can measure, ${ING[other(o)]} comes out about the same.`;
-  if (o.how === "rough") return `Not sure: our chart ${o.side}s this hand${bothWays(o, 0.005) ? " more often" : ""}, but we could not measure it exactly enough to call the ${other(o)} wrong.`;
+  if (o.how === "even") return bothWays(o, 0.005) ? "Either way is fine here: calling and folding come out about the same." : `This one is close: a ${o.side} is the usual play, but ${ING[other(o)]} comes out about the same.`;
+  if (o.how === "rough") return `Not sure: a ${o.side} is the ${bothWays(o, 0.005) ? "more " : ""}usual play, but that is no proof that a ${other(o)} is wrong here.`;
   return "";
 }
 /** Does the call pay only with good play after the flop? With the charts' own play it would earn next to nothing or lose. */
