@@ -9,7 +9,8 @@
 //
 // Turns and rivers are solved exactly on the device, from the ranges a flop ends with. So what follows a poor flop is not used either.
 
-import { openerShut } from "./trust.js";
+import { openerShut, sizeOn } from "./trust.js";
+import { agreedOn, hasAgreed } from "./agree.js";
 
 /** Study's sizes until the player chooses others: three bets and a raise on every street, on stacks of any depth. All-in comes on top when it is near. */
 export const MENU = Object.freeze({ flopBet: [0.33, 0.75, 1.3], flopRaise: [0.75], turnBet: [0.5, 1, 1.5], turnRaise: [0.75], riverBet: [0.33, 0.75, 1.3], riverRaise: [0.75] });
@@ -84,43 +85,48 @@ export const leadFromKey = (key) => {
   return line ? leadFromLine(line.split("-")) : leadFrom(/^([a-z]+-[a-z]+)-(?:[2-9TJQKA][cdhs]){3}$/.exec(k)?.[1]);
 };
 /**
- * Pots whose flop has no grade at all, neither right nor wrong, until more is known. Those of one raise and the big blind's call go by FLOP_OPENERS in trust.js. The rest missed a limit that was written down before. Study shows the solution and says so (SHUT_SAY in model.js).
+ * Pots whose flop has no grade at all, neither right nor wrong, until more is known: every pot of two players that no test has passed. Study shows the solution and says so (SHUT_SAY in model.js).
+ * What has grades: one raise and the big blind's call, by who raised (FLOP_OPENERS in trust.js), and flops whose verdicts several solutions agree on (`agreed`, agree.js).
  * hj-bb3: the hijack raises, the big blind 3-bets, the hijack calls. On its one flop that another solver worked out, 0.44% of the marks were wrong at a large cost (limit 0.3%), all of them on raises that the
- * solution almost never makes (31 December 2026, bot/eval/OUTSIDE-CHECK.md, sixth part). Turns and rivers of the pot were not part of that and keep their grades.
+ * solution almost never makes (31 December 2026, bot/eval/OUTSIDE-CHECK.md, sixth part).
  */
 const SHUT = new Set(["hj-bb3"]);
-export const shutPot = (match) => SHUT.has(match) || openerShut(/^([a-z]+)-bb5?$/.exec(match)?.[1]); // "bb5": after a raise to 5 bb
-/** The same for the betting before the flop, tokens as in wrongFromLine(). */
-export const shutLine = (line) => {
-  // One raise, and only the big blind, who is last, called. Counted from the end, so that it holds for every table size.
-  const up = line.findIndex((t) => t !== "f");
-  const from = line.length - 1 - up;
-  if (up >= 0 && from >= 2 && from <= 5 && /^r/.test(line[up]) && line.at(-1) === "c" && line.slice(up + 1, -1).every((t) => t === "f")) return openerShut({ 5: "utg", 4: "hj", 3: "co", 2: "btn" }[from]);
-  const more = line.length - 7;
-  return more >= 0 && more < 3 && line.slice(0, more).every((t) => t === "f") && /^f r([\d.]+) f f f r[\d.]+ c$/.test(line.slice(more).join(" ")) && +line[more + 1].slice(1) <= 3.5;
-};
-/** The same for the key of an answer. */
+export const shutPot = (match, agreed = false) => !!match && (SHUT.has(match) || (!agreed && openerShut(/^(utg|hj|co|btn)-bb$/.exec(match)?.[1] ?? "other")));
+/** The name of a pot of two players, as the library has it, from the whole betting before the flop: tokens as in wrongFromLine(), at any table, or null. Seats are counted from the big blind, who is the last to act in the first round. */
+export function potName(line) {
+  const ups = line.filter((t) => /^r/.test(t)).length;
+  const n = line.length - Math.max(0, ups - 1);
+  const first = line.slice(0, n);
+  const at = first.flatMap((t, i) => (t === "f" ? [] : [i]));
+  const who = at.map((i) => ["bb", "sb", "btn", "co", "hj", "utg"][n - 1 - i]);
+  if (!ups || ups > 3 || at.length !== 2 || who.includes(undefined) || line.at(-1) !== "c" || !/^r/.test(first[at[0]]) || (ups > 1) !== /^r/.test(first[at[1]])) return null;
+  const big = +first[at[0]].slice(1) > 3.5;
+  return `${who.join("-")}${ups === 1 ? (big ? "5" : "") : ups === 2 ? (big ? "34" : "3") : "4"}`;
+}
+/** The same for the betting before the flop, and the cards of the flop. A pot that has no name here was never tested. */
+export const shutLine = (line, board = "") => ((m) => (m ? shutPot(m, /\d$/.test(m) && agreedOn(m, board)) : openerShut("other")))(potName(line));
+/** The same for the key of an answer on a flop. */
 export const shutKey = (key) => {
   const k = String(key || "").replace(/^play-/, "").split("|")[0];
-  const [, line] = /^f:([^:]+):100(?:x\d)?:/.exec(k) || [];
-  return line ? shutLine(line.split("-")) : shutPot(/^([a-z]+-[a-z]+\d*)-(?:[2-9TJQKA][cdhs]){3}$/.exec(k)?.[1]);
+  const [, line, depth, to] = /^f:([^:]+):(\d+)(?:x\d)?:(\w{6})/.exec(k) || [];
+  if (line) return depth === "100" ? shutLine(line.split("-"), to) : openerShut("other");
+  const [, match, board] = /^([a-z]+(?:-[a-z]+)+\d*)-((?:[2-9TJQKA][cdhs]){3})$/.exec(k) || [];
+  return !!match && shutPot(match, /\d$/.test(match) && agreedOn(match, board));
 };
-/** Is it one that lost its grade with its opener, and not one of a 3-bet pot, which had none before? */
-export const openerKey = (key) => shutKey(key) && ((k) => !/^[a-z]+-bb3-/.test(k) && (k.split(":")[1] || "").split("-").filter((t) => /^r/.test(t)).length < 2)(String(key).replace(/^play-/, ""));
+/** Is it one that lost its grade on 1 January 2027, and not the one that had none before? */
+export const openerKey = (key) => shutKey(key) && !/^(?:play-)?hj-bb3-/.test(String(key)) && potName((/^(?:play-)?f:([^:]+):/.exec(String(key))?.[1] || "").split("-")) !== "hj-bb3";
 /**
  * Is the size of a bet right on a stored flop? A mark of its own, beside that for betting at all, which it never changes. Plan, rule and counts: bot/eval/SIZE-FLOP.md.
  *   Wrong: a size the hand gives under 15% of its bets, at least TOO_BIG of the pot behind its best size, and that is a smaller one. A bet that is too small is never called wrong: that did not hold.
  *   Fine: a size the hand gives at least a quarter of its bets.
  *   Unsure: every other size, every raise (there is one size), a hand that should not bet, lines the solver seldom takes, other pots than the four it was tried on, files with other sizes.
  * Both passed two tests on flops nobody had looked at (limits: 1.5% turned, 0.3% at a large cost), 30 and 31 December 2026. With other good preflop ranges, 17 flops: 0.13% of the wrong turned and
- * 1.16% of the fine. With four sizes on every street, a half pot among them, 8 flops: none of either. So both are on; FLOP_SIZES turns each off by itself.
+ * 1.16% of the fine. With four sizes on every street, a half pot among them, 8 flops: none of either. Held against other ranges without the source that is mostly ours, less is left: FLOP_SIZES in trust.js says what is on.
  * Wrong is rare, 2.5% of the sizes a hand could choose where betting is right: on most flops the size costs little.
  */
 export const TOO_BIG = 0.03;
-export const FLOP_SIZES = Object.freeze({ wrong: true, fine: true });
-const flopSizes = () => globalThis.pokeyFlopSizes ?? FLOP_SIZES; // tests look at both
 /** A raise to at most 3.5 bb by one of the four seats before the blinds that only the big blind called, 100 bb deep: told by the key of the decision. */
-const sizedPot = (key) => {
+const onePot = (key) => {
   const k = String(key || "").replace(/^play-/, "").split("|")[0];
   if (/^(utg|hj|co|btn)-bb-(?:[2-9TJQKA][cdhs]){3}$/.test(k)) return true;
   const t = /^f:([^:]+):100(?:x\d)?:/.exec(k)?.[1].split("-") || [];
@@ -128,20 +134,26 @@ const sizedPot = (key) => {
   const up = l.findIndex((x) => x !== "f");
   return l.length === 6 && t.length < 9 && t.slice(0, -6).every((x) => x === "f") && up >= 0 && up < 4 && /^r[\d.]+$/.test(l[up]) && +l[up].slice(1) <= 3.5 && l.every((x, i) => i === up || x === (i === 5 ? "c" : "f"));
 };
+/** Can the size of a bet on this flop be called that ("fine" or "wrong"), by who raised (FLOP_SIZES in trust.js)? */
+export function sizeHas(key, mark) {
+  if (!onePot(key)) return false;
+  const k = String(key).replace(/^play-/, "").split("|")[0];
+  return sizeOn(/^([a-z]+)-bb-/.exec(k)?.[1] ?? potName(k.split(":")[1].split("-"))?.split("-")[0], mark);
+}
 /** {mark: "wrong" | "fine" | "unsure", best: index of the best size, loss: big blinds behind it}; `best` and `loss` are null where nothing can be told. */
 export function sizeMark(d, i) {
   const none = { mark: "unsure", best: null, loss: null };
   const v = d.view;
-  if (d.street !== 1 || v?.close !== THREE || d.limits || d.marks || d.multi || !d.ev || d.acts[i]?.t !== "b" || !sizedPot(d.stored || d.key)) return none; // `stored`: which stored flop answered, where the key is that of a hand of the player's own
+  if (d.street !== 1 || v?.close !== THREE || d.limits || d.marks || d.multi || !d.ev || d.acts[i]?.t !== "b" || !onePot(d.stored || d.key)) return none; // `stored`: which stored flop answered, where the key is that of a hand of the player's own
   if (d.hint || v.hint || d.unsure || v.simple || v.ungraded || d.rough || v.rare < 0.05) return none;
   const all = d.acts.map((_, j) => j).filter((j) => d.acts[j].t === "b");
   const f = all.reduce((a, j) => a + d.freq[j], 0);
   if (all.length < 2 || (f < 0.15 && d.freq.some((x, j) => !all.includes(j) && x > f + 1e-6))) return none;
   const worth = all.reduce((a, j) => (d.ev[j] > d.ev[a] ? j : a));
   const most = all.reduce((a, j) => (d.freq[j] > d.freq[a] ? j : a));
-  const on = flopSizes();
-  if (on.fine && d.freq[i] >= 0.25 * f) return { mark: "fine", best: most, loss: Math.max(0, d.ev[most] - d.ev[i]) };
-  if (!on.wrong || !(d.freq[i] < 0.15 * f && d.ev[worth] - d.ev[i] >= TOO_BIG * d.pot && d.acts[worth].to < d.acts[i].to)) return none;
+  const on = (mark) => sizeHas(d.stored || d.key, mark);
+  if (on("fine") && d.freq[i] >= 0.25 * f) return { mark: "fine", best: most, loss: Math.max(0, d.ev[most] - d.ev[i]) };
+  if (!on("wrong") || !(d.freq[i] < 0.15 * f && d.ev[worth] - d.ev[i] >= TOO_BIG * d.pot && d.acts[worth].to < d.acts[i].to)) return none;
   const best = d.acts[most].to < d.acts[i].to && d.ev[most] - d.ev[i] >= TOO_BIG * d.pot ? most : worth; // the one it bets most, where that is as clearly better
   return { mark: "wrong", best, loss: d.ev[best] - d.ev[i] };
 }
@@ -150,7 +162,7 @@ export function sizeMark(d, i) {
 export const ONE_RIVER_PASSED = true;
 export const ungraded = (s) => oneRiver(s) && !(globalThis.pokeyOneRiver ?? ONE_RIVER_PASSED); // tests look at both
 /** Has the flop of an entry in the list no grades, for its sizes or for its pot? */
-export const unjudged = (e) => ungraded(recorded(e.betting)) || shutPot(e.match);
+export const unjudged = (e) => ungraded(recorded(e.betting)) || shutPot(e.match, hasAgreed(e.base || e.id));
 
 /**
  * May a flop solved on the device be shown and graded by? Its solver (bot/src/live.rs) deals only some rivers and groups the hands on them, and

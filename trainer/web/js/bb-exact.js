@@ -25,12 +25,13 @@
 //                   `own`: what the charts' own, weaker play after the flop makes of the call
 //   The opener against a 3-bet (data/vs-threebet.json, made by trainer/vs-threebet.mjs; how: bot/eval/VS-THREEBET.md) is answered here in the same way: a call against a fold, by solved
 //   3-bet pots. Those records have `three`: {foe, to, up: how often the chart 4-bets in %}. A 4-bet was not measured, so it is neither right nor wrong (unmeasured()).
-//   mayDeal(q)      may Practice ask this? Of the hands facing a 3-bet only those with a clear mark that the chart seldom 4-bets, in the pots that have clear ones of both kinds
+//   mayDeal(q)      may Practice ask this? None of the single hands in apart.js. Of the hands facing a 3-bet only those with a clear mark that the chart seldom 4-bets, in the pots that have clear ones of both kinds
 //   unmeasured(q, i) the sentence for a play facing a 3-bet that nobody can call right or wrong, or ""
 //   recordsFor(line, stacks)  the same for all 169 classes (null where there is none), or null
 import { className, classOf } from "./cards.js";
 import { readPreKey } from "./model.js";
-import { asSix, otherSize, usualRaise } from "./trust.js";
+import { doubted, isApart } from "./apart.js";
+import { asSix, otherSize, threesOn, usualRaise } from "./trust.js";
 import { ask } from "./files.js";
 
 export const TIED = 0.02; // bb: below this no side is called better
@@ -94,7 +95,7 @@ const loadThrees = () => (askedThrees ??= ask(new URL("../data/vs-threebet.json"
   .catch(() => ((askedThrees = undefined), (threes = null))));
 /** The measured pot that a line leads to, for the opener to answer. */
 function threeAt(line, players, stacks) {
-  const l = threes && Array.isArray(line) ? asSix(line.map(String), players) : null;
+  const l = threesOn() && threes && Array.isArray(line) ? asSix(line.map(String), players) : null;
   if (!l || stacks.some((x) => Math.abs((x ?? 100) - 100) > 0.5)) return null;
   return threes.find((p) => p.line.length === l.length && p.line.every((t, i) => t === l[i] || (t[0] === "r" && /^r[\d.]+$/.test(l[i]) && Math.abs(l[i].slice(1) - t.slice(1)) <= 0.1))) || null;
 }
@@ -115,11 +116,11 @@ const loadBlind = () => (asked ??= ask(new URL("../data/bb-exact.json", import.m
   .catch(() => ((asked = undefined), (list = null))));
 
 /** Whose raise the big blind faces, if that was measured: at seven and eight seats once the extra ones have folded, which is the same hand. */
-export const recordsFor = (line, players, stacks) => { const x = raiserOf(line, players, stacks); return x ? x.size.by[x.seat] : threeAt(line, players, stacks)?.by ?? null; };
+export const recordsFor = (line, players, stacks) => { const x = raiserOf(line, players, stacks); return x ? x.size.by[x.seat].map((o, k) => (isApart(line, players, k) ? doubted(o) : o)) : threeAt(line, players, stacks)?.by ?? null; };
 /** What was counted for the 3-bet of hand `k` against a raise of that seat to `to` bb, or null. */
 export const upFor = (seat, k, to) => list?.sizes.find((z) => z.to === to)?.ups[seat]?.[k] ?? null;
 /** The 3-bets of all 169 classes that the chart makes often and the count speaks against (else null), or null. */
-export const oftenOff = (line, players, stacks) => { const x = raiserOf(line, players, stacks); return x && x.size.ups[x.seat].map((t) => (t?.often ? t : null)); };
+export const oftenOff = (line, players, stacks) => { const x = raiserOf(line, players, stacks); return x && x.size.ups[x.seat].map((t, k) => (t?.often && !isApart(line, players, k) ? t : null)); };
 /** Is the recommended play, at `main`, a 3-bet that the count speaks against? Then nobody knows the best one. */
 export const noPlay = (q, main) => !!threeBetOf(q, main)?.often;
 function raiserOf(line, players, stacks) {
@@ -141,8 +142,8 @@ export function againstSmallBlind(line, players, stack) {
   return l?.length === 5 && stack === 100 && l.slice(0, 4).every((t) => t === "f") && /^r/.test(l[4]);
 }
 export function recordOf(q) {
-  const { seat, size, k } = placeOf(q) ?? {};
-  return seat ? size.by[seat][k] : null;
+  const { seat, size, k, out } = placeOf(q) ?? {};
+  return seat ? (out ? doubted(size.by[seat][k]) : size.by[seat][k]) : null;
 }
 /** Only for the size that was counted, and where nothing better is known (values for every action); `opened`: the player made another one. */
 export function threeBetOf(q, i) {
@@ -170,8 +171,12 @@ export function levelOf(q) {
   return t.behind.any ? hangs("A call", "a 3-bet") : t.leads ? hangs("A 3-bet", "a call") : t.pays ? "A 3-bet is better than a call here only if you also play well against a 4-bet, so neither is wrong." : "A 3-bet and a call are too close to tell apart here, so neither is wrong.";
 }
 export function mayDeal(q) {
-  const line = Array.isArray(q?.line) ? q.line : readPreKey(q?.key ?? q?.k)?.line;
+  const at = readPreKey(q?.key ?? q?.k);
+  const line = Array.isArray(q?.line) ? q.line : at?.line;
+  const cards = q?.hero?.cards ?? q?.c;
+  if (line && cards?.length === 2 && isApart(line, at?.players ?? q.seats?.length ?? 6, classOf(...cards))) return false;
   if (!line || line.filter((t) => /^[rRa]/.test(t)).length < 2) return true;
+  if (!threesOn()) return false;
   const { pot, k } = placeOf(q) ?? {};
   const o = pot?.deal && pot.by[k];
   return !!o && o.how === "clear" && o.three.up < OFTEN;
@@ -194,7 +199,7 @@ function upPlace(q, i) {
   const to = typeof a === "string" ? /^r([\d.]+)$/.exec(a)?.[1] : a?.t === "r" && !a.allin ? a.to : 0;
   if (!to || q.opened || (q.ev ?? q.e)) return null;
   const x = placeOf(q);
-  return x && Math.abs(to - x.size.up) <= 0.1 ? x : null;
+  return x && !x.out && Math.abs(to - x.size.up) <= 0.1 ? x : null;
 }
 function placeOf(q) {
   const key = list && readPreKey(q?.key ?? q?.k);
@@ -204,7 +209,7 @@ function placeOf(q) {
   const x = p ? { seat: p.id, pot: p, size: { to: 2.5, by: { [p.id]: p.by }, ups: { [p.id]: NOBODY }, known: { [p.id]: NOBODY } } } : raiserOf(...at);
   const cards = q.hero?.cards ?? q.c;
   const acts = q.acts?.map((a) => (typeof a === "string" ? a[0] : a.t));
-  return x && cards?.length === 2 && acts?.includes("f") && acts.includes("c") ? { ...x, k: classOf(...cards) } : null;
+  return x && cards?.length === 2 && acts?.includes("f") && acts.includes("c") ? { ...x, k: classOf(...cards), out: isApart(at[0], at[1], classOf(...cards)) } : null;
 }
 
 /* ---------- words ---------- */

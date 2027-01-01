@@ -1,4 +1,5 @@
 // The first player's first bet on the flop, in btn-bb and the ten pots with a cold caller: wrong only from 2% of the pot (LEAD in menu.js, bot/eval/OUTSIDE-CHECK.md, fourth part).
+import "./late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

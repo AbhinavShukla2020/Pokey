@@ -1,24 +1,29 @@
 // The mark for the size of a bet on a stored flop (sizeMark in menu.js, bot/eval/SIZE-FLOP.md).
+import "./late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import zlib from "node:zlib";
 import * as N from "../../web/js/menu.js";
+import { FLOP_SIZES } from "../../web/js/trust.js";
 import * as M from "../../web/js/model.js";
 import { Tree } from "../../web/js/tree.js";
 
 const acts = [{ t: "x" }, { t: "b", to: 3.3 }, { t: "b", to: 7.5 }, { t: "b", to: 13 }];
 const at = (freq, loss, o = {}, view = {}) => ({ key: "btn-bb-Kd8c5h|0", street: 1, pot: 10, toCall: 0, acts, freq, ev: loss.map((x) => 5 - x * 10), view: { exploit: 0.001, source: "library", close: N.THREE, ...view }, ...o });
-const on = (f, set = { wrong: true, fine: true }) => { globalThis.pokeyFlopSizes = set; try { return f(); } finally { delete globalThis.pokeyFlopSizes; } };
+const on = (f, set = { wrong: "on", fine: "on" }) => { globalThis.pokeyFlopSizes = set; try { return f(); } finally { delete globalThis.pokeyFlopSizes; } };
 const marks = (d) => [1, 2, 3].map((i) => N.sizeMark(d, i).mark);
 const small = [[0.2, 0.7, 0.08, 0.02], [0.01, 0, 0.01, 0.05]];
 
-test("on since both passed, and each can be turned off by itself", () => {
-  assert.deepEqual(N.FLOP_SIZES, { wrong: true, fine: true });
-  assert.deepEqual(marks(at(...small)), ["fine", "unsure", "wrong"]);
-  assert.deepEqual(on(() => marks(at(...small)), { wrong: false, fine: false }), ["unsure", "unsure", "unsure"]);
-  assert.deepEqual(on(() => marks(at(...small)), { wrong: true, fine: false }), ["unsure", "unsure", "wrong"]);
-  assert.deepEqual(on(() => marks(at(...small)), { wrong: false, fine: true }), ["fine", "unsure", "unsure"]);
+test("on for the button and only as fine; each can be turned on or off by itself", () => {
+  const off = { fine: "off", wrong: "off" };
+  assert.deepEqual(JSON.parse(JSON.stringify(FLOP_SIZES)), { btn: { fine: "on", wrong: "off" }, co: off, hj: off, utg: off });
+  assert.deepEqual(marks(at(...small)), ["fine", "unsure", "unsure"]);
+  for (const key of ["co-bb-Kd8c5h|0", "hj-bb-Kd8c5h|0", "utg-bb-Kd8c5h|0", "f:f-f-r2.5-f-f-c:100:Kd8c5h|0"]) assert.deepEqual(marks(at(...small, { key })), ["unsure", "unsure", "unsure"], key); // also with their flops graded
+  for (const key of ["f:f-f-f-r2.5-f-c:100:Kd8c5h|0", "play-f:f-f-f-f-r3-f-c:100x7:Kd8c5h|0"]) assert.deepEqual(marks(at(...small, { key })), ["fine", "unsure", "unsure"], key);
+  assert.deepEqual(on(() => marks(at(...small)), { wrong: "off", fine: "off" }), ["unsure", "unsure", "unsure"]);
+  assert.deepEqual(on(() => marks(at(...small)), { wrong: "on", fine: "off" }), ["unsure", "unsure", "wrong"]);
+  assert.deepEqual(on(() => marks(at(...small)), { wrong: "off", fine: "on" }), ["fine", "unsure", "unsure"]);
 });
 test("a bet that is far too big is wrong, one the hand often makes is fine, the rest cannot be told", () => on(() => {
   assert.deepEqual(marks(at(...small)), ["fine", "unsure", "wrong"]);

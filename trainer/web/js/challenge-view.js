@@ -10,7 +10,7 @@ import { h, fill, toast, troubleSay } from "./util.js";
 import { icon } from "./app.js";
 import { CLASS, className, combo, prettyAll } from "./cards.js";
 import { GRADES, STREETS, actColor, attempt, byKind, counts, isAggro, readAct } from "./model.js";
-import { gradeAnswer, sizeKept } from "./size-mark.js";
+import { gradeAnswer, keptSize, sizeKept } from "./size-mark.js";
 import { unit } from "./setup.js";
 import * as store from "./store.js";
 import { cardRow, pokerTable } from "./table.js";
@@ -156,15 +156,16 @@ const didSay = (a) => {
 };
 /** The verdict on the size of a stored answer: {ok, text}, `ok` null where it has none. Null where no size was picked, or the play itself was wrong. */
 export function sizeSay(a) {
-  if (!a.sz) return null;
-  if (a.sz === "u") return { ok: null, text: a.s === 2 ? "Size: no clear mistake" : "Size: not graded" };
-  if (a.sz === "f") return { ok: true, text: a.s === 1 ? "Size: fine" : "Size: right" };
+  const mark = keptSize(a);
+  if (!mark) return null;
+  if (mark === "u") return { ok: null, text: a.s === 2 ? "Size: no clear mistake" : "Size: not graded" };
+  if (mark === "f") return { ok: true, text: a.s === 1 ? "Size: fine" : "Size: right" };
   const [own, best] = [a.a, a.sb].map((i) => readAct(a.acts[i]));
   return { ok: false, text: `Size: too ${own.to > best.to ? "big" : "small"}. Better: ${best.allin ? "all-in" : unit().chips(best.to)}` };
 }
 /** Was the play wrong, or its size? */
-export const missed = (a) => !!a.ks && (a.ks[a.did].cost > 0 || a.dc > 0 || a.sz === "w");
-const scoreOf = (a) => GRADES[a.sz === "w" ? a.pg : a.g].score;
+export const missed = (a) => !!a.ks && (a.ks[a.did].cost > 0 || a.dc > 0 || keptSize(a) === "w");
+const scoreOf = (a) => GRADES[keptSize(a) === "w" ? a.pg : a.g].score;
 
 export function handRow({ a, r, theirs, name, open }) {
   if (!a?.ks) return h("li.cg-hand", h("span.soft", `Hand ${r.q + 1}: left out.`));

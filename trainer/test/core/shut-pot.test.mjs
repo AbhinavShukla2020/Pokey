@@ -1,4 +1,5 @@
 // A pot whose flop has no grades (SHUT in menu.js; bot/eval/OUTSIDE-CHECK.md, sixth part): hj-bb3. Turns and rivers keep theirs.
+import "./late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { install, stopWorkers } from "./shim.mjs";

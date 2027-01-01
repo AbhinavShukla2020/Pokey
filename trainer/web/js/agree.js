@@ -12,9 +12,20 @@ import { json } from "./files.js";
 let book = {};
 let run;
 /** Takes the contents of such a file. Tests and agree.mjs hand theirs over here. */
-export const useAgreed = (x) => void (book = x?.flops || {});
-export const agreeIn = () => (run ??= json(new URL("../data/agree.json", import.meta.url).href, "A list of verdicts").then(useAgreed, (e) => void (e.away && (run = undefined)))); // without a connection it is asked for again
+let known = false;
+export const useAgreed = (x) => void ((book = x?.flops || {}), (boards = null), (known = true));
+export const agreeIn = () => (run ??= json(new URL("../data/agree.json", import.meta.url).href, "A list of verdicts").then(useAgreed, (e) => void (e.away ? (run = undefined) : (known = true)))); // without a connection it is asked for again
 export const hasAgreed = (id) => Object.hasOwn(book, id);
+const PERMS = ["cdhs", "cdsh", "chds", "chsd", "csdh", "cshd", "dchs", "dcsh", "dhcs", "dhsc", "dsch", "dshc", "hcds", "hcsd", "hdcs", "hdsc", "hscd", "hsdc", "scdh", "schd", "sdch", "sdhc", "shcd", "shdc"];
+/** A flop by its cards alone, the same in all suits and orders. */
+const plain = (board) => ((l) => PERMS.map((p) => l.map((c) => c[0] + p["cdhs".indexOf(c[1])]).sort().join("")).sort()[0])(board.match(/../g) || []);
+let boards = null;
+/** The same for a pot by its name and any flop, in whatever suits it was dealt. Until the file is here nobody can say, and then it is taken to be one: an old answer does not vanish for a moment. */
+export function agreedOn(match, board) {
+  if (!known) return void agreeIn(), true;
+  boards ??= new Set(Object.keys(book).map((id) => ((i) => `${id.slice(0, i)}|${plain(id.slice(i + 1))}`)(id.lastIndexOf("-"))));
+  return boards.has(`${match}|${plain(board)}`);
+}
 /** FNV-1a over the numbers of a flop file, behind its head. */
 export function sumOf(buf, base) {
   let x = 0x811c9dc5;

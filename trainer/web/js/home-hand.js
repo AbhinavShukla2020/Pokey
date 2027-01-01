@@ -27,16 +27,11 @@ const SPOTS = [
   { line: "f f f", title: "BTN, folded to you", plain: "You're on the button, everyone folded", drill: "open" },
   { line: "f f f R f", title: "BB against a BTN raise", drill: "bb-defend" },
   { line: "f f R f f", title: "BB against a CO raise", drill: "bb-defend" },
-  { line: "f f f R", title: "SB against a BTN raise", drill: "vs-open" },
-  { line: "f f R", title: "BTN against a CO raise", drill: "vs-open" },
-  { line: "f f f R f R", title: "BTN facing a 3-bet from BB", drill: "vs-3bet" },
+  { line: "R f f f f", title: "BB against a UTG raise", drill: "bb-defend" },
 ];
-/** The same at a bigger table, where the first seats fold to them, and some that only such a table has. */
+/** The same at a bigger table, where the first seats fold to them. Where one of those seats is in the hand nothing is graded (trust.js). */
 const spotsAt = (n) => n === 6 ? SPOTS : [
   ...SPOTS.map((x) => ({ ...x, line: `${"f ".repeat(n - 6)}${x.line}`.trim(), title: x.title.replace("UTG, first to act", "LJ, folded to you"), plain: x.plain?.replace("You're first to act", "The first seats folded, now it's on you") })),
-  { line: "", title: "UTG, first to act", drill: "open" },
-  ...(n > 7 ? [{ line: "f", title: "UTG1, UTG has folded", drill: "open" }] : []),
-  { line: `R ${"f ".repeat(n - 4)}`.trim(), title: "BTN against a UTG raise", drill: "vs-open" },
 ];
 
 /** How many hands count as the first few. Those have one clear answer, and never one the solver is unsure of. */
@@ -105,7 +100,7 @@ async function newSpot() {
       if (pf.over || !pf.known) continue;
       const d = await weigh(preflopDecision(pf, line, dealHand(pf, null, few), { title: list[i].title, drill: list[i].drill }), opt);
       if ((few || n < 6 || only) && doubtful(d)) continue; // nobody learns from an uncertain answer
-      if (only && !mayDeal(d)) continue;
+      if (!mayDeal(d)) continue;
       if (few && !d.acts.every((_, k) => counts(grade(d, k)))) continue;
       last = i;
       return { spot: list[i], d };
