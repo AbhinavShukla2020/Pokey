@@ -73,7 +73,7 @@ const NONE = /None of these answers could be graded, so they say nothing about y
       d.make = async (...x) => {
         for (;;) {
           const s = await make.apply(d, x);
-          if (s.acts[0].t === "f" && M.counts(M.grade(s, 0)) && M.grade(s, 0).loss > 0.3) return s;
+          if (s.acts[0].t === "f" && M.counts(M.grade(s, 0)) && M.grade(s, 0).loss > 0.1) return s; // about one hand in ten; above 0.3 it is one in 750
         }
       };
       (await import("/js/app.js")).go("practice", { drill: "open" });
