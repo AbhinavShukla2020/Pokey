@@ -246,7 +246,7 @@ test("where the 3-bet is the chart's play and is neither ahead nor behind in sol
     assert.equal(!!say, is, `${s} ${h}: ${say}`);
     if (!is) continue;
     level.push(`${s} ${h}`);
-    assert.match(say, v.behind ? /a call does a little better than a 3-bet here, but that hangs on how often the raiser folds/ : v.leads ? /a 3-bet does a little better than a call here, but that hangs/ : v.pays ? /only if you also play well against a 4-bet/ : /too close to tell apart/, `${s} ${h}`);
+    assert.match(say, v.behind ? /^A call probably does a little better than a 3-bet here, but that hangs on how often the raiser folds/ : v.leads ? /^A 3-bet probably does a little better than a call here, but that hangs/ : v.pays ? /only if you also play well against a 4-bet/ : /too close to tell apart/, `${s} ${h}`);
     assert.ok(right(M.grade(d, c)) && right(M.grade(d, j)) && !right(M.grade(d, f)), `${s} ${h}`);
     await D.rangeEquity(d);
     await W.meetPre(d);
