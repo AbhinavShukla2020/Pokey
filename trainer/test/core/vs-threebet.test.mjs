@@ -10,7 +10,8 @@ const [E, M, C, W, D, O, B, T, P] = await Promise.all(["engine.js", "model.js", 
 after(stop);
 await D.flopsIn;
 const file = JSON.parse(fs.readFileSync(new URL("../../web/data/vs-threebet.json", import.meta.url)));
-const marks = readMarks(fs.readFileSync(new URL("../../../bot/eval/vs-threebet-marks.tsv", import.meta.url), "utf8"));
+const [table, sets] = ["marks", "sets"].map((n) => fs.readFileSync(new URL(`../../../bot/eval/vs-threebet-${n}.tsv`, import.meta.url), "utf8"));
+const marks = readMarks(table, sets);
 const at = async (line, k, n = 6) => {
   const pf = await E.preflop(line, { players: n, stack: 100 });
   const key = M.preKey(line, 100, n);
@@ -24,6 +25,20 @@ test("the data file is the table, and pots are dealt by the rule", () => {
     assert.equal(p.deal, dealt(p.marks));
     assert.equal(p.deal, T.sureLine(p.line, {}), p.id);
   }
+});
+test("no mark stands that another set of ranges contradicts", () => {
+  const rows = sets.split("\n").filter((l) => l && !/^#|^pot/.test(l)).map((l) => l.split("\t"));
+  const before = readMarks(table);
+  let gone = 0;
+  for (const [pot, hand, , back, ...x] of rows) {
+    const was = before[pot]?.[hand];
+    if (!was || was[0] === "close") continue;
+    const against = x.filter((_, i) => i % 2 === 0).some((v) => v > 0 !== (was[0] === "call"));
+    assert.equal(back === "yes", against, `${hand} ${pot}`);
+    assert.equal(marks[pot][hand][0], against ? "close" : was[0], `${hand} ${pot}`);
+    gone += against;
+  }
+  assert.equal(gone, 7);
 });
 test("every hand: a clear mark grades call and fold, a close one neither, and no 4-bet has a grade", async () => {
   for (const p of POTS) for (const n of [6, 8]) {
