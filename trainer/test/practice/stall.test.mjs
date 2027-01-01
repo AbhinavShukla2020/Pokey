@@ -2,6 +2,7 @@
 // come, and which spots count as reliable is the same before and after.   node --test trainer/test/practice/stall.test.mjs
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { install, stopWorkers } from "../core/shim.mjs";
 import { entries } from "../../web/js/stored.js";
 
@@ -21,7 +22,10 @@ const [flops] = await Promise.all([plain(new URL("../../web/data/flops/index.jso
 // Names of the library beside those in this copy of it: what the solver is sure of, and what it is not.
 const NAMES = { "btn-bb": true, "co-bb": true, "hj-bb": true, "utg-bb": true, "co-btn": false, "utg-co": false, "sb-bb": false, "btn-bb5": false, "co-btn5": false, "utg1-bb5": false, "iso-btn-co": false, "btn-bb34": false, "btn-bb3": false, "co-btn3": false, "co-btn4": false, "btn-bb4": false, "sb-bb-limp": false };
 const answers = [...Object.keys(NAMES).map((k) => `${k}-Kd8c5h`), ...flops.map((x) => x.id)].map((id) => ({ k: `${id}|0`, s: 1 }));
-const say = () => JSON.stringify({ sure: answers.map(D.isSure), wide: answers.map(D.isWide) });
+// Flops of 3-bet pots that several solutions agree on (agree.js) are settled once their verdicts are here; until then they wait.
+const SETTLED = new Set(Object.keys(JSON.parse(fs.readFileSync(new URL("../../web/data/agree.json", import.meta.url))).flops || {}));
+const settled = (x) => SETTLED.has(x.k.split("|")[0]);
+const say = () => JSON.stringify({ sure: answers.filter((x) => !settled(x)).map(D.isSure), wide: answers.filter((x) => !settled(x)).map(D.isWide) });
 const before = say();
 const offered = D.DRILLS.map((d) => d.id);
 
@@ -48,6 +52,8 @@ test("the lists are taken when they come, and nothing counts as reliable that di
   await D.listsIn;
   assert.equal(D.flops().length, flops.length);
   assert.equal(say(), before);
+  await new Promise((r) => setTimeout(r, 300));
+  if (SETTLED.size >= 12) for (const x of answers.filter(settled)) assert.deepEqual([D.isSure(x), D.isWide(x)], [true, false], x.k);
   assert.ok(D.DRILLS.every((d) => offered.includes(d.id))); // only those without a solved flop to deal from go
   for (const x of flops) assert.deepEqual([D.isSure({ k: `${x.id}|0` }), D.isWide({ k: `${x.id}|0` })], [D.sureEntry(x), loosely(x.line, x.players)], x.id);
   globalThis.pokeyAllSpots = true;

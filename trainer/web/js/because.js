@@ -10,7 +10,7 @@
 // sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, combo, listed, name, read } from "./cards.js";
-import { counts, grade, deepSay, fair, isHint, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, unagreed, byPrice, byRanges, mainOf, noisy, offLine, isAggro, kindOf, lateSize, margin, price, roughSizes, slight, wrongLine, rangesSay, turnDoubt, TURN_SAYS } from "./model.js";
+import { counts, grade, deepSay, fair, isHint, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, agreed, unagreed, byPrice, byRanges, mainOf, noisy, offLine, isAggro, kindOf, lateSize, margin, price, roughSizes, slight, wrongLine, rangesSay, turnDoubt, TURN_SAYS } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
@@ -213,6 +213,7 @@ const TIP = {
   weak: "Good bluff raises are hands that are just too weak to call. Hands that can call make more by calling.",
   same: "When two choices are worth the same, take the one that leaves you the easier decisions later. Save your effort for spots where they differ.",
   late: "The solver's choice is still the better one here. We only call a play wrong when it loses enough that other ranges or bet sizes should not change the answer.",
+  split: "The solver's choice does better with our ranges. With other good ranges that can change, so do not take a rule from this one.",
   lean: "Where two choices are this close, neither is a mistake you can learn from. Put your effort into spots where one choice is clearly better.",
   unsure: "When a solution is not sure of itself, there is no rule in it to learn. Put your effort into spots where one choice is clearly better.",
   favourite: "A strong draw can be bet like a good hand. It can win at once, and it wins more often than not when it is called.",
@@ -360,13 +361,13 @@ export function because(d, i) {
   const called = alt === i && ((g) => counts(g) && g.score < 100)(grade(d, i));
   // Wrong only beside another size of the same idea, which is right: the two kinds of play may still be worth the same, and nothing speaks against that idea.
   const fit = called && m.bets[i] ? d.acts.map((_, j) => j).filter((j) => j !== i && kindOf(d.acts[j]) === kindOf(took) && d.ev[j] > d.ev[i] && m.bets[j] && ((g) => counts(g) && g.score === 100)(grade(d, j))).sort((x, y) => d.ev[y] - d.ev[x])[0] : undefined;
-  const late = open && d.street > 1; // too much to call it close
+  const late = open && (d.street > 1 || agreed(d)); // too much to call it close
   const short = open ? `${cap(rangesSay(d))} that` : "That is less than this solution can be off";
   if (!called && margin(d) > none && gap / stake < line && Math.abs(gap) / stake >= none && two(gap) !== "0") {
     // The solver has a play here, and its words must not take back what the grade says: no "not sure", but how little the other choice costs.
     const lead = gap > 0 ? `${cap(ing(best))} comes out ${two(gap)} bb ahead of ${ing(d.acts[alt])} here. ${short}, so ${ing(d.acts[alt])} cannot be called a mistake.`
       : `The solver ${does(best)} most often here, while ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead. That is less than this solution can be off, so neither can be called a mistake.`;
-    return { ...out("lean", lead + figures(m, m.bets[top] || m.bets[alt], o, true), late ? TIP.late : TIP.lean), ...(late && { late }), deep: gap > 0 ? reason() : null };
+    return { ...out("lean", lead + figures(m, m.bets[top] || m.bets[alt], o, true), late ? (d.street > 1 ? TIP.late : TIP.split) : TIP.lean), ...(late && { late }), deep: gap > 0 ? reason() : null };
   }
   if ((!called || fit !== undefined) && gap / stake < margin(d)) {
     const tip = m.river ? "When two choices are worth the same, it does not matter which you took. Save your effort for spots where they differ." : TIP.same;

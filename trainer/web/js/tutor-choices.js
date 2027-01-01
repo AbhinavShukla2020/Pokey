@@ -5,7 +5,7 @@
 //
 //   sideBySide(d, i, j)  -> {rows: [{id, label, cells: [text, text]}], verdict, close, what}   no page elements
 import { h, pct } from "./util.js";
-import { deepOnes, isHint, HINT_SAY, isShut, SHUT_SAY, TELL, actLabel, counts, doubtful, grade, isAggro, kindOf, mainOf, margin, price, rangesSay, byRanges, slight, wrongLine } from "./model.js";
+import { agreed, deepOnes, isHint, HINT_SAY, isShut, SHUT_SAY, TELL, actLabel, counts, doubtful, grade, isAggro, kindOf, mainOf, margin, price, rangesSay, byRanges, slight, wrongLine } from "./model.js";
 import { prettyAll } from "./cards.js";
 import { reasons } from "./tutor-why.js";
 import { replies, roughOf } from "./tutor-crowd.js";
@@ -47,7 +47,7 @@ export function tooClose(d, i, j) {
 }
 
 /** Is one of the two better by more than the solution can be off, and not called wrong all the same (byRanges in model.js)? Then they are not worth the same. */
-export const unsettled = (d, i, j) => !!d.ev && d.street > 1 && tooClose(d, i, j) && byRanges(d, Math.abs(d.ev[i] - d.ev[j]) / base(d));
+export const unsettled = (d, i, j) => !!d.ev && (d.street > 1 || agreed(d)) && tooClose(d, i, j) && byRanges(d, Math.abs(d.ev[i] - d.ev[j]) / base(d), agreed(d) ? (d.ev[i] < d.ev[j] ? i : j) : undefined);
 
 export async function sideBySide(d, i, j) {
   const two = [i, j];

@@ -13,7 +13,7 @@ import { alone } from "./third-man.js";
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { SHUT_SAY, deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine, byKind, byRanges, rangesSay } from "./model.js";
+import { agreed, SHUT_SAY, deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine, byKind, byRanges, rangesSay } from "./model.js";
 import { because, mainOf as mainPlay, meet } from "./because.js";
 import { turnParts } from "./why-parts.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
@@ -2587,8 +2587,9 @@ export function explain(d, i) {
     const other = d.ev.map((e, j) => [e, j]).filter(([, j]) => KIND(d.acts[j]) !== KIND(best)).sort((a, b) => b[0] - a[0])[0];
     const gap = other ? d.ev[top] - other[0] : null;
     const same = ING[d.acts[i].t] === ING[best.t];
-    const tiny = d.street ? (i !== top ? wrongLine(d, i) : margin(d)) * Math.max(1, d.toCall > 0 ? price(d).win : d.pot) : TELL;
-    const least = (k) => (d.street ? tiny * (slight(d, k) / (i !== top ? wrongLine(d, i) : margin(d))) : 0); // from here on a gap is more than nothing, up to `tiny` less than the solution can be off
+    const base = Math.max(1, d.toCall > 0 ? price(d).win : d.pot);
+    const tiny = d.street ? (i !== top ? wrongLine(d, i) : margin(d)) * base : TELL; // without end where several solutions have to agree (agree.js) and do not
+    const least = (k) => (d.street ? slight(d, k) * base : 0); // from here on a gap is more than nothing, up to `tiny` less than the solution can be off
     const n = other?.[1];
     const calling = d.acts.findIndex((a) => a.t === "c");
     const say = (x) => {
@@ -2597,7 +2598,7 @@ export function explain(d, i) {
     };
     const versus = (j) => (best.t === "f" ? `${cap(ING[d.acts[j].t])} loses ${two(-d.ev[j])} bb on average, so folding is better.` : `${cap(ING[best.t])} is worth ${Math.abs(d.ev[j]) < 0.005 ? `${two(d.ev[top] - d.ev[j])} bb` : `${two(d.ev[top])} bb, ${two(d.ev[top] - d.ev[j])}`} more than ${ING[d.acts[j].t]}.`);
     if (i !== top && (d.ev[top] - d.ev[i] > tiny || (d.street && ((g) => counts(g) && g.score < 100)(grade(d, i))))) say(best.t === "f" ? versus(i) : `${same ? cap(L(best)) : cap(ING[best.t])} is worth ${two(d.ev[top])} bb, ${same ? L(d.acts[i]) : ING[d.acts[i].t]} ${two(d.ev[i])}.`);
-    else if (i !== top && d.street > 1 && !counts(grade(d, i)) && byRanges(d, (d.ev[top] - d.ev[i]) * wrongLine(d, i) / tiny)) say(`No grade, because ${rangesSay(d)} this: ${same ? L(best) : ING[best.t]} is worth ${two(d.ev[top])} bb and ${same || d.acts.filter((a) => a.t === d.acts[i].t).length > 1 ? L(d.acts[i]) : ING[d.acts[i].t]} ${two(d.ev[i])}.`);
+    else if (i !== top && (d.street > 1 || agreed(d)) && !counts(grade(d, i)) && byRanges(d, (d.ev[top] - d.ev[i]) / base, agreed(d) ? i : undefined)) say(`No grade, because ${rangesSay(d)} this: ${same ? L(best) : ING[best.t]} is worth ${two(d.ev[top])} bb and ${same || d.acts.filter((a) => a.t === d.acts[i].t).length > 1 ? L(d.acts[i]) : ING[d.acts[i].t]} ${two(d.ev[i])}.`);
     else if (i !== top && d.street && d.ev[top] - d.ev[i] >= least(i)) say(`Too close to count: ${same ? L(best) : ING[best.t]} is worth ${two(d.ev[top])} bb and ${same || d.acts.filter((a) => a.t === d.acts[i].t).length > 1 ? L(d.acts[i]) : ING[d.acts[i].t]} ${two(d.ev[i])}.`);
     else if (gap !== null && gap < -2 * tiny) say(`The solver ${VERB[best.t]} most often, yet ${ING[d.acts[n].t]} comes out ${two(-gap)} bb ahead in the same solution. Treat the two as close.`);
     else if (gap !== null && gap < tiny) say(`${d.street && Math.abs(gap) >= least(n) ? "Too close to count" : "This is close"}: ${ING[best.t]} is worth ${two(d.ev[top])} bb and ${ING[d.acts[n].t]} ${two(other[0])}.`);

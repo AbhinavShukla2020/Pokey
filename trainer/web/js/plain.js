@@ -933,7 +933,7 @@ const does = (a) => DOES[kindOf(a)] || (a.t === "b" ? "bets" : "raises");
 function level(d, i, x, best, g) {
   const alt = d.acts[x.alt];
   // A flop where several solutions have to agree (agree.js): the other play has no grade, so it is not called fine either.
-  if (agreed(d) && counts(g) && kindOf(d.acts[i]) === kindOf(best) && kindOf(alt) !== kindOf(best) && !voted(d, x.alt)) return `With our ranges ${ing(alt)} ${x.gap < 0.01 * x.stake ? "comes out about the same" : "is not far behind"} here, but other good ranges could change that. ${cap(ing(best))} holds up with all of them.`;
+  if (agreed(d) && counts(g) && kindOf(d.acts[i]) === kindOf(best) && kindOf(alt) !== kindOf(best) && !voted(d, x.alt)) return `With our ranges ${ing(alt)} ${x.gap < 0.01 * x.stake ? "comes out about the same" : x.gap < 0.02 * x.stake ? "is not far behind" : "is worse"} here, but other good ranges could change that. ${cap(ing(best))} holds up with all of them.`;
   if (x.code === "same") {
     const [p, q] = [ing(best), ing(alt)];
     return told(d, "plain same words", [["equal", `${cap(p)} and ${q} are so close that it does not matter which you pick.`], ["either", `Either is fine here: ${p} and ${q} earn about the same.`], ["no mistake", `No mistake to make here, because ${p} and ${q} come to about the same.`]])[1];

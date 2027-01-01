@@ -1,10 +1,11 @@
 // Runs the app's own store.js without a browser: each device has its own storage, cookie and clock.
 import fs from "node:fs";
 import { join, mend } from "../../web/js/join.js";
+import { day } from "../../web/js/util.js";
 
 const SOURCE = fs.readFileSync(new URL("../../web/js/store.js", import.meta.url), "utf8").replace(/^import .*$/gm, "");
 const NAMES = [...SOURCE.matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)].map((m) => m[1]);
-const run = new Function("join", "mend", "window", "document", "localStorage", "fetch", "addEventListener", "navigator", "location", "setInterval", "Date",
+const run = new Function("day", "join", "mend", "window", "document", "localStorage", "fetch", "addEventListener", "navigator", "location", "setInterval", "Date",
   `${SOURCE.replace(/^export /gm, "")}\nreturn { ${NAMES.join(", ")} };`);
 
 /** localStorage with a size limit, as a browser has. */
@@ -40,7 +41,7 @@ export function browser(base, { clock = 0 } = {}) {
   /** Open the app afresh, in this browser. */
   b.open = async () => {
     const nothing = () => {};
-    const s = run(join, mend, {}, { visibilityState: "visible", addEventListener: nothing }, ls, fetchHere, nothing, { onLine: true }, { reload: nothing }, nothing, Clock);
+    const s = run(day, join, mend, {}, { visibilityState: "visible", addEventListener: nothing }, ls, fetchHere, nothing, { onLine: true }, { reload: nothing }, nothing, Clock);
     await s.open();
     b.store = s;
     await b.until(() => s.status.state !== "starting");
