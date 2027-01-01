@@ -92,7 +92,7 @@ test("the single hands that are left out: none is graded or dealt, at any table 
     const front = [...Array(n - 6).fill("f"), ...words(before)];
     const l = what === "bb" ? [...front, `r${to}`, ...Array(n - 2 - front.length).fill("f")] : front;
     const pf = await S.openingChart(l, S.preOpt(100, n));
-    const list = new Set([...A.APART[what][seat].split(" "), ...(to === 2.5 ? A.APART.own[seat].split(" ") : [])]);
+    const list = new Set(A.APART[what][seat].split(" "));
     for (let k = 0; k < 169; k++) {
       if (!pf.grid?.[k]) continue;
       const d = M.preflopDecision(pf, l, C.COMBOS.find((c) => C.classOf(...c) === k));
@@ -101,7 +101,7 @@ test("the single hands that are left out: none is graded or dealt, at any table 
       else { assert.equal(M.aloneOf(d), null, `${what} ${seat} ${h}`); left += isGraded(d); }
     }
   }
-  assert.ok(out === 270 && left > 4000, `${out}, ${left}`);
+  assert.ok(out === 250 && left > 4000, `${out}, ${left}`);
 });
 
 /* ---------- after it, two players ---------- */
