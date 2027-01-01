@@ -41,6 +41,12 @@ test("a hand next to the player's own is always named where there is one", () =>
   for (const x of due) assert.ok(x.w.plain.text.includes(nextSay(x.d)), `${nextSay(x.d)}\n${x.w.plain.text}\n${show(x.d)}`);
 });
 
+test("a hand with the price that is beaten by more bets hears where the play ends or who bets again, whatever was chosen", () => {
+  const l = said.filter((x) => x.w.plain.code === "later" && x.d.toCall > 0 && x.d.acts[x.i].t !== "r");
+  assert.ok(l.length >= 3, `${l.length}`);
+  for (const x of l) assert.match(x.w.plain.text.replace(/^\S+ is a (?:big )?mistake here\. /, ""), / here\.| here: it also beats| can bet again on the | can still pass you| cannot stand many| turn (?:puts|leaves) you | give you a set/, `${x.w.plain.text}\n${show(x.d)}`);
+});
+
 test("an answer fits a phone", () => { for (const x of said) assert.ok(x.w.plain.text.length <= 420, `${x.w.plain.text}\n${x.d.key}`); });
 
 test("who bets again and which cards help: the wrong number, rank or hands are found", () => {

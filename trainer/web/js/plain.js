@@ -397,7 +397,7 @@ function post(d, i, opt) {
     const can = dr ? `When you are behind, you can still improve: ${hope(d, dr)}.` : "";
     main = join([can, main.replace(can, "").trim()]);
   }
-  if (idea1) main = room(main, ROOM + (/^If you folded because you have nothing yet/.test(idea1) ? 35 : 0) - slip.length, stand(d, m)); // the cards that help stay in
+  if (idea1) main = room(main, ROOM + (/^If you folded because you have nothing yet/.test(idea1) ? 35 : x.code === "later" && !nextSay(d) ? 65 : 0) - slip.length, stand(d, m)); // the cards that help stay in, and who bets again
   const said = join([slip, main]);
   // One idea about the hand as a whole, where it bears on the reason and there is room for it on a phone.
   const pass = !up && best.t === "x" && !/uncertain/.test(said) && !["size", "only", "none", "clear"].includes(x.code) ? passSay(d, m) : "";
