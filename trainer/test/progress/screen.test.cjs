@@ -310,7 +310,7 @@ const shots = process.argv[2];
     const text = await p.locator(".hm-leak").innerText();
     assert.match(text, /Your biggest leak\s+Folding too much to bets/);
     assert.match(text, /you folded, solver calls/);
-    assert.match(await p.locator(".hm-how").innerText(), /steady|better|Harder|early/i);
+    assert.match(await p.locator(".hm-how").innerText(), /no sure change|better|harder|early/i);
     assert.equal(await p.locator(".hm-plan .btn.main").count(), 1, "the day still has one main button");
     await p.fits("home");
     await p.shot(`home-leak-${size[0]}`);
