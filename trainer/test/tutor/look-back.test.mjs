@@ -11,17 +11,19 @@ const N = await load("coach-notes.js");
 const R = await load("reasons.js");
 const { onceOf } = await load("reasoning.js");
 
-const rand = ((s) => () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648))(7);
+// (A generator with a long way round: the one before came back to its start after 10,466 numbers, about 110 sessions.)
+const rand = ((s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; })(7);
 const deck = [];
-async function deal(ids, n) {
+async function deal(ids, n, to) {
   for (const id of ids) for (let k = 0; k < n; k++) {
     const d = await drills.drill(id).make({}).catch(() => null);
     if (d?.street) await drills.rangeEquity(d); // the reasons are judged by the ranges that met
-    if (d) deck.push(d);
+    if (d) to.push(d);
   }
 }
-await deal(["open", "bb-defend", "vs-3bet", "cbet-ip"], 14);
-await deal(["vs-cbet"], 40);
+const fill = async (l) => (await deal(["open", "bb-defend", "vs-3bet", "cbet-ip"], 14, l), await deal(["vs-cbet"], 40, l), l);
+const decks = async (n) => { const out = []; while (out.length < n) out.push(await fill([])); return out; };
+await fill(deck);
 const best = (d) => M.mainOf(d);
 const of = (d, kind) => d.acts.findIndex((a) => M.kindOf(a) === kind);
 const facing = (d) => d.street > 0 && d.toCall > 0.001;
@@ -80,17 +82,28 @@ test("a wrong reason behind the wrong plays is the idea, not the play a second t
   assert.equal(new Set(both).size, both.length, "no hand is counted for two ideas");
 });
 
-test("random answers: no habit is claimed, no praise", () => {
-  let [praised, both] = [0, 0];
-  for (let k = 0; k < 40; k++) {
-    const r = N.review(session((d) => Math.floor(rand() * d.acts.length)));
-    if (!k) show("random", r);
-    praised += r.well.length > 0;
-    both += !!r.both;
+test("random answers: no habit is claimed, no praise", async () => {
+  // How far guessing gets hangs on the deck: with many spots where two plays are fine it is praised four times as often as on average. So several decks, each judged over many
+  // sessions: praise in at most three sessions of a hundred overall, which is what two standard deviations allow (beatsGuessing() in coach-notes.js), and on no single deck more than one in ten.
+  const SESSIONS = 200;
+  const shares = [];
+  let both = 0;
+  for (const l of [deck, ...(await decks(4))]) {
+    let praised = 0;
+    for (let k = 0; k < SESSIONS; k++) {
+      const r = N.review(session((d) => Math.floor(rand() * d.acts.length), null, l));
+      if (!k && l === deck) show("random", r);
+      praised += r.well.length > 0;
+      both += !!r.both;
+    }
+    shares.push(praised / SESSIONS);
   }
-  if (process.env.SHOW) console.log(`random: praised ${praised} of 40, both directions said ${both} of 40`);
-  assert.ok(praised <= 2, `${praised} of 40 praised`);
-  assert.ok(both >= 12, `${both} of 40 told that it goes in both directions`);
+  const mean = shares.reduce((a, b) => a + b, 0) / shares.length;
+  const said = `praised ${shares.map((x) => `${(100 * x).toFixed(1)}%`).join(", ")} of the sessions on each deck, ${(100 * mean).toFixed(1)}% in all`;
+  if (process.env.SHOW) console.log(`random: ${said}; both directions said in ${both} of ${SESSIONS * shares.length}`);
+  assert.ok(mean <= 0.03, said);
+  assert.ok(Math.max(...shares) <= 0.1, said);
+  assert.ok(both >= 0.3 * SESSIONS * shares.length, `${both} told that it goes in both directions`);
 });
 
 test("a few hands say little, and that is said", () => {
