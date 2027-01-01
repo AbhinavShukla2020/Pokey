@@ -67,7 +67,7 @@ test("who asks for every kind of spot gets them, clear hands as before, and no p
       assert.ok(!D.isSure(M.attempt(d, 0)));
       await D.rangeEquity(d);
       const w = W.why(d, 0, {}).plain?.text || "";
-      assert.match(w, /did not pass our last check.*nothing is graded here/);
+      assert.match(w, /are being checked again, so nothing is graded here/);
       assert.doesNotMatch(w, /\b(mistake|wrong|is right|too loose|too tight)\b/i);
       assert.match(TF.decisionFacts(d, 0).join(" "), /did not pass our own check/);
       n++;

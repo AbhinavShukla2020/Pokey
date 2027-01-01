@@ -51,7 +51,7 @@ export const drillPart = (id) => Object.keys(PART_DRILLS).find((p) => PART_DRILL
 export const drillShut = (id) => lateState(drillPart(id)) === "off";
 const offNames = () => { const l = Object.keys(LATE_NAMES).filter((p) => lateState(p) === "off"); return !l.length ? "" : l.length === 3 ? "turns and rivers" : l.length === 2 && !l.includes("turn") ? "rivers" : l.map((p) => LATE_NAMES[p]).join(" and "); };
 /** Why such a decision has no grade. */
-export const lateSay = (street, facing) => `Our grades for ${LATE_NAMES[partOf(street, facing)]} did not pass our last check: with other good preflop ranges too many of them change. So nothing is graded here. Take the solver's play as a guide.`;
+export const lateSay = (street, facing) => `Our grades for ${LATE_NAMES[partOf(street, facing)]} are being checked again, so nothing is graded here.`;
 /** Said once where a player looks for such drills, "" when none is closed. */
 export const lateBack = () => ((t) => t && `We are checking ${t} again. They come back when their grades hold.`)(offNames());
 
