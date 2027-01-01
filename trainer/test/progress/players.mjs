@@ -4,6 +4,8 @@
 import { flatten, analyse, handKind } from "../../web/js/leaks.js";
 import { situation } from "../../web/js/skills.js";
 import { readAct, kindOf } from "../../web/js/model.js";
+import { sayingsOf } from "../../web/js/habits.js";
+import { isTough } from "../../web/js/patterns.js";
 import { rng } from "../core/shim.mjs";
 
 export const DAY = 864e5;
@@ -71,6 +73,25 @@ function chances(p, who) {
   const e = Math.min(0.9, (who.slip ?? 0.2) * [0.35, 0.9, 1.4][p.h ?? 2]);
   p.x.forEach((_, i) => (out[i] = (1 - e) * (p.a.f[i] / 100) + e * (1 / kinds.length) / p.kinds.filter((k) => k === p.kinds[i]).length));
   return out;
+}
+/**
+ * The players of test/practice/choice.mjs: simple rules by the look of the hand (habits.js), the right play instead of them with the chance `sees`, and a slip now and then.
+ * `leak(p)`: the kind of play they make there instead, `much` of the time.
+ */
+function byLook(p, who, much) {
+  const of = (k) => p.kinds.map((q, i) => (q === k ? i : -1)).filter((i) => i >= 0);
+  const best = p.kinds[p.best];
+  const fit = (k) => (of(k).length ? k : k === "raise" && of("call").length ? "call" : of("check").length ? "check" : k === "call" && of("raise").length ? "raise" : "fold");
+  const says = (p.say ??= sayingsOf({ ...p.a, x: p.x }));
+  const say = (id) => says.find((y) => y.id === id)?.kind;
+  const look = fit((p.a.s ? say("rules") : say("looks")) ?? (p.face ? "fold" : "check"));
+  const kinds = [...new Set(p.kinds)];
+  const w = Object.fromEntries(kinds.map((k) => [k, who.slips / kinds.length]));
+  w[best] += (1 - who.slips) * who.sees;
+  w[look] += (1 - who.slips) * (1 - who.sees);
+  const bad = who.leak?.(p);
+  if (bad && of(fit(bad)).length) for (const k of kinds) w[k] = (1 - much) * w[k] + (k === fit(bad) ? much : 0);
+  return p.x.map((_, i) => ((l) => (i === l.reduce((a, b) => (p.a.f[b] > p.a.f[a] ? b : a)) ? w[p.kinds[i]] : 0))(of(p.kinds[i])));
 }
 /** Move a share of the choices from some kinds of action to another. */
 function lean(q, p, from, to, share) {
@@ -183,6 +204,8 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
   let daily = null;
   let test0 = null; // the re-test under way
   let n = 0;
+  let hardNow = false;
+  let today = 0;
   const habit = HABITS[who.habit];
   const pools = pool;
   let drillsOf;
@@ -202,6 +225,13 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
       l = wide.length ? wide : l;
     }
     // As in the generator: seats the player needs and hands that go against a habit are dealt more often.
+    // On "Hard" only hands that simple rules get wrong are dealt (who.hard: the share of a day's hands that is).
+    hardNow = !like && who.hard && r() < who.hard(today);
+    if (hardNow) {
+      const all = [1, 2, 3].flatMap((x) => pool.by.get(id + x) || []).filter((p) => (p.tough ??= isTough({ ...p.a, x: p.x })));
+      if (all.length) return all[Math.floor(r() * all.length)];
+      hardNow = false;
+    }
     for (let go = 0; ; go++) {
       const p = l[Math.floor(r() * l.length)];
       const at = p.kinds.map((k, i) => (k === tune.tend ? p.a.f[i] / 100 : 0));
@@ -226,15 +256,16 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
   function answer(p, ctx, how, card) {
     const mood = who.mood?.(ctx) || {};
     const now = { ...who, blur: who.blur * (mood.blur ?? 1), slip: who.slip * (mood.slip ?? 1), lapse: (who.lapse ?? 0) + (mood.lapse ?? 0) };
-    let q = chances(p, now);
+    const byRule = who.sees !== undefined;
+    let q = byRule ? byLook(p, { ...who, sees: mood.sees ?? who.sees }, mood.much ?? who.much ?? 0) : chances(p, now);
     const much = habit && (who.much ?? 0.5) * (mood.much ?? 1);
     const q0 = q; // without the habit
     if (habit && much > 0 && habit.at(p)) q = habit.play(q, p, much);
     const i = drawBy(q, r);
     const [g, l, cl] = p.G[i];
     const right = sum(q.map((x, j) => (p.G[j][0] === "best" || p.G[j][0] === "good" ? x : 0)));
-    const a = { t: ctx.t, ...p.a, a: i, g, l, ...(cl && { cl: 1 }), ...(who.sure && { conf: r() < who.sure(right) ? "sure" : "unsure" }) };
-    dealt.push({ t: ctx.t, d: p.a.d, how, here: !!habit?.at(p), day: ctx.day, wrong: g !== "best" && g !== "good", p, q, q0 });
+    const a = { t: ctx.t, ...p.a, a: i, g, l, ...(cl && { cl: 1 }), ...(who.sure && { conf: r() < who.sure(right) ? "sure" : "unsure" }), ...(hardNow && { hc: 1 }) };
+    dealt.push({ t: ctx.t, d: p.a.d, how, right, here: !!(habit?.at(p) || who.leak?.(p)), day: ctx.day, wrong: g !== "best" && g !== "good", p, q, q0 });
     const score = { best: 100, good: 100, inaccuracy: 60, mistake: 25, blunder: 0 }[g];
     app.remember(cards, how === "retest" ? null : card, a, score, ctx.t, p);
     if (how === "retest") {
@@ -249,6 +280,8 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
 
   for (let day = 0; day < days; day++) {
     if (who.off?.(day, r)) continue;
+    today = day;
+    hardNow = false;
     if (which) {
       app.allSpots(which(day) === "all");
       pool = pools[which(day)];

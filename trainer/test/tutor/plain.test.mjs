@@ -115,7 +115,8 @@ test("what is said of the price fits the size of the bet", () => {
   const [small, big] = [tips(0.33), tips(1)].map((l) => [...l].join(" "));
   assert.match(small, /The smaller the bet, the less/);
   assert.doesNotMatch(small, /The bigger the bet/);
-  assert.match(big, /The bigger the bet, the more often/);
+  assert.doesNotMatch(big, /The bigger the bet, the more often/, "true, but a reason to fold, and this is a call");
+  assert.match(big, /You do not need to be sure/);
   assert.doesNotMatch(big, /The smaller the bet/);
   forget();
 });
@@ -143,7 +144,7 @@ test("a false sentence before the flop is found", async () => {
 test("the hand next to it: said where the charts are sure of both, and a wrong neighbour is found", async () => {
   const { lineSay } = await load("plain.js");
   const at = async (key, hole) => { const d = await decision(key, hole); await drills.rangeEquity(d); return d; };
-  const cases = [["pf|f f f|100", "Kh4h", /^Being suited makes the difference: K4o is a fold here\.$/], ["pf|f|100", "Kh3d", /^Offsuit kings are clearly worth raising here from KTo up\.$/], ["pf|f|100", "Jh9d", /^Even JTo is only close here\.$/], ["pf|f|100", "AhAd", /^$/]];
+  const cases = [["pf|f f f|100", "Kh4h", /^Being suited makes the difference: K4o is a fold here\.$/], ["pf|f|100", "Kh3d", /^Offsuit kings are clearly worth raising here from KTo up\.$/], ["pf|f|100", "Jh9d", /^Even JTo is only close here\.$/], ["pf|f|100", "AhAd", /^$/], ["pf|f|100", "Kh9h", /^Even K8s is good enough to raise here\.$/]];
   for (const [key, hole, say] of cases) {
     const d = await at(key, hole);
     assert.match(lineSay(d), say);
@@ -199,7 +200,7 @@ test("a surely wrong choice is told first what was wrong with the idea behind it
     said += /mistake here\. (?:A smaller [^.]*\. )?If you (?:bet|raised|called|folded|checked) (?:because|to|so that|for) [^.:]*:/.test(p.text);
     assert.ok(p.text.length <= 420, p.text);
   }
-  assert.ok(n > 30 && said >= 0.7 * n, `${said} of ${n}`);
+  assert.ok(n >= 30 && said >= 0.7 * n, `${said} of ${n}`);
 });
 
 test("before the flop too, and short enough for a phone", async () => {

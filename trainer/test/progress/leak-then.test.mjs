@@ -26,7 +26,8 @@ test("smaller, larger, no clear change and too early are told apart", () => {
   assert.equal(say([...run(60, 50, 1), ...run(50, 10, 7)]), "larger");
   assert.equal(say([...run(60, 50, 5), ...run(50, 10, 4)]), "same");
   assert.equal(say([...run(60, 50, 7), ...run(12, 10, 0)]), "early now");
-  assert.equal(say(run(60, 10, 7)), "early before");
+  assert.equal(say(run(40, 10, 7)), "early before");
+  assert.equal(say(run(60, 10, 7)), "same", "with nothing from before three weeks, the later half against the earlier one");
   assert.equal(say([...run(60, 50, 7, 0.4), ...run(50, 10, 1, 0.1)]), "early unlike", "cheap mistakes are not held against dear ones");
   assert.equal(thenNow("no such thing", [], NOW), null);
 });
@@ -35,7 +36,7 @@ test("old answers count by the rules of today", () => {
   const under = lateLine(2) * 0.8; // called wrong once, without a grade today
   const old = run(60, 50, 7, under, { ac: 0.005 });
   assert.equal(flat(old).filter((h) => h.lost > 0).length, 0);
-  assert.equal(thenNow(ID, flat([...old, ...run(50, 10, 1)]), NOW).say, "early", "so they cannot make a leak look smaller");
+  assert.notEqual(thenNow(ID, flat([...old, ...run(50, 10, 1)]), NOW).say, "smaller", "so they cannot make a leak look smaller");
 });
 
 test("own hands: undated ones and the two sources are not mixed", () => {

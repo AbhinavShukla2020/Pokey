@@ -187,6 +187,7 @@ async function elsewhere(d, m, opt) {
  * What separates the hand from its neighbours in this very spot, said only of hands whose side is clear (doesThere() in telling.js):
  *   {plays, twin}   the same two cards suited, or offsuit, go the other way
  *   {below, close}  the hand is played, and the next kicker or two down is a fold like all under it, or the very next one is close
+ *   {down}          the hand is played, and so is every one of its kind down to this one
  *   {from, kind, high, only}  the hand is a fold, and from this one up every hand of its kind is played
  *   {even, close}   the hand is a fold, and so is this better one of its kind, or it is close
  * Only first in, and for the big blind against one raise: those charts were trained most, and most of their hands measured one by one.
@@ -208,7 +209,11 @@ export function beside(d) {
     if (twin !== null && suited && at(twin) === "fold") return { plays, twin };
     const low = a === b ? Array.from({ length: a }, (_, x) => of(x, x)) : Array.from({ length: b }, (_, y) => of(a, y, suited));
     const near = low.slice(-2).filter((k) => at(k) === "fold").at(-1);
-    return near !== undefined && low.slice(0, low.indexOf(near)).every((k) => at(k) === "fold") ? { below: near } : low.length && at(low.at(-1)) === "close" ? { below: low.at(-1), close: true } : null;
+    if (near !== undefined && low.slice(0, low.indexOf(near)).every((k) => at(k) === "fold")) return { below: near };
+    if (low.length && at(low.at(-1)) === "close") return { below: low.at(-1), close: true };
+    // The line runs further down: how far every hand of the kind is still played.
+    const j = low.findLastIndex((k) => at(k) !== "play");
+    return j < low.length - 1 && m.raise?.eq < 0.5 ? { down: low[j + 1] } : null; // a hand that wins when called needs no word on how far down one goes
   }
   // From which hand on every better one of the same kind is played. A hand below that is played too would make it no line.
   const from = (list) => {

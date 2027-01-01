@@ -272,9 +272,15 @@ export function gains(plan, { sessions, analysis: a }) {
     .filter((g) => g.now && g.now.n >= FAIR.n && g.before.n >= FAIR.n && g.share >= FAIR.share && g.z >= GAIN).sort((x, y) => y.z - x.z)
     .map((g) => ({ ...g, text: `Before it was your focus this went wrong ${g.before.o} times in ${g.before.n} chances, lately ${g.now.o} in ${g.now.n}.${g.still ? " It still costs you." : ""}` }));
 }
+/** Is a weakness still named, if under a wider or narrower name: a leak or a sign of the same wrong action, in at least a third of the same decisions? */
+function named(id, all, list) {
+  const x = finding(id);
+  const mine = x ? all.filter(x.has).slice(-150) : [];
+  return list.some((l) => l.id === id || ((y) => !!y && y.kinds.some((k) => x?.kinds.includes(k)) && 3 * mine.filter(y.has).length >= mine.length)(finding(l.id)));
+}
 /**
  * How every weakness that was a focus is doing, for Progress and the plan, the newest first:
- * [{id, title, at, state: "better" | "ready" | "again" | "training", last: what its latest re-test said (retest.js) or null, due, rarer: the entry of gains() or null, still}]
+ * [{id, title, at, state: "better" | "ready" | "again" | "training", last: what its latest re-test said (retest.js) or null, due, rarer: the entry of gains() or null, still, named: the same under another name}]
  */
 export function works(plan, { sessions, analysis: a, now = Date.now() }) {
   const all = flatten(sessions);
@@ -283,7 +289,7 @@ export function works(plan, { sessions, analysis: a, now = Date.now() }) {
     const tests = resultsOf(f, all, sessions);
     const won = tests.find((r) => r.better) || null;
     const due = dueFor(f, all, sessions, now);
-    return { ...f, state: won ? "better" : due.ready ? "ready" : tests.length ? "again" : "training", last: won || tests.at(-1) || null, due, rarer: rarer.find((g) => g.id === f.id) || null, still: [...(a?.leaks || []), ...(a?.signs || [])].some((l) => l.id === f.id) };
+    return { ...f, state: won ? "better" : due.ready ? "ready" : tests.length ? "again" : "training", last: won || tests.at(-1) || null, due, rarer: rarer.find((g) => g.id === f.id) || null, still: [...(a?.leaks || []), ...(a?.signs || [])].some((l) => l.id === f.id), named: named(f.id, all, [...(a?.leaks || []), ...(a?.signs || [])]) };
   }).sort((x, y) => y.at - x.at);
 }
 /**

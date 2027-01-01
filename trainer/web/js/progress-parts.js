@@ -117,7 +117,9 @@ export function rangeLine(c, top, avg) {
  */
 export function skillMapView(m, act, chosen) {
   const post = Object.values(m.cells).filter((c) => c.street && c.sure !== "none");
-  const top = Math.max(10, ...post.map((c) => c.per100));
+  const top = Math.max(10, ...post.filter((c) => !c.hard).map((c) => c.per100));
+  // Hard spots cost more whoever plays them, so their square is as full as they are worse than the player's other hard spots.
+  const fullness = (c) => clamp(c.hard ? (c.above * Math.max(m.overall.per100, top / 4)) / top : c.per100 / top, 0, 1);
   let on = chosen && m.cells[chosen] ? chosen : m.worst[0]?.id || post[0]?.id || Object.keys(m.cells)[0];
   const detail = h("div.sk-detail", { "aria-live": "polite" });
   const buttons = new Map();
@@ -127,23 +129,24 @@ export function skillMapView(m, act, chosen) {
     if (!c) return h("span.sk-cell.empty", { title: `${where}: not played yet` }, h("span.sr-only", `${where}: not played yet`), h("span", { "aria-hidden": "true" }, "\u2013"));
     const none = c.sure === "none";
     const b = h("button.sk-cell", {
-      type: "button", class: `${c.sure} ${c.unit}`, "aria-label": `${where}: ${none ? `not enough spots yet, ${c.n} of ${MIN_SKILL}` : `${costSay(c)}, ${SURE_SAY[c.sure].toLowerCase()}, ${count(c.n, "spot")}`}`,
-      style: { "--f": none ? 0 : clamp(c.per100 / top, 0, 1).toFixed(3) }, onclick: () => pick(id),
-    }, none ? h("span.sk-few", `${c.n} of ${MIN_SKILL}`) : [h("b", c.unit === "hands" ? Math.round(c.per100) + "%" : per(c.per100)), ticks(c.sure)]);
+      type: "button", class: `${c.sure} ${c.unit}`, "aria-label": `${where}: ${none ? `not enough spots yet, ${c.n} of ${MIN_SKILL}` : `${costSay(c)}, ${SURE_SAY[c.sure].toLowerCase()}, ${count(c.n, c.hard ? "hard spot" : "spot")}`}`,
+      style: { "--f": none ? 0 : fullness(c).toFixed(3) }, onclick: () => pick(id),
+    }, none ? h("span.sk-few", `${c.n} of ${MIN_SKILL}`) : [h("b", c.unit === "hands" ? Math.round(c.per100) + "%" : per(c.per100)), c.hard ? h("small.sk-hard", "hard only") : ticks(c.sure)]);
     buttons.set(id, b);
     return b;
   };
+  const apart = (c) => c.left && ` ${count(c.left.n, "hard spot")} here ${c.left.n === 1 ? "is" : "are"} not in this number: you got ${c.left.right} right.`;
   function pick(id) {
     on = id;
     buttons.forEach((b, k) => b.setAttribute("aria-pressed", String(k === on)));
     const c = m.cells[id];
     if (!c) return fill(detail);
     const none = c.sure === "none";
-    const avg = c.unit === "bb" ? m.overall.per100 : 0;
+    const avg = c.unit === "bb" && !c.hard ? m.overall.per100 : 0;
     fill(detail, h("div.sk-say", h("h3", c.name),
-      none ? h("p", h("b", "Not enough spots yet. "), `${c.n} of the ${MIN_SKILL} it takes before a number means anything.`)
-        : [h("p", h("b", cap(costSay(c)) + ". "), `${SURE_SAY[c.sure]}: ${rangeSay(c)}, from ${count(c.n, "spot")}.`),
-          c.street > 0 && [rangeLine(c, Math.max(top, c.hi), avg), h("p.soft", h("small", `The dot is your result, the band where the true number probably lies. The mark is your average after the flop, ${per(avg)} bb.`))]]),
+      none ? h("p", h("b", "Not enough spots yet. "), `${c.n} of the ${MIN_SKILL} it takes before a number means anything.`, apart(c))
+        : [h("p", h("b", cap(costSay(c)) + ". "), `${SURE_SAY[c.sure]}: ${rangeSay(c)}, from ${count(c.n, c.hard ? "hard spot" : "spot")}.`, c.hard ? " Simple rules get these wrong, so losing more here is normal." : apart(c)),
+          c.street > 0 && !c.hard && [rangeLine(c, Math.max(top, c.hi), avg), h("p.soft", h("small", `The dot is your result, the band where the true number probably lies. The mark is your average after the flop, ${per(avg)} bb.`))]]),
     h("div.sk-do", h("button.btn.main", { type: "button", onclick: () => act.practise(c) }, "Practise this"),
       c.missed > 0 && h("button.btn", { type: "button", onclick: () => act.hands(c) }, `See ${count(c.missed, "miss").replace("misss", "misses")}`),
       !none && act.goalId() !== c.id && h("button.btn.quiet", { type: "button", onclick: () => act.goal(c) }, "Make it my goal"), act.lesson(c)));
