@@ -158,6 +158,8 @@ const AIMS = {
 };
 /** Drills where nearly every hand that is not trivial is a hard one: so many more of the look-alikes there, and fewer hard hands. */
 const LURING = { draws: 0.12, "vs-raise": 0.1 };
+/** The lowest level deals hands as they come. Facing a flop bet more than half of those were ones that no simple player gets wrong: with these shares there are about half as many, as many hard ones as before, and the basic rules are right about as often. */
+const FEWER = { "vs-cbet": { hard: 0.05, twin: 0.2, dull: 0.5 } };
 /**
  * First in, before the flop. Only about two dozen opens are hard and sure, all of them raises, and with every other hand what looks right is right. So with fewer of them than half,
  * going by looks wins, and with fewer clear folds beside them always raising does.
@@ -171,7 +173,7 @@ function aimOf(opt, street = 0, id = "", first = false) {
   if (opt.clear || isBeginner()) return null;
   const lv = opt.hard ? "hard" : clamp(Math.round(opt.level || 2), 1, 3);
   const at = { ...AIMS[lv], ...(first && OPENS[lv]) };
-  const a = { ...at, ...(street > 1 ? at.late : street > 0 && at.flop) };
+  const a = { ...at, ...(street > 1 ? at.late : street > 0 && at.flop), ...(lv === 1 && street === 1 && FEWER[id]) };
   const more = opt.hard ? 0 : Math.min(a.hard, LURING[id] || 0);
   [a.hard, a.twin] = [a.hard - more, a.twin + more];
   const x = Math.random();
@@ -2269,8 +2271,8 @@ async function movedFlop(a, { from, best, p, plan, kind }, opt) {
   const there = may.map((entry) => ({ entry, p, at: Math.random() + (isNew(entry) ? 0 : 1) })).sort((x, y) => x.at - y.at).slice(0, 4);
   const same = ([c]) => combo(...COMBOS[c]) === combo(...a.c); // the very same two cards would look like the same question
   const turn = Math.random() < 0.5;
-  for (const other of [turn, !turn]) for (const need of hard ? ["hard", "clear"] : ["clear"]) {
-    const fits = (l) => l.clear && l[need] && (quiet(l) !== quiet(me)) === other && (other || !l.trivial);
+  for (const other of [turn, !turn]) for (const need of hard ? ["hard", "clear"] : other ? ["sharp", "clear"] : ["clear"]) { // "sharp": with the other answer, too, first a hand that somebody misses
+    const fits = (l) => l.clear && (need === "sharp" ? !l.trivial : l[need]) && (quiet(l) !== quiet(me)) === other && (other || !l.trivial);
     const nearest = (v, list, looks) => {
       const far = list.map(([c], i) => (fits(looks[i]) && !same(list[i]) ? off(COMBOS[c]) : Infinity));
       const least = Math.min(...far);
