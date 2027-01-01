@@ -51,6 +51,18 @@ test("an empty answer in a stored session is passed over, and what is stored sta
   assert.equal(disk["pokey-dirty:sessions/s1"], undefined);
 });
 
+test("a damaged document closes no page: what is no document is passed over, and what is no list counts as an empty one", async () => {
+  const good = { hands: [{ t: 1 }], start: 1, at: 1 };
+  const disk = Object.assign(new Storage(), Object.fromEntries(Object.entries({ "sessions:a": [], "sessions:b": 5, "sessions:c": "x", "sessions:d": { hands: "x", asks: [null, { t: 2 }], at: 1 }, "sessions:e": good, "meta:x": [], "meta:y": { hands: 7, at: 1 } }).map(([k, v]) => ["pokey:" + k, JSON.stringify(v)])));
+  const a = await open({ disk });
+  const l = a.store.all("sessions");
+  assert.deepEqual(l.map((x) => x.id).sort(), ["d", "e"]);
+  assert.deepEqual([l.find((x) => x.id === "d").hands, l.find((x) => x.id === "d").asks], [[], [{ t: 2 }]]);
+  assert.equal(a.store.get("meta", "x"), undefined);
+  assert.equal(a.store.get("meta", "y").hands, 7, "elsewhere that name is a number");
+  assert.equal(JSON.parse(disk["pokey:sessions:d"]).hands, "x", "what is stored stays");
+});
+
 test("two devices: writes, changes and deletions reach the other one", async () => {
   const net = new Server();
   const [a, b] = [await device(net), await device(net)];
@@ -357,6 +369,19 @@ test("full storage: a small document that still fits does not hide that a sessio
   a.store.remove("chats", "c1"); // room again
   assert.equal(a.store.status.problem, "");
   assert.equal(JSON.parse(disk["pokey:sessions:s1"]).text.length, 400);
+});
+
+test("full storage: once there is room again, the hands that had none are saved with the next one", async () => {
+  const disk = new Storage();
+  const a = await open({ disk });
+  a.store.put("meta", "settings", { theme: "dark" });
+  disk.room = 200;
+  a.store.put("sessions", "s1", { text: "x".repeat(400) });
+  assert.equal(a.store.unsaved("sessions", "s1"), true);
+  disk.room = 1e6; // another page, or the player, made room
+  a.store.put("sessions", "s2", { text: "y" });
+  assert.equal(JSON.parse(disk["pokey:sessions:s1"] || "{}").text?.length, 400);
+  assert.equal(a.store.status.problem, "");
 });
 
 test("Claude account: a browser that saves nothing is only a problem while the account is away", async () => {
