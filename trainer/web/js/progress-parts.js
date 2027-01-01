@@ -256,7 +256,7 @@ export function reviewView(all, act, state) {
     const max = (innerWidth > 760 ? 8 : 5) + more;
     const mixed = Object.keys(f).some((k) => f[k] !== undefined && k !== "order") || only;
     fill(box, h("h2", "Hands worth another look"), h("p.soft", state.star ? "The ones you starred." : "Costliest first. Close decisions are not here: they were not mistakes."),
-      h("div.pg-filters", pick("street", "Street", PLACE.filter(([v]) => v === "" || v === state.street || all.some((m) => m.s === v))), pick("act", "What you did", [["", "Any choice"], ["fold", "You folded"], ["call", "You called"], ["raise", "You bet or raised"], ["check", "You checked"]]),
+      h("div.pg-filters", pick("street", "Street", PLACE), pick("act", "What you did", [["", "Any choice"], ["fold", "You folded"], ["call", "You called"], ["raise", "You bet or raised"], ["check", "You checked"]]),
         pick("pot", "Kind of pot", [["", "Any pot"], ["raised", "Raised pots"], ["3bet", "3-bet pots"], ["4bet", "4-bet pots"], ["limped", "Limped pots"], ["multi", "Three or more"]]),
         pick("days", "When", [["", "Any time"], [7, "Last 7 days"], [30, "Last 30 days"]]), pick("order", "Order", [["cost", "Costliest first"], ["new", "Newest first"]]),
         all.some((x) => x.star) && h("button.chip-btn", { type: "button", "aria-pressed": String(!!state.star), onclick: () => ((state.star = state.star ? undefined : true), draw()) }, "Starred")),

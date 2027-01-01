@@ -12,8 +12,7 @@ import { plainly } from "./finding-words.js";
 import { MOST, handView, headOf, leakDrill, playSays, topLeaks } from "./top-leaks.js";
 import * as store from "./store.js";
 import { go, icon } from "./app.js";
-import { SURE, onlySure, lateBack, lateOwn } from "./trust.js";
-import { gradedLink } from "./graded.js";
+import { SURE, onlySure, lateBack } from "./trust.js";
 import { noTurn, shutTurn } from "./multiway-lib.js";
 import { recountNote } from "./recount.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, suggestDrills } from "./leaks.js";
@@ -631,20 +630,20 @@ export async function show(el) {
   /** Nothing played yet: what will be here, and three ways to begin. */
   function empty() {
     const begin = (s, name, text) => {
-      const id = drills?.DRILLS?.find((d) => d.street === s && d.available !== false && !d.multi)?.id;
-      return id && h("li", h("button.pg-drill", { type: "button", onclick: () => go("practice", { drill: id }) }, motif({ street: s }), h("span", h("b", name), h("small", text)), icon("M9 5l7 7-7 7")));
+      const id = drills?.DRILLS?.find((d) => d.street === s && d.available !== false)?.id;
+      return h("li", h("button.pg-drill", { type: "button", onclick: () => go("practice", id && { drill: id }) }, motif({ street: s }), h("span", h("b", name), h("small", text)), icon("M9 5l7 7-7 7")));
     };
     const will = (d, t, x) => h("li", icon(d), h("div", h("b", t), h("p.soft", x)));
     return h("div.empty",
       h("div.pg-hello", h("span.cards.mine", { "aria-hidden": "true" }, card(46), card(37)),
         every.length ? h("div", h("h2", "Nothing graded yet"), h("p", `You have answered ${count(every.length, "spot")}. None has a grade: too close, too uncertain, or a guess. They are kept, but they say nothing about your play.`),
-          h("button.btn.main", { type: "button", onclick: () => go("practice") }, "Play on")) : h("div", h("h2", "Your results start with the first hand"), h("p", "What you practise is held against the solver and kept here."),
+          h("button.btn.main", { type: "button", onclick: () => go("practice") }, "Play on")) : h("div", h("h2", "Your results start with the first hand"), h("p", "Every decision you practise is graded against the solver and kept here."),
           h("button.btn.main", { type: "button", onclick: () => go("practice") }, "Play your first hands"))),
       h("section", h("h2", "What this page will tell you"), h("ul.pg-will",
         will("progress", "If you are getting better", "Hard and easy spots apart, so an easy week does not pass for progress."),
         will("leak", "Where your big blinds go", "Every situation with its cost, and how sure that number is."),
         will("learn", "What to do next", "One thing at a time: a drill, a lesson, and the hands to look at again."))),
-      h("section", h("h2", "Or start with one street"), h("ul.pg-drills", begin(0, "Before the flop", "Raise, call or fold your first two cards."), begin(1, "Flop", "Bet, check or defend after three cards."), begin(2, "Turn", "Go on or give up when the pot grows."), begin(3, "River", "Value, bluffs and the price of a call."))));
+      h("section", h("h2", "Or start with one street"), h("ul.pg-drills", begin(1, "Flop", "Bet, check or defend after three cards."), begin(2, "Turn", "Go on or give up when the pot grows."), begin(3, "River", "Value, bluffs and the price of a call."))));
   }
 
   /** That answers count otherwise than before is said in one line; why is a tap away. */
@@ -721,7 +720,7 @@ export async function show(el) {
         a.moods.length > 0 && [fold("moods", moodBox, "When you play worse", a.moods.map((x) => x.title).join(", ")), moodBox],
         a.hands >= ENOUGH && crowdRow(),
         fold("why", whyBox, "Your reasons", thought.lead ? reasoningSay(thought) : null), whyBox,
-        lateOwn("turn") && [fold("sizes", sizesBox, "Your bet sizes", sized.of ? sizesSay(sized) : null), sizesBox], // only sizes on the turn are counted
+        fold("sizes", sizesBox, "Your bet sizes", sized.of ? sizesSay(sized) : null), sizesBox,
         rangeRow(), ownRow,
         test,
         fold("nums", numbers, "All the numbers", null), numbers,

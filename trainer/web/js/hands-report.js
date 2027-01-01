@@ -7,7 +7,6 @@ import { cardRow } from "./table.js";
 import { FACETS, drillLink, fitsFacets, seg, stack, tutorLink } from "./study-kit.js";
 import { keepInMind, lineSpec } from "./study-line.js";
 import { go } from "./app.js";
-import { lateOwn } from "./trust.js";
 import { FEW } from "./facing.js";
 import { aiReady } from "./ai.js";
 import { potsOf } from "./range-spots.js";
@@ -23,7 +22,7 @@ export const practise = (d, note) => h("div.hr-go", d.spec ? [h("button.btn.smal
 /** The way to Practice from a turn or river report: the same line and the same kind of card, from either chair. `o` as for lineSpec() in study-line.js, without `side`; `lesson`: what the report teaches about this card. */
 export const practiseLine = ({ lesson, ...o }) => h("section.pl-do", { "aria-label": "Practise it" }, h("h3", "Practise it"),
   h("div.pl-sides", ["bet", "answer"].map((side) => { const s = lineSpec({ ...o, side }), me = side === "bet" ? o.who : o.foe; return h("div", h("h4", `You are ${me}`), h("p", s.blurb), h("p.soft", keepInMind({ ...o, side, lesson: side === "bet" || o.street > 2 ? lesson : undefined })), drillLink(s, `Practise as ${me}`)); })),
-  h("p.soft.small", `${lateOwn(o.street === 2 ? "turn" : "open") ? "Practice marks each hand by its own solution, not by the averages here." : "These hands get no grade for now: you see what the solver does with each of them."} ${o.street > 2 ? "Turn and river are" : "The turn is"} solved on this device, so each hand takes some seconds to come.`));
+  h("p.soft.small", `Practice marks each hand by its own solution, not by the averages here. ${o.street > 2 ? "Turn and river are" : "The turn is"} solved on this device, so each hand takes some seconds to come.`));
 
 const BET = [{ t: "x" }, { t: "b" }];
 const ANSWER = [{ t: "f" }, { t: "c" }, { t: "r" }];
