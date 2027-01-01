@@ -4,7 +4,8 @@
 import { fill, h, pct } from "./util.js";
 import { go, icon } from "./app.js";
 import { COMBOS, className, prettyAll } from "./cards.js";
-import { actColor, isAggro, seatsOf } from "./model.js";
+import { SHUT_SAY, actColor, isAggro, seatsOf } from "./model.js";
+import { shutPot } from "./menu.js";
 import { markOf, mixFill, rangeGrid } from "./grid.js";
 import { cardRow } from "./table.js";
 import { libraryIndex } from "./tree.js";
@@ -398,7 +399,7 @@ export async function show(el, opt = {}) {
   }
 
   if (opt.id && !named) nothing("That flop is not stored", "Only fully solved flops can be played this way.");
-  else if (named && !usable([named], true).length) nothing("This flop is not graded", "It was solved with a single bet size on the river, so it is there to look at in Study only.");
+  else if (named && !usable([named], true).length) nothing("This flop is not graded", shutPot(named.match) ? SHUT_SAY : "It was solved with a single bet size on the river, so it is there to look at in Study only.");
   else if (named) {
     const s = jobs([named]).find((y) => y.s.steps.join() === (opt.steps || []).join()) || null;
     if (s) await open(s);
