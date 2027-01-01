@@ -8,6 +8,7 @@ import { poolOf } from "./run.mjs";
 import { loadApp } from "./the-app.mjs";
 import { analyse, flatten } from "../../web/js/leaks.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, goingSay, skillFacts, skillMap } from "../../web/js/skills.js";
+import { works } from "../../web/js/tutor-plan.js";
 const X = await import("../../web/js/leak-then.js");
 const pool = await poolOf();
 const app = await loadApp();
@@ -75,6 +76,14 @@ test("a leak of two or three weeks is compared with its own first half", () => {
   assert.deepEqual(say(at(20, 0, 7), at(20, 10, 1)), ["early", "before", false]);
   const t = X.thenSay({ id: "facing-fold-turn" }, X.thenNow("facing-fold-turn", flatten([{ start: START, hands: [...at(50, 0, 7), ...at(50, 10, 1)] }]), START + 14 * DAY));
   assert.match(t.text, /In your latest 50 chances you went wrong this way 5 times, in the 50 before 35 times\./);
+});
+
+test("a leak still named under a wider name is not called gone", () => {
+  const sessions = [{ start: START, hands: Array.from({ length: 60 }, (_, i) => spot(i, { s: 3, l: 3, d: "river-call" })) }];
+  const plan = { leak: "facing-fold-river", made: START - 1, title: "t", focuses: [{ id: "facing-fold-river", title: "Folding too much to bets on the river", at: START - 1 }] };
+  const of = (...leaks) => works(plan, { sessions, analysis: { leaks: leaks.map((id) => ({ id })), signs: [] }, now: START + DAY })[0];
+  assert.deepEqual(["facing-fold", "facing-call-river"].map((id) => [of(id).still, of(id).named]), [[false, true], [false, false]]);
+  assert.equal(of().named, false);
 });
 
 const some = (name, n) => Array.from({ length: n }, (_, i) => threeWeeks(name, app, X, pool, 7000 + i * 13, { every: 7 }));

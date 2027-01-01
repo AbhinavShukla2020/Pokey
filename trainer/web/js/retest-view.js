@@ -56,8 +56,8 @@ export function wonLine(works) {
   const rarer = (works || []).filter((w) => w.state !== "better" && w.rarer && !w.still).sort((a, b) => b.rarer.z - a.rarer.z)[0];
   if (!won.length && rarer) return h("p", h("b", "One thing did get better: "), `${lower(rarer.title)}. ${rarer.rarer.text}`);
   // A leak that is no longer named would otherwise vanish without a word. That it does not show is a fact, that it has gone is not.
-  const quiet = (works || []).find((w) => w.state !== "better" && !w.rarer && !w.still);
-  if (!won.length && quiet) return h("p", h("b", "No longer stands out: "), `${lower(quiet.title)}. That is a good sign and not yet proof. ${quiet.state === "ready" ? "Its re-test is ready and will tell." : quiet.due.held || quiet.due.shut ? "More of these spots will tell." : "Its re-test will tell."}`);
+  const quiet = (works || []).find((w) => w.state !== "better" && !w.rarer && !w.named);
+  if (!won.length && quiet) return h("p", h("b", "No longer stands out: "), `${lower(quiet.title)}. That can be luck, so it is not proof that it has gone. ${quiet.state === "ready" ? "Its re-test is ready and will tell." : quiet.due.held || quiet.due.shut ? "More of these spots will tell." : "Its re-test will tell."}`);
   return won.length > 0 && h("p", h("b", "Better, shown by a re-test: "), `${lower(won[0].title)}${won.length > 1 ? `, and ${won.length - 1} more` : ""}.`);
 }
 /** The section in Progress, or false while nothing has been a focus. works: tutor-plan.js. next: the week's focus, {id, title}. */
