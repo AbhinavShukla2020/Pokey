@@ -21,7 +21,7 @@ export const APART = Object.freeze({
 const sets = Object.fromEntries(Object.entries(APART).map(([what, by]) => [what, Object.fromEntries(Object.entries(by).map(([s, l]) => [s, new Set(l.split(" "))]))]));
 export function isApart(line, n, k) {
   const l = Array.isArray(line) ? asSix(line.map(String), n) : null;
-  if (!l || !(k >= 0) || l.length > 5) return false;
+  if (!l || !(k >= 0) || l.length > 5 || globalThis.pokeyApart === "in") return false; // tests of the lists themselves look at every hand in them
   const up = l.findIndex((t) => t !== "f");
   if (up < 0) return !!sets.first[SEATS[l.length]]?.has(className(k));
   return l.length === 5 && /^[rR]/.test(l[up]) && l.slice(up + 1).every((t) => t === "f") && !!sets.bb[SEATS[up]]?.has(className(k));

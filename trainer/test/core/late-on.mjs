@@ -2,3 +2,4 @@
 globalThis.pokeyLate ??= "on";
 globalThis.pokeyOpeners ??= "on";
 globalThis.pokeyThrees ??= "on"; // the button against a blind's 3-bet (BLIND_THREES)
+globalThis.pokeyApart ??= "in"; // the single hands that are left out (apart.js)
