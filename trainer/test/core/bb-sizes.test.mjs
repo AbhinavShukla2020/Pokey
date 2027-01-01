@@ -117,7 +117,7 @@ test("where the list goes against the chart, the words name the size and never p
     for (const j of d.acts.keys()) {
       const w = Y.why(d, j);
       const said = [w.plain?.text, ...w.lines, F.worthWords(d, j)].join(" ");
-      assert.match(said, new RegExp(` against any small raise, but against one to ${z.to} bb our own check found the ${o.side} (slightly )?better\\.`), `${z.to} ${s} ${h}`);
+      assert.match(said, new RegExp(`A ${o.side} (?:is|does) (?:probably a little )?better here against a raise to ${z.to} bb.*, even if a chart shows a `), `${z.to} ${s} ${h}`);
       assert.doesNotMatch(said, /\b100%|the solver (?:always|never|calls|folds)|NaN|undefined|2\.5 bb/i, `${z.to} ${s} ${h}: ${said}`);
     }
   }

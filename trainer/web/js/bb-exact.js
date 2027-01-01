@@ -166,8 +166,8 @@ export function solvedOf(q) {
 export function levelOf(q) {
   const [t, o] = [solvedOf(q), recordOf(q)];
   if (!t?.often || t.ahead || o?.side !== "raise" || o.mark !== "call" || o.weakly) return "";
-  const hangs = (a, b) => `By our own check ${a} does a little better than ${b} here, but that hangs on how often the raiser folds, so neither is wrong.`;
-  return t.behind.any ? hangs("a call", "a 3-bet") : t.leads ? hangs("a 3-bet", "a call") : t.pays ? "By our own check a 3-bet is better than a call here only if you also play well against a 4-bet, so neither is wrong." : "A 3-bet and a call are too close to tell apart here, so neither is wrong.";
+  const hangs = (a, b) => `${a} probably does a little better than ${b} here, but that hangs on how often the raiser folds, so neither is wrong.`;
+  return t.behind.any ? hangs("A call", "a 3-bet") : t.leads ? hangs("A 3-bet", "a call") : t.pays ? "A 3-bet is better than a call here only if you also play well against a 4-bet, so neither is wrong." : "A 3-bet and a call are too close to tell apart here, so neither is wrong.";
 }
 export function mayDeal(q) {
   const line = Array.isArray(q?.line) ? q.line : readPreKey(q?.key ?? q?.k)?.line;
@@ -184,7 +184,7 @@ export function unmeasured(q, i) {
   const o = pot.by[k];
   const t = typeof act === "string" ? act[0] : act.t;
   const than = o?.mark === "call" || o?.mark === "fold" ? ` Between the other two, a ${o.mark} is better.` : "";
-  if (t !== "f" && t !== "c" && plainly(o) && o.three.up < OFTEN) return `${plainly(o)} How a 4-bet compares was not measured, so it does not count.`;
+  if (t !== "f" && t !== "c" && plainly(o) && o.three.up < OFTEN) return `${plainly(o)} How a 4-bet compares is not known, so it does not count.`;
   if (t !== "f" && t !== "c") return `We have not checked a 4-bet here, so it is neither right nor wrong.${than}`;
   // The chart mostly 4-bets it: nobody knows whether that beats a call. Only the worse one of call and fold can be wrong.
   return o?.side === "raise" && o.mark !== (t === "c" ? "fold" : "call") ? `Our chart mostly 4-bets this hand, but we have not checked that, so this is neither right nor wrong.${than}` : "";
@@ -214,10 +214,15 @@ const other = (o) => (o.side === "call" ? "fold" : "call");
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 /** From here on the chart has one play to learn; between, it does both. */
 export const bothWays = (o, least) => o.was > least && o.was < 1 - least;
-export const doesBB = (o) => `${(o.from ? "3-bet" : o.turned ? other(o) : o.side)}s this ${Math.round(100 * o.share)}% of the time`.replace("100% of the time", "every time");
-/** The chart answers every raise up to 3 bb alike, so away from 2.5 bb its share is no opinion on this size. */
-export const turnedBB = (o) => !o.turned ? "" : o.three ? `Our chart ${doesBB(o)} against this 3-bet, but by our own check of solved flops the ${o.side} is ${o.how === "lean" ? "slightly " : ""}better.` : o.to !== 2.5 ? `Our chart ${doesBB(o)} against any small raise, but against one to ${o.to} bb our own check found the ${o.side} ${o.how === "lean" ? "slightly " : ""}better.`
-  : o.from ? `Our chart ${doesBB(o)}, but by our own check a ${o.side} does better.` : `Our chart ${doesBB(o)}, but a more exact check found the ${o.side} ${o.how === "lean" ? "slightly " : ""}better.`;
+/**
+ * Where the play to learn is not the chart's own: what to do and how sure that is. Nothing of how it was found out, and no share of the chart's: the player has to choose, not to weigh two
+ * sources. `chart`: what the chart does. `at`: against what, where that is not plain.
+ */
+export const turnedWords = (side, chart, { lean = false, rough = false, at = "" } = {}) => `A ${side} ${rough ? "does better" : lean ? "is probably a little better" : "is better"} here${at}${rough ? " as far as we can tell" : lean ? "" : ", and that is well checked"}, even if a chart shows a ${chart}.`;
+/** Such a sentence among others. */
+export const TURNED_SAY = /^A (?:fold|call|raise|3-bet) (?:is|does) (?:probably a little )?better here\b.*, even if a chart shows an? \S+\.$/;
+/** The chart answers every raise up to 3 bb alike, so away from 2.5 bb the size is named. */
+export const turnedBB = (o) => !o.turned ? "" : turnedWords(o.side, o.from ? "3-bet" : other(o), { lean: o.how === "lean", rough: !!o.from, at: o.three ? " against this 3-bet" : o.to !== 2.5 ? ` against a raise to ${o.to} bb` : "" });
 export function sayBB(o) {
   if (o.how === "lean" && o.turned) return `${cap(ING[other(o)])} is too close to call wrong here.`; // turnedBB() names the better side
   if (o.how === "lean") return `${cap(ING[o.side])} is probably a little better here, but ${ING[other(o)]} is too close to call wrong.`;
@@ -227,19 +232,18 @@ export function sayBB(o) {
 }
 /** Does the call pay only with good play after the flop? With the charts' own play it would earn next to nothing or lose. */
 export const needsPlay = (o) => !!o && o.side === "call" && o.how !== "even" && o.how !== "rough" && o.own < 0.05 && o.value - o.own >= 0.05;
-const HOW = (t) => (t.share < 0.5 ? "never" : "seldom");
 /** Call against fold, where the check settled it and the chart does not mostly raise: that much is sure, whatever is known of a raise. */
 const plainly = (o) => (o?.how === "clear" && !o.from && ING[o.side] ? `${cap(ING[o.side])} is right here.` : "");
 /** The first words on a 3-bet that nobody can call wrong; with the record `o` of the hand first what is right. */
-export const sayOpen = (t, o) => (t.often || t.good || !plainly(o) ? sayUp(t) : `${plainly(o)} ${t.solved ? "Our own check could not show that a 3-bet is worse" : "How a 3-bet compares was not measured well enough"}, so it does not count.`);
+export const sayOpen = (t, o) => (t.often || t.good || !plainly(o) ? sayUp(t) : `${plainly(o)} ${t.solved ? "Nothing shows that a 3-bet is worse" : "How a 3-bet compares is not known well enough"}, so it does not count.`);
 /** The raise that stays open where call against fold is settled, or "". */
 export const openRaise = (q, i) => { const o = recordOf(q); return !plainly(o) || q.ev || q.e || noRaise(q.acts?.[i]) ? "" : o.three ? (o.three.up < OFTEN ? "4-bet" : "") : ((t) => (t && !t.often && !t.good && !t.wrong ? "3-bet" : ""))(threeBetOf(q, i)); };
 const noRaise = (a) => !a || ["f", "c"].includes(typeof a === "string" ? a[0] : a.t);
 /** The first words on a 3-bet that nobody can call wrong. */
-export const sayUp = (t) => t.often ? `Our chart ${t.share >= 50 ? "mostly 3-bets this hand" : "3-bets this hand now and then"}, but by our own check that falls behind, so we call it neither right nor wrong.`
-  : t.good ? `Our chart ${HOW(t)} 3-bets this hand, but by our own check a 3-bet is a good play here too.`
-  : t.solved ? `Our chart ${HOW(t)} 3-bets this hand, but our own check could not show that a 3-bet is wrong.`
-  : `Our chart ${HOW(t)} 3-bets this hand, but we could not check a 3-bet well enough to call it wrong.`;
+export const sayUp = (t) => t.often ? "A 3-bet probably earns less here, but that is not sure enough to call it wrong."
+  : t.good ? "A 3-bet is a good play here too, even if a chart leaves it out."
+  : t.solved ? "A 3-bet may be fine here too: nothing shows that it is wrong."
+  : "How good a 3-bet is here is not known well enough to call it wrong.";
 const gap = (x) => (Math.abs(x) < 0.005 ? "as much as" : `about ${Math.abs(x).toFixed(2)} bb ${x > 0 ? "more" : "less"} than`);
 const LEADS = "It comes out ahead, but only while the raiser folds about as often as on our charts.";
 /** Its figures, for "The numbers". `more`: good play after the flop was spoken of before. */

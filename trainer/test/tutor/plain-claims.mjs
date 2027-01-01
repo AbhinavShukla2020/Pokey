@@ -1246,7 +1246,20 @@ export function calledWrong(m, d, i, { simple } = {}) {
 /** "Raising is probably a little better here ...": the hand is marked close for this seat, table, size and depth, and the player did the other thing. */
 export const NEAR = /^(?:(Raising|Folding) is probably a little better here, and (raising|folding) costs next to nothing|(Either way) is fine here: as far as we can measure, raising and folding come out about the same|This one is close: our chart always (raise|fold)s it, but as far as we can measure, (raising|folding) costs next to nothing|(Not sure): our chart (raise|fold)s this hand more often but does both, and we could not measure it exactly enough to say which is better|The (raise|fold) is the play to learn here, though we could not measure this hand exactly enough to call the (raise|fold) wrong)\.$/;
 /** "Our chart folds this 93% of the time, but a more exact check found the raise slightly better." */
-export const TURNED = /^Our chart (folds|opens) this (?:every time|(\d+)% of the time), but a more exact check found the (raise|fold) (slightly |)better\.$/;
+/** The play to learn is not the chart's own: what to do, how sure that is, and which play charts show. */
+export const TURNED = /^A (fold|call|raise) (is better|is probably a little better|does better) here(?: against (this 3-bet)| against a raise to (\d(?:\.\d)?) bb)?( as far as we can tell|, and that is well checked|), even if a chart shows a (fold|call|raise|3-bet)\.$/;
+export function calledTurned(text, d) {
+  const [, side, how, three, to, sure, does] = TURNED.exec(text);
+  if (side === does || sure !== { "is better": ", and that is well checked", "does better": " as far as we can tell" }[how] && (sure || !/probably/.test(how))) return false;
+  const slightly = /probably/.test(how);
+  if ((how === "does better") !== (does === "3-bet")) return false;
+  if (three) {
+    const r = measuredThree(d);
+    return !!r && !to && r[0] === side && slightly === (r[7] === "borderline") && (does === "call" ? r[5] > r[4] : does === "fold" && r[4] > r[5]);
+  }
+  if (measuredThree(d)) return false; // against a 3-bet it says so
+  return side === "raise" || does === "raise" ? !to && calledOpener(side, does, slightly, d) : does === "3-bet" ? calledUp(side, to, d) : calledBlind(side, does, slightly, to, d);
+}
 /** The opener against one 3-bet, from data/vs-threebet.json: [side, value of the call, error, .., the chart folds, calls, 4-bets in %], or undefined. */
 const THREES = JSON.parse(fs.readFileSync(new URL("../../web/data/vs-threebet.json", import.meta.url)));
 export function measuredThree(d) {
@@ -1254,13 +1267,6 @@ export function measuredThree(d) {
   if (d.street || d.ev || line?.length !== 6 || d.line.slice(0, d.seats.length - 6).some((t) => String(t) !== "f")) return undefined;
   const p = THREES.pots.find((q) => q.line.every((t, k) => (t[0] === "r" ? line[k][0] === "r" && Math.abs(line[k].slice(1) - t.slice(1)) <= 0.1 : t === line[k])));
   return p?.marks[C.className(C.classOf(...d.hero.cards))];
-}
-const THREE_TURNED = /^Our chart (fold|call|4-bet)s this (?:every time|(\d+)% of the time) against this 3-bet, but by our own check of solved flops the (call|fold) is (slightly )?better\.$/;
-function calledThree(text, d) {
-  const [, does, often, side] = THREE_TURNED.exec(text);
-  const r = measuredThree(d);
-  const share = r && { fold: r[4], call: r[5], "4-bet": r[6] }[does];
-  return !!r && r[0] === side && does !== side && (often ? Math.abs(share - often) < 1.6 : share >= 98);
 }
 const suited = (d) => C.suit(d.hero.cards[0]) === C.suit(d.hero.cards[1]);
 const MEASURED = JSON.parse(fs.readFileSync(new URL("../../web/data/close-opens.json", import.meta.url)));
@@ -1284,11 +1290,9 @@ export function calledNear(text, d, i) {
   if (better) return is(better) && !is(cheap) && (best === "r" ? v : -v) >= 0.02;
   return Math.abs(v) <= Math.max(0.02, e) && (either ? both : !!always && is(always) && !is(free) && !both);
 }
-export function calledTurned(text, d) {
-  const [, does, often, side, slightly] = TURNED.exec(text);
+function calledOpener(side, does, slightly, d) {
   const [r, o] = [measured(d), openOf(d)];
-  const x = Math.max(o.was, 1 - o.was);
-  return !!r && (does === "opens") === (o.was > 0.5) && (side === "raise") === (d.freq[1] > 0.5) && (side === "raise") !== (does === "opens") && (r[0] === "close" ? Math.abs(r[1]) > r[2] && r[2] <= 0.05 : (r[0] === "open") === (side === "raise")) && (side === "raise") === (r[1] > 0) && !!slightly === (r[0] === "close") && (often ? Math.abs(100 * x - often) <= 0.5 && often !== "100" : x >= 0.995);
+  return !!r && (does === "raise") === (o.was > 0.5) && (side === "raise") === (d.freq[1] > 0.5) && (side === "raise") !== (does === "raise") && (r[0] === "close" ? Math.abs(r[1]) > r[2] && r[2] <= 0.05 : (r[0] === "open") === (side === "raise")) && (side === "raise") === (r[1] > 0) && slightly === (r[0] === "close");
 }
 /**
  * The big blind against one raise to 2, 2.5 or 3 bb: [mark, call over fold, error, with the charts' own play, fold %, call %, 3-bet %, note] by that
@@ -1328,10 +1332,10 @@ function upCount(d) {
   if (turns) return { solved: true, behind: false, firm: false, leads: both(up, 0), pays: up(a, af, ac), ahead: false, trail: 0, share }; // another raiser, another verdict: none
   return { solved: true, behind: both(down, 0), firm: both(down, 0) && both(down, more), leads: both(up, 0), pays: up(a, af, ac), ahead: both(up, 0) && both(up, more) && both(up, -more), trail: Math.min(Math.max(-a, call - a), Math.max(-b, call - b)), share };
 }
-const UP_UNSURE = /^Our chart (never|seldom) 3-bets this hand, but (?:we could not check a 3-bet well enough to call it wrong|our own check could not show that a 3-bet is wrong)\.$/;
+const UP_UNSURE = /^(?:How good a 3-bet is here is not known well enough to call it wrong|A 3-bet may be fine here too: nothing shows that it is wrong)\.$/;
 /** Call against fold is settled and only the raise is open: first what is right, then that. */
 const SETTLED = /^(Calling|Folding) is right here\.$/;
-const STAYS_OPEN = /^(?:(Our own check could not show that a 3-bet is worse|How a 3-bet compares was not measured well enough)|How a 4-bet compares was not measured), so it does not count\.$/;
+const STAYS_OPEN = /^(?:(Nothing shows that a 3-bet is worse|How a 3-bet compares is not known well enough)|How a 4-bet compares is not known), so it does not count\.$/;
 function calledSettled(text, d, i) {
   const k = SETTLED.exec(text)[1].slice(0, 4).toLowerCase();
   const g = (t) => model.grade(d, d.acts.findIndex((a) => a.t === t));
@@ -1342,12 +1346,12 @@ function calledSettled(text, d, i) {
 function calledOpen(text, d, i) {
   const own = STAYS_OPEN.exec(text)[1];
   const t = seldomUp(d);
-  return model.isAggro(d.acts[i]) && model.grade(d, i).tied === "rough" && (own ? !!t && !t.wrong && !t.ahead && /^Our own/.test(own) === t.solved : !t);
+  return model.isAggro(d.acts[i]) && model.grade(d, i).tied === "rough" && (own ? !!t && !t.wrong && !t.ahead && /^Nothing/.test(own) === t.solved : !t);
 }
-const UP_GOOD = /^Our chart (never|seldom) 3-bets this hand, but by our own check a 3-bet is a good play here too\.$/;
-const UP_OFF = /^Our chart (mostly 3-bets this hand|3-bets this hand now and then), but by our own check that falls behind, so we call it neither right nor wrong\.$/;
+const UP_GOOD = /^A 3-bet is a good play here too, even if a chart leaves it out\.$/;
+const UP_OFF = /^A 3-bet probably earns less here, but that is not sure enough to call it wrong\.$/;
 /** A hand the chart 3-bets where the call is right as well. */
-const LEVEL = /^(?:(A 3-bet and a call are too close to tell apart here)|By our own check (?:(a call|a 3-bet) does a little better than (?:a 3-bet|a call) here, but that hangs on how often the raiser folds|(a 3-bet is better than a call) here only if you also play well against a 4-bet)), so neither is wrong\.$/;
+const LEVEL = /^(?:(A 3-bet and a call are too close to tell apart here)|(?:(A call|A 3-bet) probably does a little better than (?:a 3-bet|a call) here, but that hangs on how often the raiser folds|(A 3-bet is better than a call) here only if you also play well against a 4-bet)), so neither is wrong\.$/;
 const kindOfLevel = ([, level, better, pays]) => (level ? "level" : pays ? "pays" : better.slice(2));
 export function calledLevel(text, d) {
   const [r, t] = [measuredBB(d), upCount(d)];
@@ -1355,14 +1359,10 @@ export function calledLevel(text, d) {
   return !!r && !!t?.solved && sideFor(d, r) === "raise" && r[0] === "call" && !r[7] && t.share >= 10 && !t.ahead && kindOfLevel(LEVEL.exec(text)) === (t.behind ? "call" : t.leads ? "3-bet" : t.pays ? "pays" : "level") && g("c").score === 100 && g("r").score === 100;
 }
 /** The chart answers 2 and 3 bb like 2.5 bb, so there the sentence says so and names the size that was raised to. */
-const ALIKE = " against any small raise, but against one to ([23]) bb our own check found the ";
 const sizeNamed = (to, d) => (measuredLine(d)?.to ?? 0) === +(to ?? 2.5);
-export const UP_TURNED = new RegExp(`^Our chart 3-bets this (?:every time|(\\d+)% of the time)(?:, but by our own check a (call|fold) does|${ALIKE}(call|fold)) better\\.$`);
-export function calledUpTurned(text, d) {
-  const [, often, usual, to, other] = UP_TURNED.exec(text);
-  const side = usual || other;
+function calledUp(side, to, d) {
   const [r, t] = [measuredBB(d), upCount(d)];
-  return sizeNamed(to, d) && !!r && !!t && t.behind && t.firm && t.share >= 10 && sideBB(r) === "raise" && sideFor(d, r) === side && Math.abs((often ?? 100) - t.share) < 1;
+  return sizeNamed(to, d) && !!r && !!t && t.behind && t.firm && t.share >= 10 && sideBB(r) === "raise" && sideFor(d, r) === side;
 }
 const BB_NEAR = /^(?:(Calling|Folding) is probably a little better here, but (calling|folding) is too close to call wrong|(Calling|Folding) (is too close) to call wrong here|(Either way is fine) here: as far as we can measure, calling and folding come out about the same|This one is close: our chart never (call|fold)s it, but as far as we can measure, (calling|folding) comes out about the same|Not sure: our chart (call|fold)s this hand( more often|), but we could not measure it exactly enough to call the (call|fold) wrong)\.$/;
 export function calledNearBB(text, d, i) {
@@ -1380,13 +1380,11 @@ export function calledNearBB(text, d, i) {
   if (does) return is(does) && !is(not) && e > 0.2 && !!more === both;
   return (e <= 0.2 || note === "either") && (either ? both : !is(never) && !is(free) && !both);
 }
-export const BB_TURNED = new RegExp(`^Our chart (fold|call)s this (?:every time|(\\d+)% of the time)(?:, but a more exact check found the |${ALIKE})(call|fold) (slightly |)better\\.$`);
-export function calledTurnedBB(text, d) {
-  const [, does, often, to, side, slightly] = BB_TURNED.exec(text);
+function calledBlind(side, does, slightly, to, d) {
   const r = measuredBB(d);
   if (!r || !sizeNamed(to, d)) return false;
   const [mark, v, , , f, c, , note] = r;
-  return mark === side && does !== side && (c > f) === (does === "call") && sideFor(d, r) === side && (v > 0) === (side === "call") && !!slightly === (note === "borderline") && (often ? Math.abs(often - Math.max(f, c)) < 1 : Math.max(f, c) > 99);
+  return mark === side && does !== side && (c > f) === (does === "call") && sideFor(d, r) === side && (v > 0) === (side === "call") && slightly === (note === "borderline");
 }
 /** "... the call only pays if you play well after the flop." */
 const PLAYS = /^(?:It makes? .+, but the|It can .+, but the|(?:But t|T)he) call only pays if you play well after the flop\.$/;
@@ -1480,20 +1478,17 @@ function run(rules, text, ...how) {
     if (plain === null) return { kind: "plain: the cards that make a straight", ok: false, text };
     if (plain !== text) return { ...run(rules, plain, ...how), text };
   }
-  if (UP_TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledUpTurned(text, how[1]), text };
-  if (BB_TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledTurnedBB(text, how[1]), text };
   if (TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledTurned(text, how[1]), text };
-  if (THREE_TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledThree(text, how[1]), text };
   if (BANNED.test(text)) return { kind: "plain: a word or figure that does not belong", ok: false, text };
   let hit = null;
   if (SIZE.test(text)) return { kind: "plain: the verdict", ok: sizeWrong(text, how[1], how.at(-1)), text };
   if (NEAR.test(text)) return { kind: "plain: an open too close to call", ok: calledNear(text, how[1], how.at(-1)), text };
-  if (UP_UNSURE.test(text)) { const [t, a] = [seldomUp(how[1]), how[1].acts[how.at(-1)]]; return { kind: "plain: a 3-bet nobody can call wrong", ok: !!t && !t.wrong && !t.ahead && a?.t === "r" && model.grade(how[1], how.at(-1)).tied === "rough" && (UP_UNSURE.exec(text)[1] === "never") === (t.share < 0.5) && /could not check/.test(text) === !t.solved, text }; }
+  if (UP_UNSURE.test(text)) { const [t, a] = [seldomUp(how[1]), how[1].acts[how.at(-1)]]; return { kind: "plain: a 3-bet nobody can call wrong", ok: !!t && !t.wrong && !t.ahead && a?.t === "r" && model.grade(how[1], how.at(-1)).tied === "rough" && /^How good/.test(text) === !t.solved, text }; }
   if (SETTLED.test(text)) return { kind: "plain: call or fold is settled", ok: calledSettled(text, how[1], how.at(-1)), text };
   if (STAYS_OPEN.test(text)) return { kind: "plain: a raise that stays open", ok: calledOpen(text, how[1], how.at(-1)), text };
-  if (UP_GOOD.test(text)) { const [t, a] = [seldomUp(how[1]), how[1].acts[how.at(-1)]]; return { kind: "plain: a 3-bet that is good too", ok: !!t && t.ahead && a?.t === "r" && model.grade(how[1], how.at(-1)).grade === "good" && (UP_GOOD.exec(text)[1] === "never") === (t.share < 0.5), text }; }
+  if (UP_GOOD.test(text)) { const [t, a] = [seldomUp(how[1]), how[1].acts[how.at(-1)]]; return { kind: "plain: a 3-bet that is good too", ok: !!t && t.ahead && a?.t === "r" && model.grade(how[1], how.at(-1)).grade === "good", text }; }
   if (LEVEL.test(text)) return { kind: "plain: 3-bet and call level", ok: calledLevel(text, how[1]), text };
-  if (UP_OFF.test(text)) { const [t, a] = [upCount(how[1]), how[1].acts[how.at(-1)]]; return { kind: "plain: a 3-bet that chart and check disagree on", ok: !!t && t.behind && t.share >= 10 && a?.t === "r" && model.grade(how[1], how.at(-1)).tied === "rough" && /mostly/.test(text) === (t.share >= 50), text }; }
+  if (UP_OFF.test(text)) { const [t, a] = [upCount(how[1]), how[1].acts[how.at(-1)]]; return { kind: "plain: a 3-bet that chart and check disagree on", ok: !!t && t.behind && t.share >= 10 && a?.t === "r" && model.grade(how[1], how.at(-1)).tied === "rough", text }; }
   if (BB_NEAR.test(text)) return { kind: "plain: a call too close to call", ok: calledNearBB(text, how[1], how.at(-1)), text };
   if (text === "We checked a call against a fold here, not a 3-bet.") return { kind: "plain: a 3-bet has no verdict", ok: !!measuredBB(how[1]) && !seldomUp(how[1]) && model.isAggro(how[1].acts[how.at(-1)]), text };
   if (PLAYS.test(text)) return { kind: "plain: a call that needs good play", ok: paysWithPlay(how[1]), text };

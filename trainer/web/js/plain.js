@@ -6,7 +6,7 @@
 //
 // Every sentence is a claim about this very decision, made from the same solution as the figures, and only when it passes the
 // limits in SAY. test/tutor/plain-claims.mjs works each one out again; a sentence it does not know fails.
-import { levelOf, needsPlay, sayUp, threeBetOf } from "./bb-exact.js";
+import { TURNED_SAY, levelOf, needsPlay, sayUp, threeBetOf } from "./bb-exact.js";
 import { closeness, openOf, openSay, tooClose, turnedSay } from "./close-opens.js";
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
@@ -634,7 +634,7 @@ function thought(d, i, x, m, sizeOnly = false) {
 /** Letters for the whole answer where it begins with the player's own idea. */
 const ROOM = 285;
 /** What an answer rests on. It is part of the claim and never left out for want of room: the rest gives way. */
-const RESTS = /only pays if you play well after the flop\.$|is not worked out, so this is only part|this is very likely, not certain\.$|^By our own check |so neither is wrong\.$|^This hand is on the edge|^We checked a call against a fold here|^The solver often goes all-in here|gets no grade\.$/;
+const RESTS = /only pays if you play well after the flop\.$|is not worked out, so this is only part|this is very likely, not certain\.$|so neither is wrong\.$|^This hand is on the edge|^We checked a call against a fold here|^The solver often goes all-in here|gets no grade\.$/;
 /** As much of the older reason as fits: first the sentence on where the hand stands goes, then the last ones. */
 function room(main, left, stands = "") {
   let l = main.split(/(?<=\.) (?=[A-Z0-9])/).filter(Boolean);
@@ -692,7 +692,7 @@ export function afterRight(d, i, p, opt, idea, less, stands) {
     if (!start) return p;
     const fine = / (?:is no mistake|is fine now and then|is fine)\b/.test(first) ? first : ""; // right, but not the solver's usual play: that stays in front
     const main = less(said, (fine ? more : [first, ...more]).join(" "));
-    const turned = /(?:^|\. )(Our chart [^.]*(?:\.\d[^.]*)*\.)$/.exec(main)?.[1] || ""; // not the chart's own play: never left out
+    const turned = /(?:^|\. )(A (?:fold|call|raise) (?:is|does) (?:probably a little )?better here\b[^.]*(?:\.\d[^.]*)*, even if a chart [^.]*\.)$/.exec(main)?.[1] || ""; // not the chart's own play: never left out
     const head = join([fine, start]);
     // In a 3-bet pot what the draw can still win says more than that a raise needs folds, which the rule below says too.
     const win = /(?:^|\. )(If you get there, there is still a lot to win: [^.]*\.)/.exec(main)?.[1] || "";
@@ -712,7 +712,7 @@ export function afterRight(d, i, p, opt, idea, less, stands) {
     return l;
   };
   whole(all.indexOf(best)).forEach((k) => held.add(k));
-  all.forEach((s, k) => (RESTS.test(s) || /^Our chart |is no mistake|is fine now and then/.test(s)) && whole(k).forEach((j) => held.add(j)));
+  all.forEach((s, k) => (RESTS.test(s) || TURNED_SAY.test(s) || /^Our chart |is no mistake|is fine now and then/.test(s)) && whole(k).forEach((j) => held.add(j)));
   // The rest in its own order, as long as it can be read at a glance. What was true of any hand can wait.
   all.forEach((s, k) => {
     const l = whole(k).filter((j) => !held.has(j));
@@ -1707,7 +1707,7 @@ function preWords(d, i, opt) {
       const mine = /mostly plays/.test(x.lead);
       return doubt(`Our chart ${mine ? "plays" : "folds"} ${hand} but ${mine ? "folds" : "plays"} ${className(m.odd)}, and that makes no sense side by side. It is a gap in the training, not a lesson.`);
     }
-    case "3-bet in doubt": return doubt(`Our chart mostly 3-bets ${hand} here, but by our own check that falls behind, and we do not know what is best instead.`, PRE_RULES.fold.slice(0, 1));
+    case "3-bet in doubt": return doubt(`A chart mostly 3-bets ${hand} here, but that probably earns less, and what is best instead is not known.`, PRE_RULES.fold.slice(0, 1));
     case "other size": return doubt("We checked the big blind's answers for raises to 2, 2.5 and 3 bb, not for this size, so take the chart as a rough guide.", PRE_RULES.fold.slice(0, 1));
     case "odd raiser": return doubt("Our small blind raises an odd mix of hands, so take the chart as a rough guide.", PRE_RULES.fold.slice(0, 1));
     case "rough": return doubt("Our solver seldom got to this spot in training, and its answers here do not fit together.");
