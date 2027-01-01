@@ -78,17 +78,20 @@ test("a turn of a 3-bet pot that was played on does not come back as a hand from
 test("a hand missed in a 3-bet pot comes back as another hand that is graded", async () => {
   const d3 = D.drill("3bet-pots");
   if (!D.DRILLS.includes(d3)) return; // fewer flops than it takes
-  let [n, other] = [0, 0];
+  let [n, other, none] = [0, 0, 0];
   for (let i = 0; i < 16; i++) {
     const d = await d3.make({ level: 2, avoid: new Set(), flops: [] });
     const l = H.lookOf(d);
     if (!l.clear) continue;
     const y = await D.similar(M.attempt(d, M.byKind(d).find((g) => l.marks[g.kind] === false).i), { avoid: new Set([d.sig]), flops: [], other: true });
+    // One hand or two in a hundred have no other like them (K6s on 986, first to act): then it is the very same one, which Practice does not deal again (comeBack).
+    if (y.sig === d.sig && !y.near) { none++; continue; }
     assert.ok(y.view.agree && H.lookOf(y).clear && (y.near || y.paired || y.wider));
     assert.notEqual(String([...y.hero.cards].sort()), String([...d.hero.cards].sort()));
     n++;
     other += H.lookOf(y).best !== l.best;
   }
+  assert.ok(none <= 1, `${none} have no other`);
   assert.ok(n > 8 && other > 0.25 * n, `${other} of ${n}`);
 });
 
