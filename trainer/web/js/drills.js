@@ -31,7 +31,7 @@ import { drillNames, drillWeights, averaged, flatten, handKind, rated } from "./
 import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { hasAgreed, agreeIn } from "./agree.js";
-import { CHECKED_RAISES, SURE, THREE, admit, checkedThree, onlySure, sureLine } from "./trust.js";
+import { CHECKED_RAISES, FOUR, SURE, THREE, admit, agreeDrill, checkedThree, onlySure, sureLine } from "./trust.js";
 import { loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
@@ -62,8 +62,8 @@ const given = (v) => v !== undefined && v !== null && v !== "";
 let FLOPS = [];
 let known = false; // is it known which flops there are?
 const list = libraryIndex().then((l) => (useLibrary((FLOPS = l.filter((x) => !ungraded(recorded(x.betting))))), (known = true), offer()));
-/** Then the verdicts on 3-bet pots (agree.js): with enough of them the drill on those pots comes to the others. Nothing waits for it but that drill. */
-const agreeing = Promise.race([list.then(agreeIn).then(() => (admit(FLOPS.filter((e) => hasAgreed(e.id)).length), offer())), sleep(8000)]).catch(() => {});
+/** Then the verdicts on 3-bet and 4-bet pots (agree.js): with enough of them the drill on those pots comes to the others. Nothing waits for it but these drills. */
+const agreeing = Promise.race([list.then(agreeIn).then(() => { for (const id of [THREE, FOUR]) admit(FLOPS.filter((e) => hasAgreed(e.id) && agreeDrill(e.id) === id).length, id); offer(); }), sleep(8000)]).catch(() => {});
 /** Resolves once the list is here, or will not be waited for any longer. */
 export const flopsIn = Promise.race([list, sleep(8000)]).catch(() => {}).then(() => known || ((known = true), offer()));
 /** The same for the list of pots with three or more players as well. */
@@ -567,11 +567,14 @@ export const turnName = (board) => canon(board.slice(0, 6)) + canon(board.slice(
 /** Is the way to this flop one the solver is sure of? Told at six seats where that can be done, since the rule is about those. */
 const sureFlop = (e) => ((x) => sureLine(x.line, { n: x.players, flop: true, stack: depthOf(x) }))(tellAt({ who: "", seats: [], ...e }, 6) || e);
 /** Is it one whose verdicts several solutions agree on (agree.js)? */
-export const agreedFlop = (e) => hasAgreed(e.base || (e.live && libraryId(e)) || e.id); // one read back from a stored answer has no name of the library with it
+const agreedName = (e) => e.base || (e.live && libraryId(e)) || e.id;
+export const agreedFlop = (e) => hasAgreed(agreedName(e)); // one read back from a stored answer has no name of the library with it
 /** A flop after a 3-bet that may be called with too many hands. Where the verdicts come from several solutions, that is settled. */
 const looseFlop = (e) => loosely(e.line, e.players) && !agreedFlop(e);
-/** The same for a drill: that on 3-bet pots goes by those, all others by the way to the flop. */
-const sureFor = (d, e) => sureFlop(e) || (d.id === THREE && SURE.has(THREE) && agreedFlop(e));
+/** The same for a drill: those on 3-bet and 4-bet pots go by those, all others by the way to the flop. */
+const sureFor = (d, e) => sureFlop(e) || (byVotes(d.id) && SURE.has(d.id) && agreedFlop(e) && agreeDrill(agreedName(e)) === d.id);
+/** Is it one of the two drills that are graded by such verdicts? */
+const byVotes = (id) => id === THREE || id === FOUR;
 /** May this hand be asked about? Where several solutions have to agree, they have to on the play the solver makes most: else there would be no right answer. */
 const askable = (v, h) => !v.agree || h.agree?.[KIND(v.acts[mainPlay({ acts: v.acts, freq: h.freq })])] === 1;
 /** Has this hand a right answer there? */
@@ -1122,6 +1125,8 @@ async function postflopDeal(what, opt) {
 const pre = (id, nm, weight, blurb, keep, extra = {}) => ({ id, name: nm, group: "Preflop", street: 0, blurb, weight, keep, lines: LINES.filter(keep), ...extra });
 const post = (id, nm, weight, group, street, blurb, plan) => ({ id, name: nm, group, street, blurb, weight, plan });
 
+/** See below, where the drill on 4-bet pots gets it. */
+const RARE_FOUR = 0.1;
 const ALL = [
   pre("open", "Opening the pot", 1.4, "Everyone folds to you. Raise or fold; the small blind may also just call.", (l) => l.spot === "rfi"),
   pre("bb-defend", "Big blind defence", 1.3, "Someone opens and it folds to you in the big blind.", (l) => l.hero === l.n - 1 && (l.spot === "vs_open" || (l.spot === "bvb" && l.line.length === l.n - 1 && l.line.at(-1) === R))),
@@ -1148,7 +1153,7 @@ const ALL = [
   pre("blinds", "Blind against blind", 0.9, "Both sides once it folds to the small blind: limps, raises and reraises.", (l) => l.spot === "bvb"),
   post("vs-raise", "Facing a check-raise", 0.7, "Flop", 1, "You bet and got raised.", { street: [1, 1, 2], facing: "raise", pots: ["raised pot", "3-bet pot", "limped pot"] }),
   pre("vs-4bet", "Facing a 4-bet", 0.5, "Your 3-bet got raised. Continue or let it go.", (l) => l.spot === "vs_4bet"),
-  post("4bet-pots", "4-bet pots", 0.35, "Big pots", 1, "Close to all-in already. Every street, both sides.", { street: [1, 1, 2, 3], facing: "any", pots: ["4-bet pot"] }),
+  post("4bet-pots", "4-bet pots", 0.35, "Big pots", 1, "Close to all-in already, in and out of position.", { street: [1, 1, 2, 3], facing: "any", pots: ["4-bet pot"] }),
   pre("short", "Short stacks", 0.4, "40 and 20 bb deep: opens, defences and shoves.", (l) => !["squeeze", "vs_4bet", "vs_limp", "vs_iso"].includes(l.spot), { stacks: [40, 20] }),
   ...MULTI_DRILLS,
 ];
@@ -1450,7 +1455,7 @@ async function beforeCharts(make, signal) {
   }
 }
 const deal = (d, opt) => d.packed ? beforeCharts(() => dealing(d, opt), opt.signal) : dealing(d, opt);
-const dealing = (d, opt) => flopsIn.then(() => d.id === THREE && agreeing).then(() => !(d.street > 1) ? solveDeal(d, opt) : !d.packed ? eitherDeal(d, opt) : readyDeal(d, opt).then((x) => x || Promise.reject(new Error("These hands could not be loaded. Check the connection and try again."))));
+const dealing = (d, opt) => flopsIn.then(() => byVotes(d.id) && agreeing).then(() => !(d.street > 1) ? solveDeal(d, opt) : !d.packed ? eitherDeal(d, opt) : readyDeal(d, opt).then((x) => x || Promise.reject(new Error("These hands could not be loaded. Check the connection and try again."))));
 for (const d of [...ALL, ...LATE]) {
   if (d.multi) continue; // these bring their own make()
   d.make = d.lines ? (opt = {}) => preflopDeal(d, opt) : (opt = {}) => deal(d, opt);
@@ -1462,11 +1467,17 @@ for (const d of [...ALL, ...LATE]) {
   else Object.defineProperty(d, "available", { get: () => !known || sidesNow(d).length > 0, enumerable: true }); // the same: unknown until the list is here
 }
 {
-  // Where that drill is kept to the flops that several solutions agree on, it has no turns: nothing after those flops is graded.
-  const d = ALL.find((x) => x.id === THREE);
-  const { plan } = d;
-  const flop = { ...plan, street: [1] };
-  Object.defineProperty(d, "plan", { get: () => (held(THREE) ? flop : plan), enumerable: true });
+  // Where these drills are kept to the flops that several solutions agree on, they have no turns: nothing after those flops is graded.
+  for (const id of [THREE, FOUR]) {
+    const d = ALL.find((x) => x.id === id);
+    const { plan } = d;
+    const flop = { ...plan, street: [1] };
+    Object.defineProperty(d, "plan", { get: () => (held(id) ? flop : plan), enumerable: true });
+  }
+  // One kind of 4-bet pot is graded, CO against BTN. By the charts it comes up in 0.10% of hands, the graded 3-bet pots together in 1.76%; times the pot that is a tenth of their weight (bot/eval/FOURBET-AGREE.md).
+  const four = ALL.find((x) => x.id === FOUR);
+  const { weight } = four;
+  Object.defineProperty(four, "weight", { get: () => (held(FOUR) ? RARE_FOUR : weight), enumerable: true });
 }
 /** What to deal while the first flops of a drill are being solved: how the hand gets to such a flop. */
 export function leadUp(d) {
@@ -1963,7 +1974,8 @@ export function isSure(a) {
     return !x.stacks && sureLine(x.line, { n: x.players, stack: x.stack }) && mayDeal(a);
   }
   const live = lineOf(id);
-  if (a.s === 1 && SURE.has(THREE) && hasAgreed(live ? libraryId(live) : id)) return true;
+  const voted = live ? libraryId(live) : id;
+  if (a.s === 1 && hasAgreed(voted) && SURE.has(agreeDrill(voted))) return true;
   const e = live || named(id);
   return !!e && sureFlop(e);
 }
@@ -2056,7 +2068,7 @@ async function movedFlop(a, { from, best, p, plan, kind }, opt) {
   const steps = String(a.k.split("|")[1] || "").split(".").filter(Boolean).map((x) => (/^\d+$/.test(x) ? +x : x));
   // The same few flops for every look below: each is a file of some 200 kB that a phone has to fetch.
   const isNew = unseen(best, opt.flops);
-  const may = a.d === THREE && held(THREE) ? best.filter(agreedFlop) : best; // the others have no grades
+  const may = byVotes(a.d) && held(a.d) ? best.filter(agreedFlop) : best; // the others have no grades
   const there = may.map((entry) => ({ entry, p, at: Math.random() + (isNew(entry) ? 0 : 1) })).sort((x, y) => x.at - y.at).slice(0, 4);
   const same = ([c]) => combo(...COMBOS[c]) === combo(...a.c); // the very same two cards would look like the same question
   const turn = Math.random() < 0.5;
@@ -2078,8 +2090,8 @@ async function movedFlop(a, { from, best, p, plan, kind }, opt) {
       const same = on.filter((x) => lineKey(x.entry) === lineKey(from));
       ways.splice(0, 3, ...[same, on].map((l) => l.length && { sides: l, picks: (v, list, looks) => looks.map(fits), last: 8, mark: "wider" }));
     }
-    // So few 3-bet pots are graded that hardly one has another like it: any hand of the same kind of decision, first in the same pot.
-    if (a.d === THREE) {
+    // So few 3-bet and 4-bet pots are graded that hardly one has another like it: any hand of the same kind of decision, first in the same pot.
+    if (byVotes(a.d)) {
       const all = sidesNow({ id: a.d, plan: { ...drill(a.d).plan, street: [1] }, only }).filter((x) => flopName(x.entry) !== (from.base || libraryId(from) || from.id));
       const same = all.filter((x) => lineKey(x.entry) === lineKey(from) && x.p === p);
       ways.push(...[same, all].map((l) => l.length && { sides: l, picks: (v, list, looks) => looks.map(fits), last: 8, mark: "wider" }));
@@ -2501,7 +2513,7 @@ export function profile(sessions, found) {
     for (const id of l.drills?.length ? l.drills : [l.drill]) if (id) boost[id] = Math.max(boost[id] || 0, much);
   });
   // Findings after the flop, clear ones first: what needs() below sets aside spots for.
-  const after = known.filter((l) => l.focus?.street !== 0).map((l) => l.drills?.length ? l.drills : [l.drill]).map((l) => l.filter(Boolean)).filter((l) => l.length);
+  const after = known.filter((l) => l.focus?.street !== 0).map((l) => l.drills?.length ? l.drills : [l.drill]).map((l) => l.filter((id) => id && !(id === FOUR && held(FOUR)))).filter((l) => l.length); // no spots are set aside for pots as rare as those: a sign there counts in `boost` alone
   const wanted = after.slice(0, 2);
   // 3-bet pots come up in one drill only, so a sign there would never be settled behind two others.
   const own = after.slice(2).find((l) => l.length === 1 && l[0] === "3bet-pots");

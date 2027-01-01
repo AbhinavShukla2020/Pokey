@@ -1,4 +1,4 @@
-// Flops of 3-bet pots that are graded only where several solutions agree. data/agree.json has the verdicts, written by trainer/agree.mjs; rule and limits: bot/eval/THREEBET-AGREE.md.
+// Flops of 3-bet and 4-bet pots that are graded only where several solutions agree. data/agree.json has the verdicts, written by trainer/agree.mjs; rule and limits: bot/eval/THREEBET-AGREE.md, FOURBET-AGREE.md.
 //
 //   agreeIn()          resolves once the file is here, or is known not to be. An empty or missing file changes nothing anywhere
 //   hasAgreed(id)      is there something in it about this stored flop ("btn-bb3-Kd8c5h")?

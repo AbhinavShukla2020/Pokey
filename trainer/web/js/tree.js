@@ -51,7 +51,7 @@ export function openFlop(id) {
     const p = stored("flops", id, libraryIndex).then(async (b) => {
       const tree = new Tree(b);
       if (tree.simple) throw noFlop(OLD_FLOP); // the file itself has the last word
-      if (/3-\w+$/.test(id)) await agreeIn(); // only 3-bet pots can have such verdicts
+      if (/[34]-\w+$/.test(id)) await agreeIn(); // only 3-bet and 4-bet pots can have such verdicts
       return withAgreed(tree, id);
     });
     books.set(id, p);

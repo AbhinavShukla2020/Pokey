@@ -31,12 +31,15 @@ import * as store from "./store.js";
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
 export const SURE = new Set(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"]);
 /**
- * 3-bet pots: the one drill on them counts as sure only on flops that were solved with several sets of starting ranges, graded where all of those agree (agree.js, bot/eval/THREEBET-AGREE.md), and only once
- * there are AGREED such flops. Until then it is not on the list. drills.js counts them and says so here. Everything else about these pots stays out, custom drills too. "Play the hand out" goes on to those flops, and ends there.
+ * 3-bet and 4-bet pots: the one drill on each counts as sure only on flops that were solved with several sets of starting ranges, graded where all of those agree (agree.js, bot/eval/THREEBET-AGREE.md and
+ * FOURBET-AGREE.md: of the 4-bet pots only the cutoff against the button passed), and only once there are AGREED such flops of that kind. Until then it is not on the list. drills.js counts them and says so here. Everything else about these pots stays out, custom drills too. "Play the hand out" goes on to the flops of 3-bet pots, and ends there.
  */
 export const THREE = "3bet-pots";
+export const FOUR = "4bet-pots";
 export const AGREED = 12;
-export const admit = (flops) => void (flops >= AGREED ? SURE.add(THREE) : SURE.delete(THREE));
+export const admit = (flops, id = THREE) => void (flops >= AGREED ? SURE.add(id) : SURE.delete(id));
+/** Which of the two a flop with such verdicts belongs to, by its name ("btn-bb3-Kd8c5h", "co-btn4-Kd8c5h"; "btn-bb34" is a 3-bet after a big open). */
+export const agreeDrill = (id) => (/[a-z]4-\w+$/.test(id) ? FOUR : THREE);
 /** Is practice kept to them? Browser and node tests of the other drills set `pokeyAllSpots`. */
 export const onlySure = () => !globalThis.pokeyAllSpots && store.get("meta", "settings")?.allSpots !== true;
 

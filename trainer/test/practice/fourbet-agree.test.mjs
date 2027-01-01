@@ -1,0 +1,112 @@
+// 4-bet pots graded only where several solutions agree: of those only the cutoff against the button passed its test (bot/eval/FOURBET-AGREE.md). Here: what ships, the gate of the drill beside that on
+// 3-bet pots, and how seldom such a pot comes. What both drills have in common is in threebet-agree.test.mjs. Each state of the file needs a page of its own, so the file runs itself again with CASE set.
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import zlib from "node:zlib";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { install, rng, stopWorkers } from "../core/shim.mjs";
+
+const SHIPS = fileURLToPath(new URL("../../web/data/agree.json", import.meta.url));
+const FLOPS = new URL("../../web/data/flops/", import.meta.url);
+const { CASE } = process.env;
+
+if (CASE) {
+  const [what, file] = CASE.split("|");
+  globalThis.pokeyAllSpots = what === "all";
+  Math.random = rng(11);
+  install({ library: "bare", data: { "agree.json": file } });
+  const load = (f) => import(`../../web/js/${f}.js`);
+  const [D, T, M, G, Day] = [await load("drills"), await load("trust"), await load("model"), await load("agree"), await load("daily")];
+  const { goesOn } = await load("hand-line");
+  await D.flopsIn;
+  await G.agreeIn();
+  await new Promise((r) => setTimeout(r, 20));
+  const [three, four] = [D.drill("3bet-pots"), D.drill("4bet-pots")];
+  const out = { on: [T.SURE.has(three.id), T.SURE.has(four.id)], listed: D.DRILLS.includes(four), street: four.plan.street, weight: [three.weight, four.weight], hands: [] };
+  out.sure = Object.fromEntries(["co-btn4-Jh7s4s", "btn-bb4-Jh7s4s", "btn-bb3-AcQd3d"].map((id) => [id, [1, 2].map((s) => D.isSure({ k: `${id}|0`, s }))]));
+  if (what === "deal") for (let k = 0; k < 80; k++) {
+    const x = await four.make({ level: 1 + (k % 3), ...(k % 2 && { wide: false }) });
+    const main = M.grade(x, M.mainOf(x));
+    out.hands.push({ flop: x.flop, street: x.street, agree: x.view.agree === true, right: main.score === 100 && M.counts(main), ends: x.acts.every((_, i) => goesOn(x, i) === null), sure: D.isSure({ k: x.key, s: 1 }), sized: x.acts.some((_, i) => M.grade(x, i).wrongSize || M.grade(x, i).size), seat: x.seats[x.hero.seat].name, side: x.toCall > 0 });
+  }
+  if (what === "share") {
+    // A new player, one who gets these pots wrong, and one whose results point to them.
+    const fresh = D.profile([], []);
+    const poor = { ...fresh, drills: { ...fresh.drills, [four.id]: { n: 6, need: 0.6 } } };
+    const found = [{ drills: [four.id], drill: four.id, focus: { street: 1 }, sure: "yes" }];
+    const sign = D.profile([], found);
+    out.wanted = sign.wanted;
+    for (const [name, pr] of Object.entries({ fresh, poor, sign })) {
+      const post = D.DRILLS.filter((d) => d.street > 0);
+      const past = [];
+      let n = 0;
+      let n3 = 0;
+      for (let k = 0; k < 12000; k++) { const d = D.choose(pr, past.slice(-6).map((y) => y.id), D.owed(pr, past, post)); past.push(d); n += d === four; n3 += d === three; if (past.length > 60) past.shift(); }
+      let day = 0;
+      let all = 0;
+      for (let k = 0; k < 40; k++) for (const x of Day.plan(pr, [], D.DRILLS, D.ALIKE).todo) all++, day += x.id === four.id;
+      out[name] = { endless: n / 12000, three: n3 / 12000, day: day / all };
+    }
+  }
+  console.log("FOUND" + JSON.stringify(out));
+  await stopWorkers();
+  process.exit(0);
+}
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agree4-"));
+after(() => fs.rmSync(dir, { recursive: true }));
+const ships = JSON.parse(fs.readFileSync(SHIPS, "utf8"));
+const ids = Object.keys(ships.flops);
+const fours = ids.filter((x) => x.startsWith("co-btn4-"));
+const fileOf = (l) => { const f = path.join(dir, `${l.length}-${l[0]}.json`); fs.writeFileSync(f, JSON.stringify({ ...ships, flops: Object.fromEntries(l.map((x) => [x, ships.flops[x]])) })); return f; };
+const page = (what, file = SHIPS) => JSON.parse(execFileSync(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, NODE_TEST_CONTEXT: "", CASE: `${what}|${file}` }, encoding: "utf8", maxBuffer: 1e8 }).split("FOUND")[1]);
+
+test("what ships: the 3-bet pots letter by letter as they were, of the 4-bet pots only the one that passed", () => {
+  const lines = fs.readFileSync(SHIPS, "utf8").split("\n");
+  const at = lines.findIndex((l) => l.startsWith('"co-btn4-'));
+  const old = lines.slice(3, at).join("\n");
+  assert.equal(ids.length - fours.length, 27);
+  assert.ok(ids.every((x) => /^(btn|co|utg)-[bs]b3-|^co-btn4-/.test(x)), ids.join(" "));
+  assert.equal(createHash("sha256").update(old.replace(/,$/, "")).digest("hex"), "318c2df548b01bc60f1d28b6eaceac3b5f824b1779424766d173321fd2181a90");
+  assert.ok(fours.length >= 12);
+});
+test("every stored flop of that pot has its tree, its charts and its accuracy", () => {
+  const head = (f) => { const b = zlib.gunzipSync(fs.readFileSync(new URL(f, FLOPS))); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))); };
+  const all = fs.readdirSync(FLOPS).filter((f) => f.startsWith("co-btn4-")).map((f) => [f, head(f)]);
+  const of = (h) => JSON.stringify(["line", "seats", "pot", "stack", "betting", "values", "charts", "menu", "match", "target", "bits"].map((k) => h[k]));
+  for (const [f, h] of all) { assert.equal(`${h.id}.bin`, f); assert.equal(of(h), of(all[0][1]), f); assert.ok(h.exploit <= 0.00100001, f); }
+  assert.deepEqual(fours.filter((x) => !all.some(([f]) => f === `${x}.bin`)), []);
+});
+test("the two drills open each by its own flops", () => {
+  const only3 = page("gate", fileOf(ids.filter((x) => !fours.includes(x))));
+  assert.deepEqual([only3.on, only3.listed, only3.street, only3.weight[1]], [[true, false], false, [1, 1, 2, 3], 0.35]);
+  assert.deepEqual(page("gate", fileOf([...ids.filter((x) => !fours.includes(x)), ...fours.slice(0, 11)])).on, [true, false]);
+  assert.deepEqual(page("gate", fileOf(fours.slice(0, 12))).on, [false, true]);
+  const both = page("gate");
+  assert.deepEqual([both.on, both.listed, both.street], [[true, true], true, [1]]);
+  assert.deepEqual(both.sure, { "co-btn4-Jh7s4s": [true, false], "btn-bb4-Jh7s4s": [false, false], "btn-bb3-AcQd3d": [true, false] });
+});
+test("with every kind of spot asked for, the drill is as it was: all streets, its old weight", () => {
+  const x = page("all");
+  assert.deepEqual([x.listed, x.street, x.weight[1]], [true, [1, 1, 2, 3], 0.35]);
+});
+test("it deals only flops of the cutoff against the button, both seats, with and without a bet, and only what has a right answer", () => {
+  const { hands } = page("deal");
+  for (const h of hands) assert.ok(fours.includes(h.flop) && h.street === 1 && h.agree && h.right && h.ends && h.sure && !h.sized, JSON.stringify(h));
+  for (const k of ["seat", "side"]) assert.equal(new Set(hands.map((h) => h[k])).size, 2, k);
+  assert.ok(new Set(hands.map((h) => h.flop)).size >= 10);
+});
+test("such a pot comes as seldom as it should: no spots are set aside for it, and it stays far behind the 3-bet pots", () => {
+  const x = page("share");
+  console.log(JSON.stringify(x));
+  assert.ok(x.fresh.endless > 0.001 && x.fresh.endless < 0.015, `${x.fresh.endless}`);
+  assert.ok(x.fresh.endless < 0.2 * x.fresh.three);
+  for (const k of ["poor", "sign"]) assert.ok(x[k].endless < 0.04, `${k} ${x[k].endless}`);
+  for (const k of ["fresh", "poor", "sign"]) assert.ok(x[k].day < 0.05, `${k} ${x[k].day}`);
+  assert.ok(!(x.wanted || []).flat().includes("4bet-pots"));
+});
