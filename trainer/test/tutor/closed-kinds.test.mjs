@@ -94,6 +94,7 @@ test("the standing rules put the missing grade before verdict, cost and the idea
   assert.match(H.HONEST, /no verdict to give where the facts say that this kind of decision has no grade/);
   assert.match(F.OFF_RULE, /Do not call any play here right, wrong/);
   assert.match(F.OFF_RULE, /the price/);
+  assert.match(F.RULES(""), /call no size a mistake/);
 });
 
 test("where a grade holds nothing got softer", async () => {
