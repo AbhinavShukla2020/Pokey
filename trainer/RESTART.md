@@ -6,7 +6,7 @@ This page is the short, current one. `CONTRACT.md` has the rules and interfaces,
 ## What is there
 
 A website with Practice, Study, a table against bots, My hands, Progress, daily hands, Quickfire, lessons and a tutor (Claude), on our own solver. It works on phones and computers, black by default.
-The live site is a hosted copy of what is committed here: version `1798777161-6115`, published on December 31, 2026 from commit 3f68d485, every file compared. It adds the Replay button to Practice, a slower replay and a key for the gray part of a range (test: `test/practice/again.test.cjs`). All browser and node tests of the list had passed, the eight-seat table below aside. The app needs no server; the server and accounts (`server/`, `server/DEPLOY.md`) are built but were set aside by the user on December 31.
+The live site is a hosted copy of what is committed here: version `1798800428-0d43`, published on January 1, 2027, built from commit c0ca30f6, every file compared. New in it: flops of 3-bet pots where a blind reraised (27 flops, graded only where all sets of ranges agree), words of their own for them, ten hands on the main mistake at the end of a run, no overlaps at eight seats, a draft for a hand being entered. Tests: all 216 node suites, the five release tests, and the browser suites near the changes; in Chromium only, because the WebKit browser is gone. The app needs no server; the server and accounts (`server/`, `server/DEPLOY.md`) are built but were set aside by the user on December 31.
 
 ## What can be relied on
 
@@ -19,6 +19,7 @@ The live site is a hosted copy of what is committed here: version `1798777161-61
 | Flop bet sizes | "fine" or "too big" only, in the pots that passed |
 | Turn, two players | wrong from 4% of the pot; bet sizes graded |
 | River, two players | right only if the kind of play is made 30% of the time, wrong from 12% of the stake; no grade after a turn that the first player bet; no size grades |
+| Flops of 3-bet pots | a blind reraised: graded where all sets of ranges agree (`bot/eval/THREEBET-AGREE.md`). Reraised in position: failed the same test, not graded. Turns and rivers: not graded, test planned in `THREEBET-TURNS.md`. 4-bet pots: test in `FOURBET-AGREE.md` |
 | Three-way flops | only big mistakes are marked, on a few flops, where two solutions agree |
 | Turns with three or more players | hidden and not graded |
 | Rivers with three or four players | graded, unsteady marks taken off |
@@ -66,6 +67,7 @@ Never checked: a real iPhone (everything ran in its browser engine on a Mac), an
     node loads.mjs                                  # in trainer/, after adding or removing a module
 
 * Browser tests need Playwright with Chromium and WebKit (`NODE_PATH`, `PLAYWRIGHT_BROWSERS_PATH`) and `URL`/`APP` set to the address above. The copy used in December lay in a temporary folder and may be gone.
+* The solve queue for 3-bet flops is in `bot/data/deep-runs/threebet-agree-2026-12-31/queue` (`start.sh` goes on where it was, a file `PAUSE` holds it). New grades: `node trainer/agree.mjs <its solves folder> --pots btn-bb3,co-bb3,btn-sb3,co-sb3,utg-bb3,utg-sb3`. macOS empties temporary folders at midnight: keep what a run needs here.
 * The Mac has 10 cores and 16 GB: at most about five heavy jobs at once, none with the lid closed.
 * `bot/data/deep-runs/` (raw solves) and `bot/data/cache/` (trained strategies) are **only on this Mac**, not in git. Keep the folder.
 * Modal: **stopped, start nothing there unless the user asks anew.** The newer workspace ended December with about $9 of $219.55 credits left and nothing billed. The older one was billed $138.02, mostly storage for files that jobs kept rewriting; such charges go on for days after the last job. The costs named above are for somebody who decides to pay them.
