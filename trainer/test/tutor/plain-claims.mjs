@@ -1278,7 +1278,7 @@ const PRE_TIPS = [
   ["plain rule: looks good", /^A hand that only looks good is a fold/, (t, d) => t.does === "f" && t.raise.eq < 0.505 && looks(d)],
   ["plain rule: a fold is free", /^Folding a weak hand costs you nothing/, (t, d) => t.does === "f" && !t.foe && t.raise.eq < 0.505 && !looks(d)],
   ["plain rule: glad of a call", /^Raise the hands that are happy to be called|^Before you raise, ask which hands go on, and whether yours beats/, (t, d, m) => t.does === "r" && (t.raise.eq > 0.494 || /^Before/.test(m))],
-  ["plain rule: a fold", /^Before you look at your own cards, ask what the raiser|^The hands that cost the most are those|^A cheap call is not a good call by itself/, (t, d, m) => !!t.foe && (!/the raiser/.test(m) || t.raised) && (t.does === "f" || !t.raise || (d.unsure === "odd raiser" && /the raiser/.test(m)))],
+  ["plain rule: a fold", /^Before you look at your own cards, ask what the raiser|^The hands that cost the most are those|^A cheap call is not a good call by itself/, (t, d, m) => !!t.foe && (!/the raiser/.test(m) || t.raised) && (t.does === "f" || !t.raise || (["odd raiser", "several in"].includes(d.unsure) && /the raiser/.test(m)))],
   ["plain rule: a call", /^Call with hands that can flop something|^Too good to fold and not good enough to raise/, (t) => t.does === "c"],
   ["plain rule: an odd entry", /^One odd entry/, (t, d) => t.odd.length > 0 || t.doubt(d)],
   ["plain rule: the last bet", /^When a call ends the betting, ask how often/, (t) => t.closed],

@@ -29,7 +29,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(true, big ? "the number of players can be chosen" : "no choice of seats that the charts cannot follow");
   await p.click(".pr-door.morerow");
   await p.click(".pr-goals button:has-text('Before the flop')");
-  ok(((await p.innerText(".pr-found")).includes("Limpers and big opens")) === big, "the drill for live tables is listed only with trained charts");
+  ok(!/Limpers and big opens|Playing against limpers|Squeezing/.test(await p.innerText(".pr-found")), "drills in which nothing is graded are not listed");
   const seats = async (drill, n) => {
     await p.go("practice", { drill });
     await p.waitForSelector(".act", { timeout: 30000 });
@@ -41,7 +41,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     if (!(await p.isVisible(".pr-seatrow"))) await p.click(".pr-door:has-text('Options')");
     await p.click(".pr-seatrow button:has-text('7')");
     ok(await seats("bb-defend", 7), "seven after choosing seven");
-    ok(await seats("live-pots", 7), "the live drill follows too");
+    ok(await seats("big-opens", 7), "the drill for big opens follows too");
     await p.keyboard.press("1");
     await p.waitForSelector(".pr-next");
     ok(/\$/.test(await p.innerText(".pr-stage, .felt")), "in dollars");

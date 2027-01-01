@@ -195,8 +195,9 @@ export function roughness(d) {
     return "";
   }
   if (!line) return "";
-  if (ups >= 2) return "Rougher than usual: it is not settled whether the charts go on with too many hands after a 3-bet.";
   if (severalIn(line, pre?.players || d.entry?.players)) return SEVERAL_SAY;
+  if (ups >= 2) return "Rougher than usual: it is not settled whether the charts go on with too many hands after a 3-bet.";
+  if (line.includes("c")) return "Rougher than usual: the small blind limps far more in the charts than in other solvers, so how to answer it is less sure.";
   return "";
 }
 
