@@ -104,8 +104,7 @@ stored flop, and with none left a sentence says so, as in Study. No flop is solv
 
 **Rows since January 2027** (`Near`, `twins` in `rows.js`), for flops, turns and rivers solved ahead and the days; multiway pots still use `Rows`. Three things are not said any more, and nothing is rounded: of hands that differ only by suits the board treats alike one stands for all (in 69 flops one to three values differ by
 0.01 to 0.03 bb; such a flop has `every` in its head, such a street the longer form without `b`); how often a play is made is written in the order of how much better it is than the others, so nearly all of a row is never or always; values may stand in the order of an earlier row. 233.4 MB became 190.6.
-A street needs its flop for that (`b`): `pack.mjs` takes it from the list or from the way of a day's hand. **The release that brings this needs two steps:** `hosted.sh OUT --flops-as-before` first (turns, rivers and days change, flops keep their very files), the plain `hosted.sh OUT` in the release after it, or `batches.mjs` finds no room for old and new ones together.
-Afterwards `--flops-as-before` and the branch for files without `rows` in `flopOf` can go.
+A street needs its flop for that (`b`): `pack.mjs` takes it from the list or from the way of a day's hand. Flops in the longer form of before (no `rows` in what they share) are not read any more.
 
 **A page that is open while a new version arrives.** On the hosted copy its flop files are gone then, and a script it has not loaded yet comes from the new version. `window.pokeyNewer()` (`js/start.js`) asks `files.json`
 whether that has happened, `pokeyLoad()` loads the page again. A lost flop file asks it (`stored()`): the error then has `newer: true` and the words `NEWER` (`menu.js`), and Practice stops at the first such file. `part(key, load)` in `app.js` loads

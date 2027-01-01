@@ -213,7 +213,7 @@ test("a flop comes out of its file to the last number: hands that never get ther
   assert.throws(() => flopOf(text.slice(0, at + 7) + text.slice(text.indexOf(",", at) + 1), "co-bb-Js8h4h"), /not whole/);
   assert.ok(!sameFlop(some[0].raw, some[1].raw));
 });
-test("of hands that differ only by suits one stands for all, but never where one of them is played or worth otherwise; files of the longer form are read, too", () => {
+test("of hands that differ only by suits one stands for all, but never where one of them is played or worth otherwise; a file of the longer form of 2026 is refused", () => {
   const dir = fileURLToPath(new URL("../../web/data/flops/", import.meta.url));
   const b = (id) => fs.readFileSync(`${dir}${id}.bin`);
   const [even, odd] = [["co-bb", "co-bb-AhJh6h"], ["sb-bb", "sb-bb-AdKcTc"]].map(([m, id]) => flopFor(m, id, b(id)));
@@ -221,10 +221,7 @@ test("of hands that differ only by suits one stands for all, but never where one
   for (const x of [even, odd]) {
     const text = packFlops([x], flopOf); // compares
     assert.equal(/"every":1/.test(text), x === odd);
-    const before = flopFor(x.match, x.id, b(x.id), true);
-    const old = packFlops([before], flopOf, true);
-    assert.ok(!/"rows":2|"every"/.test(old) && old.length > 1.1 * text.length);
-    assert.ok(sameFlop(flopOf(old, x.id), flopOf(text, x.id)));
+    assert.throws(() => flopOf(text.replace('"rows":2,', ""), x.id), /does not read/);
   }
 });
 test("rows of numbers come back whichever way they were written, in any order of hands", () => {
