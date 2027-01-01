@@ -700,7 +700,7 @@ export function toolsFor(ctx, { seats = 6 } = {}) {
     if (d.street || !x?.hand) return kindOff(d);
     try { return kindOff({ ...d, hero: { ...d.hero, cards: cardsOf(readClass(x.hand)) } }); } catch { return kindOff(d); }
   };
-  if (!d.multi) list.forEach((t) => {
+  if (d && !d.multi) list.forEach((t) => {
     const { execute } = t;
     t.execute = async (x) => { const [r, off] = [await execute(x), offFor(x)]; return off ? { ...r, not_graded: offNote(off) } : r; };
   });
