@@ -44,6 +44,7 @@ Each has its question and limits written down already. Keep to them: they were s
 
 **Tried and dropped, do not repeat without a new reason:** marks for river bet sizes (`SIZE-RIVER.md`), forcing rare bets in three-way solves (`FORCED-BETS.md`), marks for turns with three players at today's accuracy, a neural net in place of the solver (December 26 and 27: a net for the value of turns, taught by about 99,000 turns of our own
 solver, beat the exact solver at equal time on 40 test flops, but about 15% of the grades came out differently; not tried: a net only to give the exact solver a head start).
+Shelved, not started: settling hand by hand what the blinds call with three players in (`../bot/eval/THREE-CALLS.md`). It takes 7 to 10 days of this Mac for one pot that may be no part of good play (GTOpen's small blind never calls there), and it would not open the three-way pots of live 1/2. Whoever takes it up begins with step 0, one night.
 Lessons are paused by the user. Never checked at all: four or more players against another solver, pots after a 5 bb raise, raises over a limper.
 
 ## Known faults that are still there
