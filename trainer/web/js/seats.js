@@ -54,7 +54,7 @@ export const bigNow = () => now;
 let run = null; // picked for this visit
 export const pickSeats = (n) => (run = n);
 /** What the player asked for, whether or not the charts can follow. */
-export const wantedSeats = () => run ?? Math.min(MOST, Math.max(6, store.get("meta", "settings")?.seats || 6));
+export const wantedSeats = () => run ?? Math.min(MOST, Math.max(6, +store.get("meta", "settings")?.seats || 6));
 export const seatsFor = async () => (wantedSeats() > 6 && (await bigTables().catch(() => false)) ? wantedSeats() : 6);
 
 /* ---------- names ---------- */

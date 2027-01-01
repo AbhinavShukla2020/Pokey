@@ -8,6 +8,7 @@ import { matchFlop } from "./playbot.js";
 import { libraryIndex } from "./tree.js";
 import { loadMore, plainFlop, planOf, rangesOf, requestOf } from "./own-flop.js";
 import { ELSEWHERE, begin, busy, check, half, has, listen, phone, ready, roomFor, stateOf, stop } from "./flop-job.js";
+import { lateBack, lateOwn, partOf } from "./trust.js";
 import { again, known } from "./hand-results.js";
 import * as store from "./store.js";
 import { keyOf, kept } from "./own-hands.js";
@@ -34,9 +35,12 @@ async function lookAt(hand) {
   if (near && !near.near) return null;
   const plan = planOf(s.hand, index);
   if (!plan.ok) return plan.why ? { why: plan.why } : null;
+  // Up to an hour of work is offered only for a street that can get a grade (LATE_PARTS in trust.js).
+  const all = follow(s.hand).steps;
+  if (plan.can.every((at) => !lateOwn(partOf(all[at].street, all[at].toCall > 0)))) return { why: lateBack() };
   const mine = (await rangesOf(plan, s.hand.board))[plan.me];
   if (!(mine[combo(...s.hand.cards)] > 0.01 * Math.max(...mine))) return { why: "The ranges a solve would start from hardly ever hold your hand after this betting before the flop. So it would have nothing sound to say about your later play." };
-  return { plan, board: s.hand.board, steps: follow(s.hand).steps };
+  return { plan, board: s.hand.board, steps: all };
 }
 
 /** Once a flop is there, every kept hand on it is worked out again. */
