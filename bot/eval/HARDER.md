@@ -48,3 +48,34 @@ What this does not say. The expert is the player the mark was made from: that th
 **Habits** (share of Endless that is a bet faced on the river, by fifty hands, for who folds rivers), before -> after: 16 -> 17%, 17 -> 26%, 20 -> 28%, 23 -> 33%, 24 -> 32%, 29 -> 31%. It came out alike in three runs of four seeds. Who never bluffs is followed no better than before.
 
 After seeds 1 to 4 only the weight for missed hands was taken out again; it touched Adapts alone, for who never bluffs. Seeds 5 to 10 are the code as it is.
+
+---
+
+# Are they true?
+
+Written and committed January 1, 2027, before any verdict was looked at; only times of nine solves were. Scripts: `rare-check.mjs`, `rare-count.mjs`.
+
+**Why.** A `rare` hand is one that the solution plays unlike most of its kind. Choosing by that also picks out the errors of the solution, so these hands may be wrong more often than the others of the list, and Hard deals them three times as often. None was solved a second time.
+
+**Hands.** All 467 of them (309 marked, 158 added), and 467 others of the list drawn by chance (seed 20270102), as many of each pot, street and facing a bet or not. All and not 80, because 80 hands have some 200 marks: at the 0.95% that rivers were passed with, chance would decide.
+
+**Held against**, by the app's own verdict on each play (bets one play, raises one, sizes not looked at):
+- **A**: our ranges, about twice the bet sizes, a goal of 0.05% of the pot on turns and 0.003% on rivers, as in `SIZE-LATE.md`.
+- **B**: rivers only, behind a turn that was itself solved that way (`RIVER-RIGHT.md`).
+- **Other charts**: the voters of `trainer/agree.mjs` (`long`, `dec23`, `s102`, `s103`), the mean of the four. Their ranges before the flop; on the flop each hand plays as in our solution, since none of these flops was solved with them. So this is less than the test that flops had. Our sizes, half our distance.
+
+There were no other solves of these very spots on disk. GTOpen is not used.
+
+**False, large**: as in `SIZE-LATE.md`. In the other solution a play is right when it is the favourite, is made at least 15% of the time, or loses under 0.5%. Large: false, and 2.5% or more apart. Errors by leaving out one flop at a time.
+
+**The marked hands stay as they are if all of this holds:**
+1. Under A, and under B (turns by A, rivers by B), at most 1.5% of their marks are false with one standard error added, and at most 0.3% large by the mean; turns and rivers each at most 1.5% false by the mean.
+2. Under A, B and the mean of the other charts they are not clearly more often false, or large, than the other group: not by more than two standard errors of the difference.
+3. At most 5% unknown under A and under B.
+
+For the other charts there is no limit of before on turns and rivers of these pots, so the figure is given and only the comparison decides.
+
+**If not:** only those `rare` hands stay that A, B and all four charts confirm in every mark. Of the rest the added ones leave the list, and the marked ones lose the mark.
+**In any case**, no answer rather than a bad one: a hand of either group with a mark that A or B calls false, or three of the four charts, leaves the list.
+
+**Turns and rivers solved on the device** have no list; Hard looks for such hands there by itself. For them the other clear hands at the same decisions count, those against their kind and those not, by 1 and 2. If they fail, the device does not look for them on turns and rivers.
