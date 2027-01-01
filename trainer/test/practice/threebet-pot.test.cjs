@@ -79,10 +79,7 @@ const ok = (x, t) => (console.log(`${x ? "ok  " : "FAIL"} ${t}`), x || bad++);
       for (const e of pots.values()) {
         const t = await L.openBook(e);
         for (const path of t.stored.keys()) {
-<<<<<<< HEAD
           if (!/^[\d.]*$/.test(path)) continue; // the sample flop of the tests has turns as well
-=======
->>>>>>> b8fab0b8
           const n = await t.node(path ? path.split(".").map(Number) : []);
           const at = [...C.COMBOS.keys()].find((k) => n.at(k));
           if (at === undefined) continue;
