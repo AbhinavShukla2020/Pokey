@@ -2257,9 +2257,10 @@ export async function fullHand(opt = {}) {
  * Go on with the hand of a decision: act(i) with the answer comes next. While the player still thinks about it, `think()` works out what
  * follows the solver's own play, as between the later streets. A turn, a river or a flop more than half done that is being solved for later
  * is finished first. Any other flop begins again afterwards: the answer would have stopped it anyway.
+ * `near`: also where the solver never gets here with this hand, so that the numbers are those of the closest one. A whole hand goes through such spots, ungraded.
  */
-export function playOn(d, fair = false, late = false, ends = false) {
-  if (!d.entry || d.proxy || d.street < 1) return null;
+export function playOn(d, fair = false, late = false, ends = false, near = false) {
+  if (!d.entry || (d.proxy && !near) || d.street < 1) return null;
   const hand = playFrom(d.entry, d.view.player, combo(...d.hero.cards), d.view, fair, null, late, ends);
   hand.state = { decision: d, steps: d.path, w: { node: d.view, trail: d.trail, tree: d.tree, local: d.steps } };
   return hand;
