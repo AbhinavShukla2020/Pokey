@@ -25,6 +25,12 @@ export function playout(d, from = 0) {
   const names = SEATS[n];
   const steps = d.history.map(read);
   if (!d.street || !names || steps.some((x) => !x) || names.some((x, i) => x !== d.seats[i].name)) return null;
+  // The lines tell bets to one decimal; those that lie there at the question are known exactly. In dollars the two can be written differently, and $40 must not turn into $39.
+  const told = new Map();
+  for (const x of steps.slice(d.history.findLastIndex((t) => read(t)?.street) + 1)) {
+    const lies = d.seats[names.indexOf(x.who)]?.bet;
+    if ((x.t === "b" || x.t === "r") && Math.abs(lies - x.to) < 0.06) told.set(x, lies);
+  }
   const small = n === 2 ? 1 : 0;
   const big = n === 2 ? 0 : 1;
   const bet = names.map((_, i) => (i === small ? 0.5 : i === big ? 1 : 0));
@@ -46,7 +52,7 @@ export function playout(d, from = 0) {
     const i = names.indexOf(x.who);
     if (i < 0 || folded[i]) return null;
     if (x.t === "f") folded[i] = true;
-    const to = x.t === "c" ? Math.max(...bet) : x.t === "b" || x.t === "r" ? x.to : bet[i];
+    const to = x.t === "c" ? Math.max(...bet) : x.t === "b" || x.t === "r" ? told.get(x) ?? x.to : bet[i];
     if (to < bet[i]) return null;
     put[i] += to - bet[i];
     bet[i] = to;
@@ -67,19 +73,23 @@ export function playout(d, from = 0) {
   // Bets are told with one decimal: until a seat bets after the flop it has what is left of a whole start, 100 and not 100.1.
   const pre = states.findLast((s) => !s.street).put;
   const whole = start.map((x) => (Math.abs(x - Math.round(x)) < 0.11 ? Math.round(x) : x));
+  // Where the pot is fitted, it is with the last chips before the flop: with the cards it would change though nobody paid.
+  const fit = states.findLastIndex((s, k) => k && !s.street && all(s.put) > all(states[k - 1].put));
   const had = states.findIndex((s, k) => all(states.slice(0, k + 1).map((x) => x.line.length)) >= from);
-  return states.slice(from ? had + 1 : 0).map((s) => ({
-    ...d, street: s.street, board: d.board.slice(0, s.street && s.street + 2), pot: near(all(s.put) + (s.street ? off : 0)), toCall: 0,
-    seats: d.seats.map((q, i) => ({ ...q, stack: near(Math.max(0, (s.put[i] > pre[i] + 0.001 ? start : whole)[i] - s.put[i])), bet: near(s.bet[i]), folded: s.folded[i] })),
+  return states.slice(from ? had + 1 : 0).map((s, k, l) => ({
+    ...d, street: s.street, board: d.board.slice(0, s.street && s.street + 2), pot: near(all(s.put) + (states.length - l.length + k >= fit ? off : 0)), toCall: 0,
+    seats: d.seats.map((q, i) => ({ ...q, stack: Math.abs(s.put[i] - put[i]) < 0.001 ? q.stack : near(Math.max(0, (s.put[i] > pre[i] + 0.001 ? start : whole)[i] - s.put[i])), bet: near(s.bet[i]), folded: s.folded[i] })),
     did: s.did, line: s.line, fresh: s.fresh,
   }));
 }
 
 const LONG = 8000; // no hand takes longer than this, however much happened in it
+const MORE = 12000; // or this with three and more players on the flop: some have twenty steps, and each has to be read
 const wait = (s) => (s.fresh ? 1100 : !s.line.length ? 500 : s.line.every((t) => / folds$/.test(t)) ? 450 : 950);
 /** How long each step stays, in ms: cards need a look, folds do not. Long hands go quicker, and `fast` takes half the time. */
 export function pace(steps, fast) {
   const l = steps.map(wait);
-  const k = Math.min(1, LONG / l.reduce((x, y) => x + y, 0)) * (fast ? 0.5 : 1);
+  const many = steps.some((s) => s.street && s.seats.filter((q) => !q.folded).length > 2);
+  const k = Math.min(1, (many ? MORE : LONG) / l.reduce((x, y) => x + y, 0)) * (fast ? 0.5 : 1);
   return l.map((x) => Math.round(x * k));
 }

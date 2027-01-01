@@ -62,7 +62,7 @@ export function keepOwn(hand, { when = Date.now(), session = current()?.id } = {
 /** The way in from More and from the list: tap a hand in, or tell it in words. open(key) shows it. */
 export async function enterHand(open, { words = false } = {}) {
   const m = await import("./hand-builder.js");
-  const done = (hand) => ((k) => k && open(k))(keepOwn(hand));
+  const done = (hand) => ((k) => (k ? void open(k) : false))(keepOwn(hand));
   words ? m.openText(done) : m.openBuilder(null, done, { title: "Enter a hand", use: "Review it" });
 }
 /** A quick note told to the end: the builder starts with what the note knows and asks for the rest. Then it is a hand like any other. */
@@ -78,10 +78,10 @@ export async function finishNote(x, open) {
   };
   m.openBuilder(blank({ n, hero: at < 0 ? n - 1 : at, cards: x.cards || standIn(x.hand), live: true, ...(t.bb && { sb: t.sb, bb: t.bb }) }), (hand) => {
     const key = keepOwn(hand, { when: x.when, session: x.session || "" });
-    if (!key) return;
+    if (!key) return false;
     changeNote(x.id, { done: key }, x);
     open(key);
-  }, { title: "Finish the hand", use: "Review it", note: { ask: t.ask, hand: x.cards ? "" : x.hand, seat: t.seat, told: told(x), check } });
+  }, { title: "Finish the hand", use: "Review it", note: { id: x.id, ask: t.ask, hand: x.cards ? "" : x.hand, seat: t.seat, told: told(x), check } });
 }
 /** Hands from elsewhere in the app, those already here left alone: {added, known, full, lost}. */
 export const keepAll = (hands) => keep(hands);

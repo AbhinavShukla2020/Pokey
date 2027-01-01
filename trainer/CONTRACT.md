@@ -110,7 +110,7 @@ every screen, and every part of Study, and does not open the first script of a n
 **Waits in Practice.** The next hand is ready before Next is pressed (`Feed` in `practice.js` keeps three). A hand played on is worked out from the moment its flop is asked:
 `think()` of `playOn()` solves what follows the solver's own play, after a turn or river that is under way; a flop solved for later begins again unless it is more than half done (`worthWaiting()` in `engine.js`). Another answer is solved when it is given.
 While the list of drills is read, `warm()` brings back the question that was left open (a turn or river is solved again), and nothing solves flops: they are stored. None of this changes a goal of a solve.
-A hand after the flop is on the table at once and is then played out for up to 8 s (`playOut`), and "Replay" on the table plays all of it again: that is a setting, not a wait. `measure.cjs` gives both times, "practice hand" and "practice answer".
+A hand after the flop is on the table at once and is then played out for up to 8 s, or 12 s with three and more players on the flop (`playOut`), and "Replay" on the table plays all of it again: that is a setting, not a wait. `measure.cjs` gives both times, "practice hand" and "practice answer".
 
 **Which flops count.** `js/menu.js` is the one place that says so, with its evidence. A flop for two players is listed, dealt, shown and graded by only if the sizes it
 records (`betting` in the file and, by `index.mjs`, in the list) are the full menu: two bets or more on the turn, a raise on turn and river. No record counts as too few.
@@ -130,7 +130,7 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   While practice keeps to the most reliable spots, a custom drill deals only its reliable part. `sureOf(spec)` is "all", "some" or
   "none", `sureSays(it)` the sentence for the player ("" when there is nothing to say). One with none is asked about first.
   `customDrill(spec, uid, {everything: true})` and `go("practice", {drill, everything: true})` deal all of it.
-* A hand from tonight: `enterHand(open, {words})` in `js/handhistory.js` opens the builder (`hand-builder.js`, the only place where a hand is tapped in), keeps the
+* A hand from tonight: `enterHand(open, {words})` in `js/handhistory.js` opens the builder (`hand-builder.js`, the only place where a hand is tapped in; what is begun there is kept as a draft in the document `meta/draft-hand` after every tap, for 14 days, until the hand is used or begun anew: "new", "note-ID" and "text". A `done` that returns false had no room, and the draft stays), keeps the
   result with `toHistory()` (`hand.js`, the opposite of `fromHistory()`) under the site name `OWN`, and `open(key)` shows it in the same review as imported hands, in
   dollars. `net` is null while nobody can know who won; `unsure` names the sizes the player did not remember, and they reach the tutor as `notes`.
 * `js/hand-results.js`: `follow(hand, key, hear)` works out the decisions of a kept hand in the background, one hand at a time, also after the review is left (then

@@ -104,6 +104,8 @@ kbd{font:600 12px/1.3 var(--body);border:1px solid currentColor;border-radius:5p
 .felt>*{--w1:clamp(34px,min(12.4cqw,14.2cqh),124px);--w2:clamp(46px,min(16cqw,17.5cqh),146px);--pl:clamp(14px,3.4cqmin,26px);--chip:clamp(25px,4.7cqmin,42px)}
 .felt.full>*{--w1:clamp(32px,min(11.2cqw,13cqh),116px);--w2:clamp(46px,min(15cqw,16cqh),132px)}
 .felt.five>*{--w1:clamp(32px,min(11.2cqw,14.2cqh),120px)}
+/* eight seats and money in dollars make wide plates: five cards fit between them, whatever the stacks are, so that no card changes its size in a hand */
+@container (min-width:481px){.felt.full.five>*{--w1:clamp(32px,min(10.4cqw,14.2cqh),112px)}.full .snug .board .card{--w:calc(var(--w1)*.92)}}
 .tt{--rw:clamp(9px,2.7cqmin,20px);--mk:clamp(46px,15cqmin,112px);position:absolute;inset:-7% -9% 7%;border-radius:47%/50%;background:linear-gradient(var(--rail-lo),var(--rail) 60%,var(--rail-hi));box-shadow:0 0 0 1px light-dark(#11161d14,#ffffff14),0 26px 44px -22px light-dark(#11161d66,#000c)}
 .tt i{position:absolute;border-radius:inherit}
 .tt .lip{inset:calc(var(--rw) - 1px);background:var(--trim)}

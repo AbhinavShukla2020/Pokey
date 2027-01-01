@@ -1,6 +1,6 @@
 // Entering or correcting a hand by tapping: the table, your cards, then only what the rules allow, one action
 // at a time. The next step always waits at the bottom, under the thumb, and every step can be undone. Also the page on which a pasted or described hand is shown back before it is used.
-import { h, fill } from "./util.js";
+import { h, fill, toast } from "./util.js";
 import { icon } from "./app.js";
 import { SEATS, STREETS, actColor } from "./model.js";
 import { prettyAll } from "./cards.js";
@@ -15,6 +15,7 @@ import { blinds, dollars } from "./table-money.js";
 import { docs } from "./own-hands.js";
 import { MEANS } from "./seat-names.js";
 import { sheet } from "./sheet.js";
+import * as store from "./store.js";
 export { sheet };
 
 const UNDO = "M8.5 5.5L4 10l4.5 4.5M4.5 10H14a5 5 0 010 10h-3";
@@ -23,9 +24,30 @@ const LAST = { bb: 2, sb: 1, live: true, n: 8 }; // what the player used last, f
 const SEAT = { BTN: "the dealer button", CO: "right before the button", SB: "small blind", BB: "big blind", UTG: "first to act" };
 const btn = (cls, text, onclick, o = {}) => h("button.btn" + cls, { type: "button", onclick, ...o }, text);
 
+/* What was begun and not finished, kept until it is: {name: {...}} in one document, "new" for a hand from nothing, a note under its own name, "text" for words. */
+const DRAFT = "draft-hand";
+const DAYS = 14;
+const drafts = () => Object.fromEntries(Object.entries(store.get("meta", DRAFT)?.of || {}).filter(([, x]) => x && Date.now() - x.when < DAYS * 864e5));
+const draftOf = (name) => drafts()[name];
+/** Keeps `x` under this name, or with null drops it. The five newest stay. */
+function keepDraft(name, x) {
+  const { [name]: was, ...rest } = drafts();
+  if (!x && !was) return;
+  const of = Object.fromEntries([...(x ? [[name, { ...x, when: Date.now() }]] : []), ...Object.entries(rest).sort((a, b) => b[1].when - a[1].when)].slice(0, 5));
+  Object.keys(of).length ? store.put("meta", DRAFT, { kind: "draft", of }) : store.remove("meta", DRAFT);
+}
+/** Can the form go on from this? One kept by another version of the app, or damaged, is left out. */
+function sound(x) {
+  try {
+    return !!x?.hand && SEATS[x.hand.n]?.length === x.hand.stacks.length && Array.isArray(x.hand.acts) && Array.isArray(x.hand.board) && Array.isArray(x.asks) && !!follow(x.hand);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * opts: {title, use: label of the button, read: true to show what was assumed, note}. done(hand) is called once.
- * note: a hand that is known only in part (notes.js): {ask: what is still to be said, of "n", "seat", "blinds" and "stacks", seat: the name
+ * note: a hand that is known only in part (notes.js): {ask: what is still to be said, of "n", "seat", "blinds" and "stacks", id: its name for the draft, seat: the name
  * of the seat, hand: "AKs", "AKo" or "77" when the suits were not noted, told: [what the player noted, in words], check(hand) -> a sentence where the hand does not fit the note, or ""}. What is asked is never filled in without a word.
  */
 export function openBuilder(start, done, { title = "Enter a hand", use = "Use this hand", read = false, note = null } = {}) {
@@ -38,6 +60,10 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
   if (before && !LAST.used) hand = blank({ n: before.n, sb: before.sb, bb: before.bb, live: before.live ?? LAST.live, hero: before.n - 1 });
   const deep = LAST.used ? LAST.stack : before && new Set(before.stacks).size === 1 ? before.stacks[0] : 0;
   if (!start && deep) hand = { ...hand, stacks: hand.stacks.map(() => deep) };
+  // A hand half entered is there again the next time, also after the back button or a reload. Corrections of a hand that is kept have nothing to lose.
+  const name = note ? note.id && "note-" + note.id : !start && "new";
+  const back = name && sound(draftOf(name)) ? draftOf(name) : null;
+  if (back) hand = back.hand;
   const top = h("div.hb-part");
   const cards = h("div.hb-part");
   const story = h("div.hb-part");
@@ -45,16 +71,27 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
   const foot = h("footer.hb-foot");
   const view = h("div.hb-view"); // the hand so far on a table, where there is room beside the form
   const scroll = h("div.hb-body", top, cards, story);
-  const box = sheet(title, [view, scroll, pad, foot]);
+  const box = sheet(title, [view, scroll, pad, foot], () => (save(), name && draftOf(name) && toast("Kept. Open it again to go on with this hand.")));
   box.el.firstChild.classList.add("two");
   const m = (x) => money(hand, x);
-  let sizing = null; // the amount being typed, in the hand's money
+  let sizing = back?.sizing ?? null; // the amount being typed, in the hand's money
   let tableOpen = false;
 
-  const past = []; // hands to go back to, the latest last, with what was still to be asked
-  let asks = ["n", "seat", "blinds", "stacks"].filter((k) => note?.ask.includes(k));
-  let loose = note?.hand || ""; // the player's cards without their suits: hand.cards only stand in for them
-  let doubt = false; // nobody remembers the stacks
+  const past = back?.past || []; // hands to go back to, the latest last, with what was still to be asked
+  let asks = back?.asks || ["n", "seat", "blinds", "stacks"].filter((k) => note?.ask.includes(k));
+  let loose = back ? back.loose : note?.hand || ""; // the player's cards without their suits: hand.cards only stand in for them
+  let doubt = !!back?.doubt; // nobody remembers the stacks
+  let lone = back?.lone || []; // one of the player's two cards, while the other is still to be picked
+  let saving = false;
+  let over = false; // handed on, or begun anew
+  function save() {
+    saving = false;
+    if (!name || over) return;
+    const some = past.length || sizing !== null || lone.length || Object.keys(half).length;
+    keepDraft(name, some ? { hand, asks, doubt, loose, sizing, lone, half: { ...half }, guesses: [...guesses], past: past.slice(-20) } : null);
+  }
+  /** After everything a tap does. */
+  const later = () => saving || ((saving = true), queueMicrotask(save));
   const change = (next, { keep, now, picked } = {}) => {
     past.push([hand, asks, doubt, loose]);
     if (picked) loose = "";
@@ -69,6 +106,7 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     else if (past.length) {
       [hand, asks, doubt, loose] = past.pop();
       asked = "";
+      lone = [];
       Object.keys(half).forEach((s) => delete half[s]);
       mine.set(hand.cards || []);
       boards.forEach((b, i) => b.set((on[i + 1] = cut(i + 1))));
@@ -156,16 +194,17 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     return cards ? { ...next, cards } : next;
   };
   // Suits the player forgot: a usual one is taken, and said wherever the hand is shown.
-  const guesses = new Set(hand.suits || []);
+  const guesses = new Set(back?.guesses || hand.suits || []);
   const forgot = { knows: (c) => guesses.delete(c), guess: (rank, gone, half) => {
     const c = plainSuit(rank, [...new Set([...(hand.cards || []), ...hand.board, ...half])], gone);
     if (c !== null) guesses.add(c);
     return c;
   } };
-  const mine = cardPicker({ ...forgot, n: 2, cards: hand.cards || [], used: taken("hero"), label: "Your cards", onChange: (c) => {
+  const mine = cardPicker({ ...forgot, n: 2, cards: hand.cards || lone, used: taken("hero"), label: "Your cards", onChange: (c) => {
     // One was taken away to say its suit after all; until the other one is picked too, that one stays a guess.
     const was = loose;
     if (was) hand.cards?.forEach((x) => c.includes(x) && guesses.add(x));
+    lone = c.length === 1 ? c : [];
     change({ ...hand, cards: c.length === 2 ? c : null }, { keep: true, picked: true });
   } });
   const stand = h("p.soft");
@@ -192,7 +231,7 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
       } })))]);
   }
 
-  const half = {}; // cards of a street picked so far
+  const half = { ...back?.half }; // cards of a street picked so far, where some are missing
   const on = {}; // what each street's picker shows
   const cut = (s) => hand.board.slice([0, 0, 3, 4][s], [0, 3, 4, 5][s]);
   /** Open a picker that waits for cards, once: closing it again is the player's choice. */
@@ -206,14 +245,14 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
   const boards = [1, 2, 3].map((s) => {
     const from = [0, 0, 3, 4][s];
     const n = s === 1 ? 3 : 1;
-    return cardPicker({ ...forgot, n, cards: (on[s] = cut(s)), used: () => [...held(), ...hand.board.filter((_, i) => i < from || i >= from + n)], label: STREETS[s], onChange: (c) => {
+    return cardPicker({ ...forgot, n, cards: half[s] || (on[s] = cut(s)), used: () => [...held(), ...hand.board.filter((_, i) => i < from || i >= from + n)], label: STREETS[s], onChange: (c) => {
       if (c.length === n) {
         delete half[s];
         const b = [...hand.board];
         b.splice(from, n, ...c);
         on[s] = c;
         change(makeRoom({ ...hand, board: b }));
-      } else half[s] = true, paintFoot();
+      } else (half[s] = c), paintFoot(), later();
     } });
   });
 
@@ -240,6 +279,8 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     const reach = f.need || (f.h && !f.over ? f.h.street : Math.max(0, ...f.steps.map((s) => s.street), hand.board.length ? hand.board.length - 2 : 0));
     const l = f.legal;
     const nm = SEATS[hand.n];
+    // Gone back to before a street whose cards were half picked: nothing of it is left to finish.
+    for (const s of Object.keys(half)) if (s > reach) delete half[s], (on[s] = null);
     fill(story, h("h3", "The hand"), [0, 1, 2, 3].filter((s) => s <= reach).map((s) => h("div.hb-street",
       h("div.hb-line", h("b", STREETS[s]), s > 0 && boards[s - 1]),
       groups[s].length > 0 && h("div.hb-acts", quiet(groups[s]).map((x) => h("button.hb-act", { type: "button", class: x.s?.act.p === hand.hero ? "me" : "", title: "Go back to here", "aria-label": `${x.folds ? x.folds.map((y) => nm[y.act.p]).join(", ") + (x.folds.length > 1 ? " fold" : " folds") : `${nm[x.s.act.p]} ${says(hand, x.s.act)}`}. Tap to change from here.`, onclick: () => upTo(x.at) },
@@ -278,6 +319,7 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     if (sizing !== null) {
       const unit = hand.cur ? hand.bb : 1;
       const i = h("input", { type: "text", inputmode: "decimal", value: sizing, "aria-label": `${word}, total in ${hand.cur || "bb"}` });
+      i.addEventListener("input", () => ((sizing = i.value), later()));
       const err = h("p.bad", { role: "status" });
       const go = () => {
         const x = parseFloat(i.value.replace(",", ".")) / unit;
@@ -340,8 +382,9 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     fill(foot, h("button.btn.quiet.ticon", { type: "button", "aria-label": "Undo", title: "Undo", disabled: !past.length && sizing === null, onclick: undo }, icon(UNDO)), h("p.soft", { role: "status" }, bad || odd || (need ? `Pick the ${STREETS[need].toLowerCase()} to go on, or stop here.` : acted ? (f0.over ? "" : "You can stop here if you forgot the rest.") : "You have not acted yet. You can still use it to ask what to do.")),
       btn(".main", use, () => {
         Object.assign(LAST, { bb: hand.bb, sb: hand.sb, live: hand.live, n: hand.n, stack: new Set(hand.stacks).size === 1 ? hand.stacks[0] : 0, used: true });
+        over = true;
         box.close(true);
-        done(finished());
+        if (done(finished()) !== false && name) keepDraft(name, null); // false: there was no room for it
       }, { disabled: !!bad }));
   }
   function paint() {
@@ -351,10 +394,17 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     mine.querySelector("[aria-expanded=true]") || mine.refresh();
     paintStory();
     paintFoot();
+    later();
   }
   if (note?.told.length) scroll.prepend(h("section.hb-notes.hb-told", { "aria-label": "Your note" }, note.told.map((t) => h("p", t))));
   paint();
   if (read && hand.notes?.length) scroll.prepend(h("div.hb-notes", h("p", "Not in your text, so please check:"), h("ul", hand.notes.map((t) => h("li", t)))));
+  if (back) scroll.prepend(h("div.hb-notes.hb-back", h("p", "You had begun this hand. It is as you left it."), btn(".small", "Start over", () => {
+    over = true;
+    keepDraft(name, null);
+    box.close(true);
+    openBuilder(start, done, { title, use, read, note });
+  })));
   if (read) scroll.prepend(h("p", "This is how I read it. Tap anything to correct it."));
   return box;
 }
@@ -362,11 +412,15 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
 /** Paste a history or describe a hand. done(hand). `text` fills the box. */
 export function openText(done, text = "") {
   const area = h("textarea", { rows: 9, maxlength: 20000, "aria-label": "Your hand", placeholder: "$1/$2 live, 8 players, $300 deep. I raise AKs on the button to $10, the big blind calls. Flop K85 with two spades, they check, I bet $15..." });
-  area.value = text;
+  area.value = text || draftOf("text")?.text || "";
+  let typing;
+  // Words that stand somewhere else already need no draft.
+  const keepText = () => (clearTimeout(typing), text || keepDraft("text", area.value.trim() ? { text: area.value } : null));
+  area.addEventListener("input", () => (clearTimeout(typing), (typing = setTimeout(keepText, 300))));
   const line = h("div", { role: "status" });
   const go = btn(".main", "Read it", () => read());
   let control = null;
-  const box = sheet("Paste or describe a hand", [h("div.hb-body", h("p", "A PokerStars or GGPoker history is read here on your device. Your own words go to Claude, which turns them into a hand for you to check."), area, line), h("footer.hb-foot", go)], () => control?.abort());
+  const box = sheet("Paste or describe a hand", [h("div.hb-body", h("p", "A PokerStars or GGPoker history is read here on your device. Your own words go to Claude, which turns them into a hand for you to check."), area, line), h("footer.hb-foot", go)], () => (control?.abort(), keepText()));
   const list = h("div.hb-many");
   function pick(hands) {
     if (hands.length === 1) return finish(hands[0], false);
@@ -374,9 +428,12 @@ export function openText(done, text = "") {
     fill(list, hands.slice(0, 40).map((x) => h("button.lesson-row", { type: "button", onclick: () => finish(x, false) }, cardRow(x.cards, { small: true }), h("span", h("b", `${SEATS[x.n][x.hero]}${x.board.length ? `, ${prettyAll(x.board)}` : ", before the flop"}`), h("span.soft", `${x.n} players, ${money(x, 1)} big blind`)))));
   }
   function finish(hand, check) {
+    clearTimeout(typing);
     box.close(true);
-    if (!check) return done(hand);
-    openBuilder(hand, done, { title: "Check the hand", use: "Looks right", read: true });
+    // Words that were read stay until the hand made of them is used: closing that form to say it better must not lose them.
+    const used = (x) => ((ok) => (ok === false || text || keepDraft("text", null), ok))(done(x));
+    if (!check) return used(hand);
+    openBuilder(hand, used, { title: "Check the hand", use: "Looks right", read: true });
   }
   async function read() {
     const t = area.value.trim();

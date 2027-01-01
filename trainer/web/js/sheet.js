@@ -19,6 +19,7 @@ export function sheet(title, body, onClose) {
     open = false;
     el.remove();
     if (app) app.inert = false;
+    document.removeEventListener("keydown", stray);
     removeEventListener("hashchange", close);
     removeEventListener("popstate", close);
     if (before?.isConnected) before.focus({ preventScroll: true });
@@ -28,6 +29,13 @@ export function sheet(title, body, onClose) {
     if (e.key === "Escape") e.preventDefault(), close();
     e.stopPropagation();
   });
+  // A button that was redrawn after its tap has taken the focus with it: keys then go to the page, and Escape must close this all the same.
+  const stray = (e) => {
+    if (e.target !== document.body || document.querySelector(".hb-over:last-of-type") !== el) return;
+    if (e.key === "Escape") return e.preventDefault(), close();
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") el.firstChild.dispatchEvent(new KeyboardEvent("keydown", { key: e.key, metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, bubbles: true }));
+  };
+  document.addEventListener("keydown", stray);
   addEventListener("hashchange", close);
   addEventListener("popstate", close); // back to another page of the same screen (pages.js) leaves the address as it is
   document.body.append(el);
