@@ -109,7 +109,7 @@ test("a copy saved before the update and read in after it holds everything, and 
 
 test("which ones: the note asks the switches, and says no more than that earlier answers may count again", () => {
   const all = R.takenBack();
-  assert.equal(all, "Turns and rivers against one player, most flops except after a raise from BTN, and before the flop everything but opening the pot and defending the big blind against one raise, at tables of six or more. Where we called only the size of your bet wrong, that no longer counts either.");
+  assert.equal(all, "Turns and rivers against one player, most flops except after a raise from BTN, and before the flop everything but opening the pot and defending the big blind against one raise, at tables of six or more.");
   globalThis.pokeyLate = { turn: "on", open: "on", facing: "agreed" };
   globalThis.pokeyOpeners = { co: "on", other: "on" };
   assert.match(R.takenBack(), /^Most rivers facing a bet against one player, flops after a raise from UTG or HJ/);

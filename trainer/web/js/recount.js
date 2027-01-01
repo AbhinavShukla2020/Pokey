@@ -35,9 +35,10 @@ export function takenBack() {
   const spots = [limper && "a limper", caller && "a caller", three && "a 3-bet", four && "a 4-bet", one && "a raise when you are not in the big blind", blinds && "only the blinds left"].filter(Boolean);
   const pre = left ? `before the flop everything but opening the pot and defending the big blind against one raise${few ? ", at tables of six or more" : ""}` : spots.length > 0 && `before the flop most spots with ${either(spots)}`;
   const all = [streets.length > 0 && `${either(streets, "and")} against one player`, flops, pre, !left && few && "tables of fewer than six"].filter(Boolean);
-  const sizes = Object.keys(FLOP_SIZES).some((who) => sizeOn(who, "wrong"));
-  return `${cap(all.length > 2 ? `${all.slice(0, -1).join(", ")}, and ${all.at(-1)}` : either(all, "and"))}.${sizes ? "" : " Where we called only the size of your bet wrong, that no longer counts either."}`;
+  return `${cap(all.length > 2 ? `${all.slice(0, -1).join(", ")}, and ${all.at(-1)}` : either(all, "and"))}.`;
 }
+/** Answers that lost no more than "too big" keep the grade of the play, and are in no count. */
+const sizesGone = () => !Object.keys(FLOP_SIZES).some((who) => sizeOn(who, "wrong"));
 let last = { at: "", x: null }; // the pages draw often, and five thousand answers take a moment
 const count = (x) => x.toLocaleString("en");
 /** The note, or false when there is nothing to tell or it was closed. `after()` is called once it is closed. */
@@ -52,7 +53,7 @@ export function recountNote(after) {
     h("h2", n === 1 ? "One earlier answer no longer counts" : `${count(n)} of your ${count(of)} graded answers no longer count`),
     h("p", "They had grades that did not pass our check. That was our mistake, not yours. Your score, level, weaknesses and plan now rest on the others, so they can change today although you play the same."),
     h("details", h("summary", "Which ones, and what now?"),
-      h("p", `${takenBack()} Right or wrong, answers there count for nothing, and your missed hands from there do not come back.`),
+      h("p", `${takenBack()} Right or wrong, answers there count for nothing, and your missed hands from there do not come back.${sizesGone() ? " Where we called only the size of your bet wrong, that no longer counts either." : ""}`),
       h("p", "We deal no such hands for now. Your earlier answers stay stored, and they may count again if their grades come back.")),
     h("button.btn", { type: "button", onclick: () => { store.put("meta", DOC, { kind: DOC, n, of, start: Date.now() }); el.remove(); after?.(); } }, "Got it"));
   return el;
