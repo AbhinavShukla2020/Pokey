@@ -32,7 +32,7 @@ import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
-import { CHECKED_RAISES, FOUR, SURE, THREE, admit, agreeDrill, checkedThree, onlySure, sureLine } from "./trust.js";
+import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, checkedThree, onlySure, severalIn, sureLine } from "./trust.js";
 import { loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
@@ -364,6 +364,22 @@ function metLately(book, avoid) {
   };
 }
 
+/**
+ * Of the hands that came on the days before (`before`: names, the longest ago first) those that still rest. `all`: the names of every hand that would do now. So many stay free that nobody can guess
+ * what comes; where a handful is all there is, they rest and another kind is dealt. Without this the one hard hand against a 3-bet came on every day of a week (test/practice/week.mjs).
+ */
+export function rested(before, all) {
+  const rest = new Set(before);
+  let free = all.filter((x) => !rest.has(x)).length;
+  const least = Math.min(8, Math.floor(all.length / 4));
+  const may = new Set(all);
+  for (const x of before) {
+    if (free >= least) break;
+    if (may.has(x) && rest.delete(x)) free++;
+  }
+  return rest;
+}
+
 /** Deal a preflop decision from some lines. `hands(cards, board)` can restrict the hand. `opt.clear`: only hands clear enough for that step (beginner.js). */
 async function preflopDeal(what, opt) {
   const { id, stacks, hands } = what;
@@ -389,26 +405,36 @@ async function preflopDeal(what, opt) {
   const had = over ? [...(opt.avoid || [])] : book && (opt.back || !opt.hard) ? [...(opt.avoid || [])].filter((sig) => !opt.back || book.some((s) => sig.startsWith(`${s.key}:`))) : [];
   const old = new Set(had.slice(0, Math.max(0, had.length - (opt.back ? Math.min(AGAIN, Math.floor(had.length / 2)) : AGAIN))));
   let round = !!over; // are hands of before let in?
-  const gone = (sig) => !!opt.avoid?.has(sig) && !(round && old.has(sig));
+  let rest = new Set(); // hands of the days before that are not to come yet
+  const gone = (sig) => rest.has(sig) || (!!opt.avoid?.has(sig) && !(round && old.has(sig)));
   const mine = (s, k) => !!s.hands[k] && (!hands || classCombos(k).some((c) => hands(COMBOS[c], [])));
   const sigAt = (s, k) => `${s.key}:${className(k)}`;
   // First in, every seat asks the same question, so the hard hand that a look-alike goes with may be another seat's: the first seat has none of its own, and would hardly come up.
   // Not for plain folds, or it would be nothing but those there.
   const elsewhere = new Set(first && book ? book.flatMap((s) => s.hands.flatMap((l) => (l?.hard ? [l.look] : []))) : []);
   const likes = (s) => (k) => s.turns[k] || (!s.hands[k].trivial && elsewhere.has(s.hands[k].look));
-  const leftOf = (kind) => new Map(book.map((s) => {
-    const fit = fitting(kind, s.hands, false, s.hands, likes(s));
-    return [s, fit.some((x, k) => x && mine(s, k) && !gone(sigAt(s, k)))];
-  }));
+  const leftAt = (kind, s) => fitting(kind, s.hands, false, s.hands, likes(s)).flatMap((x, k) => (x && mine(s, k) && !gone(sigAt(s, k)) ? [sigAt(s, k)] : []));
+  const leftOf = (kind) => new Map(book.map((s) => [s, leftAt(kind, s).length > 0]));
+  const settle = () => {
+    if (!book || opt.hard || !opt.before?.length) return; // Hard has a memory of its own
+    rest = new Set();
+    rest = rested(opt.before, book.flatMap((s) => leftAt(aim, s)));
+  };
+  settle();
   if (book && aim !== "live") {
     const all = sum(book.map((s) => s.hands.filter((l, k) => l?.hard && mine(s, k)).length));
-    const any = () => [...leftOf("hard").values()].some(Boolean);
+    const any = (kind = "hard") => [...leftOf(kind).values()].some(Boolean);
+    const now = any(aim);
+    const kept = rest;
+    rest = new Set(); // whether they are used up is asked of this run alone
     if (!any()) round = true;
     if (!any()) {
       if (opt.hard && !all) throw Object.assign(new Error("None of the hands we are sure of here is a hard one: each of them fools some players, none fools most. Choose Adapts to play them, or another drill."), { spent: true });
       if (opt.hard) throw spent(all, first);
       aim = "live";
-    }
+    } else if (kept.size && !now) aim = "live"; // the few there are came not long ago
+    rest = kept;
+    if (aim === "live") settle();
   }
   const met = book && metLately(book, opt.avoid);
   const last = clear ? 60 : opt.hard ? 80 : aim ? 40 : 20;
@@ -444,6 +470,7 @@ async function preflopDeal(what, opt) {
     });
     if (!sum(w)) continue;
     // Hands of the kind that is wanted, as long as there are any; the last tries take what comes, but not where the player asked for hard ones.
+    if (go === last / 2) rest = new Set();
     if (go === last / 2 && (aim === "twin" || (aim && !opt.hard))) aim = opt.hard ? "hard" : "live"; // no look-alikes left
     const seek = aim && (opt.hard || go < last - 5);
     if (seek) {
@@ -482,6 +509,11 @@ async function preflopDeal(what, opt) {
     if (d && ((go > 12 && !only) || !doubtful(d))) return Object.assign(d, { hard: hard[k] }); // nobody learns from an uncertain answer
   }
   if (opt.hard && reached) throw spent();
+  // A drill may have fewer hands than are kept apart (against a 3-bet there are 34): then those that are longest ago come again, or a run would end there for good.
+  if (reached && opt.avoid?.size) {
+    const d = await preflopDeal(what, { ...opt, avoid: new Set([...opt.avoid].slice(Math.ceil(opt.avoid.size / 2))) });
+    return d && Object.assign(d, opt.avoid.has(d.sig) && { before: true });
+  }
   throw new Error(hands && !reached ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
 }
 
@@ -824,6 +856,8 @@ async function around(plan, tree, found, p) {
 const untold = (l) => l.say.filter((x) => l.marks[x.kind] === null).length / l.say.length;
 /** No answer is graded wrong: in a pot where several solutions have to agree that is most hands of whoever acts first, and some that face a bet. Such a hand asks nothing. */
 const idle = (l) => !Object.values(l.marks).includes(false);
+/** On the flop of a pot with one raise such a hand comes as often as this: now and then it is worth knowing that both are fine, but without this up to two in five of the first bets were like that (test/practice/week.mjs). */
+const FINE = 0.2;
 /** How often a hand is looked for that is first to act and that some simple player gets wrong, and on how many flops at most. */
 const FIRST = { on: new Set(["3bet-pots"]), share: 0.07, flops: 20 };
 /** How often a hand comes that could be dealt there: seldom where the usual wrong play has no grade (untold) or no play is wrong (idle). Counted in test/practice/no-grade.mjs. */
@@ -955,7 +989,10 @@ async function postflopDeal(what, opt) {
   const { picks } = what; // a drill about certain hands (late-drills.js): only those, and none that every simple player gets right
   // Where several solutions have to agree, most hands of whoever acts first ask nothing and are left out (idle): those that do ask something are looked for now and then, or that place would hardly come up.
   let first = aim && !picks && !opt.hard && FIRST.on.has(id) && Math.random() < FIRST.share ? FIRST.flops : 0;
-  const want = first ? true : opt.tells || (what.sides && !what.clear) ? null : picks || opt.hard || Math.random() >= (aim ? Math.min(closeShare(opt), opt.level > 2.5 ? 0.1 : 0.15) : closeShare(opt));
+  let want = first ? true : opt.tells || (what.sides && !what.clear) ? null : picks || opt.hard || Math.random() >= (aim ? Math.min(closeShare(opt), opt.level > 2.5 ? 0.1 : 0.15) : closeShare(opt));
+  // A few close ones are dealt on purpose, and on a flop nearly all of those ask nothing: there more than half of them make room for others.
+  const asks = !opt.tells && !what.sides && !picks && !opt.clear && (!hands || id === "draws");
+  if (want === false && asks && !byVotes(id) && Math.max(...plan.street) === 1 && Math.random() > 2 * FINE) want = true;
   if (aim && (!want || first)) aim = "live";
   let [barren, lone] = [0, 0]; // places without any such hand, as shares of how many it takes to give up: a flop costs little to look at, a turn a solve
   let loose = false;
@@ -1083,6 +1120,7 @@ async function postflopDeal(what, opt) {
       const w = list.map(([c, h], x) => reach[c] * (hands ? 1 : lv[hard[x]]) * against(opt.tend, v.acts, h.freq) * wanted(opt.tells, at, { cards: COMBOS[c], freq: h.freq, ev: h.ev }));
       // Where several solutions have to agree, a hand whose usual wrong play has no grade comes less often, and so does one that asks nothing.
       if (v.agree) looksAt(entry, v, list).forEach((l, x) => (w[x] *= telling(l, 0.9)));
+      else if (asks && want !== false && v.street === 1) looksAt(entry, v, list).forEach((l, x) => idle(l) && (w[x] *= FINE));
       if (!sum(w)) continue;
       const mine = what.both?.pick(looksAt(entry, v, list));
       if (mine) mine.forEach((x, i) => x || (w[i] = 0));
@@ -1109,7 +1147,8 @@ async function postflopDeal(what, opt) {
       const make = async (k) => postDecision(entry, found.steps, [...COMBOS[list[k][0]]].reverse(), await walk(entry, found.steps, p, list[k][0], how), { drill: id, hard: hard[k] });
       const k = draw(w);
       // At some places every hand is like that, so the choice among them changes nothing: then another place is looked for, which costs little on a flop.
-      if (v.agree && passed < 12 && idle(looksAt(entry, v, [list[k]])[0]) && Math.random() < (v.toCall > 0 ? 0.85 : 0.95)) {
+      const other = v.agree ? (v.toCall > 0 ? 0.85 : 0.95) : asks && want !== false && v.street === 1 ? 1 - FINE : 0;
+      if (passed < (v.agree ? 12 : 4) && Math.random() < other && idle(looksAt(entry, v, [list[k]])[0])) {
         passed++;
         sighted = 0;
         [aim, loose] = atFirst; // what was wanted at first, not what it had come down to at that place
@@ -1502,12 +1541,15 @@ async function beforeCharts(make, signal) {
 }
 const deal = (d, opt) => d.packed ? beforeCharts(() => dealing(d, opt), opt.signal) : dealing(d, opt);
 const dealing = (d, opt) => flopsIn.then(() => byVotes(d.id) && agreeing).then(() => !(d.street > 1) ? solveDeal(d, opt) : !d.packed ? eitherDeal(d, opt) : readyDeal(d, opt).then((x) => x || Promise.reject(new Error("These hands could not be loaded. Check the connection and try again."))));
+// Nothing is graded before the flop once somebody limped or called (severalIn in trust.js), so a drill of such hands alone would teach nothing. It stays for its name and its old answers.
+const SHUT = new Set(["limpers", "squeeze", "live-pots"]);
 for (const d of [...ALL, ...LATE]) {
   if (d.multi) continue; // these bring their own make()
   d.make = d.lines ? (opt = {}) => preflopDeal(d, opt) : (opt = {}) => deal(d, opt);
   if (d.street > 1) Object.defineProperty(d, "ready", { get: () => readyIds().has(d.id) && !usedUp.has(d.id), enumerable: true });
   Object.defineProperty(d, "quick", { get: () => !!d.lines || atOnce(d), enumerable: true });
-  if (d.least) Object.defineProperty(d, "available", { get: () => bigNow() !== false, enumerable: true }); // unknown until the charts have loaded; make() waits for them
+  if (SHUT.has(d.id)) Object.assign(d, { available: false, error: SEVERAL_SHUT });
+  else if (d.least) Object.defineProperty(d, "available", { get: () => bigNow() !== false, enumerable: true }); // unknown until the charts have loaded; make() waits for them
   else if (d.lines) d.available = d.lines.length > 0;
   else if (d.packed) Object.defineProperty(d, "available", { get: () => readyIds().has(d.id), enumerable: true });
   else Object.defineProperty(d, "available", { get: () => !known || sidesNow(d).length > 0, enumerable: true }); // the same: unknown until the list is here
@@ -1580,7 +1622,7 @@ name, blurb: short text.
 street: preflop, flop, turn or river.
 hero, villain: lists of seats UTG HJ CO BTN SB BB. hero is the player.
 seats: 6 unless given; 7 (UTG LJ HJ CO BTN SB BB) or 8 (UTG UTG1 LJ HJ CO BTN SB BB) where the charts cover it. After the flop the first seat of 8 has no pots.
-Preflop only: spots: rfi, vs_open, vs_3bet, vs_4bet, squeeze, vs_limp, bvb. spot vs_iso, a raise over limpers, only at 7 or 8 seats.
+Preflop only: spots: rfi, vs_open, vs_3bet, vs_4bet, bvb. Nothing with limpers or with a caller already in: those are not graded.
 stacks: 10 to 200 bb, like [40,20]; after the flop 20 to 200.
 After the flop only: pot: raised, 3bet, 4bet, limped. texture: paired, monotone, two_tone, rainbow, ace_high, low, connected. facing: bet, check (no bet yet), raise, any.
 hands: ranges like "77-22", "A5s-A2s", "KQo", or groups: big pairs, middle pairs, small pairs, suited aces, offsuit aces, suited broadways, offsuit broadways, suited connectors; after the flop also strong made hands, top pairs, middle and small pairs, draws, hands that missed.
@@ -1627,7 +1669,7 @@ function handFilter(list) {
 
 const specLines = (s) => {
   const names = acting(s.seats || 6);
-  return linesOf(s.seats || 6).filter((l) => (!s.spots || s.spots.includes(l.spot)) && (!s.hero || s.hero.includes(names[l.hero])) && (!s.villain || (l.villain !== null && s.villain.includes(names[l.villain]))));
+  return linesOf(s.seats || 6).filter((l) => !severalIn(l.line, l.n) && (!s.spots || s.spots.includes(l.spot)) && (!s.hero || s.hero.includes(names[l.hero])) && (!s.villain || (l.villain !== null && s.villain.includes(names[l.villain]))));
 };
 const specPlan = (s) => ({
   table: s.seats || 6,
@@ -1726,6 +1768,7 @@ function checkSpec(input) {
     if (stacks.some((x) => !(x >= 10 && x <= 200))) no("Stacks must be between 10 and 200 bb.");
     if (stacks.length) s.stacks = stacks;
     if (!specLines(s).length) {
+      if (s.spots?.every((x) => ["squeeze", "vs_limp", "vs_iso"].includes(x))) no(SEVERAL_SHUT);
       const what = (s.spots || Object.keys(SPOT_WORDS)).map((x) => SPOT_WORDS[x]).join(" or ");
       no(`No hand has ${s.hero ? s.hero.join(" or ") : "anyone"} ${what}${s.villain ? ` against ${s.villain.join(" or ")}` : ""}. Before the flop the seats act in the order ${acting(seats).join(", ")}.`);
     }

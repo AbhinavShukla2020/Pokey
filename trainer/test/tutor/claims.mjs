@@ -3,6 +3,7 @@
 //   FLOPS=<sample folder of claims-sample.mjs> node trainer/test/tutor/claims.mjs [why | false | why-all | KIND] [every nth decision]
 // Nothing here is taken from the code that writes the sentences. A sentence that fits no kind counts as "unknown",
 // so a new claim cannot come in without a check.
+import { asCall } from "./as-call.mjs";
 import { afterLead } from "./after-lead.mjs";
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -266,6 +267,7 @@ export const REASONS = [
   ["two ways to win", /^A (bet|raise) here can win in two ways: /, (m, t, d, b) => say(t.does === "r" && real(t) && !t.river && same(m.input, b.fold, b.foldsBetter, b.eqStay) && b.foldsBetter > 0.24 && b.eqStay > 0.29)],
   ["take it now", /^You are ahead now, and a (bet|raise) ends the hand/, (m, t, d, b) => say(t.does === "r" && real(t) && !t.river && same(m.input, b.fold, b.foldsEq) && t.beats > 0.49 && b.fold * b.foldsEq * d.pot > t.gap * t.pot * 0.97 - 0.02)],
   ["ahead now, not by the end", /^You are ahead of \d+% of the hands that (call|stay in after a raise)/, (m, t, d, b) => say(real(t) && !t.river && t.does === (m[1] === "call" ? "x" : "c") && same(m.input, b.beatsStay, b.eqStay, ...(m[1] === "call" ? [1 - b.foldsBetter] : [])) && b.beatsStay > 0.494 && b.eqStay < 0.506)],
+  ["worse hands call, and the rest of the hand takes it back", /^After .* worse hands do call, but the pot is bigger then and more bets follow\. Your hand would win (\d+)% of that pot by its chances, and gets (\d+)%\.$/, (m, t, d, b) => say(real(t) && !t.river && t.does === "x" && b.beatsStay > 0.494 && near(pc(m[1]), b.eqStay) && near(pc(m[2]), (b.called + b.risk) / (d.pot + 2 * b.risk)) && (b.called + b.risk) / (d.pot + 2 * b.risk) < 0.89 * b.eqStay)],
   ["no hurry", /^There is no hurry(?: to raise)?: \d+% of the hands you beat would fold/, (m, t, d, b) => say(real(t) && !t.river && t.does === (/to raise/.test(m[0]) ? "c" : "x") && same(m.input, b.worseFold, b.foldsEq) && b.foldsEq < 0.21)],
   ["a bluff that only breaks even", /^A bluff would only just break even/, (m, t, d, b) => say(real(t) && t.river && t.does === "x" && same(m.input, b.need, b.fold) && Math.abs(b.fold - b.need) < 0.035 && b.beatsStay < 0.11)],
   ["a bet that has to win by folds", /^Almost nothing worse than your hand calls /, (m, t, d, b) => say(real(t) && !t.river && t.does === "x" && same(m.input, b.need, b.fold) && b.fold < b.need + 0.025 && b.beatsStay < 0.11)],
@@ -309,6 +311,7 @@ export const LINES = [
 ];
 /** The rule to remember: it has to be true of this very hand as well. */
 export const TIPS = [
+  ["rule: one street ahead", /^Before you bet, think one street ahead\. Ask whether worse hands still pay when you bet again on the next card\.$/, (m, t, d, b) => say(real(t) && !t.river && t.does === "x" && b.beatsStay > 0.494 && (b.called + b.risk) / (d.pot + 2 * b.risk) < 0.89 * b.eqStay)],
   ["rule: the least, while bets are to come", /^The price is the least a call needs, not enough by itself/, (m, t, d) => say(!t.river && t.equity >= t.need + 0.04 && d.freq[d.acts.findIndex((a) => a.t === "f")] >= 0.095)],
   ["rule: value, last to act", /^Before the river, acting last, bet the hands .* Yours has (\d+)% then/, (m, t, d, b) => say(!t.river && d.view.player === 1 && !d.toCall && t.does === "r" && near(pc(m[1]), b.eqStay) && b.eqStay > 0.64)],
   ["rule: slightly ahead, last to act", /^Before the river, a hand that is only a little ahead when called checks about/, (m, t, d, b) => say(!t.river && d.view.player === 1 && !d.toCall && value(b) && b.eqStay < 0.66)],
@@ -435,6 +438,8 @@ export function judge(texts, t, d, from = LINES, ...more) {
       if (!m) continue;
       let ok = F; // a claim about a bet the solution does not hold cannot be checked, so it must not be made
       try { ok = f(m, t, d, ...(more.length ? more : [betOf(text, t, d)])); } catch (e) { if (!(e instanceof TypeError)) throw e; }
+      const other = !ok && asCall(t, d, t.picked); // what say() gives back is the verdict itself
+      if (other) try { ok = f(m, other, d, ...(more.length ? more : [betOf(text, other, d)])); } catch (e) { if (!(e instanceof TypeError)) throw e; }
       return { kind: k, ok, text };
     }
     return { kind: "unknown", ok: F, text };

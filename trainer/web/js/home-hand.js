@@ -39,8 +39,6 @@ const spotsAt = (n) => n === 6 ? SPOTS : [
   { line: "", title: "UTG, first to act", drill: "open" },
   ...(n > 7 ? [{ line: "f", title: "UTG1, UTG has folded", drill: "open" }] : []),
   { line: `R ${"f ".repeat(n - 4)}`.trim(), title: "BTN against a UTG raise", drill: "vs-open" },
-  { line: `c c c ${"f ".repeat(n - 6)}`.trim(), title: "BTN against 3 limpers", drill: "limpers" },
-  { line: `R ${"f ".repeat(n - 5)}c f f`, title: "BB against a UTG raise and a call", drill: "squeeze" },
 ];
 
 /** How many hands count as the first few. Those have one clear answer, and never one the solver is unsure of. */

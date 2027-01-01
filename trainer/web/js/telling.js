@@ -91,6 +91,7 @@ export function doesThere(pf, k) {
   if (!q || pf.over || !pf.known || f < 0) return null;
   const o = pf.measured?.[k];
   if (o) return o.how === "rough" ? null : o.how !== "clear" ? "close" : o.side === "fold" ? "fold" : "play";
+  if (pf.stays?.[k]) return "play";
   const play = 1 - q[f] / (sum(q) || 1);
   return play >= 0.9 ? "play" : play <= 0.1 ? "fold" : "close";
 }

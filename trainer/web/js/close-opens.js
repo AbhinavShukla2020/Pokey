@@ -103,11 +103,12 @@ export const UNCHECKED = "not checked";
 const ROUGHLY = [UNCHECKED, "worse", "not sure", "good too"];
 /** Was the play at `i` itself measured, so that the words of the row speak of it? */
 export const checked = (freq, i) => !!freq.words && !ROUGHLY.includes(freq.words[i]);
-/** The big blind's answers: here the grid also has hands that were not measured or that the chart 3-bets, and `measured` has null for them. */
+/** The big blind's answers: here the grid also has hands that were not measured or that the chart 3-bets, and `measured` has null for them. `stays`: of those it 3-bets, the ones whose call was
+ * measured clearly better than a fold, so that folding them is wrong whatever the 3-bet is worth (as grade() in model.js has it). */
 function answers(pf, line) {
   const by = pf.grid && !pf.over && recordsFor(line, pf.seats.length, pf.seats.map((s) => s.stack + s.bet));
   if (!by) return pf;
-  return { ...pf, ups: oftenOff(line, pf.seats.length, pf.seats.map((s) => s.stack + s.bet)), measured: by.map((o) => (o && o.side !== "raise" ? o : null)), chart: pf.grid, grid: pf.grid.map((q, k) => (q && by[k]?.turned ? turnedRow(by[k], pf.acts, q) : q)) };
+  return { ...pf, ups: oftenOff(line, pf.seats.length, pf.seats.map((s) => s.stack + s.bet)), measured: by.map((o) => (o && o.side !== "raise" ? o : null)), stays: by.map((o) => o?.side === "raise" && o.mark === "call" && !o.weakly && o.value >= 0.05), chart: pf.grid, grid: pf.grid.map((q, k) => (q && by[k]?.turned ? turnedRow(by[k], pf.acts, q) : q)) };
 }
 
 /** The recommended play of a turned hand in the place of its row `was`. A 3-bet, which was not measured, keeps the share it has on the chart. */

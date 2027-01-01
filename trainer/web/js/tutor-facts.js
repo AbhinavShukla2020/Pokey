@@ -8,7 +8,8 @@ import { levelOf, needsPlay, sayUp, threeBetOf } from "./bb-exact.js";
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
 import { sizeMark } from "./size-mark.js";
-import { deepOnes, isHint, isShut, ROUGH, byPrice, kindOf, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin, wrongLine, rangesSay, lateOpen, roughSizes, SIZES_SAY, turnDoubt, unagreed } from "./model.js";
+import { SEVERAL_SAY, severalIn } from "./trust.js";
+import { deepOnes, isHint, isSeveral, isShut, ROUGH, byPrice, kindOf, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin, wrongLine, rangesSay, lateOpen, roughSizes, SIZES_SAY, turnDoubt, unagreed } from "./model.js";
 import { crowdFacts, crowdView, markLine, openLine, replies, roughOf } from "./tutor-crowd.js";
 import { unit } from "./setup.js";
 import { moneyLine, seatLine } from "./tutor-units.js";
@@ -194,8 +195,9 @@ export function roughness(d) {
     return "";
   }
   if (!line) return "";
+  if (severalIn(line, pre?.players || d.entry?.players)) return SEVERAL_SAY;
   if (ups >= 2) return "Rougher than usual: it is not settled whether the charts go on with too many hands after a 3-bet.";
-  if (line.includes("c")) return "Rougher than usual: lines with limpers or callers are rare in training.";
+  if (line.includes("c")) return "Rougher than usual: the small blind limps far more in the charts than in other solvers, so how to answer it is less sure.";
   return "";
 }
 
@@ -261,7 +263,7 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   else if (isShut(d)) out.push(SHUT_FACT);
   else if (deepOnes(d).length) out.push(DEEP_FACT);
   if (d.marks) out.push(markLine(d, chosen));
-  else if (!isHint(d) && !isShut(d) && odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(d.multi ? openLine(d) : `${offLine(d) ? "The solver seldom takes the line that led here, so it has hardly worked out what follows" : unagreed(d, chosen ?? mainOf(d)) ? `This pot was ${/4-bet pot/.test(d.title || "") ? "4-bet" : "3-bet"}, and with other good starting ranges the solver's answer for this hand comes out differently` : turnDoubt(d) ? "After this turn (the first player bet, or somebody raised) it is not sure enough who holds what on the river" : d.unsure === "3-bet in doubt" ? "Our chart mostly 3-bets this hand, but by our own check that falls behind, and what is best instead is not known" : d.unsure === "other size" ? "The big blind's answers were checked for raises to 2, 2.5 and 3 bb only, and the chart answers this other size in the same way, so it is only a rough guide here" : d.unsure === "odd raiser" ? "Our small blind raises an odd mix of hands, so the chart is only a rough guide here" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, say which way the facts below lean, and do not call the player's choice a mistake.`);
+  else if (!isHint(d) && !isShut(d) && odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(d.multi ? openLine(d) : `${offLine(d) ? "The solver seldom takes the line that led here, so it has hardly worked out what follows" : unagreed(d, chosen ?? mainOf(d)) ? `This pot was ${/4-bet pot/.test(d.title || "") ? "4-bet" : "3-bet"}, and with other good starting ranges the solver's answer for this hand comes out differently` : turnDoubt(d) ? "After this turn (the first player bet, or somebody raised) it is not sure enough who holds what on the river" : isSeveral(d) ? "Somebody limped or called before this decision. There our chart is only a rough guide: trained again, our solver often answers differently, so nothing is graded" : d.unsure === "3-bet in doubt" ? "Our chart mostly 3-bets this hand, but by our own check that falls behind, and what is best instead is not known" : d.unsure === "other size" ? "The big blind's answers were checked for raises to 2, 2.5 and 3 bb only, and the chart answers this other size in the same way, so it is only a rough guide here" : d.unsure === "odd raiser" ? "Our small blind raises an odd mix of hands, so the chart is only a rough guide here" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, say which way the facts below lean, and do not call the player's choice a mistake.`);
   const sure = !d.multi && byPrice(d);
   if (sure) out.push(`The solver seldom takes the line that led here, so what the opponent holds is only roughly known, and so are the EVs. One thing is as good as certain all the same: ${kindOf(d.acts[sure.right])} is better than ${kindOf(d.acts[sure.wrong])}. The hand wins ${pct(sure.equity)} and the price asks for ${pct(sure.need)}; were two out of three of the ${d.acts[sure.wrong].t === "f" ? "worse" : "better"} hands missing, it would still win ${pct(sure.edge)}. Say that outright.${d.acts.some(isAggro) ? " Whether a raise is better still is not known." : ""}`);
   if (d.doubt) out.push(d.doubt);

@@ -32,6 +32,8 @@ export function chances(d, v = H.sayings(d)) {
     return [id, Object.fromEntries(kinds.map((k) => [k, (1 - p.slips) * (p.sees * (k === best) + (1 - p.sees) * (k === own)) + p.slips / kinds.length]))];
   }));
 }
+export { load, stop, seeded };
+if (!process.env.PLAYERS_ONLY) {
 const rows = [];
 const mix = what === "mix" && X.endlessMix();
 const [avoid, flops, turns] = [[], [], new Set()];
@@ -64,3 +66,4 @@ if (mix) for (const [s, l] of [...Map.groupBy(rows, (x) => x.d)].sort((a, b) => 
 for (const [s, l] of [...Map.groupBy(rows, (x) => `right: ${x.best}, ${x.f ? "facing" : "first"}`)].sort()) row(`  ${s}`, l);
 await stop();
 process.exit(0);
+}

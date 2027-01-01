@@ -131,13 +131,13 @@ function sameForTwins(b) {
     return sets[x.p].every(([i, ...l]) => l.every((j) => x.acts.every((_, a) => b[at + a * n2 + i] === b[at + a * n2 + j] && b.readInt16LE(at + na * n2 + 2 * (a * n2 + i)) === b.readInt16LE(at + na * n2 + 2 * (a * n2 + j)))));
   });
 }
-/** What is written for one flop beside its head: a line for each decision. `b`: an unpacked .bin of data/flops. `before`: in the longer form of 2026, every hand in its place (pack.mjs says when). */
-export function flopLines(b, before = false) {
+/** What is written for one flop beside its head: a line for each decision. `b`: an unpacked .bin of data/flops. */
+export function flopLines(b) {
   const n = b.readUInt32LE(0);
   const h = JSON.parse(b.subarray(4, 4 + n).toString("utf8"));
-  const one = !before && alike(b);
+  const one = alike(b);
   const sets = h.hands.map((l) => twins(h.board, l).flatMap((t) => (one ? [t] : t.map((i) => [i]))));
-  const kinds = h.hands.map((l) => Array.from({ length: 3 }, () => (before ? new Rows(l.length) : new Near(l.length))));
+  const kinds = h.hands.map((l) => Array.from({ length: 3 }, () => new Near(l.length)));
   return h.nodes.map((x) => {
     const n2 = h.hands[x.p].length;
     const at = 4 + n + x.off;
@@ -156,15 +156,15 @@ export function flopLines(b, before = false) {
   }).join(",\n");
 }
 /** Several flops in one file, those of a kind of pot one behind the other. `list`: [{match, id, raw: the unpacked .bin, text: its flopLines}]. With one kind only, shared is no list. */
-export function packText(list, before = false) {
+export function packText(list) {
   const J = JSON.stringify;
   const pots = [...new Set(list.map((x) => x.match))];
-  const parts = pots.map((m, k) => shared(list.filter((x) => x.match === m), k, before));
+  const parts = pots.map((m, k) => shared(list.filter((x) => x.match === m), k));
   const one = parts.length === 1;
-  return `{"about":${J(((t) => (before ? t.replace(TWINS, `${ROWS}flop. `) : t))(one ? PACK : PACKS))},\n"shared":${one ? parts[0].said : `[${parts.map((x) => x.said).join()}]`},\n"flops":[\n${parts.flatMap((x) => x.lines).join(",\n")}\n]}`;
+  return `{"about":${J(one ? PACK : PACKS)},\n"shared":${one ? parts[0].said : `[${parts.map((x) => x.said).join()}]`},\n"flops":[\n${parts.flatMap((x) => x.lines).join(",\n")}\n]}`;
 }
 /** Flops of one kind of pot, the `at`th in the file: what they have in common, and each with the rest. */
-function shared(list, at, before) {
+function shared(list, at) {
   const J = JSON.stringify;
   const heads = list.map(({ raw }) => JSON.parse(raw.subarray(4, 4 + raw.readUInt32LE(0)).toString("utf8")));
   const OWN = ["hands", "weights", "nodes", "board", "id"];
@@ -178,11 +178,11 @@ function shared(list, at, before) {
     const tree = J(h.nodes.map(({ s, p, acts }) => ({ s, p, acts })));
     if (!trees.includes(tree)) trees.push(tree);
     const { hands, weights, nodes, ...rest } = h;
-    const head = { ...Object.fromEntries(Object.entries(rest).filter(([x]) => !(x in same))), ...(!usual && { hands, weights }), ...(at && { group: at }), tree: trees.indexOf(tree), ...(!before && !alike(list[k].raw) && { every: 1 }), nodes: nodes.map(({ s, p, acts, off, ...x }) => x) };
+    const head = { ...Object.fromEntries(Object.entries(rest).filter(([x]) => !(x in same))), ...(!usual && { hands, weights }), ...(at && { group: at }), tree: trees.indexOf(tree), ...(!alike(list[k].raw) && { every: 1 }), nodes: nodes.map(({ s, p, acts, off, ...x }) => x) };
     return `{"id":${J(list[k].id)},\n"head":${J(head)},\n"nodes":[\n${list[k].text}\n]}`;
   });
   const ranges = all.map((l) => ({ hands: l.map(([c]) => c), weights: runs(l.map(([, w]) => w)) }));
-  return { said: `{${before ? "" : '"rows":2,'}"same":${J(same)},"ranges":${J(ranges)},"trees":[${trees.join()}]}`, lines };
+  return { said: `{"rows":2,"same":${J(same)},"ranges":${J(ranges)},"trees":[${trees.join()}]}`, lines };
 }
 
 /* ----- the list of the flops ----- */

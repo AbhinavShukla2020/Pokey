@@ -6,7 +6,7 @@ This page is the short, current one. `CONTRACT.md` has the rules and interfaces,
 ## What is there
 
 A website with Practice, Study, a table against bots, My hands, Progress, daily hands, Quickfire, lessons and a tutor (Claude), on our own solver. It works on phones and computers, black by default.
-The live site is a hosted copy of what is committed here: version `1798817728-e52c`, published on January 1, 2027, built from commit 6e943558, every file compared. New in it: 4-bet pots between cutoff and button (48 flops), 31 graded flops of 3-bet pots, reasons that name the hand next to yours, Progress that says better or worse only when two days of practice agree, preflop reasons that say how sure the answer is, a hand that went on with another play back after a reload. It is step 2 of the two releases that make room: 314 files, 184 MB, and the 47 scripts of version `1798807074-1c98` beside them for pages still open. From now on a release is a plain `hosted.sh`; `--flops-as-before` and the old way of reading in `flopOf` can go. Tests: the full run, 353 suites and 7,753 checks; 5 suites passed on the second try, and 2 (core/bb-exact, core/vs-threebet) failed over old words in the tests and pass since 918152b4. The five release tests pass. Chromium only, no Safari. Known: on a phone the line above the table is cut in long 4-bet hands. The app needs no server; the server and accounts (`server/`, `server/DEPLOY.md`) are built but were set aside by the user on December 31.
+The live site is a hosted copy of what is committed here: version `1798827071-7744`, published on January 1, 2027, built from commit b8fab0b8 (the work branch without the harder hands of facd3f5b, whose accuracy is still being checked: `bot/eval/HARDER.md`), every file compared. New in it: "Facing a 3-bet" goes on after its 34 hands, the line above the table fits a phone in 3-bet and 4-bet pots, 38 graded flops of 3-bet pots beside 48 of 4-bet pots, first to act in 3-bet pots with something to get wrong, more answers that name the neighbour hand, no empty rules. 314 files, 184 MB, and the scripts of version `1798817728-e52c` beside them for pages still open. A release is a plain `hosted.sh`. Tests: the full run, 355 suites and 7,763 checks; 3 suites passed on the second try, and practice/threebet-pot failed over a fault of the test itself and passes since. The five release tests pass. Chromium only, no Safari. The app needs no server; the server and accounts (`server/`, `server/DEPLOY.md`) are built but were set aside by the user on December 31.
 
 ## What can be relied on
 
@@ -15,6 +15,7 @@ The live site is a hosted copy of what is committed here: version `1798817728-e5
 | Spot | State |
 |---|---|
 | Before the flop, 100 bb, opens of 2 to 3 bb | charts for 6, 7 and 8 seats; close hands are "Close" and count neither way |
+| Before the flop with a limper or a caller in the pot | not graded, its three drills closed: trainings of our own solver disagree too often (`bot/eval/PREFLOP-AGREE.md`, which also lists the other grades that rest on our chart alone) |
 | Flop, two players | stored solves only, checked against GTOpen on 30 flops. HJ against BB 3-bet pots failed: shown, not graded |
 | Flop bet sizes | "fine" or "too big" only, in the pots that passed |
 | Turn, two players | wrong from 4% of the pot; bet sizes graded |
@@ -83,6 +84,5 @@ Never checked: a real iPhone (everything ran in its browser engine on a Mac), an
 
 **Keep in mind:** the site is public, and what other people store there is private, from the owner too. **The daily hands end on June 30, 2027.** After that the page says there are none for today and
 leads to Today's session and Endless; everything else goes on. To add days: `daily-ten.mjs`, first lines of the file, then cut them with its `lighter` command to two turns or rivers a day.
-**Room in the hosted copy:** about 191 MB of the 235 that `test/speed/hosted.test.cjs` allows, once the flops are in their shorter form too (the host takes 256 MiB, old and new files together while publishing).
-The first release with that form goes out in two steps, `./hosted.sh NEW_FOLDER --flops-as-before` and, as a release of its own, `./hosted.sh NEW_FOLDER` ("Rows since January 2027" in `CONTRACT.md`).
+**Room in the hosted copy:** about 191 MB of the 235 that `test/speed/hosted.test.cjs` allows, with the flops in their shorter form (the host takes 256 MiB, old and new files together while publishing).
 If room runs out again: leave out past days, or fewer turns in the daily hands.

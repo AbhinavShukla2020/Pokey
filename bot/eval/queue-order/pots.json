@@ -1,0 +1,21 @@
+{
+ "about": "Share of all hands dealt in which two players see the flop of this 3-bet pot; 300000 hands, six players, 100 bb, everybody plays the charts. Opener first.",
+ "pots": {
+  "btn-bb3": 0.00572,
+  "btn-sb3": 0.00437,
+  "co-bb3": 0.00331,
+  "co-btn3": 0.00293,
+  "hj-bb3": 0.00274,
+  "hj-btn3": 0.0027,
+  "co-sb3": 0.00265,
+  "sb-bb3": 0.00235,
+  "hj-sb3": 0.00213,
+  "utg-btn3": 0.0021,
+  "hj-co3": 0.00204,
+  "utg-bb3": 0.00191,
+  "utg-sb3": 0.00163,
+  "utg-co3": 0.00145,
+  "utg-hj3": 0.0011,
+  "bb-sb3": 0.00025
+ }
+}

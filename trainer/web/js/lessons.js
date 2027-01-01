@@ -468,7 +468,7 @@ export const LESSONS = [
   {
     id: "limped", name: "Limped and multiway pots", sum: "Fewer bluffs, clearer value",
     can: "Raise limpers with the right hands and slow down in a crowd",
-    prove: [{ line: "c f f" }, { line: "f c f" }, { line: "f f c f f" }, { line: "f f f f c" }],
+    prove: [{ line: "f f f f c" }],
     drills: ["limpers"],
     body: [
       "Many low-stakes tables see limps and pots with three or four players. No solver can promise a perfect answer there, so the principles matter more.",

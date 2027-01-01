@@ -9,7 +9,8 @@
 // test/tutor/pre-claims.mjs works everything out again and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { CLASS, COMBOS, className, classOf, combo } from "./cards.js";
-import { ROUGH, TELL, disorder, isAggro, kindOf, mainOf, order, outOfOrder, preflopMix, price, readPreKey } from "./model.js";
+import { ROUGH, TELL, disorder, isAggro, isSeveral, kindOf, mainOf, order, outOfOrder, preflopMix, price, readPreKey } from "./model.js";
+import { SEVERAL_SAY } from "./trust.js";
 import { chartPreflop, equity, preflop } from "./engine.js";
 import { attachWorth, doubtSmallBlind } from "./defend.js";
 import { modelLimper } from "./tutor-facts.js";
@@ -234,7 +235,25 @@ export function beside(d) {
   if (at(near[0]) === "close") return { even: near[0], close: true };
   let top = -1;
   while (top + 1 < near.length && at(near[top + 1]) === "fold") top++;
-  return top >= 0 ? { even: near[top], close: false } : null;
+  if (top >= 0) return { even: near[top], close: false };
+  return better(a, b, suited, at, of);
+}
+/** For a fold with no line among its own kind: a hand that is better in every way, and that is a fold too or only close. The same cards suited say most, then both cards
+ * moved up together, then a higher first card. Hands that nobody knows are passed over, and where one that close is played, there is no such word. */
+function better(a, b, suited, at, of) {
+  if (a === b) return null;
+  if (!suited && at(of(a, b, true)) === "close") return { even: of(a, b, true), close: true };
+  const l = [1, 2, 3].filter((y) => a + y <= 12).map((y) => of(a + y, b + y, suited));
+  let even = null;
+  for (const k of l) {
+    const does = at(k);
+    if (does === "play") break;
+    if (does === "close") return { even: k, close: true };
+    if (does === "fold") even = { even: k, close: false };
+  }
+  if (even) return even;
+  const high = a < 12 ? of(a + 1, b, suited) : null;
+  return high === null || !["fold", "close"].includes(at(high)) ? null : { even: high, close: at(high) === "close" };
 }
 /** By the charts themselves: seats are compared with each other, and only some were measured hand by hand. */
 async function playShare(line, opt) {
@@ -303,6 +322,7 @@ export function becausePre(d) {
   const out = (code, lead, tips = [], extra = "") => ({ code, lead, tips, extra: extra || more(d, m, kind, code), top, said: /equity|the price asks/.test(lead) });
   const plays = (k) => (d.view.grid[k] ? 1 - d.view.grid[k][foldAt(d.view)] : 0);
 
+  if (isSeveral(d)) return out("several in", `Take this answer as uncertain. ${SEVERAL_SAY}`, PATTERN.slice(0, 0));
   if (m.odd !== null) {
     const k = classOf(...d.hero.cards);
     const mine = plays(k) >= 0.5;

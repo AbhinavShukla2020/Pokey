@@ -28,7 +28,7 @@ import { goesOn, lessonOf, lowGame, storyOf } from "./hand-line.js";
 import { JUDGEMENT, isLive } from "./low-stakes.js";
 import { blinds } from "./table-money.js";
 import { boardName as ranksOf, pairDrill } from "./flop-pairs.js";
-import { handSum, oneThing, plan as planDay } from "./daily.js";
+import { MOST, handSum, oneThing, plan as planDay, roomFor } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { begin as beginWarm, rest as warmRest, tick as tickWarm, warmLeft, warmPlan } from "./warmup.js";
 import { current as playingLive } from "./notes.js";
@@ -165,16 +165,12 @@ const flawless = (graded, open) => (!graded ? "None of these answers could be gr
 
 /* ---------- keeping spots ready ---------- */
 
-/** The boards of this sitting, the latest last, so that none comes twice while others are left (unseen() in drills.js). A sitting ends with a pause. */
+/** The latest boards, those of the days before too, the last one last, so that none comes back while others rest longer (unseen() in drills.js). Read again after a pause: another device may have added some. */
 const PAUSE = 60 * 60000;
+const BOARDS = 300;
 let sat = null; // {boards, t}
 function boards() {
-  if (!sat || Date.now() - sat.t > PAUSE) {
-    const l = store.all("sessions").flatMap((x) => x.hands || []).filter((a) => a.b?.length > 2).sort((a, b) => a.t - b.t);
-    let i = l.length;
-    for (let t = Date.now(); i > 0 && t - l[i - 1].t < PAUSE; ) t = l[--i].t;
-    sat = { boards: l.slice(i).map((a) => boardName(a.b)), t: Date.now() };
-  }
+  if (!sat || Date.now() - sat.t > PAUSE) sat = { boards: store.all("sessions").flatMap((x) => x.hands || []).filter((a) => a.b?.length > 2).sort((a, b) => a.t - b.t).slice(-BOARDS).map((a) => boardName(a.b)), t: Date.now() };
   return sat.boards;
 }
 const boardName = (b) => b.slice(0, 3).map(name).join("");
@@ -186,15 +182,18 @@ const turnsHad = () => (had ??= new Set(store.all("sessions").flatMap((x) => x.h
 
 /** The hard hands of the last weeks, by the names dealing goes by. */
 const hardSeen = () => store.all("sessions").flatMap((s) => (s.hands || []).filter((a) => a.hc && a.t > Date.now() - 30 * 864e5)).sort((a, b) => a.t - b.t).map(sigOfAnswer).filter(Boolean);
+/** The hands before the flop of the last two weeks, the longest ago first: each rests until others like it have had their turn (rested() in drills.js). */
+const preHad = () => [...lately(store.all("sessions").flatMap((s) => (s.hands || []).filter((a) => !a.s && a.t > Date.now() - 14 * 864e5)).sort((a, b) => a.t - b.t).map(sigOfAnswer).filter(Boolean))];
 /** Makes decisions ahead of time. `source(opt, {hurry})` returns a promise of one, or null when there are no more. */
 class Feed {
   constructor(source, rescue, ahead) {
     Object.assign(this, { source, rescue, ahead, ready: [], waiting: [], busy: false, fails: 0, done: false, error: null, abort: new AbortController() });
     this.avoid = hardness() === "hard" ? hardSeen() : [];
+    this.before = preHad();
     this.pump();
   }
   opt(hurry) {
-    return { avoid: lately(this.avoid), flops: boards(), turns: turnsHad(), signal: this.abort.signal, fast: hurry, ...(this.back && { back: true }) }; // `back`: the player goes through the hard hands once more
+    return { avoid: lately(this.avoid), before: this.before, flops: boards(), turns: turnsHad(), signal: this.abort.signal, fast: hurry, ...(this.back && { back: true }) }; // `back`: the player goes through the hard hands once more
   }
   take(d) {
     if (this.fits && !this.fits(d)) return; // the player has chosen something else meanwhile
@@ -529,8 +528,8 @@ function reraised(d) {
   const how = /^\d-bet/.exec(last?.says || "");
   return how ? `${last.who} ${how[0]}. ` : "";
 }
-/** The short story above the table: what happened on this street, or who raised before the flop. */
-function story(d) {
+/** The short story above the table: what happened on this street, or who raised before the flop. One line, also on a narrow phone. */
+export function story(d) {
   const lines = linesOf(d);
   let from = lines.length;
   while (from > 0 && !/^(Flop|Turn|River) /.test(lines[from - 1])) from--;
@@ -546,9 +545,9 @@ function story(d) {
     }
     return said.slice(-3).map((x) => (x.who.length > 1 ? `${x.who.slice(0, -1).join(", ")} and ${x.who.at(-1)} ${x.says.replace(/s$/, "")}` : `${x.who[0]} ${x.says}`)).join(", ");
   }
-  // In a pot reraised before the flop, who did it comes first: all else follows from that. A check in front of a bet makes room for it.
+  // In a pot reraised before the flop, who did it comes first: all else follows from that. Then only the last play has room: the bets before it lie on the table.
   const big = d.street && reraised(d);
-  if (now.length) return big + unit().text((big && now.length > 1 && / checks$/.test(now.at(-2)) ? now.slice(-1) : now.slice(-3)).join(", "));
+  if (now.length) return big + unit().text(now.slice(big ? -1 : -3).join(", "));
   if (d.street) return big + `${STREETS[d.street]}, you act first`;
   return lines.length ? "Folded to you" : "You act first";
 }
@@ -860,7 +859,7 @@ function today(sessions = store.all("sessions"), found) {
   if (was?.day === day() && Array.isArray(was.todo)) return was;
   found ??= analyse(sessions);
   const due = dueCards(found).filter((c) => !isWide(c.attempt));
-  const { todo, why } = planDay({ ...profile(sessions, found), focus: focus()?.drill }, due, within(DRILLS), ALIKE, narrow() ? { asks: 0 } : {});
+  const { todo, why } = planDay({ ...profile(sessions, found), focus: focus()?.drill, room: Object.fromEntries(Object.keys(MOST).map((id) => [id, roomFor(id, sessions)])) }, due, within(DRILLS), ALIKE, narrow() ? { asks: 0 } : {});
   const past = [...(was?.past || []), ...(was?.done ? [{ day: was.day, done: was.done, right: was.right, work: was.work?.drill }] : [])].slice(-60);
   return { kind: "daily", day: day(), size: todo.length, todo, done: 0, right: 0, ticks: {}, why, repeats: todo.filter((x) => x.t === "card").length, past };
 }
@@ -1595,6 +1594,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const id = e.d.card || cardId(e.a);
     const times = e.d.soon ? e.d.soon.times : 0;
     if (!["endless", "drill", "daily"].includes(mode) || chosen?.own || narrow() || times > 1 || back2.length > 1 || back2.some((x) => x.id === id)) return null;
+    // A drill with few hands that had its share of today comes back on another day.
+    if (mode !== "drill" && back2.filter((x) => x.a.d === e.a.d).length >= roomFor(e.a.d, store.all("sessions"))) return null;
     // Never more than one in four, and near the end of a run a little sooner: after its last hand nothing comes back, and then nothing says that it will.
     const least = Math.max(rested, ...back2.map((x) => x.due + 4));
     let due = Math.max(least, count + 4 + Math.floor(Math.random() * 3));
@@ -2282,7 +2283,7 @@ function builder(onDone, onCancel) {
       (onlySure() || bigNow()) && h("div.pr-field", h("span", "Players at the table"), seg([[6, "6"], [7, "7"], [8, "8"]], table(), (v) => ((s.seats = v), paint()), "Players at the table")),
       many("You sit in", "hero", seats), many("Against", "villain", seats),
       s.street === "preflop" ? [
-        many("Situation", "spots", [["rfi", "First in"], ["vs_open", "Facing an open"], ["vs_3bet", "Facing a 3-bet"], ["vs_4bet", "Facing a 4-bet"], ["squeeze", "Squeeze"], ["vs_limp", "Against limpers"], ...(table() > 6 && bigNow() ? [["vs_iso", "Raise over limpers"]] : []), ["bvb", "Blind vs blind"]]),
+        many("Situation", "spots", [["rfi", "First in"], ["vs_open", "Facing an open"], ["vs_3bet", "Facing a 3-bet"], ["vs_4bet", "Facing a 4-bet"], ["bvb", "Blind vs blind"]]),
       ] : [
         many("Pot", "pot", [["raised", "Raised"], ["3bet", "3-bet"], ["4bet", "4-bet"], ["limped", "Limped"]]),
         many("Flop", "texture", [["ace_high", "Ace-high"], ["low", "Low"], ["paired", "Paired"], ["connected", "Connected"], ["monotone", "One suit"], ["two_tone", "Two suits"], ["rainbow", "Three suits"]]),
