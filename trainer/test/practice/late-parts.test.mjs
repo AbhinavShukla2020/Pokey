@@ -152,7 +152,7 @@ test("the steps for beginners, the starting check, the challenge and the week's 
     const q = await Q.nextQuestion(x.from, { kinds: {} });
     assert.ok(q.d.street < 2 && T.SURE.has(x.drill), x.name);
   }
-  assert.ok(!C.hasLate() && Object.values(C.MAKE).every((l) => l.length === 10 && l.every((s) => s === "pre" || s === "flop")));
+  assert.ok(!C.hasLate() && Object.values(C.MAKE).every((l) => l.length === 10 && l.every((s) => s === "pre" || s === "flop" || s === "big")));
   assert.ok((await C.dealTen("all", {})).every(({ d }) => d.street < 2));
   const plan = P.makePlan({ analysis: L.analyse([]), sessions: [], drills: new Set(D.DRILLS.map((d) => d.id)), byName: new Set(D.byName().map((d) => d.id)), closers: new Map(), whole: true });
   assert.ok(plan.steps.every((s) => !T.drillShut(s.drill || "") && !(s.kind === "range" && s.street === 2)));

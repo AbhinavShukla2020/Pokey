@@ -26,12 +26,12 @@ export const WHATS = [
 export const nameOfWhat = (what) => WHATS.find(([id]) => id === what)?.[1] || "";
 
 // Also in every code by their place.
-const DRILLS = ["open", "bb-defend", "cbet-ip", "vs-cbet", "vs-raise", "turn-barrel", "turn-defence", "turn-probe", "river-call", "river-bet", "draws"];
+const DRILLS = ["open", "bb-defend", "cbet-ip", "vs-cbet", "vs-raise", "turn-barrel", "turn-defence", "turn-probe", "river-call", "river-bet", "draws", "3bet-pots", "4bet-pots"];
 const SEATS = ["UTG", "UTG1", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
 /** What often stands in a key, one byte each from 128 on. Longest first where one holds another. */
 const PIECES = ["f:f-f-f-f-r2.5-f-c:100:", "f:f-f-f-r2.5-f-c:100:", "f:f-f-r2.5-f-f-c:100:", "f:f-r2.5-f-f-f-c:100:", "f:r2.5-f-f-f-f-c:100:", "pf|", "|100|6", "|100|7", "|100|8", "f f f f", "f f f", "f f", "r2.5", "f-f-", ":100:", "-f-c", "-c", "f:", "x7:", "x8:"];
 const CARD = "[2-9TJQKA][shdc]";
-const KEYS = [/^pf\|(f|r[23](\.\d{1,2})?)?( (f|r[23](\.\d{1,2})?)){0,6}(\|100\|[678])?$/, new RegExp(`^f:(f|c|r[23](\\.\\d{1,2})?)(-(f|c|r[23](\\.\\d{1,2})?)){5,7}:100(x[78])?:(${CARD}){3}\\|((\\d|${CARD})(\\.(\\d|${CARD})){0,14})?$`)];
+const KEYS = [/^pf\|(f|r[23](\.\d{1,2})?)?( (f|r[23](\.\d{1,2})?)){0,6}(\|100\|[678])?$/, new RegExp(`^f:(f|c|r[23](\\.\\d{1,2})?)(-(f|c|r\\d{1,2}(\\.\\d{1,2})?)){5,7}:100(x[78])?:(${CARD}){3}\\|((\\d|${CARD})(\\.(\\d|${CARD})){0,14})?$`)];
 /** Fold, check, call, bet or raise, and a hand that could not be compared: the letters of an answer. */
 export const PICKS = "fxcr-";
 export const letterOf = (kind) => ({ fold: "f", check: "x", call: "c", raise: "r" })[kind];
