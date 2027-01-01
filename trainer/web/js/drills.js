@@ -2413,23 +2413,17 @@ function playFrom(entry, p, hc, at, fair = false, via = null, late = false) {
 export function profile(sessions, found) {
   const all = flatten(sessions).slice(-600);
   const fair = averaged(all); // a drill with more hard hands in it does not ask for more of itself
-  // But half of what is dealt is hard, and where a player goes wrong shows there first. So those count too, by half: held against what this player loses on hard hands elsewhere, and on the scale of the plain ones.
-  const plainOnes = new Set(fair);
-  const rest = all.filter((h) => !plainOnes.has(h));
-  const loses = (l) => sum(l.map((h) => h.lost)) / (l.length || 1);
-  const scale = rest.length >= 10 ? loses(fair) / Math.max(0.1, loses(rest)) : 0;
   const group = (key) => {
     const m = {};
-    const add = (l, much, by) => l.forEach((h, i) => {
+    const all = fair;
+    all.forEach((h, i) => {
       const k = key(h);
       if (k === undefined || k === null) return;
-      const w = much * 0.5 ** ((l.length - 1 - i) / 200); // the latest answers count most
+      const w = 0.5 ** ((all.length - 1 - i) / 200); // the latest answers count most
       const e = (m[k] ??= { n: 0, lost: 0 });
       e.n += w;
-      e.lost += w * by * h.lost;
+      e.lost += w * h.lost;
     });
-    add(fair, 1, 1);
-    if (scale) add(rest, 0.5, scale);
     // A few imagined average answers keep small samples from swinging the mix.
     for (const k in m) m[k].need = (m[k].lost + 4 * 0.18) / (m[k].n + 4);
     return m;
