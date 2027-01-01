@@ -11,23 +11,19 @@
 // Only hands of one kind are compared: pairs of the same sort with another kicker, pocket pairs of another rank, high cards with another second card. None has a draw.
 // The player's own hand has to be as clear as a graded answer, and what is said of the other one is "mostly": what all of them together do in the same solution.
 import { COMBOS, RANKS, combo, rank, read } from "./cards.js";
-import { agreed, counts, grade, kindOf, price } from "./model.js";
+import { agreed, counts, grade, kindOf, mainOf, price } from "./model.js";
 import { strength } from "./dealer.js";
 
 const drawing = (r) => r.draws.some((x) => x.k !== "backdoor");
 const SIDE = { fold: "fold", call: "stay", raise: "stay", check: "check" };
 const sideOf = (d, a) => (d.toCall > 0 ? SIDE[kindOf(a)] : kindOf(a) === "check" ? "check" : "bet");
 
-/** What the player's hand does here, or "" where the other side of it would not be graded as wrong. */
-function clear(d, cards, x = d.view.at(combo(...cards))) {
-  if (!x?.ev || !x.freq) return "";
-  const q = { street: d.street, board: d.board, view: d.view, tree: d.tree, steps: d.steps, acts: d.acts, pot: d.pot, toCall: d.toCall, seats: d.seats, exploit: d.exploit, entry: d.entry, trail: d.trail, key: d.key, hero: { ...d.hero, cards }, freq: x.freq, ev: x.ev };
-  const top = sideOf(d, d.acts[x.freq.indexOf(Math.max(...x.freq))]);
-  const g = d.acts.map((_, j) => grade(q, j, { simple: true }));
-  const right = d.acts.some((a, j) => sideOf(d, a) === top && counts(g[j]) && g[j].score === 100);
-  // Of several sizes the worst ones are always wrong: it is the best of the other side that has to be.
-  const rest = d.acts.map((_, j) => j).filter((j) => sideOf(d, d.acts[j]) !== top).sort((a, b) => x.ev[b] - x.ev[a]);
-  return right && rest.length && counts(g[rest[0]]) && g[rest[0]].score < 100 ? top : "";
+/** What the player's hand does here, or "" where its play has no grade or the other side of it does about as well. */
+function clear(d) {
+  const top = mainOf(d);
+  const g = grade(d, top, { simple: true });
+  const side = sideOf(d, d.acts[top]);
+  return counts(g) && g.score === 100 && most(d, [[0, d.hero.cards, 1]]) === side ? side : "";
 }
 /** From which share on a hand "mostly" does something, and by how much of the pot that has to be the better play. */
 const MOSTLY = 0.85, AHEAD = 0.01;
@@ -35,11 +31,10 @@ const MOSTLY = 0.85, AHEAD = 0.01;
 const NEAR = 3;
 /** What all hands of a name do together, each as often as it gets here: their side, "close" where it makes next to no difference, or "" where the suits decide. */
 function most(d, l) {
-  // Where only hands that several solutions agree on are graded (3-bet pots), no other one is named.
-  if (agreed(d)) { const s = l.map(([, x]) => clear(d, x)); return s[0] && s.every((x) => x === s[0]) ? s[0] : ""; }
   const sides = [...new Set(d.acts.map((a) => sideOf(d, a)))];
   const [often, best] = [{}, {}];
   let all = 0;
+  const say = {}; // where several solutions have to agree (3-bet and 4-bet pots): how many of these hands they do so for, by side
   for (const [, x, w] of l) {
     const q = d.view.at(combo(...x));
     if (!q?.ev || !q.freq) return "";
@@ -48,11 +43,15 @@ function most(d, l) {
       const of = d.acts.map((_, j) => j).filter((j) => sideOf(d, d.acts[j]) === s);
       often[s] = (often[s] || 0) + w * of.reduce((t, j) => t + q.freq[j], 0);
       best[s] = (best[s] || 0) + w * Math.max(...of.map((j) => q.ev[j]));
+      const votes = of.map((j) => q.agree?.[kindOf(d.acts[j])] || 0);
+      if (votes.includes(1)) say[s] = (say[s] || 0) + w;
+      else if (votes.every((v) => v === -1)) say[`no ${s}`] = true;
     }
   }
   const s = sides.find((y) => often[y] >= MOSTLY * all);
   const stake = Math.max(1, d.toCall > 0 ? price(d).win : d.pot);
-  if (s && sides.every((y) => y === s || best[s] - best[y] >= AHEAD * stake * all)) return s;
+  if (s && sides.every((y) => y === s || best[s] - best[y] >= AHEAD * stake * all)) return !agreed(d) || (say[s] >= MOSTLY * all && !say[`no ${s}`]) ? s : "";
+  if (agreed(d)) return ""; // close by ours alone says little there
   return Math.max(...sides.map((y) => best[y])) - Math.min(...sides.map((y) => best[y])) < AHEAD * stake * all ? "close" : "";
 }
 
@@ -64,9 +63,10 @@ export function next(d) {
 }
 function find(d, v) {
   const me = read(d.hero.cards, d.board);
-  if (drawing(me) || me.group > 4) return null;
-  const side = clear(d, d.hero.cards);
-  if (!side || (me.group < 2 && !(d.toCall > 0))) return null; // hands without a pair bet or check for reasons that no order of theirs shows
+  if (drawing(me)) return null;
+  const side = clear(d);
+  if (!side || (me.group > 4 && (side !== "fold" || !["set", "trips", "two pair"].includes(me.cat))) || // that a set stays in needs no neighbour
+     (me.group < 2 && !(d.toCall > 0))) return null; // hands without a pair bet or check for reasons that no order of theirs shows
   const [a, b] = d.hero.cards.map(rank).sort((x, y) => y - x);
   const on = new Set(d.board.map(rank));
   // The card that stays: the one that pairs the board, or the higher one of two that do not.
@@ -87,8 +87,8 @@ function find(d, v) {
     if (!does) continue;
     const name = pair.map((x) => RANKS[x]).join("");
     if (does === side) { even = { side, name, other: false }; continue; }
-    // "Not much lower" with the line ten kickers down would say nothing: then the hand is far from it.
-    if (up < 0 && does !== side && Math.abs(r - moves) > NEAR) return null;
+    // "Not much lower" with the line ten kickers down would say nothing: how far the same play goes says more.
+    if (up < 0 && does !== side && Math.abs(r - moves) > NEAR) return even;
     if (does === "close") return { side, name, other: false, close: true };
     const [low, high] = [d.hero.cards, same[0][1]].map((x) => strength([...x, ...d.board])).sort((x, y) => x - y);
     return { side, name, other: true, between: d.meet.theirs.filter(([c]) => ((s) => s > low && s < high)(strength([...COMBOS[c], ...d.board]))) };

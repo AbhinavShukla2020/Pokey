@@ -9,7 +9,7 @@ after(stop);
 
 const all = await dealt(["3bet-pots"], +(process.env.HANDS || 60), +(process.env.SEED || 7));
 const said = texts(all).filter((x) => x.w.plain);
-const OWN = / reraised before the flop, so |^But this is not the last bet|^You do not have to raise to get|^If you get there, |^Then there is still a lot to win|^A call leaves less than|^On the turn only|^Even an? .* on the turn| on the turn puts you ahead|^Most of your hands bet|^A reraise before the flop does not|^You have more of the big pairs|called your reraise| stay in: with stacks|let it go: short stacks/;
+const OWN = / reraised before the flop, so |^But this is not the last bet|^You do not have to raise to get|^If you get there, |^Then there is still a lot to win|^A call leaves less than|^On the turn only|, and only two cards improve your hand: |^Even an? .* on the turn| on the turn puts you ahead|^Most of your hands bet|^A reraise before the flop does not|^You have more of the big pairs|called your reraise| stay in: with stacks|let it go: short stacks/;
 const own = said.flatMap((x) => sentences(x.w.plain.text).filter((s) => OWN.test(s)).map((s) => ({ ...x, s })));
 
 test("no sentence is false or unknown", async () => assert.deepEqual((await faults(all)).bad, []));

@@ -7,7 +7,7 @@ globalThis.pokeyAllSpots = false;
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 install({ library: "bare" });
 nested.cores = 2;
-Math.random = rng(41);
+Math.random = rng(+process.env.SEED || 41);
 const at = process.env.WEB || new URL("../../web/js/", import.meta.url).href;
 const [D, R, H, M, C, P, S, E] = await Promise.all(["drills", "late-ready", "habits", "model", "cards", "flop-pool", "store", "retest"].map((f) => import(`${at}${f}.js`)));
 after(stopWorkers);
@@ -22,6 +22,18 @@ const opt = (sigs, flops, more) => ({ level: 2, avoid: new Set(sigs), flops: flo
 // What an earlier visit left behind: a hand on each of these turns. It has to be there before the first deal.
 const before = R.readyFor(list, "turn-barrel").slice(0, 40);
 S.put("sessions", "s1", { start: 1, drill: "turn-barrel", hands: before.map((x, i) => ({ k: `${x.f}|${x.steps.join(".")}`, s: 2, b: C.parse(textOf(x)), c: [...C.COMBOS[x.c]], t: i + 1, d: "turn-barrel", acts: ["x", "b5"], f: [100, 0], a: 0, g: "best" })) });
+
+// First, while the list is whole: few rivers say something about a habit, and the tests below use many up. When none of them is new, a re-test takes one on old cards rather than have rivers solved.
+test("a re-test brings no five cards twice", async () => {
+  const { wants } = E.layout("first-check-river");
+  const had = new Set();
+  for (let i = 0; i < 20; i++) {
+    const d = await D.drill("river-bet").make(opt([], [], { wide: false, tells: wants(i % 4 ? "tell" : "other") }));
+    const t = P.canon(nameOf(d.board));
+    assert.ok(d.ready && !had.has(t), nameOf(d.board));
+    had.add(t);
+  }
+});
 
 test("turns: none twice, with those of an earlier visit, until all were there; then another hand on one of them", async () => {
   const left = turnsFor("turn-barrel");
@@ -71,15 +83,4 @@ test("what comes back after a miss is on another turn or river too", async () =>
 test("hands fetched at the same moment do not take the same streets either", async () => {
   const l = (await Promise.all(Array.from({ length: 24 }, () => D.drill("turn-probe").make(opt([], []))))).map((d) => turnOf(nameOf(d.board)));
   assert.equal(new Set(l).size, l.length);
-});
-
-test("nor does a re-test bring one again", async () => {
-  const { wants } = E.layout("first-check-river");
-  const had = new Set();
-  for (let i = 0; i < 20; i++) {
-    const d = await D.drill("river-bet").make(opt([], [], { wide: false, tells: wants(i % 4 ? "tell" : "other") }));
-    const t = P.canon(nameOf(d.board));
-    assert.ok(d.ready && !had.has(t), nameOf(d.board));
-    had.add(t);
-  }
 });

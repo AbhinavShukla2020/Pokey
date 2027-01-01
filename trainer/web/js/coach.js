@@ -274,7 +274,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
       // First what a coach would say, then the rule. The figures behind it are one tap away and stay open once opened.
       const [lead, later, long] = opened(p, fresh);
       reasons.classList.toggle("long", long);
-      const nums = fold("numbers-hand", "The numbers", h("div.co-nums", w.lines.filter((t) => !(t.startsWith(AGAIN) && p.text.includes(AGAIN))).map((t) => h("p", text(t))), d.worth && !d.unsure && h("p", text(worthWords(d, chosen))), w.tip !== p.tip && h("p", text(w.tip)), flip));
+      const nums = fold("numbers-hand", "The numbers", h("div.co-nums", w.lines.filter((t) => !(t.startsWith(AGAIN) && p.text.includes(AGAIN))).map((t) => h("p", text(t))), d.worth && !d.unsure && h("p", text(worthWords(d, chosen))), p.tip && w.tip !== p.tip && h("p", text(w.tip)), flip));
       return fill(reasons, lead && h("p.co-lead", text(lead)), p.tip && h("p.co-tip", h("b", "Remember: "), text(p.tip)), later && fold("more", "More on this hand", h("p.co-later", text(later))), nums);
     }
     // The words need a moment longer than the figures. Showing the figures first and swapping them would only confuse.

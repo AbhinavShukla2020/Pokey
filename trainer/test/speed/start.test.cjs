@@ -98,7 +98,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     ok(await p.waitForSelector(".playing .hm-hand button.act", { timeout: 5000 }).then(() => true, () => false), "a first visit plays a hand before the solver has arrived");
     await p.waitForTimeout(400);
     await p.click(".hm-hand button.act");
-    ok((await p.waitForSelector(".hm-after .co-tip", { timeout: 5000 }).then(() => true, () => false)) && (await p.locator(".told").count()) === 1, "  it is answered and graded, with the reasons there, though no chart and no engine has arrived");
+    ok((await p.waitForSelector(".hm-after .co-tip,.hm-after .co-lead", { timeout: 5000 }).then(() => true, () => false)) && (await p.locator(".told").count()) === 1, "  it is answered and graded, with the reasons there, though no chart and no engine has arrived");
     await shot(p, "early-hand");
     await c.close();
     c = await context({ fresh: true });
