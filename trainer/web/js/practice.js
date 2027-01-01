@@ -21,6 +21,7 @@ import { explainWords, stepPanel, stepWatch } from "./beginner-view.js";
 import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, averaged, evOf, evOfRun, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
+import { recountNote } from "./recount.js";
 import { turnParts } from "./why-parts.js";
 import { quickOnes, stillSolving } from "./study-line.js";
 import { ALIKE, DRILLS, bigReady, cardId, choose, coming, customDrill, drill, fetched, flops, isSure, tableNow, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, relive, replay, sigOfAnswer, similar, turnName, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
@@ -2184,6 +2185,7 @@ function picker(el) {
   const again = reviewing();
   const session = dailyPanel(plan, () => (pg.open("run"), startDaily(el, home)), home);
   fill(el, h("div.head", h("h1", "Practice"), h("button.btn.quiet.pr-mybook", { type: "button", onclick: () => lookUpNow() }, icon(BOOK), "My playbook")),
+    recountNote(),
     session,
     stepPanel(),
     left && h("section.panel.pr-left", h("div", h("h2", "Go on where you were"), h("p.soft", `${left.title}, ${left.from.count ? `${plural(left.from.count, "spot")} so far` : "at the first spot"}.`)), btn("", "Go on", () => begin(left))),
