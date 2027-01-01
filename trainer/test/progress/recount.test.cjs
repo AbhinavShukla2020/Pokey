@@ -67,12 +67,13 @@ const NOTE = { 200: /^\d+ of your 176 graded answers no longer count/, 1000: /^\
     /* The session to its end: a player who takes the first answer each time */
     const before = await inStore("[s.all('sessions').reduce((n, x) => n + x.hands.length, 0), s.all('cards').length]");
     await go("practice", { mode: "daily" });
-    let n = 0;
+    let n = 0, back = 0; // spots that say that their idea was missed before: none may come from a hand that is closed
     for (; n < 24; n++) {
       await p.waitForFunction(() => document.querySelector(".acts .act, .pr-choice button, .pr-dock button:not([disabled]), .pr-sum, .pr-end"), null, { timeout: 60000 });
       await p.waitForTimeout(400);
       if (!n) await shot("session");
       if (await inStore("!s.get('meta','daily').todo.length")) break;
+      if (/You missed this idea before/.test(await body())) back++;
       const act = p.locator(".acts .act");
       if (await act.count()) await act.first().click();
       else await p.evaluate(() => (document.querySelector(".pr-opts button, .pr-choice button, .rq-opts button, .pr-dock button")?.click(), 0));
@@ -85,7 +86,7 @@ const NOTE = { 200: /^\d+ of your 176 graded answers no longer count/, 1000: /^\
     const t = await inStore("s.get('meta','daily')");
     const fresh = await inStore("s.all('sessions').flatMap((x) => x.hands).filter((a) => a.t > y).map((a) => [a.s, a.g, a.k])", S.now + 60000);
     say(t.todo.length === 0 && t.done === 16, `the session can be finished (${t.done} of 16)`);
-    say(fresh.length > 5 && fresh.every(([s, , k]) => s < 2 || /^mw/.test(k)), "without one turn or river: " + fresh.map((x) => x.slice(0, 2)).join(" "));
+    say(fresh.length > 5 && fresh.every(([s, , k]) => s < 2 || /^mw/.test(k)), `without one turn or river, ${back} of them an idea missed before: ` + fresh.map((x) => x.slice(0, 2)).join(" "));
     const after = await inStore("[s.all('sessions').reduce((n, x) => n + x.hands.length, 0), s.all('cards').length]");
     say(after[0] === before[0] + fresh.length && after[1] >= before[1] - 2, `nothing was deleted (${before} and ${after})`);
 
@@ -100,6 +101,35 @@ const NOTE = { 200: /^\d+ of your 176 graded answers no longer count/, 1000: /^\
     await p.waitForSelector(".pg-more");
     await p.waitForTimeout(800);
     say(!(await p.$(".rc-note")), "not on Progress either");
+    const lead = await p.evaluate(() => document.querySelector(".pg-leak")?.innerText.replace(/\s+/g, " ") || "");
+    say(!/drill for this that we trust/.test(lead) && !/(Folding|Checking|Betting|Calling)[^.]* on the (turn|river)(?! with three| and three)/.test(lead), "Progress leads with nothing that has no drill, and names no river wider than it is: " + lead.slice(0, 160));
+    say(!/Your bet sizes/.test(await body()), "and has no row about sizes on turns");
+
+    /* The tutor and Review */
+    await go("tutor");
+    await p.waitForTimeout(2500);
+    await shot("tutor");
+    const tutor = (await body()).replace(/\s+/g, " ");
+    const shown = await p.evaluate(async () => {
+      const [L, s] = await Promise.all(["leaks", "store"].map((f) => import(`/js/${f}.js`)));
+      const x = L.analyse(s.all("sessions")).mistakes[0];
+      return x && [x.s, x.k];
+    });
+    say(!shown || shown[0] < 2 || /^mw/.test(shown[1]), `the tutor's mistake still has a grade (${shown})`);
+    say(!/river (bets|value)|turn defence/i.test(tutor), "the tutor offers nothing that is closed");
+    await go("practice", { mode: "review", title: "Review" });
+    let seen = 0;
+    for (; seen < 8; seen++) {
+      await p.waitForSelector(".acts .act", { timeout: 15000 }).catch(() => {});
+      if (!(await p.locator(".acts .act").count())) break;
+      if (!seen) await shot("review");
+      await p.locator(".acts .act").first().click();
+      await p.waitForTimeout(500);
+      await p.locator(".pr-next").first().click({ timeout: 5000 }).catch(() => {});
+      await p.waitForTimeout(500);
+    }
+    const last = await inStore("s.all('sessions').flatMap((x) => x.hands).sort((a, b) => a.t - b.t).slice(-y).map((a) => [a.s, a.g, a.k])", Math.max(1, seen));
+    say(seen > 0 && last.every(([st, , k]) => st < 2 || /^mw/.test(k)) && last.every(([, g]) => g !== "unsure"), `Review deals ${seen} missed hands, each with a grade: ${last.map((x) => x.slice(0, 2)).join(" ")}`);
     say(!errs.length, "no errors " + errs.join("\n").slice(0, 400));
     await ctx.close();
   }

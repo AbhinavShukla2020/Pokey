@@ -1,6 +1,7 @@
 // Pots with three or more players as a subject: counting, comparing with heads-up, and a planted weakness found. Lesson checks at the end.
 import test from "node:test";
 import assert from "node:assert/strict";
+import "../core/late-on.mjs"; // rivers with three players against those with two, which are looked at here with their grades
 import { stopWorkers } from "../core/shim.mjs";
 import { follow, poolOf } from "./run.mjs";
 import { loadApp } from "./the-app.mjs";

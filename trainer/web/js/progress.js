@@ -9,10 +9,10 @@ import { motif } from "./motif.js";
 import { setSetting, settings } from "./settings.js";
 import { plays } from "./setup.js";
 import { plainly } from "./finding-words.js";
-import { MOST, handView, headOf, leakDrill, playSays, topLeaks } from "./top-leaks.js";
+import { MOST, handView, headOf, leadOf, leakDrill, playSays, topLeaks } from "./top-leaks.js";
 import * as store from "./store.js";
 import { go, icon } from "./app.js";
-import { SURE, onlySure, lateBack } from "./trust.js";
+import { SURE, lateOwn, onlySure } from "./trust.js";
 import { noTurn, shutTurn } from "./multiway-lib.js";
 import { recountNote } from "./recount.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, suggestDrills } from "./leaks.js";
@@ -316,7 +316,7 @@ export async function show(el) {
     const own = f && (all_.find((l) => l.id === up.plan?.leak) || all_.find((l) => l.topic === f.id));
     // Proven habits only, dearest first. What is no more than a sign is never named as a leak, only as what the week is about.
     const list = topLeaks(a, all, every, (m) => !onlySure() || !drills?.isSure || drills.isSure(m));
-    const x = list.find((y) => y.id === seen.leak) || list[0];
+    const x = list.find((y) => y.id === seen.leak) || leadOf(list);
     const few = a.hands < MANY;
     const rest = a.leaks.slice(MOST);
     const miss = x ? x.hands[0] : a.mistakes[0];
@@ -328,7 +328,7 @@ export async function show(el) {
       up.plan && weekCost(up.plan) && h("p.soft", weekCost(up.plan)), // which answers it comes from; the week below only names the sum
       h("div.wrap", f && !x && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
         miss && !/^play/.test(miss.k) && h("button.btn", { type: "button", onclick: () => go("practice", { spot: miss }) }, "Play that hand again"),
-        h("button.btn.quiet", { type: "button", onclick: () => talk(x?.title || f?.title || "My results", [x ? `The player asks about one of their proven leaks: ${x.title}. ${x.detail || x.figure}` : "No weakness is proven yet.", f && `This week's focus, chosen by the app from the player's results: ${f.title}. ${f.why}`].filter(Boolean)) }, "Talk it through"),
+        h("button.btn.quiet", { type: "button", onclick: () => talk(x?.title || f?.title || "My results", [x ? `The player asks about one of their proven leaks: ${x.title}. ${x.detail || x.figure}` : list.length ? `Proven, but practice deals no such spots for now: ${list.map((y) => y.title).join("; ")}.` : "No weakness is proven yet.", f && `This week's focus, chosen by the app from the player's results: ${f.title}. ${f.why}`].filter(Boolean)) }, "Talk it through"),
         x?.leak?.lesson ? lessonNamed([x.leak.lesson]) : same && (!x || own === x.leak) && lessonLink(same)),
       rest.length > 0 && h("div.pg-rest", h("h3", "Also proven"), rest.map((l) => h("p", h("b", `${l.title}. `), plainly(l.id)?.what || l.detail, ` ${l.fix}`))),
       whenLine(up.works, up.plan?.leak));
@@ -339,13 +339,13 @@ export async function show(el) {
     const slot = h("div.pg-do", !x && day());
     if (x) drillsReady().then((m) => leakDrill(x, drills || m)).then((to) => fill(slot, to ? h("button.btn.main", { type: "button", onclick: () => go("practice", to) }, "Work on exactly this") : [h("p.soft", "Practice has no drill for this that we trust enough yet."), day()]));
     return h("div.pg-leak",
-      x && h("p.pg-tag.sure", headOf(list.length, x === list[0]), moved && h("span", { class: moved === "larger" ? "bad" : "ok" }, `, ${moved} than before`)),
-      h("h2", x ? x.title : few ? "Too few answers to name a leak" : "No leak is proven"),
+      x && h("p.pg-tag.sure", headOf(list.length, x === list[0], x, list), moved && h("span", { class: moved === "larger" ? "bad" : "ok" }, `, ${moved} than before`)),
+      h("h2", x ? x.title : list.length ? "No leak that you can train now" : few ? "Too few answers to name a leak" : "No leak is proven"),
       x ? [h("p", x.what, " ", x.why), x.hands[0] && handView(x.hands[0], open)]
-        : [h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."), example(miss, "Your costliest miss lately")],
+        : [h("p", list.length ? `${list.length === 1 ? "One is" : `${list.length} are`} proven, but only in spots that Practice does not deal for now. ${list.length === 1 ? "It stands" : "They stand"} below.` : few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."), example(miss, "Your costliest miss lately")],
       slot,
       !up.p && focusWords(), // with no pieces there is no row of the week to say it
-      list.length > 1 && h("div.tl", { role: "group", "aria-label": "Your other proven leaks" }, list.filter((y) => y !== x).map((y) => h("button.tl-head", { type: "button", "data-id": y.id, onclick: () => turn(y.id) }, h("span", y.title), icon("next")))),
+      (list.length > 1 || (list.length > 0 && !x)) && h("div.tl", { role: "group", "aria-label": x ? "Your other proven leaks" : "Your proven leaks" }, list.filter((y) => y !== x).map((y) => h("button.tl-head", { type: "button", "data-id": y.id, onclick: () => turn(y.id) }, h("span", y.title), icon("next")))),
       more);
   }
   /** What the week is about, in the row of the week. */
@@ -720,7 +720,7 @@ export async function show(el) {
         a.moods.length > 0 && [fold("moods", moodBox, "When you play worse", a.moods.map((x) => x.title).join(", ")), moodBox],
         a.hands >= ENOUGH && crowdRow(),
         fold("why", whyBox, "Your reasons", thought.lead ? reasoningSay(thought) : null), whyBox,
-        fold("sizes", sizesBox, "Your bet sizes", sized.of ? sizesSay(sized) : null), sizesBox,
+        (sized.of > 0 || lateOwn("turn")) && [fold("sizes", sizesBox, "Your bet sizes", sized.of ? sizesSay(sized) : null), sizesBox], // it is about sizes on the turn, and while those have no verdict it would promise one
         rangeRow(), ownRow,
         test,
         fold("nums", numbers, "All the numbers", null), numbers,

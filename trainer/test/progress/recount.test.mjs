@@ -6,6 +6,7 @@ import fs from "node:fs";
 import { gunzipSync } from "node:zlib";
 import "../core/dom.mjs";
 const [G, L, K, P, R, B, M, store] = await Promise.all(["guessed-answers", "leaks", "skills", "tutor-plan", "recount", "playbot", "model", "store"].map((f) => import(`../../web/js/${f}.js`)));
+const [F, T] = await Promise.all(["finding-words", "top-leaks"].map((f) => import(`../../web/js/${f}.js`)));
 const { drillShut } = await import("../../web/js/trust.js");
 
 const WHO = [200, 1000, 5000];
@@ -44,11 +45,27 @@ for (const n of WHO) {
     assert.doesNotMatch(why, /chance|fixed it|got better/);
     const next = P.nextPlan(plan, x, why, false);
     assert.ok(!next.steps.some((s) => shut.has(s.drill)), next.steps.map((s) => s.drill).join());
-    assert.doesNotMatch(next.why, /river you folded|set the spots in Practice to All/);
+    assert.doesNotMatch(next.why, /river you folded/);
+    if (/set the spots in Practice to All/.test(next.why)) assert.match(next.why, /three or more players in/, "only those can be had that way");
     assert.equal(P.outdated(next, x), null, "and not again at the next look");
     const p = P.progress(next, x);
     if (next.topic === plan.topic) assert.equal(p.done, P.progress(plan, x).done, "work done stays done");
     else assert.doesNotMatch(next.past[0].end, /got worse|not played any/);
+  });
+  test(`${n} answers: no habit is named broader than what it rests on, and none without a drill comes first`, () => {
+    const a = x.analysis;
+    for (const l of [...a.leaks, ...a.signs]) {
+      const falls = F.examples(l.id, L.flatten(sessions), 900);
+      assert.ok(falls.length, l.id);
+      if (falls.every((h) => /^mw/.test(h.k))) assert.match(l.title, /three or more players|several players/, l.title);
+      if (l.focus.street > 1) assert.ok(l.focus.pot === "multi" && l.topic === "multiway" && !l.drills.some((d) => shut.has(d)), `${l.title}: ${l.drills}`);
+      assert.match(F.plainly(l.id, falls).what, l.focus.pot === "multi" ? /several|three or more/ : /./);
+    }
+    const idle = a.leaks.map((l) => !!l.idle);
+    assert.deepEqual(idle, [...idle].sort(), "those practice can train first");
+    const lead = T.leadOf(T.topLeaks(a, L.flatten(sessions)));
+    assert.ok(!lead || lead.lean || [lead.leak.drill, ...lead.leak.drills].some((d) => open.has(d)));
+    for (const s of a.byStreet.filter((y) => y.id > 1)) assert.match(s.name, /with three or more players$/);
   });
   test(`${n} answers: the totals of the bot table lose the same ones, once`, () => {
     const t = S.meta.play;
@@ -88,4 +105,18 @@ test("a copy saved before the update and read in after it holds everything, and 
   assert.ok(R.recountNote(), "the note is there for who reads in such a copy on a new device");
   const shutCards = store.all("cards").filter((c) => G.noLonger(c.attempt));
   assert.ok(shutCards.length > 20 && shutCards.length < store.all("cards").length);
+});
+
+test("which ones: the note asks the switches, and says no more than that earlier answers may count again", () => {
+  const all = R.takenBack();
+  assert.match(all, /^Turns and rivers against one player, flops after a raise from UTG, HJ or CO/);
+  assert.match(all, /a limper, a caller, .*only the blinds left/);
+  globalThis.pokeyLate = { turn: "on", open: "on", facing: "agreed" };
+  globalThis.pokeyOpeners = { co: "on" };
+  assert.match(R.takenBack(), /^Most rivers facing a bet against one player, flops after a raise from UTG or HJ/);
+  globalThis.pokeyLate = "agreed";
+  globalThis.pokeyOpeners = "on";
+  assert.match(R.takenBack(), /^Most turns and rivers against one player(,| and) (before|most|tables)/);
+  delete globalThis.pokeyLate;
+  delete globalThis.pokeyOpeners;
 });
