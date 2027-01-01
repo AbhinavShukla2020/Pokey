@@ -5,7 +5,7 @@
 // And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for turns and rivers graded before LATE_LINE.
 import { lateShut, lateVotes, otherSize, severalIn, usualRaise } from "./trust.js";
 import { recordOf, threeBetOf } from "./bb-exact.js";
-import { GRADES, aloneOf, LEVEL, RIVERS, RIVER_RIGHT, SEATS, counts, grade, kindOf, lateLine, readAct, readPreKey, tooFine } from "./model.js";
+import { isSeveral, GRADES, aloneOf, LEVEL, RIVERS, RIVER_RIGHT, SEATS, counts, grade, kindOf, lateLine, readAct, readPreKey, tooFine } from "./model.js";
 import { leadFromKey, shutKey, wrongFromKey } from "./menu.js";
 import { gradeStored, sizeOpen } from "./size-mark.js";
 import { doubtOf, faced, openPot, potOf } from "./multiway-lib.js";
@@ -132,6 +132,8 @@ function before(a) {
   return many.some((n) => doubtOf(a.s, n, here, kind, faced(a.acts)) === null);
 }
 /** The grade such an answer has now, in the form grade() gives. */
+/** The grade of an answer that noLonger() takes out, with the reason where a whole kind has none, for unsureSay() in model.js. */
+export const goneGrade = (a) => ({ ...UNGRADED, ...(lateGone(a) ? { late: true } : isSeveral(a) ? { several: true } : ((k) => k && { alone: k })(aloneOf(a))) });
 export const UNGRADED = Object.freeze({ grade: "unsure", loss: null, share: null, score: GRADES.unsure.score });
 
 const list = (s) => (s?.hands || []).filter((a) => a?.d === "play");

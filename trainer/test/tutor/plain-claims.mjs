@@ -1576,6 +1576,10 @@ function run(rules, text, ...how) {
   if (PLAYS.test(text)) return { kind: "plain: a call that needs good play", ok: paysWithPlay(how[1]), text };
   if (/^We checked the big blind's answers for raises to 2, 2\.5 and 3 bb, not for this size/.test(text)) return { kind: "plain: another raise than those checked", ok: how[1].line?.length === how[1].seats.length - 1 && how[1].line.filter((t) => t !== "f").length === 1 && !how[1].line.some((t) => LISTS[t]), text };
   if (/^With a limper or a caller in the pot before the flop, our charts are only a rough guide\./.test(text)) return { kind: "plain: a limper or a caller before the flop", ok: !how[1].street && how[1].line?.includes("c") && how[1].line.findIndex((t) => t !== "f") !== how[1].seats.length - 2 };
+  // What is said beside it holds with any starting hands: the sum for the price. And what our own chart or solution does.
+  if (/, whatever they hold\.$/.test(text)) return { kind: "plain: the price without a grade", ok: priceSaid(text.replace(", whatever they hold", ""), how[1]) && !how[1].acts.some((_, i) => model.counts(model.grade(how[1], i))), text };
+  const does = /^Our chart most often (folds|checks|calls|raises) (\S+) here\.$/.exec(text);
+  if (does) return { kind: "plain: what our chart does without a grade", ok: !how[1].street && isHand(does[2], how[1]) && does[1].startsWith(model.kindOf(how[1].acts[model.mainOf(how[1])])) && !how[1].acts.some((_, i) => model.counts(model.grade(how[1], i))), text };
   if (ALONE.test(text)) return { kind: "plain: a grade that rests on our chart alone", ok: aloneIs(text, how[1]), text };
   if (/^Trained again, our solver often answers differently\.$|^So nothing is graded here\.$/.test(text)) return { kind: "plain: nothing is graded before the flop", ok: !how[1].street && !how[1].acts.some((_, i) => model.counts(model.grade(how[1], i))), text };
   if (/^Our small blind raises an odd mix of hands/.test(text)) return { kind: "plain: an odd raiser", ok: how[1].line?.length >= 5 && how[1].line.slice(0, -1).every((t) => t === "f") && /^r/.test(how[1].line.at(-1)) && how[1].line.length === how[1].seats.length - 1, text };

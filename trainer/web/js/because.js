@@ -341,7 +341,7 @@ export function because(d, i) {
   if (isHint(d)) return out("noise", `${HINT_SAY}${figures(m, m.bets[top] || m.bets[alt], o, true)}`, TIP.unsure);
   if (isShut(d)) return out("noise", `${SHUT_SAY}${figures(m, m.bets[top] || m.bets[alt], o, true)}`, TIP.unsure);
   if (big) return out("noise", big, TIP.unsure);
-  const sure = byPrice(d);
+  const sure = !isLate(d) && byPrice(d);
   if (sure) {
     const lost = kindOf(d.acts[sure.wrong]) === "fold";
     return out("clear", `You win ${pct(sure.equity)} of the time against the hands the solver has for ${o} here, and the price asks for ${pct(sure.need)}. The solver seldom takes this line, so those hands are only roughly known. But if two out of three of the ${lost ? "worse" : "better"} ones were missing, and ${o} had never let go of a ${lost ? "better" : "worse"} one, you would still win ${pct(sure.edge)}.${d.acts.some(isAggro) ? " Whether a raise does better still is not known." : ""}`, TIP.clear);

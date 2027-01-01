@@ -1,0 +1,110 @@
+// Kinds of decisions without grades (kindOff in model.js): nothing that the tutor is given or told there, and none of the app's own words, holds a verdict, a cost or a wrong reason
+// for the missing grade. And where a grade holds, nothing got softer. No model is called.
+globalThis.pokeyLate = {}; // turns and rivers as the page has them
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { cards as C, decision, drills as D, engine, facts as F, load, model as M, stop } from "./app.mjs";
+const [{ weigh }, { why }, lead, { sideBySide }, card, T, S, H, { noVerdict }, { reasons }] = await Promise.all(["preflop-why.js", "why.js", "tutor-lead.js", "tutor-choices.js", "tutor-spotcard.js", "trust.js", "study-tutor.js", "honest.js", "reasons.js", "tutor-why.js"].map(load));
+after(stop);
+await D.flopsIn;
+
+const pre = async (line, hand, players = 6, stack = 100) => {
+  const l = line.split(" ").filter(Boolean);
+  const pf = await engine.preflop(l, { players, stack });
+  return weigh(M.preflopDecision(pf, l, C.parse(hand), { key: M.preKey(l, stack, players), title: "Spot", drill: "x" }), { players, stack });
+};
+const F4 = "btn-bb4-Kd8c5h";
+const LATE = T.lateSay;
+/** [name, the decision, the app's reason] */
+const CLOSED = [
+  ["limper", () => pre("c f", "AhTd"), T.SEVERAL_SAY],
+  ["caller", () => pre("f r2.5 c f f", "KhQd"), T.SEVERAL_SAY],
+  ["small blind first in", () => pre("f f f f", "Jh7d"), T.aloneSay("small")],
+  ["blind against blind", () => pre("f f f f r3 r9", "KhTd"), T.aloneSay("blinds")],
+  ["another 3-bet", () => pre("f r2.5 f r7.5 f f", "AhJd"), T.aloneSay("three")],
+  ["a raise and a 3-bet", () => pre("r2.5 f r7.5", "AhQd"), T.aloneSay("cold")],
+  ["a 4-bet", () => pre("f f f r2.5 f r10 r22", "AhQs"), T.aloneSay("four")],
+  ["a table of two", () => pre("", "Qh5d", 2), T.aloneSay("two")],
+  ["40 bb", () => pre("f f", "KhTd", 6, 40), T.aloneSay("depth")],
+  ["turn, first to bet", () => decision(`${F4}|0.1.1.Qs.0`, "AcKc"), LATE(2, false)],
+  ["turn, facing a bet", () => decision(`${F4}|0.1.1.2s.0.1`, "8d6d"), LATE(2, true)],
+  ["river, first to bet", () => decision(`${F4}|0.0.2s.0.0.Qh`, "AcQc"), LATE(3, false)],
+  ["river, facing a bet", () => decision(`${F4}|0.1.1.2s.0.1.1.3h.0.1`, "AhKh"), LATE(3, true)],
+];
+const VERDICT = /contradicts itself|a clear difference|a real edge|a settled choice|further behind, by|as good as certain|Say that outright|in doubt here|Why fold, then|still normal|either is fine|too close to call wrong|gives? up|\bMargin:|is (?:right|wrong|a mistake) here|probably a mistake/i;
+/** The facts without the lines that only tell what not to say, or that quote the app. */
+const told = (l) => l.filter((t) => !/^(?:NO GRADE|The app told)/.test(t));
+
+for (const [name, make, say] of CLOSED) test(`no grade: ${name}`, async () => {
+  const d = await make();
+  await D.rangeEquity(d);
+  assert.equal(M.kindOff(d), say);
+  const best = M.mainOf(d);
+  const worst = d.freq.indexOf(Math.min(...d.freq));
+  for (const i of new Set([best, worst])) {
+    assert.ok(!M.counts(M.grade(d, i)));
+    const l = F.decisionFacts(d, i, await F.gather(d, i));
+    assert.equal(l.filter((t) => t.startsWith("NO GRADE FOR THIS KIND OF DECISION") && t.includes(say)).length, 1, "says once that there is no grade, with the app's own reason");
+    for (const t of told(l)) assert.doesNotMatch(t, VERDICT);
+    const open = lead.opening({ kind: "decision", decision: d, chosen: i });
+    assert.ok(`${open.note}`.includes(say), "the request for the first explanation knows it");
+    assert.doesNotMatch(open.note, /Call it a mistake|name the mistake|in doubt here/i);
+    const w = why(d, i);
+    const own = [...w.lines, w.plain?.text || ""].join(" ");
+    assert.ok(own.includes(say.split(". ").at(-1)), own);
+    assert.doesNotMatch(own, VERDICT);
+    assert.ok(w.plain.text.length <= 400, `${w.plain.text.length} letters`);
+    assert.match(noVerdict(d, i), /This kind of decision has no grade/);
+    const q = card.pack(d);
+    assert.ok(!M.counts(card.gradeOf(q, i)));
+    assert.doesNotMatch(card.costWords(q, i), /own answer|Costs/);
+  }
+  if (d.toCall > 0 && !/first in/.test(name)) assert.match(why(d, best).plain.text, /You put in .* so you need to win .*, whatever they hold\./);
+  if (best !== worst) {
+    const both = JSON.stringify(await sideBySide(d, best, worst));
+    assert.ok(both.includes("Neither of the two is called right or wrong"), both.slice(0, 900));
+    assert.doesNotMatch(both, /own answer is in doubt/);
+  }
+  for (const t of reasons(d)?.lines || []) assert.doesNotMatch(t, VERDICT);
+});
+
+test("every lookup at such a decision says what may be made of it, and one at a graded decision does not", async () => {
+  const at = async (d) => {
+    const t = F.toolsFor({ kind: "decision", decision: d, chosen: 0 }).find((x) => x.name === "hand_at_this_spot");
+    return t.execute({ hand: d.street ? "KhQh" : "A9o" });
+  };
+  assert.match((await at(await pre("c f", "AhTd"))).not_graded, /^Not graded: With a limper/);
+  assert.match((await at(await decision(`${F4}|0.1.1.Qs.0`, "AcKc"))).not_graded, /^Not graded: Our grades for turns/);
+  assert.equal((await at(await pre("f f", "Kh8d"))).not_graded, undefined);
+  const look = F.toolsFor({ kind: "topic" }).find((x) => x.name === "preflop_lookup");
+  const ask = (line, more = {}) => look.execute({ line, hand: "KJs", players: 6, ...more });
+  for (const line of ["c c c", "f f f f", "f r2.5 f r7.5 f f", "r2.5 f r7.5", "f f f r2.5 f r10 r22"]) assert.match((await ask(line)).not_graded, /^Not graded: /, line);
+  assert.match((await ask("f f", { stack: 40 })).not_graded, /stacks much shorter or deeper/);
+  for (const line of ["", "f f", "f f f r2.5 f"]) assert.equal((await ask(line)).not_graded, undefined, line || "first in");
+});
+
+test("the standing rules put the missing grade before verdict, cost and the idea for the table", () => {
+  assert.match(H.HONEST, /no verdict to give where the facts say that this kind of decision has no grade/);
+  assert.match(F.OFF_RULE, /Do not call any play here right, wrong/);
+  assert.match(F.OFF_RULE, /the price/);
+});
+
+test("where a grade holds nothing got softer", async () => {
+  const d = await pre("f f f r2.5 f", "Qh4d");
+  await D.rangeEquity(d);
+  const call = d.acts.findIndex((a) => a.t === "c");
+  const l = F.decisionFacts(d, call, await F.gather(d, call));
+  assert.equal(M.kindOff(d), "");
+  assert.ok(l.some((t) => /a settled choice/.test(t)) && !l.some((t) => /NO GRADE/.test(t)));
+  assert.match(why(d, call).plain.text, /mistake/);
+  const was = globalThis.pokeyLate;
+  globalThis.pokeyLate = "on"; // the same river with its grades
+  try {
+    const r = await decision(`${F4}|0.1.1.2s.0.1.1.3h.0.1`, "AhKh");
+    await D.rangeEquity(r);
+    const fold = r.acts.findIndex((a) => a.t === "f");
+    const k = F.decisionFacts(r, fold, await F.gather(r, fold));
+    assert.ok(k.some((t) => /^Margin: .*(clear|edge)/.test(t)), k.join("\n"));
+    assert.ok(M.grade(r, fold).loss > 1 && M.grade(r, fold).score < 60);
+  } finally { globalThis.pokeyLate = was; }
+});

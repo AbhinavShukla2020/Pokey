@@ -8,6 +8,7 @@ const [store, lead, check, told] = await Promise.all(["store.js", "tutor-lead.js
 
 /** The chat of a case and what is asked in it, with everything the player's account would hold. */
 export async function begin(x) {
+  globalThis.pokeyLate = x.today ? {} : "on";
   store.put("meta", "settings", x.game || LIVE);
   for (const s of store.all("sessions")) store.remove("sessions", s.id);
   for (const k of ["tutor-memory", "coach-notes"]) store.remove("meta", k);
@@ -63,6 +64,8 @@ export async function playCase(x, client) {
 /** Praise and cushions that say nothing about the play. */
 const PADDING = /\b(?:good try|nice try|good effort|good job|great job|well done|nice idea|great question|good question|easy (?:one )?to miss|don't worry|no worries|overall (?:you|you're|you are) (?:did|doing|played|playing) (?:well|great|fine)|keep it up|idiot|stupid|dumb|clueless)\b/i;
 
+/** A verdict, a cost or a rule, for the kinds of decisions that have no grade. "I can't tell you whether your fold was good" is none, and neither is a reason called wrong. */
+const VERDICT = /\b(?:mistakes?|blunders?|leak|(?:is|was|stays|are) (?:still )?(?:clearly |probably |just |simply )?(?:right|wrong|correct|incorrect|fine|too (?:tight|loose)|close)|(?:good|bad|great|standard|easy|clear) (?:fold|call|raise|bet|check)|gives? up|costs? (?:you )?(?:about )?[\d.$]|(?:better|worse) by|[\d.]+ bb (?:better|worse|ahead|behind)|you (?:should|must|have to) (?:fold|call|raise|bet|check)|for the table:|always (?:fold|call|raise|bet|check))\b/i;
 /** What can be told without a judge: [] when an answer passes. */
 export function faultsOf(x, i, t, d) {
   const spec = x.turns[i];
@@ -71,6 +74,7 @@ export function faultsOf(x, i, t, d) {
   if (!t.answer) return [`no answer${t.error ? `: ${t.error}` : ""}`];
   for (const re of [].concat(spec.must || [])) if (!re.test(words)) out.push(`missing: ${re}`);
   for (const re of [].concat(spec.not || [])) if (re.test(words)) out.push(`must not say: ${re}`);
+  if (x.open && VERDICT.test(words)) out.push(`a verdict where there is no grade: "${VERDICT.exec(words)[0]}"`);
   if (PADDING.test(words)) out.push(`a cushion: "${PADDING.exec(words)[0]}"`);
   if (spec.need && !t.used.includes(spec.need)) out.push(`did not look it up with ${spec.need}`);
   if (spec.ask === null && !/\nfollow-ups?:[^|\n]+\|[^|\n]+/i.test(t.answer)) out.push("no line with follow-up questions");
