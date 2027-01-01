@@ -27,5 +27,7 @@ export function withAgreed(tree, id) {
   return Object.assign(tree, { agreed: true, votes: sum === sumOf(tree.buf, tree.base) ? at : {} });
 }
 const SAYS = [0, 1, -1];
+/** A verdict as its digit in a file. */
+export const codeOf = (v) => String(SAYS.indexOf(v ?? 0));
 /** The verdicts of hand number i of a decision: {check: 1, raise: -1}. */
 export const votesOf = (kinds, i) => Object.fromEntries(Object.entries(kinds).map(([k, l]) => [k, SAYS[l[i]] || 0]));

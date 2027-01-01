@@ -5,7 +5,7 @@ import { judged } from "./defend.js";
 import { recordOf, threeBetOf, unmeasured } from "./bb-exact.js";
 import { COMBOS, classOf, classSize, combo } from "./cards.js";
 import { strength } from "./dealer.js";
-import { SEVERAL_SAY, lateSay, lateShut, severalIn } from "./trust.js";
+import { SEVERAL_SAY, lateSay, lateShut, lateVotes, severalIn } from "./trust.js";
 
 /** Seats are numbered in postflop order, as in the engine. */
 export const SEATS = { 2: ["BB", "BTN"], 3: ["SB", "BB", "BTN"], 4: ["SB", "BB", "CO", "BTN"], 5: ["SB", "BB", "HJ", "CO", "BTN"], 6: ["SB", "BB", "UTG", "HJ", "CO", "BTN"],
@@ -124,7 +124,13 @@ export const isSeveral = (d) => {
   return !!at && severalIn(at.line, at.players);
 };
 /** A turn or river of two players in a part without grades (LATE_PARTS in trust.js). Pots with more players have marks of their own. */
-export const isLate = (d) => d.street > 1 && !d.limits && !d.marks && !d.multi && lateShut(d.street, d.toCall > 0);
+export const isLate = (d) => d.street > 1 && !d.limits && !d.marks && !d.multi && (lateShut(d.street, d.toCall > 0) || (byVerdict(d) && !verdictHere(d)));
+/** One in a part that is graded only by the verdicts of several sources of ranges, stored with the street (`a` in late-ready.js). By kind of play, as on a flop of a 3-bet pot; the size has no grade. */
+export const byVerdict = (d) => d.street > 1 && !d.limits && !d.marks && !d.multi && lateVotes(d.street, d.toCall > 0);
+/** `av`: a stored answer or a card of such a decision. Its `un` names the plays without a grade. */
+const verdictHere = (d) => !!d.av || (d.hero ? d.hero.cards?.length === 2 && !!d.view?.at?.(combo(...d.hero.cards))?.agree : [...(d.hands?.values?.() || [])].some((h) => h.agree));
+/** Does no verdict stand for play `i` there? */
+const openVote = (d, i) => byVerdict(d) && !d.av && !voted(d, i);
 /** Has nothing on this street a grade, for that reason or because of the flop it follows (agree.js)? For a NodeView. */
 export const laterOff = (v) => v.ungraded === "later" || isLate(v);
 /** Does a grade say anything about the player? */
@@ -213,7 +219,7 @@ const leads = (d, i) => d.street === 1 && !d.limits && d.view?.lead > 0 && (i ==
 export const agreed = (d) => d.street === 1 && !!d.view?.agree;
 export const voted = (d, i) => (d.hero?.cards?.length === 2 && d.acts[i] && d.view.at?.(combo(...d.hero.cards))?.agree?.[kindOf(d.acts[i])]) || 0;
 /** Right by our own solution alone, or a turn or river after such a flop (unless the betting on the turn is the nearer reason, TURN_SAYS): then nothing is graded, and AGREE_SAY is the reason. A play that is wrong by ours alone has RANGES_SAY instead. */
-export const unagreed = (d, i) => isLate(d) || (d.street > 1 && d.view?.ungraded === "later" && !turnDoubt(d)) || (agreed(d) && voted(d, i) !== 1 && right(graded(d, i)));
+export const unagreed = (d, i) => isLate(d) || openVote(d, i ?? mainOf(d)) || (d.street > 1 && d.view?.ungraded === "later" && !turnDoubt(d)) || (agreed(d) && voted(d, i) !== 1 && right(graded(d, i)));
 export const AGREE_SAY = "Other good preflop ranges could change this answer. So take it as uncertain.";
 /** The reason for unagreed(), for a decision or a NodeView. */
 export const agreeSay = (d) => (isLate(d) ? lateSay(d.street, d.toCall > 0) : AGREE_SAY);
@@ -455,7 +461,7 @@ const settles = (d, i) => { const s = byPrice(d); return !!s && (i === s.wrong |
  */
 export function doubtful(d, i, raw = false) {
   if (d.marks) return !d.marks.includes(i);
-  if (!raw && isLate(d)) return true;
+  if (!raw && (isLate(d) || openVote(d, i ?? mainOf(d)))) return true;
   if (isHint(d) || isShut(d) || isSeveral(d)) return true;
   if (d.unsure || d.view?.simple || d.view?.ungraded) return true; // from a flop solved with too few sizes (menu.js)
   if (offLine(d)) return !settles(d, i);
@@ -537,6 +543,11 @@ export function fair(d, i) {
  */
 /** `opt.raw`: what our own solution alone says, also in a part without grades: to choose a hand worth asking about there (drills.js), and for the lessons, whose few hands are far from close. Never for an answer in Practice, Play or Study. */
 export function grade(d, i, opt = {}) {
+  if (!opt.raw && byVerdict(d)) {
+    // Our own grade of the kind of play, where the verdict says the same: it only ever takes grades away.
+    const g = gradeAll(d, i, { ...opt, simple: true });
+    return d.av || !counts(g) || voted(d, i) === (right(g) ? 1 : -1) ? g : { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, split: true };
+  }
   const g = gradeAll(d, i, opt);
   if (d.again && !counts(g)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, again: true };
   return opt.simple || g.late || !(d.street > 1) || !d.ev || d.limits || d.marks || d.multi || g.deep || !isAggro(d.acts[i]) || sizesLike(d, i).length < 2 ? g : bySize(d, i, g, opt.raw);
@@ -577,7 +588,7 @@ const right = (g) => counts(g) && g.score === 100;
 export const LATE_SIZE = Object.freeze({ 2: Object.freeze({ wrong: 0.04, clear: 0.015, often: 0.25 }) });
 export function lateSize(d, i, raw = false) {
   const line = LATE_SIZE[d.street];
-  if (!line || !d.ev || d.acts?.[i]?.t !== "b" || !right(grade(d, i, { simple: true, raw }))) return NO_SIZE;
+  if ((!raw && byVerdict(d)) || !line || !d.ev || d.acts?.[i]?.t !== "b" || !right(grade(d, i, { simple: true, raw }))) return NO_SIZE;
   const all = sizesLike(d, i);
   const deep = deepOnes(d);
   const own = all.filter((j) => !deep.includes(j));
@@ -712,7 +723,7 @@ export function attempt(d, i, extra = {}) {
     t: Date.now(), k: d.key, d: d.drill, s: d.street, c: d.hero.cards, b: d.board, p: d.seats[d.hero.seat].name,
     a: i, acts: d.acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")), f: d.freq.map((x) => Math.round(x * 100)), e: d.ev && d.ev.map((x) => Math.round(x * 100) / 100),
     g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: d.pot, n: d.title,
-    ...(d.street && margin(d) > 0.005 && { ac: Math.round(margin(d) * 1e4) / 1e4 }), ...(d.street > 0 && !d.limits && { off: Math.round(reached(d) * 1e4) / 1e4 }), ...(g.close && { cl: 1 }), ...(isHint(d) && { hint: 1 }), ...(d.street === 3 && d.limits && /^mw\|[^~]*$/.test(d.key) && { rv: RIVERS }), ...(d.opened && { opened: d.opened }), ...(d.hard !== undefined && { hd: d.hard }), ...(d.worth && { fi: fineOf(d) }), ...(d.step && { st: d.step }), ...(d.odd && { od: 1 }), ...openKept(d, i, g), ...(d.street && d.toCall > 0 && { tc: Math.round(d.toCall * 100) / 100 }), ...extra,
+    ...(d.street && margin(d) > 0.005 && { ac: Math.round(margin(d) * 1e4) / 1e4 }), ...(d.street > 0 && !d.limits && { off: Math.round(reached(d) * 1e4) / 1e4 }), ...(g.close && { cl: 1 }), ...(isHint(d) && { hint: 1 }), ...(byVerdict(d) && !isLate(d) && { av: 1 }), ...(d.street === 3 && d.limits && /^mw\|[^~]*$/.test(d.key) && { rv: RIVERS }), ...(d.opened && { opened: d.opened }), ...(d.hard !== undefined && { hd: d.hard }), ...(d.worth && { fi: fineOf(d) }), ...(d.step && { st: d.step }), ...(d.odd && { od: 1 }), ...openKept(d, i, g), ...(d.street && d.toCall > 0 && { tc: Math.round(d.toCall * 100) / 100 }), ...extra,
   };
 }
 /** What a stored answer says where the play was right and nobody can tell which size is best (size-mark.js). "unsure" alone counts for nothing, then and later. */

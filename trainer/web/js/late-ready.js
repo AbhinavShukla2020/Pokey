@@ -9,6 +9,7 @@
 //   turned(perm, x)             {steps, c} in those suits
 //   nameOf(line, cards, path, hand)   one name for the same hand in any suits: cards of the board in order, path: actions
 //   packStreet() / openStreet() a street as text and back. listText() / openList() the same for the list
+import { codeOf, votesOf } from "./agree.js";
 import { COMBOS, combo, name, parse } from "./cards.js";
 import { json } from "./files.js";
 import { Near, Rows, flat, leads, runs, turnsOf, twins } from "./rows.js";
@@ -55,8 +56,20 @@ export function packStreet({ exploit, value, sum, nodes, why }) {
     const v = n.acts.map((_, i) => l.map((c) => ((x) => (x ? Math.max(-32767, Math.min(32767, Math.round(x.ev[i] * 100))) : NONE) & 0xffff)(n.hands.get(c))));
     for (const s of [8, 0]) for (const r of v) for (const x of r) out[o++] = (x >> s) & 255;
   }
-  return { e: exploit, v: value, w: sum, h: h.map(near), n: nodes.map((n) => [n.s.join("."), n.player, n.acts.map(({ t, to }) => (to === undefined ? t : t + to)).join(" ")]), d: text64(out), ...(why && { y: why }) };
+  return { e: exploit, v: value, w: sum, h: h.map(near), n: nodes.map((n) => [n.s.join("."), n.player, n.acts.map(({ t, to }) => (to === undefined ? t : t + to)).join(" ")]), d: text64(out), ...(why && { y: why }), ...votesText(nodes, h) };
 }
+/* `a`: the verdicts of several sources of starting ranges (bot/eval/LATE-RANGES.md), {decision as in `n`: {kind of play: one digit for each hand of the player who decides, in the order of `h`}}; digits as in agree.js.
+   What is missing has no grade. The switch in trust.js decides whether they are used. */
+function votesText(nodes, h) {
+  const a = {};
+  for (const n of nodes) {
+    const kinds = new Set([...n.hands.values()].flatMap((x) => Object.keys(x.agree || {})));
+    if (kinds.size) a[n.s.join(".")] = Object.fromEntries([...kinds].map((k) => [k, h[n.player].map((c) => codeOf(n.hands.get(c)?.agree?.[k])).join("")]));
+  }
+  return Object.keys(a).length ? { a } : {};
+}
+/** The same of a record, or nothing where a text is not as long as its list of hands: then none of it can be believed. */
+const votesIn = (x, h) => (x.a && Object.entries(x.a).every(([s, kinds]) => ((n) => n && Object.values(kinds).every((t) => typeof t === "string" && t.length === h[n[1]].length))(x.n.find((n) => n[0] === s))) ? x.a : {});
 
 /* ---------- the same as rows of plain numbers, for the hosted copy ---------- */
 
@@ -243,6 +256,7 @@ function openWhy(text, c, hands) {
 export function openStreet(x) {
   const h = handsOf(x);
   const b = bytesOf(x, h);
+  const votes = votesIn(x, h);
   let o = 0;
   const nodes = x.n.map(([s, player, acts]) => {
     const as = acts.split(" ").map((t) => (t.length > 1 ? { t: t[0], to: +t.slice(1) } : { t }));
@@ -258,7 +272,7 @@ export function openStreet(x) {
       const freq = as.map((_, k) => (k < a - 1 ? b[f + k * m + i] / 250 : 0));
       freq[a - 1] = Math.max(0, 1 - freq.reduce((y, z) => y + z, 0));
       const t = freq.reduce((y, z) => y + z, 0) || 1;
-      hands.set(c, { freq: freq.map((y) => y / t), ev: ev.map((y) => y / 100) });
+      hands.set(c, { freq: freq.map((y) => y / t), ev: ev.map((y) => y / 100), ...(votes[s] && { agree: votesOf(votes[s], i) }) });
     });
     const why = Object.entries(x.y || {}).filter(([k]) => k.split(":")[0] === s).map(([k, t]) => ((c) => [c, openWhy(t, c, h[1 - player])])(+k.split(":")[1]));
     return { s: s ? s.split(".").map(Number) : [], player, acts: as, hands, ...(why.length && { why: new Map(why) }) };
@@ -327,6 +341,11 @@ export function give(tree, streets, p) {
     const mine = g.nodes.map((n) => ({ ...n, hands: new Map([...n.hands].map(([c, h]) => [hold(p, c), h])), ...(n.why && { why: new Map([...n.why].map(([c, l]) => [hold(p, c), l.map((a) => ({ ...a, by: Object.fromEntries(Object.entries(a.by).map(([r, m]) => [r, new Map([...m].map(([x, v]) => [hold(p, x), v]))])) }))])) }) }));
     // What another hand of the same street brings along is kept, also where the street itself is there already and has been read.
     for (const n of mine) if (n.why) for (const o of [old?.nodes.find((q) => q.s.join() === n.s.join()), tree.cache.get([key, ...n.s].join("."))]) if (o) o.why = new Map([...(o.why || []), ...n.why]);
+    // The verdicts of one decision can stand in another record of the same solution.
+    if (old) for (const n of mine) for (const o of [old.nodes.find((q) => q.s.join() === n.s.join()), tree.cache.get([key, ...n.s].join("."))]) if (o) for (const [c, x] of n.hands) {
+      const y = x.agree && o.hands.get(c);
+      if (y && !y.agree && y.ev.join() === x.ev.join() && y.freq.join() === x.freq.join()) y.agree = x.agree;
+    }
     const more = old ? mine.filter((n) => !old.nodes.some((o) => o.s.join() === n.s.join())) : mine;
     if (old && !more.length) continue;
     tree.given.set(key, { ...g, nodes: [...(old?.nodes || []), ...more].sort((a, b) => a.s.length - b.s.length) });

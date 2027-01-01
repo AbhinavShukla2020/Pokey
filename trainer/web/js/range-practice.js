@@ -15,7 +15,7 @@ import { roughness } from "./tutor-facts.js";
 import { KINDS, MIX, manyOf, beside, blind, judge, levelOf, lineup, plain, telling } from "./range-score.js";
 import { keep, kept as past } from "./range-progress.js";
 import { sureEntry } from "./drills.js";
-import { onlySure, lateState } from "./trust.js";
+import { onlySure, lateOwn } from "./trust.js";
 import { deal, jobs, keyOf, potsOf, similarTo, spotAt, turnsOf, usable } from "./range-spots.js";
 import { explain } from "./range-words.js";
 import { styles } from "./range-style.js";
@@ -57,7 +57,7 @@ export async function show(el, opt = {}) {
   const back = h("button.btn.quiet.back", { type: "button", "aria-label": "Back", onclick: () => (opt.from ? history.back() : go("practice")) }, icon("M14.5 5.5L8 12l6.5 6.5"));
   const pots = potsOf(pool);
   const body = h("div.rp-body");
-  const turns = lateState("turn") !== "off"; // no turns while nothing on them has a grade
+  const turns = lateOwn("turn"); // no turns unless every hand on them can have a grade
   let street = opt.street === 2 && turns ? 2 : 1;
   const streets = turns && seg([[1, "Flop"], [2, "Turn"]], street, (v) => ((street = v), next()), "Which street");
   const picker = h("select.rp-pot", { "aria-label": "Which pot" });

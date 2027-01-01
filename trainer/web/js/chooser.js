@@ -13,7 +13,7 @@ import * as D from "./drills.js";
 import { narrow } from "./beginner.js";
 import { hasRanges } from "./range-spots.js";
 import { skillShut } from "./skill-card.js";
-import { SURE, onlySure, lateBack, lateState } from "./trust.js";
+import { SURE, onlySure, lateBack, lateOwn } from "./trust.js";
 
 const ONLY = (...ids) => (d) => ids.includes(d.id);
 /** One kind of decision: which drills belong together. `more()`: drills that are not in DRILLS. `find`: words a player may search by. */
@@ -69,7 +69,7 @@ export function chooser(o) {
     SCREENS.play && ["Play against bots", "A cash table for as long as you like", () => go("play"), "table game computer"],
   ].filter(Boolean);
   const skills = () => [
-    hasRanges(D.flops()) && ["Play the whole range", lateState("turn") === "off" ? "Bet, check or both, for every kind of hand you hold. On a flop, in a minute" : "Bet, check or both, for every kind of hand you hold. On a flop or a turn, in a minute", () => go("range"), "range paint build"],
+    hasRanges(D.flops()) && ["Play the whole range", !lateOwn("turn") ? "Bet, check or both, for every kind of hand you hold. On a flop, in a minute" : "Bet, check or both, for every kind of hand you hold. On a flop or a turn, in a minute", () => go("range"), "range paint build"],
     ["Think in ranges", "Questions about everything a player can hold", () => begin({ mode: "ranges", title: "Whole ranges" }), "range"],
     !narrow() && ["Which is the better call?", "Two hands in the same spot before the flop. Pick the one worth more", () => begin({ mode: "which-hand", title: "Which is the better call" }), "preflop compare two hands domination suited hard"],
     SCREENS.quickfire && ["Quickfire skill games", "Pot odds, outs, reading boards, against the clock", () => go("quickfire"), "odds equity math games"],

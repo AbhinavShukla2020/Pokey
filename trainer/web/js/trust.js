@@ -41,17 +41,23 @@ export const LATE_PARTS = Object.freeze({ turn: "off", open: "off", facing: "off
 /** The state of a part: of turns, of rivers with no bet to answer (`open`), of rivers facing a bet. Tests set `pokeyLate` to look at the others: one word for all, or the parts as above. */
 export const lateState = (part) => { const t = globalThis.pokeyLate; return (typeof t === "string" ? t : t?.[part]) ?? LATE_PARTS[part]; };
 export const partOf = (street, facing) => (street === 2 ? "turn" : street === 3 ? (facing ? "facing" : "open") : null);
+/** Is a part graded by our own solution alone, as before? What needs turns or rivers of every kind (the skill test, whole ranges, the starting check) waits for that. */
+export const lateOwn = (part) => lateState(part) === "on";
+/** Has a play on this street a grade only by the verdicts stored with it? */
+export const lateVotes = (street, facing) => street > 1 && lateState(partOf(street, facing)) === "agreed";
 /** Has nothing a grade on this street, with two players? */
 export const lateShut = (street, facing) => street > 1 && lateState(partOf(street, facing)) === "off";
 const LATE_NAMES = { turn: "turns", open: "rivers with no bet to answer", facing: "rivers facing a bet" };
 const PART_DRILLS = { turn: ["turn-barrel", "turn-defence", "turn-probe", "turn-again", "how-much"], open: ["river-bet", "river-bluff", "river-thin"], facing: ["river-call", "river-catch"] };
 /** The part a drill is about, or null. */
 export const drillPart = (id) => Object.keys(PART_DRILLS).find((p) => PART_DRILLS[p].includes(id)) || null;
-/** Is a drill closed for that reason? */
-export const drillShut = (id) => lateState(drillPart(id)) === "off";
+/** Is a drill closed for that reason? The one about sizes needs grades of its own: a verdict says nothing about the size. */
+export const drillShut = (id) => lateState(drillPart(id)) === "off" || (id === "how-much" && !lateOwn("turn"));
+/** Are its hands only those solved ahead, since any other has no verdict? */
+export const drillStored = (id) => lateState(drillPart(id)) === "agreed";
 const offNames = () => { const l = Object.keys(LATE_NAMES).filter((p) => lateState(p) === "off"); return !l.length ? "" : l.length === 3 ? "turns and rivers" : l.length === 2 && !l.includes("turn") ? "rivers" : l.map((p) => LATE_NAMES[p]).join(" and "); };
 /** Why such a decision has no grade. */
-export const lateSay = (street, facing) => `Our grades for ${LATE_NAMES[partOf(street, facing)]} are being checked again, so nothing is graded here.`;
+export const lateSay = (street, facing) => lateVotes(street, facing) ? "We grade a turn or river only where solves with several sets of starting ranges agree. This one has only been solved with ours, so nothing is graded here." : `Our grades for ${LATE_NAMES[partOf(street, facing)]} are being checked again, so nothing is graded here.`;
 /** Said once where a player looks for such drills, "" when none is closed. */
 export const lateBack = () => ((t) => t && `We are checking ${t} again. They come back when their grades hold.`)(offNames());
 

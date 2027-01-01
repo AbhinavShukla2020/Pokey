@@ -32,7 +32,7 @@ import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
-import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, checkedThree, onlySure, severalIn, sureLine, lateShut, lateState, lateBack, drillPart, drillShut } from "./trust.js";
+import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, checkedThree, onlySure, severalIn, sureLine, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
 import { loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
@@ -1389,6 +1389,8 @@ function bothAnswers(here, l, by, pull) {
   if (pull) for (const x of l) ((k) => (most[k] = (most[k] || 0) + pull(x)))(`${kind(x)} ${x.best}`);
   return (x) => ((k) => (Math.max(1, Math.min(all[`${kind(x)} check`] || 0, all[`${kind(x)} raise`] || 0)) ** 0.5 / some[k]) * (pull ? pull(x) * (some[k] / most[k]) ** (1 - DULLER) : 1))(`${kind(x)} ${x.best}`);
 }
+/** Is the play the solver makes most graded right, and some other one wrong? Without that a hand asks nothing. */
+const asksHere = (q) => ((l) => l.some((g) => g.score < 100) && ((g) => counts(g) && g.score === 100)(grade(q, mainPlay(q))))(q.acts.map((_, i) => grade(q, i)).filter(counts));
 /** The next of the hands solved ahead (late-ready.js) for this drill, or null where there is none for what is asked: then one is looked for and solved here, as ever.
  *  `wait(promise)` goes round whatever comes over the connection; `mine()` says once whether this hand is still wanted, and only then does it count as had (eitherDeal below). */
 async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
@@ -1399,7 +1401,7 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
   if (!all.length) return null;
   const had = hadNow();
   let again = false;
-  for (let go = 0; go < 12 && !opt.signal?.aborted; go++) {
+  for (let go = 0; go < (d.packed ? 30 : 12) && !opt.signal?.aborted; go++) {
     const by = new Map(flops().map((e) => [e.id, e]));
     let here = all.filter((x) => !x.off && by.has(x.f) && !had.has(x.name) && dealtAt(by.get(x.f), tableNow()));
     if (!here.length && d.packed) {
@@ -1443,6 +1445,10 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
       const l = q && lookOf(q);
       if (!q || (!d.sizes && (l.best !== x.best || !l.clear || (l.trivial && !x.easy) || (d.picks && Object.keys(d.even[q.toCall > 0 ? "facing" : "own"]).some((k) => k !== l.best && l.marks[k] !== false))))) {
         x.off = true; // it no longer is what it was when it was solved: the flop or the rules are newer
+        continue;
+      }
+      if (drillStored(d.id) && !asksHere(q)) {
+        x.off = true;
         continue;
       }
       if (d.sizes) {
@@ -1552,6 +1558,9 @@ for (const d of [...ALL, ...LATE]) {
   else if (d.least) Object.defineProperty(d, "available", { get: () => bigNow() !== false, enumerable: true }); // unknown until the charts have loaded; make() waits for them
   else if (d.lines) d.available = d.lines.length > 0;
   else if (drillPart(d.id)) {
+    // Graded only by stored verdicts ("agreed"): then all its hands are those solved ahead, as in the drills that never had others.
+    const own = !!d.packed;
+    Object.defineProperty(d, "packed", { get: () => own || (onlySure() && drillStored(d.id)), enumerable: true });
     // Closed by LATE_PARTS in trust.js, but for who asks for every kind of spot: who does gets these without a grade. But which size is right can only be asked where a size has a grade.
     const shut = () => (onlySure() || d.sizes) && drillShut(d.id);
     Object.defineProperties(d, { available: { get: () => !shut() && (d.packed ? readyIds().has(d.id) : !known || sidesNow(d).length > 0), enumerable: true }, error: { get: () => (shut() ? lateBack() : undefined), enumerable: true } });
@@ -1572,7 +1581,7 @@ for (const d of [...ALL, ...LATE]) {
     const d = ALL.find((x) => x.id === id);
     const { plan } = d;
     const flop = { ...plan, street: [1] };
-    Object.defineProperty(d, "plan", { get: () => (onlySure() && lateShut(2) ? flop : plan), enumerable: true });
+    Object.defineProperty(d, "plan", { get: () => (onlySure() && !lateOwn("turn") ? flop : plan), enumerable: true });
   }
   // One kind of 4-bet pot is graded, CO against BTN. By the charts it comes up in 0.10% of hands, the graded 3-bet pots together in 1.76%; times the pot that is a tenth of their weight (bot/eval/FOURBET-AGREE.md).
   const four = ALL.find((x) => x.id === FOUR);
@@ -1710,8 +1719,8 @@ export function sureOf(s) {
 }
 /** What a player is told about that before the drill begins, "" when there is nothing to say. */
 /** Does a description ask for nothing but a street without grades (LATE_PARTS in trust.js)? */
-const specShut = (s) => ({ turn: ["turn"], river: { check: ["open"], bet: ["facing"], raise: ["facing"] }[s?.facing] || ["open", "facing"] })[s?.street]?.every((p) => lateState(p) === "off") || false;
-export const sureSays = (sure, spec) => (specShut(spec) ? `${lateBack()} Until then you see the solver's play after your answer, without a grade.` : !onlySure() || sure === "all" ? "" : sure === "none" ? "These spots are not among the most reliable ones. Our answers there are rougher." : "Only the most reliable spots of this drill are dealt.");
+const specShut = (s) => ({ turn: ["turn"], river: { check: ["open"], bet: ["facing"], raise: ["facing"] }[s?.facing] || ["open", "facing"] })[s?.street]?.every((p) => !lateOwn(p)) || false;
+export const sureSays = (sure, spec) => (specShut(spec) ? `${lateBack() || "We grade a turn or river only where we have solved it with several sets of starting ranges, and these are not."} Until then you see the solver's play after your answer, without a grade.` : !onlySure() || sure === "all" ? "" : sure === "none" ? "These spots are not among the most reliable ones. Our answers there are rougher." : "Only the most reliable spots of this drill are dealt.");
 
 /** Check a drill description and fill in what follows from it. `error` says in words what is wrong. */
 export function validateSpec(input) {

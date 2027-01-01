@@ -3,7 +3,7 @@
 // right; and turns and rivers after it were graded on ranges built from it. They stay stored, but count for nothing.
 // The same goes for answers from Practice on streets that were graded once and are not any more (DOUBT in multiway-lib.js).
 // And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for turns and rivers graded before LATE_LINE.
-import { lateShut, otherSize, severalIn, usualRaise } from "./trust.js";
+import { lateShut, lateVotes, otherSize, severalIn, usualRaise } from "./trust.js";
 import { recordOf, threeBetOf } from "./bb-exact.js";
 import { GRADES, LEVEL, RIVERS, RIVER_RIGHT, SEATS, counts, grade, kindOf, lateLine, readAct, readPreKey, tooFine } from "./model.js";
 import { leadFromKey, shutKey, wrongFromKey } from "./menu.js";
@@ -108,8 +108,8 @@ export const riversKept = (store) => riversToday([...store.all("sessions").flatM
  * answer. Where it could have been a number that is not graded, the answer is left out.
  */
 export const noLonger = (a) => lateGone(a) || sixth(a);
-/** An answer on a turn or river with two players, in a part without grades (LATE_PARTS in trust.js). */
-export const lateGone = (a) => a?.s > 1 && !(a.np > 2) && !/^mw/.test(a.k || "") && lateShut(a.s, faced(a.acts || []));
+/** An answer on a turn or river with two players, in a part without grades (LATE_PARTS in trust.js), or given before the verdicts that grade it now (`av`, attempt() in model.js). */
+export const lateGone = (a) => a?.s > 1 && !(a.np > 2) && !/^mw/.test(a.k || "") && ((facing) => lateShut(a.s, facing) || (lateVotes(a.s, facing) && !a.av))(faced(a.acts || []));
 const sixth = (a) => several(a) || fifth(a);
 /** An answer before the flop with a limper or a caller in the pot, from before those had no grade (bot/eval/PREFLOP-AGREE.md). */
 export const several = (a) => { const x = a?.s ? null : readPreKey(a?.k); return !!x && severalIn(x.line, x.players); };

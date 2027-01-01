@@ -11,7 +11,7 @@
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { sum } from "./util.js";
-import { drillShut } from "./trust.js";
+import { lateOwn } from "./trust.js";
 import { byKind, counts, grade, kindOf, mainOf, margin, wrongLine, price } from "./model.js";
 
 export const isBeginner = () => settings().beginner === true;
@@ -32,7 +32,7 @@ export const figures = () => (isBeginner() ? chosen("showEv") === true : setting
 export const [NEED, OF] = [10, 12];
 const CHART = 0.8;
 /** While any of these turns or rivers has no grades (LATE_PARTS in trust.js) the second and third step do without them all. */
-const LATER = ["turn-defence", "river-call", "turn-barrel", "river-bet"].some(drillShut);
+const LATER = !["turn", "open", "facing"].every(lateOwn);
 /**
  * `lead`: after the flop the best play is ahead of every other one by this share of the pot at least. Flop bets of one's own come last on purpose: on most
  * flops betting and checking are nearly as good, and with the few clear hands the answer would be "bet" every time in one seat and "check" in the other.

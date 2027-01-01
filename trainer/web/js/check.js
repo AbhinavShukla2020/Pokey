@@ -11,10 +11,10 @@ import { settings } from "./settings.js";
 import { pokerTable } from "./table.js";
 import { nextQuestion } from "./lesson-spots.js";
 import { prettyAll } from "./cards.js";
-import { drillShut } from "./trust.js";
+import { lateOwn } from "./trust.js";
 
 /** Before the flop, on it and, where they have grades, on the turn and river; to bet and facing a bet; every kind has clear answers only. */
-const SHUT = ["turn-barrel", "turn-defence", "river-call", "river-bet"].some(drillShut); // no grades on a turn or river (LATE_PARTS in trust.js): other spots take those places
+const SHUT = !["turn", "open", "facing"].every(lateOwn); // not every turn and river has grades (LATE_PARTS in trust.js): other spots take those places
 export const SPOTS = [
   { drill: "open", name: "Opening the pot", from: [{ line: "f" }, { line: "f f" }, { line: "f f f" }] },
   { drill: "cbet-ip", name: "Betting the flop", from: [{ spot: "srp", node: "cbet" }] },
