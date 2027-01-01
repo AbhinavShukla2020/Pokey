@@ -49,8 +49,9 @@ It is *wrong* if the app says so, it loses at least 3% of the pot there, and in 
 
 **Decided on January 1, 2027, before any of them was trained and before any flop was solved:** `long`, `s102` and `s103` are trained again, since the old charts were deleted. In this test these names mean **new trainings of the same kind, not the charts of the 3-bet test**.
 
-**How they are trained**: program of 91bc2f6 (`pokey-bot train --minutes N --seed S --out FILE`, threads by a one-line change), card groups `bot/data/cache/buckets-v1.bin`, 2 threads. `long`: seed 101, stopped at 187 million deals (9 minutes). `s102`: seed 102, 24 minutes, 84 million.
-`s103`: seed 103, 24 minutes, 164 million. Threads make each run a little different, so these are new trainings of the same kind and the result has to say so. **The first run of each seed counts, whatever its ranges look like**; none is done again or swapped for its ranges or results.
+**How they are trained**: program of 91bc2f6 (`pokey-bot train --minutes N --seed S --out FILE`, threads by a one-line change), card groups `bot/data/cache/buckets-v1.bin`, 2 threads, by `fourbet-agree/train.py`, one after the other.
+`long`: seed 101, `--minutes 34`, ended at the first save (every 40 rounds) with at least 187 million deals, and where that is not reached, at its 34 minutes. `s102` and `s103`: seeds 102 and 103, 24 minutes each, however many deals that gives (84 and 164 million the first time).
+It is held while the Mac is hot or short of memory; its clock runs on, so a long hold makes a shorter training, which is then said. Threads make each run a little different in any case. **The first run of each seed counts, whatever its ranges look like**; none is done again or swapped for its ranges or results.
 Beside them it is printed how much they have in common with the old ones in the 3-bet pots. Save the charts in `bot/data/cache/`, not in a temporary folder.
 
 **`gtopen`**: the game is the one of the 3-bet pots, and its 4-bets are to 22 and 18 bb, as here. The folder of the user's GTOpen is not needed for the data, but its server is.
