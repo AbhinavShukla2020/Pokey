@@ -71,6 +71,9 @@
 .pr-spot:has(b:only-child),.pr.done .pr-spot:has(.num){flex-wrap:wrap}.pr-sum{display:flex;flex-wrap:wrap;gap:16px 40px;margin-bottom:28px}.pr-sum b{display:block;font:800 46px/1 var(--disp)}.pr-sum span{color:var(--soft);font-size:15px}.pr-sum>div:first-child b{font-size:84px}.pr-sum{align-items:end}
 .pr-table>div{display:grid;grid-template-columns:minmax(0,1fr) auto 40px;gap:14px;border-bottom:1px solid var(--line);padding:10px 0}.pr-table b{text-align:end}
 .pr.over .pr-dock>*{max-width:none}.pr.over .pr-dock{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pr-ten{display:grid;gap:2px;justify-items:center;align-content:center;text-align:center;line-height:1.2}.pr-ten small{font-weight:500;font-size:14px;opacity:.75}.pr-askmiss p,.pr-notes p{margin:0}
+@media(min-width:761px){.pr.over .pr-dock:has(.pr-ten){grid-template-columns:minmax(0,1.7fr) repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.pr.over .pr-dock .pr-ten.main{grid-column:1/-1}.pr.over .pr-dock:has(.pr-ten.main) .btn:not(.pr-ten){min-height:44px;padding-block:4px;font-size:16px;line-height:1.2}}
 @media(min-width:981px){body.tutor-on{--side:322px}.pr-big{min-height:250px}}
 @media(min-width:981px) and (max-width:1500px){.tutor-on .pr-side{padding-inline:18px}.tutor-on .pr-tools .btn{font-size:14px;padding-inline:4px}.tutor-on .pr-stats :is(.pr-lost,small){display:none}.tutor-on .pr-fb .seg button{font-size:14px;padding-inline:5px}.tutor-on .bignums dd{font-size:28px}.tutor-on .pr-next kbd{display:none}.tutor-on :is(.pr-dock,.hm-dock) .acts{gap:6px;grid-template-columns:repeat(auto-fit,minmax(72px,1fr))}.tutor-on .hm-dock:has(.told){grid-template-columns:minmax(0,1fr) 104px}}
 @media(min-width:1700px){:root{--side:480px}}

@@ -3,7 +3,7 @@
 //
 //   coachPanel(ctx, {score, auto, onMatch})  -> {el, stop()}   ctx as for the tutor ({kind: "decision", decision, chosen});
 //                                      onMatch() deals a spot like this one, and brings "Check that I understood"
-//   sessionPanel(all, {onTen, list}) -> {el, stop(), ideas}   after a run: what cost most, the hand that shows it, ten hands on it. Without Claude and unasked;
+//   sessionPanel(all, {onTen | tenBelow, list}) -> {el, stop(), ideas, ten: what those ten hands are, whose button is the caller's with tenBelow}   after a run: what cost most, the hand that shows it, ten hands on it. Without Claude and unasked;
 //                                      onTen({spec} | {drill}) deals them, list([entry]) draws a hand that opens again on tap
 //
 // The player's Claude allowance is theirs: nothing is asked for a spot they leave within two seconds, one request
@@ -327,7 +327,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
 /* ---------- after a run ---------- */
 
 /** `habit`: what the screen names above (habitOf() or leanOf() in lean.js): no other problem is named under it, and the hands to train are its own. `lean`: what lean.js says about the player on these streets; nothing is praised then that it speaks against. */
-export function sessionPanel(all, { onTen, list, lean = null, habit = null } = {}) {
+export function sessionPanel(all, { onTen, tenBelow, list, lean = null, habit = null } = {}) {
   const r = review(all, lean, habit);
   if (!r.n) return { el: h("div"), stop() {}, ideas: [] };
   const kept = remember(r);
@@ -344,7 +344,7 @@ export function sessionPanel(all, { onTen, list, lean = null, habit = null } = {
   const [top, next] = r.ideas;
   let ten = null;
   try {
-    ten = (top || r.same) && onTen ? tenFor(top || r.same, drills) : null;
+    ten = (top || r.same) && (onTen || tenBelow) ? tenFor(top || r.same, drills) : null;
   } catch {
     // An odd stored hand costs the button, never the summary.
   }
@@ -354,12 +354,12 @@ export function sessionPanel(all, { onTen, list, lean = null, habit = null } = {
         : h("p", r.same?.most ? "The habit you just read about is what to work on. It is also what cost most." : habit ? "What stands above the score is what to work on. The single mistakes come after it." : lean ? `How often you ${lean.act} is the thing to work on, not a single hand.` : r.good < r.n ? "Some answers were wrong, but they have nothing in common." : `Nothing wrong in this run.${r.n < FEW ? ` ${r.n} ${r.n === 1 ? "spot is" : "spots are"} too few to prove that you play this well.` : ""}`),
     r.well.length > 0 && h("ul.co-well", r.well.map((t) => h("li", icon("check"), h("span", worded(t))))),
     top && ((t) => t && h("p.soft", t))(howSure(r)),
-    ten && h("div.co-ten", h("button.btn.main", { type: "button", onclick: () => onTen(ten) }, "Ten hands on exactly this"), h("p.soft", worded(ten.say || `From the drill "${drills.drill(ten.drill).name}".`))),
+    ten && onTen && h("div.co-ten", h("button.btn.main", { type: "button", onclick: () => onTen(ten) }, "Ten hands on exactly this"), h("p.soft", worded(ten.say || `From the drill "${drills.drill(ten.drill).name}".`))),
     all.some((e) => e.g.score < 100) && h("div.wrap", h("button.btn.small", { type: "button", onclick: () => import("./tutor-review.js").then((m) => m.openReview(m.fromRun(all), { title: "Your last practice run" })) }, "Talk through the costliest")),
     kept && h("p.soft", h("small", "The tutor will remember this. You can delete it on the Tutor screen.")),
     part.el);
   if (isBeginner()) explainWords([...el.querySelectorAll(".co-idea p,.co-tip")]);
-  return { el, stop: part.stop, ideas: r.ideas };
+  return { el, stop: part.stop, ideas: r.ideas, ten };
 }
 /** What cost most: the idea and why it costs, what to ask next time, and the one hand that shows it. The figures come last. */
 function lookAt(r, top, next, list) {
