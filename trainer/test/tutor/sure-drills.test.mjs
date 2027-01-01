@@ -20,11 +20,11 @@ const none = { leaks: [], signs: [], hands: 0, byStreet: [], byPosition: [] };
 test("what Claude may suggest is sure; the rest is listed for requests only", async () => {
   const [a, b] = (await helpFor({ kind: "topic" })).split("never suggest one yourself");
   for (const id of ["bb-defend", "cbet-ip", "river-bet", "3bet-pots", "4bet-pots"]) assert.ok(a.includes(`${id} (`), id);
-  for (const id of ["vs-open", "vs-4bet", "squeeze", "mw-bet"]) assert.ok(!a.includes(`${id} (`) && b.includes(`${id} (`), id);
+  for (const id of ["vs-open", "vs-4bet", "mw-bet"]) assert.ok(!a.includes(`${id} (`) && b.includes(`${id} (`), id);
 });
 
 test("a drill asked for by name opens", async () => {
-  for (const id of ["vs-4bet", "squeeze", "mw-bet"]) {
+  for (const id of ["vs-4bet", "mw-bet"]) {
     let to;
     const r = await CARDS.drill({ id }, {}, { go: (...x) => (to = x) });
     assert.match(r.say, /^A link to the drill/);

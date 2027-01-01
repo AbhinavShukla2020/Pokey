@@ -119,7 +119,7 @@ const settingsPart = () => [
     toggle("showEv", "Show values", "What each action is worth", undefined, figures),
     toggle("askConfidence", "Ask how sure you are", "Finds the wrong ideas you trust most"),
     // Which spots count is decided in trust.js; the list of drills has to follow the answer.
-    toggle("allSpots", "Every kind of spot", "Off: only spots where our answers are most reliable. On: also raises you face or call outside the big blind, re-raised pots, limpers and three or more players, where they are rougher.", () => import("./drills.js").then((m) => m.offer())),
+    toggle("allSpots", "Every kind of spot", "Off: only spots where our answers are most reliable. On: also raises you face or call outside the big blind, re-raised pots, and three or more players after the flop, where they are rougher.", () => import("./drills.js").then((m) => m.offer())),
     h("button.mo-row.mo-to", { type: "button", onclick: () => go("practice", { door: "options" }) }, name("Your reason first, and spots per run", "These two are set on the Practice page"), icon("next")),
   ),
   group("tutor", "The tutor", SAYS.tutor,
