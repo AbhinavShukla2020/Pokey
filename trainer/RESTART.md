@@ -19,7 +19,7 @@ The live site is a hosted copy of what is committed here: version `1798800428-0d
 | Flop bet sizes | "fine" or "too big" only, in the pots that passed |
 | Turn, two players | wrong from 4% of the pot; bet sizes graded |
 | River, two players | right only if the kind of play is made 30% of the time, wrong from 12% of the stake; no grade after a turn that the first player bet; no size grades |
-| Flops of 3-bet pots | a blind reraised: graded where all sets of ranges agree (`bot/eval/THREEBET-AGREE.md`). Reraised in position: failed the same test, not graded. Turns and rivers: not graded, test planned in `THREEBET-TURNS.md`. 4-bet pots: test in `FOURBET-AGREE.md` |
+| Flops of 3-bet pots | a blind reraised: graded where all sets of ranges agree (`bot/eval/THREEBET-AGREE.md`). Reraised in position: failed the same test, not graded. Turns and rivers: not graded, test planned in `THREEBET-TURNS.md`. 4-bet pots: CO against BTN graded by the same rule, BTN against BB failed, all others untested and not graded (`FOURBET-AGREE.md`) |
 | Three-way flops | only big mistakes are marked, on a few flops, where two solutions agree |
 | Turns with three or more players | hidden and not graded |
 | Rivers with three or four players | graded, unsteady marks taken off |
