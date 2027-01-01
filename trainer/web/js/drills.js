@@ -463,7 +463,7 @@ async function preflopDeal(what, opt) {
     const w = pf.grid.map((q, k) => {
       const fr = reach[k] >= 0.03 && gridFreq(pf, k);
       // Hands where the chart contradicts itself are noise, and nobody should be graded by that.
-      if (!fr || outOfOrder(pf, k) !== null || aloneOf({ key: at.k, line, acts: pf.acts }) || ((only || recordOf({ key: at.k, line, acts: pf.acts, c: COMBOS[classCombos(k)[0]] })?.three) && !mayDeal({ key: at.k, line, acts: pf.acts, c: COMBOS[classCombos(k)[0]] })) || (hands && !classCombos(k).some((c) => hands(COMBOS[c], [])))) return 0;
+      if (!fr || outOfOrder(pf, k) !== null || aloneOf({ key: at.k, line, acts: pf.acts, c: COMBOS[classCombos(k)[0]] }) || ((only || recordOf({ key: at.k, line, acts: pf.acts, c: COMBOS[classCombos(k)[0]] })?.three) && !mayDeal({ key: at.k, line, acts: pf.acts, c: COMBOS[classCombos(k)[0]] })) || (hands && !classCombos(k).some((c) => hands(COMBOS[c], [])))) return 0;
       reached = true;
       if (gone(`${preKey(line, stack, n)}:${className(k)}`)) return 0;
       const want = wanted(opt.tells, at, { cards: COMBOS[classCombos(k)[0]], freq: fr, ev: null, hard: hard[k] });
