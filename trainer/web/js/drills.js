@@ -482,6 +482,11 @@ async function preflopDeal(what, opt) {
     if (d && ((go > 12 && !only) || !doubtful(d))) return Object.assign(d, { hard: hard[k] }); // nobody learns from an uncertain answer
   }
   if (opt.hard && reached) throw spent();
+  // A drill may have fewer hands than are kept apart (against a 3-bet there are 34): then those that are longest ago come again, or a run would end there for good.
+  if (reached && opt.avoid?.size) {
+    const d = await preflopDeal(what, { ...opt, avoid: new Set([...opt.avoid].slice(Math.ceil(opt.avoid.size / 2))) });
+    return d && Object.assign(d, opt.avoid.has(d.sig) && { before: true });
+  }
   throw new Error(hands && !reached ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
 }
 
