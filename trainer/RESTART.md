@@ -51,9 +51,9 @@ None of them was seen to break the app, lose practice history or give a wrong gr
 
 * **Study:** a strategy set by hand is not kept in a saved spot or over a reload, and nothing says so. Reloading the custom solver opens Study's front page; a solve under way is lost.
 * **Bot table:** about half of the flop decisions get no grade. These are the limits of what is stored.
-* **Practice:** "River: bet a medium hand for value" and the re-tests of thin river bets find few hands. A missed first flop bet out of position mostly comes back with the same answer, since few such flops are stored.
+* **Practice:** "River: bet a medium hand for value" has few hands. After a missed turn of a 3-bet pot that was played on, nothing like it is on hand without a solve.
 * **Replay under an answer on a low phone table** (360 wide, or 390x664; also eight seats at 390x844): in 0.1% to 3.5% of the steps a bet moves to another free place when the pot gets longer, or lies nearer to a neighbour.
-* **Dollars at $2/$5:** the words round a bet to 0.1 bb first, the table does not, so "raises to $110" can stand beside $109 on the table.
+* **Dollars inside an explanation** are still rounded to 0.1 bb first and can be $1 beside the button. Everywhere else the amounts are exact (`test/practice/amounts.test.*`).
 * **Outside the reliable spots,** facing a 3-bet: hands that the chart always folds (KTo, JTo, A5o) keep the chart's own grade, which no solved flop backs.
 * **Old cards of three-way rivers:** a bet of the wrong size can still read "Bet: right" in one narrow case (`grade(d, i, {simple: true})`). Such hands are not dealt any more.
 * **Tests that fail now and then:** `practice/practice-phone`, `study/screen` at 1280. `tutor/eval`, `lookups` and `material` need `npm ci` in `trainer/server`. A full run skips the browser tests in `test/phone` except `webkit`: run `packs` and `own-flop-phone` by hand.

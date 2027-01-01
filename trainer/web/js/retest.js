@@ -172,7 +172,7 @@ export function layout(id, random = Math.random) {
     const j = Math.floor(random() * (i + 1));
     [order[i], order[j]] = [order[j], order[i]];
   }
-  return { drills: dealt(x), order, wants: (kind) => (h) => (kind === "other" ? +worth(x, h).other : worth(x, h).tell) };
+  return { drills: dealt(x), order, wants: (kind) => Object.assign((h) => (kind === "other" ? +worth(x, h).other : worth(x, h).tell), { stock: true }) }; // `stock`: hands solved ahead will do (readyTelling in drills.js)
 }
 
 /* ---------- in words ---------- */

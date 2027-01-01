@@ -567,7 +567,7 @@ export const turnName = (board) => canon(board.slice(0, 6)) + canon(board.slice(
 /** Is the way to this flop one the solver is sure of? Told at six seats where that can be done, since the rule is about those. */
 const sureFlop = (e) => ((x) => sureLine(x.line, { n: x.players, flop: true, stack: depthOf(x) }))(tellAt({ who: "", seats: [], ...e }, 6) || e);
 /** Is it one whose verdicts several solutions agree on (agree.js)? */
-const agreedFlop = (e) => hasAgreed(e.base || e.id);
+const agreedFlop = (e) => hasAgreed(e.base || (e.live && libraryId(e)) || e.id); // one read back from a stored answer has no name of the library with it
 /** A flop after a 3-bet that may be called with too many hands. Where the verdicts come from several solutions, that is settled. */
 const looseFlop = (e) => loosely(e.line, e.players) && !agreedFlop(e);
 /** The same for a drill: that on 3-bet pots goes by those, all others by the way to the flop. */
@@ -1220,9 +1220,68 @@ export async function readyPlace(d, opt = {}, ids = [d.id]) {
   const x = pick(places);
   return fromReady(by.get(x.f), x, d.id, opt, false).catch((e) => (e.missing ? null : Promise.reject(e))); // no connection: no question
 }
+/** The board of a hand solved ahead: the flop `entry` and the cards on the way. */
+const readyBoard = (x, entry) => parse(entry.board + x.steps.filter((s) => typeof s === "string").join(""));
+/** What can be dealt now of the hands solved ahead for this drill, never one the player has had: [{x, entry: its flop, board}]. Those on a flop that was not dealt lately, if there are any. */
+async function readyLeft(id, opt, ok, wait = (p) => p) {
+  const by = new Map(flops().map((e) => [e.id, e]));
+  const l = readyFor(await wait(readyList()), id).flatMap((x) => {
+    const entry = by.get(x.f);
+    if (x.off || !entry || hadNow().has(x.name) || !dealtAt(entry, tableNow())) return [];
+    const y = { x, entry, board: readyBoard(x, entry) };
+    return ok(y) ? [y] : [];
+  });
+  const isNew = unseen(l.map((y) => y.entry), opt.flops);
+  const fresh = l.filter((y) => isNew(y.entry));
+  return fresh.length ? fresh : l;
+}
+/** One of these, dealt as readyDeal does, or null. `ok(decision)` has the last word. */
+async function readyOne(l, id, opt, ok, wait = (p) => p, mine = () => true) {
+  for (const { x, entry } of shuffled(l).slice(0, 8)) {
+    if (opt.signal?.aborted) throw new Error("cancelled");
+    try {
+      const q = await fromReady(entry, x, id, opt, undefined, wait);
+      const look = q && lookOf(q);
+      if (!q || look.best !== x.best || !look.clear) x.off = true;
+      else if (ok(q)) {
+        if (!mine()) return null;
+        hadNow().add(x.name);
+        return withLook(Object.assign(q, { ready: true, pack: x, ...(isException(q) && { odd: true }) }), opt, null);
+      }
+    } catch (e) {
+      if (opt.signal?.aborted) throw new Error("cancelled");
+      if (e.missing || e.lost) return null;
+      x.off = true;
+    }
+  }
+  return null;
+}
+const shuffled = (l) => l.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+/**
+ * For a re-test (`opt.tells`, retest.js): a hand solved ahead that says something about the habit. Searching for one here takes a solve for each place, and few rivers have a check that costs enough to be called wrong.
+ * What its plays cost is only known with its file, so the list is first looked through as if every wrong play cost a lot, and then the hand itself has to do.
+ */
+async function readyTelling(d, opt, wait, mine) {
+  const acts = (d.plan.facing === "check" ? ["x", "b5"] : ["f", "c", "r15"]).map(readAct);
+  const ask = (at, h) => wanted(opt.tells, at, h) > 0;
+  const might = ({ x, board }) => ask({ s: d.street, k: x.f, n: "", b: board, acts, pot: 10, ac: 0, tc: acts.length > 2 ? 5 : 0 }, { cards: COMBOS[x.c], freq: acts.map((a) => +(KIND(a) === x.best)), ev: acts.map((a) => (KIND(a) === x.best ? 0 : -3)) });
+  const does = (q) => !isException(q) && ask({ s: q.street, k: q.entry.id, n: q.title, p: q.seats[q.hero.seat].name, b: q.board, acts: q.acts, pot: q.pot, ac: margin(q), tc: q.toCall }, { cards: q.hero.cards, freq: q.freq, ev: q.ev, hard: q.hard });
+  return readyOne(await readyLeft(d.id, opt, might, wait), d.id, opt, does, wait, mine);
+}
+/**
+ * With no bet yet: a weight for each of `l`, so that what kind of hand it is does not give the answer away. Rivers once had nothing but bets among the hands that missed and nothing but checks among the strong ones
+ * (bot/eval/FIRST-TO-ACT.md). Within a kind both answers are as likely, and a kind counts by the answer it has fewer of among all that are left (`here`). One with a single answer left still comes now and then.
+ */
+function bothAnswers(here, l, by) {
+  const kind = (x) => (x.kind ??= handKind({ s: 2, c: COMBOS[x.c], b: readyBoard(x, by.get(x.f)) }));
+  const tally = (list) => list.reduce((m, x) => ((m[`${kind(x)} ${x.best}`] = (m[`${kind(x)} ${x.best}`] || 0) + 1), m), {});
+  const [all, some] = [tally(here), tally(l)];
+  return (x) => Math.max(1, Math.min(all[`${kind(x)} check`] || 0, all[`${kind(x)} raise`] || 0)) ** 0.5 / some[`${kind(x)} ${x.best}`];
+}
 /** The next of the hands solved ahead (late-ready.js) for this drill, or null where there is none for what is asked: then one is looked for and solved here, as ever.
  *  `wait(promise)` goes round whatever comes over the connection; `mine()` says once whether this hand is still wanted, and only then does it count as had (eitherDeal below). */
 async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
+  if (opt.tells?.stock && d.street > 1 && !d.sides && !d.packed && !opt.clear && !isBeginner()) return readyTelling(d, opt, wait, mine);
   if (!(d.street > 1) || d.sides || (!d.packed && (opt.tells || opt.clear || isBeginner()))) return null;
   const some = opt.hard && d.onHard;
   const all = (some || ((l) => l))(readyFor(await wait(readyList()), d.id));
@@ -1258,7 +1317,8 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
     const fresh = l.filter((x) => isNew(by.get(x.f)));
     if (fresh.length) l = fresh;
     const seat = (x) => seatName(dealtAt(by.get(x.f), tableNow()), x.p);
-    const x = l[draw(l.map((y) => (opt.tend ? (y.best === opt.tend ? 0.5 : 2) : 1) * (opt.pos?.[seat(y)] ?? 1)))];
+    const even = d.plan.facing === "check" && !d.picks && !d.sizes ? bothAnswers(here, l, by) : () => 1;
+    const x = l[draw(l.map((y) => even(y) * (opt.tend ? (y.best === opt.tend ? 0.5 : 2) : 1) * (opt.pos?.[seat(y)] ?? 1)))];
     if (some) aim = x.hard ? "hard" : "twin";
     try {
       const q = await fromReady(by.get(x.f), x, d.id, opt, undefined, wait);
@@ -1915,6 +1975,29 @@ async function moved(a, was, opt) {
   }
   return turn ? neighbour(a, was, opt) : null;
 }
+/** The stock to take from where a hand was missed in a drill that has none of its own (draws, say). */
+const LATE_OF = { check: { 2: "turn-barrel", 3: "river-bet" }, bet: { 2: "turn-defence", 3: "river-call" } };
+/**
+ * The same for a turn or river: another of the hands solved ahead, as often with the other answer as with the same one. First that kind of hand (`paired`), then any hand of the decision (`wider`).
+ * Before, such a hand always came back with the answer that had just been shown. null: there is none left.
+ */
+async function movedLate(a, facing, opt) {
+  await readyList();
+  const id = readyIds().has(a.d) ? a.d : LATE_OF[facing]?.[a.s];
+  if (!id) return null;
+  const quiet = (k) => k === "check" || k === "fold";
+  const was = quiet(KIND(readAct(a.acts[mainPlay({ acts: a.acts.map(readAct), freq: a.f })])));
+  const kind = handKind(a);
+  // On Hard the hand has to belong there: a hard one, or one where the plain play is right.
+  const left = await readyLeft(id, opt, ({ x }) => !opt.hard || x.hard || x.plain);
+  const turn = Math.random() < 0.5;
+  for (const other of [turn, !turn]) for (const alike of [true, false]) {
+    const l = left.filter(({ x, board }) => (quiet(x.best) !== was) === other && (other || !x.easy) && (!alike || handKind({ s: a.s, c: COMBOS[x.c], b: board }) === kind));
+    const d = l.length && (await readyOne(l, id, opt, () => true));
+    if (d) return Object.assign(d, { [alike ? "paired" : "wider"]: true });
+  }
+  return null;
+}
 const FAR = 5; // steps in the chart
 /**
  * The same for a hand missed on the flop. First that kind of hand on a flop that feels alike, then a neighbour of it in the very same spot (`near`), then a neighbour on such a flop (`paired`: both on other flops).
@@ -1932,7 +2015,8 @@ async function movedFlop(a, { from, best, p, plan, kind }, opt) {
   const steps = String(a.k.split("|")[1] || "").split(".").filter(Boolean).map((x) => (/^\d+$/.test(x) ? +x : x));
   // The same few flops for every look below: each is a file of some 200 kB that a phone has to fetch.
   const isNew = unseen(best, opt.flops);
-  const there = best.map((entry) => ({ entry, p, at: Math.random() + (isNew(entry) ? 0 : 1) })).sort((x, y) => x.at - y.at).slice(0, 4);
+  const may = a.d === THREE && held(THREE) ? best.filter(agreedFlop) : best; // the others have no grades
+  const there = may.map((entry) => ({ entry, p, at: Math.random() + (isNew(entry) ? 0 : 1) })).sort((x, y) => x.at - y.at).slice(0, 4);
   const same = ([c]) => combo(...COMBOS[c]) === combo(...a.c); // the very same two cards would look like the same question
   const turn = Math.random() < 0.5;
   for (const other of [turn, !turn]) for (const need of hard ? ["hard", "clear"] : ["clear"]) {
@@ -1952,6 +2036,12 @@ async function movedFlop(a, { from, best, p, plan, kind }, opt) {
       const on = sidesNow({ id: a.d, plan: drill(a.d).plan, only }).filter((x) => BETS.on.has(flopName(x.entry)) && flopName(x.entry) !== flopName(from));
       const same = on.filter((x) => lineKey(x.entry) === lineKey(from));
       ways.splice(0, 3, ...[same, on].map((l) => l.length && { sides: l, picks: (v, list, looks) => looks.map(fits), last: 8, mark: "wider" }));
+    }
+    // So few 3-bet pots are graded that hardly one has another like it: any hand of the same kind of decision, first in the same pot.
+    if (a.d === THREE) {
+      const all = sidesNow({ id: a.d, plan: { ...drill(a.d).plan, street: [1] }, only }).filter((x) => flopName(x.entry) !== (from.base || libraryId(from) || from.id));
+      const same = all.filter((x) => lineKey(x.entry) === lineKey(from) && x.p === p);
+      ways.push(...[same, all].map((l) => l.length && { sides: l, picks: (v, list, looks) => looks.map(fits), last: 8, mark: "wider" }));
     }
     for (const { mark, ...way } of ways.filter(Boolean)) {
       try {
@@ -2033,6 +2123,11 @@ async function alike(a, opt) {
       const x = await movedFlop(a, { from, best, p, plan: { street: [1], facing, stacks: [depthOf(from)] }, kind }, opt);
       if (x) return x;
       throw noFlop(GONE); // rather the same hand again, or none, than one that asks nothing
+    }
+    // The hands solved ahead are all from pots with one raise: nothing there is like a turn in a 3-bet pot that was played on.
+    if (opt.other && a.s > 1 && !narrow() && from.pot_type === "raised pot") {
+      const x = await movedLate(a, facing, opt);
+      if (x) return x;
     }
     const sides = (best.length && (opt.other || Math.random() < 0.6 || !onHand(from)) ? best : [from]).map((entry) => ({ entry, p }));
     // Asked for by its own hand: a spot the solver is less sure of has look-alikes too, whatever its drill deals by itself.
@@ -2378,18 +2473,20 @@ export function profile(sessions, found) {
 export function needs(pr) {
   return [
     ...(pr.wanted || []).map((ids, i) => ({ ok: (d) => ids.includes(d.id), share: i ? 0.15 : 0.3 })),
-    { ok: (d) => d.id === "river-call", share: 0.3 },
-    { ok: (d) => d.street === 3, share: 0.35 },
+    { ok: (d) => d.id === "river-call", share: 0.22, floor: true },
+    { ok: (d) => d.street === 3, share: 0.35, floor: true },
+    { ok: (d) => d.id === "turn-defence", share: 0.12, floor: true },
     ...(pr.online ? [] : [{ ok: (d) => d.id === "mw-bet", share: 0.12 }, { ok: (d) => !!d.multi, share: 0.2 }]),
   ];
 }
 /** The drills to choose the next spot after the flop from: those of a need that is behind its share, or all. `past`: the drills of such spots so far. */
 export function owed(pr, past, from, random = Math.random) {
   const l = past.slice(-20);
-  for (const { ok, share } of needs(pr)) {
+  for (const { ok, share, floor } of needs(pr)) {
     const some = from.filter(ok);
     const have = l.length ? l.filter(ok).length / l.length : 0;
-    if (some.length && random() < share + 1.5 * (share - have)) return some;
+    // A floor only fills up what is missing: asked for at its share as well, rivers came to half of all spots after the flop, and a bet on the turn was hardly ever faced.
+    if (some.length && (!floor || have < share) && random() < share + (floor ? 3 : 1.5) * (share - have)) return some;
   }
   return from;
 }
