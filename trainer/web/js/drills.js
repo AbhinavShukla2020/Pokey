@@ -821,6 +821,10 @@ async function around(plan, tree, found, p) {
 }
 /** The share of the simple players (habits.js) whose play has no grade here. */
 const untold = (l) => l.say.filter((x) => l.marks[x.kind] === null).length / l.say.length;
+/** Nobody has bet, and no answer is graded wrong: in a pot where several solutions have to agree that is most hands of whoever acts first, and such a hand asks nothing. */
+const idle = (v, l) => !(v.toCall > 0) && !Object.values(l.marks).includes(false);
+/** How often a hand comes that could be dealt there: seldom where the usual wrong play has no grade (untold) or no play is wrong (idle). Counted in test/practice/no-grade.mjs. */
+const telling = (v, l, worth) => (1 - Math.min(1, worth * untold(l))) * (idle(v, l) ? 0.15 : 1);
 /** What the habits make of these hands of one decision: [lookOf()]. `list`: [combo, {freq, ev}]. */
 function looksAt(entry, v, list, whole = false) {
   const p = v.player;
@@ -964,6 +968,8 @@ async function postflopDeal(what, opt) {
   let looked = 0;
   const { clear } = opt;
   let asked = false; // what is on this device, once there is no connection
+  let passed = 0; // hands that ask nothing, left for others (idle)
+  const atFirst = [aim, loose];
   let sought = 0; // places without a hand clear enough for the step (beginner.js)
   for (let go = 0; go < last; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
@@ -1007,7 +1013,7 @@ async function postflopDeal(what, opt) {
           x.l = [...x.n.hands].filter(([c, h]) => askable(x.n, h) && x.n.reach[p][c] > top * 0.06 && (!hands || hands(COMBOS[c], x.n.board)) && !opt.avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])));
           x.looks = looksAt(entry, x.n, x.l);
           if (x.n.agree) { // as below, and before a place is chosen: at some of them nearly every hand is like that
-            const keep = x.looks.map((l) => Math.random() >= 1.8 * untold(l));
+            const keep = x.looks.map((l) => Math.random() < telling(x.n, l, 1.8));
             [x.l, x.looks] = [x.l, x.looks].map((l) => l.filter((_, i) => keep[i]));
           }
           if (picks) {
@@ -1065,8 +1071,8 @@ async function postflopDeal(what, opt) {
       const hard = list.map(([, h]) => postHardness(h, v.acts, v.pot));
       const at = { s: v.street, k: entry.id, n: titleOf(entry, p), p: seatName(entry, p), b: v.board, acts: v.acts, pot: v.pot, ac: margin({ street: v.street, view: v }), tc: Math.min(v.toCall || 0, v.stacks?.[p] ?? Infinity), place: { entry, p, view: v } };
       const w = list.map(([c, h], x) => reach[c] * (hands ? 1 : lv[hard[x]]) * against(opt.tend, v.acts, h.freq) * wanted(opt.tells, at, { cards: COMBOS[c], freq: h.freq, ev: h.ev }));
-      // Where several solutions have to agree, a hand whose usual wrong play has no grade comes less often: who makes it would learn nothing from it. Counted in test/practice/no-grade.mjs.
-      if (v.agree) looksAt(entry, v, list).forEach((l, x) => (w[x] *= 1 - 0.9 * untold(l)));
+      // Where several solutions have to agree, a hand whose usual wrong play has no grade comes less often, and so does one that asks nothing.
+      if (v.agree) looksAt(entry, v, list).forEach((l, x) => (w[x] *= telling(v, l, 0.9)));
       if (!sum(w)) continue;
       const mine = what.both?.pick(looksAt(entry, v, list));
       if (mine) mine.forEach((x, i) => x || (w[i] = 0));
@@ -1087,7 +1093,16 @@ async function postflopDeal(what, opt) {
         else if (looked++ < (v.street === 1 ? 6 : 3)) continue; // each other place may cost a solve, so only a few are looked at
       }
       const make = async (k) => postDecision(entry, found.steps, [...COMBOS[list[k][0]]].reverse(), await walk(entry, found.steps, p, list[k][0], how), { drill: id, hard: hard[k] });
-      let d = await make(draw(w));
+      const k = draw(w);
+      // At some places every hand is like that, so the choice among them changes nothing: then another place is looked for, which costs little on a flop.
+      if (v.agree && passed < 12 && idle(v, looksAt(entry, v, [list[k]])[0]) && Math.random() < 0.85) {
+        passed++;
+        sighted = 0;
+        [aim, loose] = atFirst; // what was wanted at first, not what it had come down to at that place
+        go--;
+        continue;
+      }
+      let d = await make(k);
       // A drill about one decision is there for its reasons: a hand for which the app has no clear one is passed over for another one here.
       for (let k = 0; picks && !d.proxy && !d.rough && !(await hasReason(d)); k++) {
         w[list.findIndex(([c]) => COMBOS[c].every((x) => d.hero.cards.includes(x)))] = 0;
