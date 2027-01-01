@@ -3,7 +3,7 @@
 Only the order of work: no grade, limit or rule changes. Files in `queue-order/`: `pots.mjs` (how often each pot comes up), `measure.mjs` (what flops are worth, with every subset of the voters), `early.py` (can solves be skipped), `order.py` (times, order, forecast), `list-new.json` (the list), `plan.tsv` (the same by flop, with hours).
 
 ## What was wrong with the old order
-It finishes whole flops, four solves in a row; that is right and stays. But after a dozen mixed flops it has 152 of BTN v BB in a row, the slowest pot (9.4 minutes a flop), and the first new BTN v SB flop would come after more than 20 hours.
+It finishes whole flops, four solves in a row; that is right and stays. But after a dozen mixed flops it has 152 of BTN v BB in a row, the slowest pot (9.4 minutes a flop), and after three more BTN v SB flops the next one would come only after more than 20 hours.
 CO v SB, UTG v BB and UTG v SB are not on it at all. They have 2, 1 and 1 graded flops, take 3.5, 2.6 and 2.1 minutes a flop, and 95 stored flops of them are left. They belong to the kind that passed.
 
 ## The new order
@@ -39,7 +39,7 @@ Practice deals about 80 new 3-bet flops in four weeks at 400 hands a week (49 in
 ## Can solves be skipped?
 Practically not, and it is not needed. A grade needs all voters, so another voter only takes grades away; stopping when too few are left would be safe. But of 47 finished flops none ended under 50% graded (50 to 77%).
 Stopping under 5 hard hands would have saved 2 of 188 solves, under 8 hard hands 10 of 188 (5%).
-What helps costs nothing: the app's own solve foretells the hard hands that stay (r = 0.93, and 0.97 for all that ask something); 63% of the hard ones stay. So poor flops go to the end of the list before any solve: 28 of 439 are foretold under 5.
+What helps costs nothing: the app's own solve foretells the hard hands that stay (r = 0.93, and 0.97 for all that ask something); 63% of the hard ones stay. So poor flops go to the end of the list before any solve: 28 of 439 are foretold under 5. It is a rough guide for the worst ones: the three finished flops that ended under 5 were not foretold.
 
 ## Open
 - **UTG v BB rests on one test flop**, and that one is over the limit for large errors by itself (0.45% and 0.33%, limit 0.3%; turned 1.68% and 1.18%, limit 1.5%). The limits are for the mean of the kind, which passed. Better: solve three of its new flops with `next` and `gtopen` too, with a rule written down before, or use `order.py --without utg-bb3`.
