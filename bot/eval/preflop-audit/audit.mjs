@@ -92,6 +92,7 @@ function count(r, d, w, src, k) {
   r.none += w * !g.some((x) => x.on);
   for (const x of g) { r.plays += w; r.graded += w * x.on; r.measured += w * (x.on && x.value); r.rough += w * (x.on && !x.value && x.rough); r.right += w * (x.on && x.right); r.wrong += w * (x.on && !x.right); }
   const list = Object.entries(src).map(([name, f]) => [name, f(k)]).filter(([, q]) => q);
+  tryRule(r, d, w, g.map((x) => x.j), Object.fromEntries(list), Object.keys(src));
   for (const s of ["own", "gto"]) {
     const l = list.filter(([name]) => (name === "gtopen") === (s === "gto"));
     for (const [name, q] of l) {
@@ -111,6 +112,46 @@ function count(r, d, w, src, k) {
       y[0] += w * blame; y[1] += w;
     }
   }
+}
+/**
+ * What a rule by agreement would leave, and how it does: the rule of ../PREFLOP-AGREE.md. Right: every voter makes the play at least 30% of the time. Wrong: our chart makes it at most 5%, every other voter at most 10%. Else, or where a voter
+ * lacks the hand, no grade. Judged (a) by gtopen, which then has no vote, and (b) by each of our own trainings in turn, with gtopen voting where it has the spot. Turned: called right and made under 15% by the judge and not its main play, or
+ * called wrong and made at least 15%. `all`: every source votes, as it would ship. "live": without the hands that every voter folds at least 95% of the time.
+ */
+const verdict = (me, l, j) => (me[j] >= 0.3 && l.every((q) => q[j] >= 0.3) ? 1 : me[j] <= 0.05 && l.every((q) => q[j] <= 0.1) ? -1 : 0);
+function tryRule(r, d, w, plays, votes, names) {
+  const row = d.view?.chart?.[C.classOf(...d.hero.cards)] || d.freq;
+  const me = [0, 0, 0];
+  const t = sum(row);
+  d.acts.forEach((a, i) => (me[KINDS[M.kindOf(a)]] += row[i] / t));
+  const all = names.map((n) => votes[n]);
+  const full = all.every(Boolean) && all.length > 1;
+  const dull = [me, ...all.filter(Boolean)].every((q) => q[0] >= 0.95);
+  const u = (r.rule ??= {});
+  const put = (k, l, judge) => {
+    for (const c of dull ? ["all"] : ["all", "live"]) {
+      const o = (u[k + " " + c] ??= { plays: 0, graded: 0, wrong: 0, hands: 0, right: 0, turned: 0, large: 0, wrongTurned: 0 });
+      const v = plays.map((j) => (l && (!judge || judge !== "none") ? verdict(me, l, j) : 0));
+      o.hands += w;
+      o.right += w * v.includes(1);
+      plays.forEach((j, i) => {
+        o.plays += w;
+        if (!v[i]) return;
+        o.graded += w;
+        o.wrong += w * (v[i] < 0);
+        if (!judge) return;
+        const main = judge[j] >= Math.max(...judge) - 1e-6;
+        const bad = v[i] > 0 ? judge[j] < 0.15 && !main : judge[j] >= 0.15;
+        o.turned += w * bad;
+        o.wrongTurned += w * (bad && v[i] < 0);
+        o.large += w * (v[i] > 0 ? judge[j] < 0.05 && !main : main);
+      });
+    }
+  };
+  put("ships", full ? all : null, null);
+  const mine = names.filter((n) => n !== "gtopen");
+  if (names.includes("gtopen") && votes.gtopen) put("gtopen", mine.every((n) => votes[n]) ? mine.map((n) => votes[n]) : null, votes.gtopen);
+  for (const n of mine) if (votes[n]) put("own", names.every((x) => x === n || votes[x]) ? names.filter((x) => x !== n).map((x) => votes[x]) : null, votes[n]);
 }
 const CARDS = Array.from({ length: 169 }, (_, k) => C.COMBOS[C.COMBOS.findIndex((c) => C.classOf(...c) === k)]);
 /** A whole decision: every hand by how often it gets there. `p`: how often the decision comes up, per hand dealt to the table. */
@@ -199,6 +240,42 @@ if (wanted("sizes")) for (const to of [3, 4]) for (const l of S.linesOf(6).filte
 }
 if (wanted("sizes")) lap("sizes");
 
+/* ---------- two more places ---------- */
+if (wanted("other")) {
+  // Quickfire, "Range recall" and "Paint a range": play or fold first in, one time in five from the small blind (rangesGame in quickfire-games.js). Only hands the chart plays or folds clearly are asked as right or wrong there.
+  const line = Array(4).fill("f");
+  const pf = await E.preflop(line);
+  const src = others(line, 6, 100);
+  console.log("\n### Quickfire, the small blind first in: play or fold, combos\n");
+  for (const [n, f] of Object.entries(src)) {
+    let [asked, off, all] = [0, 0, 0];
+    const names = [];
+    for (let k = 0; k < 169; k++) {
+      const [q, a] = [f(k), pf.grid[k][0]];
+      if (!q) continue;
+      all += size(k) * (1 - q[0]);
+      if (M.outOfOrder(pf, k) !== null || (a > 0.1 && a < 0.9)) continue;
+      asked += size(k);
+      if (a <= 0.1 ? q[0] > 0.5 : q[0] < 0.5) (off += size(k)), names.push(C.className(k));
+    }
+    console.log(`- ${n} plays ${((100 * all) / 1326).toFixed(0)}% of hands. Of ${asked} combos asked as clear it does the other thing with ${off} (${((100 * off) / asked).toFixed(1)}%): ${names.join(" ")}`);
+  }
+  // A live rake: 10% up to 3 bb takes 0.30 bb more from a call by the big blind than the 5% up to 4 bb the values were worked out with (../big-opens-plan.md, an average over hands).
+  console.log("\n### The big blind's clear calls at a live rake, combos\n");
+  const m = JSON.parse(fs.readFileSync(new URL(T + "web/data/bb-exact.json"), "utf8"));
+  for (const z of [m, ...m.sizes]) for (const [seat, l] of Object.entries(z.marks)) {
+    let [all, open, lost] = [0, 0, 0];
+    for (const [h, [mark, v, e]] of Object.entries(l)) {
+      if (mark !== "call") continue;
+      const w = h.length === 2 ? 6 : h[2] === "s" ? 4 : 12;
+      all += w;
+      if (v - 0.3 < -e) lost += w;
+      else if (v - 0.3 <= Math.max(e, 0.05)) open += w;
+    }
+    console.log(`- raise to ${z.to} from ${seat}: ${all} combos are clear calls; ${open} would not be clear any more, ${lost} would be clear folds`);
+  }
+}
+
 /* ---------- what is really dealt ---------- */
 const N = +opt.deals || 300;
 const signal = new AbortController().signal;
@@ -267,12 +344,23 @@ const table = [...rows.values()].map((r) => {
   o.harm = o.per100 === null ? null : +((Math.max(o.ownBlame || 0, o.gtoBlame || 0) / 100) * o.per100 * 10).toFixed(2);
   return o;
 });
+/** The trial of the rule, for the rows where our chart alone decides. */
+for (const o of table) {
+  const u = [...rows.values()].find((r) => r.part === o.part && r.name === o.name).rule || {};
+  o.rule = Object.fromEntries(Object.entries(u).map(([k, x]) => [k, { graded: pc(x.graded, x.plays), known: pc(x.right, x.hands), ...(!/^ships/.test(k) && { turned: pc(x.turned, x.graded), large: pc(x.large, x.graded), falseWrong: pc(x.wrongTurned, x.wrong) }) }]));
+}
 if (opt.json) fs.writeFileSync(opt.json, JSON.stringify(table, null, 1) + "\n");
 const f = (x) => (x === null || x === undefined ? "–" : x);
 const HEAD = ["Decision", "Lines", "Per 100 hands", "Plays graded %", "of these measured / by a rough value %", "\"Wrong\" that is the main play: own / GTOpen %", "\"Right\" hardly made: own / GTOpen %", "Blames the other source's play: own / GTOpen %", "the same by a measured value %", "Harm per 1,000 hands"];
 for (const part of [...new Set(table.map((r) => r.part))]) {
   console.log(`\n### ${part}\n\n| ${HEAD.join(" | ")} |\n|${HEAD.map(() => "---").join("|")}|`);
   for (const r of table.filter((x) => x.part === part)) console.log(`| ${[r.name, r.lines, part === "dealt" || part === "mix" ? r.freq + " dealt" : f(r.per100), f(r.graded), `${f(r.measured)} / ${f(r.rough)}`, `${f(r.ownMain)} / ${f(r.gtoMain)}`, `${f(r.ownGone)} / ${f(r.gtoGone)}`, `${f(r.ownBlame)} / ${f(r.gtoBlame)}`, `${f(r.ownBlameM)} / ${f(r.gtoBlameM)}`, f(r.harm)].join(" | ")} |`);
+}
+console.log("\n### a rule by agreement: trial, in percent\n\n| Decision | Hands | Ships: plays graded / a right play known | Judged by GTOpen: turned / at large / false \"wrong\" | Judged by our own, mean |\n|---|---|---|---|---|");
+for (const o of table.filter((x) => ["six", "stacks"].includes(x.part) && (x.measured ?? 0) < 90)) for (const c of ["all", "live"]) {
+  const [a, g, m] = ["ships", "gtopen", "own"].map((k) => o.rule[`${k} ${c}`]);
+  const three = (x) => (x ? `${f(x.turned)} / ${f(x.large)} / ${f(x.falseWrong)}` : "–");
+  if (a) console.log(`| ${o.name} | ${c} | ${f(a.graded)} / ${f(a.known)} | ${three(g)} | ${three(m)} |`);
 }
 await stop();
 process.exit(0);
