@@ -121,10 +121,10 @@ Written January 1, 2027, before any of these was solved again. Why: of 467 ordin
 January 1, 2027. `late-pack.mjs prune` takes out of the list what `trainer/late-out.json` names, and every job that writes the list leaves those names out (`late-out.test.mjs`).
 
 - **25 hands that A or B contradicts** (4 rare, 21 others). B was solved with the fault of the floor; what it contradicts goes all the same.
-- **The other 463 rare hands wait**, with and without a mark before, until they have passed.
+- **158 added rare hands wait** until they have passed (one more is among the contradicted: 157 in the file), and so do **31 rare hands of before** with a mark that A or B cannot judge.
+- **275 rare hands of before stay, without the mark.** They were ordinary hands of the list before anything was marked, and are that again. A confirms every mark of theirs, and B on rivers, which no other hand of the list can say as a whole. **They were not held against other charts**, like all the rest of the list: what `LATE-RANGES.md` finds applies to them as to all.
 - **On turns and rivers solved on the device** Hard no longer looks for such hands by itself; on flops it does, and there it was not tested.
 
-Left: 1,892 of 2,380. Hard hands, live before -> now: `turn-probe` 134 -> 61, `turn-again` 139 -> 77, `turn-barrel` 216 -> 147, `turn-defence` 183 -> 135 (raises 57 -> 31), `river-call` 246 -> 215, `river-bet` 287 -> 249.
-**This gives the answer away again on `turn-probe`**: the kind of hand alone was right in 86% of 50 hands on Hard, limit about two thirds, and `first-to-act.test.mjs` fails twice. 309 of the rare hands were ordinary ones that are live today, and they were the bets with draws and weak hands that kept the two answers even.
+Left: 2,167 of 2,380. No hand is marked, so Hard prefers none of this kind on turns and rivers; what it still does there is to deal few hands that nobody gets wrong. The gain for better players measured above is gone until marked hands have passed.
 
-**Proposed instead:** of those 309, let the 275 stay, unmarked, in which A, and B on rivers, confirms every mark. They are then ordinary hands that are checked better than the rest of the list. Out are 3 contradicted and 31 where a mark is unknown, and all 158 added ones wait. All 7 tests of `first-to-act.test.mjs` pass with that.
+**Why not all rare hands out**, as was built first: the 275 are the bets with draws and weak hands that keep both answers possible. Without them the kind of hand alone was right in 86% of 50 hands of `turn-probe` on Hard (limit about two thirds), and `first-to-act.test.mjs` failed twice. With them it passes.
