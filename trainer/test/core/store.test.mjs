@@ -632,3 +632,14 @@ test("a note taken without a connection reaches the other device, fields it does
   assert.equal(b.store.get("meta", "live-1").in, 200);
   assert.equal(b.store.all("sessions").length, 0);
 });
+
+test("settings with a table that does not exist are read as six seats", async () => {
+  const { settings } = await import("../../web/js/settings.js");
+  const { wantedSeats } = await import("../../web/js/seats.js");
+  const store = await import("../../web/js/store.js");
+  for (const [x, n] of [["x", 6], [null, 6], [9, 6], [0, 6], [7, 7], [8, 8], [undefined, 6]]) {
+    store.put("meta", "settings", { seats: x });
+    assert.equal(settings().seats, n, String(x));
+    assert.ok([6, 7, 8].includes(wantedSeats()), `${x}: ${wantedSeats()} seats to deal for`);
+  }
+});
