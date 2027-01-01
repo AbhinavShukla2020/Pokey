@@ -1,5 +1,6 @@
 // The reason without figures (web/js/plain.js), beside the checks of every sentence in claims.test.mjs and pre-claims.test.mjs:
 // false sentences are found, a run of thirty does not read like a form, and Claude is told what the player has read.
+import "../core/late-on.mjs"; // its subject is every kind of reason, also where no grade is given now
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -204,7 +205,7 @@ test("a surely wrong choice is told first what was wrong with the idea behind it
 });
 
 test("before the flop too, and short enough for a phone", async () => {
-  for (const [key, hole, i, say] of [["pf|r2.5 f f f f", "5h4h", "f", /^Folding is .*mistake here\. If you folded because 54s looks weak: you win .*, and this price needs only /], ["pf|r2.5 f f f", "KhTd", "c", /mistake here\. If you called because KTo looks good enough: when UTG has a king or a ten too/]]) {
+  for (const [key, hole, i, say] of [["pf|r2.5 f f f f", "5h4h", "f", /^Folding is .*mistake here\. If you folded because 54s looks weak: you win .*, and this price needs only /], ["pf|r2.5 f f f f", "Kh9d", "c", /mistake here\. If you called because K9o looks good enough: when UTG has a king or a nine too/]]) {
     const d = await decision(key, hole);
     await drills.rangeEquity(d);
     const text = why(d, d.acts.findIndex((a) => a.t === i)).plain.text;
@@ -329,11 +330,11 @@ test("a price that is missed by less than the count can tell is not the reason",
 
 test("the talk knows what stands under the answer and what breaks the other plays", async () => {
   const { gather } = await load("tutor-facts.js");
-  const d = await decision("pf|f f r4 f", "Ts9s");
+  const d = await decision("pf|f f f r2.5 f", "Qh4d");
   const call = d.acts.findIndex((a) => a.t === "c");
   const facts = (await gather(d, call)).join("\n");
   assert.ok(facts.includes(why(d, call).plain.text));
-  assert.match(facts, /If you raised because T9s looks good enough: /);
+  assert.match(facts, /If you raised because Q4o looks good enough: /);
 });
 
 test("words on hands that stay say which, never stand as the reason for a check, and the breaking of a thought names its own size", async () => {
