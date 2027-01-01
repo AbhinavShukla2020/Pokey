@@ -51,7 +51,7 @@ try {
   ok(/hard/i.test(await a.locator(".pr-name").first().innerText()), "Endless opens on Hard");
   const b = await open("2029-03-01T12:00");
   await b.getByRole("button", { name: "Today's session" }).click();
-  await b.locator(".screen.practice .act").first().waitFor();
+  await b.locator(".screen.practice :is(.act, .pr-opts button)").first().waitFor();
   ok(/Today's session/i.test(await b.locator(".pr-name").first().innerText()), "Today's session opens");
   for (const d of ["2026-12-31", "2027-01-31", "2027-02-01", "2027-02-28", "2027-03-01"]) {
     const p = await open(`${d}T12:00`);
