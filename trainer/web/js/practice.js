@@ -1594,6 +1594,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const id = e.d.card || cardId(e.a);
     const times = e.d.soon ? e.d.soon.times : 0;
     if (!["endless", "drill", "daily"].includes(mode) || chosen?.own || narrow() || times > 1 || back2.length > 1 || back2.some((x) => x.id === id)) return null;
+    // A drill with few hands that had its share of today comes back on another day.
+    if (mode !== "drill" && back2.filter((x) => x.a.d === e.a.d).length >= roomFor(e.a.d, store.all("sessions"))) return null;
     // Never more than one in four, and near the end of a run a little sooner: after its last hand nothing comes back, and then nothing says that it will.
     const least = Math.max(rested, ...back2.map((x) => x.due + 4));
     let due = Math.max(least, count + 4 + Math.floor(Math.random() * 3));

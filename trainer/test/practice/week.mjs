@@ -100,6 +100,7 @@ function back(run, length) {
       const id = d.card || D.cardId(a);
       const times = d.soon || 0;
       if (times > 1 || wait.length > 1 || wait.some((x) => x.id === id)) return;
+      if (wait.filter((x) => x.from === a.d).length >= Y.roomFor(a.d, sessions())) return;
       const n = run.count;
       const least = Math.max(rested, ...wait.map((x) => x.due + 4));
       let at = Math.max(least, n + 4 + Math.floor(Math.random() * 3));

@@ -10,6 +10,7 @@ import { analyse } from "./leaks.js";
 import { isBeginner, narrow, opening, within } from "./beginner.js";
 import { pairOf } from "./flop-pairs.js";
 import { MOST, roomFor } from "./daily.js";
+import { day } from "./util.js";
 import { flopNow, flopQuestion } from "./two-flop.js";
 import { endlessPart, whichNow, whichQuestion } from "./which-hand.js";
 
@@ -116,15 +117,18 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
   });
   const left = (l) => (hardness() === "hard" ? l.filter((d) => canHard(d) && !done.has(d.id)) : l);
   const note = (d) => {
+    if (MOST[d.drill]) today();
     if (MOST[d.drill] && !d.pair) had[d.drill] = (had[d.drill] || 0) + 1;
     next.note(drillOf(d) || d, d.instead);
     return d;
   };
   const early = () => left(within(DRILLS.filter((x) => !x.street)));
   /** May another one of this drill come today (MOST in daily.js)? What was dealt here and is not answered yet counts too. */
-  const had = {};
-  const began = Object.fromEntries(Object.keys(MOST).map((id) => [id, roomFor(id, store.all("sessions"))]));
-  const open = (id) => !MOST[id] || Math.min(roomFor(id, store.all("sessions")), began[id] - (had[id] || 0)) > 0;
+  let [had, began, on] = [{}, {}, ""];
+  const today = () => {
+    if (on !== day()) [had, began, on] = [{}, Object.fromEntries(Object.keys(MOST).map((id) => [id, roomFor(id, store.all("sessions"))])), day()]; // a run can go past midnight
+  };
+  const open = (id) => !MOST[id] || (today(), false) || Math.min(roomFor(id, store.all("sessions")), began[id] - (had[id] || 0)) > 0;
   const some = (l) => ((x) => (x.length ? x : l))(l.filter((d) => open(d.id)));
   const before = (opt) => make(next.before(pr, some(early())), opt);
   /** Where a drill that had its share today would have come: the street that gets the place, or 0 for another hand before the flop. */
