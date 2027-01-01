@@ -106,6 +106,8 @@ const torn = (t, d, k) => {
   const j = d.view.agree ? d.acts.map((_, x) => x).filter((x) => kind(d.acts[x]) !== t.does && (!k || kind(d.acts[x]) === k)).sort((x, y) => d.ev[y] - d.ev[x])[0] : undefined;
   return j !== undefined && model.voted(d, j) === 0;
 };
+/** No grade because other ranges could change it: no verdict on this play on a flop that goes by several solutions, or any turn or river after such a flop. */
+const openRanges = (d, i) => (d.street === 1 ? !!d.view.agree && model.voted(d, i) === 0 : !!d.tree?.agreed);
 /** More than nothing, and less than this solution can be off. */
 const leans = (t, d) => Math.abs(t.gap) >= (d.street === 1 && !d.limits && d.view?.close > 0 ? 0.005 / t.pot : t.gap > 0 ? t.low : t.noise) - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6;
 const pair = (m, t, d, i) => { const k = [G[m[1].toLowerCase()], G[m[2]]]; return k.includes(t.does) && k[0] !== k[1] && k.every((x) => d.acts.some((a) => kind(a) === x)); };
@@ -875,7 +877,7 @@ export const POST = [
   ["plain: better, but not settled", /^(\S+) is the better play here, but other ranges or more bet sizes could change that, so (\S+) gets no grade\.$/, (m, t, d, b, i) => unsettled(t.gap, d) && !model.counts(model.grade(d, i)) && G[m[1].toLowerCase()] === t.does && G[m[2]] === kind(d.acts[i])],
   ["plain: another size better, but not settled", /^Another size does better, but other ranges or more bet sizes could change that, so yours gets no grade\.$/, (m, t, d, b, i) => kind(d.acts[d.ev.indexOf(Math.max(...d.ev))]) === "r" && kind(d.acts[i]) === "r" && !model.counts(model.grade(d, i)) && unsettled((Math.max(...d.ev) - d.ev[i]) / t.pot, d)],
   ["plain: a little better, by the other player's answer", /^(\S+) is a little better here, but a different answer by the other player could change that, so (\S+) gets no grade\.$/, (m, t, d, b, i) => t.gap >= OFF(d) - 1e-6 && t.gap < (d.view.lead || 0) + 1e-6 && d.street === 1 && model.grade(d, i).ranges === "lead" && G[m[1].toLowerCase()] === t.does && G[m[2]] === kind(d.acts[i])],
-  ["plain: better with our ranges only", /^(\S+) looks better here, but that depends on exactly which hands you both have, so (\S+) gets no grade\.$/, (m, t, d, b, i) => (torn(t, d, G[m[2]]) ? t.gap >= OFF(d) - 1e-6 : leans(t, d)) && t.gap > 0 && d.street === 1 && model.grade(d, i).ranges === true && G[m[1].toLowerCase()] === t.does && G[m[2]] === kind(d.acts[i])],
+  ["plain: better with our ranges only", /^(\S+) looks better here, but that depends on exactly which hands you both have, so (\S+) gets no grade\.$/, (m, t, d, b, i) => (torn(t, d, G[m[2]]) ? (Math.max(...d.ev) - d.ev[i]) / t.pot >= OFF(d) - 1e-6 : leans(t, d)) && t.gap > 0 && d.street === 1 && model.grade(d, i).ranges === true && G[m[1].toLowerCase()] === t.does && G[m[2]] === kind(d.acts[i])],
   ["plain: the other play, where solutions differ", /^(\S+) (may be just as good|may be nearly as good|looks worse), but that depends on exactly which hands you both have\.$/, (m, t, d, b, i) => d.street === 1 && model.counts(model.grade(d, i)) && kind(d.acts[i]) === t.does && torn(t, d, G[m[1].toLowerCase()]) && (/just/.test(m[2]) ? t.gap < 0.0101 : /nearly/.test(m[2]) ? t.gap > 0.0099 && t.gap < 0.0201 : t.gap > 0.0199)],
   ["plain: agreed by all", /^(\S+) is the safe answer here\.$/, (m, t, d) => !!d.view.agree && G[m[1].toLowerCase()] === t.does && model.voted(d, model.mainOf(d)) === 1],
   ["plain: both are fine", /^Both are fine here: the solver (\w+) (nearly every time|most of the time|more often|about half the time), and (\S+) earns at least as much\.$/, (m, t, d, b, i) => leans(t, d) && t.gap < 0 && DOES[m[1]] === t.does && G[m[3]] !== t.does && Math.max(...d.ev.filter((_, j) => kind(d.acts[j]) === G[m[3]])) > d.ev[t.at]
@@ -892,8 +894,8 @@ export const POST = [
   ["plain: what makes it close", /^What makes it close: more bets can follow\.$/, (m, t, d) => leans(t, d) && t.does === "c" && later(t) && t.call.kept < t.equity - 0.04],
   ["plain: uncertain, two answers", /^Take this answer as uncertain: the solver most often goes for (\S+), yet (\S+) does better in its own sums\.$/, (m, t) => t.gap < -t.noise && G[m[1]] === t.does],
   ["plain: uncertain after a turn", /^After this turn it is not sure enough who holds what on the river\.$|^So take this answer as uncertain\.$/, (m, t, d) => afterLead(d)],
-  ["plain: uncertain after a turn, what the solver does", /^The solver most often goes for (\S+) here\.$/, (m, t, d, b, i) => (afterLead(d) || (!!d.view.agree && model.voted(d, i) === 0)) && G[m[1]] === t.does],
-  ["plain: solutions differ", /^(?:Other good preflop ranges could change this answer|So take it as uncertain)\.$/, (m, t, d, b, i) => !!d.view.agree && d.street === 1 && model.voted(d, i) === 0],
+  ["plain: uncertain after a turn, what the solver does", /^The solver most often goes for (\S+) here\.$/, (m, t, d, b, i) => (afterLead(d) || openRanges(d, i)) && G[m[1]] === t.does],
+  ["plain: solutions differ", /^(?:Other good preflop ranges could change this answer|So take it as uncertain)\.$/, (m, t, d, b, i) => openRanges(d, i)],
   // A river play that is made too seldom to be called right (RIVER-RIGHT.md: 30%) and is not wrong either (15% and MARKED).
   ["plain: made now and then, no grade", /^The solver goes for (\S+) only now and then with this hand\.$|^That is too seldom to call it right, and it loses too little to call it wrong, so it gets no grade\.$/, (m, t, d, b, i) => {
     const often = d.freq.reduce((n, f, j) => n + (kind(d.acts[j]) === kind(d.acts[i]) ? f : 0), 0);

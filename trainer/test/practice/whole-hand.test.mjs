@@ -99,3 +99,15 @@ test("on Hard a chosen flop has one right kind of play, a habit goes wrong there
   assert.ok(folds >= 18 && folds <= 75, `${folds} folds of 300`);
   assert.ok(Math.max(...Object.values(right)) <= 0.6 * n, JSON.stringify(right));
 });
+test("a hand comes back after a reload where the solver never gets with these cards, too", async () => {
+  // The button bet another size with a pair of fives, the hand went on with a bet of 75%, and the big blind raised. The solver never bets that much here with fives, so the numbers are those of a near hand.
+  // Such a decision was played on in a live hand, but after a reload another hand was dealt in its place.
+  const a = { k: "f:f-f-f-r2.5-f-c:100:Jd8d3c|0.2.2", d: "full-hand", s: 1, c: [15, 14], b: [37, 25, 4], p: "BTN", a: 0, acts: ["f", "c"], f: [100, 0], e: [0, -0.34], pot: 24.04 };
+  const d = await D.replay(a);
+  assert.ok(d.proxy, "the case is still one of those");
+  const x = W.wholeFrom(d, { hard: true, turned: true });
+  assert.ok(x?.state.decision === d && x.state.turned);
+  const s = await x.act(has(d, "f"));
+  assert.ok(s.over && s.turned);
+  assert.equal(D.playOn(d), null, "single decisions are not played on from there, as before");
+});

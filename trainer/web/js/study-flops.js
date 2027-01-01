@@ -325,7 +325,8 @@ async function flop(el, opt, ctx, x) {
   const toNext = (v, st) => next && v.street === 1 && h("section.fn.nc-link", h("h3", "What the next card changes"), h("p", "Which turn cards are good for whom, and what one hand does on each of the 49."), h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { next: x.id, ...(v.player === 0 && st.length > 1 && { job: "answer" }), ...(st.length > 1 && st[0] === 0 && { line: st[1] ? `0.${st[1]}.1` : "0.0" }), ...(opt.combo !== null && opt.combo !== undefined && { hand: opt.combo }) }) }, "Every turn card"));
   /** The same cards and the same decision after another line: from the turn on. */
   const otherLine = (v, st) => !x.live && !ungraded(recorded(x.betting)) && v.street > 1 && h("section.fn.nc-link.lp-link", h("h3", "The same card after another line"), h("p", "What changes here if an earlier street had been checked, or bet, and why."), h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { id: x.id, lines: [st], k: opt.k ?? undefined }) }, "Compare two lines"));
-  const sure = !x.live && !unjudged(x) && !!(await drills)?.sureEntry(x);
+  const D = await drills;
+  const sure = !x.live && !unjudged(x) && !!(D?.sureEntry(x) || D?.agreedFlop(x)); // the second kind has a grade where several solutions agree (agree.js)
   const book = notebook();
   const note = (s, st) => book.at({ key: `${x.base || x.id}|${st.join(".")}`, group: x.base || x.id, name: s.name, sub: s.sub, opts: { ...s.opts, k: null }, open: (y) => ctx.open(y.mode, structuredClone(y)) });
   const paint = !x.live && !unjudged(x) && ownFirst(x, (steps) => screen("range", { id: x.id, steps, from: "study" }));
