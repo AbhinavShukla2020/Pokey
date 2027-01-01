@@ -13,7 +13,7 @@
 //     check   what the app found (playbook-check.js), with `sign`, the plan it was found for: a plan that was changed since is untested again
 // Every other field that is missing means "any". A plan from the playbook is a drill with the id "book-<uid>" (drills.js).
 import * as store from "./store.js";
-import { SEATS, actLabel, counts, grade, isAggro, roughSizes } from "./model.js";
+import { agreed, SEATS, actLabel, counts, grade, isAggro, roughSizes } from "./model.js";
 import { parse, rank, suit } from "./cards.js";
 import { handKind } from "./leaks.js";
 import { uid } from "./util.js";
@@ -315,7 +315,7 @@ export function besideThePlan(e, plan = planBehind(e.d) || plansFor(spotOf(e.d))
   }
   const does = sized ? kind : write(e.d.acts[s.i], { pot: e.d.pot }).toLowerCase();
   // Where our answers are rough they may grade a hand, when the player asks for such spots, but they do not judge a plan (cannot() in playbook-check.js).
-  const text = plan.pot !== "raised" || plan.players > 2 ? `${did ? "" : `It says ${does}. `}Our answers are too rough in this kind of pot to say whether the plan is right.` : did
+  const text = (plan.pot !== "raised" && !agreed(e.d)) || plan.players > 2 ? `${did ? "" : `It says ${does}. `}Our answers are too rough in this kind of pot to say whether the plan is right.` : did
     ? right === null ? "Nobody can grade this hand, so it says nothing about the plan." : right ? "And the play was right." : "But the plan is wrong for this hand."
     : planRight === null ? `Your plan says ${does}. Nobody can say here whether that is right.`
       : planRight ? right ? `Your plan says ${does}. That is right as well.` : `Your plan says ${does}, and that ${own.grade === "best" ? "was right" : "would have been fine"}.`
