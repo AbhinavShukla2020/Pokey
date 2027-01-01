@@ -64,7 +64,7 @@ export function writer(unit, say, live) {
   const chips = live ? (x) => dollars(inChips(x, live)) : $;
   const VERB = "calls?|called|calling|raises?|raised|raising|opens?|opening|bets?|betting|all-in";
   // "1.50 bb" is what something is worth; a bet of 2.25 has a verb before it.
-  const worth = (x, before) => /worth [\u2212-]?$/i.test(before) || (/\.\d\d$/.test(x) && !new RegExp(`\\b(?:${VERB})(?: to)? $`, "i").test(before));
+  const worth = (x, before) => /worth [\u2212-]?$/i.test(before) || (/\.\d\d$/.test(x) && !new RegExp(`\\b(?:${VERB}|put in|to win)(?: to)? $`, "i").test(before));
   const words = (t, exact = []) => inWords(t, (x) => chips(exact.find((y) => bb(y) === bb(Math.abs(x))) * Math.sign(x) || x));
   const inWords = (t, chips) => String(t)
     // "Checking is worth 0.53 bb, 0.24 more than betting": the second figure is an amount too, said without its unit.
