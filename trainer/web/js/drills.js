@@ -44,6 +44,7 @@ import { sheetOf } from "./pre-sheet.js";
 import { leanIn } from "./lean.js";
 import { bothSides, lineFits, lineOf as studyLine, walkLine } from "./study-line.js";
 import { hinted, noLonger } from "./guessed-answers.js";
+import { json } from "./files.js";
 import { MULTI_DRILLS, pots, potsIn, replayMulti, similarMulti, stockMulti } from "./multiway.js";
 import { openOf as openHand, turnedSay, withNever } from "./close-opens.js";
 
@@ -163,7 +164,7 @@ const LURING = { draws: 0.12, "vs-raise": 0.1 };
  */
 const OPENS = { 2: { hard: 0.44, twin: 0.42 }, 3: { hard: 0.5, twin: 0.42 }, hard: { hard: 0.5, twin: 0.5 } };
 /** A hand of before may come again on Adapts once so many others have come since, where the hard ones are used up. On Hard only if the player asks for it (`opt.back`). Every hand dealt then says that they come round
- * (`d.round`), and only after the answer which one it was (`d.before`): told sooner, it would give away that the hand is not what it looks like. */
+ * (`d.round`, "all" where not only the hard ones are used up), and only after the answer which one it was (`d.before`): told sooner, it would give away that the hand is not what it looks like. */
 const AGAIN = 60;
 /** What the next deal looks for: "hard", "twin", "live" (not one that every habit gets right) or null, as it comes. */
 function aimOf(opt, street = 0, id = "", first = false) {
@@ -512,7 +513,7 @@ async function preflopDeal(what, opt) {
   // A drill may have fewer hands than are kept apart (against a 3-bet there are 34): then those that are longest ago come again, or a run would end there for good.
   if (reached && opt.avoid?.size) {
     const d = await preflopDeal(what, { ...opt, avoid: new Set([...opt.avoid].slice(Math.ceil(opt.avoid.size / 2))) });
-    return d && Object.assign(d, opt.avoid.has(d.sig) && { before: true });
+    return d && Object.assign(d, { round: d.round || "all" }, opt.avoid.has(d.sig) && { before: true });
   }
   throw new Error(hands && !reached ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
 }
@@ -972,6 +973,33 @@ export async function lateDeal(entry, steps, c, drill, { why = true, how = {} } 
 }
 
 const NO_FLOPS = "There is no solved flop for these spots yet. More are being solved. Spots before the flop work.";
+/**
+ * Which hands the raiser's flop bet has on each stored flop, by letters, so that Practice need not open flop after flop to look for one (a phone loaded up to half the library for a single hand):
+ * h a hard hand, t a look-alike of one, p such a look-alike that no simple player gets wrong, l a hand only some of them get wrong, x any other that is not easy for all of them; large where the answer is a bet. Behind the first | how many in a thousand of the
+ * hands that sharpDeal() draws from are wrong to give up, then how many of those are not easy for everybody; behind the second | the same for hands that are wrong to bet. It only saves looking in vain: what is dealt is chosen as before.
+ * Written by trainer/bet-kinds.mjs. A flop that is not in it is opened.
+ */
+const KINDS_OF = { id: "cbet-ip", data: {}, asked: null };
+const betKindsIn = () => (KINDS_OF.asked ??= Promise.race([json(new URL("../data/bet-kinds.json", import.meta.url)).then((j) => void (KINDS_OF.data = j.flops)), sleep(4000)]).catch(() => void (KINDS_OF.asked = null)));
+/** Those letters for one stored flop. `on`, `off`: sharpBoards() for the two sides of sharpBets() in hands.js. */
+export async function betKinds(entry, p, { on, off }) {
+  const tree = await bookOf(entry);
+  const n = await tree.node([(await tree.node([])).acts.findIndex((a) => a.t === "x")]);
+  const top = Math.max(...n.reach[p]);
+  if (total(n.reach[1 - p]) < THIN * total(tree.start.reach[1 - p]) || n.reach[p].reduce((y, w) => y + (w > 0), 0) < 8) return "|0,0|0,0";
+  const all = looksAt(entry, n, [...n.hands].filter(([c, h]) => askable(n, h) && n.reach[p][c] > top * 0.06), true);
+  const looks = all.map(([l]) => l);
+  const lures = fitting("twin", looks, false);
+  const own = looks.map((l, i) => ((x) => (l.best === "raise" ? x.toUpperCase() : x))(l.hard ? "h" : lures[i] ? (l.trivial ? "p" : "t") : l.trivial ? "" : l.plain ? "l" : "x"));
+  const { kindOn } = await import("./range-score.js");
+  const side = (has, k) => {
+    const l = all.filter(([, d]) => has(d.board)?.has(kindOn(d.hero.cards, d.board)) && gives(d.acts[mainPlay(d)]) === (k === "off"));
+    const w = ([, d]) => n.reach[p][combo(...d.hero.cards)];
+    return [false, true].map((live) => Math.ceil((1000 * sum(l.filter(([, d]) => sharpHand(d, k, live)).map(w))) / (sum(l.map(w)) || 1))).join();
+  };
+  return [[...new Set(own)].sort().join(""), side(on, "on"), side(off, "off")].join("|");
+}
+
 /** Deal a postflop decision for `d`: {id, plan, extra?, board?, hands?}, or with fixed `sides`: [{entry, p}]. `steps(entry)`: the very decision there; `ok(d)`: has the last word. */
 async function postflopDeal(what, opt) {
   const { id, plan, hands } = what;
@@ -996,6 +1024,7 @@ async function postflopDeal(what, opt) {
   if (aim && (!want || first)) aim = "live";
   let [barren, lone] = [0, 0]; // places without any such hand, as shares of how many it takes to give up: a flop costs little to look at, a turn a solve
   let loose = false;
+  let other = false; // were there such hands with another answer?
   const plainToo = Math.random() < (opt.hard ? 0.3 : 0.4); // may the look-alike be one that no simple player gets wrong? Not too often: these are the hands that Adapts has few of
   let even = what.even && { ...EVEN, ...what.even };
   if (id === BETS.id && aim && aim !== "live") {
@@ -1012,6 +1041,7 @@ async function postflopDeal(what, opt) {
   let asked = false; // what is on this device, once there is no connection
   let passed = 0; // hands that ask nothing, left for others (idle)
   const atFirst = [aim, loose];
+  if (id === KINDS_OF.id && (aim || what.side)) await betKindsIn();
   let sought = 0; // places without a hand clear enough for the step (beginner.js)
   for (let go = 0; go < last; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
@@ -1040,12 +1070,43 @@ async function postflopDeal(what, opt) {
       go--;
       continue;
     }
+    /** The search found none on this flop. `any`: hands of the kind, but with another answer. */
+    const none = (any) => {
+      if (any) {
+        other = true;
+        wish.missed(street === 1 ? 1 : 5);
+      } else {
+        sighted++;
+        barren += street === 1 ? 1 / 160 : 1 / 5;
+        lone += street === 1 ? 1 / 20 : 1 / 2.5;
+        if (opt.hard && barren >= 0.999) {
+          if (!other) throw spent();
+          [other, barren] = [false, 0]; // there are some, only not with the answer that was wanted: then any will do
+          wish.missed(Infinity);
+        }
+        if (opt.hard && aim === "twin" && lone > 1) [aim, loose, barren, lone] = loose ? ["hard", false, 0, 0] : ["twin", true, 0, 0]; // no look-alikes left: rather that than nothing, and never "no more hard hands"
+      }
+      if (!picks) go--;
+    };
+    const most = picks ? Infinity : street > 1 ? 3 : opt.fast ? 8 : 100; // places to look at: a flop takes no solving
+    const seek = aim && want && (opt.hard || sighted < most);
+    // Not on Hard: a place that is known is used, rather than another one solved. Better a looser look-alike, and at the last place any hand that is not trivial.
+    const end = sighted + 1 >= Math.min(most, 3 + 97 * (street === 1)) && !opt.hard;
+    const instead = opt.hard ? [] : [...(aim === "twin" && !loose && (street > 1 || sighted >= 4 || end) ? [["twin", true]] : []), ...(end && aim !== "live" ? [["live", false]] : [])];
+    const told = id === KINDS_OF.id && street === 1 && !picks && KINDS_OF.data[flopName(it.entry)]?.split("|");
+    if (told && what.side && Math.random() * 1000 >= told[what.side === "on" ? 1 : 2].split(",")[+what.live]) continue; // as often as the hand drawn there would not be one of those
+    if (told && seek && !hands && !what.steps) {
+      const fit = (kind, free) => [...told[0]].filter((x) => (kind === "live" ? /[^p]/i : kind === "hard" ? /h/i : free ? /[tl]/i : plainToo ? /[tp]/i : /t/i).test(x));
+      const l = fit(aim, loose);
+      if (l.length ? !wish(l.map(() => true), l.map((x) => (x < "a" ? "raise" : "check")), [{ t: "x" }]) : !instead.some((x) => fit(...x).length)) {
+        none(l.length > 0);
+        continue;
+      }
+    }
     try {
       const tree = await bookOf(entry);
       const found = what.walk ? await what.walk(tree, how) : what.steps ? { steps: what.steps(it.entry), n: await solved(tree, what.steps(it.entry), how) } : await playTo(what, tree, p, street, how, opt.fast && go < 8 ? "hurry" : opt.fast ? "fast" : "");
       if (!found) continue;
-      const most = picks ? Infinity : street > 1 ? 3 : opt.fast ? 8 : 100; // places to look at: a flop takes no solving
-      const seek = aim && want && (opt.hard || sighted < most);
       if (seek && !what.steps) {
         // The street is known as a whole now, so all its decisions are looked through for such a hand, not only the one the hand was played to.
         const all = await around(plan, tree, found, p);
@@ -1078,26 +1139,13 @@ async function postflopDeal(what, opt) {
           go--;
           continue;
         }
-        // Not on Hard: a place that is known is used, rather than another one solved. Better a looser look-alike, and at the last place any hand that is not trivial.
-        const end = sighted + 1 >= Math.min(most, 3 + 97 * (street === 1)) && !opt.hard;
-        const instead = opt.hard ? [] : [...(aim === "twin" && !loose && (street > 1 || sighted >= 4 || end) ? [["twin", true]] : []), ...(end && aim !== "live" ? [["live", false]] : [])];
         for (const [kind, free] of instead) {
           if (sum(w) || good.some((x) => x.any)) break;
           w = having(kind, free);
           if (sum(w)) [aim, loose] = [kind, free];
         }
-        if (!sum(w) && good.some((x) => x.any)) {
-          wish.missed(street === 1 ? 1 : 5); // hard hands, but with another answer
-          if (!picks) go--;
-          continue;
-        }
         if (!sum(w)) {
-          sighted++;
-          barren += street === 1 ? 1 / 160 : 1 / 5;
-          lone += street === 1 ? 1 / 20 : 1 / 2.5;
-          if (opt.hard && barren >= 0.999) throw spent();
-          if (opt.hard && aim === "twin" && lone > 1) [aim, loose, barren, lone] = loose ? ["hard", false, 0, 0] : ["twin", true, 0, 0]; // no look-alikes left: rather that than nothing, and never "no more hard hands"
-          if (!picks) go--;
+          none(good.some((x) => x.any));
           continue;
         }
         Object.assign(found, good[draw(w)]);
@@ -1121,6 +1169,7 @@ async function postflopDeal(what, opt) {
       // Where several solutions have to agree, a hand whose usual wrong play has no grade comes less often, and so does one that asks nothing.
       if (v.agree) looksAt(entry, v, list).forEach((l, x) => (w[x] *= telling(l, 0.9)));
       else if (asks && want !== false && v.street === 1) looksAt(entry, v, list).forEach((l, x) => idle(l) && (w[x] *= FINE));
+      if (told && what.side) looksAt(entry, v, list, true).forEach(([, x], i) => sharpHand(x, what.side, what.live) || (w[i] = 0)); // that was drawn for above, so one of them it is
       if (!sum(w)) continue;
       const mine = what.both?.pick(looksAt(entry, v, list));
       if (mine) mine.forEach((x, i) => x || (w[i] = 0));
@@ -1819,6 +1868,8 @@ export function customDrill(input, uid, { everything = false } = {}) {
 /** Is every play wrong that gives the hand up, by a fold or a check ("on"), or every one that goes on with it ("off")? */
 const gives = (a) => KIND(a) === "fold" || KIND(a) === "check";
 const settled = (d, side) => d.acts.every((a, i) => gives(a) !== (side === "on") || ((g) => counts(g) && g.score < 100)(grade(d, i)));
+/** A hand for sharpDeal(). `live`: not one that every simple player gets right. */
+const sharpHand = (d, side, live) => settled(d, side) && !(live && lookOf(d).trivial);
 /** One spot of a drill that Study asked for. `from`: dealFrom() in hands.js, which chooses the kind of hand, the flops and the decision. */
 async function studyDeal(d, { seats }, from, opt) {
   const { kindOn } = await import("./range-score.js");
@@ -1843,6 +1894,15 @@ async function studyDeal(d, { seats }, from, opt) {
 /** How many of the raiser's flop bets are dealt from the hands where one of the two plays is graded wrong, half of them of each kind. There are about 140 different ones where the bet is, all on the button's flops. */
 const SHARP = 0.3;
 let sharp;
+/** Which kinds of hand there are on a board, out of sharpBets(). Asked of every hand of a flop, so that is put together once: gone through anew for each hand, this took longer than all the rest of the deal. */
+export function sharpBoards(cells, sides) {
+  const by = new Map();
+  for (const c of cells) by.set(c.x.id, (by.get(c.x.id) || new Set()).add(c.kind));
+  const has = new Map();
+  for (const { entry } of sides) ((k) => by.get(flopName(entry))?.forEach((x) => has.set(k, (has.get(k) || new Set()).add(x))))(canon(entry.board));
+  let last = []; // the board asked about before, and its kinds
+  return (b) => (last[0] === b ? last : (last = [b, has.get(canon(b.map(name).join("")))]))[1];
+}
 /** The raiser's flop bet: mostly as it comes, and now and then one of those. null when that found none. */
 async function sharpDeal(d, opt) {
   try {
@@ -1850,17 +1910,12 @@ async function sharpDeal(d, opt) {
     const { kindOn } = await import("./range-score.js");
     const side = pick(["on", "off"].filter((s) => cells[s].length));
     if (!side) return null;
-    const by = new Map();
-    for (const c of cells[side]) by.set(c.x.id, (by.get(c.x.id) || new Set()).add(c.kind));
-    const sides = sidesNow(d, opt).filter((x) => by.has(flopName(x.entry)));
+    const held = new Set(cells[side].map((c) => c.x.id));
+    const sides = sidesNow(d, opt).filter((x) => held.has(flopName(x.entry)));
     if (!sides.length) return null;
     const live = Math.random() >= AIMS[clamp(Math.round(opt.level || 2), 1, 3)].dull; // from level 2 on hardly ever one that every simple player gets right
-    // Asked of every hand of a flop, so what each board has is put together once: gone through anew for each hand, this took longer than all the rest of the deal.
-    const has = new Map();
-    for (const { entry } of sides) ((k) => by.get(flopName(entry)).forEach((x) => has.set(k, (has.get(k) || new Set()).add(x))))(canon(entry.board));
-    let last = []; // the board asked about before, and its kinds
-    const on = (b) => (last[0] === b ? last : (last = [b, has.get(canon(b.map(name).join("")))]))[1];
-    return await postflopDeal({ ...d, sides, hands: (c, b) => !!on(b)?.has(kindOn(c, b)), ok: (x) => settled(x, side) && !(live && lookOf(x).trivial) }, { ...opt, tend: undefined, tells: (h) => +(gives(h.x[mainOf(h.f)]) === (side === "off")) });
+    const on = sharpBoards(cells[side], sides);
+    return await postflopDeal({ ...d, sides, side, live, hands: (c, b) => !!on(b)?.has(kindOn(c, b)), ok: (x) => sharpHand(x, side, live) }, { ...opt, tend: undefined, tells: (h) => +(gives(h.x[mainOf(h.f)]) === (side === "off")) });
   } catch (e) {
     if (opt.signal?.aborted || e.newer) throw e;
     return null; // the usual deal

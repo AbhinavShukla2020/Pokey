@@ -61,3 +61,15 @@ test("Endless deals five at most to who misses them most, and the room goes to e
   assert.ok(of((x) => !x.street) > 0.2 * seen.length, "other hands before the flop still come");
   assert.ok(seen.every((x) => !x.instead || !/^[34]bet|^mw/.test(x.drill)));
 });
+
+test("once the hands have run out it is said that they come round again, with the first of them", async () => {
+  const avoid = new Set();
+  let n = 0;
+  for (let k = 0; k < 120 && !n; k++) {
+    seeded(k * 7919 + 11);
+    const d = await D.drill(ID).make({ level: 2, avoid, flops: [] });
+    if (avoid.has(d.sig)) assert.ok(d.before && d.round, "a hand of before, and nothing says so"), n++;
+    avoid.add(d.sig);
+  }
+  assert.equal(n, 1);
+});
