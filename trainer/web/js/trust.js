@@ -3,6 +3,7 @@
 // Left out, with what was measured:
 //   3-bet and 4-bet pots, and facing a 3-bet   callers may go on with too many hands, not settled (trainer/threebets.mjs). But the button that opened to 2.5 bb and is
 //                                              3-bet by a blind to 10 bb was measured hand by hand (bot/eval/VS-THREEBET.md): only the clear hands of it are dealt (mayDeal in bb-exact.js)
+//                                              after the flop see AGREED below
 //   the small blind first in, and limped pots  it limps far more than other solvers do
 //   a raise faced outside the big blind        what most calls are worth cannot be told yet, and some lose (bot/eval)
 //   a raise called outside the big blind       with three other sources of ranges 5 to 6% of the grades on the flop turn around, 2 to 3% at a
@@ -29,6 +30,13 @@ import * as store from "./store.js";
 
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
 export const SURE = new Set(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"]);
+/**
+ * 3-bet pots: the one drill on them counts as sure only on flops that were solved with several sets of starting ranges, graded where all of those agree (agree.js, bot/eval/THREEBET-AGREE.md), and only once
+ * there are AGREED such flops. Until then it is not on the list. drills.js counts them and says so here. Everything else about these pots stays out, custom drills and whole hands too.
+ */
+export const THREE = "3bet-pots";
+export const AGREED = 12;
+export const admit = (flops) => void (flops >= AGREED ? SURE.add(THREE) : SURE.delete(THREE));
 /** Is practice kept to them? Browser and node tests of the other drills set `pokeyAllSpots`. */
 export const onlySure = () => !globalThis.pokeyAllSpots && store.get("meta", "settings")?.allSpots !== true;
 

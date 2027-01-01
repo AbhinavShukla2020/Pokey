@@ -5,6 +5,7 @@ import { sum } from "./util.js";
 import { CLASS, COMBOS, name, parse } from "./cards.js";
 import { leanAgainst, live, solveSpot, solvedNode } from "./engine.js";
 import { entries, listOf, stored } from "./stored.js";
+import { agreeIn, votesOf, withAgreed } from "./agree.js";
 import { RARE, isAggro } from "./model.js";
 import { closeUnder, MENU, NOT_STORED, OLD_FLOP, deviceFlops, noFlop, recorded, simplified, shutPot, ungraded, leadFrom, wrongFrom } from "./menu.js";
 
@@ -47,10 +48,11 @@ export const libraryIndex = () => (index ??= json(listOf("flops"), "The list of 
 const books = new Map();
 export function openFlop(id) {
   if (!books.has(id)) {
-    const p = stored("flops", id, libraryIndex).then((b) => {
+    const p = stored("flops", id, libraryIndex).then(async (b) => {
       const tree = new Tree(b);
       if (tree.simple) throw noFlop(OLD_FLOP); // the file itself has the last word
-      return tree;
+      if (/3-\w+$/.test(id)) await agreeIn(); // only 3-bet pots can have such verdicts
+      return withAgreed(tree, id);
     });
     books.set(id, p);
     p.catch(() => books.delete(id));
@@ -71,6 +73,7 @@ const blocked = (c, card) => COMBOS[c][0] === card || COMBOS[c][1] === card;
  *   seldom: [oop, ip], the same for each player's own actions; then: both ranges as they were before the first action under
  *   model.RARE, or undefined where there was none. model.byPrice() rests on these two
  *   hint: the ranges it began with are only an estimate, so nothing in it is graded (HINT_SAY in model.js)
+ *   agree: a flop that is graded only where several solutions agree (agree.js); its hands then have {freq, ev, agree: {kind of play: 1 right, -1 wrong, 0 no grade}}
  *   source: "library" or "live", exploit: distance from equilibrium as a share of the pot
  */
 export class NodeView {
@@ -144,6 +147,7 @@ export class NodeView {
  * maxMb}` says how far to go for it; `patience` is the longest a turn or river may take, in ms, and `strict` holds turns and rivers to ENOUGH too.
  * `sizes` are the bets there may be, `late: {2: sizes, 3: sizes}` other ones for turns and rivers further on.
  * `hint`: the ranges are only an estimate. `began`: the smallest share of a range that took any action before this tree, where that is known (`rare` of a NodeView).
+ * `agreed`: the ranges come from a flop that is graded only where several solutions agree, so nothing after it has a grade.
  * `fine: {target, maxMs}` asks for more exact turns and rivers than usual, to compare two solutions.
  * With `lean` ({foe, bet, fold, raise, trust}, see engine.leanAgainst) every solution is then bent
  * into the best answer to an opponent who strays from equilibrium that way.
@@ -227,12 +231,13 @@ export class Tree {
     const f = new Uint8Array(this.buf, this.base + s.off, na * hs.length);
     const v = new DataView(this.buf, this.base + s.off + na * hs.length, na * hs.length * 2);
     const hands = new Map();
+    const votes = this.votes?.[s.s.join(".")];
     hs.forEach((c, i) => {
       const ev = s.acts.map((_, a) => v.getInt16((a * hs.length + i) * 2, true));
       if (ev[0] === -32768) return;
       const freq = s.acts.map((_, a) => f[a * hs.length + i]);
       const t = sum(freq) || 1;
-      hands.set(c, { freq: freq.map((x) => x / t), ev: ev.map((x) => x / 100) });
+      hands.set(c, { freq: freq.map((x) => x / t), ev: ev.map((x) => x / 100), ...(votes && { agree: votesOf(votes, i) }) });
     });
     return { player: s.p, acts: s.acts, hands };
   }
@@ -255,7 +260,7 @@ export class Tree {
   keep(key, from, n, extra) {
     const p = n.player;
     const acts = n.acts.map((a) => ({ ...a, allin: a.to !== undefined && a.to >= from.bets[p] + from.stacks[p] - 0.011 || undefined }));
-    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, simple: this.simple || undefined, hint: this.hint || undefined, close: (from.board.length === 3 && closeUnder(this.menu)) || undefined, wrong: (from.board.length === 3 && this.buf && wrongFrom(this.match)) || undefined, lead: (!key && from.board.length === 3 && this.buf && leadFrom(this.match)) || undefined, ungraded: (from.board.length === 3 && (ungraded(this.menu) || (this.buf && shutPot(this.match) && "pot"))) || undefined, then: undefined, ...this.way(key) });
+    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, simple: this.simple || undefined, hint: this.hint || undefined, close: (from.board.length === 3 && closeUnder(this.menu)) || undefined, wrong: (from.board.length === 3 && this.buf && wrongFrom(this.match)) || undefined, lead: (!key && from.board.length === 3 && this.buf && leadFrom(this.match)) || undefined, ungraded: (from.board.length === 3 && (ungraded(this.menu) || (this.buf && shutPot(this.match) && "pot"))) || (from.board.length > 3 && this.agreed && "later") || undefined, agree: (from.board.length === 3 && this.agreed) || undefined, then: undefined, ...this.way(key) });
     this.cache.set(key, v);
     return v;
   }
