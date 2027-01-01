@@ -122,13 +122,13 @@ export function groupSay(n, cards) {
 /** A question about hand h of a packed decision, or null where the solution contradicts itself. */
 export function askPost(n, h) {
   const d = decisionOf(n, h);
-  if (d.acts.some((_, i) => doubtful(d, i))) return null; // no question where the solution contradicts itself
+  if (d.acts.some((_, i) => doubtful(d, i, true))) return null; // no question where the solution contradicts itself
   const s = n.spot;
   return {
     d, id: `${n.id}|${CLASS[h.c]}`, kind: h.kind, acts: d.acts, freq: d.freq,
     say: `${s.pot > 15 ? "3-bet pot" : "Raised pot"}, ${s.stack} bb stacks. ${cap(trailSay(n) || `${s.who[0]} acts first`)}. ${s.who[n.p]} to act.`,
     answer(i) {
-      const g = grade(d, i);
+      const g = grade(d, i, { raw: true });
       const top = d.freq.indexOf(Math.max(...d.freq));
       // The size of a bet is not what is asked: whatever costs next to nothing is right. A play without a grade is right only if it is the kind the solver
       // makes and earns no less than not betting (`under`), or costs next to nothing too; an all-in for many pots stays neither.

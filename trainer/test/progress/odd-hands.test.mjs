@@ -1,4 +1,5 @@
 // Exceptions among the hands solved ahead: they are found again in stored answers, and no leak, share or average rests on them.
+import "../core/late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import "../core/dom.mjs";

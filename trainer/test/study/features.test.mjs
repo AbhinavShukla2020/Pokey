@@ -1,4 +1,5 @@
 // What Study works out from a solution: reasons, runouts, one size, quizzes, played hands, ranges. node --test trainer/test/study/features.test.mjs
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { install, stopWorkers } from "../core/shim.mjs";

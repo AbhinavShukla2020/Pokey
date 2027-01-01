@@ -1,5 +1,6 @@
 // A flop solved on the device is graded no finer for having been solved further than those of Practice, wherever it is graded.
 //   node --test trainer/test/core/live-flop.test.mjs
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { install, stopWorkers } from "./shim.mjs";

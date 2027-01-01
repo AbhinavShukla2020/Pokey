@@ -10,7 +10,7 @@
 // sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, combo, listed, name, read } from "./cards.js";
-import { counts, grade, deepSay, fair, isHint, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, agreed, unagreed, byPrice, byRanges, mainOf, noisy, offLine, isAggro, kindOf, lateSize, margin, price, roughSizes, slight, wrongLine, rangesSay, turnDoubt, TURN_SAYS } from "./model.js";
+import { counts, grade, deepSay, fair, isHint, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, agreed, unagreed, byPrice, byRanges, mainOf, noisy, offLine, isAggro, kindOf, lateSize, margin, price, roughSizes, slight, wrongLine, rangesSay, turnDoubt, TURN_SAYS, agreeSay, isLate } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
@@ -346,6 +346,7 @@ export function because(d, i) {
     const lost = kindOf(d.acts[sure.wrong]) === "fold";
     return out("clear", `You win ${pct(sure.equity)} of the time against the hands the solver has for ${o} here, and the price asks for ${pct(sure.need)}. The solver seldom takes this line, so those hands are only roughly known. But if two out of three of the ${lost ? "worse" : "better"} ones were missing, and ${o} had never let go of a ${lost ? "better" : "worse"} one, you would still win ${pct(sure.edge)}.${d.acts.some(isAggro) ? " Whether a raise does better still is not known." : ""}`, TIP.clear);
   }
+  if (isLate(d)) return out("noise", agreeSay(d) + figures(m, m.bets[top] || m.bets[alt], o, true), TIP.unsure);
   if (offLine(d)) return out("noise", "There is no sure answer here, because the solver seldom takes this line. So take this answer as uncertain." + figures(m, m.bets[top] || m.bets[alt], o, true), TIP.unsure);
   if (turnDoubt(d)) return out("noise", TURN_SAYS + figures(m, m.bets[top] || m.bets[alt], o, true), TIP.unsure);
   if (unagreed(d, d.acts[i] ? i : top)) return out("noise", AGREE_SAY + figures(m, m.bets[top] || m.bets[alt], o, true), TIP.unsure);

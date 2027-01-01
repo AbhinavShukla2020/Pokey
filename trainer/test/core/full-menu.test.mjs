@@ -1,5 +1,6 @@
 // The app shows and grades by a flop only when it was solved with the full menu of bet sizes (js/menu.js), wherever it came from.
 //   node --test trainer/test/core/full-menu.test.mjs
+import "../core/late-on.mjs";
 import test, { after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

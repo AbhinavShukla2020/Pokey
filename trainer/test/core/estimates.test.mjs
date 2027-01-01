@@ -1,5 +1,6 @@
 // A turn or river after a flop that is not stored: the ranges are an estimate, so nothing there is right or wrong, wherever it is shown or
 // counted, and what was kept with a mark from before has none when it is read. And a river play that is seldom made and loses little has no grade.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { install, nested, stopWorkers } from "./shim.mjs";
