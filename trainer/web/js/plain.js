@@ -901,7 +901,9 @@ const missedBets = (d) => {
 /** Does a small bet with everything rest on folds: the other player folds often enough to pay for it, and mostly hands without a pair? */
 const smallWorks = (d, m) => {
   const b = m.bets.find((x) => x && x.a.t === "b" && x.size <= 0.4);
-  return !!b && b.fold >= b.need + 0.02 && W(b.folds.filter(([c]) => read(COMBOS[c], d.board).group < 2)) >= SAY.most * W(b.folds);
+  const none = (l) => W(l.filter(([c]) => read(COMBOS[c], d.board).group < 2));
+  // Aces in the player's own hand leave few hands without a pair to the other one: then it is not said that there are many.
+  return !!b && b.fold >= b.need + 0.02 && none(b.folds) >= SAY.most * W(b.folds) && none(m.theirs) >= 0.36 * W(m.theirs) && none(b.folds) >= 0.36 * none(m.theirs);
 };
 /**
  * What is different because the pot was reraised before the flop: who holds the big pairs, how the whole range plays, whether the hand stays in against a raise, what the turn has to
