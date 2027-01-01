@@ -1,0 +1,28 @@
+blueprint-next.bin   line known: true seats 0,1,5
+    small blind  64 combinations, 40% apart; on hands the app holds under 5%: 0%; of the app's, hands this one holds under 5%: 26%
+    big blind    314 combinations, 36% apart; on hands the app holds under 5%: 3%; of the app's, hands this one holds under 5%: 22%
+    button       572 combinations, 12% apart; on hands the app holds under 5%: 1%; of the app's, hands this one holds under 5%: 6%
+night4.bp            line known: true seats 0,1,5
+    small blind  86 combinations, 39% apart; on hands the app holds under 5%: 0%; of the app's, hands this one holds under 5%: 33%
+    big blind    330 combinations, 45% apart; on hands the app holds under 5%: 3%; of the app's, hands this one holds under 5%: 31%
+    button       674 combinations, 17% apart; on hands the app holds under 5%: 5%; of the app's, hands this one holds under 5%: 3%
+final.bp             line known: true seats 0,1,5
+    small blind  53 combinations, 54% apart; on hands the app holds under 5%: 0%; of the app's, hands this one holds under 5%: 50%
+    big blind    254 combinations, 52% apart; on hands the app holds under 5%: 0%; of the app's, hands this one holds under 5%: 47%
+    button       551 combinations, 12% apart; on hands the app holds under 5%: 1%; of the app's, hands this one holds under 5%: 10%
+long.bin             line known: true seats 0,1,5
+    small blind  72 combinations, 36% apart; on hands the app holds under 5%: 9%; of the app's, hands this one holds under 5%: 14%
+    big blind    393 combinations, 35% apart; on hands the app holds under 5%: 14%; of the app's, hands this one holds under 5%: 18%
+    button       567 combinations, 12% apart; on hands the app holds under 5%: 2%; of the app's, hands this one holds under 5%: 4%
+s102.bin             line known: true seats 0,1,5
+    small blind  95 combinations, 35% apart; on hands the app holds under 5%: 14%; of the app's, hands this one holds under 5%: 17%
+    big blind    382 combinations, 32% apart; on hands the app holds under 5%: 9%; of the app's, hands this one holds under 5%: 12%
+    button       574 combinations, 13% apart; on hands the app holds under 5%: 4%; of the app's, hands this one holds under 5%: 2%
+s103.bin             line known: true seats 0,1,5
+    small blind  107 combinations, 28% apart; on hands the app holds under 5%: 16%; of the app's, hands this one holds under 5%: 4%
+    big blind    378 combinations, 34% apart; on hands the app holds under 5%: 13%; of the app's, hands this one holds under 5%: 11%
+    button       523 combinations, 15% apart; on hands the app holds under 5%: 7%; of the app's, hands this one holds under 5%: 4%
+preflop.bin          line known: true seats 0,1,5
+    small blind  107 combinations, 0% apart; on hands the app holds under 5%: 1%; of the app's, hands this one holds under 5%: 1%
+    big blind    431 combinations, 0% apart; on hands the app holds under 5%: 1%; of the app's, hands this one holds under 5%: 1%
+    button       536 combinations, 0% apart; on hands the app holds under 5%: 0%; of the app's, hands this one holds under 5%: 0%
