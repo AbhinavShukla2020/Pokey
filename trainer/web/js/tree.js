@@ -260,7 +260,7 @@ export class Tree {
   keep(key, from, n, extra) {
     const p = n.player;
     const acts = n.acts.map((a) => ({ ...a, allin: a.to !== undefined && a.to >= from.bets[p] + from.stacks[p] - 0.011 || undefined }));
-    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, simple: this.simple || undefined, hint: this.hint || undefined, close: (from.board.length === 3 && closeUnder(this.menu)) || undefined, wrong: (from.board.length === 3 && this.buf && wrongFrom(this.match)) || undefined, lead: (!key && from.board.length === 3 && this.buf && leadFrom(this.match)) || undefined, ungraded: (from.board.length === 3 && (ungraded(this.menu) || (this.buf && shutPot(this.match) && "pot"))) || (from.board.length > 3 && this.agreed && "later") || undefined, agree: (from.board.length === 3 && this.agreed) || undefined, then: undefined, ...this.way(key) });
+    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, simple: this.simple || undefined, hint: this.hint || undefined, close: (from.board.length === 3 && closeUnder(this.menu)) || undefined, wrong: (from.board.length === 3 && this.buf && wrongFrom(this.match)) || undefined, lead: (!key && from.board.length === 3 && this.buf && leadFrom(this.match)) || undefined, ungraded: (from.board.length === 3 && (ungraded(this.menu) || (this.buf && shutPot(this.match, this.agreed) && "pot"))) || (from.board.length > 3 && this.agreed && "later") || undefined, agree: (from.board.length === 3 && this.agreed) || undefined, then: undefined, ...this.way(key) });
     this.cache.set(key, v);
     return v;
   }

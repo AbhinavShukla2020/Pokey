@@ -12,7 +12,7 @@ import { h, fill, sum } from "./util.js";
 import * as store from "./store.js";
 import { STREETS, byKind, counts, grade, kindOf } from "./model.js";
 import { leadFromLine, shutLine, wrongFromLine } from "./menu.js";
-import { classOf } from "./cards.js";
+import { classOf, name } from "./cards.js";
 import { follow, fromHistory } from "./hand.js";
 import { guessedFrom, judge, kept, keyOf, later, onceEach, realOnes } from "./own-hands.js";
 import { unsure } from "./hand-solve.js";
@@ -26,7 +26,7 @@ export const REST = { right: 21 * DAY, wrong: 0.8 * DAY };
 
 const right = (g) => g.score === 100;
 /** A kept answer after the flop without its solution, with what grade() has to know of it: how far off it can be and which line its pot has. */
-const again = (y, line) => ({ ...y.d, exploit: y.exploit ?? 0, view: y.street === 1 ? { ...(shutLine(line) && { ungraded: "pot" }), close: y.m, wrong: wrongFromLine(line), ...(!y.d.toCall && { lead: leadFromLine(line, y.d.hero.seat) }) } : null });
+const again = (y, line, flop) => ({ ...y.d, exploit: y.exploit ?? 0, view: y.street === 1 ? { ...(shutLine(line, flop) && { ungraded: "pot" }), close: y.m, wrong: wrongFromLine(line), ...(!y.d.toCall && { lead: leadFromLine(line, y.d.hero.seat) }) } : null });
 
 export function verdictOn(x, kind) {
   if (kind === x.was) return { v: x.right ? "right" : "wrong", same: true };
@@ -57,8 +57,9 @@ export async function dealable(hands) {
       const d = v.decision;
       if (v.grade && !(d.view?.seats?.[d.view.seat]?.reach[classOf(...hand.cards)] < 0.02)) add(0, v.i, d, v.chosen, v.grade);
     }
-    const line = own.acts.slice(0, own.n).map(String);
-    for (const y of later(hand) || []) if (!unsure(y) && y.from !== "own" && y.m !== null) add(y.street, y.at, again(y, line), y.chosen, y.g, y.said);
+    const line = own.acts.slice(0, steps.filter((s) => s.street === 0 && s.act).length).map(String);
+    const flop = own.board.slice(0, 3).map(name).join("");
+    for (const y of later(hand) || []) if (!unsure(y) && y.from !== "own" && y.m !== null) add(y.street, y.at, again(y, line, flop), y.chosen, y.g, y.said);
   }
   return out;
 }

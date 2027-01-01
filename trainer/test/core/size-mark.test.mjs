@@ -40,6 +40,8 @@ test("flops: only a bet that is far too big is wrong, and only where the rule wa
   const flop = (more) => spot([0, 0.9, 0.1, 0], [4, 6, 5.9, 5], { street: 1, board: parse("Kd8c5h"), key: "btn-bb-Kd8c5h|0", view: { exploit: 0.001, close: THREE, source: "library" }, ...more });
   const none = { mark: "unsure", best: null, loss: null };
   const d = flop({});
+  assert.deepEqual([sizeMark(d, 1).mark, sizeMark(d, 3)], ["fine", none], "only fine, as it ships");
+  globalThis.pokeyFlopSizes = { wrong: "on", fine: "on" }; // what "wrong" does, for the day it comes back
   assert.equal(sizeMark(d, 1).mark, "fine");
   assert.deepEqual(sizeMark(d, 2), none);
   const g = gradeAnswer(d, 3);
@@ -49,7 +51,7 @@ test("flops: only a bet that is far too big is wrong, and only where the rule wa
   assert.match(decisionFacts(d, 3).join(" "), /clearly too big for this hand, about 1\.00 bb behind/);
   assert.doesNotMatch(decisionFacts(d, 2).join(" "), /too big/);
   assert.deepEqual(sizeMark(flop({ key: "btn-sb3-Kd8c5h|0" }), 3), none, "another pot");
-  globalThis.pokeyFlopSizes = { wrong: false, fine: false };
+  globalThis.pokeyFlopSizes = { wrong: "off", fine: "off" };
   assert.deepEqual(sizeMark(d, 3), none, "and nothing with the switch off");
   delete globalThis.pokeyFlopSizes;
 });

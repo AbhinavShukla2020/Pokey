@@ -5,7 +5,8 @@ import { judged } from "./defend.js";
 import { recordOf, threeBetOf, unmeasured } from "./bb-exact.js";
 import { COMBOS, classOf, classSize, combo } from "./cards.js";
 import { strength } from "./dealer.js";
-import { aloneIn, aloneSay, aloneShort, checkedThree, severalIn, SEVERAL_SAY, lateSay, lateShut, lateVotes } from "./trust.js";
+import { isApart } from "./apart.js";
+import { aloneIn, aloneSay, aloneShort, checkedThree, severalIn, threesOn, SEVERAL_SAY, lateSay, lateShut, lateVotes } from "./trust.js";
 
 /** Seats are numbered in postflop order, as in the engine. */
 export const SEATS = { 2: ["BB", "BTN"], 3: ["SB", "BB", "BTN"], 4: ["SB", "BB", "CO", "BTN"], 5: ["SB", "BB", "HJ", "CO", "BTN"], 6: ["SB", "BB", "UTG", "HJ", "CO", "BTN"],
@@ -113,7 +114,7 @@ export const tieSay = (g) => (g.tied === "rough" ? "this hand is not known well 
  */
 export const HINT_SAY = "This flop is not in our library, so who holds what is only an estimate. Read this as a hint, not a verdict.";
 /** A flop of a pot without grades (SHUT in menu.js). `shut`: said by the decision where the solution is no longer there. */
-export const SHUT_SAY = "The flop in this pot gets no grades for now: our checks of it did not agree well enough. So take the solution as a guide, not a verdict.";
+export const SHUT_SAY = "The flop in this pot gets no grades for now: our answers for it have not passed our checks. So take the solution as a guide, not a verdict.";
 export const isShut = (d) => d.street === 1 && (!!d.shut || d.view?.ungraded === "pot");
 /** Said by the decision itself or by the solution it was read out of (Tree and NodeView in tree.js). */
 export const isHint = (d) => !!(d.hint || d.view?.hint);
@@ -131,7 +132,9 @@ export const aloneOf = (d) => {
   const players = d.seats?.length || at?.players;
   const kind = line ? aloneIn(line, players, at?.stacks || at?.stack || (Array.isArray(d.seats) && d.seats.every((s) => s.stack >= 0) ? d.seats.map((s) => s.stack + (s.bet || 0)) : d.stackSize)) : null;
   // Against a 3-bet only hands measured by themselves are graded, on the lines of checkedThree() too.
-  return kind === "three" || (line && !kind && checkedThree(line, players)) ? (recordOf(d)?.three ? null : "three") : kind;
+  if (kind === "three" || (line && !kind && checkedThree(line, players))) return threesOn() && recordOf(d)?.three ? null : "three";
+  const cards = d.hero?.cards ?? d.c;
+  return kind || (line && cards?.length === 2 && isApart(line, players ?? 6, classOf(...cards)) ? "apart" : null);
 };
 /** A turn or river of two players in a part without grades (LATE_PARTS in trust.js). Pots with more players have marks of their own. */
 export const isLate = (d) => d.street > 1 && !d.limits && !d.marks && !d.multi && (lateShut(d.street, d.toCall > 0) || (byVerdict(d) && !verdictHere(d)));

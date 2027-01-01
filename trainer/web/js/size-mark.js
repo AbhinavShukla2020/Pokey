@@ -12,11 +12,11 @@
 //   scoreOf(a)         -> the points of a stored answer by the same rule, old ones too, or null where it counts for nothing
 //
 // Turns: lateSize(), a rule of its own, chosen and judged against solves with twice as many sizes. Rivers: always "unsure", since their rule failed.
-// Flops: the rule of menu.js, with switches of its own (FLOP_SIZES): "fine" is no more than about as good as any size offered, "wrong" is only ever too big, and most sizes are "unsure".
+// Flops: the rule of menu.js, with switches of its own (FLOP_SIZES in trust.js): "fine" is no more than about as good as any size offered, "wrong" is only ever too big, and most sizes are "unsure".
 import { sum } from "./util.js";
 import { COMBOS, read } from "./cards.js";
 import { strength } from "./dealer.js";
-import { sizeMark as flopMark } from "./menu.js";
+import { sizeMark as flopMark, sizeHas } from "./menu.js";
 import { GRADES, counts, deepOnes, grade, isAggro, lateSize, margin, readAct } from "./model.js";
 
 const NONE = Object.freeze({ mark: "unsure", best: null, loss: null });
@@ -39,6 +39,8 @@ export function oneSize(d) {
   const k = marks.indexOf("fine");
   return k >= 0 && marks.every((m, j) => (j === k ? m === "fine" : m === "wrong")) ? { of, best: of[k], slot: k === 0 ? 0 : k === of.length - 1 ? 2 : 1 } : null;
 }
+/** The size the solution mostly uses for this play with this hand: its index, or null where none has the half of it. */
+export const usualSize = (d, i) => { const of = sizesOf(d, i); const all = sum(of.map((j) => d.freq[j])); return of.find((j) => all > 0 && d.freq[j] > all / 2) ?? null; };
 export const tooWhat = (d, i, m) => (m?.mark !== "wrong" ? "" : d.acts[i].to > d.acts[m.best].to ? "big" : "small");
 
 /* ---------- what it counts for ---------- */
@@ -102,6 +104,8 @@ export function roomOf(a) {
  * with it. Only where the record itself says that nothing but the size was open (`sz`, openKept in model.js) does the play count.
  */
 const again = (a) => { const d = counts(a.g) || a.sz ? spot(a) : null; return d && sizesOf(d, a.a).length > 1 ? gradeAnswer(d, a.a) : null; };
+/** The mark of the size kept with an answer, as it counts today: one on a flop whose sizes have no verdict any more (FLOP_SIZES in trust.js) is open. */
+export const keptSize = (a) => (a.sz && a.s === 1 && !sizeHas(a.k, a.sz === "w" ? "wrong" : "fine") ? "u" : a.sz);
 const known = new WeakMap();
 /** A stored answer's grade as gradeAnswer() gave it, {grade, loss, score, size}, or null where there was no question of size. */
 export function gradeStored(a) {
@@ -109,6 +113,7 @@ export function gradeStored(a) {
   return known.get(a);
 }
 function stored(a) {
+  if (a.sz && a.sz !== "u" && keptSize(a) === "u") return { grade: GRADES[a.g]?.score === 100 ? a.g : "best", loss: 0, share: null, score: 100, ...(a.cl && { close: true }), size: { ...NONE } }; // a size had a mark only where the play was right
   const old = a.sz ? null : again(a);
   const wasRight = GRADES[a.g]?.score === 100;
   if (old?.size && !wasRight && old.size.mark !== "wrong") return null; // it loses its grade (sizeOpen), and gets no better one
