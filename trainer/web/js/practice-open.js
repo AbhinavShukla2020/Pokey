@@ -27,7 +27,8 @@ export function openRun(mode) {
 /** The same question again. Null where the solver has no answer for it any more. */
 export async function openQuestion(o, how) {
   const { a, ask, more } = o.q || {};
-  if (!a || noLonger(a)) return null; // a spot that is not graded any more is not asked
+  // A spot that is not graded any more is not asked. Two hands compared before the flop have a measure of their own (which-hand.js), and no answer here to be graded.
+  if (!a || (noLonger(a) && !(ask?.type === "which" && !a.s))) return null;
   const d = await replay(a, how).catch(() => null);
   if (!d || String(d.acts.map((x) => x.t)) !== String(a.acts.map((x) => x[0]))) return null; // other choices than the ones on screen then
   if (a.n) d.title = a.n;
