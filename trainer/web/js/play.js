@@ -295,7 +295,7 @@ function lobbyView(cfg, sit) {
   const size = h("div.playsize-pick");
   // Whoever plays with seven or eight is told why that table is not here.
   const early = h("p.soft.small");
-  const warn = () => fill(early, cfg.n === 2 ? "At a table of two your play before the flop is not judged: our charts are only a rough guide there." : bigNow() !== true && cfg.n > 6 && (cfg.judged || cfg.only ? "Our charts are made for six seats. So the first two seats always fold, and you are never dealt into them." : "Our charts are made for six seats. So a hand is judged only once the first two seats have folded. In those two seats you are not judged."));
+  const warn = () => fill(early, cfg.n < 6 ? `At a table of ${["", "", "two", "three", "four", "five"][cfg.n]} your play before the flop is not judged: our charts are only a rough guide there. They were checked for six seats and more.` : bigNow() !== true && cfg.n > 6 && (cfg.judged || cfg.only ? "Our charts are made for six seats. So the first two seats always fold, and you are never dealt into them." : "Our charts are made for six seats. So a hand is judged only once the first two seats have folded. In those two seats you are not judged."));
   const deals = h("section");
   const drawDeals = () => {
     if (cfg.n < 3) cfg.only = "";

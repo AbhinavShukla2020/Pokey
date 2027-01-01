@@ -120,7 +120,7 @@ const settingsPart = () => [
     toggle("showEv", "Show values", "What each action is worth", undefined, figures),
     toggle("askConfidence", "Ask how sure you are", "Finds the wrong ideas you trust most"),
     // Which spots count is decided in trust.js; the list of drills has to follow the answer.
-    toggle("allSpots", "Every kind of spot", `Off: only the spots we checked most. On: also raises you face outside the big blind, and three or more players after the flop, where they are rougher${lateGraded() ? "" : ", and turns and rivers without a grade"}.`, () => import("./drills.js").then((m) => m.offer())),
+    toggle("allSpots", "Every kind of spot", `Off: only the spots we checked most. On: also three or more players after the flop, where they are rougher${lateGraded() ? "" : ", and turns and rivers without a grade"}.`, () => import("./drills.js").then((m) => m.offer())),
     h("button.mo-row.mo-to", { type: "button", onclick: () => go("practice", { door: "options" }) }, name("Your reason first, and spots per run", "These two are set on the Practice page"), icon("next")),
   ),
   group("tutor", "The tutor", SAYS.tutor,
@@ -244,6 +244,7 @@ function solverPage() {
     h("p", "The solver subtracts rake of 5% of the pot, up to 4 bb. Your site's rake may be higher or lower, which matters most for weak hands in small pots."),
     h("h2", "How answers are graded"),
     h("p", "After the flop the grade follows how many big blinds you lost compared with the best action. Before the flop, where most lines have no such value, an answer is graded by how often the solver picks your action. Many decisions are close, and two good solutions can mix them differently. An action the solver takes often is never marked wrong."),
+    h("p", "How much you bet is hardly graded. On some flops we can say that your size is fine, which means about as good as any other on offer. We never call a flop size wrong. Elsewhere only the play itself is graded."),
     h("p", "Much is not graded at all, because our answers there did not pass our own test."), h("p", gradedLink()),
     h("h2", "What it does not know"),
     h("p", "It does not know who you play against. A balanced answer limits what a strong opponent can take from you. Against a weak one, straying on purpose earns more. The last lesson shows how. Advice about how low-stakes players tend to play is common opinion among coaches. We found no good measurements for the smallest games."));

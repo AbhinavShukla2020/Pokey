@@ -7,7 +7,7 @@
 import { h, fill } from "./util.js";
 import { icon } from "./app.js";
 import { fair, isAggro } from "./model.js";
-import { playOnly, sizeMark, sizesOf, tooWhat, wrongSize } from "./size-mark.js";
+import { playOnly, sizeMark, sizesOf, tooWhat, usualSize, wrongSize } from "./size-mark.js";
 import { sizeLine } from "./plain.js";
 import { rangeEquity } from "./drills.js";
 import { setSetting, settings } from "./settings.js";
@@ -24,6 +24,9 @@ export function sizeRows(e, { amount, value }) {
   const play = row("ok", "check", d.acts[i].t === "b" ? "Bet:" : "Raise:", "right");
   if (g.size.mark === "unsure") {
     const k = d.acts[i].t === "r" ? "raise" : ["", "flop", "turn", "river"][d.street];
+    // On a flop another size than the usual one is no mistake that could be proven: what the solution does is said, and no verdict.
+    const usual = d.street === 1 && k === "flop" ? usualSize(d, i) : null;
+    if (usual !== null && usual !== i) return h("div.sz-rows.sz-line", play, h("p.soft.sz-quiet", `The solution mostly bets ${amount(d.acts[usual])}. Your size is not graded`));
     return h("div.sz-rows.sz-line", play, (told[k] ??= e) === e && h("p.soft.sz-quiet", UNSURE[k]));
   }
   // A fine size on a flop is about as good as any that is offered, which is less than the best one: with a half pot to choose the solver often takes that (bot/eval/SIZE-FLOP.md).

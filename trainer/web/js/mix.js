@@ -9,6 +9,7 @@ import { flopOf, onHand } from "./flop-pool.js";
 import { analyse } from "./leaks.js";
 import { isBeginner, narrow, opening, within } from "./beginner.js";
 import { pairOf } from "./flop-pairs.js";
+import { betPair } from "./bet-pairs.js";
 import { MOST, roomFor } from "./daily.js";
 import { day, sum } from "./util.js";
 import { lateGraded } from "./trust.js";
@@ -39,6 +40,7 @@ const AIM = 0.6; // share of new spots after the flop with Both; the later stree
  * comes up (table-rates.js) times what hangs on it, 52 before the flop to 5, 8 and 17 on the three streets (test/practice/week-sum.mjs). */
 const STAKE = { after: 0.37, street: [0.17, 0.25, 0.58] };
 const PAIRS = { "vs-cbet": 0.5, "vs-raise": 0.35 }; // how often such a spot begins a pair: the same hand on two flops, one after the other (flop-pairs.js)
+const SIZES = { "vs-cbet": 1 / 3 }; // how many of those pairs ask about two sizes of the bet on one flop instead (bet-pairs.js)
 const LATER = 3; // turn and river spots kept ready
 const drillOf = (d) => DRILLS.find((x) => x.id === d.drill);
 /** Are hands of this drill solved ahead and to be had now? They stand on stored flops: until their list is here, or where it cannot be had, a spot before the flop comes instead of a wait. */
@@ -149,13 +151,15 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     return d && Object.assign(d, { card: c.id, again: true });
   };
 
-  /** The first of two flops for the same hand, or null: then a single spot is dealt as ever. Not on Hard, where every hand has to be a hard one, nor for somebody new. */
+  /** The first of two flops, or of two bets, for the same hand, or null: then a single spot is dealt as ever. Not on Hard, where every hand has to be a hard one, nor for somebody new. */
   const pair = async (d, opt) => {
     if (hardness() === "hard" || narrow() || !(random() < (PAIRS[d.id] || 0))) return null;
-    const two = await pairOf({ ...opt, looks: 24 }).catch((e) => {
+    const none = (e) => {
       if (opt.signal?.aborted || e.newer) throw e;
       return null;
-    });
+    };
+    const how = { ...opt, looks: 24 };
+    const two = (random() < (SIZES[d.id] || 0) && (await betPair(how).catch(none))) || (await pairOf(how).catch(none));
     second = two?.[1] || null;
     return two?.[0] || null;
   };

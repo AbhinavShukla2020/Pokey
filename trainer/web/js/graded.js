@@ -1,7 +1,7 @@
 // The one place that says what gets a grade today, what does not, and why. Other pages link here and do not explain it again.
 // The lists follow the switches in trust.js, so a part that is opened or closed there changes its line here by itself.
 import { h } from "./util.js";
-import { CHECKED_RAISES, SURE, aloneIn, lateOwn, lateState, openersBy } from "./trust.js";
+import { CHECKED_RAISES, SURE, aloneIn, lateOwn, lateState, openerShut, openersBy } from "./trust.js";
 
 /** Turns and rivers of two players: [graded, not graded], each a name or "". */
 function lateParts() {
@@ -26,14 +26,16 @@ export function gradedLists() {
       on && [`${cap(on)}, with two players`, lateOwn("turn") ? "The play itself." : "Only where solves with several sets of starting ranges agree."],
       ["How much you bet", "On some flops you hear that your size is a good one. We do not call a size wrong: we cannot tell that well enough. What counts is the choice to bet or raise."],
     ].filter(Boolean),
-    more: ["The big blind against one raise of more than 3.5 big blinds", "A raise in front of you when you are not in the big blind", "Betting the flop when you act first", "Rivers with three or more players"],
+    more: ["Rivers with three or more players", "A few flops with three or more players, and there only big mistakes"],
     no: [
       off && [`${cap(off)}, with two players`, "We solved them again with other good starting ranges, and about 4 in 100 grades changed. We allow 1.5. They come back when they pass."],
-      [`Before the flop: limpers or callers in the pot, blind against blind, the small blind first in, 4-bets, and ${reraised ? "most other 3-bets" : "3-bets"}`, "We trained our solver again, and 4 to 9 in 100 grades changed."],
-      ["Before the flop: a table of two, and stacks far from 100 big blinds", "The same reason. Under about 65 or over 140 big blinds our charts are only a rough guide."],
+      [`Before the flop: limpers or callers in the pot, blind against blind, the small blind first in, 4-bets, a raise in front of you when you are not in the big blind, and ${reraised ? "most other 3-bets" : "3-bets"}`, "We trained our solver again or asked others, and 4 to 9 in 100 grades changed."],
+      ["Before the flop: the big blind against a raise of more than 3.5 big blinds", "The same test, and more than 6 in 100 changed. At a live 1/2 table most raises are that big."],
+      ["Before the flop: a table of two to five, the first seats of a table of seven or eight, and stacks far from 100 big blinds", "Not checked well enough. Under about 65 or over 140 big blinds our charts are only a rough guide."],
       ["Before the flop: the big blind against a small raise of another size, such as 2.2 or 3.5 big blinds", `We checked the answers to ${orOf(CHECKED_RAISES).replace(" or ", " and ")} only.`],
       bad.length > 0 && [`The flop after a raise from ${orOf(bad)}`, "With other good starting ranges slightly too many grades changed. They come back when they pass."],
-      ["Flops and turns with three or more players", "These solutions are too rough to call one play right or wrong. On a few flops big mistakes are marked, and those do not count."],
+      openerShut("other") && ["The flop in other pots of two players, also when you act first after your raise", "Not checked, or the check failed."],
+      ["Most flops and all turns with three or more players", "These solutions are too rough to call one play right or wrong."],
       ["Hands that are too close", "Where two plays are worth about the same, neither is called wrong."],
     ].filter(Boolean),
   };

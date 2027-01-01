@@ -15,6 +15,8 @@ import { preflop } from "./engine.js";
 import { preKey, preflopDecision } from "./model.js";
 import { isBeginner, narrow } from "./beginner.js";
 import { ask } from "./files.js";
+import { isApart } from "./apart.js";
+import { threesOn } from "./trust.js";
 
 /** Before the flop alone more of them than with all streets. */
 export const SHARE = { pre: 0.12, both: 0.05, post: 0 };
@@ -38,12 +40,14 @@ export function spotOf(spot) {
 let list = null;
 let parts = {};
 let asked;
+/** The pairs without the spots that have no grades any more (BLIND_THREES in trust.js) and those with a hand that is left out (apart.js). */
+const askable = (l) => l.map((p) => ({ ...p, s: p.s.filter(([spot]) => (!isThree(spot) || threesOn()) && !p.h.some((h) => isApart(spotOf(spot).line, 6, CLASS_OF[h]))) })).filter((p) => p.s.length);
 export const loadWhich = () => (asked ??= ask(new URL("../data/which-hand.json", import.meta.url))
   .then((r) => (r.ok ? r.json() : null))
   .then(async (m) => {
     const ok = m?.pairs && m.charts === (await (await import("./seats.js")).openPrint());
-    parts = (ok && m.parts) || {};
-    return (list = ok ? m.pairs : null);
+    parts = Object.fromEntries(Object.entries((ok && m.parts) || {}).map(([k, l]) => [k, askable(l)]));
+    return (list = ok ? askable(m.pairs) : null);
   })
   .catch(() => ((asked = undefined), (list = null))));
 export const whichNow = (c, random = Math.random) => !isBeginner() && !narrow() && random() < (SHARE[c] || 0);

@@ -69,18 +69,37 @@ export const lateGraded = () => Object.keys(LATE_PARTS).some((p) => lateState(p)
 /**
  * Flops of pots with one raise, by who raised, that only the big blind called. Each opener has a switch, so that one can come back alone: "on" graded and dealt, "off" shown without a grade, dealt by nothing, older answers count for nothing.
  * UTG, HJ and CO are off since 1 January 2027: their pass (1.21% of the marks turned, limit 1.5) leaned on one source that is mostly our own chart and turned 0.04%. The two others alone give about 1.8% (bot/eval/pot-trust/six.txt).
+ * `other`: every other pot of two players whose flop has no verdicts that several solutions agree on. A raise called outside the big blind missed the limits (5 to 6% turned, bot/eval/pot-trust.md); blind against blind, limped pots, big opens and the other 3-bet pots were never measured.
  * Each needs a new test, written down before it is counted. The button passes without that source (582 flops). The pots are told by name, line and key in menu.js (shutPot, shutLine, shutKey).
  */
-export const FLOP_OPENERS = Object.freeze({ utg: "off", hj: "off", co: "off", btn: "on" });
+export const FLOP_OPENERS = Object.freeze({ utg: "off", hj: "off", co: "off", btn: "on", other: "off" });
 /** Tests set `pokeyOpeners` to look at the others: one word for all, or some by name. */
 export const openerShut = (who) => who in FLOP_OPENERS && ((t) => (typeof t === "string" ? t : t?.[who]) ?? FLOP_OPENERS[who])(globalThis.pokeyOpeners) === "off";
 
 const SEAT_NAMES = { utg: "UTG", hj: "HJ", co: "CO", btn: "the button" };
 /** Who raised in the pots whose flops are graded, and in those that are not, after the big blind's call: [names, names]. */
-export const openersBy = () => [false, true].map((shut) => Object.keys(FLOP_OPENERS).filter((w) => openerShut(w) === shut).map((w) => SEAT_NAMES[w]));
+export const openersBy = () => [false, true].map((shut) => Object.keys(FLOP_OPENERS).filter((w) => SEAT_NAMES[w] && openerShut(w) === shut).map((w) => SEAT_NAMES[w]));
+/**
+ * The size of a bet on a stored flop (sizeMark in menu.js), by who raised before the big blind called, and each of its two verdicts by itself. Off: whether to bet is graded as before, and of the size the app says only what
+ * the solution mostly uses. Older verdicts on it count for nothing then. Since 1 January 2027, without the source of ranges that is mostly our own chart (bot/eval/SIZE-FLOP.md, last part):
+ *   fine    passes for the button alone (at most 0.84% turned, limit 1.5)
+ *   wrong   "too big": off everywhere. Nothing false for the button, but on two flops only; over all pots it misses the limit for large mistakes
+ * For the other three both stay off even when their flops come back (FLOP_OPENERS). Pots with a 3-bet or a 4-bet never had a verdict on a size.
+ */
+const NO_SIZES = Object.freeze({ fine: "off", wrong: "off" });
+export const FLOP_SIZES = Object.freeze({ btn: Object.freeze({ fine: "on", wrong: "off" }), co: NO_SIZES, hj: NO_SIZES, utg: NO_SIZES });
+/** Tests set `pokeyFlopSizes`, {fine: "on", wrong: "on"} for every one of these pots. `mark`: "fine" or "wrong". */
+export const sizeOn = (who, mark) => who in FLOP_SIZES && (globalThis.pokeyFlopSizes ?? FLOP_SIZES[who])[mark] === "on";
+
+/**
+ * The button's answers to a blind's 3-bet before the flop, hand by hand. Off since 1 January 2027: held against six other solutions 5 to 6% of the marks turned (limit 1.5), also counted the kinder way (bot/eval/ONE-RAISE-SOURCES.md).
+ * The flops after them keep their grades, which have a test of their own (agree.js). Tests whose subject it is set `pokeyThrees` to "on".
+ */
+export const BLIND_THREES = "off";
+export const threesOn = () => (globalThis.pokeyThrees ?? BLIND_THREES) === "on";
 
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
-export const SURE = new Set(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"].filter((id) => !drillShut(id)));
+export const SURE = new Set(["open", "bb-defend", ...(threesOn() ? ["vs-3bet"] : []), "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"].filter((id) => !drillShut(id)));
 /**
  * 3-bet and 4-bet pots: the one drill on each counts as sure only on flops that were solved with several sets of starting ranges, graded where all of those agree (agree.js, bot/eval/THREEBET-AGREE.md and
  * FOURBET-AGREE.md: of the 4-bet pots only the cutoff against the button passed), and only once there are AGREED such flops of that kind. Until then it is not on the list. drills.js counts them and says so here. Everything else about these pots stays out, custom drills too. "Play the hand out" goes on to the flops of 3-bet pots, and ends there.
@@ -124,6 +143,12 @@ export const SEVERAL_SHUT = "Closed for now. With a limper or a caller in the po
  *   three   the raiser against a 3-bet, but for the two lines of checkedThree(). Hands measured by themselves keep their grade (aloneOf in model.js)
  *   cold    a raise and a 3-bet, and the player is not in the pot yet
  *   four    raised three times or more
+ *   one     one raise, and the player is not in the big blind (4.6% turned, bot/eval/PREFLOP-AGREE.md)
+ *   big     the big blind against a raise to more than 3.5 bb (6.6% turned, the same)
+ *   few     first in, or the big blind against one raise, at three to five seats: never measured there
+ *   early   the same with one of the seats that only tables of seven and eight have: never measured
+ * A single hand in a spot with grades can be left out as well: "apart" (apart.js, by aloneOf in model.js).
+ * What is left, and has grades: first in from the last six seats but the small blind, and the big blind against one usual raise from them. Both are kept and not passed: solved hand by hand with our own ranges, not yet tested with other ranges (bot/eval/ONE-RAISE-SOURCES.md).
  * `stack`: one for all, or a list by seat. Limpers and callers are for severalIn(), which is asked first.
  */
 export function aloneIn(line, n = 6, stack = 100) {
@@ -150,22 +175,27 @@ export function aloneIn(line, n = 6, stack = 100) {
   if (deep <= 65 || deep > 140) return "depth";
   if (n === 2) return "two";
   const first = line.findIndex((t) => t !== "f");
-  if (first < 0) return me === n - 2 ? "small" : null;
+  const early = (i) => i < n - 6; // a seat that a table of six does not have
+  if (first < 0) return me === n - 2 ? "small" : n < 6 ? "few" : early(me) ? "early" : null;
   if (first === n - 2) return n >= 6 && line.length === n - 1 && /^[rR]/.test(line[first]) ? null : "blinds";
-  return ups < 2 ? null : ups > 2 ? "four" : !acted.has(me) ? "cold" : checkedThree(line, n, Math.abs(deep - 100) <= 0.5 ? 100 : deep) ? null : "three";
+  if (ups === 1) return me !== n - 1 ? "one" : n < 6 ? "few" : early(first) ? "early" : line[first] !== "R" && !(/^r/.test(line[first]) && +String(line[first]).slice(1) <= 3.5) ? "big" : null;
+  return ups < 1 ? null : ups > 2 ? "four" : !acted.has(me) ? "cold" : threesOn() && checkedThree(line, n, Math.abs(deep - 100) <= 0.5 ? 100 : deep) ? null : "three";
 }
 const WHERE = {
   depth: "With stacks much shorter or deeper than 100 big blinds", two: "At a table of two before the flop", small: "For the small blind when everybody folds to it", blinds: "Blind against blind before the flop",
   three: "Against this 3-bet before the flop", cold: "With a raise and a 3-bet in front of you", four: "After a 4-bet before the flop",
+  one: "Against a raise when you are not in the big blind", big: "Against a raise to more than 3.5 big blinds", few: "At a table of three to five before the flop", early: "With one of the first seats of a big table in the hand", apart: "With this hand in this spot",
 };
 /** Said where such a decision is shown, before "so this does not count", and on a drill that is closed. */
-export const aloneSay = (kind) => `${WHERE[kind]}, our charts are only a rough guide. Trained again, our solver often answers differently. So nothing is graded here.`;
+export const aloneSay = (kind) => `${WHERE[kind]}, our charts are only a rough guide. ${kind === "few" || kind === "early" ? "They have not been checked there yet" : kind === "apart" ? "Our own checks of it do not agree" : "Trained again, our solver often answers differently"}. So nothing is graded here.`;
 export const aloneShort = (kind) => `${WHERE[kind]} our charts are only a rough guide, so this`;
 export const aloneShut = (kind) => `Closed for now. ${WHERE[kind]}, we do not know the right play well enough to grade yours.`;
 /** Drills before the flop of nothing but such hands. They stay for their names and their old answers; for each, why it is closed. */
-export const PRE_SHUT = { limpers: SEVERAL_SHUT, squeeze: SEVERAL_SHUT, "live-pots": SEVERAL_SHUT, blinds: aloneShut("blinds"), "vs-4bet": aloneShut("four"), short: aloneShut("depth") };
+export const PRE_SHUT = { limpers: SEVERAL_SHUT, squeeze: SEVERAL_SHUT, "live-pots": SEVERAL_SHUT, blinds: aloneShut("blinds"), "vs-4bet": aloneShut("four"), "vs-open": aloneShut("one"), ...(!threesOn() && { "vs-3bet": aloneShut("three") }), "big-opens": aloneShut("big"), short: aloneShut("depth") };
+/** Why a drill on flops is closed. */
+export const FLOPS_SHUT = "Closed for now. On these flops our answers have not passed our checks, so we cannot grade yours.";
 /** Why a drill is closed, whoever asks for it, or "". */
-export const closedSay = (id) => PRE_SHUT[id] || (drillPart(id) && drillShut(id) ? lateBack() : "");
+export const closedSay = (id) => PRE_SHUT[id] || (id === "cbet-oop" && openerShut("other") ? FLOPS_SHUT : "") || (drillPart(id) && drillShut(id) ? lateBack() : "");
 /** A line of the lists in seats.js that a drill may deal at 100 bb. Left out too: the cutoff against the button's 3-bet, where only single hands were measured and have a grade. */
 export const canGrade = (line, n = 6) => {
   const l = asSix(line, n);
@@ -193,7 +223,7 @@ export function checkedThree(line, n = 6, stack = 100) {
 export function sureLine(line, { n = 6, stack = 100, flop = false } = {}) {
   const l = asSix(line.map(String), n);
   if (!l || stack !== 100) return false;
-  if (!flop && checkedThree(line, n, stack)) return true; // of these only some hands: mayDeal() in bb-exact.js
+  if (!flop && threesOn() && checkedThree(line, n, stack)) return true; // of these only some hands: mayDeal() in bb-exact.js
   const up = l.findIndex((t) => t !== "f");
   if (up < 0) return !flop && l.length < 4; // folded to a seat before the small blind
   if (up > 3 || !/^(R|r[\d.]+)$/.test(l[up]) || +l[up].slice(1) > 3.5) return false; // one raise of the usual size, not from a blind

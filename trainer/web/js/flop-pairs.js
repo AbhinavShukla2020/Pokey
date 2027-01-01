@@ -154,6 +154,17 @@ async function sureHands(cell, kind, side) {
 const kept = (l) => l.filter((e) => !e.live && e.root && e.reply && (!onlySure() || sureEntry(e)));
 
 /**
+ * Few flops have a given kind of hand with a sure answer, so a flop that still rests is never taken: another kind of hand is looked for. Without that a week had Q-J-T eleven times, nearly all to begin
+ * a pair (test/practice/week.mjs). Here the same three ranks in other suits rest too, for they look like the same flop. Also for the pairs of bet-pairs.js.
+ */
+export function restedOf(list, past) {
+  const ranksOf = (b) => parse(b.slice(-6)).map(rank).sort().join();
+  const lately = new Set(past.slice(-RANKS_REST).map(ranksOf));
+  const rested = unseen(list, past);
+  return (e) => rested(e) && !lately.has(ranksOf(e.board));
+}
+
+/**
  * opt: {avoid: signatures not to deal, flops: flops of this sitting, signal, flip: true or false to ask for one, random}. Throws when none is found.
  * Every look costs a stored flop to be opened, a few hundredths of a second; nothing is solved.
  */
@@ -161,12 +172,7 @@ export async function pairOf({ avoid, flops: past = [], signal, flip, looks = In
   const list = kept(flops());
   const figures = await load();
   const n = tableNow();
-  // Few flops have a given kind of hand with a sure answer, so a flop that still rests is never taken: another kind of hand is looked for. Without that a week had Q-J-T eleven times, nearly all to begin
-  // a pair (test/practice/week.mjs). Here the same three ranks in other suits rest too, for they look like the same flop.
-  const ranksOf = (b) => parse(b.slice(-6)).map(rank).sort().join();
-  const lately = new Set(past.slice(-RANKS_REST).map(ranksOf));
-  const rested = unseen(list, past);
-  const isNew = (e) => rested(e) && !lately.has(ranksOf(e.board));
+  const isNew = restedOf(list, past);
   const turn = flip ?? random() < FLIPS;
   const first = random() < 0.5 ? "on" : "off"; // drawn once: a new draw for every try would favour the side that is easier to find
   let opened = 0; // flops looked into; `looks`: no more than so many, for who waits and has other hands to play
