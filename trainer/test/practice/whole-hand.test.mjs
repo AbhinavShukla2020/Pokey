@@ -37,7 +37,7 @@ test("a fold ends the hand, and the right play leads to a flop with the player's
       flops++;
       assert.deepEqual([...s.decision.hero.cards].sort(), [...d.hero.cards].sort());
       assert.equal(s.decision.hero.seat, d.hero.seat);
-      assert.ok(D.sureEntry(x.entry));
+      assert.ok(D.sureEntry(x.entry) || D.agreedFlop(x.entry)); // after a 3-bet: whole-threebet.test.mjs
       assert.ok(!s.decision.board.some((c) => d.hero.cards.includes(c)));
     } else assert.ok(s.over === "pre" || (s.over === "off" && s.say));
     x.stop();
@@ -84,7 +84,7 @@ test("on Hard a chosen flop has one right kind of play, a habit goes wrong there
       right[kind] = (right[kind] || 0) + 1;
       assert.equal(M.grade(d, M.mainOf(d)).score, 100);
       assert.ok(M.byKind(d).some((g) => ((y) => M.counts(y) && y.score < 100)(M.grade(d, g.i))), d.key);
-      assert.ok(D.sureEntry(x.entry));
+      assert.ok(D.sureEntry(x.entry) || D.agreedFlop(x.entry)); // after a 3-bet: whole-threebet.test.mjs
     }
     x.stop();
   }

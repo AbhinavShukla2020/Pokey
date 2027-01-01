@@ -64,7 +64,7 @@ export function chooser(o) {
     { id: "own", name: "Your own drills", own: true, drills: D.customDrills(), foot: () => [!D.customDrills().length && h("p.soft", "Build one here, or ask the tutor to make one for you."), h("div", build), form] },
   ].filter((g) => g.own || g.drills.length);
   const whole = () => [
-    !D.noFlops() && ["Play the hand out", "One hand from before the flop to the river. You hear at the end what each street was worth", () => begin({ mode: "hand", title: "Play the hand out" }), "whole full hand streets"],
+    !D.noFlops() && ["Play the hand out", "One hand from before the flop to the river, or to the flop where somebody 3-bets. You hear at the end what each street was worth", () => begin({ mode: "hand", title: "Play the hand out" }), "whole full hand streets 3-bet pot reraised"],
     SCREENS.play && ["Play against bots", "A cash table for as long as you like", () => go("play"), "table game computer"],
   ].filter(Boolean);
   const skills = () => [

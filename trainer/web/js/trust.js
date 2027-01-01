@@ -32,7 +32,7 @@ import * as store from "./store.js";
 export const SURE = new Set(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"]);
 /**
  * 3-bet pots: the one drill on them counts as sure only on flops that were solved with several sets of starting ranges, graded where all of those agree (agree.js, bot/eval/THREEBET-AGREE.md), and only once
- * there are AGREED such flops. Until then it is not on the list. drills.js counts them and says so here. Everything else about these pots stays out, custom drills and whole hands too.
+ * there are AGREED such flops. Until then it is not on the list. drills.js counts them and says so here. Everything else about these pots stays out, custom drills too. "Play the hand out" goes on to those flops, and ends there.
  */
 export const THREE = "3bet-pots";
 export const AGREED = 12;
