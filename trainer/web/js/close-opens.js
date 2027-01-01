@@ -37,7 +37,7 @@
 //   againstChart(n)     the sentence for `n` of them in a look back
 import { className, classOf } from "./cards.js";
 import { isAggro, kindOf, readAct, readPreKey } from "./model.js";
-import { TIED, bothWays, unmeasured, loadBB, recordOf, recordsFor, sayBB, sayOpen, threeBetOf, turnedBB, upFor, oftenOff } from "./bb-exact.js";
+import { TIED, bothWays, unmeasured, loadBB, recordOf, recordsFor, sayBB, sayOpen, threeBetOf, turnedBB, turnedWords, upFor, oftenOff } from "./bb-exact.js";
 import { pct } from "./util.js";
 import { ask } from "./files.js";
 
@@ -128,12 +128,8 @@ export const mixSaid = (names, freq, share = pct) => names.map((n, i) => (!freq.
 export const withNever = (freq) => Object.assign([...freq, 0], freq.words && { words: [...freq.words, ""] });
 export const barOf = (freq, i) => (freq.words ? 0 : freq[i]);
 
-/** The chart by itself, as a verb, by its own share: "folds this 93% of the time". */
-export const chartDoes = (o) => {
-  const share = pct(Math.max(o.was, 1 - o.was));
-  return `${o.was > 0.5 ? "opens" : "folds"} this ${share === "100%" ? "every time" : `${share} of the time`}`;
-};
-export const turnedSay = (o) => (o?.bb ? turnedBB(o) : o?.turned ? `Our chart ${chartDoes(o)}, but a more exact check found the ${o.side} ${o.how === "lean" ? "slightly " : ""}better.` : "");
+/** What is said wherever the recommended play is not the chart's own, else "". */
+export const turnedSay = (o) => (o?.bb ? turnedBB(o) : o?.turned ? turnedWords(o.side, o.side === "raise" ? "fold" : "raise", { lean: o.how === "lean" }) : "");
 const ING = { raise: "raising", fold: "folding", call: "calling" };
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const otherOf = (o) => (o.side === "raise" ? "fold" : "raise");

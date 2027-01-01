@@ -14,7 +14,7 @@ import * as store from "./store.js";
 import { LESSONS, lesson } from "./lessons.js";
 import { topic } from "./tutor-topics.js";
 import { SIZE } from "./daily.js";
-import { direction } from "./skills.js";
+import { direction, goingSay } from "./skills.js";
 import { flatten } from "./leaks.js";
 import { STEPS, narrow, standing } from "./beginner.js";
 import { CHECK, dueCheck } from "./lesson-checks.js";
@@ -150,12 +150,7 @@ export function going() {
   if (!all.length) return null;
   const early = all.length < d.need;
   if (d.say === "few") return { n: all.length, tone: "", head: early ? `${many(all.length, "spot")} so far: too early to say if you are improving` : "Too early to compare you with before", text: `${many(all.length, "spot")} graded. ${all.length < 120 ? "From 120 on you will see here whether you are improving." : "Too few alike to compare you with your earlier self yet."}` };
-  const [now, was] = [Math.round(d.now), Math.round(d.before)];
   const lean = leanIn(flatten(store.all("sessions"), { all: true }));
-  if (lean) return { n: all.length, tone: "", head: leanSay(lean).head, text: `${leanSay(lean).count} Your score does not show that: work on how often you bet.` };
-  const base = `Your last ${d.late} spots score ${now} of 100`;
-  const over = ` over your last ${d.late} spots`;
-  if (d.say === "up") return { n: all.length, tone: "ok", head: "Getting better" + over, text: `${base}, up from ${was} on spots just as hard. That is more than luck explains.` };
-  if (d.say === "down") return { n: all.length, tone: "", head: "Harder going" + over, text: `${base}, down from ${was} on spots just as hard. A rest or an easier drill may help.` };
-  return { n: all.length, tone: "", head: "Holding steady" + over, text: `${base}, against ${was} before. A gap that small can be chance, so call it steady.` };
+  if (lean && d.say === "same") return { n: all.length, tone: "", head: leanSay(lean).head, text: `${leanSay(lean).count} Your score does not show that: work on how often you bet.` };
+  return { n: all.length, tone: d.say === "up" ? "ok" : "", ...goingSay(d) };
 }

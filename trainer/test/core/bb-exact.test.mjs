@@ -146,7 +146,7 @@ test("98s against UTG: a call, a fold is a mistake, and the words say why and on
   const said = Y.why(d, f).plain.text;
   assert.match(said, /^Folding is a mistake here\./);
   assert.match(said, /the call only pays if you play well after the flop\./);
-  assert.match(said, /Our chart folds this 60% of the time, but a more exact check found the call better\./);
+  assert.match(said, /A call is better here, and that is well checked, even if a chart shows a fold\./);
   assert.doesNotMatch(Y.why(d, c).plain.text, /mistake|100%/);
   const numbers = F.worthWords(d, f);
   assert.match(numbers, /0\.26 bb more than folding, give or take 0\.15 bb\. That takes good play after the flop for granted\. .*only about 0\.03 bb/);
@@ -177,8 +177,8 @@ for (const s in SEATS) test(`a 3-bet the chart seldom makes: a mistake or good o
       await W.meetPre(d);
       const settled = ((r) => (r && r[0] !== "close" && !r[7] ? r : null))(file.marks[s][h]); // call against fold is sure: that is said first
       const [first, ...rest] = Y.why(d, j).plain.text.split(/(?<=\.) /);
-      assert.match(first, want === "Mistake" ? /^Raising is a (small )?mistake here\.$|^Raising is probably a mistake here\.$/ : want === "Good" ? /^Our chart (never|seldom) 3-bets this hand, but by our own check a 3-bet is a good play here too\.$/ : settled ? (settled[0] === "call" ? /^Calling is right here\.$/ : /^Folding is right here\.$/) : v ? /^Our chart (never|seldom) 3-bets this hand, but our own check could not show that a 3-bet is wrong\.$/ : /^Our chart (never|seldom) 3-bets this hand, but we could not check a 3-bet well enough to call it wrong\.$/, name);
-      if (settled && want === "Not sure") assert.equal(rest[0], v ? "Our own check could not show that a 3-bet is worse, so it does not count." : "How a 3-bet compares was not measured well enough, so it does not count.", name);
+      assert.match(first, want === "Mistake" ? /^Raising is a (small )?mistake here\.$|^Raising is probably a mistake here\.$/ : want === "Good" ? /^A 3-bet is a good play here too, even if a chart leaves it out\.$/ : settled ? (settled[0] === "call" ? /^Calling is right here\.$/ : /^Folding is right here\.$/) : v ? /^A 3-bet may be fine here too: nothing shows that it is wrong\.$/ : /^How good a 3-bet is here is not known well enough to call it wrong\.$/, name);
+      if (settled && want === "Not sure") assert.equal(rest[0], v ? "Nothing shows that a 3-bet is worse, so it does not count." : "How a 3-bet compares is not known well enough, so it does not count.", name);
       assert.ok(rest.length && !/not a 3-bet/.test(rest.join(" ")), name);
     }
     const numbers = F.worthWords(d, j);
@@ -226,7 +226,7 @@ test("a 3-bet the chart makes at least one time in ten is never called wrong, an
     }
     await D.rangeEquity(d);
     await W.meetPre(d);
-    assert.match(Y.why(d, j).plain.text, /^Our chart (mostly 3-bets this hand|3-bets this hand now and then), but by our own check that falls behind, so we call it neither right nor wrong\./, name);
+    assert.match(Y.why(d, j).plain.text, /^A 3-bet probably earns less here, but that is not sure enough to call it wrong\./, name);
     assert.match(F.worthWords(d, j), /so we do not call it wrong\.$/, name);
     for (const k of [f, c]) assert.doesNotMatch((await H.sideBySide(d, k, j)).verdict, /is better: a 3-bet|clearly/, name);
     assert.ok(pf.ups[K[h]], `${name}: Study says so too`);
@@ -327,7 +327,7 @@ test("the play against the chart is never given a share, and never put on the so
       const w = Y.why(d, j);
       const said = [w.plain?.text, ...w.lines].join(" ");
       assert.doesNotMatch(said, /\b100%|the solver (?:always|never|calls|folds)|every time with/i, `${s} ${h}: ${said}`);
-      assert.match(said, o.from ? /Our chart 3-bets this/ : /Our chart (?:call|fold)s this/, `${s} ${h}`);
+      assert.match(said, o.from ? /as far as we can tell, even if a chart shows a 3-bet\./ : /A (?:call|fold) is .*even if a chart shows a (?:call|fold)\./, `${s} ${h}`);
     }
     assert.ok(o.from ? own[2] > Math.max(own[0], own[1]) : (o.side === "call") !== own[1] > own[0]);
   }

@@ -66,13 +66,12 @@ const fours = ids.filter((x) => x.startsWith("co-btn4-"));
 const fileOf = (l) => { const f = path.join(dir, `${l.length}-${l[0]}.json`); fs.writeFileSync(f, JSON.stringify({ ...ships, flops: Object.fromEntries(l.map((x) => [x, ships.flops[x]])) })); return f; };
 const page = (what, file = SHIPS) => JSON.parse(execFileSync(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, NODE_TEST_CONTEXT: "", CASE: `${what}|${file}` }, encoding: "utf8", maxBuffer: 1e8 }).split("FOUND")[1]);
 
-test("what ships: the 3-bet pots letter by letter as they were, of the 4-bet pots only the one that passed", () => {
-  const lines = fs.readFileSync(SHIPS, "utf8").split("\n");
-  const at = lines.findIndex((l) => l.startsWith('"co-btn4-'));
-  const old = lines.slice(3, at).join("\n");
-  assert.equal(ids.length - fours.length, 27);
+// The first 27 graded flops of 3-bet pots, which the work on 4-bet pots must not change. More are added beside them (agree.mjs).
+const FIRST = "btn-bb3-AcQd3d btn-bb3-Ad8c5c btn-bb3-Ah4d3c btn-bb3-As2s2h btn-bb3-Jc7d6d btn-bb3-Jh8s3s btn-bb3-Kc3s2h btn-bb3-Kc4d2d btn-bb3-Kd7h6s btn-bb3-Qh7s3s btn-bb3-QsTh4h btn-sb3-7s7c3h btn-sb3-AdAc6c btn-sb3-Jh9d4c btn-sb3-QsQc8h btn-sb3-Th9d3c btn-sb3-TsTc6h co-bb3-6s3c2c co-bb3-AhJs5s co-bb3-KhJs9s co-bb3-Qd9d8d co-bb3-Qs7s2s co-bb3-Th8h2h co-sb3-8c5s3h co-sb3-KsJh4c utg-bb3-9d8h6h utg-sb3-7h6h3h".split(" ");
+test("what ships: the first 3-bet pots letter by letter as they were, of the 4-bet pots only the one that passed", () => {
+  assert.ok(ids.length - fours.length >= 27);
   assert.ok(ids.every((x) => /^(btn|co|utg)-[bs]b3-|^co-btn4-/.test(x)), ids.join(" "));
-  assert.equal(createHash("sha256").update(old.replace(/,$/, "")).digest("hex"), "318c2df548b01bc60f1d28b6eaceac3b5f824b1779424766d173321fd2181a90");
+  assert.equal(createHash("sha256").update(JSON.stringify(FIRST.map((x) => ships.flops[x]))).digest("hex"), "f78453161d9ae1d97af2eb9379cd4f61c061f390978508eb837c9f1c7c72ba82");
   assert.ok(fours.length >= 12);
 });
 test("every stored flop of that pot has its tree, its charts and its accuracy", () => {

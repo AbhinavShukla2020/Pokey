@@ -4,7 +4,7 @@
 // Money: `l` on an answer is what the choice gave up in big blinds. A best or good answer counts as nothing
 // lost, because the solver's own values are not finer than that. Preflop answers have no value in big blinds
 // until the app has prices for them, so preflop is counted in answers off the solver's play instead.
-import { sum, clamp } from "./util.js";
+import { sum, clamp, day } from "./util.js";
 import { STREETS } from "./model.js";
 import { MIN_TENDENCY, averaged, compare, drillWeights, rated, sureness } from "./leaks.js";
 import { compareSets, isTough, patterns } from "./patterns.js";
@@ -94,15 +94,21 @@ export function sureOf(e) {
 }
 export const SURE_SAY = { none: "Not enough spots yet", early: "Early sign", fair: "Fairly sure", sure: "Sure" };
 
-/** One situation's numbers. per100 is in bb (unit "bb") or in answers off the solver's play (unit "hands"). */
+/**
+ * One situation's numbers. per100 is in bb (unit "bb") or in answers off the solver's play (unit "hands").
+ * Hard spots are never mixed with plain ones: with too few plain answers the number is that of the hard ones alone and `hard` says so, else `left` {n, right} is what was left out of it.
+ */
 function skill(s, all, usual) {
-  const l = averaged(all).slice(-RECENT);
+  const [plain, tough] = [all.filter(rated), all.filter((h) => !rated(h))];
+  const hard = plain.length < MIN_SKILL && tough.length >= MIN_SKILL;
+  const l = (hard ? tough : plain).slice(-RECENT);
   const priced = l.filter((h) => lossOf(h) !== null);
-  const money = priced.length >= l.length * 0.8;
+  const money = l.length ? priced.length >= l.length * 0.8 : s.street > 0;
   const e = estimate(money ? priced.map(lossOf) : l.map((h) => (wrong(h) ? 1 : 0)), money ? usual : 1);
   return {
     ...s, unit: money ? "bb" : "hands", n: e.n, per100: e.avg * 100, lo: e.lo * 100, hi: e.hi * 100, sure: sureOf(e),
-    missed: l.filter(wrong).length, last: l[l.length - 1].t, name: sayWhere(s), short: sayWhere(s, false),
+    hard, left: !hard && tough.length > 0 && { n: tough.length, right: tough.filter((h) => !wrong(h)).length },
+    missed: l.filter(wrong).length, last: all[all.length - 1].t, name: sayWhere(s), short: sayWhere(s, false),
   };
 }
 
@@ -111,7 +117,7 @@ export function drillFor(s) {
   if (!s.street) return { drill: { open: "open", bb: "bb-defend", vsopen: "vs-open", squeeze: "squeeze", limpers: "limpers", vs3bet: "vs-3bet", vs4bet: "vs-4bet" }[s.spot] };
   if (s.pot === "multi") return { drill: s.street > 1 ? "mw-late" : s.act === "face" ? "mw-face" : "mw-bet" };
   const pot = { raised: "raised", "3bet": "3bet", "4bet": "4bet", limped: "limped" }[s.pot];
-  const back = { bet: ["", "cbet-ip", "turn-barrel", "river-bet"], face: ["", "vs-cbet", "turn-defence", "river-call"] }[s.act][s.street];
+  const back = s.pot === "3bet" && s.street === 1 ? "3bet-pots" : { bet: ["", "cbet-ip", "turn-barrel", "river-bet"], face: ["", "vs-cbet", "turn-defence", "river-call"] }[s.act][s.street];
   return {
     drill: back,
     spec: { name: sayWhere(s, false), blurb: `${cap(sayWhere(s))}. Made from your results.`, street: STREETS[s.street].toLowerCase(), facing: s.act === "face" ? "bet" : "check", ...(pot && { pot: [pot] }) },
@@ -132,7 +138,8 @@ export function lessonsFor(s) {
  * Every situation the player has met.
  *   cells   {id: skill}   pre: [skill...] in the order of play   rows: [{pot, side}] after the flop, commonest first
  *   worst   the situations worth working on, most costly first. A small sample is pulled towards the player's
- *           own average, so three unlucky hands do not outrank a leak seen a hundred times.
+ *           own average, so three unlucky hands do not outrank a leak seen a hundred times. Hard spots are held
+ *           against the average on hard spots (`above`), or whoever plays Hard is told that the hard hands are the leak.
  *   overall {per100, lo, hi, n, sure} over all decisions after the flop
  */
 export function skillMap(all) {
@@ -149,14 +156,17 @@ export function skillMap(all) {
   const o = estimate(post.slice(-RECENT * 4).map(lossOf), usual);
   const overall = { n: o.n, per100: o.avg * 100, lo: o.lo * 100, hi: o.hi * 100, sure: sureOf(o) };
   const wrongs = mean(averaged(all.filter((h) => !h.s)).map((h) => (wrong(h) ? 100 : 0)));
+  const tough = all.filter((h) => !rated(h));
+  const toughLoss = 100 * mean(tough.filter((h) => h.s > 0).map(lossOf).filter((x) => x !== null));
+  const toughWrong = mean(tough.filter((h) => !h.s).map((h) => (wrong(h) ? 100 : 0)));
   // Two units cannot be ranked together, so each is measured against the player's own average first.
   for (const c of list) {
-    const base = c.unit === "bb" ? overall.per100 : wrongs;
+    const base = c.hard ? (c.unit === "bb" ? toughLoss : toughWrong) : c.unit === "bb" ? overall.per100 : wrongs;
     c.pulled = (c.per100 * c.n + base * 30) / (c.n + 30);
     c.above = base > 0 ? c.pulled / base : 0;
   }
   const seen = list.filter((c) => c.sure !== "none" && c.missed >= 2 && c.per100 > 0);
-  const rank = (u) => seen.filter((c) => c.unit === u).sort((a, b) => b.pulled - a.pulled);
+  const rank = (u) => seen.filter((c) => c.unit === u).sort((a, b) => b.above - a.above || b.pulled - a.pulled);
   const rows = [...new Map(list.filter((c) => c.street).map((c) => [`${c.pot}-${c.side}`, { pot: c.pot, side: c.side }])).values()];
   const weight = (r) => sum(list.filter((c) => c.pot === r.pot && c.side === r.side).map((c) => c.n));
   const pots = Object.keys(POT_NAME);
@@ -181,7 +191,7 @@ const FIRST = 3;
  * more of a weak spot in it, does not count as getting worse.
  *   {now, before, diff, say: "up"|"down"|"same"|"few", raw, easier}
  */
-export function direction(all, late = clamp(Math.round(all.length / 3), 40, 300)) {
+export function look(all, late = clamp(Math.round(all.length / 3), 40, 300)) {
   const [old, now] = [all.slice(0, -late).slice(-600), all.slice(-late)];
   const few = { say: "few", n: all.length, need: 120 };
   if (old.length < 80 || now.length < 40) return few;
@@ -190,6 +200,26 @@ export function direction(all, late = clamp(Math.round(all.length / 3), 40, 300)
   const diff = c.now - c.before;
   const raw = mean(now.map((h) => h.score)) - mean(old.map((h) => h.score));
   return { n: all.length, late: now.length, now: c.now, before: c.before, diff, z: c.z, raw, say: Math.abs(c.z) >= (all.length < 600 ? FIRST : SAY) && Math.abs(diff) >= 3 && c.z * diff > 0 ? (diff > 0 ? "up" : "down") : "same", easier: raw - diff > 2 ? "easier" : raw - diff < -2 ? "harder" : null };
+}
+
+/**
+ * What is said: "up" or "down" only when the look at the end of the practice day before said so too. The app looks again every day, and a verdict by chance lasts for one look.
+ * Yesterday's is worked out from the answers, so every device says the same, and days without practice do not count.
+ */
+export function direction(all, late) {
+  const d = look(all, late);
+  if (d.say !== "up" && d.say !== "down") return d;
+  const last = day(all.at(-1).t);
+  const before = all.slice(0, all.findLastIndex((h) => day(h.t) !== last) + 1);
+  return look(before).say === d.say ? d : { ...d, say: "same" };
+}
+
+/** The same in words, for Home, Progress and the tutor alike. "No sure change" is not "steady": two weeks of real work are often too little to prove. {head, text}, or null when it is "few". */
+export function goingSay(d) {
+  if (d.say === "few") return null;
+  const [now, was] = [Math.round(d.now), Math.round(d.before)];
+  return { head: { up: "You are getting better", down: "Lately it has been harder going", same: "No sure change lately" }[d.say],
+    text: `Your last ${d.late} spots score ${now} of 100, ${{ up: `up from ${was} on spots just as hard. That is more than luck explains.`, down: `down from ${was} on spots just as hard. That is more than bad luck explains. A rest or an easier drill may help.`, same: now === was ? "the same as before on spots just as hard. A small change would not show yet." : `against ${was} before on spots just as hard. That gap can be chance: it proves neither better nor worse.` }[d.say]}` };
 }
 
 /** Score over equal steps of answers, hard and easy spots apart: {steps: [{from, t, n, hard, easy, nHard, nEasy}]}. */
@@ -267,7 +297,7 @@ export function week(days, dayOf, now = Date.now()) {
 /** How work on one situation is going since it was chosen: {n, per100, before, unit, sure, done} or null. */
 export function focusProgress(all, goal) {
   if (!goal?.id) return null;
-  const l = all.filter((h) => situation(h).id === goal.id && h.t > goal.start && rated(h));
+  const l = all.filter((h) => situation(h).id === goal.id && h.t > goal.start && rated(h) === !goal.hard); // like the number it began from
   const priced = goal.unit !== "hands";
   const v = l.map((h) => (priced ? lossOf(h) ?? 0 : wrong(h) ? 1 : 0));
   const e = estimate(v, priced ? 0.5 : 1);
@@ -283,8 +313,9 @@ export function skillFacts(all) {
   const d = direction(all);
   const n1 = (x) => (Math.round(x * 10) / 10).toString();
   const out = [];
-  if (d.say !== "few") out.push(`Over the same mix of easy and hard spots the latest ${d.late} spots score ${Math.round(d.now)}, the ones before ${Math.round(d.before)}. ${d.say === "same" ? "That gap can be chance." : d.say === "up" ? "That is more than chance explains." : "That drop is more than chance explains."}${d.easier ? ` The recent spots were ${d.easier} than before.` : ""}`);
+  // The tutor speaks to the player, so it gets the words the player reads.
+  if (d.say !== "few") out.push(`Is the player getting better, as Home and Progress say it: "${goingSay(d).head}. ${goingSay(d).text}"${d.easier ? ` The recent spots were ${d.easier} than before, and the comparison allows for that.` : ""}`);
   if (m.overall.n >= MIN_SKILL) out.push(`After the flop the player loses ${n1(m.overall.per100)} bb per 100 spots (90% range ${n1(m.overall.lo)} to ${n1(m.overall.hi)}).`);
-  for (const c of m.worst.slice(0, 6)) out.push(`${c.name}: ${c.unit === "bb" ? `${n1(c.per100)} bb lost per 100 spots` : `${Math.round(c.per100)} of 100 answers off the solver's play`}, 90% range ${n1(c.lo)} to ${n1(c.hi)}, ${c.n} hands, ${SURE_SAY[c.sure].toLowerCase()}.`);
+  for (const c of m.worst.slice(0, 6)) out.push(`${c.name}: ${c.unit === "bb" ? `${n1(c.per100)} bb lost per 100 spots` : `${Math.round(c.per100)} of 100 answers off the solver's play`}, 90% range ${n1(c.lo)} to ${n1(c.hi)}, ${c.n} hands, ${SURE_SAY[c.sure].toLowerCase()}${c.hard ? ", all of them hard spots, where losing more is normal" : ""}.`);
   return out;
 }

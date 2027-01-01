@@ -34,7 +34,14 @@ test("most hands hear something about the 4-bet pot, in many different ways", ()
   const ways = {};
   for (const x of own) ways[OWN.exec(x.s)[0]] = (ways[OWN.exec(x.s)[0]] || 0) + 1;
   console.log(`${with_.size} of ${all.length}`, ways);
-  assert.ok(with_.size >= 0.6 * all.length, `${with_.size} of ${all.length}`);
+  // Less than in 3-bet pots: the easy hands of whoever acts first had most of these sentences, and they are dealt seldom now (idle in drills.js).
+  // Asked for as in threebet-words.test.mjs: less where two plays are close, for there the words on how sure the answer is and the note on low stakes need the room.
+  const close = new Set(said.filter((x) => ["lean", "same"].includes(x.w.plain.code)).map((x) => x.d));
+  const clear = all.filter((x) => !close.has(x.d));
+  const told = clear.filter((x) => with_.has(x.d)).length;
+  console.log(`${with_.size} of ${all.length}, ${told} of ${clear.length} where the answer is clear`);
+  assert.ok(with_.size >= 0.42 * all.length, `${with_.size} of ${all.length}`);
+  assert.ok(told >= 0.5 * clear.length, `${told} of ${clear.length} where the answer is clear`);
   assert.ok(Object.keys(ways).length >= 6);
 });
 

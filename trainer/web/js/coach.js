@@ -13,7 +13,7 @@ import { isReason } from "./realise.js";
 import { h, fill } from "./util.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
-import { unit } from "./setup.js";
+import { textOf, unit } from "./setup.js";
 import { aiReady } from "./ai.js";
 import { className, classOf, names } from "./cards.js";
 import { AGAIN, actLabel, labelOf, toDo } from "./model.js";
@@ -252,7 +252,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
     if (x.same) alike.add(x.text);
     low.hidden = false;
     low.classList.toggle("other", !x.same); // another play than the solver's: its condition is not cut off
-    fill(low, h("p", h("b", "At low stakes: "), unit().text(x.text)), !said && h("p.soft.co-judge", JUDGEMENT), more);
+    fill(low, h("p", h("b", "At low stakes: "), textOf(d)(x.text)), !said && h("p.soft.co-judge", JUDGEMENT), more);
     explainWords([low]);
     seen();
     // "More" only where there is more: words that are cut off, or the word on judgement.
@@ -268,13 +268,13 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   };
   const words = () => {
     const w = why(d, chosen, { simple: !!ctx.sm, sized: ctx.sized });
-    const text = (t) => worded(unit().text(t)); // amounts as the table above writes them
+    const text = (t) => worded(textOf(d)(t)); // amounts as the table above writes them
     const p = w.plain && { ...w.plain, text: ctx.sized === "wrong" ? w.plain.text.replace(ON_SCREEN, (t) => `${d.acts[chosen].t === "r" ? "Raising" : "Betting"} is right, only the size is wrong. `) : w.plain.text };
     if (p) {
       // First what a coach would say, then the rule. The figures behind it are one tap away and stay open once opened.
       const [lead, later, long] = opened(p, fresh);
       reasons.classList.toggle("long", long);
-      const nums = fold("numbers-hand", "The numbers", h("div.co-nums", w.lines.filter((t) => !(t.startsWith(AGAIN) && p.text.includes(AGAIN))).map((t) => h("p", text(t))), d.worth && !d.unsure && h("p", text(worthWords(d, chosen))), w.tip !== p.tip && h("p", text(w.tip)), flip));
+      const nums = fold("numbers-hand", "The numbers", h("div.co-nums", w.lines.filter((t) => !(t.startsWith(AGAIN) && p.text.includes(AGAIN))).map((t) => h("p", text(t))), d.worth && !d.unsure && h("p", text(worthWords(d, chosen))), p.tip && w.tip !== p.tip && h("p", text(w.tip)), flip));
       return fill(reasons, lead && h("p.co-lead", text(lead)), p.tip && h("p.co-tip", h("b", "Remember: "), text(p.tip)), later && fold("more", "More on this hand", h("p.co-later", text(later))), nums);
     }
     // The words need a moment longer than the figures. Showing the figures first and swapping them would only confuse.
@@ -309,14 +309,14 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
       key: asked ? null : spotKey(ctx), wants, onOpen, chips: () => suggestions(ctx).filter((q) => !/drill/i.test(q)),
       first: () => opening(ctx, asked), ready,
     });
-    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Right. ") : h("b.warn", "Wrong. "), unit().text(asked.after)), reasons, low, plan && fold("plan", "The rest of the hand", plan.el), onMatch && understood(ctx, { onMatch, chat }), tutorRow(part.el));
+    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Right. ") : h("b.warn", "Wrong. "), textOf(d)(asked.after)), reasons, low, plan && fold("plan", "The rest of the hand", plan.el), onMatch && understood(ctx, { onMatch, chat }), tutorRow(part.el));
   }
   ready.then(() => !gone && part && say());
-  drills.flips(d).then((t) => t && (flip.textContent = unit().text(t))).catch(() => {});
+  drills.flips(d).then((t) => t && (flip.textContent = textOf(d)(t))).catch(() => {});
 
   const q = opt.socratic ? quiz(d) : null;
   if (q) {
-    fill(body, h("div.co-quiz", h("p", h("b", unit().text(q.q))),
+    fill(body, h("div.co-quiz", h("p", h("b", textOf(d)(q.q))),
       h("div.co-options", q.options.map((o, k) => h("button.btn", { type: "button", onclick: () => ((asked = { q: q.q, said: o, right: q.options[q.right], ok: k === q.right, after: q.after }), tell()) }, o))),
       h("button.btn.small.quiet", { type: "button", onclick: () => tell() }, "Just tell me")));
   } else tell();
@@ -362,7 +362,7 @@ export function sessionPanel(all, { onTen, tenBelow, list, lean = null, habit = 
 }
 /** What cost most: the idea and why it costs, what to ask next time, and the one hand that shows it. The figures come last. */
 function lookAt(r, top, next, list) {
-  const text = (t) => worded(unit().text(t));
+  const text = (t) => worded(textOf(top.hand.d)(t));
   const cap = (t) => t[0].toUpperCase() + t.slice(1);
   const { e, d, i } = { e: top.hand, d: top.hand.d, i: top.hand.i };
   const act = (a) => toDo(actLabel(a, { pot: d.street ? d.pot : undefined }));

@@ -17,7 +17,7 @@ const bot = await load("playbot.js");
 const card = await load("tutor-spotcard.js");
 after(stop);
 
-const doubts = (d, i) => /take this answer as uncertain/i.test(why(d, i).lines.join(" "));
+const doubts = (d, i) => /take (?:this answer|it) as uncertain/i.test(why(d, i).lines.join(" "));
 const compare = (d, bad, say) => {
   let n = 0;
   for (const i of d.acts.keys()) {
@@ -27,7 +27,7 @@ const compare = (d, bad, say) => {
     if (g.near !== undefined && M.kindOf(d.acts[i]) !== M.kindOf(d.acts[M.mainOf(d)]) && !(g.ranges === "late" && (d.ev[M.mainOf(d)] - d.ev[i]) / Math.max(1, d.toCall > 0 ? M.price(d).win : d.pot) >= M.margin(d) ? /Other ranges or more bet sizes could change that/ : g.ranges === "lead" ? /A different answer by the other player could change that/ : g.ranges === true ? /Other good preflop ranges could change that/ : /less than this solution can be off/).test(why(d, i).lines[0])) bad.push(`no lean named (${g.near}): ${why(d, i).lines[0]}\n${say(d)}`);
     // Too close to call is no doubt about the chart: the first words say it, and only where the hand is on the measured list.
     if (g.tied) {
-      if (!/^We have not checked a 4-bet here|^(Calling|Folding) is right here\. (?:Our own check could not show that a 3-bet is worse|How a 3-bet compares was not measured well enough|How a 4-bet compares was not measured), so it does not count\.|^(Calling|Folding) is too close to call wrong here|^Our chart mostly 4-bets this hand, but we have not checked that|^Calling is probably a little better here, but folding is too close|^(Raising|Folding) is probably a little better here|^Either way is fine here|^This one is close|^Not sure: our chart|^Our chart (never|seldom) 3-bets this hand, but (?:we could not check|our own check could not show)|^Our chart (mostly 3-bets this hand|3-bets this hand now and then), but by our own check|^The (raise|fold) is the play to learn here/.test(why(d, i).plain?.text || "") || text) bad.push(`close, and not said: ${say(d)}`);
+      if (!/^We have not checked a 4-bet here|^(Calling|Folding) is right here\. (?:Nothing shows that a 3-bet is worse|How a 3-bet compares is not known well enough|How a 4-bet compares is not known), so it does not count\.|^(Calling|Folding) is too close to call wrong here|^Our chart mostly 4-bets this hand, but we have not checked that|^Calling is probably a little better here, but folding is too close|^(Raising|Folding) is probably a little better here|^Either way is fine here|^This one is close|^Not sure: our chart|^How good a 3-bet is here is not known|^A 3-bet may be fine here too|^A 3-bet probably earns less here|^The (raise|fold) is the play to learn here/.test(why(d, i).plain?.text || "") || text) bad.push(`close, and not said: ${say(d)}`);
       continue;
     }
     // The price can settle call against fold on a line the solver seldom takes, and leave only the raise open: that is what is said then.
@@ -43,6 +43,11 @@ const compare = (d, bad, say) => {
     // The play is right and only its size is open: the first words are about the play, and the plain ones say what is open.
     if (g.anySize || g.under) {
       if (text || !/Which size is best cannot be told here|smaller sizes is best cannot be told|cannot tell well enough which size is right/.test(why(d, i).plain.text)) bad.push(`size left open, and not said: ${why(d, i).plain.text}\n${say(d)}`);
+      continue;
+    }
+    // Several solutions have to agree here and do not (3-bet and 4-bet pots): the grade says so, and the words have to as well.
+    if (g.split) {
+      if (!text || ![why(d, i).lines[0], why(d, i).plain.text].every((x) => x.startsWith(M.AGREE_SAY))) bad.push(`other ranges could change it, and not said: ${why(d, i).lines[0]}\n${say(d)}`);
       continue;
     }
     if (text !== (g.grade === "unsure" && g.near === undefined)) bad.push(`${text ? "text" : "grade"} alone is unsure (${g.grade}, ${d.unsure}): ${why(d, i).lines[0]}\n${say(d)}`);

@@ -47,6 +47,10 @@ test("a hand with the price that is beaten by more bets hears where the play end
   for (const x of l) assert.match(x.w.plain.text.replace(/^\S+ is a (?:big )?mistake here\. /, ""), / here\.| here: it also beats| can bet again on the | can still pass you| cannot stand many| turn (?:puts|leaves) you | give you a set/, `${x.w.plain.text}\n${show(x.d)}`);
 });
 
+test("no rule is given that only says there is none", () => {
+  for (const x of said) assert.doesNotMatch(x.w.plain.tip, /^(?:When a solution is not sure|Not every choice has|Where two choices are this close)/, x.d.key);
+});
+
 test("an answer fits a phone", () => { for (const x of said) assert.ok(x.w.plain.text.length <= 420, `${x.w.plain.text}\n${x.d.key}`); });
 
 test("who bets again and which cards help: the wrong number, rank or hands are found", () => {

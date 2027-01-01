@@ -55,3 +55,41 @@ test("an amount reads the same everywhere", async () => {
   assert.ok(rounded > 0, "some of them would read differently by the rounded lines, or this tests nothing");
   console.log(`${bets} bets, ${rounded} of them would have been told differently before; ${earlier} tables of the replay`);
 });
+
+test("words about several decisions keep the amounts of each (the whole hand in one paragraph)", () => {
+  const w = LIVE.find(([name]) => name === "live $2/$5")[1];
+  const d = (pot, to) => ({ pot, toCall: to, acts: [], hero: { seat: 0 }, seats: [{ stack: 90, bet: 0 }, { stack: 90, bet: to }] });
+  const two = [d(12.44, 4.13), d(20.7, 10.26)];
+  const t = "You put in 4.1 bb to win 12.4 bb, then 10.3 bb.";
+  const [one, both] = [w.text(t, T.amountsOf(two[0])), w.text(t, two.flatMap(T.amountsOf))];
+  for (const x of [4.13, 12.44]) for (const s of [one, both]) assert.ok(s.includes(w.chips(x)), `${s}: ${w.chips(x)}`);
+  assert.ok(both.includes(w.chips(10.26)), `${both}: ${w.chips(10.26)}`);
+});
+
+test("an explanation names the call and the pot as the buttons and the table do", async () => {
+  const [{ why }, { price }] = [await load("why.js"), await load("model.js")];
+  let [n, other] = [0, 0];
+  const all = D.DRILLS.filter((d) => SURE.has(d.id));
+  for (let k = 0; k < 200; k++) {
+    seeded(104729 * k + 5);
+    let d;
+    try { d = await all[k % all.length].make({ wide: false }); } catch { continue; }
+    if (!(d.toCall > 0)) continue;
+    await D.rangeEquity(d).catch(() => null);
+    const exact = T.amountsOf(d);
+    for (const i of d.acts.keys()) {
+      const t = why(d, i, {}).plain?.text || "";
+      if (!/put in [\d.]+ bb to win [\d.]+ bb/.test(t)) continue;
+      for (const [name, w] of WRITERS) {
+        const [, put, win] = /put in (\S+(?: bb)?) to win (\S+(?: bb)?)[,. ]/.exec(w.text(t, exact).replace(/,(?=\d{3})/g, ""));
+        const clean = (x) => x.replace(/,(?=\d{3})/g, "");
+        assert.deepEqual([put, win.replace(/,$/, "")], [clean(w.chips(d.toCall)), clean(w.chips(price(d).win))], `${name}: ${w.text(t, exact)} (${d.toCall} to win ${price(d).win})`);
+        if (w.text(t, exact) !== w.text(t)) other++;
+        n++;
+      }
+    }
+  }
+  assert.ok(n > 60, `${n} sums`);
+  assert.ok(other > 0, "some would read differently without the exact amounts, or this tests nothing");
+  console.log(`${n} sums in explanations, ${other} of them told differently before`);
+});

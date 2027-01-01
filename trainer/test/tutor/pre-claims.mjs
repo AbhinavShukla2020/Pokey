@@ -12,7 +12,7 @@ import { reasonFaults } from "./reason-faults.mjs";
 
 const { linesOf, preKey, preOpt } = await load("seats.js");
 const { why } = await load("why.js");
-const { plainPre, TURNED, calledTurned, BB_TURNED, calledTurnedBB, UP_TURNED, calledUpTurned, THREE_TURNED, calledThree, measuredThree } = await import("./plain-claims.mjs");
+const { plainPre, TURNED, calledTurned, measuredThree } = await import("./plain-claims.mjs");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 const kind = (a) => (model.isAggro(a) ? "r" : a.t);
 
@@ -97,7 +97,9 @@ export async function preTruth(d) {
   t.foeShare = o ? over(C.COMBOS.map((_, c) => [c, pf.seats[o.seat].reach[C.CLASS[c]]])) / 1326 : null;
   // Nobody can bet after a call: no one else is in or to come, and one of the two has no chips left.
   t.closed = !!up && !t.behind.length && t.inn.length === 1 && Math.min(d.seats[o.seat].stack, d.seats[pf.seat].stack - d.toCall) < 0.01;
-  // What the player's favourite raise runs into, seat after seat.
+  const three = measuredThree(d);
+  t.pays = measuredBB(d)?.[0] === "call" || three?.[0] === "call"; // a call measured above a fold, clearly
+  // What the player's favourite raise runs into, seat after seat. By the charts themselves (x.chart): only some hands were measured one by one, and the words count with the charts.
   const best = d.acts.map((_, i) => i).filter((i) => model.isAggro(d.acts[i])).sort((a, b) => d.freq[b] - d.freq[a])[0];
   if (best !== undefined) {
     let line = [...d.line, token(d.acts[best])];
@@ -107,7 +109,7 @@ export async function preTruth(d) {
       if (x.over || x.seat === pf.seat) break;
       const f = x.acts.findIndex((a) => a.t === "f");
       if (f < 0 || !x.grid || !x.known) { r.known = false; break; }
-      const part = (list) => { let [a, b] = [0, 0]; const go = []; for (const [c, w] of list) { const q = x.grid[C.CLASS[c]]; if (!q) continue; b += w; a += w * q[f]; if (q[f] < 1) go.push([c, w * (1 - q[f])]); } return { f: b ? a / b : null, go }; };
+      const part = (list) => { let [a, b] = [0, 0]; const go = []; for (const [c, w] of list) { const q = (x.chart || x.grid)[C.CLASS[c]]; if (!q) continue; b += w; a += w * q[f]; if (q[f] < 1) go.push([c, w * (1 - q[f])]); } return { f: b ? a / b : null, go }; };
       const seen = part(open(x.seats[x.seat].reach, mine));
       const any = part(C.COMBOS.map((_, c) => [c, x.seats[x.seat].reach[C.CLASS[c]]]).filter((y) => y[1] > 1e-4));
       if (seen.f === null) { r.known = false; break; }
@@ -207,9 +209,6 @@ export const LINE = ["the line on the chart", (d, w) => { const f = reasonFaults
 const [LINES, TIPS] = process.env.OLD ? [OLD, OLD_TIPS] : [now.LINES, now.TIPS];
 
 export async function judgePre(text, t, d, rules) {
-  // What was played out is in the files of marks, and a clear call there.
-  if (rules === LINES && /Played out on 24 flops, it does\.$/.test(text) && (measuredThree(d) || measuredBB(d))?.[0] !== "call") return { kind: "played out: a call", ok: false, text };
-  if (rules === LINES && THREE_TURNED.test(text)) return { kind: "not the chart's own play", ok: calledThree(text, d), text };
   for (const [k, re, f] of rules) {
     const m = re.exec(text);
     if (!m) continue;
@@ -217,8 +216,6 @@ export async function judgePre(text, t, d, rules) {
     try { ok = await f(m, t, d); } catch (e) { if (!(e instanceof TypeError)) throw e; }
     return { kind: k, ok, text };
   }
-  if (rules === LINES && UP_TURNED.test(text)) return { kind: "not the chart's own play", ok: calledUpTurned(text, d), text };
-  if (rules === LINES && BB_TURNED.test(text)) return { kind: "not the chart's own play", ok: calledTurnedBB(text, d), text };
   if (rules === LINES && TURNED.test(text)) return { kind: "not the chart's own play", ok: calledTurned(text, d), text };
   return { kind: "unknown", ok: false, text };
 }

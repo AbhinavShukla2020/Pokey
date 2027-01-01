@@ -13,7 +13,7 @@ import { SCREENS, go, icon } from "./app.js";
 import { pages } from "./pages.js";
 import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
-import { unit } from "./setup.js";
+import { textOf, unit } from "./setup.js";
 import { figures, isBeginner, narrow, simple as sizeless, within } from "./beginner.js";
 import { worded } from "./beginner-words.js";
 import { explainWords, stepPanel, stepWatch } from "./beginner-view.js";
@@ -736,7 +736,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     : g.loss === null ? g.score === 100 ? does
       : share(mine) < 0.005 ? `${cap(word(mine))} is almost never the solver's play` : `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`
     : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : does
-    : g.score === 100 ? (g.share < slight(d) ? `Too close to matter: ${value2(g.loss)}` : `${does}, worth ${value2(g.loss)} less`)
+    : g.score === 100 ? (g.share < slight(d) ? `Too close to matter: ${value2(g.loss)}` : (d.freq[i] >= 0.5 ? does : `${does}, worth ${value2(g.loss)} less`))
     : `Costs ${least ? "at least " : never(d.freq[i]) ? "about " : ""}${value2(g.loss)}${g.loss > d.pot ? "" : `, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`}`;
   const label = headingOf(d, i, g);
   const sized = e.since || d.marks ? null : sizeRows(e, { amount: (a) => lower(own().act(a, { pot: potOf(d) })).replace(/^(?:bet|raise to) /, ""), value: value2 }); // play and size, each with its own verdict
@@ -772,7 +772,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   // One idea that comes back and a word on how rough the answer is: one paragraph.
   const rough = d.wide && !d.proxy && !d.doubt && WIDE;
   const body = h("div");
-  const tabs = { range: () => rangeView(d), facts: () => h("ul.pr-facts", rangeSummary(d).map((t) => h("li", unit().text(t)))), hand: () => h("ol.pr-facts", linesOf(d).filter((x) => !/ folds$/.test(x)).map((t) => h("li", unit().text(t)))) };
+  const tabs = { range: () => rangeView(d), facts: () => h("ul.pr-facts", rangeSummary(d).map((t) => h("li", textOf(d)(t)))), hand: () => h("ol.pr-facts", linesOf(d).filter((x) => !/ folds$/.test(x)).map((t) => h("li", unit().text(t)))) };
   // On a computer there is room for the range beside the reasons (css/desk.css), so it is open from the start.
   const first = !brief && !fresh && matchMedia("(min-width:981px)").matches ? "range" : null;
   if (first) fill(body, tabs[first]());
@@ -785,7 +785,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
         : e.since.tied === "rough" ? "Since then we found that this hand is not measured well enough to call that wrong, so it would not be graded now." : e.since.tied ? "Since then this hand was measured to be close, so it would not be graded now." : "The solver's answer for this hand looks uncertain today, so it would not be graded now."])
         : h("span.num", g.score < 100 && best !== mine && !d.marks && ["Better: ", h("b", [best, ...betterThan(d, i, { simple: kinds }).map((j) => groups.find((x) => x.all.includes(j)))].filter((x, k, l) => x !== mine && l.indexOf(x) === k && (k === 0 || kindOf(d.acts[x.i]) !== kindOf(d.acts[top]))).map(word).join(" or ")), ". "], onTile ? h("span.pr-ontile", cost1) : cost1, looksEl)),
     lead && h("p.pr-soon", h("b", lead), rough && [" ", h("span.soft", rough)]),
-    turned && h("p.pr-better.pr-turned", unit().text(turned)),
+    turned && h("p.pr-better.pr-turned", textOf(d)(turned)),
     planned,
     thinking?.el,
     !e.since && (wrongSize(g) ? sizeReason(e) : fold("size", "Why this size?", sizeReason(e))), sizesOffer(e),
@@ -799,7 +799,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     d.doubt && h("p.soft", d.doubt),
     d.before && h("p.soft.pr-before", "You had this very hand a while ago."),
     d.twice && h("p.soft.pr-twice", "You had just seen this hand, so it does not count towards your progress."),
-    d.note && h("p.soft", unit().text(d.note)),
+    d.note && h("p.soft", textOf(d)(d.note)),
     coach.el, rest, tools,
     fresh ? h("details.pr-deep", { ontoggle: (ev) => ev.target.open && !body.firstChild && ranges.firstChild.click() }, h("summary", "Look deeper"), ranges, body) : fold("range", "Ranges and hand", h("div.pr-ranges", ranges, body), { start: !!first }),
     !fresh && !planned && d.street > 0 && !d.proxy && h("div.pr-mk", planLink(() => spotOf(d), ".quiet")),
@@ -822,7 +822,7 @@ function pairView(d, answers) {
   };
   // What the player chose there, for as long as this sitting knows it.
   const did = (x) => ((e) => e && h("small", e.i === mainOf(x) || kindOf(x.acts[e.i]) === kindOf(x.acts[mainOf(x)]) ? "You got it" : `You: ${{ fold: "fold", call: "call", raise: "raise", check: "check" }[kindOf(x.acts[e.i])]}`))(answers?.findLast((e) => e.d === x));
-  return h("section.pr-pair", h("h3", same ? "Another flop, the same play" : "Same hand, other flop, other play"), h("div.pr-two", side(first), side(d)), h("p", unit().text(text)), h("p.pr-pairrule", h("b", "Remember: "), rule));
+  return h("section.pr-pair", h("h3", same ? "Another flop, the same play" : "Same hand, other flop, other play"), h("div.pr-two", side(first), side(d)), h("p", textOf(d, first)(text)), h("p.pr-pairrule", h("b", "Remember: "), rule));
 }
 
 /** The answer to a question about a range, with the chart it comes from. */
@@ -988,9 +988,9 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     if (!on || !root.matches(".done") || !matchMedia("(max-width:760px) and (min-height:501px)").matches) return;
     const [r, end] = [tip.getBoundingClientRect(), on.getBoundingClientRect().top];
     const top = r.top + scrollY;
-    // Without room for low stakes and the rule, the rule comes first: pushed off the screen nobody would know of it.
+    // Without room for low stakes and the rule, the rule comes first, as long as the note on low stakes still begins above the shares (its gap and a line: 40). Else the note stays and the rule goes under them.
     const low = all.querySelector(".co-low:not([hidden])")?.getBoundingClientRect();
-    if (low && low.top < r.top && top + r.height > end && low.top + scrollY + r.height <= end) return all.classList.add("rule-first");
+    if (low && low.top < r.top && top + r.height > end && low.top + scrollY + r.height + 40 <= end) return all.classList.add("rule-first");
     // offsetTop: where the shares come to rest, they may still be on their way up
     if (top < end + (told?.offsetTop || 0) && top + r.height > end) tip.style.marginBlockStart = `${Math.ceil(end + (told?.offsetTop || 0) - top + parseFloat(getComputedStyle(tip).marginBlockStart) + 6)}px`;
   };
@@ -1372,7 +1372,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const mark = averaged([...(known.get(d.drill) || []).filter((a) => !shut.some((e) => e.a.t === a.t && e.a.k === a.k)), ...flatten([{ hands: fresh().filter((e) => e.d.drill === d.drill && scored(e) && !shut.includes(e)).map((e) => e.a) }])]).map((a) => a.score);
     const skill = mark.length ? mastery(mark) : null;
     const goal = own ? earlier + length : settings().dailyGoal || 16;
-    const clue = !d.howMuch && h("div.pr-clue", btn(".small.quiet", "Give me a hint", () => (fill(clue, h("p", { role: "status" }, worded(unit().text(hint(d))))), explainWords([clue]))));
+    const clue = !d.howMuch && h("div.pr-clue", btn(".small.quiet", "Give me a hint", () => (fill(clue, h("p", { role: "status" }, worded(textOf(d)(hint(d))))), explainWords([clue]))));
     return h("div.pr-wait",
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
       d.lead && h("p.soft", d.lead === true ? "The next spot after the flop is still being solved. Meanwhile, a decision that leads to one." : ""),
@@ -1767,10 +1767,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const whys = new Map(mine.map((e) => [e, h("small.pr-whyso")])); // the reason under each wrong answer, once it is known
     // What the whole hand teaches, once the solutions have been read for it. With one decision the answer has said it all.
     if (mine.length > 1) storyOf(mine, judged, { low: lowGame({ live: isLive(), ...blinds(settings().stakes) }) }).then((story) => {
-      whys.forEach((el, e) => ((x) => x?.wrong && x.why && e !== worst && fill(el, unit().text(x.why.split(/(?<=[.!?]) /).slice(0, 2).join(" "))))(story[mine.indexOf(e)])); // the worst one is what the words above are about
+      whys.forEach((el, e) => ((x) => x?.wrong && x.why && e !== worst && fill(el, textOf(e.d)(x.why.split(/(?<=[.!?]) /).slice(0, 2).join(" "))))(story[mine.indexOf(e)])); // the worst one is what the words above are about
       const l = lessonOf(story, { won: s.turned ? 0 : s.net || 0 });
       if (!l || !lead.isConnected) return;
-      fill(lead, h("h2", l.head), h("p", unit().text(l.text)), l.rule && h("div.co-tip", h("b", "Remember: "), l.rule), l.low && h("p", h("b", "At low stakes. "), unit().text(`${l.low.where}: ${l.low.text}`), h("span.soft", ` ${JUDGEMENT}`)), worst && h("p.soft", `The dearest decision, on the ${STREETS[worst.d.street].toLowerCase()}, cost about ${value2(worst.g.loss || 0)}${lost - (worst.g.loss || 0) < 0.005 ? "" : ` of ${value2(lost)} in all`}.`));
+      fill(lead, h("h2", l.head), h("p", textOf(...mine.map((e) => e.d))(l.text)), l.rule && h("div.co-tip", h("b", "Remember: "), l.rule), l.low && h("p", h("b", "At low stakes. "), textOf(...mine.map((e) => e.d))(`${l.low.where}: ${l.low.text}`), h("span.soft", ` ${JUDGEMENT}`)), worst && h("p.soft", `The dearest decision, on the ${STREETS[worst.d.street].toLowerCase()}, cost about ${value2(worst.g.loss || 0)}${lost - (worst.g.loss || 0) < 0.005 ? "" : ` of ${value2(lost)} in all`}.`));
       explainWords([lead]);
     }).catch((e) => console.warn("hand", e));
     // A hand of one decision: the answer to it says all there is.

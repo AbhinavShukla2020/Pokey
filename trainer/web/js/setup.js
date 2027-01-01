@@ -6,7 +6,7 @@ import { h, fill, toast } from "./util.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { bigNow, bigOpens, bigTables } from "./seats.js";
-import { blinds, rakeWords, wholeDollars, writer } from "./table-money.js";
+import { amountsOf, blinds, rakeWords, wholeDollars, writer } from "./table-money.js";
 import { onlySure } from "./trust.js";
 import { isBeginner, setBeginner } from "./beginner.js";
 
@@ -33,6 +33,9 @@ export const unit = () => {
   const b = s.money && blinds(s.stakes);
   return writer(b?.bb || 0, null, b && wholeDollars({ ...b, live: isLive(s) }) && b);
 };
+/** Words about one decision, with its amounts as the table and the buttons write them. */
+/** One decision, or several where the words are about a whole hand. */
+export const textOf = (...ds) => { const u = unit(); return u.money ? ((l) => (t) => u.text(t, l))(ds.filter(Boolean).flatMap(amountsOf)) : u.text; };
 /** An action as a button says it. Until somebody has said how they play, big blinds are written out: at a live table nobody says "bb". */
 export const full = (a) => (settings().game ? unit().full(a) : unit().full(a).replace(/ bb$/, " big blinds"));
 /** One line about the game for the tutor, in place of the bare stakes. */

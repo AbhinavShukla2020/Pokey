@@ -82,7 +82,8 @@ export const evOf = (l) => {
 };
 /** The same for a run that is on the screen: [{d, g}]. */
 export const evOfRun = (all) => evOf(all.map((e) => ({ s: e.d.street, l: e.g.loss })));
-const stat = (l) => ({ n: l.length, score: Math.round(mean(averaged(l), (h) => h.score)), ...evOf(averaged(l)) });
+/** `hard`: nearly all of them hard hands, so the score is over those as well and not to be held against others. */
+const stat = (l) => ((x) => ({ n: l.length, score: Math.round(mean(x, (h) => h.score)), ...evOf(x), ...(x === l && 2 * l.filter(rated).length < l.length && { hard: true }) }))(averaged(l));
 
 /** Kinds of hands worth telling apart: starting hands before the flop, made hands after it. */
 export function handKind(h) {
@@ -282,7 +283,7 @@ function worst(all) {
  *   tough {n, score, chosen, inAll}: hard hands, which are in no other average (rated()), `chosen` of them dealt because the player asked for such, or null. `inAll`: there are next to
  *     no others, so the score is over these as well
  *   recent {n, score, before}: the last 50 answers that count in an average against everything earlier, or null
- *   byDrill, byPosition, byStreet: [{id, name, n, score, evLost, evHands, last}], weakest first
+ *   byDrill, byPosition, byStreet: [{id, name, n, score, evLost, evHands, last, hard}], weakest first, those of hard hands only (`hard`) at the end
  *   tendencies: [{id, label, n, rows: [{kind, you, solver}], over}]
  *   leaks: [{id, title, detail, figure, fix, sure, topic, drill, drills, weight, gave: {per100, n, hard, open} (tableCost), n, wrong, usual, focus}], clear ones only, most costly first (costFirst)
  *   before: {n, of}: of the answers before the flop, how many have a measured price
@@ -296,7 +297,7 @@ function worst(all) {
  */
 export function analyse(sessions) {
   const all = flatten(sessions);
-  const table = (f, name = (k) => k) => [...groupBy(all, f)].map(([id, l]) => ({ id, name: name(id, l), last: l[l.length - 1].t, ...stat(l) })).sort((a, b) => a.score - b.score || b.n - a.n);
+  const table = (f, name = (k) => k) => [...groupBy(all, f)].map(([id, l]) => ({ id, name: name(id, l), last: l[l.length - 1].t, ...stat(l) })).sort((a, b) => !!a.hard - !!b.hard || a.score - b.score || b.n - a.n);
   const gone = overcome(all, sessions); // by a re-test
   const many = crowd(all, drillWeights, gone);
   const costs = costsOf(all);

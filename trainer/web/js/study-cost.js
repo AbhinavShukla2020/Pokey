@@ -10,7 +10,7 @@
 // makes under RARELY of the time has no price either. How others answer a bet that nobody makes is hardly fixed by a solution (three-flops.mjs has the same line).
 import { sum } from "./util.js";
 import { CLASS, COMBOS, prettyAll } from "./cards.js";
-import { RARE_SAYS, TURN_SAYS, HINT_SAY, SHUT_SAY, counts, deepOnes, grade, isAggro, kindOf, mainOf, offLine, roughSizes, turnDoubt } from "./model.js";
+import { AGREE_SAY, RARE_SAYS, TURN_SAYS, HINT_SAY, SHUT_SAY, counts, deepOnes, grade, isAggro, kindOf, mainOf, offLine, roughSizes, turnDoubt } from "./model.js";
 import { limitOf, postDecision } from "./study-say.js";
 
 export const RARELY = 0.03;
@@ -24,6 +24,7 @@ export const NOT_SURE = "Not sure";
 export function costGate(v, { sure, tree } = {}) {
   if (tree?.lock || tree?.lean || v.unpriced) return "One side's play was set by hand here, so what a mistake costs cannot be told.";
   if (v.ungraded === "pot") return SHUT_SAY;
+  if (v.ungraded === "later") return turnDoubt({ street: v.street, view: v }) ? TURN_SAYS : AGREE_SAY;
   if (!sure || limitOf(v, tree)) return "We are not sure enough of this pot to say what a mistake costs in it.";
   if (v.hint) return HINT_SAY;
   if (v.rare === undefined || offLine({ street: v.street, view: v })) return RARE_SAYS;
@@ -39,7 +40,7 @@ export function costOf(d, i) {
   const no = (why) => ({ step: null, why });
   if (isAggro(d.acts[i]) && !(sum(alike(d, i).map((j) => d.view.mix[j])) >= RARELY)) return no("The solver hardly ever makes this play here with any hand, so what it would cost is not known.");
   const g = grade(d, i);
-  if (!counts(g)) return no(g.anySize || g.under ? "Which size is best here cannot be told well enough." : g.deep ? "An all-in of more than two and a half pots is not settled."
+  if (!counts(g)) return no(g.anySize || g.under ? "Which size is best here cannot be told well enough." : g.deep ? "An all-in of more than two and a half pots is not settled." : g.split || g.ranges === true ? AGREE_SAY
     : "The gap is too small for our solution to tell.");
   const step = STEP[g.grade];
   if (step === undefined || (step && !(g.loss > 0))) return no("What it costs is not known.");

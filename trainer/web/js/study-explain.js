@@ -8,7 +8,7 @@
 //   says.hide(), says.stop()
 import { h, fill } from "./util.js";
 import { settings } from "./settings.js";
-import { unit } from "./setup.js";
+import { textOf } from "./setup.js";
 import { leadOf } from "./study-fold.js";
 import { say } from "./study-say.js";
 import { explainWords } from "./beginner-view.js";
@@ -69,7 +69,7 @@ export function explains() {
     shown.text = t;
     shown.cut = !!x.rest;
     if (x.rest) on.hidden = false;
-    fill(text, worded(unit().text(x.lead)));
+    fill(text, worded(textOf(shown.x?.d)(x.lead)));
     explainWords([text]);
   };
   /** Claude's words take the place of the app's. They get the room that is there; what does not fit waits behind "Read on". */
@@ -130,7 +130,7 @@ export function explains() {
         title.textContent = x.title;
         el.hidden = false;
         put(x.text, x.kind === "range"); // a hand picked is a question, and gets its whole answer
-        fill(rest, x.change && h("p.sx-change", h("b", "What would change it "), unit().text(x.change)), x.low && h("div.sx-low", h("h5", "At low stakes"), h("p", unit().text(x.low)), h("p.soft.small", "A judgement about usual players there, not a solver result.")),
+        fill(rest, x.change && h("p.sx-change", h("b", "What would change it "), textOf(x.d)(x.change)), x.low && h("div.sx-low", h("h5", "At low stakes"), h("p", textOf(x.d)(x.low)), h("p.soft.small", "A judgement about usual players there, not a solver result.")),
           (x.note || (x.mark && !x.marked)) && h("p.soft.small", [!x.marked && x.mark, x.note].filter(Boolean).join(" ")), ask);
         const room = full && can !== false && me.seen() && shared().may();
         text.style.minHeight = room ? `${roomFor(text, x.kind === "range" ? LEAD : LONG)}px` : "";

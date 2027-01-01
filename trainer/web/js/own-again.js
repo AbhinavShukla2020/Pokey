@@ -16,6 +16,7 @@ import { classOf } from "./cards.js";
 import { follow, fromHistory } from "./hand.js";
 import { guessedFrom, judge, kept, keyOf, later, onceEach, realOnes } from "./own-hands.js";
 import { unsure } from "./hand-solve.js";
+import { amountsOf } from "./table-money.js";
 
 export const ROUND = 10;
 const KEEP = 300;
@@ -159,7 +160,7 @@ export function show(root, { close, open, unitOf, icon }) {
       v !== "open" && note(x, v === "right");
       const why = h("div.oa-why");
       // The reason first. Before the flop there is one for every answer, after it the one kept with the play at the table.
-      const put = (s, about) => s?.text && fill(why, about && h("p.soft.small", about), h("p.hh-why", u.text(s.text)), s.tip && h("p.hh-rule", h("b", "Remember: "), u.text(s.tip)));
+      const put = (s, about) => s?.text && fill(why, about && h("p.soft.small", about), h("p.hh-why", u.text(s.text, amountsOf(x.d))), s.tip && h("p.hh-rule", h("b", "Remember: "), u.text(s.tip, amountsOf(x.d))));
       if (x.street) put(x.said, kind !== x.was && `${word(ING, x, x.was)}, your play at the table:`);
       else reason(x.d, x.kinds.find((k) => k.kind === kind).i).then((s) => alive && put(s), () => {});
       const share = x.kinds.map((k) => sum(k.all.map((j) => x.d.freq[j])));

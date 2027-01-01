@@ -330,7 +330,7 @@ export async function dealWhole({ n = 6, flops: had = [], avoid, hard = false } 
 export function wholeFrom(d, { flops: had = [], hard = false, turned = false } = {}) {
   const x = d.street ? null : readPreKey(d.key);
   const ends = !!d.view?.agree;
-  const inner = d.street ? playOn(d, !hard || ends, hard && !ends, ends) : null;
+  const inner = d.street ? playOn(d, !hard || ends, hard && !ends, ends, true) : null;
   if (d.street && !inner) return null;
   return hand(d, x?.line || [], { n: x?.players || d.seats.length, had, hard, inner, turned });
 }

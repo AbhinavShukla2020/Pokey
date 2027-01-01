@@ -10,7 +10,7 @@ import { becausePre, meetPre } from "./preflop-why.js";
 import { suggestions } from "./tutor-facts.js";
 import { STEPS } from "./review-cards.js";
 import { chartWait } from "./waiting.js";
-import { asking, full, setupCard, unit } from "./setup.js";
+import { asking, full, setupCard, textOf, unit } from "./setup.js";
 import { clothOf, still } from "./chart-cloth.js";
 import { early, liveHand } from "./home-hand.js";
 import { FIRST, chartOf } from "./first-spots.js";
@@ -166,7 +166,7 @@ function reasons(spot) {
     if (!b || r?.eq == null) throw new Error("no reasons");
     const bar = (label, share, mark, note) => h("div.ld-bar", h("span", label), h("b.num", pct(share)), h("i", h("i", { style: { "--f": share.toFixed(3) } }), mark && h("em", { style: { "--at": pct(mark, 1) } }, note)));
     fill(out, h("div.ld-bars", bar("Everyone folds to your raise", r.fold, r.need, `${pct(r.need)} would pay by itself`), bar(`${name}'s equity when somebody goes on`, r.eq)),
-      h("p.ld-lead", unit().text(b.lead)), b.tips[0] && h("p.ld-tip", h("b", "Remember: "), unit().text(b.tips[0][1])));
+      h("p.ld-lead", textOf(d)(b.lead)), b.tips[0] && h("p.ld-tip", h("b", "Remember: "), textOf(d)(b.tips[0][1])));
     out.classList.add("here");
   }).catch(() => fill(out, h("p.soft", "The reasons did not arrive this time. They stand under every hand you play.")));
   return part("lp-why", "A reason with every answer", "Not only what to do, but what makes it right, in words you can take to the table.", out);
@@ -177,7 +177,7 @@ function charts() {
   const seats = [["", "UTG"], ["f f", "CO"], ["f f f", "BTN"]].map(([line, name]) => ({ name, pf: chartOf(FIRST.find((x) => x.line === line)) }));
   let at = 0;
   const cells = (k) => preflopCells(seats[at].pf)(k);
-  const said = ({ name, pf }, k) => (pf.grid[k].words ? `${className(k)} from ${name}: ${turnedSay(pf.measured[k]).replace(/^O/, "o")}` : `${className(k)} from ${name}: raise ${pct(pf.grid[k][1])} of the time.`);
+  const said = ({ name, pf }, k) => (pf.grid[k].words ? `${className(k)} from ${name}: ${turnedSay(pf.measured[k]).replace(/^A/, "a")}` : `${className(k)} from ${name}: raise ${pct(pf.grid[k][1])} of the time.`);
   const share = h("b.num");
   const note = h("p.soft", { role: "status" });
   const grid = rangeGrid({ cells, tips: false, label: "Hands to raise", onPick: (k) => fill(note, said(seats[at], k)) });
@@ -211,7 +211,7 @@ function tutor(spot) {
     try {
       l = suggestions(ctx).filter((q) => !/drill/i.test(q)).slice(0, 3);
     } catch { /* the button is enough */ }
-    fill(list, l.map((q, i) => h("button.ld-ask", { type: "button", style: { "--i": i }, onclick: () => go("tutor", { ctx, ask: q }) }, unit().text(q))));
+    fill(list, l.map((q, i) => h("button.ld-ask", { type: "button", style: { "--i": i }, onclick: () => go("tutor", { ctx, ask: q }) }, textOf(spot.d)(q))));
   });
   return el;
 }

@@ -304,7 +304,7 @@ function others(d, x) {
   }
   if (x.code === "none" && x.gap > 0 && x.gap / x.stake < 0.03) out.push(["small gap", `The difference here is ${pct(x.gap / x.stake, 1)} of the pot. Small gaps matter less than getting the clear spots right.`]);
   if (x.code === "neither" && m.beats >= 0.3 && m.beats <= 0.7) out.push(["middle", "Hands in the middle check: too good to bluff with, not good enough to be called by worse."]);
-  if (x.code === "callOnly" && m.beats >= 0.3) out.push(["favour", "With a hand in the middle a raise does the other player a favour: " + (m.river ? "worse hands fold and better ones stay." : "mostly better ones stay.")]);
+  if (x.code === "callOnly" && m.beats >= 0.3) out.push(["favour", "With a hand in the middle a raise does the other player a favour: " + (m.river ? "worse hands fold and better ones stay." : "worse ones get away cheaply.")]);
   if (x.code === "later") out.push(["next bet", "Before the river you often pay more than once. Before you call this bet, ask what you will do against the next one."]);
   if (x.code === "bluff" && b && best.t === "b" && b.better >= 0.25) out.push(["name folds", `Before you bluff, name better hands that fold. Here they are ${pct(b.better)} of the folds.`]);
   return out;
@@ -367,7 +367,7 @@ export function because(d, i) {
     : best.t === "f" ? folding(d, m, m.bets[alt], out, slight(d) * stake) : calling(d, m, m.bets[alt], out, gap, stake));
   const none = slight(d, gap > 0 ? alt : undefined);
   const line = gap > 0 && alt === i ? wrongLine(d, i) : margin(d); // the very line of grade(), or the text would call a choice good that is marked an inaccuracy
-  const open = byRanges(d, gap / stake, alt);
+  const open = byRanges(d, gap / stake, alt) || (alt === i && agreed(d) && grade(d, i).ranges === true); // the grade counts from the play worth most, which by a hair need not be the one made most
   // By a hair the grade can count from another size than `gap` does: what is graded wrong is never called close here.
   const called = (alt === i || fine) && ((g) => counts(g) && g.score < 100)(grade(d, i));
   // Wrong only beside another size of the same idea, which is right: the two kinds of play may still be worth the same, and nothing speaks against that idea.

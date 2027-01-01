@@ -6,7 +6,7 @@
 import { h, fill, pct } from "./util.js";
 import { className, classOf } from "./cards.js";
 import { cardRow } from "./table.js";
-import { unit } from "./setup.js";
+import { textOf, unit } from "./setup.js";
 import { KIND, byAction, mainKind, neighbour } from "./tutor-contrast.js";
 import { topicOfSpot } from "./tutor-topics.js";
 import { noteStruggle } from "./tutor-memory.js";
@@ -52,7 +52,7 @@ export function understood(ctx, { onMatch, chat } = {}) {
     const ok = k === q.right;
     const about = topicOfSpot(d)?.id;
     if (!ok && about) noteStruggle(about);
-    const { text } = unit();
+    const text = textOf(d);
     // The talk below should know about it when the player asks on.
     if (chat) chat.aside = `the app asked what the solver does with ${q.name} at this same decision. The player said ${q.options[k].toLowerCase()}, which is ${ok ? "right" : "wrong"}. ${q.after}`;
     const next = onMatch && h("button.btn.small", { type: "button", onclick: onMatch }, "Deal me a matching spot");
