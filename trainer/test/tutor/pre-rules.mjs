@@ -1,6 +1,7 @@
 // The sentences web/js/preflop-why.js can write, each with the check that it is so. See pre-claims.mjs.
 import { cards as C, load, model } from "./app.mjs";
 import { aloneIs } from "./alone-claims.mjs";
+import { DOES_HERE, doesHere, ungraded } from "./off-claims.mjs";
 import { UNPROVEN, OLD, OLD_TIPS } from "./pre-claims-old.mjs";
 
 const { disorder } = await load("tutor-facts.js");
@@ -24,6 +25,7 @@ const speaks = (said, t, d) => {
 /** Equity and price as said, the first below the second, and "a little" only where it is little. */
 const shortBy = (said, t) => { const e = t.priced ?? t.equity; return same(said, e, t.need) && e < t.need + 0.002 && /falls a little short/.test(said) === (t.need - e < 0.035); };
 export const LINES = [
+  ["what our solution does, without a grade", DOES_HERE, doesHere],
   ["out of order: uncertain", /^Take this answer as uncertain\. The chart mostly (plays|folds) (\S+) and (plays|folds) (\S+), (a better|a weaker|the same)/, (m, t, d) => {
     const pf = d.view;
     const f = pf.acts.findIndex((a) => a.t === "f");
@@ -84,6 +86,7 @@ export const LINES = [
 ];
 const LIST = (n) => OLD_TIPS.find((x) => x[0] === n);
 export const TIPS = [
+  ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => ungraded(d)],
   ["rule: does a raise pay by folds", /^To see whether a raise pays by folds.* Here that is ([\d.]+) bb out of ([\d.]+) bb/, (m, t) => Math.abs(m[1] / m[2] - t.raise.need) < 0.02],
   ["rule: pays by folds alone", /^A raise pays by folds alone/, (m, t) => t.raise.fold > t.raise.need],
   ["rule: raise what is glad of a call", /^Raise with hands that are glad to be called: |^Before you raise, ask which hands go on/, (m, t) => t.does === "r" && t.raise.eq >= 0.495],

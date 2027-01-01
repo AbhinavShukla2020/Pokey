@@ -3,7 +3,7 @@
 //   FLOPS=<sample folder of claims-sample.mjs> node trainer/test/tutor/claims.mjs [why | false | why-all | KIND] [every nth decision]
 // Nothing here is taken from the code that writes the sentences. A sentence that fits no kind counts as "unknown",
 // so a new claim cannot come in without a check.
-import { OFF_FLOP, OFF_LATE, offHere, ungraded } from "./off-claims.mjs";
+import { DOES_HERE, doesHere, OFF_FLOP, OFF_LATE, offHere, ungraded } from "./off-claims.mjs";
 import { asCall } from "./as-call.mjs";
 import { afterLead } from "./after-lead.mjs";
 import fs from "node:fs";
@@ -288,7 +288,7 @@ export const REASONS = [
   ["only choice", /^There is no other choice/, () => T],
 ];
 export const LINES = [
-  ["what our solution does, without a grade", /^Our solution (folds|checks|calls|raises|bets) (\d+)% of the time with this hand\.$/, (m, t, d) => { const k = { folds: "fold", checks: "check", calls: "call" }[m[1]] || "raise"; return say(ungraded(d) && model.kindOf(d.acts[model.mainOf(d)]) === k && Math.abs(100 * d.freq.reduce((s, x, j) => s + (model.kindOf(d.acts[j]) === k ? x : 0), 0) - +m[2]) < 1.01); }],
+  ["what our solution does, without a grade", DOES_HERE, (m, t, d) => say(doesHere(m, t, d))],
   DEEP_SAID,
   // More equity than the price asks for, and folding is still normal: it has to say what a call gets back.
   ["equity is not all won", /^(?:Why fold, then\?|Folding is still normal, (\d+)% of the time:|More equity than the price asks for does not settle it:) [Ee]quity is not all won\. (You act first and more|More) bets can follow: with those counted, a call gets back about (\d+)% of the pot, and it needs (\d+)%\.$/, (m, t, d) => {
