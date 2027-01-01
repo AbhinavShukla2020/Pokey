@@ -84,7 +84,8 @@ Counted by the program for the real ranges of each source (Kd7h6s, nothing solve
 
 ## Hours
 
-Being measured: one solve, one thread. To follow before anything starts.
+**Not measured.** One solve (UTG 7h6h3h, a flop used before, `dec23`, one thread) was stopped after 16 minutes: on the crowded Mac it had got 6 minutes of processor and was being swapped out. It held 3.0 GB, as the table says for one suit.
+A guess, from the 3-bet flops (3 to 4 GB in 32 bits, 500 to 720 s of processor) by the size of the tables: HJ 10 to 15 hours for its 72 solves with 5 threads on a quiet Mac, UTG 7 to 12. The first three solves of the queue will say; they are in its log. Nothing else of that size may run beside it.
 
 ## Running it
 

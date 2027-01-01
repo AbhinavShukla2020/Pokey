@@ -56,7 +56,7 @@ Over the open hands all figures are higher. All parts: run the script.
 
 Not laid down beforehand, so it cannot turn a fail into a pass.
 
-- **The yardstick was wrong for hands with two right plays.** Where two plays are worth nearly the same, the app calls both right. A source mostly makes one of them, and then the other is "turned" by definition: 25 to 60% of such grades. In `PREFLOP-AGREE.md` "right" meant made by all five at least 30% of the time, so this could hardly happen there. My mistake in the plan. First in, where every grade has a solved value, fails the same way.
+- **The yardstick was wrong for hands with two right plays.** Where two plays are worth nearly the same, the app calls both right. A source mostly makes one of them, and then the other is "turned" by definition: 25 to 37% of such grades. In `PREFLOP-AGREE.md` "right" meant made by all five at least 30% of the time, so this could hardly happen there. My mistake in the plan. First in, where every grade has a solved value, fails the same way.
 - Without those, so the only right play and the wrong ones (mean of our five with its error, then GTOpen; turned / large):
 
 | Decision | our five | gtopen | grades with a solved value: our five, gtopen | chart or rough value only: our five, gtopen |

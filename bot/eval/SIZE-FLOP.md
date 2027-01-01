@@ -118,3 +118,5 @@ Solves: bot/data/deep-runs/size-flop-2026-12-30 on the Mac.
 | wrong, BTN | **2 of 5** | 0.00 / 0.00 | 0.00 / 0.00 in both | nothing false, but two flops |
 
 For BTN "fine" one source alone cannot be told: it is at most 1.68 (if the other had none). The pots one by one had no verdict in the plan, so this is a look back and not a test laid down beforehand.
+
+**Decided by the coordinator, January 1, 2027:** BTN keeps "fine", "wrong" goes off everywhere. "Fine" therefore stands on a bound worked out afterwards, from five flops and two sources, and **a proper test is owed**: new flops, all six sources of `BLIND-CALLS-PLAN.md`, "fine" alone, 1.5% turned and 0.3% large with one standard error. `blind-calls/judge.py --sizes` counts it. The button's flops need 12 to 14 GB a solve, so not on this Mac.
