@@ -54,6 +54,7 @@ test("the page on grades names every drill that is dealt and every kind that is 
   const SHUT = { limpers: /limpers/, squeeze: /callers/, "live-pots": /limpers/, blinds: /blind against blind/, "vs-4bet": /4-bets/, short: /stacks far from 100/ };
   for (const d of D.closedDrills()) assert.match(not, SHUT[d.id] || /turns|rivers/i, `${d.id} is closed and not on the page`);
   assert.doesNotMatch(graded, /passed|most reliable/); // before the flop nothing was tested with the ranges of other players
+  assert.ok(graded.includes("one raise of 2, 2.5 or 3 big blinds") && [2, 2.5, 3].every((x) => T.otherSize(["f", "f", "f", `r${x}`, "f"]) === null) && [2.2, 3.5].every((x) => T.otherSize(["f", "f", "f", `r${x}`, "f"]) === x), "the sizes of the page are those that count");
   const [on, off] = T.openersBy();
   for (const w of off) assert.ok(no.some(([t]) => /^The flop after a raise/.test(t) && t.includes(w)), w);
   for (const w of on) assert.ok(yes.some(([, t]) => t.startsWith("After a raise") && t.includes(w)), w);
