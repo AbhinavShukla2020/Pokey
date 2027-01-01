@@ -165,16 +165,12 @@ const flawless = (graded, open) => (!graded ? "None of these answers could be gr
 
 /* ---------- keeping spots ready ---------- */
 
-/** The boards of this sitting, the latest last, so that none comes twice while others are left (unseen() in drills.js). A sitting ends with a pause. */
+/** The latest boards, those of the days before too, the last one last, so that none comes back while others rest longer (unseen() in drills.js). Read again after a pause: another device may have added some. */
 const PAUSE = 60 * 60000;
+const BOARDS = 300;
 let sat = null; // {boards, t}
 function boards() {
-  if (!sat || Date.now() - sat.t > PAUSE) {
-    const l = store.all("sessions").flatMap((x) => x.hands || []).filter((a) => a.b?.length > 2).sort((a, b) => a.t - b.t);
-    let i = l.length;
-    for (let t = Date.now(); i > 0 && t - l[i - 1].t < PAUSE; ) t = l[--i].t;
-    sat = { boards: l.slice(i).map((a) => boardName(a.b)), t: Date.now() };
-  }
+  if (!sat || Date.now() - sat.t > PAUSE) sat = { boards: store.all("sessions").flatMap((x) => x.hands || []).filter((a) => a.b?.length > 2).sort((a, b) => a.t - b.t).slice(-BOARDS).map((a) => boardName(a.b)), t: Date.now() };
   return sat.boards;
 }
 const boardName = (b) => b.slice(0, 3).map(name).join("");
@@ -186,15 +182,18 @@ const turnsHad = () => (had ??= new Set(store.all("sessions").flatMap((x) => x.h
 
 /** The hard hands of the last weeks, by the names dealing goes by. */
 const hardSeen = () => store.all("sessions").flatMap((s) => (s.hands || []).filter((a) => a.hc && a.t > Date.now() - 30 * 864e5)).sort((a, b) => a.t - b.t).map(sigOfAnswer).filter(Boolean);
+/** The hands before the flop of the last two weeks, the longest ago first: each rests until others like it have had their turn (rested() in drills.js). */
+const preHad = () => lately(store.all("sessions").flatMap((s) => (s.hands || []).filter((a) => !a.s && a.t > Date.now() - 14 * 864e5)).sort((a, b) => a.t - b.t).map(sigOfAnswer).filter(Boolean));
 /** Makes decisions ahead of time. `source(opt, {hurry})` returns a promise of one, or null when there are no more. */
 class Feed {
   constructor(source, rescue, ahead) {
     Object.assign(this, { source, rescue, ahead, ready: [], waiting: [], busy: false, fails: 0, done: false, error: null, abort: new AbortController() });
     this.avoid = hardness() === "hard" ? hardSeen() : [];
+    this.before = preHad();
     this.pump();
   }
   opt(hurry) {
-    return { avoid: lately(this.avoid), flops: boards(), turns: turnsHad(), signal: this.abort.signal, fast: hurry, ...(this.back && { back: true }) }; // `back`: the player goes through the hard hands once more
+    return { avoid: lately(this.avoid), before: this.before, flops: boards(), turns: turnsHad(), signal: this.abort.signal, fast: hurry, ...(this.back && { back: true }) }; // `back`: the player goes through the hard hands once more
   }
   take(d) {
     if (this.fits && !this.fits(d)) return; // the player has chosen something else meanwhile
