@@ -750,8 +750,8 @@ export const POST = [
   ["plain: a wrong raise loses", /^(A raise|Going all-in) costs more than folding, and by the solver's sums the folds it gets do not make up for that\.$/, (m, t, d, b, i) => t.does === "f" && kind(d.acts[i]) === "r" && !!d.acts[i].allin === (m[1] !== "A raise") && d.ev[i] < 0],
   ["plain: no call either", /^A call loses money too\.$/, (m, t, d, b, i) => t.does === "f" && kind(d.acts[i]) === "r" && t.call.ev < 0],
   ["plain: a call with a draw", /^When you are behind, you can still improve: another (?:club|diamond|heart|spade) makes (?:a|the best) flush.*\.$/, (m, t, d, b, i) => (t.does === "c" || (t.does === "r" && kind(d.acts[i]) === "f")) && !t.river && t.beats < 0.95 && flushSaid(m.input, d)],
-  ["plain: a call with a draw", /^When you are behind, you can still improve: (?:another (club|diamond|heart|spade) makes a flush|(the right card makes|the next card can make) a straight)\.$/, (m, t, d) => {
-    if (t.does !== "c" || t.river || t.beats >= 0.95 || !drawOf(d)) return false;
+  ["plain: a call with a draw", /^When you are behind, you can still improve: (?:another (club|diamond|heart|spade) makes a flush|(the right card makes|the next card can make) a straight)\.$/, (m, t, d, b, i) => {
+    if (!(t.does === "c" || (t.does === "r" && kind(d.acts[i]) === "f")) || t.river || t.beats >= 0.95 || !drawOf(d)) return false;
     const s = m[1] && { club: 0, diamond: 1, heart: 2, spade: 3 }[m[1]];
     return m[1] ? makes(d, (r, c) => C.suit(c) === s).every((c) => /flush|full house|quads/.test(C.read(d.hero.cards, [...d.board, c]).cat)) : makes(d, (r) => /straight|flush/.test(r.cat)).length >= 3;
   }],
