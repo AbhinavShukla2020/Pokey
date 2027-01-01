@@ -3,7 +3,7 @@
 //   told(d, code, [[id, text], ...], rest) -> [id, text], the same one however often the same decision is explained.
 //   rest: say nothing rather than repeat one of the last so many rules, for places where the rule is only an addition
 const KEY = "pokey-told";
-const KEEP = 500; // a week or so: with fewer, a rule read yesterday counts as one never read
+const KEEP = 60;
 let recent = null;
 const load = () => {
   if (recent) return recent;
@@ -33,34 +33,5 @@ export function told(d, code, list, rest = 0) {
   } catch { /* private window: remembered until it is closed */ }
   return best;
 }
-
-/* ---------- rules that were on the screen in the last days ---------- */
-
-const SHOWN = "pokey-rules";
-const DAYS = 3;
-const DAY = 864e5;
-let rules = null;
-const ruleId = (t) => t.replace(/[\d.]+/g, "#").slice(0, 70);
-/**
- * Was this rule on the screen in the last three days? Then it is left out: the reason stands there without it. After a wrong answer (`wrong`) it always comes, for the same mistake twice is what a rule
- * is for. Whoever asks shows the rule when the answer is no, and that is remembered. The same hand opened again gives the same answer.
- */
-export function restsRule(d, text, wrong, now = Date.now()) {
-  if (!text) return false;
-  const id = ruleId(text);
-  const mine = (d.rests ??= {});
-  if (wrong) mine[id] = false;
-  else if (id in mine) return mine[id];
-  if (!rules) try { rules = JSON.parse(localStorage.getItem(SHOWN) || "{}") || {}; } catch { rules = {}; }
-  const spot = `${d.key}|${d.hero?.cards}`.slice(0, 120);
-  const [at, where] = Array.isArray(rules[id]) ? rules[id] : [];
-  if (!wrong && at && where !== spot && Math.abs(now - at) < DAYS * DAY) return (mine[id] = true);
-  rules[id] = [now, spot];
-  for (const k of Object.keys(rules)) if (!(Math.abs(now - rules[k]?.[0]) < 2 * DAYS * DAY)) delete rules[k];
-  try {
-    localStorage.setItem(SHOWN, JSON.stringify(rules));
-  } catch { /* remembered until the page is closed */ }
-  return (mine[id] = false);
-}
 /** For tests. */
-export const forget = () => ((recent = []), (rules = {}), undefined);
+export const forget = () => ((recent = []), undefined);

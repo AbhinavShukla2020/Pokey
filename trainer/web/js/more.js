@@ -7,7 +7,8 @@ import { memoryPart } from "./tutor-memory-view.js";
 import * as store from "./store.js";
 import { settings, setSetting } from "./settings.js";
 import { GAMES, OPENS, choose, differList, isBorrowed } from "./setup.js";
-import { onlySure } from "./trust.js";
+import { lateGraded, onlySure } from "./trust.js";
+import { gradedLink, gradedPage } from "./graded.js";
 import { blinds } from "./table-money.js";
 import { pages } from "./pages.js";
 import { TOOLS, seg } from "./tools.js";
@@ -61,7 +62,7 @@ const SAYS = {
   game: () => [GAMES.find((g) => g.id === settings().game)?.name || "Not chosen", `${settings().seats > 7 ? "8 or 9" : settings().seats} seats`, isBeginner() && "beginner mode"].filter(Boolean).join(", "),
   look: () => ({ light: "Light", dark: "Dark", device: "As on my device" })[settings().theme],
   day: () => `${settings().dailyGoal} spots`,
-  practise: () => `${settings().timer ? `${settings().timer} seconds to decide` : "No time limit"}, ${settings().allSpots ? "every kind of spot" : "the most reliable spots"}`,
+  practise: () => `${settings().timer ? `${settings().timer} seconds to decide` : "No time limit"}, ${settings().allSpots ? "every kind of spot" : "the spots we checked most"}`,
   tutor: () => ({ all: "Speaks up after every answer", mistakes: "Speaks up after mistakes", ask: "Speaks up when asked" })[settings().coach],
 };
 
@@ -97,7 +98,7 @@ function gamePart() {
     fill(parts, h("summary", h("b", "Change one part")), h("div",
       h("div.mo-row.mo-wide", name("Seats at your table", seatWords), seg([[6, "6"], [7, "7"], [8, "8 or 9"]], s.seats, set("seats"), "Seats at your table")),
       u && (known || live || s.money) && h("div.mo-row.mo-wide", name("Amounts", `At every table and chart. Progress and win rates count in bb.${live ? " Bets are shown in whole dollars; the solver counts exactly." : ""}`), seg([[false, "Big blinds"], [true, "Dollars"]], !!s.money, set("money"), "Amounts")),
-      h("div.mo-row.mo-wide", name("Usual opens at your table", "What others open to in Practice"), seg(OPENS, s.opens || 0, set("opens"), "Usual opens at your table"))));
+      h("div.mo-row.mo-wide", name("Usual opens at your table", onlySure() ? "For the tutor and the charts. Practice stays at 2 to 3 bb unless Every kind of spot is on" : "What others open to in Practice"), seg(OPENS, s.opens || 0, set("opens"), "Usual opens at your table"))));
     fill(el,
       h("div.mo-row.mo-wide", name("How you play", "Sets your stakes, players at the table and raise sizes"), seg(GAMES.map((g) => [g.id, g.name]), s.game, (id) => (choose(id), draw()), "How you play")),
       !live && known && h("label.mo-row", name("Your stakes", "For the tutor's advice and for amounts in dollars"), pick),
@@ -119,7 +120,7 @@ const settingsPart = () => [
     toggle("showEv", "Show values", "What each action is worth", undefined, figures),
     toggle("askConfidence", "Ask how sure you are", "Finds the wrong ideas you trust most"),
     // Which spots count is decided in trust.js; the list of drills has to follow the answer.
-    toggle("allSpots", "Every kind of spot", "Off: only spots where our answers are most reliable. On: also raises you face or call outside the big blind, re-raised pots, and three or more players after the flop, where they are rougher.", () => import("./drills.js").then((m) => m.offer())),
+    toggle("allSpots", "Every kind of spot", `Off: only the spots we checked most. On: also three or more players after the flop, where they are rougher${lateGraded() ? "" : ", and turns and rivers without a grade"}.`, () => import("./drills.js").then((m) => m.offer())),
     h("button.mo-row.mo-to", { type: "button", onclick: () => go("practice", { door: "options" }) }, name("Your reason first, and spots per run", "These two are set on the Practice page"), icon("next")),
   ),
   group("tutor", "The tutor", SAYS.tutor,
@@ -238,12 +239,13 @@ function solverPage() {
     h("p", "Except from the small blind, the solver itself never limps first. When somebody else does, it assumes a loose, passive player. That range is our model, not a measurement."),
     h("h2", "After the flop"), flops,
     h("p", `Turns and rivers are solved on your device when they are needed. ${deviceFlops() ? "So are other flops." : "Other flops are not, because this device cannot solve a flop well enough to go by."} Each tree has two players, a few bet sizes and ranges taken from the preflop charts. Real opponents use other sizes and other ranges, and both change the answer.`),
-    h("p", "Pots with three or more players take too long for a phone. A small set is solved beforehand, under Multiway in Study. With that many players no solver can promise a perfect answer, so each one says how far to trust it, from a rough guide to nearly exact, and practice only marks an answer wrong when it costs clearly more than the solution could be off by. Where a solution is too rough to call a single play right or wrong, as on nearly every flop with that many players, nothing is graded. On a few three-way flops only big mistakes are marked, and those do not count."),
+    h("p", "Pots with three or more players take too long for a phone. A small set is solved beforehand, under Multiway in Study. With that many players no solver can promise a perfect answer, so each one says how far to trust it, from a rough guide to nearly exact."),
     h("h2", "Rake"),
     h("p", "The solver subtracts rake of 5% of the pot, up to 4 bb. Your site's rake may be higher or lower, which matters most for weak hands in small pots."),
     h("h2", "How answers are graded"),
     h("p", "After the flop the grade follows how many big blinds you lost compared with the best action. Before the flop, where most lines have no such value, an answer is graded by how often the solver picks your action. Many decisions are close, and two good solutions can mix them differently. An action the solver takes often is never marked wrong."),
     h("p", "How much you bet is hardly graded. On some flops we can say that your size is fine, which means about as good as any other on offer. We never call a flop size wrong. Elsewhere only the play itself is graded."),
+    h("p", "Much is not graded at all, because our answers there did not pass our own test."), h("p", gradedLink()),
     h("h2", "What it does not know"),
     h("p", "It does not know who you play against. A balanced answer limits what a strong opponent can take from you. Against a weak one, straying on purpose earns more. The last lesson shows how. Advice about how low-stakes players tend to play is common opinion among coaches. We found no good measurements for the smallest games."));
 }
@@ -272,6 +274,7 @@ export async function show(el, opt = {}) {
     if (tool) return void fill(el, back(), h("div.head", h("div", h("h1", tool.name), h("p.soft", tool.blurb + "."))), tool.make());
     if (id === "tools") return void fill(el, back(), h("div.head", h("h1", "Calculators and charts")), h("div.mo-tiles", tools()));
     if (id === "solver") return void fill(el, back(), solverPage());
+    if (id === "graded") return void fill(el, back(), gradedPage());
     if (id === "hands" || id?.startsWith("hand:")) {
       const at = h("div");
       fill(el, at);
@@ -318,7 +321,7 @@ export async function show(el, opt = {}) {
         h("h2.mo-also.mo-front", "Look up and work out"), h("div.mo-tiles.mo-tools.mo-front", tools()),
         h("h2.mo-also", "Pokey itself"), h("div.mo-tiles.mo-tools", tile(pg, "settings", "Settings", "Your game, light or dark, practice and the tutor", GEAR),
           tile(pg, "account", "Account and data", store.status.problem ? h("span.bad", store.status.problem) : "Where your history is kept, and Pokey on your phone", PERSON),
-          tile(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO),
+          tile(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO), tile(pg, "graded", "What gets a grade", "What is graded today, what is not, and why", "M5 12.5l4.5 4.5L19 7.5"),
           store.server.info?.user?.owner && link("friends", "Friends", "Who plays here, their hands and tutor chats, and what the tutor costs", () => go("friends"))));
     }
     const data = dataPart();

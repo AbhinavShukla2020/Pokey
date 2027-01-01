@@ -4,8 +4,7 @@
 //   turnParts(d)         -> the same for a turn that is still in the solver, or was solved ahead with its parts (a promise; null once another spot has taken its place). Ask early
 //   split(p, a, b)       -> {gap, parts: [{reply, side, sum, met, worth, hands: [[combo, bb, how often]]}]}: what a earns more than b, taken apart. The parts add
 //                           up to the gap. `met`: how often it comes to that, `worth`: what a brings in then
-//   moved(p, a, b)       -> the same as {gap, gain, cost, gains, costs}: the largest part for and against a, and all of them on each side. Null where the parts hang on a choice further
-//                           on between two plays worth the same
+//   moved(p, a, b)       -> the same as {gap, gain, cost, gains, costs}: the largest part for and against a, and all of them on each side
 //
 // With both strategies as they are, what a hand is worth is a plain sum over the hands it can meet. So the difference between two plays is one too:
 //   share of the hand x how often it gives this answer to a x (worth of a after that answer - worth of b against the same hand).
@@ -20,8 +19,6 @@ import { RARE, isAggro } from "./model.js";
 const LOOSE = 0.05;
 /** So far may a play's worth, put together here, be from the one the solution gives, as a share of the pot (and 0.02 bb, for its rounding). */
 const OFF = 0.005;
-/** Two plays of the player's own further on that are worth the same to within this share of the pot, each time it comes to that: which of them is taken decides what worse and better hands bring in, and nothing in the solution decides that. */
-const EVEN = 0.01;
 
 /**
  * {acts: [per action: null or {loose, by: {fold, call, raise, ...}}], foe: [[combo, share]], side: [1 worse than the player's hand, 0 level, -1 better], ev, said, pot, mix}
@@ -64,21 +61,16 @@ export function partsOf(d) {
     if (!n) throw new Error("not stored");
     if (n.player === me) {
       let best = null;
-      const all = [];
       for (const i of n.acts.keys()) {
         const x = after(steps, n, i, reach);
         const s = x.v.reduce((t, y, k) => t + y * reach[k], 0);
-        all.push({ s, v: x.v });
         if (!best || s > best.s) best = { ...x, s, i };
       }
-      // Fold or call, say, after a raise: the sum is the same either way, its parts are not.
-      const met = reach.reduce((t, x) => t + x, 0);
-      if (all.some((x) => x.v !== best.v && best.s - x.s < EVEN * v.pot * met && x.v.reduce((t, y, k) => t + Math.abs(y - best.v[k]) * reach[k], 0) > 0.1 * v.pot * met)) best.even = true;
       // What follows a play the range hardly makes was hardly worked out by the other player's side. A fold or the end of the hand needs no answer.
       if (n.mix[best.i] < RARE && n.next(best.i) === "node") best.loose = reach.reduce((t, x) => t + x, 0);
       return best;
     }
-    const out = { v: foe.map(() => 0), loose: 0, even: false };
+    const out = { v: foe.map(() => 0), loose: 0 };
     const q = foe.map(([c]) => n.at(c)?.freq);
     // A hand that shares a card with every hand the player takes this line with never had to answer it: what it would do is not known.
     q.forEach((x, k) => !x && (out.loose += reach[k]));
@@ -87,7 +79,6 @@ export function partsOf(d) {
       if (!r.some((x) => x > 0)) return;
       const x = after(steps, n, i, r);
       out.loose += x.loose;
-      out.even ||= !!x.even;
       x.v.forEach((y, k) => (out.v[k] += y * (q[k]?.[i] || 0)));
     });
     return out;
@@ -107,7 +98,6 @@ export function partsOf(d) {
       loose += x.loose;
       // Several sizes of a raise are one answer.
       const e = (by[isAggro(b) ? (a.t === "x" ? "bet" : "raise") : { f: "fold", c: "call", x: "check" }[b.t]] ??= { p: flat(0), v: flat(0) });
-      if (x.even) e.even = true;
       p.forEach((y, k) => {
         const t = e.p[k] + y;
         if (t > 0) e.v[k] = (e.v[k] * e.p[k] + x.v[k] * y) / t;
@@ -207,7 +197,7 @@ export function split(p, a, b) {
       if (!e) continue;
       gap += e;
       const id = `${reply} ${p.side[k]}`;
-      if (!parts.has(id)) parts.set(id, { reply, side: p.side[k], sum: 0, met: 0, worth: 0, hands: [], ...(r.even && { even: true }) });
+      if (!parts.has(id)) parts.set(id, { reply, side: p.side[k], sum: 0, met: 0, worth: 0, hands: [] });
       const t = parts.get(id);
       t.sum += e;
       t.met += w * r.p[k];
@@ -221,9 +211,6 @@ export function split(p, a, b) {
 export function moved(p, a, b) {
   const s = split(p, a, b);
   if (!s) return null;
-  // Against these answers what worse and better hands bring in is a matter of taste (EVEN). Where that is a part worth speaking of, nothing is taken apart.
-  const loose = s.parts.filter((x) => x.even).map((x) => Math.abs(x.sum));
-  if (loose.length > 1 && Math.max(...loose) > 0.1 * s.parts.reduce((t, x) => t + Math.max(0, x.sum), 0)) return null;
   const [up, down] = [s.parts.filter((x) => x.sum > 0), s.parts.filter((x) => x.sum < 0).reverse()];
   const add = (l) => l.reduce((t, x) => t + x.sum, 0);
   return { ...s, gain: up[0] || null, cost: down[0] || null, gains: add(up), costs: -add(down) };
