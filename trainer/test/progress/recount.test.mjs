@@ -75,3 +75,17 @@ test("the note is for players who had such answers, until they close it", () => 
   store.put("meta", "recounted", { kind: "recounted", n: 1, of: 2, start: 1 });
   assert.equal(R.recountNote(), false);
 });
+test("a copy saved before the update and read in after it holds everything, and a hand that is closed waits without coming up", async () => {
+  const S = read(1000);
+  S.sessions = Object.fromEntries(Object.values(S.sessions).map((s) => ["copy-" + s.id, { ...s, id: "copy-" + s.id }])); // a deletion is later than the copy, so none of these may have been deleted here
+  for (const k of ["sessions", "cards", "meta"]) for (const d of store.all(k)) store.remove(k, d.id);
+  store.copyIn(JSON.stringify({ app: "pokey", saved: "2027-01-01T20:00:00Z", sessions: Object.values(S.sessions), cards: Object.values(S.cards), chats: [], meta: Object.values(S.meta) }));
+  const all = (x) => x.flatMap((s) => s.hands).length;
+  assert.equal(all(store.all("sessions")), all(Object.values(S.sessions)));
+  assert.equal(store.all("cards").length, Object.keys(S.cards).length);
+  const out = JSON.parse(store.copyOut());
+  assert.equal(all(out.sessions), all(Object.values(S.sessions)), "and it can be saved again");
+  assert.ok(R.recountNote(), "the note is there for who reads in such a copy on a new device");
+  const shutCards = store.all("cards").filter((c) => G.noLonger(c.attempt));
+  assert.ok(shutCards.length > 20 && shutCards.length < store.all("cards").length);
+});
