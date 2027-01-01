@@ -34,7 +34,8 @@ export const unit = () => {
   return writer(b?.bb || 0, null, b && wholeDollars({ ...b, live: isLive(s) }) && b);
 };
 /** Words about one decision, with its amounts as the table and the buttons write them. */
-export const textOf = (d) => { const u = unit(); return u.money ? ((l) => (t) => u.text(t, l))(amountsOf(d)) : u.text; };
+/** One decision, or several where the words are about a whole hand. */
+export const textOf = (...ds) => { const u = unit(); return u.money ? ((l) => (t) => u.text(t, l))(ds.filter(Boolean).flatMap(amountsOf)) : u.text; };
 /** An action as a button says it. Until somebody has said how they play, big blinds are written out: at a live table nobody says "bb". */
 export const full = (a) => (settings().game ? unit().full(a) : unit().full(a).replace(/ bb$/, " big blinds"));
 /** One line about the game for the tutor, in place of the bare stakes. */

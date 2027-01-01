@@ -11,7 +11,7 @@ import { fold } from "./study-fold.js";
 import { bigNow, bigTables } from "./seats.js";
 import { settings } from "./settings.js";
 import { unit as usualUnit } from "./setup.js";
-import { blinds, wholeDollars, writer } from "./table-money.js";
+import { amountsOf, blinds, wholeDollars, writer } from "./table-money.js";
 import { cardRow, chips, pokerTable, settle } from "./table.js";
 import { go as open, icon } from "./app.js";
 import * as store from "./store.js";
@@ -35,6 +35,8 @@ const unit = () => {
   const b = blinds(money);
   return writer(b?.bb || 0, null, b && wholeDollars({ ...b, live: true }) && b);
 };
+/** Words about one decision, with the amounts as its buttons had them (textOf in setup.js). */
+const textOf = (d) => { const u = unit(); return u.money && d ? ((l) => (t) => u.text(t, l))(amountsOf(d)) : u.text; };
 const RUN_KEPT = 1000;
 const ICON = { list: "M4 6h16M4 12h16M4 18h10", gear: "M4 7h10M18 7h2M4 17h2M10 17h10M16 4.5v5M8 14.5v5", back: "M15 5l-7 7 7 7", fwd: "M9 5l7 7-7 7", close: "M6 6l12 12M18 6L6 18" };
 
@@ -1170,7 +1172,7 @@ function openRoom(root, leave) {
   /** One of the dearest decisions: what was done, why it was wrong, and the same hand once more. `first`: the one the page is about. */
   function costly({ r, x, cost: c }, first) {
     const why = h("p", { role: "status" }, h("span.soft", "Working out why"));
-    review.lessonOf(x).then((l) => fill(why, l ? unit().text(l.text) : bot.solverDoes(x.d, unit().act)));
+    review.lessonOf(x).then((l) => fill(why, l ? textOf(x.d)(l.text) : bot.solverDoes(x.d, unit().act)));
     const price = typeof x.loss !== "number" && c ? h("p.soft", h("small", `Cost about ${unit().money ? cost(c) : `${c.toFixed(2)} bb`}, measured before the flop.`)) : null;
     return h("section.playcostly", lookList([{ r, x }]), price, why, h("button.btn.playretry", { class: first ? "main big" : "", type: "button", onclick: () => playAgain(r, x, true) }, "Play that hand again"));
   }
@@ -1198,16 +1200,16 @@ function openRoom(root, leave) {
       const luck = review.luckOf(r.net, c);
       const learn = h("section.playlesson", { role: "status" });
       if (x && !c.wait) review.lessonOf(x).then((l) => l && fill(learn,
-        l.tip && [h("h3", "Remember"), h("p.playtip", unit().text(l.tip))],
-        h("h3", `Why, ${STREETS[x.street].toLowerCase()}`), h("p", unit().text(l.text)),
-        l.low && T.cfg.kind !== "balanced" && [h("h3", "Against players like these"), h("p", unit().text(l.low), " ", h("span.soft", "That is a judgement, not the solver's answer."))],
+        l.tip && [h("h3", "Remember"), h("p.playtip", textOf(x.d)(l.tip))],
+        h("h3", `Why, ${STREETS[x.street].toLowerCase()}`), h("p", textOf(x.d)(l.text)),
+        l.low && T.cfg.kind !== "balanced" && [h("h3", "Against players like these"), h("p", textOf(x.d)(l.low), " ", h("span.soft", "That is a judgement, not the solver's answer."))],
         GRADES[x.grade].score < 100 && practise(x)));
       fill(body, h("div.head", h("h2", `Hand ${r.no}${r.g.retry ? ", played again" : ""}`), h("b", { class: r.net > 0 ? "ok" : "" }, gainIn(r.net))),
         h("p.playverdict", review.verdictOf(c, (v) => (unit().money ? cost(v) : `${v.toFixed(2)} bb`))),
         luck && h("p.soft", luck),
         h("ol.playlooks", r.g.notes.map((q) => h("li", h("button", { type: "button", onclick: () => openHand(r, q.at) },
           h("span.playst", STREETS[q.street]),
-          h("span", h("b", wordOf(q)), h("small", q.state === "wait" ? "The solver is still working on this one." : q.state === "graded" && !q.hint ? bot.solverDoes(q.d, unit().act) : unit().text(q.why || "Not judged."))), gradeTag(q))))),
+          h("span", h("b", wordOf(q)), h("small", q.state === "wait" ? "The solver is still working on this one." : q.state === "graded" && !q.hint ? bot.solverDoes(q.d, unit().act) : textOf(q.d)(q.why || "Not judged."))), gradeTag(q))))),
         x && GRADES[x.grade].score < 100 && h("div.wrap", h("button.btn.playretry", { type: "button", onclick: () => playAgain(r, x) }, "Play that hand again"), h("span.soft.small", `Same cards, from your ${wordOf(x).toLowerCase()} ${x.street ? `on the ${STREETS[x.street].toLowerCase()}` : "before the flop"}. It does not count.`)),
         learn,
         h("div.playends", !r.g.retry && h("button.btn", { type: "button", onclick: (e) => keepOne(e.currentTarget, r) }, "Keep in My hands"), h("button.btn.main", { type: "button", onclick: () => (closePanel(), T.g?.over && dealNext()) }, T.g?.over ? "Next hand" : "Back to the table")));
@@ -1303,7 +1305,7 @@ function openRoom(root, leave) {
     return h("div.panel.stackv", h("div.wrap", gradeTag(x), h("span.soft", d.title)),
       mixBars(d.acts, d.freq, { ev: d.ev, pot: d.street ? d.pot : undefined, chosen: x.i, own: unit() }),
       x.wrongSize && h("p", `${d.acts[x.i].t === "b" ? "Betting" : "Raising"} is right here. Only this size is wrong.`),
-      x.why && h("p.soft", h("small", unit().text(x.why))), h("p.soft", h("small", note)),
+      x.why && h("p.soft", h("small", textOf(d)(x.why))), h("p.soft", h("small", note)),
       h("button.btn.main", { type: "button", onclick: () => ask({ kind: "decision", decision: d, chosen: x.i }) }, "Ask the tutor"));
   }
   const spotFacts = async (x, hand) => [

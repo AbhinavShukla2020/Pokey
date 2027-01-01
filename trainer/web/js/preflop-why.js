@@ -313,7 +313,7 @@ export function becausePre(d) {
   if (m.rough) return out("rough", "Take this answer as uncertain. Training seldom got to this spot, and its chart contradicts itself in many places.", PATTERN.slice(0, 1));
   if (d.unsure === "other size") return out("other size", "Take this answer as uncertain. We checked the big blind's answers for raises to 2, 2.5 and 3 bb, not for this size, so take the chart as a rough guide here.", PATTERN.slice(0, 0));
   if (d.unsure === "odd raiser") return out("odd raiser", "Take this answer as uncertain. Our small blind raises an odd mix of hands, so take the chart as a rough guide here.", PATTERN.slice(0, 0));
-  if (d.unsure === "3-bet in doubt") return out("3-bet in doubt", `Take this answer as uncertain. Our chart mostly 3-bets ${hand} here, but by our own check that falls behind, and what is best instead is not known.`, PATTERN.slice(0, 0));
+  if (d.unsure === "3-bet in doubt") return out("3-bet in doubt", `Take this answer as uncertain. A chart mostly 3-bets ${hand} here, but that probably earns less, and what is best instead is not known.`, PATTERN.slice(0, 0));
   const apart = sizesDisagree(d);
   if (apart) return out("sizes disagree", `Take this answer as uncertain. For a raise of this size the chart plays ${hand} ${pct(apart.here)} of the time, and for a raise to ${bb(apart.to)} bb ${pct(apart.usual)}. The size alone should not change that much, so the hand is close or one of the charts is wrong.`, PATTERN.slice(0, 1));
   const r = m.raise;
@@ -398,9 +398,13 @@ function calling(d, m, r, out) {
   const raise = r && r.eq !== null && r.eq < 0.45 && r.fold < r.need && sum(d.freq.filter((_, j) => isAggro(d.acts[j]))) < 0.15 ? ` A raise would leave the better hands in: against those you have ${pct(r.eq)}.` : "";
   const tips = [["price", `Compare your equity with the price. A call of ${bb(d.toCall)} bb for a final pot of ${bb(price_(d))} bb needs ${pct(m.need)}.`], raise && ["leave in", "A raise folds out the hands you beat and keeps the ones that beat you. With a hand in the middle, just call."]].filter(Boolean);
   if (m.equity >= m.need) return out("price", `${facts}.${raise}`, raise ? tips.reverse() : tips);
+  // The answer first and the price as what has to be made up for: said the other way round it reads like a reason to fold.
+  const short = m.need - m.equity < 0.035 ? "a little short" : "short";
+  const equal = facts.replace(/^You have/, "you have");
+  const o = openOf(d);
   const call = d.acts.findIndex((a) => a.t === "c");
-  if (d.ev && d.ev[call] > TELL) return out("earns", `${facts}. That alone is too little, yet played to the end a call earns ${two(d.ev[call])} bb: this hand wins more after the flop than its equity says.`, [["implied", "Some hands seldom win, but win big pots when they hit. They can call for a little less than the price asks."]]);
-  return out("short", `${facts}. That alone is too little, so a call only pays if the betting after the flop makes up for it.${openOf(d)?.how === "clear" ? " Played out on 24 flops, it does." : d.ev || openOf(d) ? "" : " Whether it does, the charts do not say."}`, tips.slice(0, 1));
+  if (d.ev && d.ev[call] > TELL) return out("earns", `A call earns ${two(d.ev[call])} bb when the hand is played to the end, although the price alone falls ${short}: ${equal}. This hand wins more after the flop than its equity says.`, [["implied", "Some hands seldom win, but win big pots when they hit. They can call for a little less than the price asks."]]);
+  return out("short", o?.side === "call" && o.how === "clear" ? `A call earns more than a fold here, although the price alone falls ${short}: ${equal}. Played out on many flops, this hand wins enough after the flop to make up for that.` : `The price alone falls ${short}: ${equal}. So a call lives on what you win after the flop.${d.ev || o ? "" : " The chart calls, but how much that is worth it does not say."}`, tips.slice(0, 1));
 }
 
 /** One more fact, when there is one. */
