@@ -28,6 +28,7 @@ const { lookOf } = await import("./web/js/habits.js");
 const { flopsIn } = await import("./web/js/drills.js");
 const { day, sum } = await import("./web/js/util.js");
 const { preflop } = await import("./web/js/engine.js");
+const { CLASS, className, combo } = await import("./web/js/cards.js");
 
 const DIR = new URL("./web/data/day/", import.meta.url);
 const at = (d) => new URL(`${d}.json`, DIR);
@@ -85,13 +86,16 @@ const seed = (text) => (Math.random = rng([...text].reduce((x, c) => (Math.imul(
  */
 const ROOM = 1.5;
 const isClear = (d) => C.worthOf(d).every((x) => x.cost === 0 || x.cost >= ROOM * lateLine(d.street));
+// SKIP=<file>: hands before the flop that are to stay out, ["open UTG Q9s", "bb-defend BTN A5s"], for marks that are about to go. The seat is the one that raises.
+const SKIP = new Set(process.env.SKIP ? JSON.parse(fs.readFileSync(process.env.SKIP, "utf8")) : []);
+const skipped = (h) => h.k.startsWith("pf") && SKIP.size > 0 && SKIP.has(`${h.d} ${h.d === "open" ? h.p : ["UTG", "HJ", "CO", "BTN", "SB"][h.k.split("|")[1].trim().split(/\s+/).findIndex((x) => x[0] === "r")]} ${className(CLASS[combo(...h.c)])}`);
 /** One new hand of a street: {h, d, streets?}. `had`: {hands, flops} of all days. The finer solve is graded by the app's rules of today, and has to give every play the same verdict (markOf). */
 async function deal(d, street, so, had) {
   let kept = null;
   const x = await D.dealOne("all", street, so, { last: async (y) => {
     kept = null;
     const h = D.handOf(y);
-    if (!C.isHand(h) || had.hands.has(h.k + h.c)) return false;
+    if (!C.isHand(h) || had.hands.has(h.k + h.c) || skipped(h)) return false;
     if (isLate(h)) {
       if (!isClear(y)) return false;
       kept = streetsOf(await bookOf(h), h);
@@ -123,12 +127,15 @@ async function make(d, had) {
   return textOf(d, hands, streets);
 }
 const streetOf = (h) => (h.k.startsWith("pf") ? "pre" : ["flop", "turn", "river"][(h.k.split("|")[1].match(/[2-9TJQKA][shdc]/g) || []).length]);
+/** The flops of the days around one: none of them comes again on it. */
+const flopsOf = (d) => C.unpack(read(d).code).hands.flatMap((h) => (h.k.startsWith("f:") ? [h.k.split("|")[0].split(":").at(-1)] : []));
+const flopsNear = (d) => written().filter((x) => x >= after(d, -14) && x <= after(d, 14)).flatMap(flopsOf);
 /** New hands for those of a day that the app would leave out, or with `keep` flops for the turns and rivers whose numbers are not in it. false: `end` came before it was done. */
 async function mend(d, had, end, keep) {
   const { code, streets } = read(d);
   const { hands } = C.unpack(code);
   const so = D.dealing();
-  so.flops.push(...had.flops);
+  so.flops.push(...flopsNear(d));
   const out = [];
   const much = keep ? Object.keys(streets).map(Number).filter((q) => !keep.includes(q)) : [];
   for (const [q, h] of hands.entries()) {
@@ -166,7 +173,7 @@ const [, , a1, a2, a3] = process.argv;
 let code = 0;
 const had = { hands: new Set(), flops: [] };
 // The flops of the days before rest too.
-if (!["check", "replace", "lighter"].includes(a1)) for (const d of written()) if (d < (a2 || day())) had.flops.push(...C.unpack(read(d).code).hands.flatMap((h) => (h.k.startsWith("f:") ? [h.k.split("|")[0].split(":").at(-1)] : [])));
+if (!["check", "replace", "lighter"].includes(a1)) for (const d of written()) if (d < (a2 || day())) had.flops.push(...flopsOf(d));
 if (a1 !== "check") for (const d of written()) for (const h of C.unpack(read(d).code).hands) had.hands.add(h.k + h.c);
 if (a1 === "check") {
   let bad = 0;

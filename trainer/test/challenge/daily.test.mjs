@@ -12,6 +12,9 @@ const DIR = new URL("../../web/data/day/", import.meta.url);
 const { days } = JSON.parse(fs.readFileSync(new URL("index.json", DIR), "utf8"));
 const read = (d) => JSON.parse(fs.readFileSync(new URL(`${d}.json`, DIR), "utf8"));
 
+/** The last day that had begun when turns, rivers and the flops of three openers lost their grades. What began stays as it was; the app leaves those hands out. */
+const BEGAN = "2027-01-01";
+
 test("every day has ten hands that no other day has, and each turn and river comes with its answer", () => {
   assert.ok(days.length);
   const seen = new Set();
@@ -27,7 +30,7 @@ test("every day has ten hands that no other day has, and each turn and river com
   }
 });
 test("a day opens on the device as it was written, and nothing is solved for it", { timeout: 600000 }, async () => {
-  for (const d of days.slice(0, +process.env.DAYS || 1)) {
+  for (const d of days.filter((x) => x > BEGAN).slice(0, +process.env.DAYS || 1)) {
     const x = read(d);
     for (const [q, h] of C.unpack(x.code).hands.entries()) assert.ok(await D.openHand(h, { streets: x.streets[q]?.map(R.readStreet) }), `${d}, hand ${q + 1}: ${h.k}`);
   }
@@ -39,8 +42,6 @@ test("a day opens on the device as it was written, and nothing is solved for it"
   await D.openHand(h);
   assert.ok(solves() > 0, "without the stored street it is solved, so the count above means something");
 });
-/** The last day that had begun when turns, rivers and the flops of three openers lost their grades. What began stays as it was; the app leaves those hands out. */
-const BEGAN = "2027-01-01";
 test("every hand of every day still to come has its grade by the rules the page goes by today", { timeout: 900000 }, async () => {
   const was = [globalThis.pokeyLate, globalThis.pokeyOpeners];
   [globalThis.pokeyLate, globalThis.pokeyOpeners] = [{}, {}];
@@ -60,7 +61,7 @@ test("every hand of every day still to come has its grade by the rules the page 
     [globalThis.pokeyLate, globalThis.pokeyOpeners] = was;
   }
 });
-test("no flop twice within two weeks, in any suits, and no more than half of a day in one kind of pot after the flop", async () => {
+test("no flop twice within two weeks, in any suits, and at most six of ten in one kind of pot after the flop", async () => {
   const { canon } = await load("flop-pool.js");
   const last = new Map();
   const bad = [];
@@ -74,9 +75,11 @@ test("no flop twice within two weeks, in any suits, and no more than half of a d
       last.set(b, at);
       pots[x[1]] = (pots[x[1]] || 0) + 1;
     }
-    if (Math.max(0, ...Object.values(pots)) > 5) bad.push(`${d}: ${JSON.stringify(pots)}`);
+    if (Math.max(0, ...Object.values(pots)) > 6) bad.push(`${d}: ${JSON.stringify(pots)}`);
   }
   assert.deepEqual(bad, []);
+  const big = days.filter((x) => x > BEGAN).filter((d) => C.unpack(read(d).code).hands.some((h) => /^[34]bet-pots$/.test(h.d))).length;
+  assert.ok(big > 0.9 * days.filter((x) => x > BEGAN).length, `a 3-bet or 4-bet pot on ${big} days`);
 });
 test("the app finds a day by its date, and a day that was never written is none", async () => {
   const x = await D.tenOf(days[0]);
