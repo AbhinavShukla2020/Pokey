@@ -89,8 +89,8 @@ export function flopOf(text, id) {
   const see = new DataView(out);
   see.setUint32(0, lead.length, true);
   new Uint8Array(out).set(lead, 4);
-  // `rows` 2: written by `Near`, and of twins one stands for all, unless the flop says `every`. Files without it are from before, and every hand stands in them.
-  const sets = head.hands.map((l) => (rows !== 2 ? order(head.board, l).map((i) => [i]) : every ? twins(head.board, l).flat().map((i) => [i]) : twins(head.board, l)));
+  // `rows` 2: written by `Near`, and of twins one stands for all, unless the flop says `every`. Files without it have the longer form of before, and every hand stands in them.
+  const sets = head.hands.map((l) => twins(head.board, l).flatMap((t) => (rows === 2 && !every ? [t] : t.map((i) => [i]))));
   const kinds = head.hands.map((l) => Array.from({ length: 3 }, () => (rows === 2 ? new Near(l.length) : new Rows(l.length))));
   head.nodes.forEach((x, i) => {
     const { hands, round, freq, ev } = nodes[i];
