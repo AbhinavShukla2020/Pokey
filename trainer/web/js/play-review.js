@@ -114,7 +114,7 @@ export function sessionOf(t, k, { gain = (x) => `${bb(x)} bb`, cost = gain } = {
 }
 
 /** Once for the whole session, and not on every hand: why some decisions have no grade. */
-export const leftSay = (t) => `${s(t.ungraded, "decision")} got no grade. ${[t.rough && `Before the flop nothing is graded with limpers or callers in, blind against blind, after most re-raises, or with very short or deep stacks: our charts are only a rough guide there.`, !(t.rough >= t.ungraded) && (lateBack() ? "After it, turns, rivers and many flops get no grade while we check those again." : t.rough ? "For the rest we have no exact answer." : "We have no exact answer there.")].filter(Boolean).join(" ")}`;
+export const leftSay = (t) => `${s(t.ungraded, "decision")} got no grade. ${[t.rough && `Before the flop we grade opening raises from any seat but the small blind, and the big blind against one usual raise, with six or more players and about 100 big blinds each. Elsewhere our charts are only a rough guide.`, !(t.rough >= t.ungraded) && (lateBack() ? `${t.rough ? "After it, turns" : "Turns"}, rivers and many flops get no grade while we check those again.` : t.rough ? "For the rest we have no exact answer." : "We have no exact answer there.")].filter(Boolean).join(" ")}`;
 
 /* ---------- My hands ---------- */
 

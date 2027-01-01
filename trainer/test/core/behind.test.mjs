@@ -22,7 +22,8 @@ for (const [to, seat, line] of SPOTS) {
     for (const x of M.byKind(d)) for (const simple of [false, true]) {
       const g = M.grade(d, x.i, { simple });
       const lead = x.kind === (o.bb ? "call" : "raise") ? o.value : x.kind === "fold" ? -o.value : 0;
-      if (simple && g.behind) found.push({ to, name: `${seat} ${C.className(k)} ${x.kind}`, clear: -lead > o.error, lead, d, i: x.i });
+      const out = o.apart && lead < -0.05 && x.all.reduce((n, j) => n + d.freq[j], 0) >= 0.15; // the whole hand is left out (apart.js); the chart alone would call this right
+      if (simple && (g.behind || out)) found.push({ to, out, name: `${seat} ${C.className(k)} ${x.kind}`, clear: -lead > o.error, lead, d, i: x.i });
       if (!M.counts(g) || g.score < 100) continue;
       right++;
       assert.ok(lead >= -0.05, `${to} ${seat} ${C.className(k)}: ${x.kind} is called right and is ${-lead} bb behind`);
@@ -31,16 +32,17 @@ for (const [to, seat, line] of SPOTS) {
 }
 const of = (clear) => Object.fromEntries(["2", "2.5", "3", "first in"].map((to) => [to, found.filter((x) => x.to === to && x.clear === clear).length]));
 
-test("42 plays behind by more than the error, and 142 within it, have no grade", () => {
+test("42 plays behind by more than the error, and 142 within it, have no grade: 170 by this rule, 14 with their whole hand (apart.js)", () => {
   assert.deepEqual(of(true), { 2: 12, 2.5: 11, 3: 14, "first in": 5 });
   const likely = of(false);
   assert.equal(likely["first in"], 5);
   assert.equal(likely[2] + likely[2.5] + likely[3], 137);
   assert.deepEqual(found.filter((x) => x.to === "2.5" && x.clear).map((x) => x.name).sort(), ["BTN 95s call", "BTN T2s call", "CO 96s fold", "CO J3s call", "CO KTo fold", "HJ KJo fold", "HJ Q3s call", "HJ QTs fold", "UTG 85s fold", "UTG 96s fold", "UTG J7s call"]);
+  assert.equal(found.filter((x) => x.out).length, 14);
   assert.ok(right > 3000, `${right} plays are still right`);
 });
 test("it says which play is ahead, and never that either way is fine", () => {
-  for (const x of found) {
+  for (const x of found.filter((y) => !y.out)) {
     const g = M.grade(x.d, x.i, { simple: true });
     assert.equal(M.labelOf(g), "Not sure");
     assert.ok(g.behind !== M.kindOf(x.d.acts[x.i]) && M.unsureSay(g).includes(`a ${g.behind} ahead`));
