@@ -1,5 +1,6 @@
 // Past answers from the bot table that were graded by an even split nobody trained count for nothing, with the turns and rivers of
 // the same hand. They stay stored. A real coin toss and everything else counts as before.
+import "./late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { activity, analyse, flatten } from "../../web/js/leaks.js";
