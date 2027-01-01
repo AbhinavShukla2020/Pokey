@@ -115,3 +115,11 @@ test("where a grade holds nothing got softer", async () => {
     assert.ok(M.grade(r, fold).loss > 1 && M.grade(r, fold).score < 60);
   } finally { globalThis.pokeyLate = was; }
 });
+
+test("a note made of answers that have lost their grade is not told to the tutor any more", async () => {
+  const N = await load("coach-notes.js");
+  const hands = (k) => Array.from({ length: 6 }, (_, i) => ({ t: 1000 + i, k, d: "x", s: 0, c: [i, 50], b: [], p: "BB", acts: ["f", "c", "r12"], f: [100, 0, 0], a: 1, g: "blunder", l: 1, pot: 6.5, n: "x" }));
+  const note = { id: "pre-c", t: 2000, text: "Calling before the flop where the solver folds or raises: 6 of 20", drill: "x" };
+  assert.ok(N.restsOnOdd(note, [{ start: 1, hands: hands("pf|f r2.5 c f f") }]), "with a caller nothing is graded");
+  assert.ok(!N.restsOnOdd(note, [{ start: 1, hands: hands("pf|f f f r2.5 f") }]), "against one raise it stands");
+});
