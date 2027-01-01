@@ -1,4 +1,5 @@
 // More of some kinds of spots, never of a right answer: nobody may learn "never fold a river" or "always bet" from what is dealt.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { install, rng, stopWorkers } from "../core/shim.mjs";

@@ -16,7 +16,7 @@ import * as store from "./store.js";
 import { cardRow, pokerTable } from "./table.js";
 import { act, ask, online } from "./challenge-card.js";
 import { LEAST, LENGTH, WHATS, compare, nameOfWhat, pack, packResult, picksOf, unpack, worthOf } from "./challenge.js";
-import { dealTen, isHardHand, openHand } from "./challenge-deal.js";
+import { dealTen, hasLate, isHardHand, openHand } from "./challenge-deal.js";
 import { figures, kindName } from "./skill-view.js";
 
 /* ---------- what the daily challenge (daily-view.js) uses too: ten hands in a row without a word about the answers, and the parts of a result ---------- */
@@ -85,7 +85,7 @@ export function runHands({ el, title, doc, save, words, open, isHard, sizes = fa
     now = null;
     const [q, ...more] = left();
     if (q === undefined) return stop(), onEnd();
-    fill(bar, btn(".small.quiet.pr-end", "Stop", () => (stop(), onStop())), h("b.pr-name", { role: "heading", "aria-level": "1" }, title), h("span.pr-stats.num", h("span", `${q + 1} of ${LENGTH}`)));
+    fill(bar, btn(".small.quiet.pr-end", "Stop", () => (stop(), onStop())), h("b.pr-name", { role: "heading", "aria-level": "1" }, title), h("span.pr-stats.num", h("span", ((out) => `${doc.hands.length - out + 1} of ${LENGTH - out}`)(doc.hands.filter((x) => x.out).length))));
     fill(dock);
     const t = setTimeout(() => !signal.aborted && !now && (fill(side), fill(stage, h("div.load", { role: "status" }, h("p", "Dealing the next hand"), h("div.bar", h("i", { style: { width: "12%" } }))))), 250);
     let d;
@@ -264,7 +264,7 @@ export function startChallenge(el, { words, review, keep, exit, code }) {
   function front() {
     const news = h("div.cg-part");
     const own = h("div.cg-part");
-    const kinds = h("div.cg-kinds", { role: "group", "aria-label": "What kind of hands?" }, WHATS.map(([id, name, line]) => h("button", { type: "button", "aria-pressed": String(id === kind), onclick: (e) => {
+    const kinds = h("div.cg-kinds", { role: "group", "aria-label": "What kind of hands?" }, WHATS.filter(([id]) => id !== "late" || hasLate()).map(([id, name, line]) => [id, name, id === "all" && !hasLate() ? "Before the flop and on it" : line]).map(([id, name, line]) => h("button", { type: "button", "aria-pressed": String(id === kind), onclick: (e) => {
       kind = id;
       kinds.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
     } }, h("b", name), h("small", line))));

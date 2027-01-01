@@ -1,5 +1,6 @@
 // A flop with a turn that the player has had does not come again while the flop has other turns. By chance alone 7 in 100 of a thousand turn and river questions did
 // (bot/eval/later-streets-deal.mjs), and the flops of a pot with few of them most of all.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { install, nested, stopWorkers } from "../core/shim.mjs";

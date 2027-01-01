@@ -98,7 +98,7 @@ function bestFive(cards) {
 }
 
 // `seen` hands have vp and pf counted; tables saved by older versions have hands without them.
-const freshStats = () => ({ hands: 0, won: 0, sq: 0, seen: 0, vp: 0, pf: 0, evLost: 0, graded: 0, mistakes: 0, ungraded: 0, by: {}, clean: bot.CLEAN });
+const freshStats = () => ({ hands: 0, won: 0, sq: 0, seen: 0, vp: 0, pf: 0, evLost: 0, graded: 0, mistakes: 0, ungraded: 0, rough: 0, by: {}, clean: bot.CLEAN });
 function newTable(cfg) {
   return {
     cfg, no: 0, button: Math.floor(Math.random() * cfg.n), stats: freshStats(), run: [], sid: null, g: null,
@@ -155,6 +155,7 @@ function settled(x, g) {
   const s = table.stats;
   if (x.state === "graded" && !counts(x.grade)) {
     s.ungraded++;
+    if (x.several || x.alone) s.rough = (s.rough || 0) + 1;
     record((d) => (d.hands.push(bot.toAttempt(x, g.id)), d.play.ungraded++), table);
   } else if (x.state === "graded") {
     s.graded++;
@@ -294,7 +295,7 @@ function lobbyView(cfg, sit) {
   const size = h("div.playsize-pick");
   // Whoever plays with seven or eight is told why that table is not here.
   const early = h("p.soft.small");
-  const warn = () => fill(early, bigNow() !== true && cfg.n > 6 && (cfg.judged || cfg.only ? "Our charts are made for six seats. So the first two seats always fold, and you are never dealt into them." : "Our charts are made for six seats. So a hand is judged only once the first two seats have folded. In those two seats you are not judged."));
+  const warn = () => fill(early, cfg.n === 2 ? "At a table of two your play before the flop is not judged: our charts are only a rough guide there." : bigNow() !== true && cfg.n > 6 && (cfg.judged || cfg.only ? "Our charts are made for six seats. So the first two seats always fold, and you are never dealt into them." : "Our charts are made for six seats. So a hand is judged only once the first two seats have folded. In those two seats you are not judged."));
   const deals = h("section");
   const drawDeals = () => {
     if (cfg.n < 3) cfg.only = "";
@@ -1099,7 +1100,7 @@ function openRoom(root, leave) {
       s.graded > 0 && gradeBar(s),
       off > 0 && h("p.soft", h("small", "What a wrong play before the flop costs is mostly not known, so it is not in what you gave up.")),
       k && h("p.soft", h("small", s.hands < 30 ? "Far too few hands for the win rate to mean anything." : `Luck alone can move a sample this size by about ${Math.round(k.swing)} bb per 100 either way.`, " Decisions tell you more than results.")),
-      s.ungraded > 0 && h("p.soft", h("small", `${plural(s.ungraded, "decision")} could not be graded, for lack of an exact answer.`)));
+      s.ungraded > 0 && h("p.soft", h("small", review.leftSay(s))));
   }
   const share = (x, n) => `${Math.round((x / n) * 100)}%`;
   /** Single decisions, each with what was done, what the solver mostly does and the cost. A tap opens the replay there. */
@@ -1154,6 +1155,7 @@ function openRoom(root, leave) {
         h("p.playsaid", said.play),
         first ? h("section.playlead", h("h3", first.cost === null ? "The mistake to look at first" : more.length ? "What cost you most" : "What cost you"), costly(first, true), !more.length && unknown)
           : learnt && h("p", s.graded > (s.by?.best || 0) + (s.by?.good || 0) ? "The hands with the mistakes can no longer be replayed: they were too long ago, or the page was loaded again since." : "No graded decision here needs another look."),
+        s.ungraded > 0 && h("p.soft.playleft", h("small", review.leftSay(s))),
         wait,
         h("div.playrows",
           more.length > 0 && fold("play-more", more.length > 1 ? `${more.length} more mistakes` : "One more mistake", h("div", more.map((q) => costly(q)), unknown, from)),

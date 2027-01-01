@@ -17,6 +17,7 @@
 //   * on Hard most hands are chosen from their flop backwards (PLAN), and the big blind is not asked to check where the solver checks with everything
 // A hand that got here by a mistake is played on as long as the solver has it in its range on that flop. After a play the solver hardly makes it goes on with one that the solver does make
 // (goesOn in hand-line.js): `state.went` = {d, i, on} says which, and `state.turned` that the result is not the player's own any more.
+import { shutLine } from "./menu.js";
 import { agreedFlop, bookOfPre, flopAsks, flops, fullHand, playOn, preflopSpot, sureEntry, withLook } from "./drills.js";
 import { byShare, canon, depthOf, recolour, tellAt } from "./flop-pool.js";
 import { COMBOS, className, classCombos, classOf, classSize, parse } from "./cards.js";
@@ -73,6 +74,7 @@ export const OFF = {
   four: "The other player raises once more. We have no reliable answers after that.",
   up: "You raise once more. We have no reliable answers after that.",
   odd: "There is no reliable solution for what follows this play before the flop.",
+  shut: "Our grades for the flops of this pot are being checked again, so the hand ends here.",
   lost: "The solver could not follow this line any further.",
 };
 const off = (why) => ({ over: "off", why, say: OFF[why] });
@@ -303,20 +305,23 @@ function inSuits(entry) {
 }
 const same = (cs) => [...cs].sort((a, b) => a - b).join();
 
+/** Does the flop that mostly follows have a grade (FLOP_OPENERS in trust.js)? Else the hand would end there. */
+const graded = (s, n) => ((l) => !shutLine([...l, ...Array(n - 1 - l.length).fill("f"), "c"]))(s.line.every((t) => t === "f") ? [...s.line, `r${SIZE}`] : s.line);
 export async function dealWhole({ n = 6, flops: had = [], avoid, hard = false } = {}) {
   const pages = (await bookOfPre(n)).filter((s) => !s.three && s.hands.some(Boolean) && (!s.to || s.to === SIZE));
   let d = null;
   let page;
   let plan = null;
+  const going = pages.filter((s) => graded(s, n));
   const deep = !narrow() && Math.random() < DEEP ? await reraised(pages, n, had, avoid, hard) : null;
-  const planned = deep || (hard && Math.random() < PLAN ? await backwards(pages, n, had, avoid) : null);
+  const planned = deep || (hard && Math.random() < PLAN ? await backwards(going, n, had, avoid) : null);
   if (planned) {
     ({ page, plan } = planned);
     d = await preflopSpot((await at(page.line, n)).pf, page.line, 100, planned.cards, NAME);
     if (!d) plan = null;
   }
   for (let go = 0; go < 20 && !d; go++) {
-    page = await comeTo(pages, n);
+    page = await comeTo(going, n);
     const k = handFor(page, avoid, hard, hard ? 0.45 : FOLDS);
     const { pf } = await at(page.line, n);
     d = await preflopSpot(pf, page.line, 100, [...COMBOS[pick(classCombos(k))]].reverse(), NAME);
@@ -350,6 +355,7 @@ function hand(d, line0, { n, had, hard, plan = null, inner = null, turned = fals
       if (gone) throw (x?.stop(), new Error("cancelled"));
       if (x?.state.decision) return (x.state.decision.picked = true), { inner: x };
     }
+    if (shutLine(line)) return { over: off("shut") };
     const all = flops().map((e) => tellAt(e, n)).filter((e) => e && depthOf(e) === 100 && !agreedFlop(e) && e.line.join(" ") === key);
     if (!all.length) return { over: off("odd") };
     const late = new Set(had.slice(-12).map((b) => canon(b.slice(-6))));

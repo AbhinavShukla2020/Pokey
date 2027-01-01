@@ -97,7 +97,7 @@ function roughWords(x, hand) {
   // What was decided on earlier streets shapes this one: every raise before the flop counts, up to this decision.
   const line = x.street ? preflopOf(hand) : hand.acts.slice(0, x.at);
   if (x.street && n > 2) return `${crowdRough({ street: x.street, many: n, here: true }).split(":")[0]}: a rough estimate. It is not graded, so read it as a first impression and not as the right answer.`;
-  return roughness({ k: "hand", s: x.street, entry: { line, players: hand.n } });
+  return roughness({ k: "hand", s: x.street, entry: { line, players: hand.n, stack: hand.stacks } });
 }
 /** The actions before the flop. */
 function preflopOf(hand) {

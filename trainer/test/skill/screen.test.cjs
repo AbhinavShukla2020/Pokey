@@ -24,6 +24,7 @@ const half = (s, i) => s.endsWith("plain") || i % 2 === 0;
     if (only && !name.includes(only)) return;
     const [w, h] = opt.size || [390, 844];
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: w < 700, reducedMotion: "reduce" });
+    await ctx.addInitScript(() => (globalThis.pokeyLate = "on")); // its turns and rivers are looked at with their grades, also while trust.js holds those back
     await ctx.addInitScript(() => { globalThis.pokeyAllSpots = false; });
     await theme.choose(ctx, !opt.light);
     if (opt.docs) await ctx.addInitScript((docs) => { for (const d of docs) if (!localStorage.getItem(`pokey:meta:${d.id}`)) localStorage.setItem(`pokey:meta:${d.id}`, JSON.stringify({ at: 1, ...d })); }, opt.docs);

@@ -1,4 +1,5 @@
 // Walking solved hands: stored flops, live turns and rivers, money, ranges and values.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { best, compare, install, rng, stopWorkers, workers } from "./shim.mjs";

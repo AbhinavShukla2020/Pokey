@@ -1,6 +1,7 @@
 // An answer with a wrong size says at once what this size meets with this hand, and nobody is said to have bet a pair to make the others fold. A close choice between a bet and something quieter says
 // what speaks for each. And a rule that stood there in the last days is left out, unless the answer was wrong.
 //   HANDS=60 SEED=9 node test/tutor/size-and-sides.test.mjs   more hands, others
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { C, TIPS, dealt, drills, judge, load, seldom, settledPrice, show, stop, texts, truth, verdicts } from "./dealt-words.mjs";

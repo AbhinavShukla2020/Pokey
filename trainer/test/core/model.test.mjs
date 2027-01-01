@@ -1,4 +1,5 @@
 // Actions, decisions and grades; small helpers; what the chart and the table draw.
+import "../core/late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

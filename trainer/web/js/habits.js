@@ -107,7 +107,7 @@ export function raiserOf(e) {
 export function lookOf(d) {
   const marks = {}; // by kind: true right, false wrong, null without a grade
   for (const g of byKind(d)) {
-    const x = grade(d, g.i, { simple: true });
+    const x = grade(d, g.i, { simple: true, raw: true });
     marks[g.kind] = counts(x) ? x.score === 100 : null;
   }
   const best = kindOf(d.acts[mainOf(d)]);

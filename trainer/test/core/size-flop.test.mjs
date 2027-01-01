@@ -1,4 +1,5 @@
 // The mark for the size of a bet on a stored flop (sizeMark in menu.js, bot/eval/SIZE-FLOP.md).
+import "./late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

@@ -29,6 +29,8 @@ const ENOUGH = 0.2;
 /** How often each pot is dealt, about as often as it comes up. The raiser's answer to a check-raise is rarer than the answer to a bet. */
 const POT = { "btn-bb": 1, "co-bb": 0.9, "hj-bb": 0.8, "utg-bb": 0.7 };
 const RAISED = 0.4;
+/** So many flops have to come before the same three ranks begin or end a pair again: more than a week of a player who sees thirty a day. */
+const RANKS_REST = 220;
 const one = (l, w, random) => {
   let t = random() * sum(l.map(w));
   return l.find((x) => (t -= w(x)) < 0) || l.at(-1);
@@ -155,14 +157,20 @@ const kept = (l) => l.filter((e) => !e.live && e.root && e.reply && (!onlySure()
  * opt: {avoid: signatures not to deal, flops: flops of this sitting, signal, flip: true or false to ask for one, random}. Throws when none is found.
  * Every look costs a stored flop to be opened, a few hundredths of a second; nothing is solved.
  */
-export async function pairOf({ avoid, flops: past = [], signal, flip, random = Math.random } = {}) {
+export async function pairOf({ avoid, flops: past = [], signal, flip, looks = Infinity, random = Math.random } = {}) {
   const list = kept(flops());
   const figures = await load();
   const n = tableNow();
-  const isNew = unseen(list, past);
+  // Few flops have a given kind of hand with a sure answer, so a flop that still rests is never taken: another kind of hand is looked for. Without that a week had Q-J-T eleven times, nearly all to begin
+  // a pair (test/practice/week.mjs). Here the same three ranks in other suits rest too, for they look like the same flop.
+  const ranksOf = (b) => parse(b.slice(-6)).map(rank).sort().join();
+  const lately = new Set(past.slice(-RANKS_REST).map(ranksOf));
+  const rested = unseen(list, past);
+  const isNew = (e) => rested(e) && !lately.has(ranksOf(e.board));
   const turn = flip ?? random() < FLIPS;
   const first = random() < 0.5 ? "on" : "off"; // drawn once: a new draw for every try would favour the side that is easier to find
-  for (let go = 0; go < 30; go++) {
+  let opened = 0; // flops looked into; `looks`: no more than so many, for who waits and has other hands to play
+  for (let go = 0; go < 30 && opened < looks; go++) {
     if (signal?.aborted) throw new Error("cancelled");
     const match = one(Object.keys(POT).filter((m) => list.some((e) => e.match === m)), (m) => POT[m], random);
     if (!match) break;
@@ -170,19 +178,20 @@ export async function pairOf({ avoid, flops: past = [], signal, flip, random = M
     if (!jobs.length) continue;
     const job = one(jobs, (j) => (j.raised ? RAISED : 1), random);
     const at = (side) => job.flops.flatMap((r) => Object.entries(r.by).filter(([, o]) => (side === "on" ? o.pw : o.aw) >= ENOUGH).map(([kind, o]) => ({ ...r, kind, much: o.w * (side === "on" ? o.pw : o.aw) })));
-    const cells = { on: at("on"), off: at("off") };
+    const cells = { on: at("on").filter((c) => isNew(c.x)), off: at("off").filter((c) => isNew(c.x)) };
     const [s1, s2] = [first, turn === (first === "on") ? "off" : "on"];
     const kinds = [...new Set(cells[s1].map((c) => c.kind))].filter((k) => cells[s2].some((c) => c.kind === k));
     if (!kinds.length) continue;
     // Each kind by the rarer of its two sides, so that it is not always the commonest hand that comes.
     const much = (k, s) => sum(cells[s].filter((c) => c.kind === k).map((c) => c.much));
     const kind = one(kinds, (k) => Math.sqrt(Math.min(much(k, s1), much(k, s2))), random);
-    const draw = (s, no) => ((l) => l.length && byShare(l, { of: (c) => c.x, fresh: (c) => isNew(c.x), random }))(cells[s].filter((c) => c.kind === kind && !no.includes(c.x.id) && (turn || !no.length || differs(c.cards, parse(list.find((e) => e.id === no[0]).board)))));
+    const draw = (s, no) => ((l) => l.length && byShare(l, { of: (c) => c.x, random }))(cells[s].filter((c) => c.kind === kind && !no.includes(c.x.id) && (turn || !no.length || differs(c.cards, parse(list.find((e) => e.id === no[0]).board)))));
     const a = draw(s1, []);
+    opened++;
     const A = a && (await sureHands(a, kind, s1).catch((e) => { if (e.newer) throw e; }));
     if (!A?.by.size) continue;
     const no = [a.x.id];
-    for (let k = 0; k < 7; k++) {
+    for (let k = 0; k < 7 && opened++ < looks; k++) {
       if (signal?.aborted) throw new Error("cancelled");
       const b = draw(s2, no);
       if (!b) break;

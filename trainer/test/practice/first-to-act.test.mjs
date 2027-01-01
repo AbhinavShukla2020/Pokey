@@ -1,5 +1,6 @@
 // What kind of hand it is does not give the answer away on turns and rivers; what was missed there comes back as often with the other answer; re-tests find their hands; rivers keep to their share.
 // Nothing is solved here. The counts behind it: bot/eval/FIRST-TO-ACT.md, kind-tell.mjs, choice.mjs, choice-back.mjs.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { install, nested, rng, stopWorkers, workers } from "../core/shim.mjs";

@@ -10,13 +10,17 @@
 //                                              large cost; with the big blind's call it is 0.7 to 1.2% (27 December, bot/eval/pot-trust.md; the button's raise by the usual
 //                                              rule, the three earlier seats' by EARLY in menu.js)
 //   limpers, a raise and a call                not graded at all (severalIn below): trainings of our own solver disagree too often there (bot/eval/PREFLOP-AGREE.md)
+//   the small blind first in, blind against   not graded at all (aloneIn below), for the same reason (bot/eval/PREFLOP-ALONE.md)
+//   blind, other 3-bets, 4-bets, a table of two
 //   big opens                                  rare in training, single hands out of order
 //   three or more players after the flop       2 to 8% of the pot off
 //     three-way flops solved for a few minutes are about 2 to 3% of the pot off in flop play alone, measured on three flops
 //     on the flops that passed a test of their own big mistakes are marked all the same (trainer/three-flops.mjs): a drill of its own, only with every kind of spot, and not in any score
 //     the stored three-player rivers: with other starting ranges 3% of the grades turn, twice what is allowed below (bot/eval/THREE-SURE.md)
-//   stacks other than 100 bb                   not measured
-// What stays: opens before the small blind, the big blind's answer to one raise, two-player pots after the big blind's call, and the button against a blind's 3-bet.
+//   turns and rivers                           by parts, see LATE_PARTS below
+//   flops after a raise by UTG, HJ or CO       that the big blind called: by opener, see FLOP_OPENERS below
+//   stacks other than 100 bb                   before the flop not graded (aloneIn below), after it not measured
+// What stays: opens before the small blind, the big blind's answer to one raise, flops after the button's raise and the big blind's call, and the button against a blind's 3-bet.
 //
 // At seven and eight seats the same spots count once the extra first seats have folded: what is left has the very same charts and
 // ranges as at six, for all 169 hands (test/eight/same.test.mjs fails when that is no longer so). Pots an extra seat plays stay out.
@@ -29,8 +33,48 @@
 // A check by another solver that was given our ranges shows 1 only. Drills with three players, point by point: bot/eval/THREE-SURE.md.
 import * as store from "./store.js";
 
+/**
+ * Turns and rivers of pots with two players, part by part. Solved again with other starting ranges, all three missed the limits of point 2 (bot/eval/LATE-RANGES.md: 3.5, 4.1 and 4.0% of the grades turn, 0.8, 1.1 and 1.7% at a large
+ * cost). So since 1 January 2027 each is one of
+ *   "off"     nothing there has a grade, whoever deals it, and its drills are not on SURE. Older answers count for nothing (noLonger in guessed-answers.js)
+ *   "agreed"  a play has a grade only where several sources of ranges agree, kept with the street that was solved ahead (`a` in late-ready.js)
+ * "on", for tests only: graded by our own solution alone, as before.
+ */
+export const LATE_PARTS = Object.freeze({ turn: "off", open: "off", facing: "off" });
+/** The state of a part: of turns, of rivers with no bet to answer (`open`), of rivers facing a bet. Tests set `pokeyLate` to look at the others: one word for all, or the parts as above. */
+export const lateState = (part) => { const t = globalThis.pokeyLate; return (typeof t === "string" ? t : t?.[part]) ?? LATE_PARTS[part]; };
+export const partOf = (street, facing) => (street === 2 ? "turn" : street === 3 ? (facing ? "facing" : "open") : null);
+/** Is a part graded by our own solution alone, as before? What needs turns or rivers of every kind (the skill test, whole ranges, the starting check) waits for that. */
+export const lateOwn = (part) => lateState(part) === "on";
+/** Has a play on this street a grade only by the verdicts stored with it? */
+export const lateVotes = (street, facing) => street > 1 && lateState(partOf(street, facing)) === "agreed";
+/** Has nothing a grade on this street, with two players? */
+export const lateShut = (street, facing) => street > 1 && lateState(partOf(street, facing)) === "off";
+const LATE_NAMES = { turn: "turns", open: "rivers with no bet to answer", facing: "rivers facing a bet" };
+const PART_DRILLS = { turn: ["turn-barrel", "turn-defence", "turn-probe", "turn-again", "how-much"], open: ["river-bet", "river-bluff", "river-thin"], facing: ["river-call", "river-catch"] };
+/** The part a drill is about, or null. */
+export const drillPart = (id) => Object.keys(PART_DRILLS).find((p) => PART_DRILLS[p].includes(id)) || null;
+/** Is a drill closed for that reason? The one about sizes needs grades of its own: a verdict says nothing about the size. */
+export const drillShut = (id) => lateState(drillPart(id)) === "off" || (id === "how-much" && !lateOwn("turn"));
+/** Are its hands only those solved ahead, since any other has no verdict? */
+export const drillStored = (id) => lateState(drillPart(id)) === "agreed";
+const offNames = () => { const l = Object.keys(LATE_NAMES).filter((p) => lateState(p) === "off"); return !l.length ? "" : l.length === 3 ? "turns and rivers" : l.length === 2 && !l.includes("turn") ? "rivers" : l.map((p) => LATE_NAMES[p]).join(" and "); };
+/** Why such a decision has no grade. */
+export const lateSay = (street, facing) => lateVotes(street, facing) ? "We grade a turn or river only where solves with several sets of starting ranges agree. This one has only been solved with ours, so nothing is graded here." : `Our grades for ${LATE_NAMES[partOf(street, facing)]} are being checked again, so nothing is graded here.`;
+/** Said once where a player looks for such drills, "" when none is closed. */
+export const lateBack = () => ((t) => t && `We are checking ${t} again. They come back when their grades hold.`)(offNames());
+
+/**
+ * Flops of pots with one raise, by who raised, that only the big blind called. Each opener has a switch, so that one can come back alone: "on" graded and dealt, "off" shown without a grade, dealt by nothing, older answers count for nothing.
+ * UTG, HJ and CO are off since 1 January 2027: their pass (1.21% of the marks turned, limit 1.5) leaned on one source that is mostly our own chart and turned 0.04%. The two others alone give about 1.8% (bot/eval/pot-trust/six.txt).
+ * Each needs a new test, written down before it is counted. The button passes without that source (582 flops). The pots are told by name, line and key in menu.js (shutPot, shutLine, shutKey).
+ */
+export const FLOP_OPENERS = Object.freeze({ utg: "off", hj: "off", co: "off", btn: "on" });
+/** Tests set `pokeyOpeners` to look at the others: one word for all, or some by name. */
+export const openerShut = (who) => who in FLOP_OPENERS && ((t) => (typeof t === "string" ? t : t?.[who]) ?? FLOP_OPENERS[who])(globalThis.pokeyOpeners) === "off";
+
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
-export const SURE = new Set(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"]);
+export const SURE = new Set(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"].filter((id) => !drillShut(id)));
 /**
  * 3-bet and 4-bet pots: the one drill on each counts as sure only on flops that were solved with several sets of starting ranges, graded where all of those agree (agree.js, bot/eval/THREEBET-AGREE.md and
  * FOURBET-AGREE.md: of the 4-bet pots only the cutoff against the button passed), and only once there are AGREED such flops of that kind. Until then it is not on the list. drills.js counts them and says so here. Everything else about these pots stays out, custom drills too. "Play the hand out" goes on to the flops of 3-bet pots, and ends there.
@@ -65,6 +109,58 @@ export function otherSize(line, n = 6, stack = 100) {
 export const severalIn = (line, n = 6) => Array.isArray(line) && n > 2 && line.some((t) => /^c/i.test(t)) && line.findIndex((t) => t !== "f") !== n - 2;
 export const SEVERAL_SAY = "With a limper or a caller in the pot before the flop, our charts are only a rough guide. Trained again, our solver often answers differently. So nothing is graded here.";
 export const SEVERAL_SHUT = "Closed for now. With a limper or a caller in the pot, we do not know the right play well enough before the flop to grade yours.";
+/**
+ * Before the flop: does a grade rest on our chart alone where other trainings answer too differently (bot/eval/PREFLOP-ALONE.md: 4 to 7% of the grades that the others agreed on turned with one more, allowed is 1.5%)? Gives the kind, or null:
+ *   depth   the chart for 20, 40 or 200 bb is read, which the engine does below 66 and above 140 bb. What counts is what the player to act can win or lose
+ *   two     a table of two
+ *   small   folded to the small blind
+ *   blinds  the small blind limped or went all-in, or raised and there is more than that raise. The answer to the raise alone had no grade before at six seats and more (againstSmallBlind in bb-exact.js)
+ *   three   the raiser against a 3-bet, but for the two lines of checkedThree(). Hands measured by themselves keep their grade (aloneOf in model.js)
+ *   cold    a raise and a 3-bet, and the player is not in the pot yet
+ *   four    raised three times or more
+ * `stack`: one for all, or a list by seat. Limpers and callers are for severalIn(), which is asked first.
+ */
+export function aloneIn(line, n = 6, stack = 100) {
+  if (!Array.isArray(line)) return null;
+  const at = (i) => (n === 2 ? 1 - i : (i + 2) % n); // the seat that acts as number i
+  const [out, done, acted] = [new Set(), new Set(), new Set()]; // folded, all-in, had a turn
+  let queue = Array.from({ length: n }, (_, i) => i);
+  let ups = 0;
+  for (const t of line.map(String)) {
+    const p = queue.shift();
+    if (p === undefined) return null;
+    acted.add(p);
+    if (t === "f") out.add(p);
+    if (t === "a") done.add(p);
+    if (/^[raR]/.test(t)) {
+      ups++;
+      queue = Array.from({ length: n - 1 }, (_, i) => (p + 1 + i) % n).filter((q) => !out.has(q) && !done.has(q));
+    }
+  }
+  const me = queue[0];
+  if (me === undefined) return null;
+  const has = (i) => (Array.isArray(stack) ? stack[at(i)] ?? 100 : stack);
+  const deep = Math.min(has(me), Math.max(...Array.from({ length: n }, (_, i) => i).filter((i) => i !== me && !out.has(i)).map(has)));
+  if (deep <= 65 || deep > 140) return "depth";
+  if (n === 2) return "two";
+  const first = line.findIndex((t) => t !== "f");
+  if (first < 0) return me === n - 2 ? "small" : null;
+  if (first === n - 2) return n >= 6 && line.length === n - 1 && /^[rR]/.test(line[first]) ? null : "blinds";
+  return ups < 2 ? null : ups > 2 ? "four" : !acted.has(me) ? "cold" : checkedThree(line, n, Math.abs(deep - 100) <= 0.5 ? 100 : deep) ? null : "three";
+}
+const WHERE = {
+  depth: "With stacks much shorter or deeper than 100 big blinds", two: "At a table of two before the flop", small: "For the small blind when everybody folds to it", blinds: "Blind against blind before the flop",
+  three: "Against this 3-bet before the flop", cold: "With a raise and a 3-bet in front of you", four: "After a 4-bet before the flop",
+};
+/** Said where such a decision is shown, before "so this does not count", and on a drill that is closed. */
+export const aloneSay = (kind) => `${WHERE[kind]}, our charts are only a rough guide. Trained again, our solver often answers differently. So nothing is graded here.`;
+export const aloneShort = (kind) => `${WHERE[kind]} our charts are only a rough guide, so this`;
+export const aloneShut = (kind) => `Closed for now. ${WHERE[kind]}, we do not know the right play well enough to grade yours.`;
+/** A line of the lists in seats.js that a drill may deal at 100 bb. Left out too: the cutoff against the button's 3-bet, where only single hands were measured and have a grade. */
+export const canGrade = (line, n = 6) => {
+  const l = asSix(line, n);
+  return !severalIn(line, n) && !(l?.length === 5 && /^[rR]/.test(l[4]) && l.slice(0, 4).every((t) => t === "f")) && !aloneIn(line, n);
+};
 /** A line at a table of `n` as six seats see it, or null when a seat that six do not have is still to act or did more than fold. */
 export function asSix(line, n) {
   const extra = n - 6;
@@ -94,5 +190,5 @@ export function sureLine(line, { n = 6, stack = 100, flop = false } = {}) {
   const after = l.slice(up + 1);
   if (!flop) return after.every((t) => t === "f") && l.length === 5 && otherSize(line, n, stack) === null; // only the big blind's answer, to a raise it was checked for
   const calls = after.flatMap((t, i) => (t === "c" ? [up + 1 + i] : t === "f" ? [] : [-1]));
-  return l.length === 6 && calls.length === 1 && calls[0] === 5;
+  return l.length === 6 && calls.length === 1 && calls[0] === 5 && !openerShut(["utg", "hj", "co", "btn"][up]);
 }

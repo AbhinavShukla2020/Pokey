@@ -1,4 +1,5 @@
 // Three pots call a seldom play on the flop wrong only from 6% of the pot (EARLY in menu.js, bot/eval/pot-trust.md).
+import "./late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

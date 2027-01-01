@@ -6,13 +6,13 @@
 //
 // Every sentence is a claim about this very decision, made from the same solution as the figures, and only when it passes the
 // limits in SAY. test/tutor/plain-claims.mjs works each one out again; a sentence it does not know fails.
-import { SEVERAL_SAY } from "./trust.js";
+import { SEVERAL_SAY, aloneSay } from "./trust.js";
 import { TURNED_SAY, levelOf, needsPlay, sayUp, threeBetOf } from "./bb-exact.js";
 import { closeness, openOf, openSay, tooClose, turnedSay } from "./close-opens.js";
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classOf, className, rank, read, suit } from "./cards.js";
-import { deepSay, fair, gradedOthers, isHint, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, agreed, voted, byPrice, counts, grade, isAggro, kindOf, lateOpen, mainOf, margin, price, rangesSay, slight, turnDoubt, TURN_SAYS } from "./model.js";
+import { aloneOf, deepSay, fair, gradedOthers, isHint, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, agreed, voted, byPrice, counts, grade, isAggro, kindOf, lateOpen, mainOf, margin, price, rangesSay, slight, turnDoubt, TURN_SAYS, agreeSay, isLate } from "./model.js";
 import { lookOf } from "./habits.js";
 import { STAY, WORTH, because, helps, rulesFor } from "./because.js";
 import { becausePre, beside } from "./preflop-why.js";
@@ -1240,6 +1240,7 @@ function say(d, m, x, o, best, b, did = "", i = -1) {
   switch (x.code) {
     case "noise": {
       if (isHint(d)) return join([HINT_SAY, ...(m.need ? [leaning(d, m)] : [`The estimate most often goes for ${ing(best)}.`])]);
+      if (isLate(d)) return `${agreeSay(d)} The solver most often goes for ${ing(best)} here.`;
       if (isShut(d)) return `${SHUT_SAY} It most often goes for ${ing(best)}.`;
       if (/seldom takes this line/.test(x.lead)) return join(["There is no sure answer here.", ...(m.need ? [`The solver hardly ever plays the hand this way, so what ${o} holds is partly a guess.`, leaning(d, m)] : ["The solver hardly ever plays the hand this way, so it has not worked out well what comes next.", "Take this one as uncertain."])]);
       if (x.lead.startsWith(AGREE_SAY)) return `${AGREE_SAY} The solver most often goes for ${ing(best)} here.`;
@@ -2015,6 +2016,7 @@ function preWords(d, i, opt) {
       return doubt(`Our chart ${mine ? "plays" : "folds"} ${hand} but ${mine ? "folds" : "plays"} ${className(m.odd)}, and that makes no sense side by side. It is a gap in the training, not a lesson.`);
     }
     case "several in": return doubt(SEVERAL_SAY, PRE_RULES.fold.slice(0, 1));
+    case "alone": return doubt(aloneSay(aloneOf(d)), PRE_RULES.fold.slice(0, 1));
     case "3-bet in doubt": return doubt(`A chart mostly 3-bets ${hand} here, but that probably earns less, and what is best instead is not known.`, PRE_RULES.fold.slice(0, 1));
     case "other size": return doubt("We checked the big blind's answers for raises to 2, 2.5 and 3 bb, not for this size, so take the chart as a rough guide.", PRE_RULES.fold.slice(0, 1));
     case "odd raiser": return doubt("Our small blind raises an odd mix of hands, so take the chart as a rough guide.", PRE_RULES.fold.slice(0, 1));

@@ -7,6 +7,7 @@ const URL = process.env.URL || process.env.APP;
   let bad = 0;
   const ok = (name, fn) => Promise.resolve().then(fn).then(() => console.log("ok  ", name), (e) => (bad++, console.log("FAIL", name, e.message.split("\n")[0])));
   const ctx = await b.newContext({ viewport: { width: 360, height: 640 }, reducedMotion: "reduce", serviceWorkers: "block" });
+  await ctx.addInitScript(() => (globalThis.pokeyLate = "on")); // its turns and rivers are looked at with their grades, also while trust.js holds those back
   await ctx.addInitScript(() => { window.pokeyAllSpots = false; });
   const p = await ctx.newPage();
   p.setDefaultTimeout(90000);

@@ -8,16 +8,21 @@ import { noLonger } from "./guessed-answers.js";
 import { attempt } from "./model.js";
 import { preflop } from "./engine.js";
 import { lookOf } from "./habits.js";
-import { SURE } from "./trust.js";
+import { SURE, drillShut } from "./trust.js";
 import { json } from "./files.js";
 import { NEWER } from "./menu.js";
 
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
-const STREET = { pre: ["open", "bb-defend"], flop: ["cbet-ip", "vs-cbet", "vs-raise"], turn: ["turn-barrel", "turn-defence", "turn-probe"], river: ["river-call", "river-bet"] };
+/** A street of the ten: the drills of it that may be dealt; while none of a turn may (LATE_PARTS in trust.js) a flop takes its place, and a hand before the flop that of a river: the graded flops are nearly all button against big blind. */
+const STREET = { pre: ["open", "bb-defend"], flop: ["cbet-ip", "vs-cbet", "vs-raise"], big: ["3bet-pots", "4bet-pots"], turn: ["turn-barrel", "turn-defence", "turn-probe"], river: ["river-call", "river-bet"] };
+const open = (street) => STREET[street].some((id) => !drillShut(id));
+const dealt = (l) => l.map((street) => (open(street) ? street : street === "turn" ? "flop" : "pre"));
+/** Can turns or rivers be had at all? */
+export const hasLate = () => open("turn") || open("river");
 /** The streets of the ten, in order. A turn or river is solved while the hand before it is played, so two of them seldom follow each other. */
 export const MAKE = {
-  all: ["pre", "flop", "turn", "pre", "river", "flop", "turn", "pre", "river", "flop"], pre: Array(LENGTH).fill("pre"), flop: Array(LENGTH).fill("flop"),
-  late: Array.from({ length: LENGTH }, (_, i) => (i % 2 ? "river" : "turn")), hard: ["pre", "flop", "flop", "turn", "flop", "pre", "flop", "river", "flop", "flop"],
+  all: hasLate() ? dealt(["pre", "flop", "turn", "pre", "river", "flop", "turn", "pre", "river", "flop"]) : ["pre", "flop", "pre", "flop", "pre", "flop", "big", "pre", "flop", "pre"], pre: Array(LENGTH).fill("pre"), flop: Array(LENGTH).fill("flop"),
+  late: dealt(Array.from({ length: LENGTH }, (_, i) => (i % 2 ? "river" : "turn"))), hard: dealt(["pre", "flop", "flop", "turn", "flop", "pre", "flop", "river", "flop", "flop"]),
 };
 
 /** May a decision be one of the ten? Only what Practice may grade for sure (trust.js), whatever the player has turned on; no hand of an estimate, a rare line or more than two players after the flop. */
@@ -38,7 +43,7 @@ export const dealing = () => ({ avoid: new Set(), flops: [], hards: 0, spent: ne
 export async function dealOne(what, street, so, { signal, last } = {}) {
   // A street that has nothing just now is replaced by one that needs no solving.
   for (let go = 0; go < 40; go++) {
-    const ids = STREET[go < 12 ? street : go % 2 ? "flop" : "pre"].filter((id) => !so.spent.has(id) && (what !== "hard" || canHard(drill(id))));
+    const ids = STREET[go < 12 ? street : go % 2 ? "flop" : "pre"].filter((id) => !drillShut(id) && !so.spent.has(id) && (what !== "hard" || canHard(drill(id))));
     if (!ids.length) continue;
     const id = pick(ids);
     const d = await drill(id).make({ avoid: so.avoid, flops: so.flops, signal, level: 2, wide: false, stored: true, ...(what === "hard" && { hard: true }) }).catch((e) => {
@@ -71,13 +76,15 @@ export async function dealTen(what, { signal, on } = {}) {
   return out;
 }
 
+/** A hand of a list is a name without its street, and what may be graded goes by the street. */
+const sureHand = (x) => isSure({ ...x, s: x.k.startsWith("pf") ? 0 : 1 + (x.k.split("|")[1]?.match(/[2-9TJQKA][shdc]/g) || []).length });
 /** What replay() says when the hand itself is no longer to be had, unlike a connection that broke. */
 const LOST = /no longer matches|other bet sizes|any more|cannot judge/;
 /** A hand of a challenge as a decision, or null where this version would not ask or grade it the same way. Fails where it could not be loaded. `streets`: the turn and river it needs, if they were solved ahead (late-ready.js). */
 export async function openHand(x, { signal, streets } = {}) {
   await preflop([]);
   await flopsIn;
-  if (!isSure(x)) return null;
+  if (!sureHand(x)) return null;
   const [id] = x.k.split("|");
   let d;
   try {
@@ -90,6 +97,12 @@ export async function openHand(x, { signal, streets } = {}) {
     throw e;
   }
   return fits(d) && d.seats[d.hero.seat].name === x.p && markOf(d) === x.m ? d : null;
+}
+/** Which of these hands are of a kind that has no grade (any more), by number: known before any is opened, so that nobody is told of ten and gets five. */
+export async function goneOf(hands) {
+  await preflop([]);
+  await flopsIn;
+  return hands.flatMap((x, q) => (sureHand(x) ? [] : [q]));
 }
 export const isHardHand = (d, what) => what === "hard" || lookOf(d).hard;
 

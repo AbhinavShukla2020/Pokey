@@ -14,6 +14,7 @@ import { dueFor, overcome, resultsOf } from "./retest.js";
 import { topic, topicOfDrill, topicOfSpot } from "./tutor-topics.js";
 import { combo, classOf, className, prettyAll } from "./cards.js";
 import { STREETS, readPreKey } from "./model.js";
+import { lateOwn } from "./trust.js";
 
 export const WEEK = 7 * 864e5;
 const HANDS = 20;
@@ -91,9 +92,9 @@ const atTable = (line, n) => (line.length && !/^c/.test(line[0]) ? [...Array(Mat
  * A plan. x: {analysis, sessions, flops: [index entries], due, drills: Set of drill ids that can be
  * played, byName: those that open only when the player asks for them, now, avoid: topic id finished last, wish: {topic, at, name} a goal the player set in Progress, check: the starting check
  * (check.js), which stands in while there are few answers, seats: at the player's table, closers: Map of those of CLOSERS that can be played to their names, whole: can whole ranges be played,
- * ranges: those played (range-progress.js)}
+ * ranges: those played (range-progress.js), shut: Set of drill ids that are closed since their grades did not pass a check}
  */
-export function makePlan({ analysis: a, sessions, whole = false, closers = null, flops = [], due = 0, drills = null, byName = null, now = Date.now(), avoid = null, wish = null, check = null, seats = 6 }) {
+export function makePlan({ analysis: a, sessions, whole = false, closers = null, flops = [], due = 0, drills = null, byName = null, now = Date.now(), avoid = null, wish = null, check = null, seats = 6, shut = null }) {
   const all = flatten(sessions);
   const can = (id) => !drills || drills.has(id);
   const open = (id) => can(id) || !!byName?.has(id); // a goal of the player's own may lead to drills that are not suggested
@@ -121,7 +122,8 @@ export function makePlan({ analysis: a, sessions, whole = false, closers = null,
     const on = dear ? `this week is on ${t.name}, where your mistakes cost most${dear.per100 >= 0.05 ? `: ${bbSay(dear.per100)} in every 100 hands at a table` : ""}. Some of that can be luck.` : "this week is on spots that come up all the time.";
     // What practice holds back for now cannot be the week's work, but it is there, and saying that nothing is would be wrong.
     const held = a.leaks.find((l) => about(l) && !about(l).drills.some(can));
-    why = held ? `Your results point to ${held.title[0].toLowerCase()}${held.title.slice(1)}. Practice leaves those spots out for now, because the answers there are rougher, so ${on} To work on it anyway, set the spots in Practice to All.`
+    why = held && about(held).drills.every((id) => shut?.has(id)) ? `Your results point to ${held.title[0].toLowerCase()}${held.title.slice(1)}. Practice deals none of those spots for now, because our grades there did not pass our check, so ${on}`
+      : held ? `Your results point to ${held.title[0].toLowerCase()}${held.title.slice(1)}. Practice leaves those spots out for now, because the answers there are rougher, so ${on} To work on it anyway, set the spots in Practice to All.`
       : a.lean ? `${leanSay(a.lean).count} Single answers hardly show that, so watch it all week. Apart from that, ${on}`
       : few ? `You have ${many(all.length, "answer")} so far, too few to show a habit. Until your hands say more, ${on}`
       : `No habit stands out in ${many(all.length, "answer")}${all.length < 250 ? " so far" : ": your mistakes are spread out"}. Until one does, ${on}`;
@@ -152,7 +154,7 @@ export function makePlan({ analysis: a, sessions, whole = false, closers = null,
     steps.push(play("drill", drill, { text: `Play ${HANDS} spots of ${t.name}`, sub: "In one go or in parts. Those in today's session count too" }));
     const act = lead?.l.focus?.act;
     const close = [...(CLOSER[t.id] || []).filter((x) => !x.act || x.act === act).map((x) => x.id), ...t.drills].find((id) => id !== drill && (drills?.has(id) || closers?.has(id)));
-    const street = whole && WHOLE[t.id];
+    const street = whole && !(WHOLE[t.id] === 2 && !lateOwn("turn")) && WHOLE[t.id];
     if (close) steps.push(play("closer", close, { text: closers?.get?.(close) ? `Play ${HANDS} spots of "${closers.get(close)}"` : `Play ${HANDS} spots on one part of it`, sub: "One kind of decision, again and again" }));
     if (street) steps.push({ id: "range", kind: "range", street, text: `Play the whole range on ${RANGES} ${street === 2 ? "turns" : "flops"}`, sub: "Not one hand but all of them: which bet, which wait?", goal: RANGES, min: 10, go: ["range", { street }] });
     if (!close && !street) steps.push(play("again", drill, { from: HANDS, text: `${HANDS} more on another day`, sub: "What still works after a night's sleep is what you know" }));
@@ -198,19 +200,25 @@ export function verdict(plan, { sessions }) {
   const won = plan.leak && !plan.early && resultsOf(focusOf(plan), all, sessions).find((r) => r.better);
   if (won) return { say: "up", text: `It got better, and a re-test shows it: wrong ${won.now.o} times in ${won.now.n} chances, before that ${won.before.o} in ${won.before.n}.` };
   const c = compared(plan, { sessions });
-  if (c.say === "few") return { say: "few", text: !c.n ? "You have not played any of it yet, so there is nothing to say about it." : c.n < c.need ? `Too few hands to say whether it got better: ${c.n} so far, and it takes at least ${c.need}.` : "There are too few hands like these from before to say whether it got better." };
+  if (c.say === "few") return { say: "few", text: !c.n && flatten(sessions, { all: true }).some((h) => h.guess && h.t > plan.made && belongs(plan.topic)(h)) ? "What you answered here since then no longer counts, because our grades there did not pass our check. So there is nothing to say about it." : !c.n ? "You have not played any of it yet, so there is nothing to say about it." : c.n < c.need ? `Too few hands to say whether it got better: ${c.n} so far, and it takes at least ${c.need}.` : "There are too few hands like these from before to say whether it got better." };
   const hard = all.filter((h) => h.t > plan.made && !rated(h)).filter(belongs(plan.topic)).length;
   const nums = `On spots just as hard you scored ${c.before} of 100 before and ${c.now} over ${c.n} since.${hard >= 5 ? ` ${hard} of those were hard hands, held only against other hard ones.` : ""}`;
   return { say: c.say, text: { up: `It got better. ${nums} That is more than luck.`, down: `It got worse. ${nums} That is more than bad luck, so take these spots slowly.`, same: `No clear change. ${nums} A gap like that can be chance.` }[c.say] };
 }
 
 const REMADE = "Your week is now three to five pieces of ten to fifteen minutes, all on one thing.";
+const RECOUNTED = "Part of the answers behind this plan no longer count, because their grades did not pass our check. So it was worked out again from the rest; what you have done of it stays done.";
 const PROVEN = "What was only a sign has now shown often enough to call it a weakness.";
 const RECOUNT = " was a false alarm: it came from hands picked because they are exceptions. They no longer count for this, so the plan has changed.";
 /** Plans made before this may rest on such hands (odd-hands.js): the turns and rivers solved ahead came on 31 December 2026, and were left out of what is found about a player soon after. */
 const LEFT_OUT = Date.UTC(2027, 0, 3);
 const restsOnOdd = (plan, x) => plan.made < LEFT_OUT && !!plan.leak && ![...x.analysis.leaks, ...(x.analysis.signs || [])].some((l) => l.id === plan.leak)
   && flatten(x.sessions).some((h) => h.od && h.lost > 0 && h.t <= plan.made && finding(plan.leak)?.has(h));
+/** How many answers up to the day of a plan count by the rules of today. */
+const countedBy = (plan, x) => flatten(x.sessions).filter((h) => h.t <= plan.made).length;
+/** Was the weakness found in answers that have no grade any more, most of them, and is it gone with them? Then it was neither chance nor cured. */
+const restsOnGone = (plan, x, then) => !!plan.leak && plan.answers > then && ![...x.analysis.leaks, ...(x.analysis.signs || [])].some((l) => l.id === plan.leak)
+  && ((l) => 2 * l.filter((h) => h.guess).length > l.length)(flatten(x.sessions, { all: true }).filter((h) => h.lost > 0 && h.t <= plan.made && finding(plan.leak)?.has(h)));
 /** Why the plan should change now, as a sentence for the player, or null. A finished one waits for the player. */
 export function outdated(plan, x) {
   const { analysis: a, now = Date.now() } = x;
@@ -218,14 +226,18 @@ export function outdated(plan, x) {
   const p = progress(plan, x);
   if (p.done === p.of) return null;
   if (now - plan.made > WEEK) return `A new week: ${p.done} of ${p.of} pieces done in the last one.`;
+  if (p.steps.some((s) => s.kind === "drill" && x.shut?.has(s.drill))) return `“${plan.title}” waits: practice deals none of these spots for now, because our grades there did not pass our check. So the plan has changed.`;
   if (x.wish?.at > plan.made && x.wish.topic !== plan.topic) return "You set a goal in Progress, so the plan follows it.";
   if (x.check?.at > plan.made && x.check.level > 1 && !plan.leak && (a.hands || 0) < 30) return "Your starting check is in, so the plan follows it.";
   if (!plan.wish && restsOnOdd(plan, x)) return `“${plan.leakTitle || plan.title}”${RECOUNT}`;
+  const then = countedBy(plan, x); // fewer than the plan was made from, once grades were taken back
+  if (!plan.wish && restsOnGone(plan, x, then)) return `“${plan.leakTitle || plan.title}” came from answers that no longer count, because our grades there did not pass our check. So the plan has changed.`;
+  if (then < 0.9 * plan.answers) return RECOUNTED;
   if (plan.wish) return null; // the player's own choice stands until the week is over
   if (plan.leak && overcome(flatten(x.sessions), x.sessions).get(plan.leak) > plan.made && !a.leaks.some((l) => l.id === plan.leak)) return `A re-test shows that this has got better, so the plan has moved on: ${(plan.leakTitle || plan.title).toLowerCase()}.`;
   const drill = plan.steps.find((s) => s.kind === "drill")?.drill;
   if (drill && x.byName?.has(drill)) return "Practice now keeps to spots the solver is sure of, so the plan has changed.";
-  const since = (a.hands || 0) - (plan.answers || 0);
+  const since = (a.hands || 0) - Math.min(plan.answers || 0, then);
   if (since < 30) return null;
   const clear = a.leaks.filter((l) => l.topic !== plan.topic && topicOfDrill(l.drill)?.id !== plan.topic);
   if (!plan.leak) return clear.length ? "Your results now show something to work on, so the plan has changed." : null;
@@ -250,6 +262,7 @@ export const nextPlan = (old, x, note = "", asked = false) => {
   const kept = focusesOf(old).filter((f) => plan.made - f.at < 120 * 864e5 && !(!plan.early && f.id === plan.leak && gone.get(f.id) > f.at) && !(note.endsWith(RECOUNT) && f.id === old.leak)).slice(-9);
   const lead = !plan.early && plan.leak && !kept.some((f) => f.id === plan.leak) ? [focusOf(plan)] : [];
   if (note === REMADE && plan.topic === old.topic) return { ...plan, made: old.made, answers: old.answers, base: old.base, note, focuses: [...kept, ...lead], past: old.past || [] };
+  if (note === RECOUNTED && plan.topic === old.topic) return { ...plan, made: old.made, answers: countedBy(old, x), steps: old.steps, ticked: old.ticked, note, focuses: [...kept, ...lead], past: old.past || [] };
   const end = old && verdict(old, x);
   // The same work goes on: what is done of the week stays done.
   if (old?.early && note === PROVEN && plan.leak === old.leak && !plan.early) return { ...plan, made: old.made, answers: old.answers, base: old.base, steps: old.steps, ticked: old.ticked, note, focuses: [...kept, ...lead], past: old.past || [] };
