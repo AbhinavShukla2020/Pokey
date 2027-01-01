@@ -4,6 +4,7 @@
 // Money: `l` on an answer is what the choice gave up in big blinds. A best or good answer counts as nothing
 // lost, because the solver's own values are not finer than that. Preflop answers have no value in big blinds
 // until the app has prices for them, so preflop is counted in answers off the solver's play instead.
+import { openerShut } from "./trust.js";
 import { sum, clamp, day } from "./util.js";
 import { STREETS } from "./model.js";
 import { MIN_TENDENCY, averaged, compare, drillWeights, rated, sureness } from "./leaks.js";
@@ -123,6 +124,8 @@ export function drillFor(s) {
     spec: { name: sayWhere(s, false), blurb: `${cap(sayWhere(s))}. Made from your results.`, street: STREETS[s.street].toLowerCase(), facing: s.act === "face" ? "bet" : "check", ...(pot && { pot: [pot] }) },
   };
 }
+/** Does practice deal none of this situation, since its grades did not pass a check? `closed`: the drills that are closed for that (drills.js). Betting the flop first or last are two drills, and a limped pot has none of its own. */
+export const shutPlace = (s, closed) => (s.street === 1 && (s.pot === "limped" || s.pot === "other") ? openerShut("other") : closed.has(s.street === 1 && s.pot === "raised" && s.act === "bet" && s.side === "oop" ? "cbet-oop" : drillFor(s).drill));
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 /** Lessons that treat a situation, best first. Ids from lessons.js; the screen skips any that do not exist. */
 export function lessonsFor(s) {

@@ -1,4 +1,5 @@
 // Run: node --test trainer/test/progress/table-cost.test.mjs   What a mistake costs at a table: measured prices, how often a spot comes up, hard hands apart.
+import "../core/late-on.mjs"; // its made-up answers are turns and rivers, looked at here with their grades
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { cards as C, load, stop } from "../tutor/app.mjs";
