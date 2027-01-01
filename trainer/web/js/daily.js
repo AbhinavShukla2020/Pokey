@@ -1,9 +1,16 @@
 // The daily session: which spots, in which order, and what to take from it. Pure functions, no page and no storage.
 import { tooClose } from "./close-opens.js";
-import { bb, sum } from "./util.js";
+import { bb, day, sum } from "./util.js";
 import { STREETS, mainOf, readAct } from "./model.js";
 
 export const SIZE = 16;
+/**
+ * Drills with few hands to ask: so many of each a day in Endless and today's session together, and so many in the session. Facing a 3-bet there are 34 graded hands: for who often misses them a third of a
+ * week there was the very same question again, in a spot that comes up less than once in a hundred decisions (test/practice/week.mjs). Who opens the drill gets as many as they like.
+ */
+export const MOST = { "vs-3bet": { day: 5, session: 3 } };
+/** How many more of a drill the mixes deal today: Infinity where there is no limit. */
+export const roomFor = (id, sessions, now = Date.now()) => !MOST[id] ? Infinity : Math.max(0, MOST[id].day - sessions.filter((s) => s.mode === "daily" || s.mode === "endless").flatMap((s) => s.hands || []).filter((a) => a.d === id && day(a.t) === day(now)).length);
 const REPEATS = 5;
 const ASKS = 2;
 
@@ -30,21 +37,25 @@ export function arrange(items, alike, random = Math.random) {
 }
 
 /**
- * Today's spots. `asks`: how many questions about whole ranges are among them. `pr` from drills.profile(), with `focus` the drill of the week's focus if there is one, `cards` the missed ideas that are due ({id, attempt}), `drills` what can be
+ * Today's spots. `asks`: how many questions about whole ranges are among them. `pr` from drills.profile(), with `focus` the drill of the week's focus if there is one and `room` how many more of a drill today may have ({id: n}, roomFor()), `cards` the missed ideas that are due ({id, attempt}), `drills` what can be
  * dealt. Returns {todo: [{t: "drill", id} | {t: "card", id: drill, card} | {t: "ask", id: "ranges"}], why: [{id, text}]}.
  */
 export function plan(pr, cards, drills, alike, { random = Math.random, size = SIZE, asks: questions = ASKS } = {}) {
   const repeats = [];
+  const limits = drills.some((d) => !MOST[d.id]); // a step of the beginner's way may have nothing else
+  const most = (id) => !limits ? Infinity : Math.min(MOST[id]?.session ?? Infinity, pr.room?.[id] ?? Infinity);
   for (const c of cards) {
+    if (repeats.filter((x) => x.id === c.attempt.d).length >= most(c.attempt.d)) continue; // it waits for another day
     // Not five times the same lesson in one day.
     if (repeats.length < REPEATS && repeats.filter((x) => x.id === c.attempt.d).length < 2) repeats.push({ t: "card", id: c.attempt.d || "other", card: c.id });
   }
   const asks = Array.from({ length: questions }, () => ({ t: "ask", id: "ranges" }));
   const room = size - repeats.length - asks.length;
-  const ranked = drills.map((d) => [d, worth(pr, d)]).sort((a, b) => b[1] - a[1]);
+  const free = (id) => most(id) - repeats.filter((x) => x.id === id).length;
+  const ranked = drills.filter((d) => free(d.id) > 0).map((d) => [d, worth(pr, d)]).sort((a, b) => b[1] - a[1]);
   // Most of the money goes in after the flop, so most new spots are there too.
   const post = ranked.filter(([d]) => d.street > 0).slice(0, 3);
-  const pre = ranked.filter(([d]) => !d.street).slice(0, 2);
+  const pre = ranked.filter(([d]) => !d.street).filter(([d], i, l) => i < 2 || (i === 2 && l.slice(0, 2).some(([x]) => MOST[x.id]))); // one that may have only a few leaves room for a third
   const lead = [...post, ...pre].sort((a, b) => b[1] - a[1])[0];
   const twin = lead && ranked.find(([d]) => ![...post, ...pre].some(([x]) => x === d) && alike.some((g) => g.includes(d.id) && g.includes(lead[0].id)));
   const chosen = [...post, ...pre, ...(twin ? [twin] : [])];
@@ -78,7 +89,8 @@ export function plan(pr, cards, drills, alike, { random = Math.random, size = SI
   const fresh = chosen.map(([d]) => ({ t: "drill", id: d.id }));
   const count = new Map(chosen.map(([d]) => [d.id, 1]));
   while (fresh.length < room && chosen.length) {
-    const next = chosen.map(([d, w]) => [d.id, (w / total) * room - count.get(d.id)]).sort((a, b) => b[1] - a[1])[0][0];
+    const next = chosen.filter(([d]) => count.get(d.id) < free(d.id)).map(([d, w]) => [d.id, (w / total) * room - count.get(d.id)]).sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (!next) break;
     count.set(next, count.get(next) + 1);
     fresh.push({ t: "drill", id: next });
   }

@@ -28,7 +28,7 @@ import { goesOn, lessonOf, lowGame, storyOf } from "./hand-line.js";
 import { JUDGEMENT, isLive } from "./low-stakes.js";
 import { blinds } from "./table-money.js";
 import { boardName as ranksOf, pairDrill } from "./flop-pairs.js";
-import { handSum, oneThing, plan as planDay } from "./daily.js";
+import { MOST, handSum, oneThing, plan as planDay, roomFor } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { begin as beginWarm, rest as warmRest, tick as tickWarm, warmLeft, warmPlan } from "./warmup.js";
 import { current as playingLive } from "./notes.js";
@@ -859,7 +859,7 @@ function today(sessions = store.all("sessions"), found) {
   if (was?.day === day() && Array.isArray(was.todo)) return was;
   found ??= analyse(sessions);
   const due = dueCards(found).filter((c) => !isWide(c.attempt));
-  const { todo, why } = planDay({ ...profile(sessions, found), focus: focus()?.drill }, due, within(DRILLS), ALIKE, narrow() ? { asks: 0 } : {});
+  const { todo, why } = planDay({ ...profile(sessions, found), focus: focus()?.drill, room: Object.fromEntries(Object.keys(MOST).map((id) => [id, roomFor(id, sessions)])) }, due, within(DRILLS), ALIKE, narrow() ? { asks: 0 } : {});
   const past = [...(was?.past || []), ...(was?.done ? [{ day: was.day, done: was.done, right: was.right, work: was.work?.drill }] : [])].slice(-60);
   return { kind: "daily", day: day(), size: todo.length, todo, done: 0, right: 0, ticks: {}, why, repeats: todo.filter((x) => x.t === "card").length, past };
 }
@@ -1594,6 +1594,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const id = e.d.card || cardId(e.a);
     const times = e.d.soon ? e.d.soon.times : 0;
     if (!["endless", "drill", "daily"].includes(mode) || chosen?.own || narrow() || times > 1 || back2.length > 1 || back2.some((x) => x.id === id)) return null;
+    // A drill with few hands that had its share of today comes back on another day.
+    if (mode !== "drill" && back2.filter((x) => x.a.d === e.a.d).length >= roomFor(e.a.d, store.all("sessions"))) return null;
     // Never more than one in four, and near the end of a run a little sooner: after its last hand nothing comes back, and then nothing says that it will.
     const least = Math.max(rested, ...back2.map((x) => x.due + 4));
     let due = Math.max(least, count + 4 + Math.floor(Math.random() * 3));
