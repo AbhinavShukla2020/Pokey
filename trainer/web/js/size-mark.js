@@ -87,7 +87,7 @@ export const sizeKept = (d, i, g) => {
 const spot = (a) => {
   if (!(a.s > 1) || a.sm || a.hint || a.d === "play" || a.np > 2 || /^(mw|play)\|/.test(a.k || "") || a.off === undefined || !Array.isArray(a.e) || a.e.length !== a.acts?.length || !Array.isArray(a.f)) return null;
   const all = a.f.reduce((x, y) => x + y, 0) || 1;
-  return { street: a.s, board: a.b || [], pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), freq: a.f.map((x) => x / all), ev: a.e, hero: { cards: a.c || [], seat: 0 }, view: { exploit: a.off } };
+  return { street: a.s, board: a.b || [], pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), freq: a.f.map((x) => x / all), ev: a.e, hero: { cards: a.c || [], seat: 0 }, ...(a.av && { av: 1 }), view: { exploit: a.off } };
 };
 /** Of a stored turn or river bet: could a size have been too big or too small there, and was it? {big, small, was: "big" | "small" | ""}, or null where that cannot be told. */
 export function roomOf(a) {
@@ -128,7 +128,7 @@ function stored(a) {
 export function sizeOpen(a) {
   if (!(a?.s > 1) || a.sm || (a.sz && a.sz !== "u") || a.np > 2 || /^mw/.test(a.k || "") || !counts(a.g) || !Array.isArray(a.e) || !Array.isArray(a.f) || !Array.isArray(a.acts) || a.e.length !== a.acts.length || !/^[br]/.test(a.acts[a.a] || "")) return false;
   const all = a.f.reduce((x, y) => x + y, 0) || 1;
-  const g = grade({ street: a.s, board: a.b || [], pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), freq: a.f.map((x) => x / all), ev: a.e, hero: { cards: a.c || [], seat: 0 }, view: { exploit: a.off || 0 } }, a.a);
+  const g = grade({ street: a.s, board: a.b || [], pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), freq: a.f.map((x) => x / all), ev: a.e, hero: { cards: a.c || [], seat: 0 }, ...(a.av && { av: 1 }), view: { exploit: a.off || 0 } }, a.a);
   return !!(g.anySize || g.under) || (!a.sz && GRADES[a.g].score < 100 && (!counts(g) || g.score === 100));
 }
 /** What a stored answer is called and in which colour, as in Practice: labelOf() and toneOf() of model.js take it. */

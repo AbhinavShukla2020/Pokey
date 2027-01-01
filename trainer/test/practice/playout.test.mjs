@@ -1,4 +1,5 @@
 // The hand before a decision, step by step: it must end where the decision begins and lose no chips on the way.
+import "../core/late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pace, playout } from "../../web/js/playout.js";

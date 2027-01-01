@@ -10,7 +10,7 @@
 // The sentences about a whole range are written here, each from a figure of the solution; test/study/says.test.mjs works every one out anew.
 import { bb, sum } from "./util.js";
 import { COMBOS, classCombos, className, prettyAll, read } from "./cards.js";
-import { AGREE_SAY, TURN_SAYS, turnDoubt, HINT_SAY, ROUGH, disorder, isAggro, kindOf, mainOf, offLine, preKey, preflopDecision, preflopMix, price } from "./model.js";
+import { TURN_SAYS, turnDoubt, HINT_SAY, ROUGH, disorder, isAggro, kindOf, mainOf, offLine, preKey, preflopDecision, preflopMix, price, agreeSay, isLate, laterOff } from "./model.js";
 import { SAY, nuts, own, plain, times, verb } from "./plain.js";
 import { MARKED_PLAYS, NO_MARK } from "./how-exact.js";
 
@@ -135,7 +135,7 @@ export const STRAYS = "This is play against somebody who strays from the solver,
 export async function sayHand(at, k, only = null) {
   const v = at.v || at.multi;
   // After a flop that only goes by what several solutions agree on, Practice's own words say that and why: the same here.
-  const limit = at.v && at.v.ungraded !== "later" ? limitOf(at.v, at.tree) : "";
+  const limit = at.v && !laterOff(at.v) ? limitOf(at.v, at.tree) : "";
   if (limit === "none") return null;
   if (limit === "set") return SET;
   let c = null;
@@ -290,7 +290,7 @@ async function sayPost(at) {
     }
     said.push(groups(f.kinds, v.acts, bets >= WORD.nearly ? "raise" : f.by.check >= WORD.nearly ? "check" : null));
   }
-  return { title: `Why ${me} plays it this way`, text: join(said), kind: "range", ...(limit && { mark: v.ungraded === "later" ? (turnDoubt({ street: v.street, view: v }) ? TURN_SAYS : AGREE_SAY) : NOT_GRADED, uncertain: true, rough: true }), note: tree?.lock || tree?.lean ? STRAYS : "" };
+  return { title: `Why ${me} plays it this way`, text: join(said), kind: "range", ...((limit || isLate(v)) && { mark: laterOff(v) ? (!isLate(v) && turnDoubt({ street: v.street, view: v }) ? TURN_SAYS : agreeSay(v)) : NOT_GRADED, uncertain: true, rough: true }), note: tree?.lock || tree?.lean ? STRAYS : "" };
 }
 
 /* ---------- a whole range before the flop ---------- */

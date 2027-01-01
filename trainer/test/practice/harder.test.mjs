@@ -1,5 +1,6 @@
 // Hard deals few hands that every simple player gets right, and more exceptions; who gets most hard hands right has that on Adapts too; and a habit turns the mix before there is a sign. Nothing is solved here.
 // The counts behind it, with four seeds each: bot/eval/HARDER.md, kind-tell.mjs, choice.mjs.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { install, nested, rng, stopWorkers } from "../core/shim.mjs";

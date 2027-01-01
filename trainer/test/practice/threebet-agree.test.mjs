@@ -1,5 +1,6 @@
 // 3-bet pots graded only where several solutions agree: the maker of the file (agree.mjs), the grade that comes from it, and the gate of the drill. The rule: bot/eval/THREEBET-AGREE.md.
 // The data here is made up: the other "solutions" are the stored flop itself, changed for some hands. Each state of the file needs a page of its own, so the file runs itself again with CASE set.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

@@ -3,7 +3,7 @@
 // right; and turns and rivers after it were graded on ranges built from it. They stay stored, but count for nothing.
 // The same goes for answers from Practice on streets that were graded once and are not any more (DOUBT in multiway-lib.js).
 // And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for turns and rivers graded before LATE_LINE.
-import { otherSize, severalIn, usualRaise } from "./trust.js";
+import { lateShut, lateVotes, otherSize, severalIn, usualRaise } from "./trust.js";
 import { recordOf, threeBetOf } from "./bb-exact.js";
 import { GRADES, LEVEL, RIVERS, RIVER_RIGHT, SEATS, counts, grade, kindOf, lateLine, readAct, readPreKey, tooFine } from "./model.js";
 import { leadFromKey, shutKey, wrongFromKey } from "./menu.js";
@@ -107,7 +107,10 @@ export const riversKept = (store) => riversToday([...store.all("sessions").flatM
  * wrong for less than its solution can have been off. How many saw a turn or river that was solved on the device is not kept with every
  * answer. Where it could have been a number that is not graded, the answer is left out.
  */
-export const noLonger = (a) => several(a) || fifth(a);
+export const noLonger = (a) => lateGone(a) || sixth(a);
+/** An answer on a turn or river with two players, in a part without grades (LATE_PARTS in trust.js), or given before the verdicts that grade it now (`av`, attempt() in model.js). */
+export const lateGone = (a) => a?.s > 1 && !(a.np > 2) && !/^mw/.test(a.k || "") && ((facing) => lateShut(a.s, facing) || (lateVotes(a.s, facing) && !a.av))(faced(a.acts || []));
+const sixth = (a) => several(a) || fifth(a);
 /** An answer before the flop with a limper or a caller in the pot, from before those had no grade (bot/eval/PREFLOP-AGREE.md). */
 export const several = (a) => { const x = a?.s ? null : readPreKey(a?.k); return !!x && severalIn(x.line, x.players); };
 const fifth = (a) => shut(a) || open(a, true);
@@ -147,7 +150,7 @@ function own(a) {
   return a.f.length > 2 || (l.up && l.names.length > 0);
 }
 
-/** Which of the answers in these sessions were graded that way, or on a street that is not graded any more: a test for one answer. `rules`: 1 for those from before `hinted`, 2 for those from before `otherRaise`, 3 for those from before river answers and sizes had rules of their own, 4 for those from before `shut`, 5 for those from before `several`. */
+/** Which of the answers in these sessions were graded that way, or on a street that is not graded any more: a test for one answer. `rules`: 1 for those from before `hinted`, 2 for those from before `otherRaise`, 3 for those from before river answers and sizes had rules of their own, 4 for those from before `shut`, 5 for those from before `several`, 6 for those from before `lateGone`. */
 export function guessedIn(sessions, rules) {
   const out = new Set(); // hands with such an answer before the flop
   const limped = new Map(); // hand to who limped in it
@@ -163,6 +166,6 @@ export function guessedIn(sessions, rules) {
     const m = /^\S+ vs (\S+), (?!limped)/.exec(a.n || "");
     return !!m && !!limped.get(a.x.hand)?.has(m[1]);
   };
-  const gone = rules === 1 ? before : rules === 2 ? sized : rules === 3 ? third : rules === 4 ? fourth : rules === 5 ? fifth : noLonger;
+  const gone = rules === 1 ? before : rules === 2 ? sized : rules === 3 ? third : rules === 4 ? fourth : rules === 5 ? fifth : rules === 6 ? sixth : noLonger;
   return (a) => gone(a) || a?.d === "play" && (a.s ? a.s > 1 && !!a.x?.hand && (out.has(a.x.hand) || caller(a)) : own(a));
 }

@@ -2,7 +2,7 @@
 import { fold } from "./study-fold.js";
 import { h, fill, bb, pct, pick, sum, toast } from "./util.js";
 import { CLASS, COMBOS, className, name, parse, pretty, prettyAll, texture } from "./cards.js";
-import { HINT_SAY, SHUT_SAY, RARE_SAYS, STREETS, actLabel as bareLabel, actSay as bareSay, isAggro, kindOf, offLine, roughSizes, toDo } from "./model.js";
+import { HINT_SAY, SHUT_SAY, RARE_SAYS, STREETS, actLabel as bareLabel, actSay as bareSay, isAggro, kindOf, offLine, roughSizes, toDo, laterOff } from "./model.js";
 import { stopSolve } from "./engine.js";
 import { rangeGrid } from "./grid.js";
 import { card, cardRow } from "./table.js";
@@ -562,7 +562,7 @@ export function walk(el, o) {
 
     /** Questions about this decision. The chart is covered until each is answered. */
     let asked = null;
-    const gradeless = !!v.hint || v.ungraded === "later" || (v.street === 1 && v.ungraded === "pot");
+    const gradeless = !!v.hint || laterOff(v) || (v.street === 1 && v.ungraded === "pot");
     const quiz = () => (asked = quizPanel({
       // Against a strategy set by the player the answers are not the stored ones, so Practice could not deal or grade them again.
       deal: postDealer(v, names, o.title, o.quizId && !o.tree.lock ? `${o.quizId}|${st.join(".")}` : ""), keep: !!o.quizId && !o.tree.lock && !gradeless, shut: gradeless,

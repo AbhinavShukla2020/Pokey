@@ -1,5 +1,6 @@
 // The list of hands solved ahead has several hands on one turn. No flop comes twice with the same turn, and no river with the same five cards, while the drill has another: not when it is dealt, not when a missed hand
 // comes back, not in a re-test, and not after the page was opened again. Nothing is solved here. In the browser: turn-again.test.cjs.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { install, nested, rng, stopWorkers } from "../core/shim.mjs";
