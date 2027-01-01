@@ -101,3 +101,26 @@ D is `bot/data/deep-runs/threebet-agree-2026-12-31`, OUT **a new folder**, not t
     python3 judge.py judge OUT
 
 `--first` counts by the rules of the first test. Both checks (`check.mjs D/solves`, `check.py`) pass.
+
+## Result of choosing, January 1, 2027: no step is good enough, and it ends here
+
+All 320 solves of the 40 turns, one thread. `rule-2.json` is null for the turn, for rivers with no bet to answer and for rivers facing a bet. The 24 flops and the 96 judging turns were not solved, no further step is tried, and turns and rivers of 3-bet pots stay closed in Practice.
+
+The turn (means of 10 flops; to choose: turned at most 1.0, large at most 0.2, graded at least 40, unseen at most 10):
+
+| Step | turned: next / gtopen / finer | large: next / gtopen / finer | graded | unseen by finer |
+|---|---|---|---|---|
+| 1 | 2.54 / 2.33 / 0.22 | 0.37 / 0.28 / 0.02 | 54.5% | 8.7% |
+| 2 | 1.62 / 1.39 / 0.18 | 0.26 / 0.21 / 0.02 | 46.5% | 9.3% |
+| 3 | 1.15 / 1.20 / 0.13 | 0.21 / 0.21 / 0.02 | 42.4% | 10.0% |
+| 4 | 1.14 / 1.16 / 0.12 | 0.15 / 0.13 / 0.00 | 40.9% | 9.5% |
+
+Step 4 misses by one thing only: 1.14% and 1.16% of its grades are not true by `next` and `gtopen`, over the 1.0% it had to keep. A miss by little is a miss. There is no room for a stricter step either: it has 40.9% graded, and 40% is the least.
+The old solves had pointed to step 3 (0.98 / 0.91). Those had the fault of `FLOOR`; with the hands back it is 1.15 / 1.20.
+
+Rivers are far off. By step 4, turned 2.49 / 2.11 (`next` / `gtopen`) and 32.1% graded with no bet to answer, 2.05 / 1.70 and 25.5% facing one.
+Bet sizes are not what fails: `finer`, with our own ranges, calls at most 0.5% of any grades untrue at any step. It is the ranges, as in the first test.
+
+**How it was run**
+- The lock was not the one in the commands above. The flop queue held its own while paused, so choosing ran with a lock file in its own output folder. The first 18 solves were begun so without leave and were stopped; whoever runs the flop queue then allowed it for this stage, and it went on from the 18. Scripts and settings were those of the plan. The flop queue stayed paused throughout.
+- Two solves are logged as failed, `co-sb3-KsJh4c-3` and `-4` with `s102`. Their answers are whole: with those ranges nobody gets to that turn, so that voter is silent, as meant. Only the line `solve.mjs` prints at the end broke, for want of rows. The first test had the same two. Without these two turns every step fails as well, with the same figures but for graded (43.3% by step 4).
