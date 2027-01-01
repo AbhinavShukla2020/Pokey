@@ -178,7 +178,7 @@ export const LESSONS = [
   {
     id: "blinds", name: "Defending the blinds", sum: "A good price in a bad seat",
     can: "Defend the big blind as wide as each open allows",
-    prove: [{ line: "f f f R f" }, { line: "f f R f f" }, { line: "R f f f f" }, { line: "f f f f R" }, { line: "f f f R" }],
+    prove: [{ line: "f f f R f" }, { line: "f f R f f" }, { line: "R f f f f" }, { line: "f f f R" }],
     drills: ["bb-defend"], game: "ranges",
     body: [
       "Everyone loses money from the blinds over time, because you pay before seeing your cards and then mostly play out of position. The goal is to lose less than you would by folding everything.",
@@ -468,7 +468,6 @@ export const LESSONS = [
   {
     id: "limped", name: "Limped and multiway pots", sum: "Fewer bluffs, clearer value",
     can: "Raise limpers with the right hands and slow down in a crowd",
-    prove: [{ line: "f f f f c" }],
     drills: ["limpers"],
     body: [
       "Many low-stakes tables see limps and pots with three or four players. No solver can promise a perfect answer there, so the principles matter more.",

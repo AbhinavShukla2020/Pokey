@@ -87,7 +87,7 @@ test("after the flop too", async () => {
 
 /** A hand out of order on its chart, as Play or an old answer can bring it up. */
 async function oddHand() {
-  for (const line of ["f r2.5 r8", "r2.5 r8", "r2.5 c", "f f r2.5 r8", "r2.5", "f f f r2.5 r11", "r2.5 r8 f f f f r20"]) {
+  for (const line of ["r2.5", "f r2.5", "f f r2.5", "f f f r2.5", "r2.5 f", "r2.5 f f", "f r2.5 f", "f f r2.5 f", "r2.5 f f f", "f r2.5 f f"]) {
     const pf = await engine.preflop(line.split(" ")).catch(() => null);
     if (!pf?.grid || !pf.known) continue;
     const k = pf.grid.findIndex((q, x) => q && pf.seats[pf.seat].reach[x] > 0.1 && M.outOfOrder(pf, x) !== null);

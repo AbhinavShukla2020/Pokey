@@ -24,8 +24,8 @@ test("the hand's answers may lie in two sessions", () => {
   const l = flatten([{ start: 1, hands: [at("h3", "f f c r4 f f", [25, 25, 25, 25])] }, { start: 2, hands: [later("h3", 2)] }]);
   assert.equal(l.length, 0);
 });
-test("two even shares count unless somebody limped before the raise, and nothing counts with a limper in the pot (several-in.test.mjs)", () => {
-  for (const [line, f, n] of [["f f f", [50, 50], 1], ["", [50, 50], 1], ["f f f f c", [50, 50], 1], ["f f f f c r4 r14", [50, 50], 1], ["c f f f r40 f", [50, 50], 0], ["c f f f r4 f", [33, 34, 33], 0], ["f f f r2.5 f", [33, 33, 33], 0]])
+test("two even shares count unless somebody limped before the raise, and nothing counts with a limper in the pot or blind against blind (several-in and alone.test.mjs)", () => {
+  for (const [line, f, n] of [["f f f", [50, 50], 1], ["", [50, 50], 1], ["f f f f c", [50, 50], 0], ["f f f f c r4 r14", [50, 50], 0], ["c f f f r40 f", [50, 50], 0], ["c f f f r4 f", [33, 34, 33], 0], ["f f f r2.5 f", [33, 33, 33], 0]])
     assert.equal(kept([at("h4", line, f)]).length, n, `${line} ${f}`);
 });
 test("a limper who called the player's raise: their range was a guess as well", () => {
@@ -48,7 +48,7 @@ test("the table's running totals leave the same answers out, once", async () => 
   const was = JSON.stringify(sessions);
   const stats = { hands: 20, won: 10, evLost: 7.5, graded: 4, mistakes: 3, ungraded: 1, by: { best: 1, mistake: 2, blunder: 1 } };
   const now = cleaned(stats, sessions, { n: 6, kind: "mix" });
-  assert.deepEqual(now, { ...stats, evLost: 3.5, graded: 2, mistakes: 2, ungraded: 3, by: { best: 0, mistake: 2, blunder: 0 }, clean: 6 });
+  assert.deepEqual(now, { ...stats, evLost: 3.5, graded: 2, mistakes: 2, ungraded: 3, by: { best: 0, mistake: 2, blunder: 0 }, clean: 7, rough: 1 });
   assert.equal(cleaned(now, sessions, { n: 6, kind: "mix" }), now, "not taken off twice");
   assert.equal(lifetime(sessions).evLost, 12.5, "an answer the app was not sure of never went into the total");
   assert.equal(JSON.stringify(sessions), was);
@@ -56,12 +56,12 @@ test("the table's running totals leave the same answers out, once", async () => 
   const bb = (r, g) => at("d1", `f f f ${r} f`, [84, 0, 16], { l: 0, g });
   const three = { start: 4, play: play({}), hands: [bb("r3", "mistake"), bb("r2.5", "mistake"), bb("r2", "best")] };
   const old = { ...now, hands: 30, graded: 5, mistakes: 4, by: { best: 1, mistake: 4, blunder: 0 }, clean: 2 };
-  assert.deepEqual(cleaned(old, [...sessions, three], { n: 6, kind: "mix" }), { ...old, graded: 3, mistakes: 3, ungraded: 5, by: { best: 0, mistake: 3, blunder: 0 }, clean: 6 });
+  assert.deepEqual(cleaned(old, [...sessions, three], { n: 6, kind: "mix" }), { ...old, graded: 3, mistakes: 3, ungraded: 5, by: { best: 0, mistake: 3, blunder: 0 }, clean: 7, rough: 3 });
   // Those from before the first player's first bet had a line of its own (LEAD), and hj-bb3 lost its grades (SHUT), lose both kinds, once.
   const flop = (k, o) => ({ t: 1, d: "play", k, s: 1, c: [0, 5], off: 0.001, ac: 0.015, a: 1, acts: ["x", "b1.81"], f: [99, 1], e: [1, 0.9], g: "inaccuracy", l: 0.1, pot: 5.5, x: { hand: "e1" }, ...o });
   const four = { start: 5, play: play({}), hands: [flop("f:f-f-f-r2.5-f-c:100:Kd8c5h|"), flop("f:f-r2.5-f-f-f-r10-c:100:Kd8c5h|0", { l: 4, pot: 20.5, g: "blunder" }), flop("f:f-f-f-r2.5-f-c:100:Kd8c5h|0", { l: 0.3 })] };
   const done = cleaned({ hands: 10, won: 0, evLost: 4.4, graded: 3, mistakes: 1, ungraded: 0, by: { inaccuracy: 2, blunder: 1 }, clean: 4 }, [four], { n: 6, kind: "mix" });
-  assert.deepEqual([done.graded, done.ungraded, done.evLost, done.mistakes, done.by, done.clean], [1, 2, 0.3, 0, { inaccuracy: 1, blunder: 0 }, 6]);
+  assert.deepEqual([done.graded, done.ungraded, done.evLost, done.mistakes, done.by, done.clean], [1, 2, 0.3, 0, { inaccuracy: 1, blunder: 0 }, 7]);
   // A guess at another table is not taken off this one.
   assert.equal(cleaned({ ...stats, hands: 10, graded: 1, evLost: 2 }, [{ ...one, start: 9 }, two], { n: 6, kind: "mix" }).evLost, 2);
   assert.equal(cleaned(stats, sessions, { n: 4, kind: "mix" }).evLost, 7.5);

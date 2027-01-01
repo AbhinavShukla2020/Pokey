@@ -4,6 +4,7 @@
 // with a percent sign, or a word the player may not know. Called by claims.mjs and pre-claims.mjs for every choice of every decision.
 import fs from "node:fs";
 import { cards as C, load, model } from "./app.mjs";
+import { ALONE, aloneIs } from "./alone-claims.mjs";
 import * as pre from "./pre-rules.mjs";
 import { afterLead } from "./after-lead.mjs";
 import { asCall } from "./as-call.mjs";
@@ -1278,7 +1279,7 @@ const PRE_TIPS = [
   ["plain rule: looks good", /^A hand that only looks good is a fold/, (t, d) => t.does === "f" && t.raise.eq < 0.505 && looks(d)],
   ["plain rule: a fold is free", /^Folding a weak hand costs you nothing/, (t, d) => t.does === "f" && !t.foe && t.raise.eq < 0.505 && !looks(d)],
   ["plain rule: glad of a call", /^Raise the hands that are happy to be called|^Before you raise, ask which hands go on, and whether yours beats/, (t, d, m) => t.does === "r" && (t.raise.eq > 0.494 || /^Before/.test(m))],
-  ["plain rule: a fold", /^Before you look at your own cards, ask what the raiser|^The hands that cost the most are those|^A cheap call is not a good call by itself/, (t, d, m) => !!t.foe && (!/the raiser/.test(m) || t.raised) && (t.does === "f" || !t.raise || (["odd raiser", "several in"].includes(d.unsure) && /the raiser/.test(m)))],
+  ["plain rule: a fold", /^Before you look at your own cards, ask what the raiser|^The hands that cost the most are those|^A cheap call is not a good call by itself/, (t, d, m) => !!t.foe && (!/the raiser/.test(m) || t.raised) && (t.does === "f" || !t.raise || (["odd raiser", "several in", "alone"].includes(d.unsure) && /the raiser/.test(m)))],
   ["plain rule: a call", /^Call with hands that can flop something|^Too good to fold and not good enough to raise/, (t) => t.does === "c"],
   ["plain rule: an odd entry", /^One odd entry/, (t, d) => t.odd.length > 0 || t.doubt(d)],
   ["plain rule: the last bet", /^When a call ends the betting, ask how often/, (t) => t.closed],
@@ -1575,7 +1576,8 @@ function run(rules, text, ...how) {
   if (PLAYS.test(text)) return { kind: "plain: a call that needs good play", ok: paysWithPlay(how[1]), text };
   if (/^We checked the big blind's answers for raises to 2, 2\.5 and 3 bb, not for this size/.test(text)) return { kind: "plain: another raise than those checked", ok: how[1].line?.length === how[1].seats.length - 1 && how[1].line.filter((t) => t !== "f").length === 1 && !how[1].line.some((t) => LISTS[t]), text };
   if (/^With a limper or a caller in the pot before the flop, our charts are only a rough guide\./.test(text)) return { kind: "plain: a limper or a caller before the flop", ok: !how[1].street && how[1].line?.includes("c") && how[1].line.findIndex((t) => t !== "f") !== how[1].seats.length - 2 };
-  if (/^Trained again, our solver often answers differently\.$|^So nothing is graded here\.$/.test(text)) return { kind: "plain: a limper or a caller before the flop", ok: !how[1].street && how[1].line?.includes("c") };
+  if (ALONE.test(text)) return { kind: "plain: a grade that rests on our chart alone", ok: aloneIs(text, how[1]), text };
+  if (/^Trained again, our solver often answers differently\.$|^So nothing is graded here\.$/.test(text)) return { kind: "plain: nothing is graded before the flop", ok: !how[1].street && !how[1].acts.some((_, i) => model.counts(model.grade(how[1], i))), text };
   if (/^Our small blind raises an odd mix of hands/.test(text)) return { kind: "plain: an odd raiser", ok: how[1].line?.length >= 5 && how[1].line.slice(0, -1).every((t) => t === "f") && /^r/.test(how[1].line.at(-1)) && how[1].line.length === how[1].seats.length - 1, text };
   const wrong = WRONG.exec(text);
   if (wrong) return { kind: "plain: the verdict", ok: calledWrong(wrong, how[1], how.at(-1)), text };

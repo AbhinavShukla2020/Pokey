@@ -24,7 +24,7 @@ export const GOALS = [
   // Turn and river drills by decision (late-drills.js).
   { id: "late", name: "Turn and river", find: "bluff catch call fold barrel give up thin value medium hand how much size sizes sizing bet too small too big", has: () => false, more: () => (!D.noFlops() && !narrow() && D.lateDrills()) || [], foot: () => lateBack() && !narrow() && h("p.soft", lateBack()) },
   { id: "multi", name: "Three or more players", find: "pots multiway callers live", has: (d) => d.multi },
-  { id: "deep", name: "Big pots, short stacks", find: "all-in stack depth", has: ONLY("3bet-pots", "4bet-pots", "short") },
+  { id: "deep", name: "Big pots", find: "all-in 3-bet 4-bet", has: ONLY("3bet-pots", "4bet-pots", "short") },
 ];
 
 /** Kept while this visit lasts. */
