@@ -78,7 +78,7 @@ Counted by the program for the real ranges of each source (Kd7h6s, nothing solve
 
 (Lowest and highest of the six sources.) Of 16 GB about 7 are free when the user's programs and other helpers stand still; today 11 of 12 GB of swap were in use.
 
-- **Tonight: UTG, then HJ**, without flops of three suits and no pair. Those are 32% of all flops. They are in no result, so **they stay out whatever comes**. For a reading about the pot as a whole they would have to be solved on a bigger machine; 12 are drawn and named for that (`rainbow`).
+- **First HJ, then UTG** (order changed on January 1, before any solve: without `x` HJ stands at about 1.5% in `six.txt`, which is open, UTG at about 2.3%, where only agreement can help), without flops of three suits and no pair. Those are 32% of all flops. They are in no result, so **they stay out whatever comes**. For a reading about the pot as a whole they would have to be solved on a bigger machine; 12 are drawn and named for that (`rainbow`).
 - **CO and BTN: not on this Mac.** CO needs 9 to 10 GB with nothing else running; I do not plan on that.
 - **Smaller forms, and why not:** fewer bet sizes lean by 0.1 to 0.6 bb for whole families of hands (`RANGES-3BB-EXACT.md`), which is more than the grades can bear. One suit only is 5% of flops. The device's own flop solver fits, but it never passed for grades: with it a miss would show something, a pass nothing. For BTN, whose grades stay on, that is the one honest thing to do here: a search for a fault, with our own ranges as a control, no verdict "passes".
 
@@ -88,7 +88,7 @@ Being measured: one solve, one thread. To follow before anything starts.
 
 ## Running it
 
-RUN is a new folder in `bot/data/deep-runs`, laid out as in `FOURBET-AGREE.md`: `ranges.json` is that of `late-ranges-2027-01-01`, `queue/` has `queue.py` and `list.json` of `blind-calls`, `library` and `preflop.bin` of the 3-bet queue. The list does a flop with all its six sources, then the next; UTG first.
+RUN is a new folder in `bot/data/deep-runs`, laid out as in `FOURBET-AGREE.md`: `ranges.json` is that of `late-ranges-2027-01-01`, `queue/` has `queue.py` and `list.json` of `blind-calls`, `library` and `preflop.bin` of the 3-bet queue. The list does a flop with all its six sources, then the next; HJ first.
 
     python3 RUN/queue/queue.py RUN/queue/list.json --stored FLOPS --lock LOCK --threads 5 --max-gb 14 --check
     python3 RUN/queue/queue.py RUN/queue/list.json --stored FLOPS --lock LOCK --threads 5 --max-gb 14
