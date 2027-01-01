@@ -119,16 +119,16 @@ No other line is tried. Marks turned by GTOpen beyond its error are listed by na
 
 Counted by the program for these ranges, nothing solved: BTN 2.8 GB, UTG 2.3 to 2.4, the others between. With all hands of the opener kept as well, for first in, 3.9 GB; that is done for BTN only. **This fits the Mac beside other work**, with 5 GB free as the line for starting.
 
-Time is **not measured**. From `PREFLOP-EXACT.md` (58 s for UTG at 1.2 GB, 110 s for BTN at 2.0 GB, one thread, same goal) by the size of the tables:
+**One solve was measured** (January 1, 15:05, BTN, our ranges, Jh7s4s, 4 threads, `nice` 15): 398 seconds, to 0.37% of the pot, 2.5 GB at its peak (the program had counted 3.9). Load 28 at the start and 23 at the end, 4.6 GB free, 12 of 13 GB of swap in use. It had 233 seconds of processor time for the work itself and 241 more in the system, most likely for moving memory about: so on average little more than one core. December's times gave 214 seconds for the work; the guess was 9% low.
 
-| | Solves | Processor | 5 threads, quiet Mac | 4 threads |
+| | Solves | Processor | Quiet Mac, 4 to 5 threads | Mac as busy as at 15:05 |
 |---|---|---|---|---|
-| BTN, 2.5 bb, with first in | 168 | 10 h | 2.2 h | 2.8 h |
-| CO, HJ, UTG, 2.5 bb | 504 | 17 h | 3.9 h | 4.8 h |
-| **2.5 bb in all** | **672** | **27 h** | **about 6 h** | **about 7.5 h** |
-| 3 bb, then 2 bb, six sources each | 576 each | 20 h each | 4.5 h each | 5.5 h each |
+| BTN, 2.5 bb, with first in | 168 | 11 h | 2.5 to 3.5 h | 19 h |
+| CO, HJ, UTG, 2.5 bb | 504 | 19 h | 4.5 to 6 h | 32 h |
+| **2.5 bb in all** | **672** | **30 h** | **7 to 9 h** | **50 h** |
+| 3 bb, then 2 bb, six sources each | 576 each | 22 h each | 5 to 7 h each | |
 
-On a Mac as busy as today two to three times that.
+Measured is the processor time of one solve for BTN. The other openers are scaled by December's times, and how well four or five threads share the work on a quiet Mac (70 to 90% is assumed; it has four fast cores) is not measured. One flop and one source: others may take longer.
 
 ## Running it
 
