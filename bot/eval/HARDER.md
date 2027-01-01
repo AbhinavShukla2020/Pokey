@@ -128,3 +128,36 @@ January 1, 2027. `late-pack.mjs prune` takes out of the list what `trainer/late-
 Left: 2,167 of 2,380. No hand is marked, so Hard prefers none of this kind on turns and rivers; what it still does there is to deal few hands that nobody gets wrong. The gain for better players measured above is gone until marked hands have passed.
 
 **Why not all rare hands out**, as was built first: the 275 are the bets with draws and weak hands that keep both answers possible. Without them the kind of hand alone was right in 86% of 50 hands of `turn-probe` on Hard (limit about two thirds), and `first-to-act.test.mjs` failed twice. With them it passes.
+
+# Streets the device solves itself: how large is the error there?
+
+An estimate of January 1, 2027, made after the numbers were seen, and a proposal. Nothing of it is in the app.
+
+Counted from the same solves: the other clear hands at the 615 decisions (about 106,000 marks), each decision alike, in it hands by how often they are held. They were solved to half the distance that a device stops at, so a device is rather worse.
+
+| | false, A | large, A | B (rivers) false / large |
+|---|---|---|---|
+| turn, no bet yet | **3.07% +- 0.43** | 3.07% | |
+| turn, facing a bet | 0.81% +- 0.11 | 0.35% +- 0.08 | |
+| river, no bet yet | 0.29% +- 0.29 | 0.29% | 0.90 +- 0.75 / 0.90 |
+| river, facing a bet | 0.68% +- 0.16 | 0.51% +- 0.15 | 1.14 +- 0.27 / 0.76 +- 0.23 |
+
+Limits 1.5 and 0.3%. The turn with no bet yet misses by far, and there only marks "wrong" are false: 6.1% of them, most of them bets that we price at 4 to 5% of the pot and the finer solve at next to nothing. That may be because it has a bet of a third of the pot and we begin at half; it was not looked into.
+
+**This is not the average turn.** `SIZE-LATE.md` found 0.56% false and 0.18% large on turns that Practice dealt by itself, counting every hand held. Here only hands with a clear answer count, at decisions that were picked because simple players go wrong there. Practice asks for clear hands most of the time, and on Hard for such decisions. So what a player meets lies between the two, on Hard nearer to this one.
+
+**Would a wider margin mend it?** Looked at on two halves of the flops:
+
+| | lines | false | large | marks kept |
+|---|---|---|---|---|
+| turn, no bet yet | wrong from 6% | 1.19 and 1.04% | 1.19 and 1.04% | 73% |
+| | wrong from 8% | 0.40 and 0.40% | 0.40 and 0.40% | 63% |
+| | wrong from 10% | 0.25 and 0.30% | the same, +- 0.2 | 58% |
+| turn, facing a bet | wrong from 6%, right from 30% | 0.19 and 0.19% | 0.07 and 0.13% | 86% |
+| river, facing a bet | wrong from 20%, right from 50% | 0.28 and 0.52% | 0.12 and 0.45% | 82% |
+
+- **Turn facing a bet: yes.** Wrong from 6% and right from 30% keeps both limits on both halves.
+- **Turn with no bet yet: half.** 8% brings false marks far under 1.5% and large ones to 0.4%, not under 0.3. 10% only just, and two marks in five are gone.
+- **Rivers: no.** No line brought the large ones under 0.3% on both halves facing a bet, and B is worse. With no bet yet there are too few flops to say.
+
+**Proposed:** let Practice ask for turns and rivers out of the checked list, and the device's own only where the list has none. For turns the device solves, try "wrong from 8% with no bet yet, from 6% facing a bet, right from 30%", judged on fresh turns before it goes live, and first find out whether a small bet in the device's own menu takes the fault away at its root.
