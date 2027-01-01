@@ -8,7 +8,7 @@
 //   openPlayed(hand)             a chat about this hand that begins with the walk
 //
 // Where a walk stands is read off the turns, and every card keeps what it showed, so both survive a reload.
-import { mixSaid, nearly } from "./close-opens.js";
+import { certainty, mixSaid, nearly } from "./close-opens.js";
 import { ruling } from "./honest.js";
 import { h, ago, fill, pct } from "./util.js";
 import { SEATS, STREETS, counts, mainOf, readAct } from "./model.js";
@@ -187,7 +187,7 @@ function stepCard(q, foot) {
       h("dl.tm-figs", h("div", h("dt", "Pot"), h("dd", q.pot)), q.call && h("div", h("dt", "To call"), h("dd", q.call)))),
     story(q), q.rough && h("p.tm-rough", q.rough),
     h("div.tm-beside", h("div", h("small", "You"), h("b", q.did), share !== null && h("span", `${q.est ? "the estimate" : "the solver"} does this ${share > 0 && share < 0.005 ? "<1%" : pct(share)}`)),
-      h("div", h("small", worded ? "By a more exact check" : q.est ? "Estimate, mostly" : "Solver, mostly"), done ? [h("b", q.l[q.best]), h("span", worded ? q.said[q.best] : `${pct(q.fr[q.best])} of the time`)] : h("b.soft", "No answer"))),
+      h("div", h("small", worded ? certainty(q) : q.est ? "Estimate, mostly" : "Solver, mostly"), done ? [h("b", q.l[q.best]), h("span", worded ? q.said[q.best] : `${pct(q.fr[q.best])} of the time`)] : h("b.soft", "No answer"))),
     done && q.v && h("p.tm-result", h("b", { class: q.v.tone }, q.v.text), num(q.loss) && q.loss >= 0.005 ? `, costs about ${worth(unit, q.loss)}` : ""),
     done && toldActs(acts, shares(q), { ev: settings().showEv && q.ev, chosen: q.a, own: { act: (a) => q.l[acts.indexOf(a)], money: !!unit.cur, say: (e) => worth(unit, e) } }),
     done && reasonBlock(q),

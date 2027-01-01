@@ -91,6 +91,7 @@ export const TIPS = [
   ["rule: the price is the least", /^The price is the least a call needs/, (m, t) => t.does === "f" && t.equity >= t.need - 0.002],
   ["rule: a middle hand just calls", /^A raise folds out the hands you beat/, (m, t) => t.does === "c" && t.raise.eq < 0.455],
   ["rule: equity is not all won", /^Equity is what you would win/, (m, t, d) => !!t.ev && t.ev.call < 0 && t.equity >= t.need && d.hero.seat < d.seats.findIndex((s) => s.name === t.foe)],
+  ["rule: more than the price", /^Equity and price are only the start: a call can also win more money after the flop, or lose more\.$/, (m, t) => !t.closed && !t.ev && (t.priced ?? t.equity) < t.need + 0.002],
   ["rule: hands that win big", /^Some hands seldom win/, (m, t) => !!t.ev && t.ev.call > 0 && t.equity < t.need],
   ["rule: worth the same", /^When two choices are worth the same/, (m, t) => !!t.ev && Math.abs(t.ev.gap) <= 2 * TELL],
   ["rule: the last bet", /^When a call ends the betting/, (m, t) => t.closed],

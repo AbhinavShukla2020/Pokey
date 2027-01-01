@@ -821,10 +821,10 @@ async function around(plan, tree, found, p) {
 }
 /** The share of the simple players (habits.js) whose play has no grade here. */
 const untold = (l) => l.say.filter((x) => l.marks[x.kind] === null).length / l.say.length;
-/** Nobody has bet, and no answer is graded wrong: in a pot where several solutions have to agree that is most hands of whoever acts first, and such a hand asks nothing. */
-const idle = (v, l) => !(v.toCall > 0) && !Object.values(l.marks).includes(false);
+/** No answer is graded wrong: in a pot where several solutions have to agree that is most hands of whoever acts first, and some that face a bet. Such a hand asks nothing. */
+const idle = (l) => !Object.values(l.marks).includes(false);
 /** How often a hand comes that could be dealt there: seldom where the usual wrong play has no grade (untold) or no play is wrong (idle). Counted in test/practice/no-grade.mjs. */
-const telling = (v, l, worth) => (1 - Math.min(1, worth * untold(l))) * (idle(v, l) ? 0.15 : 1);
+const telling = (l, worth) => (1 - Math.min(1, worth * untold(l))) * (idle(l) ? 0.15 : 1);
 /** What the habits make of these hands of one decision: [lookOf()]. `list`: [combo, {freq, ev}]. */
 function looksAt(entry, v, list, whole = false) {
   const p = v.player;
@@ -1013,7 +1013,7 @@ async function postflopDeal(what, opt) {
           x.l = [...x.n.hands].filter(([c, h]) => askable(x.n, h) && x.n.reach[p][c] > top * 0.06 && (!hands || hands(COMBOS[c], x.n.board)) && !opt.avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])));
           x.looks = looksAt(entry, x.n, x.l);
           if (x.n.agree) { // as below, and before a place is chosen: at some of them nearly every hand is like that
-            const keep = x.looks.map((l) => Math.random() < telling(x.n, l, 1.8));
+            const keep = x.looks.map((l) => Math.random() < telling(l, 1.8));
             [x.l, x.looks] = [x.l, x.looks].map((l) => l.filter((_, i) => keep[i]));
           }
           if (picks) {
@@ -1072,7 +1072,7 @@ async function postflopDeal(what, opt) {
       const at = { s: v.street, k: entry.id, n: titleOf(entry, p), p: seatName(entry, p), b: v.board, acts: v.acts, pot: v.pot, ac: margin({ street: v.street, view: v }), tc: Math.min(v.toCall || 0, v.stacks?.[p] ?? Infinity), place: { entry, p, view: v } };
       const w = list.map(([c, h], x) => reach[c] * (hands ? 1 : lv[hard[x]]) * against(opt.tend, v.acts, h.freq) * wanted(opt.tells, at, { cards: COMBOS[c], freq: h.freq, ev: h.ev }));
       // Where several solutions have to agree, a hand whose usual wrong play has no grade comes less often, and so does one that asks nothing.
-      if (v.agree) looksAt(entry, v, list).forEach((l, x) => (w[x] *= telling(v, l, 0.9)));
+      if (v.agree) looksAt(entry, v, list).forEach((l, x) => (w[x] *= telling(l, 0.9)));
       if (!sum(w)) continue;
       const mine = what.both?.pick(looksAt(entry, v, list));
       if (mine) mine.forEach((x, i) => x || (w[i] = 0));
@@ -1095,7 +1095,7 @@ async function postflopDeal(what, opt) {
       const make = async (k) => postDecision(entry, found.steps, [...COMBOS[list[k][0]]].reverse(), await walk(entry, found.steps, p, list[k][0], how), { drill: id, hard: hard[k] });
       const k = draw(w);
       // At some places every hand is like that, so the choice among them changes nothing: then another place is looked for, which costs little on a flop.
-      if (v.agree && passed < 12 && idle(v, looksAt(entry, v, [list[k]])[0]) && Math.random() < 0.85) {
+      if (v.agree && passed < 12 && idle(looksAt(entry, v, [list[k]])[0]) && Math.random() < 0.85) {
         passed++;
         sighted = 0;
         [aim, loose] = atFirst; // what was wanted at first, not what it had come down to at that place

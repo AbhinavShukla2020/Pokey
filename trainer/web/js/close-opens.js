@@ -96,8 +96,8 @@ export function corrected(pf, line) {
   return { ...pf, measured: by, chart: pf.grid, grid: pf.grid.map((q, k) => (q && by[k].turned ? turnedRow(by[k], pf.acts) : q)) };
 }
 
-/** On what a play rests that is not the chart's own. */
-export const byCheck = (q) => (openOf(q)?.from ? "By our own count" : "By a more exact check");
+/** How sure a play is that is not the chart's own, for the line under a verdict. */
+export const certainty = (q) => { const o = openOf(q); return o?.from ? "As far as we can tell" : o?.how === "lean" ? "Probably, not certain" : "Well checked"; };
 export const UNCHECKED = "not checked";
 /** What a turned row says of its 3-bet: only counted roughly, or not at all. */
 const ROUGHLY = [UNCHECKED, "worse", "not sure", "good too"];
@@ -142,10 +142,10 @@ export function openSay(o) {
   if (o.bb) return sayBB(o);
   const [me, other] = [ING[o.side], ING[otherOf(o)]];
   if (o.how === "lean") return `${cap(me)} is probably a little better here, and ${other} costs next to nothing.`;
-  if (eitherWay(o)) return "Either way is fine here: as far as we can measure, raising and folding come out about the same.";
-  if (o.how === "even") return `This one is close: our chart always ${o.side}s it, but as far as we can measure, ${other} costs next to nothing.`;
-  if (unsure(o)) return `Not sure: our chart ${o.side}s this hand more often but does both, and we could not measure it exactly enough to say which is better.`;
-  if (o.how === "rough") return `The ${o.side} is the play to learn here, though we could not measure this hand exactly enough to call the ${otherOf(o)} wrong.`;
+  if (eitherWay(o)) return "Either way is fine here: raising and folding come out about the same.";
+  if (o.how === "even") return `This one is close: a ${o.side} is the usual play, but ${other} costs next to nothing.`;
+  if (unsure(o)) return `Not sure: a ${o.side} is the more usual play, but which of the two is better is not known.`;
+  if (o.how === "rough") return `The ${o.side} is the play to learn here, but that is not sure enough to call the ${otherOf(o)} wrong.`;
   return "";
 }
 export function closeness(q, i) {
@@ -163,7 +163,7 @@ export function closeness(q, i) {
 }
 export const tooClose = (q, i) => closeness(q, i)?.v === "close";
 export const tiedBy = (q, i) => { const c = closeness(q, i); return !!c && !c.right && (c.rough ? "rough" : true); };
-export const nearWord = (q, i) => { const c = closeness(q, i); return !c ? "" : c.right ? "the better play by a more exact check" : c.rough ? "not measured well enough to call wrong" : "too close to call wrong"; };
+export const nearWord = (q, i) => { const c = closeness(q, i); return !c ? "" : c.right ? "the better play" : c.rough ? "not measured well enough to call wrong" : "too close to call wrong"; };
 /** What a look back says of `n` such choices, after the mistakes. */
 export const againstChart = (n) => (!n ? "" : ` ${n === 1 ? "One choice before the flop was" : `${n} choices before the flop were`} against the chart, but too close to call wrong.`);
 /** The same where a grade is at hand: for a choice left ungraded for that reason, and one graded wrong before that was so. */

@@ -104,7 +104,7 @@ export const GRADES = {
 /** What the screen calls a grade. `tied`: ungraded because the hand is too close to call (true) or not measured well enough ("rough"), not because the answer is in doubt. */
 export const labelOf = (g) => (g.size?.mark === "wrong" || g.wrongSize ? "Wrong size" : g.under ? "Not graded" : g.anySize ? "Right play, size open" : g.open ? "Not marked" : g.hint ? "Estimate" : g.shut ? "Not graded" : g.tied === "rough" ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
 /** Why such a choice has no grade, inside a sentence. */
-export const tieSay = (g) => (g.tied === "rough" ? "we could not measure this hand well enough to call that wrong" : "it is too close to call wrong");
+export const tieSay = (g) => (g.tied === "rough" ? "this hand is not known well enough to call that wrong" : "it is too close to call wrong");
 /**
  * A turn or river after a flop that is not stored. Before the flop the ranges are the charts' own; what the flop betting makes of them is then only
  * worked out by a rule of the table engine. On 235 rivers a third of the marks "wrong" given from such ranges were false, against 6% after a stored
