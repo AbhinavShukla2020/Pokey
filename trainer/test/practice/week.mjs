@@ -9,8 +9,8 @@ process.argv.length = 2;
 process.argv.push("mix", "0", seed); // no-grade.mjs is asked for its players only
 process.env.PLAYERS_ONLY = "1";
 const { chances, load, stop, seeded } = await import("./no-grade.mjs");
-const names = ["drills.js", "mix.js", "cards.js", "model.js", "habits.js", "leaks.js", "store.js", "daily.js", "why.js", "low-stakes.js", "review-cards.js", "size-mark.js", "util.js", "range-spots.js", "next.js", "trust.js", "guessed-answers.js", "range-questions.js", "flop-pool.js"];
-const [D, X, C, M, H, L, store, Y, W, low, R, Z, U, , N, T, G, Q, F] = await Promise.all(names.map(load));
+const names = ["drills.js", "mix.js", "cards.js", "model.js", "habits.js", "leaks.js", "store.js", "daily.js", "why.js", "low-stakes.js", "review-cards.js", "size-mark.js", "util.js", "range-spots.js", "next.js", "trust.js", "guessed-answers.js", "range-questions.js", "flop-pool.js", "told.js"];
+const [D, X, C, M, H, L, store, Y, W, low, R, Z, U, , N, T, G, Q, F, O] = await Promise.all(names.map(load));
 
 /* the clock */
 const real = Date.now;
@@ -69,7 +69,7 @@ async function answer(d, run, more) {
   })();
   const pot = d.multi ? "multi" : d.street ? d.entry?.pot_type || "?" : "pre";
   rows.push({ day: run.day, src: run.mode, why: more.why || "", drill: d.drill, s: d.street, f: +(d.toCall > 0), pot, k: d.key, c: C.names(d.hero.cards), cls: C.className(C.classOf(...d.hero.cards)), flop: d.board?.length > 2 ? F.canon(flopName(d.board)) : "",
-    board: (d.board || []).map(C.name).join(""), kind: L.handKind({ s: d.street, c: d.hero.cards, b: d.board || [] }), code: words.code, tip: words.tip || "", say: first(words.text), bad: words.bad, title: d.title,
+    board: (d.board || []).map(C.name).join(""), kind: L.handKind({ s: d.street, c: d.hero.cards, b: d.board || [] }), code: words.code, tip: words.tip && !O.restsRule(d, words.tip, M.counts(g) && g.score < 100) ? words.tip : "", say: first(words.text), bad: words.bad, title: d.title,
     graded: +M.counts(g), right: M.counts(g) ? +(g.score === 100) : null, none: +!marks.includes(false), ungraded: +marks.every((x) => x === null), trivial: +!!l.trivial, hard: +!!l.hard, loss: g.loss });
   if (!(d.proxy || d.rough)) {
     const known = Z.wrongSize(g) ? M.GRADES[g.grade].score : g.score;
