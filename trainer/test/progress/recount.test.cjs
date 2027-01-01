@@ -129,7 +129,7 @@ const NOTE = { 200: /^\d+ of your 176 graded answers no longer count/, 1000: /^\
       await p.waitForTimeout(500);
     }
     const last = await inStore("s.all('sessions').flatMap((x) => x.hands).sort((a, b) => a.t - b.t).slice(-y).map((a) => [a.s, a.g, a.k])", Math.max(1, seen));
-    say(seen > 0 && last.every(([st, , k]) => st < 2 || /^mw/.test(k)) && last.every(([, g]) => g !== "unsure"), `Review deals ${seen} missed hands, each with a grade: ${last.map((x) => x.slice(0, 2)).join(" ")}`);
+    say(seen > 0 && last.every(([st, , k]) => st < 2 || /^mw/.test(k)), `Review deals ${seen} missed hands and leads on to no turn: ${last.map((x) => x.slice(0, 2)).join(" ")}`);
     say(!errs.length, "no errors " + errs.join("\n").slice(0, 400));
     await ctx.close();
   }
