@@ -92,3 +92,33 @@ the heads of the same flops. Other sources hold up to 1.7 times the hands.
 ## If a pot passes
 Only its flops with all five voters are dealt, only flop decisions are graded, by this rule. The six new flops have to be stored in the app. `trainer/agree.mjs` takes only names that end in 3 today, and `trust.js` has no such gate for the drill on 4-bet pots: both need a change then, and not before.
 Other 4-bet pots (BTN against SB, CO against the blinds, and so on) would each need twelve new flops and a test of their own.
+
+## Result, January 1, 2027
+
+156 of 156 solves done, none given up. `judge.py` was run once.
+
+```
+kind     judge  turned large false graded unseen
+btn-bb4  next      1.11   0.63   0.63  47.67   0.04 12 flops
+  stored           1.50   1.24   1.18  46.29   0.00 6 flops, no verdict
+  new              0.72   0.02   0.08  49.05   0.07 6 flops, no verdict
+btn-bb4  gtopen    2.51   0.73   1.87  47.67   0.42 12 flops
+  stored           2.11   0.35   2.01  46.29   0.00 6 flops, no verdict
+  new              2.90   1.12   1.72  49.05   0.84 6 flops, no verdict
+  both judges, turned: 1.81 +-0.54, limit 1.5
+  both judges, large: 0.68 +-0.29, limit 0.3
+  btn-bb4: FAILS
+co-btn4  next      1.26   0.21   0.56  58.35   0.29 12 flops
+  stored           1.19   0.32   0.82  59.80   0.54 6 flops, no verdict
+  new              1.33   0.09   0.29  56.91   0.03 6 flops, no verdict
+co-btn4  gtopen    1.21   0.08   0.17  58.35   0.08 12 flops
+  stored           1.36   0.07   0.07  59.80   0.06 6 flops, no verdict
+  new              1.05   0.09   0.27  56.91   0.10 6 flops, no verdict
+  both judges, turned: 1.23 +-0.18, limit 1.5
+  both judges, large: 0.14 +-0.05, limit 0.3
+  co-btn4: PASSES
+```
+
+- **`co-btn4` passes**: the cutoff opens to 2.5 bb, the button 3-bets, the cutoff 4-bets and is called. Turned 1.26% and 1.21%, mean 1.23 + 0.18 (limit 1.5); large 0.14 + 0.05 (limit 0.3); 58% of the plays graded. Its flops may be dealt, by the rule above and no other.
+- **`btn-bb4` fails**: 2.51% turned against `gtopen`, large 0.63% and 0.73%. It stays closed. No second rule is tried on these flops.
+- A narrow pass: 1.41% with the margin, where the limit is 1.5%.
