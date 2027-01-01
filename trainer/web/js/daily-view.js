@@ -6,6 +6,7 @@
 //
 // With an account the answers go to the server when the tenth is given, and only then does it hand out those of the others (server/src/daily.js). They are not stored on this side.
 // practice.js opens it (mode "daily10") and lends its words; the hands and the rows of a result are those of challenge-view.js.
+import { keptSize } from "./size-mark.js";
 import { day, h, fill, toast, troubleSay } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
@@ -119,7 +120,7 @@ export function startDaily10(el, { words, review, keep, exit }) {
     const out = LENGTH - own.left;
     const wrong = doc.hands.filter(missed);
     const sized = doc.hands.filter((a) => a.sz);
-    const judged = sized.filter((a) => a.sz !== "u");
+    const judged = sized.filter((a) => keptSize(a) !== "u");
     const score = (t, s, small) => s.n > 0 && h("tr", h("th", { scope: "row" }, t, h("small", small)), h("td.num", h("b", String(s.mine)), ` of ${s.n}`), who && h("td.num", h("b", String(s.theirs)), ` of ${s.n}`));
     const people = h("div.cg-part");
     const verdict = who && (x.winner === "me" ? `You did better than ${who.name}.` : x.winner === "them" ? `${who.name} did better.` : x.winner === "level" ? `Level with ${who.name}.` : "Too few hands to compare.");
