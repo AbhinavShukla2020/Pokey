@@ -48,6 +48,14 @@ After the flop, one opponent. "Measured" means: the opponent was held to the ass
 Behind `bigger`, `value` and `thin` on the river, with one pair, stands "If they raise, fold" where good players' raise could still be called (the hand wins 28% against it or more) and that of somebody
 who seldom raises light could not (under 20%). It rests on the same assumption as `fold to a raise` and was not measured on its own.
 
+On flops of 3-bet pots, for the one who called the reraise (January 1, 2027). The bets of the other player are weighed anew: jacks or better, AK and AQ suited stay as they are, and of all other
+hands four in ten are left. Nothing is solved again. **Not measured**, like the rules before the flop: `low-measure.mjs` has to solve turns for it, and that was not run.
+
+| Rule | When | Advice |
+|---|---|---|
+| `fold to a reraiser` | One pair or less without a draw, the solver's call earns under a tenth of the pot, and the hand then falls 4 points or more short of the price. Or the solver folds | Fold against anybody who seldom reraises. Or play it like the solver |
+| `call a reraiser` | One pair that keeps the price by 5 points even then | Play it like the solver |
+
 Words, not rules: "worse pairs" is said only where pairs are among the worse hands that may pay, else "worse hands". Where a bet is fine and only
 its size is wrong, the note speaks of "this size", and where the player's bet was bigger than the advised one, it adds "but not this big".
 Where another kind of play is worth as much to the solver, up to 1% of the pot, "Play it like the solver" would say nothing. There the note begins

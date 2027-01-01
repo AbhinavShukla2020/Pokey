@@ -457,7 +457,7 @@ export async function* sample(dir, step = 1, only) {
 export const show = (d) => `${d.title} | ${C.prettyAll(d.hero.cards)} on ${C.prettyAll(d.board)} (${C.read(d.hero.cards, d.board).label}) | pot ${d.pot.toFixed(1)}, to call ${d.toCall.toFixed(1)} | ${d.key}\n   ${d.acts.map((a, i) => `${model.actLabel(a, { pot: d.pot })} ${Math.round(d.freq[i] * 100)}% (${d.ev[i].toFixed(2)})`).join(", ")}`;
 
 const { why } = await load("why.js");
-const { plainPost } = await import("./plain-claims.mjs");
+const { atBest, plainPost } = await import("./plain-claims.mjs");
 const { reasons } = await load("tutor-why.js");
 const { reasonsFor, purpose, blocks } = await load("study-why.js");
 /** Everything said about one decision, judged: {w: why(), r: [{kind, ok, text}]}. `full` adds Study's and the tutor's sentences. */
@@ -475,7 +475,7 @@ export async function verdicts(d, t, full = true) {
     const size = /^The right idea at/.test(x.lines[0]);
     if (size) r.push({ kind: "size", ok: !sizeFault(x.lines[0], t, d, i), text: x.lines[0] }, ...judge([/^First decide/.test(x.tip) && x.tip], t, d, TIPS));
     const same = kind(d.acts[i]) === t.does; // another size of the same idea is compared with the next idea, like the best one
-    const other = { ...t, gap: size ? 1 : same ? t.gap : (d.ev[t.at] - d.ev[i]) / t.pot, picked: i, ...(!size && !same && { low: d.street > 1 && !d.limits && d.freq[i] < 0.15 ? 0.009 / t.pot : t.noise }) };
+    const other = { ...t, gap: size ? 1 : same ? t.gap : (d.ev[t.at] - d.ev[atBest(d, t, i)]) / t.pot, picked: atBest(d, t, i), ...(!size && !same && { low: d.street > 1 && !d.limits && d.freq[i] < 0.15 ? 0.009 / t.pot : t.noise }) };
     for (const y of [...judge(size ? [] : x.lines.slice(0, 1), other, d, REASONS), ...judge(x.lines.slice(1), other, d), ...(size ? [] : judge([x.tip], other, d, TIPS))]) if (y.ok !== T) r.push({ ...y, kind: `${y.kind} (another choice)` });
   }
   // The same without figures (plain.js): each sentence for each choice, held against the solution by plain-claims.mjs.

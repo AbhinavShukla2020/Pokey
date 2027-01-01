@@ -38,6 +38,9 @@ const RULES = [
   ["fold to a raise", face({ raised: true, street: 1, size: 0.4 }), 0, /^Fold more often. A raise on the flop/],
   ["call", face({ equity2: 0.6 }), 1, /But with your [a-z ]+ you still win often enough\./],
   ["fold", face({ main: 0 }), 0, /like the solver/],
+  ["fold to a reraiser", face({ street: 1, size: 0.33, tight: 0.25 }), 0, /^Fold your top pair against anybody who seldom reraises/],
+  ["fold to a reraiser", face({ street: 1, size: 0.33, tight: 0.25, main: 0 }), 0, /like the solver/],
+  ["call a reraiser", face({ street: 1, size: 0.33, tight: 0.5 }), 1, /you still win often enough for this price\./],
   ["raise limpers", pre({ limps: true, called: 0.6 }), 1, /^Raise bigger/],
   ["open less", pre({ first: true, light: true, live: false }), 0, /^With loose callers behind, fold K9o/],
   ["open bigger", pre({ first: true, hand: "AKs" }), 1, /^Raise bigger with AKs, not with more hands/],
@@ -55,6 +58,11 @@ test("with three of a kind on the board a bluff raise is not said to meet somebo
   const f = { main: 2, ev: [0, -1, 0.5], bets: [null, null, bet(2, 3, 0, { aim: "bluff" })] };
   assert.match(low.adviceOf(face(f)).say, /do not fold a pair/);
   assert.match(low.adviceOf(face({ ...f, trips: true })).say, /often call anyway/);
+});
+
+test("a tight reraiser changes nothing for draws, strong hands, clear calls and hands near the price", () => {
+  const f = { street: 1, size: 0.33, tight: 0.25 };
+  for (const more of [{ draw: "flush draw" }, { group: 6 }, { ev: [0, 2, 0] }, { tight: 0.31 }]) assert.notEqual(low.adviceOf(face({ ...f, ...more }))?.rule, "fold to a reraiser");
 });
 
 test("a thin river bet comes with what to do when it is raised, only where that changes something", () => {

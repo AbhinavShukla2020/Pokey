@@ -261,6 +261,8 @@ function rule(d, x, did, pass) {
   let l = near.length ? near : x.deep && speaks(x.deep) ? [...rules(d, x.deep), ...(x.late ? [] : closeRules(d, x))] : rules(d, x);
   // Whoever has just folded a hand that should call is not told how much a big bet asks for: that would be one more reason to fold.
   if (did === "fold") l = l.filter(([id]) => !["dear", "draw not sure"].includes(id));
+  const three = threeRules(d, x);
+  if (three.length) l = [...three, ...l.slice(0, 2)];
   if (pass) l = [["let them bet", "The other player raised or bet last and you act first: check nearly everything to them, and decide once they have bet."], ...l];
   return told(d, `plain ${x.code}`, l.length ? l : [["reason odd", "Not every choice has a simple reason. Keep to the usual rule, and do not make up a story for one hand."]])[1];
 }
@@ -381,11 +383,13 @@ function post(d, i, opt) {
   const pass = !up && best.t === "x" && !/uncertain/.test(said) && !["size", "only", "none", "clear"].includes(x.code) ? passSay(d, m) : "";
   if (pass) main = main.replace(/ (?:Check and see what the next card brings|A check keeps the pot small and keeps you in the hand|So a bet gains nothing\. Check and keep the pot small)\.$/, "");
   const late = pass || up ? null : story2(d, m, x);
-  const more = pass || late || (up ? "" : idea(d, m, x, b, said));
+  const three = pass || late || up || / uncertain/.test(said) ? null : reraisedPot(d, m, x, b, did);
+  const more = pass || late || three?.text || (up ? "" : idea(d, m, x, b, said));
   // Who holds the strong hands comes before the reason that rests on it; what to watch for comes after.
-  const first = !!pass || !!late || (/very strong/.test(more) && !near);
-  const body = /Folding throws|It throws/.test(slip) ? main.replace(/, so folding would give up .*?\./, ".") : main;
-  const full = more && slip.length + body.length + more.length < (idea1 ? ROOM : pass || late ? 340 : 300) ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
+  const first = !!pass || !!late || (three ? three.first && !near : /very strong/.test(more) && !near);
+  let body = /Folding throws|It throws/.test(slip) ? main.replace(/, so folding would give up .*?\./, ".") : main;
+  if (threeBet(d)) for (const re of PLAIN3) if (slip.length + body.length + more.length >= (!three ? 380 : idea1 ? ROOM : 320) && body.replace(re, "").trim()) body = body.replace(re, "").trim();
+  const full = more && slip.length + body.length + more.length < (idea1 ? ROOM : pass || late ? 340 : three ? 320 : 300) ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
   // Too long for a phone: the remark on one card of the hand goes first, then what the grade above says as well, then what holds for most close calls.
   const text = [/ Your [^.:]* works against you here: [^.]*\./, / That is too seldom to call it right, and it loses too little to call it wrong, so it gets no grade\./, / What makes it close: more bets can follow\./].reduce((t, r) => (t.length > 420 ? t.replace(r, "") : t), full);
   return text ? { text, tip: up || (x.code === "raiseCosts" && did === "raise") ? told(d, "plain raise", RAISED[kindOf(best)])[1] : stack && near ? "When a bet is right, the size still has to be. Ask which worse hands pay this much, and what you risk for it." : known?.tip ? known.tip : beaten ? "On the river a good hand bets to be called by worse ones. When most calls come from better hands, check." : (x.code === "size" && sizeLine(d, x.top, i)?.tip) || rule(d, x, did, pass && !near), code: x.code } : null;
@@ -640,9 +644,9 @@ export function tempts(said) {
   return / but |^for this one bet|^right now/.test(` ${fact.split(/(?<=\.) /)[0]}`) || /^for this one bet|^right now/.test(fact) ? `${so}. ${cap(fact)}` : `${so}, but ${fact}`;
 }
 /** Sentences that teach by themselves, the most telling first: what a plain hand keeps in view. */
-const TELLS = [/^Ask who calls a bet/, /^What speaks against a (?:bet|raise)/, /^If you bet, (?:the worse|most of)/, /^(?:So a bet needs|A raise would need) /, /^Worse hands.* will still pay you/, /^What the bet earns over a check/, /^A bet can win the pot now/, /^Raise, and worse/, /^When somebody goes on after/,
+const TELLS = [/ reraised before the flop, so /, /^(?:You do not have to raise to get all|Most of your hands bet |A reraise before the flop does not|You have more of the big pairs|\S+ called your reraise)/, / on the turn (?:puts|leaves) you /, /^Ask who calls a bet/, /^What speaks against a (?:bet|raise)/, /^If you bet, (?:the worse|most of)/, /^(?:So a bet needs|A raise would need) /, /^Worse hands.* will still pay you/, /^What the bet earns over a check/, /^A bet can win the pot now/, /^Raise, and worse/, /^When somebody goes on after/,
   /^The price looks fair, but/, /too, the other card is usually better/, /^Pair your /, /^(?:On the price alone|You get a fair price|The price is not the problem)/, /^Two cards of one suit are not enough/, /is ahead of all the hands without a pair/, /makes three of a kind on about/, /^Both cards are/, / still the favourite\./, /so often that the raise makes money right there/,
-  /players still have to act behind you, and/, /^When it is called you win less/, /^A raise can win /, /^But more bets are coming/, /^There is no hurry to bet: /, /^You are ahead of many hands that call a bet/, /^You act last, so a check shows/, /^(?:But e|E)nough worse hands /, /^\S+ (?:bets|raises|has bet)[^,]*, and (?:that is|nearly) /, /holds its own against|wins at least as often/, /^Your blind is already in/, /^You put in /, /^Only \S+ cards in the deck/, /^Hardly any of the hands/, /^Your .* (?:is|are) (?:almost always|seldom) /, /offsuit with a wide gap/];
+  /players still have to act behind you, and/, /^When it is called you win less/, /^A raise can win /, /^But (?:more bets are coming|this is not the last bet)/, /^(?:Most of your hands bet |A reraise before the flop does not|You reraised before the flop|You have more of the big pairs|\S+ called your reraise|\S+ reraised before the flop, so)/, / on the turn (?:puts|leaves) you /, /, (?:stay in|let it go): /, /^There is no hurry to bet: /, /^You are ahead of many hands that call a bet/, /^You act last, so a check shows/, /^(?:But e|E)nough worse hands /, /^\S+ (?:bets|raises|has bet)[^,]*, and (?:that is|nearly) /, /holds its own against|wins at least as often/, /^Your blind is already in/, /^You put in /, /^Only \S+ cards in the deck/, /^Hardly any of the hands/, /^Your .* (?:is|are) (?:almost always|seldom) /, /offsuit with a wide gap/];
 /**
  * After a right answer. On a hand that the usual habits get wrong (habits.js) the first words are the play they make and what breaks it here, counted by thought() as if
  * it had been chosen; `lure` says so. On any other hand `short` is the one sentence that tells most, "" where no habit fails and nothing has to be learned: the panel shows that alone and keeps
@@ -766,6 +770,173 @@ function idea(d, m, x, b, said) {
   if (top === "call" && m.last && m.later) l.push(["last", `You act last on the next card too, so you see what ${m.foe} does before you decide.`]);
   return l.length ? told(d, "plain idea", l)[1] : "";
 }
+
+/* ---------- flops of 3-bet pots ---------- */
+
+/** A pot that was raised and reraised before the flop, on a flop, with the stacks that go with it: {pots: how many pots lie behind, by: who reraised}, or null. */
+export function threeBet(d) {
+  const l = d.street === 1 && d.view?.bets ? raisers(d) : [];
+  if (l.length !== 2) return null;
+  const { bets, stacks } = d.view;
+  const pots = Math.min(stacks[0] + bets[0], stacks[1] + bets[1]) / (d.view.pot - bets[0] - bets[1]);
+  return pots > 2.5 && pots < 6.5 ? { pots, by: l[1], mine: l[1] === d.seats[d.hero.seat].name } : null;
+}
+/** How many pots a call of this bet leaves behind. */
+function leftBehind(d) {
+  const c = d.acts.findIndex((a) => a.t === "c");
+  if (c < 0) return null;
+  const { pot, stacks } = d.view.after(c);
+  return Math.min(...stacks) / pot;
+}
+const PARTS = [[0.5, "half"], [2 / 3, "two thirds"], [0.75, "three quarters"]];
+/** What can still follow a call in such a pot, in bets: two of the same part of the pot, or one that takes everything. "" where neither fits. */
+function toCome(d) {
+  const r = threeBet(d) && leftBehind(d);
+  if (!r || r < 0.05) return "";
+  if (r <= 1) return "one more bet can take the whole stack";
+  const f = (Math.sqrt(1 + 2 * r) - 1) / 2; // f of the pot, then f of the bigger one: together r
+  const x = PARTS.find(([y]) => Math.abs(y - f) <= 0.045);
+  return x ? `two more of about ${x[1]} ${x[0] === 0.5 ? "the" : "of the"} pot put all the money in` : "";
+}
+const plural = (r) => `${RANK[r]}${r === 4 ? "es" : "s"}`;
+/** The rank of the player's one pair, or -1. */
+const pairOf = (d) => {
+  const r = read(d.hero.cards, d.board);
+  if (!["underpair", "low pair", "second pair", "top pair", "overpair"].includes(r.cat)) return -1;
+  const [x, y] = d.hero.cards.map(rank);
+  return x === y ? x : Math.max(...[x, y].filter((z) => d.board.some((c) => rank(c) === z)), -1);
+};
+/** How much of the list the hand beats once a card of this rank has come, over all that are left. */
+function onceCome(d, m, r) {
+  const gone = [...d.hero.cards, ...d.board];
+  const l = [0, 1, 2, 3].map((s) => r * 4 + s).filter((c) => !gone.includes(c));
+  return sum(l.map((c) => {
+    const mine = strength([...gone, c]);
+    const them = m.theirs.filter(([x]) => !COMBOS[x].includes(c));
+    return sum(them.map(([x, w]) => (w * (1 + Math.sign(mine - strength([...COMBOS[x], ...d.board, c])))) / 2)) / (W(them) || 1);
+  })) / (l.length || 1);
+}
+/** What the turn has to bring for two cards without a pair and without a strong draw, or for a small pair: counted against the hands that bet here. [id, text] or null. */
+function turnAsks(d, m, top) {
+  const r = read(d.hero.cards, d.board);
+  const o = m.foe;
+  if (!(d.toCall > 0) || raised(d)) return null;
+  const [y, x] = d.hero.cards.map(rank).sort((a, b) => a - b);
+  if (r.cat === "underpair" && x === y && m.beats < 0.75 && !draw(r) && new Set(d.board.map(rank)).size === 3) return ["3bet two cards", `On the turn only the other two ${plural(x)} give you a set.`];
+  if (r.group >= 2 || draw(r) || x === y || d.board.some((c) => [x, y].includes(rank(c)))) return null;
+  const [p, q] = [x, y].map((z) => onceCome(d, m, z));
+  const a = (z) => `${z === 6 || z === 12 ? "an" : "a"} ${RANK[z]}`;
+  if (p >= 0.7 && q <= 0.5) return ["3bet one card", `${cap(a(x))} on the turn puts you ahead of most of what ${o} bets here, but ${a(y)} does not.`];
+  if (top === "fold") return p <= 0.6 && q <= 0.6 ? ["3bet still behind", `Even ${a(x)} or ${a(y)} on the turn leaves you behind many of the hands ${o} bets here.`] : null;
+  return p >= 0.7 && q >= 0.7 ? ["3bet both cards", `${cap(a(x))} or ${a(y)} on the turn puts you ahead of most of what ${o} bets here.`] : null;
+}
+const overpairs = (reach, d) => { const top = Math.max(...d.board.map(rank)); return part(reach, d, (r, [a, b]) => rank(a) === rank(b) && rank(a) > top); };
+const part = (reach, d, f) => {
+  let [all, hit] = [0, 0];
+  COMBOS.forEach((x, c) => {
+    if (!(reach[c] > 1e-4) || x.some((y) => d.board.includes(y))) return;
+    all += reach[c];
+    if (f(read(x, d.board), x)) hit += reach[c];
+  });
+  return all ? hit / all : 0;
+};
+/** How the whole range plays when nobody has bet: {bets, small: how much of that is at most two fifths of the pot}. */
+function wholeRange(d) {
+  const l = d.acts.map((a, i) => [a, d.view.mix?.[i] || 0]).filter(([a]) => isAggro(a));
+  const bets = sum(l.map((x) => x[1]));
+  return { bets, small: bets ? sum(l.filter(([a]) => a.to / d.pot <= 0.4).map((x) => x[1])) / bets : 0 };
+}
+/** How much of the player's range without a pair bets here. */
+const missedBets = (d) => {
+  let [all, bet] = [0, 0];
+  for (const [c, h] of d.view.hands) {
+    if (read(COMBOS[c], d.board).group >= 2) continue;
+    const w = d.view.reach[d.view.player][c];
+    all += w;
+    bet += w * sum(h.freq.filter((_, i) => isAggro(d.acts[i])));
+  }
+  return bet / (all || 1);
+};
+/** Does a small bet with everything rest on folds: the other player folds often enough to pay for it, and mostly hands without a pair? */
+const smallWorks = (d, m) => {
+  const b = m.bets.find((x) => x && x.a.t === "b" && x.size <= 0.4);
+  return !!b && b.fold >= b.need + 0.02 && W(b.folds.filter(([c]) => read(COMBOS[c], d.board).group < 2)) >= SAY.most * W(b.folds);
+};
+/**
+ * What is different because the pot was reraised before the flop: who holds the big pairs, how the whole range plays, whether the hand stays in against a raise, what the turn has to
+ * bring. {text, first: does it come before the reason}, or null. Each is counted from this very decision; the sentences have their rules under THREE in test/tutor/plain-claims.mjs.
+ */
+function reraisedPot(d, m, x, b, did) {
+  const p = threeBet(d);
+  if (!p || ["size", "only", "noise", "clear"].includes(x.code)) return null;
+  const top = kindOf(d.acts[x.top]);
+  const near = ["lean", "same"].includes(x.code);
+  const o = m.foe;
+  const [me, foe] = [d.view.player, 1 - d.view.player];
+  const l = [];
+  const add = (id, text, first = false) => l.push([id, text, first]);
+  const pair = pairOf(d);
+  if (d.toCall > 0) {
+    // Pairs bigger than the player's: the reason why one good pair is not always enough against whoever reraised.
+    if (!p.mine && pair >= 0 && top !== "raise") {
+      const big = W(m.theirs.filter(([c]) => { const [u, v] = COMBOS[c].map(rank); return u === v && u > pair; })) / W(m.theirs);
+      if (big >= 0.25) add("3bet bigger pairs", `${o} reraised before the flop, so pocket pairs bigger than your ${plural(pair)} are a good part of what ${o} ${raised(d) ? "raises" : "bets"} here.`, true);
+    }
+    const t = turnAsks(d, m, top);
+    if (t && top !== "raise") add(...t);
+    // The stacks are short enough that the later streets do what a raise would do now.
+    const next = top === "call" && m.later ? toCome(d) : "";
+    const made = read(d.hero.cards, d.board).group;
+    if (next && made >= 5 && did !== "fold" && m.beats >= SAY.nearlyAll) add("3bet no hurry", `You do not have to raise to get all the money in: after a call, ${next.replace("two more of", "two more bets of").replace(/put all the money in$/, "do that").replace("take the whole stack", "do that")}.`);
+    if (next && made < 2 && draw(read(d.hero.cards, d.board)) && did !== "fold") add("3bet room to win", `If you get there, there is still a lot to win: after a call, ${next.replace("two more of", "two more bets of")}.`);
+    if (next && made < 5 && did !== "fold" && leftBehind(d) <= 1) add("3bet whole stack", "A call leaves less than one pot behind. So before you call, ask whether you would put in the rest too.");
+  } else {
+    const all = wholeRange(d);
+    if (p.mine && top === "raise" && all.bets >= 0.52 && smallWorks(d, m)) add("3bet small bet", `Most of your hands bet ${all.small >= 0.75 ? "small " : ""}here: ${o} often has no pair, and even a small bet makes many of those hands fold.`, true);
+    if (p.mine && (top === "raise" || near) && all.bets >= 0.52 && missedBets(d) >= 0.5 && m.range >= 0.52) add("3bet better range", `Most of your hands bet here, many without a pair too: after your reraise you have the better hands on average.`, true);
+    if (p.mine && top === "check" && all.bets <= 0.4) add("3bet no duty", `A reraise before the flop does not oblige you to bet the flop: with most of your hands the solver checks this one.`, true);
+    const [a, z] = [overpairs(d.view.reach[me], d), overpairs(d.view.reach[foe], d)];
+    const good = [me, foe].map((y) => part(d.view.reach[y], d, (r) => r.group >= 4));
+    if (Math.max(...d.board.map(rank)) >= 11) { // on an ace or a king nobody has many pairs above the board: the top pairs decide
+      if (p.mine && (top === "raise" || near) && good[0] >= good[1] + 0.1 && good[0] >= 1.3 * good[1]) add("3bet top pairs", `You reraised before the flop, so you have top pair or better here more often than ${o}.`, true);
+      if (!p.mine && top !== "raise" && good[1] >= good[0] + 0.1 && good[1] >= 1.3 * good[0]) add("3bet top pairs", `${o} reraised before the flop, so ${o} has top pair or better here more often than you.`, true);
+    }
+    const sets = [me, foe].map((y) => part(d.view.reach[y], d, (r) => r.cat === "set"));
+    if (p.mine && a >= 0.12 && a >= 1.5 * z && (top === "raise" || near)) add("3bet overpairs", `You reraised before the flop, so you have a pair above this board more often than ${o}.`, true);
+    if (p.mine && (top === "check" || near) && a >= 0.12 && sets[1] >= 0.04 && sets[1] >= 1.5 * sets[0]) add("3bet sets", a >= 1.5 * z ? `You have more of the big pairs, but ${o} called with the smaller ones and has more sets here.` : `${o} called your reraise with pairs that hit this flop, so ${o} has more sets here than you.`, true);
+    if (!p.mine && z >= 0.12 && z >= 1.5 * a && top !== "raise") add("3bet overpairs", `${o} reraised before the flop, so ${o} has a pair above this board more often than you.`, true);
+  }
+  // A bet or raise of this hand that is raised: stay in or not, where every set of ranges says the same.
+  if (top === "raise" && !did && b?.back && b.raise >= 0.05 && !b.a.allin) {
+    const few = COUNT[Math.round(p.pots)];
+    const it = d.toCall > 0 ? "raises again" : "raises";
+    if (b.back.fold <= 0.05 && b.back.vote === -1) add("3bet stay in", `If ${o} ${it}, stay in: with stacks only about ${few} pots deep, this hand is too good to let go.`);
+    if (b.back.fold >= 0.95 && b.back.vote === 1) add("3bet let go", `If ${o} ${it}, let it go: short stacks are no reason to go on with this hand.`);
+  }
+  if (!l.length) return null;
+  const [id, text] = told(d, "plain 3bet", l);
+  return text ? { text, first: l.find((y) => y[0] === id)[2] } : null;
+}
+/** Rules for such pots, each where this hand is an example of it. */
+function threeRules(d, x) {
+  const p = threeBet(d);
+  if (!p || ["size", "only", "noise", "clear"].includes(x.code)) return [];
+  const m = d.meet;
+  const top = kindOf(d.acts[x.top]);
+  const l = [];
+  if (d.toCall > 0) {
+    if (!p.mine && top !== "raise" && read(d.hero.cards, d.board).group < 5 && W(m.theirs.filter(([c]) => { const [u, v] = COMBOS[c].map(rank); return u === v && u >= 8; })) >= 0.25 * W(m.theirs)) l.push(["3bet rule pairs", "Whoever reraised before the flop has many big pairs. Ask first how your hand does against those."]);
+    if (top === "fold" && m.later && m.equity >= m.need) l.push(["3bet rule price", "In a 3-bet pot a fair price on the flop is not enough. Ask whether your hand can also call on the turn."]);
+  } else if (p.mine) {
+    const all = wholeRange(d);
+    if (top === "raise" && all.bets >= 0.52 && all.small >= 0.75) l.push(["3bet rule small", "In a 3-bet pot a small bet is often enough: the pot is big already, and it costs little to make hands without a pair fold."]);
+    if (top === "check" && all.bets <= 0.4) l.push(["3bet rule check", "Do not bet a flop only because you reraised before it. Ask whose hands this board helps."]);
+  }
+  if (p.pots >= 3.5 && p.pots <= 5 && pairOf(d) >= 0 && m.beats >= 0.5 && top !== "fold") l.push(["3bet rule deep", "In a 3-bet pot the stacks are only about four pots deep. Decide on the flop which hands you would play for all of it."]);
+  return l;
+}
+/** In such a pot these say least, so they make room for what is special about it. */
+const PLAIN3 = [/(?:^| )You act last on the next card too, so you see what \S+ does before you decide\./, /(?:^| )\S+ (?:bets|raises) with good hands here, but also with plenty that have no pair yet\./, /(?:^| )\S+ (?:bets|raises), but more than half of those hands have no pair yet\./, /(?:^| )(?:This hand wants a cheap showdown, not a big pot|A check would let \S+ see the next card for free)\./];
 
 /* ---------- turn and river ---------- */
 
@@ -1056,7 +1227,8 @@ const COUNT = ["", "one", "two", "three", "four", "five", "six", "seven", "eight
 function fragile(d, m) {
   const [over, under] = [m.over(m.theirs), m.worse(m.theirs)];
   const [up, down] = [W(over) >= 0.1 * W(m.theirs) && m.wins(over) <= 0.22, W(under) >= 0.1 * W(m.theirs) && m.wins(under) <= 0.78];
-  const more = `more bets are coming${m.last ? "" : ", and you act first"}`;
+  const next = toCome(d);
+  const more = told(d, "plain to come", [next && ["to come 3bet", `this is not the last bet: ${next}${m.last ? "" : ", and you act first"}`], ["to come", `more bets are coming${m.last ? "" : ", and you act first"}`]].filter(Boolean))[1];
   if (!up && !down) return `But ${m.last ? "" : "you act first and "}more bets are coming, and ${own(d)[0]} cannot stand many of those.`;
   const behind = told(d, "plain fragile", [["seldom catch up", "When you are behind you seldom catch up"], ["few cards help", "Few cards help you when you are behind"]])[1];
   return `But ${more}. ${up && down ? `${behind}, and the hands you beat now can still pass you` : up ? behind : "The hands you beat now can still pass you"}.`;
