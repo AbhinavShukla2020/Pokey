@@ -930,7 +930,7 @@ const NO_FLOPS = "There is no solved flop for these spots yet. More are being so
 async function postflopDeal(what, opt) {
   const { id, plan, hands } = what;
   let why = "";
-  const how = { signal: opt.signal, now: opt.now, onProgress: opt.onProgress, turns: opt.turns };
+  const how = { signal: opt.signal, now: opt.now, onProgress: opt.onProgress, turns: { size: 1, has: (k) => streetsNow().has(k) || !!opt.turns?.has(k) } };
   await opened;
   await looseThreeBets();
   await tableKnown();
@@ -1196,6 +1196,21 @@ const hadNow = () => (hadLate ??= new Set(store.all("sessions").flatMap((s) => s
   const e = lineOf(id) || named(id);
   return e && path ? nameOf(lineKey(e), a.b, path.split(".").filter((x) => /^\d+$/.test(x)), a.c) : "";
 })));
+/**
+ * The flops with a turn, and the five cards, that this player has had, in any suits. The list has several hands on one turn: another hand there is another question, but the same two streets again.
+ * So a turn comes again only when none is left that is new, and five cards likewise (`newBoards`). Kept here as well as in `opt.turns`, since what comes back after a miss and a re-test have none.
+ */
+let hadStreets;
+const streetsOf = (b) => ((t) => [...(b.length > 3 ? [turnName(t)] : []), ...(b.length > 4 ? [canon(t)] : [])])(b.map(name).join(""));
+const streetsNow = () => (hadStreets ??= new Set(store.all("sessions").flatMap((s) => s.hands || []).filter((a) => a.s > 1 && a.b?.length > 3 && !/^mw/.test(a.k)).flatMap((a) => streetsOf(a.b))));
+const sawStreets = (d) => (d?.street > 1 && !d.multi && streetsOf(d.board).forEach((k) => streetsNow().add(k)), d);
+/** Of these hands solved ahead those with a turn that is new, else those on a river that is new, else none. `boardOf(y)`: their cards. */
+function newBoards(l, boardOf, opt) {
+  const had = (k) => streetsNow().has(k) || !!opt.turns?.has(k);
+  const names = new Map(l.map((y) => [y, streetsOf(boardOf(y))]));
+  const turns = l.filter((y) => !had(names.get(y)[0]));
+  return turns.length ? turns : l.filter((y) => names.get(y)[1] && !had(names.get(y)[1]));
+}
 /** A hand solved ahead, with its streets put into the tree of its flop, dealt in new suits. `wait`: see readyDeal. */
 async function fromReady(lib, x, id, opt, why, wait = (p) => p) {
   const entry = recolour(dealtAt(lib, tableNow()));
@@ -1226,8 +1241,9 @@ export async function readyPlace(d, opt = {}, ids = [d.id]) {
 }
 /** The board of a hand solved ahead: the flop `entry` and the cards on the way. */
 const readyBoard = (x, entry) => parse(entry.board + x.steps.filter((s) => typeof s === "string").join(""));
-/** What can be dealt now of the hands solved ahead for this drill, never one the player has had: [{x, entry: its flop, board}]. Those on a flop that was not dealt lately, if there are any. */
-async function readyLeft(id, opt, ok, wait = (p) => p) {
+/** What can be dealt now of the hands solved ahead for this drill, never one the player has had: [{x, entry: its flop, board}]. Those on a flop that was not dealt lately, if there are any.
+ * On streets that are new; where there are none, on any, or with `strict` none at all. */
+async function readyLeft(id, opt, ok, wait = (p) => p, strict = false) {
   const by = new Map(flops().map((e) => [e.id, e]));
   const l = readyFor(await wait(readyList()), id).flatMap((x) => {
     const entry = by.get(x.f);
@@ -1235,21 +1251,26 @@ async function readyLeft(id, opt, ok, wait = (p) => p) {
     const y = { x, entry, board: readyBoard(x, entry) };
     return ok(y) ? [y] : [];
   });
-  const isNew = unseen(l.map((y) => y.entry), opt.flops);
-  const fresh = l.filter((y) => isNew(y.entry));
-  return fresh.length ? fresh : l;
+  const news = newBoards(l, (y) => y.board, opt);
+  const some = news.length || strict ? news : l;
+  const isNew = unseen(some.map((y) => y.entry), opt.flops);
+  const fresh = some.filter((y) => isNew(y.entry));
+  return fresh.length ? fresh : some;
 }
 /** One of these, dealt as readyDeal does, or null. `ok(decision)` has the last word. */
 async function readyOne(l, id, opt, ok, wait = (p) => p, mine = () => true) {
-  for (const { x, entry } of shuffled(l).slice(0, 8)) {
+  const were = newBoards(l, (y) => y.board, opt).length > 0;
+  for (const { x, entry, board } of shuffled(l).slice(0, 8)) {
     if (opt.signal?.aborted) throw new Error("cancelled");
     try {
       const q = await fromReady(entry, x, id, opt, undefined, wait);
       const look = q && lookOf(q);
       if (!q || look.best !== x.best || !look.clear) x.off = true;
       else if (ok(q)) {
+        if (were && !newBoards([board], (b) => b, opt).length) continue; // another hand was being fetched meanwhile, and took these streets
         if (!mine()) return null;
         hadNow().add(x.name);
+        sawStreets(q);
         return withLook(Object.assign(q, { ready: true, pack: x, ...(isException(q) && { odd: true }) }), opt, null);
       }
     } catch (e) {
@@ -1294,7 +1315,7 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
   let again = false;
   for (let go = 0; go < 12 && !opt.signal?.aborted; go++) {
     const by = new Map(flops().map((e) => [e.id, e]));
-    const here = all.filter((x) => !x.off && by.has(x.f) && !had.has(x.name) && dealtAt(by.get(x.f), tableNow()));
+    let here = all.filter((x) => !x.off && by.has(x.f) && !had.has(x.name) && dealtAt(by.get(x.f), tableNow()));
     if (!here.length && d.packed) {
       // All had: they come again, for nothing is looked for here.
       const l = all.filter((x) => !x.off && by.has(x.f));
@@ -1307,6 +1328,9 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
       usedUp.add(d.id);
       return null;
     }
+    const news = newBoards(here, (x) => readyBoard(x, by.get(x.f)), opt);
+    if (news.length) here = news;
+    else if (!d.packed && !opt.stored && !opt.anyBoard) return null; // others can be solved here
     let aim = aimOf(opt, d.plan.street[0], d.id);
     let l = here.filter((x) => aim === "hard" ? x.hard : aim === "twin" ? x.plain && !x.hard : true);
     if (!l.length && opt.hard) [aim, l] = [aim === "hard" ? "twin" : "hard", here.filter((x) => aim === "hard" ? x.plain && !x.hard : x.hard)];
@@ -1340,8 +1364,10 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
         q.howMuch = s.of;
       }
       const out = withLook(Object.assign(q, { ready: true, pack: x, ...(isException(q) && { odd: true }), ...(again && { allHad: true }) }), opt, aim);
+      if (news.length && !newBoards([x], () => readyBoard(x, by.get(x.f)), opt).length) continue; // another hand was being fetched meanwhile, and took these streets
       if (!mine()) return null;
       had.add(x.name);
+      sawStreets(q);
       return out;
     } catch (e) {
       if (opt.signal?.aborted) throw new Error("cancelled");
@@ -1362,8 +1388,15 @@ export async function relive(d, a) {
   const x = await replay(a);
   return Object.assign(d, { tree: x.tree, steps: x.steps }); // what was on screen, view and grade, stays
 }
+/** One solved here. Two may be looked for at once, a new one and one that comes back: the later of two on the same turn is looked for again. */
+async function solveDeal(d, opt, tries = 2) {
+  const before = new Set(streetsNow());
+  const x = await solveOne(d, opt);
+  const taken = x?.street > 1 && !x.multi && ((k) => streetsNow().has(k) && !before.has(k))(streetsOf(x.board)[0]);
+  return taken && tries > 0 && !opt.stored ? solveDeal(d, opt, tries - 1) : sawStreets(x);
+}
 // What the player waits for goes ahead of the queue; everything else takes its turn.
-const solveDeal = (d, opt) => (atOnce(d, opt) ? postflopDeal(d, opt) : opt.now ? first(() => postflopDeal(d, opt)) : inLane(() => postflopDeal(d, opt)));
+const solveOne = (d, opt) => (atOnce(d, opt) ? postflopDeal(d, opt) : opt.now ? first(() => postflopDeal(d, opt)) : inLane(() => postflopDeal(d, opt)));
 /** How long a hand solved ahead may be on its way before one is looked for here as well. */
 export const PATIENCE = { ms: 4000 };
 /** A hand solved ahead, or one solved here: when the file is slow both are tried, and the first is dealt. The other is let go of: a search stops, and a hand solved ahead does not count as had. */
@@ -1386,7 +1419,11 @@ function eitherDeal(d, opt) {
         clearTimeout(t);
       }
     };
-    readyDeal(d, opt, wait, mine).then((x) => (x ? (stop.abort(), end(res)(x)) : won || search().catch(end(rej))), end(rej));
+    readyDeal(d, opt, wait, mine).then((x) => (x ? (stop.abort(), end(res)(x)) : won || search().catch(async (e) => {
+      // None could be solved here: then one on a turn of before, rather than none.
+      const y = stop.signal.aborted ? null : await readyDeal(d, { ...opt, anyBoard: true }, (p) => p, mine).catch(() => null);
+      y ? end(res)(y) : end(rej)(e);
+    })), end(rej));
   });
 }
 let able = false; // has the engine answered in this visit?
@@ -1993,7 +2030,7 @@ async function movedLate(a, facing, opt) {
   const was = quiet(KIND(readAct(a.acts[mainPlay({ acts: a.acts.map(readAct), freq: a.f })])));
   const kind = handKind(a);
   // On Hard the hand has to belong there: a hard one, or one where the plain play is right.
-  const left = await readyLeft(id, opt, ({ x }) => !opt.hard || x.hard || x.plain);
+  const left = await readyLeft(id, opt, ({ x }) => !opt.hard || x.hard || x.plain, undefined, true); // on old streets only: then another is solved here
   const turn = Math.random() < 0.5;
   for (const other of [turn, !turn]) for (const alike of [true, false]) {
     const l = left.filter(({ x, board }) => (quiet(x.best) !== was) === other && (other || !x.easy) && (!alike || handKind({ s: a.s, c: COMBOS[x.c], b: board }) === kind));
