@@ -62,7 +62,7 @@ async function work(x) {
   const w = why(x.d, x.i, sizedFor(x.d, x));
   const low = await L.meetLow(x.d).then(() => L.lowStakes(x.d, x.i)?.text || "", () => "");
   const text = w.plain?.text || w.lines?.[0] || "";
-  return text ? { text, tip: w.plain?.tip || w.tip || "", low } : null;
+  return text ? { text, tip: w.plain?.tip ?? w.tip ?? "", low } : null;
 }
 
 /** The drills that fit such a decision, best first. */

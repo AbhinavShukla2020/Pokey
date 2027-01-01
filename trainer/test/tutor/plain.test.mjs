@@ -259,7 +259,7 @@ test("the words fit the hand: a draw is no showdown hand, a hand that beats half
     if (d.meet.beats >= 0.4) assert.doesNotMatch(p.text, /A bluff only works|while you are behind|You are behind right now/, at);
     assert.doesNotMatch(p.text, /\. But [^.]*\. But |, but [^.]*\. But [^.]*\. But /, at);
     assert.ok(!(/cheap showdown/.test(p.text) && /keep it small|keep the pot small/.test(p.text)), at);
-    assert.ok(!(/Only a raise goes wrong/.test(p.text) && /raise (is fine|comes too close)/.test(p.text)), at);
+    assert.ok(!(/Only a raise goes wrong/.test(p.text) && /raise (is fine|would be close)/.test(p.text)), at);
   }
   assert.ok(n > 200, `${n} texts`);
 });

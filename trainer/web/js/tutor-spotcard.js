@@ -160,7 +160,7 @@ export function story(q) {
  */
 /** The words under an answer, ready to keep with the chat: the reason and the rule as a coach says them, and the figures apart in `nums`. */
 export const reasonOf = ({ lines, tip, plain }, more = "") => (plain
-  ? { lines: [plain.text], tip: plain.tip, nums: [more, ...firstLines(lines), tip !== plain.tip && tip].filter(Boolean) }
+  ? { lines: [plain.text], tip: plain.tip, nums: [more, ...firstLines(lines), plain.tip && tip !== plain.tip && tip].filter(Boolean) }
   : { lines: [more, ...firstLines(lines)].filter(Boolean), tip, nums: [] });
 /** Draws them. Chats from before the figures stood apart have no `nums`. */
 export const reasonBlock = ({ lines, tip, nums }) => Array.isArray(lines) && lines.length > 0 && h("div.tm-why", lines.map((t) => h("p", String(t))), tip && h("p", h("b", "Remember: "), String(tip)),
