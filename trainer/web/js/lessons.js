@@ -147,7 +147,7 @@ export const LESSONS = [
   {
     id: "threebet", name: "3-betting", sum: "Raising a raise, for value and as a bluff",
     can: "Pick the hands that raise a raise, and those that only call",
-    prove: [{ line: "f f f R" }, { line: "f f R" }, { line: "R f" }, { line: "f f f R f" }],
+    prove: [{ line: "f f f R f" }, { line: "f f R f f" }, { line: "f R f f f" }, { line: "R f f f f" }],
     drills: ["vs-open", "squeeze"], game: "ranges",
     body: [
       "A 3-bet is the second raise before the flop: someone opens and you raise again. It builds a pot with your best hands, sometimes wins at once, and discourages the players behind you.",
@@ -178,7 +178,7 @@ export const LESSONS = [
   {
     id: "blinds", name: "Defending the blinds", sum: "A good price in a bad seat",
     can: "Defend the big blind as wide as each open allows",
-    prove: [{ line: "f f f R f" }, { line: "f f R f f" }, { line: "R f f f f" }, { line: "f f f R" }],
+    prove: [{ line: "f f f R f" }, { line: "f f R f f" }, { line: "R f f f f" }],
     drills: ["bb-defend"], game: "ranges",
     body: [
       "Everyone loses money from the blinds over time, because you pay before seeing your cards and then mostly play out of position. The goal is to lose less than you would by folding everything.",

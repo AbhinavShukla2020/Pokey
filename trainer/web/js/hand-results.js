@@ -10,8 +10,9 @@
 //   catchUp(list, hear)      works out many hands, one behind the other; a hand that is opened goes first
 import * as store from "./store.js";
 import { SEATS, STREETS, counts, grade, isAggro, kindOf, margin, lateGrade, LATE_LINE, ledTurn, isLate } from "./model.js";
-import { leadFromLine, shutLine, wrongFromLine } from "./menu.js";
+import { leadFromLine, shutLine, sizeHas, wrongFromLine } from "./menu.js";
 import { HandSolve, unsure } from "./hand-solve.js";
+import { name } from "./cards.js";
 import { follow as steps } from "./hand.js";
 import { inBB } from "./dealer.js";
 import { sameRules } from "./join.js";
@@ -54,7 +55,7 @@ function long(y, x, hand, doc) {
     fresh = y.i !== null && counts(y.g) && !!y.e;
   }
   // The flop of a pot without grades (SHUT in menu.js).
-  else if (x.street === 1 && y.from === "library" && shutLine(hand.acts.slice(0, hand.n).map(String))) y = { ...y, shut: true, g: null, said: undefined };
+  else if (x.street === 1 && y.from === "library" && shutLine(hand.acts.slice(0, steps(hand).steps.filter((q) => q.street === 0 && q.act).length).map(String), x.step.board.slice(0, 3).map(name).join(""))) y = { ...y, shut: true, g: null, said: undefined };
   // A flop graded before its pot, or the first player's first bet, had a line of its own (EARLY and LEAD in menu.js).
   else if (x.street === 1 && y.from === "library" && counts(y.g) && y.g.score < 100 && y.g.share < Math.max(wrongFromLine(hand.acts.slice(0, hand.n).map(String)), leads(y, hand)) && y.f.filter((_, j) => kindOf(y.acts[j]) === kindOf(y.acts[y.i])).reduce((a, b) => a + b, 0) < 0.15)
     y = { ...y, g: { grade: "unsure", loss: null, share: null, score: 100, near: y.g.loss, ranges: leads(y, hand) ? "lead" : true }, said: undefined };
@@ -63,9 +64,12 @@ function long(y, x, hand, doc) {
   const d = { ...(led && { led }), kind: "postflop", key: "hand|" + x.at, drill: "hand", title: `${SEATS[hand.n][hand.hero]}, ${STREETS[x.street].toLowerCase()}`, street: x.street, board: x.step.board, pot: y.pot, toCall: y.call, seats: x.step.seats, hero: x.step.hero, history: x.step.history, acts: y.acts, freq: y.f, ev: y.e, view: null, ...(y.est && { estimate: true }) };
   if (y.hint) d.hint = true;
   if (y.shut) d.shut = true;
+  // And one whose size had a verdict that it has no more (FLOP_SIZES in trust.js): the play was right.
+  const flopKey = `f:${hand.acts.slice(0, hand.n).join("-")}:100:`;
+  if (x.street === 1 && y.g?.size && !sizeHas(flopKey, y.g.size.mark)) y = { ...y, g: { grade: "best", loss: 0, share: 0, score: 100 }, said: undefined };
   // A flop bet kept before the size had a verdict here as in Practice.
   if (x.street === 1 && y.from === "library" && y.g && !y.g.size && y.m) {
-    const g = withFlopSize({ ...d, stored: `f:${hand.acts.slice(0, hand.n).join("-")}:100:`, view: { close: y.m } }, y.i, y.g, inBB(x.step.act?.to ?? 0));
+    const g = withFlopSize({ ...d, stored: flopKey, view: { close: y.m } }, y.i, y.g, inBB(x.step.act?.to ?? 0));
     if (g !== y.g) y = { ...y, g, said: undefined };
   }
   if (fresh && y.g && isAggro(d.acts[y.i])) { const g = grade(d, y.i); const [was, now] = [y.g.score === 100, !counts(g) ? "open" : g.score === 100];

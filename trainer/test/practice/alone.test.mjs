@@ -28,10 +28,18 @@ async function decisions(line, { stack = 100, players = 6 } = {}) {
 
 test("which decisions are meant", () => {
   const is = (l, kind, n = 6, stack = 100) => assert.equal(T.aloneIn(words(l), n, stack), kind, `${l} at ${n}, ${stack}`);
-  for (const l of ["", "f", "f f f", "r2.5", "f f f r2.5", "f f f r2.5 f", "r2.5 f f f f", "f f f r2.5 f r10", "f f f r2.5 r10 f", "f f f R R f", "f f f f r3"]) is(l, null);
+  for (const l of ["", "f", "f f f", "f f f r2.5 f", "r2.5 f f f f", "f f f f r3", "f f f r3.5 f"]) is(l, null);
+  for (const l of ["r2.5", "f f f r2.5", "f f r2", "r5 f", "f f f a"]) is(l, "one");
+  for (const l of ["f f f r4 f", "r5 f f f f", "f f f a f"]) is(l, "big");
+  for (const [l, n] of [["", 3], ["f", 4], ["", 5], ["r2.5 f", 3], ["f r2.5 f", 4], ["r2.5 f f f", 5]]) is(l, "few", n);
+  is("r2.5", "one", 3);
+  for (const [l, n] of [["", 7], ["", 8], ["f", 8], ["r2.5 f f f f f", 7], ["f r2.5 f f f f f", 8]]) is(l, "early", n);
+  for (const [l, n] of [["f", 7], ["f f", 8], ["f r2.5 f f f f", 7], ["f f f f f r2.5 f", 8]]) is(l, null, n);
   is("f f f f", "small"); is("f", "small", 3); is("f f f f f f", "small", 8);
   for (const l of ["f f f f c", "f f f f r3 r9", "f f f f c r4", "f f f f r3 r9 r22", "f f f f a"]) is(l, "blinds");
-  for (const l of ["r2.5 r8 f f f f", "f f f r2.5 f r13", "f f r2.5 r7.5 f f"]) is(l, "three");
+  for (const l of ["r2.5 r8 f f f f", "f f f r2.5 f r13", "f f r2.5 r7.5 f f", "f f f r2.5 f r10", "f f f r2.5 r10 f", "f f f R R f"]) is(l, "three");
+  globalThis.pokeyThrees = "on";
+  try { for (const l of ["f f f r2.5 f r10", "f f f r2.5 r10 f", "f f f R R f"]) is(l, null); } finally { delete globalThis.pokeyThrees; }
   for (const l of ["r2.5 r8", "f f f r2.5 r10"]) is(l, "cold");
   for (const l of ["f f f r2.5 f r10 r24", "r2.5 r8 r20", "f f f r2.5 f r10 r24 a"]) is(l, "four");
   for (const l of ["", "c", "r2.5", "r2.5 r10"]) is(l, "two", 2);
@@ -47,13 +55,12 @@ test("no play of these kinds has a grade, whatever the hand, and the words call 
   const of = (s) => S.linesOf(6).filter((l) => l.spot === s).map((l) => l.line);
   const cases = [
     ["small", [words("f f f f")]], ["blinds", of("bvb").filter((l) => l.length > 4 && !(l.length === 5 && l[4] === "R"))], ["four", of("vs_4bet")],
-    ["three", of("vs_3bet").filter((l) => !T.checkedThree(l))], ["cold", ["R R", "f f f R R", "f R f R", "R f f f R"].map(words)],
+    ["three", of("vs_3bet")], ["one", ["R", "f f R", "f f f R", "R f"].map(words)], ["big", ["f f f r4 f", "r5 f f f f"].map(words)], ["few", ["", "R f f f"].map(words), { players: 5 }], ["early", ["", "f", "R f f f f f f"].map(words), { players: 8 }], ["cold", ["R R", "f f f R R", "f R f R", "R f f f R"].map(words)],
     ["two", ["", "c", "R", "R R", "c R", "R R R"].map(words), { players: 2 }],
     ...[20, 40, 60, 150, 200].map((stack) => ["depth", ["", "f f f", "f f f R f", "f f f R f R"].map(words), { stack }]),
   ];
   let n = 0;
   for (const [kind, lines, opt] of cases) for (const line of lines) for (const [h, d] of await decisions(line, opt)) {
-    if (kind === "three" && B.recordOf(d)?.three) continue; // measured by itself, see below
     d.acts.forEach((_, i) => {
       for (const simple of [false, true]) { const g = M.grade(d, i, { simple }); assert.ok(!M.counts(g) && g.alone === kind, `${kind}: ${line.join(" ")} ${h}`); assert.equal(M.labelOf(g), "Not graded"); }
       assert.equal(M.attempt(d, i).g, "unsure");
@@ -78,26 +85,24 @@ test("first in from every seat but the small blind keeps its grades", async () =
 test("the big blind against one raise keeps its grades", async () => {
   for (const l of ["R f f f f", "f R f f f", "f f R f f", "f f f R f", "f f f r2 f", "f f f r3 f"]) assert.ok((await some(l)) >= 8, `${l}: ${await some(l)}`);
 });
-test("the measured hands against a 3-bet keep their grades, also the cutoff's against the button", async () => {
-  for (const [line, hands] of [["f f f r2.5 f r10", ["AQs", "77", "J7s"]], ["f f f r2.5 r10 f", ["AQs", "77", "97s"]], ["f f r2.5 r7.5 f f", ["AQs", "77", "TT"]]]) {
-    const l = words(line);
-    const pf = await S.openingChart(l, {});
-    for (const h of hands) {
-      const d = await P.weigh(M.preflopDecision(pf, l, cardsOf(h)), {});
-      assert.ok(B.recordOf(d)?.three, `${line} ${h} is measured`);
-      assert.ok(d.acts.some((_, i) => M.counts(M.grade(d, i))), `${line} ${h}`);
-    }
+test("the measured hands against a 3-bet have no grade and no word of a check now, and theirs again when the switch is turned", async () => {
+  const look = async (line, h) => { const l = words(line); return P.weigh(M.preflopDecision(await S.openingChart(l, {}), l, cardsOf(h)), {}); };
+  for (const [line, hands] of [["f f f r2.5 f r10", ["AQs", "77", "J7s"]], ["f f f r2.5 r10 f", ["AQs", "77", "97s"]], ["f f r2.5 r7.5 f f", ["AQs", "77", "TT"]]]) for (const h of hands) {
+    const d = await look(line, h);
+    assert.ok(d.acts.every((_, i) => !M.counts(M.grade(d, i))) && M.aloneOf(d) === "three" && !B.mayDeal(d) && !B.recordOf(d), `${line} ${h}`);
+    globalThis.pokeyThrees = "on";
+    try { const e = await look(line, h); assert.ok(B.recordOf(e)?.three && e.acts.some((_, i) => M.counts(M.grade(e, i))), `on: ${line} ${h}`); } finally { delete globalThis.pokeyThrees; }
   }
 });
 
 test("the drills of such hands are closed and say why; the others deal none of them", async () => {
-  for (const [id, kind] of [["blinds", "blinds"], ["vs-4bet", "four"], ["short", "depth"]]) {
+  for (const [id, kind] of [["blinds", "blinds"], ["vs-4bet", "four"], ["short", "depth"], ["vs-open", "one"], ["big-opens", "big"], ["vs-3bet", "three"]]) {
     const d = D.drill(id);
     assert.equal(d.available, false);
     assert.equal(d.error, T.aloneShut(kind));
     assert.ok(![...D.DRILLS, ...D.byName()].includes(d));
   }
-  for (const id of ["open", "bb-defend", "vs-3bet", "vs-open", "big-opens"]) {
+  for (const id of ["open", "bb-defend"]) {
     assert.ok(D.drill(id).available, id);
     for (let k = 0; k < 12; k++) { const d = await D.drill(id).make({ level: 2, avoid: new Set() }); assert.ok(!M.aloneOf(d) && !M.isSeveral(d) && !B.againstSmallBlind(d.line, 6, 100), `${id}: ${d.key}`); }
   }
@@ -106,8 +111,28 @@ test("the drills of such hands are closed and say why; the others deal none of t
   assert.equal(shut({ spots: ["bvb"] }), T.aloneShut("blinds"));
   assert.equal(shut({ spots: ["rfi"], hero: ["SB"] }), T.aloneShut("small"));
   assert.equal(shut({ spots: ["vs_3bet"], hero: ["CO"] }), T.aloneShut("three"));
+  assert.equal(shut({ spots: ["vs_3bet"], hero: ["BTN"] }), T.aloneShut("three"));
+  assert.equal(shut({ spots: ["vs_open"], hero: ["BTN"] }), T.aloneShut("one"));
+  assert.equal(shut({ seats: 8, spots: ["rfi"], hero: ["UTG"] }), T.aloneShut("early"));
   assert.equal(shut({ stacks: [20, 40] }), T.aloneShut("depth"));
   assert.deepEqual(D.validateSpec({ name: "x", street: "preflop", stacks: [100, 40] }).spec.stacks, [100]);
+});
+test("at seven and eight seats the six seats that have grades are still dealt, and no other", async () => {
+  const was = globalThis.pokeyAllSpots;
+  try {
+    for (const all of [true, false]) for (const seats of [7, 8]) {
+      globalThis.pokeyAllSpots = all;
+      const d = D.customDrill({ name: "x", street: "preflop", seats, spots: ["rfi"] });
+      const seen = new Set();
+      for (let k = 0; k < 25; k++) {
+        const x = await d.make({ level: 2, avoid: new Set() });
+        assert.equal(x.seats.length, seats);
+        assert.ok(x.acts.some((_, i) => M.counts(M.grade(x, i))), x.key);
+        seen.add(x.seats[x.hero.seat].name);
+      }
+      assert.ok(seen.size >= 3 && ![...seen].some((s) => ["SB", ...M.SEATS[seats].slice(2, seats - 4)].includes(s)), [...seen].join());
+    }
+  } finally { globalThis.pokeyAllSpots = was; }
 });
 test("what an ordinary player is dealt before the flop was graded before and still is", () => {
   for (const n of [6, 7, 8]) for (const l of S.linesOf(n).filter((x) => T.sureLine(x.line, { n }))) assert.ok(T.canGrade(l.line, n) && !T.aloneIn(l.line, n), l.line.join(" "));
@@ -129,8 +154,8 @@ test("Play: no grade, the reason at the decision, and the session says it once",
   assert.ok(M.counts(x.grade) && !x.alone);
   const t = { hands: 30, won: 3, graded: 0, ungraded: 31, rough: 31, by: {}, evLost: 0 };
   assert.match(V.sessionOf(t, null).play, /^None of your decisions could be judged/);
-  assert.match(V.leftSay(t), /^31 decisions got no grade\. Before the flop nothing is graded .*rough guide there\.$/);
-  assert.match(V.leftSay({ ...t, rough: 0 }), /no exact answer/);
+  assert.match(V.leftSay(t), /^31 decisions got no grade\. Before the flop we grade opening raises from any seat but the small blind, and the big blind against one usual raise, .*only a rough guide\.$/);
+  assert.match(V.leftSay({ ...t, rough: 0 }), /^31 decisions got no grade\. Turns, rivers and many flops get no grade/);
 });
 
 test("Study's chart and the walk through an own hand say it for the stacks too, not only for the line", () => {
@@ -142,8 +167,8 @@ test("Study's chart and the walk through an own hand say it for the stacks too, 
 
 test("old answers of these kinds count for nothing any more, others stay", () => {
   const old = (k, g = "mistake") => ({ t: 1, k, d: "blinds", s: 0, c: [51, 46], b: [], p: "SB", a: 0, acts: ["f", "c1", "r3"], f: [0, 10, 90], g, l: null, pot: 1.5, n: "SB first in" });
-  for (const k of ["pf|f f f f", "pf|f f f f c", "pf|f f f r2.5 f r10 r24", "pf|f f f|40", "pf||100|2"]) { assert.ok(G.noLonger(old(k)), k); assert.equal(L.flatten([{ hands: [old(k), old(k, "best")] }]).length, 0); }
-  for (const k of ["pf|f f", "pf|f f f r2.5", "pf|f f|100|8"]) assert.ok(!G.noLonger(old(k)), k);
+  for (const k of ["pf|f f f f", "pf|f f f f c", "pf|f f f r2.5 f r10 r24", "pf|f f f|40", "pf||100|2", "pf|f f f r2.5", "pf|f f f r2.5 f r10", "pf||100|8", "pf||100|5", "pf|f f f r4 f"]) { assert.ok(G.noLonger(old(k)), k); assert.equal(L.flatten([{ hands: [old(k), old(k, "best")] }]).length, 0); }
+  for (const k of ["pf|f f", "pf|f f f r2.5 f", "pf|f f|100|8"]) assert.ok(!G.noLonger(old(k)), k);
   const s = [{ start: 1, play: { n: 6, kind: "x", hands: 5 }, hands: [{ ...old("pf|f f f f"), d: "play" }, { ...old("pf|f f"), d: "play" }] }];
   const base = { hands: 5, graded: 2, mistakes: 2, ungraded: 0, evLost: 0, by: { mistake: 2 } };
   for (const clean of [5, 6]) { const t = R.cleaned({ ...base, clean }, s, { n: 6, kind: "x" }); assert.deepEqual([t.graded, t.mistakes, t.ungraded, t.rough], [1, 1, 1, 1]); }

@@ -32,7 +32,7 @@ import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
-import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, checkedThree, onlySure, sureLine, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
+import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, checkedThree, onlySure, sureLine, threesOn, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
 import { recordOf, loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
@@ -268,9 +268,10 @@ async function sizeLine(plan, stack, n = 6, live = false) {
     let to;
     if (pf.raises === 0 && !line.includes("c")) {
       // Charts that borrow their answers for seven and eight seats are steady against big opens only when nobody has called them.
-      const big = stack >= 100 && (live || (opens && !onlySure())) && (bigNow() || !plan.includes("c"));
+      const one = plan.filter((x) => x !== "f").length === 1 && plan.length === n - 1 && plan.at(-1) === "f"; // the big blind's answer to one raise has grades for the sizes that were checked, and for no others
+      const big = !one && stack >= 100 && (live || (opens && !onlySure())) && (bigNow() || !plan.includes("c"));
       const most = plan.filter((x) => x === R).length > 1 ? await openLimit() : Infinity; // no size there that the answers to a 3-bet do not hold for
-      to = !big && sureLine(plan, { n, stack }) ? pick([...CHECKED_RAISES, 2.5]) : big ? pick(most < 5 ? [4] : opens === 5 ? [5] : live ? [4] : [4, 4, 5]) : stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === n - 2 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
+      to = one || (!big && sureLine(plan, { n, stack })) ? pick([...CHECKED_RAISES, 2.5]) : big ? pick(most < 5 ? [4] : opens === 5 ? [5] : live ? [4] : [4, 4, 5]) : stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === n - 2 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
     } else to = Math.round(a.to * pick([0.9, 1, 1, 1, 1.12]) * 2) / 2;
     line.push(to < pf.minTo || to > pf.maxTo * 0.6 ? "r" + a.to : "r" + to);
   }
@@ -603,6 +604,8 @@ const sureFlop = (e) => ((x) => sureLine(x.line, { n: x.players, flop: true, sta
 /** Is it one whose verdicts several solutions agree on (agree.js)? */
 const agreedName = (e) => e.base || (e.live && libraryId(e)) || e.id;
 export const agreedFlop = (e) => hasAgreed(agreedName(e)); // one read back from a stored answer has no name of the library with it
+/** Has the flop of its pot no grades (menu.js)? */
+const shutFlop = (e) => shutPot(e.match, agreedFlop(e));
 /** A flop after a 3-bet that may be called with too many hands. Where the verdicts come from several solutions, that is settled. */
 const looseFlop = (e) => loosely(e.line, e.players) && !agreedFlop(e);
 /** The same for a drill: those on 3-bet and 4-bet pots go by those, all others by the way to the flop. */
@@ -1056,11 +1059,16 @@ async function postflopDeal(what, opt) {
     const p = it.p;
     // Dealt in new suits each time: the same problem, so the same solution, but not the same picture.
     const entry = what.exact ? it.entry : recolour(it.entry); // the very cards that stood in Study
-    const street = opt.street || pick(plan.street); // `opt.street`: only that one of the drill (two-flop.js)
-    if (street === 1 && shutPot(it.entry.match)) {
+    let street = opt.street || pick(plan.street); // `opt.street`: only that one of the drill (two-flop.js)
+    // Of a drill on flops and turns: where only one of the two is left, that one.
+    if (!opt.street && plan.street.some((s) => s > 1)) {
+      if (street === 1 && sides.every((s) => shutFlop(s.entry))) street = 2;
+      else if (street > 1 && plan.street.includes(1) && sides.every((s) => agreedFlop(s.entry))) street = 1;
+    }
+    if (street === 1 && shutFlop(it.entry)) {
       // The flop of this pot has no grades, so nothing is asked about it (SHUT in menu.js); its turns still are.
       why = "shut";
-      sides = sides.filter((s) => !shutPot(s.entry.match));
+      sides = sides.filter((s) => !shutFlop(s.entry));
       go--;
       continue;
     }
@@ -1249,7 +1257,9 @@ async function postflopDeal(what, opt) {
 // order worth learning them in.
 // Nothing is graded before the flop once somebody limped or called (severalIn in trust.js), so a drill of such hands alone would teach nothing. It stays for its name and its old answers.
 // The same where grades rested on our chart alone (aloneIn).
-const SHUT = { limpers: SEVERAL_SHUT, squeeze: SEVERAL_SHUT, "live-pots": SEVERAL_SHUT, blinds: aloneShut("blinds"), "vs-4bet": aloneShut("four"), short: aloneShut("depth") };
+/** Why a drill on flops is closed. */
+const FLOPS_SHUT = "Closed for now. On these flops our answers have not passed our checks, so we cannot grade yours.";
+const SHUT = { limpers: SEVERAL_SHUT, squeeze: SEVERAL_SHUT, "live-pots": SEVERAL_SHUT, blinds: aloneShut("blinds"), "vs-4bet": aloneShut("four"), "vs-open": aloneShut("one"), ...(!threesOn() && { "vs-3bet": aloneShut("three") }), "big-opens": aloneShut("big"), short: aloneShut("depth") };
 const pre = (id, nm, weight, blurb, fits, extra = {}) => { const keep = SHUT[id] ? fits : (l) => canGrade(l.line, l.n) && fits(l); return { id, name: nm, group: "Preflop", street: 0, blurb, weight, keep, lines: LINES.filter(keep), ...extra }; };
 const post = (id, nm, weight, group, street, blurb, plan) => ({ id, name: nm, group, street, blurb, weight, plan });
 
@@ -1616,7 +1626,11 @@ for (const d of [...ALL, ...LATE]) {
     Object.defineProperties(d, { available: { get: () => !shut() && (d.packed ? readyIds().has(d.id) : !known || sidesNow(d).length > 0), enumerable: true }, error: { get: () => (shut() ? lateBack() : undefined), enumerable: true } });
   }
   else if (d.packed) Object.defineProperty(d, "available", { get: () => readyIds().has(d.id), enumerable: true });
-  else Object.defineProperty(d, "available", { get: () => !known || sidesNow(d).length > 0, enumerable: true }); // the same: unknown until the list is here
+  else {
+    // The same: unknown until the list is here. One about flops alone is closed while none of its pots has grades.
+    const shut = () => known && d.plan.street.every((s) => s === 1) && ((l) => l.length > 0 && l.every((s) => shutFlop(s.entry)))(sidesNow(d));
+    Object.defineProperties(d, { available: { get: () => !known || (sidesNow(d).length > 0 && !shut()), enumerable: true }, error: { get: () => (shut() ? FLOPS_SHUT : undefined), enumerable: true } });
+  }
 }
 {
   // Where these drills are kept to the flops that several solutions agree on, they have no turns: nothing after those flops is graded.
@@ -1662,6 +1676,8 @@ const offered = () => ALL.filter((d) => d.available && (!d.least || bigToo) && (
 export const DRILLS = offered();
 /** Drills that open only when the player asks for one by name: the solver is less sure of their spots (trust.js). */
 export const byName = () => ALL.filter((d) => d.available && !d.marked && (!d.least || bigToo) && !DRILLS.includes(d) && !held(d.id));
+/** Ids of the drills that are closed because their grades did not pass a check. Others can be missing for a moment, until their list is here. */
+export const closed = () => new Set(ALL.filter((d) => !d.available && d.error).map((d) => d.id));
 /** After the player has chosen all spots or only sure ones: the list everybody holds is filled again. */
 export const offer = () => void DRILLS.splice(0, DRILLS.length, ...offered());
 /** Resolves to whether seven and eight seats can be practised, once DRILLS is complete. */
@@ -1845,7 +1861,7 @@ function checkSpec(input) {
     if (fair.length) s.stacks = fair;
     if (!specLines(s).length) {
       if (s.spots?.every((x) => ["squeeze", "vs_limp", "vs_iso"].includes(x))) no(SEVERAL_SHUT);
-      const shut = { vs_4bet: "four", bvb: "blinds", vs_3bet: "three", rfi: "small" };
+      const shut = { vs_4bet: "four", bvb: "blinds", vs_3bet: "three", vs_open: "one", rfi: s.hero?.includes("SB") ? "small" : "early" };
       const of = (s.spots || []).filter((x) => shut[x] && linesOf(seats).some((l) => l.spot === x && (!s.hero || s.hero.includes(acting(seats)[l.hero])) && (!s.villain || (l.villain !== null && s.villain.includes(acting(seats)[l.villain])))));
       if (of.length) no(aloneShut(shut[of[0]]));
       const what = (s.spots || Object.keys(SPOT_WORDS)).map((x) => SPOT_WORDS[x]).join(" or ");
@@ -2163,7 +2179,7 @@ export async function rangeSpot(opt = {}) {
   await Promise.race([opened, sleep(400)]); // there is always a question about hands before the flop
   const d = { id: "ranges", plan: { street: [1], facing: pick(["check", "check", "bet"]), pots: ["raised pot", "3-bet pot", "limped pot"] } };
   if (sidesNow(d, opt).length && !(Math.random() < 0.2)) return deal(d, opt);
-  return preflopDeal({ id: "ranges", keep: (l) => l.spot === "rfi" || l.spot === "vs_open", stacks: [100] }, opt);
+  return preflopDeal({ id: "ranges", keep: (l) => (l.spot === "rfi" || l.spot === "vs_open") && canGrade(l.line, l.n), stacks: [100] }, opt);
 }
 /** The document id under `cards` for a missed spot. Suits do not matter before the flop. */
 export const cardId = (a) => `${a.k}-${a.s ? cardsText(a.c) : className(classOf(...a.c))}`.replace(/\./g, "p").replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 120);
@@ -2330,7 +2346,7 @@ async function alike(a, opt) {
         const [r2, c2] = [Math.floor(x / 13), x % 13];
         const far = Math.abs(r - r2) + Math.abs(c - c2);
         const fr = far <= 2 && Math.sign(r - c) === Math.sign(r2 - c2) && reach[x] >= 0.03 && gridFreq(pf, x);
-        if (fr && onlySure() && !mayDeal({ key: was.key, line: was.line, acts: was.acts, c: COMBOS[classCombos(x)[0]] })) return 0;
+        if (fr && !mayDeal({ key: was.key, line: was.line, acts: was.acts, c: COMBOS[classCombos(x)[0]] })) return 0;
         if (!fr || KIND(was.acts[fr.indexOf(Math.max(...fr))]) !== want || opt.avoid?.has(`${was.key}:${className(x)}`)) return 0;
         return x === k ? 1.2 : 1 / far;
       });
@@ -2383,7 +2399,7 @@ export async function fullHand(opt = {}) {
   await opened;
   await tableKnown();
   const how = { now: true, onProgress: opt.onProgress };
-  const pool = flops().flatMap((e) => dealtAt(e, tableNow()) || []).filter((e) => depthOf(e) === 100 && (opt.entry || ((!onlySure() || sureFlop(e)) && !shutPot(e.match))));
+  const pool = flops().flatMap((e) => dealtAt(e, tableNow()) || []).filter((e) => depthOf(e) === 100 && (opt.entry || ((!onlySure() || sureFlop(e)) && !shutFlop(e))));
   const isFresh = unseen(pool, opt.flops);
   let from = pool;
   if (!opt.entry && !from.length) throw noFlop(NO_FLOPS);

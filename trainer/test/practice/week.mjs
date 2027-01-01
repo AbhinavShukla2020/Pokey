@@ -3,7 +3,7 @@
 // Dealt, graded and remembered by the app's own modules, without a page. The few lines practice.js keeps to itself (what rests, what comes back after a miss) are written out here.
 // The players are those of no-grade.mjs; here their answers are drawn.
 import fs from "node:fs";
-globalThis.pokeyLate = process.env.LATE || {}; // what the page deals today. LATE=on: turns and rivers as they were while our own solution alone graded them
+globalThis.pokeyLate = process.env.LATE || {}; globalThis.pokeyOpeners = process.env.LATE || {}; // what the page deals today. LATE=on: turns and rivers as they were while our own solution alone graded them
 const args = process.argv.slice(2);
 const [who = "regular", seed = "1", DAYS = "7", MORE = "40"] = args;
 process.argv.length = 2;
