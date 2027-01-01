@@ -561,7 +561,7 @@ function rangeView(d, { picked, who } = {}) {
   };
   const grid = rangeGrid({ cells, picked: k, onPick: say, onHover: (c) => say(c ?? k), label: who ? `${who}'s range here` : "Your range here" });
   say(k);
-  return h("div.stackv", grid, info, h("div.pr-key", v.acts.map((a) => h("span", h("i", { "data-m": markOf(a), style: { background: actColor(a, v.acts) } }), actLabel(a, { pot: potOf(d) })))));
+  return h("div.stackv", grid, info, h("div.pr-key", v.acts.map((a) => h("span", h("i", { "data-m": markOf(a), style: { background: actColor(a, v.acts) } }), actLabel(a, { pot: potOf(d) }))), h("span.pr-not", { title: "Folded or played another way earlier, or a card of it is on the board" }, h("i"), "Not in range here")));
 }
 
 /** How well a drill goes: the average score of its latest answers. A few spots are luck, so those stay grey. */
@@ -1120,6 +1120,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     lookAhead(d);
     if (steps?.length) return playOutHand(d, steps);
     fill(stage, spot(d, story(d)), pokerTable(d, { deal: !inHand(d) || run.all.length === hand.from }));
+    offerAgain(d);
     begin(d);
   }
   const spot = (d, text) => h("div.pr-spot", h("b", d.title), h("span.soft", text));
@@ -1146,7 +1147,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
    * The hand is played on the table up to the decision. Words and buttons already have their places, so nothing jumps at
    * the end; until then they are hidden, and the button over them, a tap on the table or the space bar goes there at once.
    */
-  function playOutHand(d, steps) {
+  function playOutHand(d, steps, { again, onEnd } = {}) {
     now = null;
     upcoming = d;
     root.classList.add("playing");
@@ -1191,16 +1192,9 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const show = (k) => {
       const s = steps[k];
       if (!s) return skip();
-      const el = stepTable(s, { deal: !k && !s.board.length, num: unit().num, was: stage.querySelector(".felt") });
-      // Before the flop the word for a raise depends on the ones before it, so the last thing said about all of them is taken.
-      // Its place is counted: "SB calls" can stand there twice, once for the limp and once for the raise it called.
-      const told = d.history.length - steps.slice(k + 1).reduce((n, x) => n + x.line.length, 0);
-      const lines = s.street ? s.line : d.history.slice(0, told);
-      const last = inWords(lines.map(step).filter(Boolean), d.seats[d.hero.seat].name, !s.street).at(-1);
-      const words = last ? `${last.who} ${last.says}` : s.line.length ? STREETS[s.street] : "The blinds are in";
+      const { el, words, told, chips } = oneStep(d, steps, k);
       say.textContent = words;
       if (how) tell(told);
-      const chips = s.street && s.fresh ? gather(stage.querySelector(".felt")) : null;
       fill(stage, spot(d, words), el);
       chips?.(el);
       timer = setTimeout(show, stays[k], k + 1);
@@ -1208,13 +1202,65 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     playing = end;
     // `byHand`: the player did not wait for its end
     skip = (byHand) => {
-      skips = byHand ? skips + 1 : 0;
+      if (!again) skips = byHand ? skips + 1 : 0;
       end();
       fill(stage, spot(d, story(d)), stepTable(d, { num: unit().num, was: stage.querySelector(".felt") }));
+      offerAgain(d);
       begin(d);
-      if (skips >= 3 && settings().playOut !== false && !settings().playOutAsked) offerSkip();
+      onEnd?.();
+      if (!again && skips >= 3 && settings().playOut !== false && !settings().playOutAsked) offerSkip();
     };
     stage.onclick = () => skip?.(true);
+    show(0);
+  }
+  /** One step on the table: {el: the table, words, told: how many lines of the history have happened by then, chips: what gather() gives} */
+  function oneStep(d, steps, k) {
+    const s = steps[k];
+    const el = stepTable(s, { deal: !k && !s.board.length, num: unit().num, was: stage.querySelector(".felt") });
+    // Before the flop the word for a raise depends on the ones before it, so the last thing said about all of them is taken.
+    // Its place is counted: "SB calls" can stand there twice, once for the limp and once for the raise it called.
+    const told = d.history.length - steps.slice(k + 1).reduce((n, x) => n + x.line.length, 0);
+    const lines = s.street ? s.line : d.history.slice(0, told);
+    const last = inWords(lines.map(step).filter(Boolean), d.seats[d.hero.seat].name, !s.street).at(-1);
+    return { el, told, words: last ? `${last.who} ${last.says}` : s.line.length ? STREETS[s.street] : "The blinds are in", chips: s.street && s.fresh ? gather(stage.querySelector(".felt")) : null };
+  }
+  /** "Replay" at the end of the line over the table, where no seat can be under it: the whole hand once more, as often as one likes, before the answer and after it, and also where replays are turned off. */
+  function offerAgain(d) {
+    const steps = playout(d);
+    if (!steps?.length) return;
+    const b = h("button.pr-rewatch", { type: "button", "aria-label": "Replay the hand", onclick: (ev) => {
+      ev.stopPropagation(); // a tap on the table ends a replay
+      if (now?.d === d && !now.e && !now.why && now.pick === undefined) {
+        const spent = performance.now() - now.at;
+        calm();
+        dock.querySelector(".pr-clock")?.remove();
+        playOutHand(d, steps, { again: true, onEnd: () => (now.at -= spent) }); // the replay is no time to think that was used
+      } else showAgain(d, steps);
+    } }, icon("again"), h("span", "Replay"));
+    stage.append(b);
+  }
+  /** The same once the answer is given: only the table plays, and everything beside it stays. Next, a tap on the table or the end puts the table back as it was. */
+  function showAgain(d, steps) {
+    playing?.();
+    const was = [...stage.childNodes];
+    const stays = pace(steps, settings().playOut === "fast");
+    let timer;
+    const end = (playing = () => {
+      clearTimeout(timer);
+      stage.onclick = null;
+      stage.classList.remove("rewatch");
+      playing = null;
+      fill(stage, was);
+    });
+    const show = (k) => {
+      if (k >= steps.length) return end();
+      const { el, words, chips } = oneStep(d, steps, k);
+      fill(stage, spot(d, words), el);
+      chips?.(el);
+      timer = setTimeout(show, stays[k], k + 1);
+    };
+    stage.classList.add("rewatch");
+    stage.onclick = end;
     show(0);
   }
   /** From here on the player may answer, and the clock runs. */

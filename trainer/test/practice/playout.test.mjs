@@ -24,7 +24,7 @@ test("every step keeps the chips, and the last one is the decision", () => {
   assert.equal(l[2].seats[5].bet, 2.5);
   assert.equal(l[5].seats[5].bet, 0);
   const [t, quick] = [pace(l), pace(l, "fast")].map((x) => x.reduce((a, y) => a + y, 0));
-  assert.ok(t <= 7010 && quick < t * 0.52 && Math.min(...pace(l)) > 150, `${t} and ${quick} ms`);
+  assert.ok(t <= 8010 && quick < t * 0.52 && Math.min(...pace(l)) > 150, `${t} and ${quick} ms`);
   assert.deepEqual(l.flatMap((s) => s.line), river.history);
 });
 test("a hand played on is told only from where it was left", () => {

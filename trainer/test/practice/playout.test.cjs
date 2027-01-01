@@ -59,7 +59,7 @@ async function main() {
     ok((await answers()) === 1, `then it can be answered ${at}`);
 
     // Skipped by the button, the space bar or a tap on the table.
-    for (const [how, f] of [["the button", () => p.click(".pr-over .btn")], ["the space bar", () => p.keyboard.press("Space")], ["a tap on the table", () => p.click(".pr-stage .felt", { position: { x: 20, y: 60 } })]]) {
+    for (const [how, f] of [["the button", () => p.click(".pr-over .btn:last-child")], ["the space bar", () => p.keyboard.press("Space")], ["a tap on the table", () => p.click(".pr-stage .felt", { position: { x: 20, y: 60 } })]]) {
       await play({ drill: "cbet-ip" });
       await p.waitForSelector(".pr.playing", { timeout: 30000 });
       const t = Date.now();

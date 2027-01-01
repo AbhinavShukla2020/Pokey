@@ -53,6 +53,7 @@ None of them was seen to break the app, lose practice history or give a wrong gr
 * **Bot table, eight seats, money in dollars:** one plate lies over the corner of a board card at 1280x800; at 360 wide the own ace covers a bet of $1,000 or more. `ONLY=eight-bets` fails for this alone.
 * **Bot table:** about half of the flop decisions get no grade. These are the limits of what is stored.
 * **Practice:** "River: bet a medium hand for value" and the re-tests of thin river bets find few hands. A missed first flop bet out of position mostly comes back with the same answer, since few such flops are stored.
+* **Eight seats with many bets on the table,** after the answer: on 360x740 and 1280x800 a card or plate can touch a bet or card by a few pixels (`test/eight/bets.test.cjs`, 159 and 512 of 10,752 made-up tables). Older than the replay button.
 * **Outside the reliable spots,** facing a 3-bet: hands that the chart always folds (KTo, JTo, A5o) keep the chart's own grade, which no solved flop backs.
 * **Old cards of three-way rivers:** a bet of the wrong size can still read "Bet: right" in one narrow case (`grade(d, i, {simple: true})`). Such hands are not dealt any more.
 * **Tests that fail now and then:** `practice/practice-phone`, `study/screen` at 1280. `tutor/eval`, `lookups` and `material` need `npm ci` in `trainer/server`. A full run skips the browser tests in `test/phone` except `webkit`: run `packs` and `own-flop-phone` by hand.
@@ -68,7 +69,7 @@ Never checked: a real iPhone (everything ran in its browser engine on a Mac), an
 * Browser tests need Playwright with Chromium and WebKit (`NODE_PATH`, `PLAYWRIGHT_BROWSERS_PATH`) and `URL`/`APP` set to the address above. The copy used in December lay in a temporary folder and may be gone.
 * The Mac has 10 cores and 16 GB: at most about five heavy jobs at once, none with the lid closed.
 * `bot/data/deep-runs/` (raw solves) and `bot/data/cache/` (trained strategies) are **only on this Mac**, not in git. Keep the folder.
-* Modal: December ended with about $9 of $219.55 credits left and nothing billed. They may have run out since. Look first, and start nothing that could be billed.
+* Modal: **stopped, start nothing there unless the user asks anew.** The newer workspace ended December with about $9 of $219.55 credits left and nothing billed. The older one was billed $138.02, mostly storage for files that jobs kept rewriting; such charges go on for days after the last job. The costs named above are for somebody who decides to pay them.
 * GTOpen (its own folder beside this one) is a second opinion only: nothing of it goes into the app.
 
 ## Publishing

@@ -63,7 +63,7 @@
 .pr-side>p.soft{margin-top:14px}
 .pr-tools{flex-wrap:nowrap;gap:6px}.pr-tools .btn{flex:1 1 auto;padding-inline:8px;white-space:nowrap}.pr-tools .pr-star{flex:0 0 44px}.pr-tools>.pr-study:first-child{justify-content:start;padding-inline:0}.pr-slot{display:contents}.pr-star[aria-pressed=true] svg{fill:var(--ink)}
 .pr-facts{margin:0;padding-inline-start:1.2em;display:grid;gap:6px;font-size:16px}
-.pr-cell{font-size:15px;min-height:1.5em;margin:0}.pr-key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}.pr-key span{display:flex;gap:6px;align-items:center}.pr-key i{width:12px;height:12px;border-radius:3px}
+.pr-cell{font-size:15px;min-height:1.5em;margin:0}.pr-key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}.pr-key span{display:flex;gap:6px;align-items:center}.pr-key i{width:12px;height:12px;border-radius:3px}.pr-key .pr-not i{background:var(--panel);box-shadow:inset 0 0 0 1px var(--line)}
 .pr-list{border-top:1px solid var(--line)}
 .pr-list button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:start;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 2px;cursor:pointer}
 @media(hover:hover){.pr-list button:hover{background:var(--panel)}}.pr-list small{display:block;color:var(--soft)}.pr-list button>span:last-child{text-align:end;font-weight:700}.pr-list b{font-weight:700}
@@ -113,6 +113,11 @@
 .plate:has(.pr-did){position:relative}.plate .pr-did{color:var(--bg)}.pr-soon{color:var(--brand);font-weight:600}.pr-fb>:is(.pr-soon,.pr-twice){margin:0}.pr.over .pr-side>.stackv+.stackv{margin-top:26px}.seat:is(.out,.hero) .pr-did{display:none}
 .pr-did{position:absolute;left:50%;bottom:calc(100% - 4px);translate:-50% 0;font-size:max(13px,calc(var(--pl)*.82));font-weight:700;line-height:1;background:var(--ink);border-radius:6px;padding:.3em .6em;z-index:3;white-space:nowrap}
 @media(prefers-reduced-motion:no-preference){.pr-did{animation:land .18s var(--ease) both}}
+/* the hand once more, from the line over the table: a small phone has no free corner on it */
+.pr-stage:has(>.pr-rewatch){position:relative}.pr-stage:has(>.pr-rewatch)>.pr-spot{padding-inline-end:124px}
+.pr-rewatch{position:absolute;right:12px;top:0;z-index:4;display:flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px 0 10px;border:0;border-radius:18px;background:var(--panel);color:var(--ink);font:600 15px/1 var(--body);box-shadow:var(--sh1);cursor:pointer}.pr-rewatch .ico{width:20px;height:20px}.pr-rewatch::after{content:"";position:absolute;inset:-4px}
+@media(max-width:760px){.pr-stage:has(>.pr-rewatch)>.pr-spot.pr-spot{padding-inline:52px}.pr-rewatch{right:6px;width:40px;padding:0}.pr-rewatch span{display:none}}
+.pr-stage.rewatch{cursor:pointer}.pr-stage.rewatch .pr-spot .soft{display:block;color:var(--ink);font-weight:700}
 /* which spots are dealt: the question and its two answers on one line, what the answer means below */
 .pr-which small{text-wrap:pretty}
 @media(max-width:760px){.pr-seatrow.pr-which{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:14px 0 12px}.pr-which>span{display:contents}.pr-which b{font-size:17px}.pr-which small{grid-area:2/1/auto/-1}.pr-which .seg button{padding-inline:12px}}

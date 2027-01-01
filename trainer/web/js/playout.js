@@ -75,8 +75,8 @@ export function playout(d, from = 0) {
   }));
 }
 
-const LONG = 5500; // no hand takes longer than this, however much happened in it
-const wait = (s) => (s.fresh ? 750 : !s.line.length ? 350 : s.line.every((t) => / folds$/.test(t)) ? 300 : 650);
+const LONG = 8000; // no hand takes longer than this, however much happened in it
+const wait = (s) => (s.fresh ? 1100 : !s.line.length ? 500 : s.line.every((t) => / folds$/.test(t)) ? 450 : 950);
 /** How long each step stays, in ms: cards need a look, folds do not. Long hands go quicker, and `fast` takes half the time. */
 export function pace(steps, fast) {
   const l = steps.map(wait);
