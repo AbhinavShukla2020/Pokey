@@ -165,6 +165,8 @@ await flopsIn;
 const [, , a1, a2, a3] = process.argv;
 let code = 0;
 const had = { hands: new Set(), flops: [] };
+// The flops of the days before rest too.
+if (!["check", "replace", "lighter"].includes(a1)) for (const d of written()) if (d < (a2 || day())) had.flops.push(...C.unpack(read(d).code).hands.flatMap((h) => (h.k.startsWith("f:") ? [h.k.split("|")[0].split(":").at(-1)] : [])));
 if (a1 !== "check") for (const d of written()) for (const h of C.unpack(read(d).code).hands) had.hands.add(h.k + h.c);
 if (a1 === "check") {
   let bad = 0;

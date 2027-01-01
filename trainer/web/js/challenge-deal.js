@@ -13,15 +13,15 @@ import { json } from "./files.js";
 import { NEWER } from "./menu.js";
 
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
-/** A street of the ten: the drills of it that may be dealt; while none of a turn or river may (LATE_PARTS in trust.js) a flop takes its place. */
-const STREET = { pre: ["open", "bb-defend"], flop: ["cbet-ip", "vs-cbet", "vs-raise"], turn: ["turn-barrel", "turn-defence", "turn-probe"], river: ["river-call", "river-bet"] };
+/** A street of the ten: the drills of it that may be dealt; while none of a turn may (LATE_PARTS in trust.js) a flop takes its place, and a hand before the flop that of a river: the graded flops are nearly all button against big blind. */
+const STREET = { pre: ["open", "bb-defend"], flop: ["cbet-ip", "vs-cbet", "vs-raise"], big: ["3bet-pots", "4bet-pots"], turn: ["turn-barrel", "turn-defence", "turn-probe"], river: ["river-call", "river-bet"] };
 const open = (street) => STREET[street].some((id) => !drillShut(id));
-const dealt = (l) => l.map((street) => (open(street) ? street : "flop"));
+const dealt = (l) => l.map((street) => (open(street) ? street : street === "turn" ? "flop" : "pre"));
 /** Can turns or rivers be had at all? */
 export const hasLate = () => open("turn") || open("river");
 /** The streets of the ten, in order. A turn or river is solved while the hand before it is played, so two of them seldom follow each other. */
 export const MAKE = {
-  all: dealt(["pre", "flop", "turn", "pre", "river", "flop", "turn", "pre", "river", "flop"]), pre: Array(LENGTH).fill("pre"), flop: Array(LENGTH).fill("flop"),
+  all: hasLate() ? dealt(["pre", "flop", "turn", "pre", "river", "flop", "turn", "pre", "river", "flop"]) : ["pre", "flop", "pre", "flop", "pre", "flop", "big", "pre", "flop", "pre"], pre: Array(LENGTH).fill("pre"), flop: Array(LENGTH).fill("flop"),
   late: dealt(Array.from({ length: LENGTH }, (_, i) => (i % 2 ? "river" : "turn"))), hard: dealt(["pre", "flop", "flop", "turn", "flop", "pre", "flop", "river", "flop", "flop"]),
 };
 
@@ -95,6 +95,12 @@ export async function openHand(x, { signal, streets } = {}) {
     throw e;
   }
   return fits(d) && d.seats[d.hero.seat].name === x.p && markOf(d) === x.m ? d : null;
+}
+/** Which of these hands are of a kind that has no grade (any more), by number: known before any is opened, so that nobody is told of ten and gets five. */
+export async function goneOf(hands) {
+  await preflop([]);
+  await flopsIn;
+  return hands.flatMap((x, q) => (isSure(x) ? [] : [q]));
 }
 export const isHardHand = (d, what) => what === "hard" || lookOf(d).hard;
 

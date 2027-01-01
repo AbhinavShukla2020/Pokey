@@ -85,7 +85,7 @@ export function runHands({ el, title, doc, save, words, open, isHard, sizes = fa
     now = null;
     const [q, ...more] = left();
     if (q === undefined) return stop(), onEnd();
-    fill(bar, btn(".small.quiet.pr-end", "Stop", () => (stop(), onStop())), h("b.pr-name", { role: "heading", "aria-level": "1" }, title), h("span.pr-stats.num", h("span", `${q + 1} of ${LENGTH}`)));
+    fill(bar, btn(".small.quiet.pr-end", "Stop", () => (stop(), onStop())), h("b.pr-name", { role: "heading", "aria-level": "1" }, title), h("span.pr-stats.num", h("span", ((out) => `${doc.hands.length - out + 1} of ${LENGTH - out}`)(doc.hands.filter((x) => x.out).length))));
     fill(dock);
     const t = setTimeout(() => !signal.aborted && !now && (fill(side), fill(stage, h("div.load", { role: "status" }, h("p", "Dealing the next hand"), h("div.bar", h("i", { style: { width: "12%" } }))))), 250);
     let d;

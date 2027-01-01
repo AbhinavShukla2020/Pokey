@@ -39,6 +39,45 @@ test("a day opens on the device as it was written, and nothing is solved for it"
   await D.openHand(h);
   assert.ok(solves() > 0, "without the stored street it is solved, so the count above means something");
 });
+/** The last day that had begun when turns, rivers and the flops of three openers lost their grades. What began stays as it was; the app leaves those hands out. */
+const BEGAN = "2027-01-01";
+test("every hand of every day still to come has its grade by the rules the page goes by today", { timeout: 900000 }, async () => {
+  const was = [globalThis.pokeyLate, globalThis.pokeyOpeners];
+  [globalThis.pokeyLate, globalThis.pokeyOpeners] = [{}, {}];
+  try {
+    const gone = [];
+    const to = days.filter((d) => d > BEGAN);
+    for (const d of to) {
+      const x = read(d);
+      const { hands } = C.unpack(x.code);
+      for (const [q, h] of hands.entries()) if (!(await D.openHand(h, { streets: x.streets[q]?.map(R.readStreet) }))) gone.push(`${d}, hand ${q + 1}: ${h.k}`);
+      const first = hands.filter((h) => h.k.startsWith("pf")).length;
+      if (first < 3 || first > 7) gone.push(`${d}: ${first} before the flop`);
+    }
+    assert.ok(to.length > 100);
+    assert.deepEqual(gone, []);
+  } finally {
+    [globalThis.pokeyLate, globalThis.pokeyOpeners] = was;
+  }
+});
+test("no flop twice within two weeks, in any suits, and no more than half of a day in one kind of pot after the flop", async () => {
+  const { canon } = await load("flop-pool.js");
+  const last = new Map();
+  const bad = [];
+  for (const d of days.filter((x) => x > BEGAN)) {
+    const on = C.unpack(read(d).code).hands.filter((h) => h.k.startsWith("f:")).map((h) => h.k.split("|")[0].split(":"));
+    const pots = {};
+    for (const x of on) {
+      const b = canon(x.at(-1));
+      const at = new Date(`${d}T12:00`).getTime();
+      if (at - (last.get(b) ?? -Infinity) < 13.5 * 864e5) bad.push(`${d}: ${x.at(-1)} again`);
+      last.set(b, at);
+      pots[x[1]] = (pots[x[1]] || 0) + 1;
+    }
+    if (Math.max(0, ...Object.values(pots)) > 5) bad.push(`${d}: ${JSON.stringify(pots)}`);
+  }
+  assert.deepEqual(bad, []);
+});
 test("the app finds a day by its date, and a day that was never written is none", async () => {
   const x = await D.tenOf(days[0]);
   assert.deepEqual([x.day, x.hands.length], [days[0], 10]);
