@@ -251,10 +251,10 @@ const SIZES = [
   ["size: where medium hands go", /^The smaller (?:bet|raise) is where the solver puts its medium hands, and (your .*) belongs? there\.$/, (m, t, d, b, i) => { const z = two(t, i); const q = z && !z.up && betsWith(d, z.y.risk, t); return !!q && q.mid > 0.39 && q.own > 0.39 && q.own < 0.81 && mine(`${m[1]} is`, d); }],
   ["size: little to protect", /^The hands you beat seldom catch up, so there is little to protect\.$/, (m, t, d, b, i) => { const z = two(t, i); const u = behind(t.theirs, t); return z && !z.up && !t.river && sum(u.map(([c, w]) => w * (1 - t.eqAt(c)))) < 0.13 * W(u); }],
 ];
-/* ---------- flops of 3-bet pots: everything counted again from the two ranges, the cards and the tree ---------- */
+/* ---------- flops of 3-bet and 4-bet pots: everything counted again from the two ranges, the cards and the tree ---------- */
 
-/** Who reraised before the flop: "me", "foe" or "" where it was no 3-bet pot; and the stacks in pots as they were when the flop came. */
-const reraiser = (d) => { const l = raisesBefore(d); return d.street !== 1 || l.length !== 2 ? "" : l[1] === d.seats[d.hero.seat].name ? "me" : "foe"; };
+/** Who raised last before the flop: "me", "foe" or "" where it was no 3-bet or 4-bet pot; and the stacks in pots as they were when the flop came. */
+const reraiser = (d) => { const l = raisesBefore(d); return d.street !== 1 || ![2, 3].includes(l.length) ? "" : l.at(-1) === d.seats[d.hero.seat].name ? "me" : "foe"; };
 const depth = (d) => { const v = d.view; const in_ = v.bets[0] + v.bets[1]; return Math.min(v.stacks[0] + v.bets[0], v.stacks[1] + v.bets[1]) / (v.pot - in_); };
 /** The stack behind and the pot once the bet here is called. */
 const called = (d) => { const v = d.view; const pay = Math.min(v.toCall, v.stacks[v.player]); return [Math.min(v.stacks[v.player] - pay, v.stacks[1 - v.player]), v.pot + pay]; };
@@ -289,6 +289,29 @@ const afterRaise = (t, d) => {
   const h = z.at(C.combo(...d.hero.cards));
   return { fold: h.freq[z.acts.findIndex((a) => a.t === "f")], vote: h.agree.fold };
 };
+/** The same rule for a 3-bet and for a 4-bet pot, each in its own words: what names the raise may only stand where it was made so many times. */
+const bothPots = (l) => l.flatMap(([name, re, f]) => {
+  const four = re.source.replace(/reraised before/g, "4-bet before").replace(/A reraise before/g, "A 4-bet before").replace(/your reraise/g, "your 4-bet").replace(/3-bet pot/g, "4-bet pot");
+  const at = (n) => (...x) => raisesBefore(x.find((y) => y?.history)).length === n && f(...x);
+  return four === re.source ? [[name, re, f]] : [[name, re, at(2)], [name.replace("3-bet", "4-bet"), new RegExp(four), at(3)]];
+});
+/** What a call leaves behind in a 4-bet pot, as it is said. */
+const LEFT = { "less than half a pot": [0, 0.41], "only about half a pot": [0.39, 0.63], "less than one pot": [0.6, 0.9], "only about one pot": [0.86, 1.31] };
+const leaves = (d, said) => { const [left, pot] = called(d); return raisesBefore(d).length === 3 && left / pot > LEFT[said][0] && left / pot < LEFT[said][1]; };
+/** One pair of the player's own, and not more: how many such hands of the range go on. */
+const onePair = (r) => ["underpair", "low pair", "second pair", "top pair", "overpair"].includes(r.cat);
+const pairsStay = (d) => {
+  const v = d.view;
+  const l = [...v.hands].filter(([c]) => onePair(C.read(C.COMBOS[c], d.board))).map(([c, h]) => [v.reach[v.player][c], h.freq[d.acts.findIndex((a) => a.t === "f")]]);
+  return 1 - sum(l.map(([w, f]) => w * f)) / sum(l.map((x) => x[0]));
+};
+const FOUR = [
+  ["plain 4-bet pot: what can still follow", /^But this is not the last bet: one more big bet can take the whole stack(, and you act first)?\.$/, (m, t, d) => { const [left, pot] = called(d); return raisesBefore(d).length === 3 && t.does === "f" && later(t) && !!m[1] === (d.view.player === 0) && left > pot && left < 1.31 * pot; }],
+  ["plain 4-bet pot: the money goes in without a raise", /^You do not have to raise to get all the money in: after a call, one more big bet can do that\.$/, (m, t, d) => { const [left, pot] = called(d); return raisesBefore(d).length === 3 && t.does === "c" && later(t) && left > pot && left < 1.31 * pot && own(d).group >= 5 && t.beats > 0.84; }],
+  ["plain 4-bet pot: pairs go on", /^A call leaves (.+) behind, so you go on with most of your hands that have a pair\.$/, (m, t, d) => leaves(d, m[1]) && later(t) && t.does !== "f" && onePair(own(d)) && pairsStay(d) > 0.74],
+  ["plain 4-bet pot: not this pair", /^You go on with most of your hands that have a pair here, since a call leaves (.+) behind\.$|^This one is too weak even for that\.$/, (m, t, d) => (!m[1] || leaves(d, m[1])) && raisesBefore(d).length === 3 && later(t) && t.does === "f" && onePair(own(d)) && pairsStay(d) > 0.74],
+  ["plain 4-bet pot: a draw with little to win", /^If you get there, there is not much left to win: a call leaves (.+) behind\.$/, (m, t, d) => leaves(d, m[1]) && called(d)[0] < 0.76 * called(d)[1] && later(t) && t.does === "f" && own(d).group < 2 && !!drawOf(d)],
+];
 const THREE = [
   ["plain 3-bet pot: what can still follow", /^But this is not the last bet: (?:one more bet can take the whole stack|two more of about (half|two thirds|three quarters) (?:of )?the pot put all the money in)(, and you act first)?\.$/, (m, t, d) => {
     if (!reraiser(d) || t.does !== "f" || !later(t) || !!m[2] !== (d.view.player === 0)) return false;
@@ -310,13 +333,13 @@ const THREE = [
   }],
   ["plain 3-bet pot: who has the top pairs", /^(You|\S+) reraised before the flop, so (?:you have|(\S+) has) top pair or better here more often than (you|\S+)\.$/, (m, t, d) => {
     const [a, z] = [d.view.player, 1 - d.view.player].map((p) => shareOf(d, p, (_, r) => r.group >= 4));
-    return raisesBefore(d).length === 2 && (m[1] === "You" ? reraiser(d) === "me" && a > z + 0.09 && a > 1.28 * z : reraiser(d) === "foe" && raisesBefore(d)[1] === m[1] && m[2] === m[1] && m[3] === "you" && z > a + 0.09 && z > 1.28 * a);
+    return !!reraiser(d) && (m[1] === "You" ? reraiser(d) === "me" && a > z + 0.09 && a > 1.28 * z : reraiser(d) === "foe" && raisesBefore(d).at(-1) === m[1] && m[2] === m[1] && m[3] === "you" && z > a + 0.09 && z > 1.28 * a);
   }],
   ["plain 3-bet pot: less than a pot behind", /^A call leaves less than one pot behind\. ?$|^A call leaves less than one pot behind\.$|^So before you call, ask whether you would put in the rest too\.$/, (m, t, d) => { const [left, pot] = called(d); return !!reraiser(d) && t.does === "c" && later(t) && left <= pot * 1.001; }],
   ["plain 3-bet pot: bigger pairs", /^(\S+) reraised before the flop, so pocket pairs bigger than your (\w+) are a good part of what \S+ (bets|raises) here\.$/, (m, t, d) => {
     const r = rankSaid(m[2]);
     const mine = d.hero.cards.map(C.rank);
-    return reraiser(d) === "foe" && raisesBefore(d)[1] === m[1] && t.does !== "r" && d.toCall > 0 && (m[3] === "raises") === reraised(d) && mine.includes(r) && (mine[0] === mine[1] || d.board.some((c) => C.rank(c) === r)) && own(d).group >= 2 && own(d).group < 5
+    return reraiser(d) === "foe" && raisesBefore(d).at(-1) === m[1] && t.does !== "r" && d.toCall > 0 && (m[3] === "raises") === reraised(d) && mine.includes(r) && (mine[0] === mine[1] || d.board.some((c) => C.rank(c) === r)) && own(d).group >= 2 && own(d).group < 5
       && W(t.theirs.filter(([c]) => { const [a, b] = C.COMBOS[c].map(C.rank); return a === b && a > r; })) > 0.24 * W(t.theirs);
   }],
   ["plain 3-bet pot: cards for a set", /^On the turn only the other two (\w+) give you a set\.$/, (m, t, d) => d.hero.cards.every((c) => C.rank(c) === rankSaid(m[1])) && !!reraiser(d) && d.toCall > 0 && makes(d, (r) => r.cat === "set").length === 2 && makes(d, (r) => r.group >= 6).length === 2],
@@ -341,7 +364,7 @@ const THREE = [
   ["plain 3-bet pot: no duty to bet", /^A reraise before the flop does not oblige you to bet the flop: with most of your hands the solver checks this one\.$/, (m, t, d) => reraiser(d) === "me" && !(d.toCall > 0) && t.does === "x" && ownBets(d)[0] < 0.41],
   ["plain 3-bet pot: who has the overpairs", /^(You|\S+) reraised before the flop, so (?:you have|(\S+) has) a pair above this board more often than (you|\S+)\.$/, (m, t, d) => {
     const [a, z] = [overBoard(d, d.view.player), overBoard(d, 1 - d.view.player)];
-    return raisesBefore(d).length === 2 && (m[1] === "You" ? reraiser(d) === "me" && a > 0.11 && a > 1.45 * z : reraiser(d) === "foe" && raisesBefore(d)[1] === m[1] && m[2] === m[1] && m[3] === "you" && z > 0.11 && z > 1.45 * a);
+    return !!reraiser(d) && (m[1] === "You" ? reraiser(d) === "me" && a > 0.11 && a > 1.45 * z : reraiser(d) === "foe" && raisesBefore(d).at(-1) === m[1] && m[2] === m[1] && m[3] === "you" && z > 0.11 && z > 1.45 * a);
   }],
   ["plain 3-bet pot: overpairs against sets", /^You have more of the big pairs, but \S+ called with the smaller ones and has more sets here\.$/, (m, t, d) => {
     const [me, foe] = [d.view.player, 1 - d.view.player];
@@ -353,7 +376,8 @@ const THREE = [
   }],
 ];
 const TELLING_POST = [
-  ...THREE,
+  ...FOUR,
+  ...bothPots(THREE),
   ...SIZES,
   ["plain: a draw, all of it", /^Your .* (?:is|are) behind for now, but another (club|diamond|heart|spade) makes (a|the best) flush(, and (?:other cards make|another card makes) a straight)?\.$/, (m, t, d) => {
     if (t.beats >= 0.41 || t.river || !mine(m.input.replace(/ and straight draw/, " draw"), d)) return false;
@@ -1063,11 +1087,14 @@ const pairOf = (d, a, b) => has(d, a) && has(d, b) && kind(d.acts[model.mainOf(d
 const ups = (d, m) => has(d, "r") && has(d, { check: "x", "just call": "c", fold: "f" }[/, (check|just call|fold) against someone/.exec(m)[1]]);
 /** Rules of plain.js itself. The others come from because.js and preflop-why.js and are checked by TIPS there. */
 const OWN_TIPS = [
-  ["plain rule: 3-bet pot, big pairs", /^Whoever reraised before the flop has many big pairs\./, (t, d) => reraiser(d) === "foe" && d.toCall > 0 && t.does !== "r" && W(t.theirs.filter(([c]) => { const [a, b] = C.COMBOS[c].map(C.rank); return a === b && a > 7; })) > 0.24 * W(t.theirs)],
-  ["plain rule: 3-bet pot, a fair price", /^In a 3-bet pot a fair price on the flop is not enough\./, (t, d) => !!reraiser(d) && t.does === "f" && later(t) && t.equity > t.need - 0.005],
-  ["plain rule: 3-bet pot, a small bet", /^In a 3-bet pot a small bet is often enough: /, (t, d) => reraiser(d) === "me" && t.does === "r" && !(d.toCall > 0) && ownBets(d)[0] > 0.515 && ownBets(d)[1] > 0.74],
-  ["plain rule: 3-bet pot, no duty", /^Do not bet a flop only because you reraised before it\./, (t, d) => reraiser(d) === "me" && t.does === "x" && ownBets(d)[0] < 0.41],
-  ["plain rule: 3-bet pot, how deep", /^In a 3-bet pot the stacks are only about four pots deep\./, (t, d) => !!reraiser(d) && Math.abs(depth(d) - 4.25) < 0.76 && t.does !== "f"],
+  ...bothPots([
+    ["plain rule: 3-bet pot, big pairs", /^Whoever reraised before the flop has many big pairs\./, (t, d) => reraiser(d) === "foe" && d.toCall > 0 && t.does !== "r" && W(t.theirs.filter(([c]) => { const [a, b] = C.COMBOS[c].map(C.rank); return a === b && a > 7; })) > 0.24 * W(t.theirs)],
+    ["plain rule: 3-bet pot, a fair price", /^In a 3-bet pot a fair price on the flop is not enough\./, (t, d) => !!reraiser(d) && t.does === "f" && later(t) && t.equity > t.need - 0.005],
+    ["plain rule: 3-bet pot, a small bet", /^In a 3-bet pot a small bet is often enough: /, (t, d) => reraiser(d) === "me" && t.does === "r" && !(d.toCall > 0) && ownBets(d)[0] > 0.515 && ownBets(d)[1] > 0.74],
+    ["plain rule: 3-bet pot, no duty", /^Do not bet a flop only because you reraised before it\./, (t, d) => reraiser(d) === "me" && t.does === "x" && ownBets(d)[0] < 0.41],
+    ["plain rule: 3-bet pot, how deep", /^In a 3-bet pot the stacks are only about four pots deep\./, (t, d) => !!reraiser(d) && Math.abs(depth(d) - 4.25) < 0.76 && t.does !== "f"],
+  ]),
+  ["plain rule: 4-bet pot, how deep", /^In a 4-bet pot the stacks are only about two pots deep\. Before you put more in, decide whether this hand goes all the way\.$/, (t, d) => raisesBefore(d).length === 3 && !!reraiser(d) && Math.abs(depth(d) - 2) < 0.51 && t.does !== "f" && onePair(own(d))],
   ["plain rule: both sides of a bet", /^Look at both sides of a bet: which hands put more money in for you, and which take it\. The bigger side decides\.$/, (t, d) => (t.river || (d.street === 2 && !!d.meet?.parts)) && ["r", "x", "c"].includes(t.does)],
   ["plain rule: a missed draw to bluff with", /^A draw that missed wins nothing when the cards are shown\./, (t, d, b) => t.does === "r" && t.river && t.equity < 0.162 && own(d).group < 2 && b.foldsBetter > 0.24 && C.read(d.hero.cards, d.board.slice(0, 4)).draws.some((x) => x.k !== "backdoor")],
   ["plain rule: hands to bluff with", /^On the river, bluff with hands that cannot win by checking/, (t, d, b) => t.does === "r" && t.river && t.equity < 0.162 && b.foldsBetter > 0.24],

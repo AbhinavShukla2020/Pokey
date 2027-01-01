@@ -1,9 +1,10 @@
-// Writes web/data/agree.json: for flops of 3-bet pots, which plays several solutions with different starting ranges call right or wrong alike. Rule, limits and judges: bot/eval/THREEBET-AGREE.md.
+// Writes web/data/agree.json: for flops of 3-bet and 4-bet pots, which plays several solutions with different starting ranges call right or wrong alike. Rule, limits and judges: bot/eval/THREEBET-AGREE.md, FOURBET-AGREE.md.
 //
-//   node trainer/agree.mjs FOLDER .. [--pots btn-bb3,co-bb3] [--voters long,dec23,s102,s103] [--out FILE]
+//   node trainer/agree.mjs FOLDER .. [--pots btn-bb3,co-bb3] [--voters long,dec23,s102,s103] [--out FILE] [--keep yes]
 //
 // FOLDER (or FOLDER/flops) has the voters' solves, POT_VOTER-FLOP.bin ("btn-bb3_long-Kd8c5h.bin"); the first voter, the app's charts, is the stored flop itself, web/data/flops/POT-FLOP.bin. A flop that lacks
-// a voter is left out and named. `--pots`: only the kinds of pots that passed their test; say them, since a kind that did not pass must not go out. The file is written anew each time, with the flops of this call only.
+// a voter is left out and named. `--pots`: only the kinds of pots that passed their test; say them, since a kind that did not pass must not go out. The file is written anew each time, with the flops of this call only;
+// with `--keep yes` those of other kinds of pots in it stay as they are, letter by letter.
 // The form of the file and how it is read: web/js/agree.js. Before it is written every verdict is read back through grade() of the app.
 //
 // The rule, for a play (all bets are one, all raises are one) of a hand:
@@ -23,7 +24,7 @@ const { COMBOS } = await import("./web/js/cards.js");
 
 export const VOTERS = ["long", "dec23", "s102", "s103"];
 export const RULE = Object.freeze({ played: 0.15, near: 0.005, behind: 0.03, least: 0.01 });
-const ABOUT = "Flops of 3-bet pots, solved with several sets of starting ranges. at: by the way to a decision (places of the actions) and the kind of play, one digit for every hand in the order of the solved flop: 1 right, 2 wrong, 0 no grade. sum: of the numbers of the solved flop.";
+const ABOUT = "Flops of 3-bet and 4-bet pots, solved with several sets of starting ranges. at: by the way to a decision (places of the actions) and the kind of play, one digit for every hand in the order of the solved flop: 1 right, 2 wrong, 0 no grade. sum: of the numbers of the solved flop.";
 
 /** The tree of a .bin file, or of its bytes. */
 export function open(file) {
@@ -120,7 +121,7 @@ async function main(args) {
   const [voters, pots] = [opt.voters.split(","), opt.pots.split(",")];
   const found = {}; // flop -> voter -> file
   for (const dir of dirs.flatMap((d) => [d, path.join(d, "flops")]).filter((d) => fs.existsSync(d))) for (const f of fs.readdirSync(dir).sort()) {
-    const [, pot, by, board] = /^([a-z]+-[a-z]+3)_(\w+)-(\w{6})\.bin$/.exec(f) || [];
+    const [, pot, by, board] = /^([a-z]+-[a-z]+[34])_(\w+)-(\w{6})\.bin$/.exec(f) || [];
     if (!pots.includes(pot) || !voters.includes(by)) continue;
     const l = (found[`${pot}-${board}`] ??= {});
     if (l[by]) throw new Error(`two solves of ${f}`);
@@ -138,7 +139,13 @@ async function main(args) {
     await check(stored, id, { flops: { [id]: flops[id] } });
   }
   if (!Object.keys(flops).length) throw new Error("no flop with all its voters: nothing was written");
-  fs.writeFileSync(opt.out, textOf(flops, voters));
-  console.log(`${Object.keys(flops).length} flops, ${Math.round(fs.statSync(opt.out).size / 1000)} kB: ${opt.out}`);
+  const before = opt.keep && fs.existsSync(opt.out) ? fs.readFileSync(opt.out, "utf8") : "{}";
+  const old = JSON.parse(before);
+  if (old.flops && old.voters.join() !== voters.join()) throw new Error("the file is by other voters");
+  const stay = Object.fromEntries(Object.entries(old.flops || {}).filter(([id]) => !pots.includes(id.slice(0, id.lastIndexOf("-")))));
+  const text = textOf({ ...stay, ...flops }, voters);
+  for (const [id, x] of Object.entries(stay)) { const own = textOf({ [id]: x }, voters).split("\n").slice(3, -2).join("\n"); if (!text.includes(own) || !before.includes(own)) throw new Error(`${id} would change`); }
+  fs.writeFileSync(opt.out, text);
+  console.log(`${Object.keys(flops).length} flops${Object.keys(stay).length ? ` beside ${Object.keys(stay).length} that stay` : ""}, ${Math.round(fs.statSync(opt.out).size / 1000)} kB: ${opt.out}`);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main(process.argv.slice(2));

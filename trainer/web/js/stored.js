@@ -7,7 +7,7 @@ import { drop, keep, take } from "./kept-files.js";
 import { NEWER, notHere } from "./menu.js";
 import { ask } from "./files.js";
 import { COMBOS, parse } from "./cards.js";
-import { Rows, cellsOf, flat, order } from "./rows.js";
+import { Near, Rows, cellsOf, flat, leads, order, twins } from "./rows.js";
 
 const WORDS = { flops: ["flop", "solved flops"], multi: ["pot", "multiway pots"] };
 const at = (f) => new URL("../" + f, import.meta.url).href;
@@ -64,8 +64,8 @@ export function partOf(text, id) {
 }
 /** The bytes of one flop out of a file of several (`packText` in trainer/plain.mjs says how it is laid out). Only what belongs to it is read. */
 export function flopOf(text, id) {
-  const { head: { group = 0, tree, ...own }, nodes } = JSON.parse(partOf(text, id));
-  const { same, ranges, trees } = [JSON.parse(text.split("\n", 2)[1].slice('"shared":'.length, -1))].flat()[group];
+  const { head: { group = 0, tree, every, ...own }, nodes } = JSON.parse(partOf(text, id));
+  const { rows, same, ranges, trees } = [JSON.parse(text.split("\n", 2)[1].slice('"shared":'.length, -1))].flat()[group];
   const head = { ...same, ...own };
   if (!head.hands) {
     const on = new Set(parse(head.board));
@@ -89,21 +89,26 @@ export function flopOf(text, id) {
   const see = new DataView(out);
   see.setUint32(0, lead.length, true);
   new Uint8Array(out).set(lead, 4);
-  const places = head.hands.map((l) => order(head.board, l));
-  const kinds = head.hands.map((l) => [new Rows(l.length), new Rows(l.length), new Rows(l.length)]);
+  // `rows` 2: written by `Near`, and of twins one stands for all, unless the flop says `every`. Files without it have the longer form of before, and every hand stands in them.
+  const sets = head.hands.map((l) => twins(head.board, l).flatMap((t) => (rows === 2 && !every ? [t] : t.map((i) => [i]))));
+  const kinds = head.hands.map((l) => Array.from({ length: 3 }, () => (rows === 2 ? new Near(l.length) : new Rows(l.length))));
   head.nodes.forEach((x, i) => {
     const { hands, round, freq, ev } = nodes[i];
     const n = head.hands[x.p].length;
     const na = x.acts.length;
     const at = base + x.off;
     if (freq.length !== na - 1 || ev.length !== na) throw new Error("a stored solution is not whole");
-    const cells = cellsOf(places[x.p], hands);
+    const mine = cellsOf(sets[x.p], hands);
+    const cells = mine.map(([c]) => c);
     if (hands) for (let j = 0; j < na * n; j++) see.setInt16(at + na * n + 2 * j, NEVER, true);
     const [rounds, freqs, evs] = kinds[x.p];
-    const first = rounds.read(cells, round).map((v) => 200 - v);
-    freq.forEach((text, a) => freqs.read(cells, text).forEach((v, j) => (see.setUint8(at + (a + 1) * n + cells[j], v), (first[j] -= v))));
-    first.forEach((v, j) => see.setUint8(at + cells[j], v));
-    ev.forEach((text, a) => evs.read(cells, text).forEach((v, j) => see.setInt16(at + na * n + 2 * (a * n + cells[j]), v, true)));
+    const worth = ev.map((text) => evs.read(cells, text));
+    const lead = rows === 2 ? leads(worth) : [];
+    const first = rounds.read(cells, round, [lead[0]]).map((v) => 200 - v);
+    const put = (a, l) => l.forEach((v, j) => mine[j].forEach((c) => see.setUint8(at + a * n + c, v)));
+    freq.forEach((text, a) => ((l) => (put(a + 1, l), l.forEach((v, j) => (first[j] -= v))))(freqs.read(cells, text, [lead[a + 1]])));
+    put(0, first);
+    worth.forEach((l, a) => l.forEach((v, j) => mine[j].forEach((c) => see.setInt16(at + na * n + 2 * (a * n + c), v, true))));
   });
   return out;
 }

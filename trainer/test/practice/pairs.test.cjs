@@ -46,7 +46,7 @@ const URL = process.env.URL || process.env.APP;
     }
     await act((await p.locator(".act").count()) > 2 ? 1 : (await p.locator(".act").count()) - 1);
     await p.waitForTimeout(300);
-    if (await p.locator(".pr-instead").count()) await ok("a play that cannot be followed says how the hand goes on", async () => assert.match(await p.innerText(".pr-dock"), /Play on: /));
+    if (await p.locator(".pr-instead:not(.pr-ends)").count()) await ok("a play that cannot be followed says how the hand goes on", async () => assert.match(await p.innerText(".pr-dock"), /Play on: /));
     await next();
   }
   await ok("a hand of two decisions or more ends in a lesson", () => assert.ok(lesson.length > 40 && !/undefined|NaN|^Nothing lost|^Most lost/.test(lesson), lesson));

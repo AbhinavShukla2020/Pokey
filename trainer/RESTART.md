@@ -19,7 +19,7 @@ The live site is a hosted copy of what is committed here: version `1798800428-0d
 | Flop bet sizes | "fine" or "too big" only, in the pots that passed |
 | Turn, two players | wrong from 4% of the pot; bet sizes graded |
 | River, two players | right only if the kind of play is made 30% of the time, wrong from 12% of the stake; no grade after a turn that the first player bet; no size grades |
-| Flops of 3-bet pots | a blind reraised: graded where all sets of ranges agree (`bot/eval/THREEBET-AGREE.md`). Reraised in position: failed the same test, not graded. Turns and rivers: not graded, test planned in `THREEBET-TURNS.md`. 4-bet pots: test in `FOURBET-AGREE.md` |
+| Flops of 3-bet pots | a blind reraised: graded where all sets of ranges agree (`bot/eval/THREEBET-AGREE.md`). Reraised in position: failed the same test, not graded. Turns and rivers: not graded, test planned in `THREEBET-TURNS.md`. 4-bet pots: CO against BTN graded by the same rule, BTN against BB failed, all others untested and not graded (`FOURBET-AGREE.md`) |
 | Three-way flops | only big mistakes are marked, on a few flops, where two solutions agree |
 | Turns with three or more players | hidden and not graded |
 | Rivers with three or four players | graded, unsteady marks taken off |
@@ -51,9 +51,9 @@ None of them was seen to break the app, lose practice history or give a wrong gr
 
 * **Study:** a strategy set by hand is not kept in a saved spot or over a reload, and nothing says so. Reloading the custom solver opens Study's front page; a solve under way is lost.
 * **Bot table:** about half of the flop decisions get no grade. These are the limits of what is stored.
-* **Practice:** "River: bet a medium hand for value" and the re-tests of thin river bets find few hands. A missed first flop bet out of position mostly comes back with the same answer, since few such flops are stored.
+* **Practice:** "River: bet a medium hand for value" has few hands. After a missed turn of a 3-bet pot that was played on, nothing like it is on hand without a solve.
 * **Replay under an answer on a low phone table** (360 wide, or 390x664; also eight seats at 390x844): in 0.1% to 3.5% of the steps a bet moves to another free place when the pot gets longer, or lies nearer to a neighbour.
-* **Dollars at $2/$5:** the words round a bet to 0.1 bb first, the table does not, so "raises to $110" can stand beside $109 on the table.
+* **Dollars inside an explanation** are still rounded to 0.1 bb first and can be $1 beside the button. Everywhere else the amounts are exact (`test/practice/amounts.test.*`).
 * **Outside the reliable spots,** facing a 3-bet: hands that the chart always folds (KTo, JTo, A5o) keep the chart's own grade, which no solved flop backs.
 * **Old cards of three-way rivers:** a bet of the wrong size can still read "Bet: right" in one narrow case (`grade(d, i, {simple: true})`). Such hands are not dealt any more.
 * **Tests that fail now and then:** `practice/practice-phone`, `study/screen` at 1280. `tutor/eval`, `lookups` and `material` need `npm ci` in `trainer/server`. A full run skips the browser tests in `test/phone` except `webkit`: run `packs` and `own-flop-phone` by hand.
@@ -83,5 +83,6 @@ Never checked: a real iPhone (everything ran in its browser engine on a Mac), an
 
 **Keep in mind:** the site is public, and what other people store there is private, from the owner too. **The daily hands end on June 30, 2027.** After that the page says there are none for today and
 leads to Today's session and Endless; everything else goes on. To add days: `daily-ten.mjs`, first lines of the file, then cut them with its `lighter` command to two turns or rivers a day.
-**The hosted copy is nearly full:** about 233 MB of the 235 that `test/speed/hosted.test.cjs` allows (the host takes 256 MiB, old and new files together while publishing).
-More solved flops or days need room first: leave out past days, or fewer turns in the daily hands.
+**Room in the hosted copy:** about 191 MB of the 235 that `test/speed/hosted.test.cjs` allows, once the flops are in their shorter form too (the host takes 256 MiB, old and new files together while publishing).
+The first release with that form goes out in two steps, `./hosted.sh NEW_FOLDER --flops-as-before` and, as a release of its own, `./hosted.sh NEW_FOLDER` ("Rows since January 2027" in `CONTRACT.md`).
+If room runs out again: leave out past days, or fewer turns in the daily hands.

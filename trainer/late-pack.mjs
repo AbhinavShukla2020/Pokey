@@ -7,6 +7,7 @@
 //   node late-pack.mjs count WORK
 //   node late-pack.mjs hard WORK NEW                  chooses the hands that face a bet again, on the same streets, so that no habit of HABITS is right too often; into NEW/hands.jsonl, WORK stays as it is
 //   node late-pack.mjs sizes                          adds the hands of the drill "How much?" to the list that is there, from the streets in the files: nothing is solved (write does it as well)
+//   node late-pack.mjs first                          adds hands with the other answer where nobody has bet yet, until a kind of hand no longer gives the answer away; from the streets in the files (bot/eval/FIRST-TO-ACT.md)
 //   node late-pack.mjs odd                            writes web/js/odd-list.js: the exceptions in the pack that is there, with those of earlier packs (write does it as well)
 //   node late-pack.mjs habits                         how always the smallest, the middle and the biggest size do in that drill
 // Turns and rivers are solved as the app does it (LATE in tree.js), but to half the distance. Which hands fit a drill, what is sure and whether there is a clear reason is asked of the app's own code (drills.js), nothing of it is told here.
@@ -51,7 +52,7 @@ const T = await import("./web/js/tree.js");
 const M = await import("./web/js/model.js");
 const R = await import("./web/js/late-ready.js");
 const P = await import("./web/js/flop-pool.js");
-const { COMBOS, read } = await import("./web/js/cards.js");
+const { COMBOS, parse, read } = await import("./web/js/cards.js");
 const { lookOf, sight } = await import("./web/js/habits.js");
 const { sum } = await import("./web/js/util.js");
 const LIVE = structuredClone(T.LATE);
@@ -654,6 +655,63 @@ async function habits() {
   for (const [k, [n, r]] of Object.entries(t)) console.log(`${k.padEnd(60)} ${r} of ${n}`);
 }
 
-await { build, check, why, count, habits, hard, odd, players, sizes: addSizes, write }[job]();
+/* ---------- nobody has bet yet: both answers for every kind of hand ---------- */
+
+const OWN = ["river-bet", "turn-barrel", "turn-probe"];
+/** At most so many new hands of one kind and answer in a decision. */
+const OF_KIND = 2;
+async function first() {
+  const { CLASS } = await import("./web/js/cards.js");
+  const { handKind } = await import("./web/js/leaks.js");
+  const at = new URL("./web/data/late/index.json", import.meta.url);
+  const l = R.openList(JSON.parse(fs.readFileSync(at, "utf8")));
+  const boardOf = (x) => parse(x.f.slice(-6) + x.steps.filter((s) => typeof s === "string").join(""));
+  const kindAt = (c, board) => handKind({ s: board.length - 2, c: COMBOS[c], b: board });
+  const count = {};
+  const note = (d, kind, best) => ((count[d] ??= {})[kind] ??= { check: 0, raise: 0 })[best]++;
+  for (const x of l) for (const d of x.ids) if (OWN.includes(d)) note(d, kindAt(x.c, boardOf(x)), x.best);
+  const tell = (say) => { for (const d of OWN) console.log(`${d}, ${say}: ${Object.entries(count[d]).map(([k, c]) => `${k} ${c.raise} bet ${c.check} check`).join(", ")}`); };
+  tell("before");
+  const places = new Map();
+  for (const x of l) if (x.ids.some((d) => OWN.includes(d))) places.set([x.f, x.p, x.steps.join(".")].join("|"), x);
+  const names = new Set(l.map((x) => x.name));
+  const random = rng(SEED + 9);
+  const own = [];
+  // A first round with one hand for a kind in each decision, then a second: so they spread over as many boards as there are.
+  const mixed = [...places.values()].map((x) => [random(), x]).sort((a, b) => a[0] - b[0]).map((y) => y[1]);
+  for (let round = 1; round <= OF_KIND; round++) for (const x of mixed) {
+    const entry = D.flops().find((e) => e.id === x.f);
+    if (!entry) continue;
+    const tree = await T.openFlop(x.f);
+    tree.cache.clear();
+    tree.given = new Map();
+    R.give(tree, await R.readyStreets(x), [0, 1, 2, 3]);
+    for (const q of await D.latePlaces(OWN.map(D.drill), entry, x.p, [x.steps], { easy: true })) {
+      const here = [...l, ...own].filter((y) => y.f === x.f && y.p === x.p && y.steps.join(".") === x.steps.join("."));
+      const got = {};
+      for (const h of q.hands.map((y) => [random(), y]).sort((a, b) => a[0] - b[0]).map((y) => y[1])) {
+        const kind = kindAt(h.c, q.n.board);
+        const other = h.look.best === "check" ? "raise" : "check";
+        const ids = h.ids.filter((d) => OWN.includes(d) && ((c) => c && c[h.look.best] < c[other])(count[d]?.[kind]));
+        const key = `${kind} ${h.look.best}`;
+        const name = R.nameOf(P.lineKey(entry), q.n.board, x.steps.filter((y) => typeof y === "number"), COMBOS[h.c]);
+        if (!ids.length || (got[key] || 0) >= 1 || names.has(name) || here.some((y) => CLASS[y.c] === CLASS[h.c]) || own.filter((y) => y.place === `${x.f}|${x.steps.join(".")}|${key}`).length >= round) continue;
+        const d = await D.lateDeal(entry, x.steps, h.c, ids[0]);
+        if (!d || d.trail.some((y) => y.a && y.mix < WAY)) continue;
+        got[key] = 1;
+        names.add(name);
+        for (const id of ids) note(id, kind, h.look.best);
+        own.push({ ids, f: x.f, p: x.p, steps: x.steps, c: h.c, hard: h.look.hard, plain: h.look.plain, ...(h.look.trivial && { easy: true }), best: h.look.best, n: x.n, at: x.at, name, place: `${x.f}|${x.steps.join(".")}|${key}` });
+      }
+    }
+  }
+  // Those of "How much?" stay last, as addSizes() leaves them.
+  const size = (x) => x.ids.includes(HOW);
+  fs.writeFileSync(at, R.listText([...l.filter((x) => !size(x)), ...own, ...l.filter(size)]));
+  tell("after");
+  console.log(`${own.length} new hands on ${new Set(own.map((x) => x.f)).size} flops, ${own.filter((x) => x.easy).length} that every simple player gets right, ${own.filter((x) => x.hard).length} hard; the list ${(fs.statSync(at).size / 1e3).toFixed(0)} kB`);
+}
+
+await { build, check, why, count, first, habits, hard, odd, players, sizes: addSizes, write }[job]();
 await stopWorkers();
 process.exit(0);
