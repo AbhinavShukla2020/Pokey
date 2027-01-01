@@ -643,14 +643,20 @@ export function tempts(said) {
   // A fact with a "but" of its own stands alone.
   return / but |^for this one bet|^right now/.test(` ${fact.split(/(?<=\.) /)[0]}`) || /^for this one bet|^right now/.test(fact) ? `${so}. ${cap(fact)}` : `${so}, but ${fact}`;
 }
+const GLANCE = 235; // letters of a reason after a right answer: about six lines on a phone
+/** A sentence that means nothing without the one before it, one that finishes the one before it, and what can wait. */
+const LEANS = /^(?:But|And|So|That|This|It|They|Just call|Against that|In between|Neither|Together|Then|When (?:it is called|it misses)|If you get called)\b|\bagainst that\b|\b(?:most|few|none|half|more|any|some) of them\b|\b(?:even )?those beat\b/;
+const FINISHES = /^(?:Then|That is mostly|That is not|Together they|Neither would)\b/;
+const CLOSES = /^(?:So )?(?:[Jj]ust call|[Cc]heck)(?: and [^,.]*)?\.$/; // says the play once more, which the player has just made
+const LATER = /^(?:Watch the next card: |This hand wants a cheap showdown, |This is your last chance|Do not go much lower|Even \S+ is |Offsuit |Suited )/;
 /** Sentences that teach by themselves, the most telling first: what a plain hand keeps in view. */
 const TELLS = [/ reraised before the flop, so /, /^(?:You do not have to raise to get all|Most of your hands bet |A reraise before the flop does not|You have more of the big pairs|\S+ called your reraise)/, / on the turn (?:puts|leaves) you /, /^Ask who calls a bet/, /^What speaks against a (?:bet|raise)/, /^If you bet, (?:the worse|most of)/, /^(?:So a bet needs|A raise would need) /, /^Worse hands.* will still pay you/, /^What the bet earns over a check/, /^A bet can win the pot now/, /^Raise, and worse/, /^When somebody goes on after/,
   /^The price looks fair, but/, /too, the other card is usually better/, /^Pair your /, /^(?:On the price alone|You get a fair price|The price is not the problem)/, /^Two cards of one suit are not enough/, /is ahead of all the hands without a pair/, /makes three of a kind on about/, /^Both cards are/, / still the favourite\./, /so often that the raise makes money right there/,
   /players still have to act behind you, and/, /^When it is called you win less/, /^A raise can win /, /^But (?:more bets are coming|this is not the last bet)/, /^(?:Most of your hands bet |A reraise before the flop does not|You reraised before the flop|You have more of the big pairs|\S+ called your reraise|\S+ reraised before the flop, so)/, / on the turn (?:puts|leaves) you /, /, (?:stay in|let it go): /, /^There is no hurry to bet: /, /^You are ahead of many hands that call a bet/, /^You act last, so a check shows/, /^(?:But e|E)nough worse hands /, /^\S+ (?:bets|raises|has bet)[^,]*, and (?:that is|nearly) /, /holds its own against|wins at least as often/, /^Your blind is already in/, /^You put in /, /^Only \S+ cards in the deck/, /^Hardly any of the hands/, /^Your .* (?:is|are) (?:almost always|seldom) /, /offsuit with a wide gap/];
 /**
  * After a right answer. On a hand that the usual habits get wrong (habits.js) the first words are the play they make and what breaks it here, counted by thought() as if
- * it had been chosen; `lure` says so. On any other hand `short` is the one sentence that tells most, "" where no habit fails and nothing has to be learned: the panel shows that alone and keeps
- * the rest one tap away. Nothing of this where the answer is close, uncertain or without a grade.
+ * it had been chosen; `lure` says so. On any other hand `short` is the reason at a glance: the sentence that tells most, never without the ones it leans on, and what else fits. It is never
+ * empty, for a rule alone teaches nobody why. What is left waits one tap away (`more`). Nothing of this where the answer is close, uncertain or without a grade.
  */
 export function afterRight(d, i, p, opt, idea, less, stands) {
   const g = grade(d, i, opt);
@@ -670,10 +676,24 @@ export function afterRight(d, i, p, opt, idea, less, stands) {
   }
   if (g.close) return p;
   const all = [first, ...more];
-  const best = l.trivial ? "" : TELLS.map((re) => all.find((s) => re.test(s))).find(Boolean) || all.find((s) => !/^\S+ (?:bets|raises|has bet)\b.* but /.test(s)) || ""; // what they bet with, "but also" something else, is no reason by itself
-  const before = /^But /.test(best) && all[all.indexOf(best) - 1]; // what the "but" answers
-  const keep = (s) => s === best || s === before || RESTS.test(s) || /^Our chart |is no mistake|is fine now and then/.test(s);
-  return { ...p, short: all.filter(keep).join(" ").replace(/^(?:But|So|And) (\w)/, (_, c) => c.toUpperCase()), more: all.filter((s) => !keep(s)).join(" ") };
+  const best = TELLS.map((re) => all.find((s) => re.test(s))).find(Boolean) || all.find((s) => !/^\S+ (?:bets|raises|has bet)\b.* but /.test(s)) || first; // what they bet with, "but also" something else, is no reason by itself
+  const held = new Set();
+  const size = () => all.filter((_, k) => held.has(k)).join(" ").length;
+  /** A sentence with what it leans on before it, and what finishes it after it. */
+  const whole = (k) => {
+    const l = [k];
+    while (l[0] > 0 && LEANS.test(all[l[0]])) l.unshift(l[0] - 1);
+    while (FINISHES.test(all[l.at(-1) + 1] || "")) l.push(l.at(-1) + 1);
+    return l;
+  };
+  whole(all.indexOf(best)).forEach((k) => held.add(k));
+  all.forEach((s, k) => (RESTS.test(s) || /^Our chart |is no mistake|is fine now and then/.test(s)) && whole(k).forEach((j) => held.add(j)));
+  // The rest in its own order, as long as it can be read at a glance. What was true of any hand can wait.
+  all.forEach((s, k) => {
+    const l = whole(k).filter((j) => !held.has(j));
+    if (l.length && !l.some((j) => LATER.test(all[j])) && size() + l.reduce((t, j) => t + all[j].length + 1, 0) <= GLANCE) l.forEach((j) => held.add(j));
+  });
+  return { ...p, short: all.filter((_, k) => held.has(k)).join(" ").replace(/^(?:But|So|And) (\w)/, (_, c) => c.toUpperCase()), more: all.filter((s, k) => !held.has(k) && !CLOSES.test(s)).join(" ") };
 }
 /** What the thought has said already does not come again below it. */
 function rest(d, m, main, said) {
