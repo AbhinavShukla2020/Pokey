@@ -15,7 +15,7 @@ import { cardRow, gather, stepTable } from "./table.js";
 import { flopDistance, headsUp, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
 import { drillFor } from "./learn.js";
 import { OWN, actions, blank, follow as play, fromHistory, standIn, toHistory } from "./hand.js";
-import { wholeDollars, writer } from "./table-money.js";
+import { amountsOf, wholeDollars, writer } from "./table-money.js";
 import { catchUp, catching, follow, forget, reason, refresh, stopCatching } from "./hand-results.js";
 import { flopLine, flopPanel } from "./own-flop-view.js";
 import { HandSolve, doubtSay, howSureAll, unsure, verdict } from "./hand-solve.js";
@@ -397,7 +397,8 @@ function askTutor(decision, chosen) {
 }
 
 /** The reason in a coach's words, before any number. Nothing where it is not proven. */
-const because = (said, u) => said?.text && [h("p.hh-why", u.text(said.text)), said.tip && h("p.hh-rule", h("b", "Remember: "), u.text(said.tip))];
+/** `l`: amountsOf() of the decision, so that the words say what was on its buttons. */
+const because = (said, u, l = []) => said?.text && [h("p.hh-why", u.text(said.text, l)), said.tip && h("p.hh-rule", h("b", "Remember: "), u.text(said.tip, l))];
 const often = (f) => (f >= 0.85 ? "nearly always does that" : f >= 0.55 ? "mostly does that" : f >= 0.3 ? "often does that" : f >= 0.1 ? "sometimes does that" : f >= 0.02 ? "seldom does that" : "does not do that");
 
 /** Under a decision without a verdict: what is certain about it, and a rule of thumb that is called one. `i`: the action, as in the kept hand. */
@@ -422,7 +423,7 @@ function preBlock(hand, x, jump) {
   if (rankOf[x.grade.grade] > 0) drillFor(drillsOf(entryOf(hand), { at: x.i }))
     .then((k) => k && fill(drill, h("button.btn.small", { type: "button", title: k.name, onclick: () => go("practice", { drill: k.id }) }, "Practise this")));
   return h("div.stackv.judged", title,
-    gradeTop(x.grade, u), h("p", u.text(`You ${{ f: "folded", c: "called", x: "checked", r: `raised to ${bb(did.to || 0)}` }[did.t]}. ${d.freq.words ? turnedSay(openOf(d)) : `The solver ${often(d.freq[x.chosen])} with this hand.`}`)), because(x.said, u),
+    gradeTop(x.grade, u), h("p", u.text(`You ${{ f: "folded", c: "called", x: "checked", r: `raised to ${bb(did.to || 0)}` }[did.t]}. ${d.freq.words ? turnedSay(openOf(d)) : `The solver ${often(d.freq[x.chosen])} with this hand.`}`)), because(x.said, u, amountsOf(d)),
     d.openLimp && h("p.soft", OPEN_LIMP),
     d.view.seats[d.view.seat].reach[classOf(...hand.cards)] < 0.02 && h("p.soft", "The solver almost never gets here with this hand, so read this as a guess."),
     mixBars(d.acts, d.freq, { own: u, chosen: x.chosen, ev: settings().showEv ? d.ev : undefined }),
@@ -487,7 +488,7 @@ function solved(x, hand, jump, hear = () => {}) {
       mixBars(d.acts, d.freq, { own: u, ev: settings().showEv && !rough && d.ev ? d.ev : undefined, chosen: y.chosen ?? undefined, pot: d.toCall ? undefined : d.pot }),
       rough && Number.isFinite(y.equity) && h("p", `You have about ${pct(y.equity)} equity ${y.players > 2 ? `against ${y.players === 3 ? "both" : `all ${y.players - 1}`} of them at once` : "against the range this betting suggests"}${y.need ? `, and a call needs ${pct(y.need)}` : ""}.`),
       y.forced && h("p.soft", "The solver would rarely get here with your hand, so it was put into its range."),
-      y.why && h("p.soft", u.text(y.why)), doubtSay(y) && h("p.soft", doubtSay(y)),
+      y.why && h("p.soft", u.text(y.why, amountsOf(d))), doubtSay(y) && h("p.soft", doubtSay(y)),
       h("div.wrap", see, to && h("button.btn.quiet.small", { type: "button", onclick: () => go("study", to) }, "Open in Study"), drill, !y.kept && askTutor(d, y.chosen)));
   }
   const panel = many === 2 && flopPanel(hand, keyOf(x), () => {
