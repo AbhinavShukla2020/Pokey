@@ -122,3 +122,9 @@ co-btn4  gtopen    1.21   0.08   0.17  58.35   0.08 12 flops
 - **`co-btn4` passes**: the cutoff opens to 2.5 bb, the button 3-bets, the cutoff 4-bets and is called. Turned 1.26% and 1.21%, mean 1.23 + 0.18 (limit 1.5); large 0.14 + 0.05 (limit 0.3); 58% of the plays graded. Its flops may be dealt, by the rule above and no other.
 - **`btn-bb4` fails**: 2.51% turned against `gtopen`, large 0.63% and 0.73%. It stays closed. No second rule is tried on these flops.
 - A narrow pass: 1.41% with the margin, where the limit is 1.5%.
+
+## In the app, January 1, 2027
+
+48 flops of `co-btn4` have grades (6 stored before, 6 new ones of the test, 36 solved after it, each by all five sources). Only those with the test behind them are judged: the other 36 follow the same rule but no outside judge has read them.
+
+    node bot/eval/fourbet-agree/store.mjs RUN/solves OUT co-btn4; node trainer/add-flops.mjs OUT co-btn4; node trainer/agree.mjs RUN/solves --pots co-btn4 --keep yes
