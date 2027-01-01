@@ -296,7 +296,10 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   Before the flop the reason comes from `js/preflop-why.js` (`meetPre(d)`, awaited there too; `becausePre(d)`), and
   `test/tutor/pre-rules.mjs` holds the rules (`node trainer/test/tutor/pre-claims.mjs [all | false | KIND] [hands] [lines] [tables]`).
   Sentences about what a choice earns appear only where `data/worth.json` has the line. After new charts run both checks again.
-  `js/told.js` picks among rules that fit a hand equally well the one read longest ago: `told(d, code, [[id, text]])`.
+  `js/told.js` picks among rules that fit a hand equally well the one read longest ago: `told(d, code, [[id, text]])`. Its `restsRule(d, text, wrong)` says whether
+  that rule was on the screen in the last three days (localStorage "pokey-rules"): then the line "Remember" is left out, except after a wrong answer.
+  A wrong size is answered with what this size meets with this hand (`hit()` in `plain.js`), and a close choice between a bet and something quieter with
+  what speaks for each (`sides()`: "For a bet: ... For a check: ..."), both or neither.
   `tip` must be true of the decision it stands under: what it advises is what the solver does there, and it names a draw, a pair or an
   all-in only when there is one. `test/tutor/reason-faults.mjs` checks this without using `why.js`; `node trainer/test/tutor/reasons.mjs
   [per drill] [seed]` deals decisions from every drill and prints their reasons for reading. `chartFamily(d)` and

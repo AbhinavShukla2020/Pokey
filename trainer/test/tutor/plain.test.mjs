@@ -84,7 +84,7 @@ test("a wrong raise is told what is wrong with the raise, not the price of a cal
         const p = about(x, i);
         if (!["price", "rake", "later", "implied"].includes(p?.code)) continue;
         x === d ? n++ : blind++;
-        assert.match(p.text, /[Aa] raise|[Gg]oing all-in|If you raised/, p.text);
+        assert.match(p.text, /[Aa] raise|[Gg]oing all-in|If you raised|This size is a mistake here: it risks/, p.text);
         assert.doesNotMatch(p.text, /you need to win|house takes|folding would give up|more bets are coming/, p.text);
         assert.match(p.tip, /raise/, p.tip);
       }
