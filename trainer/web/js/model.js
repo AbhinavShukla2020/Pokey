@@ -5,7 +5,7 @@ import { judged } from "./defend.js";
 import { recordOf, threeBetOf, unmeasured } from "./bb-exact.js";
 import { COMBOS, classOf, classSize, combo } from "./cards.js";
 import { strength } from "./dealer.js";
-import { aloneIn, aloneSay, aloneShort, severalIn, SEVERAL_SAY, lateSay, lateShut, lateVotes } from "./trust.js";
+import { aloneIn, aloneSay, aloneShort, checkedThree, severalIn, SEVERAL_SAY, lateSay, lateShut, lateVotes } from "./trust.js";
 
 /** Seats are numbered in postflop order, as in the engine. */
 export const SEATS = { 2: ["BB", "BTN"], 3: ["SB", "BB", "BTN"], 4: ["SB", "BB", "CO", "BTN"], 5: ["SB", "BB", "HJ", "CO", "BTN"], 6: ["SB", "BB", "UTG", "HJ", "CO", "BTN"],
@@ -128,8 +128,10 @@ export const aloneOf = (d) => {
   if (!d || d.street || d.s) return null;
   const at = readPreKey(d.key || d.k);
   const line = Array.isArray(d.line) ? d.line : at?.line;
-  const kind = line ? aloneIn(line, d.seats?.length || at?.players, at?.stacks || at?.stack || (Array.isArray(d.seats) && d.seats.every((s) => s.stack >= 0) ? d.seats.map((s) => s.stack + (s.bet || 0)) : d.stackSize)) : null;
-  return kind === "three" && recordOf(d)?.three ? null : kind;
+  const players = d.seats?.length || at?.players;
+  const kind = line ? aloneIn(line, players, at?.stacks || at?.stack || (Array.isArray(d.seats) && d.seats.every((s) => s.stack >= 0) ? d.seats.map((s) => s.stack + (s.bet || 0)) : d.stackSize)) : null;
+  // Against a 3-bet only hands measured by themselves are graded, on the lines of checkedThree() too.
+  return kind === "three" || (line && !kind && checkedThree(line, players)) ? (recordOf(d)?.three ? null : "three") : kind;
 };
 /** A turn or river of two players in a part without grades (LATE_PARTS in trust.js). Pots with more players have marks of their own. */
 export const isLate = (d) => d.street > 1 && !d.limits && !d.marks && !d.multi && (lateShut(d.street, d.toCall > 0) || (byVerdict(d) && !verdictHere(d)));

@@ -8,7 +8,7 @@ const [store, lead, check, told] = await Promise.all(["store.js", "tutor-lead.js
 
 /** The chat of a case and what is asked in it, with everything the player's account would hold. */
 export async function begin(x) {
-  globalThis.pokeyLate = x.today ? {} : "on";
+  globalThis.pokeyLate = globalThis.pokeyOpeners = x.today ? {} : "on";
   store.put("meta", "settings", x.game || LIVE);
   for (const s of store.all("sessions")) store.remove("sessions", s.id);
   for (const k of ["tutor-memory", "coach-notes"]) store.remove("meta", k);
