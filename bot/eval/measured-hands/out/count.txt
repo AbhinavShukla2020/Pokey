@@ -1,0 +1,194 @@
+1. The distance to our starting range, and in which hands it lies. % of the whole distance. Mark against: the source is further from the mark than we are; for: we are further from it
+  big blind utg-bb next    apart  22.1  combos  176 ours  180  against  1.2  for  5.2  3-bets  5.6  close 10.0  none  0.0  scale  0.2
+  big blind utg-bb dec23   apart  32.1  combos  147 ours  180  against  2.7  for  5.7  3-bets  9.5  close 12.7  none  0.0  scale  1.6
+  big blind utg-bb long    apart  20.5  combos  182 ours  180  against  1.7  for  4.8  3-bets  5.5  close  8.5  none  0.0  scale  0.0
+  big blind utg-bb s102    apart  24.0  combos  175 ours  180  against  2.2  for  3.4  3-bets  6.9  close 10.9  none  0.5  scale  0.1
+  big blind utg-bb s103    apart  31.6  combos  194 ours  180  against  7.9  for  2.7  3-bets  6.3  close 13.2  none  1.3  scale  0.3
+  big blind utg-bb gtopen  apart  24.9  combos  211 ours  180  against  0.4  for  5.1  3-bets  8.2  close 11.0  none  0.0  scale  0.2
+  big blind utg-bb MEAN    apart  25.9   share: against  10%  for  17%  3-bets  27%  close  43%  none   1%  scale   1%
+  big blind hj-bb  next    apart  21.9  combos  234 ours  233  against  0.1  for  5.0  3-bets  9.1  close  7.7  none  0.0  scale  0.0
+  big blind hj-bb  dec23   apart  27.4  combos  205 ours  233  against  0.8  for  6.3  3-bets 10.1  close  9.9  none  0.0  scale  0.3
+  big blind hj-bb  long    apart  23.1  combos  226 ours  233  against  1.4  for  4.2  3-bets  7.1  close 10.4  none  0.0  scale  0.0
+  big blind hj-bb  s102    apart  20.9  combos  244 ours  233  against  2.7  for  3.0  3-bets  7.0  close  7.9  none  0.2  scale  0.1
+  big blind hj-bb  s103    apart  24.4  combos  253 ours  233  against  5.7  for  2.4  3-bets  5.8  close  9.3  none  1.1  scale  0.1
+  big blind hj-bb  gtopen  apart  25.1  combos  218 ours  233  against  0.5  for  6.0  3-bets  8.9  close  9.5  none  0.0  scale  0.1
+  big blind hj-bb  MEAN    apart  23.8   share: against   8%  for  19%  3-bets  34%  close  38%  none   1%  scale   0%
+  big blind co-bb  next    apart  22.8  combos  248 ours  255  against  0.9  for  4.2  3-bets 10.7  close  6.8  none  0.0  scale  0.2
+  big blind co-bb  dec23   apart  26.2  combos  235 ours  255  against  2.3  for  3.4  3-bets 10.5  close  9.0  none  0.0  scale  1.1
+  big blind co-bb  long    apart  22.5  combos  270 ours  255  against  0.9  for  4.0  3-bets  8.7  close  8.5  none  0.0  scale  0.4
+  big blind co-bb  s102    apart  21.1  combos  277 ours  255  against  0.9  for  2.7  3-bets  7.1  close  9.3  none  0.4  scale  0.7
+  big blind co-bb  s103    apart  24.5  combos  269 ours  255  against  3.4  for  1.1  3-bets  8.2  close 11.1  none  0.1  scale  0.5
+  big blind co-bb  gtopen  apart  23.0  combos  265 ours  255  against  0.3  for  3.5  3-bets 11.3  close  7.9  none  0.0  scale  0.0
+  big blind co-bb  MEAN    apart  23.4   share: against   6%  for  13%  3-bets  40%  close  37%  none   0%  scale   2%
+  big blind btn-bb next    apart  23.2  combos  360 ours  358  against  0.5  for  1.8  3-bets 11.5  close  8.4  none  1.0  scale  0.0
+  big blind btn-bb dec23   apart  22.0  combos  353 ours  358  against  0.0  for  2.2  3-bets 10.3  close  8.9  none  0.5  scale  0.1
+  big blind btn-bb long    apart  19.6  combos  350 ours  358  against  1.0  for  2.0  3-bets  9.2  close  7.0  none  0.3  scale  0.1
+  big blind btn-bb s102    apart  25.2  combos  370 ours  358  against  1.9  for  1.7  3-bets 10.8  close  9.3  none  1.4  scale  0.1
+  big blind btn-bb s103    apart  27.5  combos  352 ours  358  against  4.7  for  1.4  3-bets 11.2  close  8.1  none  2.1  scale  0.0
+  big blind btn-bb gtopen  apart  25.3  combos  335 ours  358  against  0.2  for  2.2  3-bets 12.4  close  8.8  none  1.6  scale  0.1
+  big blind btn-bb MEAN    apart  23.8   share: against   6%  for   8%  3-bets  46%  close  35%  none   5%  scale   0%
+  opener    utg-bb next    apart  12.9  combos  240 ours  231  against  0.0  for  1.0  3-bets  0.0  close 11.0  none  0.0  scale  1.0
+  opener    utg-bb dec23   apart  16.1  combos  223 ours  231  against  0.0  for  1.4  3-bets  0.0  close 13.7  none  0.0  scale  1.0
+  opener    utg-bb long    apart  13.6  combos  235 ours  231  against  0.0  for  0.6  3-bets  0.0  close 12.4  none  0.0  scale  0.5
+  opener    utg-bb s102    apart  13.8  combos  239 ours  231  against  1.0  for  0.4  3-bets  0.0  close 11.7  none  0.0  scale  0.8
+  opener    utg-bb s103    apart  16.0  combos  196 ours  231  against  1.7  for  0.1  3-bets  0.0  close 11.5  none  0.0  scale  2.6
+  opener    utg-bb gtopen  apart  13.8  combos  235 ours  231  against  0.0  for  1.1  3-bets  0.0  close 12.3  none  0.0  scale  0.4
+  opener    utg-bb MEAN    apart  14.4   share: against   3%  for   5%  3-bets   0%  close  84%  none   0%  scale   7%
+  opener    hj-bb  next    apart  10.7  combos  293 ours  293  against  0.0  for  1.3  3-bets  0.0  close  9.4  none  0.0  scale  0.0
+  opener    hj-bb  dec23   apart  14.9  combos  280 ours  293  against  0.0  for  1.6  3-bets  0.0  close 11.9  none  0.0  scale  1.3
+  opener    hj-bb  long    apart   8.8  combos  296 ours  293  against  0.2  for  0.6  3-bets  0.0  close  7.8  none  0.0  scale  0.3
+  opener    hj-bb  s102    apart  12.8  combos  282 ours  293  against  0.8  for  0.5  3-bets  0.0  close 10.4  none  0.0  scale  1.0
+  opener    hj-bb  s103    apart  17.2  combos  270 ours  293  against  2.7  for  0.2  3-bets  0.0  close 12.7  none  0.0  scale  1.7
+  opener    hj-bb  gtopen  apart  11.1  combos  292 ours  293  against  0.0  for  1.3  3-bets  0.0  close  9.6  none  0.0  scale  0.2
+  opener    hj-bb  MEAN    apart  12.6   share: against   5%  for   7%  3-bets   0%  close  82%  none   0%  scale   6%
+  opener    co-bb  next    apart  12.2  combos  380 ours  368  against  0.0  for  0.7  3-bets  0.0  close 10.7  none  0.0  scale  0.9
+  opener    co-bb  dec23   apart  15.5  combos  367 ours  368  against  0.0  for  1.3  3-bets  0.0  close 14.1  none  0.0  scale  0.0
+  opener    co-bb  long    apart  12.5  combos  379 ours  368  against  0.5  for  0.5  3-bets  0.0  close 10.7  none  0.0  scale  0.8
+  opener    co-bb  s102    apart  11.1  combos  374 ours  368  against  0.9  for  0.5  3-bets  0.0  close  9.4  none  0.0  scale  0.4
+  opener    co-bb  s103    apart  14.1  combos  350 ours  368  against  3.4  for  0.2  3-bets  0.0  close  9.6  none  0.0  scale  0.9
+  opener    co-bb  gtopen  apart  14.3  combos  370 ours  368  against  0.1  for  0.9  3-bets  0.0  close 13.1  none  0.0  scale  0.2
+  opener    co-bb  MEAN    apart  13.3   share: against   6%  for   5%  3-bets   0%  close  85%  none   0%  scale   4%
+  opener    btn-bb next    apart  12.1  combos  571 ours  535  against  0.0  for  2.9  3-bets  0.0  close  7.4  none  0.0  scale  1.8
+  opener    btn-bb dec23   apart  12.2  combos  550 ours  535  against  0.0  for  2.9  3-bets  0.0  close  8.4  none  0.0  scale  0.8
+  opener    btn-bb long    apart  12.1  combos  564 ours  535  against  0.8  for  2.2  3-bets  0.0  close  7.7  none  0.0  scale  1.5
+  opener    btn-bb s102    apart  13.2  combos  571 ours  535  against  1.4  for  1.9  3-bets  0.0  close  8.1  none  0.0  scale  1.8
+  opener    btn-bb s103    apart  14.6  combos  521 ours  535  against  4.8  for  1.3  3-bets  0.0  close  8.0  none  0.0  scale  0.5
+  opener    btn-bb gtopen  apart  11.7  combos  548 ours  535  against  0.0  for  2.9  3-bets  0.0  close  8.0  none  0.0  scale  0.7
+  opener    btn-bb MEAN    apart  12.7   share: against   9%  for  19%  3-bets   0%  close  63%  none   0%  scale   9%
+
+2. Clear marks, and who plays against them: combos played the other way of all combos with such a mark; (hands against it more than half the time)
+  big blind utg-bb  clear 49 hands, 248 combos: app  37.6 (7) 0.22 bb  next  23.1 (5) 0.19 bb  dec23  33.4 (9) 0.19 bb  long  24.7 (4) 0.20 bb  s102  31.4 (4) 0.21 bb  s103  61.2 (10) 0.33 bb  gtopen  13.6 (3) 0.15 bb
+  big blind hj-bb   clear 64 hands, 336 combos: app  36.3 (3) 0.22 bb  next   7.3 (0) 0.16 bb  dec23  10.2 (3) 0.18 bb  long  22.7 (4) 0.18 bb  s102  32.1 (6) 0.20 bb  s103  51.3 (7) 0.21 bb  gtopen   7.6 (1) 0.23 bb
+  big blind co-bb   clear 73 hands, 444 combos: app  30.0 (2) 0.23 bb  next  12.5 (3) 0.19 bb  dec23  20.8 (5) 0.19 bb  long  15.5 (2) 0.21 bb  s102  13.4 (1) 0.20 bb  s103  46.1 (6) 0.25 bb  gtopen   3.5 (1) 0.25 bb
+  big blind btn-bb  clear 84 hands, 498 combos: app  16.0 (1) 0.19 bb  next   5.0 (0) 0.12 bb  dec23   0.1 (0) 0.10 bb  long  10.6 (1) 0.13 bb  s102  17.1 (2) 0.15 bb  s103  47.0 (7) 0.19 bb  gtopen   3.4 (0) 0.40 bb
+  opener    utg-bb  clear 106 hands, 916 combos: app   5.6 (1) 0.08 bb  next   0.0 (0) 0.00 bb  dec23   0.0 (0) 0.00 bb  long   2.7 (0) 0.08 bb  s102   7.1 (1) 0.08 bb  s103  14.3 (1) 0.09 bb  gtopen   0.1 (0) 0.08 bb
+  opener    hj-bb   clear 110 hands, 934 combos: app   7.8 (1) 0.10 bb  next   0.1 (0) 0.08 bb  dec23   0.0 (0) 0.00 bb  long   5.0 (0) 0.08 bb  s102  11.2 (2) 0.10 bb  s103  26.4 (4) 0.11 bb  gtopen   0.1 (0) 0.09 bb
+  opener    co-bb   clear 96 hands, 792 combos: app   9.2 (1) 0.09 bb  next   2.4 (1) 0.06 bb  dec23   0.0 (0) 0.00 bb  long   7.4 (1) 0.08 bb  s102  10.7 (2) 0.08 bb  s103  36.9 (3) 0.11 bb  gtopen   3.5 (1) 0.06 bb
+  opener    btn-bb  clear 122 hands, 996 combos: app  33.0 (3) 0.09 bb  next   0.1 (0) 0.08 bb  dec23   0.0 (0) 0.00 bb  long  15.3 (2) 0.10 bb  s102  24.4 (0) 0.08 bb  s103  72.8 (3) 0.10 bb  gtopen   0.0 (0) 0.10 bb
+
+  Ours against a clear mark by 10% or more:
+  big blind utg-bb  54s call +0.27+-0.19 off 83%; 65s call +0.22+-0.17 off 16%; 75s call +0.21+-0.15 off 68%; 85s call +0.11+-0.10 off 93%; 96s call +0.14+-0.10 off 100%; 97s call +0.22+-0.14 off 64%; 98s call +0.26+-0.15 off 61%; T8s call +0.28+-0.12 off 41%; T9s call +0.30+-0.15 off 21%; J9s call +0.20+-0.15 off 46%; AJo call +0.32+-0.12 off 21%; Q2s fold -0.19+-0.10 off 22%; Q3s fold -0.19+-0.09 off 54%; Q8s call +0.11+-0.10 off 42%; QTs call +0.28+-0.11 off 11%; QJs call +0.34+-0.11 off 13%; K9s call +0.15+-0.10 off 31%; KTs call +0.37+-0.11 off 14%; A7s call +0.16+-0.15 off 15%; A8s call +0.18+-0.15 off 23%; A9s call +0.31+-0.15 off 10%; ATs call +0.59+-0.11 off 10%
+  big blind hj-bb   32s fold -0.18+-0.09 off 20%; 54s call +0.29+-0.14 off 39%; 65s call +0.32+-0.13 off 28%; 75s call +0.18+-0.12 off 84%; 76s call +0.23+-0.13 off 15%; 86s call +0.21+-0.13 off 15%; A8o fold -0.19+-0.12 off 45%; 97s call +0.19+-0.13 off 29%; 98s call +0.28+-0.13 off 33%; J2s fold -0.23+-0.09 off 26%; J8s call +0.15+-0.10 off 39%; J9s call +0.32+-0.13 off 23%; Q9s call +0.16+-0.10 off 29%; QJs call +0.49+-0.16 off 29%; K4s call +0.12+-0.09 off 48%; K5s call +0.17+-0.10 off 55%; K6s call +0.12+-0.10 off 77%; K8s call +0.15+-0.10 off 45%; K9s call +0.28+-0.10 off 18%; A7s call +0.16+-0.15 off 19%
+  big blind co-bb   53s call +0.16+-0.13 off 21%; 75s call +0.24+-0.13 off 82%; 76s call +0.32+-0.12 off 39%; 85s call +0.20+-0.09 off 39%; 93s fold -0.15+-0.09 off 29%; 97s call +0.19+-0.12 off 26%; 98s call +0.23+-0.13 off 18%; T9s call +0.43+-0.12 off 15%; J8s call +0.20+-0.10 off 32%; QJo call +0.26+-0.11 off 44%; Q8s call +0.18+-0.10 off 31%; Q9s call +0.21+-0.10 off 36%; QTs call +0.33+-0.16 off 14%; K4s call +0.12+-0.09 off 61%; K6s call +0.19+-0.09 off 45%; K8s call +0.27+-0.10 off 34%; A7s call +0.26+-0.17 off 40%
+  big blind btn-bb  J8o fold -0.23+-0.13 off 31%; A8o call +0.14+-0.12 off 14%; 92s fold -0.21+-0.08 off 19%; 96s call +0.10+-0.10 off 13%; T3s fold -0.16+-0.09 off 20%; T5s fold -0.15+-0.08 off 93%; T8s call +0.30+-0.11 off 13%; J7s call +0.13+-0.09 off 15%
+  opener    utg-bb  QTs open +0.07+-0.03 off 19%; A3s open +0.07+-0.03 off 71%; A7s open +0.10+-0.04 off 31%
+  opener    hj-bb   Q9s open +0.06+-0.03 off 41%; K8s open +0.08+-0.03 off 66%; K9s open +0.07+-0.03 off 11%; A3s open +0.12+-0.03 off 24%; A4s open +0.13+-0.04 off 16%; A9s open +0.17+-0.03 off 12%
+  opener    co-bb   92s fold -0.11+-0.04 off 11%; JTo open +0.07+-0.04 off 15%; QTs open +0.16+-0.06 off 11%; K3s open +0.06+-0.04 off 62%; K5s open +0.08+-0.04 off 13%; K9s open +0.12+-0.04 off 19%; A3s open +0.10+-0.05 off 19%
+  opener    btn-bb  55 open +0.11+-0.09 off 16%; 65o fold -0.06+-0.04 off 17%; 64s fold -0.11+-0.06 off 26%; 76o fold -0.08+-0.04 off 21%; 86o fold -0.08+-0.03 off 16%; 87o fold -0.07+-0.03 off 55%; T7o fold -0.06+-0.03 off 44%; 98s open +0.12+-0.04 off 20%; T2s fold -0.10+-0.03 off 15%; T8s open +0.08+-0.04 off 16%; J3s fold -0.05+-0.04 off 80%; Q9s open +0.19+-0.04 off 47%; K3s open +0.08+-0.04 off 53%
+
+  Hands where we are against a clear mark by 25% or more: how far each source is against the same mark, %
+  utg-bb 54s call  ours  83   next  27  dec23   0  long   0  s102   9  s103  53
+  utg-bb 75s call  ours  68   next   5  dec23  86  long  49  s102  28  s103  45
+  utg-bb 85s call  ours  93   next  64  dec23 100  long  97  s102 100  s103  17
+  utg-bb 96s call  ours 100   next 100  dec23 100  long  25  s102  91  s103  51
+  utg-bb 97s call  ours  64   next  43  dec23  85  long  75  s102  46  s103  48
+  utg-bb 98s call  ours  61   next  38  dec23  62  long  77  s102  95  s103  45
+  utg-bb T8s call  ours  41   next  76  dec23 100  long   8  s102  43  s103  78
+  utg-bb J9s call  ours  46   next  37  dec23 100  long  10  s102  53  s103  53
+  utg-bb Q3s fold  ours  54   next   0  dec23   0  long   0  s102   9  s103  23
+  utg-bb Q8s call  ours  42   next 100  dec23 100  long  82  s102  38  s103  72
+  utg-bb K9s call  ours  31   next   8  dec23  11  long  23  s102  28  s103  18
+  hj-bb  54s call  ours  39   next   0  dec23   0  long  34  s102  14  s103  36
+  hj-bb  65s call  ours  28   next   0  dec23   0  long  13  s102  11  s103  62
+  hj-bb  75s call  ours  84   next   2  dec23   8  long  43  s102  26  s103  26
+  hj-bb  A8o fold  ours  45   next   0  dec23   0  long   0  s102   0  s103   0
+  hj-bb  97s call  ours  29   next   2  dec23   2  long  50  s102  41  s103   9
+  hj-bb  98s call  ours  33   next   0  dec23   0  long   6  s102  28  s103  93
+  hj-bb  J2s fold  ours  26   next   0  dec23   0  long   0  s102   0  s103  16
+  hj-bb  J8s call  ours  39   next  41  dec23  68  long  94  s102  93  s103  36
+  hj-bb  Q9s call  ours  29   next   9  dec23  21  long  25  s102  23  s103  56
+  hj-bb  QJs call  ours  29   next   0  dec23   0  long   0  s102   0  s103   4
+  hj-bb  K4s call  ours  48   next  45  dec23   8  long  64  s102  20  s103 100
+  hj-bb  K5s call  ours  55   next  38  dec23   0  long   8  s102  29  s103  96
+  hj-bb  K6s call  ours  77   next   2  dec23   0  long  12  s102  52  s103  79
+  hj-bb  K8s call  ours  45   next   0  dec23   0  long  22  s102  52  s103   8
+  co-bb  75s call  ours  82   next  73  dec23 100  long   0  s102   0  s103  42
+  co-bb  76s call  ours  39   next   0  dec23   3  long   0  s102   9  s103  63
+  co-bb  85s call  ours  39   next 100  dec23 100  long  66  s102  73  s103  31
+  co-bb  93s fold  ours  29   next   0  dec23   0  long   0  s102  12  s103   0
+  co-bb  97s call  ours  26   next   3  dec23  75  long  16  s102  10  s103  12
+  co-bb  J8s call  ours  32   next   0  dec23   0  long  33  s102  12  s103  41
+  co-bb  QJo call  ours  44   next   0  dec23   0  long   0  s102   2  s103  34
+  co-bb  Q8s call  ours  31   next   0  dec23   0  long  90  s102  19  s103  68
+  co-bb  Q9s call  ours  36   next   3  dec23   0  long   0  s102   0  s103  12
+  co-bb  K4s call  ours  61   next  34  dec23  16  long  15  s102  26  s103  50
+  co-bb  K6s call  ours  45   next   0  dec23   0  long   2  s102   8  s103   6
+  co-bb  K8s call  ours  34   next   0  dec23   0  long   0  s102   3  s103  46
+  co-bb  A7s call  ours  40   next   0  dec23   0  long   0  s102   0  s103  11
+  btn-bb J8o fold  ours  31   next   0  dec23   0  long   0  s102   0  s103   0
+  btn-bb T5s fold  ours  93   next   7  dec23   0  long   9  s102  13  s103   0
+
+3. Starting ranges after mending, apart from ours (% of the range)
+  big blind utg-bb as is       to us  25.9  next 22.1 dec23 32.1 long 20.5 s102 24.0 s103 31.6 gtopen 24.9  between the sources  30.4   ours moved  0.0, width +0%
+  big blind utg-bb marks       to us  17.7  next 16.5 dec23 22.1 long 12.7 s102 17.1 s103 19.5 gtopen 18.1  between the sources  21.4   ours moved 12.3, width +18%
+  big blind utg-bb all         to us  20.6  next 20.1 dec23 25.1 long 15.2 s102 20.3 s103 22.3 gtopen 20.5  between the sources  25.0   ours moved 31.7, width -18%
+  big blind utg-bb ours clear  to us  14.3  next 12.5 dec23 20.7 long  9.2 s102 12.5 s103 17.4 gtopen 13.7  between the sources  17.4   ours moved  0.0, width +0%
+  big blind utg-bb ours        to us   0.6  next  0.0 dec23  0.0 long  0.0 s102  1.0 s103  2.8 gtopen  0.0  between the sources   1.2   ours moved  0.0, width +0%
+  big blind hj-bb  as is       to us  23.8  next 21.9 dec23 27.4 long 23.1 s102 20.9 s103 24.4 gtopen 25.1  between the sources  24.7   ours moved  0.0, width +0%
+  big blind hj-bb  marks       to us  19.0  next 18.6 dec23 24.6 long 18.1 s102 15.6 s103 17.1 gtopen 19.9  between the sources  20.8   ours moved  8.8, width +9%
+  big blind hj-bb  all         to us  18.7  next 18.7 dec23 24.7 long 17.4 s102 15.5 s103 16.7 gtopen 19.5  between the sources  20.6   ours moved  9.4, width +7%
+  big blind hj-bb  ours clear  to us  10.8  next  7.8 dec23 13.6 long 11.3 s102  9.2 s103 12.7 gtopen 10.2  between the sources  12.0   ours moved  0.0, width +0%
+  big blind hj-bb  ours        to us   0.4  next  0.0 dec23  0.0 long  0.0 s102  0.3 s103  2.3 gtopen  0.0  between the sources   0.9   ours moved  0.0, width +0%
+  big blind co-bb  as is       to us  23.4  next 22.8 dec23 26.2 long 22.5 s102 21.1 s103 24.5 gtopen 23.0  between the sources  25.2   ours moved  0.0, width +0%
+  big blind co-bb  marks       to us  18.8  next 18.3 dec23 20.8 long 16.7 s102 17.5 s103 20.1 gtopen 19.7  between the sources  21.3   ours moved  8.4, width +10%
+  big blind co-bb  all         to us  19.3  next 19.3 dec23 22.4 long 15.9 s102 18.5 s103 20.5 gtopen 19.4  between the sources  21.4   ours moved 26.7, width -16%
+  big blind co-bb  ours clear  to us  11.1  next 10.6 dec23 12.4 long  9.4 s102 12.2 s103 13.6 gtopen  8.6  between the sources  13.3   ours moved  0.0, width +0%
+  big blind co-bb  ours        to us   0.2  next  0.0 dec23  0.0 long  0.0 s102  1.0 s103  0.3 gtopen  0.0  between the sources   0.4   ours moved  0.0, width +0%
+  big blind btn-bb as is       to us  23.8  next 23.2 dec23 22.0 long 19.6 s102 25.2 s103 27.5 gtopen 25.3  between the sources  23.1   ours moved  0.0, width +0%
+  big blind btn-bb marks       to us  21.3  next 21.6 dec23 20.0 long 17.0 s102 22.6 s103 22.5 gtopen 23.9  between the sources  20.5   ours moved  2.8, width -1%
+  big blind btn-bb all         to us  19.6  next 19.6 dec23 17.5 long 16.6 s102 21.4 s103 20.9 gtopen 21.8  between the sources  18.4   ours moved 14.8, width -12%
+  big blind btn-bb ours clear  to us  10.5  next  9.5 dec23 11.7 long  7.6 s102 12.3 s103 11.4 gtopen 10.4  between the sources  10.1   ours moved  0.0, width +0%
+  big blind btn-bb ours        to us   2.2  next  2.0 dec23  1.0 long  0.6 s102  2.8 s103  3.9 gtopen  2.9  between the sources   1.8   ours moved  0.0, width +0%
+  opener    utg-bb as is       to us  14.4  next 12.9 dec23 16.1 long 13.6 s102 13.8 s103 16.0 gtopen 13.8  between the sources  12.6   ours moved  0.0, width +0%
+  opener    utg-bb marks       to us  13.3  next 11.5 dec23 15.6 long 12.4 s102 12.6 s103 15.1 gtopen 12.5  between the sources  11.8   ours moved  2.0, width +2%
+  opener    utg-bb all         to us  13.3  next 11.5 dec23 15.6 long 12.4 s102 12.6 s103 15.1 gtopen 12.5  between the sources  11.8   ours moved  2.0, width +2%
+  opener    utg-bb ours clear  to us  13.6  next 11.7 dec23 16.0 long 12.7 s102 12.8 s103 15.4 gtopen 12.8  between the sources  12.1   ours moved  0.0, width +0%
+  opener    utg-bb ours        to us   0.0  next  0.0 dec23  0.0 long  0.0 s102  0.0 s103  0.0 gtopen  0.0  between the sources   0.0   ours moved  0.0, width +0%
+  opener    hj-bb  as is       to us  12.6  next 10.7 dec23 14.9 long  8.8 s102 12.8 s103 17.2 gtopen 11.1  between the sources  12.3   ours moved  0.0, width +0%
+  opener    hj-bb  marks       to us  11.2  next 10.4 dec23 14.5 long  7.6 s102 11.2 s103 12.9 gtopen 10.7  between the sources  10.2   ours moved  2.2, width +3%
+  opener    hj-bb  all         to us  11.2  next 10.4 dec23 14.5 long  7.6 s102 11.2 s103 12.9 gtopen 10.7  between the sources  10.2   ours moved  2.2, width +3%
+  opener    hj-bb  ours clear  to us  11.5  next 10.7 dec23 14.8 long  7.8 s102 11.5 s103 13.2 gtopen 10.9  between the sources  10.5   ours moved  0.0, width +0%
+  opener    hj-bb  ours        to us   0.0  next  0.0 dec23  0.0 long  0.0 s102  0.0 s103  0.0 gtopen  0.0  between the sources   0.0   ours moved  0.0, width +0%
+  opener    co-bb  as is       to us  13.3  next 12.2 dec23 15.5 long 12.5 s102 11.1 s103 14.1 gtopen 14.3  between the sources  13.2   ours moved  0.0, width +0%
+  opener    co-bb  marks       to us  11.7  next 11.4 dec23 14.8 long 11.5 s102 10.1 s103  9.3 gtopen 13.1  between the sources  11.1   ours moved  1.8, width +2%
+  opener    co-bb  all         to us  11.7  next 11.4 dec23 14.8 long 11.5 s102 10.1 s103  9.3 gtopen 13.1  between the sources  11.1   ours moved  1.8, width +2%
+  opener    co-bb  ours clear  to us  11.9  next 11.6 dec23 15.0 long 11.6 s102 10.3 s103  9.4 gtopen 13.3  between the sources  11.3   ours moved  0.0, width +0%
+  opener    co-bb  ours        to us   0.0  next  0.0 dec23  0.0 long  0.0 s102  0.0 s103  0.0 gtopen  0.0  between the sources   0.0   ours moved  0.0, width +0%
+  opener    btn-bb as is       to us  12.7  next 12.1 dec23 12.2 long 12.1 s102 13.2 s103 14.6 gtopen 11.7  between the sources  11.9   ours moved  0.0, width +0%
+  opener    btn-bb marks       to us  10.2  next 10.6 dec23 10.4 long 10.3 s102 11.0 s103  9.1 gtopen  9.9  between the sources   9.5   ours moved  4.6, width -3%
+  opener    btn-bb all         to us  10.2  next 10.6 dec23 10.4 long 10.3 s102 11.0 s103  9.1 gtopen  9.9  between the sources   9.5   ours moved  4.6, width -3%
+  opener    btn-bb ours clear  to us  10.0  next 10.4 dec23 10.1 long 10.0 s102 10.8 s103  8.9 gtopen  9.7  between the sources   9.2   ours moved  0.0, width +0%
+  opener    btn-bb ours        to us   0.0  next  0.0 dec23  0.0 long  0.0 s102  0.0 s103  0.0 gtopen  0.0  between the sources   0.0   ours moved  0.0, width +0%
+
+4. At the turn, 140 test spots of LATE-RANGES.md, our play on the flop: the player further apart
+  as is       next 22.0  dec23 26.0  long 20.1  s102 19.6  s103 21.8  gtopen 23.0  mean 22.1   ours moved  0.0   by pot utg-bb 22.5 hj-bb 21.7 co-bb 22.2 btn-bb 22.0   ours moved utg-bb  0.0 hj-bb  0.0 co-bb  0.0 btn-bb  0.0
+  marks       next 18.8  dec23 21.5  long 15.9  s102 16.1  s103 16.4  gtopen 19.5  mean 18.0   ours moved  7.4   by pot utg-bb 16.6 hj-bb 17.9 co-bb 17.8 btn-bb 19.8   ours moved utg-bb  9.0 hj-bb  7.8 co-bb  8.5 btn-bb  4.4
+  all         next 19.6  dec23 22.0  long 16.0  s102 16.8  s103 16.7  gtopen 19.5  mean 18.4   ours moved 19.8   by pot utg-bb 19.0 hj-bb 17.7 co-bb 18.5 btn-bb 18.7   ours moved utg-bb 30.4 hj-bb  8.5 co-bb 26.7 btn-bb 13.6
+  ours clear  next 11.3  dec23 15.6  long 10.7  s102 10.2  s103 11.5  gtopen 11.8  mean 11.9   ours moved  0.0   by pot utg-bb 14.3 hj-bb 11.7 co-bb 11.9 btn-bb  9.6   ours moved utg-bb  0.0 hj-bb  0.0 co-bb  0.0 btn-bb  0.0
+  ours        next  0.0  dec23  0.0  long  0.0  s102  0.0  s103  0.0  gtopen  0.0  mean  0.0   ours moved  0.0   by pot utg-bb  0.0 hj-bb  0.0 co-bb  0.0 btn-bb  0.0   ours moved utg-bb  0.0 hj-bb  0.0 co-bb  0.0 btn-bb  0.0
+  only us     next 21.1  dec23 25.9  long 18.8  s102 19.6  s103 22.9  gtopen 20.3  mean 21.4   ours moved  7.4   by pot utg-bb 22.8 hj-bb 21.2 co-bb 20.9 btn-bb 20.8   ours moved utg-bb  9.0 hj-bb  7.8 co-bb  8.5 btn-bb  4.4
+  only them   next 21.8  dec23 23.9  long 20.0  s102 19.3  s103 19.3  gtopen 23.0  mean 21.2   ours moved  0.0   by pot utg-bb 21.1 hj-bb 20.8 co-bb 21.7 btn-bb 21.2   ours moved utg-bb  0.0 hj-bb  0.0 co-bb  0.0 btn-bb  0.0
+  as LATE-RANGES wrote it down, gtopen: 23.0
+
+5. How much of our grades turned on those spots, by that distance (one source at a time)
+  turn    10- 15%    5 cases  turned  3.23  large  0.25
+  turn    15- 20%   83 cases  turned  3.05  large  0.55
+  turn    20- 25%  231 cases  turned  3.23  large  0.59
+  turn    25- 30%   59 cases  turned  4.28  large  1.04
+  turn    30-101%   22 cases  turned  6.37  large  2.29
+  turn   turned: line -1.35 +0.215 a point; through zero 0.157 a point; limit 1.5 at 13.3 and 9.6   at 5: -0.28 / 0.79  at 8: 0.37 / 1.26  at 10: 0.80 / 1.57  at 12: 1.23 / 1.88  at 15: 1.87 / 2.36
+  turn   large: line -1.76 +0.110 a point; through zero 0.035 a point; limit 0.3 at 18.7 and 8.7   at 5: -1.21 / 0.17  at 8: -0.88 / 0.28  at 10: -0.66 / 0.35  at 12: -0.44 / 0.42  at 15: -0.11 / 0.52
+  open    10- 15%    7 cases  turned  1.79  large  0.45
+  open    15- 20%   88 cases  turned  3.52  large  0.79
+  open    20- 25%  224 cases  turned  3.33  large  0.60
+  open    25- 30%   62 cases  turned  5.47  large  1.77
+  open    30-101%   19 cases  turned  9.93  large  4.61
+  open   turned: line -4.31 +0.367 a point; through zero 0.182 a point; limit 1.5 at 15.9 and 8.2   at 5: -2.48 / 0.91  at 8: -1.38 / 1.46  at 10: -0.65 / 1.82  at 12: 0.09 / 2.19  at 15: 1.19 / 2.73
+  open   large: line -3.87 +0.216 a point; through zero 0.050 a point; limit 0.3 at 19.3 and 6.0   at 5: -2.79 / 0.25  at 8: -2.14 / 0.40  at 10: -1.71 / 0.50  at 12: -1.28 / 0.60  at 15: -0.63 / 0.75
+  facing  10- 15%    7 cases  turned  2.54  large  0.90
+  facing  15- 20%   88 cases  turned  3.69  large  1.51
+  facing  20- 25%  224 cases  turned  3.69  large  1.44
+  facing  25- 30%   62 cases  turned  4.97  large  2.13
+  facing  30-101%   19 cases  turned  6.21  large  3.71
+  facing turned: line +0.68 +0.146 a point; through zero 0.175 a point; limit 1.5 at 5.6 and 8.6   at 5: 1.41 / 0.88  at 8: 1.85 / 1.40  at 10: 2.14 / 1.75  at 12: 2.43 / 2.10  at 15: 2.87 / 2.63
+  facing large: line -0.81 +0.109 a point; through zero 0.074 a point; limit 0.3 at 10.2 and 4.0   at 5: -0.26 / 0.37  at 8: 0.06 / 0.60  at 10: 0.28 / 0.74  at 12: 0.50 / 0.89  at 15: 0.83 / 1.12
