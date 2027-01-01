@@ -33,11 +33,12 @@
 //                       `right`: it is even the recommended one, and an older chart called it wrong
 //   tooClose(q, i)      is there one?
 //   tiedBy(q, i)        what a grade keeps of that as `tied`: false, true, or "rough"
+//   outrun(q, i)        the play our value has ahead of this one: then this one is not called right
 //   nearWord(q, i)      the same in a few words for a list, or ""
 //   againstChart(n)     the sentence for `n` of them in a look back
 import { className, classOf } from "./cards.js";
 import { isAggro, kindOf, readAct, readPreKey } from "./model.js";
-import { TIED, bothWays, unmeasured, loadBB, recordOf, recordsFor, sayBB, sayOpen, threeBetOf, turnedBB, turnedWords, upFor, oftenOff } from "./bb-exact.js";
+import { TIED, bothWays, unmeasured, loadBB, recordOf, recordsFor, sayBB, sayOpen, splitSay, threeBetOf, turnedBB, turnedWords, upFor, oftenOff } from "./bb-exact.js";
 import { pct } from "./util.js";
 import { ask } from "./files.js";
 
@@ -141,6 +142,7 @@ export const eitherWay = (o) => o.how === "even" && bothWays(o, PURE);
 export const unsure = (o) => o.how === "rough" && bothWays(o, 1 - CLEAR);
 export function openSay(o) {
   if (o.bb) return sayBB(o);
+  if (splitSay(o)) return splitSay(o);
   const [me, other] = [ING[o.side], ING[otherOf(o)]];
   if (o.how === "lean") return `${cap(me)} is probably a little better here, and ${other} costs next to nothing.`;
   if (eitherWay(o)) return "Either way is fine here: raising and folding come out about the same.";
@@ -161,6 +163,18 @@ export function closeness(q, i) {
   const right = roleOf(o, act) === "best";
   if (right) return o.turned && play && play[i] < 0.5 ? { v: "close", rough: false, right, say: o.how === "clear" ? `${cap(ING[o.side])} is right here.` : openSay(o) } : null;
   return o.how === "clear" ? null : { v: "close", rough: o.how === "rough", right, say: openSay(o) };
+}
+const AHEAD = 0.05; // bb: so much behind by our own count and a play is not called right, however often the chart makes it
+/**
+ * The play that our measured value has ahead of the one at `i`, by more than that: "raise", "fold" or "call", else "". Raise against fold first in, call against fold
+ * where that was measured. Inside its error such a value proves nothing, but then nor is it shown that the play is right. It only ever takes a grade away (grade() in model.js).
+ */
+export function outrun(q, i) {
+  if (q?.ev ?? q?.e) return ""; // values for every action are better than this
+  const o = recordOf(q) || openOf(q);
+  const k = o && q.acts?.[i] && kindOf(typeof q.acts[i] === "string" ? readAct(q.acts[i]) : q.acts[i]);
+  const on = o?.bb ? "call" : "raise"; // the value is that of this play over a fold
+  return k === on && o.value < -AHEAD ? "fold" : k === "fold" && o.value > AHEAD ? on : "";
 }
 export const tooClose = (q, i) => closeness(q, i)?.v === "close";
 export const tiedBy = (q, i) => { const c = closeness(q, i); return !!c && !c.right && (c.rough ? "rough" : true); };

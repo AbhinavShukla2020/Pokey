@@ -223,7 +223,14 @@ export const turnedWords = (side, chart, { lean = false, rough = false, at = "" 
 export const TURNED_SAY = /^A (?:fold|call|raise|3-bet) (?:is|does) (?:probably a little )?better here\b.*, even if a chart shows an? \S+\.$/;
 /** The chart answers every raise up to 3 bb alike, so away from 2.5 bb the size is named. */
 export const turnedBB = (o) => !o.turned ? "" : turnedWords(o.side, o.from ? "3-bet" : other(o), { lean: o.how === "lean", rough: !!o.from, at: o.three ? " against this 3-bet" : o.to !== 2.5 ? ` against a raise to ${o.to} bb` : "" });
+/** Where our own value has one play ahead by more than it takes for a mistake, but not surely enough to say so: then they are not "about the same". Else "". */
+export const splitSay = (o) => {
+  const ahead = Math.abs(o.value) <= LEAST || o.how === "clear" ? "" : o.value < 0 ? "fold" : o.bb ? "call" : "raise";
+  if (ahead && ahead !== o.side) return `A ${o.side} is the usual play on our chart, but our own count puts a ${ahead} ahead. That is not sure enough to call one of them right or wrong.`;
+  return ahead && o.how === "even" ? `Our own count puts a ${ahead} ahead here, but that is not sure enough to call a ${ahead === "fold" ? (o.bb ? "call" : "raise") : "fold"} wrong.` : "";
+};
 export function sayBB(o) {
+  if (splitSay(o)) return splitSay(o);
   if (o.how === "lean" && o.turned) return `${cap(ING[other(o)])} is too close to call wrong here.`; // turnedBB() names the better side
   if (o.how === "lean") return `${cap(ING[o.side])} is probably a little better here, but ${ING[other(o)]} is too close to call wrong.`;
   if (o.how === "even") return bothWays(o, 0.005) ? "Either way is fine here: calling and folding come out about the same." : `This one is close: a ${o.side} is the usual play, but ${ING[other(o)]} comes out about the same.`;
