@@ -19,7 +19,7 @@ export const SPOTS = [
   { drill: "bb-defend", name: "Defending the big blind", from: [{ line: "f f f R f" }, { line: "f f R f f" }] },
   { drill: "turn-barrel", name: "The second bet on the turn", from: ["blank", "ace", "nine", "king"].map((x) => ({ spot: "srp", node: `turn-${x}-bet` })) },
   { drill: "vs-cbet", name: "Facing a flop bet", from: [{ spot: "srp", node: "small" }, { spot: "srp", node: "big" }] },
-  { drill: "limpers", name: "Playing against a limper", from: [{ line: "c f f" }, { line: "f c f" }] },
+  { drill: "turn-defence", name: "Facing a bet on the turn", from: [{ spot: "srp", node: "turn-blank-face" }] },
   { drill: "river-call", name: "Facing a river bet", from: [{ spot: "srp", node: "river0-face" }, { spot: "srp", node: "river1-face" }, { spot: "srp", node: "river2-face" }] },
   { drill: "river-bet", name: "Value and bluffs on the river", from: [{ spot: "srp", node: "river0-bet" }, { spot: "srp", node: "river1-bet" }] },
 ];
