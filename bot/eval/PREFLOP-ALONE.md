@@ -24,3 +24,14 @@ There are charts for four depths only: under 28 bb the one for 20 is read, under
 
 **What follows.** A kind that passes is graded by the rule's verdicts only. A kind that fails has no grade anywhere, and its drill is closed for an ordinary player; the page says why. With it goes what nobody counted but rests on less: for 3 a line of two raises in other sizes and a 3-bet faced by somebody not in the pot yet only if the coordinator agrees (not one of the five),
 for 4 a 5-bet, for 5 stacks that differ from seat to seat outside 66 to 140 bb. No second rule is tried.
+
+## Two more kinds, written down before they were counted (January 1, 2027)
+
+The count of the kinds above was seen by now: none passes. For these two, seen is only the first table of the audit for kind 6 (2.0 and 1.5% of the decisions would be called wrong) and nothing for kind 7.
+
+| | Kind | Lines |
+|---|---|---|
+| 6 | a raise and a 3-bet before somebody who is not in the pot yet, six seats, 100 bb | every opener before the small blind, every 3-bettor after them, every seat after that, everybody else folded: 20 lines, one weight for all |
+| 7 | the table of two, 100 bb: every decision of `bvb` with the small blind on the button, its answer to one raise included | 7, with the weights that `bvb` has at six |
+
+Same rule, voters, judges, two counts and limits; `gtopen` is a judge for 6 and knows no table of two. If a training holds no charts for two players it can neither vote nor judge; if fewer than all five voters and `next` hold them, 7 is unchecked and gets no grades.

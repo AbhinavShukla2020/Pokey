@@ -1,4 +1,4 @@
-// The verdict of ../PREFLOP-ALONE.md:   node five.mjs DATA [OUT.json]      DATA: bot/data of the main checkout. OUT: the grades of the kinds that pass. Rule, count and limits are those of ../preflop-agree/count.mjs; new are the kinds and the judge gtopen.
+// The verdict of ../PREFLOP-ALONE.md:   node five.mjs DATA [OUT.json] [--only=6,7]      DATA: bot/data of the main checkout. OUT: the grades of the kinds that pass. Rule, count and limits are those of ../preflop-agree/count.mjs; new are the kinds and the judge gtopen.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -48,28 +48,35 @@ const KINDS = [
   ["4 answers to a 4-bet", 100, (l) => l.spot === "vs_4bet"],
   ...[["5a", 20], ["5b", 40], ["5c", 200]].map(([n, stack]) => [`${n} stacks of ${stack} bb`, stack, (l) => ["rfi", "vs_open", "vs_3bet", "vs_4bet", "bvb"].includes(l.spot)]),
 ];
+const f = (n) => Array(n).fill("f");
+const COLD = [0, 1, 2, 3].flatMap((i) => [1, 2, 3, 4].filter((j) => j > i).flatMap((j) => [2, 3, 4, 5].filter((k) => k > j).map((k) => ({ line: [...f(i), "R", ...f(j - i - 1), "R", ...f(k - j - 1)], w: 1 }))));
+const TWO = [["", 2], ["c", 2], ["R", 3], ["c R", 1.5], ["R R", 1.5], ["c R R", 0.4], ["R R R", 0.7]].map(([l, w]) => ({ line: l.split(" ").filter(Boolean), w }));
+KINDS.push(["6 a raise and a 3-bet before you", 100, null, COLD], ["7 table of two", 100, null, TWO, 2]);
+const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7).split(",");
 const LIMITS = { turned: 1.5, large: 0.3, false: 10, graded: 40, right: 50 };
 const out = {};
-for (const [name, stack, keep] of KINDS) {
+for (const [name, stack, keep, list, players = 6] of KINDS) {
+  if (only && !only.includes(name.split(" ")[0])) continue;
   const res = { all: {}, open: {} };
   const own = {};
   let [n, lost] = [0, 0];
-  for (const l of all6.filter(keep)) {
+  for (const l of list || all6.filter(keep)) {
     const line = [];
     for (const t of l.line) {
       if (t !== "R") { line.push(t); continue; }
-      const a = C.app({ op: "preflop", line, players: 6, stack }).acts?.filter((x) => x.t === "r") || [];
+      const a = C.app({ op: "preflop", line, players, stack }).acts?.filter((x) => x.t === "r") || [];
       const r = a.find((x) => !x.allin);
       line.push(r ? "r" + r.to : a.length ? "a" : "-");
     }
     if (line.includes("-")) { lost++; continue; } // nobody can raise there any more
-    const P = Object.fromEntries(Object.entries(C).map(([k, e]) => [k, e({ op: "preflop", line, players: 6, stack })]));
+    const P = Object.fromEntries(Object.entries(C).map(([k, e]) => [k, e({ op: "preflop", line, players, stack })]));
     if (P.app.over || !P.app.acts) { lost++; continue; }
     n++;
-    const g = stack === 100 ? gtop.at(line) : null;
+    for (const [k, p] of Object.entries(P)) if (!p.known) console.log(`${k} has no chart for ${players} players after "${line.join(" ")}"`);
+    const g = stack === 100 && players === 6 ? gtop.at(line) : null;
     const plays = [...new Set(P.app.acts.map((a) => kind(a.t)))];
     const reach = P.app.seats[P.app.seat].reach;
-    const known = B.recordsFor(line, 6, [stack]);
+    const known = B.recordsFor(line, players, [stack]);
     const hands = P.app.grid.map((_, k) => {
       if (known?.[k]) return null; // measured by itself
       const q = Object.fromEntries(Object.keys(P).map((x) => [x, by(P[x], k)]));
@@ -118,5 +125,5 @@ for (const [name, stack, keep] of KINDS) {
   console.log(passes ? "PASSES" : "DOES NOT PASS");
   if (passes) out[name] = own;
 }
-if (process.argv[3]) fs.writeFileSync(process.argv[3], JSON.stringify(out) + "\n");
+if (process.argv[3] && !process.argv[3].startsWith("--")) fs.writeFileSync(process.argv[3], JSON.stringify(out) + "\n");
 process.exit(0);
