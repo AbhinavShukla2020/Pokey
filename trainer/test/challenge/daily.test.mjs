@@ -39,7 +39,10 @@ test("a day opens on the device as it was written, and nothing is solved for it"
   const P = await load("flop-pool.js");
   const h = C.unpack(x.code).hands.find((_, q) => x.streets[q]);
   Object.assign(await P.openBook(await P.flopOf(h.k.split("|")[0])), { given: undefined, cache: new Map() });
-  await D.openHand(h);
+  // That day is from before turns and rivers lost their grades: it opens only with them switched on.
+  const was = [globalThis.pokeyLate, globalThis.pokeyOpeners];
+  [globalThis.pokeyLate, globalThis.pokeyOpeners] = ["on", "on"];
+  try { await D.openHand(h); } finally { [globalThis.pokeyLate, globalThis.pokeyOpeners] = was; }
   assert.ok(solves() > 0, "without the stored street it is solved, so the count above means something");
 });
 test("every hand of every day still to come has its grade by the rules the page goes by today", { timeout: 900000 }, async () => {
