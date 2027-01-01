@@ -1494,10 +1494,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const turned = hand && hand.instead !== null ? insteadSay(d, hand.instead) : null;
     // Under the reason and the rule, which it pushed off the first screen of a phone. The button names the other play as well.
     if (turned) (fb.querySelector(".pr-fb .co") || fb.querySelector(".pr-fb .pr-grade"))?.after(h("p.soft.pr-instead", `${d.freq[i] >= 0.05 ? "Over all its hands the solver" : "The solver"} hardly ever makes this ${isAggro(d.acts[i]) ? (d.acts[i].t === "b" ? "bet" : "raise") : kindOf(d.acts[i])} here, so nothing after it could be graded. If you play on, the hand goes on with ${turned.long}.`));
-    // A flop after a 3-bet is the last street with a grade. Said once in a run, where the player would wait for a turn.
+    // A flop after a 3-bet or 4-bet is the last street with a grade. Said once in a run, where the player would wait for a turn.
     else if (!test && !endSaid && d.view?.agree && d.acts[i].t !== "f" && d.view.next?.(i) !== "show") {
       endSaid = true;
-      (fb.querySelector(".pr-fb .co") || fb.querySelector(".pr-fb .pr-grade"))?.after(h("p.soft.pr-instead.pr-ends", "The hand ends here: after a 3-bet only the flop can be graded so far."));
+      (fb.querySelector(".pr-fb .co") || fb.querySelector(".pr-fb .pr-grade"))?.after(h("p.soft.pr-instead.pr-ends", `The hand ends here: after a ${/4-bet pot/.test(d.title) ? "4-bet" : "3-bet"} only the flop can be graded so far.`));
     }
     const more = hand ? [main(turned ? `Play on: ${turned.short}` : mode === "hand" ? (now.ends ? "How the hand ended" : "Continue") : "Play on", goOnHand), mode !== "hand" && btn(".quiet", forth, (ev) => !quick(ev) && next2())]
       : [main(last ? forth : "Next", next2), canGoOn(d, i) && mode !== "hand" && btn(".quiet", "Play this hand on", (ev) => !quick(ev) && (calm(), startHand(d, i), goOnHand()))];

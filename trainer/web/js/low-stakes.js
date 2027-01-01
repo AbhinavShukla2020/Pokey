@@ -13,7 +13,7 @@ import { recordOf } from "./bb-exact.js";
 import { closeness, openOf } from "./close-opens.js";
 import { equity, preflop } from "./engine.js";
 import { counts, doubtful, grade, isAggro, kindOf, mainOf, outOfOrder, readPreKey } from "./model.js";
-import { own, threeBet } from "./plain.js";
+import { fourBet, own, threeBet } from "./plain.js";
 import { meets, table } from "./plain-multi.js";
 import { preOpt } from "./seats.js";
 import { settings } from "./settings.js";
@@ -56,9 +56,10 @@ function postOf(d) {
     const left = f.raised ? (c) => (look(c).group < 5 ? LEAN.light : 1) : (c) => (look(c).group < 2 ? LEAN.bluffs : 1);
     const l = m.theirs.map(([c, w]) => [c, w * left(c)]);
     Object.assign(f, { need: pc(m.need), kept: pc(m.kept), later: m.later, beats2: pc(W(m.worse(l)) / W(l)), equity2: pc(m.wins(l)) });
-    // A flop of a 3-bet pot, the other player reraised: what is left of the hand where such a reraise is mostly a big pair or a strong ace.
-    const p = threeBet(d);
-    if (p && !p.mine) f.tight = pc(m.wins(m.theirs.map(([c, w]) => [c, TIGHT.three.includes(className(classOf(...COMBOS[c]))) ? w : w * LEAN.light])));
+    // A flop of a 3-bet or 4-bet pot, the other player raised last: what is left of the hand where such a raise is mostly a big pair or a strong ace.
+    const p = threeBet(d) || fourBet(d);
+    if (p?.four && !p.mine) f.four = true;
+    if (p && !p.mine) f.tight = pc(m.wins(m.theirs.map(([c, w]) => [c, TIGHT[p.four ? "four" : "three"].includes(className(classOf(...COMBOS[c]))) ? w : w * LEAN.light])));
   }
   // What the hand wins against a raise by somebody who seldom raises light.
   const raisedBy = (b) => { const l = (b.up || []).map(([c, w]) => [c, w * (look(c).group < 5 ? LEAN.light : 1)]); return W(l) > 1e-6 ? pc(m.wins(l)) : null; };
@@ -187,9 +188,9 @@ function postAdvice(f) {
   if (f.tight !== undefined && !f.raised && f.group < 5) {
     const line = "From such a player this bet is mostly a big pair or ace-king.";
     // Well short of the price only, and no draws: what they win later is not in this equity.
-    if (main.k === "call" && !f.draw && f.tight < f.need - 0.04 && f.ev[f.main] < 0.1 * f.pot) return is("fold to a reraiser", best(f, "fold"), ["threebets"], `Fold ${f.own} against anybody who seldom reraises before the flop. ${line}`);
-    if (main.k === "fold" && f.tight < f.need + 0.02) return same("fold to a reraiser", ["threebets"], "Players here reraise rarely before the flop, and then mostly with big pairs and ace-king.");
-    if (main.k === "call" && f.group >= 2 && f.tight > f.need + 0.05) return same("call a reraiser", ["threebets"], `Players here reraise before the flop mostly with big pairs and ace-king. But with ${f.own} you still win often enough for this price.`);
+    if (main.k === "call" && !f.draw && f.tight < f.need - 0.04 && f.ev[f.main] < 0.1 * f.pot) return is("fold to a reraiser", best(f, "fold"), ["threebets"], `Fold ${f.own} against anybody who seldom ${f.four ? "4-bets" : "reraises before the flop"}. ${line}`);
+    if (main.k === "fold" && f.tight < f.need + 0.02) return same("fold to a reraiser", ["threebets"], `Players here ${f.four ? "rarely 4-bet" : "reraise rarely before the flop"}, and then mostly with big pairs and ace-king.`);
+    if (main.k === "call" && f.group >= 2 && f.tight > f.need + 0.05) return same("call a reraiser", ["threebets"], `Players here ${f.four ? "4-bet" : "reraise before the flop"} mostly with big pairs and ace-king. But with ${f.own} you still win often enough for this price.`);
   }
   const large = f.street >= 2 && f.size >= BIG;
   const line = f.raised ? `A raise on the ${STREET[f.street]} usually means a strong hand at these stakes.` : `A big ${STREET[f.street]} bet is rarely a bluff at these stakes.`;
