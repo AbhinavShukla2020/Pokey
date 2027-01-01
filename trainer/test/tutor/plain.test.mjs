@@ -1,5 +1,6 @@
 // The reason without figures (web/js/plain.js), beside the checks of every sentence in claims.test.mjs and pre-claims.test.mjs:
 // false sentences are found, a run of thirty does not read like a form, and Claude is told what the player has read.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";

@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import { cards as C, load, model } from "./app.mjs";
 import { ALONE, aloneIs } from "./alone-claims.mjs";
+import { OFF_LATE, offHere, ungraded } from "./off-claims.mjs";
 import * as pre from "./pre-rules.mjs";
 import { afterLead } from "./after-lead.mjs";
 import { asCall } from "./as-call.mjs";
@@ -938,7 +939,10 @@ export const POST = [
   ["plain: what makes it close", /^What makes it close: more bets can follow\.$/, (m, t, d) => leans(t, d) && t.does === "c" && later(t) && t.call.kept < t.equity - 0.04],
   ["plain: uncertain, two answers", /^Take this answer as uncertain: the solver most often goes for (\S+), yet (\S+) does better in its own sums\.$/, (m, t) => t.gap < -t.noise && G[m[1]] === t.does],
   ["plain: uncertain after a turn", /^After this turn it is not sure enough who holds what on the river\.$|^So take this answer as uncertain\.$/, (m, t, d) => afterLead(d)],
-  ["plain: uncertain after a turn, what the solver does", /^The solver most often goes for (\S+) here\.$/, (m, t, d, b, i) => (afterLead(d) || openRanges(d, i)) && G[m[1]] === t.does],
+  ["plain: uncertain after a turn, what the solver does", /^The solver most often goes for (\S+) here\.$/, (m, t, d, b, i) => (ungraded(d) || afterLead(d) || openRanges(d, i)) && G[m[1]] === kind(d.acts[model.mainOf(d)])],
+  ["plain: no grades on this street", OFF_LATE, (m, t, d) => offHere(m, d)],
+  ["plain: no grades on this flop", /^The flop in this pot gets no grades for now: our checks of it did not agree well enough\.$|^So take the solution as a guide, not a verdict\.$/, (m, t, d) => d.street === 1 && ungraded(d)],
+  ["plain: what our solution does on such a flop", /^It most often goes for (\S+)\.$/, (m, t, d) => d.street === 1 && ungraded(d) && G[m[1]] === kind(d.acts[model.mainOf(d)])],
   ["plain: solutions differ", /^(?:Other good preflop ranges could change this answer|So take it as uncertain)\.$/, (m, t, d, b, i) => openRanges(d, i)],
   // A river play that is made too seldom to be called right (RIVER-RIGHT.md: 30%) and is not wrong either (15% and MARKED).
   ["plain: made now and then, no grade", /^The solver goes for (\S+) only now and then with this hand\.$|^That is too seldom to call it right, and it loses too little to call it wrong, so it gets no grade\.$/, (m, t, d, b, i) => {
@@ -1526,7 +1530,7 @@ export function verdictFault(p, d, i) {
  * One voice: the words never doubt what the grade above them has decided, and where there is no grade they say so. Else one reads
  * "Best" and right under it "we are not sure which is better".
  */
-const DOUBTS = /gets no grade|is best cannot be told|we cannot tell well enough|does not count either way|not graded either|not sure|cannot (?:say|tell)|not swear|uncertain|no sure answer|too little to call|too close|came out differently, so neither|too rough to say|hard to say|\bmaybe\b|\bperhaps\b/i;
+const DOUBTS = /nothing is graded here|gets no grades for now|gets no grade|is best cannot be told|we cannot tell well enough|does not count either way|not graded either|not sure|cannot (?:say|tell)|not swear|uncertain|no sure answer|too little to call|too close|came out differently, so neither|too rough to say|hard to say|\bmaybe\b|\bperhaps\b/i;
 export function voiceFault(p, d, i) {
   const g = model.grade(d, i);
   // An open too close to call has its own words (NEAR, held against the measurement), and the heading over those calls it close as well.
@@ -1648,7 +1652,7 @@ export function plainPost(p, t0, d, i, { TIPS, judge, seldom, settled }) {
   if (voiceFault(p, d, i)) out.push({ kind: voiceFault(p, d, i), ok: false, text: p.text });
   const own = OWN_TIPS.find(([, re]) => re.test(p.tip));
   if (BANNED.test(p.tip.replace(/\u2014/g, ""))) out.push({ kind: "plain: a word or figure that does not belong", ok: false, text: p.tip });
-  if (!p.tip && /take this (?:one|answer) as uncertain|take it as (?:un|not )|There is no sure answer|cannot point to one clear reason|uncertain/.test(p.text)) return out.map((x) => (p.text.length > 420 ? { ...x, ok: false, kind: "plain: too long" } : x)); // no rule where the words say that there is none to learn
+  if (!p.tip && /take this (?:one|answer) as uncertain|take it as (?:un|not )|There is no sure answer|cannot point to one clear reason|uncertain|nothing is graded here|gets no grades for now/.test(p.text)) return out.map((x) => (p.text.length > 420 ? { ...x, ok: false, kind: "plain: too long" } : x)); // no rule where the words say that there is none to learn
   if (own) out.push({ kind: own[0], ok: (() => { try { return !!own[2](t, d, b, p.tip) || (!!called && !!own[2](called, d, betOf(called, d, i), p.tip)); } catch { return false; } })(), text: p.tip });
   else if (!size) out.push(...judge([p.tip], { ...t, picked: i }, d, TIPS));
   return out.map((x) => (p.text.length > 420 ? { ...x, ok: false, kind: "plain: too long" } : x));
