@@ -183,7 +183,7 @@ const turnsHad = () => (had ??= new Set(store.all("sessions").flatMap((x) => x.h
 /** The hard hands of the last weeks, by the names dealing goes by. */
 const hardSeen = () => store.all("sessions").flatMap((s) => (s.hands || []).filter((a) => a.hc && a.t > Date.now() - 30 * 864e5)).sort((a, b) => a.t - b.t).map(sigOfAnswer).filter(Boolean);
 /** The hands before the flop of the last two weeks, the longest ago first: each rests until others like it have had their turn (rested() in drills.js). */
-const preHad = () => lately(store.all("sessions").flatMap((s) => (s.hands || []).filter((a) => !a.s && a.t > Date.now() - 14 * 864e5)).sort((a, b) => a.t - b.t).map(sigOfAnswer).filter(Boolean));
+const preHad = () => [...lately(store.all("sessions").flatMap((s) => (s.hands || []).filter((a) => !a.s && a.t > Date.now() - 14 * 864e5)).sort((a, b) => a.t - b.t).map(sigOfAnswer).filter(Boolean))];
 /** Makes decisions ahead of time. `source(opt, {hurry})` returns a promise of one, or null when there are no more. */
 class Feed {
   constructor(source, rescue, ahead) {
