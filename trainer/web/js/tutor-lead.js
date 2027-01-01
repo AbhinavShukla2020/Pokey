@@ -57,6 +57,6 @@ export const SHORT = "[From the app: this chat sits under a practice result. Kee
 /** The app's own first request under an answer: {text, note}. `asked`: the question that came before it, if any. */
 export function opening({ decision: d, chosen, sm, sized }, asked) {
   const { lines, tip, plain } = why(d, chosen, { simple: !!sm, sized });
-  const read = plain ? [plain.text, `Remember: ${plain.tip}`] : [...lines, `Remember: ${tip}`];
+  const read = plain ? [plain.text, plain.tip && `Remember: ${plain.tip}`].filter(Boolean) : [...lines, `Remember: ${tip}`];
   return { text: "Explain this decision to me briefly.", note: taught(ASK(textOf(d)(read.join(" ")), asked, aim(d, chosen, sm))) }; // in the amounts the player sees
 }

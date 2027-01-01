@@ -22,11 +22,24 @@ const loose = habit("loose", "attached", () => "sticky");
 /** Nits before the flop, bets every flop they raised, then gives up, folds to pressure, never raises without two pair. */
 const tight = habit("careful", "scared", (d) => (d.toCall > 0 ? "tight" : "gives-up"));
 const plain = habit("looks", "looks", () => "rules");
+/** What hands of this kind (top pair, no pair ...) mostly do at this very decision: who plays so knows the game, and goes wrong only with the hands that are an exception. */
+const byClass = (d, v) => {
+  if (!d.street || d.multi || !d.view?.hands) return plain(d, v);
+  const { cat } = C.read(d.hero.cards, d.board);
+  const t = {};
+  for (const [c, h] of d.view.hands) {
+    const w = d.view.reach[d.view.player][c];
+    if (w > 0 && C.read(C.COMBOS[c], d.board).cat === cat) h.freq.forEach((q, i) => (t[M.kindOf(d.view.acts[i])] = (t[M.kindOf(d.view.acts[i])] || 0) + w * q));
+  }
+  return Object.keys(t).sort((a, b) => t[b] - t[a])[0] ?? plain(d, v);
+};
 const missed = (d) => ((r) => r.group < 2)(C.read(d.hero.cards, d.board));
 /** {play, sees: how often they find the right play where the habit is wrong, leak: {at, does}}. */
 const good = { play: plain, sees: 0.75 };
 const PLAYERS = {
   beginner: { play: loose, sees: 0.1, slips: 0.08 }, regular: { play: tight, sees: 0.25, slips: 0.03 }, good: { ...good, slips: 0.02 },
+  // Better still: knows what each kind of hand does, sees a third of the exceptions.
+  expert: { play: byClass, sees: 0.33, pre: 0.85, slips: 0.02 },
   "folds rivers": { ...good, leak: { at: (d) => d.street === 3 && d.toCall > 0 && C.read(d.hero.cards, d.board).group < 5, does: "fold" } },
   "never bluffs": { ...good, leak: { at: (d) => d.street > 0 && !(d.toCall > 0) && missed(d), does: "check" } },
   "calls blinds": { ...good, leak: { at: (d) => !d.street && d.seats[d.hero.seat].name === "BB", does: "call" } },
@@ -56,7 +69,7 @@ for (const name of who.split(",")) {
     const fit = (k) => (kinds.includes(k) ? k : k === "raise" && kinds.includes("call") ? "call" : kinds.includes("check") ? "check" : k === "call" && kinds.includes("raise") ? "raise" : "fold");
     const r = [Math.random(), Math.random(), Math.random()];
     let k = fit(P.play(d, v));
-    if (r[0] < P.sees) k = best;
+    if (r[0] < (d.street ? P.sees : P.pre ?? P.sees)) k = best;
     const leak = !!P.leak?.at(d) && fit(P.leak.does);
     if (leak) k = leak;
     else if (r[1] < P.slips) k = kinds[Math.floor(r[2] * kinds.length)];
@@ -67,7 +80,7 @@ for (const name of who.split(",")) {
     S.put("sessions", "c" + doc.start, doc);
     const look = d.multi ? null : H.lookOf(d);
     lines.write(JSON.stringify({ ...at, d: d.drill, s: d.street, f: d.toCall > 0 && (d.street > 0 || d.view?.raises > 0) ? 1 : 0, k: d.key, c: C.names(d.hero.cards), b: C.names(d.board || []), sig: d.sig, kind: L.handKind({ s: d.street, c: d.hero.cards, b: d.board }), marks, best, did: k, ok: marks[k], leak: leak ? marks[leak] : undefined,
-      hard: look ? +look.hard : null, trivial: look ? +look.trivial : null, twin: d.look?.twin ? 1 : 0, pot: d.pot, three: d.entry?.pot_type === "3-bet pot" ? 1 : 0, multi: d.multi ? 1 : 0 }) + "\n");
+      od: d.street && !d.multi ? +H.isException(d) : 0, votes: look ? look.wrong : null, hard: look ? +look.hard : null, trivial: look ? +look.trivial : null, twin: d.look?.twin ? 1 : 0, pot: d.pot, three: d.entry?.pot_type === "3-bet pot" ? 1 : 0, multi: d.multi ? 1 : 0 }) + "\n");
     return { a, e, wrong: marks[k] === false };
   };
   const opt = () => ({ avoid: new Set(avoid.slice(how === "hard" ? 0 : -200)), flops: flops.slice(-60), turns, signal: new AbortController().signal, fast: false });
@@ -99,8 +112,17 @@ for (const name of who.split(",")) {
     open("endless");
     const mix = X.endlessMix();
     let bad = 0;
+    // SEES=1: what the app makes of the answers so far, every 50 hands: what the mix goes by.
+    const sees = () => {
+      const all = S.all("sessions");
+      const f = L.analyse(all);
+      const pr = D.profile(all, f);
+      const s = (l) => (l || []).map((x) => `${x.id || x.key || x.drill}${x.sure ? ` (${x.sure})` : ""}`).join(", ") || "-";
+      console.log(`  ${name} ${seed} after ${i}: level ${pr.level}, score ${Math.round(pr.score)}; leaks ${s(f.leaks)}; signs ${s(f.signs)}; wanted ${JSON.stringify(pr.wanted)}; hunch ${pr.hunch || "-"}${pr.strong ? "; strong" : ""}; tend ${JSON.stringify(pr.tend)}`);
+    };
     for (let j = 0; j < +n && bad < 20; j++) {
       if (doc.hands.length >= 100) open("endless");
+      if (process.env.SEES && j && j % 50 === 0) sees();
       if (due.length && due[0][0] <= i) { const [, y] = due.shift(); had(y); meet(y, y.was === M.kindOf(y.acts[M.mainOf(y)]) ? "back same" : "back other"); continue; }
       const o = opt();
       const d = await mix.source(o).catch((e) => void (bad++, console.log("  ", e.message)));

@@ -8,6 +8,7 @@
 //   node late-pack.mjs hard WORK NEW                  chooses the hands that face a bet again, on the same streets, so that no habit of HABITS is right too often; into NEW/hands.jsonl, WORK stays as it is
 //   node late-pack.mjs sizes                          adds the hands of the drill "How much?" to the list that is there, from the streets in the files: nothing is solved (write does it as well)
 //   node late-pack.mjs first                          adds hands with the other answer where nobody has bet yet, until a kind of hand no longer gives the answer away; from the streets in the files (bot/eval/FIRST-TO-ACT.md)
+//   node late-pack.mjs rare                           after that: marks the hands that go against their own kind at their decision, and adds some, from the streets in the files (bot/eval/HARDER.md)
 //   node late-pack.mjs odd                            writes web/js/odd-list.js: the exceptions in the pack that is there, with those of earlier packs (write does it as well)
 //   node late-pack.mjs habits                         how always the smallest, the middle and the biggest size do in that drill
 // Turns and rivers are solved as the app does it (LATE in tree.js), but to half the distance. Which hands fit a drill, what is sure and whether there is a clear reason is asked of the app's own code (drills.js), nothing of it is told here.
@@ -712,6 +713,64 @@ async function first() {
   console.log(`${own.length} new hands on ${new Set(own.map((x) => x.f)).size} flops, ${own.filter((x) => x.easy).length} that every simple player gets right, ${own.filter((x) => x.hard).length} hard; the list ${(fs.statSync(at).size / 1e3).toFixed(0)} kB`);
 }
 
-await { build, check, why, count, first, habits, hard, odd, players, sizes: addSizes, write }[job]();
+/* ---------- hands that go against their own kind: hard for who knows what a kind of hand mostly does ---------- */
+
+const RARE = [...OWN, "river-call", "turn-defence"];
+/** At most so many new ones for each drill, answer and side. */
+const OF_RARE = 14;
+async function rare() {
+  const { CLASS } = await import("./web/js/cards.js");
+  const { isRare, usualHere } = await import("./web/js/habits.js");
+  const { handKind } = await import("./web/js/leaks.js");
+  const at = new URL("./web/data/late/index.json", import.meta.url);
+  const l = R.openList(JSON.parse(fs.readFileSync(at, "utf8")));
+  const placeOf = (x) => [x.f, x.p, x.steps.join(".")].join("|");
+  const places = new Map();
+  for (const x of l) if (x.ids.some((d) => RARE.includes(d))) places.set(placeOf(x), x);
+  const names = new Set(l.map((x) => x.name));
+  const random = rng(SEED + 10);
+  const count = {};
+  // Where nobody has bet, no more of an answer that its kind of hand has far more of already: first() is there to even that out (first-to-act.test.mjs).
+  const sides = {};
+  const sideOf = (d, c, board) => ((sides[d] ??= {})[handKind({ s: board.length - 2, c: COMBOS[c], b: board })] ??= { check: 0, raise: 0 });
+  for (const x of l) for (const d of x.ids) if (OWN.includes(d)) sideOf(d, x.c, parse(x.f.slice(-6) + x.steps.filter((s) => typeof s === "string").join("")))[x.best]++;
+  const even = (d, c, board, best) => !OWN.includes(d) || ((n) => n[best] < 3 * n[best === "check" ? "raise" : "check"])(sideOf(d, c, board));
+  const own = [];
+  let marked = 0;
+  const mixed = [...places.entries()].map((x) => [random(), x]).sort((a, b) => a[0] - b[0]).map((y) => y[1]);
+  for (const [place, x] of mixed) {
+    const entry = D.flops().find((e) => e.id === x.f);
+    if (!entry) continue;
+    const tree = await T.openFlop(x.f);
+    tree.cache.clear();
+    tree.given = new Map();
+    R.give(tree, await R.readyStreets(x), [0, 1, 2, 3]);
+    const here = l.filter((y) => placeOf(y) === place);
+    for (const q of await D.latePlaces(RARE.map(D.drill), entry, x.p, [x.steps], { easy: true })) {
+      const usual = usualHere(q.n);
+      const hands = q.hands.filter((h) => isRare(usual, h.look, COMBOS[h.c], q.n.board));
+      for (const y of here) if (hands.some((h) => h.c === y.c)) marked += !y.rare, (y.rare = true);
+      const got = new Set();
+      for (const h of hands.map((y) => [random(), y]).sort((a, b) => a[0] - b[0]).map((y) => y[1])) {
+        if (h.look.trivial || !(h.look.hard || h.look.plain)) continue;
+        const key = (d) => `${d} ${h.look.hard ? "hard" : "plain"} ${h.look.best}`;
+        const ids = h.ids.filter((d) => RARE.includes(d) && !got.has(d) && (count[key(d)] || 0) < OF_RARE && even(d, h.c, q.n.board, h.look.best));
+        const name = R.nameOf(P.lineKey(entry), q.n.board, x.steps.filter((y) => typeof y === "number"), COMBOS[h.c]);
+        if (!ids.length || names.has(name) || here.some((y) => CLASS[y.c] === CLASS[h.c])) continue;
+        const d = await D.lateDeal(entry, x.steps, h.c, ids[0]);
+        if (!d || d.trail.some((y) => y.a && y.mix < WAY)) continue;
+        names.add(name);
+        for (const id of ids) got.add(id), (count[key(id)] = (count[key(id)] || 0) + 1), OWN.includes(id) && sideOf(id, h.c, q.n.board)[h.look.best]++;
+        own.push({ ids, f: x.f, p: x.p, steps: x.steps, c: h.c, hard: h.look.hard, plain: h.look.plain, rare: true, best: h.look.best, n: x.n, at: x.at, name });
+      }
+    }
+  }
+  const size = (x) => x.ids.includes(HOW);
+  fs.writeFileSync(at, R.listText([...l.filter((x) => !size(x)), ...own, ...l.filter(size)]));
+  console.log(Object.entries(count).sort().map(([k, n]) => `${k} ${n}`).join(", "));
+  console.log(`${marked} marked, ${own.length} new on ${new Set(own.map((x) => x.f)).size} flops; the list ${(fs.statSync(at).size / 1e3).toFixed(0)} kB`);
+}
+
+await { build, check, why, count, first, habits, hard, odd, players, rare, sizes: addSizes, write }[job]();
 await stopWorkers();
 process.exit(0);

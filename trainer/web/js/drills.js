@@ -30,6 +30,7 @@ import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, averaged, flatten, handKind, rated } from "./leaks.js";
 import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
+import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
 import { CHECKED_RAISES, FOUR, SURE, THREE, admit, agreeDrill, checkedThree, onlySure, sureLine } from "./trust.js";
 import { loadBB, mayDeal } from "./bb-exact.js";
@@ -38,7 +39,7 @@ import { oneSize } from "./size-mark.js";
 import { sizeLine as sizeSay } from "./plain.js";
 import { give, nameOf, readyFor, readyIds, readyList, readyStreets, readyTold, turned } from "./late-ready.js";
 import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
-import { isException, lookOf, raiserOf, sayings } from "./habits.js";
+import { isException, isRare, lookOf, lureOf, raiserOf, sayings, usualHere } from "./habits.js";
 import { sheetOf } from "./pre-sheet.js";
 import { leanIn } from "./lean.js";
 import { bothSides, lineFits, lineOf as studyLine, walkLine } from "./study-line.js";
@@ -476,7 +477,7 @@ async function preflopDeal(what, opt) {
       const looks = page ? page.hands.map((l, k) => (w[k] > 0 ? l : null)) : pf.grid.map((_, k) => (w[k] > 0 ? lookOf(preflopDecision(pf, line, COMBOS[classCombos(k)[0]], { freq: gridFreq(pf, k) })) : null));
       const best = looks.map((l) => l?.best);
       const fit = fitting(aim, looks, false, page?.hands, page && likes(page));
-      if (aim === "twin" && page) fit.forEach((x, k) => x && (page.turns[k] || !looks[k].trivial) && (w[k] *= TURNED));
+      if (aim === "twin" && page) fit.forEach((x, k) => x && (page.turns[k] || !looks[k].trivial) && (w[k] *= opt.hard || opt.strong ? 3 * TURNED : TURNED));
       // A look-alike to fold should be one somebody might play: J7 offsuit, not 72.
       const near = aim === "twin" && fit.map((x, k) => x && (best[k] !== "fold" || somewhat(COMBOS[classCombos(k)[0]])));
       const side = stay !== null && tries < 36 && fit.map((x, k) => x && looks[k].marks.fold === !stay);
@@ -990,7 +991,7 @@ async function postflopDeal(what, opt) {
   if (aim && (!want || first)) aim = "live";
   let [barren, lone] = [0, 0]; // places without any such hand, as shares of how many it takes to give up: a flop costs little to look at, a turn a solve
   let loose = false;
-  const plainToo = opt.hard || Math.random() < 0.4; // may the look-alike be one that no simple player gets wrong? Not too often: these are the hands that Adapts has few of
+  const plainToo = Math.random() < (opt.hard ? 0.3 : 0.4); // may the look-alike be one that no simple player gets wrong? Not too often: these are the hands that Adapts has few of
   let even = what.even && { ...EVEN, ...what.even };
   if (id === BETS.id && aim && aim !== "live") {
     const bet = sides.filter((x) => BETS.on.has(flopName(x.entry)));
@@ -1121,6 +1122,10 @@ async function postflopDeal(what, opt) {
       if (!sum(w)) continue;
       const near = clear && list.map(([, h]) => leadOf({ acts: v.acts, freq: h.freq, ev: h.ev, pot: v.pot }) >= Math.max(clear.lead, 2 * at.ac));
       const easy = clear && balance(w, near, list.map(([, h]) => KIND(v.acts[mainPlay({ acts: v.acts, freq: h.freq })])), splitOf(v.acts));
+      if ((opt.hard || opt.strong) && found.fit && aim !== "live" && !picks) {
+        const here = usualHere(v);
+        looksAt(entry, v, list).forEach((look, i) => (w[i] *= lureOf({ street: v.street, facing: v.toCall > 0, cards: COMBOS[list[i][0]], board: v.board, best: look.best, raiser: aggressor(entry) === p, rare: isRare(here, look, COMBOS[list[i][0]], v.board) })));
+      }
       if (easy) easy.forEach((x, i) => (w[i] = x));
       else if (clear && sought++ < (v.street === 1 ? 12 : 2)) {
         go--; // looking costs little on a flop, and only a few looks on later streets, which may need solving
@@ -1364,15 +1369,20 @@ async function readyTelling(d, opt, wait, mine) {
   const does = (q) => !isException(q) && ask({ s: q.street, k: q.entry.id, n: q.title, p: q.seats[q.hero.seat].name, b: q.board, acts: q.acts, pot: q.pot, ac: margin(q), tc: q.toCall }, { cards: q.hero.cards, freq: q.freq, ev: q.ev, hard: q.hard });
   return readyOne(await readyLeft(d.id, opt, might, wait), d.id, opt, does, wait, mine);
 }
+/** 1: a kind of hand with nothing but dull ones comes up as seldom as they do; 0: as often as any other. Between the two, so that its answer is not given away (kind-tell.mjs). */
+const DULLER = 0.5;
 /**
  * With no bet yet: a weight for each of `l`, so that what kind of hand it is does not give the answer away. Rivers once had nothing but bets among the hands that missed and nothing but checks among the strong ones
  * (bot/eval/FIRST-TO-ACT.md). Within a kind both answers are as likely, and a kind counts by the answer it has fewer of among all that are left (`here`). One with a single answer left still comes now and then.
  */
-function bothAnswers(here, l, by) {
+function bothAnswers(here, l, by, pull) {
   const kind = (x) => (x.kind ??= handKind({ s: 2, c: COMBOS[x.c], b: readyBoard(x, by.get(x.f)) }));
   const tally = (list) => list.reduce((m, x) => ((m[`${kind(x)} ${x.best}`] = (m[`${kind(x)} ${x.best}`] || 0) + 1), m), {});
   const [all, some] = [tally(here), tally(l)];
-  return (x) => Math.max(1, Math.min(all[`${kind(x)} check`] || 0, all[`${kind(x)} raise`] || 0)) ** 0.5 / some[`${kind(x)} ${x.best}`];
+  // `pull`: which of them, within a kind and answer. Where a kind has hardly any but dull ones, it comes up less itself.
+  const most = {};
+  if (pull) for (const x of l) ((k) => (most[k] = (most[k] || 0) + pull(x)))(`${kind(x)} ${x.best}`);
+  return (x) => ((k) => (Math.max(1, Math.min(all[`${kind(x)} check`] || 0, all[`${kind(x)} raise`] || 0)) ** 0.5 / some[k]) * (pull ? pull(x) * (some[k] / most[k]) ** (1 - DULLER) : 1))(`${kind(x)} ${x.best}`);
 }
 /** The next of the hands solved ahead (late-ready.js) for this drill, or null where there is none for what is asked: then one is looked for and solved here, as ever.
  *  `wait(promise)` goes round whatever comes over the connection; `mine()` says once whether this hand is still wanted, and only then does it count as had (eitherDeal below). */
@@ -1399,6 +1409,9 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
       usedUp.add(d.id);
       return null;
     }
+    // The same starting hand in other suits at the same decision is the same question: some places of the list have two.
+    const other = here.filter((x) => !opt.avoid?.has(sigOf(placeOf(by.get(x.f), x.steps), COMBOS[x.c])));
+    if (other.length) here = other;
     const news = newBoards(here, (x) => readyBoard(x, by.get(x.f)), opt);
     if (news.length) here = news;
     else if (!d.packed && !opt.stored && !opt.anyBoard) return null; // others can be solved here
@@ -1416,7 +1429,8 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
     const fresh = l.filter((x) => isNew(by.get(x.f)));
     if (fresh.length) l = fresh;
     const seat = (x) => seatName(dealtAt(by.get(x.f), tableNow()), x.p);
-    const even = d.plan.facing === "check" && !d.picks && !d.sizes ? bothAnswers(here, l, by) : () => 1;
+    const pull = (opt.hard || opt.strong) && !d.picks && !d.sizes && !some && ((x) => (x.lure ??= lureOf({ street: d.street, facing: d.plan.facing !== "check", cards: COMBOS[x.c], board: readyBoard(x, by.get(x.f)), best: x.best, easy: x.easy, rare: x.rare })));
+    const even = d.plan.facing === "check" && !d.picks && !d.sizes ? bothAnswers(here, l, by, pull) : pull || (() => 1);
     const x = l[draw(l.map((y) => even(y) * (opt.tend ? (y.best === opt.tend ? 0.5 : 2) : 1) * (opt.pos?.[seat(y)] ?? 1)))];
     if (some) aim = x.hard ? "hard" : "twin";
     try {
@@ -2585,7 +2599,13 @@ export function profile(sessions, found) {
   // 3-bet pots come up in one drill only, so a sign there would never be settled behind two others.
   const own = after.slice(2).find((l) => l.length === 1 && l[0] === "3bet-pots");
   if (own) wanted.push(own);
-  return { hands: all.length, score, wanted, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? Math.min(began?.level || 1.6, lost ? 2 : 3) : score < 72 ? 1 : score < 88 || lost || leans ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
+  // What nobody is told yet, and only deals more such spots (hunch() in patterns.js).
+  const guess = hunch(all);
+  if (guess && wanted.length < 2 && !wanted.some((l) => guess.drills.some((id) => l.includes(id)))) wanted.push(guess.drills);
+  if (guess) for (const id of guess.drills) boost[id] = Math.max(boost[id] || 0, 0.5);
+  // Most of the latest hard hands right: harder still, by which of the hands come (lureOf() in habits.js). The shares of hard hands and look-alikes stay.
+  const strong = tough.length >= 20 && of(tough) >= 65 && !(score < 88);
+  return { hands: all.length, score, ...(guess && { hunch: guess.id }), ...(strong && { strong }), wanted, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? Math.min(began?.level || 1.6, lost ? 2 : 3) : score < 72 ? 1 : score < 88 || lost || leans ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
 }
 /**
  * Shares that new spots after the flop should have at the least, most pressing first: [{ok(drill), share}]. What the
@@ -2596,7 +2616,7 @@ export function profile(sessions, found) {
  */
 export function needs(pr) {
   return [
-    ...(pr.wanted || []).map((ids, i) => ({ ok: (d) => ids.includes(d.id), share: i ? 0.15 : 0.3 })),
+    ...(pr.wanted || []).map((ids, i) => ({ ok: (d) => ids.includes(d.id), share: i ? 0.15 : ids.includes("river-call") ? 0.4 : 0.3 })),
     { ok: (d) => d.id === "river-call", share: 0.22, floor: true },
     { ok: (d) => d.street === 3, share: 0.35, floor: true },
     { ok: (d) => d.id === "turn-defence", share: 0.12, floor: true },
@@ -2633,7 +2653,7 @@ export function tuned(pr, d) {
   // Rivers to a player who folds too much: any hand, not mostly those that should call. They get many of these, and would learn to call them all.
   const plain = d.id === "river-call" && pr.tend[place] === "fold";
   // With several players in and no bet yet, most deals are a hand that missed or a draw: that is where bluffing too much shows.
-  return eased(d, { pos, level: pr.level, tend: !plain && Math.random() < 0.6 ? pr.tend[place] : undefined, ...(d.id === "mw-bet" && Math.random() < 0.6 && { weak: true }) });
+  return eased(d, { pos, level: pr.level, ...(pr.strong && { strong: true }), tend: !plain && Math.random() < 0.6 ? pr.tend[place] : undefined, ...(d.id === "mw-bet" && Math.random() < 0.6 && { weak: true }) });
 }
 
 /* ---------- facts in words ---------- */
