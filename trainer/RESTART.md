@@ -6,7 +6,7 @@ This page is the short, current one. `CONTRACT.md` has the rules and interfaces,
 ## What is there
 
 A website with Practice, Study, a table against bots, My hands, Progress, daily hands, Quickfire, lessons and a tutor (Claude), on our own solver. It works on phones and computers, black by default.
-The live site is a hosted copy of what is committed here. The app needs no server; the server and accounts (`server/`, `server/DEPLOY.md`) are built but were set aside by the user on December 31.
+The live site is a hosted copy of what is committed here: version `1798762331-cc03`, published on December 31, 2026 from commit 049719cb, every file compared. All browser and node tests of the list had passed, the eight-seat table below aside. The app needs no server; the server and accounts (`server/`, `server/DEPLOY.md`) are built but were set aside by the user on December 31.
 
 ## What can be relied on
 
@@ -43,6 +43,21 @@ Each has its question and limits written down already. Keep to them: they were s
 **Tried and dropped, do not repeat without a new reason:** marks for river bet sizes (`SIZE-RIVER.md`), forcing rare bets in three-way solves (`FORCED-BETS.md`), marks for turns with three players at today's accuracy, a neural net in place of the solver (December 26 and 27: a net for the value of turns, taught by about 99,000 turns of our own
 solver, beat the exact solver at equal time on 40 test flops, but about 15% of the grades came out differently; not tried: a net only to give the exact solver a head start).
 Lessons are paused by the user. Never checked at all: four or more players against another solver, pots after a 5 bb raise, raises over a limper.
+
+## Known faults that are still there
+
+None of them was seen to break the app, lose practice history or give a wrong grade. Found in the bug sweep of December 31.
+
+* **Enter a hand:** closing it half filled in (also with the browser's back button) loses what was tapped in. It needs a draft.
+* **Study:** a strategy set by hand is not kept in a saved spot or over a reload, and nothing says so. Reloading the custom solver opens Study's front page; a solve under way is lost.
+* **Bot table, eight seats, money in dollars:** one plate lies over the corner of a board card at 1280x800; at 360 wide the own ace covers a bet of $1,000 or more. `ONLY=eight-bets` fails for this alone.
+* **Bot table:** about half of the flop decisions get no grade. These are the limits of what is stored.
+* **Practice:** "River: bet a medium hand for value" and the re-tests of thin river bets find few hands. A missed first flop bet out of position mostly comes back with the same answer, since few such flops are stored.
+* **Outside the reliable spots,** facing a 3-bet: hands that the chart always folds (KTo, JTo, A5o) keep the chart's own grade, which no solved flop backs.
+* **Old cards of three-way rivers:** a bet of the wrong size can still read "Bet: right" in one narrow case (`grade(d, i, {simple: true})`). Such hands are not dealt any more.
+* **Tests that fail now and then:** `practice/practice-phone`, `study/screen` at 1280. `tutor/eval`, `lookups` and `material` need `npm ci` in `trainer/server`. A full run skips the browser tests in `test/phone` except `webkit`: run `packs` and `own-flop-phone` by hand.
+
+Never checked: a real iPhone (everything ran in its browser engine on a Mac), and how the real Claude answers in the tutor over many hands.
 
 ## How to work
 
