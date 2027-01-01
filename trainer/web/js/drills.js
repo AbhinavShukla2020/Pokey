@@ -2124,7 +2124,8 @@ async function alike(a, opt) {
       if (x) return x;
       throw noFlop(GONE); // rather the same hand again, or none, than one that asks nothing
     }
-    if (opt.other && a.s > 1 && !narrow()) {
+    // The hands solved ahead are all from pots with one raise: nothing there is like a turn in a 3-bet pot that was played on.
+    if (opt.other && a.s > 1 && !narrow() && from.pot_type === "raised pot") {
       const x = await movedLate(a, facing, opt);
       if (x) return x;
     }

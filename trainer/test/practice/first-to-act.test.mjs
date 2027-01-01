@@ -66,6 +66,15 @@ test("a hand missed on a turn or river comes back with the other answer about as
   assert.equal(solves(), before);
 });
 
+test("a turn of a 3-bet pot that was played on does not come back as a hand from a raised pot", async () => {
+  const d = await D.drill("turn-defence").make({ level: 2, avoid: new Set(), flops: [] });
+  const a = { ...M.attempt(d, 0), d: "full-hand" };
+  const at = { avoid: new Set([d.sig]), flops: [], other: true };
+  assert.ok((await D.similar(a, at)).ready, "in a raised pot there is one");
+  const y = await D.similar({ ...a, k: "f:f-f-r2.5-r7.5-f-f-c:100:As2s2d|0.1.2.1.5h.1", p: "CO" }, { ...at, signal: AbortSignal.timeout(1500) }).catch(() => null);
+  assert.ok(!y?.ready, y?.title); // one from the list comes at once; a solve is not waited for
+});
+
 test("a hand missed in a 3-bet pot comes back as another hand that is graded", async () => {
   const d3 = D.drill("3bet-pots");
   if (!D.DRILLS.includes(d3)) return; // fewer flops than it takes

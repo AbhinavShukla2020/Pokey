@@ -52,7 +52,7 @@ None of them was seen to break the app, lose practice history or give a wrong gr
 * **Study:** a strategy set by hand is not kept in a saved spot or over a reload, and nothing says so. Reloading the custom solver opens Study's front page; a solve under way is lost.
 * **Bot table, eight seats, money in dollars:** one plate lies over the corner of a board card at 1280x800; at 360 wide the own ace covers a bet of $1,000 or more. `ONLY=eight-bets` fails for this alone.
 * **Bot table:** about half of the flop decisions get no grade. These are the limits of what is stored.
-* **Practice:** "River: bet a medium hand for value" and the re-tests of thin river bets find few hands. A missed first flop bet out of position mostly comes back with the same answer, since few such flops are stored.
+* **Practice:** "River: bet a medium hand for value" has few hands. After a missed turn of a 3-bet pot that was played on, nothing like it is on hand without a solve.
 * **Eight seats with many bets on the table,** after the answer: on 360x740 and 1280x800 a card or plate can touch a bet or card by a few pixels (`test/eight/bets.test.cjs`, 159 and 512 of 10,752 made-up tables). Older than the replay button.
 * **Outside the reliable spots,** facing a 3-bet: hands that the chart always folds (KTo, JTo, A5o) keep the chart's own grade, which no solved flop backs.
 * **Old cards of three-way rivers:** a bet of the wrong size can still read "Bet: right" in one narrow case (`grade(d, i, {simple: true})`). Such hands are not dealt any more.
