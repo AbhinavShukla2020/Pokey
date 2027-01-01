@@ -24,7 +24,67 @@ Fold against call only, each play of a hand alike, hands by combos. Two plays th
 - **We call it wrong**: turned if the source's value makes it the *better* one. Large: better by more than 0.05 bb.
 - **We call it right**: turned if the source's value has it *clearly worse*, by the line from which the app itself calls a play wrong: more than the stored error of that hand and more than 0.05 bb. Large: also more than 2.5% of the pot on the flop (0.14 bb; 0.11 at 2 bb, 0.16 at 3 bb).
 - A play that is called wrong because the 3-bet is better (4 to 7 hands an opener) cannot be judged here. **Neither can any grade of a 3-bet.**
-- At 2.5 bb eleven plays are called right today though our own stored value has them clearly worse: 85s, 96s fold, J7s call (UTG); KJo, QTs fold, Q3s call (HJ); 96s, KTo fold, J3s call (CO); 95s, T2s call (BTN). That is our leniency and not the ranges'. They are not counted, **and a pass holds only once their grade is withdrawn.**
+- At 2.5 bb eleven plays are called right today though our own stored value has them clearly worse: 85s, 96s fold, J7s call (UTG); KJo, QTs fold, Q3s call (HJ); 96s, KTo fold, J3s call (CO); 95s, T2s call (BTN). That is a fault of ours and not of the ranges (next section). They are not counted, **and a pass holds only once their grade is withdrawn.**
+
+## Why the app calls plays right that its own value has behind
+
+Added January 1, before any solve. Found while this plan was made; the count is `call-sources/against-own.mjs`.
+
+**The fault is in `gradeAll` (`trainer/web/js/model.js`).** Before the flop a play is right as soon as the *chart* makes it 15% of the time or more. The measured value is asked only when that comes out *wrong* (`g.score < 100 && tiedBy(...)`): then it can take the "wrong" away. A "right" is never held against it. Only a hand with a firm mark has its chart row replaced.
+So every doubt about a mark ends as a "right" for the chart's play. "We cannot call the other play wrong" became "this one is right". Doubts that do so: the lean of the small menu (`leant`), a mark that is not the same with the second raiser or the weaker answer after a 3-bet, two hands named by hand (`EITHER`: 96s and 85s against UTG), and first in a check that did not bear the mark out.
+
+**42 plays** are called right though the other one is ahead by more than the error *and* more than 0.05 bb: 11 at 2.5 bb, 12 at 2 bb, 14 at 3 bb, 5 first in. By combos 0.8 to 3.0% of what is called right against one raise, 0 to 1.8% first in.
+
+| Where | Called right | Behind by, bb | Error | Doubt | What keeps a grade |
+|---|---|---|---|---|---|
+| 2 bb UTG | JTo fold | 0.19 | 0.10 | small menu | nothing |
+| 2 bb UTG | QTo fold | 0.16 | 0.11 | not firm | nothing |
+| 2 bb UTG | KJo fold | 0.23 | 0.14 | small menu | call+ |
+| 2 bb HJ | 74s fold | 0.08 | 0.07 | not firm | call+ |
+| 2 bb HJ | QTo fold | 0.17 | 0.10 | small menu | 3-bet+ |
+| 2 bb HJ | J5s fold | 0.07 | 0.06 | not firm | call+ |
+| 2 bb CO | 84s fold | 0.08 | 0.07 | not firm | call+ |
+| 2 bb CO | T9o fold | 0.15 | 0.12 | small menu | nothing |
+| 2 bb CO | J5s fold | 0.11 | 0.10 | not firm | 3-bet+ |
+| 2 bb BTN | 42s fold | 0.12 | 0.09 | not firm | call+ 3-bet+ |
+| 2 bb BTN | T8o fold | 0.10 | 0.09 | small menu | nothing |
+| 2 bb BTN | Q9o fold | 0.17 | 0.13 | small menu | nothing |
+| 2.5 bb UTG | 85s fold | 0.11 | 0.10 | named by hand | nothing |
+| 2.5 bb UTG | 96s fold | 0.14 | 0.10 | named by hand | nothing |
+| 2.5 bb UTG | J7s call | 0.11 | 0.10 | small menu | fold+ |
+| 2.5 bb HJ | KJo fold | 0.12 | 0.10 | small menu | call+ 3-bet+ |
+| 2.5 bb HJ | Q3s call | 0.10 | 0.09 | small menu | fold+ |
+| 2.5 bb HJ | QTs fold | 0.27 | 0.17 | small menu | call+ 3-bet+ |
+| 2.5 bb CO | 96s fold | 0.12 | 0.09 | not firm | nothing |
+| 2.5 bb CO | KTo fold | 0.18 | 0.10 | small menu | call+ 3-bet+ |
+| 2.5 bb CO | J3s call | 0.10 | 0.09 | small menu | fold+ |
+| 2.5 bb BTN | 95s call | 0.09 | 0.09 | small menu | fold+ |
+| 2.5 bb BTN | T2s call | 0.11 | 0.08 | small menu | fold+ 3-bet- |
+| 3 bb UTG | 43s call | 0.21 | 0.18 | not firm | fold+ |
+| 3 bb UTG | 74s call | 0.17 | 0.14 | small menu | fold+ 3-bet+ |
+| 3 bb UTG | QJs fold | 0.17 | 0.14 | not firm | call+ 3-bet+ |
+| 3 bb HJ | 74s call | 0.17 | 0.14 | small menu | fold+ 3-bet- |
+| 3 bb HJ | 95s call | 0.20 | 0.17 | small menu | fold+ 3-bet- |
+| 3 bb HJ | A9o call | 0.18 | 0.16 | small menu | fold+ |
+| 3 bb HJ | QJo call | 0.25 | 0.17 | not firm | fold+ 3-bet+ |
+| 3 bb CO | 43s call | 0.16 | 0.13 | not firm | fold+ 3-bet+ |
+| 3 bb CO | Q5s call | 0.18 | 0.15 | small menu | fold+ |
+| 3 bb CO | A8s fold | 0.26 | 0.24 | not firm | call+ 3-bet+ |
+| 3 bb BTN | A4o call | 0.23 | 0.19 | small menu | fold+ |
+| 3 bb BTN | 52s call | 0.15 | 0.14 | small menu | fold+ 3-bet- |
+| 3 bb BTN | 63s call | 0.13 | 0.12 | not firm | fold+ 3-bet- |
+| 3 bb BTN | 98s fold | 0.14 | 0.13 | not firm | call+ 3-bet+ |
+| first in HJ | A9o fold | 0.06 | 0.02 | check not borne out | raise+ |
+| first in HJ | A2s fold | 0.08 | 0.03 | check not borne out | raise+ |
+| first in BTN | A4o fold | 0.09 | 0.03 | check not borne out | raise+ |
+| first in BTN | A6o fold | 0.09 | 0.03 | check not borne out | raise+ |
+| first in BTN | Q7s fold | 0.05 | 0.03 | check not borne out | raise+ |
+
+96s against CO is among the 58 disputed marks as well.
+
+**The rule that is missing**: a play is not called right where the measured value has the other one ahead by more than its error and more than 0.05 bb; it then has no grade. Both limits are those the app uses for "wrong", and the rule only takes grades away. It belongs beside `tied` in `gradeAll`, for both lists.
+
+**Not covered by it**: 142 more plays are called right while the other one is ahead by more than 0.05 bb, but *within* the error (137 against one raise, 3 to 10% of what is called right there; 5 first in). Nobody can say that they are wrong. Nor is it shown that they are right: they are right only because the chart plays them.
 
 ## Two readings, both from the same solves, judged once
 
