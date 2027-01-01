@@ -1,0 +1,146 @@
+[
+ {
+  "pot": "btn-bb4",
+  "flop": "Jh7s4s",
+  "kind": "4-bettor in position",
+  "stored": true
+ },
+ {
+  "pot": "btn-bb4",
+  "flop": "8c5s3h",
+  "kind": "4-bettor in position",
+  "stored": true
+ },
+ {
+  "pot": "btn-bb4",
+  "flop": "AcJsTs",
+  "kind": "4-bettor in position",
+  "stored": true
+ },
+ {
+  "pot": "btn-bb4",
+  "flop": "ThTc6c",
+  "kind": "4-bettor in position",
+  "stored": true
+ },
+ {
+  "pot": "btn-bb4",
+  "flop": "As6d2h",
+  "kind": "4-bettor in position",
+  "stored": true
+ },
+ {
+  "pot": "btn-bb4",
+  "flop": "KsJh4c",
+  "kind": "4-bettor in position",
+  "stored": true
+ },
+ {
+  "pot": "btn-bb4",
+  "flop": "9d8h6h",
+  "kind": "4-bettor in position",
+  "stored": false
+ },
+ {
+  "pot": "btn-bb4",
+  "flop": "Qs7h4h",
+  "kind": "4-bettor in position",
+  "stored": false
+ },
+ {
+  "pot": "btn-bb4",
+  "flop": "Kh9s9c",
+  "kind": "4-bettor in position",
+  "stored": false
+ },
+ {
+  "pot": "btn-bb4",
+  "flop": "Qc8c5c",
+  "kind": "4-bettor in position",
+  "stored": false
+ },
+ {
+  "pot": "btn-bb4",
+  "flop": "AcQd2d",
+  "kind": "4-bettor in position",
+  "stored": false
+ },
+ {
+  "pot": "btn-bb4",
+  "flop": "7s3h3d",
+  "kind": "4-bettor in position",
+  "stored": false
+ },
+ {
+  "pot": "co-btn4",
+  "flop": "Jh7s4s",
+  "kind": "4-bettor first to act",
+  "stored": true
+ },
+ {
+  "pot": "co-btn4",
+  "flop": "8c5s3h",
+  "kind": "4-bettor first to act",
+  "stored": true
+ },
+ {
+  "pot": "co-btn4",
+  "flop": "AcJsTs",
+  "kind": "4-bettor first to act",
+  "stored": true
+ },
+ {
+  "pot": "co-btn4",
+  "flop": "ThTc6c",
+  "kind": "4-bettor first to act",
+  "stored": true
+ },
+ {
+  "pot": "co-btn4",
+  "flop": "As6d2h",
+  "kind": "4-bettor first to act",
+  "stored": true
+ },
+ {
+  "pot": "co-btn4",
+  "flop": "KsJh4c",
+  "kind": "4-bettor first to act",
+  "stored": true
+ },
+ {
+  "pot": "co-btn4",
+  "flop": "9d8h6h",
+  "kind": "4-bettor first to act",
+  "stored": false
+ },
+ {
+  "pot": "co-btn4",
+  "flop": "Qs7h4h",
+  "kind": "4-bettor first to act",
+  "stored": false
+ },
+ {
+  "pot": "co-btn4",
+  "flop": "Kh9s9c",
+  "kind": "4-bettor first to act",
+  "stored": false
+ },
+ {
+  "pot": "co-btn4",
+  "flop": "Qc8c5c",
+  "kind": "4-bettor first to act",
+  "stored": false
+ },
+ {
+  "pot": "co-btn4",
+  "flop": "AcQd2d",
+  "kind": "4-bettor first to act",
+  "stored": false
+ },
+ {
+  "pot": "co-btn4",
+  "flop": "7s3h3d",
+  "kind": "4-bettor first to act",
+  "stored": false
+ }
+]
