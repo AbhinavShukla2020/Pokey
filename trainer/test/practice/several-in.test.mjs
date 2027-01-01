@@ -69,8 +69,8 @@ test("old answers of that kind count for nothing any more, others stay", () => {
   assert.deepEqual([t.graded, t.mistakes, t.ungraded], [1, 1, 1]);
 });
 
-test("the starting check and the lesson on limps still ask something that is graded", async () => {
-  for (const x of [...K.SPOTS, { from: (await load("lessons.js")).LESSONS.find((l) => l.drills?.includes("limpers")).prove }]) {
+test("the starting check still asks something that is graded", async () => {
+  for (const x of [...K.SPOTS]) {
     assert.ok(!x.from.some((y) => y.line !== undefined && T.severalIn(y.line.split(" "))));
     assert.ok(await Q.nextQuestion(x.from, { kinds: {} }), x.name);
   }

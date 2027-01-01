@@ -16,6 +16,7 @@ The live site is a hosted copy of what is committed here: version `1798827071-77
 |---|---|
 | Before the flop, 100 bb, opens of 2 to 3 bb | charts for 6, 7 and 8 seats; close hands are "Close" and count neither way |
 | Before the flop with a limper or a caller in the pot | not graded, its three drills closed: trainings of our own solver disagree too often (`bot/eval/PREFLOP-AGREE.md`, which also lists the other grades that rest on our chart alone) |
+| Before the flop: small blind first in, blind against blind, 3-bets but for the button's raise against a blind's 3-bet (and the cutoff's measured hands), 4-bets, a cold answer to a 3-bet, a table of two, stacks under 66 or over 140 bb | not graded, the drills closed, for the same reason (`bot/eval/PREFLOP-ALONE.md`; all kinds of decision by how often a player meets them: `bot/eval/PREFLOP-AUDIT.md`) |
 | Flop, two players | stored solves only, checked against GTOpen on 30 flops. HJ against BB 3-bet pots failed: shown, not graded |
 | Flop bet sizes | "fine" or "too big" only, in the pots that passed |
 | Turn, two players | wrong from 4% of the pot; bet sizes graded |

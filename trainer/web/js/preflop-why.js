@@ -9,8 +9,8 @@
 // test/tutor/pre-claims.mjs works everything out again and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { CLASS, COMBOS, className, classOf, combo } from "./cards.js";
-import { ROUGH, TELL, disorder, isAggro, isSeveral, kindOf, mainOf, order, outOfOrder, preflopMix, price, readPreKey } from "./model.js";
-import { SEVERAL_SAY } from "./trust.js";
+import { ROUGH, TELL, aloneOf, disorder, isAggro, isSeveral, kindOf, mainOf, order, outOfOrder, preflopMix, price, readPreKey } from "./model.js";
+import { SEVERAL_SAY, aloneSay } from "./trust.js";
 import { chartPreflop, equity, preflop } from "./engine.js";
 import { attachWorth, doubtSmallBlind } from "./defend.js";
 import { modelLimper } from "./tutor-facts.js";
@@ -323,6 +323,7 @@ export function becausePre(d) {
   const plays = (k) => (d.view.grid[k] ? 1 - d.view.grid[k][foldAt(d.view)] : 0);
 
   if (isSeveral(d)) return out("several in", `Take this answer as uncertain. ${SEVERAL_SAY}`, PATTERN.slice(0, 0));
+  if (aloneOf(d)) return out("alone", `Take this answer as uncertain. ${aloneSay(aloneOf(d))}`, PATTERN.slice(0, 0));
   if (m.odd !== null) {
     const k = classOf(...d.hero.cards);
     const mine = plays(k) >= 0.5;
