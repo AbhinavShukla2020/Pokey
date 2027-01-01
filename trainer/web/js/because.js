@@ -229,6 +229,7 @@ const TIP = {
   atLast: "Being behind now does not settle it. Ask how often you win by the end against the hands that call.",
   take: "When you are ahead and many hands fold, a bet ends the hand before a bad card can come.",
   noEdge: "Before you bet, do not only ask whether you are ahead now. Ask who calls, and how often you still win by the end.",
+  grown: "Before you bet, think one street ahead. Ask whether worse hands still pay when you bet again on the next card.",
   wait: "When the hands that would fold seldom catch up, a free card costs you little. Let them stay, and bet later.",
   noGain: "On the river a bet earns only when worse hands call. When most of them fold, check.",
   evenBluff: "A bluff that only breaks even is not worth making. Keep your bluffs for spots where more hands fold than you need.",
@@ -363,7 +364,10 @@ export function because(d, i) {
     }
   }
   if (noisy(d, i)) return out("noise", `The solver ${does(best)} most often, yet ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead in the same solution. So take this answer as uncertain.${figures(m, m.bets[top] || m.bets[alt], o, true)}`, TIP.unsure);
-  const reason = () => (isAggro(best) ? betting(d, m, m.bets[top], out, gap, stake, alt) : best.t === "x" ? checking(d, m, m.bets[alt], out, gap, stake, alt)
+  // Folded where raising and calling earn the same: what speaks for the call is what speaks against the fold.
+  const call = took.t === "f" && isAggro(best) ? d.acts.findIndex((a) => a.t === "c") : -1;
+  const reason = () => { const x = why(); return x.code === "none" && call >= 0 && d.ev[top] - d.ev[call] <= slight(d) * stake ? ((y) => (y.code === "none" ? x : { ...y, top: call }))(calling(d, m, null, out, gap, stake)) : x; };
+  const why = () => (isAggro(best) ? betting(d, m, m.bets[top], out, gap, stake, alt) : best.t === "x" ? checking(d, m, m.bets[alt], out, gap, stake, alt)
     : best.t === "f" ? folding(d, m, m.bets[alt], out, slight(d) * stake) : calling(d, m, m.bets[alt], out, gap, stake));
   const none = slight(d, gap > 0 ? alt : undefined);
   const line = gap > 0 && alt === i ? wrongLine(d, i) : margin(d); // the very line of grade(), or the text would call a choice good that is marked an inaccuracy
@@ -475,7 +479,21 @@ function checking(d, m, b, out, gap, stake, alt) {
   if (m.river && Math.abs(b.beats - 0.5) <= 0.06 && b.better < 0.25) return out("evenCalls", `After ${size}, ${pct(b.beats)} of what stays in is worse than your hand and ${pct(1 - b.beats)} is better, so a bet earns next to nothing.`);
   // Before the river: the folds only just pay, and the hand has more to lose by being called than it wins by them.
   if (!m.river && b.aim !== "value" && m.equity >= 0.2 && b.eq <= 0.6 * m.equity && b.eq < 0.3 && b.fold >= b.need - 0.05 && b.fold < b.need + 0.08) return out("giveUp", `After ${size}, ${o} folds ${pct(b.fold)} of the time, and the bet needs ${pct(b.need)} if it never wins a call. When it is called you win only ${pct(b.eq)} of the time, against ${pct(m.equity)} with no more betting.`);
+  const grown = grows(d, m, b);
+  if (grown) return out("grown", `After ${size} worse hands do call, but the pot is bigger then and more bets follow. Your hand would win ${pct(b.eq)} of that pot by its chances, and gets ${pct(grown.got)}.`, TIP.grown);
   return nothing(out, "a check", gap, stake, `after ${size}, ${o} folds ${pct(b.fold)} of the time, and ${pct(b.beats)} of what stays in is worse than your hand`);
+}
+
+/**
+ * A bet that worse hands call, and that a check still beats, because of what comes after the call. Exact sums: with no more betting after either choice the bet would earn more,
+ * and as the solver plays on it earns less. {got}: the share of the pot with both bets in it that the hand keeps when it is not folded to. null where that is not what decides.
+ */
+const KEEPS = 0.88; // the house's cut alone takes up to a twentieth
+export function grows(d, m, b) {
+  if (!b || m.river || b.a.t !== "b" || b.a.allin || b.eq === null || b.called === null || b.beats < 0.5 || b.eq < 0.5 || read(d.hero.cards, d.board).group < 2) return null;
+  const after = d.pot + 2 * b.risk;
+  const got = (b.called + b.risk) / after;
+  return got <= KEEPS * b.eq && b.fold * d.pot + (1 - b.fold) * (b.eq * after - b.risk) > m.equity * d.pot ? { got } : null;
 }
 
 const asks = (m) => `the price asks for ${pct(m.need)}`;

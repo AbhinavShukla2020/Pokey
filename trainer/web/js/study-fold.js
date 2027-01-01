@@ -21,7 +21,7 @@ export function leadOf(text) {
   const l = String(text).split(/(?<=[.!?]["\u201d)]?) (?=[A-Z0-9\u201c"])/);
   // A sentence that takes back or finishes the one before it is not cut off from it.
   let n = LEAD;
-  while (n < l.length && /^(?:But|And|That is not|This is not|So|Against that|It loses|It does gain)\b/.test(l[n])) n++;
+  while (n < l.length && /^(?:But|And|That is not|This is not|So|Against that|The (?:worse|better) hands that|The hands as good as yours that|Hardly anything speaks)\b/.test(l[n])) n++;
   return l.length > n ? { lead: l.slice(0, n).join(" "), rest: l.slice(n).join(" ") } : { lead: String(text), rest: "" };
 }
 
