@@ -1309,9 +1309,6 @@ function bothAnswers(here, l, by, pull) {
   if (pull) for (const x of l) ((k) => (most[k] = (most[k] || 0) + pull(x)))(`${kind(x)} ${x.best}`);
   return (x) => ((k) => (Math.max(1, Math.min(all[`${kind(x)} check`] || 0, all[`${kind(x)} raise`] || 0)) ** 0.5 / some[k]) * (pull ? pull(x) * (some[k] / most[k]) ** (1 - DULLER) : 1))(`${kind(x)} ${x.best}`);
 }
-/** More of the hands that missed and draws, for who seems not to bluff (`weak` of tuned()). bothAnswers() has a check and a bet as likely among them, so that they come says nothing of the answer. */
-const MORE_WEAK = 3;
-const weakHand = (x, by) => ((k) => k === "draws" || k === "hands that missed")(x.kind ??= handKind({ s: 2, c: COMBOS[x.c], b: readyBoard(x, by.get(x.f)) }));
 /** The next of the hands solved ahead (late-ready.js) for this drill, or null where there is none for what is asked: then one is looked for and solved here, as ever.
  *  `wait(promise)` goes round whatever comes over the connection; `mine()` says once whether this hand is still wanted, and only then does it count as had (eitherDeal below). */
 async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
@@ -1359,7 +1356,7 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
     const seat = (x) => seatName(dealtAt(by.get(x.f), tableNow()), x.p);
     const pull = (opt.hard || opt.strong) && !d.picks && !d.sizes && !some && ((x) => (x.lure ??= lureOf({ street: d.street, facing: d.plan.facing !== "check", cards: COMBOS[x.c], board: readyBoard(x, by.get(x.f)), best: x.best, easy: x.easy, rare: x.rare })));
     const even = d.plan.facing === "check" && !d.picks && !d.sizes ? bothAnswers(here, l, by, pull) : pull || (() => 1);
-    const x = l[draw(l.map((y) => even(y) * (opt.weak && !opt.hard && weakHand(y, by) ? MORE_WEAK : 1) * (opt.tend ? (y.best === opt.tend ? 0.5 : 2) : 1) * (opt.pos?.[seat(y)] ?? 1)))];
+    const x = l[draw(l.map((y) => even(y) * (opt.tend ? (y.best === opt.tend ? 0.5 : 2) : 1) * (opt.pos?.[seat(y)] ?? 1)))];
     if (some) aim = x.hard ? "hard" : "twin";
     try {
       const q = await fromReady(by.get(x.f), x, d.id, opt, undefined, wait);
@@ -2519,9 +2516,9 @@ export function profile(sessions, found) {
   const guess = hunch(all);
   if (guess && wanted.length < 2 && !wanted.some((l) => guess.drills.some((id) => l.includes(id)))) wanted.push(guess.drills);
   if (guess) for (const id of guess.drills) boost[id] = Math.max(boost[id] || 0, 0.5);
-  // Most of the latest hard hands right: harder still, by which of the hands come (lureOf() in habits.js). The shares of hard hands and look-alikes stay: with more look-alikes, as on Hard, who goes by plain rules was wrong less often (10%, not 16).
+  // Most of the latest hard hands right: harder still, by which of the hands come (lureOf() in habits.js). The shares of hard hands and look-alikes stay.
   const strong = tough.length >= 20 && of(tough) >= 65 && !(score < 88);
-  return { hands: all.length, score, ...(guess && { hunch: guess.id }), ...((guess?.id === "bluff-check" || known.some((l) => l.id === "bluff-check")) && { weak: true }), ...(strong && { strong }), wanted, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? Math.min(began?.level || 1.6, lost ? 2 : 3) : score < 72 ? 1 : score < 88 || lost || leans ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
+  return { hands: all.length, score, ...(guess && { hunch: guess.id }), ...(strong && { strong }), wanted, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? Math.min(began?.level || 1.6, lost ? 2 : 3) : score < 72 ? 1 : score < 88 || lost || leans ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
 }
 /**
  * Shares that new spots after the flop should have at the least, most pressing first: [{ok(drill), share}]. What the
@@ -2569,7 +2566,7 @@ export function tuned(pr, d) {
   // Rivers to a player who folds too much: any hand, not mostly those that should call. They get many of these, and would learn to call them all.
   const plain = d.id === "river-call" && pr.tend[place] === "fold";
   // With several players in and no bet yet, most deals are a hand that missed or a draw: that is where bluffing too much shows.
-  return eased(d, { pos, level: pr.level, ...(pr.strong && { strong: true }), tend: !plain && Math.random() < 0.6 ? pr.tend[place] : undefined, ...((d.id === "mw-bet" || (pr.weak && d.street > 1 && d.plan?.facing === "check" && !d.multi)) && Math.random() < 0.6 && { weak: true }) });
+  return eased(d, { pos, level: pr.level, ...(pr.strong && { strong: true }), tend: !plain && Math.random() < 0.6 ? pr.tend[place] : undefined, ...(d.id === "mw-bet" && Math.random() < 0.6 && { weak: true }) });
 }
 
 /* ---------- facts in words ---------- */
