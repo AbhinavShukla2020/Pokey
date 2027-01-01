@@ -6,7 +6,7 @@ This page is the short, current one. `CONTRACT.md` has the rules and interfaces,
 ## What is there
 
 A website with Practice, Study, a table against bots, My hands, Progress, daily hands, Quickfire, lessons and a tutor (Claude), on our own solver. It works on phones and computers, black by default.
-The live site is a hosted copy of what is committed here: version `1798774682-9b49`, published on December 31, 2026 from commit 9dc212c4, every file compared. It adds bet sizes to the daily challenge (test: `test/challenge/daily-sizes.mjs`). All browser and node tests of the list had passed, the eight-seat table below aside. The app needs no server; the server and accounts (`server/`, `server/DEPLOY.md`) are built but were set aside by the user on December 31.
+The live site is a hosted copy of what is committed here: version `1798777161-6115`, published on December 31, 2026 from commit 3f68d485, every file compared. It adds the Replay button to Practice, a slower replay and a key for the gray part of a range (test: `test/practice/again.test.cjs`). All browser and node tests of the list had passed, the eight-seat table below aside. The app needs no server; the server and accounts (`server/`, `server/DEPLOY.md`) are built but were set aside by the user on December 31.
 
 ## What can be relied on
 
