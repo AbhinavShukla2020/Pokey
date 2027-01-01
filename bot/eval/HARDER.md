@@ -115,3 +115,16 @@ Written January 1, 2027, before any of these was solved again. Why: of 467 ordin
   another size there and seldom comes that way, so its play there is worked out less well. But "checked" may not be said of it. They are counted, and what becomes of them is a proposal, not done here.
 
 **What this does not prove.** The hands that stay agree with a finer solve *with our own ranges*. Nothing is said about other ranges before the flop or on the flop, about a finer turn in front of a river (B), about a fault that both solves share, or about bet sizes. And a hand that A confirms was picked out of many by A, so the next test will find a few false ones among them again.
+
+# What goes out now
+
+January 1, 2027. `late-pack.mjs prune` takes out of the list what `trainer/late-out.json` names, and every job that writes the list leaves those names out (`late-out.test.mjs`).
+
+- **25 hands that A or B contradicts** (4 rare, 21 others). B was solved with the fault of the floor; what it contradicts goes all the same.
+- **The other 463 rare hands wait**, with and without a mark before, until they have passed.
+- **On turns and rivers solved on the device** Hard no longer looks for such hands by itself; on flops it does, and there it was not tested.
+
+Left: 1,892 of 2,380. Hard hands, live before -> now: `turn-probe` 134 -> 61, `turn-again` 139 -> 77, `turn-barrel` 216 -> 147, `turn-defence` 183 -> 135 (raises 57 -> 31), `river-call` 246 -> 215, `river-bet` 287 -> 249.
+**This gives the answer away again on `turn-probe`**: the kind of hand alone was right in 86% of 50 hands on Hard, limit about two thirds, and `first-to-act.test.mjs` fails twice. 309 of the rare hands were ordinary ones that are live today, and they were the bets with draws and weak hands that kept the two answers even.
+
+**Proposed instead:** of those 309, let the 275 stay, unmarked, in which A, and B on rivers, confirms every mark. They are then ordinary hands that are checked better than the rest of the list. Out are 3 contradicted and 31 where a mark is unknown, and all 158 added ones wait. All 7 tests of `first-to-act.test.mjs` pass with that.

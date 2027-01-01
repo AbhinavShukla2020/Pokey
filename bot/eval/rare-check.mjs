@@ -2,6 +2,7 @@
 //   node bot/eval/rare-check.mjs draw OUT                        which hands: every rare one, and others with the same mix of pot, street and facing a bet or not. OUT/spots.json
 //   node bot/eval/rare-check.mjs rest OUT LIST DONE             every hand of LIST (an index.json) that is not in DONE/spots.json
 //   node bot/eval/rare-check.mjs solve OUT SHARE OF REFS [MAX]   REFS: fine (A, and B on rivers), A alone, or the name of a chart in OUT/ranges.json. One line for each place, to OUT/REFS.SHARE.jsonl; goes on where it stopped
+//   node bot/eval/rare-check.mjs out LIST FOLDER ..              writes trainer/late-out.json: the hands of LIST that A or B of these folders contradicts, and the rare ones that have not passed
 //   node bot/eval/rare-check.mjs count OUT
 // A: our ranges, about twice the bet sizes, a closer goal (FINE of size-late.mjs). B: rivers out of a turn solved that way. A chart: its ranges before the flop, each hand plays the flop as in our solution; our sizes, half our distance.
 import fs from "node:fs";
@@ -76,6 +77,19 @@ function rest() {
   if (fs.existsSync(file("spots.json"))) throw new Error("drawn already");
   fs.writeFileSync(file("spots.json"), JSON.stringify(order));
   console.log(`${l.length} hands, ${order.length} places, ${order.filter((s) => streetOf(s.x) === 3).length} of them rivers`);
+}
+
+/** What is not to be dealt. Hands that are out already stay out. */
+async function outs() {
+  const { marks } = await import(new URL("rare-count.mjs", import.meta.url));
+  const to = new URL("late-out.json", web);
+  const was = fs.existsSync(to) ? JSON.parse(fs.readFileSync(to, "utf8")) : { out: [], wait: { flops: [], drills: [], hands: [] } };
+  const bad = new Set(was.out);
+  for (const f of process.argv.slice(4)) for (const m of marks(f)) if (m.h.name && (m.bad.A || m.bad.B)) bad.add(m.h.name);
+  const l = R.openList(JSON.parse(fs.readFileSync(out, "utf8")));
+  const wait = [...new Map([...R.openList(was.wait), ...l.filter((x) => x.rare)].map((x) => [x.name, x])).values()].filter((x) => !bad.has(x.name));
+  fs.writeFileSync(to, `{"out":${JSON.stringify([...bad].sort())},\n"wait":${R.listText(wait).trim()}}\n`);
+  console.log(`${bad.size} out, ${wait.length} wait`);
 }
 
 /* ---------- solving ---------- */
@@ -197,6 +211,6 @@ async function solve() {
   }
 }
 
-await { draw, rest, solve, count: async () => (await import(new URL("rare-count.mjs", import.meta.url))).count(out) }[job]();
+await { draw, rest, solve, out: outs, count: async () => (await import(new URL("rare-count.mjs", import.meta.url))).count(out) }[job]();
 await stopWorkers();
 process.exit(0);
