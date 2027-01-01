@@ -666,7 +666,7 @@ export async function show(el) {
       fewer = sum(sessions.map((s) => (s.hands || []).filter((x) => GRADES[x?.g]?.score < 100 && x.s > 0 && noLonger(x) && !before(x)).length)) - told;
       if (fewer > 0) store.put("meta", "doubted", { kind: "regraded", n: told + fewer, turns: 3, start: Date.now() });
     }
-    return fewer > 0 && note(`${count(fewer, "older turn or river answer")} no longer ${fewer === 1 ? "counts" : "count"} as wrong.`, `${lateBack() ? `${lateBack()} Until then answers there count for nothing, right or wrong. For some others there is another reason: ` : ""}Either the flop is not in our library, so who held what was only an estimate, or we are no longer sure enough that it was a mistake: the loss is too small, it was only the size of the bet, or the hands on that river are not known well enough. Nothing was deleted.`);
+    return fewer > 0 && note(`${count(fewer, "older answer")} from after the flop no longer ${fewer === 1 ? "counts" : "count"} as wrong.`, `${lateBack() ? `${lateBack()} Until then answers there count for nothing, right or wrong. The same goes for flops that the big blind saw after a raise from UTG, HJ or CO. For some others there is another reason: ` : ""}Either the flop is not in our library, so who held what was only an estimate, or we are no longer sure enough that it was a mistake: the loss is too small, it was only the size of the bet, or the hands on that river are not known well enough. Nothing was deleted.`);
   }
 
   /** And for the big blind's answers to raises that were graded by the answers to 2.5 bb (otherRaise() in guessed-answers.js). Told once the lists for each size are there. */

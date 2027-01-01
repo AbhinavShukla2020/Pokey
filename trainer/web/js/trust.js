@@ -18,8 +18,9 @@
 //     on the flops that passed a test of their own big mistakes are marked all the same (trainer/three-flops.mjs): a drill of its own, only with every kind of spot, and not in any score
 //     the stored three-player rivers: with other starting ranges 3% of the grades turn, twice what is allowed below (bot/eval/THREE-SURE.md)
 //   turns and rivers                           by parts, see LATE_PARTS below
+//   flops after a raise by UTG, HJ or CO       that the big blind called: by opener, see FLOP_OPENERS below
 //   stacks other than 100 bb                   before the flop not graded (aloneIn below), after it not measured
-// What stays: opens before the small blind, the big blind's answer to one raise, two-player pots after the big blind's call, and the button against a blind's 3-bet.
+// What stays: opens before the small blind, the big blind's answer to one raise, flops after the button's raise and the big blind's call, and the button against a blind's 3-bet.
 //
 // At seven and eight seats the same spots count once the extra first seats have folded: what is left has the very same charts and
 // ranges as at six, for all 169 hands (test/eight/same.test.mjs fails when that is no longer so). Pots an extra seat plays stay out.
@@ -62,6 +63,15 @@ const offNames = () => { const l = Object.keys(LATE_NAMES).filter((p) => lateSta
 export const lateSay = (street, facing) => lateVotes(street, facing) ? "We grade a turn or river only where solves with several sets of starting ranges agree. This one has only been solved with ours, so nothing is graded here." : `Our grades for ${LATE_NAMES[partOf(street, facing)]} are being checked again, so nothing is graded here.`;
 /** Said once where a player looks for such drills, "" when none is closed. */
 export const lateBack = () => ((t) => t && `We are checking ${t} again. They come back when their grades hold.`)(offNames());
+
+/**
+ * Flops of pots with one raise, by who raised, that only the big blind called. Each opener has a switch, so that one can come back alone: "on" graded and dealt, "off" shown without a grade, dealt by nothing, older answers count for nothing.
+ * UTG, HJ and CO are off since 1 January 2027: their pass (1.21% of the marks turned, limit 1.5) leaned on one source that is mostly our own chart and turned 0.04%. The two others alone give about 1.8% (bot/eval/pot-trust/six.txt).
+ * Each needs a new test, written down before it is counted. The button passes without that source (582 flops). The pots are told by name, line and key in menu.js (shutPot, shutLine, shutKey).
+ */
+export const FLOP_OPENERS = Object.freeze({ utg: "off", hj: "off", co: "off", btn: "on" });
+/** Tests set `pokeyOpeners` to look at the others: one word for all, or some by name. */
+export const openerShut = (who) => who in FLOP_OPENERS && ((t) => (typeof t === "string" ? t : t?.[who]) ?? FLOP_OPENERS[who])(globalThis.pokeyOpeners) === "off";
 
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
 export const SURE = new Set(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"].filter((id) => !drillShut(id)));
@@ -180,5 +190,5 @@ export function sureLine(line, { n = 6, stack = 100, flop = false } = {}) {
   const after = l.slice(up + 1);
   if (!flop) return after.every((t) => t === "f") && l.length === 5 && otherSize(line, n, stack) === null; // only the big blind's answer, to a raise it was checked for
   const calls = after.flatMap((t, i) => (t === "c" ? [up + 1 + i] : t === "f" ? [] : [-1]));
-  return l.length === 6 && calls.length === 1 && calls[0] === 5;
+  return l.length === 6 && calls.length === 1 && calls[0] === 5 && !openerShut(["utg", "hj", "co", "btn"][up]);
 }

@@ -5,7 +5,7 @@
 //
 //   sideBySide(d, i, j)  -> {rows: [{id, label, cells: [text, text]}], verdict, close, what}   no page elements
 import { h, pct } from "./util.js";
-import { agreed, deepOnes, kindOff, isHint, HINT_SAY, isShut, SHUT_SAY, TELL, actLabel, counts, doubtful, grade, isAggro, kindOf, mainOf, margin, price, rangesSay, byRanges, slight, wrongLine } from "./model.js";
+import { agreed, deepOnes, kindOff, isHint, HINT_SAY, TELL, actLabel, counts, doubtful, grade, isAggro, kindOf, mainOf, margin, price, rangesSay, byRanges, slight, wrongLine } from "./model.js";
 import { prettyAll } from "./cards.js";
 import { reasons } from "./tutor-why.js";
 import { replies, roughOf } from "./tutor-crowd.js";
@@ -107,7 +107,7 @@ export async function sideBySide(d, i, j) {
     verdict = "The all-in comes out ahead, but it is for more than two and a half pots, and whether so big an all-in is right is not settled. So neither of the two is called right or wrong.";
   } else if (two.some((k) => doubtful(d, k))) {
     close = true;
-    verdict = isHint(d) ? `${HINT_SAY} Neither of the two is called right or wrong.` : kindOff(d) ? `${kindOff(d)} Neither of the two is called right or wrong.` : isShut(d) ? `${SHUT_SAY} Neither of the two is called right or wrong.` : "The solver's own answer is in doubt here, so neither of the two is called right or wrong.";
+    verdict = isHint(d) ? `${HINT_SAY} Neither of the two is called right or wrong.` : kindOff(d) ? `${kindOff(d)} Neither of the two is called right or wrong.` : "The solver's own answer is in doubt here, so neither of the two is called right or wrong.";
   } else if (two.some((k) => unmeasured(d, k))) {
     close = true;
     verdict = two.map((k) => unmeasured(d, k)).find(Boolean);

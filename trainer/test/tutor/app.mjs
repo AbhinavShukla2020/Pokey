@@ -11,6 +11,7 @@ install();
 memory.on = true;
 globalThis.pokeyAllSpots ??= true; // see web/js/trust.js
 globalThis.pokeyLate ??= process.env.LATE_NOW ? {} : "on"; // the grades and words of turns and rivers are looked at also while LATE_PARTS in trust.js holds them back; {} is what the page does today
+globalThis.pokeyOpeners ??= process.env.LATE_NOW ? {} : "on"; // the same for FLOP_OPENERS
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
 globalThis.addEventListener ??= () => {};
 Object.assign(document, { addEventListener() {}, documentElement: document.body, querySelector: () => null });

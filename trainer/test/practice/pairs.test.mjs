@@ -72,3 +72,21 @@ test("the drill deals a pair one after the other, and what was seen is not dealt
   assert.ok(![a.sig, b.sig].includes(again[0].sig));
   await assert.rejects(P.pairOf({ signal: AbortSignal.abort() }), /cancelled/);
 });
+
+test("a flop that rests is never one of the two, in any suits: another kind of hand comes instead", async () => {
+  const random = rng(31);
+  const past = [];
+  const key = (b) => b.slice(0, 3).map((c) => c >> 2).sort().join();
+  const had = [];
+  let none = 0;
+  for (let k = 0; k < 40; k++) {
+    const two = await P.pairOf({ random, flops: past }).catch(() => null);
+    if (!two) { none++; continue; }
+    for (const d of two) {
+      assert.ok(!had.includes(key(d.board)) || key(two[0].board) === key(two[1].board), `${d.flop} again`);
+      past.push(d.flop);
+    }
+    had.push(...two.map((d) => key(d.board)));
+  }
+  assert.ok(none < 20, `${none} of 40 times there was none left`);
+});
