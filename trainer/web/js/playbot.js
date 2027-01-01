@@ -5,7 +5,7 @@ import { weigh } from "./preflop-why.js";
 import { COMBOS, combo, classOf, names, parse, pretty, read } from "./cards.js";
 import { guessed, sizeDoubt } from "./engine.js";
 import { openingChart } from "./seats.js";
-import { GRADES, HINT_SAY, isHint, isShut, SHUT_SAY, OPEN_LIMP, RARE_SAYS, SEATS, STREETS, actSay, attempt, byKind, counts, grade, ledTurn, offLine, potName, preflopDecision, seatedAt, turnDoubt, TURN_SAYS } from "./model.js";
+import { GRADES, HINT_SAY, isHint, isShut, SHUT_SAY, AGREE_SAY, unagreed, OPEN_LIMP, RARE_SAYS, SEATS, STREETS, actSay, attempt, byKind, counts, grade, ledTurn, offLine, potName, preflopDecision, seatedAt, turnDoubt, TURN_SAYS } from "./model.js";
 import { guessedIn } from "./guessed-answers.js";
 import { sizeKept, withFlopSize } from "./size-mark.js";
 import { Pot, doubtOf, notYet } from "./multiway-lib.js";
@@ -305,7 +305,7 @@ function graded(x, d, i, log = null, { sizes = false } = {}) {
   const rare = offLine(d) ? RARE_SAYS : "";
   if (isHint(d)) return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: null, hint: true, why: HINT_SAY });
   const near = real.to !== undefined && d.acts[i].to !== undefined && off(real.to, d.acts[i].to) > 0.12;
-  return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: g.loss, tied: g.tied, ...(g.anySize && { anySize: true }), ...(g.under && { under: g.under }), ...(g.wrongSize && { wrongSize: true, size: g.size }), why: rare || (isShut(d) ? SHUT_SAY : "") || (turnDoubt(d) ? TURN_SAYS : "") || (near ? `Your size was graded as ${inWords(d.acts[i])}, the nearest one solved.` : "") });
+  return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: g.loss, tied: g.tied, ...(g.anySize && { anySize: true }), ...(g.under && { under: g.under }), ...(g.wrongSize && { wrongSize: true, size: g.size }), why: rare || (isShut(d) ? SHUT_SAY : "") || (unagreed(d, i) ? AGREE_SAY : "") || (turnDoubt(d) ? TURN_SAYS : "") || (near ? `Your size was graded as ${inWords(d.acts[i])}, the nearest one solved.` : "") });
 }
 const inWords = (a) => (a.allin ? "all-in" : `${Math.round(a.to * 10) / 10} bb`);
 
@@ -514,7 +514,7 @@ export function startSpot(g, ranges) {
   const seats = alive(h);
   const bets = seats.map((p) => h.bet[p]);
   return {
-    street: h.street, from: h.log.length, seats, known: !!g.known, // `known`: the ranges come from a stored flop. Else nothing is graded by them (HINT_SAY)
+    street: h.street, from: h.log.length, seats, known: !!g.known, later: !!g.lib?.tree?.agreed, // `known`: the ranges come from a stored flop. Else nothing is graded by them (HINT_SAY). `later`: from one after which nothing is graded (agree.js)
     req: {
       op: "table", do: "review", board: names(h.board), pot: inBB(pot(h) - sum(bets)), stacks: seats.map((p) => inBB(h.stack[p])), bets: bets.map(inBB),
       toAct: seats.indexOf(h.toAct), raises: h.raises, ranges: seats.map((p) => ranges[p]), hero: seats.indexOf(g.hero), cards: names(h.holes[g.hero]),
@@ -578,7 +578,7 @@ export async function gradeSpot(g, spot, notes, solve, NodeView) {
       const acts = n.acts.map((a) => ({ ...a, allin: a.to !== undefined && a.to >= Math.min(bets[0] + stacks[0], bets[1] + stacks[1]) - 0.011 || undefined }));
       const view = new NodeView({
         player: me, street: spot.street, board: x.d.board, pot: x.d.pot, bets, stacks, reach, acts,
-        hands: new Map(n.hands.map(([c, , freq, ev]) => [c, { freq, ev }])), source: "live", exploit: r.exploit, rare: rare[nodes.indexOf(n)], hint: !spot.known || undefined,
+        hands: new Map(n.hands.map(([c, , freq, ev]) => [c, { freq, ev }])), source: "live", exploit: r.exploit, rare: rare[nodes.indexOf(n)], hint: !spot.known || undefined, ungraded: (spot.later && "later") || undefined,
       });
       const d = { ...x.d, kind: "postflop", drill: "play", key: `play|${names(x.d.board)}`, acts, freq: own[2], ev: own[3], view };
       graded(x, d, n.chosen, h.log.slice(0, x.at));

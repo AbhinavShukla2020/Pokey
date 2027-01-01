@@ -11,7 +11,7 @@
 import { mixSaid, nearly, openOf, turnedSay } from "./close-opens.js";
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
-import { GRADES, HINT_SAY, isShut, SHUT_SAY, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, labelOf, offLine, price, toneOf, ledTurn, turnDoubt, TURN_SAYS } from "./model.js";
+import { GRADES, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, unagreed, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, labelOf, offLine, price, toneOf, ledTurn, turnDoubt, TURN_SAYS } from "./model.js";
 import { inBB, publicLog, token } from "./dealer.js";
 import { withFlopSize } from "./size-mark.js";
 import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkFlop } from "./playbot.js";
@@ -132,6 +132,7 @@ export class HandSolve {
     if (x.street && this.doubt && !d.doubt) Object.assign(d, { doubt: this.doubt }), extra = { ...extra, why: [extra.why, this.doubt].filter(Boolean).join(" ") };
     if (from !== "own" && offLine(d) && !(i !== null && counts(grade(d, i)))) extra = { ...extra, why: [extra.why, RARE_SAYS].filter(Boolean).join(" ") };
     else if (from === "library" && isShut(d)) extra = { ...extra, why: [extra.why, SHUT_SAY].filter(Boolean).join(" ") };
+    else if (i !== null && unagreed(d, i)) extra = { ...extra, why: [extra.why, AGREE_SAY].filter(Boolean).join(" ") };
     else if (!offLine(d) && turnDoubt(d)) extra = { ...extra, g: undefined, why: [extra.why, TURN_SAYS].filter(Boolean).join(" ") };
     if (extra.hint) d.hint = true;
     Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, bare: !!(this.guess || this.bare) && x.street > 0, chosen: i, ...extra, g: extra.g !== undefined ? extra.g : i === null ? null : withFlopSize(d, i, grade(d, i), inBB(real.act?.to ?? 0)) });
@@ -270,7 +271,8 @@ export class HandSolve {
     const m = matchFlop({ ...h, board: hand.board }, await libraryIndex());
     if (!m || m.near) return; // only the very pot will do
     this.say("Reading the stored flop");
-    const w = await walkFlop(h, m, await openFlop(m.entry.id));
+    const tree = await openFlop(m.entry.id);
+    const w = await walkFlop(h, m, tree);
     if (!w) return;
     // A stored bet of 75% is not the half pot that was bet: such a flop is no judge of it.
     if (w.seen.some(({ k, v, i }) => isAggro(v.acts[i]) && !v.acts[i].allin && Math.abs(Math.log((v.acts[i].to * w.scale) / inBB(h.log[k].to))) > 0.12)) return;
@@ -280,6 +282,7 @@ export class HandSolve {
       else x.n.state = "wait";
     }
     this.ranges = libraryRanges(w, m);
+    this.agreed = tree.agreed; // then nothing after this flop has a grade (agree.js)
   }
 
   /** The hand up to action `at`, as the engine follows it. A stored flop knows the ranges better, so its go in after the flop. */
@@ -322,7 +325,7 @@ export class HandSolve {
     const story = { ...hand, acts: f.h.log.map((e) => ({ s: e.street, p: e.p, t: e.t, to: e.to === undefined ? undefined : inBB(e.to), allin: e.allin })) };
     const shape = st.map((q) => ({ ...q, act: q.act ? q.at : undefined }));
     const tree = new Tree({
-      ranges: live.map((p) => r[p]), board, hint, pot: first.pot, stacks: live.map((p) => first.seats[p].stack),
+      ranges: live.map((p) => r[p]), board, hint, agreed: from > 1 && !!this.ranges && this.agreed, pot: first.pot, stacks: live.map((p) => first.seats[p].stack),
       // Every bet that was made is one the solver may make too, or the answer would go by another price.
       ...(from > 1 ? { sizes: sizesOf(story, shape, from) } : { sizes: flopSizesOf(story, shape) || undefined, late: { 2: sizesOf(story, shape, 2), 3: sizesOf(story, shape, 3) } }),
     });

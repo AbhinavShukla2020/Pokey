@@ -1,7 +1,7 @@
 // A hand played from the flop to the river, and what can be learnt from the whole of it. No page.
 //
 //   goesOn(d, i)      how the hand goes on after the answer i: {i} as played; {i, instead: true} with another play, because nothing after the player's own
-//                     could be graded; or null when it ends there
+//                     could be graded; or null when it ends there, or when nothing that follows could be graded
 //   storyOf(answers)  what each decision of the hand was about, from the solutions (async)
 //   lessonOf(story)   one lesson about the whole hand: {id, head, text, rule, low, cost}, from graded decisions only
 //   lessonFacts(l)    the same for the tutor chat
@@ -20,6 +20,7 @@ const amount = (d, j) => d.acts[j].to || 0;
 
 export function goesOn(d, i) {
   const v = d.view;
+  if (v?.agree) return null; // nothing after such a flop has a grade (agree.js)
   if (!v?.next || !v.mix || !(d.street > 0)) return { i };
   if (v.next(i) === "fold") return null;
   if (v.mix[i] >= RARE || v.next(i) === "show") return { i };

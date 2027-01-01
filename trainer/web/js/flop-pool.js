@@ -384,6 +384,8 @@ export function useLibrary(list) {
 const same = (e) => byKey.get(baseKey(e));
 /** Is this flop, in these or other suits, in the library? */
 export const inLibrary = (e) => !!same(e);
+/** The name of the library's flop that is this one, in these or other suits and at any table, or undefined. */
+export const libraryId = (e) => same(e)?.id;
 /** A flop of the library under the name that says all about it. */
 export const asOwn = (e) => (e.live ? e : { ...e, id: idOf(e.line.map(String), depthOf(e), e.board, e.players), live: true, depth: depthOf(e), base: e.base || e.id });
 
@@ -428,11 +430,12 @@ export function openBook(e) {
       const x = have.get(baseKey(e));
       const lib = same(e);
       let from = lib;
-      let buf = lib && (await fromLibrary(lib.id, !!x))?.buf;
+      const first = lib && (await fromLibrary(lib.id, !!x));
+      let buf = first?.buf;
       if (!buf && x) [from, buf] = [x.entry, await file(x)];
       if (!buf) throw new Error("unsolved");
       const p = between(parse(from.board), parse(e.board));
-      return new Tree(resuit(buf, p));
+      return Object.assign(new Tree(resuit(buf, p)), first?.agreed && { agreed: true, votes: first.votes }); // verdicts go by the order of the hands, which stays
     })();
     books.set(e.id, p);
     p.catch(() => books.delete(e.id));

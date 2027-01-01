@@ -4,7 +4,7 @@ import { firstLines } from "./realise.js";
 import { h, bb, pct } from "./util.js";
 import { checked, inWords, mixSaid, nearly, openOf, tiedBy, turnedSay } from "./close-opens.js";
 import { never } from "./honest.js";
-import { deepOnes, isHint, openKept, STREETS, actColor, actLabel, attempt, betterThan, counts, doubtful, GRADES, grade, kindOf, labelOf, isAggro, markOf, readAct, readPreKey, toneOf, unsureSay } from "./model.js";
+import { agreed, voted, deepOnes, isHint, openKept, STREETS, actColor, actLabel, attempt, betterThan, counts, doubtful, GRADES, grade, kindOf, labelOf, isAggro, markOf, readAct, readPreKey, toneOf, unsureSay } from "./model.js";
 import { combo, prettyAll, read } from "./cards.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
@@ -59,7 +59,7 @@ const lostRivers = (q) => q.acts.map((_, i) => i).filter((i) => lostRiver(q, i) 
  */
 export function pack(d) {
   const { a, g, l, t, ...rest } = attempt(d, top(d.freq));
-  const un = d.acts.map((_, i) => i).filter((i) => doubtful(d, i));
+  const un = d.acts.map((_, i) => i).filter((i) => doubtful(d, i) || (agreed(d) && !voted(d, i))); // a card does not know the other solutions
   if (d.marks) still.set(cardOf(rest), new Set(d.marks.map((i) => wrote(d.acts[i])))); // dealt from today's file
   return { ...rest, t, ...(d.marks ? { mk: d.marks, mv: MARKS } : un.length && { un }), ...(isHint(d) && { hint: 1 }), ...(deepOnes(d).length && { dp: deepOnes(d) }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), ...(d.worth && { wo: d.worth }), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-40), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart"), ...(d.behind && { bh: 1 }), ...(d.view?.close && d.street === 1 && { cu: d.view.close, ...(d.view.wrong && { wr: d.view.wrong }), ...(d.view.lead && { ld: d.view.lead }) }), ...(d.multi && { np: d.multi.node.many, here: d.multi.node.solvedHere ? 1 : 0 }) };
 }

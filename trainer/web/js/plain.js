@@ -11,7 +11,7 @@ import { closeness, openOf, openSay, tooClose, turnedSay } from "./close-opens.j
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classOf, className, rank, read, suit } from "./cards.js";
-import { deepSay, fair, gradedOthers, isHint, HINT_SAY, isShut, SHUT_SAY, byPrice, counts, grade, isAggro, kindOf, lateOpen, mainOf, margin, price, rangesSay, slight, turnDoubt, TURN_SAYS } from "./model.js";
+import { deepSay, fair, gradedOthers, isHint, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, agreed, voted, byPrice, counts, grade, isAggro, kindOf, lateOpen, mainOf, margin, price, rangesSay, slight, turnDoubt, TURN_SAYS } from "./model.js";
 import { lookOf } from "./habits.js";
 import { STAY, WORTH, because, helps, rulesFor } from "./because.js";
 import { becausePre, beside } from "./preflop-why.js";
@@ -827,6 +827,7 @@ function say(d, m, x, o, best, b, did = "", i = -1) {
       if (isHint(d)) return join([HINT_SAY, ...(m.need ? [leaning(d, m)] : [`The estimate most often goes for ${ing(best)}.`])]);
       if (isShut(d)) return `${SHUT_SAY} It most often goes for ${ing(best)}.`;
       if (/seldom takes this line/.test(x.lead)) return join(["There is no sure answer here.", ...(m.need ? [`The solver hardly ever plays the hand this way, so what ${o} holds is partly a guess.`, leaning(d, m)] : ["The solver hardly ever plays the hand this way, so it has not worked out well what comes next.", "Take this one as uncertain."])]);
+      if (x.lead.startsWith(AGREE_SAY)) return `${AGREE_SAY} The solver most often goes for ${ing(best)} here.`;
       if (turnDoubt(d)) return `${TURN_SAYS} The solver most often goes for ${ing(best)} here.`;
       return `Take this answer as uncertain: the solver most often goes for ${ing(best)}, yet ${ing(alt)} does better in its own sums. There is no lesson in that.`;
     }
@@ -931,6 +932,8 @@ const does = (a) => DOES[kindOf(a)] || (a.t === "b" ? "bets" : "raises");
  */
 function level(d, i, x, best, g) {
   const alt = d.acts[x.alt];
+  // A flop where several solutions have to agree (agree.js): the other play has no grade, so it is not called fine either.
+  if (agreed(d) && counts(g) && kindOf(d.acts[i]) === kindOf(best) && kindOf(alt) !== kindOf(best) && !voted(d, x.alt)) return `With our ranges ${ing(alt)} ${x.gap < 0.01 * x.stake ? "comes out about the same" : "is not far behind"} here, but other good ranges could change that. ${cap(ing(best))} holds up with all of them.`;
   if (x.code === "same") {
     const [p, q] = [ing(best), ing(alt)];
     return told(d, "plain same words", [["equal", `${cap(p)} and ${q} are so close that it does not matter which you pick.`], ["either", `Either is fine here: ${p} and ${q} earn about the same.`], ["no mistake", `No mistake to make here, because ${p} and ${q} come to about the same.`]])[1];

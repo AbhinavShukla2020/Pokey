@@ -21,7 +21,7 @@ import { fitsFacets } from "./flop-kinds.js";
 import { engine, equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { recorded, shutPot, ungraded } from "./menu.js";
-import { MATCHUPS, between as suitsOf, bigOpen, byShare, canon, depthOf, flopOf, inLibrary, kept, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, plainLine, recolour, tellAt, useLibrary } from "./flop-pool.js";
+import { MATCHUPS, between as suitsOf, bigOpen, byShare, canon, depthOf, flopOf, inLibrary, kept, lineKey, lineOf, onHand, openBook, openOf, libraryId, opened as ownFlops, optAt, plainLine, recolour, tellAt, useLibrary } from "./flop-pool.js";
 import { GONE, NEWER, noFlop } from "./menu.js";
 import { openLimit } from "./open-limit.js";
 import { acting, bigNow, bigOpens, bigTables, linesOf, looseNow, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor, wantedSeats } from "./seats.js";
@@ -30,7 +30,8 @@ import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, averaged, flatten, handKind, rated } from "./leaks.js";
 import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
-import { CHECKED_RAISES, SURE, checkedThree, onlySure, sureLine } from "./trust.js";
+import { hasAgreed, agreeIn } from "./agree.js";
+import { CHECKED_RAISES, SURE, THREE, admit, checkedThree, onlySure, sureLine } from "./trust.js";
 import { loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
@@ -61,6 +62,8 @@ const given = (v) => v !== undefined && v !== null && v !== "";
 let FLOPS = [];
 let known = false; // is it known which flops there are?
 const list = libraryIndex().then((l) => (useLibrary((FLOPS = l.filter((x) => !ungraded(recorded(x.betting))))), (known = true), offer()));
+/** Then the verdicts on 3-bet pots (agree.js): with enough of them the drill on those pots comes to the others. Nothing waits for it but that drill. */
+const agreeing = Promise.race([list.then(agreeIn).then(() => (admit(FLOPS.filter((e) => hasAgreed(e.id)).length), offer())), sleep(8000)]).catch(() => {});
 /** Resolves once the list is here, or will not be waited for any longer. */
 export const flopsIn = Promise.race([list, sleep(8000)]).catch(() => {}).then(() => known || ((known = true), offer()));
 /** The same for the list of pots with three or more players as well. */
@@ -563,6 +566,12 @@ export function unseen(entries, flops = []) {
 export const turnName = (board) => canon(board.slice(0, 6)) + canon(board.slice(0, 8));
 /** Is the way to this flop one the solver is sure of? Told at six seats where that can be done, since the rule is about those. */
 const sureFlop = (e) => ((x) => sureLine(x.line, { n: x.players, flop: true, stack: depthOf(x) }))(tellAt({ who: "", seats: [], ...e }, 6) || e);
+/** Is it one whose verdicts several solutions agree on (agree.js)? */
+const agreedFlop = (e) => hasAgreed(e.base || e.id);
+/** The same for a drill: that on 3-bet pots goes by those, all others by the way to the flop. */
+const sureFor = (d, e) => sureFlop(e) || (d.id === THREE && SURE.has(THREE) && agreedFlop(e));
+/** May this hand be asked about? Where several solutions have to agree, they have to on the play the solver makes most: else there would be no right answer. */
+const askable = (v, h) => !v.agree || h.agree?.[KIND(v.acts[mainPlay({ acts: v.acts, freq: h.freq })])] === 1;
 /** Which side raised last before the flop: 0 out of position, 1 in position, null in a limped pot. */
 function aggressor(e) {
   const p = e.seats.indexOf(raiserOf(e));
@@ -612,7 +621,7 @@ async function walk(entry, steps, p, hc, how) {
         const theirs = Float32Array.from(sum(Array.from(r[1 - p])) > 0.01 ? r[1 - p] : n.reach[1 - p]);
         const gone = (x) => x.map((w, q) => (COMBOS[q].includes(card) ? 0 : w));
         const ranges = p === 0 ? [gone(mine), gone(theirs)] : [gone(theirs), gone(mine)];
-        subTrees.set(id, new Tree({ ranges, board: [...n.board, card], pot: m.pot - sum(back), stacks: m.stacks.map((x, q) => x + back[q]), rake: tree.rake }));
+        subTrees.set(id, new Tree({ ranges, board: [...n.board, card], pot: m.pot - sum(back), stacks: m.stacks.map((x, q) => x + back[q]), rake: tree.rake, agreed: tree.agreed }));
         if (subTrees.size > 6) subTrees.delete(subTrees.keys().next().value);
       }
       tree = subTrees.get(id);
@@ -739,7 +748,7 @@ function suits(plan, e, line, p) {
 }
 /** Flops on hand that a drill can deal from: [{entry, p}]. */
 const sidesNow = (d, opt = {}) => (d.sides || sidesFor(d.plan, d.table, (e, p) => (d.extra?.(e, p) ?? true) && (!d.board || d.board(e.board)) && (d.plan.stacks || [100]).includes(depthOf(e))))
-  .filter((x) => (opt.wide !== false || !loosely(x.entry.line, x.entry.players)) && (!keeps(d) || sureFlop(x.entry)));
+  .filter((x) => (opt.wide !== false || !loosely(x.entry.line, x.entry.players)) && (!keeps(d) || sureFor(d, x.entry)));
 /** Work ahead while nothing else is going on: only streets of stored pots with several players. Resolves to false when there is nothing to do. */
 export async function stock(d, opt = {}) {
   return d?.multi ? stockMulti(d, opt) : false;
@@ -966,6 +975,12 @@ async function postflopDeal(what, opt) {
       go--;
       continue;
     }
+    if (street > 1 && agreedFlop(it.entry)) {
+      // Nothing after such a flop has a grade.
+      sides = sides.filter((s) => !agreedFlop(s.entry));
+      go--;
+      continue;
+    }
     try {
       const tree = await bookOf(entry);
       const found = what.walk ? await what.walk(tree, how) : what.steps ? { steps: what.steps(it.entry), n: await solved(tree, what.steps(it.entry), how) } : await playTo(what, tree, p, street, how, opt.fast && go < 8 ? "hurry" : opt.fast ? "fast" : "");
@@ -978,7 +993,7 @@ async function postflopDeal(what, opt) {
         const good = all.filter((x) => total(x.n.reach[1 - p]) >= THIN * total(tree.start.reach[1 - p]) && x.n.reach[p].reduce((y, w) => y + (w > 0), 0) >= 8);
         for (const x of good) {
           const top = Math.max(...x.n.reach[p]);
-          x.l = [...x.n.hands].filter(([c]) => x.n.reach[p][c] > top * 0.06 && (!hands || hands(COMBOS[c], x.n.board)) && !opt.avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])));
+          x.l = [...x.n.hands].filter(([c, h]) => askable(x.n, h) && x.n.reach[p][c] > top * 0.06 && (!hands || hands(COMBOS[c], x.n.board)) && !opt.avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])));
           x.looks = looksAt(entry, x.n, x.l);
           if (picks) {
             const mine = picks(x.n, x.l, x.looks);
@@ -1026,7 +1041,7 @@ async function postflopDeal(what, opt) {
       const top = Math.max(...reach);
       const lv = levelOf(opt);
       const place = placeOf(entry, found.steps);
-      const list = [...v.hands].filter(([c]) => (!found.fit || found.fit.has(c)) && reach[c] > top * 0.06 && (!hands || hands(COMBOS[c], v.board)) && !opt.avoid?.has(sigOf(place, COMBOS[c])));
+      const list = [...v.hands].filter(([c, h]) => askable(v, h) && (!found.fit || found.fit.has(c)) && reach[c] > top * 0.06 && (!hands || hands(COMBOS[c], v.board)) && !opt.avoid?.has(sigOf(place, COMBOS[c])));
       if (picks && !found.fit) for (const [i, ok] of [...picks(v, list, looksAt(entry, v, list)).entries()].reverse()) if (!ok) list.splice(i, 1);
       if (!list.length) {
         why = "hands";
@@ -1063,7 +1078,7 @@ async function postflopDeal(what, opt) {
       }
       if (d.proxy || d.rough) continue;
       if (what.ok && !what.ok(d)) continue;
-      if (keeps(what) && d.acts.some((_, i) => doubtful(d, i))) continue; // the solution contradicts itself for this hand
+      if (keeps(what) && (d.view.agree ? doubtful(d) : d.acts.some((_, i) => doubtful(d, i)))) continue; // the solution contradicts itself for this hand
       if (easy && !clearHand(d, clear) && sought++ < (v.street === 1 ? 12 : 2)) {
         go--;
         continue;
@@ -1332,7 +1347,7 @@ async function beforeCharts(make, signal) {
   }
 }
 const deal = (d, opt) => d.packed ? beforeCharts(() => dealing(d, opt), opt.signal) : dealing(d, opt);
-const dealing = (d, opt) => flopsIn.then(() => !(d.street > 1) ? solveDeal(d, opt) : !d.packed ? eitherDeal(d, opt) : readyDeal(d, opt).then((x) => x || Promise.reject(new Error("These hands could not be loaded. Check the connection and try again."))));
+const dealing = (d, opt) => flopsIn.then(() => d.id === THREE && agreeing).then(() => !(d.street > 1) ? solveDeal(d, opt) : !d.packed ? eitherDeal(d, opt) : readyDeal(d, opt).then((x) => x || Promise.reject(new Error("These hands could not be loaded. Check the connection and try again."))));
 for (const d of [...ALL, ...LATE]) {
   if (d.multi) continue; // these bring their own make()
   d.make = d.lines ? (opt = {}) => preflopDeal(d, opt) : (opt = {}) => deal(d, opt);
@@ -1342,6 +1357,13 @@ for (const d of [...ALL, ...LATE]) {
   else if (d.lines) d.available = d.lines.length > 0;
   else if (d.packed) Object.defineProperty(d, "available", { get: () => readyIds().has(d.id), enumerable: true });
   else Object.defineProperty(d, "available", { get: () => !known || sidesNow(d).length > 0, enumerable: true }); // the same: unknown until the list is here
+}
+{
+  // Where that drill is kept to the flops that several solutions agree on, it has no turns: nothing after those flops is graded.
+  const d = ALL.find((x) => x.id === THREE);
+  const { plan } = d;
+  const flop = { ...plan, street: [1] };
+  Object.defineProperty(d, "plan", { get: () => (held(THREE) ? flop : plan), enumerable: true });
 }
 /** What to deal while the first flops of a drill are being solved: how the hand gets to such a flop. */
 export function leadUp(d) {
@@ -1836,7 +1858,9 @@ export function isSure(a) {
     const x = readPreKey(k);
     return !x.stacks && sureLine(x.line, { n: x.players, stack: x.stack }) && mayDeal(a);
   }
-  const e = lineOf(id) || named(id);
+  const live = lineOf(id);
+  if (a.s === 1 && SURE.has(THREE) && hasAgreed(live ? libraryId(live) : id)) return true;
+  const e = live || named(id);
   return !!e && sureFlop(e);
 }
 /** A spot to ask about whole ranges: any decision with a solved flop on hand, or before the flop without one. */
