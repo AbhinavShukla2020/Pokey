@@ -1574,6 +1574,8 @@ function run(rules, text, ...how) {
   if (text === "We checked a call against a fold here, not a 3-bet.") return { kind: "plain: a 3-bet has no verdict", ok: !!measuredBB(how[1]) && !seldomUp(how[1]) && model.isAggro(how[1].acts[how.at(-1)]), text };
   if (PLAYS.test(text)) return { kind: "plain: a call that needs good play", ok: paysWithPlay(how[1]), text };
   if (/^We checked the big blind's answers for raises to 2, 2\.5 and 3 bb, not for this size/.test(text)) return { kind: "plain: another raise than those checked", ok: how[1].line?.length === how[1].seats.length - 1 && how[1].line.filter((t) => t !== "f").length === 1 && !how[1].line.some((t) => LISTS[t]), text };
+  if (/^With a limper or a caller in the pot before the flop, our charts are only a rough guide\./.test(text)) return { kind: "plain: a limper or a caller before the flop", ok: !how[1].street && how[1].line?.includes("c") && how[1].line.findIndex((t) => t !== "f") !== how[1].seats.length - 2 };
+  if (/^Trained again, our solver often answers differently\.$|^So nothing is graded here\.$/.test(text)) return { kind: "plain: a limper or a caller before the flop", ok: !how[1].street && how[1].line?.includes("c") };
   if (/^Our small blind raises an odd mix of hands/.test(text)) return { kind: "plain: an odd raiser", ok: how[1].line?.length >= 5 && how[1].line.slice(0, -1).every((t) => t === "f") && /^r/.test(how[1].line.at(-1)) && how[1].line.length === how[1].seats.length - 1, text };
   const wrong = WRONG.exec(text);
   if (wrong) return { kind: "plain: the verdict", ok: calledWrong(wrong, how[1], how.at(-1)), text };

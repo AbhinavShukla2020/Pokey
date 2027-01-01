@@ -70,8 +70,8 @@ test("the plan follows a goal, and a missed kind of spot in the check", () => {
   assert.notEqual(P.makePlan(world({ check: { level: 1, missed: ["turn-barrel"], at: 1 } })).topic, "turn-barrel");
 });
 test("today's session always holds the week's focus, and says so", () => {
-  const pr = { ...D.profile([]), focus: "squeeze" };
-  if (!D.drill("squeeze")) pr.focus = D.DRILLS.at(-1).id;
+  const pr = { ...D.profile([]), focus: "vs-open" };
+  if (!D.drill("vs-open")) pr.focus = D.DRILLS.at(-1).id;
   for (let i = 0; i < 20; i++) {
     const p = planDay(pr, [], D.DRILLS.filter((d) => !d.off), []);
     assert.ok(p.todo.filter((x) => x.id === pr.focus).length >= 2, "in the session");

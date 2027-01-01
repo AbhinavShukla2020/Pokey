@@ -119,7 +119,7 @@ test("the question before the flop has one right answer, in words, and what stan
   const HANDS = { "one hand in twenty": 1 / 20, "one hand in seven": 1 / 7, "one hand in four": 1 / 4, "two hands in five": 2 / 5, "three hands in five": 3 / 5, "four hands in five": 4 / 5 };
   const bad = [];
   const kinds = {};
-  for (const id of ["blinds", "vs-3bet", "vs-open", "squeeze", "vs-4bet", "limpers", "short"]) for (let k = 0; k < 20; k++) {
+  for (const id of ["blinds", "vs-3bet", "vs-open", "vs-4bet", "short"]) for (let k = 0; k < 20; k++) {
     const d = await drills.DRILLS.find((x) => x.id === id).make({ level: 1 + (k % 3) });
     const q = quiz(d);
     if (!q) continue;

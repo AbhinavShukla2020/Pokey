@@ -193,7 +193,7 @@ export function lifetime(sessions) {
 /** The answers of a session that went into its totals. */
 const judged = (s) => (s.hands || []).filter((a) => a?.d === "play" && GRADES[a.g] && counts(a.g));
 /** The rules of guessed-answers.js that the totals of a table go by. */
-export const CLEAN = 5;
+export const CLEAN = 6;
 /**
  * The totals of a table saved before the app knew which answers it had graded by a guess (guessed-answers.js), without those answers.
  * They were added up as they came, so the table's own sessions are looked up again: the newest at such a table, as far back as
