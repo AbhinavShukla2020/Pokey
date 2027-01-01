@@ -73,8 +73,8 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     await p.waitForSelector(".pg-lead");
     await p.waitForTimeout(500);
     const prog = await p.locator(".prog").innerText();
-    const named = /it does not show that you (bet|check) /;
-    ok(who === "solver" ? !/it does not show that you|You (bet|check) nearly every hand/.test(prog) : named.test(prog), at("Progress beside the score"));
+    const named = new RegExp(`What a score cannot show: you ${who === "bets" ? "bet" : "check"} nearly every hand`);
+    ok(who === "solver" ? !/What a score cannot show|You (bet|check) (nearly every hand|too many)/i.test(prog) : named.test(prog), at("Progress beside the score"));
     if (who !== "solver" && !named.test(prog)) console.log(prog.slice(0, 500));
     ok(await fits(), at("Progress fits"));
     await shot("progress");
