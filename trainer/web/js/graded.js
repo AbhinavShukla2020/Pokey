@@ -1,7 +1,6 @@
 // The one place that says what gets a grade today, what does not, and why. Other pages link here and do not explain it again.
 // The lists follow the switches in trust.js, so a part that is opened or closed there changes its line here by itself.
 import { h } from "./util.js";
-import { go } from "./app.js";
 import { lateOwn, lateState, openersBy } from "./trust.js";
 
 /** Turns and rivers of two players: [graded, not graded], each a name or "". */
@@ -52,4 +51,4 @@ export function gradedPage() {
 }
 
 /** The way here, for a page on which somebody looks for something that is closed. */
-export const gradedLink = (text = "What gets a grade, and what does not") => h("button.btn.quiet.small", { type: "button", onclick: () => go("more", { page: "graded" }) }, text);
+export const gradedLink = (text = "What gets a grade, and what does not") => h("button.btn.quiet.small", { type: "button", onclick: () => import("./app.js").then((m) => m.go("more", { page: "graded" })) }, text);
