@@ -11,9 +11,9 @@ import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { LENGTH, compare, dayName, picksOf, shareText, unpack } from "./challenge.js";
 import { isHardHand, openHand, tenFor, tenOf } from "./challenge-deal.js";
-import { btn, copyBox, handRow, many, runHands, saver, styles } from "./challenge-view.js";
+import { btn, copyBox, handRow, many, missed, runHands, saver, styles } from "./challenge-view.js";
 import { isLast, online } from "./challenge-card.js";
-import { isBeginner } from "./beginner.js";
+import { isBeginner, simple as sizeless } from "./beginner.js";
 import { setSetting } from "./settings.js";
 
 /* ---------- the results ---------- */
@@ -68,7 +68,7 @@ export function startDaily10(el, { words, review, keep, exit }) {
       late && h("section.cg-in", h("h2", `${dayName(late.day)} is not finished`), h("p", `${many(toGo(late), "hand")} to go. It still counts for that day.`), h("div.tz-go", btn("", "Finish it", () => play(late)))),
       ten || doc ? [
         h("p.tz-lead", doc ? `${dayName(d)}: ${many(toGo(doc), "hand")} to go.` : `Ten hands for ${dayName(d)}, the same for everybody.`),
-        h("ul.tz-facts", h("li", h("b", "One go."), " What you answer stands, and you see what was right after the tenth hand."), h("li", h("b", "New at midnight."), " Your own midnight, where you are. Hands you have begun can be finished after it."),
+        h("ul.tz-facts", h("li", h("b", "One go."), " What you answer stands, and you see what was right after the tenth hand."), h("li", h("b", sizeless() ? "No bet sizes." : "You pick the bet size"), sizeless() ? " Practice is set to \u201cAction only\u201d. Choose \u201cExact sizes\u201d in its settings to pick them here too." : " where there is a choice. It has a verdict of its own where the solver can tell, and is not part of the score."), h("li", h("b", "New at midnight."), " Your own midnight, where you are. Hands you have begun can be finished after it."),
           h("li", h("b", "Not in your averages."), " It is a game to compare. What Pokey wants you to practise is in Today's session."),
           online() && h("li", h("b", "Others here see your answers"), " to these ten once they have played them too, and you see theirs.")),
         h("div.tz-go", btn(".main", doc ? "Go on" : "Play the ten hands", () => play(doc || newDoc(ten)))),
@@ -96,7 +96,7 @@ export function startDaily10(el, { words, review, keep, exit }) {
     }
     if (gone || mine !== turn) return;
     save(doc);
-    table = runHands({ el, title: NAME, doc, save, words, open: (q, how) => openHand(ten.hands[q], { ...how, streets: ten.streets(q) }), isHard: (d) => isHardHand(d, "all"), onStop: front, onEnd: () => {
+    table = runHands({ el, title: NAME, doc, save, words, open: (q, how) => openHand(ten.hands[q], { ...how, streets: ten.streets(q) }), isHard: (d) => isHardHand(d, "all"), sizes: !sizeless(), onStop: front, onEnd: () => {
       doc.end ||= Date.now();
       save(doc);
       result(doc);
@@ -117,13 +117,16 @@ export function startDaily10(el, { words, review, keep, exit }) {
     const own = compare(doc.hands, null);
     const again = () => result(doc, got, who);
     const out = LENGTH - own.left;
-    const wrong = doc.hands.filter((a) => a.ks && a.ks[a.did].cost > 0);
+    const wrong = doc.hands.filter(missed);
+    const sized = doc.hands.filter((a) => a.sz);
+    const judged = sized.filter((a) => a.sz !== "u");
     const score = (t, s, small) => s.n > 0 && h("tr", h("th", { scope: "row" }, t, h("small", small)), h("td.num", h("b", String(s.mine)), ` of ${s.n}`), who && h("td.num", h("b", String(s.theirs)), ` of ${s.n}`));
     const people = h("div.cg-part");
     const verdict = who && (x.winner === "me" ? `You did better than ${who.name}.` : x.winner === "them" ? `${who.name} did better.` : x.winner === "level" ? `Level with ${who.name}.` : "Too few hands to compare.");
     page(who ? () => result(doc, got) : doc.day === today() ? quit : front, h("div.tz-body.tz-result",
       h("section.tz-head", h("p.soft", dayName(doc.day)), h("h2", verdict || (own.left ? `You got ${own.plain.mine + own.hard.mine} of ${own.left} right.` : "No hand could be opened")),
         x.left > 0 && h("table.cg-score", h("thead", h("tr", h("td"), h("th", { scope: "col" }, "You"), who && h("th", { scope: "col" }, who.name))), h("tbody", score("Plain hands", x.plain, "They are what they look like."), score("Hard hands", x.hard, "Common habits get them wrong."))),
+        !who && sized.length > 0 && h("p", h("b", "Bet sizes: "), judged.length ? `${judged.filter((a) => a.sz === "f").length} of ${judged.length} good` : "none of yours could be graded", ". They are not part of the score."),
         !who && out > 0 && h("p", { role: "note" }, h("b", `${many(out, "hand")} left out. `), "This version of Pokey asks or grades ", out === 1 ? "it" : "them", " differently now, or the hand could not be opened.")),
       !who && people,
       !who && own.left > 0 && h("section", h("h2", "Send your result"), h("p.soft", "Nothing in it gives a hand away."), copyBox(shareText(doc.day, own, address()), "", "Your result as a text")),

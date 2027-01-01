@@ -2256,7 +2256,7 @@ function apart(el, mode, name, begin) {
   let gone = false;
   const mine = (current = { place: () => ({ mode }), stop: () => (gone = true) });
   fill(el, waitShape(name, "Opening."));
-  begin({ words: { way, story }, review, keep: (a) => remember({}, a, GRADES[a.g].score) }).then((run) => {
+  begin({ words: { way, story }, review, keep: (a, score = GRADES[a.g].score) => remember({}, a, score) }).then((run) => {
     if (gone || current !== mine) return run.stop();
     current = run;
   }).catch((e) => gone || fill(el, notHere(`${name} did not open`, troubleSay(e), () => apart(el, mode, name, begin))));

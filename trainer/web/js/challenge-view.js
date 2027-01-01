@@ -9,7 +9,8 @@
 import { h, fill, toast, troubleSay } from "./util.js";
 import { icon } from "./app.js";
 import { CLASS, className, combo, prettyAll } from "./cards.js";
-import { STREETS, actColor, attempt, byKind } from "./model.js";
+import { GRADES, STREETS, actColor, attempt, byKind, counts, isAggro, readAct } from "./model.js";
+import { gradeAnswer, sizeKept } from "./size-mark.js";
 import { unit } from "./setup.js";
 import * as store from "./store.js";
 import { cardRow, pokerTable } from "./table.js";
@@ -19,7 +20,9 @@ import { dealTen, isHardHand, openHand } from "./challenge-deal.js";
 import { figures, kindName } from "./skill-view.js";
 
 /* ---------- what the daily challenge (daily-view.js) uses too: ten hands in a row without a word about the answers, and the parts of a result ---------- */
-//   runHands({el, title, doc, save, words, open, isHard, onStop, onEnd}) -> {stop}   plays what is left of `doc` (its hands as in challenge-view.js), stores after every answer
+//   runHands({el, title, doc, save, words, open, isHard, sizes, onStop, onEnd}) -> {stop}   plays what is left of `doc` (its hands as in challenge-view.js), stores after every answer
+//       sizes: a button for every size of a bet. `did` is still the kind of play, which is what two people are compared by; the size is kept as in Practice (sizeKept), and `dc`
+//       is what the answer costs where the kind is right and this one play of it is a mistake whatever its size mark says, such as an all-in
 //       open(q, {signal}) -> the decision, null where it is left out; fails where it could not be loaded
 //   handRow({a, r, theirs, name, open})   one hand of the result. a: the stored answer, r: its row of compare(), theirs: are the other's answers there?
 //   saver(attempts, keep)                 the button that brings missed ones back in Review
@@ -51,7 +54,7 @@ export function copyBox(text, cls = "", label = "Text to send to your friend") {
   return h("div.cg-copy", box, h("div.tz-go", b));
 }
 
-export function runHands({ el, title, doc, save, words, open, isHard, onStop, onEnd }) {
+export function runHands({ el, title, doc, save, words, open, isHard, sizes = false, onStop, onEnd }) {
   const work = new AbortController();
   const { signal } = work;
   let now = null; // the hand on the table
@@ -105,27 +108,34 @@ export function runHands({ el, title, doc, save, words, open, isHard, onStop, on
   }
   function put(q, d) {
     const kinds = byKind(d);
+    const sized = sizes && kinds.length < d.acts.length;
+    const list = sized ? d.acts.map((a, i) => ({ i, kind: kinds.find((k) => k.all.includes(i)).kind, text: unit().full(a, { pot: d.street ? d.pot : undefined }) })) : kinds;
     fill(stage, h("div.pr-spot", h("b", d.title), h("span.soft", words.story(d))), pokerTable(d, { deal: true, num: unit().num }));
     fill(side, h("div.pr-wait", h("dl.bignums.pr-figs", figures(d).map(([t, v]) => h("div", h("dt", t), h("dd", v)))), h("section.pr-how", h("h3", "How you got here"), words.way(d)),
-      h("p.pr-wide.pr-keys.soft", "Keys: ", h("kbd", "1"), " to ", h("kbd", String(kinds.length)), " for an action, or ", h("kbd", "f"), " ", h("kbd", "c"), " ", h("kbd", "r"))));
+      h("p.pr-wide.pr-keys.soft", "Keys: ", h("kbd", "1"), " to ", h("kbd", String(list.length)), " for an action, or ", h("kbd", "f"), " ", h("kbd", "c"), " ", h("kbd", "r"))));
     const at = performance.now();
     const pick = (x, ev) => {
       // The next hand's buttons stand where these were: the second half of a double tap must not answer it.
       if (now?.d !== d || (ev?.detail > 0 && performance.now() - at < 300)) return;
       now = null;
       const ks = worthOf(d).map((k, i) => ({ kind: k.kind, name: kindName(d, kinds[i]), cost: k.cost }));
-      doc.hands = [...doc.hands, attempt(d, x.i, { sm: 1, q, ks, did: kinds.indexOf(x), hard: isHard(d), ms: Math.round(performance.now() - at) })];
+      const did = kinds.findIndex((k) => k.all.includes(x.i));
+      const g = sized && gradeAnswer(d, x.i);
+      const lost = g && !g.size && counts(g) && g.score < 100 && ks[did].cost === 0;
+      doc.hands = [...doc.hands, attempt(d, x.i, { ...(sized ? sizeKept(d, x.i, g) : { sm: 1 }), ...(lost && { dc: Math.max(0.0001, Math.round(1e4 * (g.share ?? 0)) / 1e4) }), q, ks, did, hard: isHard(d), ms: Math.round(performance.now() - at) })];
       save(doc);
       next();
     };
-    fill(dock, h("div.acts", kinds.map((x, i) => h("button.act", { type: "button", style: { "--c": x.kind === "raise" ? "var(--bet2)" : actColor(d.acts[x.i], d.acts) }, onclick: (ev) => pick(x, ev) }, kindName(d, x), h("small", x.kind === "call" ? unit().chips(d.toCall) : "", h("kbd", String(i + 1)))))));
-    now = { kinds, pick, d };
+    const color = (x) => (x.kind === "raise" && !sized ? "var(--bet2)" : actColor(d.acts[x.i], d.acts));
+    const sub = ({ i, kind }) => (kind === "call" ? unit().chips(d.toCall) : sized && d.acts[i].t === "b" && !d.acts[i].allin ? unit().chips(d.acts[i].to) : "");
+    fill(dock, h("div.acts", list.map((x, i) => h("button.act", { type: "button", class: i > 0 && color(x) === "var(--bet1)" ? "pale" : "", style: { "--c": color(x) }, onclick: (ev) => pick(x, ev) }, x.text || kindName(d, x), h("small", sub(x), h("kbd", String(i + 1)))))));
+    now = { list, pick, d };
     scrollTo(0, 0);
   }
   const onKey = (ev) => {
     if (!now || ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey || ev.target.closest?.("input,select,textarea,[role=dialog],dialog")) return;
     const k = ev.key.toLowerCase();
-    const x = /^[1-9]$/.test(k) ? now.kinds[+k - 1] : now.kinds.find((y) => ({ f: ["fold"], c: ["call", "check"], x: ["check"], r: ["raise"], b: ["raise"] })[k]?.includes(y.kind));
+    const x = /^[1-9]$/.test(k) ? now.list[+k - 1] : now.list.find((y) => ({ f: ["fold"], c: ["call", "check"], x: ["check"], r: ["raise"], b: ["raise"] })[k]?.includes(y.kind));
     if (x) ev.preventDefault(), now.pick(x);
   };
   document.addEventListener("keydown", onKey);
@@ -138,20 +148,39 @@ export function runHands({ el, title, doc, save, words, open, isHard, onStop, on
   return { stop };
 }
 
+/** What a stored answer was, with its size where one was picked. */
+const didSay = (a) => {
+  const x = readAct(a.acts[a.a]);
+  if (a.sm || !isAggro(x)) return DID[a.ks[a.did].name];
+  return x.allin ? "went all-in" : `${x.t === "b" ? "bet" : "raised to"} ${unit().chips(x.to)}`;
+};
+/** The verdict on the size of a stored answer: {ok, text}, `ok` null where it has none. Null where no size was picked, or the play itself was wrong. */
+export function sizeSay(a) {
+  if (!a.sz) return null;
+  if (a.sz === "u") return { ok: null, text: a.s === 2 ? "Size: no clear mistake" : "Size: not graded" };
+  if (a.sz === "f") return { ok: true, text: a.s === 1 ? "Size: fine" : "Size: right" };
+  const [own, best] = [a.a, a.sb].map((i) => readAct(a.acts[i]));
+  return { ok: false, text: `Size: too ${own.to > best.to ? "big" : "small"}. Better: ${best.allin ? "all-in" : unit().chips(best.to)}` };
+}
+/** Was the play wrong, or its size? */
+export const missed = (a) => !!a.ks && (a.ks[a.did].cost > 0 || a.dc > 0 || a.sz === "w");
+const scoreOf = (a) => GRADES[a.sz === "w" ? a.pg : a.g].score;
+
 export function handRow({ a, r, theirs, name, open }) {
   if (!a?.ks) return h("li.cg-hand", h("span.soft", `Hand ${r.q + 1}: left out.`));
   const say = (k) => a.ks.find((y) => y.kind === k)?.name;
   const mark = (p) => h("span.ck-mark", { class: p.ok ? "ok" : "bad" }, icon(p.ok ? "check" : "cross"));
-  const who = (t, p) => h("span.cg-did", mark(p), h("span", t, " ", h("b", DID[say(p.kind)]), h("span.sr", p.ok ? ", right" : ", wrong")));
+  const who = (t, p, did = DID[say(p.kind)]) => h("span.cg-did", mark(p), h("span", t, " ", h("b", did), h("span.sr", p.ok ? ", right" : ", wrong")));
+  const size = sizeSay(a);
   return h("li.cg-hand", h("button", { type: "button", onclick: () => open(a) },
     h("span.cg-cards", cardRow(a.c, { small: true }), a.b?.length > 0 && cardRow(a.b, { small: true })),
-    h("span.cg-say", h("small", `${STREETS[a.s]}, ${a.s ? prettyAll(a.c) : className(CLASS[combo(...a.c)])}, ${a.s ? a.p : a.n}${r.hard ? ". Hard hand" : ""}`), who("You", r.mine), theirs && (r.theirs ? who(name, r.theirs) : h("span.soft", "Not compared: this hand was different for them.")),
-      h("small", `Right: ${list2(r.right.map((k) => say(k).toLowerCase()))}.`)),
+    h("span.cg-say", h("small", `${STREETS[a.s]}, ${a.s ? prettyAll(a.c) : className(CLASS[combo(...a.c)])}, ${a.s ? a.p : a.n}${r.hard ? ". Hard hand" : ""}`), who("You", r.mine, didSay(a)), size && (size.ok === null ? h("small", size.text + ".") : h("span.cg-did.cg-size", mark(size), h("span", size.text + "."))), theirs && (r.theirs ? who(name, r.theirs) : h("span.soft", "Not compared: this hand was different for them.")),
+      h("small", `Right: ${list2(r.right.map((k) => say(k).toLowerCase()))}${a.dc > 0 ? `, but not ${readAct(a.acts[a.a]).allin ? "all-in" : "this much"}` : ""}.`)),
     icon("next")));
 }
 export function saver(l, keep) {
   const b = btn(".small", l.length > 1 ? `Bring the ${l.length} you missed back in Review mistakes` : "Bring the one you missed back in Review mistakes", () => {
-    l.forEach(({ q, ks, did, hard, ...a }) => keep(a));
+    l.forEach(({ q, ks, did, hard, dc, ...a }) => keep(a, scoreOf(a)));
     b.disabled = true;
     b.textContent = "They come back from tomorrow";
   });

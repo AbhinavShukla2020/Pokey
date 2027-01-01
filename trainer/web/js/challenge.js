@@ -142,7 +142,7 @@ export const picksOf = (hands) => Array.from({ length: LENGTH }, (_, q) => {
 }).join("");
 
 /**
- * hands: this player's ten answers [{q, ks: [{kind, cost}], did, hard} or {q, out: true}]; theirs: the friend's letters, or null while they are not in.
+ * hands: this player's ten answers [{q, ks: [{kind, cost}], did, hard, dc?: what this one play costs where its kind is right (challenge-view.js)} or {q, out: true}]; theirs: the friend's letters, or null while they are not in.
  *   rows   [{q, hard, mine, theirs, right: [kinds], out}], mine and theirs {kind, ok, cost} or null
  *   plain, hard   {n, mine, theirs}: how many were compared and how many each got right
  *   winner "me", "them", "level" or null where too few hands are left to compare; by: "plain" or "hard", which of the two decided
@@ -156,7 +156,7 @@ export function compare(hands, theirs) {
     if (!x?.ks) return { q, out: true, hard: false, mine: null, theirs: null, right: [] };
     const say = (k) => (k ? { kind: k.kind, ok: k.cost === 0, cost: k.cost } : null);
     const f = theirs ? say(x.ks.find((k) => letterOf(k.kind) === theirs[q])) : null;
-    return { q, hard: !!x.hard, mine: say(x.ks[x.did]), theirs: f, right: x.ks.filter((k) => k.cost === 0).map((k) => k.kind), out: !!theirs && !f };
+    return { q, hard: !!x.hard, mine: { ...say(x.ks[x.did]), ...(x.dc > 0 && { ok: false, cost: x.dc }) }, theirs: f, right: x.ks.filter((k) => k.cost === 0).map((k) => k.kind), out: !!theirs && !f };
   });
   const count = (l) => ({ n: l.length, mine: l.filter((r) => r.mine.ok).length, theirs: theirs ? l.filter((r) => r.theirs.ok).length : null });
   const left = rows.filter((r) => !r.out);
