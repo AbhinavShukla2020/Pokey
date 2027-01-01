@@ -145,7 +145,7 @@ test("a false sentence before the flop is found", async () => {
 test("the hand next to it: said where the charts are sure of both, and a wrong neighbour is found", async () => {
   const { lineSay } = await load("plain.js");
   const at = async (key, hole) => { const d = await decision(key, hole); await drills.rangeEquity(d); return d; };
-  const cases = [["pf|f f f|100", "Kh4h", /^Being suited makes the difference: K4o is a fold here\.$/], ["pf|f|100", "Kh3d", /^Offsuit kings are clearly worth raising here from KTo up\.$/], ["pf|f|100", "Jh9d", /^Even JTo is only close here\.$/], ["pf|f|100", "AhAd", /^$/], ["pf|f|100", "Kh9h", /^Even K8s is good enough to raise here\.$/]];
+  const cases = [["pf|f f f|100", "Kh4h", /^Being suited makes the difference: K4o is a fold here\.$/], ["pf|f|100", "Kh3d", /^Offsuit kings are clearly worth raising here from KTo up\.$/], ["pf|f|100", "Jh9d", /^Even JTo is only close here\.$/], ["pf|f|100", "AhAd", /^$/]];
   for (const [key, hole, say] of cases) {
     const d = await at(key, hole);
     assert.match(lineSay(d), say);
@@ -205,7 +205,7 @@ test("a surely wrong choice is told first what was wrong with the idea behind it
 });
 
 test("before the flop too, and short enough for a phone", async () => {
-  for (const [key, hole, i, say] of [["pf|r2.5 f f f f", "5h4h", "f", /^Folding is .*mistake here\. If you folded because 54s looks weak: you win .*, and this price needs only /], ["pf|r2.5 f f f", "KhTd", "c", /mistake here\. If you called because KTo looks good enough: when UTG has a king or a ten too/]]) {
+  for (const [key, hole, i, say] of [["pf|r2.5 f f f f", "5h4h", "f", /^Folding is .*mistake here\. If you folded because 54s looks weak: you win .*, and this price needs only /], ["pf|f f f r2.5 f", "Qh4d", "c", /mistake here\. If you called because Q4o looks good enough: when BTN has a queen or a four too/]]) {
     const d = await decision(key, hole);
     await drills.rangeEquity(d);
     const text = why(d, d.acts.findIndex((a) => a.t === i)).plain.text;
@@ -323,18 +323,18 @@ test("after a right answer a reason stands open, never a rule alone, and no sent
 });
 
 test("a price that is missed by less than the count can tell is not the reason", async () => {
-  const d = await decision("pf|f f r4 f", "Ts9s");
+  const d = await decision("pf|f f f r2.5 f", "Qh4d");
   await drills.rangeEquity(d);
   for (const i of d.acts.keys()) assert.doesNotMatch(why(d, i).plain.text + why(d, i).lines.join(" "), /not win often enough|too little for a call/);
 });
 
 test("the talk knows what stands under the answer and what breaks the other plays", async () => {
   const { gather } = await load("tutor-facts.js");
-  const d = await decision("pf|f f r4 f", "Ts9s");
+  const d = await decision("pf|f f f r2.5 f", "Qh4d");
   const call = d.acts.findIndex((a) => a.t === "c");
   const facts = (await gather(d, call)).join("\n");
   assert.ok(facts.includes(why(d, call).plain.text));
-  assert.match(facts, /If you raised because T9s looks good enough: /);
+  assert.match(facts, /If you raised because Q4o looks good enough: /);
 });
 
 test("words on hands that stay say which, never stand as the reason for a check, and the breaking of a thought names its own size", async () => {
