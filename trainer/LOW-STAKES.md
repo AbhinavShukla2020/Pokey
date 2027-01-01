@@ -34,16 +34,16 @@ After the flop, one opponent. "Measured" means: the opponent was held to the ass
 | Rule | When | Advice |
 |---|---|---|
 | `bigger` | A value bet, and a bigger size still gets called mostly by worse hands from somebody who calls too much | Bet bigger |
-| `value` | A value bet that is already the biggest that works | Play it like the solver |
+| `value` | A value bet that is already the biggest that works | The same play, and it earns more |
 | `thin` | The solver checks, but against somebody who calls too much worse hands would clearly be the most of the callers | Bet for value |
 | `raise` | The solver only calls with two pair or better, and worse hands would be most of what calls a raise | Raise |
 | `bluff` | The solver bluffs (not: a bluff that earns it much, or a small turn bet with a hand that can still improve) | Check more often, on the river give up. Not against a tight player who folds too much |
-| `no bluff` | A weak hand, the solver checks, and a bet would be a bluff | Play it like the solver |
+| `no bluff` | A weak hand, the solver checks, and a bet would be a bluff | The same play, for one more reason |
 | `bluff raise` | The solver raises as a bluff | Call or fold |
 | `fold to a big bet` | A call against a big turn or river bet that no longer has the price once half the bluffs are gone | Fold more often |
 | `fold to a raise` | The same against a raise after your bet | Fold more often |
-| `call` | A river call that keeps the price even then | Play it like the solver |
-| `fold` | The solver folds to a big bet, a raise, or a reraise before the flop | Play it like the solver |
+| `call` | A river call that keeps the price even then | Still a call, but a closer one |
+| `fold` | The solver folds to a big bet, a raise, or a reraise before the flop , and the hand wins less often (1 point or more) once their bluffs are fewer. Otherwise no note | An even clearer fold |
 
 Behind `bigger`, `value` and `thin` on the river, with one pair, stands "If they raise, fold" where good players' raise could still be called (the hand wins 28% against it or more) and that of somebody
 who seldom raises light could not (under 20%). It rests on the same assumption as `fold to a raise` and was not measured on its own.
@@ -53,12 +53,12 @@ hands four in ten are left. Nothing is solved again. **Not measured**, like the 
 
 | Rule | When | Advice |
 |---|---|---|
-| `fold to a reraiser` | One pair or less without a draw, the solver's call earns under a tenth of the pot, and the hand then falls 4 points or more short of the price. Or the solver folds | Fold against anybody who seldom reraises. Or play it like the solver |
-| `call a reraiser` | One pair that keeps the price by 5 points even then | Play it like the solver |
+| `fold to a reraiser` | One pair or less without a draw, the solver's call earns under a tenth of the pot, and the hand then falls 4 points or more short of the price. Or the solver folds | Fold against anybody who seldom reraises. Or an even clearer fold |
+| `call a reraiser` | One pair that keeps the price by 5 points even then | Still a call, but a closer one |
 
 Words, not rules: "worse pairs" is said only where pairs are among the worse hands that may pay, else "worse hands". Where a bet is fine and only
 its size is wrong, the note speaks of "this size", and where the player's bet was bigger than the advised one, it adds "but not this big".
-Where another kind of play is worth as much to the solver, up to 1% of the pot, "Play it like the solver" would say nothing. There the note begins
+Where another kind of play is worth as much to the solver, up to 1% of the pot, the same play would say nothing. There the note begins
 with "Here it does matter: bet." (or check, call, fold), because the players tip an even choice.
 
 Before the flop and with several players nothing could be held to the assumptions, so these rest on the charts, on equity and on the
@@ -76,7 +76,7 @@ solution's own figures. **They are not measured.**
 | `crowd value` | Several players in, the hand is mostly best and gets called by worse | Bet bigger |
 | `crowd bluff` | A bet into several players that needs all of them to fold | Check |
 | `crowd fold` | A call against a big turn or river bet that hardly earns anything anyway | Fold more often |
-| `crowd check` | A river check with a hand that is seldom best, several players in | Play it like the solver: a bluff works even less when they call too much |
+| `crowd check` | A river check with a hand that is seldom best, several players in | Even more of a check: a bluff works even less when they call too much |
 
 **Opens.** "Bigger" never means "more hands". `../bot/eval/big-opens-plan.md` ("Rake and callers") let half of the hands that should fold call behind an open: big pairs,
 AK and AQ suited went on winning, and light opens became losing ones. That model is crude, so only its direction is used. "Light" is an open worth less than 0.08 bb, on the
