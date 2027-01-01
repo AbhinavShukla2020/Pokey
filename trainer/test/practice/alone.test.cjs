@@ -32,6 +32,31 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await shot("study-" + name.replace(" ", "-"));
     }
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}: nothing is cut`);
+    // Play at a table of two: nothing is judged before the flop, each hand stays quiet about it, and the end says why once.
+    await p.evaluate(async () => {
+      const store = await import("/js/store.js");
+      store.put("meta", "play", { v: 1, cfg: { n: 2, kind: "mix", fast: true, auto: false, speed: "quick" }, no: 3, button: 0, run: [-1, -1, -1], sid: null, g: null, players: [{ kind: "you", stack: 10000 }, { kind: "station", stack: 10000 }],
+        stats: { hands: 3, won: -3, sq: 3, seen: 3, vp: 3, pf: 0, evLost: 0, graded: 0, mistakes: 0, ungraded: 4, rough: 4, by: {}, clean: 99 } });
+    });
+    await p.waitForTimeout(800);
+    await p.goto(url + "#play");
+    await p.reload();
+    await p.waitForSelector(".playacts .act");
+    for (let i = 0; i < 300 && !(await p.locator(".nexthand").count()); i++) {
+      await p.locator(".playacts .act", { hasText: /^(Fold|Check|Call)/ }).first().click({ timeout: 300 }).catch(() => {});
+      await p.waitForTimeout(100);
+    }
+    await p.waitForTimeout(1500);
+    await shot("play-hand-over");
+    const over = await p.evaluate(() => document.body.innerText);
+    ok(!/rough guide|our solver often/.test(over.replace(/\d+ decisions? got no grade\.[^\n]*/g, "")), `${width}: no notice under the hand`);
+    await p.click('[aria-label="Table options"]');
+    await p.click("text=Finish and change table");
+    await p.waitForSelector(".playsummary .playsaid");
+    await p.waitForTimeout(800);
+    await shot("play-summary");
+    const sum = await p.innerText(".playsummary");
+    ok((sum.match(/rough guide/g) || []).length === 1 && /decisions got no grade/.test(sum) && !/undefined|NaN/.test(sum), `${width}: the end of the session says it once: ${sum.replace(/\s+/g, " ").slice(0, 420)}`);
     ok(!errs.length, "no errors " + errs.slice(0, 2).join("\n"));
     await ctx.close();
   }

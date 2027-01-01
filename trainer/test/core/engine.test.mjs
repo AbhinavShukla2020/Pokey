@@ -414,7 +414,8 @@ test("folding a bit more against a bigger raise than the trained one is no mista
   const pf = await E.preflop(line, {});
   const k = pf.grid.findIndex((q) => q && q[0] < 0.02 && q[1] > 0.9); // a hand that always calls against the trained size
   assert.ok(k >= 0);
-  const d = M.preflopDecision(pf, line, C.COMBOS[C.classCombos(k)[0]]);
+  // The rule is asked as if the line were one that has grades: against a 3-bet of this size nothing is graded (trust.js).
+  const d = { ...M.preflopDecision(pf, line, C.COMBOS[C.classCombos(k)[0]]), line: ["f", "f", "r2.5"], key: "pf|f f r2.5" };
   assert.equal(M.grade(d, 0).score, 25);
   const doubt = await E.sizeDoubt(line);
   assert.equal(doubt.lean, "tight");

@@ -208,7 +208,7 @@ export async function show(el, opt, ctx) {
   };
 
   /** Why an answer is rougher than others, in the words of the tutor and the walks; "" for the usual lines. */
-  const loose = (line) => roughness({ k: "hand", s: 0, entry: { line, players: state.players } });
+  const loose = (line) => roughness({ k: "hand", s: 0, entry: { line, players: state.players, stack: state.stack } });
 
   /** What has to be read before the chart, and so stands over it: {lent, rough}, each a sentence or "". */
   function over(pf) {

@@ -32,8 +32,8 @@ test("no instruction to Claude asks for something nice first, and each request o
 
 test("the request under an answer names the verdict, and leaves an uncertain one open", async () => {
   const note = (d, i) => lead.opening({ decision: d, chosen: i }).note;
-  const d = await at("pf|f r2.5 r8 f f f", "AhQh");
-  assert.match(note(d, 0), /got this wrong\. The first sentence says it outright, as the app does: "Folding is a mistake here\."/);
+  const d = await at("pf|f f f r2.5 f r10", "AhQh");
+  assert.match(note(d, 0), /got this wrong\. The first sentence says it outright, as the app does: "Folding is a big mistake here\."/);
   assert.match(note(await at("pf|f f f", "AhAd"), 1), /got this right: say so in half a sentence, without praise on top/);
   const u = await at("mw|btn-sb-bb-Kd8c5h|0.0.0.1", "Ts8s");
   assert.match(note(u, 1), /are not graded, because the solution is too rough\. .*Do not call the player's choice right or wrong and do not say which choice is better/);

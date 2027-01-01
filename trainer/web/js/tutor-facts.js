@@ -196,8 +196,8 @@ export function roughness(d) {
   }
   if (!line) return "";
   if (severalIn(line, pre?.players || d.entry?.players)) return SEVERAL_SAY;
-  const alone = aloneOf({ ...d, line, ...(!d.seats && d.entry?.players && { seats: { length: d.entry.players } }) });
-  if (alone === "three" && !d.hero?.cards && !d.c && recordsFor(line, pre?.players || d.entry?.players || 6, [pre?.stack ?? 100])) return "Only the hands that we measured one by one are graded here. For the others the chart is a rough guide.";
+  const alone = aloneOf({ ...d, line, ...(!d.seats && d.entry?.players && { seats: { length: d.entry.players }, stackSize: d.entry.stack }) });
+  if (alone === "three" && !d.hero?.cards && !d.c && recordsFor(line, pre?.players || d.entry?.players || 6, [pre?.stack ?? d.entry?.stack ?? 100].flat())) return "Only the hands that we measured one by one are graded here. For the others the chart is a rough guide.";
   if (alone) return aloneSay(alone);
   if (ups >= 2) return "Rougher than usual: it is not settled whether the charts go on with too many hands after a 3-bet.";
   if (line.includes("c")) return "Rougher than usual: the small blind limps far more in the charts than in other solvers, so how to answer it is less sure.";

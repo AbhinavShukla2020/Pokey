@@ -133,6 +133,13 @@ test("Play: no grade, the reason at the decision, and the session says it once",
   assert.match(V.leftSay({ ...t, rough: 0 }), /no exact answer/);
 });
 
+test("Study's chart and the walk through an own hand say it for the stacks too, not only for the line", () => {
+  const say = (line, stack, players = 6) => F.roughness({ k: "hand", s: 0, entry: { line: words(line), players, stack } });
+  for (const stack of [20, 40, 200, Array(6).fill(40)]) assert.match(say("f f f", stack), /^With stacks much shorter or deeper than 100 big blinds.*nothing is graded here/, `${stack}`);
+  for (const stack of [100, undefined, Array(6).fill(100)]) assert.equal(say("f f f", stack), "");
+  assert.match(say("", 100, 2), /^At a table of two/);
+});
+
 test("old answers of these kinds count for nothing any more, others stay", () => {
   const old = (k, g = "mistake") => ({ t: 1, k, d: "blinds", s: 0, c: [51, 46], b: [], p: "SB", a: 0, acts: ["f", "c1", "r3"], f: [0, 10, 90], g, l: null, pot: 1.5, n: "SB first in" });
   for (const k of ["pf|f f f f", "pf|f f f f c", "pf|f f f r2.5 f r10 r24", "pf|f f f|40", "pf||100|2"]) { assert.ok(G.noLonger(old(k)), k); assert.equal(L.flatten([{ hands: [old(k), old(k, "best")] }]).length, 0); }
