@@ -844,6 +844,7 @@ Flops: `sizeMark` of `js/menu.js` (`FLOP_SIZES`, `bot/eval/SIZE-FLOP.md`). "fine
 * Where a score or praise stands (the run, its summary, the list of drills, Progress, Home, the facts for the tutor), the lean is said as well. New praise has to ask it first.
 * Turns are not dealt twice: `opt.turns` holds the flops with a turn (`turnName()`, the same in all suits) of the last 1,500 turn and river answers, and `playTo()` in `drills.js` draws another card while the flop has one. By chance 7.4% of a thousand turn and river questions had a flop and turn that were there before, now none (`bot/eval/later-streets-deal.mjs`, tests `test/practice/turn-again.test.*`). Turns and rivers after a flop that is not stored stay without a grade: `bot/eval/LATER-STREETS.md`.
 * `cbet-ip` deals about 3 in 10 spots from hands where a bet, or a check, is graded wrong (`sharpBets` in `hands.js`). So its spots are no fair sample of flops: never use them for an average.
+* `data/bet-kinds.json` says which hands each stored flop has for `cbet-ip` (`KINDS_OF` in `drills.js`), so that a flop without the kind that is wanted is passed over unopened: a hand took 24 flops on Adapts and 38 on Hard, now 1 to 2. It chooses nothing by itself. `trainer/bet-kinds.mjs` writes it (12 s, no solving), `index.mjs` runs that after new flops; run it after any change to a grade too, `test/practice/bet-kinds.test.mjs` fails until then.
 * Tests: `test/practice/lean.test.mjs` and `.cjs`. `test/practice/habits.mjs` measures what blind habits score, `habits-table.mjs` prints it.
 
 ## Play against bots
