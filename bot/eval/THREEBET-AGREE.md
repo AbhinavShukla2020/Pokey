@@ -29,3 +29,9 @@ It is *wrong* if the app says so, it loses at least 3% of the pot there, and in 
 **If a kind passes**, only flops that were solved with all five voters are dealt, only their flop decisions are graded, and by this rule. Turns and rivers of these pots are not covered. 4-bet pots are not covered.
 
 Everything is solved on the Mac; nothing on Modal.
+
+**Made exact on December 31, before any test flop was judged** (7 of 144 solves were done, none looked at):
+- The verdict is worked out by `threebet-agree/judge.py`; the 24 flops are in `test.json` there.
+- A flop on which nothing is graded counts for the share graded, and not as a flop without errors. hj-bb3 (two of the flops) is closed in the app already (`SHUT` in `menu.js`), so it may come out that way; it stays closed whatever the result.
+- A grade on a hand that a judge does not hold cannot be checked by it; the share of those is printed beside the result.
+- GTOpen's ranges were seen by then (not their solves): in position its opener calls a 3-bet with 14 to 26 combinations where ours calls with 43 to 79. Nothing was changed because of it.

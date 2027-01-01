@@ -1,0 +1,122 @@
+[
+ {
+  "pot": "btn-bb3",
+  "flop": "Qh7s3s",
+  "kind": "3-bet by a blind"
+ },
+ {
+  "pot": "btn-bb3",
+  "flop": "Ad8c5c",
+  "kind": "3-bet by a blind"
+ },
+ {
+  "pot": "btn-sb3",
+  "flop": "Th9d3c",
+  "kind": "3-bet by a blind"
+ },
+ {
+  "pot": "btn-sb3",
+  "flop": "QsQc8h",
+  "kind": "3-bet by a blind"
+ },
+ {
+  "pot": "co-bb3",
+  "flop": "6s3c2c",
+  "kind": "3-bet by a blind"
+ },
+ {
+  "pot": "co-bb3",
+  "flop": "Th8h2h",
+  "kind": "3-bet by a blind"
+ },
+ {
+  "pot": "co-sb3",
+  "flop": "KsJh4c",
+  "kind": "3-bet by a blind"
+ },
+ {
+  "pot": "co-sb3",
+  "flop": "8c5s3h",
+  "kind": "3-bet by a blind"
+ },
+ {
+  "pot": "hj-bb3",
+  "flop": "As6d4d",
+  "kind": "3-bet by a blind"
+ },
+ {
+  "pot": "hj-bb3",
+  "flop": "QsJh6c",
+  "kind": "3-bet by a blind"
+ },
+ {
+  "pot": "utg-bb3",
+  "flop": "9d8h6h",
+  "kind": "3-bet by a blind"
+ },
+ {
+  "pot": "utg-sb3",
+  "flop": "7h6h3h",
+  "kind": "3-bet by a blind"
+ },
+ {
+  "pot": "co-btn3",
+  "flop": "AhJs9s",
+  "kind": "3-bet in position"
+ },
+ {
+  "pot": "co-btn3",
+  "flop": "Tc9d9c",
+  "kind": "3-bet in position"
+ },
+ {
+  "pot": "co-btn3",
+  "flop": "Kc7d4c",
+  "kind": "3-bet in position"
+ },
+ {
+  "pot": "hj-btn3",
+  "flop": "Tc9h5d",
+  "kind": "3-bet in position"
+ },
+ {
+  "pot": "hj-btn3",
+  "flop": "AhJs5s",
+  "kind": "3-bet in position"
+ },
+ {
+  "pot": "hj-btn3",
+  "flop": "8c5s3h",
+  "kind": "3-bet in position"
+ },
+ {
+  "pot": "utg-btn3",
+  "flop": "8d8c5s",
+  "kind": "3-bet in position"
+ },
+ {
+  "pot": "utg-btn3",
+  "flop": "QdJs7s",
+  "kind": "3-bet in position"
+ },
+ {
+  "pot": "utg-co3",
+  "flop": "KsJh4c",
+  "kind": "3-bet in position"
+ },
+ {
+  "pot": "utg-co3",
+  "flop": "Qs7h4h",
+  "kind": "3-bet in position"
+ },
+ {
+  "pot": "utg-hj3",
+  "flop": "9d8h6h",
+  "kind": "3-bet in position"
+ },
+ {
+  "pot": "utg-hj3",
+  "flop": "Jh5d3c",
+  "kind": "3-bet in position"
+ }
+]
