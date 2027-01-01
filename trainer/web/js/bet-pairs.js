@@ -11,9 +11,9 @@
 import { COMBOS, CLASS, className, read } from "./cards.js";
 import { isAggro, kindOf, mainOf, seatsOf } from "./model.js";
 import { own, TIMES, verb } from "./plain.js";
-import { flops, hardnessOf, replay, sureEntry, tableNow, unseen } from "./drills.js";
+import { flops, hardnessOf, replay, sureEntry, tableNow } from "./drills.js";
 import { byShare, recolour, tellAt } from "./flop-pool.js";
-import { SAY, hold, partsOf, seenAs, sideOf, suitsAs } from "./flop-pairs.js";
+import { SAY, hold, partsOf, restedOf, seenAs, sideOf, suitsAs } from "./flop-pairs.js";
 import { openFlop } from "./tree.js";
 import { lookOf } from "./habits.js";
 import { onlySure } from "./trust.js";
@@ -98,19 +98,19 @@ export async function sureOn(x) {
   })));
 }
 
-/** opt: {avoid: signatures not to deal, flops: flops of this sitting, signal, random, want: {turn, side, first} to ask for one sort}. Throws when none is found. Nothing is solved. */
-export async function betPair({ avoid, flops: past = [], signal, random = Math.random, want = {} } = {}) {
-  const list = flops().filter((e) => e.match === MATCH && !e.live && e.root && e.reply && (!onlySure() || sureEntry(e)) && e.reply.acts.filter((a, i) => isAggro(a) && e.reply.mix[i] >= PLAYED).length > 1);
-  const isNew = unseen(list, past);
+/** opt: {avoid: signatures not to deal, flops: flops of this sitting, signal, looks: no more flops than so many looked into, random, want: {turn, side, first} to ask for one sort}. Throws when none is found. Nothing is solved. */
+export async function betPair({ avoid, flops: past = [], signal, looks = Infinity, random = Math.random, want = {} } = {}) {
+  const all = flops().filter((e) => e.match === MATCH && !e.live && e.root && e.reply && (!onlySure() || sureEntry(e)) && e.reply.acts.filter((a, i) => isAggro(a) && e.reply.mix[i] >= PLAYED).length > 1);
+  const list = all.filter(restedOf(all, past)); // a flop that rests is never asked about, as in flop-pairs.js
   // Drawn once, before any flop is looked at: a new draw for every try would favour what is easier to find.
   const turn = want.turn ?? random() < TURNS;
   const open = random() < OPEN;
   const bigFirst = want.first ? want.first === "big" : random() < 0.5;
   const side = want.side || (turn ? "" : open === bigFirst ? "off" : "on");
   const no = new Set();
-  for (let go = 0; go < 40; go++) {
+  for (let go = 0; go < 40 && go < looks; go++) {
     if (signal?.aborted) throw new Error("cancelled");
-    const x = byShare(list.filter((e) => !no.has(e.id)), { fresh: isNew, random });
+    const x = byShare(list.filter((e) => !no.has(e.id)), { random });
     if (!x) break;
     no.add(x.id);
     const some = (await sureOn(x).catch((e) => { if (e.newer) throw e; return []; })).map((p) => ({ ...p, hands: p.hands.filter((h) => (turn ? h.sides[0] === "on" && h.sides[1] === "off" : h.sides.every((s) => s === side))) })).filter((p) => p.hands.length);
