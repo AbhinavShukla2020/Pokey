@@ -1,0 +1,25 @@
+AhJd3d                            all decisions |   three in, facing a bet
+  order by number 3.6498798797505008
+  order last first 30.080920536921866
+  order by width 31.035918514242116
+seed 1, 8500 rounds                loss 0.134  apart 11.3%   |   loss 0.258  apart 6.3%
+seed 1, 12750 rounds               loss 0.125  apart 10.4%   |   loss 0.242  apart 5.8%
+seed 2, 8500 rounds                loss 0.134  apart 11.2%   |   loss 0.258  apart 6.2%
+seed 2, 12750 rounds               loss 0.125  apart 10.3%   |   loss 0.243  apart 5.9%
+seed 1, 17000 rounds               loss 0.120  apart 9.7%   |   loss 0.234  apart 5.5%
+seed 2, 17000 rounds               loss 0.119  apart 9.6%   |   loss 0.232  apart 5.6%
+mean of both seeds                 loss 0.120  apart 9.6%   |   loss 0.233  apart 5.4%
+mean of both seeds at 8500         loss 0.134  apart 11.1%   |   loss 0.258  apart 6.1%
+seed 1, rounds 8501-17000 alone    loss 0.116  apart 9.4%   |   loss 0.227  apart 5.6%
+seed 2, rounds 8501-17000 alone    loss 0.115  apart 9.3%   |   loss 0.224  apart 5.6%
+the two seeds lie 2.5 % apart; facing a bet 1.9 %
+AhTh6s                            all decisions |   three in, facing a bet
+seed 1, 17000 rounds               loss 0.140  apart 10.9%   |   loss 0.301  apart 5.9%
+seed 2, 17000 rounds               loss 0.139  apart 10.9%   |   loss 0.299  apart 5.9%
+mean of both seeds                 loss 0.140  apart 10.8%   |   loss 0.300  apart 5.8%
+the two seeds lie 2.6 % apart; facing a bet 1.7 %
+Js8s4c                            all decisions |   three in, facing a bet
+seed 1, 17000 rounds               loss 0.392  apart 14.6%   |   loss 0.727  apart 7.4%
+seed 2, 17000 rounds               loss 0.391  apart 14.6%   |   loss 0.725  apart 7.2%
+mean of both seeds                 loss 0.391  apart 14.6%   |   loss 0.726  apart 7.2%
+the two seeds lie 2.4 % apart; facing a bet 1.9 %

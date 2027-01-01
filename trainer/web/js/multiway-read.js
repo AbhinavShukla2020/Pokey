@@ -3,6 +3,18 @@
 import { actLabel, isAggro, price, rival } from "./model.js";
 import { and } from "./multiway-lib.js";
 
+/**
+ * Who is still in and who acts after the player, for the moment before the answer: ["Still in: SB and BTN.", "BTN can still raise after you."].
+ */
+export function whoIsIn(d) {
+  const v = d.multi.node;
+  const names = (l) => and(l.map((q) => v.from.names[q]));
+  const foes = v.live.filter((q) => q !== v.p);
+  const can = raisers(v);
+  const then = d.toCall > 0 && can.length ? `${names(can)} can still raise after you.` : v.behind.length ? `${names(v.behind)} ${v.behind.length === 1 ? "acts" : "act"} after you.` : "You act last.";
+  return [foes.length === 1 ? `Only ${names(foes)} is still in.` : `Still in: ${names(foes)}.`, then];
+}
+
 /** The kind of an action: "fold", "check", "call" or "raise", which a bet counts as. */
 export const KIND = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 

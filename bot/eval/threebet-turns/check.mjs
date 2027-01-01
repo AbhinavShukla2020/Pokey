@@ -13,7 +13,7 @@ Tree.prototype.solveNow = async function (key, steps, from) {
   const fine = this.sizes === FINE[street].sizes;
   const req = this.request(from); // the very request the solver would get
   asked.push({ street, fine, req });
-  const held = req.ranges.map((r) => new Set(r.map(([c]) => c))); // the solver knows no others
+  const held = req.ranges.map((r) => ((top) => new Set(r.filter(([, w]) => w > top * 1e-3).map(([c]) => c)))(Math.max(...r.map(([, w]) => w)))); // the engine leaves out all others (deal_hands in solver.rs)
   if (held.some((h) => !h.size)) throw new Error("one of the ranges is empty on this board"); // as the engine says it
   const sizes = fine ? FINE[street].sizes[`${street}Bet`] : street === "turn" ? [0.5, 1, 1.5] : [0.33, 0.75, 1.3];
   const bets = (pot) => sizes.map((x) => ({ t: "b", to: Math.round(x * pot * 100) / 100 }));
@@ -71,12 +71,12 @@ for (const spec of spots.filter((x) => x.set === "choose").filter((_, i) => proc
       assert.ok(asked.every((q) => q.fine));
       // River A begins with the ranges the app has: to the last hand.
       const [a, top] = [asked.at(-1).req, app.start.river.ranges.map((r) => Math.max(...r.map((y) => y[1])))];
-      assert.deepEqual(a.ranges.map((r) => r.map(([c]) => c)), app.start.river.ranges.map((r, p) => r.filter((y) => y[1] >= top[p] * 0.00099).map(([c]) => c)));
+      assert.deepEqual(a.ranges.map((r) => r.map(([c]) => c)), app.start.river.ranges.map((r, p) => r.filter((y) => y[1] > top[p] * 0.001).map(([c]) => c)));
       assert.ok(Math.abs(a.pot - app.start.river.pot) < 1e-9 && x.riverA.lifted === 0);
     } else {
       assert.ok(asked.every((q) => !q.fine));
       // Every hand that the app's solver had on the turn is in this request too, and the ranges are not ours.
-      const held = asked[0].req.ranges.map((r) => new Map(r));
+      const held = asked[0].req.ranges.map((r) => new Map(r.filter(([, w]) => w > 1e-3)));
       app.start.turn.ranges.forEach((r, p) => { const top = Math.max(...r.map((y) => y[1])); for (const [c, w] of r) if (w > 0.01 * top) assert.ok(held[p].has(c), `${s}: hand ${c} is left out`); });
       assert.ok(app.start.turn.ranges.some((r, p) => r.some(([c, w]) => Math.abs((held[p].get(c) ?? 0) - w / Math.max(...r.map((y) => y[1]))) > 0.05)));
       if (process.env.SHOW) console.log('  ', s, x.turn.lifted, x.river.lifted);

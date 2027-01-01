@@ -1,4 +1,4 @@
-// One turn of THREEBET-TURNS.md, and the river after it, with one set of ranges: node solve.mjs ID SOURCE OUT SOLVES   writes OUT/ID.SOURCE.json.gz. queue.py calls it. CORES: see queue.py
+// One turn of THREEBET-TURNS-2.md (and, but for FLOOR, of THREEBET-TURNS.md), and the river after it, with one set of ranges: node solve.mjs ID SOURCE OUT SOLVES   writes OUT/ID.SOURCE.json.gz. queue.py calls it. CORES: see queue.py
 //
 // SOURCE: app    our stored flop. To be done first: it says which decisions are judged, what the app would grade there, and how the turn was played before the river
 //         long, dec23, s102, s103 (voters), next, gtopen (judges)    SOLVES/POT_SOURCE-FLOP.bin: the same flop solved with their ranges. What reaches the turn comes from that solve, and what reaches the river from its own turn
@@ -119,12 +119,14 @@ const close = (x, goal) => { if (!(x.exploit <= goal * 1.001)) throw new Error(`
 /**
  * The solver leaves out hands under 1% of the commonest one (request() in tree.js). Of the hands we have on a turn all four voters together hold only half (cover.mjs), and without an answer from each there is no grade.
  * So the others hold every hand of ours at least at FLOOR, as they did on the flop (SMALL in the queue there): what is asked is how such a hand is played against their ranges. `lifted`: how much that adds, as a share
- * of the range, the larger of the two. At 1% it was up to a third of a range, so these solves take hands from FLOOR on (Wide), and ours alone goes by the 1% of the app.
+ * of the range, the larger of the two. At 1% it was up to a third of a range, so these solves take hands from 0.1% on (Wide), and ours alone goes by the 1% of the app.
+ * FLOOR has to be over 0.1%: the engine itself leaves out what is not more than that (deal_hands in bot/src/solver.rs). In the first test it was exactly 0.1%, and the hands it should have kept were gone again (THREEBET-TURNS-2.md).
  */
-const FLOOR = 0.001;
+const FLOOR = 0.0011;
+const CUT = 0.001;
 class Wide extends Tree {
   request(from) {
-    const list = (r) => ((top) => r.flatMap((x, c) => (x >= top * FLOOR * 0.99 && x > 0 ? [[c, Math.round((x / top) * 1e5) / 1e5]] : [])))(Math.max(...r));
+    const list = (r) => ((top) => r.flatMap((x, c) => (x > top * CUT ? [[c, Math.round((x / top) * 1e5) / 1e5]] : [])))(Math.max(...r));
     return { ...super.request(from), ranges: from.reach.map((r) => list([...r])) };
   }
 }

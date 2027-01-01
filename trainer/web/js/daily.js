@@ -5,7 +5,7 @@ import { STREETS, mainOf, readAct } from "./model.js";
 
 export const SIZE = 16;
 /**
- * Drills with few hands to ask: so many of each a day in Endless and today's session together, and so many in the session. Facing a 3-bet there are 34 graded hands: for who often misses them a third of a
+ * Drills with few hands to ask: so many of each a day in Endless and today's session together, and so many in the session. Facing a 3-bet there are 31 graded hands: for who often misses them a third of a
  * week there was the very same question again, in a spot that comes up less than once in a hundred decisions (test/practice/week.mjs). Who opens the drill gets as many as they like.
  */
 export const MOST = { "vs-3bet": { day: 5, session: 3 } };

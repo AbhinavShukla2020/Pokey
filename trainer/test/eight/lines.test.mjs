@@ -104,8 +104,8 @@ const drillAt = async (id, seats, times = 12) => {
 test("seven and eight seats are dealt once trained, and never before", async () => {
   if (forced) assert.equal(trained, true);
   assert.equal(S.bigNow(), trained);
-  assert.equal(D.DRILLS.some((d) => d.id === "live-pots"), trained);
-  for (const id of ["open", "bb-defend", "vs-open", "limpers", "squeeze", "vs-3bet"]) for (const n of [7, 8]) for (const d of await drillAt(id, n, 4)) {
+  assert.ok(!D.DRILLS.some((d) => d.id === "live-pots"), "closed, trained or not: with limpers or callers in the pot nothing is graded before the flop (bot/eval/PREFLOP-AGREE.md)");
+  for (const id of ["open", "bb-defend", "vs-open", "vs-3bet"]) for (const n of [7, 8]) for (const d of await drillAt(id, n, 4)) {
     assert.equal(d.seats.length, trained ? n : 6, id);
     assert.equal(d.drill, id);
     const again = await D.replay({ k: d.key, c: d.hero.cards, p: d.seats[d.hero.seat].name, d: id });
@@ -163,5 +163,5 @@ test("charts that contradict themselves all over are not dealt", async () => {
   // Every second kicker folds what its neighbours play: noise.
   const torn = { ...pf, grid: pf.grid.map((q, k) => (q ? pf.acts.map((_, i) => +(i === (k % 13) % 2)) : q)) };
   assert.ok(disorder(torn) > ROUGH);
-  for (const id of ["live-pots", "squeeze"]) if (trained || id === "squeeze") for (const d of await drillAt(id, 8, 10)) assert.ok(disorder(d.view) <= ROUGH, d.line.join(" "));
+  for (const id of ["vs-open", "bb-defend"]) for (const d of await drillAt(id, 8, 10)) assert.ok(disorder(d.view) <= ROUGH, d.line.join(" "));
 });

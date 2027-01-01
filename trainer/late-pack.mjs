@@ -9,6 +9,7 @@
 //   node late-pack.mjs sizes                          adds the hands of the drill "How much?" to the list that is there, from the streets in the files: nothing is solved (write does it as well)
 //   node late-pack.mjs first                          adds hands with the other answer where nobody has bet yet, until a kind of hand no longer gives the answer away; from the streets in the files (bot/eval/FIRST-TO-ACT.md)
 //   node late-pack.mjs rare                           after that: marks the hands that go against their own kind at their decision, and adds some, from the streets in the files (bot/eval/HARDER.md)
+//   node late-pack.mjs prune                          takes the hands of late-out.json out of the list that is there: another solution says otherwise (bot/eval/HARDER.md)
 //   node late-pack.mjs odd                            writes web/js/odd-list.js: the exceptions in the pack that is there, with those of earlier packs (write does it as well)
 //   node late-pack.mjs habits                         how always the smallest, the middle and the biggest size do in that drill
 // Turns and rivers are solved as the app does it (LATE in tree.js), but to half the distance. Which hands fit a drill, what is sure and whether there is a clear reason is asked of the app's own code (drills.js), nothing of it is told here.
@@ -57,6 +58,12 @@ const { COMBOS, parse, read } = await import("./web/js/cards.js");
 const { lookOf, sight } = await import("./web/js/habits.js");
 const { sum } = await import("./web/js/util.js");
 const LIVE = structuredClone(T.LATE);
+/**
+ * What may not be dealt (bot/eval/HARDER.md), by name: `out` hands with a mark that another solution calls false, `wait` those that are held back until they have passed, each as it stood in the list.
+ * Everything that writes the list goes through here, so none comes back by another job.
+ */
+const held = (() => { const j = JSON.parse(fs.readFileSync(new URL("./late-out.json", import.meta.url), "utf8")); return new Set([...j.out, ...R.openList(j.wait).map((x) => x.name)]); })();
+const listed = (l) => R.listText(l.filter((x) => !held.has(x.name)));
 const finer = (by) => { for (const k of ["turn", "river"]) Object.assign(T.LATE[k], { target: LIVE[k].target / by, maxMs: 120000 }); };
 await D.flopsIn;
 const drills = Object.keys(DRILLS).map(D.drill);
@@ -558,7 +565,7 @@ async function write() {
     console.log(`${d.id}: ${n} hands are not enough, so the drill stays hidden`);
     for (const h of own) h.ids = h.ids.filter((id) => id !== d.id);
   }
-  fs.writeFileSync(new URL("index.json", dir), R.listText(own.filter((h) => h.ids.length)));
+  fs.writeFileSync(new URL("index.json", dir), listed(own.filter((h) => h.ids.length)));
   report(own, l.length);
   await addSizes();
   await odd();
@@ -633,7 +640,7 @@ async function addSizes() {
   const share = [0, 1, 2].map((k) => own.filter((y) => y.slot === k).length);
   const enough = own.length >= LEAST && Math.min(...share) >= 8;
   if (!enough) console.log(`${HOW}: ${share.join(" + ")} hands are not enough, so the drill stays hidden`);
-  fs.writeFileSync(at, R.listText([...l, ...(enough ? own : [])]));
+  fs.writeFileSync(at, listed([...l, ...(enough ? own : [])]));
   for (const st of [2, 3]) console.log(`${HOW}, ${["", "", "turn", "river"][st]}: ${[0, 1, 2].map((k) => `${own.filter((y) => y.slot === k && y.street === st).length} ${["smallest", "middle", "biggest"][k]}`).join(", ")}, of ${new Set(own.filter((y) => y.street === st).map((y) => y.f + y.steps)).size} places`);
 }
 /** Deals the drill as Practice does, and answers by habit. */
@@ -708,7 +715,7 @@ async function first() {
   }
   // Those of "How much?" stay last, as addSizes() leaves them.
   const size = (x) => x.ids.includes(HOW);
-  fs.writeFileSync(at, R.listText([...l.filter((x) => !size(x)), ...own, ...l.filter(size)]));
+  fs.writeFileSync(at, listed([...l.filter((x) => !size(x)), ...own, ...l.filter(size)]));
   tell("after");
   console.log(`${own.length} new hands on ${new Set(own.map((x) => x.f)).size} flops, ${own.filter((x) => x.easy).length} that every simple player gets right, ${own.filter((x) => x.hard).length} hard; the list ${(fs.statSync(at).size / 1e3).toFixed(0)} kB`);
 }
@@ -719,6 +726,7 @@ const RARE = [...OWN, "river-call", "turn-defence"];
 /** At most so many new ones for each drill, answer and side. */
 const OF_RARE = 14;
 async function rare() {
+  throw new Error("No hand of this kind is dealt before it has been held against other solutions: bot/eval/HARDER.md, rare-check.mjs");
   const { CLASS } = await import("./web/js/cards.js");
   const { isRare, usualHere } = await import("./web/js/habits.js");
   const { handKind } = await import("./web/js/leaks.js");
@@ -766,11 +774,20 @@ async function rare() {
     }
   }
   const size = (x) => x.ids.includes(HOW);
-  fs.writeFileSync(at, R.listText([...l.filter((x) => !size(x)), ...own, ...l.filter(size)]));
+  fs.writeFileSync(at, listed([...l.filter((x) => !size(x)), ...own, ...l.filter(size)]));
   console.log(Object.entries(count).sort().map(([k, n]) => `${k} ${n}`).join(", "));
   console.log(`${marked} marked, ${own.length} new on ${new Set(own.map((x) => x.f)).size} flops; the list ${(fs.statSync(at).size / 1e3).toFixed(0)} kB`);
 }
 
-await { build, check, why, count, first, habits, hard, odd, players, rare, sizes: addSizes, write }[job]();
+/** Takes the hands of late-out.json out of the list that is there. Nothing is solved. */
+async function prune() {
+  const at = new URL("./web/data/late/index.json", import.meta.url);
+  const was = R.openList(JSON.parse(fs.readFileSync(at, "utf8")));
+  fs.writeFileSync(at, listed(was));
+  const l = R.openList(JSON.parse(fs.readFileSync(at, "utf8")));
+  console.log(`${was.length - l.length} out, ${l.length} left; the list ${(fs.statSync(at).size / 1e3).toFixed(0)} kB`);
+}
+
+await { build, check, why, count, first, habits, hard, odd, players, prune, rare, sizes: addSizes, write }[job]();
 await stopWorkers();
 process.exit(0);
