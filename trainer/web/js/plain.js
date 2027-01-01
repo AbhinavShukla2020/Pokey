@@ -694,8 +694,8 @@ export function afterRight(d, i, p, opt, idea, less, stands) {
     const main = less(said, (fine ? more : [first, ...more]).join(" "));
     const turned = /(?:^|\. )(A (?:fold|call|raise) (?:is|does) (?:probably a little )?better here\b[^.]*(?:\.\d[^.]*)*, even if a chart [^.]*\.)$/.exec(main)?.[1] || ""; // not the chart's own play: never left out
     const head = join([fine, start]);
-    // In a 3-bet pot what the draw can still win says more than that a raise needs folds, which the rule below says too.
-    const win = /(?:^|\. )(If you get there, there is still a lot to win: [^.]*\.)/.exec(main)?.[1] || "";
+    // In a 3-bet or 4-bet pot what the draw can still win says more than that a raise needs folds, which the rule below says too.
+    const win = /(?:^|\. )(If you get there, (?:there is still a lot to win: |one more big bet )[^.]*\.)/.exec(main)?.[1] || "";
     if (win && !turned && head.length + win.length <= ROOM + 30) return { ...p, text: join([head, win]), lure: l.seems };
     return { ...p, text: join([head, room(main.replace(turned, "").trim(), ROOM - head.length - turned.length, stands), turned]), lure: l.seems };
   }
@@ -933,6 +933,34 @@ const smallWorks = (d, m) => {
   // Aces in the player's own hand leave few hands without a pair to the other one: then it is not said that there are many.
   return !!b && b.fold >= b.need + 0.02 && none(b.folds) >= SAY.most * W(b.folds) && none(m.theirs) >= 0.36 * W(m.theirs) && none(b.folds) >= 0.36 * none(m.theirs);
 };
+/** Of the player's hands without a pair and without a strong draw, how many do not fold here. */
+function emptyGoOn(d) {
+  const f = d.acts.findIndex((a) => a.t === "f");
+  let [all, on] = [0, 0];
+  for (const [c, h] of d.view.hands) {
+    const r = read(COMBOS[c], d.board);
+    if (r.group >= 2 || draw(r)) continue;
+    const w = d.view.reach[d.view.player][c];
+    all += w;
+    on += w * (1 - h.freq[f]);
+  }
+  return all ? on / all : NaN;
+}
+/** In a 4-bet pot, where nothing else about it was worth saying: what the short stacks mean for this hand, facing a bet. */
+function smallStacks(d, top, did, add) {
+  const left = leftBehind(d);
+  if (!(d.toCall > 0) || !(left <= 1.3)) return;
+  if (left < 0.005 && top !== "raise" && did !== "raise") return add("4bet last bet", "This call is for all that is left, so there are no later bets to win: only the price counts.");
+  if (left < 0.05 || !d.meet.later) return;
+  const r = read(d.hero.cards, d.board);
+  const empty = r.group < 2 && !draw(r);
+  const on = emptyGoOn(d);
+  if (top === "raise" && d.acts.some((a, i) => a.allin && d.freq[i] >= 0.5)) add("4bet all-in", `All-in is no big raise here: ${leftSaid(d)}.`);
+  if (top === "fold" && empty && left <= 0.75) add("4bet pair later", `Even if you make a pair later, there is not much left to win: ${leftSaid(d)}.`);
+  else if (top === "fold" && empty && on <= 0.4) add("4bet empty folds", "Without a pair or a strong draw you let most hands go here, although the pot is big.");
+  if (top === "call" && r.group < 2 && draw(r) && did !== "fold" && left > 0.85) add("4bet draw pays", "If you get there, one more big bet can still win the whole stack.");
+  if (top === "call" && r.group < 2 && did !== "raise" && !raised(d) && d.toCall <= 0.34 * (d.pot - d.toCall) && on >= 0.6) add("4bet small bet", "The bet is small for a pot this big, so you go on with most of your hands that have no pair, too.");
+}
 /**
  * What is different because the pot was reraised before the flop: who holds the big pairs, how the whole range plays, whether the hand stays in against a raise, what the turn has to
  * bring. {text, first: does it come before the reason}, or null. Each is counted from this very decision; the sentences have their rules under THREE in test/tutor/plain-claims.mjs.
@@ -990,6 +1018,7 @@ function reraisedPot(d, m, x, b, did) {
     if (b.back.fold <= 0.05 && b.back.vote === -1) add("3bet stay in", `If ${o} ${it}, stay in: with stacks only about ${few} pots deep, this hand is too good to let go.`);
     if (b.back.fold >= 0.95 && b.back.vote === 1) add("3bet let go", `If ${o} ${it}, let it go: short stacks are no reason to go on with this hand.`);
   }
+  if (!l.length && p.four) smallStacks(d, top, did, add);
   if (!l.length) return null;
   const [id, text] = told(d, "plain 3bet", l);
   return text ? { text, first: l.find((y) => y[0] === id)[2] } : null;
