@@ -13,7 +13,7 @@ import { alone } from "./third-man.js";
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { agreed, aloneOf, SHUT_SAY, deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine, byKind, byRanges, rangesSay, isLate } from "./model.js";
+import { kindOff, agreed, aloneOf, SHUT_SAY, deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine, byKind, byRanges, rangesSay, isLate } from "./model.js";
 import { because, mainOf as mainPlay, meet } from "./because.js";
 import { turnParts } from "./why-parts.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
@@ -2923,7 +2923,9 @@ export function explain(d, i) {
   const eq = d.eq?.hand ?? null;
   const q = odds(d);
   const out = [];
-  if (d.ev) {
+  if (d.ev && kindOff(d)) { // without a grade for the whole kind: what our solution does, and no gap between two plays
+    out.push(`Our solution ${VERB[best.t]} ${pct(sum(d.freq.filter((_, j) => KIND(d.acts[j]) === KIND(best))))} of the time with ${d.proxy ? prettyAll(d.proxy) : "this hand"}.`);
+  } else if (d.ev) {
     const other = d.ev.map((e, j) => [e, j]).filter(([, j]) => KIND(d.acts[j]) !== KIND(best)).sort((a, b) => b[0] - a[0])[0];
     const gap = other ? d.ev[top] - other[0] : null;
     const same = ING[d.acts[i].t] === ING[best.t];

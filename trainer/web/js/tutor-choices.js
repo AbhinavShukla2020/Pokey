@@ -146,7 +146,7 @@ export async function sideBySide(d, i, j) {
     }
   }
   // The two equity rows alone would make every such fold look like a mistake.
-  const reason = facts.call && two.some((k) => d.acts[k].t === "c") ? notAllWon(d) : "";
+  const reason = facts.call && two.some((k) => d.acts[k].t === "c") ? notAllWon(d, !!kindOff(d)) : "";
   return { rows, verdict, close, what, names, reason };
 }
 

@@ -10,7 +10,7 @@
 // sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, combo, listed, name, read } from "./cards.js";
-import { counts, grade, deepSay, fair, isHint, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, agreed, unagreed, byPrice, byRanges, mainOf, noisy, offLine, isAggro, kindOf, lateSize, margin, price, roughSizes, slight, wrongLine, rangesSay, turnDoubt, TURN_SAYS, agreeSay, isLate } from "./model.js";
+import { kindOff, counts, grade, deepSay, fair, isHint, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, agreed, unagreed, byPrice, byRanges, mainOf, noisy, offLine, isAggro, kindOf, lateSize, margin, price, roughSizes, slight, wrongLine, rangesSay, turnDoubt, TURN_SAYS, agreeSay, isLate } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
@@ -201,7 +201,7 @@ export const STAY = 0.1;
 
 export { mainOf };
 
-const TIP = {
+export const TIP = {
   value: "A bet for value wants a call. Before you bet, name worse hands that call: they should be more than half of what stays in.",
   thin: "You do not need to be sure you are ahead to bet for value. It is enough that a little more than half of the hands that call are worse.",
   raise: "Raise for value when worse hands can still call. If you cannot name any, call.",
@@ -259,7 +259,7 @@ function usualSize(d, i, t) {
 
 const idOf = (t) => t.replace(/[\d.]+/g, "#").slice(0, 60);
 /** The rule that goes with a reason: of those that fit this hand equally well, the one the player has not read for longest. */
-export const ruleFor = (d, x) => !d.meet ? x.tip : told(d, x.code, rulesFor(d, x))[1];
+export const ruleFor = (d, x) => !d.meet || kindOff(d) ? x.tip : told(d, x.code, rulesFor(d, x))[1];
 /** All rules that fit this hand: [[id, text]]. plain.js picks among those that need no figures. */
 export const rulesFor = (d, x) => [...(first(d, x) || [[idOf(x.tip), x.tip]]), ...others(d, x)];
 

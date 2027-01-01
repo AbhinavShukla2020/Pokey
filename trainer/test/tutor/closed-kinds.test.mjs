@@ -1,6 +1,7 @@
 // Kinds of decisions without grades (kindOff in model.js): nothing that the tutor is given or told there, and none of the app's own words, holds a verdict, a cost or a wrong reason
 // for the missing grade. And where a grade holds, nothing got softer. No model is called.
-globalThis.pokeyLate = {}; // turns and rivers as the page has them
+globalThis.pokeyLate = {}; // turns, rivers and the flops after each opener as the page has them
+globalThis.pokeyOpeners = {};
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { cards as C, decision, drills as D, engine, facts as F, load, model as M, stop } from "./app.mjs";
@@ -13,6 +14,9 @@ const pre = async (line, hand, players = 6, stack = 100) => {
   const pf = await engine.preflop(l, { players, stack });
   return weigh(M.preflopDecision(pf, l, C.parse(hand), { key: M.preKey(l, stack, players), title: "Spot", drill: "x" }), { players, stack });
 };
+const ids = (await (await load("tree.js")).libraryIndex()).map((x) => x.id);
+/** The first stored flop of a pot, with a hand that does not touch its board. */
+const flop = (pot, key, hands = ["AsKd", "AhKc", "QsJd", "AdKh"]) => { const id = ids.find((x) => x.startsWith(`${pot}-`)); return decision(`${id}|${key}`, hands.find((h) => [0, 2].every((i) => !id.includes(h.slice(i, i + 2))))); };
 const F4 = "btn-bb4-Kd8c5h";
 const LATE = T.lateSay;
 /** [name, the decision, the app's reason] */
@@ -26,12 +30,14 @@ const CLOSED = [
   ["a 4-bet", () => pre("f f f r2.5 f r10 r22", "AhQs"), T.aloneSay("four")],
   ["a table of two", () => pre("", "Qh5d", 2), T.aloneSay("two")],
   ["40 bb", () => pre("f f", "KhTd", 6, 40), T.aloneSay("depth")],
+  ["flop after a raise by CO", () => flop("co-bb", "0"), M.SHUT_SAY],
+  ["flop after a raise by UTG", () => flop("utg-bb", "0"), M.SHUT_SAY],
   ["turn, first to bet", () => decision(`${F4}|0.1.1.Qs.0`, "AcKc"), LATE(2, false)],
   ["turn, facing a bet", () => decision(`${F4}|0.1.1.2s.0.1`, "8d6d"), LATE(2, true)],
   ["river, first to bet", () => decision(`${F4}|0.0.2s.0.0.Qh`, "AcQc"), LATE(3, false)],
   ["river, facing a bet", () => decision(`${F4}|0.1.1.2s.0.1.1.3h.0.1`, "AhKh"), LATE(3, true)],
 ];
-const VERDICT = /contradicts itself|a clear difference|a real edge|a settled choice|further behind, by|as good as certain|Say that outright|in doubt here|Why fold, then|still normal|either is fine|too close to call wrong|gives? up|\bMargin:|is (?:right|wrong|a mistake) here|probably a mistake/i;
+const VERDICT = /contradicts itself|a clear difference|a real edge|a settled choice|further behind, by|as good as certain|Say that outright|in doubt here|Why fold, then|still normal|either is fine|often close|too close to call wrong|gives up|giving up|This is close|Too close to count|is worth [^ ]+ bb|\bMargin:|is (?:right|wrong|a mistake) here|probably a mistake/i;
 /** The facts without the lines that only tell what not to say, or that quote the app. */
 const told = (l) => l.filter((t) => !/^(?:NO GRADE|The app told)/.test(t));
 
@@ -59,12 +65,13 @@ for (const [name, make, say] of CLOSED) test(`no grade: ${name}`, async () => {
     assert.ok(!M.counts(card.gradeOf(q, i)));
     assert.doesNotMatch(card.costWords(q, i), /own answer|Costs/);
   }
-  if (d.toCall > 0 && !/first in/.test(name)) assert.match(why(d, best).plain.text, /You put in .* so you need to win .*, whatever they hold\./);
+  if (d.toCall > 0 && d.acts.some((a) => a.t === "f") && !d.meet.first) assert.match(why(d, best).plain.text, /You put in .* so you need to win .*, whatever they hold\./);
   if (best !== worst) {
     const both = JSON.stringify(await sideBySide(d, best, worst));
     assert.ok(both.includes("Neither of the two is called right or wrong"), both.slice(0, 900));
     assert.doesNotMatch(both, /own answer is in doubt/);
   }
+  assert.match(why(d, best).tip, /no rule in it/);
   for (const t of reasons(d)?.lines || []) assert.doesNotMatch(t, VERDICT);
 });
 
