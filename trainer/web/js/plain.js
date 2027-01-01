@@ -12,7 +12,7 @@ import { closeness, openOf, openSay, tooClose, turnedSay } from "./close-opens.j
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classOf, className, rank, read, suit } from "./cards.js";
-import { deepSay, fair, gradedOthers, isHint, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, agreed, voted, byPrice, counts, grade, isAggro, kindOf, lateOpen, mainOf, margin, price, rangesSay, slight, turnDoubt, TURN_SAYS, agreeSay, isLate, aloneOf } from "./model.js";
+import { aloneOf, deepSay, fair, gradedOthers, isHint, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, agreed, voted, byPrice, counts, grade, isAggro, kindOf, lateOpen, mainOf, margin, price, rangesSay, slight, turnDoubt, TURN_SAYS, agreeSay, isLate } from "./model.js";
 import { lookOf } from "./habits.js";
 import { STAY, WORTH, because, helps, rulesFor } from "./because.js";
 import { becausePre, beside } from "./preflop-why.js";

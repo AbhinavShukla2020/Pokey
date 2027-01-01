@@ -8,8 +8,8 @@ import { levelOf, needsPlay, recordsFor, sayUp, threeBetOf } from "./bb-exact.js
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
 import { sizeMark } from "./size-mark.js";
-import { SEVERAL_SAY, severalIn, aloneSay } from "./trust.js";
-import { deepOnes, isHint, isSeveral, isShut, ROUGH, byPrice, kindOf, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin, wrongLine, rangesSay, lateOpen, roughSizes, SIZES_SAY, turnDoubt, unagreed, isLate, aloneOf } from "./model.js";
+import { SEVERAL_SAY, aloneSay, severalIn } from "./trust.js";
+import { aloneOf, deepOnes, isHint, isSeveral, isShut, ROUGH, byPrice, kindOf, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin, wrongLine, rangesSay, lateOpen, roughSizes, SIZES_SAY, turnDoubt, unagreed, isLate } from "./model.js";
 import { crowdFacts, crowdView, markLine, openLine, replies, roughOf } from "./tutor-crowd.js";
 import { unit } from "./setup.js";
 import { moneyLine, seatLine } from "./tutor-units.js";
@@ -222,7 +222,7 @@ export function exactness(d) {
 export const HINT_FACT = "ONLY AN ESTIMATE: this flop is not in the app's library, so who holds what on this street is worked out roughly from the betting. The app gives no grade here. Say once that it is an estimate. Do not call the player's choice right or wrong, good or bad, and do not say what it costs. Say which way the figures lean and what there is to think about.";
 
 /** A flop of a pot without grades (SHUT_SAY). */
-export const SHUT_FACT = "NO GRADES IN THIS POT: a check with another solver put a different price on some raises on this flop. The app gives no grade here. Say so once. Do not call the player's choice right or wrong, and do not say what it costs. What the solver does most often is still a fair guide: explain that and what there is to think about.";
+export const SHUT_FACT = "NO GRADES IN THIS POT: our checks of this flop, with another solver or with other starting ranges, did not agree well enough. The app gives no grade here. Say so once. Do not call the player's choice right or wrong, and do not say what it costs. What the solver does most often is still a fair guide: explain that and what there is to think about.";
 
 /** The same where an all-in for more than DEEP pots is among the choices (model.js). */
 export const DEEP_FACT = "The all-in here is for more than two and a half pots. Whether so big an all-in is right is not settled, even where the solver likes it: never call it the right play, and do not call another play wrong because of it. Compare the other plays with each other.";

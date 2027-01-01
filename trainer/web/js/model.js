@@ -5,7 +5,7 @@ import { judged } from "./defend.js";
 import { recordOf, threeBetOf, unmeasured } from "./bb-exact.js";
 import { COMBOS, classOf, classSize, combo } from "./cards.js";
 import { strength } from "./dealer.js";
-import { SEVERAL_SAY, lateSay, lateShut, lateVotes, severalIn, aloneIn, aloneShort } from "./trust.js";
+import { aloneIn, aloneShort, severalIn, SEVERAL_SAY, lateSay, lateShut, lateVotes } from "./trust.js";
 
 /** Seats are numbered in postflop order, as in the engine. */
 export const SEATS = { 2: ["BB", "BTN"], 3: ["SB", "BB", "BTN"], 4: ["SB", "BB", "CO", "BTN"], 5: ["SB", "BB", "HJ", "CO", "BTN"], 6: ["SB", "BB", "UTG", "HJ", "CO", "BTN"],
@@ -103,7 +103,7 @@ export const GRADES = {
   unsure: { label: "Uncertain", score: 100 },
 };
 /** What the screen calls a grade. `tied`: ungraded because the hand is too close to call (true) or not measured well enough ("rough"), not because the answer is in doubt. */
-export const labelOf = (g) => (g.size?.mark === "wrong" || g.wrongSize ? "Wrong size" : g.under ? "Not graded" : g.anySize ? "Right play, size open" : g.open ? "Not marked" : g.hint ? "Estimate" : g.shut || g.several || g.late || g.alone ? "Not graded" : g.tied === "rough" ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
+export const labelOf = (g) => (g.size?.mark === "wrong" || g.wrongSize ? "Wrong size" : g.under ? "Not graded" : g.anySize ? "Right play, size open" : g.open ? "Not marked" : g.hint ? "Estimate" : g.shut || g.several || g.alone || g.late ? "Not graded" : g.tied === "rough" ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
 /** Why such a choice has no grade, inside a sentence. */
 export const tieSay = (g) => (g.tied === "rough" ? "this hand is not known well enough to call that wrong" : "it is too close to call wrong");
 /**
@@ -113,7 +113,7 @@ export const tieSay = (g) => (g.tied === "rough" ? "this hand is not known well 
  */
 export const HINT_SAY = "This flop is not in our library, so who holds what is only an estimate. Read this as a hint, not a verdict.";
 /** A flop of a pot without grades (SHUT in menu.js). `shut`: said by the decision where the solution is no longer there. */
-export const SHUT_SAY = "The flop in this pot gets no grades for now. Another solver put a different price on some raises here. So take the solution as a guide, not a verdict.";
+export const SHUT_SAY = "The flop in this pot gets no grades for now: our checks of it did not agree well enough. So take the solution as a guide, not a verdict.";
 export const isShut = (d) => d.street === 1 && (!!d.shut || d.view?.ungraded === "pot");
 /** Said by the decision itself or by the solution it was read out of (Tree and NodeView in tree.js). */
 export const isHint = (d) => !!(d.hint || d.view?.hint);
@@ -122,6 +122,14 @@ export const isSeveral = (d) => {
   if (!d || d.street || d.s) return false;
   const at = Array.isArray(d.line) ? { line: d.line, players: d.seats?.length || readPreKey(d.key || d.k)?.players } : readPreKey(d.key || d.k);
   return !!at && severalIn(at.line, at.players);
+};
+/** The kind of decision before the flop whose grade would rest on our chart alone (aloneIn in trust.js), or null: also for a hand that was measured by itself. From a decision or from a stored answer. */
+export const aloneOf = (d) => {
+  if (!d || d.street || d.s) return null;
+  const at = readPreKey(d.key || d.k);
+  const line = Array.isArray(d.line) ? d.line : at?.line;
+  const kind = line ? aloneIn(line, d.seats?.length || at?.players, at?.stacks || at?.stack || (Array.isArray(d.seats) && d.seats.every((s) => s.stack >= 0) ? d.seats.map((s) => s.stack + (s.bet || 0)) : d.stackSize)) : null;
+  return kind === "three" && recordOf(d)?.three ? null : kind;
 };
 /** A turn or river of two players in a part without grades (LATE_PARTS in trust.js). Pots with more players have marks of their own. */
 export const isLate = (d) => d.street > 1 && !d.limits && !d.marks && !d.multi && (lateShut(d.street, d.toCall > 0) || (byVerdict(d) && !verdictHere(d)));
@@ -133,14 +141,6 @@ const verdictHere = (d) => !!d.av || (d.hero ? d.hero.cards?.length === 2 && !!d
 const openVote = (d, i) => byVerdict(d) && !d.av && !voted(d, i);
 /** Has nothing on this street a grade, for that reason or because of the flop it follows (agree.js)? For a NodeView. */
 export const laterOff = (v) => v.ungraded === "later" || isLate(v);
-/** The kind of decision before the flop whose grade would rest on our chart alone (aloneIn in trust.js), or null: also for a hand that was measured by itself. From a decision or from a stored answer. */
-export const aloneOf = (d) => {
-  if (!d || d.street || d.s) return null;
-  const at = readPreKey(d.key || d.k);
-  const line = Array.isArray(d.line) ? d.line : at?.line;
-  const kind = line ? aloneIn(line, d.seats?.length || at?.players, at?.stacks || at?.stack || (Array.isArray(d.seats) && d.seats.every((s) => s.stack >= 0) ? d.seats.map((s) => s.stack + (s.bet || 0)) : d.stackSize)) : null;
-  return kind === "three" && recordOf(d)?.three ? null : kind;
-};
 /** Does a grade say anything about the player? */
 export const counts = (g) => !!g && (g.grade || g) !== "unsure";
 /** The colour and the mark of a grade or its key: an uncertain one is neither right nor wrong. */
