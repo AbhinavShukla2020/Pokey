@@ -13,6 +13,31 @@ function read(line) {
   return m && { who: m[1], t: { folds: "f", checks: "x", calls: "c", bets: "b", "raises to": "r" }[m[2]], to: +m[3] || 0, jam: !!m[4] };
 }
 
+/** A line with the amount as it is, not rounded: "UTG raises to 21.83". */
+export const withAmount = (line, to) => line.replace(/^(\S+ (?:bets|raises to) )[\d.]+/, (_, head) => head + +to.toFixed(4));
+/**
+ * The exact amount of every bet and raise in the lines of a history, null for the other lines and where it is not known. The lines are rounded to a tenth of a big blind, which at $2/$5
+ * is enough to make $109 on the table $110 in words. They come from the solution's own line, and those that lie on the table from there.
+ */
+export function exact(d) {
+  const steps = d.history.map(read);
+  const flop = steps.findIndex((x) => x?.street);
+  const v = d.multi?.node;
+  const line = (d.entry?.line || v?.from?.line || []).map(String);
+  const acts = Array.isArray(d.trail) ? d.trail.filter((x) => x.a).map((x) => x.a) : v?.from?.trail?.(v.k, v.path).filter((x) => x.node).map((x) => x.node.acts[x.i]) || [];
+  const last = d.history.findLastIndex((t) => read(t)?.street);
+  let after = 0;
+  return steps.map((x, k) => {
+    if (!x || x.street) return null;
+    const own = flop < 0 || k < flop ? +/^r([\d.]+)$/.exec(line[k] || "")?.[1] : acts[after++]?.to;
+    if (x.t !== "b" && x.t !== "r") return null;
+    const lies = k > last && !steps.slice(k + 1).some((y) => y?.who === x.who && ["b", "r", "c"].includes(y.t)) ? d.seats.find((q) => q.name === x.who)?.bet : NaN;
+    return [lies, own].find((to) => Math.abs(to - x.to) < 0.06) ?? null;
+  });
+}
+/** The history with exact amounts, for whoever writes them in money. */
+export const inFull = (d) => exact(d).map((to, k) => (to === null ? d.history[k] : withAmount(d.history[k], to)));
+
 /**
  * The tables before `d` (model.js), oldest first, each like `d` itself with
  *   did    {seat index: "Raise"} what was just done, `moved` those seats
@@ -25,12 +50,8 @@ export function playout(d, from = 0) {
   const names = SEATS[n];
   const steps = d.history.map(read);
   if (!d.street || !names || steps.some((x) => !x) || names.some((x, i) => x !== d.seats[i].name)) return null;
-  // The lines tell bets to one decimal; those that lie there at the question are known exactly. In dollars the two can be written differently, and $40 must not turn into $39.
-  const told = new Map();
-  for (const x of steps.slice(d.history.findLastIndex((t) => read(t)?.street) + 1)) {
-    const lies = d.seats[names.indexOf(x.who)]?.bet;
-    if ((x.t === "b" || x.t === "r") && Math.abs(lies - x.to) < 0.06) told.set(x, lies);
-  }
+  // The lines tell bets to one decimal. In dollars the two can be written differently, and $40 must not turn into $39.
+  exact(d).forEach((to, k) => to !== null && (steps[k].to = to));
   const small = n === 2 ? 1 : 0;
   const big = n === 2 ? 0 : 1;
   const bet = names.map((_, i) => (i === small ? 0.5 : i === big ? 1 : 0));
@@ -52,7 +73,7 @@ export function playout(d, from = 0) {
     const i = names.indexOf(x.who);
     if (i < 0 || folded[i]) return null;
     if (x.t === "f") folded[i] = true;
-    const to = x.t === "c" ? Math.max(...bet) : x.t === "b" || x.t === "r" ? told.get(x) ?? x.to : bet[i];
+    const to = x.t === "c" ? Math.max(...bet) : x.t === "b" || x.t === "r" ? x.to : bet[i];
     if (to < bet[i]) return null;
     put[i] += to - bet[i];
     bet[i] = to;
@@ -78,7 +99,7 @@ export function playout(d, from = 0) {
   const had = states.findIndex((s, k) => all(states.slice(0, k + 1).map((x) => x.line.length)) >= from);
   return states.slice(from ? had + 1 : 0).map((s, k, l) => ({
     ...d, street: s.street, board: d.board.slice(0, s.street && s.street + 2), pot: near(all(s.put) + (states.length - l.length + k >= fit ? off : 0)), toCall: 0,
-    seats: d.seats.map((q, i) => ({ ...q, stack: Math.abs(s.put[i] - put[i]) < 0.001 ? q.stack : near(Math.max(0, (s.put[i] > pre[i] + 0.001 ? start : whole)[i] - s.put[i])), bet: near(s.bet[i]), folded: s.folded[i] })),
+    seats: d.seats.map((q, i) => ({ ...q, stack: Math.abs(s.put[i] - put[i]) < 0.001 ? q.stack : near(Math.max(0, (s.put[i] > pre[i] + 0.001 ? start : whole)[i] - s.put[i])), bet: +s.bet[i].toFixed(4), folded: s.folded[i] })),
     did: s.did, line: s.line, fresh: s.fresh,
   }));
 }

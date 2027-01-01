@@ -23,7 +23,7 @@ const ok = (x, t) => (console.log(`${x ? "ok  " : "FAIL"} ${t}`), x || bad++);
     });
     const said = [];
     for (let i = 0; i < 3; i++) {
-      await p.waitForFunction(() => document.querySelector(".pr-dock .act:not([disabled])") && !document.querySelector(".pr-next,.pr.playing"), null, { timeout: 90000 });
+      await p.waitForFunction(() => document.querySelector(".pr-rewatch") && document.querySelector(".pr-dock .act:not([disabled])") && !document.querySelector(".pr-next,.pr.playing"), null, { timeout: 90000 });
       await p.waitForTimeout(600);
       const top = await p.evaluate(() => document.querySelector(".pr-spot .soft").textContent);
       const how = (await p.evaluate(() => document.querySelector(".pr-how").textContent)).replace(/\s+/g, " ");

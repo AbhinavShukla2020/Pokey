@@ -50,7 +50,7 @@ import { fold } from "./study-fold.js";
 import { sizeReason, sizeRows, sizesOffer } from "./size-view.js";
 import { focusOn, testView } from "./retest-view.js";
 import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, whole } from "./practice-open.js";
-import { pace, playout } from "./playout.js";
+import { inFull, pace, playout, withAmount } from "./playout.js";
 import { SURE, onlySure } from "./trust.js";
 import { MARK_SAY, NO_MARK } from "./how-exact.js";
 import { hasRanges } from "./range-spots.js";
@@ -519,6 +519,8 @@ const judged = (e) => !e.d.rough && !e.d.proxy && counts(e.g);
 /** An answer after the flop that a habit can be counted in: also one without a grade, as long as the solver's play is known. */
 const countable = (e) => e.d.street > 0 && !e.old && !e.d.rough && !e.d.proxy;
 
+/** The lines of a history for the screen. In money with exact amounts, so that a bet reads the same here as on the table and on the buttons; big blinds are rounded alike everywhere. */
+const linesOf = (d) => (unit().money ? inFull(d) : d.history);
 /** "You 3-bet. " or "BB 3-bet. ": who made the last raise before the flop, where that was a reraise. Else "". */
 function reraised(d) {
   const at = d.history.findIndex((x) => /^Flop /.test(x));
@@ -529,13 +531,14 @@ function reraised(d) {
 }
 /** The short story above the table: what happened on this street, or who raised before the flop. */
 function story(d) {
-  let from = d.history.length;
-  while (from > 0 && !/^(Flop|Turn|River) /.test(d.history[from - 1])) from--;
-  const now = d.history.slice(from).filter((x) => !/ folds$/.test(x));
+  const lines = linesOf(d);
+  let from = lines.length;
+  while (from > 0 && !/^(Flop|Turn|River) /.test(lines[from - 1])) from--;
+  const now = lines.slice(from).filter((x) => !/ folds$/.test(x));
   if (now.length && !d.street) {
     // Limpers and callers after one another are told together.
     const said = [];
-    for (const x of inWords(d.history.map(step).filter(Boolean), d.seats[d.hero.seat].name, true)) {
+    for (const x of inWords(lines.map(step).filter(Boolean), d.seats[d.hero.seat].name, true)) {
       if (x.folds) continue;
       const last = said.at(-1);
       if (last?.says === x.says && !x.up && x.who !== "You") last.who.push(x.who);
@@ -547,7 +550,7 @@ function story(d) {
   const big = d.street && reraised(d);
   if (now.length) return big + unit().text((big && now.length > 1 && / checks$/.test(now.at(-2)) ? now.slice(-1) : now.slice(-3)).join(", "));
   if (d.street) return big + `${STREETS[d.street]}, you act first`;
-  return d.history.length ? "Folded to you" : "You act first";
+  return lines.length ? "Folded to you" : "You act first";
 }
 
 function rangeView(d, { picked, who } = {}) {
@@ -665,9 +668,9 @@ function way(d, plain) {
   const me = plain ? null : d.seats[d.hero.seat].name;
   const line = (x) => h("li", { class: `${x.folds ? "fold" : x.up ? "up" : ""} ${x.who === "You" ? "me" : ""}` }, h("b", x.who), " ", h("span", x.says));
   const turn = () => h("li.you", h("b", plain ? `${d.seats[d.hero.seat].name} to act` : "Your turn"));
-  if (!d.street) return h("ol.pr-seats", inWords(d.history.map(step).filter(Boolean), me, true).map(line), turn());
+  if (!d.street) return h("ol.pr-seats", inWords(linesOf(d).map(step).filter(Boolean), me, true).map(line), turn());
   const streets = [{ name: "Preflop", cards: "", xs: [] }];
-  for (const t of d.history) {
+  for (const t of linesOf(d)) {
     const m = /^(Flop|Turn|River) (.*)$/.exec(t);
     if (m) streets.push({ name: m[1], cards: m[2], xs: [] });
     else {
@@ -769,7 +772,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   // One idea that comes back and a word on how rough the answer is: one paragraph.
   const rough = d.wide && !d.proxy && !d.doubt && WIDE;
   const body = h("div");
-  const tabs = { range: () => rangeView(d), facts: () => h("ul.pr-facts", rangeSummary(d).map((t) => h("li", unit().text(t)))), hand: () => h("ol.pr-facts", d.history.filter((x) => !/ folds$/.test(x)).map((t) => h("li", unit().text(t)))) };
+  const tabs = { range: () => rangeView(d), facts: () => h("ul.pr-facts", rangeSummary(d).map((t) => h("li", unit().text(t)))), hand: () => h("ol.pr-facts", linesOf(d).filter((x) => !/ folds$/.test(x)).map((t) => h("li", unit().text(t)))) };
   // On a computer there is room for the range beside the reasons (css/desk.css), so it is open from the start.
   const first = !brief && !fresh && matchMedia("(min-width:981px)").matches ? "range" : null;
   if (first) fill(body, tabs[first]());
@@ -1197,7 +1200,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const how = fb.querySelector(".pr-how");
     const rows = (el) => [...el.querySelectorAll(".pr-streets>li")].map((x) => [x, [...x.querySelectorAll("ol>li:not(.you)")]]);
     const tell = (n) => {
-      const far = rows(way({ ...d, history: d.history.slice(0, n) }));
+      const far = rows(way({ ...d, history: linesOf(d).slice(0, n) }));
       rows(how).forEach(([x, l], i) => {
         x.classList.toggle("later", !far[i]);
         l.forEach((y, j) => y.classList.toggle("later", j >= (far[i]?.[1].length || 0)));
@@ -1243,7 +1246,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     // Before the flop the word for a raise depends on the ones before it, so the last thing said about all of them is taken.
     // Its place is counted: "SB calls" can stand there twice, once for the limp and once for the raise it called.
     const told = d.history.length - steps.slice(k + 1).reduce((n, x) => n + x.line.length, 0);
-    const lines = s.street ? s.line : d.history.slice(0, told);
+    const lines = linesOf(d).slice(s.street ? told - s.line.length : 0, told);
     const last = inWords(lines.map(step).filter(Boolean), d.seats[d.hero.seat].name, !s.street).at(-1);
     return { el, told, words: last ? `${last.who} ${last.says}` : s.line.length ? STREETS[s.street] : "The blinds are in", chips: s.street && s.fresh ? gather(stage.querySelector(".felt")) : null };
   }
@@ -1779,7 +1782,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("p.soft", `${s.over === "off" ? `${s.say} What you did until then still counts.` : s.turned ? `${hand.wents?.length ? hand.wents.join(" ") : "The hand went on with another play than yours."} So the result is not yours, but all your answers count.` : "The result is luck, this is the part you control."}${mode === "hand" && hardness() !== "hard" ? " Flops are often picked so that there is something to decide. The turn and the river come as they fall." : mode === "hand" ? " On Hard most hands are picked so that the usual habits go wrong, so do not count how often each comes, or how often the other player folds." : isBeginner() ? "" : " Some turn and river cards are picked to leave you a real decision, so do not count how often each comes."} Tap a decision to look at it again.`),
       list(mine, (e) => STREETS[e.d.street], (e) => [whys.get(e), h("i.pr-cost", { "aria-hidden": "true", hidden: !(graded.includes(e) && e.g.loss > 0.004), class: e === worst ? "worst" : "", style: { width: pct(graded.includes(e) ? Math.min(1, (e.g.loss || 0) / peak) : 0) } })], ...(mode === "hand" ? [dealtOn] : [])),
       (lost > 0.004 || graded.length < mine.length) && h("p.soft", graded.length < mine.length ? `${lost > 0.004 ? "Longer bars cost more. " : ""}Decisions that are too close to call, or where the solver's own answer is rough or uncertain, are not graded.` : "Longer bars cost more."),
-      s.trail && h("details", h("summary", "The whole hand"), h("ol.pr-facts", [...(base?.history.slice(0, base.history.findIndex((x) => x.startsWith("Flop"))) || []).filter((x) => !/ folds$/.test(x)), ...s.trail.map((t) => (t.a ? `${STREETS[t.street]}: ${actSay(names[entry.seats[t.p]], t.a)}` : null)).filter(Boolean)].map((t) => h("li", unit().text(t)))))));
+      s.trail && h("details", h("summary", "The whole hand"), h("ol.pr-facts", [...(base ? linesOf(base).slice(0, base.history.findIndex((x) => x.startsWith("Flop"))) : []).filter((x) => !/ folds$/.test(x)), ...s.trail.map((t) => (t.a ? `${STREETS[t.street]}: ${unit().money && t.a.to ? withAmount(actSay(names[entry.seats[t.p]], t.a), t.a.to) : actSay(names[entry.seats[t.p]], t.a)}` : null)).filter(Boolean)].map((t) => h("li", unit().text(t)))))));
     if (l) fb.firstElementChild.before(leanCard(l));
     if (s.over === "off" && !fb.querySelector(".pr-review")) ((el, at) => (at ? at.after(el) : fb.append(el)))(h("p.pr-stop", h("b", "Why it stops here: "), s.say), fb.querySelector(".pr-grade"));
     const last = length && count >= length;
