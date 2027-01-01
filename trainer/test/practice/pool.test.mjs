@@ -155,3 +155,18 @@ test("a board rests until a third of all boards have been dealt since", () => {
   // Boards of other pots, and one dealt twice, do not count.
   assert.deepEqual(left("Kd8c5h", "9s8s6d", "9h8h6d", "AsKsQs"), ["Ah7h2c", "7c5d2h", "QdTc3h", "Jc6d4s"]);
 });
+
+test("a missed hand does not come back as itself in other suits", async () => {
+  const { parse } = await import("../../web/js/cards.js");
+  const same = (hand, board, hand2, board2) => P.sameQuestion({ hero: { cards: parse(hand) }, board: parse(board) }, { c: parse(hand2), b: parse(board2) });
+  assert.ok(same("AsKd", "Qh7c2s", "AsKd", "Qh7c2s"));
+  assert.ok(same("AhKd", "Qh7c2s", "AsKd", "Qh7c2s"), "another ace of the same rank");
+  assert.ok(same("AhKd", "7dQc2s", "AsKd", "Qh7c2s"), "the board in other suits, and in another order");
+  assert.ok(!same("AhKh", "Qh7c2s", "AsKd", "Qh7c2s"), "suited is another hand");
+  assert.ok(!same("AhKd", "Qh7h2s", "AsKd", "Qh7c2s"), "two of a suit are another board");
+  assert.ok(!same("AhKd", "Qh7c3s", "AsKd", "Qh7c2s"));
+  assert.ok(same("9h8h", "Qh7c2s5d", "9s8s", "Qs7c2h5d"));
+  assert.ok(!same("9h8h", "Qh7c2s5d", "9s8s", "Qh7c5s2d"), "the turn is another card");
+  assert.ok(!same("9h8h", "Qh7c2s", "9h8h", "Qh7c2s5d"), "nor is a turn a flop");
+  assert.ok(!same("9h8h", "", "9h8h", ""), "before the flop seat and price decide, not the board");
+});

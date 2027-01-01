@@ -36,7 +36,7 @@ const DID = { Fold: "folded", Check: "checked", Call: "called", Bet: "bet", Rais
 const list2 = (l) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} or ${l.at(-1)}`);
 
 export function copyBox(text, cls = "", label = "Text to send to your friend") {
-  const box = h("textarea.cg-code", { rows: "4", readonly: true, "aria-label": label, onfocus: (e) => e.target.select() });
+  const box = h("textarea.cg-code", { rows: String(Math.max(4, text.split("\n").length)), readonly: true, "aria-label": label, onfocus: (e) => e.target.select() });
   box.value = text;
   const b = btn(cls, "Copy", async () => {
     let ok = false;

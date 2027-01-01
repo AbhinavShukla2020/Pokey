@@ -99,12 +99,15 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       for (let i = 0; i < 2; i++) await p.locator(".rp-tools button", { hasText: "Undo" }).click();
     }
     await p.fits("the grid", ".rp");
+    ok(await p.see(".rp-chart .rp-not", "Not in range here"), at("what a gray square is stands under the chart to paint"));
     await p.shot("range-grid");
     await p.click(".rp-done");
     ok(await p.see(".rp-verdict", "wrong|leak|bad|cost", 5000), at("the verdict"));
     ok(await p.see(".rp-lessons", "You fold (too many|your) flush draws"), at("the biggest misunderstanding: " + (await p.locator(".rp-lessons h4").allInnerTexts()).join(" / ")));
     ok((await p.locator(".rp-lessons li").count()) <= 3 && !/\d%/.test((await p.locator(".rp-lessons").innerText())), at("at most three, without percentages"));
     await p.fits("the answer", ".rp");
+    ok(await p.see(".rp-key .rp-not", "Not in range here"), at("and under the answer"));
+    ok(await p.evaluate(() => { const [i, off] = [[...document.querySelectorAll(".rp-not i")].at(-1), [...document.querySelectorAll(".grid13 .off")].at(-1)]; return i && off && getComputedStyle(i).backgroundColor === getComputedStyle(off).backgroundColor; }), at("in the very color of such a square"));
     await p.shot("range-answer");
     await p.locator(".rp-lessons button", { hasText: "Show the hands" }).first().click();
     ok(await p.see(".rp-key", "Only the hands of that mistake"), at("its hands are lit"));

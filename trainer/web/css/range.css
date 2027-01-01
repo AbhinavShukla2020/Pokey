@@ -22,7 +22,7 @@
 .rp-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:32px;align-items:start}
 .rp-lessons ol{display:grid;gap:12px;margin-top:12px}.rp-lessons h4{font-size:18px;line-height:1.25;margin-bottom:6px}.rp-lessons li>p{font-size:16px;margin-bottom:12px}.rp-eg{display:flex;gap:12px;align-items:center;margin-bottom:12px}.rp-eg p{margin:0;color:var(--soft);font-size:15px;line-height:1.35}
 .rp-next{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
-.rp-side{display:grid;gap:10px;justify-items:stretch}.rp-side .seg{justify-self:start}.rp-side .grid13 button{cursor:pointer}.rp-key{margin:0;font-size:14px}
+.rp-side{display:grid;gap:10px;justify-items:stretch}.rp-side .seg{justify-self:start}.rp-side .grid13 button{cursor:pointer}.rp-key{margin:0;font-size:14px}.rp-chart .rp-key{margin-top:10px}.rp-not{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}.rp-not i{width:12px;height:12px;border-radius:3px;background:light-dark(#edf1f5,#121212);box-shadow:inset 0 0 0 1px var(--line)}
 .rp-sides{display:grid;gap:6px;margin:0}.rp-sides div{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;gap:8px}.rp-sides dt{font-size:14px;color:var(--soft)}.rp-sides dd{margin:0}
 .rp-cell:empty{display:none}.rp-cell h3{margin-bottom:4px}.rp-cell li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;align-items:center;padding:8px 0}.rp-cell li+li{border-top:1px solid var(--line)}.rp-cell .mixline{grid-column:1/-1;height:20px}.rp-cards{display:flex;gap:8px;align-items:center}.rp-cards .card{--w:24px}.rp-cards .card b{font-size:15px}
 

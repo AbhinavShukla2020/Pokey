@@ -10,12 +10,15 @@ const has = (d, t) => d.acts.findIndex((a) => a.t === t);
 
 test("the first decision is always one we are sure of, and some hands are there to be folded", async () => {
   let folds = 0;
+  let plain = 0;
   for (let i = 0; i < 120; i++) {
     const { decision: d } = (await W.dealWhole()).state;
     const a = { k: d.key, c: d.hero.cards, acts: d.acts, s: 0 };
     assert.ok(D.isSure(a), d.key);
     folds += d.acts[M.mainOf(d)].t === "f";
+    plain += d.acts[M.mainOf(d)].t === "f" && !!d.look?.trivial;
   }
+  assert.ok(plain < 0.65 * folds, `${plain} of ${folds} folds are ones nobody thinks about`);
   assert.ok(folds > 8 && folds < 50, `${folds} folds of 120`);
 });
 test("a fold ends the hand, and the right play leads to a flop with the player's own cards", async () => {

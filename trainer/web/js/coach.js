@@ -327,7 +327,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
 /* ---------- after a run ---------- */
 
 /** `habit`: what the screen names above (habitOf() or leanOf() in lean.js): no other problem is named under it, and the hands to train are its own. `lean`: what lean.js says about the player on these streets; nothing is praised then that it speaks against. */
-export function sessionPanel(all, { onTen, tenBelow, list, lean = null, habit = null } = {}) {
+export function sessionPanel(all, { onTen, tenBelow, list, lean = null, habit = null, clean = "" } = {}) {
   const r = review(all, lean, habit);
   if (!r.n) return { el: h("div"), stop() {}, ideas: [] };
   const kept = remember(r);
@@ -351,7 +351,7 @@ export function sessionPanel(all, { onTen, tenBelow, list, lean = null, habit = 
   const el = h("div.co.co-run", h("h2", "What to take from it"),
     top ? lookAt(r, top, next, list)
       : p && !told && p.near === p.n ? h("p.co-tip", h("b", "Against the chart: "), `${p.text} (${p.n} of ${p.of} spots).${nearWords(p)}`)
-        : h("p", r.same?.most ? "The habit you just read about is what to work on. It is also what cost most." : habit ? "What stands above the score is what to work on. The single mistakes come after it." : lean ? `How often you ${lean.act} is the thing to work on, not a single hand.` : r.good < r.n ? "Some answers were wrong, but they have nothing in common." : `Nothing wrong in this run.${r.n < FEW ? ` ${r.n} ${r.n === 1 ? "spot is" : "spots are"} too few to prove that you play this well.` : ""}`),
+        : h("p", r.same?.most ? "The habit you just read about is what to work on. It is also what cost most." : habit ? "What stands above the score is what to work on. The single mistakes come after it." : lean ? `How often you ${lean.act} is the thing to work on, not a single hand.` : r.good < r.n ? "Some answers were wrong, but they have nothing in common." : `${clean || "Nothing wrong in this run. "}${r.n < FEW ? `${r.n} ${r.n === 1 ? "spot is" : "spots are"} too few to prove that you play this well.` : ""}${clean && " Try a harder drill or the endless mix."}`),
     r.well.length > 0 && h("ul.co-well", r.well.map((t) => h("li", icon("check"), h("span", worded(t))))),
     top && ((t) => t && h("p.soft", t))(howSure(r)),
     ten && onTen && h("div.co-ten", h("button.btn.main", { type: "button", onclick: () => onTen(ten) }, "Ten hands on exactly this"), h("p.soft", worded(ten.say || `From the drill "${drills.drill(ten.drill).name}".`))),
@@ -359,7 +359,7 @@ export function sessionPanel(all, { onTen, tenBelow, list, lean = null, habit = 
     kept && h("p.soft", h("small", "The tutor will remember this. You can delete it on the Tutor screen.")),
     part.el);
   if (isBeginner()) explainWords([...el.querySelectorAll(".co-idea p,.co-tip")]);
-  return { el, stop: part.stop, ideas: r.ideas, ten };
+  return { el, stop: part.stop, ideas: r.ideas, ten, clean: !top && !(p && !told && p.near === p.n) && !r.same?.most && !habit && !lean && r.good === r.n };
 }
 /** What cost most: the idea and why it costs, what to ask next time, and the one hand that shows it. The figures come last. */
 function lookAt(r, top, next, list) {

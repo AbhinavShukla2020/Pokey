@@ -129,13 +129,13 @@ export function startDaily10(el, { words, review, keep, exit }) {
         !who && sized.length > 0 && h("p", h("b", "Bet sizes: "), judged.length ? `${judged.filter((a) => a.sz === "f").length} of ${judged.length} good` : "none of yours could be graded", ". They are not part of the score."),
         !who && out > 0 && h("p", { role: "note" }, h("b", `${many(out, "hand")} left out. `), "This version of Pokey asks or grades ", out === 1 ? "it" : "them", " differently now, or the hand could not be opened.")),
       !who && people,
-      !who && own.left > 0 && h("section", h("h2", "Send your result"), h("p.soft", "Nothing in it gives a hand away."), copyBox(shareText(doc.day, own, address()), "", "Your result as a text")),
       x.left > 0 && h("section", h("h2", "Hand by hand"), h("p.soft", "Tap one to see why."), h("ul.tz-hands", x.rows.map((r) => handRow({ a: doc.hands.find((y) => y.q === r.q), r, theirs: !!who, name: who?.name, open: (a) => {
         const at = scrollY;
         halt();
         review(el, a, () => (again(), scrollTo(0, at)), "Back to the daily challenge");
       } })))),
       !who && wrong.length > 0 && saver(wrong, keep),
+      !who && own.left > 0 && h("section", h("h2", "Send your result"), h("p.soft", "Nothing in it gives a hand away."), copyBox(shareText(doc.day, own, address()), "", "Your result as a text")),
       !who && doc.day === today() && !isLast(doc.day) && h("p", "The next ten come at midnight."),
       !who && earlier(doc.day)));
     if (who) return;

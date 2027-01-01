@@ -57,6 +57,7 @@ const NONE = /None of these answers could be graded, so they say nothing about y
     ok(yes.test(text) && [ALL, SOME, NONE].filter((r) => r.test(text)).length === 1, `${at} (${grades.join(", ")}): ${text.match(/[^\n]*(Every answer was|No graded answer|None of these)[^\n]*/)?.[0]}`);
     ok(!/harder/.test(text) || yes !== NONE, "  nothing about harder spots where nothing was graded");
     ok(yes !== NONE || (/Nothing was graded/.test(text) && !/Nothing stands out|Nothing to fix/.test(text)), "  nor that there is nothing to fix");
+    ok((text.match(/Nothing to fix|Nothing wrong|Nothing stands out/g) || []).length <= 1 && (text.match(/harder drill|endless mix/gi) || []).length <= (mode === "daily" ? 9 : 2), "  and it is said once");
     await c.close();
   }
 

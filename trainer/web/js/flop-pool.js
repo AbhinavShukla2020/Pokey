@@ -14,7 +14,7 @@
 //   solveFlop(entry)  solve and keep it
 //   kept()            what is on hand
 import { sum } from "./util.js";
-import { CLASS, COMBOS, combo, name, parse } from "./cards.js";
+import { CLASS, COMBOS, classOf, combo, name, parse } from "./cards.js";
 import { isAggro, seatedAt, seatsOf as namesOf } from "./model.js";
 import { preflop } from "./engine.js";
 import { blindThreeBet } from "./seats.js";
@@ -173,6 +173,12 @@ const names = new Map();
 export function between(a, b) {
   const want = high(b).join();
   return PERMS.find((p) => high(a.map((c) => swap(p, c))).join() === want) || null;
+}
+/** Is a dealt hand the one of this answer over again: the same two ranks on the same board, whatever the suits are called? It would show what was remembered, not what was understood. */
+export function sameQuestion(d, a) {
+  if (!d.board.length || d.board.length !== a.b?.length || classOf(...d.hero.cards) !== classOf(...a.c)) return false;
+  const key = (cs) => [high(cs.slice(0, 3)), cs.slice(3)].join("|");
+  return PERMS.some((p) => key(d.board.map((c) => swap(p, c))) === key(a.b));
 }
 export const depthOf = (e) => e.depth || 100;
 /** The same line and stacks: flops of one kind of hand. */
