@@ -135,6 +135,27 @@ const USUAL = (() => {
   };
 })();
 /**
+ * How much a hand is worth on Hard, and on Adapts to somebody who gets most hard hands right (`strong` of profile()): little where no simple player goes wrong, most where a better one does, who knows what top pair or a
+ * missed hand mostly does (`rare`). Only among hands with a clear answer; it chooses, and changes no grade. bot/eval/HARDER.md
+ */
+export const lureOf = (x) => {
+  const kinds = x.facing ? ["fold", "call", "raise"] : ["check", "raise"];
+  return (!x.easy && plays({ ...x, kinds }).some((p) => p.kind !== x.best) ? 1 : LURE.dull) * (x.rare ? LURE.rare : 1);
+};
+export const LURE = { dull: 0.15, rare: 3 };
+/** What each kind of hand mostly does at this very decision: {top pair: "call", ...}. `v`: a decision of a solved street. */
+export function usualHere(v) {
+  const t = {};
+  const kinds = v.acts.map(kindOf);
+  for (const [c, h] of v.hands) {
+    const w = v.reach[v.player][c];
+    if (w > 0) h.freq.forEach((q, i) => ((x) => (x[kinds[i]] = (x[kinds[i]] || 0) + w * q))(t[read(COMBOS[c], v.board).cat] ??= {}));
+  }
+  return Object.fromEntries(Object.entries(t).map(([k, x]) => [k, Object.keys(x).sort((a, b) => x[b] - x[a])[0]]));
+}
+/** Does this hand go against its own kind at this decision, and is what its kind does wrong with it? `usual`: usualHere() of the decision, `look`: lookOf() of the hand. */
+export const isRare = (usual, look, cards, board) => ((u) => !!u && look.clear && u !== look.best && look.marks[u] === false)(usual[read(cards, board).cat]);
+/**
  * Is this hand an exception: do most hands of its kind (top pair, no pair ...) play otherwise, those the player can hold at this very decision or those at all such decisions? Hands solved ahead are
  * picked so that habits fail, and hold many of these: top pair calls six rivers in ten there, and among the picked ones never. Who calls it is wrong with this hand, but that says nothing about a
  * habit at a table (patterns.js).
