@@ -27,7 +27,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok((await p.locator(".op-seat:visible").count()) === (phone ? 1 : 4), at(phone ? "one seat at a time" : "all four seats together"));
     ok(/Raise to \$5 \(2\.5 bb\) or fold/.test(await p.innerText(".op-top")), at("what to do, in the player's money"));
     const notes = await p.innerText(".op-notes");
-    ok(/\$4 to \$6[^]*4 to 5 bb is usual, no chart of ours has been measured/.test(notes) && /UTG and UTG1[^]*tighter than the lojack[^]*not measured how much/.test(notes), at("what it assumes, and what it does not have"));
+    ok(/\$4 to \$6[^]*4 to 5 bb is usual, these lists are not checked/.test(notes) && /UTG and UTG1[^]*tighter than the lojack[^]*How much tighter is not known/.test(notes), at("what it assumes, and what it does not have"));
     const small = await p.evaluate(() => [...document.querySelectorAll(".op *")].filter((e) => e.offsetParent && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13).map((e) => e.className + e.textContent.slice(0, 20)));
     ok(!small.length, at("no text under 13 px ") + small.slice(0, 3));
     const over = await p.evaluate(() => [document.documentElement.scrollWidth > innerWidth, [...document.querySelectorAll(".op-seat .grid13 button")].filter((e) => e.offsetParent && e.querySelector("b").scrollWidth > e.clientWidth).length]);
