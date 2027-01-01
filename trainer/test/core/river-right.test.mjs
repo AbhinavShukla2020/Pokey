@@ -1,4 +1,5 @@
 // When a river play is called right, wrong or neither (bot/eval/RIVER-RIGHT.md): the two lines, the turns after which nothing is graded, answers from before, and what Practice deals.
+import "../core/late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };

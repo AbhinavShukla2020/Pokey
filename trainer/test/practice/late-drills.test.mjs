@@ -1,4 +1,5 @@
 // The turn and river drills by decision (web/js/late-drills.js): what they deal is sure, about that decision, and never mixed into the rest by itself.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { install, nested, rng, stopWorkers } from "../core/shim.mjs";

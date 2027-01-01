@@ -1,4 +1,5 @@
 // node --test "trainer/test/tutor/*.test.mjs"
+import "../core/late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { activity, analyse, analysisFacts, compare, sureness, suggestDrills } from "../../web/js/leaks.js";

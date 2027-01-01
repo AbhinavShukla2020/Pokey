@@ -140,12 +140,12 @@ test("the steps for beginners, the starting check, the challenge and the week's 
   for (const s of B.STEPS.filter((x) => x.drills)) for (const id of s.drills) assert.ok(T.SURE.has(id), `${s.n} ${id}`);
   for (const step of B.STEPS.slice(1, 3)) {
     const marks = { fold: 0, call: 0, check: 0, raise: 0 };
-    for (let k = 0; k < 60; k++) {
+    for (let k = 0; k < 180; k++) {
       const d = await D.drill(step.drills[k % step.drills.length]).make({ level: 1, clear: step, avoid: new Set() });
       if (B.clearHand(d, step)) marks[M.kindOf(d.acts[M.mainOf(d)])]++;
     }
     const n = Object.values(marks).reduce((a, b) => a + b);
-    assert.ok(n > 40 && Math.max(...Object.values(marks)) < 0.65 * n, `${step.n}: ${JSON.stringify(marks)}`); // nobody gets on, ten of twelve right, with one answer to everything
+    assert.ok(n > 120 && Math.max(...Object.values(marks)) < 0.65 * n, `${step.n}: ${JSON.stringify(marks)}`); // nobody gets on, ten of twelve right, with one answer to everything
   }
   assert.equal(K.SPOTS.length, 8);
   for (const x of K.SPOTS) {
