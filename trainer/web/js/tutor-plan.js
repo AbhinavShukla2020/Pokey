@@ -122,7 +122,7 @@ export function makePlan({ analysis: a, sessions, whole = false, closers = null,
     const on = dear ? `this week is on ${t.name}, where your mistakes cost most${dear.per100 >= 0.05 ? `: ${bbSay(dear.per100)} in every 100 hands at a table` : ""}. Some of that can be luck.` : "this week is on spots that come up all the time.";
     // What practice holds back for now cannot be the week's work, but it is there, and saying that nothing is would be wrong.
     const held = a.leaks.find((l) => about(l) && !about(l).drills.some(can));
-    why = held ? `Your results point to ${held.title[0].toLowerCase()}${held.title.slice(1)}. Practice leaves those spots out for now, because the answers there are rougher, so ${on} To work on it anyway, set the spots in Practice to All.`
+    why = held ? `Your results point to ${held.title[0].toLowerCase()}${held.title.slice(1)}. Practice leaves those spots out for now, because the answers there are rougher, so ${on} To work on it anyway, turn on Every kind of spot in Settings.`
       : a.lean ? `${leanSay(a.lean).count} Single answers hardly show that, so watch it all week. Apart from that, ${on}`
       : few ? `You have ${many(all.length, "answer")} so far, too few to show a habit. Until your hands say more, ${on}`
       : `No habit stands out in ${many(all.length, "answer")}${all.length < 250 ? " so far" : ": your mistakes are spread out"}. Until one does, ${on}`;

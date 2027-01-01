@@ -32,7 +32,7 @@ import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
-import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, checkedThree, onlySure, severalIn, sureLine, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored, aloneIn, aloneShut, canGrade } from "./trust.js";
+import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, checkedThree, onlySure, severalIn, sureLine, PRE_SHUT, closedSay, lateGraded, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored, aloneIn, aloneShut, canGrade } from "./trust.js";
 import { loadBB, mayDeal, recordOf } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
@@ -1249,8 +1249,7 @@ async function postflopDeal(what, opt) {
 // order worth learning them in.
 // Nothing is graded before the flop once somebody limped or called (severalIn in trust.js), so a drill of such hands alone would teach nothing. It stays for its name and its old answers.
 // The same where grades rested on our chart alone (aloneIn).
-const SHUT = { limpers: SEVERAL_SHUT, squeeze: SEVERAL_SHUT, "live-pots": SEVERAL_SHUT, blinds: aloneShut("blinds"), "vs-4bet": aloneShut("four"), short: aloneShut("depth") };
-const pre = (id, nm, weight, blurb, fits, extra = {}) => { const keep = SHUT[id] ? fits : (l) => canGrade(l.line, l.n) && fits(l); return { id, name: nm, group: "Preflop", street: 0, blurb, weight, keep, lines: LINES.filter(keep), ...extra }; };
+const pre = (id, nm, weight, blurb, fits, extra = {}) => { const keep = PRE_SHUT[id] ? fits : (l) => canGrade(l.line, l.n) && fits(l); return { id, name: nm, group: "Preflop", street: 0, blurb, weight, keep, lines: LINES.filter(keep), ...extra }; };
 const post = (id, nm, weight, group, street, blurb, plan) => ({ id, name: nm, group, street, blurb, weight, plan });
 
 /** See below, where the drill on 4-bet pots gets it. */
@@ -1266,7 +1265,7 @@ const ALL = [
   post("turn-barrel", "Betting again on the turn", 1.1, "Turn and river", 2, "Your flop bet got called. Bet again (a second barrel) or slow down.", { street: [2], facing: "check", barrel: true }),
   post("turn-defence", "Facing a turn bet", 1, "Turn and river", 2, "They bet the turn. Call, raise or fold. Many of these hands are picked because habits fail: at the table, top pair is a call more often than here.", { street: [2], facing: "bet" }),
   post("river-call", "Calling a river bet", 1.1, "Turn and river", 3, "They bet the river. Do they bluff often enough to call (bluff-catching)? Many of these hands are picked because habits fail: at the table, top pair is a call more often than here.", { street: [3], facing: "bet" }),
-  post("3bet-pots", "3-bet pots", 1, "Big pots", 1, "Bigger pot, shorter stacks, in and out of position.", { street: [1, 1, 2], facing: "any", pots: ["3-bet pot"] }),
+  post("3bet-pots", "3-bet pots", 1, "Big pots", 1, `The pot is bigger and the stacks are short against it${lateGraded() ? "" : ". The flop only"}.`, { street: [1, 1, 2], facing: "any", pots: ["3-bet pot"] }),
   pre("limpers", "Playing against limpers", 0.8, "Players in front just called the big blind. Raise, call behind or fold.", (l) => l.spot === "vs_limp"),
   post("river-bet", "River value and bluffs", 1, "Turn and river", 3, "No bet yet on the river. Bet for value, bluff or give up.", { street: [3], facing: "check" }),
   post("turn-probe", "Turn after a checked flop", 0.7, "Turn and river", 2, "Nobody bet the flop. Choose between betting now and checking again.", { street: [2], facing: "check", quiet: true }),
@@ -1277,11 +1276,11 @@ const ALL = [
     { least: 7, live: true, stacks: [100], share: (l) => (l.spot === "vs_limp" ? [0, 0, 1, 1.2, 1.4, 1.6][l.limpers] : l.spot === "squeeze" ? [0, 0.5, 0.8, 1, 1][l.callers] : 0.6) }),
   // The larger opens the charts were trained on, a little over 4 bb: what live tables open to.
   pre("big-opens", "Facing a big open", 0.5, "An open of about four big blinds, as at live tables. Call, 3-bet or fold.", (l) => l.spot === "vs_open", { live: true, stacks: [100], half: true }),
-  { ...post("draws", "Playing draws", 0.5, "Flop", 1, "You have a flush or straight draw on the flop or turn. Bet, call, raise or fold.", { street: [1, 1, 2], facing: "any", pots: ["raised pot"] }), hands: (c, b) => read(c, b).group < 2 && read(c, b).draws.some((x) => x.k !== "backdoor") },
+  { ...post("draws", "Playing draws", 0.5, "Flop", 1, `You have a flush or straight draw on the flop${lateGraded() ? " or turn" : ""}. Bet, call, raise or fold.`, { street: [1, 1, 2], facing: "any", pots: ["raised pot"] }), hands: (c, b) => read(c, b).group < 2 && read(c, b).draws.some((x) => x.k !== "backdoor") },
   pre("blinds", "Blind against blind", 0.9, "Both sides once it folds to the small blind: limps, raises and reraises.", (l) => l.spot === "bvb"),
   post("vs-raise", "Facing a check-raise", 0.7, "Flop", 1, "You bet and got raised.", { street: [1, 1, 2], facing: "raise", pots: ["raised pot", "3-bet pot", "limped pot"] }),
   pre("vs-4bet", "Facing a 4-bet", 0.5, "Your 3-bet got raised. Continue or let it go.", (l) => l.spot === "vs_4bet"),
-  post("4bet-pots", "4-bet pots", 0.35, "Big pots", 1, "Close to all-in already, in and out of position.", { street: [1, 1, 2, 3], facing: "any", pots: ["4-bet pot"] }),
+  post("4bet-pots", "4-bet pots", 0.35, "Big pots", 1, `Close to all-in already${lateGraded() ? "" : ". The flop only"}.`, { street: [1, 1, 2, 3], facing: "any", pots: ["4-bet pot"] }),
   pre("short", "Short stacks", 0.4, "40 and 20 bb deep: opens, defences and shoves.", (l) => !["squeeze", "vs_4bet", "vs_limp", "vs_iso"].includes(l.spot), { stacks: [40, 20] }),
   ...MULTI_DRILLS,
 ];
@@ -1604,7 +1603,7 @@ for (const d of [...ALL, ...LATE]) {
   d.make = d.lines ? (opt = {}) => preflopDeal(d, opt) : (opt = {}) => deal(d, opt);
   if (d.street > 1) Object.defineProperty(d, "ready", { get: () => readyIds().has(d.id) && !usedUp.has(d.id), enumerable: true });
   Object.defineProperty(d, "quick", { get: () => !!d.lines || atOnce(d), enumerable: true });
-  if (SHUT[d.id]) Object.assign(d, { available: false, error: SHUT[d.id] });
+  if (PRE_SHUT[d.id]) Object.assign(d, { available: false, error: PRE_SHUT[d.id] });
   else if (d.least) Object.defineProperty(d, "available", { get: () => bigNow() !== false, enumerable: true }); // unknown until the charts have loaded; make() waits for them
   else if (d.lines) d.available = d.lines.length > 0;
   else if (drillPart(d.id)) {
@@ -1664,6 +1663,8 @@ export const DRILLS = offered();
 export const byName = () => ALL.filter((d) => d.available && !d.marked && (!d.least || bigToo) && !DRILLS.includes(d) && !held(d.id));
 /** After the player has chosen all spots or only sure ones: the list everybody holds is filled again. */
 export const offer = () => void DRILLS.splice(0, DRILLS.length, ...offered());
+/** Drills that are closed for everybody: their `error` says why (trust.js). */
+export const closedDrills = () => [...ALL, ...LATE].filter((d) => closedSay(d.id));
 /** Resolves to whether seven and eight seats can be practised, once DRILLS is complete. */
 export const bigReady = () => bigTables().then(async (ok) => {
   await looseThreeBets();
@@ -1688,7 +1689,7 @@ export function drill(id) {
 
 /* ---------- custom drills ---------- */
 
-export const SPEC_HELP = `A drill spec is JSON. Only name is required; omit what does not matter.
+export const SPEC_HELP = `${lateGraded() ? "" : "Turns and rivers have no grades for now: make no drill with street turn or river, and say so if the player asks for one.\n"}A drill spec is JSON. Only name is required; omit what does not matter.
 name, blurb: short text.
 street: preflop, flop, turn or river.
 hero, villain: lists of seats UTG HJ CO BTN SB BB. hero is the player.

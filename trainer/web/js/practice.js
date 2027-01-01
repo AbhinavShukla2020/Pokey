@@ -55,7 +55,7 @@ import { sizeReason, sizeRows, sizesOffer } from "./size-view.js";
 import { focusOn, testView } from "./retest-view.js";
 import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, whole } from "./practice-open.js";
 import { inFull, pace, playout, withAmount } from "./playout.js";
-import { SURE, onlySure, lateBack } from "./trust.js";
+import { SURE, onlySure, lateBack, lateGraded } from "./trust.js";
 import { MARK_SAY, NO_MARK } from "./how-exact.js";
 import { hasRanges } from "./range-spots.js";
 import { rangeTimes } from "./range-progress.js";
@@ -1084,7 +1084,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     next();
   });
   const toBlind = () => btn(".main", "Hard hands in the big blind", () => go("practice", { drill: "bb-defend" }));
-  const toBoth = () => btn("", "Switch to all streets", () => {
+  const toBoth = () => btn("", lateGraded() ? "Switch to all streets" : "Also deal spots before the flop", () => {
     setSetting("endless", "both");
     changeStreets();
     paintMenu();
@@ -2166,7 +2166,7 @@ function picker(el) {
   const pairs = () => (!noFlops() && !narrow() ? [pairDrill(), betPairDrill()] : []);
 
   const endlessWords = h("span");
-  const sayEndless = () => fill(endlessWords, hardness() === "hard" ? `Hard hands${{ pre: " before the flop", post: " after the flop" }[choice()] || ""}, with a score of their own.` : narrow() ? `Hands of your step, one after another.${{ pre: " Only before the flop.", post: " Only after the flop." }[choice()] || ""}` : { pre: "Only decisions before the flop.", post: "Only flops, turns and rivers." }[choice()] || (all.length < 20 ? "Mixed spots, one after another. They adapt as you play." : "Mixed spots that lean on what you miss most."));
+  const sayEndless = () => fill(endlessWords, hardness() === "hard" ? `Hard hands${{ pre: " before the flop", post: " after the flop" }[choice()] || ""}, with a score of their own.` : narrow() ? `Hands of your step, one after another.${{ pre: " Only before the flop.", post: " Only after the flop." }[choice()] || ""}` : { pre: "Only decisions before the flop.", post: lateGraded() ? "Only flops, turns and rivers." : "Only flops." }[choice()] || (all.length < 20 ? "Mixed spots, one after another. They adapt as you play." : "Mixed spots that lean on what you miss most."));
   sayEndless();
   const testWaits = !narrow() && !skillShut() && !!skillTests().open; // begun and not finished: it does not hide behind a door
   const ways = chooser({ begin, play, row, line, weak, pairs, remover,

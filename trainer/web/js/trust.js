@@ -63,6 +63,9 @@ export const lateSay = (street, facing) => lateVotes(street, facing) ? "We grade
 /** Said once where a player looks for such drills, "" when none is closed. */
 export const lateBack = () => ((t) => t && `We are checking ${t} again. They come back when their grades hold.`)(offNames());
 
+/** Is any turn or river of two players graded? Then lists and buttons speak of all streets, else of the flop. */
+export const lateGraded = () => Object.keys(LATE_PARTS).some((p) => lateState(p) !== "off");
+
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
 export const SURE = new Set(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"].filter((id) => !drillShut(id)));
 /**
@@ -146,6 +149,10 @@ const WHERE = {
 export const aloneSay = (kind) => `${WHERE[kind]}, our charts are only a rough guide. Trained again, our solver often answers differently. So nothing is graded here.`;
 export const aloneShort = (kind) => `${WHERE[kind]} our charts are only a rough guide, so this`;
 export const aloneShut = (kind) => `Closed for now. ${WHERE[kind]}, we do not know the right play well enough to grade yours.`;
+/** Drills before the flop of nothing but such hands. They stay for their names and their old answers; for each, why it is closed. */
+export const PRE_SHUT = { limpers: SEVERAL_SHUT, squeeze: SEVERAL_SHUT, "live-pots": SEVERAL_SHUT, blinds: aloneShut("blinds"), "vs-4bet": aloneShut("four"), short: aloneShut("depth") };
+/** Why a drill is closed, whoever asks for it, or "". */
+export const closedSay = (id) => PRE_SHUT[id] || (drillPart(id) && drillShut(id) ? lateBack() : "");
 /** A line of the lists in seats.js that a drill may deal at 100 bb. Left out too: the cutoff against the button's 3-bet, where only single hands were measured and have a grade. */
 export const canGrade = (line, n = 6) => {
   const l = asSix(line, n);
