@@ -16,7 +16,7 @@ import { SURE, onlySure } from "./trust.js";
 import { noTurn, shutTurn } from "./multiway-lib.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, suggestDrills } from "./leaks.js";
 import { leanOf, leanSay, leanWord } from "./lean.js";
-import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
+import { MIN_SKILL, direction, drillFor, focusProgress, goingSay, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
 import { crowdSay } from "./crowd.js";
 import { GRADES, STREETS, tooFine } from "./model.js";
 import { guessedIn, noLonger, otherRaise, riversKept } from "./guessed-answers.js";
@@ -218,7 +218,8 @@ export async function show(el) {
   /** Starts a drill for a situation: one made to fit, else the drill nearest to it, else the mix. */
   async function practiseSkill(c) {
     const { drill, spec } = drillFor(c);
-    const [fit] = spec && !(playable(drill) && c.pot === "raised" && !c.side) ? await checked([spec, { ...spec, pot: undefined }]) : [];
+    // Reliable spots only: a drill of other pots stands in rather than the right pot with rough answers.
+    const [fit] = spec && !(playable(drill) && c.pot === "raised" && !c.side) ? await checked([spec], true) : [];
     go("practice", fit ? { spec: fit } : playable(drill) ? { drill } : undefined);
   }
   const lessonLink = (c, cls) => lessonNamed(lessonsFor(c), cls);
@@ -238,12 +239,11 @@ export async function show(el) {
     const d = direction(all);
     const early = a.hands < d.need; // direction() says how many it takes
     const score = a.hands >= ENOUGH ? ` So far you score ${a.score} of 100${a.tough ? (a.tough.inAll ? ", nearly all of it on hard spots, where lower is normal" : ", hard spots aside") : ""}. 100 is playing every spot the way the solver does.` : "";
-    const but = a.lean ? ` But it does not show that ${lower(leanSay(a.lean).head)}.` : "";
+    const but = a.lean ? ` What a score cannot show: ${lower(leanSay(a.lean).head)}.` : "";
     const say = d.say === "few" ? (a.hands < ENOUGH ? "Just getting started" : "Too early to say if you are improving")
-      : { up: "You are getting better", down: "Lately it has been harder going", same: "Holding steady" }[d.say];
-    const [now, was] = [Math.round(d.now), Math.round(d.before)];
+      : goingSay(d).head;
     const more = d.say === "few" ? (early ? `You have ${count(a.hands, "spot")}. From about ${d.need} on you will see here if you are getting better.` : "Your latest spots are too unlike the earlier ones to compare them fairly yet.") + score
-      : `Your last ${d.late} spots score ${now} of 100, ${{ up: `up from ${was} on spots just as hard. That is more than luck explains.`, down: `down from ${was} on spots just as hard. A rest or an easier drill may help.`, same: `against ${was} before on spots just as hard. A gap that small can be chance.` }[d.say]}`;
+      : goingSay(d).text;
     return h("div.pg-lead",
       h("div.pg-top", h("h2", say), h("p", more, but), h("div.pg-won", up && wonLine(up.works))),
       ROOM() && over());
@@ -279,7 +279,7 @@ export async function show(el) {
 
   /** Hard and easy spots over time, and what the numbers cost: beside the verdict where there is room, else under All the numbers. */
   function over(steps = trends(all)) {
-    return steps.length > 1 && steps.some((x) => x.hard !== null || x.easy !== null) ? trendChart(steps, ROOM() ? 300 : 190)
+    return steps.length > 1 && steps.some((x) => x.hard !== null || x.easy !== null) ? [trendChart(steps, ROOM() ? 300 : 190), h("p.soft", h("small", "Each dot is few spots, so the lines jump by chance. The words at the top of Progress compare like with like."))]
         : h("div.pg-first", h("p.pg-count", h("b.num", String(a.hands)), h("span", a.hands === 1 ? " spot graded" : " spots graded")), h("p.soft", "The two lines, one for hard spots and one for easy ones, start after about 40 hands."));
   }
   function cost() {
@@ -421,7 +421,7 @@ export async function show(el) {
     });
   }
   const setGoal = (c) => {
-    store.put("meta", "goal", { kind: "goal", situation: c.id, name: c.name, start: Date.now(), from: c.per100, unit: c.unit, place: { id: c.id, street: c.street, pot: c.pot, side: c.side, act: c.act, spot: c.spot } });
+    store.put("meta", "goal", { kind: "goal", situation: c.id, name: c.name, start: Date.now(), from: c.per100, unit: c.unit, ...(c.hard && { hard: true }), place: { id: c.id, street: c.street, pot: c.pot, side: c.side, act: c.act, spot: c.spot } });
     toast("Your goal is set, and this week's plan follows it.");
   };
 
@@ -444,9 +444,9 @@ export async function show(el) {
     const box = h("section");
     const draw = () => {
       const max = allDrills ? 99 : WIDE() ? 9 : 5;
-      fill(box, h("h2", "Every drill you have played"), h("p.soft", "Weakest first, scored out of 100. Tap one to play it."),
+      fill(box, h("h2", "Every drill you have played"), h("p.soft", "Weakest first, scored out of 100 with hard spots left out. Tap one to play it."),
         h("ul.pg-drills", a.byDrill.slice(0, max).map((x) => {
-          const inside = [picture(x.id, all.find((y) => y.d === x.id)?.s), h("span", h("b", x.name), h("small", count(x.n, "spot") + (x.evHands >= 5 ? `, ${(x.evLost / x.evHands).toFixed(2)} bb lost in each` : "") + ((l) => (l ? `, ${leanWord(l)}` : ""))(leanOf(every.filter((y) => y.d === x.id))) + (x.n < 20 ? ", few so far" : ""))),
+          const inside = [picture(x.id, all.find((y) => y.d === x.id)?.s), h("span", h("b", x.name), h("small", count(x.n, "spot") + (x.evHands >= 5 ? `, ${(x.evLost / x.evHands).toFixed(2)} bb lost in each` : "") + ((l) => (l ? `, ${leanWord(l)}` : ""))(leanOf(every.filter((y) => y.d === x.id))) + (x.n < 20 ? ", few so far" : "") + (x.hard ? ", nearly all hard spots, where lower is normal" : ""))),
             ring(x.score / 100, String(x.score), null, `Score ${x.score} out of 100`)];
           return h("li", playable(x.id) ? h("button.pg-drill", { type: "button", onclick: () => go("practice", { drill: x.id }) }, inside) : h("div.pg-drill", inside));
         })),

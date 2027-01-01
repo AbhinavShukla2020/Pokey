@@ -7,7 +7,7 @@
 // The test and its limits are those of gains() in tutor-plan.js, both ways round: the latest chances to go wrong this way against those before, like spots
 // against like (compareSets in patterns.js). There are no others here. `all` comes from flatten() in leaks.js, so old answers count by the rules of today only.
 import { h } from "./util.js";
-import { gainOf } from "./patterns.js";
+import { chancesOf, gainOf } from "./patterns.js";
 import { FAIR, GAIN } from "./tutor-plan.js";
 import { OWN } from "./hand.js";
 
@@ -15,10 +15,22 @@ import { OWN } from "./hand.js";
 export const LATELY = 21;
 const DAY = 864e5;
 
+/**
+ * Somebody who has played for two or three weeks has nothing from before the last three, and would be told "too early" for six weeks. Theirs is the later half of their chances
+ * against the earlier half (at most 60, as everywhere), once there are enough for both sides. One cut by a fixed rule, so there is no picking of a lucky one.
+ */
+function halves(id, all, at) {
+  const t = chancesOf(id, all);
+  if (t.length < 2 * FAIR.n || t.filter((x) => x <= at).length >= FAIR.n) return null;
+  return t[t.length - Math.min(60, Math.floor(t.length / 2)) - 1];
+}
+
 export function thenNow(id, all, now = Date.now()) {
-  const g = gainOf(id, all, now - LATELY * DAY);
+  const at = now - LATELY * DAY;
+  const half = halves(id, all, at);
+  const g = gainOf(id, all, half ?? at);
   if (!g) return null;
-  const out = (say, why = null) => ({ say, why, now: g.now, before: g.before, z: g.z, need: Math.max(0, FAIR.n - g.now.n) });
+  const out = (say, why = null) => ({ say, why, ...(half && { half: true }), now: g.now, before: g.before, z: g.z, need: Math.max(0, FAIR.n - g.now.n) });
   if (g.before.n < FAIR.n) return out("early", "before");
   if (g.now.n < FAIR.n) return out("early", "now");
   if (!(g.share >= FAIR.share)) return out("early", "unlike");
@@ -47,11 +59,11 @@ export function thenSay(leak, x, { own = false } = {}) {
   // Plain counts are shown only where they point the way the fair comparison does.
   const rate = (y) => y.o / Math.max(1, y.n);
   const agree = x.say === "same" || (x.say === "smaller" ? rate(x.now) < rate(x.before) : rate(x.now) > rate(x.before));
-  const counts = agree ? `In ${WEEKS} you went wrong this way ${times(x.now)} when you could have${x.now.n >= 60 ? " (your latest 60 chances)" : ""}, before that ${times(x.before)}.` : `This compares ${WEEKS} with the time before, on spots just as hard.`;
+  const counts = x.half ? (agree ? `In your latest ${x.now.n} chances you went wrong this way ${x.now.o} times, in the ${x.before.n} before ${x.before.o} times.` : "This compares your latest spots of this kind with your first ones, on spots just as hard.") : agree ? `In ${WEEKS} you went wrong this way ${times(x.now)} when you could have${x.now.n >= 60 ? " (your latest 60 chances)" : ""}, before that ${times(x.before)}.` : `This compares ${WEEKS} with the time before, on spots just as hard.`;
   if (x.say === "smaller") return { head: "Smaller than before, and that is sure.", text: `${counts} That is more than luck explains. It is still a leak.`, next: "Keep the rule that got you here, and do not drop it when a hand looks like an exception." };
   if (x.say === "larger") return { head: "Larger than before, and that is sure.", text: `${counts} That is more than bad luck explains.`, next: own ? "Work on this one before the others." : "Work on this one before the others, a few spots a day." };
   if (x.say === "same") return { head: "No clear change.", text: `${counts} A gap like that can be luck, so call it neither better nor worse.`, next: "Say the rule to yourself every time this decision comes up." };
-  if (x.why === "before") return { head: "Too early to say if it changes.", text: `Before ${WEEKS} there ${x.before.n === 1 ? "was one" : `were ${x.before.n || "none"}`} of these ${x.before.n === 1 ? "decision" : "decisions"} in your ${more}. A comparison takes ${FAIR.n}.`, next: "Work on it now. With time the comparison comes by itself." };
+  if (x.why === "before") return { head: "Too early to say if it changes.", text: `Your ${more} hold ${x.before.n + x.now.n} of these decisions so far. A comparison takes ${2 * FAIR.n}, half of them early and half late.`, next: "Work on it now. With time the comparison comes by itself." };
   if (x.why === "now") return { head: "Too early to say if it changes.", text: `In ${WEEKS} you could go wrong this way only ${x.now.n === 1 ? "once" : `${x.now.n} times`}. It takes ${FAIR.n}.`, next: own ? `Bring more hands: ${x.need} more decisions of this kind are needed.` : `Practise this kind of spot: ${x.need} more are needed.` };
   return { head: "Too early to say if it changes.", text: `Your latest spots of this kind are too unlike the earlier ones to compare them fairly.`, next: "Keep practising it. More spots make the two times alike." };
 }

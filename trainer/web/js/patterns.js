@@ -419,6 +419,12 @@ export function gainOf(id, all, at, latest = 60) {
   return { z: c.z, share: c.share, now: c.fell[0], before: c.fell[1] };
 }
 
+/** When each chance to go wrong this way came, oldest first. */
+export function chancesOf(id, all) {
+  const x = finding(id);
+  return x ? all.filter((h) => x.has(h) && traps(h).some((t) => x.kinds.includes(t.kind))).map((h) => h.t) : [];
+}
+
 /** Is a wrong answer one of those a pattern is about? For the order in which missed ideas come back. */
 export function speaksTo(id, h) {
   const x = LIST.find((y) => y.id === id);
