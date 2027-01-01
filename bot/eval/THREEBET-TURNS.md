@@ -100,6 +100,8 @@ D is `bot/data/deep-runs/threebet-agree-2026-12-31`, OUT a new folder beside it.
 
 ## Result, January 1, 2027: stays closed
 
+*Later the same day: part of this was a fault of the scripts, and most grades on turns were lost because one voter had nothing to say. See `THREEBET-TURNS-2.md`.*
+
 Stage 1 (choosing) ran on all 40 turns, 320 solves, none given up, in about ten minutes. No step met the limits for any part, so `rule.json` has nothing to judge, stage 2 and 3 are not run, and 3-bet pots end with the flop.
 
 ```

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Solves the turns and rivers of THREEBET-TURNS.md, one at a time: queue.py choose|judge --out DIR --flops SOLVES --lock LOCK [--threads 5]
+"""Solves the turns and rivers of THREEBET-TURNS-2.md, one at a time: queue.py choose|judge --out DIR --flops SOLVES --lock LOCK [--threads 5]
 
-choose: the 40 turns whose flops have all their solves. judge: the 96 that decide; refused until rule.json is here, which judge.py writes from the first 40.
+choose: the 40 turns whose flops have all their solves. judge: the 96 that decide; refused until rule-2.json is here, which judge.py writes from the first 40.
 SOLVES: folder of POT_SOURCE-FLOP.bin (threebet-agree). A turn whose flop is not solved yet with a source waits, the next goes first; at the end it says what is lacking and stops.
 LOCK: the file "lock" beside the queue.py that solves the flops. It is held while this runs, so the two never run together. --wait: wait for it, otherwise stop when it is taken.
 DIR/ID.SOURCE.json.gz is a result; what is there is skipped. DIR/log.jsonl has every attempt, DIR/status.json what runs now. After two failures a job is given up. Nothing is deleted.
@@ -128,8 +128,12 @@ def solve(id, source):
 def main():
     with open(os.path.join(HERE, "test.json")) as f:
         spots = [x for x in json.load(f) if x["set"] == a.set]
-    if a.set == "judge" and not os.path.exists(os.path.join(HERE, "rule.json")):
-        sys.exit("rule.json is not there: first `choose`, then judge.py choose, then commit the rule")
+    if a.set == "judge" and not os.path.exists(os.path.join(HERE, "rule-2.json")):
+        sys.exit("rule-2.json is not there: first `choose`, then judge.py choose, then commit the rule")
+    if a.set == "judge":
+        with open(os.path.join(HERE, "rule-2.json")) as f:
+            if json.load(f)["turn"] is None:
+                sys.exit("no step was good enough for the turn: this ends here, and the 96 turns stay unsolved")
     jobs = [(x, s) for x in spots for s in SOURCES]
     if not a.dry:
         if not os.path.isfile(a.lock):

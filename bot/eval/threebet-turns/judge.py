@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The verdict of THREEBET-TURNS.md: judge.py choose|judge DIR [--rule FILE]   DIR: what queue.py wrote.
+"""The verdict of THREEBET-TURNS-2.md: judge.py choose|judge DIR [--rule FILE] [--first]   DIR: what queue.py wrote. --first: by the rules of THREEBET-TURNS.md, whose result and rule.json stay as they are.
 
-choose: counts the 40 turns by each step of LADDER and writes rule.json, {turn, open, facing: the first step that keeps a third to spare, or null}. Commit it before judging.
+choose: counts the 40 turns by each step of LADDER and writes rule-2.json, {turn, open, facing: the first step that keeps a third to spare, or null}. Commit it before judging.
 judge:  counts the other 96 by that rule, once. Every flop counts alike, and its turns alike. Nothing to count is never a zero.
 Turned: a grade that is not true by the judge. Large: turned, and the two are 2.5% of the pot or more apart. False: "wrong" that is not. Graded: of all plays. Unseen: grades a judge cannot check (the hand is not there, or under 1% go that way).
 """
@@ -15,8 +15,10 @@ JUDGES = {"turn": RANGES + ["finer"], "open": RANGES + ["finerA", "finerB"], "fa
 LADDER = [
     {"often": 0.15, "near": 0.005, "behind": {2: 0.03, 3: 0.03}},
     {"often": 0.15, "near": 0, "behind": {2: 0.04, 3: 0.06}},
+    {"often": 0.30, "near": 0, "behind": {2: 0.04, 3: 0.06}},
     {"often": 0.30, "near": 0, "behind": {2: 0.06, 3: 0.12}},
 ]
+SPEAK = 3  # so many of the four voters have to have the hand and go this way; those who do all have to agree
 NEAR, OFTEN, LARGE, RARE, GONE = 0.005, 0.15, 0.025, 0.05, 0.01
 LIMIT = {"turned": 1.5, "large": 0.3, "false": 10.0, "graded": 40.0, "unseen": 10.0}
 SPARE = {"turned": 1.0, "large": 0.2, "false": 6.7, "graded": 40.0, "unseen": 10.0}
@@ -39,7 +41,8 @@ def error(l):
 
 def graded(x, votes, step, street):
     """1 right, 0 wrong, None no grade. `votes`: the same play in the voters' solves, None where one has nothing to say."""
-    if x[MARK] < 0 or None in votes:
+    votes = [v for v in votes if v is not None]
+    if x[MARK] < 0 or len(votes) < SPEAK:
         return None
     if x[MARK] == 1:
         return 1 if all(v[TOP] or v[F] >= step["often"] or v[LOSS] < step["near"] for v in votes) else None
@@ -128,7 +131,7 @@ def main(job, folder, rule_file):
     spots = [x for x in json.loads((HERE / "test.json").read_text()) if x["set"] == job]
     if job == "choose":
         if rule_file.exists():
-            sys.exit("rule.json is there already: a rule is chosen once")
+            sys.exit(f"{rule_file.name} is there already: a rule is chosen once")
         rule, lacking = {}, []
         for part in JUDGES:
             rule[part] = None
@@ -142,7 +145,7 @@ def main(job, folder, rule_file):
         if lacking:
             sys.exit(f"no rule yet, {len(lacking)} turns are not done: {' '.join(lacking)}")
         rule_file.write_text(json.dumps(rule) + "\n")
-        print("rule.json:", json.dumps(rule), "(steps counted from 0; null: stays closed and is not judged)")
+        print(f"{rule_file.name}:", json.dumps(rule), "(steps counted from 0; null: stays closed and is not judged)")
         return
     rule = json.loads(rule_file.read_text())
     passed = {}
@@ -162,8 +165,13 @@ def main(job, folder, rule_file):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
+    name = "rule-2.json"
+    if "--first" in args:
+        args.remove("--first")
+        name, SPEAK = "rule.json", 4
+        del LADDER[2]
     at = args.index("--rule") if "--rule" in args else None
-    file = pathlib.Path(args[at + 1]) if at is not None else HERE / "rule.json"
+    file = pathlib.Path(args[at + 1]) if at is not None else HERE / name
     if at is not None:
         del args[at:at + 2]
     if len(args) != 2 or args[0] not in LEAST_FLOPS:
