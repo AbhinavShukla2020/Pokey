@@ -125,7 +125,7 @@ export const HANDS = {
 /** Every other kind of play is graded as an error (model.js), and the hand itself is not a mix. */
 export function plain(q) {
   // An all-in for many pots is neither right nor wrong (deepOnes in model.js), so it does not stand among the wrong ones.
-  return q.acts.every((a, i) => KIND(a) === q.kind || ((g) => g.score < 100 && !g.deep)(grade(q.d, i)));
+  return q.acts.every((a, i) => KIND(a) === q.kind || ((g) => g.score < 100 && !g.deep)(grade(q.d, i, { raw: true })));
 }
 
 /**
@@ -164,7 +164,7 @@ export async function askLate(src, { used, rnd, want, kinds = {} }) {
   const ok = clearHands(n).filter((h) => HANDS[src.hands || "all"](read(COMBOS[h.c], n.board)));
   for (const k of want) for (const h of ok.filter((h) => h.kind === k).sort(() => rnd() - 0.5)) {
     const q = askPost(n, h);
-    if (q && !used.has(q.id) && plain(q) && q.acts.some((a, i) => KIND(a) === q.kind && grade(q.d, i).score === 100)) return q; // nor is it the only right one
+    if (q && !used.has(q.id) && plain(q) && q.acts.some((a, i) => KIND(a) === q.kind && grade(q.d, i, { raw: true }).score === 100)) return q; // nor is it the only right one
   }
   return null;
 }
@@ -197,7 +197,7 @@ export async function airOn({ tree, v, steps, n }) {
   }).sort((a, b) => a.on - b.on || a.c - b.c);
 }
 /** Is one of the plays an all-in for many pots, which nobody can judge (deepOnes in model.js)? */
-const unsettled = (q) => q.acts.some((a, i) => KIND(a) !== q.kind && grade(q.d, i).deep);
+const unsettled = (q) => q.acts.some((a, i) => KIND(a) !== q.kind && grade(q.d, i, { raw: true }).deep);
 /** Two hands with nothing on the same river: one the solver bets, one it gives up. */
 async function askTwo(got, used, rnd) {
   const { n } = got;
@@ -246,7 +246,7 @@ function askSize(got, is, used, rnd, want) {
   for (const { h, other } of found.sort(() => rnd() - 0.5).sort((a, b) => (bigger(b) === want) - (bigger(a) === want))) {
     const id = `${n.id}|size|${h.c}`;
     const q = !used.has(id) && askPost(n, { ...h, kind: "up" });
-    if (!q || grade(q.d, best).score < 100 || !(grade(q.d, other).score < 100) || grade(q.d, other).grade === "unsure") continue;
+    if (!q || grade(q.d, best, { raw: true }).score < 100 || !(grade(q.d, other, { raw: true }).score < 100) || grade(q.d, other, { raw: true }).grade === "unsure") continue;
     const two = [best, other].sort((a, b) => n.acts[a].to - n.acts[b].to);
     const cards = q.d.hero.cards;
     return {

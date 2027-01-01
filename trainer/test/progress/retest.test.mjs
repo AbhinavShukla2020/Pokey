@@ -1,5 +1,6 @@
 // The re-test of a weakness: what it asks, when it is offered, and what it takes to be told "better". The limits
 // themselves were set with run.mjs on simulated players over six weeks; here are the rules around them. A few seconds.
+import "../core/late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import "../core/dom.mjs";

@@ -1,6 +1,7 @@
 // What the app says a player has, against the engine's own evaluation (strength() of the dealer, which a test in
 // test/play holds to the engine). Every kind of board, the ones with a pair, two pair, three or four of a kind, a
 // straight, a flush or a full house of their own above all.
+import "../core/late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import "./dom.mjs";

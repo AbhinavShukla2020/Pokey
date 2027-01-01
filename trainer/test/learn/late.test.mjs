@@ -1,6 +1,7 @@
 // node --test trainer/test/learn/late.test.mjs
 // The lessons on the turn and the river: their rules were measured on what is in the app now, on enough spots, and a few of those
 // spots solved again say the same; their questions are new each time, clear by the app's own grading, and about the lesson's subject.
+import "../core/late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

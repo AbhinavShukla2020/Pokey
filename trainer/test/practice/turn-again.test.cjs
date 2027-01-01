@@ -6,6 +6,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  await ctx.addInitScript(() => (globalThis.pokeyLate = "on")); // its turns and rivers are looked at with their grades, also while trust.js holds those back
   // The real library, cut down to two flops of one pot.
   await ctx.route("**/data/flops/index.json", async (r) => {
     const l = await (await r.fetch()).json();

@@ -8,6 +8,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.addInitScript(() => (globalThis.pokeyLate = "on")); // its turns and rivers are looked at with their grades, also while trust.js holds those back
   await fake(ctx, url);
   const p = await ctx.newPage();
   const errs = [];

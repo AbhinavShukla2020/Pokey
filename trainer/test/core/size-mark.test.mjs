@@ -1,4 +1,5 @@
 // Play and size of a bet, each with its own verdict (web/js/size-mark.js): what is marked, what it counts for, and what is kept.
+import "../core/late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };

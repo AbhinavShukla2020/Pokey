@@ -1,5 +1,6 @@
 // 4-bet pots graded only where several solutions agree: of those only the cutoff against the button passed its test (bot/eval/FOURBET-AGREE.md). Here: what ships, the gate of the drill beside that on
 // 3-bet pots, and how seldom such a pot comes. What both drills have in common is in threebet-agree.test.mjs. Each state of the file needs a page of its own, so the file runs itself again with CASE set.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

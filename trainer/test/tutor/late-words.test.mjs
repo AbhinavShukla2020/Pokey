@@ -1,6 +1,7 @@
 // The built-in words under hands of turns and rivers solved ahead (web/data/late), the ones Practice deals most: every sentence after every answer is held against the stored solution
 // (claims.mjs, plain-claims.mjs), and each kind of false sentence once found there stays out.
 //   HANDS=20 SEED=5 node test/tutor/late-words.test.mjs   more hands per drill, others
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { C, TIPS, beatable, dealt, faults, judge, load, seldom, settledPrice, show, stop, texts } from "./dealt-words.mjs";

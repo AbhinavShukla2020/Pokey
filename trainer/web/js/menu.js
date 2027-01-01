@@ -9,6 +9,8 @@
 //
 // Turns and rivers are solved exactly on the device, from the ranges a flop ends with. So what follows a poor flop is not used either.
 
+import { openerShut } from "./trust.js";
+
 /** Study's sizes until the player chooses others: three bets and a raise on every street, on stacks of any depth. All-in comes on top when it is near. */
 export const MENU = Object.freeze({ flopBet: [0.33, 0.75, 1.3], flopRaise: [0.75], turnBet: [0.5, 1, 1.5], turnRaise: [0.75], riverBet: [0.33, 0.75, 1.3], riverRaise: [0.75] });
 
@@ -82,14 +84,18 @@ export const leadFromKey = (key) => {
   return line ? leadFromLine(line.split("-")) : leadFrom(/^([a-z]+-[a-z]+)-(?:[2-9TJQKA][cdhs]){3}$/.exec(k)?.[1]);
 };
 /**
- * Pots whose flop has no grade at all, neither right nor wrong, until more is known: they missed a limit that was written down before. Study shows the solution and says so (SHUT_SAY in model.js).
+ * Pots whose flop has no grade at all, neither right nor wrong, until more is known. Those of one raise and the big blind's call go by FLOP_OPENERS in trust.js. The rest missed a limit that was written down before. Study shows the solution and says so (SHUT_SAY in model.js).
  * hj-bb3: the hijack raises, the big blind 3-bets, the hijack calls. On its one flop that another solver worked out, 0.44% of the marks were wrong at a large cost (limit 0.3%), all of them on raises that the
  * solution almost never makes (31 December 2026, bot/eval/OUTSIDE-CHECK.md, sixth part). Turns and rivers of the pot were not part of that and keep their grades.
  */
 const SHUT = new Set(["hj-bb3"]);
-export const shutPot = (match) => SHUT.has(match);
+export const shutPot = (match) => SHUT.has(match) || openerShut(/^([a-z]+)-bb5?$/.exec(match)?.[1]); // "bb5": after a raise to 5 bb
 /** The same for the betting before the flop, tokens as in wrongFromLine(). */
 export const shutLine = (line) => {
+  // One raise, and only the big blind, who is last, called. Counted from the end, so that it holds for every table size.
+  const up = line.findIndex((t) => t !== "f");
+  const from = line.length - 1 - up;
+  if (up >= 0 && from >= 2 && from <= 5 && /^r/.test(line[up]) && line.at(-1) === "c" && line.slice(up + 1, -1).every((t) => t === "f")) return openerShut({ 5: "utg", 4: "hj", 3: "co", 2: "btn" }[from]);
   const more = line.length - 7;
   return more >= 0 && more < 3 && line.slice(0, more).every((t) => t === "f") && /^f r([\d.]+) f f f r[\d.]+ c$/.test(line.slice(more).join(" ")) && +line[more + 1].slice(1) <= 3.5;
 };
@@ -99,6 +105,8 @@ export const shutKey = (key) => {
   const [, line] = /^f:([^:]+):100(?:x\d)?:/.exec(k) || [];
   return line ? shutLine(line.split("-")) : shutPot(/^([a-z]+-[a-z]+\d*)-(?:[2-9TJQKA][cdhs]){3}$/.exec(k)?.[1]);
 };
+/** Is it one that lost its grade with its opener, and not one of a 3-bet pot, which had none before? */
+export const openerKey = (key) => shutKey(key) && ((k) => !/^[a-z]+-bb3-/.test(k) && (k.split(":")[1] || "").split("-").filter((t) => /^r/.test(t)).length < 2)(String(key).replace(/^play-/, ""));
 /**
  * Is the size of a bet right on a stored flop? A mark of its own, beside that for betting at all, which it never changes. Plan, rule and counts: bot/eval/SIZE-FLOP.md.
  *   Wrong: a size the hand gives under 15% of its bets, at least TOO_BIG of the pot behind its best size, and that is a smaller one. A bet that is too small is never called wrong: that did not hold.

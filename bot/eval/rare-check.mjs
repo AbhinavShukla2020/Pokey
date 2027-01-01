@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 const web = new URL("../../trainer/", import.meta.url);
 const { install, nested, rng, stopWorkers } = await import(new URL("test/core/shim.mjs", web));
 globalThis.pokeyAllSpots = false;
+globalThis.pokeyLate ??= "on"; // hands are chosen by what the solution itself says, also while LATE_PARTS in trust.js gives no grades
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 install({ library: "bare" });
 nested.cores = +(process.env.CORES || 2);

@@ -12,6 +12,7 @@ import { bb, sum } from "./util.js";
 import { GRADES, counts, order } from "./model.js";
 import { bigNow } from "./seats.js";
 import { sizedFor } from "./size-mark.js";
+import { lateBack } from "./trust.js";
 import { alive, inBB, token } from "./dealer.js";
 
 const judged = (x) => x.state === "graded" && !x.hint && counts(x.grade);
@@ -101,7 +102,7 @@ export function sessionOf(t, k, { gain = (x) => `${bb(x)} bb`, cost = gain } = {
   const right = t.graded - off;
   const money = [t.won > 0 ? "You won" : t.won < 0 ? "You lost" : "You broke even", t.won ? ` ${gain(Math.abs(t.won))}` : "", ` over ${s(t.hands, "hand")}. `,
     t.hands < 100 ? "Over so few hands that is nearly all luck, good or bad." : k && Math.abs(k.rate) <= k.swing ? "Luck alone moves a sample this size by more than that, so it proves nothing yet." : "That is more than luck alone usually explains."].join("");
-  if (!t.graded) return { money, play: "No decision could be judged, so nothing can be said about how you played." };
+  if (!t.graded) return { money, play: "None of your decisions could be judged, so this says nothing about how well you played." };
   const share = right / t.graded;
   const gave = t.evLost >= 0.05 ? ` The wrong ones gave up about ${cost(t.evLost)} where the cost is known.` : "";
   const few = t.graded < 20;
@@ -111,6 +112,9 @@ export function sessionOf(t, k, { gain = (x) => `${bb(x)} bb`, cost = gain } = {
         : t.won > 0 ? "You won in spite of how you played. Do not take the result as proof." : "That is a lot of mistakes. Work on them before you play for more.";
   return { money, play: `${right} of ${s(t.graded, "judged decision")} ${right === 1 ? "was" : "were"} right.${gave} ${sum_}` };
 }
+
+/** Once for the whole session, and not on every hand: why some decisions have no grade. */
+export const leftSay = (t) => `${s(t.ungraded, "decision")} got no grade. ${[t.rough && `Before the flop nothing is graded with limpers or callers in, blind against blind, after most re-raises, or with very short or deep stacks: our charts are only a rough guide there.`, !(t.rough >= t.ungraded) && (lateBack() ? "After it, turns, rivers and many flops get no grade while we check those again." : t.rough ? "For the rest we have no exact answer." : "We have no exact answer there.")].filter(Boolean).join(" ")}`;
 
 /* ---------- My hands ---------- */
 

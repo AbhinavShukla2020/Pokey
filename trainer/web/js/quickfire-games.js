@@ -194,7 +194,7 @@ function ruleOf(n, flop, exact, whose = "") {
   return `${say}, ${far(x)}.`;
 }
 
-const RFI = [2, 3, 4, 5, 0];
+const RFI = [2, 3, 4, 5]; // not the small blind: its chart is too rough to call an answer right (aloneIn in trust.js)
 const openLine = (seat) => Array(order(6).indexOf(seat)).fill("f");
 export const playFreq = (pf, k) => {
   const f = pf.acts.findIndex((a) => a.t === "f");
@@ -699,7 +699,7 @@ async function rangesGame(level, env) {
     kind: "choice", key: `${seat} ${k}`, seat, cls: k, freq: f[k], either, ask: `${name}: ${upWord(all[at]).toLowerCase()} ${className(k)}, or fold?`,
     note: seat === 2 ? "6-max, 100 bb. You are first to act." : "6-max, 100 bb. Everyone before you folded.", hands: [{ who: name, cards }],
     options: [{ text: "Fold", key: "f" }, { text: upWord(all[at]), key: "r" }], answer: f[k] >= 0.5 ? 1 : 0,
-    why: `${either ? "A mixed hand, so either is fine. " : ""}${freq.every((x) => x[k] >= 0.995) ? "The solver plays it from every seat." : freq.every((x) => x[k] < 0.005) && !RFI.some((_, i) => turned(i)) ? "The solver folds it from every seat." : `The solver plays it: ${RFI.map((s, i) => [s, i]).filter(([, i]) => !turned(i)).map(([s, i]) => `${SEATS[6][s]} ${p0(freq[i][k])}`).join(", ")}.`}`,
+    why: `${either ? "A mixed hand, so either is fine. " : ""}${freq.every((x) => x[k] >= 0.995) ? "The solver plays it from every one of these seats." : freq.every((x) => x[k] < 0.005) && !RFI.some((_, i) => turned(i)) ? "The solver folds it from every one of these seats." : `The solver plays it: ${RFI.map((s, i) => [s, i]).filter(([, i]) => !turned(i)).map(([s, i]) => `${SEATS[6][s]} ${p0(freq[i][k])}`).join(", ")}.`}`,
     tip: `${name} plays ${p1(shareOf(f) * 100)} of all hands here.`,
   };
 }

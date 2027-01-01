@@ -14,6 +14,7 @@ import { dueFor, overcome, resultsOf } from "./retest.js";
 import { topic, topicOfDrill, topicOfSpot } from "./tutor-topics.js";
 import { combo, classOf, className, prettyAll } from "./cards.js";
 import { STREETS, readPreKey } from "./model.js";
+import { lateOwn } from "./trust.js";
 
 export const WEEK = 7 * 864e5;
 const HANDS = 20;
@@ -152,7 +153,7 @@ export function makePlan({ analysis: a, sessions, whole = false, closers = null,
     steps.push(play("drill", drill, { text: `Play ${HANDS} spots of ${t.name}`, sub: "In one go or in parts. Those in today's session count too" }));
     const act = lead?.l.focus?.act;
     const close = [...(CLOSER[t.id] || []).filter((x) => !x.act || x.act === act).map((x) => x.id), ...t.drills].find((id) => id !== drill && (drills?.has(id) || closers?.has(id)));
-    const street = whole && WHOLE[t.id];
+    const street = whole && !(WHOLE[t.id] === 2 && !lateOwn("turn")) && WHOLE[t.id];
     if (close) steps.push(play("closer", close, { text: closers?.get?.(close) ? `Play ${HANDS} spots of "${closers.get(close)}"` : `Play ${HANDS} spots on one part of it`, sub: "One kind of decision, again and again" }));
     if (street) steps.push({ id: "range", kind: "range", street, text: `Play the whole range on ${RANGES} ${street === 2 ? "turns" : "flops"}`, sub: "Not one hand but all of them: which bet, which wait?", goal: RANGES, min: 10, go: ["range", { street }] });
     if (!close && !street) steps.push(play("again", drill, { from: HANDS, text: `${HANDS} more on another day`, sub: "What still works after a night's sleep is what you know" }));

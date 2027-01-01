@@ -1,4 +1,5 @@
 // An all-in on a river for more than two and a half pots: one called right is uncertain, one called wrong is graded, and no other play is wrong only because of it.
+import "../core/late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import "./shim.mjs";

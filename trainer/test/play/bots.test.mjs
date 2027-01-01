@@ -1,4 +1,5 @@
 // node --test "trainer/test/play/*.test.mjs"   Bots stay legal and honest; the player's decisions get sound grades.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { deal, act, alive, legal, pot, publicLog, fromToken, shuffled, toChips, finalStacks } from "../../web/js/dealer.js";
@@ -307,7 +308,7 @@ test("a raise far from the charts' size grades the choice to raise; after a huge
   const spot = async (before, seat, cards, word) => {
     const holes = Array.from({ length: 6 }, () => [null, null]);
     holes[seat] = parse(cards);
-    const h = deal(Array(6).fill(15000), { deck: stacked(holes, []) });
+    const h = deal(Array(6).fill(14000), { deck: stacked(holes, []) }); // deeper than that nothing is graded (test/practice/alone.test.mjs)
     before.forEach((a) => act(h, a));
     const g = table(h, seat);
     const x = bot.note(g, word);

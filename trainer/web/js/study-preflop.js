@@ -14,11 +14,11 @@ import { mixFill, rangeGrid } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, onlyRow, readLine, resolve, sameLine, seg, shade, share, spotName, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
 import { go, icon } from "./app.js";
-import { CHECKED_RAISES, severalIn, usualRaise } from "./trust.js";
+import { CHECKED_RAISES, aloneIn, severalIn, usualRaise } from "./trust.js";
 import { unit } from "./setup.js";
 import { BORROWED, beforeLojack, borrowed, tighter } from "./seats.js";
 import { eitherWay, mixSaid, openSay, saidShare, turnedSay } from "./close-opens.js";
-import { sayUp } from "./bb-exact.js";
+import { againstSmallBlind, recordsFor, sayUp } from "./bb-exact.js";
 import { settings } from "./settings.js";
 import { explains } from "./study-explain.js";
 import { chartShape, notHere } from "./waiting.js";
@@ -50,6 +50,13 @@ const tableName = (n) => TABLES.find(([k]) => k === n)[1];
 
 let own = 0; // the table size chosen in "How you play", once taken over
 let state = { players: 6, stack: 100, line: ["f", "f", "f"], at: 3, k: null, seat: null, focus: null };
+
+/** Can any hand have a grade at this decision? Against the button's 3-bet only the cutoff's measured hands have one. */
+const gradedAt = (line, { players, stack }) => {
+  if (severalIn(line, players) || againstSmallBlind(line, players, stack)) return false;
+  const kind = aloneIn(line, players, stack);
+  return !kind || (kind === "three" && !!recordsFor(line, players, [stack]));
+};
 
 export async function show(el, opt, ctx) {
   if (opt.mine) return (await import("./pre-own.js")).show(el, opt, ctx);
@@ -201,7 +208,7 @@ export async function show(el, opt, ctx) {
   };
 
   /** Why an answer is rougher than others, in the words of the tutor and the walks; "" for the usual lines. */
-  const loose = (line) => roughness({ k: "hand", s: 0, entry: { line, players: state.players } });
+  const loose = (line) => roughness({ k: "hand", s: 0, entry: { line, players: state.players, stack: state.stack } });
 
   /** What has to be read before the chart, and so stands over it: {lent, rough}, each a sentence or "". */
   function over(pf) {
@@ -271,7 +278,7 @@ export async function show(el, opt, ctx) {
             : `${w > 0.995 ? `Every ${className(k)} gets here.` : `${pct(w, w < 0.1 ? 1 : 0)} of ${names[me]}'s ${className(k)} gets here, the rest was played another way.`}${pf.worth ? ` EV in ${evIn()} from here on, estimated by playing the hand out many times.` : ""}`));
     };
     const ask = h("div.wrap.wk-links");
-    const drawAsk = () => fill(ask, tutorLink(async () => (seat === me ? says.told : (x) => x)(await topic(pf, line, state.k ?? undefined)), state.k === null ? "Ask the tutor" : `Ask about ${className(state.k)}`), ok && !severalIn(line, state.players) && h("button.btn.small.quiz-start", { type: "button", onclick: quiz }, "Quiz me here"), drillLink(!lent && drillFor(line, state)),
+    const drawAsk = () => fill(ask, tutorLink(async () => (seat === me ? says.told : (x) => x)(await topic(pf, line, state.k ?? undefined)), state.k === null ? "Ask the tutor" : `Ask about ${className(state.k)}`), ok && gradedAt(line, state) && h("button.btn.small.quiz-start", { type: "button", onclick: quiz }, "Quiz me here"), drillLink(!lent && drillFor(line, state)),
       onSheet(line) >= 0 && h("button.btn.small", { type: "button", onclick: () => go("opening", { seat: onSheet(line), from: "study" }) }, "Opening hands on one page"), bySeat(line) && h("button.btn.small", { type: "button", onclick: () => ctx.open("preflop", { seats: bySeat(line), to: usualRaise(line, state.players, state.stack) || undefined, k: state.k ?? undefined }) }, "Every seat on one chart"));
     /** The part of pre-seats.js this decision stands in, if any. */
     function bySeat(l) { return onSheet(l) >= 0 ? "open" : CHECKED_RAISES.includes(usualRaise(l, state.players, state.stack)) ? "bb" : null; }
@@ -514,7 +521,7 @@ function drillFor(line, s) {
   const spot = raises === 0 ? (calls ? "vs_limp" : hero === 1 ? null : "rfi")
     : raises === 1 ? (acted ? null : calls ? "squeeze" : "vs_open")
     : acted && !calls ? { 2: "vs_3bet", 3: "vs_4bet" }[raises] : null;
-  if (!spot) return null;
+  if (!spot || !gradedAt(line, s)) return null; // a drill without grades would teach nothing
   const spec = { name: `${spotName(line, s.players)}${s.players === 6 ? "" : `, ${s.players} seats`}${s.stack === 100 ? "" : `, ${s.stack} bb`}`, street: "preflop", hero: [names[hero]], spots: [spot], stacks: [s.stack], ...(s.players !== 6 && { seats: s.players }) };
   if (last !== null && spot !== "squeeze") spec.villain = [names[last]];
   return spec;

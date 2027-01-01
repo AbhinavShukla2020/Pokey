@@ -1,4 +1,5 @@
 // node --test trainer/test/practice/history.test.mjs   A stored answer opened again is about the action that was taken.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { install, stopWorkers } from "../core/shim.mjs";

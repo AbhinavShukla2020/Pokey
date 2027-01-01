@@ -51,7 +51,7 @@ const ok = (x, t) => { if (!x) bad++; console.log(x ? "ok  " : "FAIL", t); };
     ]) {
       const p = await (await b.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" })).newPage();
       p.on("pageerror", (e) => ok(false, `${kind}: ${what}: ${e.message}`));
-      await p.addInitScript(() => (window.pokeyLong = 1500));
+      await p.addInitScript(() => { window.pokeyLong = 1500; window.pokeyLate = "on"; });
       await p.route(file, () => {});
       try {
         await p.goto(url, { waitUntil: "commit" });
