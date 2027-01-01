@@ -4,7 +4,7 @@
 // with a percent sign, or a word the player may not know. Called by claims.mjs and pre-claims.mjs for every choice of every decision.
 import fs from "node:fs";
 import { cards as C, load, model } from "./app.mjs";
-import { ALONE, aloneIs } from "./alone-claims.mjs";
+import { ALONE, aloneIs, SINCE, sinceIs } from "./alone-claims.mjs";
 import { OFF_LATE, offHere, ungraded } from "./off-claims.mjs";
 import * as pre from "./pre-rules.mjs";
 import { afterLead } from "./after-lead.mjs";
@@ -1682,7 +1682,7 @@ function run(rules, text, ...how) {
   const does = /^Our chart most often (folds|checks|calls|raises) (\S+) here\.$/.exec(text);
   if (does) return { kind: "plain: what our chart does without a grade", ok: !how[1].street && isHand(does[2], how[1]) && does[1].startsWith(model.kindOf(how[1].acts[model.mainOf(how[1])])) && !how[1].acts.some((_, i) => model.counts(model.grade(how[1], i))), text };
   if (ALONE.test(text)) return { kind: "plain: a grade that rests on our chart alone", ok: aloneIs(text, how[1]), text };
-  if (/^Trained again, our solver often answers differently\.$|^So nothing is graded here\.$/.test(text)) return { kind: "plain: nothing is graded before the flop", ok: !how[1].street && !how[1].acts.some((_, i) => model.counts(model.grade(how[1], i))), text };
+  if (SINCE.test(text) || text === "So nothing is graded here.") return { kind: "plain: nothing is graded before the flop", ok: !how[1].street && (!SINCE.test(text) || sinceIs(text, how[1])) && !how[1].acts.some((_, i) => model.counts(model.grade(how[1], i))), text };
   if (/^Our small blind raises an odd mix of hands/.test(text)) return { kind: "plain: an odd raiser", ok: how[1].line?.length >= 5 && how[1].line.slice(0, -1).every((t) => t === "f") && /^r/.test(how[1].line.at(-1)) && how[1].line.length === how[1].seats.length - 1, text };
   const wrong = WRONG.exec(text);
   if (wrong) return { kind: "plain: the verdict", ok: calledWrong(wrong, how[1], how.at(-1)), text };

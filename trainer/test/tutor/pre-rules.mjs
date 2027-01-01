@@ -1,6 +1,6 @@
 // The sentences web/js/preflop-why.js can write, each with the check that it is so. See pre-claims.mjs.
 import { cards as C, load, model } from "./app.mjs";
-import { aloneIs } from "./alone-claims.mjs";
+import { aloneIs, SINCE, sinceIs } from "./alone-claims.mjs";
 import { DOES_HERE, doesHere, ungraded } from "./off-claims.mjs";
 import { UNPROVEN, OLD, OLD_TIPS } from "./pre-claims-old.mjs";
 
@@ -35,7 +35,7 @@ export const LINES = [
   }],
   ["another raise than those checked: uncertain", /^Take this answer as uncertain\. We checked the big blind's answers for raises to 2, 2\.5 and 3 bb, not for this size, so take the chart as a rough guide here\.$/, (m, t, d) => !d.street && d.line.length === d.seats.length - 1 && d.line.filter((x) => x !== "f").length === 1 && !["r2", "r2.5", "r3"].some((x) => d.line.includes(x))],
   ["a limper or a caller: uncertain", /^Take this answer as uncertain\. With a limper or a caller in the pot before the flop, our charts are only a rough guide\. Trained again, our solver often answers differently\. So nothing is graded here\.$/, (m, t, d) => !d.street && d.line.includes("c") && d.line.findIndex((x) => x !== "f") !== d.seats.length - 2],
-  ["a grade that rests on our chart alone: uncertain", /^Take this answer as uncertain\. ((?:With stacks|At a table of two|For the small blind|Blind against blind|Against this 3-bet|With a raise and a 3-bet|After a 4-bet)[^.]*\.) Trained again, our solver often answers differently\. So nothing is graded here\.$/, (m, t, d) => aloneIs(m[1], d)],
+  ["a grade that rests on our chart alone: uncertain", /^Take this answer as uncertain\. ([^.]*(?:3\.5[^.]*)?, our charts are only a rough guide\.) ([^.]*\.) So nothing is graded here\.$/, (m, t, d) => aloneIs(m[1], d) && SINCE.test(m[2]) && sinceIs(m[2], d)],
   ["an odd raiser: uncertain", /^Take this answer as uncertain\. Our small blind raises an odd mix of hands, so take the chart as a rough guide here\.$/, (m, t, d) => !d.street && d.line.length === d.seats.length - 1 && d.line.slice(0, -1).every((x) => x === "f") && /^r/.test(d.line.at(-1))],
   ["rough chart: uncertain", /^Take this answer as uncertain\. Training seldom/, (m, t, d) => disorder(d.view) > 0.1],
   ["folds would pay, yet it folds: uncertain", /^Take this answer as uncertain\. On these charts/, (m, t) => t.does === "f" && same(m.input, t.raise.fold, t.raise.need) && t.raise.fold > t.raise.need],

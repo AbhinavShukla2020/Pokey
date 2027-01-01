@@ -12,7 +12,7 @@
 //   treeOf(plan, record)     {plain, shifted}: two trees that begin with the solved flop, one with strong hands held back
 //   ruled(d, i, d2, i2)      the grade by the rule, or none with the reason in `own`
 import { COMBOS, combo, name } from "./cards.js";
-import { counts, grade, isAggro, offLine } from "./model.js";
+import { counts, grade, isAggro, isLate, offLine } from "./model.js";
 import { alive, inBB, strength } from "./dealer.js";
 import { follow, money } from "./hand.js";
 import { chartPreflop } from "./engine.js";
@@ -252,6 +252,7 @@ const WHY = {
 };
 /** The grade of play `i`, with `d2` and `i2` the same decision behind the shifted flop. A grade without a verdict has `own`, the reason in words. */
 export function ruled(d, i, d2, i2) {
+  if (isLate(d)) return grade(d, i); // no grades on this street for now, and that is the reason to give
   const [a, b] = [mark(d, i), d2 && i2 >= 0 ? mark(d2, i2) : { m: null, why: "shift" }];
   if (a.m !== null && a.m === b.m) return a.g;
   return { grade: "unsure", loss: null, share: null, score: 100, own: WHY[a.m === null ? a.why : b.why === "rare" ? "rare" : "shift"] };

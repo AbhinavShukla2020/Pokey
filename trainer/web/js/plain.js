@@ -2009,6 +2009,7 @@ function preWords(d, i, opt) {
   const foldsToo = fold >= 0 && grade(d, fold).score >= 100;
   const out = (text0, rules, text = foldsToo ? text0.replace(", so a fold would give up too much", "") : text0) => say(join([wrong && !THOUGHT.test(slip) && slip.length + text.length > (d.wide ? 250 : 340) ? wrong || slip.replace(/^This hand is on the edge.*/, "") : slip, text]), rules);
   const doubt = (why, rules = PRE_RULES.odd) => say(`Take this answer as uncertain. ${why}`, rules);
+  const open = (why) => ({ text: `Take this answer as uncertain. ${why}`, tip: "", code: x.code }); // no rule to take along
   // Without a grade: what our chart does, and the one thing that is so with any starting hands.
   const holds = (why) => join([why, `Our chart most often ${{ fold: "folds", check: "checks", call: "calls", raise: "raises" }[kind]} ${hand} here.`, d.toCall > 0 && !m.first ? `${priced(d)}, whatever they hold.` : ""]);
   const all = m.first || m.behind.length || m.inn.length ? "the others" : m.foe;
@@ -2017,8 +2018,8 @@ function preWords(d, i, opt) {
       const mine = /mostly plays/.test(x.lead);
       return doubt(`Our chart ${mine ? "plays" : "folds"} ${hand} but ${mine ? "folds" : "plays"} ${className(m.odd)}, and that makes no sense side by side. It is a gap in the training, not a lesson.`);
     }
-    case "several in": return doubt(holds(SEVERAL_SAY), PRE_RULES.fold.slice(0, 1));
-    case "alone": return doubt(holds(aloneSay(aloneOf(d))), PRE_RULES.fold.slice(0, 1));
+    case "several in": return open(holds(SEVERAL_SAY));
+    case "alone": return open(holds(aloneSay(aloneOf(d))));
     case "3-bet in doubt": return doubt(`A chart mostly 3-bets ${hand} here, but that probably earns less, and what is best instead is not known.`, PRE_RULES.fold.slice(0, 1));
     case "other size": return doubt("We checked the big blind's answers for raises to 2, 2.5 and 3 bb, not for this size, so take the chart as a rough guide.", PRE_RULES.fold.slice(0, 1));
     case "odd raiser": return doubt("Our small blind raises an odd mix of hands, so take the chart as a rough guide.", PRE_RULES.fold.slice(0, 1));

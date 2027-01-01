@@ -1,4 +1,5 @@
 // Whole ranges judged by the value they give up: node --test trainer/test/range/score.test.mjs   With FLOPS=<folder with id.bin and index.json> on some of those flops as well.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { library } from "./flops.mjs";
