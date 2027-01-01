@@ -11,7 +11,7 @@ import { day, h, fill, toast, troubleSay } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { LENGTH, compare, dayName, picksOf, shareText, unpack } from "./challenge.js";
-import { isHardHand, openHand, tenFor, tenOf } from "./challenge-deal.js";
+import { goneOf, isHardHand, openHand, tenFor, tenOf } from "./challenge-deal.js";
 import { btn, copyBox, handRow, many, missed, runHands, saver, styles } from "./challenge-view.js";
 import { isLast, online } from "./challenge-card.js";
 import { isBeginner, simple as sizeless } from "./beginner.js";
@@ -55,8 +55,10 @@ export function startDaily10(el, { words, review, keep, exit }) {
     page(quit, h("div.tz-body", h("p.tz-lead", { role: "status" }, "Opening today's hands")));
     const mine = turn;
     let ten;
+    let gone10 = [];
     try {
       ten = await tenOf(d);
+      if (ten) gone10 = await goneOf(ten.hands);
     } catch (e) {
       if (!gone && mine === turn) page(quit, h("div.tz-body", h("h2", "The hands did not open"), h("p", { role: "alert" }, troubleSay(e)), h("div.tz-go", e.newer ? btn(".main", "Load the page again", () => (window.pokeyLoad || (() => location.reload()))((x) => toast(x))) : btn(".main", "Try again", front))));
       return;
@@ -65,14 +67,17 @@ export function startDaily10(el, { words, review, keep, exit }) {
     // One that was begun before midnight may still be finished.
     const late = docs().find((x) => x.day < d && !x.end && x.hands.length && Date.now() - new Date(`${x.day}T12:00`) < 1.5 * DAY);
     const old = earlier(d);
+    const fit = LENGTH - gone10.length;
+    const left = doc ? LENGTH - new Set([...doc.hands.map((x) => x.q), ...gone10]).size : fit;
     page(quit, h("div.tz-body",
       late && h("section.cg-in", h("h2", `${dayName(late.day)} is not finished`), h("p", `${many(toGo(late), "hand")} to go. It still counts for that day.`), h("div.tz-go", btn("", "Finish it", () => play(late)))),
       ten || doc ? [
-        h("p.tz-lead", doc ? `${dayName(d)}: ${many(toGo(doc), "hand")} to go.` : `Ten hands for ${dayName(d)}, the same for everybody.`),
-        h("ul.tz-facts", h("li", h("b", "One go."), " What you answer stands, and you see what was right after the tenth hand."), h("li", h("b", sizeless() ? "No bet sizes." : "You pick the bet size"), sizeless() ? " Practice is set to \u201cAction only\u201d. Choose \u201cExact sizes\u201d in its settings to pick them here too." : " where there is a choice. It has a verdict of its own where the solver can tell, and is not part of the score."), h("li", h("b", "New at midnight."), " Your own midnight, where you are. Hands you have begun can be finished after it."),
+        h("p.tz-lead", doc ? `${dayName(d)}: ${many(left, "hand")} to go.` : `${fit === LENGTH ? "Ten hands" : many(fit, "hand")} for ${dayName(d)}, the same for everybody.`),
+        gone10.length > 0 && fit > 0 && h("p", { role: "note" }, `Today has fewer than ten hands: we are checking our grades for the others again, so they are left out.`),
+        h("ul.tz-facts", h("li", h("b", "One go."), " What you answer stands, and you see what was right after the last hand."), h("li", h("b", sizeless() ? "No bet sizes." : "You pick the bet size"), sizeless() ? " Practice is set to \u201cAction only\u201d. Choose \u201cExact sizes\u201d in its settings to pick them here too." : " where there is a choice. It has a verdict of its own where the solver can tell, and is not part of the score."), h("li", h("b", "New at midnight."), " Your own midnight, where you are. Hands you have begun can be finished after it."),
           h("li", h("b", "Not in your averages."), " It is a game to compare. What Pokey wants you to practise is in Today's session."),
           online() && h("li", h("b", "Others here see your answers"), " to these ten once they have played them too, and you see theirs.")),
-        h("div.tz-go", btn(".main", doc ? "Go on" : "Play the ten hands", () => play(doc || newDoc(ten)))),
+        h("div.tz-go", btn(".main", doc ? "Go on" : fit === LENGTH ? "Play the ten hands" : `Play ${many(fit, "hand")}`, () => play(doc || newDoc(ten)))),
       ] : h("section", h("h2", "No hands for today"), h("p", "The hands of the daily challenge are written ahead, and this version of Pokey has none for this day. Everything else works as before: Today's session picks what you need most, and Endless goes on for as long as you like."),
         h("div.tz-go", btn(".main", "Today's session", () => go("practice", { mode: "daily" })), isBeginner() ? btn("", "Endless practice", endless) : btn("", "Endless, hard hands", () => (setSetting("hardness", "hard"), endless()))),
         !isBeginner() && h("p.soft", "Hard stays on until you set it back to Adapts, in Practice.")),
@@ -90,12 +95,15 @@ export function startDaily10(el, { words, review, keep, exit }) {
     halt();
     const mine = turn;
     let ten = null;
+    let none = [];
     try {
       ten = await tenFor(doc);
+      none = await goneOf(ten.hands);
     } catch (e) {
       return toast(e.message);
     }
     if (gone || mine !== turn) return;
+    doc.hands = [...doc.hands, ...none.filter((q) => !doc.hands.some((x) => x.q === q)).map((q) => ({ q, out: true }))];
     save(doc);
     table = runHands({ el, title: NAME, doc, save, words, open: (q, how) => openHand(ten.hands[q], { ...how, streets: ten.streets(q) }), isHard: (d) => isHardHand(d, "all"), sizes: !sizeless(), onStop: front, onEnd: () => {
       doc.end ||= Date.now();

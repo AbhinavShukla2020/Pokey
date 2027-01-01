@@ -10,6 +10,7 @@ import { card, cardRow, tableTop } from "./table.js";
 import { settings } from "./settings.js";
 import { motif, ring } from "./motif.js";
 import { newsLine } from "./news.js";
+import { recountNote } from "./recount.js";
 import { common, going, nextUp, session } from "./next.js";
 import { skipCheck } from "./check.js";
 import { onlySure } from "./trust.js";
@@ -136,7 +137,7 @@ async function plan(el, alive, quick, setup, after) {
   // One next step, then the doors. What the week is about stands between the two; while there is no plan a line at the end says how it goes. Both lead to Progress.
   fill(el, head(up.session, act?.today ?? 0, up.focus && how),
     challengeNews(), // while a friend waits, the news under it is not shown (home.css)
-    newsLine(),
+    recountNote() || newsLine(),
     tonight(),
     asking() && setup(),
     lead(first),

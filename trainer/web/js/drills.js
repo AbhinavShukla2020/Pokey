@@ -1676,6 +1676,8 @@ const offered = () => ALL.filter((d) => d.available && (!d.least || bigToo) && (
 export const DRILLS = offered();
 /** Drills that open only when the player asks for one by name: the solver is less sure of their spots (trust.js). */
 export const byName = () => ALL.filter((d) => d.available && !d.marked && (!d.least || bigToo) && !DRILLS.includes(d) && !held(d.id));
+/** Ids of the drills that are closed because their grades did not pass a check. Others can be missing for a moment, until their list is here. */
+export const closed = () => new Set(ALL.filter((d) => !d.available && d.error).map((d) => d.id));
 /** After the player has chosen all spots or only sure ones: the list everybody holds is filled again. */
 export const offer = () => void DRILLS.splice(0, DRILLS.length, ...offered());
 /** Resolves to whether seven and eight seats can be practised, once DRILLS is complete. */
