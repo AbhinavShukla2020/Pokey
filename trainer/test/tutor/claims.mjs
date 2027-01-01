@@ -3,6 +3,7 @@
 //   FLOPS=<sample folder of claims-sample.mjs> node trainer/test/tutor/claims.mjs [why | false | why-all | KIND] [every nth decision]
 // Nothing here is taken from the code that writes the sentences. A sentence that fits no kind counts as "unknown",
 // so a new claim cannot come in without a check.
+import { DOES_HERE, doesHere, OFF_FLOP, OFF_LATE, offHere, ungraded } from "./off-claims.mjs";
 import { asCall } from "./as-call.mjs";
 import { afterLead } from "./after-lead.mjs";
 import fs from "node:fs";
@@ -243,6 +244,9 @@ export const REASONS = [
     return say(most === t.does && rest !== most && d.acts.some((a) => kind(a) === rest) && (t.gap > 0) === !!m[1] && (!m[1] || m[9] === m[3]) && near(Math.abs(t.gap) * t.pot, +(m[2] ?? m[6]), 0.011) && Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (m[8] ? unsettled(t.gap, d) : m[7] ? d.street === 1 && Math.max(t.gap, d.view.agree && t.picked !== undefined ? (Math.max(...d.ev) - d.ev[t.picked]) / t.pot : 0) >= OFF(d) - 1e-6 && (torn(t, d, rest) || t.gap < ((/^A/.test(m[7]) ? d.view.lead : d.view.wrong) || 0) + 1e-6) : Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
   DEEP_SAID,
+  // A whole kind without grades: told from the street and the bet, and by asking for the grade of every play.
+  ["no grades on this street", OFF_LATE, (m, t, d) => say(offHere(m, d))],
+  ["no grades on this flop", OFF_FLOP, (m, t, d) => say(d.street === 1 && ungraded(d))],
   ["solutions differ", /^Other good preflop ranges could change this answer\. So take it as uncertain\./, (m, t, d, b) => {
     const l = figs(m.input.replace(m[0], ""));
     return say(openRanges(d, t.picked) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
@@ -284,6 +288,7 @@ export const REASONS = [
   ["only choice", /^There is no other choice/, () => T],
 ];
 export const LINES = [
+  ["what our solution does, without a grade", DOES_HERE, (m, t, d) => say(doesHere(m, t, d))],
   DEEP_SAID,
   // More equity than the price asks for, and folding is still normal: it has to say what a call gets back.
   ["equity is not all won", /^(?:Why fold, then\?|Folding is still normal, (\d+)% of the time:|More equity than the price asks for does not settle it:) [Ee]quity is not all won\. (You act first and more|More) bets can follow: with those counted, a call gets back about (\d+)% of the pot, and it needs (\d+)%\.$/, (m, t, d) => {
@@ -357,7 +362,7 @@ export const TIPS = [
   ["rule: better with our ranges", /^The solver's choice does better with our ranges\. With other good ranges that can change/, (m, t, d) => say((!!d.view.agree && model.voted(d, t.picked) === 0 && (d.ev[t.at] - d.ev[t.picked]) / t.pot >= OFF(d) - 1e-6) || ["f", "x", "c", "r"].some((k) => k !== t.does && torn(t, d, k) && (d.ev[t.at] - Math.max(...d.ev.filter((_, j) => kind(d.acts[j]) === k))) / t.pot >= OFF(d) - 1e-6))],
   ["rule: a lean teaches nothing", /^Where two choices are this close/, (m, t, d) => say(Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (Math.abs(t.gap) < 2 * OFF(d) + 1e-6 || (d.view.close > 0 && t.gap < Math.max(d.view.wrong || 0, d.view.lead || 0) + 1e-6)))],
   ["rule: the price settles it", /^When the price and your hand settle a call by a wide margin/, (m, t, d) => say(!!settledPrice(t, d))],
-  ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => say(t.gap < -t.noise || openRanges(d, t.picked) || seldom(d) || afterLead(d) || model.deepOnes(d).length > 0)],
+  ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => say(ungraded(d) || t.gap < -t.noise || openRanges(d, t.picked) || seldom(d) || afterLead(d) || model.deepOnes(d).length > 0)],
   ["rule: the idea first, then the size", /^First decide whether to (bet|raise), then how much/, (m, t, d) => {
     const g = /is worth ([\d.]+) bb more than/.exec(m.input);
     const rest = Math.max(...d.ev.filter((_, i) => !model.isAggro(d.acts[i])));
