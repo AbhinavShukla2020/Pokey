@@ -351,6 +351,40 @@ export function patterns(all, weights = new Map(), gone = new Map()) {
   return { found: found.sort((a, b) => (b.sure === "sure") - (a.sure === "sure") || b.weight - a.weight), fixed: once };
 }
 
+/** What a hunch may be about, after the flop: {id of LIST: the drills to deal more of}. */
+const HUNCHES = {
+  "facing-fold-river": ["river-call"], "facing-call-river": ["river-call"], "facing-fold-turn": ["turn-defence"], "facing-call-turn": ["turn-defence"],
+  "bluff-check": ["river-bet", "turn-barrel", "turn-probe"], "value-check": ["river-bet", "turn-barrel"], "first-raise-river": ["river-bet"],
+};
+/**
+ * What the mix should try next, before there is a sign: {id, drills} or null. Rivers solved ahead are mostly exceptions, which say nothing about a habit at a table and are left out above, so a player who folds every river
+ * was dealt some two hundred hands before the mix turned there. Here they count, held against how often this player goes wrong on hands as tempting elsewhere, and little is asked for. So it is often wrong, and never told
+ * to anybody: it only says which kind of spot to deal more of, not which answer.
+ */
+export function hunch(all) {
+  const list = all.slice(-300).flatMap(seenAs);
+  const whole = tally(list);
+  let best = null;
+  for (const x of LIST) {
+    if (!HUNCHES[x.id]) continue;
+    const mine = list.filter((t) => x.kinds.includes(t.kind) && x.has(t.p)).slice(-40);
+    if (mine.length < 5) continue;
+    const at = against(mine, usual(whole, tally(mine)));
+    if ((at.o >= 3 ? at.z >= HUNCH.z : at.o === 2 && at.z >= HUNCH.two) && at.more >= HUNCH.more && (!best || at.z > best.z)) best = { id: x.id, drills: HUNCHES[x.id], z: at.z };
+  }
+  return best;
+}
+const HUNCH = { z: 1.3, two: 1.6, more: 0.15 };
+const sightings = new WeakMap(); // answer -> its traps, exceptions included
+function seenAs(h) {
+  if (!sightings.has(h)) {
+    const x = h.od ? { ...h, od: undefined } : h;
+    const p = placeOf(x);
+    sightings.set(h, p.pre ? [] : traps(x, true).map((t) => ({ ...t, p })));
+  }
+  return sightings.get(h);
+}
+
 /* ---------- like with like ---------- */
 
 /** Which traps may be compared: the same wrong action, in the same kind of place, at about the same price. */

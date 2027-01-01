@@ -24,10 +24,15 @@ test("a name is the same in all suits, and another one for another flop, turn or
 });
 
 test("of the turns only one kind is new: that kind comes, and never an old one", async () => {
+  // What is dealt counts as had from then on, so a flop may run out of threes: only then may an old turn come.
+  const had = new Set();
   for (let i = 0; i < 6; i++) {
     const d = await turns4.make({ turns: { size: 1, has: (k) => added(k) !== "3" } });
-    assert.equal(D.turnName(dealt(d)).length, 14);
-    assert.equal(added(D.turnName(dealt(d))), "3", dealt(d));
+    const [b, k] = [dealt(d), D.turnName(dealt(d))];
+    assert.equal(k.length, 14);
+    const left = [..."shdc"].filter((x) => !b.slice(0, 6).includes(`3${x}`)).map((x) => D.turnName(`${b.slice(0, 6)}3${x}`)).filter((x) => !had.has(x));
+    assert.ok(added(k) === "3" || (i && !left.length), b);
+    had.add(k);
   }
 });
 
