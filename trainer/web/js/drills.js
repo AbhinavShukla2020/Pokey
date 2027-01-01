@@ -567,13 +567,15 @@ export const turnName = (board) => canon(board.slice(0, 6)) + canon(board.slice(
 /** Is the way to this flop one the solver is sure of? Told at six seats where that can be done, since the rule is about those. */
 const sureFlop = (e) => ((x) => sureLine(x.line, { n: x.players, flop: true, stack: depthOf(x) }))(tellAt({ who: "", seats: [], ...e }, 6) || e);
 /** Is it one whose verdicts several solutions agree on (agree.js)? */
-const agreedFlop = (e) => hasAgreed(e.base || e.id);
+export const agreedFlop = (e) => hasAgreed(e.base || e.id);
 /** A flop after a 3-bet that may be called with too many hands. Where the verdicts come from several solutions, that is settled. */
 const looseFlop = (e) => loosely(e.line, e.players) && !agreedFlop(e);
 /** The same for a drill: that on 3-bet pots goes by those, all others by the way to the flop. */
 const sureFor = (d, e) => sureFlop(e) || (d.id === THREE && SURE.has(THREE) && agreedFlop(e));
 /** May this hand be asked about? Where several solutions have to agree, they have to on the play the solver makes most: else there would be no right answer. */
 const askable = (v, h) => !v.agree || h.agree?.[KIND(v.acts[mainPlay({ acts: v.acts, freq: h.freq })])] === 1;
+/** Has this hand a right answer there? */
+const rightAt = (v, c) => ((h) => !!h && askable(v, h))(v.at(c));
 /** Which side raised last before the flop: 0 out of position, 1 in position, null in a limped pot. */
 function aggressor(e) {
   const p = e.seats.indexOf(raiserOf(e));
@@ -828,22 +830,24 @@ function looksAt(entry, v, list, whole = false) {
 /**
  * What a stored flop asks of every hand at the first real decision of player `p`, for who picks hands before they are dealt (whole-hand.js): [{c, w: how often it is there, bad: {check, bet, call,
  * fold, raise}: points lost by the best play of that kind, where it is graded, best: the right kind, hard, trivial (as in habits.js), check: how surely the first check comes, steps: the way there}]. The one out of position checks first, the other one checks or bets a
- * size the solver uses at least 15% of the time. Read from the stored flop: nothing is solved.
+ * size the solver uses at least 15% of the time. Read from the stored flop: nothing is solved. `lead`: the one out of position reraised, so whether it bets is a question too, and the other one mostly faces a bet: both are in the list.
  */
-export async function flopAsks(entry, p) {
+export async function flopAsks(entry, p, lead = false) {
   const tree = await bookOf(entry);
   const root = await solved(tree, [], {});
   const x = root.acts.findIndex((a) => a.t === "x");
   if (x < 0 || root.next(x) !== "node") return [];
   const second = await solved(tree, [x], {});
-  const at = p !== root.player ? [[[x], second]] : await Promise.all(second.acts.flatMap((a, i) => (isAggro(a) && second.mix[i] >= 0.15 && second.next(i) === "node" ? [solved(tree, [x, i], {}).then((v) => [[x, i], v])] : [])));
+  const bets = (v, steps) => Promise.all(v.acts.flatMap((a, i) => (isAggro(a) && v.mix[i] >= 0.15 && v.next(i) === "node" ? [solved(tree, [...steps, i], {}).then((y) => [[...steps, i], y])] : [])));
+  const at = p !== root.player ? [[[x], second], ...(lead ? await bets(root, []) : [])] : [...(lead ? [[[], root]] : []), ...(await bets(second, [x]))];
   const out = [];
   for (const [steps, v] of at) {
     const top = Math.max(...v.reach[p]);
     for (const [c, h] of v.hands) {
       if (!(v.reach[p][c] > top * 0.05)) continue;
       // The one out of position: how surely the first check is no question, for the whole range and for this hand.
-      const check = p === root.player ? Math.min(root.mix[x], root.at(c)?.freq[x] ?? 0) : 1;
+      const check = p === root.player && steps.length ? Math.min(root.mix[x], root.at(c)?.freq[x] ?? 0) : 1;
+      if (lead && p === root.player && steps.length && !rightAt(root, c)) continue;
       const [look, d] = looksAt(entry, v, [[c, h]], true)[0];
       const bad = {};
       for (const g of byKind(d)) {
@@ -2050,7 +2054,8 @@ async function alike(a, opt) {
  *   state while the player is to act: {decision}
  *   state at the end: {over: "fold"|"showdown", won 0..1, pot, rake, net (after rake), villain: [cards], seat, board, stacks, trail}
  */
-/** `cards`: the player's own two, with `entry` and `hero`; it fails with `out` where they never get to this flop. `fair`: the next card and the opponent's play come as they fall, none picked for a harder decision. */
+/** `cards`: the player's own two, with `entry` and `hero`; it fails with `out` where they never get to this flop. `fair`: the next card and the opponent's play come as they fall, none picked for a harder decision.
+ * `ends`: the hand ends on the flop (agree.js): {over: "card"} where a turn would come, with `why` where it ends before that: "rare" after a play the solver hardly makes, "split" where the player's next decision has no right answer. */
 export async function fullHand(opt = {}) {
   await opened;
   await tableKnown();
@@ -2077,7 +2082,7 @@ export async function fullHand(opt = {}) {
   const hc = given >= 0 ? given : draw(Array.from(root.reach[p], (w, c) => (COMBOS[c].some((x) => root.board.includes(x)) ? 0 : w)));
   // `via`: the other player holds a hand that plays this way, as often as each of them does, and does play so: {steps, i: their play at the end of them}.
   const from2 = opt.via && (await solved(tree, opt.via.steps, how));
-  const hand = playFrom(entry, p, hc, root, opt.fair, opt.via && { ...opt.via, node: from2, keen: 1 }, opt.late);
+  const hand = playFrom(entry, p, hc, root, opt.fair, opt.via && { ...opt.via, node: from2, keen: 1 }, opt.late, opt.ends);
   await hand.begin(opt.onProgress);
   return hand;
 }
@@ -2086,9 +2091,9 @@ export async function fullHand(opt = {}) {
  * follows the solver's own play, as between the later streets. A turn, a river or a flop more than half done that is being solved for later
  * is finished first. Any other flop begins again afterwards: the answer would have stopped it anyway.
  */
-export function playOn(d, fair = false, late = false) {
+export function playOn(d, fair = false, late = false, ends = false) {
   if (!d.entry || d.proxy || d.street < 1) return null;
-  const hand = playFrom(d.entry, d.view.player, combo(...d.hero.cards), d.view, fair, null, late);
+  const hand = playFrom(d.entry, d.view.player, combo(...d.hero.cards), d.view, fair, null, late, ends);
   hand.state = { decision: d, steps: d.path, w: { node: d.view, trail: d.trail, tree: d.tree, local: d.steps } };
   return hand;
 }
@@ -2109,7 +2114,7 @@ function askOf(d) {
   return { sure, right: kindOf(d.acts[mainPlay(d)]), trap: sure && byKind(d).some((g) => ((x) => counts(x) && x.score < 100)(grade(d, g.i, { simple: true }))) };
 }
 /** A hand in progress. `at` is the node the opponent's cards are dealt from. */
-function playFrom(entry, p, hc, at, fair = false, via = null, late = false) {
+function playFrom(entry, p, hc, at, fair = false, via = null, late = false, ends = false) {
   const mine = [...COMBOS[hc]].reverse();
   const dead = [...at.board, ...mine];
   /** A hand of theirs that gets to `n` and, with `k`, plays that way there. None of `not` in it. */
@@ -2166,9 +2171,12 @@ function playFrom(entry, p, hc, at, fair = false, via = null, late = false) {
       if (i !== null) {
         const next = w.node.next(i);
         if (next === "fold" || next === "show") return finish(w.node, i, w.trail, foe);
+        if (ends && next === "card") return { over: "card" };
+        if (ends && (w.node.mix[i] < RARE || !w.tree.has([...w.local, i]))) return { over: "card", why: "rare" };
         steps = [...steps, i, ...(next === "card" ? [name(run[w.node.street - 1])] : [])];
       }
       w = await walk(entry, steps, p, hc, how);
+      if (ends && w.node.player === p && !rightAt(w.node, hc)) return { over: "card", why: "split" };
       if (w.node.player === p) return { decision: withLook(await postDecision(entry, steps, mine, w, { drill: "full-hand" })), steps, w, foe };
       // The opponent leaves out lines the solver almost never takes, since its answers to them are poor.
       const all = w.node.at(foe)?.freq || w.node.mix;

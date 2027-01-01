@@ -12,11 +12,12 @@
 //   * plain folds are thinned until FOLDS of the hands are ones to fold. Some have to stay: with none, whoever plays everything would be right before the flop
 //   * of the raises that everybody folds to only WALKS are shown
 //   * the button faces a 3-bet more often than at a table when it holds a hand whose answer was measured (THREES)
+//   * pots with a 3-bet go on only to the flops in data/agree.json, only to decisions with a right answer there, and end on the flop. DEEP of the hands are chosen for one, from its flop backwards (reraised)
 //   * the flop is often one where the raiser has something to decide (TELLS). The turn and the river come as they fall
 //   * on Hard most hands are chosen from their flop backwards (PLAN), and the big blind is not asked to check where the solver checks with everything
 // A hand that got here by a mistake is played on as long as the solver has it in its range on that flop. After a play the solver hardly makes it goes on with one that the solver does make
 // (goesOn in hand-line.js): `state.went` = {d, i, on} says which, and `state.turned` that the result is not the player's own any more.
-import { bookOfPre, flopAsks, flops, fullHand, playOn, preflopSpot, sureEntry, withLook } from "./drills.js";
+import { agreedFlop, bookOfPre, flopAsks, flops, fullHand, playOn, preflopSpot, sureEntry, withLook } from "./drills.js";
 import { byShare, canon, depthOf, recolour, tellAt } from "./flop-pool.js";
 import { COMBOS, className, classCombos, classOf, classSize, parse } from "./cards.js";
 import { openingChart, preKey, preOpt, readPreKey } from "./seats.js";
@@ -24,16 +25,23 @@ import { goesOn } from "./hand-line.js";
 import { sharpBets } from "./hands.js";
 import { mayDeal } from "./bb-exact.js";
 import { checkedThree, onlySure } from "./trust.js";
-import { SEATS, counts, grade, isAggro } from "./model.js";
+import { narrow } from "./beginner.js";
+import { SEATS, byKind, counts, grade, isAggro } from "./model.js";
 import { draw, pick, sum } from "./util.js";
 
 export const FOLDS = 0.2;
 export const WALKS = 0.05;
 /**
- * Pots with a 3-bet stop before their flop: none of them passed the test of bot/eval/pot-trust.md. The button's answer to the 3-bet itself was measured, for some hands
+ * Most pots with a 3-bet stop before their flop (bot/eval/pot-trust.md); those in agree.js go on to it. The button's answer to the 3-bet itself was measured, for some hands
  * (mayDeal). When it holds one of those, so often a blind 3-bets: more often than at a table, for these are the big pots there is a sure answer for.
  */
 export const THREES = 0.4;
+/** So many of the hands are chosen to come to a flop after a 3-bet: the big blind's own, or one the button calls. At a table it is far fewer. */
+export const DEEP = 0.15;
+/** Of those where the button is reraised so many are hands to fold to it: with none, calling would always be right. They end there. */
+export const LAY = 0.4;
+/** A hand goes on to such a flop only if the solver plays it that way before the flop at least this often. */
+export const REAL = 0.2;
 const SIZE = 2.5;
 const NAME = "full-hand";
 /** On Hard: how many flops are looked at for a first decision that most simple rules get wrong. */
@@ -58,6 +66,11 @@ export const OFF = {
   gap: "Your play was right, but our solved flops were made without this hand, so there is no reliable answer from here.",
   // bot/eval/pot-trust.md: 4.65% of the grades turn around in such pots, 1.5% is the most we allow.
   three: "This pot was raised twice before the flop, and our answers after such a flop failed our own test: about one grade in twenty would be wrong.",
+  flop: "In a pot with a 3-bet our answers hold for the flop only, not for the turn and the river.",
+  split: "The other player acts, and your next decision on this flop is one our solutions do not agree on. So it is not asked.",
+  seldom: "The solver seldom plays this hand this way, so there is no reliable answer for the flop that would follow.",
+  four: "The other player raises once more. We have no reliable answers after that.",
+  up: "You raise once more. We have no reliable answers after that.",
   odd: "There is no reliable solution for what follows this play before the flop.",
   lost: "The solver could not follow this line any further.",
 };
@@ -84,6 +97,8 @@ function wrong(d, bet) {
   const l = d.acts.map((a, i) => ({ a, i })).filter(({ a }) => (bet ? isAggro(a) && !a.allin : a.t === "x"));
   return l.length > 0 && l.every(({ i }) => ((g) => counts(g) && g.score < 100)(grade(d, i)));
 }
+/** Is another kind of play surely wrong here? */
+const trap = (d) => byKind(d).some((g) => ((y) => counts(y) && y.score < 100)(grade(d, g.i)));
 /** How the hand comes to the player: one of the sheet's pages, by the charts. */
 async function comeTo(pages, n) {
   for (let go = 0; go < 400; go++) {
@@ -215,14 +230,75 @@ async function backwards(pages, n, had, avoid) {
     });
     if (!sum(w)) continue;
     const x = asks[draw(w)];
-    // One change of suits for the flop and the hand together. Where two of them give the same flop, either will do.
-    const turns = [];
-    const made = recolour(entry, Math.random, (f) => turns.push(f));
-    const turn = turns.find((f) => same(parse(entry.board).map(f)) === same(parse(made.board)));
+    const [made, turn] = inSuits(entry); // one change of suits for the flop and the hand together
     const via = x.steps.length > 1 ? { steps: x.steps.slice(0, 1), i: x.steps[1] } : { steps: [], i: x.steps[0] };
     return { page, cards: [...COMBOS[x.c]].reverse().map(turn), plan: { line: entry.line.map(String), entry: made, via } };
   }
   return null;
+}
+const metName = (seat, board, k) => `${seat}|${canon(board)}|${className(k)}`;
+const met = new Set(); // flops after a 3-bet with the kind of hand that was held there, in this visit: none is chosen twice
+/** A hand that comes to a flop after a 3-bet, from that flop backwards, like backwards(). Nothing is solved: pots, flops and verdicts are those of agree.js, and before the flop it is the play the charts make most. */
+async function reraised(pages, n, had, avoid, hard) {
+  const all = flops().filter(agreedFlop).map((e) => tellAt(e, n)).filter((e) => e && depthOf(e) === 100);
+  const late = new Set(had.slice(-12).map((b) => canon(b.slice(-6))));
+  const ways = all.flatMap((e) => {
+    const first = e.line.findIndex((t) => t !== "f");
+    const own = pages.find((s) => s.line.join(" ") === e.line.slice(0, n - 1).join(" ")); // the big blind reraises
+    const theirs = checkedThree(e.line.slice(0, -1), n) && pages.find((s) => s.line.join(" ") === e.line.slice(0, first).join(" ")); // the button calls a reraise
+    return [own && e.line[n - 1][0] === "r" && { e, page: own, seat: 1 }, theirs && { e, page: theirs, seat: first + 2 }].filter(Boolean);
+  });
+  for (let go = 0; go < 8 && ways.length; go++) {
+    const seat = pick([1, n - 1]);
+    const own = ways.filter((x) => x.seat === seat && !late.has(canon(x.e.board)));
+    const e = own.length && byShare(own, { of: (x) => x.e });
+    if (!e) continue;
+    const { page } = e;
+    const line = e.e.line.map(String);
+    const steps = seat === 1 ? [line.slice(0, n - 1)] : [page.line, line.slice(0, -1)];
+    const plays = await Promise.all(steps.map(async (l, k) => playsOf(l, line[l.length], n, k ? null : page)));
+    if (seat !== 1 && Math.random() < LAY) {
+      const [l, k0] = [line.slice(0, -1), (c) => `f|${l.join(" ")}|${className(classOf(...COMBOS[c]))}`];
+      const lays = await playsOf(l, "f", n);
+      const fold = COMBOS.map((_, c) => c).filter((c) => plays[0](c) && lays(c));
+      let some = fold.filter((c) => !met.has(k0(c)));
+      if (!some.length) (fold.forEach((c) => met.delete(k0(c))), (some = fold));
+      if (!some.length) continue;
+      const c = pick(some);
+      met.add(k0(c));
+      return { page, cards: [...COMBOS[c]].reverse(), plan: { line: [...l, "f"], three: true } };
+    }
+    const asks = await flopAsks(e.e, e.e.seats.indexOf(seat), true).catch(() => []);
+    const name = (c) => metName(seat, e.e.board, classOf(...COMBOS[c]));
+    const fits = asks.filter((x) => x.bad[x.best] === 0 && plays.every((f) => f(x.c)) && (!hard || (x.hard && !x.trivial)));
+    let some = fits.filter((x) => !met.has(name(x.c)));
+    if (!some.length) continue; // all had: another flop, and when none is left the hands come as they fall
+    // Every kind of right answer as often as the others, and mostly hands that another play is wrong with.
+    const best = pick([...new Set(some.map((x) => x.best))]);
+    some = some.filter((x) => x.best === best);
+    const x = some[draw(some.map((y) => y.w * (Object.values(y.bad).some((b) => b > 0) ? 4 : 1) * (y.trivial ? 0.3 : 1) * (avoid?.has(`${page.key}:${className(classOf(...COMBOS[y.c]))}`) ? 0.2 : 1)))];
+    met.add(name(x.c));
+    const [entry, turn] = inSuits(e.e);
+    return { page, cards: [...COMBOS[x.c]].reverse().map(turn), plan: { line, entry, via: x.steps.length ? { steps: x.steps.slice(0, -1), i: x.steps.at(-1) } : null, three: true } };
+  }
+  return null;
+}
+/** Which hands the solver plays this way before the flop, at least REAL of the time, and rightly: a test for a hand. */
+async function playsOf(line, t, n, page) {
+  const { pf } = await at(line, n);
+  const i = pf.acts.findIndex((a) => token(a) === t);
+  return (c) => {
+    const k = classOf(...COMBOS[c]);
+    const own = pf.grid?.[k];
+    return i >= 0 && !!own && own[i] >= REAL * sum(own) && (page ? page.hands[k]?.best === KINDS[t[0]] : mayDeal({ key: preKey(line, 100, n), line, acts: pf.acts, c: COMBOS[c] }));
+  };
+}
+const KINDS = { r: "raise", c: "call" };
+/** A flop in other suits, and the same change for cards. Where two of them give the same flop, either will do. */
+function inSuits(entry) {
+  const turns = [];
+  const made = recolour(entry, Math.random, (f) => turns.push(f));
+  return [made, turns.find((f) => same(parse(entry.board).map(f)) === same(parse(made.board)))];
 }
 const same = (cs) => [...cs].sort((a, b) => a - b).join();
 
@@ -231,7 +307,8 @@ export async function dealWhole({ n = 6, flops: had = [], avoid, hard = false } 
   let d = null;
   let page;
   let plan = null;
-  const planned = hard && Math.random() < PLAN ? await backwards(pages, n, had, avoid) : null;
+  const deep = !narrow() && Math.random() < DEEP ? await reraised(pages, n, had, avoid, hard) : null;
+  const planned = deep || (hard && Math.random() < PLAN ? await backwards(pages, n, had, avoid) : null);
   if (planned) {
     ({ page, plan } = planned);
     d = await preflopSpot((await at(page.line, n)).pf, page.line, 100, planned.cards, NAME);
@@ -251,7 +328,8 @@ export async function dealWhole({ n = 6, flops: had = [], avoid, hard = false } 
 /** The hand a decision belongs to, to go on with: after the page was left and opened again. */
 export function wholeFrom(d, { flops: had = [], hard = false, turned = false } = {}) {
   const x = d.street ? null : readPreKey(d.key);
-  const inner = d.street ? playOn(d, !hard, hard) : null;
+  const ends = !!d.view?.agree;
+  const inner = d.street ? playOn(d, !hard || ends, hard && !ends, ends) : null;
   if (d.street && !inner) return null;
   return hand(d, x?.line || [], { n: x?.players || d.seats.length, had, hard, inner, turned });
 }
@@ -266,12 +344,12 @@ function hand(d, line0, { n, had, hard, plan = null, inner = null, turned = fals
   /** The flop of a pot, with the player's own cards: {inner} or {over}. */
   async function flop(line, right = false) {
     const key = line.join(" ");
-    if (plan && key === plan.line.join(" ")) {
+    if (plan && !plan.three && key === plan.line.join(" ")) {
       const x = await fullHand({ entry: plan.entry, hero: plan.entry.seats.indexOf(seat), cards, via: plan.via, late: true }).catch(() => null);
       if (gone) throw (x?.stop(), new Error("cancelled"));
       if (x?.state.decision) return (x.state.decision.picked = true), { inner: x };
     }
-    const all = flops().map((e) => tellAt(e, n)).filter((e) => e && depthOf(e) === 100 && e.line.join(" ") === key);
+    const all = flops().map((e) => tellAt(e, n)).filter((e) => e && depthOf(e) === 100 && !agreedFlop(e) && e.line.join(" ") === key);
     if (!all.length) return { over: off("odd") };
     const late = new Set(had.slice(-12).map((b) => canon(b.slice(-6))));
     let left = all.filter((e) => !late.has(canon(e.board)));
@@ -299,11 +377,39 @@ function hand(d, line0, { n, had, hard, plan = null, inner = null, turned = fals
     }
     return spare ? { inner: spare } : { over: off("lost") };
   }
+  /** The flop of a pot with a 3-bet: one of agree.js where this hand has a right answer. With every kind of spot asked for, and no such flop, any other one as before. */
+  async function three(line, often) {
+    const key = line.join(" ");
+    const all = flops().filter(agreedFlop).map((e) => tellAt(e, n)).filter((e) => e && depthOf(e) === 100 && e.line.join(" ") === key);
+    const begin = async (entry, via) => {
+      const x = await fullHand({ entry, hero: entry.seats.indexOf(seat), cards, via, fair: true, ends: true }).catch(() => null);
+      if (gone) throw (x?.stop(), new Error("cancelled"));
+      if (x?.state.decision) return hard && trap(x.state.decision) && (x.state.decision.picked = true), { inner: x };
+      x?.stop();
+      return null;
+    };
+    const chosen = plan?.three && key === plan.line.join(" ") && (await begin(plan.entry, plan.via));
+    if (chosen) return chosen;
+    if (all.length && !(often >= REAL)) return { over: off("seldom") };
+    const late = new Set(had.slice(-12).map((b) => canon(b.slice(-6))));
+    let left = all.filter((e) => !late.has(canon(e.board)));
+    if (!left.length) left = all;
+    const name = (e) => metName(seat === 1 ? 1 : n - 1, e.board, classOf(...cards));
+    for (let go = 0; go < LOOK && left.length; go++) {
+      const fresh = left.filter((e) => !met.has(name(e)));
+      const base = byShare(fresh.length ? fresh : left);
+      left = left.filter((e) => e !== base);
+      const free = (swapped) => !parse(base.board).some((c) => cards.includes(swapped(c)));
+      const x = await begin(recolour(base, Math.random, free));
+      if (x) return met.add(name(base)), x;
+    }
+    return onlySure() ? { over: off("three") } : flop(line);
+  }
   /** What follows the player's play `i` before the flop: {inner}, {stage} or {over}. Changes nothing by itself: it is also asked ahead of time. */
   const before = async (from, i) => {
     const got = await played(from, i);
     const first = hard && got.inner?.state.decision;
-    if (!first || seat !== 1 || first.toCall > 0) return got;
+    if (!first || first.view.agree || seat !== 1 || first.toCall > 0) return got;
     const x = first.acts.findIndex((a) => a.t === "x");
     if (!(first.view.mix[x] >= NOTHING && first.freq[x] >= NOTHING)) return got;
     const next = await got.inner.act(x);
@@ -318,17 +424,18 @@ function hand(d, line0, { n, had, hard, plan = null, inner = null, turned = fals
     const done = (won, net, say) => ({ over: { over: "pre", won, net, say } });
     if (checkedThree(line, n)) {
       if (t === "f") return done(0, -SIZE, "You fold to the second raise.");
-      return t === "c" && !onlySure() ? flop([...line, "c"]) : { over: off(t === "c" ? "three" : "odd") };
+      return t === "c" ? three([...line, "c"], now.freq[i]) : { over: off("up") };
     }
     if (t === "f") return done(0, seat === 1 ? -1 : 0, "You fold before the flop.");
     if (seat === 1) {
       if (t === "c") return flop([...line, "c"], right);
       const { mix, pf } = await at([...line, t], n).catch(() => ({}));
+      if (plan?.three && plan.line.join(" ") === [...line, t, "c"].join(" ")) return three(plan.line, now.freq[i]);
       const r = mix && sum(mix) > 0 ? pf.acts[draw(mix)].t : "";
-      return r === "f" ? done(1, SIZE + 0.5, `${SEATS[n][pf.seat]} folds to your raise. The pot is yours.`) : { over: off(r === "c" ? "three" : "odd") };
+      return r === "f" ? done(1, SIZE + 0.5, `${SEATS[n][pf.seat]} folds to your raise. The pot is yours.`) : r === "c" ? three([...line, t, "c"], now.freq[i]) : { over: off(r === "r" ? "four" : "odd") };
     }
     if (!isOpen(t)) return { over: off("odd") };
-    const x = plan && plan.line.slice(0, line.length + 1).join(" ") === [...line, t].join(" ") ? { line: plan.line, end: "flop" } : await answers([...line, t], n, cards);
+    const x = plan && plan.line.slice(0, line.length + 1).join(" ") === [...line, t].join(" ") ? (plan.three ? { line: plan.line.slice(0, -1), end: "three" } : { line: plan.line, end: "flop" }) : await answers([...line, t], n, cards);
     const walk = () => done(1, 1.5, "Everybody folds. The blinds are yours.");
     if (x.end === "walk") return walk();
     if (x.end === "flop") {
@@ -355,6 +462,12 @@ function hand(d, line0, { n, had, hard, plan = null, inner = null, turned = fals
     hurry: () => inner?.hurry(),
     async act(i, onProgress, how) {
       if (inner) {
+        // After a 3-bet nothing is graded behind the flop: it is played as far as there are right answers, and that is the end.
+        if (it.state.decision.view.agree) {
+          const next = await inner.act(i, onProgress, how).catch((e) => { if (gone) throw e; return off("lost"); });
+          if (hard && next.decision && trap(next.decision)) next.decision.picked = true;
+          return (it.state = next.over === "card" ? off(next.why || "flop") : next);
+        }
         const way = goesOn(it.state.decision, i);
         if (!way && it.state.decision.view.next(i) !== "fold") return inner.stop(), (it.state = off("rare"));
         // Nothing reliable follows a play the solver hardly makes. The answer keeps its grade, and the hand goes on with one it does make: `went` says so, and there is no result of the player's own any more.
