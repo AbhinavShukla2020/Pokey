@@ -1,4 +1,5 @@
 // The plan of a Study page stays short, and nothing of it is lost.   node --test trainer/test/study/fold.test.mjs
+import "../core/late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { leadOf, parted } from "../../web/js/study-fold.js";

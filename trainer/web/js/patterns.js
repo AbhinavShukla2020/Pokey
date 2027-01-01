@@ -17,6 +17,7 @@ import { read } from "./cards.js";
 import { lateLine, readPreKey } from "./model.js";
 import { leadFromKey, wrongFromKey } from "./menu.js";
 import { deals } from "./multiway-lib.js";
+import { drillShut } from "./trust.js";
 import { sayingsOf } from "./habits.js";
 
 const kindOf = (t) => (t === "f" ? "fold" : t === "x" ? "check" : t === "c" ? "call" : "raise");
@@ -431,7 +432,7 @@ export function finding(id) {
   const x = LIST.find((y) => y.id === id);
   if (!x) return null;
   const wide = x.place === "pre" ? ["open", "vs-open", "bb-defend", "blinds", "vs-3bet"] : x.place === "facing" ? ["vs-cbet", "turn-defence", "river-call"] : ["cbet-ip", "turn-barrel", "river-bet"];
-  return { id, kinds: x.kinds, area: !!x.area, ...(RARE.has(id) && { rare: true }), has: (h) => x.has(placeOf(h)), drills: (x.drills || (x.drill ? [x.drill] : wide)).filter((d) => deals(d)) };
+  return { id, kinds: x.kinds, area: !!x.area, ...(RARE.has(id) && { rare: true }), has: (h) => x.has(placeOf(h)), drills: (x.drills || (x.drill ? [x.drill] : wide)).filter((d) => deals(d) && !drillShut(d)) };
 }
 /** Does a trap belong to a weakness that has been overcome since? gone: Map of id to when. */
 export function outgrown(gone) {

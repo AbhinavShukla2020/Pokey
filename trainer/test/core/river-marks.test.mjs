@@ -1,6 +1,7 @@
 // A river is solved far enough that a play is not called wrong when it costs nothing. The rivers in river-marks.json are three that Practice
 // dealt (test/practice/served.mjs, seed 2612), chosen because plays the solver seldom makes were among the worst off there: UTG with
 // AhJh on Jc Ts 3s 7h 4d, for one, had a bet of a third of the pot called an inaccuracy of 1.2% that costs 0.25%.
+import "../core/late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

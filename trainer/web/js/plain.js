@@ -12,7 +12,7 @@ import { closeness, openOf, openSay, tooClose, turnedSay } from "./close-opens.j
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classOf, className, rank, read, suit } from "./cards.js";
-import { aloneOf, deepSay, fair, gradedOthers, isHint, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, agreed, voted, byPrice, counts, grade, isAggro, kindOf, lateOpen, mainOf, margin, price, rangesSay, slight, turnDoubt, TURN_SAYS } from "./model.js";
+import { aloneOf, deepSay, fair, gradedOthers, isHint, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, agreed, voted, byPrice, counts, grade, isAggro, kindOf, lateOpen, mainOf, margin, price, rangesSay, slight, turnDoubt, TURN_SAYS, agreeSay, isLate } from "./model.js";
 import { lookOf } from "./habits.js";
 import { STAY, WORTH, because, helps, rulesFor } from "./because.js";
 import { becausePre, beside } from "./preflop-why.js";
@@ -1150,6 +1150,7 @@ function say(d, m, x, o, best, b, did = "", i = -1) {
   switch (x.code) {
     case "noise": {
       if (isHint(d)) return join([HINT_SAY, ...(m.need ? [leaning(d, m)] : [`The estimate most often goes for ${ing(best)}.`])]);
+      if (isLate(d)) return `${agreeSay(d)} The solver most often goes for ${ing(best)} here.`;
       if (isShut(d)) return `${SHUT_SAY} It most often goes for ${ing(best)}.`;
       if (/seldom takes this line/.test(x.lead)) return join(["There is no sure answer here.", ...(m.need ? [`The solver hardly ever plays the hand this way, so what ${o} holds is partly a guess.`, leaning(d, m)] : ["The solver hardly ever plays the hand this way, so it has not worked out well what comes next.", "Take this one as uncertain."])]);
       if (x.lead.startsWith(AGREE_SAY)) return `${AGREE_SAY} The solver most often goes for ${ing(best)} here.`;

@@ -1,4 +1,5 @@
 // node --test "trainer/test/play/*.test.mjs"   Bots stay legal and honest; the player's decisions get sound grades.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { deal, act, alive, legal, pot, publicLog, fromToken, shuffled, toChips, finalStacks } from "../../web/js/dealer.js";

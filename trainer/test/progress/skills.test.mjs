@@ -1,4 +1,5 @@
 // node --test "trainer/test/progress/*.test.mjs"
+import "../core/late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { flatten } from "../../web/js/leaks.js";

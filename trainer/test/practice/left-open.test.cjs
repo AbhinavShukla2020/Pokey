@@ -9,6 +9,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, reducedMotion: "reduce" });
+  await ctx.addInitScript(() => (globalThis.pokeyLate = "on")); // its turns and rivers are looked at with their grades, also while trust.js holds those back
   await fake(ctx, url);
   // Which boards the page's solver has finished, written down from the first moment of a page: another solve may follow at once.
   await ctx.addInitScript(() => {

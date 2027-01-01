@@ -1,4 +1,5 @@
 // The plain words for a finding: there are some for everything that can be found, and an example is really one of that kind.
+import "../core/late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { FINDINGS } from "../../web/js/patterns.js";

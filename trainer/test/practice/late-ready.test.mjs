@@ -1,4 +1,5 @@
 // Hands of turns and rivers solved ahead (web/js/late-ready.js, late-pack.mjs): a stored street reads back as it was, in any suits, and is dealt without a solve.
+import "../core/late-on.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
