@@ -264,7 +264,7 @@ export function startChallenge(el, { words, review, keep, exit, code }) {
   function front() {
     const news = h("div.cg-part");
     const own = h("div.cg-part");
-    const kinds = h("div.cg-kinds", { role: "group", "aria-label": "What kind of hands?" }, WHATS.filter(([id]) => id !== "late" || hasLate()).map(([id, name, line]) => [id, name, id === "all" && !hasLate() ? "Before the flop and on it" : line]).map(([id, name, line]) => h("button", { type: "button", "aria-pressed": String(id === kind), onclick: (e) => {
+    const kinds = h("div.cg-kinds", { role: "group", "aria-label": "What kind of hands?" }, WHATS.filter(([id]) => id !== "late" || hasLate()).map(([id, name, line]) => (id === "all" && !hasLate() ? [id, "Mixed", "Before the flop and on it"] : [id, name, line])).map(([id, name, line]) => h("button", { type: "button", "aria-pressed": String(id === kind), onclick: (e) => {
       kind = id;
       kinds.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
     } }, h("b", name), h("small", line))));
@@ -357,7 +357,7 @@ export function startChallenge(el, { words, review, keep, exit, code }) {
     const what = kind;
     const bar = h("i", { style: { width: "4%" } });
     const line = h("p.tz-lead", { role: "status" }, "Dealing ten hands");
-    page("Challenge a friend", front, h("div.tz-body", line, h("div.load", h("div.bar", bar)), what === "late" || what === "all" ? h("p.soft", "Turns and rivers are solved first, which can take a minute.") : null));
+    page("Challenge a friend", front, h("div.tz-body", line, h("div.load", h("div.bar", bar)), hasLate() && (what === "late" || what === "all") ? h("p.soft", "Turns and rivers are solved first, which can take a minute.") : null));
     const { signal } = work;
     try {
       const ten = await dealTen(what, { signal, on: (n) => ((bar.style.width = `${4 + (96 * n) / LENGTH}%`), (line.textContent = `Dealing hand ${Math.min(LENGTH, n + 1)} of ${LENGTH}`)) });

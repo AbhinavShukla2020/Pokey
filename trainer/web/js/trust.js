@@ -75,6 +75,10 @@ export const FLOP_OPENERS = Object.freeze({ utg: "off", hj: "off", co: "off", bt
 /** Tests set `pokeyOpeners` to look at the others: one word for all, or some by name. */
 export const openerShut = (who) => who in FLOP_OPENERS && ((t) => (typeof t === "string" ? t : t?.[who]) ?? FLOP_OPENERS[who])(globalThis.pokeyOpeners) === "off";
 
+const SEAT_NAMES = { utg: "UTG", hj: "HJ", co: "CO", btn: "the button" };
+/** Who raised in the pots whose flops are graded, and in those that are not, after the big blind's call: [names, names]. */
+export const openersBy = () => [false, true].map((shut) => Object.keys(FLOP_OPENERS).filter((w) => openerShut(w) === shut).map((w) => SEAT_NAMES[w]));
+
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
 export const SURE = new Set(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"].filter((id) => !drillShut(id)));
 /**

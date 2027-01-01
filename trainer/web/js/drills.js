@@ -32,7 +32,7 @@ import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
-import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, PRE_SHUT, closedSay, lateGraded, checkedThree, onlySure, sureLine, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
+import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, PRE_SHUT, closedSay, lateGraded, openerShut, openersBy, checkedThree, onlySure, sureLine, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
 import { recordOf, loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
@@ -1689,7 +1689,7 @@ export function drill(id) {
 
 /* ---------- custom drills ---------- */
 
-export const SPEC_HELP = `${lateGraded() ? "" : "Turns and rivers have no grades for now: make no drill with street turn or river, and say so if the player asks for one.\n"}A drill spec is JSON. Only name is required; omit what does not matter.
+export const SPEC_HELP = `${lateGraded() ? "" : "Turns and rivers have no grades for now: make no drill with street turn or river, and say so if the player asks for one.\n"}${openersBy()[1].length ? `Flops of raised pots that ${openersBy()[1].join(", ")} opened and the big blind called have no grades for now: make no drill of them, and say so if the player asks for one.\n` : ""}A drill spec is JSON. Only name is required; omit what does not matter.
 name, blurb: short text.
 street: preflop, flop, turn or river.
 hero, villain: lists of seats UTG HJ CO BTN SB BB. hero is the player.
@@ -1771,7 +1771,14 @@ export function sureOf(s) {
 /** What a player is told about that before the drill begins, "" when there is nothing to say. */
 /** Does a description ask for nothing but a street without grades (LATE_PARTS in trust.js)? */
 const specShut = (s) => ({ turn: ["turn"], river: { check: ["open"], bet: ["facing"], raise: ["facing"] }[s?.facing] || ["open", "facing"] })[s?.street]?.every((p) => !lateOwn(p)) || false;
-export const sureSays = (sure, spec) => (specShut(spec) ? `${lateBack() || "We grade a turn or river only where we have solved it with several sets of starting ranges, and these are not."} Until then you see the solver's play after your answer, without a grade.` : !onlySure() || sure === "all" ? "" : sure === "none" ? "These spots are not among the most reliable ones. Our answers there are rougher." : "Only the most reliable spots of this drill are dealt.");
+/** Is a drill only about flops without a grade, after the big blind called one of the seats in FLOP_OPENERS (trust.js)? */
+const openShut = (s) => {
+  if (s?.street !== "flop" || (s.pot?.length && s.pot.join() !== "raised")) return false;
+  const [me, they] = [s.hero || [], s.villain || []].map((l) => l.map((x) => x.toLowerCase()));
+  const from = me.join() === "bb" ? they : they.join() === "bb" ? me : [];
+  return from.length > 0 && from.every(openerShut);
+};
+export const sureSays = (sure, spec) => (openShut(spec) ? "Flops after this raise have no grade for now: with other good starting ranges slightly too many grades change. You see the solver's play after your answer." : specShut(spec) ? `${lateBack() || "We grade a turn or river only where we have solved it with several sets of starting ranges, and these are not."} Until then you see the solver's play after your answer, without a grade.` : !onlySure() || sure === "all" ? "" : sure === "none" ? "These spots are not among the most reliable ones. Our answers there are rougher." : "Only the most reliable spots of this drill are dealt.");
 
 /** Check a drill description and fill in what follows from it. `error` says in words what is wrong. */
 export function validateSpec(input) {
