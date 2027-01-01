@@ -134,13 +134,13 @@ export function handSays(l, k, what, wins) {
   const at = (i) => (what === "open" ? `from ${seatSay(l[i])}` : `against ${seatSay(l[i])}`);
   const it = what === "open" ? "a raise" : "played on";
   if (b.odd) return [{ id: "odd", text: `Our answers for ${name} go back and forth from seat to seat. A real rule would not, so there is nothing to learn from it here.` }];
-  if (b.from < 0) return [{ id: "never", text: b.soft ? `${name} is never clearly ${it}. Where it is not a fold, ${b.soft === "either" ? "folding is as good as far as we can measure" : "we could not measure which is better"}.` : `${name} is a fold ${what === "open" ? "from all four seats" : "against all four"}.` }];
+  if (b.from < 0) return [{ id: "never", text: b.soft ? `${name} is never clearly ${it}. Where it is not a fold, ${b.soft === "either" ? "folding is as good" : "which is better is not known"}.` : `${name} is a fold ${what === "open" ? "from all four seats" : "against all four"}.` }];
   const gap = gaps(l, k);
   const but = gap.length ? `, though not clearly ${what === "open" ? "from" : "against"} ${gap.map((i) => seatSay(l[i])).join(" and ")}` : "";
   if (!b.from) return [{ id: "always", text: `${name} is ${it} ${what === "open" ? "from all four seats" : "against all four"}${but}.` }];
   const out = [{ id: "turn", text: `${name} is ${it} ${b.from === 3 ? `only ${at(3)}` : what === "open" ? `${at(b.from)} on` : `${at(b.from)} and anybody later`}${but}.` }];
   const last = b.from - 1;
-  if (d[last] !== "fold") out.push({ id: "soft", text: `${cap(at(last))} ${d[last] === "either" ? "folding and going on come out about the same, as far as we can measure" : "we could not measure which is better"}.` });
+  if (d[last] !== "fold") out.push({ id: "soft", text: `${cap(at(last))} ${d[last] === "either" ? "folding and going on come out about the same" : "it is not known which is better"}.` });
   const no = beside(d, b.from);
   const [x, y] = [l[no], l[b.from]];
   if (what === "open") return [...out, { id: "behind", text: `${cap(at(no))} ${NUM[x.behind]} players are still to come, ${at(b.from)} ${NUM[y.behind]}. So somebody holds a better hand less often.` }];
@@ -211,7 +211,7 @@ export async function show(el, opt, ctx) {
     h("p.ps-lead", what === "open" ? "Everybody before you has folded. From which seat on is each hand a raise?" : "One player raised and everybody else folded. Against whom do you play each hand, by a call or a 3-bet?"),
     h("div.ps-main", h("section.ps-chart", key, grid, h("p.soft.small.ps-grey", h("span", h("i"), "Not clear from any seat"), says.some((s) => s.id === "odd") && h("span", h("i.odd"), "Not settled"), h("span", "Dark: fold"))),
       h("div.ps-side", read, h("ul.ps-says", says.map((s) => h("li", { "data-id": s.id }, h("h4", s.head), h("p", s.text)))), h("div.wrap", tutorLink(facts), drillLink(spec, "Practise this"), h("button.btn.small", { type: "button", onclick: () => ctx.open("preflop", { mine: true, what, to: opt.to }) }, "Paint your own")))),
-    h("section", h("h3", "Where each kind of hand begins"), h("p.soft.small", what === "open" ? "The hands to raise from each seat. A hand that could go either way is inside where an earlier seat plays it, or where that keeps a list short. One we could not measure well enough is left out, even between two others." : "The hands to play on against each raiser. A hand that could go either way is inside where an earlier seat plays it, or where that keeps a list short. One we could not measure well enough is left out, even between two others."), table),
-    h("p.soft.small", `For stacks of 100 bb${what === "open" ? ` and a raise to ${l[0].to} bb` : ""}.${what === "open" ? " The small blind is not here: our chart just calls too often there to learn from." : " Raises from the small blind are not here: our answers to those are not reliable enough."}`)));
+    h("section", h("h3", "Where each kind of hand begins"), h("p.soft.small", what === "open" ? "The hands to raise from each seat. A hand that could go either way is inside where an earlier seat plays it, or where that keeps a list short. One that is too uncertain is left out, even between two others." : "The hands to play on against each raiser. A hand that could go either way is inside where an earlier seat plays it, or where that keeps a list short. One that is too uncertain is left out, even between two others."), table),
+    h("p.soft.small", `For stacks of 100 bb${what === "open" ? ` and a raise to ${l[0].to} bb` : ""}.${what === "open" ? " The small blind is not here: for that seat there is no list good enough to learn from." : " Raises from the small blind are not here: the answers to those are not reliable enough."}`)));
   return () => { gone = true; };
 }

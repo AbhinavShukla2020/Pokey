@@ -11,7 +11,7 @@ after(stop);
 const all = await dealt(["4bet-pots"], +(process.env.HANDS || 60), +(process.env.SEED || 7));
 const every = texts(all);
 const said = every.filter((x) => x.w.plain);
-const OWN = / 4-bet before the flop, so |^But this is not the last bet: one more|^You do not have to raise to get|^A call leaves |^You go on with most of your hands that have a pair|^If you get there, there is not much|^On the turn only|^Even an? .* on the turn| on the turn puts you ahead|^Most of your hands bet|^A 4-bet before the flop does not|^You have more of the big pairs|called your 4-bet| stay in: with stacks|let it go: short stacks/;
+const OWN = / 4-bet before the flop, so |^But this is not the last bet: one more|^You do not have to raise to get|^A call leaves |^You go on with most of your hands that have a pair|^If you get there, there is not much|^On the turn only|^Even an? .* on the turn| on the turn puts you ahead|^Most of your hands bet|^A 4-bet before the flop does not|^You have more of the big pairs|called your 4-bet| stay in: with stacks|let it go: short stacks|^All-in is no big raise here|^Even if you make a pair later|^Without a pair or a strong draw you let|^The bet is small for a pot this big|^This call is for all that is left|^If you get there, one more big bet/;
 const own = said.flatMap((x) => sentences(x.w.plain.text).filter((s) => OWN.test(s)).map((s) => ({ ...x, s })));
 
 test("only the pot that passed its test is dealt, from both sides, on the flop", () => {
@@ -34,14 +34,13 @@ test("most hands hear something about the 4-bet pot, in many different ways", ()
   const ways = {};
   for (const x of own) ways[OWN.exec(x.s)[0]] = (ways[OWN.exec(x.s)[0]] || 0) + 1;
   console.log(`${with_.size} of ${all.length}`, ways);
-  // Less than in 3-bet pots: the easy hands of whoever acts first had most of these sentences, and they are dealt seldom now (idle in drills.js).
   // Asked for as in threebet-words.test.mjs: less where two plays are close, for there the words on how sure the answer is and the note on low stakes need the room.
   const close = new Set(said.filter((x) => ["lean", "same"].includes(x.w.plain.code)).map((x) => x.d));
   const clear = all.filter((x) => !close.has(x.d));
   const told = clear.filter((x) => with_.has(x.d)).length;
   console.log(`${with_.size} of ${all.length}, ${told} of ${clear.length} where the answer is clear`);
-  assert.ok(with_.size >= 0.42 * all.length, `${with_.size} of ${all.length}`);
-  assert.ok(told >= 0.5 * clear.length, `${told} of ${clear.length} where the answer is clear`);
+  assert.ok(with_.size >= 0.5 * all.length, `${with_.size} of ${all.length}`);
+  assert.ok(told >= 0.6 * clear.length, `${told} of ${clear.length} where the answer is clear`);
   assert.ok(Object.keys(ways).length >= 6);
 });
 
@@ -52,6 +51,12 @@ test("an answer stays short", () => {
 test("turned into something false, the rules find it", () => {
   const ok = (x, text) => plainPost({ text, tip: "" }, x.t, x.d, x.i, { TIPS, judge, seldom, settled: settledPrice }).find((y) => y.text === text)?.ok;
   const TURNS = [
+    [/^All-in is no big raise here: a call leaves (?:less than half a pot|only about half a pot) behind\.$/, "All-in is no big raise here: a call leaves only about one pot behind."],
+    [/^All-in is no big raise here: a call leaves only about one pot behind\.$/, "All-in is no big raise here: a call leaves only about half a pot behind."],
+    [/^Even if you make a pair later, .*$/, "If you get there, one more big bet can still win the whole stack."],
+    [/^If you get there, one more big bet can still win the whole stack\.$/, "This call is for all that is left, so there are no later bets to win: only the price counts."],
+    [/^This call is for all that is left, .*$/, "If you get there, one more big bet can still win the whole stack."],
+    [/^The bet is small for a pot this big, .*$/, "Without a pair or a strong draw you let most hands go here, although the pot is big."],
     [/ 4-bet before the flop, so /, " reraised before the flop, so "], // true of a 3-bet pot only
     [/ 4-bet before the flop, so pocket pairs bigger than your \w+ /, " 4-bet before the flop, so pocket pairs bigger than your aces "],
     [/leaves (?:only about one pot|less than one pot)/, "leaves less than half a pot"],

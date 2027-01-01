@@ -823,6 +823,8 @@ async function around(plan, tree, found, p) {
 const untold = (l) => l.say.filter((x) => l.marks[x.kind] === null).length / l.say.length;
 /** No answer is graded wrong: in a pot where several solutions have to agree that is most hands of whoever acts first, and some that face a bet. Such a hand asks nothing. */
 const idle = (l) => !Object.values(l.marks).includes(false);
+/** How often a hand is looked for that is first to act and that some simple player gets wrong, and on how many flops at most. */
+const FIRST = { on: new Set(["3bet-pots"]), share: 0.07, flops: 20 };
 /** How often a hand comes that could be dealt there: seldom where the usual wrong play has no grade (untold) or no play is wrong (idle). Counted in test/practice/no-grade.mjs. */
 const telling = (l, worth) => (1 - Math.min(1, worth * untold(l))) * (idle(l) ? 0.15 : 1);
 /** What the habits make of these hands of one decision: [lookOf()]. `list`: [combo, {freq, ev}]. */
@@ -950,8 +952,10 @@ async function postflopDeal(what, opt) {
   let aim = opt.tells || what.sides || what.walk ? null : aimOf(opt, Math.min(...plan.street), id);
   // A few close ones belong to every level, and are drawn before what a hand looks like: the search for hard hands and look-alikes finds none.
   const { picks } = what; // a drill about certain hands (late-drills.js): only those, and none that every simple player gets right
-  const want = opt.tells || (what.sides && !what.clear) ? null : picks || opt.hard || Math.random() >= (aim ? Math.min(closeShare(opt), opt.level > 2.5 ? 0.1 : 0.15) : closeShare(opt));
-  if (aim && !want) aim = "live";
+  // Where several solutions have to agree, most hands of whoever acts first ask nothing and are left out (idle): those that do ask something are looked for now and then, or that place would hardly come up.
+  let first = aim && !picks && !opt.hard && FIRST.on.has(id) && Math.random() < FIRST.share ? FIRST.flops : 0;
+  const want = first ? true : opt.tells || (what.sides && !what.clear) ? null : picks || opt.hard || Math.random() >= (aim ? Math.min(closeShare(opt), opt.level > 2.5 ? 0.1 : 0.15) : closeShare(opt));
+  if (aim && (!want || first)) aim = "live";
   let [barren, lone] = [0, 0]; // places without any such hand, as shares of how many it takes to give up: a flop costs little to look at, a turn a solve
   let loose = false;
   const plainToo = opt.hard || Math.random() < 0.4; // may the look-alike be one that no simple player gets wrong? Not too often: these are the hands that Adapts has few of
@@ -1013,7 +1017,7 @@ async function postflopDeal(what, opt) {
           x.l = [...x.n.hands].filter(([c, h]) => askable(x.n, h) && x.n.reach[p][c] > top * 0.06 && (!hands || hands(COMBOS[c], x.n.board)) && !opt.avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])));
           x.looks = looksAt(entry, x.n, x.l);
           if (x.n.agree) { // as below, and before a place is chosen: at some of them nearly every hand is like that
-            const keep = x.looks.map((l) => Math.random() < telling(l, 1.8));
+            const keep = x.looks.map((l) => (first ? !(x.n.toCall > 0) && !l.trivial : Math.random() < telling(l, 1.8)));
             [x.l, x.looks] = [x.l, x.looks].map((l) => l.filter((_, i) => keep[i]));
           }
           if (picks) {
@@ -1031,6 +1035,11 @@ async function postflopDeal(what, opt) {
           return x.fit.size ? Math.sqrt(x.w) : 0;
         });
         let w = having(aim, loose);
+        if (first && !sum(w)) {
+          first--; // none on this flop: another one, and after a few any hand
+          go--;
+          continue;
+        }
         // Not on Hard: a place that is known is used, rather than another one solved. Better a looser look-alike, and at the last place any hand that is not trivial.
         const end = sighted + 1 >= Math.min(most, 3 + 97 * (street === 1)) && !opt.hard;
         const instead = opt.hard ? [] : [...(aim === "twin" && !loose && (street > 1 || sighted >= 4 || end) ? [["twin", true]] : []), ...(end && aim !== "live" ? [["live", false]] : [])];
@@ -1095,7 +1104,7 @@ async function postflopDeal(what, opt) {
       const make = async (k) => postDecision(entry, found.steps, [...COMBOS[list[k][0]]].reverse(), await walk(entry, found.steps, p, list[k][0], how), { drill: id, hard: hard[k] });
       const k = draw(w);
       // At some places every hand is like that, so the choice among them changes nothing: then another place is looked for, which costs little on a flop.
-      if (v.agree && passed < 12 && idle(looksAt(entry, v, [list[k]])[0]) && Math.random() < 0.85) {
+      if (v.agree && passed < 12 && idle(looksAt(entry, v, [list[k]])[0]) && Math.random() < (v.toCall > 0 ? 0.85 : 0.95)) {
         passed++;
         sighted = 0;
         [aim, loose] = atFirst; // what was wanted at first, not what it had come down to at that place

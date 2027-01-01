@@ -307,7 +307,19 @@ const pairsStay = (d) => {
   const l = [...v.hands].filter(([c]) => onePair(C.read(C.COMBOS[c], d.board))).map(([c, h]) => [v.reach[v.player][c], h.freq[d.acts.findIndex((a) => a.t === "f")]]);
   return 1 - sum(l.map(([w, f]) => w * f)) / sum(l.map((x) => x[0]));
 };
+/** Hands of the range without a pair and without a strong draw: how many go on. */
+const emptyStay = (d) => {
+  const v = d.view;
+  const l = [...v.hands].filter(([c]) => C.read(C.COMBOS[c], d.board).group < 2 && !drawOf({ ...d, hero: { ...d.hero, cards: C.COMBOS[c] } })).map(([c, h]) => [v.reach[v.player][c], h.freq[d.acts.findIndex((a) => a.t === "f")]]);
+  return 1 - sum(l.map(([w, f]) => w * f)) / sum(l.map((x) => x[0]));
+};
 const FOUR = [
+  ["plain 4-bet pot: all-in is no big raise", /^All-in is no big raise here: a call leaves (.+) behind\.$/, (m, t, d) => leaves(d, m[1]) && d.toCall > 0 && d.acts.some((a, i) => a.allin && d.freq[i] >= 0.49)],
+  ["plain 4-bet pot: a pair later", /^Even if you make a pair later, there is not much left to win: a call leaves (.+) behind\.$/, (m, t, d) => leaves(d, m[1]) && called(d)[0] < 0.76 * called(d)[1] && later(t) && t.does === "f" && own(d).group < 2 && !drawOf(d)],
+  ["plain 4-bet pot: empty hands go", /^Without a pair or a strong draw you let most hands go here, although the pot is big\.$/, (m, t, d) => raisesBefore(d).length === 3 && d.toCall > 0 && t.does === "f" && own(d).group < 2 && !drawOf(d) && emptyStay(d) < 0.41],
+  ["plain 4-bet pot: the last bet", /^This call is for all that is left, so there are no later bets to win: only the price counts\.$/, (m, t, d) => raisesBefore(d).length === 3 && d.toCall > 0 && called(d)[0] < 0.01 * called(d)[1] && t.does !== "r"],
+  ["plain 4-bet pot: a draw that can win the stack", /^If you get there, one more big bet can still win the whole stack\.$/, (m, t, d) => { const [left, pot] = called(d); return raisesBefore(d).length === 3 && later(t) && t.does === "c" && own(d).group < 2 && !!drawOf(d) && left > 0.84 * pot && left < 1.31 * pot; }],
+  ["plain 4-bet pot: a small bet", /^The bet is small for a pot this big, so you go on with most of your hands that have no pair, too\.$/, (m, t, d) => raisesBefore(d).length === 3 && d.toCall > 0 && !reraised(d) && t.does === "c" && own(d).group < 2 && d.toCall <= 0.35 * (d.pot - d.toCall) && emptyStay(d) > 0.59],
   ["plain 4-bet pot: what can still follow", /^But this is not the last bet: one more big bet can take the whole stack(, and you act first)?\.$/, (m, t, d) => { const [left, pot] = called(d); return raisesBefore(d).length === 3 && t.does === "f" && later(t) && !!m[1] === (d.view.player === 0) && left > pot && left < 1.31 * pot; }],
   ["plain 4-bet pot: what is left to win", /^Then there is still a lot to win: one more big bet can take the whole stack\.$/, (m, t, d) => { const [left, pot] = called(d); return raisesBefore(d).length === 3 && t.does === "c" && later(t) && t.call.kept > t.need && !!drawOf(d) && left > pot && left < 1.31 * pot; }],
   ["plain 4-bet pot: the money goes in without a raise", /^You do not have to raise to get all the money in: after a call, one more big bet can do that\.$/, (m, t, d) => { const [left, pot] = called(d); return raisesBefore(d).length === 3 && t.does === "c" && later(t) && left > pot && left < 1.31 * pot && own(d).group >= 5 && t.beats > 0.84; }],
