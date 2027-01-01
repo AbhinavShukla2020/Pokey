@@ -1460,6 +1460,7 @@ function forRest(d, m, b, k) {
 /** A choice between a bet or raise and something quieter that is too close to matter: what speaks for each, the solver's own play first. "" where one of the two has nothing that can be counted. */
 function sides(d, m, b, best, alt) {
   if (!b || b.eq === null || isAggro(best) === isAggro(alt)) return "";
+  if (Math.abs(d.ev[d.acts.indexOf(best)] - d.ev[d.acts.indexOf(alt)]) > 0.05 * d.pot) return ""; // without a grade is not yet close: the choice may lie between two others
   const k = kindOf(isAggro(best) ? alt : best);
   const [x, y] = [forBet(d, m, b), forRest(d, m, b, k)];
   if (!x || !y) return "";

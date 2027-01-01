@@ -788,8 +788,8 @@ export const POST = [
   ["plain: the size that would do", /^(?:A (?:smaller|bigger) (?:bet|raise)|Another size) (?:would be close|is fine, though .*)\.$/, (m, t, d, b, i) => sizeWrong(`This size is a mistake here. ${m.input.replace("close.", "close, but not this one.")}`, d, i)],
   ["plain: what a stack runs into", /^(It risks .*)\.$/, (m, t, d, b, i) => metBy(`This size is a mistake here: i${m[1].slice(1)}.`, t, d, t.bets[i], i)],
   ["plain: a smaller bet earns more", /^A smaller (?:bet|raise) (?:earns more|gets paid by worse hands(.*?))\.$/, (m, t, d, b, i) => t.does === "r" && d.acts[t.at].to < d.acts[i].to && d.ev[t.at] > d.ev[i] && (m[1] === undefined || (t.bets[t.at].beatsStay > 0.49 && named(`hands${m[1]}.`, behind(t.bets[t.at].stay, t), behind(t.theirs, t), d, (c) => t.ahead(c) > 0)))],
-  ["plain: one side of a close choice, the bet", /^For a (bet|raise): (.*)\.$/, (m, t, d, b) => closeTip(t, d) && has(d, "r") && (m[1] === "raise") === d.toCall > 0 && speaksFor(m[2], t, d, b)],
-  ["plain: one side of a close choice, the quiet play", /^For a (check|call|fold): (.*)\.$/, (m, t, d, b) => closeTip(t, d) && has(d, { check: "x", call: "c", fold: "f" }[m[1]]) && speaksAgainst(m[2], t, d, b, m[1])],
+  ["plain: one side of a close choice, the bet", /^For a (bet|raise): (.*)\.$/, (m, t, d, b) => closeBet(d) && has(d, "r") && (m[1] === "raise") === d.toCall > 0 && speaksFor(m[2], t, d, b)],
+  ["plain: one side of a close choice, the quiet play", /^For a (check|call|fold): (.*)\.$/, (m, t, d, b) => closeBet(d) && has(d, { check: "x", call: "c", fold: "f" }[m[1]]) && speaksAgainst(m[2], t, d, b, m[1])],
   ["plain thought: a bluff that gets too few folds", /^If you (bet|raised) to make \S+ fold: that works (.*), and to pay by itself it has to work (.*)\.$/, (m, t, d, b, i) => !something(t, d) && thinks(t, d, i, "r", "xcf") && (m[1] === "raised") === d.toCall > 0 && b.fold < b.need && oftenSaid(m[2], b.fold) && oftenSaid(m[3], b.need)],
   ["plain thought: a bluff that falls just short", /^If you (bet|raised) to make \S+ fold: it does so a little too seldom for a (bet|raise) of this size\.$/, (m, t, d, b, i) => !something(t, d) && thinks(t, d, i, "r", "xcf") && (m[1] === "raised") === d.toCall > 0 && b.fold < b.need && b.need - b.fold < 0.11],
   ["plain thought: a bluff nobody needs", /^If you (bet|raised) to make \S+ fold: it does so often enough, but (your .*) can also win without that, and a (call|check) earns more\.$/, (m, t, d, b, i) => !something(t, d) && thinks(t, d, i, "r", m[3] === "call" ? "c" : "x") && mine(`${m[2]} is`, d) && b.fold > b.need && t.equity > 0.14 && d.ev[t.at] > d.ev[i]],
@@ -1256,6 +1256,8 @@ export const PRE = [
 
 /** A bet as a share of the pot before it. */
 const share = (d) => d.toCall / (model.price(d).win - d.toCall);
+/** Does the best bet or raise earn about what the best of the quiet plays earns? */
+const closeBet = (d) => ((top) => Math.abs(top((a) => a === "r") - top((a) => a !== "r")) < 0.055 * d.pot)((is) => Math.max(...d.ev.filter((_, j) => is(kind(d.acts[j])))));
 const closeTip = (t, d) => same(t) || Math.abs(t.gap) < 2 * OFF(d) + 1e-6;
 const has = (d, k) => d.acts.some((a) => kind(a) === k);
 /** Are both plays there, and nothing more often played than the two of them? */
