@@ -213,13 +213,13 @@ const RULES = {
   implied: { c: [["win more", "A hand that can win a big pot later may pay a little too much now."]] },
   value: { r: [["name three", "Before you bet a good hand, name the worse hands that will call. If you can, bet."]] },
   thin: { r: [["name three", "Before you bet a good hand, name the worse hands that will call. If you can, bet."]] },
-  raise: { r: [["raise for calls", "Raise a good hand when worse ones will still pay. Otherwise just call."]] },
+  raise: { r: [["raise for calls", "Before you raise a good hand, name some worse ones that will pay. If you cannot, just call."]] },
   bluff: { r: [["who folds", "Before you bluff, name the better hands that will fold. If you cannot name any, do not bet."]] },
   semi: { r: [["two ways", "Bluff with hands that can win in two ways: they fold now, or you improve later."]] },
   neither: { x: [["what does it do", "Ask what a bet does. If mostly better hands call, and few better ones fold, check."]] },
   folds: { x: [["no fold", "You cannot bluff someone who is not folding. Name the hands that give up before you bet."]] },
   wait: { x: [["no danger", "Bet to stop hands that can catch up. When few of them do, there is no hurry."]] },
-  noEdge: { x: [["what does it do", "Ask what a bet does. Being ahead now is not enough when the hands that call win more often in the end."]] },
+  noEdge: { x: [["what does it do", "Before you bet because you are ahead, ask who calls and how many of them can still catch up."]] },
   clear: { c: [["not sure", "You do not need to be sure you are ahead to call. You need to be right often enough for the price."]], r: [["not sure", "You do not need to be sure you are ahead to call. You need to be right often enough for the price."]], f: [["ask bet", "Facing a bet, do not ask how good your hand looks. Ask which worse hands would bet like this."]] },
   rake: { f: [["rake", "When a call only just breaks even, the house's cut makes it a fold."]] },
 };
@@ -256,14 +256,14 @@ function closeRules(d, x) {
   return l;
 }
 /** One rule without figures that fits the reason: those of because.js that need none, and the ones above. */
-function rule(d, x, did, pass) {
+function rule(d, x, did, pass, said = "") {
   const near = ["same", "lean"].includes(x.code) && !x.late ? tips(d, x) : [];
   let l = near.length ? near : x.deep && speaks(x.deep) ? [...rules(d, x.deep), ...(x.late ? [] : closeRules(d, x))] : rules(d, x);
   // Whoever has just folded a hand that should call is not told how much a big bet asks for: that would be one more reason to fold.
   if (did === "fold") l = l.filter(([id]) => !["dear", "draw not sure"].includes(id));
-  const three = threeRules(d, x);
+  const three = threeRules(d, x).filter(([id]) => !SAME3[id]?.test(said)); // not what the words above have just said
   if (three.length) l = [...three, ...l.slice(0, 2)];
-  if (pass) l = [["let them bet", "The other player raised or bet last and you act first: check nearly everything to them, and decide once they have bet."], ...l];
+  if (pass) l = [["let them bet", "A check gives nothing away. Once they have bet, you can still fold, call or raise, and you know more."], ...l];
   return told(d, `plain ${x.code}`, l.length ? l : [["reason odd", "Not every choice has a simple reason. Keep to the usual rule, and do not make up a story for one hand."]])[1];
 }
 /** "The smaller the bet" is said of bets up to half the pot, and "The bigger the bet" from three quarters on. */
@@ -389,10 +389,10 @@ function post(d, i, opt) {
   const first = !!pass || !!late || (three ? three.first && !near : /very strong/.test(more) && !near);
   let body = /Folding throws|It throws/.test(slip) ? main.replace(/, so folding would give up .*?\./, ".") : main;
   if (threeBet(d)) for (const re of PLAIN3) if (slip.length + body.length + more.length >= (!three ? 380 : idea1 ? ROOM : 320) && body.replace(re, "").trim()) body = body.replace(re, "").trim();
-  const full = more && slip.length + body.length + more.length < (idea1 ? ROOM : pass || late ? 340 : three ? 320 : 300) ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
+  const full = more && slip.length + body.length + more.length < (idea1 ? ROOM : pass || late ? 340 : three ? (near ? 295 : 320) : 300) ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
   // Too long for a phone: the remark on one card of the hand goes first, then what the grade above says as well, then what holds for most close calls.
   const text = [/ Your [^.:]* works against you here: [^.]*\./, / That is too seldom to call it right, and it loses too little to call it wrong, so it gets no grade\./, / What makes it close: more bets can follow\./].reduce((t, r) => (t.length > 420 ? t.replace(r, "") : t), full);
-  return text ? { text, tip: up || (x.code === "raiseCosts" && did === "raise") ? told(d, "plain raise", RAISED[kindOf(best)])[1] : stack && near ? "When a bet is right, the size still has to be. Ask which worse hands pay this much, and what you risk for it." : known?.tip ? known.tip : beaten ? "On the river a good hand bets to be called by worse ones. When most calls come from better hands, check." : (x.code === "size" && sizeLine(d, x.top, i)?.tip) || rule(d, x, did, pass && !near), code: x.code } : null;
+  return text ? { text, tip: up || (x.code === "raiseCosts" && did === "raise") ? told(d, "plain raise", RAISED[kindOf(best)])[1] : stack && near ? "When a bet is right, the size still has to be. Ask which worse hands pay this much, and what you risk for it." : known?.tip ? known.tip : beaten ? "On the river a good hand bets to be called by worse ones. When most calls come from better hands, check." : (x.code === "size" && sizeLine(d, x.top, i)?.tip) || rule(d, x, did, pass && !near, text), code: x.code } : null;
 }
 /* ---------- where the gain comes from, hand by hand (why-parts.js) ---------- */
 
@@ -672,6 +672,9 @@ export function afterRight(d, i, p, opt, idea, less, stands) {
     const main = less(said, (fine ? more : [first, ...more]).join(" "));
     const turned = /(?:^|\. )(Our chart [^.]*(?:\.\d[^.]*)*\.)$/.exec(main)?.[1] || ""; // not the chart's own play: never left out
     const head = join([fine, start]);
+    // In a 3-bet pot what the draw can still win says more than that a raise needs folds, which the rule below says too.
+    const win = /(?:^|\. )(If you get there, there is still a lot to win: [^.]*\.)/.exec(main)?.[1] || "";
+    if (win && !turned && head.length + win.length <= ROOM + 30) return { ...p, text: join([head, win]), lure: l.seems };
     return { ...p, text: join([head, room(main.replace(turned, "").trim(), ROOM - head.length - turned.length, stands), turned]), lure: l.seems };
   }
   if (g.close) return p;
@@ -709,6 +712,7 @@ function rest(d, m, main, said) {
   if (/by the end\.$/.test(said)) no.push(/^Even when a bet is called/, /(?:^| )By the end you win more/);
   if (/ makes (?:some )?better hands/.test(said)) no.push(/^And some better hands.* fold right away/, / can win the pot now, because better hands/, /^But a (?:bet|raise) makes better hands/);
   if (/ makes (?:some )?better hands/.test(said) && /^If you checked/.test(said)) no.push(/^What the bet earns over a check comes .* better hands that fold/, /^It (?:loses money to|gives something up against) /);
+  if (/ fold, and a call leaves them in\.$/.test(said)) no.push(/^What the raise earns (?:over a call )?comes .* better hands that fold/);
   if (/most of the hands you beat fold to it/.test(said)) no.push(/^There is no hurry to bet: /);
   const l = main.split(/(?<=\.) (?=[A-Z])/).filter((s) => !no.some((y) => (typeof y === "string" ? y === s : y.test(s))));
   // A sentence that leaned on one that is gone stands on its own feet, or goes with it.
@@ -955,8 +959,10 @@ function threeRules(d, x) {
   if (p.pots >= 3.5 && p.pots <= 5 && pairOf(d) >= 0 && m.beats >= 0.5 && top !== "fold") l.push(["3bet rule deep", "In a 3-bet pot the stacks are only about four pots deep. Decide on the flop which hands you would play for all of it."]);
   return l;
 }
+/** The remarks that a rule for such pots would only repeat. */
+const SAME3 = { "3bet rule check": /A reraise before the flop does not oblige you/, "3bet rule pairs": / reraised before the flop, so pocket pairs bigger/, "3bet rule small": /even a small bet makes many of those hands fold/ };
 /** In such a pot these say least, so they make room for what is special about it. */
-const PLAIN3 = [/(?:^| )You act last on the next card too, so you see what \S+ does before you decide\./, /(?:^| )\S+ (?:bets|raises) with good hands here, but also with plenty that have no pair yet\./, /(?:^| )\S+ (?:bets|raises), but more than half of those hands have no pair yet\./, /(?:^| )(?:This hand wants a cheap showdown, not a big pot|A check would let \S+ see the next card for free)\./];
+const PLAIN3 = [/(?:^| )You act last on the next card too, so you see what \S+ does before you decide\./, /(?:^| )\S+ (?:bets|raises) with good hands here, but also with plenty that have no pair yet\./, /(?:^| )\S+ (?:bets|raises), but more than half of those hands have no pair yet\./, /(?:^| )\S+ (?:bets|raises) with many hands that have no pair yet, but most of even those beat your [^.]*\./, /(?:^| )(?:This hand wants a cheap showdown, not a big pot|A check would let \S+ see the next card for free)\./];
 
 /* ---------- turn and river ---------- */
 
@@ -1270,7 +1276,8 @@ const PLENTY = 0.12;
 function calling(d, m, x, o) {
   if (x.code === "implied") {
     const dr = !m.river && draw(read(d.hero.cards, d.board)); // what the hand waits for is what pays: name it
-    return join([story(d, m), `The price alone is a little short for ${own(d)[0]}. But ${dr ? `${hope(d, dr)}. Then` : "when you improve"} you can win more on later streets, and that makes up for it.`]);
+    const next = toCome(d); // in a pot reraised before the flop the stacks are short enough to say how the rest goes in
+    return join([story(d, m), `The price alone is a little short for ${own(d)[0]}. But ${dr ? `${hope(d, dr)}. Then` : "when you improve"} ${next && dr ? `there is still a lot to win: ${next.replace("two more of", "two more bets of")}. That makes up for it.` : "you can win more on later streets, and that makes up for it."}`]);
   }
   // A river where nothing beats the five cards on the board with the player's own: no hand is worse, and what does not beat the board shares the pot.
   if (shared(d)) return `The five cards on the board are your best hand here, so nobody can have less. Unless ${o} beats the board, you share the pot. ${priced(d)}, and with the pots you share you get there.`;
