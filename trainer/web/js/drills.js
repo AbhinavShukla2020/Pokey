@@ -164,7 +164,7 @@ const LURING = { draws: 0.12, "vs-raise": 0.1 };
  */
 const OPENS = { 2: { hard: 0.44, twin: 0.42 }, 3: { hard: 0.5, twin: 0.42 }, hard: { hard: 0.5, twin: 0.5 } };
 /** A hand of before may come again on Adapts once so many others have come since, where the hard ones are used up. On Hard only if the player asks for it (`opt.back`). Every hand dealt then says that they come round
- * (`d.round`), and only after the answer which one it was (`d.before`): told sooner, it would give away that the hand is not what it looks like. */
+ * (`d.round`, "all" where not only the hard ones are used up), and only after the answer which one it was (`d.before`): told sooner, it would give away that the hand is not what it looks like. */
 const AGAIN = 60;
 /** What the next deal looks for: "hard", "twin", "live" (not one that every habit gets right) or null, as it comes. */
 function aimOf(opt, street = 0, id = "", first = false) {
@@ -513,7 +513,7 @@ async function preflopDeal(what, opt) {
   // A drill may have fewer hands than are kept apart (against a 3-bet there are 34): then those that are longest ago come again, or a run would end there for good.
   if (reached && opt.avoid?.size) {
     const d = await preflopDeal(what, { ...opt, avoid: new Set([...opt.avoid].slice(Math.ceil(opt.avoid.size / 2))) });
-    return d && Object.assign(d, opt.avoid.has(d.sig) && { before: true });
+    return d && Object.assign(d, { round: d.round || "all" }, opt.avoid.has(d.sig) && { before: true });
   }
   throw new Error(hands && !reached ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
 }

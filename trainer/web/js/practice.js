@@ -315,20 +315,32 @@ function dailyFeed(todo) {
   const left = [...todo];
   let now = null; // what is being prepared
   let beside = null; // what was dealt while that took long
+  // The plan was made when the day began: what Endless has dealt since counts too (MOST in daily.js). A missed hand that was promised for this run is not in the plan and comes all the same.
+  const room = (id) => roomFor(id, store.all("sessions"));
+  const began = Object.fromEntries(Object.keys(MOST).map((id) => [id, room(id)]));
+  const had = {};
+  const full = (id) => !!MOST[id] && !narrow() && Math.min(room(id), began[id] - (had[id] || 0)) <= 0;
+  /** Counted from when it is begun: where the first one takes long, a second is dealt beside it. */
+  const counted = async (id, make) => {
+    had[id] = (had[id] || 0) + 1;
+    const d = await make().catch((e) => (had[id]--, Promise.reject(e)));
+    if (!d) had[id]--;
+    return d;
+  };
   const get = async (it, opt) => {
     const step = narrow();
     if (it.t === "ask" && !step) return ask1(opt).then((q) => Object.assign(q, { item: it }));
-    if (it.t === "card") {
+    if (it.t === "card" && !full(it.id)) {
       await measuring();
       const c = store.get("cards", it.card);
-      const d = c && !noLonger(c.attempt) && (!onlySure() || isSure(c.attempt)) && (await similar(c.attempt, opt).catch(() => null));
+      const d = c && !noLonger(c.attempt) && (!onlySure() || isSure(c.attempt)) && (await counted(it.id, () => similar(c.attempt, opt).catch(() => null)));
       if (opt.signal.aborted) return null;
       if (d) return Object.assign(d, { card: it.card, again: true, item: it });
     }
     // A plan made earlier today may still name a drill that is no longer dealt.
     const own = drill(it.id);
-    const d = own && own.available !== false && (!onlySure() || SURE.has(own.id)) && (!step || step.drills.includes(own.id)) ? own : pickOf(within(DRILLS.filter((x) => !x.street === !(own?.street && canPost())), step));
-    return Object.assign(await d.make({ ...opt, ...tuned(pr, d), wide: false }), { item: it });
+    const d = own && own.available !== false && (!onlySure() || SURE.has(own.id)) && (!step || step.drills.includes(own.id)) && !full(own.id) ? own : pickOf(within(DRILLS.filter((x) => !x.street === !(own?.street && canPost()) && !full(x.id)), step));
+    return Object.assign(await counted(d.id, () => d.make({ ...opt, ...tuned(pr, d), wide: false })), { item: it });
   };
   const ready = (it) => it.t === "ask" || (it.t === "card" ? !store.get("cards", it.card)?.attempt.s : !drill(it.id)?.street || drill(it.id).quick || drill(it.id).ready);
   const take = (hurry) => {
@@ -1377,7 +1389,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
       d.lead && h("p.soft", d.lead === true ? "The next spot after the flop is still being solved. Meanwhile, a decision that leads to one." : ""),
       d.again && h("p.soft", "You missed this idea before. Same thinking, new cards."),
-      d.round && !roundSaid && (roundSaid = true) && h("p.soft.pr-round", "You have had all the hard hands of this kind. Some of them come round again from here on."),
+      d.round && !roundSaid && (roundSaid = true) && h("p.soft.pr-round", `You have had all the ${d.round === "all" ? "" : "hard "}hands of this kind. Some of them come round again from here on.`),
       (d.went || d.checked) && h("p.soft.pr-went", { role: "status" }, d.went || "You checked first: here the solver checks nearly every hand."),
       d.pair && h("p.soft.pr-same", `You held these very cards before, on ${ranksOf(d.pair.first.board)}, against the same ${d.seats[d.hero.seat].bet > 0.01 ? "raise" : "bet"}. Does the new flop change your play?`),
       chosen?.spec?.study && !run.all.length && h("p.soft.pr-mixed", chosen.blurb),
