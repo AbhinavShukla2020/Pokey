@@ -37,20 +37,24 @@ if (CASE) {
     const own = Object.keys(JSON.parse(fs.readFileSync(file)).flops);
     out.card = [D.isSure({ k: `${own[0]}|0`, s: 1 }), D.isSure({ k: `${own[0]}|0.0.2c`, s: 2 }), D.isSure({ k: `${ids.find((x) => !own.includes(x))}|0`, s: 1 })];
     for (let k = 0; k < 60; k++) {
-      const x = await d.make({ level: 1 + (k % 3), ...(k % 5 === 4 && { hard: true }) }).catch((e) => { if (k % 5 === 4) return null; throw e; });
+      const x = await d.make({ level: 1 + (k % 3), ...(k % 5 === 4 && { hard: true }), ...(k % 2 && { wide: false }) }).catch((e) => { if (k % 5 === 4) return null; throw e; });
       if (!x) continue;
       const g = M.byKind(x).map((y) => M.grade(x, y.i));
       const main = M.mainOf(x);
       await R.meet(x);
       const say = x.acts.map((_, i) => [M.grade(x, i), M.unsureSay(M.grade(x, i)), R.because(x, i)?.lead, plain(x, i)?.text]);
       out.hands.push({
-        known: own.includes(x.flop), seats: x.seats.length, street: x.street, same: x.view.agree === true, right: g.filter((y) => M.counts(y) && y.score === 100).length, main: M.grade(x, main).score === 100 && M.counts(M.grade(x, main)), ends: x.acts.every((_, i) => goesOn(x, i) === null), sure: D.isSure({ k: x.key, s: 1 }),
+        known: own.includes(x.flop), seats: x.seats.length, street: x.street, same: x.view.agree === true, right: g.filter((y) => M.counts(y) && y.score === 100).length, main: M.grade(x, main).score === 100 && M.counts(M.grade(x, main)), ends: x.acts.every((_, i) => goesOn(x, i) === null), sure: D.isSure({ k: x.key, s: 1 }) && !D.isWide({ k: x.key, s: 1 }) && !x.wide, // no word that the ranges are too wide, and a missed one comes back
+        
         // A play without a grade is never spoken of as a mistake, and where the other solutions are the reason the words say so.
         bad: say.filter(([y, , , t]) => !M.counts(y) && /\b(mistake here|is a mistake|is wrong)\b/.test(t || "")).map((y) => y[3]),
         split: say.filter(([y]) => y.split).map(([, u, l, t]) => [u, l, t]),
         sized: x.acts.some((_, i) => M.grade(x, i).wrongSize || M.grade(x, i).size), again: k < 6 ? await D.replay({ k: x.key, c: x.hero.cards, p: x.seats[x.hero.seat].name, d: d.id, pot: x.pot }).then((y) => JSON.stringify(y.acts.map((_, i) => M.grade(y, i))) === JSON.stringify(x.acts.map((_, i) => M.grade(x, i)))) : true,
       });
     }
+    const mix = (await load("mix")).endlessMix();
+    out.endless = 0;
+    for (let k = 0; k < 150; k++) out.endless += (await mix.source({ avoid: new Set(), flops: [], signal: new AbortController().signal, fast: true }).catch(() => null))?.view?.agree === true;
     const near = await D.similar({ k: `${own[0]}|0`, c: parse("QsQh"), p: "BTN", d: d.id, s: 1, b: parse(own[0].slice(-6)), acts: ["x", "b5"], f: [50, 50] }, { now: true }).catch((e) => ({ flop: e.message }));
     out.near = near.flop;
     // A turn after such a flop: no grade, and the reason is said.
@@ -169,6 +173,10 @@ test("from twelve on it is on the list, and deals only those flops, only what ha
   assert.ok(some.slice(0, 12).includes(x.near), x.near);
   assert.ok(x.later.grades.every((g) => g === "unsure"));
   assert.match(x.later.lead, /^Other good preflop ranges could change this answer/);
+});
+test("Endless deals them too", async () => {
+  const x = page(12, "sure", await fileOf(12));
+  assert.ok(x.endless > 0, `${x.endless} of 150`);
 });
 test("the file that ships is empty or made by the rule as planned, from the flops that ship", async () => {
   const x = JSON.parse(fs.readFileSync(new URL("../../web/data/agree.json", import.meta.url)));

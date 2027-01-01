@@ -568,6 +568,8 @@ export const turnName = (board) => canon(board.slice(0, 6)) + canon(board.slice(
 const sureFlop = (e) => ((x) => sureLine(x.line, { n: x.players, flop: true, stack: depthOf(x) }))(tellAt({ who: "", seats: [], ...e }, 6) || e);
 /** Is it one whose verdicts several solutions agree on (agree.js)? */
 const agreedFlop = (e) => hasAgreed(e.base || e.id);
+/** A flop after a 3-bet that may be called with too many hands. Where the verdicts come from several solutions, that is settled. */
+const looseFlop = (e) => loosely(e.line, e.players) && !agreedFlop(e);
 /** The same for a drill: that on 3-bet pots goes by those, all others by the way to the flop. */
 const sureFor = (d, e) => sureFlop(e) || (d.id === THREE && SURE.has(THREE) && agreedFlop(e));
 /** May this hand be asked about? Where several solutions have to agree, they have to on the play the solver makes most: else there would be no right answer. */
@@ -685,7 +687,7 @@ async function postDecision(entry, steps, cards, w, extra = {}) {
     kind: "postflop", key, street: n.street, board: n.board, pot: n.pot, toCall: Math.min(n.toCall, n.stacks[p]),
     title: titleOf(entry, p), seats, hero: { seat: entry.seats[p], cards }, history,
     acts: n.acts, freq: h.freq.map((x) => x / t), ev: h.ev, view: n, tree, steps: local, trail, proxy, doubt: own ? "" : await sizeNote(entry.line.map(String), optAt(entry)).catch(() => ""), rough: trail.some((x) => x.a && x.mix < RARE), flop: entry.base || entry.id, sig: sigOf(placeOf(entry, steps), cards),
-    entry, path: steps, exploit: n.exploit, wide: loosely(entry.line, entry.players) || undefined, ...extra,
+    entry, path: steps, exploit: n.exploit, wide: (n.street > 1 ? loosely(entry.line, entry.players) : looseFlop(entry)) || undefined, ...extra,
   };
 }
 
@@ -748,7 +750,7 @@ function suits(plan, e, line, p) {
 }
 /** Flops on hand that a drill can deal from: [{entry, p}]. */
 const sidesNow = (d, opt = {}) => (d.sides || sidesFor(d.plan, d.table, (e, p) => (d.extra?.(e, p) ?? true) && (!d.board || d.board(e.board)) && (d.plan.stacks || [100]).includes(depthOf(e))))
-  .filter((x) => (opt.wide !== false || !loosely(x.entry.line, x.entry.players)) && (!keeps(d) || sureFor(d, x.entry)));
+  .filter((x) => (opt.wide !== false || !looseFlop(x.entry)) && (!keeps(d) || sureFor(d, x.entry)));
 /** Work ahead while nothing else is going on: only streets of stored pots with several players. Resolves to false when there is nothing to do. */
 export async function stock(d, opt = {}) {
   return d?.multi ? stockMulti(d, opt) : false;
@@ -1846,6 +1848,7 @@ export function isWide(a) {
   const [id] = String(a?.k || "").split("|");
   if (id === "pf") return loosely(readPreKey(a.k).line, readPreKey(a.k).players);
   const e = lineOf(id);
+  if (a.s === 1 && hasAgreed(e ? libraryId(e) : id)) return false; // settled there (agree.js)
   // Flops of the library go by their names here too: a 3-bet or 4-bet pot ("btn-bb3", "btn-bb34" after a big open, "btn-bb4") with a blind in it.
   return e ? loosely(e.line, e.players) : looseNow() && /^(\w+-[sb]b|[sb]b-\w+)(3|4|34)-\w+$/.test(id);
 }
