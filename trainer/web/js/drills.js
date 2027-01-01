@@ -985,9 +985,9 @@ async function postflopDeal(what, opt) {
   // Where several solutions have to agree, most hands of whoever acts first ask nothing and are left out (idle): those that do ask something are looked for now and then, or that place would hardly come up.
   let first = aim && !picks && !opt.hard && FIRST.on.has(id) && Math.random() < FIRST.share ? FIRST.flops : 0;
   let want = first ? true : opt.tells || (what.sides && !what.clear) ? null : picks || opt.hard || Math.random() >= (aim ? Math.min(closeShare(opt), opt.level > 2.5 ? 0.1 : 0.15) : closeShare(opt));
-  // A few close ones are dealt on purpose, and on a flop nearly all of those ask nothing: there most of them make room for others.
+  // A few close ones are dealt on purpose, and on a flop nearly all of those ask nothing: there more than half of them make room for others.
   const asks = !opt.tells && !what.sides && !picks && !opt.clear && (!hands || id === "draws");
-  if (want === false && asks && Math.max(...plan.street) === 1 && Math.random() > FINE) want = true;
+  if (want === false && asks && Math.max(...plan.street) === 1 && Math.random() > 2 * FINE) want = true;
   if (aim && (!want || first)) aim = "live";
   let [barren, lone] = [0, 0]; // places without any such hand, as shares of how many it takes to give up: a flop costs little to look at, a turn a solve
   let loose = false;
@@ -1142,7 +1142,7 @@ async function postflopDeal(what, opt) {
       const make = async (k) => postDecision(entry, found.steps, [...COMBOS[list[k][0]]].reverse(), await walk(entry, found.steps, p, list[k][0], how), { drill: id, hard: hard[k] });
       const k = draw(w);
       // At some places every hand is like that, so the choice among them changes nothing: then another place is looked for, which costs little on a flop.
-      const other = v.agree ? (v.toCall > 0 ? 0.85 : 0.95) : asks && v.street === 1 ? 1 - FINE : 0;
+      const other = v.agree ? (v.toCall > 0 ? 0.85 : 0.95) : asks && want !== false && v.street === 1 ? 1 - FINE : 0;
       if (passed < (v.agree ? 12 : 4) && Math.random() < other && idle(looksAt(entry, v, [list[k]])[0])) {
         passed++;
         sighted = 0;

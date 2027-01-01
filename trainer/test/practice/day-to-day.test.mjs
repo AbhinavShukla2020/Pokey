@@ -47,9 +47,9 @@ test("first in the hard hands are few as well, and do not come twice in a week w
   assert.ok(now.most <= 3 && now.most < was.most, `${was.most} times, now ${now.most}`);
   assert.ok(now.kinds > was.kinds, `${now.kinds} against ${was.kinds}`);
 });
-for (const [id, most] of [["cbet-ip", 0.1], ["vs-cbet", 0.06]]) test(`${id}: most hands have an answer that is wrong`, async () => {
+for (const [id, most] of [["cbet-ip", 0.13], ["vs-cbet", 0.08]]) test(`${id}: most hands have an answer that is wrong, and a few close ones stay (clear.test.mjs)`, async () => {
   let [n, idle] = [0, 0];
-  for (let k = 0; k < 100; k++) {
+  for (let k = 0; k < 150; k++) {
     seeded(k * 7919 + 12);
     const d = await D.drill(id).make({ level: 2, wide: false, avoid: new Set(), flops: [] }).catch(() => null);
     if (!d) continue;
@@ -57,5 +57,5 @@ for (const [id, most] of [["cbet-ip", 0.1], ["vs-cbet", 0.06]]) test(`${id}: mos
     idle += !Object.values(H.lookOf(d).marks).includes(false);
   }
   console.log(`${id}: ${idle} of ${n} hands with nothing to get wrong`);
-  assert.ok(n > 90 && idle / n <= most, `${idle} of ${n}`);
+  assert.ok(n > 140 && idle / n <= most, `${idle} of ${n}`);
 });
