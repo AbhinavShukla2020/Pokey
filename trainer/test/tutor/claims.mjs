@@ -126,6 +126,8 @@ const OFF = (d) => Math.max(d.street > 1 ? 0.015 : 0, [0, 3.5, 7, 7][d.street] *
  */
 const MARKED = [0, 0, 0.04, 0.12];
 const unsettled = (gap, d) => d.street > 1 && !d.limits && gap >= OFF(d) - 1e-6 && gap < MARKED[d.street] + 1e-6;
+/** No grade because other ranges could change it: no verdict on this play on a flop that goes by several solutions, or any turn or river after such a flop. */
+const openRanges = (d, i) => (d.street === 1 ? !!d.view.agree && model.voted(d, i) === 0 : !!d.tree?.agreed);
 /** A flop of a 3-bet pot where other solutions do not all agree on the best play of another kind (`k`: of that kind): it has no grade however much it loses by ours. */
 const torn = (t, d, k) => {
   const j = d.view.agree ? d.acts.map((_, x) => x).filter((x) => kind(d.acts[x]) !== t.does && (!k || kind(d.acts[x]) === k)).sort((x, y) => d.ev[y] - d.ev[x])[0] : undefined;
@@ -237,12 +239,12 @@ export const REASONS = [
     const l = figs(m.input.replace(m[0], ""));
     const G = { folding: "f", calling: "c", checking: "x", raising: "r", betting: "r", folds: "f", calls: "c", checks: "x", raises: "r", bets: "r" };
     const [most, rest] = m[1] ? [G[m[1].toLowerCase()], G[m[3]]] : [G[m[4]], G[m[5]]];
-    return say(most === t.does && rest !== most && d.acts.some((a) => kind(a) === rest) && (t.gap > 0) === !!m[1] && (!m[1] || m[9] === m[3]) && near(Math.abs(t.gap) * t.pot, +(m[2] ?? m[6]), 0.011) && Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (m[8] ? unsettled(t.gap, d) : m[7] ? d.street === 1 && t.gap >= OFF(d) - 1e-6 && (torn(t, d, rest) || t.gap < ((/^A/.test(m[7]) ? d.view.lead : d.view.wrong) || 0) + 1e-6) : Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
+    return say(most === t.does && rest !== most && d.acts.some((a) => kind(a) === rest) && (t.gap > 0) === !!m[1] && (!m[1] || m[9] === m[3]) && near(Math.abs(t.gap) * t.pot, +(m[2] ?? m[6]), 0.011) && Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (m[8] ? unsettled(t.gap, d) : m[7] ? d.street === 1 && Math.max(t.gap, d.view.agree && t.picked !== undefined ? (Math.max(...d.ev) - d.ev[t.picked]) / t.pot : 0) >= OFF(d) - 1e-6 && (torn(t, d, rest) || t.gap < ((/^A/.test(m[7]) ? d.view.lead : d.view.wrong) || 0) + 1e-6) : Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
   DEEP_SAID,
   ["solutions differ", /^Other good preflop ranges could change this answer\. So take it as uncertain\./, (m, t, d, b) => {
     const l = figs(m.input.replace(m[0], ""));
-    return say(!!d.view.agree && d.street === 1 && model.voted(d, t.picked) === 0 && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
+    return say(openRanges(d, t.picked) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
   ["uncertain answer", /most often, yet .* ahead in the same solution/, (m, t, d, b) => {
     const l = figs(m.input);
@@ -352,7 +354,7 @@ export const TIPS = [
   ["rule: better with our ranges", /^The solver's choice does better with our ranges\. With other good ranges that can change/, (m, t, d) => say((!!d.view.agree && model.voted(d, t.picked) === 0 && (d.ev[t.at] - d.ev[t.picked]) / t.pot >= OFF(d) - 1e-6) || ["f", "x", "c", "r"].some((k) => k !== t.does && torn(t, d, k) && (d.ev[t.at] - Math.max(...d.ev.filter((_, j) => kind(d.acts[j]) === k))) / t.pot >= OFF(d) - 1e-6))],
   ["rule: a lean teaches nothing", /^Where two choices are this close/, (m, t, d) => say(Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (Math.abs(t.gap) < 2 * OFF(d) + 1e-6 || (d.view.close > 0 && t.gap < Math.max(d.view.wrong || 0, d.view.lead || 0) + 1e-6)))],
   ["rule: the price settles it", /^When the price and your hand settle a call by a wide margin/, (m, t, d) => say(!!settledPrice(t, d))],
-  ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => say(t.gap < -t.noise || (!!d.view.agree && model.voted(d, t.picked) === 0) || seldom(d) || afterLead(d) || model.deepOnes(d).length > 0)],
+  ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => say(t.gap < -t.noise || openRanges(d, t.picked) || seldom(d) || afterLead(d) || model.deepOnes(d).length > 0)],
   ["rule: the idea first, then the size", /^First decide whether to (bet|raise), then how much/, (m, t, d) => {
     const g = /is worth ([\d.]+) bb more than/.exec(m.input);
     const rest = Math.max(...d.ev.filter((_, i) => !model.isAggro(d.acts[i])));
