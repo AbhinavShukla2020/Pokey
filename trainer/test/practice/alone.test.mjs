@@ -105,6 +105,7 @@ test("the drills of such hands are closed and say why; the others deal none of t
   assert.equal(shut({ spots: ["vs_4bet"] }), T.aloneShut("four"));
   assert.equal(shut({ spots: ["bvb"] }), T.aloneShut("blinds"));
   assert.equal(shut({ spots: ["rfi"], hero: ["SB"] }), T.aloneShut("small"));
+  assert.equal(shut({ spots: ["vs_3bet"], hero: ["CO"] }), T.aloneShut("three"));
   assert.equal(shut({ stacks: [20, 40] }), T.aloneShut("depth"));
   assert.deepEqual(D.validateSpec({ name: "x", street: "preflop", stacks: [100, 40] }).spec.stacks, [100]);
 });

@@ -113,7 +113,7 @@ export function sessionOf(t, k, { gain = (x) => `${bb(x)} bb`, cost = gain } = {
 }
 
 /** Once for the whole session, and not on every hand: why some decisions have no grade. */
-export const leftSay = (t) => `${s(t.ungraded, "decision")} got no grade. ${t.rough ? `Before the flop nothing is graded with limpers or callers in, blind against blind, or after most re-raises: our charts are only a rough guide there.${t.rough < t.ungraded ? " For the rest we have no exact answer." : ""}` : "We have no exact answer there."}`;
+export const leftSay = (t) => `${s(t.ungraded, "decision")} got no grade. ${t.rough ? `Before the flop nothing is graded with limpers or callers in, blind against blind, after most re-raises, or with very short or deep stacks: our charts are only a rough guide there.${t.rough < t.ungraded ? " For the rest we have no exact answer." : ""}` : "We have no exact answer there."}`;
 
 /* ---------- My hands ---------- */
 

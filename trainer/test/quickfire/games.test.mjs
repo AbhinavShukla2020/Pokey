@@ -294,7 +294,7 @@ test("range recall: the red button says what it does, in plain words", async () 
     assert.equal(new Set(q.options.map((o) => o.key)).size, 2);
     seen[does] = 1;
   });
-  assert.equal(Object.keys(seen).length, 2);
+  assert.deepEqual(Object.keys(seen), ["Raise"], "the small blind is not asked: its chart is too rough (bot/eval/PREFLOP-ALONE.md)");
   // Whatever stands before a seat: a raise of somebody's open is a raise, never "Open".
   const { upWord } = await import("../../web/js/quickfire-games.js");
   for (const line of [["f", "f", "f", "r2.5", "f"], ["r2.5"], ["f", "f", "r2.5", "f", "f"]]) assert.match(upWord(call({ op: "preflop", line, players: 6, stack: 100 })), /^(Call or raise|Raise)$/);

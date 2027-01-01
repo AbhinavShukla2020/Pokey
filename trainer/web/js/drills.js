@@ -33,7 +33,7 @@ import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, ha
 import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
 import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, checkedThree, onlySure, sureLine } from "./trust.js";
-import { loadBB, mayDeal } from "./bb-exact.js";
+import { recordOf, loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
 import { sizeLine as sizeSay } from "./plain.js";
@@ -247,8 +247,8 @@ const SPOT_WORDS = { rfi: "opening the pot", vs_open: "facing an open", vs_3bet:
 
 /** Give the raises in a line real sizes, near the ones the solver was trained on but not always the same. `live`: the sizes of live tables. */
 async function sizeLine(plan, stack, n = 6, live = false) {
-  const three = onlySure() && checkedThree(plan, n, stack);
-  if (three) return three; // measured at these sizes only
+  const three = checkedThree(plan, n, stack);
+  if (three) return three; // measured, and graded, at these sizes only
   const line = [];
   const opens = store.get("meta", "settings")?.opens; // the size usual at the player's table
   for (const t of plan) {
@@ -462,7 +462,7 @@ async function preflopDeal(what, opt) {
     const w = pf.grid.map((q, k) => {
       const fr = reach[k] >= 0.03 && gridFreq(pf, k);
       // Hands where the chart contradicts itself are noise, and nobody should be graded by that.
-      if (!fr || outOfOrder(pf, k) !== null || aloneOf({ key: at.k, line, acts: pf.acts, c: COMBOS[classCombos(k)[0]] }) || (only && !mayDeal({ key: at.k, line, acts: pf.acts, c: COMBOS[classCombos(k)[0]] })) || (hands && !classCombos(k).some((c) => hands(COMBOS[c], [])))) return 0;
+      if (!fr || outOfOrder(pf, k) !== null || aloneOf({ key: at.k, line, acts: pf.acts }) || ((only || recordOf({ key: at.k, line, acts: pf.acts, c: COMBOS[classCombos(k)[0]] })?.three) && !mayDeal({ key: at.k, line, acts: pf.acts, c: COMBOS[classCombos(k)[0]] })) || (hands && !classCombos(k).some((c) => hands(COMBOS[c], [])))) return 0;
       reached = true;
       if (gone(`${preKey(line, stack, n)}:${className(k)}`)) return 0;
       const want = wanted(opt.tells, at, { cards: COMBOS[classCombos(k)[0]], freq: fr, ev: null, hard: hard[k] });

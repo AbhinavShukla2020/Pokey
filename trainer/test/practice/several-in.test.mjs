@@ -62,7 +62,7 @@ test("the drills of such hands are closed and say why; a drill of the player's o
 test("old answers of that kind count for nothing any more, others stay", () => {
   const old = (k, g = "mistake") => ({ t: 1, k, d: "limpers", s: 0, c: [51, 46], b: [], p: "BTN", a: 0, acts: ["f", "c1", "r4.5"], f: [0, 10, 90], g, l: null, pot: 2.5, n: "BTN vs UTG limp" });
   for (const k of ["pf|c f f", "pf|r2.5 c f", "pf|f f c f f f|100|8"]) { assert.ok(G.noLonger(old(k))); assert.equal(L.flatten([{ hands: [old(k), old(k, "best")] }]).length, 0); }
-  assert.ok(!G.noLonger(old("pf|f f")) && !G.noLonger(old("pf|f f f f c")));
+  assert.ok(!G.noLonger(old("pf|f f")) && !G.noLonger(old("pf|f f f r2.5")));
   // A table's totals lose them once.
   const s = [{ start: 1, play: { n: 6, kind: "x", hands: 5 }, hands: [{ ...old("pf|c f f"), d: "play" }, { ...old("pf|f f"), d: "play" }] }];
   const t = R.cleaned({ hands: 5, graded: 2, mistakes: 2, ungraded: 0, evLost: 0, by: { mistake: 2 }, clean: 5 }, s, { n: 6, kind: "x" });
@@ -70,7 +70,7 @@ test("old answers of that kind count for nothing any more, others stay", () => {
 });
 
 test("the starting check still asks something that is graded", async () => {
-  for (const x of [...K.SPOTS]) {
+  for (const x of K.SPOTS) {
     assert.ok(!x.from.some((y) => y.line !== undefined && T.severalIn(y.line.split(" "))));
     assert.ok(await Q.nextQuestion(x.from, { kinds: {} }), x.name);
   }

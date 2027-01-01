@@ -114,13 +114,11 @@ const WHERE = {
 export const aloneSay = (kind) => `${WHERE[kind]}, our charts are only a rough guide. Trained again, our solver often answers differently. So nothing is graded here.`;
 export const aloneShort = (kind) => `${WHERE[kind]} our charts are only a rough guide, so this`;
 export const aloneShut = (kind) => `Closed for now. ${WHERE[kind]}, we do not know the right play well enough to grade yours.`;
-/** A line of the lists in seats.js in which some hand can have a grade, at 100 bb. The cutoff against the button's 3-bet has single hands that were measured (data/vs-threebet.json). */
-export function canGrade(line, n = 6) {
+/** A line of the lists in seats.js that a drill may deal at 100 bb. Left out too: the cutoff against the button's 3-bet, where only single hands were measured and have a grade. */
+export const canGrade = (line, n = 6) => {
   const l = asSix(line, n);
-  if (severalIn(line, n) || (l?.length === 5 && /^[rR]/.test(l[4]) && l.slice(0, 4).every((t) => t === "f"))) return false;
-  const kind = aloneIn(line, n);
-  return !kind || (kind === "three" && !!l && l.length === 6 && l.every((t, i) => (i === 2 || i === 3 ? /^[rR]/.test(t) : t === "f")));
-}
+  return !severalIn(line, n) && !(l?.length === 5 && /^[rR]/.test(l[4]) && l.slice(0, 4).every((t) => t === "f")) && !aloneIn(line, n);
+};
 /** A line at a table of `n` as six seats see it, or null when a seat that six do not have is still to act or did more than fold. */
 export function asSix(line, n) {
   const extra = n - 6;

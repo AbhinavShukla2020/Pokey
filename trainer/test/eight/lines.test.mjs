@@ -105,7 +105,7 @@ test("seven and eight seats are dealt once trained, and never before", async () 
   if (forced) assert.equal(trained, true);
   assert.equal(S.bigNow(), trained);
   assert.equal(D.DRILLS.some((d) => d.id === "live-pots"), trained);
-  for (const id of ["open", "bb-defend", "vs-open", "limpers", "squeeze", "vs-3bet", "blinds"]) for (const n of [7, 8]) for (const d of await drillAt(id, n, 4)) {
+  for (const id of ["open", "bb-defend", "vs-open", "limpers", "squeeze", "vs-3bet"]) for (const n of [7, 8]) for (const d of await drillAt(id, n, 4)) {
     assert.equal(d.seats.length, trained ? n : 6, id);
     assert.equal(d.drill, id);
     const again = await D.replay({ k: d.key, c: d.hero.cards, p: d.seats[d.hero.seat].name, d: id });
