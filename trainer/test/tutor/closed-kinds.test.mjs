@@ -30,6 +30,12 @@ const CLOSED = [
   ["a 4-bet", () => pre("f f f r2.5 f r10 r22", "AhQs"), T.aloneSay("four")],
   ["a table of two", () => pre("", "Qh5d", 2), T.aloneSay("two")],
   ["40 bb", () => pre("f f", "KhTd", 6, 40), T.aloneSay("depth")],
+  ["one raise, outside the big blind", () => pre("f f r2.5", "AcJd"), T.aloneSay("one")],
+  ["a raise over 3.5 bb", () => pre("f f f r5 f", "KhJd"), T.aloneSay("big")],
+  ["a table of four", () => pre("f", "KhTd", 4), T.aloneSay("few")],
+  ["an extra seat at a table of eight", () => pre("", "AhJd", 8), T.aloneSay("early")],
+  ["a single hand whose checks disagree", () => pre("f f", "3h3d"), T.aloneSay("apart")],
+  ["the button against a 3-bet of the big blind", () => pre("f f f r2.5 f r10", "AhQc"), T.aloneSay("three")],
   ["flop after a raise by CO", () => flop("co-bb", "0"), M.SHUT_SAY],
   ["flop after a raise by UTG", () => flop("utg-bb", "0"), M.SHUT_SAY],
   ["turn, first to bet", () => decision(`${F4}|0.1.1.Qs.0`, "AcKc"), LATE(2, false)],
@@ -83,6 +89,8 @@ test("every lookup at such a decision says what may be made of it, and one at a 
   assert.match((await at(await pre("c f", "AhTd"))).not_graded, /^Not graded: With a limper/);
   assert.match((await at(await decision(`${F4}|0.1.1.Qs.0`, "AcKc"))).not_graded, /^Not graded: Our grades for turns/);
   assert.equal((await at(await pre("f f", "Kh8d"))).not_graded, undefined);
+  const other = F.toolsFor({ kind: "decision", decision: await pre("f f", "Kh8d"), chosen: 0 }).find((x) => x.name === "hand_at_this_spot");
+  assert.match((await other.execute({ hand: "33" })).not_graded, /With this hand in this spot/, "a single hand without a grade in a spot that has them");
   const look = F.toolsFor({ kind: "topic" }).find((x) => x.name === "preflop_lookup");
   const ask = (line, more = {}) => look.execute({ line, hand: "KJs", players: 6, ...more });
   for (const line of ["c c c", "f f f f", "f r2.5 f r7.5 f f", "r2.5 f r7.5", "f f f r2.5 f r10 r22"]) assert.match((await ask(line)).not_graded, /^Not graded: /, line);

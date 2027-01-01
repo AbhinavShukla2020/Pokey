@@ -223,7 +223,7 @@ export const HINT_FACT = "ONLY AN ESTIMATE: this flop is not in the app's librar
 
 /** A kind of decision without grades (kindOff in model.js): what may be said there and what not. `why`: the app's own words for it. */
 export const OFF_RULE = "Do not call any play here right, wrong, correct, good, bad, clear or a mistake, name no cost and no gap between plays, and make no rule out of it. Say what our solution does, and that this can change with the starting hands one assumes. Then give the reasons that hold either way: the price, who can have the strongest hands, what the player's own cards block, who acts last. They have not been checked against other starting hands, so say that too, once.";
-export const offFact = (why) => `NO GRADE FOR THIS KIND OF DECISION, whatever the hand: ${why} Say so once, early. ${OFF_RULE} If the player asks whether they were right, the answer is that the app cannot tell, not that it was close or that both are fine.`;
+export const offFact = (why) => `NO GRADE FOR THIS KIND OF DECISION${/this hand/.test(why) ? "" : ", whatever the hand"}: ${why} Say so once, early. ${OFF_RULE} If the player asks whether they were right, the answer is that the app cannot tell, not that it was close or that both are fine.`;
 /** The same beside a lookup. */
 export const offNote = (why) => `Not graded: ${why} ${OFF_RULE}`;
 
@@ -547,6 +547,8 @@ export function tableOf({ decision: d, place: p, table } = {}) {
 /** What the engine wants to know of a table. */
 export const askTable = ({ players, stack, stacks }) => (stacks ? { stacks } : { players, ...(stack && stack !== 100 && { stack }) });
 
+/** Two cards of a class of hands: whether a single hand has a grade is asked by cards. */
+const cardsOf = (k) => COMBOS.find((x) => classOf(...x) === k);
 async function askPreflop(line, { hand, players = 6, stack, stacks } = {}) {
   const { preflop, sizeNote } = await import("./engine.js");
   const how = stacks ? { stacks } : { players, ...(stack && { stack }) };
@@ -557,7 +559,7 @@ async function askPreflop(line, { hand, players = 6, stack, stacks } = {}) {
   // A line nobody trained has empty cells: silence, not "never plays".
   if (!v.grid.some((q) => q)) return { action: said, to_act: names[v.seat], pot: v.pot, to_call: v.toCall, result: `The charts hold no answer for this line${players > 6 ? ` with ${players} players. With players: 6 there may be one: the same seat then has fewer players in front of it` : ""}. Call any advice a judgement.` };
   const opts = v.acts.map((a) => actLabel(a));
-  const off = kindOff({ street: 0, line, seats: { length: players }, key: `pf|${line.join(" ")}|${[stacks || stack || 100].flat().join("/")}`, stackSize: stack });
+  const off = kindOff({ street: 0, line, ...(hand && { hero: { cards: cardsOf(readClass(hand)) } }), seats: { length: players }, key: `pf|${line.join(" ")}|${[stacks || stack || 100].flat().join("/")}`, stackSize: stack });
   const reach = v.seats[v.seat].reach;
   const { mix, combos } = preflopMix(v);
   const out = { action: said, to_act: names[v.seat], pot: v.pot, to_call: v.toCall, whole_range_plays: byAction(opts, mix) };
@@ -694,10 +696,13 @@ export function toolsFor(ctx, { seats = 6 } = {}) {
   if (post) list.push(otherLine(d, many), ...aheadTools(d));
   // Whatever is looked up in a pot with three or more players comes with how rough it is.
   // And whatever is looked up at a decision of a kind without grades comes with what may be made of it.
-  const off = kindOff(d);
-  if (off) list.forEach((t) => {
+  const offFor = (x) => {
+    if (d.street || !x?.hand) return kindOff(d);
+    try { return kindOff({ ...d, hero: { ...d.hero, cards: cardsOf(readClass(x.hand)) } }); } catch { return kindOff(d); }
+  };
+  if (!d.multi) list.forEach((t) => {
     const { execute } = t;
-    t.execute = async (x) => ({ ...(await execute(x)), not_graded: offNote(off) });
+    t.execute = async (x) => { const [r, off] = [await execute(x), offFor(x)]; return off ? { ...r, not_graded: offNote(off) } : r; };
   });
   if (many) list.forEach((t) => {
     const { execute } = t;
