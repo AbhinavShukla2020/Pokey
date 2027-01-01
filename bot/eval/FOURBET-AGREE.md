@@ -2,7 +2,7 @@
 
 ## The plan, written down before any flop of these pots was solved with other ranges (January 1, 2027)
 
-The same test that let in 3-bets by a blind (`THREEBET-AGREE.md`), for the two 4-bet pots of the app. **Not run yet, and it cannot run yet**: three of the four voters and one judge have no ranges for these pots (below).
+The same test that let in 3-bets by a blind (`THREEBET-AGREE.md`), for the two 4-bet pots of the app. **Not run yet.** Since January 1, 2:35, every source has its ranges (below).
 
 **What is stored**
 
@@ -30,7 +30,7 @@ It is *wrong* if the app says so, it loses at least 3% of the pot there, and in 
 **Seen by now**
 - How far the ranges are apart (`pot-trust/sources.txt`, December 27). Combos of the first player / the second, and the share in common with the app's:
 
-| | app | long | dec23 | s102 | s103 | next |
+| *the old charts* | app | long | dec23 | s102 | s103 | next |
 |---|---|---|---|---|---|---|
 | `btn-bb4` | 25 / 64 | 33 / 66 (53 / 71%) | 42 / 80 (34 / 52%) | 30 / 64 (53 / 65%) | 25 / 66 (59 / 64%) | 29 / 64 (55 / 69%) |
 | `co-btn4` | 64 / 44 | 70 / 49 (71 / 51%) | 89 / 75 (57 / 36%) | 69 / 43 (70 / 64%) | 75 / 47 (62 / 54%) | 80 / 60 (62 / 47%) |
@@ -39,12 +39,12 @@ It is *wrong* if the app says so, it loses at least 3% of the pot there, and in 
 - What the app's own line would grade on the six stored flops, before anybody else votes: 71% of the plays in `btn-bb4` (61 to 86), 77% in `co-btn4` (64 to 86). Agreement can only lower that.
 - On 3-bet pots `dec23` was furthest from the others, and the 3-bet in position failed. Neither changes anything here: `dec23` votes, and no limit is moved.
 
-## What is missing
+## Where the ranges come from
 
-| Source | 4-bet ranges | What it takes |
+| Source | 4-bet ranges | State |
 |---|---|---|
-| app, `dec23`, `next` | in `fourbet-agree/ranges.json` | nothing |
-| `long`, `s102`, `s103` | **gone**: the charts lay in a temporary folder that was emptied at midnight on January 1. Of these pots only the sizes above are left; the ranges kept from the 3-bet test end before the 4-bet | the files back, or three trainings |
+| app, `dec23`, `next` | the charts on disk | done |
+| `long`, `s102`, `s103` | **the old ones are gone**: the charts lay in a temporary folder that was emptied at midnight on January 1, and the ranges kept from the 3-bet test end before the 4-bet | trained anew, below |
 | `gtopen` | read on January 1, before any flop was solved | done: `gtopen-ask.mjs` and `gtopen.py`; the saved solution of the 3-bet test, nothing solved anew |
 
 **Decided on January 1, 2027, before any of them was trained and before any flop was solved:** `long`, `s102` and `s103` are trained again, since the old charts were deleted. In this test these names mean **new trainings of the same kind, not the charts of the 3-bet test**.
@@ -52,7 +52,18 @@ It is *wrong* if the app says so, it loses at least 3% of the pot there, and in 
 **How they are trained**: program of 91bc2f6 (`pokey-bot train --minutes N --seed S --out FILE`, threads by a one-line change), card groups `bot/data/cache/buckets-v1.bin`, 2 threads, by `fourbet-agree/train.py`, one after the other.
 `long`: seed 101, `--minutes 34`, ended at the first save (every 40 rounds) with at least 187 million deals, and where that is not reached, at its 34 minutes. `s102` and `s103`: seeds 102 and 103, 24 minutes each, however many deals that gives (84 and 164 million the first time).
 It is held while the Mac is hot or short of memory; its clock runs on, so a long hold makes a shorter training, which is then said. Threads make each run a little different in any case. **The first run of each seed counts, whatever its ranges look like**; none is done again or swapped for its ranges or results.
-Beside them it is printed how much they have in common with the old ones in the 3-bet pots. Save the charts in `bot/data/cache/`, not in a temporary folder.
+Beside them it is printed how much they have in common with the old ones in the 3-bet pots. The charts are in `bot/data/deep-runs/fourbet-agree-2027-01-01/charts/`.
+
+**What came out** (January 1, 2:35, before any flop was solved):
+
+| | Deals, old | Deals, new | Held | In common with the old one, 3-bet pots | with the app's, 3-bet pots (old) | `btn-bb4` | `co-btn4` |
+|---|---|---|---|---|---|---|---|
+| `long` | 187 million | 102 million, at its 34 minutes | 1 minute | 69% | 67% (65) | 34 / 65 (45 / 63%) | 68 / 51 (69 / 63%) |
+| `s102` | 84 | 75 | 6 seconds | 66% | 66% (66) | 27 / 68 (56 / 69%) | 70 / 44 (69 / 60%) |
+| `s103` | 164 | **26** | **23 of its 24 minutes, in and out, memory was short** | 57% | 59% (64) | 34 / 63 (37 / 68%) | 54 / 29 (54 / 39%) |
+
+The old ones had 67% in common with each other, the new ones 61%. **`s103` is a much shorter training than it was meant to be.** By the rule above it stays: its ranges were seen before anybody could decide otherwise. A rough voter mostly takes grades away, so it makes "at least 40% graded" harder to meet.
+If the test fails on that limit alone, that says little about these pots.
 
 **`gtopen`**: a copy of its server in a folder of ours, on this Mac alone, cut off from the network, SHARE SOLVES off. Its opens and 3-bets on the 14 spots that the 3-bet test read too are the same to the last digit.
 **Seen with it, and nothing was changed because of it:** `btn-bb4` 56 / 70 combos (28 / 64% in common with the app's), `co-btn4` 97 / 93 (53 / 35%). It is the furthest from the app. In `btn-bb4` the app's big blind calls the 4-bet with no pair at all (AQo, J9s, ATs, KQs, AQs, QTs, 86s ..), that of GTOpen with TT, 99, 66, JJ and 88 too.
@@ -60,10 +71,10 @@ So the app's own range for that call looks trained too little, and it is the ran
 
 ## How it is run
 
-In a folder of its own, `RUN`: `ranges.json`, and in `queue/` the files `queue.py` and `list.json` with `library` and `preflop.bin` of the 3-bet queue.
+In a folder of its own, `RUN`: `ranges.json` with all seven sources (the copy here leaves `gtopen` out), and in `queue/` the files `queue.py` and `list.json` with `library` and `preflop.bin` of the 3-bet queue.
 
     python3 bot/eval/fourbet-agree/pick.py FLOPS RUN/queue/list.json > test.json          # the same as the one here
-    ranges lines.json CHART .. > DUMP; python3 ranges.py DUMP RUN/ranges.json app=CHART long=CHART ..   # `ranges`: trainer/engine/examples
+    ranges lines.json CHART .. > DUMP; python3 ranges.py DUMP,.. RUN/ranges.json app=CHART long=CHART ..   # `ranges`: trainer/engine/examples
     python3 RUN/queue/queue.py RUN/queue/list.json --stored FLOPS --lock LOCK --check     # solves nothing; has to say "no faults" and "no ranges yet: none"
     python3 RUN/queue/queue.py RUN/queue/list.json --stored FLOPS --lock LOCK
     python3 rows.py RUN/solves FLOPS ROWS; python3 judge.py ROWS
@@ -71,7 +82,7 @@ In a folder of its own, `RUN`: `ranges.json`, and in `queue/` the files `queue.p
 FLOPS: `trainer/web/data/flops`. LOCK: the lock of the 3-bet queue, so that the two never run together. `judge.py` is run once, when all 156 solves are there.
 
 **Time**: 156 solves (12 by the app's ranges, 144 by the six sources), **half an hour to an hour** at 5 threads. Basis: the twelve stored ones took 11 s (`btn-bb4`) and 29 s (`co-btn4`) each to 0.1%, by their own heads. 184 solves of the 3-bet queue to 0.2% took 0.3 to 0.4 of the time in
-the heads of the same flops. Other sources hold up to 1.7 times the hands. Before it: about an hour for the three trainings at 2 threads, and some minutes for `gtopen`.
+the heads of the same flops. Other sources hold up to 1.7 times the hands.
 
 ## Checked without solving
 - `ranges.py`: the app's ranges are, hand by hand, those in all 13 stored flops. Sizes and overlaps of `dec23` and `next` are those of December 27. The same program gives for the twelve 3-bet pots exactly the ranges of these three sources in use there.
