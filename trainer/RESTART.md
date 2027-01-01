@@ -6,7 +6,7 @@ This page is the short, current one. `CONTRACT.md` has the rules and interfaces,
 ## What is there
 
 A website with Practice, Study, a table against bots, My hands, Progress, daily hands, Quickfire, lessons and a tutor (Claude), on our own solver. It works on phones and computers, black by default.
-The live site is a hosted copy of what is committed here: version `1798800428-0d43`, published on January 1, 2027, built from commit c0ca30f6, every file compared. New in it: flops of 3-bet pots where a blind reraised (27 flops, graded only where all sets of ranges agree), words of their own for them, ten hands on the main mistake at the end of a run, no overlaps at eight seats, a draft for a hand being entered. Tests: all 216 node suites, the five release tests, and the browser suites near the changes; in Chromium only, because the WebKit browser is gone. The app needs no server; the server and accounts (`server/`, `server/DEPLOY.md`) are built but were set aside by the user on December 31.
+The live site is a hosted copy of what is committed here: version `1798807074-1c98`, published on January 1, 2027, built from commit 55dc08e4, every file compared. New in it: turns and rivers that the kind of hand does not give away, the reason open after a right answer, 3-bet pots played as one hand, exact amounts, turns, rivers and days stored in less room. It is step 1 of the two releases that make room; the next one is a plain `hosted.sh` (three calls). Tests: the full run, 345 suites, and the five release tests, in Chromium only, because the WebKit browser is gone. The app needs no server; the server and accounts (`server/`, `server/DEPLOY.md`) are built but were set aside by the user on December 31.
 
 ## What can be relied on
 

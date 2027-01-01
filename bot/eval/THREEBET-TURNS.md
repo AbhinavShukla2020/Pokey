@@ -97,3 +97,57 @@ D is `bot/data/deep-runs/threebet-agree-2026-12-31`, OUT a new folder beside it.
     python3 judge.py judge OUT
 
 `check.mjs D/solves` and `check.py` try all of it with made-up turns. **The real solver has not been run with these scripts**: after the first turn look at `OUT/log.jsonl` for time and failures, not at results.
+
+## Result, January 1, 2027: stays closed
+
+Stage 1 (choosing) ran on all 40 turns, 320 solves, none given up, in about ten minutes. No step met the limits for any part, so `rule.json` has nothing to judge, stage 2 and 3 are not run, and 3-bet pots end with the flop.
+
+```
+turn, step 1: does not
+  turn   next    turned   2.17 +-0.37 large   0.28 +-0.08 false   0.42 graded  44.09 unseen   3.40  flops 10
+  turn   gtopen  turned   1.90 +-0.25 large   0.21 +-0.05 false   0.46 graded  44.09 unseen   2.92  flops 10
+  turn   finer   turned   0.18 +-0.05 large   0.02 +-0.01 false   0.09 graded  44.09 unseen   7.44  flops 10
+turn, step 2: does not
+  turn   next    turned   1.22 +-0.25 large   0.22 +-0.07 false   0.31 graded  36.90 unseen   3.64  flops 10
+  turn   gtopen  turned   0.96 +-0.20 large   0.15 +-0.06 false   0.39 graded  36.90 unseen   3.14  flops 10
+  turn   finer   turned   0.14 +-0.04 large   0.01 +-0.01 false   0.08 graded  36.90 unseen   8.01  flops 10
+turn, step 3: does not
+  turn   next    turned   0.78 +-0.19 large   0.11 +-0.05 false   0.06 graded  32.38 unseen   3.65  flops 10
+  turn   gtopen  turned   0.81 +-0.18 large   0.10 +-0.04 false   0.08 graded  32.38 unseen   3.32  flops 10
+  turn   finer   turned   0.08 +-0.03 large   0.00 +-0.00 false   0.00 graded  32.38 unseen   8.25  flops 10
+open, step 1: does not
+  open   next    turned   3.04 +-0.99 large   1.02 +-0.39 false   0.00 graded  28.08 unseen   3.40  flops 10
+  open   gtopen  turned   3.46 +-0.50 large   0.91 +-0.34 false   2.91 graded  28.08 unseen   3.25  flops 10
+  open   finerA  turned   0.15 +-0.09 large   0.00 +-0.00 false   0.00 graded  28.08 unseen   0.00  flops 10
+  open   finerB  turned   0.46 +-0.16 large   0.08 +-0.07 false   0.00 graded  28.08 unseen   0.60  flops 10
+open, step 2: does not
+  open   next    turned   2.59 +-0.98 large   0.80 +-0.36 false   0.00 graded  24.29 unseen   3.14  flops 10
+  open   gtopen  turned   1.99 +-0.36 large   0.55 +-0.18 false   0.60 graded  24.29 unseen   3.42  flops 10
+  open   finerA  turned   0.07 +-0.06 large   0.00 +-0.00 false   0.00 graded  24.29 unseen   0.00  flops 10
+  open   finerB  turned   0.30 +-0.15 large   0.02 +-0.01 false   0.00 graded  24.29 unseen   0.64  flops 10
+open, step 3: does not
+  open   next    turned   2.44 +-0.99 large   0.82 +-0.37 false   0.00 graded  22.85 unseen   3.22  flops 10
+  open   gtopen  turned   1.45 +-0.22 large   0.41 +-0.17 false   0.41 graded  22.85 unseen   3.44  flops 10
+  open   finerA  turned   0.02 +-0.02 large   0.00 +-0.00 false   0.00 graded  22.85 unseen   0.00  flops 10
+  open   finerB  turned   0.30 +-0.15 large   0.02 +-0.01 false   0.00 graded  22.85 unseen   0.66  flops 10
+facing, step 1: does not
+  facing next    turned   3.35 +-0.84 large   0.94 +-0.42 false   1.01 graded  16.50 unseen   4.81  flops 10
+  facing gtopen  turned   2.14 +-0.47 large   0.83 +-0.33 false   0.94 graded  16.50 unseen   4.84  flops 10
+  facing finerA  turned   0.05 +-0.03 large   0.03 +-0.03 false   0.05 graded  16.50 unseen  22.50  flops 10
+  facing finerB  turned   0.24 +-0.12 large   0.03 +-0.02 false   0.07 graded  16.50 unseen  15.23  flops 10
+facing, step 2: does not
+  facing next    turned   2.84 +-0.84 large   0.86 +-0.44 false   0.38 graded  14.47 unseen   4.60  flops 10
+  facing gtopen  turned   1.05 +-0.26 large   0.27 +-0.11 false   0.10 graded  14.47 unseen   4.65  flops 10
+  facing finerA  turned   0.05 +-0.03 large   0.03 +-0.03 false   0.04 graded  14.47 unseen  22.18  flops 10
+  facing finerB  turned   0.21 +-0.09 large   0.02 +-0.02 false   0.07 graded  14.47 unseen  15.61  flops 10
+facing, step 3: does not
+  facing next    turned   2.41 +-0.88 large   0.49 +-0.33 false   0.00 graded  13.01 unseen   4.69  flops 10
+  facing gtopen  turned   0.86 +-0.26 large   0.29 +-0.12 false   0.03 graded  13.01 unseen   4.80  flops 10
+  facing finerA  turned   0.04 +-0.02 large   0.02 +-0.02 false   0.05 graded  13.01 unseen  22.01  flops 10
+  facing finerB  turned   0.18 +-0.09 large   0.03 +-0.02 false   0.09 graded  13.01 unseen  15.31  flops 10
+rule.json: {"turn": null, "open": null, "facing": null} (steps counted from 0; null: stays closed and is not judged)
+```
+
+- **Turn:** the first two steps turn too many grades against `next` or `gtopen`. The strictest step is right often enough (0.8% turned), but only 32% of the plays keep a grade, where 40% are asked for.
+- **River:** worse in both respects. With no bet to answer 1.5 to 3.5% turned and 23 to 28% graded; facing a bet 13 to 17% graded.
+- **It is the ranges, not the sums:** against our own finer solve hardly any grade turns (0.02 to 0.46%). Good sets of ranges before the flop differ, and that adds up from street to street. More solving does not help; better agreed ranges before the flop would.
