@@ -100,6 +100,7 @@ function back(run, length) {
       const id = d.card || D.cardId(a);
       const times = d.soon || 0;
       if (times > 1 || wait.length > 1 || wait.some((x) => x.id === id)) return;
+      if (wait.filter((x) => x.from === a.d).length >= Y.roomFor(a.d, sessions())) return;
       const n = run.count;
       const least = Math.max(rested, ...wait.map((x) => x.due + 4));
       let at = Math.max(least, n + 4 + Math.floor(Math.random() * 3));
@@ -128,7 +129,7 @@ for (let day = 0; day < +DAYS; day++) {
     const found = L.analyse(sessions());
     const pr = D.profile(sessions(), found);
     const list = D.DRILLS.filter((d) => d.available !== false);
-    const { todo } = Y.plan({ ...pr, focus: N.focus()?.drill }, due(found).filter((c) => !D.isWide(c.attempt)), list, D.ALIKE);
+    const { todo } = Y.plan({ ...pr, focus: N.focus()?.drill, room: Object.fromEntries(Object.keys(Y.MOST).map((id) => [id, Y.roomFor(id, sessions())])) }, due(found).filter((c) => !D.isWide(c.attempt)), list, D.ALIKE);
     const b = back(run, todo.length);
     avoid = [];
     had();

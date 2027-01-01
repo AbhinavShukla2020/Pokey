@@ -9,6 +9,8 @@ import { flopOf, onHand } from "./flop-pool.js";
 import { analyse } from "./leaks.js";
 import { isBeginner, narrow, opening, within } from "./beginner.js";
 import { pairOf } from "./flop-pairs.js";
+import { MOST, roomFor } from "./daily.js";
+import { day } from "./util.js";
 import { flopNow, flopQuestion } from "./two-flop.js";
 import { endlessPart, whichNow, whichQuestion } from "./which-hand.js";
 
@@ -31,6 +33,9 @@ export const suits = (d) => d.kind === "question" || !!d.picked === (hardness() 
 const ALL_SEEN = "You have had all the hard hands we have ready for this choice.";
 
 const AIM = 0.6; // share of new spots after the flop with Both; the later streets of a hand played on come on top
+/** Who gets the places of a drill that had its share today: after the flop with `after`, there by street, else another hand before the flop. By what is at stake in pots with one raise: how often a decision
+ * comes up (table-rates.js) times what hangs on it, 52 before the flop to 5, 8 and 17 on the three streets (test/practice/week-sum.mjs). */
+const STAKE = { after: 0.37, street: [0.17, 0.25, 0.58] };
 const PAIRS = { "vs-cbet": 0.5, "vs-raise": 0.35 }; // how often such a spot begins a pair: the same hand on two flops, one after the other (flop-pairs.js)
 const LATER = 3; // turn and river spots kept ready
 const drillOf = (d) => DRILLS.find((x) => x.id === d.drill);
@@ -66,8 +71,9 @@ export function dealer(random = Math.random) {
     },
     before: (pr, list) => take(pr, list),
     after: (pr, list) => take(pr, owed(pr, past, list, random)),
-    note(d) {
-      dealt = [...dealt.slice(-30), d.street > 0];
+    /** `instead`: it stands in for one before the flop, and counts as that here, or the next ones would make up for it. */
+    note(d, instead) {
+      dealt = [...dealt.slice(-30), d.street > 0 && !instead];
       if (d.street > 0) past = [...past.slice(-30), d];
     },
     turn: () => (dealt = []),
@@ -111,11 +117,26 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
   });
   const left = (l) => (hardness() === "hard" ? l.filter((d) => canHard(d) && !done.has(d.id)) : l);
   const note = (d) => {
-    next.note(drillOf(d) || d);
+    if (MOST[d.drill]) today();
+    if (MOST[d.drill] && !d.pair) had[d.drill] = (had[d.drill] || 0) + 1;
+    next.note(drillOf(d) || d, d.instead);
     return d;
   };
   const early = () => left(within(DRILLS.filter((x) => !x.street)));
-  const before = (opt) => make(next.before(pr, early()), opt);
+  /** May another one of this drill come today (MOST in daily.js)? What was dealt here and is not answered yet counts too. */
+  let [had, began, on] = [{}, {}, ""];
+  const today = () => {
+    if (on !== day()) [had, began, on] = [{}, Object.fromEntries(Object.keys(MOST).map((id) => [id, roomFor(id, store.all("sessions"))])), day()]; // a run can go past midnight
+  };
+  const open = (id) => !MOST[id] || (today(), false) || Math.min(roomFor(id, store.all("sessions")), began[id] - (had[id] || 0)) > 0;
+  const some = (l) => ((x) => (x.length ? x : l))(l.filter((d) => open(d.id)));
+  const before = (opt) => make(next.before(pr, some(early())), opt);
+  /** Where a drill that had its share today would have come: the street that gets the place, or 0 for another hand before the flop. */
+  const instead = (c) => {
+    const l = early();
+    if (c !== "both" || hardness() === "hard" || narrow() || l.every((d) => open(d.id)) || open(choose(pr, recent, l).id) || random() >= STAKE.after) return 0;
+    return 1 + STAKE.street.findIndex(((t) => (x) => (t -= x) < 0)(random()));
+  };
   const after = () => left(within(DRILLS.filter((x) => x.street)));
   /** Can a spot like this missed one be dealt without solving? */
   const free = async (a) => !a.s || String(a.k).startsWith("mw|") || (a.s === 1 && flopOf(a.k.split("|")[0]).then(onHand, () => false));
@@ -143,7 +164,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     }
     // About one spot in six is an idea that was missed before and is due again.
     if (n % 6 === 4 && hardness() !== "hard") {
-      const card = due(found).find((x) => !used.has(x.id) && fits(x.attempt.s, c));
+      const card = due(found).find((x) => !used.has(x.id) && fits(x.attempt.s, c) && open(x.attempt.d));
       if (card) {
         used.add(card.id);
         if (await free(card.attempt)) {
@@ -169,7 +190,13 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
       if (!(c === "pre" ? pre : c === "post" ? post : pre + post)) throw Object.assign(new Error(ALL_SEEN), { spent: true, again: c !== "post" }); // those before the flop can be gone through once more
       if (c === "both" && !(pre && post)) c = pre ? "pre" : "post";
     }
-    if (c === "pre" || (c === "both" && ((n <= 4 && opening()) || !next.wantsPost(pr)))) return before(opt);
+    if (c === "pre" || (c === "both" && ((n <= 4 && opening()) || !next.wantsPost(pr)))) {
+      const street = instead(c);
+      const from = street ? after().filter((x) => x.street === street && !x.multi && !/^[34]bet/.test(x.id) && (readyNow(x) || atOnce(x, { wide: false }))) : [];
+      const d = from.length && (await make(choose(pr, recent, from), opt).catch((e) => { if (opt.signal?.aborted) throw e; return null; }));
+      if (d) recent.push(d.drill);
+      return d ? Object.assign(d, { instead: true }) : before(opt);
+    }
     const old = later.findIndex((x) => opt.avoid?.has(x.sig));
     if (old >= 0) later.splice(old, 1);
     const back = later.findIndex((x) => x.card);
