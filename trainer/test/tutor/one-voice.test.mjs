@@ -54,7 +54,7 @@ test("turns and rivers: a play that loses more than the solution can be off is n
     const top = M.mainOf(d);
     const loss = (d.ev[top] - d.ev[i]) / Math.max(1, d.toCall > 0 ? M.price(d).win : d.pot);
     const w = why(d, i);
-    const text = [w.lines[0], w.tip, w.plain?.text, w.plain?.tip].join("\n");
+    const text = [w.lines[0], w.tip, w.plain?.text, w.plain?.tip].join("\n").replace(/(?:Even (?:with )?\S+(?: a bet)?|Do not go much lower: \S+) is only close here\./g, ""); // said of the hand next to it
     if (loss >= M.margin(d) && M.kindOf(d.acts[i]) !== M.kindOf(d.acts[top])) {
       n[d.street]++;
       assert.doesNotMatch(text, /can be off|\bclose\b|too little to call|a mistake here|costs (?:almost nothing|little)/i, text);

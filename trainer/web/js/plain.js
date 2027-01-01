@@ -416,7 +416,9 @@ function post(d, i, opt) {
   const line = /uncertain/.test(said) || ["size", "only", "none", "noise"].includes(x.code) ? "" : nextSay(d);
   if (line && !full.includes(line)) {
     const left = (idea1 ? ROOM + 25 : 330) - slip.length - line.length;
-    const all = full.slice(slip.length).trim();
+    let all = full.slice(slip.length).trim();
+    const shorter = all.length > left ? all.replace(/(^|\. )\S+ (?:bets|raises|has bet)\b[^.]*\. /, "$1") : all; // what they bet with is true of every hand here: it goes before what is true of this one
+    if (shorter.length <= left) all = shorter;
     full = join([slip, all.length <= left || first || !more || !full.includes(more) ? room(all, left, stand(d, m)) : room(body, left, stand(d, m)), line]);
   }
   // Too long for a phone: the remark on one card of the hand goes first, then what the grade above says as well, then what holds for most close calls.
@@ -649,7 +651,8 @@ function room(main, left, stands = "") {
   const held = l.filter((s) => RESTS.test(s));
   if (held.length && main.length > left) {
     const short = held.map((s) => s.replace(/^It .*, but the call only pays/, "But the call only pays"));
-    return join([room(l.filter((s) => !held.includes(s)).join(" "), left - short.join(" ").length - 15, stands), ...short]);
+    const rest = room(l.filter((s) => !held.includes(s)).join(" "), left - short.join(" ").length - 15, stands);
+    return RESTS.test(l[0]) ? join([short[0], rest, ...short.slice(1)]) : join([rest, ...short]); // the verdict stays in front
   }
   const long = () => l.join(" ").length > left;
   if (long() && stands && l.length > 1 && !/ behind for now, but /.test(stands)) // what a draw can still make is the reason itself
