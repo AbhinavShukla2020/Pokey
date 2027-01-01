@@ -81,5 +81,6 @@ Never checked: a real iPhone (everything ran in its browser engine on a Mac), an
 
 **Keep in mind:** the site is public, and what other people store there is private, from the owner too. **The daily hands end on June 30, 2027.** After that the page says there are none for today and
 leads to Today's session and Endless; everything else goes on. To add days: `daily-ten.mjs`, first lines of the file, then cut them with its `lighter` command to two turns or rivers a day.
-**The hosted copy is nearly full:** about 233 MB of the 235 that `test/speed/hosted.test.cjs` allows (the host takes 256 MiB, old and new files together while publishing).
-More solved flops or days need room first: leave out past days, or fewer turns in the daily hands.
+**Room in the hosted copy:** about 191 MB of the 235 that `test/speed/hosted.test.cjs` allows, once the flops are in their shorter form too (the host takes 256 MiB, old and new files together while publishing).
+The first release with that form goes out in two steps, `./hosted.sh NEW_FOLDER --flops-as-before` and, as a release of its own, `./hosted.sh NEW_FOLDER` ("Rows since January 2027" in `CONTRACT.md`).
+If room runs out again: leave out past days, or fewer turns in the daily hands.

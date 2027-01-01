@@ -22,9 +22,10 @@ test("200 hands solved ahead read the same from the rows as from web/, reasons t
   const some = list.filter((_, i) => i % Math.max(1, Math.floor(list.length / 200)) === 0).slice(0, 200);
   assert.equal(some.length, 200);
   let why = 0;
+  const flop = new Map(list.flatMap((x) => x.at.map((i) => [`${x.n}.${i}`, x.f.split("-").at(-1)])));
   for (const n of new Set(some.map((x) => x.n))) {
     const web = json(`late/${n}.json`);
-    const text = lateText(web, R); // compares every record to the last letter by itself
+    const text = lateText(web, R, web.map((_, i) => flop.get(`${n}.${i}`))); // compares every record to the last letter by itself
     clean(text, `late ${n}`);
     const { about, streets } = JSON.parse(text);
     assert.ok(about.length > 500);
@@ -36,6 +37,30 @@ test("200 hands solved ahead read the same from the rows as from web/, reasons t
     }
   }
   if (json("late/0.json").concat(json("late/1.json")).some((x) => x.y)) assert.ok(why > 0);
+});
+test("a street is written the short way with its board, and the long way where that is not told or hands that differ only by suits are not played alike", () => {
+  const list = R.openList(json("late/index.json"));
+  const x = list.find((y) => y.at.length && /^.(.).(.).(.)$/.test(y.f.split("-").at(-1)) && new Set(y.f.split("-").at(-1).replace(/[^cdhs]/g, "")).size === 1); // one suit on the flop, so that the others are alike
+  const web = json(`late/${x.n}.json`)[x.at[0]];
+  const board = x.f.split("-").at(-1) + web.k.split(".").filter((s) => /[cdhs]$/.test(s)).join("");
+  const [short, long] = [R.plainStreet(web, board), R.plainStreet(web)];
+  assert.ok(short.b === board && !long.b);
+  assert.ok(JSON.stringify(short).length < 0.85 * JSON.stringify(long).length);
+  for (const y of [short, long]) assert.deepStrictEqual(R.packedStreet(JSON.parse(JSON.stringify(y))), web);
+  // One value of one hand changed: if the hand has a twin, no hand may stand for it any more. Nothing is rounded to fit.
+  let other = 0;
+  const d = Buffer.from(web.d, "base64");
+  for (let i = d.length - 1; i > d.length - 60; i--) {
+    const e = Buffer.from(d);
+    e[i] ^= 1;
+    const y = { ...web, d: e.toString("base64") };
+    const z = R.plainStreet(y, board);
+    other += !z.b;
+    assert.deepStrictEqual(R.packedStreet(JSON.parse(JSON.stringify(z))), y);
+  }
+  assert.ok(other > 0);
+  assert.throws(() => R.packedStreet({ ...short, r: short.r.map((r) => r.slice(1)) }), /not whole/);
+  assert.throws(() => R.packedStreet({ ...short, h: [short.h[0].slice(1), short.h[1]] }), /not whole/);
 });
 test("every day of the challenge: the same code, the same hands, the same streets", () => {
   for (const d of json("day/index.json").days) {

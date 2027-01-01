@@ -12,7 +12,8 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { install, stopWorkers } from "../core/shim.mjs";
 import { FLOPS, flopFor, joined, packFlops, recut, sameFlop, together } from "../../pack.mjs";
-import { listText } from "../../plain.mjs";
+import { alike, listText } from "../../plain.mjs";
+import { Near } from "../../web/js/rows.js";
 import { ALL, CALL, VERSION, laterOnes, liveOf, plan } from "../../batches.mjs";
 
 /* ---------- a small IndexedDB: enough for js/kept-files.js, with a disk that can be full ---------- */
@@ -211,6 +212,39 @@ test("a flop comes out of its file to the last number: hands that never get ther
   const at = text.indexOf('"ev":[[', text.indexOf('"id":"co-bb-Js8h4h"'));
   assert.throws(() => flopOf(text.slice(0, at + 7) + text.slice(text.indexOf(",", at) + 1), "co-bb-Js8h4h"), /not whole/);
   assert.ok(!sameFlop(some[0].raw, some[1].raw));
+});
+test("of hands that differ only by suits one stands for all, but never where one of them is played or worth otherwise; files of the longer form are read, too", () => {
+  const dir = fileURLToPath(new URL("../../web/data/flops/", import.meta.url));
+  const b = (id) => fs.readFileSync(`${dir}${id}.bin`);
+  const [even, odd] = [["co-bb", "co-bb-AhJh6h"], ["sb-bb", "sb-bb-AdKcTc"]].map(([m, id]) => flopFor(m, id, b(id)));
+  assert.ok(alike(even.raw) && !alike(odd.raw));
+  for (const x of [even, odd]) {
+    const text = packFlops([x], flopOf); // compares
+    assert.equal(/"every":1/.test(text), x === odd);
+    const before = flopFor(x.match, x.id, b(x.id), true);
+    const old = packFlops([before], flopOf, true);
+    assert.ok(!/"rows":2|"every"/.test(old) && old.length > 1.1 * text.length);
+    assert.ok(sameFlop(flopOf(old, x.id), flopOf(text, x.id)));
+  }
+});
+test("rows of numbers come back whichever way they were written, in any order of hands", () => {
+  let seed = 7;
+  const any = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  const [a, b] = [new Near(60), new Near(60)];
+  const ways = new Set();
+  for (let k = 0; k < 300; k++) {
+    const cells = [...Array(60).keys()].filter(() => any(5)).sort((x, y) => (x * 7) % 60 - (y * 7) % 60);
+    const old = a.past[any(a.past.length || 1)];
+    const lists = k % 3 ? undefined : [cells.map(() => any(900) - 450)];
+    const row = cells.map((c, i) => [() => any(65536) - 32768, () => (old ? old[c] : 0) + any(3) - 1, () => (lists ? Math.round(lists[0][i] / 9) || 0 : 3 * i), () => 0][k % 4]());
+    const text = JSON.parse(JSON.stringify(a.write(cells, row, lists)));
+    ways.add(text[0] % 4 + 4 * Math.min(2, text[0] >> 2 && 2 - ((text[0] >> 2) & 1)));
+    assert.deepEqual([...b.read(cells, text, lists)], row);
+  }
+  assert.ok(ways.size > 6, [...ways].join());
+  assert.throws(() => new Near(3).read([0, 1, 2], [4, 1, 2, 3]), /not whole/);
+  assert.throws(() => new Near(3).read([0, 1, 2], [8, 1, 2, 3]), /not whole/);
+  assert.throws(() => new Near(3).read([0, 1, 2], [0, 1, 2]), /not whole/);
 });
 test("small pots share a file, each with what its own flops have in common, and turn cards are cut into files of about one size", () => {
   const dir = fileURLToPath(new URL("../../web/data/flops/", import.meta.url));
