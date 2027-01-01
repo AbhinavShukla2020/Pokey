@@ -409,8 +409,16 @@ function post(d, i, opt) {
   const first = !!pass || !!late || (three ? three.first && !near : /very strong/.test(more) && !near);
   let body = /Folding throws|It throws/.test(slip) ? main.replace(/, so folding would give up .*?\./, ".") : main;
   if (/throws away the best hand there is/.test(slip)) body = body.replace(/^No hand beats [^.]*\.\s*/, ""); // said a moment ago
+  if (three?.text) body = body.replace(/ ?We see no clear reason to prefer the bet\.$/, ""); // what speaks for it stands beside this
   if (reraisedBefore(d)) for (const re of PLAIN3) if (slip.length + body.length + more.length >= (!three ? 380 : idea1 ? ROOM : 320) && body.replace(re, "").trim()) body = body.replace(re, "").trim();
-  const full = more && slip.length + body.length + more.length < (idea1 ? ROOM : pass || late ? 340 : three ? 320 : 300) ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
+  let full = more && slip.length + body.length + more.length < (idea1 ? ROOM : pass || late ? 340 : three ? 320 : 300) ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
+  // The hand next to this one tells more than most other sentences: where there is no room for it, the last ones give way.
+  const line = /uncertain/.test(said) || ["size", "only", "none", "noise"].includes(x.code) ? "" : nextSay(d);
+  if (line && !full.includes(line)) {
+    const left = (idea1 ? ROOM + 25 : 330) - slip.length - line.length;
+    const all = full.slice(slip.length).trim();
+    full = join([slip, all.length <= left || first || !more || !full.includes(more) ? room(all, left, stand(d, m)) : room(body, left, stand(d, m)), line]);
+  }
   // Too long for a phone: the remark on one card of the hand goes first, then what the grade above says as well, then what holds for most close calls.
   const text = [/ Your [^.:]* works against you here: [^.]*\./, / That is too seldom to call it right, and it loses too little to call it wrong, so it gets no grade\./, / What makes it close: more bets can follow\./].reduce((t, r) => (t.length > 420 ? t.replace(r, "") : t), full);
   return text ? { text, tip: up || (x.code === "raiseCosts" && did === "raise") ? told(d, "plain raise", RAISED[kindOf(best)])[1] : stack && near ? "When a bet is right, the size still has to be. Ask which worse hands pay this much, and what you risk for it." : known?.tip ? known.tip : beaten ? "On the river a good hand bets to be called by worse ones. When most calls come from better hands, check." : (x.code === "size" && sizeLine(d, x.top, i)?.tip) || rule(d, x, did, pass && !near), code: x.code } : null;
@@ -694,7 +702,11 @@ export function afterRight(d, i, p, opt, idea, less, stands) {
     const main = less(said, (fine ? more : [first, ...more]).join(" "));
     const turned = /(?:^|\. )(Our chart [^.]*(?:\.\d[^.]*)*\.)$/.exec(main)?.[1] || ""; // not the chart's own play: never left out
     const head = join([fine, start]);
-    return { ...p, text: join([head, room(main.replace(turned, "").trim(), ROOM - head.length - turned.length, stands), turned]), lure: l.seems };
+    const line = d.street ? nextSay(d) : ""; // never left out for want of room
+    const near = line && main.includes(line) ? line : "";
+    const all = main.replace(turned, "").trim();
+    const body = room(all, ROOM - head.length - turned.length, stands);
+    return { ...p, text: join([head, !near || body.includes(near) ? body : join([room(all.replace(near, "").replace(/ {2,}/g, " ").trim(), ROOM + 25 - head.length - turned.length - near.length, stands), near]), turned]), lure: l.seems };
   }
   if (g.close) return p;
   const all = [first, ...more];
@@ -710,6 +722,8 @@ export function afterRight(d, i, p, opt, idea, less, stands) {
   };
   whole(all.indexOf(best)).forEach((k) => held.add(k));
   all.forEach((s, k) => (RESTS.test(s) || /^Our chart |is no mistake|is fine now and then/.test(s)) && whole(k).forEach((j) => held.add(j)));
+  if (d.street) all.forEach((s, k) => NEXT.test(s) && held.add(k));
+  if (d.street && !all.some((s) => NEXT.test(s))) all.forEach((s, k) => / can bet again on the /.test(s) && held.add(k)); // else "more bets are coming" would say nothing of this hand
   // The rest in its own order, as long as it can be read at a glance. What was true of any hand can wait.
   all.forEach((s, k) => {
     const l = whole(k).filter((j) => !held.has(j));
@@ -803,8 +817,6 @@ function danger(d, m) {
 function idea(d, m, x, b, said) {
   const top = kindOf(d.acts[x.top]);
   if (/uncertain/.test(said) || ["size", "only", "none", "clear"].includes(x.code)) return "";
-  const line = x.code === "later" ? "" : nextSay(d); // folding() has said it
-  if (line) return line;
   const l = [];
   const e = edge(d, m);
   const mine = /so you have|: you have/.test(e);
@@ -887,7 +899,7 @@ function turnAsks(d, m, top) {
   const o = m.foe;
   if (!(d.toCall > 0) || raised(d)) return null;
   const [y, x] = d.hero.cards.map(rank).sort((a, b) => a - b);
-  if (r.cat === "underpair" && x === y && m.beats < 0.75 && !draw(r) && new Set(d.board.map(rank)).size === 3) return ["3bet two cards", `On the turn only the other two ${plural(x)} give you a set.`];
+  if (r.cat === "underpair" && x === y && m.beats < 0.75 && !draw(r) && new Set(d.board.map(rank)).size === 3) return [TWO_CARDS, `On the turn only the other two ${plural(x)} give you a set.`];
   if (r.group >= 2 || draw(r) || x === y || d.board.some((c) => [x, y].includes(rank(c)))) return null;
   const [p, q] = [x, y].map((z) => onceCome(d, m, z));
   const a = (z) => `${z === 6 || z === 12 ? "an" : "a"} ${RANK[z]}`;
@@ -956,7 +968,7 @@ function reraisedPot(d, m, x, b, did) {
     }
     if (p.four && top === "fold" && m.later && leftBehind(d) <= 0.75 && read(d.hero.cards, d.board).group < 2 && draw(read(d.hero.cards, d.board))) add("4bet little to win", `If you get there, there is not much left to win: ${leftSaid(d)}.`);
     const t = turnAsks(d, m, top);
-    if (t && top !== "raise") add(...t);
+    if (t && top !== "raise" && !(x.code === "later" && top === "fold" && t[0] === TWO_CARDS)) add(...t); // fragile() counts them
     // The stacks are short enough that the later streets do what a raise would do now.
     const next = top === "call" && m.later ? toCome(d) : "";
     const made = read(d.hero.cards, d.board).group;
@@ -1310,16 +1322,31 @@ export function nextSay(d) {
   const more = n.side === "fold" && W(n.between) >= 0.03 * W(d.meet.theirs) ? like(n.between, d.meet.theirs, d) : "";
   return `${n.name} is good enough to ${good} here${more ? `: it also beats hands${more}, and yours does not` : ""}.`;
 }
-/** Why more betting is bad for a hand that has the price for this one bet: it seldom catches up, and what it beats can still pass it. */
+/** Which cards still to come make more of a hand that has no draw: "only two cards improve your hand: the other two fives". For a draw: that most cards do not. "" on a board where that is no help in saying. */
+function improves(d) {
+  const now = read(d.hero.cards, d.board);
+  const left = Array.from({ length: 52 }, (_, c) => c).filter((c) => !d.hero.cards.includes(c) && !d.board.includes(c));
+  if (draw(now)) return left.filter((c) => read(d.hero.cards, [...d.board, c]).group > now.group).length < 0.4 * left.length ? "most cards that can come do not help you" : "";
+  const [y, x] = d.hero.cards.map(rank).sort((a, b) => a - b);
+  const of = (r) => left.filter((c) => rank(c) === r).length;
+  if (x === y) return of(x) === 2 ? `only two cards improve your hand: the other two ${plural(x)}` : "";
+  const n = of(x) + of(y);
+  return of(x) && of(y) ? `only ${COUNT[n]} cards improve your hand: the ${plural(x)} and the ${plural(y)}` : "";
+}
+const TWO_CARDS = "3bet two cards";
+/** Why more betting is bad for a hand that has the price for this one bet: which hands bet again, and what has to come for this one to like that. */
 function fragile(d, m) {
-  const [over, under] = [m.over(m.theirs), m.worse(m.theirs)];
-  const [up, down] = [W(over) >= 0.1 * W(m.theirs) && m.wins(over) <= 0.22, W(under) >= 0.1 * W(m.theirs) && m.wins(under) <= 0.78];
+  const over = m.over(m.theirs);
   const next = toCome(d);
   const more = told(d, "plain to come", [next && ["to come 3bet", `this is not the last bet: ${next}${m.last ? "" : ", and you act first"}`], ["to come", `more bets are coming${m.last ? "" : ", and you act first"}`]].filter(Boolean))[1];
   const line = nextSay(d);
-  if (!up && !down) return line ? `But ${more}. ${line}` : `But ${m.last ? "" : "you act first and "}more bets are coming, and ${own(d)[0]} cannot stand many of those.`;
-  const behind = told(d, "plain fragile", [["seldom catch up", "When you are behind you seldom catch up"], ["few cards help", "Few cards help you when you are behind"]])[1];
-  return `But ${more}. ${line ? `${line} ` : ""}${up && down ? `${behind}, and the hands you beat now can still pass you` : up ? behind : "The hands you beat now can still pass you"}.`;
+  if (W(over) < 0.25 * W(m.theirs)) { // what is ahead is not the trouble: what can still pass it is
+    const under = m.worse(m.theirs);
+    const pass = W(under) >= 0.1 * W(m.theirs) && m.wins(under) <= 0.78 ? "The hands you beat now can still pass you." : "";
+    return line || pass ? join([`But ${more}.`, line, pass]) : `But ${m.last ? "" : "you act first and "}more bets are coming, and ${own(d)[0]} cannot stand many of those.`;
+  }
+  const help = d.street === 1 && reraisedBefore(d) && (turnAsks(d, m, "fold")?.[0] ?? TWO_CARDS) !== TWO_CARDS ? "" : improves(d); // what the turn has to bring is said there
+  return join([`But ${more}.`, line, `Better hands${like(over, m.theirs, d, true)} can bet again on the ${d.street === 1 ? "turn" : "river"}${help ? `, and ${help}` : ""}.`]);
 }
 function folding(d, m, x, o, did) {
   const dr = !m.river && draw(read(d.hero.cards, d.board));
@@ -1625,18 +1652,44 @@ function unknown(d, i, m, opt) {
   return { text, tip: told(d, "plain unknown", fitting(m, m.first ? PRE_RULES.open.slice(0, 1) : PRE_RULES.fold.slice(0, 1)))[1], code: "unknown" };
 }
 
+/** Against a 3-bet: where the line between calling and folding runs for hands of this kind, from the hands that were measured one by one and came out clear. "" where none next to it did. */
+function threeLine(d, o) {
+  const { x, y, pair, suited, gap } = shape(d);
+  const at = (a, b) => {
+    const k = classOf(4 * a, 4 * b + (suited && a !== b ? 0 : 1));
+    const r = d.view.measured?.[k];
+    return r?.three && r.how === "clear" ? { side: r.side, name: className(k) } : null;
+  };
+  const fold = o.side === "fold";
+  const to = (f) => { // from the next hand on, in the direction where the play has to change some time
+    let even = null;
+    for (let j = 1; j < 13; j++) {
+      const c = f(fold ? j : -j);
+      if (!c || c[1] < 0 || c[0] > 12 || (!pair && c[1] >= c[0])) break;
+      const r = at(...c);
+      if (!r) continue;
+      if (r.side !== o.side) return j > 3 && even ? even : j > 3 ? "" : fold ? `${r.name} is good enough to call here.` : `Do not go much lower: ${r.name} is a fold here.`;
+      even = `Even ${r.name} is ${fold ? "a fold" : "good enough to call"} here.`;
+    }
+    return even || "";
+  };
+  return pair ? to((j) => [x + j, x + j]) : to((j) => [x, y + j]) || (suited && gap <= 2 && x < 12 ? to((j) => [x + j, y + j]) : "");
+}
+
 /** The opener against a 3-bet, where a call was measured against a fold on solved flops: what the hand can make, and who acts last. */
 function threeWords(d, i, m, o, opt) {
   const hand = className(classOf(...d.hero.cards));
   const { x, y, pair, suited } = shape(d);
   const last = !firstAfter(d, m);
   const slip = missedPre(d, i, { top: mainOf(d) }, m, opt);
-  const out = (l, rules) => ({ text: join([slip, foeRange(d, m), ...l]), tip: told(d, `plain three ${o.side}`, fitting(m, rules))[1], code: `three ${o.side}` });
+  const line = o.how === "clear" ? threeLine(d, o) : "";
+  // What they reraise with is said of every hand here, where this one's line runs only of this one.
+  const out = (l, rules) => ({ text: ((t) => (line && t.length > 330 ? join([slip, ...l]) : t))(join([slip, foeRange(d, m), ...l])), tip: told(d, `plain three ${o.side}`, fitting(m, rules))[1], code: `three ${o.side}` });
   if (o.how !== "clear") return out([slip.includes(openSay(o)) ? "" : openSay(o)], PRE_RULES.call.slice(0, 1));
-  if (o.side === "fold") return out([suited ? "Two cards of one suit are not enough: a flush draw comes on only about one flop in nine." : "", ((y >= 8 || x === 12) && m.foe && kicker(d, `${m.foe} has`, free(d, d.view.seats[m.seat].reach))) || `When ${hand} makes a pair it is mostly a weak one, and the pot is already big by then.`, last ? "You act last, but that does not make up for it." : "And you have to act first after the flop."], PRE_RULES.fold.slice(0, 2));
+  if (o.side === "fold") return out([suited ? "Two cards of one suit are not enough: a flush draw comes on only about one flop in nine." : "", ((y >= 8 || x === 12) && m.foe && kicker(d, `${m.foe} has`, free(d, d.view.seats[m.seat].reach))) || `When ${hand} makes a pair it is mostly a weak one, and the pot is already big by then.`, line, line && last ? "" : last ? "You act last, but that does not make up for it." : "And you have to act first after the flop."], PRE_RULES.fold.slice(0, 2));
   const why = pair ? (x >= 5 ? `${hand} is ahead of all the hands without a pair, and now and then it makes three of a kind.` : `${hand} makes three of a kind on about one flop in eight and can then win a very big pot. When it misses and they bet on, you can let it go.`)
     : y >= 8 ? `Both cards are high, so the pairs it makes are good ones${suited ? ", and it can make a flush" : ""}.` : x === 12 ? `A pair of aces is a good one${suited ? ", and it can make the best flush" : ""}.` : `${x - y <= 4 ? `It can make a straight${suited ? " or a flush" : ""}` : suited ? "It can make a flush" : "It seldom makes more than a pair"}, and when it misses, you can let it go.`;
-  return out([why, last ? "You also act last on every street, and part of the price is already paid with your raise." : "Part of the price is already paid with your raise."], PRE_RULES.call);
+  return out([why, line, last ? "You also act last on every street, and part of the price is already paid with your raise." : "Part of the price is already paid with your raise."], PRE_RULES.call);
 }
 
 /** Why, and, where the recommended play is not the chart's own, that it is not. */
@@ -1776,7 +1829,14 @@ const firstBlind = (d, m) => m.first && d.seats.length > 2 && m.behind.length ==
 const DEEP_OUT = "The solver often goes all-in here, but nobody knows whether so big an all-in is right, so it is left out.";
 export function plain(d, i, opt = {}) {
   const p = answer(d, i, opt);
-  return p && afterRight(d, i, p, opt, (j) => ideaOf(d, j), (said, main) => (d.street ? rest(d, d.meet, main, said) : restPre(main, said)), d.street ? stand(d, d.meet) : "");
+  return p && afterRight(d, i, { ...p, text: fits(p.text) }, opt, (j) => ideaOf(d, j), (said, main) => (d.street ? rest(d, d.meet, main, said) : restPre(main, said)), d.street ? stand(d, d.meet) : "");
+}
+/** What goes from an answer too long for a phone, one sentence at a time and in this order: the other side of the sum, what holds for every hand, then remarks. Never the play, nor what an answer rests on. */
+const SPARE = [/^It (?:gives something up against|loses money to|does gain something) /, /^(?:After a check|If they stay|When worse hands stay), they /, /^When it misses and they bet on, you can let it go\.$/, /^(?:You also act last on every street, and part|Part) of the price is already paid/, /^\S+ raised with \S+ players still to act/, /^\S+ (?:bets|raises) with good hands here, but also/, /^Your hand (?:is|beats) /, /^\S+ (?:bets|raises|has bet)\b/];
+function fits(text) {
+  let l = text.split(/(?<=\.) (?=[A-Z0-9])/);
+  for (const re of SPARE) if (l.join(" ").length > 400) { const k = l.findIndex((s, j) => re.test(s) && !LEANS.test(l[j + 1] || "")); if (k >= 0) l = l.filter((_, j) => j !== k); }
+  return l.join(" ").length > 420 ? room(l.join(" "), 400) : l.join(" ");
 }
 const ideaOf = (d, j) => (d.street ? thoughtPost(d, j) : thoughtOn(d, j));
 /**

@@ -51,7 +51,7 @@ export const LINES = [
     return speaks(m.input, t, d) && !(t.ev || d.worth?.[d.acts.findIndex((a) => a.t === "c")] != null) === /do not say/.test(m.input);
   }],
   ["price: call", /^You have [^.]*, and the price asks for \d+%\.(?: A raise would leave the better hands in: against those you have \d+%\.)?$/, (m, t) => clear(t) && t.does === "c" && same(m.input, t.priced ?? t.equity, t.need) && (t.priced ?? t.equity) >= t.need - 0.002 && (!/A raise/.test(m.input) || (near(figs(m.input)[2], t.raise.eq) && t.raise.eq < 0.455 && t.share("r") < 0.151))],
-  ["call short of the price", /so a call only pays if the betting after the flop makes up for it/, (m, t) => clear(t) && !t.closed && t.does === "c" && same(m.input, t.priced ?? t.equity, t.need) && (t.priced ?? t.equity) < t.need + 0.002 && (!t.ev) === /do not say/.test(m.input)],
+  ["call short of the price", /so a call only pays if the betting after the flop makes up for it/, (m, t) => clear(t) && !t.closed && t.does === "c" && same(m.input, t.priced ?? t.equity, t.need) && (t.priced ?? t.equity) < t.need + 0.002 && ((!t.ev) === /do not say/.test(m.input) || /Played out on 24 flops, it does\.$/.test(m.input))], // whether it does is held against the measurement in judgePre()
   // Whoever reads a fold beside more equity than the price asks for is told why, and only with what is so at this table.
   ["equity is not all won", /^(?:Why fold, then\? Equity|Folding is still normal, (\d+)% of the time: equity|More equity than the price asks for does not settle it: equity) is not all won\. (.*)$/, (m, t, d) => {
     const live = d.seats.map((s, i) => i).filter((i) => !d.seats[i].folded && i !== d.hero.seat);

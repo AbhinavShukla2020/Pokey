@@ -12,7 +12,7 @@ import { reasonFaults } from "./reason-faults.mjs";
 
 const { linesOf, preKey, preOpt } = await load("seats.js");
 const { why } = await load("why.js");
-const { plainPre, TURNED, calledTurned, BB_TURNED, calledTurnedBB, UP_TURNED, calledUpTurned } = await import("./plain-claims.mjs");
+const { plainPre, TURNED, calledTurned, BB_TURNED, calledTurnedBB, UP_TURNED, calledUpTurned, THREE_TURNED, calledThree, measuredThree } = await import("./plain-claims.mjs");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 const kind = (a) => (model.isAggro(a) ? "r" : a.t);
 
@@ -207,6 +207,9 @@ export const LINE = ["the line on the chart", (d, w) => { const f = reasonFaults
 const [LINES, TIPS] = process.env.OLD ? [OLD, OLD_TIPS] : [now.LINES, now.TIPS];
 
 export async function judgePre(text, t, d, rules) {
+  // What was played out is in the files of marks, and a clear call there.
+  if (rules === LINES && /Played out on 24 flops, it does\.$/.test(text) && (measuredThree(d) || measuredBB(d))?.[0] !== "call") return { kind: "played out: a call", ok: false, text };
+  if (rules === LINES && THREE_TURNED.test(text)) return { kind: "not the chart's own play", ok: calledThree(text, d), text };
   for (const [k, re, f] of rules) {
     const m = re.exec(text);
     if (!m) continue;

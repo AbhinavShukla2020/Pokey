@@ -35,7 +35,7 @@ function sizeSay(d, i, top) {
   const which = (l) => { const side = new Set(l.map(([j]) => (d.acts[j].to > d.acts[i].to ? "bigger" : "smaller"))); return side.size > 1 ? "Another size" : `A ${[...side][0]} ${noun}`; };
   const fine = others.filter(([, g]) => counts(g) && g.score === 100);
   const open = others.filter(([, g]) => !counts(g)); // not proven worse, and not proven fine
-  if (!fine.length && open.length) return `This size is a mistake here. ${which(open)} comes too close to ${ING[best].toLowerCase()} to be called wrong.`;
+  if (!fine.length && open.length) return `This size is a mistake here. ${which(open)} would be close, but not this one.`;
   // With several players: each size is graded a mistake by itself, one of them by a hair. Then betting is what is wrong, and no size.
   if (d.multi && !fine.length && others.length && often(mine) < 0.1) return `${noun === "bet" ? "Betting" : "Raising"} is a mistake here.`;
   if (!fine.length) return often(mine) >= 0.1 ? `This size is a mistake here. The solver does ${noun} this hand now and then, though ${but}.` : "This size is a mistake here.";
