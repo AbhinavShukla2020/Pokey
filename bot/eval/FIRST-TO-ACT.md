@@ -51,3 +51,7 @@ All limits are met: always checking is right in 42 to 51%, the plain rules in 38
 The new hands were not solved again more finely, as a sample of the others was (`late-pack.mjs check` needs the working folder).
 
 **Not covered:** the scarce side runs out first. After some 120 hands of one drill the kinds that have only one answer left come more seldom, not never. Turns and rivers searched for on the device, once the list is used up, are drawn as before.
+
+**In the whole mix** (`choice.mjs`, seeds 1 and 2, made-up players, 250 hands each in Endless, before and after): less can be guessed, but the made-up players are not wrong more often. The beginner is wrong in 48% before and 41% after when it adapts, 48% and 42% on Hard; the low-stakes regular in 42% and 38%, on Hard 38% and 40%; the good player in 15% and 15%, on Hard 12% and 14%. A beginner who always checked weak hands and strong ones now meets hands where that is right.
+On Hard, 31% of the first bets on a river (none before) are hands that every simple player gets right, 17% of all hands (14% before). Fewer of the easy ones on Hard would be the next thing to try, with `kind-tell.mjs` as the limit.
+Counting hard hands in what a player needs was tried too. The mix followed a leak no faster, so it was taken out.
