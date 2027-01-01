@@ -47,7 +47,9 @@ It is *wrong* if the app says so, it loses at least 3% of the pot there, and in 
 | `long`, `s102`, `s103` | **gone**: the charts lay in a temporary folder that was emptied at midnight on January 1. Of these pots only the sizes above are left; the ranges kept from the 3-bet test end before the 4-bet | the files back, or three trainings |
 | `gtopen` | **not on disk**: its dump ends at the answer to the 3-bet, so the 4-bet is there but not the call of it | its saved solution opened once and asked for two more spots, no new solve |
 
-**If they are trained again**: program of 91bc2f6 (`pokey-bot train --minutes N --seed S --out FILE`, threads by a one-line change), card groups `bot/data/cache/buckets-v1.bin`, 2 threads. `long`: seed 101, stopped at 187 million deals (9 minutes). `s102`: seed 102, 24 minutes, 84 million.
+**Decided on January 1, 2027, before any of them was trained and before any flop was solved:** `long`, `s102` and `s103` are trained again, since the old charts were deleted. In this test these names mean **new trainings of the same kind, not the charts of the 3-bet test**.
+
+**How they are trained**: program of 91bc2f6 (`pokey-bot train --minutes N --seed S --out FILE`, threads by a one-line change), card groups `bot/data/cache/buckets-v1.bin`, 2 threads. `long`: seed 101, stopped at 187 million deals (9 minutes). `s102`: seed 102, 24 minutes, 84 million.
 `s103`: seed 103, 24 minutes, 164 million. Threads make each run a little different, so these are new trainings of the same kind and the result has to say so. **The first run of each seed counts, whatever its ranges look like**; none is done again or swapped for its ranges or results.
 Beside them it is printed how much they have in common with the old ones in the 3-bet pots. Save the charts in `bot/data/cache/`, not in a temporary folder.
 
