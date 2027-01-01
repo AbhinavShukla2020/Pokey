@@ -116,6 +116,11 @@ const PACKS = `Flops solved by Pokey for two players. ${CARDS} shared: what the 
   + "ev: what each action is worth in hundredths of a big blind, money already in the pot not counted (-32768: not known).";
 /** Are hands that differ only by suits the board treats alike played alike in a flop? In 69 of 2424 flops one to three values differ by 0.01 to 0.03 bb; nothing is rounded away there. `b`: an unpacked .bin of data/flops. */
 export function alike(b) {
+  if (!known.has(b)) known.set(b, sameForTwins(b));
+  return known.get(b);
+}
+const known = new WeakMap();
+function sameForTwins(b) {
   const n = b.readUInt32LE(0);
   const h = JSON.parse(b.subarray(4, 4 + n).toString("utf8"));
   const sets = h.hands.map((l) => twins(h.board, l).filter((t) => t.length > 1));

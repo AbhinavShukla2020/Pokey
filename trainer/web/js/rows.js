@@ -133,13 +133,14 @@ export class Rows {
 /** How much better each play is than the best of the others, for each hand. `ev`: a row for each play. */
 export const leads = (ev) => ev.map((row, a) => row.map((v, i) => v - ev.reduce((m, r, b) => (b === a ? m : Math.max(m, r[i])), -32768)));
 
-const chars = (x) => (x < 0 ? 1 : 0) + ((x = Math.abs(x)) < 10 ? 1 : x < 100 ? 2 : x < 1000 ? 3 : String(x).length);
-/** How long runs(row) is as text, without the brackets around it. */
-function long(row) {
+const chars = (x) => (x < 0 ? 1 + chars(-x) : x < 10 ? 1 : x < 100 ? 2 : x < 1000 ? 3 : x < 10000 ? 4 : x < 1e5 ? 5 : 6);
+/** How long runs(row) is as text, without the brackets around it, or more than `most` if it is longer than that. */
+function long(row, most) {
   let s = -1;
-  for (let i = 0, j; i < row.length; i = j) {
-    for (j = i + 1; j < row.length && row[j] === row[i]; ) j++;
-    const [n, x] = [j - i, row[i]];
+  for (let i = 0, j; i < row.length && s <= most; i = j) {
+    const x = row[i];
+    for (j = i + 1; j < row.length && row[j] === x; ) j++;
+    const n = j - i;
     s += n > (x ? 3 : 1) ? 3 + chars(n) + (x ? 1 + chars(x) : 0) : n * (1 + chars(x));
   }
   return s;
@@ -159,26 +160,43 @@ export class Near {
     cells.forEach((c, i) => (all[c] = row[i]));
     this.past.push(all);
   }
+  /** The places of `cells` in the order of `list`, equal ones as they stand. Both in one number (a list has fewer than 2048 hands), since numbers sort quickest. */
   static by(cells, list) {
-    return [...cells.keys()].sort((x, y) => list[x] - list[y] || x - y);
+    return Float64Array.from(cells, (_, i) => list[i] * 2048 + i).sort().map((x) => x - 2048 * Math.floor(x / 2048));
   }
   /** `lists`: for each something to sort by, in the order of `cells`; left out: the rows before. */
   write(cells, row, lists) {
-    let best;
+    const n = cells.length;
+    let best = { size: Infinity };
     const tried = (how, r) => {
-      const size = String(how).length + long(r);
-      if (!best || size < best.size) best = { how, r, size };
+      const more = String(how).length;
+      const size = more + long(r, best.size - more);
+      if (size < best.size) best = { how, r: r.slice(), size };
     };
-    const all = (q, r) => {
-      for (const [a, x] of [[0, r], [1, r.map((v, i) => v - (i ? r[i - 1] : 0))]]) {
-        tried(a + 4 * q, x);
-        if (x.some((v) => v < 0)) tried(a + 2 + 4 * q, x.map((v) => (v < 0 ? -2 * v - 1 : 2 * v)));
-      }
+    const [step, odd] = [new Int32Array(n), new Int32Array(n)];
+    const both = (how, r) => {
+      tried(how, r);
+      let below = false;
+      for (let i = 0; i < n; i++) (odd[i] = r[i] < 0 ? -2 * r[i] - 1 : 2 * r[i]), (below ||= r[i] < 0);
+      if (below) tried(how + 2, odd);
     };
-    all(0, row);
-    const past = this.past.map((old) => cells.map((c) => old[c]));
-    past.forEach((old, k) => all(1 + 2 * k, row.map((v, i) => v - old[i])));
-    (lists || past).forEach((l, k) => all(2 + 2 * k, Near.by(cells, l).map((i) => row[i])));
+    const r = Int32Array.from(row);
+    const all = (q) => {
+      both(4 * q, r);
+      for (let i = 0; i < n; i++) step[i] = r[i] - (i ? r[i - 1] : 0);
+      both(1 + 4 * q, step);
+    };
+    all(0);
+    if (this.last !== cells) (this.last = cells), (this.seen = []); // the rows before for these hands, and their order, kept for the next row of the same decision
+    for (let k = this.seen.length; k < this.past.length; k++) this.seen.push({ old: cells.map((c) => this.past[k][c]) });
+    this.seen.forEach(({ old }, k) => {
+      for (let i = 0; i < n; i++) r[i] = row[i] - old[i];
+      all(1 + 2 * k);
+    });
+    (lists ? lists.map((l) => Near.by(cells, l)) : this.seen.map((x) => (x.by ??= Near.by(cells, x.old)))).forEach((by, k) => {
+      for (let i = 0; i < n; i++) r[i] = row[by[i]];
+      all(2 + 2 * k);
+    });
     this.keep(cells, row);
     return [best.how, ...runs(best.r)];
   }
