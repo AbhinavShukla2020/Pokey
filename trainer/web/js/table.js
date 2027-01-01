@@ -202,7 +202,17 @@ export function settle(el, tight = false) {
           if (free(q, EASE) && !plates.some((_, i) => i !== seat && near(q, i) <= near(q, seat))) return [Math.round(x - r.left) + sx, Math.round(q.top - r.top) + sy];
         }
       }
-      return around(21, 140, true) || around(3, 140, false);
+      // `around` looks along rays and steps over a gap of a few pixels: what is free and nearest is then found exactly. Whatever lies nearest touches
+      // an edge of something, or is level with where it wanted to be.
+      const exact = (strict) => {
+        const [w, hi] = [r.right - r.left, r.bottom - r.top];
+        const edges = (a, b, size, from, lo, top) => [...new Set([from, lo, top - size, ...others.flatMap((t) => [Math.ceil(t.r[b] + 1), Math.floor(t.r[a] - 1 - size)])])].filter((v) => v >= lo - 0.5 && v <= top - size + 0.5 && Math.abs(v - from) <= 140);
+        const spots = edges("left", "right", w, r.left, all.left, all.right).flatMap((x) => edges("top", "bottom", hi, r.top, all.top, all.bottom).map((y) => [x - r.left, y - r.top]));
+        spots.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+        const to = spots.find(([x, y]) => free(at(x, y), 0) && !(strict && owns[seat].length && plates.some((_, i) => i !== seat && near(at(x, y), i) <= near(at(x, y), seat))));
+        return to && [to[0] + sx, to[1] + sy];
+      };
+      return around(21, 140, true) || exact(true) || around(3, 140, false) || exact(false) || null;
     };
     let to = find();
     if (!to && !button) e.classList.add("bare"), (to = find());
@@ -248,10 +258,11 @@ export function pokerTable(d, { reveal = {}, deal = false, places = false, num =
     if (s.bet > 0) el.append(h("div.bet", { "data-seat": i, class: `${num(s.bet).length > 4 ? "long " : ""}${hero ? "me" : ""}` }, chipsOf(s.bet, num), h("b", num(s.bet))));
   });
   const bets = d.seats.reduce((x, s) => x + (s.bet || 0), 0);
+  const before = Math.round((d.pot - bets) * 1e4) / 1e4; // 16.5 and not 16.4999: the two are written as different dollars
   const old = deal || d.board.length < 4 ? 0 : d.board.length - 1;
   el.append(h("div.middle",
     h("div.board", d.board.map((c, i) => h("span.deal", { class: i < old ? "still" : "", style: { "--i": Math.max(0, i - old) + (deal ? 2 : 0) } }, card(c)))),
-    h("div.pot", d.pot - bets >= 1 && chipsOf(d.pot - bets, num), "Pot ", h("b", num(d.pot)), d.street > 0 && h("small", bets > 0 && ` (${num(d.pot - bets)} before bets)`))));
+    h("div.pot", before >= 1 && chipsOf(before, num), "Pot ", h("b", num(d.pot)), d.street > 0 && h("small", bets > 0 && ` (${num(before)} before bets)`))));
   sized?.observe(el);
   return el;
 }

@@ -49,6 +49,16 @@ function hands() {
       out.push(hand(n, him, [...fold(k), "r2.5", ...fold(n - 2 - k), "r11.25", "c"].join(" "), him === "SB" ? [["SB x", "BB b7.75"]] : [["BB b7.75", `${him} c`], ["BB b22.5"]]));
       // Called by everybody behind: the fullest table there is.
       if (him !== "SB" && k < n - 3) out.push(hand(n, "BB", [...fold(k), "r2.5", ...Array(n - 1 - k).fill("c")].join(" "), [["SB x", "BB b11.25", `${him} c`]]));
+      // Reraised by a seat that is not a blind, to the river; and a reraise that a blind comes along for: three players with long sums.
+      if (k < n - 3) {
+        const [back, next] = [n - 3, order[n - 3]]; // the button
+        const line = [...fold(k), "r2.5", ...fold(back - k - 1), "r8", ...fold(2)];
+        for (const me of [him, next]) out.push(hand(n, me, [...line, "c"].join(" "), [[`${him} x`, `${next} b5.75`, `${him} r17.25`, `${next} c`], [`${him} b27.5`, `${next} c`], [`${him} x`, `${next} b40`]]));
+        const both = [...fold(k), "r2.5", ...fold(back - k - 1), "r8", "f", "c", "c"].join(" ");
+        for (const me of ["BB", next]) out.push(hand(n, me, both, [["BB x", `${him} x`, `${next} b8.25`, "BB c", `${him} c`], ["BB x", `${him} x`, `${next} b24.5`, "BB c", `${him} c`], ["BB x", `${him} b33`, ...(me === next ? [] : [`${next} f`])]]));
+        // Three see the river for a small pot.
+        out.push(hand(n, "BB", [...fold(k), "r2.5", ...fold(back - k - 1), "c", "f", "c"].join(" "), [["BB x", `${him} b2.75`, `${next} c`, "BB c"], ["BB x", `${him} x`, `${next} b10.75`, "BB c", `${him} f`], ["BB b18.25", `${next} r55`]]));
+      }
     }
     out.push(hand(n, "BTN", [...Array(n - 1).fill("c"), "x"].join(" "), [["SB x", "BB x", ...names.slice(2).map((x, i) => `${x} ${i ? "c" : "b4.5"}`)]]));
   }
