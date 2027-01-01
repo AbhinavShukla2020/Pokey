@@ -361,8 +361,19 @@ function dailyFeed(todo) {
     const d = left.map((x) => drill(x.id)).find((x) => x?.street && !x.quick && !x.ready);
     return d ? stock(d, { signal, wide: false }, 1) : false;
   });
-  /** A place in the plan for one more spot of a drill: that of a new spot of the same drill, or null when none is left. */
-  feed.place = (id) => ((i) => (i < 0 ? null : left.splice(i, 1)[0]))(left.findIndex((x) => x.t === "drill" && x.id === id));
+  /**
+   * A place in the plan for one more spot of a drill: that of a new spot of the same drill, else of the drill with the most new spots still to come. Those that are ready count too, or there
+   * would be none for the last hands. null: only missed ideas and questions are left.
+   */
+  feed.place = (id) => {
+    const isNew = (x) => x?.t === "drill";
+    const more = [...left, ...feed.ready.map((d) => d.item)].filter(isNew).map((x) => x.id);
+    const from = more.includes(id) ? id : more.sort((a, b) => more.filter((x) => x === b).length - more.filter((x) => x === a).length)[0];
+    const i = left.findIndex((x) => isNew(x) && x.id === from);
+    if (i >= 0) return left.splice(i, 1)[0];
+    const j = feed.ready.findIndex((d) => isNew(d.item) && d.item.id === from);
+    return j < 0 ? null : feed.ready.splice(j, 1)[0].item;
+  };
   return feed;
 }
 /** A re-test (retest.js): spots of one kind that tell the most, from its drills in turn. One that cannot be dealt is left out. `done`: how many were answered before the app was closed. */
@@ -712,7 +723,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
       : share(mine) < 0.005 ? `${cap(word(mine))} is almost never the solver's play` : `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`
     : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : does
     : g.score === 100 ? (g.share < slight(d) ? `Too close to matter: ${value2(g.loss)}` : `${does}, worth ${value2(g.loss)} less`)
-    : `Costs ${least ? "at least " : never(d.freq[i]) ? "about " : ""}${value2(g.loss)}, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`;
+    : `Costs ${least ? "at least " : never(d.freq[i]) ? "about " : ""}${value2(g.loss)}${g.loss > d.pot ? "" : `, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`}`;
   const label = headingOf(d, i, g);
   const sized = e.since || d.marks ? null : sizeRows(e, { amount: (a) => lower(own().act(a, { pot: potOf(d) })).replace(/^(?:bet|raise to) /, ""), value: value2 }); // play and size, each with its own verdict
   // For a new player the words below say why; what it costs is one plain amount, and how often the solver does it is on the tiles.
@@ -877,9 +888,9 @@ function leftOpen() {
   return { mode: o.mode, d, about, most: o.most > 0 ? o.most : 0, title: d ? (d.book ? "My plan" : d.name) : NAMES[o.mode], from: o };
 }
 /** Keep the one thing to work on with the day. A later part of the same day only replaces it with something of its own. */
-function closeDay(one, run, date) {
+function closeDay(one, run, date, idea) {
   const t = planFor(date);
-  if (t && (one || !t.work)) store.put("meta", "daily", { ...t, work: one ? { drill: one.drill, text: one.text } : null, last: run.id });
+  if (t && (one || idea || !t.work)) store.put("meta", "daily", { ...t, work: idea || (one ? { drill: one.drill, text: one.text } : null), last: run.id });
 }
 /** Bets or checks nearly everything (lean.js): said wherever a good score would say something else. The whole-range drill counts how often one bets, and is there for the flop. */
 const leanPanel = (l) => ((s) => h("div.panel.pr-work.pr-lean", h("h2", s.head), h("p", s.count), h("p", s.why), h("p", h("b", "Do this instead: "), s.fix),
@@ -1564,18 +1575,25 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const id = e.d.card || cardId(e.a);
     const times = e.d.soon ? e.d.soon.times : 0;
     if (!["endless", "drill", "daily"].includes(mode) || chosen?.own || narrow() || times > 1 || back2.length > 1 || back2.some((x) => x.id === id)) return null;
-    const x = { a: e.a, id, times, asked: count, due: count + 4 + Math.floor(Math.random() * 3) };
+    // Never more than one in four, and near the end of a run a little sooner: after its last hand nothing comes back, and then nothing says that it will.
+    const least = Math.max(rested, ...back2.map((x) => x.due + 4));
+    let due = Math.max(least, count + 4 + Math.floor(Math.random() * 3));
+    if (length && due > length - 1) due = length - 1;
+    if (due < Math.max(least, count + 2)) return null;
+    const x = { a: e.a, id, times, asked: count, due };
     back2.push(x);
     const drop = () => (back2.splice(back2.indexOf(x), 1), false);
     const like = () => similar(e.a, { avoid: new Set([...feed.avoid, e.d.sig]), flops: boards(), other: true, hard: !!e.d.picked, signal: feed.abort.signal });
-    const fit = (d) => d && String([...d.hero.cards].sort()) !== String([...e.a.c].sort()) && !d.proxy && !d.rough && !doubtful(d, mainOf(d));
+    // The same hand on the same board in other suits is the same question: it would show what was remembered, not what was understood.
+    const same = (d) => d.board.length > 0 && String(d.board) === String(e.a.b) && classOf(...d.hero.cards) === classOf(...e.a.c);
+    const fit = (d) => d && !same(d) && String([...d.hero.cards].sort()) !== String([...e.a.c].sort()) && !d.proxy && !d.rough && !doubtful(d, mainOf(d));
     // Some play has to be graded wrong, or the hand asks nothing. A question of size (late-drills.js) and a pot of several players have their own marks.
     const asks = (d) => d.multi || d.ready || lookOf(d).clear;
     // On Hard another hard hand, or a clear one that belongs to the missed one, with the score of the hard ones. A turn or a river may have to be solved, so few of those are looked at.
     const seek = async (tries = 6) => {
       const d = await like();
       if (!d) return d;
-      if (!e.d.picked) return asks(d) ? d : tries > (d.street > 1 ? 5 : 1) && !feed.abort.signal.aborted ? seek(tries - 1) : null;
+      if (!e.d.picked) return asks(d) && !same(d) ? d : tries > (d.street > 1 ? 5 : 1) && !feed.abort.signal.aborted ? seek(tries - 1) : null;
       const look = Object.assign(lookOf(d), (d.moved || d.near || d.paired || d.wider) && { twin: true });
       return (look.hard || d.moved || d.near || d.paired || d.wider) && fit(d) ? Object.assign(d, { look, picked: true }) : tries > 1 && !feed.abort.signal.aborted ? seek(tries - 1) : null;
     };
@@ -1595,7 +1613,6 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const x = back2[i];
     const item = mode === "daily" ? feed.place(x.a.d) : null;
     back2.splice(i, 1);
-    if (mode === "daily" && !item) return null;
     rested = count + 4; // three of four hands stay new, however many are missed
     return Object.assign(x.d, { card: x.id, soon: { times: x.times + 1, asked: x.asked }, ...(item && { item }) });
   }
@@ -1849,7 +1866,6 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const mean = (l) => (l.length ? String(Math.round(sum(l.map((x) => x[1])) / l.length)) : "None");
     rows.forEach((x) => by.set(x[0], [...(by.get(x[0]) || []), x]));
     const [q1, q2] = said.length ? [sum(said.map((x) => x.ok)), said.length] : [right2, asked];
-    if (mode === "daily") closeDay(one, run, date);
     const lean = !test && leaning();
     // Whole hands: what was done nearly every time, with the hands where that was wrong, before any score.
     const mine = mode === "hand" ? run.all.filter(countable) : [];
@@ -1866,8 +1882,21 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const narrow = matchMedia("(max-width:760px)").matches;
     // A day played in parts is summed up by the day (workOn), one played in one go by the look back, never by both.
     const inOne = mode === "daily" && part.length > 0 && part.length === fresh().filter(scored).length;
-    lookBack = inOne || !(mode === "daily" || mode === "warmup" || chosen?.again) ? words?.sessionPanel(fresh(), { lean, habit: habit || (mode === "hand" && lean) || null, list: (es) => list(es), onTen: (x) => go("practice", { ...x, most: 10 }) }) : null;
+    lookBack = inOne || !(mode === "daily" || mode === "warmup" || chosen?.again) ? words?.sessionPanel(fresh(), { lean, habit: habit || (mode === "hand" && lean) || null, list: (es) => list(es), tenBelow: true }) : null;
     if (mode === "daily" && !lookBack?.ideas.length) lookBack = (lookBack?.stop(), null);
+    const idea = lookBack?.ideas[0];
+    const ten = lookBack?.ten; // what to do about it: the first button below, in sight on every screen
+    const tenBtn = (cls) => h("button.btn.pr-ten" + cls, { type: "button", onclick: () => (gone = true, go("practice", { ...ten, most: 10 })) }, "Ten hands on exactly this", h("small", unit().text(ten.say || nameOf(ten.drill))));
+    // The list of drills names the same thing as this summary, with the same ten hands.
+    if (mode === "daily") closeDay(one, run, date, idea && { drill: ten?.drill || idea.hand.d.drill, text: `${cap(idea.text)}. ${idea.ask}`, ...(ten && { ten }) });
+    // What was counted and how. On a phone it comes last, or it pushes what to take from the run off the screen.
+    const notes = [
+      ((l) => l.length > 0 && h("p.soft.pr-hardrun", `${plural(l.length, "hard hand")}, ${l.filter((e) => e.g.score === 100).length} right. Hard hands do not lower your averages in Progress.`))(run.all.filter((e) => scored(e) && (e.d.picked || e.d.look?.hard))),
+      unsure > 0 && h("p.soft", `${plural(unsure, "more answer")} ${unsure === 1 ? "is" : "are"} not graded and not counted: ${why}.`),
+      run.all.some((e) => e.d.marks) && h("p.soft", `Three-way flops are not in the score, because only big mistakes are marked there. You made ${plural(run.all.filter((e) => e.d.marks && counts(e.g)).length, "marked mistake")} in ${plural(run.all.filter((e) => e.d.marks).length, "spot")}.`),
+    ].filter(Boolean);
+    const missed = run.asked.filter((e) => !e.right);
+    const shown1 = wrong.length === 1 && idea?.hand === wrong[0]; // the one miss stands above already
     fill(stage, test && testView(about.id), habitPanel, lean && !(habit?.free && habit.act === lean.act && habit.street === lean.street) && leanPanel(lean), mode === "warmup" && h("div.panel.pr-work", h("h2", one ? "One thing to take to the table" : "Ready"), h("p", one ? unit().text(`${nameOf(one.drill)}: ${lower(one.text)}`) : "Nothing went wrong that is worth thinking about tonight."), h("p.soft", "Ten hands are a warm-up, not a test. The score says nothing about how tonight will go.")),
       mode === "daily" && !lookBack && !(lean && !one) && workOn(one, length && count >= length, { graded: rows.length, open: unsure > 0 || !run.all.every(judged), harder }), h("div.pr-sum",
       h("div", h("b.num", mean(rows)), h("span", "score out of 100")),
@@ -1878,9 +1907,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       chosen?.book && ((t) => t && h("p.pr-kept", t))(runSay(run.all)),
       chosen?.id === "vs-3bet" && ((l) => l.length > 0 && h("div.stackv.pr-threesum", h("h2", "Facing a 3-bet"), l.map((t) => h("p", t))))(threeSum(run.all)),
       !test && stepPanel(),
-      ((l) => l.length > 0 && h("p.soft.pr-hardrun", `${plural(l.length, "hard hand")}, ${l.filter((e) => e.g.score === 100).length} right. Hard hands do not lower your averages in Progress.`))(run.all.filter((e) => scored(e) && (e.d.picked || e.d.look?.hard))),
-      unsure > 0 && h("p.soft", `${plural(unsure, "more answer")} ${unsure === 1 ? "is" : "are"} not graded and not counted: ${why}.`),
-      run.all.some((e) => e.d.marks) && h("p.soft", `Three-way flops are not in the score, because only big mistakes are marked there. You made ${plural(run.all.filter((e) => e.d.marks && counts(e.g)).length, "marked mistake")} in ${plural(run.all.filter((e) => e.d.marks).length, "spot")}.`),
+      !narrow && notes,
       seats.length > 0 && h("div.stackv.pr-seatsum", h("h2", "How often you folded"), h("p", seatsSum(seats)), h("div.pr-table", seats.map((x) => h("div", h("span", `Against ${x.seat}`), h("span.num.soft", `solver about ${x.solver}`), h("b.num", `${x.folds} of ${x.n}`))))),
       !narrow && byDrill);
     // One verdict is enough when the session above already says that nothing stood out.
@@ -1888,16 +1915,18 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     fill(fb, lookBack?.el, words?.reasonsPanel(run.all, (es) => list(es), { told: lookBack?.ideas.some((x) => x.reason) }), !quiet && h("div.stackv", h("h2", wrong.length ? (shows.length && wrong.length > shows.length ? "Also worth another look" : "Worth another look") : !graded ? "Nothing was graded" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : lean ? "No single answer to fix" : "Nothing to fix"),
       wrong.length > 10 && h("p.soft", `The ten worst of ${wrong.length}. The others come back in Review mistakes.`),
       wrong.length > 0 && btn(".small.pr-replay", wrong.length > 1 ? `Play ${wrong.length > 10 ? "these ten" : wrong.length > 2 ? `these ${wrong.length}` : "both"} again` : "Play it again", () => playAgain(wrong.slice(0, 10))),
-      wrong.length ? list(wrong.slice(0, 10).filter((e) => !shows.includes(e))) : h("p.soft", lean ? "No single answer was marked as a mistake. How often you do it is what to work on: see above." : `${flawless(graded, graded < run.all.length)} ${graded ? "Try a harder drill" : "Try another drill"} or the endless mix.`)), narrow && byDrill);
+      shown1 ? null : wrong.length ? list(wrong.slice(0, 10).filter((e) => !shows.includes(e))) : h("p.soft", lean ? "No single answer was marked as a mistake. How often you do it is what to work on: see above." : `${flawless(graded, graded < run.all.length)} ${graded ? "Try a harder drill" : "Try another drill"} or the endless mix.`)),
+      missed.length > 0 && h("div.stackv.pr-askmiss", h("h2", missed.length > 1 ? "Range questions you missed" : "The range question you missed"), missed.slice(0, 12).map((e) => h("p", h("b", e.q.title), ". ", h("span.soft", e.q.ask), " ", e.q.after[0]))), narrow && byDrill, narrow && notes.length > 0 && h("div.stackv.pr-notes", notes));
     if (mode === "daily") {
       const more = date === day() && store.get("meta", "daily")?.todo?.length;
-      const on = btn(".main", more ? `Carry on, ${more} left` : "Play on in the endless mix", () => (gone = true, more ? startDaily(el, exit) : start(el, { mode: "endless", title: "Endless", exit })));
-      fill(dock, on, btn("", "All drills", exit));
-      if (!more) upNext(on, () => (gone = true));
+      const second = ten && !more ? "" : ".main";
+      const on = btn(second, more ? `Carry on, ${more} left` : "Play on in the endless mix", () => (gone = true, more ? startDaily(el, exit) : start(el, { mode: "endless", title: "Endless", exit })));
+      fill(dock, ten && tenBtn(second ? "" : ".main"), on, btn("", "All drills", exit));
+      if (!more) upNext(on, () => (gone = true), second);
     } else if (mode === "warmup") fill(dock, count < length ? btn(".main", `Carry on, ${length - count} left`, () => (gone = true, startWarm(el, exit))) : btn(".main", playingLive() ? "To your session" : "Start the session", () => (gone = true, go("more", { page: "live" }))), btn("", "All drills", exit));
-    else if (test) fill(dock, btn(".main", "See your progress", () => (gone = true, go("progress"))), btn("", "All drills", exit));
+    else if (test) fill(dock, btn(".main", "See your progress", () => (gone = true, go("progress"))), ten && tenBtn(""), btn("", "All drills", exit));
     else if (chosen?.again) fill(dock, btn(".main", "Endless practice", () => (gone = true, start(el, { mode: "endless", title: "Endless", exit }))), btn("", "All drills", exit));
-    else fill(dock, btn(".main", "Go again", () => (gone = true, start(el, { mode, d: chosen, title, exit, most }))), btn("", "All drills", exit));
+    else fill(dock, ten && tenBtn(".main"), btn(ten ? "" : ".main", "Go again", () => (gone = true, start(el, { mode, d: chosen, title, exit, most }))), btn("", "All drills", exit));
     scrollTo(0, 0);
   }
 
@@ -2139,10 +2168,10 @@ function picker(el) {
 }
 
 /** After the session the next step is the same one Home names (next.js). Until it is known, the endless mix stands there. */
-function upNext(b, leave) {
+function upNext(b, leave, cls = ".main") {
   nextUp().then(({ list: [x] }) => {
     if (!b.isConnected || x.id === "endless" || x.id === "session") return;
-    b.replaceWith(btn(".main", x.done ? x.label : `Next: ${x.title[0].toLowerCase()}${x.title.slice(1)}`, () => (leave(), x.open())));
+    b.replaceWith(btn(cls, x.done ? x.label : `Next: ${x.title[0].toLowerCase()}${x.title.slice(1)}`, () => (leave(), x.open())));
   }).catch((e) => console.warn("next", e));
   return b;
 }
@@ -2155,8 +2184,8 @@ function dailyPanel(t, begin, home) {
     const lean = !t.work && leanIn(flatten(store.all("sessions"), { all: true }));
     const on = btn(".main", "Endless practice", () => (home(), go("practice", { mode: "endless" })));
     setTimeout(() => upNext(on, () => {}));
-    return h("section.panel.pr-day", mark, h("div", h("h2", "Today's session is done"), h("p", `${t.right} of ${t.done - unsure(t)} right. `, t.work ? h("span", h("b", nameOf(t.work.drill)), ": ", unit().text(t.work.text)) : lean ? leanSay(lean).count : "Nothing stood out."),
-      t.work && drill(t.work.drill) ? btn(".small", "Drill that", () => (home(), go("practice", { drill: t.work.drill }))) : null), on);
+    return h("section.panel.pr-day", mark, h("div", h("h2", "Today's session is done"), h("p", `${t.right} of ${t.done - unsure(t)} right. `, t.work?.ten ? h("span", h("b", "What cost most: "), unit().text(lower(t.work.text))) : t.work ? h("span", h("b", nameOf(t.work.drill)), ": ", unit().text(t.work.text)) : lean ? leanSay(lean).count : "Nothing stood out."),
+      t.work?.ten ? btn(".small", "Ten hands on exactly this", () => (home(), go("practice", { ...t.work.ten, most: 10 }))) : t.work && drill(t.work.drill) ? btn(".small", "Drill that", () => (home(), go("practice", { drill: t.work.drill }))) : null), on);
   }
   // A plan made with all spots may name some that are not dealt now (trust.js); others take their place.
   const why = (t.why || []).filter((w) => !onlySure() || SURE.has(w.id));
