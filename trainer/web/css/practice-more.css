@@ -57,3 +57,4 @@
 .pr-big>b .ico{width:.7em;height:.7em;margin-inline-start:.25em;vertical-align:-.02em}.practice .pr-endless .seg button[aria-pressed=true]{background:var(--tint);color:var(--ink)}
 .practice .pr-start+.morerow{margin-top:12px}
 @media(max-width:760px){.pr-endless .pr-big{min-height:150px;padding-bottom:70px}.pr-endless .pr-big>b{font-size:28px}.pr-endless .pr-art .mine .card{--w:50px}.practice .pr-ways-top{flex-wrap:nowrap;gap:12px}.pr-ways-top h2{font-size:19px;white-space:nowrap}.pr-ways .pr-find{flex:1 1 0}.practice .pr-doors .pr-door{min-height:60px;padding-block:8px}.pr-ways{margin-top:16px;gap:10px}}
+.pr-against{font-weight:600}.pr .pr-fb>p.pr-turn{margin:0;order:3}
