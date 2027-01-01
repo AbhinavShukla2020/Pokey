@@ -243,7 +243,7 @@ function besides(d, x, up = x.top) {
     m.beats >= 0.6 && ["how many better", "A better hand is always possible. Ask how many of them they really hold, not whether there is one."],
     !m.river && b.foldEq >= 0.2 && b.fold >= 0.2 && ["free card", "A check gives every hand behind yours a free card. Ask how many of them could catch up."]];
   if (["bluff", "semi"].includes(x.code) || (close && b.aim === "bluff")) return [
-    b.fold < 0.95 && ["bluff price", "The more you bet as a bluff, the more often they have to fold. Bet no more than it takes."],
+    b.fold < 0.95 && ["bluff price", "A bigger bluff has to work more often, but it also makes more hands fold. Ask which hands you need to fold, then pick the size."],
     !m.river && draw(made) && ["not finished", "Prefer bluffs that can still get there. When they call, you are not finished."]];
   return [];
 }

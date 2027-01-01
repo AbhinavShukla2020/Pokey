@@ -1220,7 +1220,7 @@ const OWN_TIPS = [
   ["plain rule: who pays", /^A good hand earns from calls, not from folds\./, (t, d, b) => (t.does === "r" || closeTip(t, d)) && !(d.toCall > 0) && b.beatsStay > 0.49],
   ["plain rule: how many better hands", /^A better hand is always possible\./, (t, d, b) => (t.does === "r" || closeTip(t, d)) && t.beats > 0.59 && b.beatsStay > 0.49],
   ["plain rule: a free card", /^A check gives every hand behind yours a free card\./, (t, d, b) => (t.does === "r" || closeTip(t, d)) && !(d.toCall > 0) && !t.river && b.fold > 0.19 && b.foldsEq > 0.19],
-  ["plain rule: the price of a bluff", /^The more you bet as a bluff, the more often they have to fold\./, (t, d, b) => (t.does === "r" || closeTip(t, d)) && b.foldsBetter > 0.24 && b.fold < 0.96],
+  ["plain rule: the price of a bluff", /^A bigger bluff has to work more often, but it also makes more hands fold\./, (t, d, b) => (t.does === "r" || closeTip(t, d)) && b.foldsBetter > 0.24 && b.fold < 0.96],
   ["plain rule: a bluff that can get there", /^Prefer bluffs that can still get there\./, (t, d, b) => (t.does === "r" || closeTip(t, d)) && !t.river && !!drawOf(d) && b.foldsBetter > 0.24],
   ["plain rule: no simple reason", /^Not every choice has a simple reason\. Keep to the usual rule, and do not/, () => true],
 ];
