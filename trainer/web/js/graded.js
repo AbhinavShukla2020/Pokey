@@ -41,6 +41,7 @@ export function gradedLists() {
 
 export function gradedPage() {
   const { yes, more, no } = gradedLists();
+  const [on] = lateParts();
   const list = (l) => h("ul", l.map(([a, b]) => h("li", h("b", `${a}. `), b)));
   return h("article.lesson",
     h("header", h("h1", "What gets a grade"), h("p.soft", "And what does not, and why")),
@@ -48,7 +49,7 @@ export function gradedPage() {
     h("h2", "Graded today"), list(yes),
     h("h2", "Graded only if you ask for it"), h("p", "These are rougher, so Practice leaves them out until you turn on Every kind of spot in Settings."), h("ul", more.map((t) => h("li", t))),
     h("h2", "Not graded"), list(no),
-    h("h2", "What you see there"), h("p", "You still see what the solver does, but no right or wrong. It counts for nothing: not for your score, and not as a weakness."),
+    h("h2", "What you see there"), h("p", "You still see what the solver does, but no right or wrong. It counts for nothing: not for your score, and not as a weakness."), on ? null : h("p", "A hand you play on after the flop is such a case: the flop is graded, the turn and river are not."),
     h("p", "This leaves out much of a live 1/2 table: limped pots, and pots with several players. A good score here says nothing about how you play those."));
 }
 

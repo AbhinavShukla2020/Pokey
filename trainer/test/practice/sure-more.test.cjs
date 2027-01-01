@@ -48,10 +48,15 @@ async function main() {
     };
     await set("coach", "ask");
 
-    // A drill of nothing but rougher spots says so before it begins, and is dealt when the player still wants it.
+    // A drill of spots that are closed does not begin: it says why, and Practice stays there.
     await play({ spec: { name: "After a 4-bet", street: "preflop", spots: ["vs_4bet"] } });
+    const why = await p.waitForFunction(() => [...document.querySelectorAll(".toast, [role=status], [role=alert]")].map((x) => x.textContent).find((t) => /4-bet|grade|closed|check/i.test(t)), null, { timeout: 15000 }).then((x) => x.jsonValue(), () => "");
+    ok(why && !(await p.$(".pr-dock .act")) && (await p.$(".pr-day")), `a closed drill says why and deals nothing ${at}: "${why}"`);
+
+    // One of nothing but rougher spots says so before it begins, and is dealt when the player still wants it.
+    await play({ spec: { name: "Against a raise", street: "preflop", spots: ["vs_open"], hero: ["CO"] } });
     await p.waitForSelector(".pr-rougher, .pr-dock .act");
-    ok(await p.$(".pr-rougher"), `a drill outside the reliable spots says so first ${at}`);
+    ok(await p.$(".pr-rougher"), `a drill outside the checked spots says so first ${at}`);
     if (await p.$(".pr-rougher")) {
       ok(/not among those we checked most/.test(await p.innerText(".pr-rougher")) && (await fits()), `in plain words ${at}`);
       await shot("rougher");
@@ -63,7 +68,7 @@ async function main() {
     // Facing a 3-bet only the button's clear hands against a blind are sure: those alone are dealt, and it says so.
     await play({ spec: { name: "After a 3-bet", street: "preflop", spots: ["vs_3bet"] } });
     await p.waitForSelector(".pr-dock .act");
-    ok(!(await p.$(".pr-rougher")) && /Only the spots of this drill that we checked most/.test(await p.innerText(".pr")), `after a 3-bet only a part is dealt, and it says so ${at}`);
+    ok(!(await p.$(".pr-rougher")), `after a 3-bet no warning: the hands without a grade are not in the drill ${at}`);
     await answer(3);
     ok((await hands("drill")).find((s) => s.n === 3)?.sure, `and that part is sure ${at}`);
 
@@ -83,7 +88,7 @@ async function main() {
     // Missed hands of the rougher kind wait, and the page does not pretend there are none.
     const attempt = await p.evaluate(async () => {
       const [D, M] = await Promise.all([import("/js/drills.js"), import("/js/model.js")]);
-      const d = await D.customDrill(D.validateSpec({ name: "x", street: "preflop", spots: ["vs_4bet"] }).spec).make({});
+      const d = await D.customDrill(D.validateSpec({ name: "x", street: "preflop", spots: ["vs_open"], hero: ["CO"] }).spec).make({});
       return { ...M.attempt(d, 0), g: "mistake" };
     });
     for (let i = 0; i < 4; i++) await put("cards", "miss-" + i, { attempt, box: 0, due: 1, seen: 1 });

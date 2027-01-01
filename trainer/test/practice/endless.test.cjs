@@ -66,9 +66,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 
   const p = await open();
   await p.set("coach", "ask");
-  ok((await pressed(p, ".pr-endless")) === "All streets", "Endless begins with every street");
-  await p.click(".pr-endless >> text=Postflop");
-  ok((await p.$(".pr-endless")) && /flops, turns and rivers/.test(await p.textContent(".pr-big")), "choosing does not start a run, and the card says what comes");
+  ok((await pressed(p, ".pr-endless")) === "Mixed", "Endless begins with every street");
+  await p.click(".pr-endless >> text='Flop'");
+  ok((await p.$(".pr-endless")) && /from the flop on. Turns and rivers have no grade/.test(await p.textContent(".pr-big")), "choosing does not start a run, and the card says what comes");
   await pictures(p, "card", async (w) => {
     const m = await p.evaluate(() => {
       const box = (e) => e.getBoundingClientRect();
@@ -78,19 +78,19 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     });
     ok(m.inside && m.tall && (await wide(p)), `${w} px: the choice sits on the card under its text ${JSON.stringify(m)}`);
   });
-  await p.click(".pr-endless >> text=All streets");
+  await p.click(".pr-endless >> text=Mixed");
   ok(/Mixed spots, one after another/.test(await p.textContent(".pr-big")), "back to both says so too");
   await pictures(p, "card-both");
-  await p.click(".pr-endless >> text=Postflop");
+  await p.click(".pr-endless >> text='Flop'");
   await p.waitForTimeout(600);
   await p.reload();
   await p.waitForSelector(".pr-endless");
-  ok((await pressed(p, ".pr-endless")) === "Postflop", "the choice is remembered");
+  ok((await pressed(p, ".pr-endless")) === "Flop", "the choice is remembered");
 
   // Postflop only.
   await p.click(".pr-big");
   await p.waitForSelector(".act");
-  ok((await p.textContent(".pr-name")) === "Postflop", "the run is named after it");
+  ok((await p.textContent(".pr-name")) === "Flop", "the run is named after it");
   const after = await p.answer(24);
   ok(after.every((n) => n >= 3), "24 decisions, all after the flop: " + after.join(" "));
   ok(after.some((n) => n > 3), "with turns and rivers among them");
@@ -130,7 +130,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const [S, D, T, M, W] = await Promise.all([import("/js/store.js"), import("/js/drills.js"), import("/js/trust.js"), import("/js/model.js"), import("/js/which-hand.js")]);
     // A question about two hands was measured as a pair and has no hand of its own to look up: there the three 3-bets measured that way decide (bot/eval/WHICH-HAND.md).
     const l = S.all("sessions").flatMap((s) => [...s.hands, ...(s.asks || [])]);
-    return { n: l.length, only: T.onlySure(), odd: l.filter((a) => !(D.isSure(a) || (a.y === "which" && a.k.startsWith("pf|") && ["btn-bb3", "btn-sb3", "co-btn3"].some((x) => W.spotOf(x).line.join(" ") === M.readPreKey(a.k).line.join(" "))))).map((a) => `${a.d || a.y} ${a.k}`) };
+    return { n: l.length, only: T.onlySure(), odd: l.filter((a) => !(D.isSure(a) || (/^f:/.test(a.k) && a.s > 1 && !M.counts(a.g)) ||  (a.y === "which" && a.k.startsWith("pf|") && ["btn-bb3", "btn-sb3", "co-btn3"].some((x) => W.spotOf(x).line.join(" ") === M.readPreKey(a.k).line.join(" "))))).map((a) => `${a.d || a.y} ${a.k}`) };
   });
   ok(dealt.only && dealt.n >= 40 && !dealt.odd.length, `all ${dealt.n} spots are ones the solver is sure of ${dealt.odd.slice(0, 3).join("; ")}`);
   ok(!p.errs.length, "no errors " + p.errs.slice(0, 2));
@@ -144,8 +144,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await q.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { mode: "endless" })));
   await q.waitForSelector(".pr-stage >> text=There is no solved flop to practise on yet");
   ok(!(await q.$(".act")), "Postflop with no flop stored says so");
-  await pictures(q, "solving", async (w) => ok((await wide(q)) && (await q.isVisible("text=Switch to all streets")), `${w} px: with a way out`));
-  await q.focus("text=Switch to all streets");
+  await pictures(q, "solving", async (w) => ok((await wide(q)) && (await q.isVisible("text=Also deal spots before the flop")), `${w} px: with a way out`));
+  await q.focus("text=Also deal spots before the flop");
   await q.keyboard.press("Enter");
   const t = Date.now();
   await q.waitForSelector(".act, .pr-opts .btn"); // a hand to play, or a question about two hands
