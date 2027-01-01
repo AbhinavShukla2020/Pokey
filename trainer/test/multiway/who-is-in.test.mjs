@@ -43,3 +43,33 @@ test("who is in, who acts after the player and who can still raise, as the lines
   }
   assert.ok(Object.values(seen).every((n) => n > 20), JSON.stringify(seen));
 });
+
+test("what is said of the player who called, of the one behind and of draws that can still pass is counted from the ranges", async () => {
+  const { dice, truth } = await import("../tutor/multi-claims.mjs");
+  const { seenSay } = await import("../tutor/plain-multi-claims.mjs");
+  const { why } = await load("why.js");
+  const rnd = dice(5);
+  const NEW = { called: /has already called, and mostly holds/, behind: /still acts after you, but/, draws: /are draws, which can still pass yours/ };
+  const n = { called: 0, behind: 0, draws: 0 };
+  const bad = [];
+  for (const e of (await L.multiIndex()).filter((x) => x.live > 2)) {
+    const pot = await L.openPot(e.id);
+    for (const s of pot.streets) for (const y of s.nodes) {
+      const v = pot.node(s.k, y.s)?.priced();
+      if (!v || v.veiled || !(v.toCall > 0) || (v.doubt === null && !v.marked)) continue;
+      const hands = [...v.hands.keys()].filter((x) => v.reach[v.p][x] > 0.05).sort(() => rnd() - 0.5).slice(0, 12);
+      for (const c of hands) {
+        const d = MW.decision(v, [...C.COMBOS[c]].reverse());
+        for (const i of d.acts.keys()) for (const t of why(d, i).plain.text.split(/(?<=\.) (?=[A-Z])/)) {
+          const k = Object.keys(NEW).find((x) => NEW[x].test(t));
+          if (!k || n[k] >= 60) continue;
+          n[k]++;
+          const x = seenSay(t, d, i, Object.assign(truth(d, rnd), { rnd }));
+          x.ok || bad.push(`${x.kind}: ${t} | ${d.key} ${C.prettyAll(d.hero.cards)}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(bad, []);
+  assert.ok(Object.values(n).every((x) => x > 5), JSON.stringify(n));
+});
