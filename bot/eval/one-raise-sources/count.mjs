@@ -27,6 +27,7 @@ fs.rmSync(tmp, { recursive: true });
 shim.install();
 globalThis.pokeyAllSpots = false;
 const gtop = openGtop(path.join(DATA, RUN + "gto/six.gtop"));
+const f = (x) => x.toFixed(2);
 const KINDS = { fold: 0, check: 1, call: 1, raise: 2 };
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 const mean = (l) => sum(l) / l.length;
@@ -69,6 +70,8 @@ async function decision(name, line) {
     });
     hands.push({ k, w, plays, q: Object.fromEntries(Object.entries(src).map(([n, f]) => [n, f(k)])), app: pf.acts.reduce((a, t, i) => a + (M.kindOf(t) === "fold" ? pf.grid[k][i] : 0), 0) / sum(pf.grid[k]) });
   }
+  keepHands(name, hands);
+  withdraw(name, hands);
   for (const part of ["all", "solved", "chart"]) for (const which of ["every hand", "open"]) {
     const by = {};
     const worst = {};
@@ -107,13 +110,73 @@ async function decision(name, line) {
     table.push({ name, part, which, by, mean: m, err: e, miss, worst });
   }
 }
+/** Written after the result of reading 1 (see "Looked at afterwards"): where the turned grades come from. Decides nothing. */
+const later = [];
+const keepHands = (name, hands) => {
+  for (const part of ["all", "solved", "chart"]) {
+    const o = Object.fromEntries(NAMES.map((s) => [s, { two: [0, 0, 0], one: [0, 0, 0], wrong: [0, 0, 0] }]));
+    const list = {};
+    for (const h of hands) {
+      const rights = h.plays.filter((p) => p.v > 0).length;
+      for (const p of h.plays) {
+        if (!p.v || (part !== "all" && p.own !== (part === "solved"))) continue;
+        const sort = p.v < 0 ? "wrong" : rights > 1 ? "two" : "one";
+        for (const s of NAMES) {
+          const q = h.q[s];
+          if (!q) continue;
+          const fav = q[p.j] >= Math.max(...q) - 1e-6;
+          const t = p.v > 0 ? q[p.j] < 0.15 && !fav : q[p.j] >= 0.15;
+          const l = p.v > 0 ? q[p.j] < 0.05 && !fav : fav;
+          const r = o[s][sort];
+          r[0] += h.w; r[1] += h.w * t; r[2] += h.w * l;
+          if (t && sort !== "two") (list[`${C.className(h.k)} ${["fold", "call", "raise"][p.j]} ${sort === "wrong" ? "wrong" : "only right"}${p.own ? "" : "*"}`] ??= []).push(s + (l ? "!" : ""));
+        }
+      }
+    }
+    later.push({ name, part, o, list });
+  }
+};
+/** What would be left if a grade that GTOpen or three of our five turn were withdrawn. Chosen and counted on the same charts: it only takes away and proves nothing. */
+const cut = [];
+const withdraw = (name, hands) => {
+  const gone = [];
+  let [before, after] = [0, 0];
+  const o = Object.fromEntries(NAMES.map((s) => [s, [0, 0, 0]]));
+  for (const h of hands) {
+    const two = h.plays.filter((p) => p.v > 0).length > 1;
+    for (const p of h.plays) {
+      if (!p.v) continue;
+      before += h.w;
+      const t = NAMES.filter((s) => { const q = h.q[s]; return q && (p.v > 0 ? !two && q[p.j] < 0.15 && q[p.j] < Math.max(...q) - 1e-6 : q[p.j] >= 0.15); });
+      if (t.includes("gtopen") || t.length >= 3) { gone.push(`${C.className(h.k)} ${["fold", "call", "raise"][p.j]} ${p.v > 0 ? "right" : "wrong"}`); continue; }
+      after += h.w;
+      if (p.v > 0 && two) continue;
+      for (const s of NAMES) { const q = h.q[s]; if (!q) continue; o[s][0] += h.w; o[s][1] += h.w * t.includes(s); o[s][2] += h.w * (t.includes(s) && (p.v > 0 ? q[p.j] < 0.05 : q[p.j] >= Math.max(...q) - 1e-6)); }
+    }
+  }
+  const pc = (s, i) => (100 * o[s][i]) / o[s][0], five = NAMES.slice(0, 5);
+  cut.push(`- ${name}: ${gone.length} marks, ${((100 * (before - after)) / before).toFixed(1)}% of the grades; then ${[1, 2].map((i) => `${f(mean(five.map((s) => pc(s, i))))} +-${f(err(five.map((s) => pc(s, i))))}`).join(" / ")}. ${gone.join(", ")}`);
+};
 const SEATS = ["UTG", "HJ", "CO", "BTN"];
 for (let i = 0; i < 4; i++) await decision(`BB against ${SEATS[i]}`, [...Array(i).fill("f"), "r2.5", ...Array(4 - i).fill("f")]);
 for (let i = 0; i < 4; i++) await decision(`first in ${SEATS[i]}`, Array(i).fill("f"));
 await decision("BTN against SB's 3-bet", ["f", "f", "f", "r2.5", "r10", "f"]);
 await decision("BTN against BB's 3-bet", ["f", "f", "f", "r2.5", "f", "r10"]);
-const f = (x) => x.toFixed(2);
 console.log("| Decision | Grades | Hands | " + NAMES.join(" | ") + " | mean of our five | graded / right known | over a limit |\n|" + "---|".repeat(12));
 for (const r of table) console.log(`| ${r.name} | ${r.part} | ${r.which} | ${NAMES.map((s) => `${f(r.by[s].turned)} / ${f(r.by[s].large)}`).join(" | ")} | ${f(r.mean.turned)} +-${f(r.err.turned)} / ${f(r.mean.large)} +-${f(r.err.large)} | ${r.mean.graded.toFixed(0)} / ${r.mean.right.toFixed(0)} | ${r.miss.join(", ") || "none"} |`);
+const share = (r, i) => (r[0] ? (100 * r[i]) / r[0] : 0);
+console.log("\n| Decision | Grades | two plays right: share of grades, turned | the only right play: share, mean of five turned / large, gtopen | wrong: share, mean of five turned / large, gtopen | only right and wrong together: mean +- error turned / large, gtopen |\n|---|---|---|---|---|---|");
+for (const r of later) {
+  const all = (s) => sum(["two", "one", "wrong"].map((x) => r.o[s][x][0]));
+  const five = NAMES.slice(0, 5);
+  const part = (x) => mean(five.map((s) => (all(s) ? (100 * r.o[s][x][0]) / all(s) : 0))).toFixed(0);
+  const av = (x, i) => f(mean(five.map((s) => share(r.o[s][x], i))));
+  const both = (s, i) => share([0, 1, 2].map((n) => r.o[s].one[n] + r.o[s].wrong[n]), i);
+  const pair = (x) => `${part(x)}%, ${av(x, 1)} / ${av(x, 2)}, ${f(share(r.o.gtopen[x], 1))} / ${f(share(r.o.gtopen[x], 2))}`;
+  const e = (i) => `${f(mean(five.map((s) => both(s, i))))} +-${f(err(five.map((s) => both(s, i))))}`;
+  console.log(`| ${r.name} | ${r.part} | ${part("two")}%, ${av("two", 1)} | ${pair("one")} | ${pair("wrong")} | ${e(1)} / ${e(2)}, ${f(both("gtopen", 1))} / ${f(both("gtopen", 2))} |`);
+  if (r.part !== "all") console.log(`<!-- ${Object.entries(r.list).filter(([, l]) => l.length > 2 || l.some((x) => x.startsWith("gtopen"))).map(([k, l]) => `${k}: ${l.join(" ")}`).join("; ")} -->`);
+}
+console.log("\n" + cut.join("\n"));
 if (process.argv[3]) fs.writeFileSync(process.argv[3], JSON.stringify(table));
 process.exit(0);
