@@ -138,3 +138,20 @@ test("Endless begins some of its pairs with two sizes of a bet, and both hands o
     assert.ok(n.sizes > 0 && n.flops > 0, JSON.stringify(n));
   } finally { Math.random = was; }
 });
+
+test("who gets many wrong still gets hands that somebody misses, facing a flop bet", async () => {
+  const H = await import("../../web/js/habits.js");
+  const was = Math.random;
+  Math.random = rng(4);
+  try {
+    const [avoid, seen] = [new Set(), []];
+    let easy = 0;
+    for (let k = 0; k < 120; k++) {
+      const d = await D.drill("vs-cbet").make({ level: 1, avoid, flops: seen, wide: false });
+      avoid.add(d.sig);
+      seen.push(d.board.slice(0, 3).map(C.name).join(""));
+      easy += H.lookOf(d).trivial;
+    }
+    assert.ok(easy < 0.42 * 120 && easy > 0.1 * 120, `${easy} of 120 that no simple player gets wrong (more than half before)`);
+  } finally { Math.random = was; }
+});
