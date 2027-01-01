@@ -217,6 +217,8 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
       if (choice() === "post") await Promise.race([flopsIn, turned]); // nothing else will do, and they are fetched, never solved here
       const d = await deal(choice(), opt).catch((e) => {
         if (e.spent && e.message !== ALL_SEEN) return "other";
+        // Without a connection the flops that are not here yet stay away. The hands before the flop need none.
+        if (globalThis.navigator?.onLine === false && choice() === "both" && hardness() !== "hard" && !opt.signal.aborted) return before(opt);
         throw e;
       });
       if (d === "other") continue;

@@ -1728,7 +1728,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       w.stop();
       if (gone || me !== ticket) return;
       if (mode === "hand") return show({ over: "off", say: "This hand could not be played on just now. Perhaps the connection is gone." });
-      trouble(new Error("The solver could not follow this line any further, so the hand stops here."));
+      trouble(new Error(navigator.onLine === false ? "The rest of this hand needs a connection, so it stops here." : "The solver could not follow this line any further, so the hand stops here."));
     }
   }
   const show = (s) => {
