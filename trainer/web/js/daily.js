@@ -6,9 +6,9 @@ import { STREETS, mainOf, readAct } from "./model.js";
 export const SIZE = 16;
 /**
  * Drills with few hands to ask: so many of each a day in Endless and today's session together, and so many in the session. Facing a 3-bet there are 31 graded hands: for who often misses them a third of a
- * week there was the very same question again, in a spot that comes up less than once in a hundred decisions (test/practice/week.mjs). Who opens the drill gets as many as they like.
+ * week there was the very same question again, in a spot that comes up less than once in a hundred decisions (test/practice/week.mjs). 3-bet pots have 38 graded flops, so three a day let each rest for about ten days; without a limit up to a third of them had been there in the week before. Who opens the drill gets as many as they like.
  */
-export const MOST = { "vs-3bet": { day: 5, session: 3 } };
+export const MOST = { "vs-3bet": { day: 5, session: 3 }, "3bet-pots": { day: 3, session: 2 } };
 /** How many more of a drill the mixes deal today: Infinity where there is no limit. */
 export const roomFor = (id, sessions, now = Date.now()) => !MOST[id] ? Infinity : Math.max(0, MOST[id].day - sessions.filter((s) => s.mode === "daily" || s.mode === "endless").flatMap((s) => s.hands || []).filter((a) => a.d === id && day(a.t) === day(now)).length);
 const REPEATS = 5;

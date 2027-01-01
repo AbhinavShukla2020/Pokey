@@ -584,12 +584,12 @@ const flopName = (e) => e.base || e.id;
 /**
  * Which of these flops may be dealt now. `flops`: names of those dealt in this sitting, the latest last. A board counts as dealt in any suits and any pot.
  * It rests until a third of all boards have been dealt since. Kept away until every other one has been, the common kinds would run out, and the end of
- * a long sitting would be all pairs and one suit, which real cards seldom bring (test/practice/shares.test.mjs).
+ * a long sitting would be all pairs and one suit, which real cards seldom bring (test/practice/shares.test.mjs). `part`: another share than a third, for the few flops of big pots.
  */
-export function unseen(entries, flops = []) {
+export function unseen(entries, flops = [], part = 1 / 3) {
   const all = new Set(entries.map((e) => canon(e.board)));
   const rests = new Set();
-  for (let i = flops.length - 1; i >= 0 && rests.size < Math.floor(all.size / 3); i--) {
+  for (let i = flops.length - 1; i >= 0 && rests.size < Math.floor(all.size * part); i--) {
     const b = canon(flops[i].slice(-6));
     if (all.has(b)) rests.add(b);
   }
@@ -1017,7 +1017,7 @@ async function postflopDeal(what, opt) {
     if (opt.signal?.aborted) throw new Error("cancelled");
     if (!sides.length) throw noFlop(why === "lost" ? OFFLINE : why === "shut" ? SHUT_SAY : NO_FLOPS);
     // First a matchup, then one of its flops, so a matchup with many flops does not crowd out the rest.
-    const isNew = unseen(sides.map((s) => s.entry), opt.flops);
+    const isNew = unseen(sides.map((s) => s.entry), opt.flops, byVotes(id) ? 3 / 4 : undefined);
     const isFresh = (s) => isNew(s.entry);
     const fresh = sides.filter(isFresh);
     const from = fresh.length ? fresh : sides;

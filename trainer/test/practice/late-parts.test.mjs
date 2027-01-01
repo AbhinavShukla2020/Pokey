@@ -118,6 +118,24 @@ test("Endless, on Hard too, and today's session: full, and no turn or river", { 
   for (let k = 0; k < 400; k++) assert.ok(!T.drillShut(F.flopNow("post", Math.random) || ""));
 });
 
+test("3-bet pots do not fill the gap with the same few flops: three a day, and a flop rests until three in four of the others have come", async () => {
+  const { MOST, roomFor } = Y;
+  const now = Date.now();
+  const had = (n) => [{ mode: "endless", hands: Array.from({ length: n }, () => ({ d: "3bet-pots", t: now })) }];
+  assert.deepEqual([0, 2, 3, 9].map((n) => roomFor("3bet-pots", had(n), now)), [3, 1, 0, 0]);
+  assert.ok(MOST["3bet-pots"].session < 3);
+  const flops = [];
+  const back = [];
+  for (let k = 0; k < 40; k++) {
+    const d = await D.drill("3bet-pots").make({ level: 2, avoid: new Set(), flops });
+    const name = D.turnName(d.flop.slice(-6)).slice(0, 6);
+    const at = flops.map((f) => D.turnName(f.slice(-6)).slice(0, 6)).lastIndexOf(name);
+    if (at >= 0) back.push(flops.length - at);
+    flops.push(d.flop);
+  }
+  assert.ok(back.every((n) => n > 15), `a flop was back after ${Math.min(...back)} others`); // five days at three a day, at the very least
+});
+
 test("the steps for beginners, the starting check, the challenge and the week's plan have something to ask without them", async () => {
   for (const s of B.STEPS.filter((x) => x.drills)) for (const id of s.drills) assert.ok(T.SURE.has(id), `${s.n} ${id}`);
   for (const step of B.STEPS.slice(1, 3)) {

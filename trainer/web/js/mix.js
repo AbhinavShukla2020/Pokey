@@ -205,7 +205,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     if (back >= 0) return later.splice(back, 1)[0];
     const from = after().filter((x) => (x.multi ? x.quick : readyNow(x) || atOnce(x, { wide: false })) || later.some((y) => y.drill === x.id));
     if (!from.length) return c === "both" ? before(opt) : null;
-    const d = next.after(pr, from);
+    const d = next.after(pr, some(from));
     const i = later.findIndex((x) => x.drill === d.id);
     return i >= 0 ? later.splice(i, 1)[0] : (await pair(d, opt)) || make(d, opt);
   }
