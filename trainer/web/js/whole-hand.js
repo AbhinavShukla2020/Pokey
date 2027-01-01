@@ -25,7 +25,7 @@ import { openingChart, preKey, preOpt, readPreKey } from "./seats.js";
 import { goesOn } from "./hand-line.js";
 import { sharpBets } from "./hands.js";
 import { mayDeal } from "./bb-exact.js";
-import { checkedThree, onlySure } from "./trust.js";
+import { checkedThree, onlySure, threesOn } from "./trust.js";
 import { narrow } from "./beginner.js";
 import { SEATS, byKind, counts, grade, isAggro } from "./model.js";
 import { draw, pick, sum } from "./util.js";
@@ -248,7 +248,7 @@ async function reraised(pages, n, had, avoid, hard) {
   const ways = all.flatMap((e) => {
     const first = e.line.findIndex((t) => t !== "f");
     const own = pages.find((s) => s.line.join(" ") === e.line.slice(0, n - 1).join(" ")); // the big blind reraises
-    const theirs = checkedThree(e.line.slice(0, -1), n) && pages.find((s) => s.line.join(" ") === e.line.slice(0, first).join(" ")); // the button calls a reraise
+    const theirs = threesOn() && checkedThree(e.line.slice(0, -1), n) && pages.find((s) => s.line.join(" ") === e.line.slice(0, first).join(" ")); // the button calls a reraise
     return [own && e.line[n - 1][0] === "r" && { e, page: own, seat: 1 }, theirs && { e, page: theirs, seat: first + 2 }].filter(Boolean);
   });
   for (let go = 0; go < 8 && ways.length; go++) {
@@ -355,7 +355,7 @@ function hand(d, line0, { n, had, hard, plan = null, inner = null, turned = fals
       if (gone) throw (x?.stop(), new Error("cancelled"));
       if (x?.state.decision) return (x.state.decision.picked = true), { inner: x };
     }
-    if (shutLine(line)) return { over: off("shut") };
+    if (shutLine(line.map(String))) return { over: off("shut") };
     const all = flops().map((e) => tellAt(e, n)).filter((e) => e && depthOf(e) === 100 && !agreedFlop(e) && e.line.join(" ") === key);
     if (!all.length) return { over: off("odd") };
     const late = new Set(had.slice(-12).map((b) => canon(b.slice(-6))));

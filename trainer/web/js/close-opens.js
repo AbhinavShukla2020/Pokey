@@ -38,6 +38,8 @@
 import { className, classOf } from "./cards.js";
 import { isAggro, kindOf, readAct, readPreKey } from "./model.js";
 import { TIED, bothWays, unmeasured, loadBB, recordOf, recordsFor, sayBB, sayOpen, threeBetOf, turnedBB, turnedWords, upFor, oftenOff } from "./bb-exact.js";
+import { doubted, isApart } from "./apart.js";
+import { aloneIn } from "./trust.js";
 import { pct } from "./util.js";
 import { ask } from "./files.js";
 
@@ -74,7 +76,9 @@ const opens = () => (asked ??= ask(new URL("../data/close-opens.json", import.me
   })
   .catch(() => ((asked = undefined), (list = null))));
 
-const seatOf = (players, line, stacks) => (!list || line.some((t) => t !== "f") || stacks.some((x) => Math.abs(x - list.stack) > 0.5) || !list.seats[players]?.includes(players - 1 - line.length) ? null : list.by[players - 1 - line.length]);
+/** As the records stand today: a hand that is left out is not sure (apart.js), and at a seat where nothing is graded (aloneIn in trust.js) none is called well checked. */
+const toldAt = (by, line, n) => by && ((closed) => by.map((o, k) => (isApart(line, n, k) ? doubted(o) : closed && o?.how === "clear" ? { ...o, how: "lean" } : o)))(aloneIn(line, n));
+const seatOf = (players, line, stacks) => toldAt(!list || line.some((t) => t !== "f") || stacks.some((x) => Math.abs(x - list.stack) > 0.5) || !list.seats[players]?.includes(players - 1 - line.length) ? null : list.by[players - 1 - line.length], line, players);
 /** Only a raise of the measured size against a fold. */
 const measuredActs = (acts) => acts?.length === 2 && acts.some((a) => a.t === "f") && acts.some((a) => isAggro(a) && Math.abs((a.to ?? 0) - list.to) <= 0.01);
 export function openOf(q) {
@@ -93,7 +97,7 @@ export function corrected(pf, line) {
   if (line.some((t) => t !== "f")) return answers(pf, line);
   const by = pf.grid && !pf.over && seatOf(pf.seats.length, line, pf.seats.map((s) => s.stack + s.bet));
   if (!by || !measuredActs(pf.acts)) return pf;
-  return { ...pf, measured: by, chart: pf.grid, grid: pf.grid.map((q, k) => (q && by[k].turned ? turnedRow(by[k], pf.acts) : q)) };
+  return { ...pf, measured: by, chart: pf.grid, grid: pf.grid.map((q, k) => (q && by[k]?.turned ? turnedRow(by[k], pf.acts) : q)) };
 }
 
 /** How sure a play is that is not the chart's own, for the line under a verdict. */
