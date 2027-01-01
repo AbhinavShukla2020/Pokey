@@ -2,7 +2,7 @@
 import { fold } from "./study-fold.js";
 import { h, fill, bb, pct, pick, sum, toast } from "./util.js";
 import { CLASS, COMBOS, className, name, parse, pretty, prettyAll, texture } from "./cards.js";
-import { HINT_SAY, SHUT_SAY, RARE_SAYS, STREETS, actLabel as bareLabel, actSay as bareSay, isAggro, kindOf, offLine, roughSizes, toDo } from "./model.js";
+import { AGREE_SAY, HINT_SAY, SHUT_SAY, RARE_SAYS, STREETS, actLabel as bareLabel, actSay as bareSay, isAggro, kindOf, offLine, roughSizes, toDo } from "./model.js";
 import { stopSolve } from "./engine.js";
 import { rangeGrid } from "./grid.js";
 import { card, cardRow } from "./table.js";
@@ -518,7 +518,7 @@ export function walk(el, o) {
       fill(acts, h("div.stackv.over",
         h("div.wk-say", { class: hand || own.c.on ? "" : "whole" }, h("h3", hand ? `${names[me]} ${what}` : `${names[me]}, ${what}`), hand ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : h("span.soft.num", t ? [count(t.n), ...worth(own.c.on ? t.ev : v.ev)].join(", ") : "")),
         tiles(v.acts, t ? t.freq : null, { ev: v.unpriced || !t || t.alone || pricing ? null : hand ? t.evs : t.taken, combos: hand ? undefined : t?.n ?? 0, pot: v.pot, chosen: pos.steps[st.length], onPick: follow, onPeek: own.mine && ((i) => { peek = i; own.work(); own.grid.paint(); }) }),
-        pricing && costGate(v, { sure: o.sure, tree: o.tree }) ? null : v.hint ? h("p.notice", HINT_SAY) : v.ungraded === "pot" ? h("p.notice", SHUT_SAY) : offLine({ street: v.street, view: v }) && h("p.notice", RARE_SAYS),
+        pricing && costGate(v, { sure: o.sure, tree: o.tree }) ? null : v.hint ? h("p.notice", HINT_SAY) : v.ungraded === "pot" ? h("p.notice", SHUT_SAY) : v.ungraded === "later" ? h("p.notice", AGREE_SAY) : offLine({ street: v.street, view: v }) && h("p.notice", RARE_SAYS),
         !t ? h("p.notice", hand ? `The filter leaves no ${className(pos.k)}.` : "No hand fits the filter.")
           : hand ? h("div.act-foot", h("p.soft.small.num", [has > 0 && `${pct(has)} equity`, ...(v.unpriced || t.alone || pricing ? [] : [`worth ${evs(t.ev)}`])].filter(Boolean).join(", ")), tutorLink(async () => says.told(await topic(v, st, pos.k)), `Ask about ${className(pos.k)}`))
             : picked && h("p.soft.small", `${names[me]} never has ${className(pos.k)} here, so these are the numbers of the whole range.`)), groupBox, cardStep, says.el, cardsBox);
@@ -562,7 +562,7 @@ export function walk(el, o) {
 
     /** Questions about this decision. The chart is covered until each is answered. */
     let asked = null;
-    const gradeless = !!v.hint || (v.street === 1 && v.ungraded === "pot");
+    const gradeless = !!v.hint || v.ungraded === "later" || (v.street === 1 && v.ungraded === "pot");
     const quiz = () => (asked = quizPanel({
       // Against a strategy set by the player the answers are not the stored ones, so Practice could not deal or grade them again.
       deal: postDealer(v, names, o.title, o.quizId && !o.tree.lock ? `${o.quizId}|${st.join(".")}` : ""), keep: !!o.quizId && !o.tree.lock && !gradeless, shut: gradeless,

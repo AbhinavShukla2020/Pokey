@@ -259,7 +259,7 @@ function looksAt(d, x) {
   const it = d.acts[up].t === "b" ? "bet" : "raise";
   if (b?.aim === "value") return [[`close value ${it}`, `Before you ${it} a good hand, name the worse hands that will call. The more you find, the better the ${it}.`]];
   if (b?.aim === "bluff") return [[`close bluff ${it}`, `Before you ${it} as a bluff, name the better hands that will fold. The more you find, the better the ${it}.`], !m.river && ["close draw", "A bluff with a draw can win in two ways: they fold now, or you improve later. Without a draw only the folds are left."]].filter(Boolean);
-  if (b?.aim === "deny" || (b && !m.river && b.foldEq >= 0.2 && b.fold >= 0.2)) return [["close deny", `A hand that folds can no longer outdraw you. Ask how many of those that fold to a ${it} would have got there.`]];
+  if (b && !m.river && b.foldEq >= 0.2 && b.fold >= 0.2) return [["close deny", `A hand that folds can no longer outdraw you. Ask how many of those that fold to a ${it} would have got there.`]];
   return [["close both", `Ask two things about a ${it}: which worse hands call it, and which better hands fold to it. With few of both, leave it.`]];
 }
 /** More for close calls, each for its own kind of spot. */

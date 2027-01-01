@@ -36,21 +36,21 @@ test("ahead by more than the solution can be off: the solver's play is not calle
   for (const { d, i, p } of each()) {
     const top = M.mainOf(d);
     const loss = d.ev[top] - Math.max(...d.ev.filter((_, j) => M.kindOf(d.acts[j]) !== M.kindOf(d.acts[top])));
-    if (i === top && loss / Math.max(1, d.toCall > 0 ? M.price(d).win : d.pot) >= M.margin(d) && !M.offLine(d) && !M.turnDoubt(d)) assert.ok(!["lean", "same", "noise"].includes(p.code), p.text);
+    if (i === top && loss / Math.max(1, d.toCall > 0 ? M.price(d).win : d.pot) >= M.margin(d) && !M.offLine(d) && !M.turnDoubt(d) && !M.unagreed(d, i)) assert.ok(!["lean", "same", "noise"].includes(p.code), p.text);
   }
 });
 
 test("a fold that comes out a little behind: which way it leans, why, and what makes it close", () => {
   const l = [...each()].filter((x) => x.p.code === "lean" && x.d.toCall > 0 && x.d.acts[x.i].t === "f" && x.g.near && x.d.acts[M.mainOf(x.d)].t === "c");
   assert.ok(l.length > 3, String(l.length));
-  for (const { p, g } of l) assert.match(p.text, g.ranges === "late" ? /^Calling is the better play here, but other ranges or more bet sizes could change that, so folding gets no grade\. \S/ : /^The solver (nearly always calls here, but it gains|leans towards calling, but by) too little to call folding wrong\. \S/);
+  for (const { p, g } of l) assert.match(p.text, g.ranges === true ? /^Calling looks better here, but that depends on exactly which hands each of you got here with, so folding gets no grade\. \S/ : g.ranges === "late" ? /^Calling is the better play here, but other ranges or more bet sizes could change that, so folding gets no grade\. \S/ : /^The solver (nearly always calls here, but it gains|leans towards calling, but by) too little to call folding wrong\. \S/);
   for (const { p, g } of l) if (/What makes it close/.test(p.text)) assert.notEqual(g.ranges, "late", p.text);
 });
 
 test("turns and rivers: a play that loses more than the solution can be off is never told that it is close or within the error, and one that loses less never that ranges are the reason", () => {
   const n = { 2: 0, 3: 0, less: 0 };
   for (const { d, i } of each()) {
-    if (d.street < 2 || d.limits || M.counts(M.grade(d, i)) || M.offLine(d) || M.turnDoubt(d) || M.grade(d, i).thin || M.deepOnes(d).length) continue;
+    if (d.street < 2 || d.limits || M.counts(M.grade(d, i)) || M.offLine(d) || M.unagreed(d, i) || M.turnDoubt(d) || M.grade(d, i).thin || M.deepOnes(d).length) continue;
     const top = M.mainOf(d);
     const loss = (d.ev[top] - d.ev[i]) / Math.max(1, d.toCall > 0 ? M.price(d).win : d.pot);
     const w = why(d, i);

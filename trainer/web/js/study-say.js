@@ -134,7 +134,8 @@ export const STRAYS = "This is play against somebody who strays from the solver,
 
 export async function sayHand(at, k, only = null) {
   const v = at.v || at.multi;
-  const limit = at.v ? limitOf(at.v, at.tree) : "";
+  // After a flop that only goes by what several solutions agree on, Practice's own words say that and why: the same here.
+  const limit = at.v && at.v.ungraded !== "later" ? limitOf(at.v, at.tree) : "";
   if (limit === "none") return null;
   if (limit === "set") return SET;
   let c = null;

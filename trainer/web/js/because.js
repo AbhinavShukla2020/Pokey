@@ -367,7 +367,7 @@ export function because(d, i) {
     : best.t === "f" ? folding(d, m, m.bets[alt], out, slight(d) * stake) : calling(d, m, m.bets[alt], out, gap, stake));
   const none = slight(d, gap > 0 ? alt : undefined);
   const line = gap > 0 && alt === i ? wrongLine(d, i) : margin(d); // the very line of grade(), or the text would call a choice good that is marked an inaccuracy
-  const open = byRanges(d, gap / stake, alt);
+  const open = byRanges(d, gap / stake, alt) || (alt === i && agreed(d) && grade(d, i).ranges === true); // the grade counts from the play worth most, which by a hair need not be the one made most
   // By a hair the grade can count from another size than `gap` does: what is graded wrong is never called close here.
   const called = (alt === i || fine) && ((g) => counts(g) && g.score < 100)(grade(d, i));
   // Wrong only beside another size of the same idea, which is right: the two kinds of play may still be worth the same, and nothing speaks against that idea.
