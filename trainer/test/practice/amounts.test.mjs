@@ -55,3 +55,31 @@ test("an amount reads the same everywhere", async () => {
   assert.ok(rounded > 0, "some of them would read differently by the rounded lines, or this tests nothing");
   console.log(`${bets} bets, ${rounded} of them would have been told differently before; ${earlier} tables of the replay`);
 });
+
+test("an explanation names the call and the pot as the buttons and the table do", async () => {
+  const [{ why }, { price }] = [await load("why.js"), await load("model.js")];
+  let [n, other] = [0, 0];
+  const all = D.DRILLS.filter((d) => SURE.has(d.id));
+  for (let k = 0; k < 200; k++) {
+    seeded(104729 * k + 5);
+    let d;
+    try { d = await all[k % all.length].make({ wide: false }); } catch { continue; }
+    if (!(d.toCall > 0)) continue;
+    await D.rangeEquity(d).catch(() => null);
+    const exact = T.amountsOf(d);
+    for (const i of d.acts.keys()) {
+      const t = why(d, i, {}).plain?.text || "";
+      if (!/put in [\d.]+ bb to win [\d.]+ bb/.test(t)) continue;
+      for (const [name, w] of WRITERS) {
+        const [, put, win] = /put in (\S+(?: bb)?) to win (\S+(?: bb)?)[,. ]/.exec(w.text(t, exact).replace(/,(?=\d{3})/g, ""));
+        const clean = (x) => x.replace(/,(?=\d{3})/g, "");
+        assert.deepEqual([put, win.replace(/,$/, "")], [clean(w.chips(d.toCall)), clean(w.chips(price(d).win))], `${name}: ${w.text(t, exact)} (${d.toCall} to win ${price(d).win})`);
+        if (w.text(t, exact) !== w.text(t)) other++;
+        n++;
+      }
+    }
+  }
+  assert.ok(n > 60, `${n} sums`);
+  assert.ok(other > 0, "some would read differently without the exact amounts, or this tests nothing");
+  console.log(`${n} sums in explanations, ${other} of them told differently before`);
+});

@@ -181,3 +181,4 @@
 .pr-fb .co-low.other:not(.open) p:not(.co-judge){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal}
 }
 @media(max-width:374px) and (min-height:501px) and (max-height:700px){.pr.done .pr-fb :is(.co-lead,.co-tip),.pr-fb .co-low p{font-size:15.5px;line-height:1.36}.pr-strip{gap:9px}.pr-strip .cards .card{--w:26px}.pr-strip .cards:first-child .card{--w:29px}}
+.pr .pr-fb .pr-ends{margin-block-end:12px}

@@ -11,7 +11,7 @@ import { playOnly, sizeMark, sizesOf, tooWhat, wrongSize } from "./size-mark.js"
 import { sizeLine } from "./plain.js";
 import { rangeEquity } from "./drills.js";
 import { setSetting, settings } from "./settings.js";
-import { unit } from "./setup.js";
+import { textOf, unit } from "./setup.js";
 import { why } from "./why.js";
 
 const told = {}; // the answer under which it was said that a size cannot be judged: once a visit, for each street and for raises
@@ -46,7 +46,7 @@ export function sizeReason(e) {
     rangeEquity(d).catch(() => null).then(() => {
       if (why(d, i, { simple: playOnly(d, i, g), sized: g.size.mark }).plain?.text) return;
       const x = d.meet && sizeLine(fair(d, g.size.best), g.size.best, i);
-      fill(el, h("b", "The size: "), x ? unit().text([x.text, x.more].filter(Boolean).join(" ")) : `no single reason stands out. ${g.size.never ? "The solver just never bets it here" : `The solver simply wins more with the ${tooWhat(d, i, g.size) === "big" ? "smaller" : "bigger"} one`}.`);
+      fill(el, h("b", "The size: "), x ? textOf(d)([x.text, x.more].filter(Boolean).join(" ")) : `no single reason stands out. ${g.size.never ? "The solver just never bets it here" : `The solver simply wins more with the ${tooWhat(d, i, g.size) === "big" ? "smaller" : "bigger"} one`}.`);
       el.hidden = false;
     });
     return el;
@@ -57,7 +57,7 @@ export function sizeReason(e) {
   rangeEquity(d).catch(() => null).then(() => {
     const x = d.meet && sizeLine(fair(d, i), i, other);
     if (!x) return;
-    fill(el, h("b", d.acts[other].to > d.acts[i].to ? "Why not bigger? " : "Why not smaller? "), unit().text([x.text, x.more].filter(Boolean).join(" ")));
+    fill(el, h("b", d.acts[other].to > d.acts[i].to ? "Why not bigger? " : "Why not smaller? "), textOf(d)([x.text, x.more].filter(Boolean).join(" ")));
     el.hidden = false;
   });
   return el;

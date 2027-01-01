@@ -326,6 +326,11 @@ const THREE = [
     const f = { half: 0.5, "two thirds": 2 / 3, "three quarters": 0.75 }[m[1]];
     return !!reraiser(d) && t.does === "c" && later(t) && left > 1 && (f ? Math.abs((left - f * pot) / (pot * (1 + 2 * f)) - f) < 0.11 : left <= pot * 1.001) && (/^You do/.test(m[0]) ? own(d).group >= 5 && t.beats > 0.84 : own(d).group < 2 && !!drawOf(d));
   }],
+  ["plain 3-bet pot: what is left to win", /^Then there is still a lot to win: (?:one more bet can take the whole stack|two more bets of about (half|two thirds|three quarters) (?:of )?the pot put all the money in)\.$|^That makes up for it\.$/, (m, t, d) => {
+    const [left, pot] = called(d);
+    const f = { half: 0.5, "two thirds": 2 / 3, "three quarters": 0.75 }[m[1]];
+    return !!reraiser(d) && t.does === "c" && later(t) && t.call.kept > t.need && !!drawOf(d) && left > 1 && (/^That/.test(m[0]) || (f ? Math.abs((left - f * pot) / (pot * (1 + 2 * f)) - f) < 0.11 : left <= pot * 1.001));
+  }],
   ["plain 3-bet pot: who has the top pairs", /^(You|\S+) reraised before the flop, so (?:you have|(\S+) has) top pair or better here more often than (you|\S+)\.$/, (m, t, d) => {
     const [a, z] = [d.view.player, 1 - d.view.player].map((p) => shareOf(d, p, (_, r) => r.group >= 4));
     return !!reraiser(d) && (m[1] === "You" ? reraiser(d) === "me" && a > z + 0.09 && a > 1.28 * z : reraiser(d) === "foe" && raisesBefore(d).at(-1) === m[1] && m[2] === m[1] && m[3] === "you" && z > a + 0.09 && z > 1.28 * a);
@@ -1143,7 +1148,7 @@ const OWN_TIPS = [
   ["plain rule: a missed draw to bluff with", /^A draw that missed wins nothing when the cards are shown\./, (t, d, b) => t.does === "r" && t.river && t.equity < 0.162 && own(d).group < 2 && b.foldsBetter > 0.24 && C.read(d.hero.cards, d.board.slice(0, 4)).draws.some((x) => x.k !== "backdoor")],
   ["plain rule: hands to bluff with", /^On the river, bluff with hands that cannot win by checking/, (t, d, b) => t.does === "r" && t.river && t.equity < 0.162 && b.foldsBetter > 0.24],
   ["plain rule: the right bet, far too big", /^When a bet is right, the size still has to be\. Ask which worse hands pay this much, and what you risk for it\.$/, (t, d, b) => t.does === "r"],
-  ["plain rule: check to who bet last", /^The other player raised or bet last and you act first: check nearly everything to them, and decide once they have bet\.$/, (t, d) => allCheck(d)],
+  ["plain rule: check to who bet last", /^A check gives nothing away\. Once they have bet, you can still fold, call or raise, and you know more\.$/, (t, d) => allCheck(d)],
   ["plain rule: facing a bet", /^Facing a bet, do not ask how good|^Folding is not giving up\.|^Before you call, think one street ahead|^When a call only just breaks even, the house/, (t, d, b, m) => t.does === "f" && (!/one street ahead/.test(m) || t.call.later)],
   ["plain rule: a call", /^You do not need to be sure you are ahead to call|^A hand that can win a big pot later/, (t, d, b, m) => (t.does === "c" || (/^You do not/.test(m) && t.rare(d) && t.does === "r")) && (!/big pot later/.test(m) || t.call.later)],
   ["plain rule: a big bet", /^The bigger the bet, the more often you have to be right/, (t, d) => t.does === "c" && share(d) > 0.73],
@@ -1164,13 +1169,13 @@ const OWN_TIPS = [
   ["plain rule: a bet that needs both", /^A bet with a weak pair or a high card needs both:/, (t, d, b) => t.does === "r" && !t.river && !drawOf(d) && b.foldsBetter > 0.015],
   ["plain rule: close", /^In a close spot take|^Close spots cost little/, (t, d, b, m) => (!t.river || !/next street/.test(m)) && (same(t) || Math.abs(t.gap) < 2 * OFF(d) + 1e-6)],
   ["plain rule: close, last to act", /^When it is close and you act last, a check/, (t, d) => (same(t) || Math.abs(t.gap) < 2 * OFF(d) + 1e-6) && d.view.player === 1 && !t.river && !(d.toCall > 0)],
-  ["plain rule: value", /^Before you bet a good hand, name the worse hands that will call\. If you can|^Raise a good hand when worse ones/, (t, d, b) => t.does === "r" && b.beatsStay > 0.49],
+  ["plain rule: value", /^Before you bet a good hand, name the worse hands that will call\. If you can|^Before you raise, name worse hands that will pay\./, (t, d, b) => t.does === "r" && b.beatsStay > 0.49],
   ["plain rule: bluff", /^Before you bluff, name the better hands that will fold|^Bluff with hands that can win in two ways/, (t, d, b, m) => t.does === "r" && b.foldsBetter > 0.24 && (!/two ways/.test(m) || (!t.river && b.eqStay > (drawOf(d) ? 0.09 : 0.19)))],
   ["plain rule: nobody calls", /^When the other player can hardly have anything, bet/, (t, d, b) => t.does === "r" && b.fold > 0.95],
   ["plain rule: what a bet does", /^Ask what a bet does\. If/, (t, d, b) => t.does === "x" && b.beatsStay < 0.505 && b.foldsBetter < 0.505],
   ["plain rule: no folds, no bluff", /^You cannot bluff someone who is not folding/, (t, d, b) => t.does === "x" && b.fold < b.need],
   ["plain rule: no danger", /^Bet to stop hands that can catch up\./, (t, d, b) => t.does === "x" && !t.river && b.foldsEq < 0.21],
-  ["plain rule: what a bet does, by the end", /^Ask what a bet does\. Being ahead now is not enough/, (t, d, b) => t.does === "x" && !t.river && b.eqStay < 0.506],
+  ["plain rule: what a bet does, by the end", /^Before you bet because you are ahead, ask who calls and how many of them can still catch up\.$/, (t, d, b) => t.does === "x" && !t.river && b.eqStay < 0.506],
   ["plain rule: a check that lets them bet", /^Acting first on the river, ask what a check leads to/, (t, d, b) => t.does === "r" && t.river && d.view.player === 0 && t.check.bets > 0.29 && t.check.beats < 0.505 && b.worseCall > 0.99 * t.check.bets * t.check.beats - 0.01],
   ["plain rule: what a raise would mean", /^Before you bet a decent hand on the river, ask what a raise/, (t, d, b) => t.does === "x" && t.river && b.raise > 0.09 && b.eqRaise < 0.41],
   ["plain rule: about even when called", /^On the river a bet has to be called by clearly more worse/, (t, d, b) => t.does === "x" && t.river && b.beatsStay > 0.43 && b.beatsStay < 0.57],

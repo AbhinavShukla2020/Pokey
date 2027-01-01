@@ -819,6 +819,8 @@ async function around(plan, tree, found, p) {
   await look(from, found.trail.filter((x) => x.street < found.n.street), 1);
   return out.length ? out : [{ ...found, w: 1 }];
 }
+/** The share of the simple players (habits.js) whose play has no grade here. */
+const untold = (l) => l.say.filter((x) => l.marks[x.kind] === null).length / l.say.length;
 /** What the habits make of these hands of one decision: [lookOf()]. `list`: [combo, {freq, ev}]. */
 function looksAt(entry, v, list, whole = false) {
   const p = v.player;
@@ -1004,6 +1006,10 @@ async function postflopDeal(what, opt) {
           const top = Math.max(...x.n.reach[p]);
           x.l = [...x.n.hands].filter(([c, h]) => askable(x.n, h) && x.n.reach[p][c] > top * 0.06 && (!hands || hands(COMBOS[c], x.n.board)) && !opt.avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])));
           x.looks = looksAt(entry, x.n, x.l);
+          if (x.n.agree) { // as below, and before a place is chosen: at some of them nearly every hand is like that
+            const keep = x.looks.map((l) => Math.random() >= 1.8 * untold(l));
+            [x.l, x.looks] = [x.l, x.looks].map((l) => l.filter((_, i) => keep[i]));
+          }
           if (picks) {
             const mine = picks(x.n, x.l, x.looks);
             [x.l, x.looks] = [x.l, x.looks].map((l) => l.filter((_, i) => mine[i]));
@@ -1059,6 +1065,8 @@ async function postflopDeal(what, opt) {
       const hard = list.map(([, h]) => postHardness(h, v.acts, v.pot));
       const at = { s: v.street, k: entry.id, n: titleOf(entry, p), p: seatName(entry, p), b: v.board, acts: v.acts, pot: v.pot, ac: margin({ street: v.street, view: v }), tc: Math.min(v.toCall || 0, v.stacks?.[p] ?? Infinity), place: { entry, p, view: v } };
       const w = list.map(([c, h], x) => reach[c] * (hands ? 1 : lv[hard[x]]) * against(opt.tend, v.acts, h.freq) * wanted(opt.tells, at, { cards: COMBOS[c], freq: h.freq, ev: h.ev }));
+      // Where several solutions have to agree, a hand whose usual wrong play has no grade comes less often: who makes it would learn nothing from it. Counted in test/practice/no-grade.mjs.
+      if (v.agree) looksAt(entry, v, list).forEach((l, x) => (w[x] *= 1 - 0.9 * untold(l)));
       if (!sum(w)) continue;
       const mine = what.both?.pick(looksAt(entry, v, list));
       if (mine) mine.forEach((x, i) => x || (w[i] = 0));

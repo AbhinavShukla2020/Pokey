@@ -9,14 +9,21 @@ after(stop);
 
 const all = await dealt(["3bet-pots"], +(process.env.HANDS || 40), +(process.env.SEED || 7));
 const said = texts(all).filter((x) => x.w.plain);
-const OWN = / reraised before the flop, so |^But this is not the last bet|^You do not have to raise to get|^If you get there, |^A call leaves less than|^On the turn only|^Even an? .* on the turn| on the turn puts you ahead|^Most of your hands bet|^A reraise before the flop does not|^You have more of the big pairs|called your reraise| stay in: with stacks|let it go: short stacks/;
+const OWN = / reraised before the flop, so |^But this is not the last bet|^You do not have to raise to get|^If you get there, |^Then there is still a lot to win|^A call leaves less than|^On the turn only|^Even an? .* on the turn| on the turn puts you ahead|^Most of your hands bet|^A reraise before the flop does not|^You have more of the big pairs|called your reraise| stay in: with stacks|let it go: short stacks/;
 const own = said.flatMap((x) => sentences(x.w.plain.text).filter((s) => OWN.test(s)).map((s) => ({ ...x, s })));
 
 test("no sentence is false or unknown", async () => assert.deepEqual((await faults(all)).bad, []));
 
 test("most hands hear something about the reraised pot, in many different ways", () => {
   const with_ = new Set([...own.map((x) => x.d), ...said.filter((x) => /3-bet pot|reraised/.test(x.w.plain.tip)).map((x) => x.d)]);
-  assert.ok(with_.size >= 0.6 * all.length, `${with_.size} of ${all.length}`);
+  // Where two plays are close, the words on how sure the answer is come first, and a remark that would push the note on low stakes off a phone is left out. So those hands
+  // are asked for less: 54 to 66% of all hands over four wide samples, and clearly more where the answer is clear.
+  const close = new Set(said.filter((x) => ["lean", "same"].includes(x.w.plain.code)).map((x) => x.d));
+  const clear = all.filter((x) => !close.has(x.d));
+  const told = clear.filter((x) => with_.has(x.d)).length;
+  console.log(`${with_.size} of ${all.length}, ${told} of ${clear.length} where the answer is clear`);
+  assert.ok(with_.size >= 0.5 * all.length, `${with_.size} of ${all.length}`);
+  assert.ok(told >= 0.6 * clear.length, `${told} of ${clear.length} where the answer is clear`);
   assert.ok(new Set(own.map((x) => OWN.exec(x.s)[0])).size >= 6);
 });
 
