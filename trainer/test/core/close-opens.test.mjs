@@ -172,7 +172,7 @@ test("A2s in the cutoff: the raise is the play, a fold is close, and nothing arg
     assert.match(fold, /^Raising is probably a little better here, and folding costs next to nothing\./);
     for (const t of [fold, raise]) {
       assert.match(t, /A raise is probably a little better here, even if a chart shows a fold\.$/);
-      assert.match(t, /Three players still have to act/);
+      assert.doesNotMatch(t, /still have to act/); // the table shows it
       assert.match(t, /your ace makes AA and better aces a little less likely/);
       assert.doesNotMatch(t, /not get enough folds|mistake/);
     }
