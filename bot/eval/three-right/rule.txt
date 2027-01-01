@@ -1,0 +1,77 @@
+PART 1. Play ahead by X on one half of the turn cards of one solution: % of hands where it costs 0.5% of the pot or more by ...
+ahead by                              0     1     2     3     5     8    12    20
+same solution, other 4 cards       45.5  42.0  41.2  36.8  29.8  21.4  10.8   4.2
+other solution, same 4 cards       28.9  16.6  11.2   8.0   4.5   2.2   0.5   0.1
+other solution, other 4 cards      45.5  41.5  39.1  37.1  29.8  21.7  10.9   4.1
+other solution, all 8 cards        36.6  25.5  22.4  17.9  12.7   7.9   2.6   0.5
+GTOpen held, 49 cards              46.0  40.6  36.1  30.1  23.5  16.3   8.2   2.1
+GTOpen free, 49 cards              30.8  24.3  19.7  18.9  14.6  11.8   7.3   1.9
+both solutions, 8 cards: share     13.7  10.6   7.5  11.0  10.5   8.2  12.4  17.7
+   wrong by GTOpen held            44.4  30.4  23.3  20.2  12.4   8.2   2.5   0.5
+   wrong by GTOpen free            19.1  13.4  13.9   9.9   7.4   5.6   1.6   0.1
+
+PART 2. rule: % of hands whose play is named right (= solver's own play called right), % of plays with a grade (marks of today and these) | false rights, and those that cost 2.5% of the pot or more (by weight): held, free (AhTh6s, AhJd3d) | which plays are named
+F 0.5 X none, no judge                 98     57  | held  16.19   8.14  se 1.30  best  25.12  13.73  | free   0.31   0.07  best   0.26   0.04  | f/c/r     68    26     6
+F 0.5 X -5                             90     54  | held  12.58   4.89  se 0.86  best  19.92   8.75  | free   0.23   0.04  best   0.20   0.01  | f/c/r     70    25     5
+F 0.5 X -2                             81     51  | held   8.40   3.05  se 0.60  best  14.43   5.51  | free   0.10   0.02  best   0.08   0.01  | f/c/r     72    24     5
+F 0.5 X -1                             75     49  | held   6.98   2.32  se 0.55  best  11.93   4.41  | free   0.08   0.01  best   0.07   0.01  | f/c/r     73    23     4
+F 0.8 X none, no judge                 82     52  | held  10.27   4.77  se 0.57  best  20.87  10.89  | free   0.06   0.01  best   0.06   0.02  | f/c/r     76    21     3
+F 0.8 X -5                             77     50  | held   8.24   2.89  se 0.36  best  16.73   6.93  | free   0.02   0.00  best   0.02   0.00  | f/c/r     78    20     2
+F 0.8 X -2                             71     48  | held   5.62   1.75  se 0.22  best  12.36   4.30  | free   0.01   0.00  best   0.01   0.00  | f/c/r     79    19     2
+F 0.8 X -1                             66     46  | held   4.89   1.52  se 0.26  best  10.62   3.70  | free   0.01   0.00  best   0.01   0.00  | f/c/r     80    18     2
+F 0.5 X 0                              68     47  | held   5.62   1.85  se 0.63  best   9.92   3.78  | free   0.02   0.01  best   0.01   0.00  | f/c/r     74    21     4
+F 0.5 X 1                              62     45  | held   4.41   1.48  se 0.63  best   7.99   3.13  | free   0.02   0.01  best   0.01   0.00  | f/c/r     76    19     4
+F 0.5 X 2                              57     43  | held   3.58   1.26  se 0.62  best   6.45   2.80  | free   0.02   0.01  best   0.01   0.00  | f/c/r     78    17     4
+F 0.5 X 3                              52     41  | held   2.82   1.08  se 0.58  best   5.47   2.53  | free   0.01   0.01  best   0.01   0.00  | f/c/r     80    15     4
+F 0.5 X 5                              44     39  | held   1.64   0.84  se 0.30  best   3.73   2.12  | free   0.02   0.00  best   0.00   0.00  | f/c/r     85    11     4
+F 0.5 X 8                              36     36  | held   0.78   0.50  se 0.17  best   2.30   1.43  | free   0.02   0.01  best   0.01   0.01  | f/c/r     90     7     3
+F 0.5 X 12                             29     34  | held   0.52   0.37  se 0.13  best   1.53   1.08  | free   0.01   0.01  best   0.01   0.01  | f/c/r     93     5     3
+F 0.8 X 0                              61     45  | held   3.79   1.21  se 0.45  best   8.82   3.20  | free   0.00   0.00  best   0.00   0.00  | f/c/r     82    16     2
+F 0.8 X 1                              57     43  | held   3.15   0.92  se 0.41  best   7.17   2.66  | free   0.00   0.00  best   0.00   0.00  | f/c/r     83    15     2
+F 0.8 X 2                              52     41  | held   2.35   0.79  se 0.40  best   5.58   2.40  | free   0.00   0.00  best   0.00   0.00  | f/c/r     85    14     2
+F 0.8 X 3                              48     40  | held   1.79   0.66  se 0.41  best   4.81   2.18  | free   0.00   0.00  best   0.00   0.00  | f/c/r     86    12     2
+F 0.8 X 5                              42     38  | held   1.09   0.47  se 0.24  best   3.33   1.81  | free   0.00   0.00  best   0.00   0.00  | f/c/r     90     8     2
+F 0.8 X 8                              35     36  | held   0.52   0.33  se 0.12  best   2.10   1.28  | free   0.00   0.00  best   0.00   0.00  | f/c/r     93     5     1
+F 0.8 X 12                             28     34  | held   0.36   0.25  se 0.11  best   1.40   0.99  | free   0.00   0.00  best   0.00   0.00  | f/c/r     95     4     1
+F 0.5 X 0 4x                           53     42  | held   2.43   0.80  se 0.37  best   4.85   1.95  | free   0.01   0.00  best   0.00   0.00  | f/c/r     81    16     3
+F 0.5 X 1 4x                           49     40  | held   2.01   0.64  se 0.39  best   3.80   1.72  | free   0.01   0.00  best   0.00   0.00  | f/c/r     83    14     3
+F 0.5 X 2 4x                           44     39  | held   1.57   0.60  se 0.37  best   3.00   1.53  | free   0.00   0.00  best   0.00   0.00  | f/c/r     85    13     3
+F 0.5 X 3 4x                           41     38  | held   1.29   0.56  se 0.30  best   2.52   1.36  | free   0.00   0.00  best   0.00   0.00  | f/c/r     87    11     2
+F 0.5 X 5 4x                           35     36  | held   0.63   0.42  se 0.17  best   1.58   1.05  | free   0.00   0.00  best   0.00   0.00  | f/c/r     91     7     2
+F 0.5 X 8 4x                           30     34  | held   0.41   0.27  se 0.13  best   1.17   0.82  | free   0.00   0.00  best   0.00   0.00  | f/c/r     94     4     2
+F 0.5 X 0 4x own best                  27     33  | held   0.84   0.40  se 0.25  best   1.08   0.53  | free   0.00   0.00  best   0.00   0.00  | f/c/r     84    15     1
+F 0.5 X 1 4x own best                  25     32  | held   0.68   0.40  se 0.23  best   0.82   0.46  | free   0.00   0.00  best   0.00   0.00  | f/c/r     88    12     1
+F 0.5 X 2 4x own best                  23     31  | held   0.58   0.40  se 0.24  best   0.58   0.38  | free   0.00   0.00  best   0.00   0.00  | f/c/r     90     9     1
+F 0.5 X 3 4x own best                  22     31  | held   0.41   0.29  se 0.21  best   0.41   0.27  | free   0.00   0.00  best   0.00   0.00  | f/c/r     92     8     1
+F 0.5 X 5 4x own best                  19     30  | held   0.29   0.22  se 0.16  best   0.31   0.21  | free   0.00   0.00  best   0.00   0.00  | f/c/r     94     6     0
+F 0.5 X 8 4x own best                  15     29  | held   0.23   0.17  se 0.16  best   0.24   0.15  | free   0.00   0.00  best   0.00   0.00  | f/c/r     95     5     0
+
+by flop, F 0.5, no judge
+AhTh6s                                 98     58  | held  16.18   9.26  se NaN  best  24.57  14.70  | free   0.38   0.07  best   0.34   0.04  | f/c/r     69    25     6
+JcTd4c                                 98     59  | held  22.16  14.45  se NaN  best  31.01  21.06  | free      -      -  best      -      -  | f/c/r     69    23     8
+JhTh9c                                 98     58  | held  13.43   7.23  se NaN  best  22.43  11.08  | free      -      -  best      -      -  | f/c/r     69    25     7
+Js8s4c                                 97     55  | held  16.71   7.12  se NaN  best  27.57  15.70  | free      -      -  best      -      -  | f/c/r     67    25     8
+KcTc7d                                 98     60  | held  18.53   9.73  se NaN  best  27.10  14.68  | free      -      -  best      -      -  | f/c/r     69    22     9
+Qs9c4c                                 98     57  | held  18.67   8.55  se NaN  best  27.11  14.83  | free      -      -  best      -      -  | f/c/r     67    27     6
+AhJd3d                                 98     58  | held  16.50   8.30  se NaN  best  25.05  13.88  | free   0.23   0.07  best   0.18   0.03  | f/c/r     67    27     5
+KhJsTd                                 98     52  | held   9.87   2.77  se NaN  best  18.50   6.49  | free      -      -  best      -      -  | f/c/r     64    32     4
+
+by flop, F 0.5 X 3 4x own best
+AhTh6s                                 24     33  | held   0.10   0.03  se NaN  best   0.11   0.05  | free   0.00   0.00  best   0.00   0.00  | f/c/r     96     4     0
+JcTd4c                                 24     34  | held   0.00   0.00  se NaN  best   0.01   0.01  | free      -      -  best      -      -  | f/c/r     95     4     1
+JhTh9c                                 26     33  | held   0.55   0.11  se NaN  best   0.16   0.11  | free      -      -  best      -      -  | f/c/r     92     8     0
+Js8s4c                                 16     28  | held   0.14   0.06  se NaN  best   0.14   0.02  | free      -      -  best      -      -  | f/c/r     90     8     2
+KcTc7d                                 25     35  | held   0.39   0.39  se NaN  best   0.44   0.29  | free      -      -  best      -      -  | f/c/r     95     4     1
+Qs9c4c                                 22     32  | held   0.00   0.00  se NaN  best   0.01   0.01  | free      -      -  best      -      -  | f/c/r     88    11     1
+AhJd3d                                 26     34  | held   1.78   1.50  se NaN  best   1.89   1.44  | free   0.00   0.00  best   0.00   0.00  | f/c/r     90    10     1
+KhJsTd                                 15     24  | held   0.00   0.00  se NaN  best   0.26   0.00  | free      -      -  best      -      -  | f/c/r     85    15     0
+
+PART 3. What a hand loses at the decision with our play (solution 1) by GTOpen held, going on as learned: where it sits
+AhTh6s mean loss 0.75 % | worst 5/10/20% of hands hold 52/75/95 % | hands under 0.1%:     69 % | over 1%:     19 %
+JcTd4c mean loss 0.87 % | worst 5/10/20% of hands hold 42/64/89 % | hands under 0.1%:     67 % | over 1%:     24 %
+JhTh9c mean loss 0.53 % | worst 5/10/20% of hands hold 55/76/97 % | hands under 0.1%:     75 % | over 1%:     16 %
+Js8s4c mean loss 0.73 % | worst 5/10/20% of hands hold 54/76/93 % | hands under 0.1%:     67 % | over 1%:     17 %
+KcTc7d mean loss 0.79 % | worst 5/10/20% of hands hold 47/70/92 % | hands under 0.1%:     68 % | over 1%:     21 %
+Qs9c4c mean loss 0.72 % | worst 5/10/20% of hands hold 53/74/94 % | hands under 0.1%:     68 % | over 1%:     19 %
+AhJd3d mean loss 0.69 % | worst 5/10/20% of hands hold 55/76/93 % | hands under 0.1%:     67 % | over 1%:     15 %
+KhJsTd mean loss 0.31 % | worst 5/10/20% of hands hold 64/83/97 % | hands under 0.1%:     75 % | over 1%:      8 %
