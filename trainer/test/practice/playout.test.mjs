@@ -38,3 +38,24 @@ test("what cannot be followed is not shown wrongly", () => {
   assert.equal(playout({ ...river, pot: 60 }), null);
   assert.equal(playout({ ...river, history: river.history.slice(0, 9) }), null);
 });
+test("what is told rounded does not change when the question comes, and the pot only when somebody pays", () => {
+  // Bets are 3.37 and 7.87 in the solution and told as 3.4 and 7.9; the pot before the flop is 5.47 there and 5.5 by the lines.
+  const d = { ...river, street: 1, board: [1, 2, 3], history: [...river.history.slice(0, 7), "BB bets 3.4", "BTN raises to 7.9", "BB calls"].slice(0, 9), pot: 5.47 + 3.37 + 7.87,
+    seats: seats({ SB: { stack: 99.5 }, BB: { stack: 94.13, bet: 3.37, folded: false, hero: true }, BTN: { stack: 89.63, bet: 7.87, folded: false } }) };
+  const l = playout(d);
+  assert.deepEqual(l.at(-1).seats.map((s) => [s.bet, s.stack]), d.seats.map((s) => [s.bet, s.stack]));
+  assert.equal(l.at(-2).seats[1].bet, 3.37);
+  l.slice(1).forEach((s, k) => s.fresh && assert.equal(s.pot, l[k].pot, `${s.line}: the cards change no pot`));
+  assert.equal(l.find((s) => s.fresh).pot, 5.47);
+});
+test("more time for more players, and an action can always be read", () => {
+  const three = { ...river, seats: seats({ SB: { stack: 90.5, folded: false }, BB: { stack: 90.5, folded: false, hero: true }, BTN: { stack: 90.5, bet: 4, folded: false } }), pot: 24.5, // 2.5, 3 and nothing on the turn from each, and the bet
+    history: ["UTG folds", "HJ folds", "CO folds", "BTN raises to 2.5", "SB calls", "BB calls", "Flop K♦ 8♣ 5♥", "SB checks", "BB checks", "BTN bets 3", "SB calls", "BB calls", "Turn 2♠", "SB checks", "BB checks", "BTN checks", "River 9♥", "SB checks", "BB checks", "BTN bets 4"] };
+  three.pot = 7.5 + 9 + 4;
+  three.seats[0].stack = three.seats[1].stack = 94.5;
+  const l = playout(three);
+  const [t, two] = [pace(l), pace(playout(river))].map((x) => x.reduce((a, y) => a + y, 0));
+  assert.ok(t > two && t <= 12010, `${t} and ${two} ms`);
+  assert.ok(Math.min(...pace(l).filter((_, k) => l[k].line.length)) >= 300);
+  l.forEach((s, k) => s.line.length && !/folds/.test(s.line[0]) && assert.ok(pace(l)[k] >= 600, `${s.line}: ${pace(l)[k]} ms`));
+});

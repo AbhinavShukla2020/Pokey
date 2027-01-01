@@ -1,6 +1,6 @@
 // NODE_PATH=<playwright>/node_modules URL=... node bets.test.cjs   Bets of every length on tables of every size: two to eight seats, the player in
 // each of them, every combination of who has bet, with and without a board, asked and answered. No chips, cards, plates, board or pot may lie on
-// another. Each combination gets three of the twelve pairs of amount and board, in turn; FULL=1 gives it all twelve. SIZES="390x844,360x640" picks
+// another, in Practice before and after the answer and at the table against bots. Each combination gets three of the twelve pairs of amount and board, in turn; FULL=1 gives it all twelve. SIZES="390x844,360x640" picks
 // the screens, ENGINE=webkit the browser.
 const { chromium, webkit } = require("playwright");
 const { look } = require("./tables.cjs");
@@ -15,7 +15,7 @@ const run = async ([look, every]) => {
   const [{ SEATS }, T, { writer }] = await Promise.all(["model", "table", "table-money"].map((f) => import(`/js/${f}.js`)));
   const AMOUNTS = [["short", (i) => [2.5, 1, 8, 3][i % 4], writer(0)], ["long", (i) => [102.5, 127.5, 110.5][i % 3], writer(0)], ["dollars", (i) => [250, 400][i % 2], writer(5, null, { sb: 2, bb: 5 })], ["cents", (i) => [68.75, 52.25][i % 2], writer(0.25)]];
   const pairs = [0, 3, 5].flatMap((cards) => AMOUNTS.map((a) => [cards, a]));
-  let el = document.querySelector(".pr-stage .felt");
+  let el = document.querySelector(".playstage .felt, .pr-stage .felt");
   const put = (d, num) => { const next = T.pokerTable(d, { num, deal: true }); el.replaceWith(next); el = next; };
   const faults = [];
   let tables = 0, k = 0;
@@ -50,7 +50,13 @@ const run = async ([look, every]) => {
     await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { drill: "open" })).then(() => 0));
     await p.waitForSelector(".pr-dock .act");
     await p.waitForTimeout(500);
-    for (const state of ["asked", "answered"]) {
+    for (const state of (process.env.STATES || "asked,answered,bots").split(",")) {
+      if (state === "bots") {
+        await p.evaluate(() => import("/js/app.js").then((m) => m.go("play", {})).then(() => 0));
+        await p.click(".playsit");
+        await p.waitForSelector(".playacts, .nexthand");
+        await p.waitForTimeout(800);
+      }
       if (state === "answered") {
         await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { drill: "bb-defend" })).then(() => 0));
         await p.waitForSelector(".pr-dock .act");

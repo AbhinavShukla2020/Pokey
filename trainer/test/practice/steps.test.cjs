@@ -37,6 +37,28 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(!errs.length, `no errors at ${w}x${h} ${errs.slice(0, 2)}`);
     await ctx.close();
   }
+  // "Replay" under an answer: the small table. Six seats, and eight where the phone is large; lower tables let a bet move when the pot gets longer.
+  for (const [w, h, ns] of [[390, 844, [6]], [430, 932, [6, 8]], [1280, 800, [6, 8]]].filter(([w]) => !only || only.includes(w))) {
+    const p = await (await b.newContext({ viewport: { width: w, height: h }, reducedMotion: "reduce", serviceWorkers: "block" })).newPage();
+    await p.goto(url);
+    await p.waitForSelector(".su-game");
+    await p.click(".su-game:nth-child(3)");
+    await p.evaluate(() => import("/js/settings.js").then((m) => (m.setSetting("playOut", false), m.setSetting("coach", "ask"))));
+    await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { drill: "cbet-ip" })).then(() => 0));
+    await p.waitForSelector(".pr:not(.playing) .pr-dock .act", { timeout: 60000 });
+    await p.waitForTimeout(500);
+    await p.keyboard.press("1");
+    await p.waitForSelector(".pr-next");
+    await p.waitForTimeout(700);
+    for (const money of [false, true]) {
+      await p.evaluate(([m]) => import("/js/settings.js").then((s) => (s.setSetting("money", m), s.setSetting("stakes", m ? "live $1/$2" : "NL10"))), [money]);
+      for (const n of ns) {
+        const { bad, seen } = await p.evaluate(walk, [all.filter((d) => d.seats.length === n), look.toString(), 0]);
+        ok(!bad.length, `${n} seats at ${w}x${h} under an answer, ${money ? "dollars" : "big blinds"}: ${seen} steps${bad.length ? `, ${bad.length} faults: ${bad.slice(0, 4).map((x) => x.join(" ")).join(" | ")}` : ""}`);
+      }
+    }
+    await p.context().close();
+  }
   await b.close();
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);
