@@ -10,7 +10,7 @@
 // The sentences about a whole range are written here, each from a figure of the solution; test/study/says.test.mjs works every one out anew.
 import { bb, sum } from "./util.js";
 import { COMBOS, classCombos, className, prettyAll, read } from "./cards.js";
-import { HINT_SAY, ROUGH, disorder, isAggro, kindOf, mainOf, offLine, preKey, preflopDecision, preflopMix, price } from "./model.js";
+import { AGREE_SAY, HINT_SAY, ROUGH, disorder, isAggro, kindOf, mainOf, offLine, preKey, preflopDecision, preflopMix, price } from "./model.js";
 import { SAY, nuts, own, plain, times, verb } from "./plain.js";
 import { MARKED_PLAYS, NO_MARK } from "./how-exact.js";
 
@@ -290,7 +290,7 @@ async function sayPost(at) {
     }
     said.push(groups(f.kinds, v.acts, bets >= WORD.nearly ? "raise" : f.by.check >= WORD.nearly ? "check" : null));
   }
-  return { title: `Why ${me} plays it this way`, text: join(said), kind: "range", ...(limit && { mark: NOT_GRADED, uncertain: true, rough: true }), note: tree?.lock || tree?.lean ? STRAYS : "" };
+  return { title: `Why ${me} plays it this way`, text: join(said), kind: "range", ...(limit && { mark: v.ungraded === "later" ? AGREE_SAY : NOT_GRADED, uncertain: true, rough: true }), note: tree?.lock || tree?.lean ? STRAYS : "" };
 }
 
 /* ---------- a whole range before the flop ---------- */

@@ -22,6 +22,7 @@ async function compare(e, tree, steps) {
   const at = { v, tree, steps, names: names(e), history, title: `${names(e)[v.player]} vs ${names(e)[1 - v.player]}, ${e.pot_type}` };
   const cost = K.costs(v, { sure: true, tree, names: names(e) });
   const gate = K.costGate(v, { sure: true, tree });
+  if (v.ungraded === "later") assert.equal((await S.sayRange(at)).mark, M.AGREE_SAY);
   for (const c of hands) {
     const study = await S.sayHand(at, C.CLASS[c], c);
     const d = study.d;
