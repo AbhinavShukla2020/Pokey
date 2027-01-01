@@ -76,7 +76,7 @@ What our flop play gives up by GTOpen's own prices, mean over decisions, % of th
 | AhJd3d | | | | 0.134 | 0.125 | 0.120 |
 
 - **Noise: no.** The mean of two seeds is no better than one (0.120 and 0.120).
-- **Rounds: little left.** From 8,500 to 17,000 the loss falls by 10%. At that pace a third of today's loss is out of reach, and even at the better pace of AhTh6s it takes about 35 times the rounds, 40 hours a solve. (By our exact judge Th8s2s did halve its flop loss with twice the rounds, so this is not the same on every flop.)
+- **Rounds: little left.** From 8,500 to 17,000 the loss falls by 10%. At that pace cutting it to a third is out of reach; even at the better pace of AhTh6s that takes about 35 times the rounds, 40 hours a solve. (By our exact judge Th8s2s did halve its flop loss with twice the rounds, so this is not the same on every flop.)
 - **Averaging: little.** Leaving out the first half of the rounds gives 0.116 for 0.120.
 - **Rivers: the suspect, not shown.** What is left is shared by both seeds, and the sharing on rivers is the largest simplification: 40 groups of hands, one play for all rivers of a kind. 100 groups instead of 40, after only 250 rounds: 0.67 against 0.62, no gain, and far too early to tell. The run was stopped there because the Mac was overloaded.
 - **Number of sizes:** ours and GTOpen's have the same bets, so it is no part of this gap. What more sizes would change is not known.
