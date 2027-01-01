@@ -19,7 +19,7 @@ import { told } from "./told.js";
 import { crowded } from "./third-man.js";
 
 /** From which share on a word is used: more often than not, less than half the time, seldom, about half. */
-const SAY = { sure: 0.88, more: 0.56, less: 0.44, seldom: 0.18, calls: 0.57, seen: 0.02, bets: 0.45, spare: 0.03, mostly: 0.6, far: 0.6, few: 0.2, many: 0.4, blocks: 0.1, part: 0.6, paired: 0.88, half: 0.5, payers: 0.62, range: 0.9, quiet: 0.2, even: 0.12, folds: 0.6 };
+const SAY = { sure: 0.88, more: 0.56, less: 0.44, seldom: 0.18, calls: 0.57, seen: 0.02, bets: 0.45, spare: 0.03, mostly: 0.6, far: 0.6, few: 0.2, many: 0.4, blocks: 0.1, part: 0.6, paired: 0.88, half: 0.5, payers: 0.62, range: 0.9, quiet: 0.2, even: 0.12, folds: 0.6, rare: 0.1 };
 const ING = { f: "folding", x: "checking", c: "calling", b: "betting", r: "raising" };
 const KIND = (a) => (isAggro(a) ? "up" : a.t);
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
@@ -233,6 +233,34 @@ function bettor(d) {
   return good >= 0.3 ? `${did} good hands here, but weaker ones too.`.replace("raises good", "raises with good") : "";
 }
 
+/** The one player who called the last bet, where that says something for a fold: mostly with a hand that beats the player's. */
+function caller(d) {
+  const { node: v } = d.multi;
+  const at = v.path.map((_, j) => v.from.node(v.k, v.path.slice(0, j)));
+  const j = at.findLastIndex((x, y) => isAggro(x.acts[v.path[y]]));
+  const l = j < 0 ? [] : at.slice(j + 1).filter((x, y) => x.acts[v.path[j + 1 + y]].t === "c");
+  return l.length === 1 && duel(d, holds(d, v.reach[l[0].p])).better >= SAY.mostly ? `${names(d, [l[0].p])} has already called, and mostly holds a hand that beats yours.` : "";
+}
+/** What the one player behind does after a good call, where the solution shows that it is little to fear. */
+function afterCall(d, i) {
+  const { node: v } = d.multi;
+  if (v.behind.length !== 1 || !raisers(v).length) return "";
+  const x = v.from.node(v.k, [...v.path, i]);
+  const l = x && x.p === v.behind[0] ? holds(d, x.reach[x.p]).filter(([c]) => x.at(c)) : [];
+  if (!l.length) return "";
+  const part = (f) => sum(l.map(([c, w]) => w * sum(x.at(c).freq.filter((_, j) => f(x.acts[j]))))) / W(l);
+  const [out, up] = [part((a) => a.t === "f"), part(isAggro)];
+  return up > SAY.rare ? "" : out >= SAY.folds ? `${names(d, v.behind)} still acts after you, but mostly folds.` : `${names(d, v.behind)} still acts after you, but seldom raises.`;
+}
+
+/** Why a made hand that is often ahead now still wins too little: what the player who bet or raised holds is largely draws, with cards to come. */
+function chasing(d) {
+  const a = aggressor(d);
+  if (!a || d.street > 2) return "";
+  const draws = a.list.filter(([c]) => ((r) => r.group < 2 && r.draws.some((x) => x.k !== "backdoor"))(read(COMBOS[c], d.board)));
+  return W(draws) / (W(a.list) || 1) >= SAY.many ? `Many of the hands ${a.name} ${a.raise ? "raises" : "bets"} here are draws, which can still pass yours.` : "";
+}
+
 /** Why a hand that wins far less often than the price asks is a fold: what these cards and this board leave it, before any general word. */
 function far(d, i) {
   const r = read(d.hero.cards, d.board);
@@ -292,7 +320,7 @@ function reasons(d, t, best, i) {
   const fair = side(d); // 0: too near the price to say which side of it the hand is on
   const they = bettor(d);
   // Far from the price there is no need to do the sum.
-  if (k === "f") return [first, /no pair/.test(they) ? "" : they, // that they often have nothing would speak for a call
+  if (k === "f") return [first, caller(d) || (/mostly with/.test(they) ? they : ""), // that they often have nothing, or weaker hands too, would speak for a call
     x.eq !== null && x.eq < SAY.far * need ? far(d, i) : fair < 0 ? `${priced(d)}, and against ${them(d, t)} you do not get there.` : odd?.loses ? "The price looks good enough, but more bets are still to come, and with them a call loses money." : !ends(d) && x.eq !== null && x.eq - need < 0.04 ? "The price is only just about right, and more bets can still follow." : "",
     crowded(d) === "price" && third(d), behind(d, i)].filter(Boolean);
   // Beside a raise that was wrong, who goes on against it says more than the price of a call.
@@ -300,7 +328,8 @@ function reasons(d, t, best, i) {
   return [first, /no pair/.test(they) && they,
     fair > 0 ? `${weak ? `But y${priced(d).slice(1)}` : priced(d)}, and even against ${them(d, t)} you do.`.replace("even against", t.foes.length > 1 ? "even against" : "against") : odd && !odd.loses ? "The price alone is a little short, but the betting still to come makes up for it." : fair === 0 ? "The price is about right." : "",
     fair < 0 && !(odd && !odd.loses) && alone(d, best),
-    scene(v).called > 0 && "Somebody has called already, so there is more in the pot for the same price."].filter(Boolean);
+    scene(v).called > 0 && "Somebody has called already, so there is more in the pot for the same price.",
+    !(fair < 0 && !(odd && !odd.loses) && alone(d, best)) && afterCall(d, best)].filter(Boolean);
 }
 
 /** A river call that is good because the last player behind mostly lets go: against all of them at once the hand would win too seldom for the price. */
@@ -350,6 +379,8 @@ function thought(d, t, i, best) {
     const need = (d.acts[i].to - d.multi.node.bets[d.multi.node.p]) / (d.acts[i].to - d.multi.node.bets[d.multi.node.p] + d.pot);
     if (!weak) return b?.better >= SAY.calls && b.called >= 0.05 ? `If you ${did} because ${ahead} often ahead: when somebody goes on, it is mostly with a better hand.` : b?.better >= 0.45 && b.better <= 0.55 && b.called >= 0.05 ? `If you ${did} because ${ahead} often ahead: when somebody goes on, that is with a better hand about half the time.` : t.ahead < SAY.more ? `If you ${did} because ${me[0]} looked good enough: ${verb(me, "it is", "they are")} ahead of ${crowd(d, t)} only about half the time.` : "";
     if (pair && b?.better >= SAY.calls && b.called >= 0.05) return `If you ${did} because ${me[0]} looked good enough: when somebody goes on, it is mostly with a better hand.`;
+    const bare = (x) => times(x).replace(/^(?:about|a little (?:more|less) than) /, "");
+    if (b && b.all !== null && b.all < need - SAY.spare && bare(b.all) === bare(need)) return `If you ${did} to make ${many ? "them all" : names(d, t.foes)} fold: that works not quite often enough to pay by itself.`;
     if (b && b.all !== null && b.all < need - SAY.spare) return `If you ${did} to make ${many ? "them all" : names(d, t.foes)} fold: that works ${times(b.all)}, and to pay by itself it has to work ${times(need)}.`;
     if (pair) return `If you ${did} because ${me[0]} looked good enough: ${else_}`;
     return d.street === 3 && shown(d, t).pair >= SAY.paired ? `If you ${did} to make ${many ? "them all" : names(d, t.foes)} fold: ${many ? "somebody" : names(d, t.foes)} almost always has at least a pair.` : "";
@@ -456,8 +487,10 @@ function rules(d, t, k) {
 /** What speaks against a marked play, only by what holds without the solution's values: the price, and how often the hand is ahead. "" where neither says anything. */
 function against1(d, t, i) {
   const k = d.acts[i].t;
-  if (k === "f") return side(d) > 0 ? "You win often enough for this price, so a fold gives up too much." : "";
-  if (k === "c") return side(d) < 0 ? "You win too seldom for this price." : "";
+  const all = t.foes.length > 1 ? them(d, t) : "";
+  // Where the price alone does not speak against the play, only the betting still to come can: the solutions' judge plays it out.
+  if (k === "f") return side(d) > 0 ? `You win often enough for this price${all && `, even against ${all}`}, so a fold gives up too much.` : ends(d) ? "" : `The price alone is ${side(d) ? "a little short" : "only just about right"}, but what you can still win later makes up for it.`;
+  if (k === "c") return side(d) < 0 ? `${all ? `Against ${all} you` : "You"} win too seldom for this price.` : ends(d) ? "" : `The price alone looks ${side(d) ? "good enough" : "about right"}, but more bets can still follow, and with them this call loses too much.`;
   if (k === "x") return t.ahead >= SAY.more ? "A check asks nothing of the worse hands that are still in." : "";
   return t.ahead <= SAY.less ? `A ${k === "b" ? "bet" : "raise"} puts more money in with a hand that is usually behind.` : "";
 }
@@ -472,7 +505,7 @@ function markedText(d, i, t, opt) {
   const wrong = counts(grade(d, i, opt));
   const about = wrong ? i : d.marks.find((j) => against1(d, t, j)) ?? d.marks[0];
   return [wrong ? `${cap(ING[d.acts[i].t])} is a big mistake here.` : d.marks.length ? `Marked as a big mistake for this hand: ${markedPlays(d)}.` : "No play is marked as a big mistake for this hand.",
-    about === undefined ? "" : (["f", "c"].includes(d.acts[about].t) && (crowded(d) === "price" ? d.acts[about].t === "c" : d.acts[about].t === "f") && third(d)) || against1(d, t, about), stand(d, t), d.marks.some((j) => d.acts[j].t === "f") ? "" : behind(d, i)]; // beside a wrong fold, a word against calling would take the lesson back
+    about === undefined ? "" : (["f", "c"].includes(d.acts[about].t) && (crowded(d) === "price" ? d.acts[about].t === "c" : d.acts[about].t === "f") && third(d)) || against1(d, t, about), stand(d, t), d.acts[about]?.t === "c" && t.ahead > SAY.less && chasing(d), d.marks.some((j) => d.acts[j].t === "f") ? "" : behind(d, i)]; // beside a wrong fold, a word against calling would take the lesson back
 }
 
 const ideaOf = (d, j) => (judge(d.ev, d.limits, j).sure ? thought(d, table(d), j, d.ev.indexOf(Math.max(...d.ev))) : "");

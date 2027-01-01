@@ -49,6 +49,31 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const n = all.filter((d) => d === "vs-3bet").length;
   ok(all.length >= N - 6 && now.every((s) => s.mode === "endless"), `${all.length} hands in Endless`);
   ok(n >= 1 && n <= 3, `${n} of them against a 3-bet, where 2 were left (one that was waiting to come back may be over)`);
+  // A plan made in the morning with five of them, after which Endless dealt four today: with one more of its own the day is full, and others take the places.
+  await p.reload(); // the run of Endless is over, or it would write its hands once more
+  await p.waitForTimeout(1500);
+  const before = await p.evaluate(async () => {
+    const [S, U, A] = await Promise.all(["store", "util", "app"].map((f) => import(`/js/${f}.js`)));
+    const four = S.get("sessions", "before").hands.slice(0, 4).map((x, i) => ({ ...x, t: Date.now() - 5000 + i }));
+    for (const s of S.all("sessions").filter((s) => s.id !== "before")) S.remove("sessions", s.id);
+    S.put("sessions", "four", { start: four[0].t, mode: "endless", hands: four });
+    S.put("meta", "daily", { kind: "daily", day: U.day(), size: 10, todo: [..."333o3o3ooo"].map((x) => ({ t: "drill", id: x === "3" ? "vs-3bet" : "open" })), done: 0, right: 0, ticks: {}, why: [], repeats: 0, past: [] });
+    A.go("practice", { mode: "daily" });
+    return S.all("sessions").map((s) => s.id);
+  });
+  for (let k = 0; k < 20 && !(await p.$(".pr.over")); k++) {
+    await p.waitForSelector(".pr:not(.done,.playing) .act, .pr-opts .btn, .pr.over");
+    if (await p.$(".pr.over")) break;
+    await p.waitForTimeout(600);
+    await p.locator((await p.$(".pr-opts")) ? ".pr-opts .btn" : ".pr-dock .act").first().click();
+    await p.waitForSelector(".pr-next");
+    await p.waitForTimeout(600);
+    await p.locator(".pr-next").click();
+    await p.waitForFunction(() => !document.querySelector(".pr-next"));
+  }
+  const day = await p.evaluate((l) => import("/js/store.js").then((S) => S.all("sessions").filter((s) => !l.includes(s.id)).flatMap((s) => s.hands.map((x) => x.d))), before);
+  ok(day.length === 10, `${day.length} hands in today's session of 10`);
+  ok(day.filter((d) => d === "vs-3bet").length === 1, `${day.filter((d) => d === "vs-3bet").length} of them against a 3-bet, where 1 was left and the plan had 5: ${day.join(", ")}`);
   ok(!errs.length, "no errors " + errs.slice(0, 2).join("\n"));
   await b.close();
   process.exit(failed ? 1 : 0);

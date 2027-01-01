@@ -1613,7 +1613,7 @@ const drawTo = (d, m) => {
 
 /* ---------- before the flop ---------- */
 
-const RANK = ["deuce", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "jack", "queen", "king", "ace"];
+export const RANK = ["deuce", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "jack", "queen", "king", "ace"];
 const shape = (d) => {
   const [y, x] = d.hero.cards.map(rank).sort((a, b) => a - b);
   return { x, y, pair: x === y, suited: suit(d.hero.cards[0]) === suit(d.hero.cards[1]), gap: x === 12 && y < 4 ? y + 1 : x - y };

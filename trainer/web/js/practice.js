@@ -29,6 +29,8 @@ import { goesOn, lessonOf, lowGame, storyOf } from "./hand-line.js";
 import { JUDGEMENT, isLive } from "./low-stakes.js";
 import { blinds } from "./table-money.js";
 import { boardName as ranksOf, pairDrill } from "./flop-pairs.js";
+import { betPairDrill } from "./bet-pairs.js";
+import { turnCards, turnLine } from "./turn-cards.js";
 import { MOST, handSum, oneThing, plan as planDay, roomFor } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { begin as beginWarm, rest as warmRest, tick as tickWarm, warmLeft, warmPlan } from "./warmup.js";
@@ -43,6 +45,7 @@ import { SHARE as TWO, flopQuestion } from "./two-flop.js";
 import { partFor, whichHad, whichQuestion } from "./which-hand.js";
 import { lately, turnSay } from "./pre-sheet.js";
 import { holding } from "./multiway-lib.js";
+import { whoIsIn } from "./multiway-read.js";
 import { hint, why as reasonsOf } from "./why.js";
 import { SPOTS, layout } from "./retest.js";
 import { foldsBySeat, habitOf, habitSay, leanIn, leanOf, leanSay, leanWord, seatsSum } from "./lean.js";
@@ -113,8 +116,8 @@ const potOf = (d) => (d.street ? d.pot : undefined);
 /** The same drill with the spots the solver is less sure of. */
 const wider = (d) => (d.custom ? customDrill(d.spec, d.id.slice(7), { everything: true }) : d.wider?.() || d);
 /** The drills there are, with the one that deals the same hand on two flops. */
-const drillBy = (id) => (id === "flop-pairs" ? pairDrill() : drill(id));
-const nameOf = (id) => (id === "flop-pairs" ? "Same hand, other flop" : id === "full-hand" ? "Full hands" : id === "ranges" ? "Whole ranges" : id === "which-hand" ? "Which is the better call" : drill(id)?.name || "Other hands");
+const drillBy = (id) => (id === "flop-pairs" ? pairDrill() : id === "bet-pairs" ? betPairDrill() : drill(id));
+const nameOf = (id) => (id === "flop-pairs" ? "Same hand, other flop" : id === "bet-pairs" ? "Same hand, bigger bet" : id === "full-hand" ? "Full hands" : id === "ranges" ? "Whole ranges" : id === "which-hand" ? "Which is the better call" : drill(id)?.name || "Other hands");
 /** The choices on the buttons: every size, or without sizes one per kind of action. `i` is the action behind each. */
 function choices(d) {
   if (d.howMuch) return d.howMuch.map((i) => ({ a: d.acts[i], i, text: unit().full(d.acts[i], { pot: potOf(d) }) })); // the drill "How much?": the bet is given
@@ -315,20 +318,32 @@ function dailyFeed(todo) {
   const left = [...todo];
   let now = null; // what is being prepared
   let beside = null; // what was dealt while that took long
+  // The plan was made when the day began: what Endless has dealt since counts too (MOST in daily.js). A missed hand that was promised for this run is not in the plan and comes all the same.
+  const room = (id) => roomFor(id, store.all("sessions"));
+  const began = Object.fromEntries(Object.keys(MOST).map((id) => [id, room(id)]));
+  const had = {};
+  const full = (id) => !!MOST[id] && !narrow() && Math.min(room(id), began[id] - (had[id] || 0)) <= 0;
+  /** Counted from when it is begun: where the first one takes long, a second is dealt beside it. */
+  const counted = async (id, make) => {
+    had[id] = (had[id] || 0) + 1;
+    const d = await make().catch((e) => (had[id]--, Promise.reject(e)));
+    if (!d) had[id]--;
+    return d;
+  };
   const get = async (it, opt) => {
     const step = narrow();
     if (it.t === "ask" && !step) return ask1(opt).then((q) => Object.assign(q, { item: it }));
-    if (it.t === "card") {
+    if (it.t === "card" && !full(it.id)) {
       await measuring();
       const c = store.get("cards", it.card);
-      const d = c && !noLonger(c.attempt) && (!onlySure() || isSure(c.attempt)) && (await similar(c.attempt, opt).catch(() => null));
+      const d = c && !noLonger(c.attempt) && (!onlySure() || isSure(c.attempt)) && (await counted(it.id, () => similar(c.attempt, opt).catch(() => null)));
       if (opt.signal.aborted) return null;
       if (d) return Object.assign(d, { card: it.card, again: true, item: it });
     }
     // A plan made earlier today may still name a drill that is no longer dealt.
     const own = drill(it.id);
-    const d = own && own.available !== false && (!onlySure() || SURE.has(own.id)) && (!step || step.drills.includes(own.id)) ? own : pickOf(within(DRILLS.filter((x) => !x.street === !(own?.street && canPost())), step));
-    return Object.assign(await d.make({ ...opt, ...tuned(pr, d), wide: false }), { item: it });
+    const d = own && own.available !== false && (!onlySure() || SURE.has(own.id)) && (!step || step.drills.includes(own.id)) && !full(own.id) ? own : pickOf(within(DRILLS.filter((x) => !x.street === !(own?.street && canPost()) && !full(x.id)), step));
+    return Object.assign(await counted(d.id, () => d.make({ ...opt, ...tuned(pr, d), wide: false })), { item: it });
   };
   const ready = (it) => it.t === "ask" || (it.t === "card" ? !store.get("cards", it.card)?.attempt.s : !drill(it.id)?.street || drill(it.id).quick || drill(it.id).ready);
   const take = (hurry) => {
@@ -679,7 +694,7 @@ function way(d, plain) {
     }
   }
   return h("ol.pr-streets", streets.map((x, i) => h("li", h("h4", x.name), x.cards && h("span.pr-dealt", x.cards), i > 0 && h("span.cards.pr-wide", { "aria-hidden": "true" }, (i === 1 ? d.board.slice(0, 3) : d.board.slice(i + 1, i + 2)).map((c) => card(c, { small: true }))),
-    h("ol", inWords(x.xs, me, i === 0).filter((y) => !y.folds).map(line), i === streets.length - 1 && turn()))));
+    h("ol", inWords(x.xs, me, i === 0).filter((y) => i > 0 || !y.folds).map(line), i === streets.length - 1 && turn()))));
 }
 
 /** At a table with bigger opens: how much tighter the solver opens from this seat when its raise is 4.2 bb. From the charts, or nothing. */
@@ -777,6 +792,9 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   const first = !brief && !fresh && matchMedia("(min-width:981px)").matches ? "range" : null;
   if (first) fill(body, tabs[first]());
   const ranges = seg([["range", "Range"], ["facts", d.multi ? "In words" : "Both ranges"], ["hand", "Hand"]], first, (t) => fill(body, tabs[t]()), "More about this spot");
+  // Which cards on the turn help whom, counted from the cards and the ranges: it comes a moment after the answer.
+  const ahead = d.street === 1 && !fresh && !d.multi && h("p.pr-turn", { hidden: true });
+  if (ahead) turnCards(d).then((x) => ((t) => t && (fill(ahead, h("b", "On the turn: "), textOf(d)(t)), (ahead.hidden = false)))(turnLine(x, reasonsOf(d, mainOf(d)).plain?.text))).catch(() => {});
   const out = h("div.pr-fb.land",
     h("div.pr-grade", { role: "status", class: sized ? "sized" : "" },
       !sized && h("span.pr-mark", { class: tone(g) }, icon(gradeMark(g))),
@@ -800,7 +818,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     d.before && h("p.soft.pr-before", "You had this very hand a while ago."),
     d.twice && h("p.soft.pr-twice", "You had just seen this hand, so it does not count towards your progress."),
     d.note && h("p.soft", textOf(d)(d.note)),
-    coach.el, rest, tools,
+    coach.el, ahead, rest, tools,
     fresh ? h("details.pr-deep", { ontoggle: (ev) => ev.target.open && !body.firstChild && ranges.firstChild.click() }, h("summary", "Look deeper"), ranges, body) : fold("range", "Ranges and hand", h("div.pr-ranges", ranges, body), { start: !!first }),
     !fresh && !planned && d.street > 0 && !d.proxy && h("div.pr-mk", planLink(() => spotOf(d), ".quiet")),
     // Once a visit for each reason: the player asked for a bigger table than this pot can be dealt at. Said after the answer, for before it the table needs the room.
@@ -813,16 +831,16 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   return out;
 }
 
-/** Under the second answer of a pair (flop-pairs.js): both flops side by side with the play that is right there, and the one reason. */
+/** Under the second answer of a pair (flop-pairs.js, bet-pairs.js): both flops, or both bets, side by side with the play that is right there, and the one reason. */
 function pairView(d, answers) {
-  const { first, same, text, rule } = d.pair;
+  const { first, same, sizes, text, rule } = d.pair;
   const side = (x) => {
     const best = x.acts[mainOf(x)];
-    return h("div", h("span.cards", x.board.slice(0, 3).map((c) => card(c, { small: true }))), h("b", { style: { "--c": actColor(best, x.acts) } }, { fold: "Fold", call: "Call", raise: "Raise", check: "Check" }[kindOf(best)]), did(x));
+    return h("div", sizes ? h("span.pr-against", textOf(d)(`Bet of ${bb(x.toCall)} bb`)) : h("span.cards", x.board.slice(0, 3).map((c) => card(c, { small: true }))), h("b", { style: { "--c": actColor(best, x.acts) } }, { fold: "Fold", call: "Call", raise: "Raise", check: "Check" }[kindOf(best)]), did(x));
   };
   // What the player chose there, for as long as this sitting knows it.
   const did = (x) => ((e) => e && h("small", e.i === mainOf(x) || kindOf(x.acts[e.i]) === kindOf(x.acts[mainOf(x)]) ? "You got it" : `You: ${{ fold: "fold", call: "call", raise: "raise", check: "check" }[kindOf(x.acts[e.i])]}`))(answers?.findLast((e) => e.d === x));
-  return h("section.pr-pair", h("h3", same ? "Another flop, the same play" : "Same hand, other flop, other play"), h("div.pr-two", side(first), side(d)), h("p", textOf(d, first)(text)), h("p.pr-pairrule", h("b", "Remember: "), rule));
+  return h("section.pr-pair", h("h3", sizes ? (same ? "Another size, the same play" : "Same hand, other size, other play") : same ? "Another flop, the same play" : "Same hand, other flop, other play"), h("div.pr-two", (sizes && first.toCall > d.toCall ? [d, first] : [first, d]).map(side)), h("p", textOf(d, first)(text)), h("p.pr-pairrule", h("b", "Remember: "), rule));
 }
 
 /** The answer to a question about a range, with the chart it comes from. */
@@ -1377,14 +1395,17 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
       d.lead && h("p.soft", d.lead === true ? "The next spot after the flop is still being solved. Meanwhile, a decision that leads to one." : ""),
       d.again && h("p.soft", "You missed this idea before. Same thinking, new cards."),
-      d.round && !roundSaid && (roundSaid = true) && h("p.soft.pr-round", "You have had all the hard hands of this kind. Some of them come round again from here on."),
+      d.round && !roundSaid && (roundSaid = true) && h("p.soft.pr-round", `You have had all the ${d.round === "all" ? "" : "hard "}hands of this kind. Some of them come round again from here on.`),
       (d.went || d.checked) && h("p.soft.pr-went", { role: "status" }, d.went || "You checked first: here the solver checks nearly every hand."),
-      d.pair && h("p.soft.pr-same", `You held these very cards before, on ${ranksOf(d.pair.first.board)}, against the same ${d.seats[d.hero.seat].bet > 0.01 ? "raise" : "bet"}. Does the new flop change your play?`),
+      d.pair && h("p.soft.pr-same", d.pair.sizes ? textOf(d)(`The same hand on the same flop. Last time the bet was ${bb(d.pair.first.toCall)} bb, now it is ${bb(d.toCall)} bb. Does the size change your play?`) : `You held these very cards before, on ${ranksOf(d.pair.first.board)}, against the same ${d.seats[d.hero.seat].bet > 0.01 ? "raise" : "bet"}. Does the new flop change your play?`),
       chosen?.spec?.study && !run.all.length && h("p.soft.pr-mixed", chosen.blurb),
       WAYS.has(chosen?.id) && !d.picked && !run.all.length && h("p.soft.pr-mixed", "With most single hands here a bet and a check are both fine. What matters is how often you bet, so that is counted too."),
       partly() && h("p.soft.pr-part", partly(), " ", chosen.whole && h("button.btn.small.quiet", { type: "button", onclick: dealAll }, "Deal all of it")),
+      // Before the hand and not only after it, or a play without a mark would be taken for a right one.
+      d.marks && h("p.soft.pr-bigonly", "Only big mistakes are marked here. ", !run.all.length && "Any other play gets no grade, and nothing counts towards your progress."),
       h("section.pr-how", h("h3", "How you got here"), way(d)),
-      !test && sum([...known.values()].map((l) => l.length)) + run.all.length < NEW_FOR && h("p.soft.pr-seats", seatsSay(d)),
+      !test && sum([...known.values()].map((l) => l.length)) + run.all.length < NEW_FOR && !d.multi && h("p.soft.pr-seats", seatsSay(d)),
+      d.multi && ((l) => h("p.pr-who", h("b", l[0]), " ", l[1]))(whoIsIn(d)),
       !test && clue,
       h("div.pr-run.pr-wide", skill === null ? ring(null, "") : ring(skill / 100, String(skill), { cls: leant ? "warn" : skillTone(skill, mark.length), label: `Score ${skill} out of 100` }),
         h("div", h("h3", nameOf(d.drill)), h("p.soft", mark.length ? `Your score over ${plural(mark.length, "spot")}` : d.marks ? "No score here: only big mistakes are marked" : "Your first spot of this kind")),
@@ -1863,6 +1884,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     now = null;
     root.className = "pr split over";
     menu.hidden = true;
+    const onlyBig = run.all.length > 0 && run.all.every((e) => e.d.marks); // nothing but flops on which big mistakes are marked: there is no score, and no play was right
     const wrong = run.all.filter((e) => e.g.score < 100).sort((a, b) => a.g.score - b.g.score || (b.g.loss || 0) - (a.g.loss || 0));
     const by = new Map();
     const asked = run.asked.length;
@@ -1919,10 +1941,12 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const missed = run.asked.filter((e) => !e.right);
     const shown1 = wrong.length === 1 && idea?.hand === wrong[0]; // the one miss stands above already
     fill(stage, test && testView(about.id), habitPanel, lean && !(habit?.free && habit.act === lean.act && habit.street === lean.street) && leanPanel(lean), mode === "warmup" && h("div.panel.pr-work", h("h2", one ? "One thing to take to the table" : "Ready"), h("p", one ? unit().text(`${nameOf(one.drill)}: ${lower(one.text)}`) : "Nothing went wrong that is worth thinking about tonight."), h("p.soft", "Ten hands are a warm-up, not a test. The score says nothing about how tonight will go.")),
-      mode === "daily" && !lookBack && !(lean && !one) && workOn(one, length && count >= length, { graded: rows.length, open: unsure > 0 || !run.all.every(judged), harder }), h("div.pr-sum",
+      mode === "daily" && !lookBack && !(lean && !one) && workOn(one, length && count >= length, { graded: rows.length, open: unsure > 0 || !run.all.every(judged), harder }), h("div.pr-sum", onlyBig ? [
+      h("div", h("b.num", String(run.all.length)), h("span", run.all.length === 1 ? "spot" : "spots")),
+      h("div", h("b.num", String(wrong.length)), h("span", wrong.length === 1 ? "marked mistake" : "marked mistakes"))] : [
       h("div", h("b.num", mean(rows)), h("span", "score out of 100")),
       h("div", h("b.num", String(rows.length)), h("span", rows.length === 1 ? "spot" : "spots")),
-      h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right")),
+      h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right"))],
       q2 > 0 && h("div", h("b.num", `${q1} of ${q2}`), h("span", run.asked.some((e) => e.t.y === "which") ? "questions right" : "range questions right")),
       after.evHands > 0 && h("div", h("b.num", unit().money ? unit().say(after.evLost) : after.evLost.toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
       chosen?.book && ((t) => t && h("p.pr-kept", t))(runSay(run.all)),
@@ -1933,10 +1957,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       !narrow && byDrill);
     // One verdict is enough when the session above already says that nothing stood out.
     const quiet = !wrong.length && (mode === "daily" ? length && count >= length : lookBack?.clean && !run.all.some((e) => e.a.why?.v === "wrong"));
-    fill(fb, lookBack?.el, words?.reasonsPanel(run.all, (es) => list(es), { told: lookBack?.ideas.some((x) => x.reason) }), !quiet && h("div.stackv", h("h2", wrong.length ? (shows.length && wrong.length > shows.length ? "Also worth another look" : "Worth another look") : !graded ? "Nothing was graded" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : lean ? "No single answer to fix" : "Nothing to fix"),
+    fill(fb, lookBack?.el, words?.reasonsPanel(run.all, (es) => list(es), { told: lookBack?.ideas.some((x) => x.reason) }), !quiet && h("div.stackv", h("h2", wrong.length ? (shows.length && wrong.length > shows.length ? "Also worth another look" : "Worth another look") : onlyBig ? "No marked mistake" : !graded ? "Nothing was graded" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : lean ? "No single answer to fix" : "Nothing to fix"),
       wrong.length > 10 && h("p.soft", `The ten worst of ${wrong.length}. The others come back in Review mistakes.`),
       wrong.length > 0 && btn(".small.pr-replay", wrong.length > 1 ? `Play ${wrong.length > 10 ? "these ten" : wrong.length > 2 ? `these ${wrong.length}` : "both"} again` : "Play it again", () => playAgain(wrong.slice(0, 10))),
-      shown1 ? null : wrong.length ? list(wrong.slice(0, 10).filter((e) => !shows.includes(e))) : h("p.soft", lean ? "No single answer was marked as a mistake. How often you do it is what to work on: see above." : `${flawless(graded, graded < run.all.length)} ${graded ? "Try a harder drill" : "Try another drill"} or the endless mix.`)),
+      shown1 ? null : wrong.length ? list(wrong.slice(0, 10).filter((e) => !shows.includes(e))) : h("p.soft", onlyBig ? NO_MARK : lean ? "No single answer was marked as a mistake. How often you do it is what to work on: see above." : `${flawless(graded, graded < run.all.length)} ${graded ? "Try a harder drill" : "Try another drill"} or the endless mix.`)),
       missed.length > 0 && h("div.stackv.pr-askmiss", h("h2", missed.length > 1 ? "Range questions you missed" : "The range question you missed"), missed.slice(0, 12).map((e) => h("p", h("b", e.q.title), ". ", h("span.soft", e.q.ask), " ", e.q.after[0]))), narrow && byDrill, narrow && notes.length > 0 && h("div.stackv.pr-notes", notes));
     if (mode === "daily") {
       const more = date === day() && store.get("meta", "daily")?.todo?.length;
@@ -2139,7 +2163,7 @@ function picker(el) {
     return line(d.name, d.error || [d.id === "open" && onlySure() ? "Everyone folds to you. Raise or fold." : d.blurb, sureSays(d.sure || "all")].filter(Boolean).join(" "), s !== null && h("span.pr-score.num", ring(s / 100, String(s), { cls: lean ? "warn" : skillTone(s, l.length), label: `Score ${s} out of 100` }), h("small", lean ? leanWord(lean) : plural(l.length, "spot"))), () => play(d), extra);
   };
   // Two stored flops for the same hand: only where Practice deals such flops, and not for somebody new, whose hands have to be clear ones.
-  const pairs = () => (!noFlops() && !narrow() ? [pairDrill()] : []);
+  const pairs = () => (!noFlops() && !narrow() ? [pairDrill(), betPairDrill()] : []);
 
   const endlessWords = h("span");
   const sayEndless = () => fill(endlessWords, hardness() === "hard" ? `Hard hands${{ pre: " before the flop", post: " after the flop" }[choice()] || ""}, with a score of their own.` : narrow() ? `Hands of your step, one after another.${{ pre: " Only before the flop.", post: " Only after the flop." }[choice()] || ""}` : { pre: "Only decisions before the flop.", post: "Only flops, turns and rivers." }[choice()] || (all.length < 20 ? "Mixed spots, one after another. They adapt as you play." : "Mixed spots that lean on what you miss most."));

@@ -88,7 +88,7 @@ export function settle(el, tight = false) {
   const taken = [];
   const owns = seats.map((s) => [...s.querySelectorAll(".plate, .cards .card")].map(box).filter((r) => r.width));
   const near = (r, i) => Math.min(...owns[i].map((q) => far(r, q)));
-  seats.forEach((s, i) => s.querySelectorAll(".plate, .plate :is(.did, .pr-did), .cards .card").forEach((e) => taken.push({ r: box(e), seat: i, plate: e.matches(".plate"), word: e.matches(".did, .pr-did") })));
+  seats.forEach((s, i) => s.querySelectorAll(".plate, .plate :is(.did, .pr-did, .pr-after), .cards .card").forEach((e) => taken.push({ r: box(e), seat: i, plate: e.matches(".plate"), word: e.matches(".did, .pr-did, .pr-after") })));
   // A long pot beside five cards on the small table under an answer: both a little smaller, in the middle.
   const middle = el.querySelector(".middle");
   middle?.classList.remove("snug");
@@ -151,7 +151,7 @@ export function settle(el, tight = false) {
     // The button lies on the rim of its own plate: there only the writing counts. The word of an action is gone a step later, so it does not push the button away:
     // "Fold" over the small blind did, across the whole seat of the dealer.
     const others = taken.filter((t) => t.r.width && !(button && (t.word || (t.plate && t.seat === seat))));
-    if (button) seats[seat].querySelectorAll(".plate > b, .plate > span:not(.did, .pr-did)").forEach((t) => others.push({ r: textOf(t) }));
+    if (button) seats[seat].querySelectorAll(".plate > b, .plate > span:not(.did, .pr-did, .pr-after)").forEach((t) => others.push({ r: textOf(t) }));
     const free = (q, by, pad = true) => within(q, Math.min(by, 0.5)) && !others.some((t) => (pad || !t.pad) && hits(q, t.r, by));
     const find = () => {
       let r = box(e);
@@ -245,6 +245,9 @@ export function pokerTable(d, { reveal = {}, deal = false, places = false, num =
   const me = d.hero.seat;
   const el = h("div.felt", { class: `${places ? "places " : ""}n${n}${n > 6 ? " full" : ""}${d.board.length > 4 ? " five" : ""}${deal ? " fresh" : ""}`, role: "img", "aria-label": `Poker table. Pot ${num(d.pot)}${num === bb ? " big blinds" : ""}.` }, tableTop());
   const back = () => card(0, { back: true, small: true });
+  // With several players in, who still acts after the player decides as much as the price: it stands at the seat.
+  const node = d.acts?.length && !d.did && d.multi?.node;
+  const after = node && node.live.length > 2 ? node.behind.map((q) => node.from.names[q]) : [];
   d.seats.forEach((s, i) => {
     // Seats run clockwise from the player, who sits at the bottom.
     const [px, py] = place((i - me + n) % n, n);
@@ -253,7 +256,7 @@ export function pokerTable(d, { reveal = {}, deal = false, places = false, num =
     el.append(h("div.seat", { class: `${hero ? "hero" : py < 15 ? "top" : ""} ${px > 60 ? "right" : px < 40 ? "left" : ""} ${live ? "" : "out"} ${live && s.stack < 0.01 ? "allin" : ""} ${hero && d.acts?.length && !d.did ? "asks" : ""}`, style: { left: px + "%", top: py + "%" } },
       hero ? h("span.cards.mine", d.hero.cards.map((c, k) => (deal ? h("span.deal", { style: { "--i": k } }, card(c)) : card(c))))
         : live ? h("span.cards.theirs", reveal[i] ? reveal[i].map((c) => card(c, { small: true })) : [back(), back()]) : places ? h("span.cards.theirs.gone", back(), back()) : null,
-      h("span.plate", h("b", s.name), h("span.stk", s.folded ? "folded" : s.stack < 0.01 ? "all-in" : num(s.stack))),
+      h("span.plate", h("b", s.name), h("span.stk", s.folded ? "folded" : s.stack < 0.01 ? "all-in" : num(s.stack)), !hero && live && after.includes(s.name) && h("span.pr-after", "after you")),
       s.button && h("span.button", { title: "Dealer button" }, "D")));
     if (s.bet > 0) el.append(h("div.bet", { "data-seat": i, class: `${num(s.bet).length > 4 ? "long " : ""}${hero ? "me" : ""}` }, chipsOf(s.bet, num), h("b", num(s.bet))));
   });

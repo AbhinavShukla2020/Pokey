@@ -49,7 +49,7 @@ export function sideOf(d) {
 /** Everything a player can see in the own cards on a flop. */
 export const seenAs = (cards, board) => ((r) => `${r.cat}|${r.group}|${r.text}|${r.draws.map((x) => x.text).sort().join()}`)(read(cards, board));
 /** A decision of the stored flop with another hand in it. */
-function hold(d, c) {
+export function hold(d, c) {
   const q = d.view.at(c);
   const t = sum(q.freq) || 1;
   return { ...d, hero: { ...d.hero, cards: [...COMBOS[c]].reverse() }, freq: q.freq.map((x) => x / t), ev: q.ev, meet: undefined, eq: undefined };
@@ -79,7 +79,7 @@ export function shares(x, y) {
 /** Limits for the words. `most`: a reason is the one reason when it makes up so much of the difference; `least`: and is worth so much of the pot. */
 export const SAY = { most: 0.55, least: 0.05, made: 0.08, alike: 0.06, folds: 0.12 };
 const PART = [[0.62, "most"], [0.44, "about half"], [0.29, "about a third"], [0.2, "about a quarter"], [0.12, "few"], [0, "almost none"]];
-const part = (x) => PART.find(([v]) => x >= v)[1];
+export const part = (x) => PART.find(([v]) => x >= v)[1];
 export const boardName = (b) => b.slice(0, 3).map(rank).sort((p, q) => q - p).map((r) => face(r * 4)).join("-");
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 /** "bets" or "raises": what the other player did. */
@@ -225,7 +225,7 @@ async function dealt(A, ca, B, cb, n, random) {
   return out;
 }
 /** The hand after the change of suits that turns one board into the other; `want` where it is known. */
-function suitsAs(from, to, hand, want) {
+export function suitsAs(from, to, hand, want) {
   const goal = String(parse(to).sort((p, q) => q - p));
   let got = null;
   recolour({ board: from, line: [], id: "" }, () => 0, (swap) => {
