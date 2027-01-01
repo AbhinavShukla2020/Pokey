@@ -28,7 +28,7 @@ import { goesOn, lessonOf, lowGame, storyOf } from "./hand-line.js";
 import { JUDGEMENT, isLive } from "./low-stakes.js";
 import { blinds } from "./table-money.js";
 import { boardName as ranksOf, pairDrill } from "./flop-pairs.js";
-import { handSum, oneThing, plan as planDay } from "./daily.js";
+import { MOST, handSum, oneThing, plan as planDay, roomFor } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { begin as beginWarm, rest as warmRest, tick as tickWarm, warmLeft, warmPlan } from "./warmup.js";
 import { current as playingLive } from "./notes.js";
@@ -859,7 +859,7 @@ function today(sessions = store.all("sessions"), found) {
   if (was?.day === day() && Array.isArray(was.todo)) return was;
   found ??= analyse(sessions);
   const due = dueCards(found).filter((c) => !isWide(c.attempt));
-  const { todo, why } = planDay({ ...profile(sessions, found), focus: focus()?.drill }, due, within(DRILLS), ALIKE, narrow() ? { asks: 0 } : {});
+  const { todo, why } = planDay({ ...profile(sessions, found), focus: focus()?.drill, room: Object.fromEntries(Object.keys(MOST).map((id) => [id, roomFor(id, sessions)])) }, due, within(DRILLS), ALIKE, narrow() ? { asks: 0 } : {});
   const past = [...(was?.past || []), ...(was?.done ? [{ day: was.day, done: was.done, right: was.right, work: was.work?.drill }] : [])].slice(-60);
   return { kind: "daily", day: day(), size: todo.length, todo, done: 0, right: 0, ticks: {}, why, repeats: todo.filter((x) => x.t === "card").length, past };
 }

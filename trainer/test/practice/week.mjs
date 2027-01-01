@@ -128,7 +128,7 @@ for (let day = 0; day < +DAYS; day++) {
     const found = L.analyse(sessions());
     const pr = D.profile(sessions(), found);
     const list = D.DRILLS.filter((d) => d.available !== false);
-    const { todo } = Y.plan({ ...pr, focus: N.focus()?.drill }, due(found).filter((c) => !D.isWide(c.attempt)), list, D.ALIKE);
+    const { todo } = Y.plan({ ...pr, focus: N.focus()?.drill, room: Object.fromEntries(Object.keys(Y.MOST).map((id) => [id, Y.roomFor(id, sessions())])) }, due(found).filter((c) => !D.isWide(c.attempt)), list, D.ALIKE);
     const b = back(run, todo.length);
     avoid = [];
     had();
