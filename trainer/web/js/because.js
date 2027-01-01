@@ -90,6 +90,15 @@ async function look(d, v) {
   const beats = (l) => per(l, (c) => lose.get(c));
   const eqOf = (l) => per(l, (c) => 1 - (their.get(c) ?? 0.5));
   const child = async (i) => (v.next(i) === "node" && d.tree?.has([...d.steps, i]) ? d.tree.node([...d.steps, i]) : null);
+  // What this very hand does when its bet or raise is raised: {fold: how often it lets go, vote: 1 a fold is right with all sets of ranges, -1 wrong with all, 0 not known}, or null.
+  const answer = async (n, i) => {
+    const up = n.acts.map((x, j) => j).filter((j) => isAggro(n.acts[j])).reduce((a, j) => (a < 0 || n.mix[j] > n.mix[a] ? j : a), -1);
+    if (up < 0 || n.next(up) !== "node" || !d.tree.has([...d.steps, i, up])) return null;
+    const again = await d.tree.node([...d.steps, i, up]);
+    const x = again.at(combo(...mine));
+    const f = foldAt(again);
+    return x && f >= 0 ? { fold: x.freq[f], vote: x.agree?.fold || 0 } : null;
+  };
   const out = { foe: d.seats.find((s, i) => !s.folded && i !== d.hero.seat)?.name || "The other player", equity: eqOf(theirs), beats: beats(theirs), river: d.street === 3, last: me === 1, bets: [], check: null };
   for (const [i, a] of d.acts.entries()) {
     out.bets[i] = null;
@@ -119,7 +128,7 @@ async function look(d, v) {
       worseFold: W(worse) ? W(part(worse, (q) => q[f] || 0)) / W(worse) : 0, called: fold < 0.99 ? (d.ev[i] - fold * d.pot) / (1 - fold) : null,
       stay, folds, all0: s0, folds0: f0, up: raise, calls: part(theirs, (q) => sum(n.acts.map((x, j) => (x.t === "c" ? q[j] || 0 : 0)))),
     };
-    out.bets[i] = { ...b, aim: aimOf(b) };
+    out.bets[i] = { ...b, aim: aimOf(b), ...(agreed(d) && raise.length && { back: await answer(n, i) }) };
   }
   out.range = d.eq?.range ?? null;
   const c = d.acts.findIndex((a) => a.t === "c");
@@ -318,7 +327,9 @@ export function because(d, i) {
   d.acts.forEach((a, j) => { const k = kindOf(a); if (kinds[k] === undefined || d.ev[j] > d.ev[kinds[k]]) kinds[k] = j; });
   const took = d.acts[i] || best;
   // What it is compared with: what the player did, or else the next best kind of action.
-  const alt = kindOf(took) !== kindOf(best) ? i : Object.keys(kinds).filter((k) => k !== kindOf(best)).map((k) => kinds[k]).sort((x, y) => d.ev[y] - d.ev[x])[0];
+  // Where only the play is graded and not its size (agree.js), a bet that is fine is weighed at its best size: a big one may cost far more than the betting itself.
+  const fine = agreed(d) && isAggro(took) && !isAggro(best) && ((g) => counts(g) && g.score === 100)(grade(d, i));
+  const alt = kindOf(took) !== kindOf(best) ? (fine ? kinds[kindOf(took)] : i) : Object.keys(kinds).filter((k) => k !== kindOf(best)).map((k) => kinds[k]).sort((x, y) => d.ev[y] - d.ev[x])[0];
   const stake = Math.max(1, d.toCall > 0 ? price(d).win : d.pot);
   const gap = alt === undefined ? 0 : d.ev[top] - d.ev[alt];
   const tell = margin(d) * stake;
@@ -358,7 +369,7 @@ export function because(d, i) {
   const line = gap > 0 && alt === i ? wrongLine(d, i) : margin(d); // the very line of grade(), or the text would call a choice good that is marked an inaccuracy
   const open = byRanges(d, gap / stake, alt);
   // By a hair the grade can count from another size than `gap` does: what is graded wrong is never called close here.
-  const called = alt === i && ((g) => counts(g) && g.score < 100)(grade(d, i));
+  const called = (alt === i || fine) && ((g) => counts(g) && g.score < 100)(grade(d, i));
   // Wrong only beside another size of the same idea, which is right: the two kinds of play may still be worth the same, and nothing speaks against that idea.
   const fit = called && m.bets[i] ? d.acts.map((_, j) => j).filter((j) => j !== i && kindOf(d.acts[j]) === kindOf(took) && d.ev[j] > d.ev[i] && m.bets[j] && ((g) => counts(g) && g.score === 100)(grade(d, j))).sort((x, y) => d.ev[y] - d.ev[x])[0] : undefined;
   const late = open && (d.street > 1 || agreed(d)); // too much to call it close
