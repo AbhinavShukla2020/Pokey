@@ -987,7 +987,7 @@ async function postflopDeal(what, opt) {
   let want = first ? true : opt.tells || (what.sides && !what.clear) ? null : picks || opt.hard || Math.random() >= (aim ? Math.min(closeShare(opt), opt.level > 2.5 ? 0.1 : 0.15) : closeShare(opt));
   // A few close ones are dealt on purpose, and on a flop nearly all of those ask nothing: there more than half of them make room for others.
   const asks = !opt.tells && !what.sides && !picks && !opt.clear && (!hands || id === "draws");
-  if (want === false && asks && Math.max(...plan.street) === 1 && Math.random() > 2 * FINE) want = true;
+  if (want === false && asks && !byVotes(id) && Math.max(...plan.street) === 1 && Math.random() > 2 * FINE) want = true;
   if (aim && (!want || first)) aim = "live";
   let [barren, lone] = [0, 0]; // places without any such hand, as shares of how many it takes to give up: a flop costs little to look at, a turn a solve
   let loose = false;
