@@ -2287,7 +2287,7 @@ function builder(onDone, onCancel) {
   })));
   const spec = () => {
     const pre = s.street === "preflop";
-    const o = { name: s.name, street: s.street, hero: s.hero, villain: s.villain, hands: s.hands, difficulty: s.difficulty, stacks: s.stacks, seats: s.seats > 6 ? s.seats : undefined, ...(pre ? { spots: s.spots } : { pot: s.pot, texture: s.texture, facing: s.facing }) };
+    const o = { name: s.name, street: s.street, hero: s.hero, villain: s.villain, hands: s.hands, difficulty: s.difficulty, stacks: s.street === "preflop" ? undefined : s.stacks, seats: s.seats > 6 ? s.seats : undefined, ...(pre ? { spots: s.spots } : { pot: s.pot, texture: s.texture, facing: s.facing }) };
     return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== "" && v.length !== 0));
   };
   const check = () => {
@@ -2309,13 +2309,13 @@ function builder(onDone, onCancel) {
       (onlySure() || bigNow()) && h("div.pr-field", h("span", "Players at the table"), seg([[6, "6"], [7, "7"], [8, "8"]], table(), (v) => ((s.seats = v), paint()), "Players at the table")),
       many("You sit in", "hero", seats), many("Against", "villain", seats),
       s.street === "preflop" ? [
-        many("Situation", "spots", [["rfi", "First in"], ["vs_open", "Facing an open"], ["vs_3bet", "Facing a 3-bet"], ["vs_4bet", "Facing a 4-bet"], ["bvb", "Blind vs blind"]]),
+        many("Situation", "spots", [["rfi", "First in"], ["vs_open", "Facing an open"], ["vs_3bet", "Facing a 3-bet"]]),
       ] : [
         many("Pot", "pot", [["raised", "Raised"], ["3bet", "3-bet"], ["4bet", "4-bet"], ["limped", "Limped"]]),
         many("Flop", "texture", [["ace_high", "Ace-high"], ["low", "Low"], ["paired", "Paired"], ["connected", "Connected"], ["monotone", "One suit"], ["two_tone", "Two suits"], ["rainbow", "Three suits"]]),
         h("div.pr-field", h("span", "You face"), seg([["any", "Anything"], ["check", "No bet"], ["bet", "A bet"], ["raise", "A raise"]], s.facing || "any", (v) => ((s.facing = v), check()), "You face")),
       ],
-      many("Stacks", "stacks", [[100, "100 bb"], [150, "150 bb"], [60, "60 bb"], [40, "40 bb"], [20, "20 bb"]]),
+      s.street !== "preflop" && many("Stacks", "stacks", [[100, "100 bb"], [150, "150 bb"], [60, "60 bb"], [40, "40 bb"], [20, "20 bb"]]),
       input("Hands, if only some", "hands", s.street === "preflop" ? "77-22, A5s-A2s, suited connectors" : "draws, top pairs, QQ+", (x) => x.split(",").map((y) => y.trim()).filter(Boolean)),
       h("div.pr-field", h("span", "Difficulty"), seg([[0, "Adapts"], [1, "Easy"], [2, "Normal"], [3, "Hard"]], s.difficulty || 0, (v) => (s.difficulty = v || undefined), "Difficulty")));
     check();

@@ -21,7 +21,7 @@ test("every lesson is on the path once, says what it is for and how long it take
     assert.ok(l.can && !/[.]$/.test(l.can), l.id);
     assert.ok(minutes(l) >= 3 && minutes(l) <= 15, `${l.id} ${minutes(l)}`);
     assert.ok(l.checks.length >= 3 && l.checks.every((c) => c.solver || (c.a[c.ok] && c.why)), l.id);
-    assert.ok(l.prove || l.id === "adjust", `${l.id} needs something to prove`);
+    assert.ok(l.prove || ["adjust", "limped"].includes(l.id), `${l.id} needs something to prove`);
   }
 });
 

@@ -4,12 +4,12 @@ import { mixSaid, nearly, openOf, openSay, turnedSay } from "./close-opens.js";
 import { PLAYERS } from "./low-players.js";
 import { HONEST, never } from "./honest.js";
 import { worthWords } from "./defend.js";
-import { levelOf, needsPlay, sayUp, threeBetOf } from "./bb-exact.js";
+import { levelOf, needsPlay, recordsFor, sayUp, threeBetOf } from "./bb-exact.js";
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
 import { sizeMark } from "./size-mark.js";
-import { SEVERAL_SAY, severalIn } from "./trust.js";
-import { deepOnes, isHint, isSeveral, isShut, ROUGH, byPrice, kindOf, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin, wrongLine, rangesSay, lateOpen, roughSizes, SIZES_SAY, turnDoubt, unagreed, isLate } from "./model.js";
+import { SEVERAL_SAY, severalIn, aloneSay } from "./trust.js";
+import { deepOnes, isHint, isSeveral, isShut, ROUGH, byPrice, kindOf, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin, wrongLine, rangesSay, lateOpen, roughSizes, SIZES_SAY, turnDoubt, unagreed, isLate, aloneOf } from "./model.js";
 import { crowdFacts, crowdView, markLine, openLine, replies, roughOf } from "./tutor-crowd.js";
 import { unit } from "./setup.js";
 import { moneyLine, seatLine } from "./tutor-units.js";
@@ -196,6 +196,9 @@ export function roughness(d) {
   }
   if (!line) return "";
   if (severalIn(line, pre?.players || d.entry?.players)) return SEVERAL_SAY;
+  const alone = aloneOf({ ...d, line, ...(!d.seats && d.entry?.players && { seats: { length: d.entry.players }, stackSize: d.entry.stack }) });
+  if (alone === "three" && !d.hero?.cards && !d.c && recordsFor(line, pre?.players || d.entry?.players || 6, [pre?.stack ?? d.entry?.stack ?? 100].flat())) return "Only the hands that we measured one by one are graded here. For the others the chart is a rough guide.";
+  if (alone) return aloneSay(alone);
   if (ups >= 2) return "Rougher than usual: it is not settled whether the charts go on with too many hands after a 3-bet.";
   if (line.includes("c")) return "Rougher than usual: the small blind limps far more in the charts than in other solvers, so how to answer it is less sure.";
   return "";

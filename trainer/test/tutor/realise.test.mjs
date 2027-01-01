@@ -91,6 +91,6 @@ test("the step from the picture: A6s in the small blind against a 3-bet", async 
   const walk = await readFile(new URL("../../web/js/tutor-walk.js", import.meta.url), "utf8");
   assert.ok(walk.indexOf("rough: roughLine(q)") > 0, "the walk puts it first");
   const { exactWords } = await load("tutor-spotcard.js");
-  assert.match(exactWords(pack(d)), /it is not settled whether the charts go on with too many hands after a 3-bet/);
+  assert.match(exactWords(pack(d)), /Blind against blind before the flop, our charts are only a rough guide/);
   assert.equal(typeof roughLine, "function");
 });

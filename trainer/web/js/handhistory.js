@@ -122,7 +122,7 @@ export function dropHands(keys) {
 }
 /** A grade as a round mark with its word. */
 const badge = (g, on = "") => h("span.hh-badge", { class: toneOf(g) }, h("i", icon(markOf(g))), on ? on + labelOf(g).toLowerCase() : labelOf(g));
-const gradeTop = (g, u = writer(0), { loss } = g) => h("div.hh-grade", { class: toneOf(g) }, h("i", icon(markOf(g))), h("b", labelOf(g)), !counts(g) && h("span", g.under ? `a ${g.under} is right, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and which size is right cannot be told well enough` : g.anySize ? "which size is best cannot be told here" : g.led ? "after this turn it is not sure enough who holds what on the river" : g.thin ? "the solver does this too seldom to call it right, and it loses too little to call it wrong" : g.lost || g.tied || g.deep || g.near !== undefined ? "it does not count for or against you" : "the solver's own answer is in doubt here"), loss >= 0.005 && h("span", `costs about ${u.say(loss)}`));
+const gradeTop = (g, u = writer(0), { loss } = g) => h("div.hh-grade", { class: toneOf(g) }, h("i", icon(markOf(g))), h("b", labelOf(g)), !counts(g) && h("span", g.under ? `a ${g.under} is right, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and which size is right cannot be told well enough` : g.anySize ? "which size is best cannot be told here" : g.led ? "after this turn it is not sure enough who holds what on the river" : g.thin ? "the solver does this too seldom to call it right, and it loses too little to call it wrong" : g.lost || g.tied || g.deep || g.near !== undefined ? "it does not count for or against you" : g.several || g.alone ? "our charts are only a rough guide here" : "the solver's own answer is in doubt here"), loss >= 0.005 && h("span", `costs about ${u.say(loss)}`));
 const tiny = (cs) => h("span.hh-tiny", { role: "img", "aria-label": prettyAll(cs) }, cs.map((c) => h("i", { class: "s-" + "cdhs"[c & 3], "aria-hidden": "true" }, face(c))));
 /** What the hand brought, in money. The solver's small blind is half the big one; just the blinds are told as this table posts them ($2 at $2/$5). */
 const cash = (u, x) => (u.whole && [0.5, 1.5].includes(Math.abs(x)) ? u.chips(x) : u.say(x));
@@ -424,7 +424,7 @@ function preBlock(hand, x, jump) {
     .then((k) => k && fill(drill, h("button.btn.small", { type: "button", title: k.name, onclick: () => go("practice", { drill: k.id }) }, "Practise this")));
   return h("div.stackv.judged", title,
     gradeTop(x.grade, u), h("p", u.text(`You ${{ f: "folded", c: "called", x: "checked", r: `raised to ${bb(did.to || 0)}` }[did.t]}. ${d.freq.words ? turnedSay(openOf(d)) : `The solver ${often(d.freq[x.chosen])} with this hand.`}`)), because(x.said, u, amountsOf(d)),
-    d.openLimp && h("p.soft", OPEN_LIMP),
+    d.openLimp && counts(x.grade) && h("p.soft", OPEN_LIMP),
     d.view.seats[d.view.seat].reach[classOf(...hand.cards)] < 0.02 && h("p.soft", "The solver almost never gets here with this hand, so read this as a guess."),
     mixBars(d.acts, d.freq, { own: u, chosen: x.chosen, ev: settings().showEv ? d.ev : undefined }),
     x.doubt && h("p.soft", x.doubt),

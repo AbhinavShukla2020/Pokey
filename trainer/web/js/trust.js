@@ -10,13 +10,15 @@
 //                                              large cost; with the big blind's call it is 0.7 to 1.2% (27 December, bot/eval/pot-trust.md; the button's raise by the usual
 //                                              rule, the three earlier seats' by EARLY in menu.js)
 //   limpers, a raise and a call                not graded at all (severalIn below): trainings of our own solver disagree too often there (bot/eval/PREFLOP-AGREE.md)
+//   the small blind first in, blind against   not graded at all (aloneIn below), for the same reason (bot/eval/PREFLOP-ALONE.md)
+//   blind, other 3-bets, 4-bets, a table of two
 //   big opens                                  rare in training, single hands out of order
 //   three or more players after the flop       2 to 8% of the pot off
 //     three-way flops solved for a few minutes are about 2 to 3% of the pot off in flop play alone, measured on three flops
 //     on the flops that passed a test of their own big mistakes are marked all the same (trainer/three-flops.mjs): a drill of its own, only with every kind of spot, and not in any score
 //     the stored three-player rivers: with other starting ranges 3% of the grades turn, twice what is allowed below (bot/eval/THREE-SURE.md)
 //   turns and rivers                           by parts, see LATE_PARTS below
-//   stacks other than 100 bb                   not measured
+//   stacks other than 100 bb                   before the flop not graded (aloneIn below), after it not measured
 // What stays: opens before the small blind, the big blind's answer to one raise, two-player pots after the big blind's call, and the button against a blind's 3-bet.
 //
 // At seven and eight seats the same spots count once the extra first seats have folded: what is left has the very same charts and
@@ -97,6 +99,58 @@ export function otherSize(line, n = 6, stack = 100) {
 export const severalIn = (line, n = 6) => Array.isArray(line) && n > 2 && line.some((t) => /^c/i.test(t)) && line.findIndex((t) => t !== "f") !== n - 2;
 export const SEVERAL_SAY = "With a limper or a caller in the pot before the flop, our charts are only a rough guide. Trained again, our solver often answers differently. So nothing is graded here.";
 export const SEVERAL_SHUT = "Closed for now. With a limper or a caller in the pot, we do not know the right play well enough before the flop to grade yours.";
+/**
+ * Before the flop: does a grade rest on our chart alone where other trainings answer too differently (bot/eval/PREFLOP-ALONE.md: 4 to 7% of the grades that the others agreed on turned with one more, allowed is 1.5%)? Gives the kind, or null:
+ *   depth   the chart for 20, 40 or 200 bb is read, which the engine does below 66 and above 140 bb. What counts is what the player to act can win or lose
+ *   two     a table of two
+ *   small   folded to the small blind
+ *   blinds  the small blind limped or went all-in, or raised and there is more than that raise. The answer to the raise alone had no grade before (againstSmallBlind in bb-exact.js)
+ *   three   the raiser against a 3-bet, but for the two lines of checkedThree(). Hands measured by themselves keep their grade (aloneOf in model.js)
+ *   cold    a raise and a 3-bet, and the player is not in the pot yet
+ *   four    raised three times or more
+ * `stack`: one for all, or a list by seat. Limpers and callers are for severalIn(), which is asked first.
+ */
+export function aloneIn(line, n = 6, stack = 100) {
+  if (!Array.isArray(line)) return null;
+  const at = (i) => (n === 2 ? 1 - i : (i + 2) % n); // the seat that acts as number i
+  const [out, done, acted] = [new Set(), new Set(), new Set()]; // folded, all-in, had a turn
+  let queue = Array.from({ length: n }, (_, i) => i);
+  let ups = 0;
+  for (const t of line.map(String)) {
+    const p = queue.shift();
+    if (p === undefined) return null;
+    acted.add(p);
+    if (t === "f") out.add(p);
+    if (t === "a") done.add(p);
+    if (/^[raR]/.test(t)) {
+      ups++;
+      queue = Array.from({ length: n - 1 }, (_, i) => (p + 1 + i) % n).filter((q) => !out.has(q) && !done.has(q));
+    }
+  }
+  const me = queue[0];
+  if (me === undefined) return null;
+  const has = (i) => (Array.isArray(stack) ? stack[at(i)] ?? 100 : stack);
+  const deep = Math.min(has(me), Math.max(...Array.from({ length: n }, (_, i) => i).filter((i) => i !== me && !out.has(i)).map(has)));
+  if (deep <= 65 || deep > 140) return "depth";
+  if (n === 2) return "two";
+  const first = line.findIndex((t) => t !== "f");
+  if (first < 0) return me === n - 2 ? "small" : null;
+  if (first === n - 2) return line.length === n - 1 && /^[rR]/.test(line[first]) ? null : "blinds";
+  return ups < 2 ? null : ups > 2 ? "four" : !acted.has(me) ? "cold" : checkedThree(line, n, Math.abs(deep - 100) <= 0.5 ? 100 : deep) ? null : "three";
+}
+const WHERE = {
+  depth: "With stacks much shorter or deeper than 100 big blinds", two: "At a table of two before the flop", small: "For the small blind when everybody folds to it", blinds: "Blind against blind before the flop",
+  three: "Against this 3-bet before the flop", cold: "With a raise and a 3-bet in front of you", four: "After a 4-bet before the flop",
+};
+/** Said where such a decision is shown, before "so this does not count", and on a drill that is closed. */
+export const aloneSay = (kind) => `${WHERE[kind]}, our charts are only a rough guide. Trained again, our solver often answers differently. So nothing is graded here.`;
+export const aloneShort = (kind) => `${WHERE[kind]} our charts are only a rough guide, so this`;
+export const aloneShut = (kind) => `Closed for now. ${WHERE[kind]}, we do not know the right play well enough to grade yours.`;
+/** A line of the lists in seats.js that a drill may deal at 100 bb. Left out too: the cutoff against the button's 3-bet, where only single hands were measured and have a grade. */
+export const canGrade = (line, n = 6) => {
+  const l = asSix(line, n);
+  return !severalIn(line, n) && !(l?.length === 5 && /^[rR]/.test(l[4]) && l.slice(0, 4).every((t) => t === "f")) && !aloneIn(line, n);
+};
 /** A line at a table of `n` as six seats see it, or null when a seat that six do not have is still to act or did more than fold. */
 export function asSix(line, n) {
   const extra = n - 6;
