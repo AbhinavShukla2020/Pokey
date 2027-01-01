@@ -529,8 +529,8 @@ function reraised(d) {
   const how = /^\d-bet/.exec(last?.says || "");
   return how ? `${last.who} ${how[0]}. ` : "";
 }
-/** The short story above the table: what happened on this street, or who raised before the flop. */
-function story(d) {
+/** The short story above the table: what happened on this street, or who raised before the flop. One line, also on a narrow phone. */
+export function story(d) {
   const lines = linesOf(d);
   let from = lines.length;
   while (from > 0 && !/^(Flop|Turn|River) /.test(lines[from - 1])) from--;
@@ -546,9 +546,9 @@ function story(d) {
     }
     return said.slice(-3).map((x) => (x.who.length > 1 ? `${x.who.slice(0, -1).join(", ")} and ${x.who.at(-1)} ${x.says.replace(/s$/, "")}` : `${x.who[0]} ${x.says}`)).join(", ");
   }
-  // In a pot reraised before the flop, who did it comes first: all else follows from that. A check in front of a bet makes room for it.
+  // In a pot reraised before the flop, who did it comes first: all else follows from that. Then only the last play has room: the bets before it lie on the table.
   const big = d.street && reraised(d);
-  if (now.length) return big + unit().text((big && now.length > 1 && / checks$/.test(now.at(-2)) ? now.slice(-1) : now.slice(-3)).join(", "));
+  if (now.length) return big + unit().text(now.slice(big ? -1 : -3).join(", "));
   if (d.street) return big + `${STREETS[d.street]}, you act first`;
   return lines.length ? "Folded to you" : "You act first";
 }
