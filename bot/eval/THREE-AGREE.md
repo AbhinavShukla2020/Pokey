@@ -75,7 +75,8 @@ For a test of 12 fresh rivers with five voters and two judges that is 84 solves,
 **No solves, no new grades, nothing dealt by itself.** Of the trust rule these rivers meet the third point, and only facing a bet; they miss the second even in the count that flatters.
 
 **What would change it:** the blinds' calls with a caller in front settled hand by hand on solved flops, as `bb-exact` did for one raise; first the big blind after "button raises, small blind calls". Then count again with `paper.mjs`.
-If the sources come under about 25% apart there, a test is worth its time, of this form, fixed now:
+What that takes is in `THREE-CALLS.md`, which also puts the distance to reach at 20% and not 25%, by the count that leaves our flop play as it is.
+If the sources come under that, a test is worth its time, of this form, fixed now:
 
 - **Pots:** button raise and both blinds call; cutoff raise, button and big blind call. **Boards:** 12 fresh flops by their share of all flops, one turn and one river each, none of Kd8c5h, 9s8s6d in any suits.
 - **Voters:** app, `long`, `dec23`, `s102`, `s103`. **Judges:** `next`, GTOpen's ranges (not yet read for these pots), and our own ranges with four times the rounds and another seed from the flop on. Every set plays its own flop and turn.
