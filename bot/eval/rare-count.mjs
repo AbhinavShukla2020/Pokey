@@ -8,7 +8,7 @@ const LARGE = 0.025;
 /** Every mark of every hand: [{place, flop, street, h, kind, mark, ref: {A: false|true|null}, large}]. `bad`: false by the truth of SIZE-LATE.md; null: that solution cannot say. */
 export function marks(out) {
   const by = new Map();
-  for (const f of fs.readdirSync(out).filter((x) => /^(fine|app|long|dec23|s102|s103)\.\d+\.jsonl$/.test(x)).sort()) for (const l of fs.readFileSync(path.join(out, f), "utf8").trim().split("\n").filter(Boolean)) {
+  for (const f of fs.readdirSync(out).filter((x) => /^(fine|A|app|long|dec23|s102|s103)\.\d+\.jsonl$/.test(x)).sort()) for (const l of fs.readFileSync(path.join(out, f), "utf8").trim().split("\n").filter(Boolean)) {
     const r = JSON.parse(l);
     const x = by.get(r.place) || by.set(r.place, { place: r.place, refs: {} }).get(r.place);
     if (r.hands) x.hands = r.hands;

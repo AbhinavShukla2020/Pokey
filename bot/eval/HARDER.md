@@ -95,7 +95,7 @@ For the other charts there is no limit of before on turns and rivers of these po
 In at least one of them: 151 rare hands and 124 others. A is not touched: it has our own ranges, and no hand was missing.
 Places where the judged hand was there do not stay either. What was dropped at the start of a turn is 0.03 to 0.08% of a range in the middle and 0.42% at most. With some 100 bb behind, that can move a value by up to 0.03 to 0.4 bb directly, and the rest of the play shifts with it: too little for most large marks, enough to turn a close one (the line is 0.5% of the pot).
 
-**What was known.** A, and B with the fault, had been counted for both groups before the fault was told. Of the other charts nothing was read but the numbers of missing hands. That count already says "not as they are": by point 3, since A and B cannot say anything on 13 to 15% of the marks (limit 5%; the finer solve hardly goes there). Point 1 and 2 hold under A and B. The device's search fails point 1 by a little (0.32% large under A, 0.37 under B, limit 0.3).
+**What was known.** A, and B with the fault, had been counted for both groups before the fault was told. Of the other charts nothing was read but the numbers of missing hands. That count already says "not as they are": by point 3, since A and B cannot say anything on 13 to 15% of the marks (limit 5%; the finer solve hardly goes there). Point 1 misses by a little as well: large is 0.32% under A and 0.42% under B (3 and 4 marks), limit 0.3; false is far inside (0.32 +- 0.24 and 0.42 +- 0.26%). Point 2 holds under A and B. (A first version of this paragraph said that point 1 holds; that was wrong.) The device's search fails point 1 by a little (0.32% large under A, 0.37 under B, limit 0.3).
 So what is left to find out is which rare hands A, B and all four charts confirm.
 
 **What is solved again**, in a new folder (`rare-check-2-2027-01-01`), the old one stays as it is: the 330 places with a rare hand by all four charts, and B on the 100 rivers among them.
@@ -103,3 +103,15 @@ So what is left to find out is which rare hands A, B and all four charts confirm
 The rule for what stays is as it was: confirmed in every mark by A, B and all four charts; who cannot say does not confirm.
 
 **What the charts cannot show.** Each hand plays the flop as in our own solution, only the hands dealt are another chart's. That makes the other ranges more like ours when the turn comes (in 3-bet pots 33% apart by this count, 43% in truth). So a miss counts in full, and a pass is a pass of the easier test.
+
+# The other hands of the list
+
+Written January 1, 2027, before any of these was solved again. Why: of 467 ordinary hands of the list A called 2.06% (+- 0.48) of the marks false, all of them large; the limit is 1.5 and 0.3%. They are dealt today.
+
+**All** hands of the list that were not in the check above are held against A (`rare-check.mjs rest`, then `solve .. A`): our ranges, twice the sizes, a closer goal.
+
+- **A mark that A calls false: the hand is not dealt any more.** One is enough, whether it is large or not. No limit has to be met for that: it only takes hands away.
+- **Where A cannot say** (it goes that way under 1% of the time, or lacks the hand): in every test so far such a mark was *unknown*, counted beside the false ones and never as false or as true. `SIZE-LATE.md` allowed 5% of it and had 5.4 to 8.9% for the play. `late-pack.mjs check` kept such hands. It is no sign against a hand: the finer solve bets
+  another size there and seldom comes that way, so its play there is worked out less well. But "checked" may not be said of it. They are counted, and what becomes of them is a proposal, not done here.
+
+**What this does not prove.** The hands that stay agree with a finer solve *with our own ranges*. Nothing is said about other ranges before the flop or on the flop, about a finer turn in front of a river (B), about a fault that both solves share, or about bet sizes. And a hand that A confirms was picked out of many by A, so the next test will find a few false ones among them again.

@@ -1,6 +1,7 @@
 // Are the hands that go against their own kind (`rare` in the list of late-ready.js) graded as truly as the others of the list? Rule and limits: HARDER.md, "Are they true?"
 //   node bot/eval/rare-check.mjs draw OUT                        which hands: every rare one, and others with the same mix of pot, street and facing a bet or not. OUT/spots.json
-//   node bot/eval/rare-check.mjs solve OUT SHARE OF REFS [MAX]   REFS: fine (A, and B on rivers) or the name of a chart in OUT/ranges.json. One line for each place, to OUT/REFS.SHARE.jsonl; goes on where it stopped
+//   node bot/eval/rare-check.mjs rest OUT LIST DONE             every hand of LIST (an index.json) that is not in DONE/spots.json
+//   node bot/eval/rare-check.mjs solve OUT SHARE OF REFS [MAX]   REFS: fine (A, and B on rivers), A alone, or the name of a chart in OUT/ranges.json. One line for each place, to OUT/REFS.SHARE.jsonl; goes on where it stopped
 //   node bot/eval/rare-check.mjs count OUT
 // A: our ranges, about twice the bet sizes, a closer goal (FINE of size-late.mjs). B: rivers out of a turn solved that way. A chart: its ranges before the flop, each hand plays the flop as in our solution; our sizes, half our distance.
 import fs from "node:fs";
@@ -57,6 +58,24 @@ function draw() {
   fs.writeFileSync(file("spots.json"), JSON.stringify(order));
   console.table(n);
   console.log(`${rare.length} rare, ${rest.length} others, ${order.length} places`);
+}
+
+/** All the other hands of the list. */
+function rest() {
+  const been = new Set(JSON.parse(fs.readFileSync(path.join(a4, "spots.json"), "utf8")).flatMap((s) => s.hands.map((h) => h.name)));
+  const l = R.openList(JSON.parse(fs.readFileSync(a3, "utf8"))).filter((x) => !been.has(x.name));
+  const places = new Map();
+  for (const x of l) {
+    const k = placeOf(x);
+    if (!places.has(k)) places.set(k, { place: k, x: { f: x.f, p: x.p, steps: x.steps, n: x.n, at: x.at }, hands: [] });
+    places.get(k).hands.push({ c: x.c, g: "rest", name: x.name, id: x.ids[0], group: x.ids.join("+") });
+  }
+  const random = rng(SEED + 1);
+  const order = [...places.values()].map((x) => [random(), x]).sort((a, b) => a[0] - b[0]).map((y) => y[1]);
+  fs.mkdirSync(out, { recursive: true });
+  if (fs.existsSync(file("spots.json"))) throw new Error("drawn already");
+  fs.writeFileSync(file("spots.json"), JSON.stringify(order));
+  console.log(`${l.length} hands, ${order.length} places, ${order.filter((s) => streetOf(s.x) === 3).length} of them rivers`);
 }
 
 /* ---------- solving ---------- */
@@ -130,7 +149,8 @@ async function solve() {
   const seen = new Set(fs.readdirSync(out).filter((f) => f.startsWith(ref + ".") && f.endsWith(".jsonl")).flatMap((f) => read(file(f)).map((r) => r.place)));
   const only = process.env.ONLY === "rare"; // places with a rare hand, and of `fine` the rivers alone
   const spots = JSON.parse(fs.readFileSync(file("spots.json"), "utf8")).filter((s) => !only || (s.hands.some((h) => h.g === "rare") && (ref !== "fine" || streetOf(s.x) === 3)));
-  const charts = ref === "fine" ? null : JSON.parse(fs.readFileSync(file("ranges.json"), "utf8"));
+  const ownRanges = ref === "fine" || ref === "A";
+  const charts = ownRanges ? null : JSON.parse(fs.readFileSync(file("ranges.json"), "utf8"));
   await D.flopsIn;
   for (const [n, s] of spots.entries()) {
     if (n >= max || n % of !== share || seen.has(s.place)) continue;
@@ -140,7 +160,7 @@ async function solve() {
       const o = await ours(s);
       const cs = o.hands.map((h) => h.c);
       const [turn, river] = o.begins;
-      const rec = { place: s.place, refs: {}, ...(ref === "fine" && { hands: o.hands, acts: o.acts.length }) };
+      const rec = { place: s.place, refs: {}, ...(ownRanges && { hands: o.hands, acts: o.acts.length }) };
       /** What a river begins with after this turn, or null. */
       const behind = async (t) => {
         const w = await follow(t, o.first);
@@ -148,10 +168,10 @@ async function solve() {
         const card = river.board.at(-1);
         return (await t.node(w.slice(0, -1))).reachAfter(w.at(-1)).map((r) => r.map((x, c) => (COMBOS[c].includes(card) ? 0 : x)));
       };
-      if (ref === "fine") {
+      if (ownRanges) {
         const street = river ? "river" : "turn";
         rec.refs.A = await took(start(river || turn, (river || turn).reach, o.rake, Tree, FINE[street].sizes, FINE[street].how), o.acts, cs, FINE[street].how.target);
-        if (river) {
+        if (river && ref === "fine") {
           const t = start(turn, turn.reach, o.rake, Tree, FINE.turn.sizes, FINE.turn.how);
           const reach = (await t.node([])).exploit <= FINE.turn.how.target * 1.001 && (await behind(t));
           rec.refs.B = reach ? await took(start(river, lift(reach, river.reach), o.rake, Wide, FINE.river.sizes, FINE.river.how), o.acts, cs, FINE.river.how.target) : { lacks: "the turn" };
@@ -177,6 +197,6 @@ async function solve() {
   }
 }
 
-await { draw, solve, count: async () => (await import(new URL("rare-count.mjs", import.meta.url))).count(out) }[job]();
+await { draw, rest, solve, count: async () => (await import(new URL("rare-count.mjs", import.meta.url))).count(out) }[job]();
 await stopWorkers();
 process.exit(0);
