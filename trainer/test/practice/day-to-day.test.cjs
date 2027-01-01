@@ -13,7 +13,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   p.on("pageerror", (e) => errs.push(e.stack));
   await p.goto(url + "#practice");
   await p.waitForSelector(".pr-day");
-  // Yesterday: 26 of the 34 hands there are against a 3-bet.
+  // Yesterday: 26 of the 31 hands there are against a 3-bet.
   const had = await p.evaluate(async () => {
     const [D, M, S, T, B] = await Promise.all(["drills", "model", "store", "settings", "bb-exact"].map((f) => import(`/js/${f}.js`)));
     T.setSetting("coach", "ask"), T.setSetting("playOut", false), T.setSetting("setLength", 0);

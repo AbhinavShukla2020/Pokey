@@ -34,7 +34,7 @@ async function days(id, memory, level) {
   }
   return { most: Math.max(...count.values()), kinds: count.size };
 }
-test("facing a 3-bet only 34 hands are graded: over ten days they go round, and none is asked every day", async () => {
+test("facing a 3-bet only 31 hands are graded: over ten days they go round, and none is asked every day", async () => {
   const [was, now] = [await days("vs-3bet", false, 3), await days("vs-3bet", true, 3)];
   console.log("facing a 3-bet, 60 hands in ten days, without and with the memory:", was, now);
   assert.ok(was.most >= 5, `without it the same question comes ${was.most} times`);

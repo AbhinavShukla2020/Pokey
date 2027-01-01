@@ -1,5 +1,6 @@
 // The opener's answers to a 3-bet: writes web/data/vs-threebet.json from the measured marks, for js/bb-exact.js.
 //   node trainer/vs-threebet.mjs        reads bot/eval/vs-threebet-marks.tsv; the rule and how they were made: bot/eval/VS-THREEBET.md
+//   and bot/eval/vs-threebet-sets.tsv: a mark that another set of ranges contradicts is withdrawn (bot/eval/VS-THREEBET-SETS.md)
 // The marks belong to charts: every share in them must be that of the charts that are here, else nothing is written.
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -14,12 +15,15 @@ const FIRM = 1.4; // as in bb-exact.mjs: against the chart's own play a mark has
 const FEW = 5; // a pot with fewer clear calls or clear folds is graded, but not dealt
 const OFTEN = 10; // %: a hand the chart 4-bets so often is not dealt
 /** {pot: {hand: [mark, value, error, value again (bb-exact.js: the call with the charts' own play, not counted here), fold %, call %, 4-bet %, note]}} */
-export function readMarks(text) {
-  const [head, ...rows] = text.split("\n").filter((l) => l && !l.startsWith("#")).map((l) => l.split("\t"));
+export function readMarks(text, sets = "") {
+  const table = (s) => s.split("\n").filter((l) => l && !l.startsWith("#")).map((l) => l.split("\t"));
+  const [head, ...rows] = table(text);
+  const back = new Set(table(sets).filter((r) => r[3] === "yes").map((r) => r[0] + r[1]));
   const out = {};
   for (const r of rows) {
     const x = Object.fromEntries(head.map((n, i) => [n, r[i]]));
     const [f, c, up, v, e] = [x.chart_fold, x.chart_call, x.chart_4bet, x.call_value_bb, x.error_bb].map(Number);
+    if (back.has(x.pot + x.hand)) x.mark = "close";
     const just = x.mark !== "close" && up <= Math.max(f, c) && (x.mark === "call") !== c > f && Math.abs(v) < FIRM * e;
     (out[x.pot] ??= {})[x.hand] = [x.mark, v, e, v, f, c, up, ...(just ? ["borderline"] : [])];
   }
@@ -32,7 +36,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   install();
   globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
   const [{ openPrint }, { chartPreflop }, { className }] = await Promise.all(["seats", "engine", "cards"].map((f) => import(`./web/js/${f}.js`)));
-  const marks = readMarks(fs.readFileSync(new URL("../bot/eval/vs-threebet-marks.tsv", import.meta.url), "utf8"));
+  const marks = readMarks(...["marks", "sets"].map((n) => fs.readFileSync(new URL(`../bot/eval/vs-threebet-${n}.tsv`, import.meta.url), "utf8")));
   const bad = [];
   for (const p of POTS) {
     const pf = await chartPreflop(p.line, { players: 6, stack: 100 });
