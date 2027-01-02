@@ -183,4 +183,19 @@ In percent of the graded plays. Limits 1.5 turned, 0.3 large.
 **Where it comes from.** All sources let an open through about equally often (54 to 58% at UTG). They differ in what those behind do who do not fold. Against A9s at UTG ours 3-bets 20% of the time and calls in position 8%; `dec23` 27 and 6, `next` 23 and 8, GTOpen 30 and 2, and `s103` the other way, 16 and 8. At HJ and CO it is the same picture. Every 3-bet more costs most hands 2.5 bb where a call would have cost little.
 Hit are the hands in the middle: 77 to 99, A2s to A9s, 87s to T9s, K8s, K9s, ATo, KTo. At UTG `s103` turns about thirty weak folds besides, each by 0.01 to 0.08 bb.
 
-**Why no grade goes for this alone.** Who 3-bets more often does it with weaker hands; then our calls are worth more and we would fold less. This count knows neither, so it makes the harm of more 3-bets too large, by how much is not known. To settle it the pots behind a 3-bet and a call in position would have to be solved with these ranges (above: 840 solves for the calls alone).
+**Why this is no verdict** (the hands went all the same, see "The cut"). Who 3-bets more often does it with weaker hands; then our calls are worth more and we would fold less. This count knows neither, so it makes the harm of more 3-bets too large, by how much is not known. To settle it the pots behind a 3-bet and a call in position would have to be solved with these ranges (above: 840 solves for the calls alone).
+
+### The cut (January 1, decided after the result)
+
+No verdict, but a doubt, and the rule of this project is no grade rather than a doubtful one. So **every hand first in from CO, HJ and UTG goes that has a mark which any of the six sources turns in the count above, by any size**. The whole hand goes, for grades and for dealing. `call-sources/cut-opens.py` makes the list, `trainer/web/js/apart.js` has it. That the count overstates the harm of more 3-bets is accepted: it only takes away.
+
+| | Had a grade | Go | Stay | Of these raise / fold / both right |
+|---|---|---|---|---|
+| UTG | 163 | 75 | 88 | 14 / 69 / 5 |
+| HJ | 165 | 39 | 126 | 20 / 106 / 0 |
+| CO | 163 | 37 | 126 | 25 / 93 / 8 |
+
+- **What is left is not thereby passed.** It agrees with the same sources that chose it; that is no test. It stays "kept, not passed".
+- What is left is mostly plain: big pairs, big cards, clear folds. All 16 hard opens that Practice still has are the button's.
+- BTN is as before until its solves are there.
+- `cut-opens.py` needs the `ways.json` with the marks from before the cut (`bot/data/deep-runs/call-sources-2027-01-01/opens`); after it these hands have none left to turn.
