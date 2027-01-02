@@ -59,6 +59,8 @@ test("at a table of eight a drill of one's own deals its reliable part, and one 
   assert.match(D.validateSpec({ name: "x", seats: 8, street: "preflop", spots: ["vs_iso"] }).error, /^Closed for now\. With a limper/, "trained or not");
 });
 test("a stored hand from a rougher pot has look-alikes, though its drill deals none of that kind", async () => {
+  globalThis.pokeyOpeners = "on"; // flops of this 4-bet pot have no grades, and no such hand comes back for now (shutPot in menu.js)
+  after(() => delete globalThis.pokeyOpeners);
   const f = (await D.replay({ k: "btn-bb4-Kd8c5h|", c: [51, 47], p: "BB", d: "full-hand", s: 1 }));
   const a = { ...M.attempt(f, 0), t: 1 };
   assert.ok(!D.isSure(a));

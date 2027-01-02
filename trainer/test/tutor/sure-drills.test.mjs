@@ -45,7 +45,8 @@ test("plans and looks back name sure drills, a goal of the player's own is kept"
   assert.equal(own.topic, "four-bet");
   assert.equal(drill(own), "4bet-pots"); // the one of its two drills that practice deals
   const old = { ...at({}), steps: [{ id: "drill", kind: "drill", drill: "vs-open", goal: 10, min: 10 }] };
-  assert.match(outdated(old, { analysis: none, sessions: [], drills: list(), byName: byName() }) || "", /sure of/);
+  assert.match(outdated(old, { analysis: none, sessions: [], drills: list(), byName: byName(), shut: drills.closed() }) || "", /practice deals none of these spots for now/); // closed since 1 January 2027
+  assert.match(outdated({ ...old, steps: [{ ...old.steps[0], drill: "mw-bet" }] }, { analysis: none, sessions: [], drills: list(), byName: byName(), shut: drills.closed() }) || "", /sure of/);
   for (const t of TOPICS) {
     const l = { d: t.drills[0], g: "blunder", a: 0, f: [0, 100], acts: ["f", "c"], s: 0, t: 1, k: "pf|f f f r2.5 f", l: 1, c: [0, 5] };
     const r = lookBack([l], { drills: list() });
@@ -59,7 +60,7 @@ test("a quiz on an idea takes its sure drills, and one asked for by name is deal
     assert.equal(d.drill, "bb-defend");
   }
   assert.ok(!topic("threebet").drills.some((x) => SURE.has(x)));
-  assert.ok(["vs-open", "squeeze"].includes((await quiz.make("threebet", [])).d.drill));
+  assert.ok(SURE.has((await quiz.make("threebet", [])).d.drill), "both of its drills are closed, so another one is asked");
   const { d } = await quiz.make("four-bet", []);
   assert.equal(d.drill, "4bet-pots");
 });
