@@ -87,3 +87,62 @@ No limit here decides by itself. The coordinator does, with the count.
 | Preflop ranges under the flops | **stay ours.** All stored flops were solved with our ranges. So a hand may be an open in the chart and be missing on our flops, or the other way round. Said in Study where one leads to the other |
 
 The last row is the largest inconsistency that remains. It ends only when the flops are solved again with TSolver's ranges, and for pots after a big blind's call these fit our rake badly (`TSOLVER-PRE.md`, part 4).
+
+---
+
+# Result of the count (January 1, 2027)
+
+Design and reader 73c42c40, committed before. Full output: `bot/data/deep-runs/call-sources-2027-01-01/tsolver/standard.txt`. Variants looked at afterwards: `standard-value0.txt`, `-strict`, `-novalue` beside it.
+
+**The chart is read.** 326 decisions, from first in to the 5-bet, every action with its share, in five minutes with one process. One line that hardly ever comes up got no answer. Against `presets`, where both speak (4,225 shares): at most 0.0001 apart. HJ, CO and SB have fold, 3-bet and all-in against a raise, and nothing else.
+
+Hands are counted as they are dealt at the spot. "Looks": how often the player who plays what looks good is right there, and how many kinds of hands they get wrong.
+
+| | questions, % | kinds of hands | two right plays | GTOpen takes whole / single | looks right, % | kinds looks miss |
+|---|---|---|---|---|---|---|
+| First in UTG | 69 | 110 | 0 | (7 / 8) | 100 | 0 |
+| HJ | 71 | 114 | 0 | (6 / 7) | 99 | 3 |
+| CO | 70 | 111 | 0 | (12 / 2) | 97 | 4 |
+| BTN | 75 | 122 | 0 | (8 / 4) | 87 | 20 |
+| BTN against UTG | 90 | 143 | 9 | 6 / 25 | 94 | 7 |
+| against HJ | 89 | 141 | 6 | 6 / 28 | 94 | 6 |
+| against CO | 91 | 145 | 1 | 12 / 28 | 96 | 4 |
+| BB against UTG | 93 | 150 | 17 | 15 / 21 | 96 | 11 |
+| against HJ | 93 | 149 | 20 | 19 / 23 | 95 | 15 |
+| against CO | 92 | 148 | 22 | 20 / 25 | 92 | 24 |
+| against BTN | 83 | 135 | 25 | 26 / 19 | 85 | 34 |
+| UTG, HJ, CO against BTN's 3-bet | 73, 82, 80 | 40, 48, 58 | 6, 8, 5 | 7 / 13, 7 / 13, 11 / 13 | 54, 55, 61 | 12, 13, 11 |
+| UTG, HJ, CO, BTN against BB's 3-bet | 72, 79, 79, 80 | 45, 51, 61, 78 | 8, 5, 9, 6 | 2 / 14, 2 / 15, 1 / 15, 5 / 17 | 59, 67, 77, 92 | 11, 10, 8, 5 |
+
+In brackets: for opens GTOpen takes nothing by the rule; that is what it would take. Against 3-bets GTOpen was asked at our sizes, 7.5 and 10.
+
+**What it says**
+
+1. **There is plenty to grade**: 69 to 93% of the hands at every spot, with the limits of the coordinator already in.
+2. **As dealt nearly all of it is easy**, since most hands are plain folds: whoever always folds is right 61 to 93% of the time in the eleven spots without a 3-bet. So everything depends on choosing. Hands that looks miss are enough on BTN first in (20 kinds) and in BB against HJ, CO and BTN (15, 24, 34). Facing a 3-bet looks are right 54 to 67% in five of the seven spots already.
+3. **First in from UTG, HJ and CO stays giveaway questions**, and by my own rule: the opens that are hard are worth about as much as a fold by our values, and so lose their "wrong". All four seats together: 159 such plays.
+4. **BTN against a raise is a poor drill**: looks miss 4 to 7 kinds. GTOpen takes the interesting hands (66 to 88, JTs, K9s), since it nearly never calls there.
+5. **The 85% line without "right as well" costs the most where it matters**: BB against BTN would fall from 83 to 58% and lose the hands where folding is the plain mistake. I would keep 15%.
+6. **Marks of ours that turn round**: first in UTG 2, HJ 1, CO none, BTN 2; BB 3, 4, 6 and 23. Against BTN most are calls that we called right and it never makes (A2o, 43o, 53o, 63o, 75o, 96o, K5o, Q6o), in spite of its small rake. Answers players gave there change their verdict.
+
+**A change I propose to the grade, seen from the count:** where TSolver says wrong and our value says that it costs under 0.05 bb, say so and call it a **small slip**: not right, no mistake, half the score, the only verdict that may name a cost, since we have measured it. Where our value says the play is *better* than the chart's, no verdict. Then the questions first in rise to 83 to 87%, looks miss 4, 7, 15 and 33 kinds from UTG, HJ, CO and BTN, and no small loss is called a mistake.
+
+**Which spots to open, in my judgment**
+
+| | |
+|---|---|
+| Yes | first in from UTG, HJ, CO, BTN, with most questions from BTN and CO; BB against all four |
+| Yes, second step | the opener against BB's 3-bet, then BTN's. The best questions of all, but Practice has to deal 3-bets to 11 and 8.5 |
+| Graded, dealt seldom | BTN against a raise |
+| Not graded | 3-bets and folds of HJ, CO and SB. They look fine in number (77 to 91% in common with GTOpen), but here a grade would also have to call a *fold* right that may be a call, and we cannot tell which. Only shown |
+
+**What this is not.** Nothing here tests whether the chart is right. Its rake is lower than in live games, so what it says of the big blind leans to calling; GTOpen's veto takes the clearest cases out and not the lean. In the app this has to stand as "TSolver's chart", and not as "checked".
+
+**Size of the data** in the form of part 5: all 326 decisions 289 kB, 26 kB packed; the 55 up to a 3-bet without callers 67 kB, 11 kB packed.
+
+## To decide before the build
+
+1. The small slip, instead of silence.
+2. Whether `apart.js` stops counting where this chart is the standard (I would say yes, for these spots).
+3. That opens of 2 and 3 bb are no longer dealt or graded.
+4. Whether answers that now turn round are judged anew or just drop out. I would let them drop out: the player was told something else at the time.
