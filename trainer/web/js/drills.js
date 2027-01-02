@@ -32,7 +32,7 @@ import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
-import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, tsolverPre, weightOf, PRE_SHUT, FLOPS_SHUT, closedSay, lateGraded, openerShut, openersBy, checkedThree, onlySure, sureLine, threesOn, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
+import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, tsolverPre, flopChoice, weightOf, PRE_SHUT, FLOPS_SHUT, closedSay, lateGraded, openerShut, openersBy, checkedThree, onlySure, sureLine, threesOn, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
 import { recordOf, loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
@@ -42,6 +42,7 @@ import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "
 import { isException, isRare, lookOf, lureOf, raiserOf, sayings, usualHere } from "./habits.js";
 import { sheetOf } from "./pre-sheet.js";
 import { nextPre } from "./choose.js";
+import { nextType, typeOf } from "./choose-flop.js";
 import { leanIn } from "./lean.js";
 import { bothSides, lineFits, lineOf as studyLine, walkLine } from "./study-line.js";
 import { hinted, noLonger, lateGone } from "./guessed-answers.js";
@@ -949,6 +950,16 @@ const hasReason = async (d) => !!(await meet(d)) && (isLate(d) || !["none", "noi
 /* What late-pack.mjs works with to solve turns and rivers ahead, by the very rules of a deal here. */
 /** The flops and seats a drill deals. */
 export const sidesOf = (d) => sidesNow(d);
+/** Every decision on a stored flop that a drill may ask player `p`, with every hand it may ask about: [{steps, n, list: [[combo, {freq, ev}]], looks: [[lookOf(), the decision as far as grade() needs it]]}]. Nothing is solved. */
+export async function asksOn(d, entry, p) {
+  const tree = await bookOf(entry);
+  const all = (await around(d.plan, tree, { n: await tree.node([]), trail: [] }, p)).filter((x) => x.steps && total(x.n.reach[1 - p]) >= THIN * total(tree.start.reach[1 - p]) && x.n.reach[p].reduce((y, w) => y + (w > 0), 0) >= 8);
+  return all.map(({ steps, n, w }) => {
+    const top = Math.max(...n.reach[p]);
+    const list = [...n.hands].filter(([c, h]) => askable(n, h) && n.reach[p][c] > top * 0.06 && (!d.hands || d.hands(COMBOS[c], n.board)));
+    return { steps, n, w, list, looks: looksAt(entry, n, list, true) };
+  });
+}
 /**
  * One turn or river of a flop, reached as the solver plays it, with every hand there that one of `drills` may ask about: {found, places: [{steps, n, hands: [{c, look, ids}]}]}, or null when the try led elsewhere.
  * `d`: the drill that chooses the way there.
@@ -1036,8 +1047,63 @@ export async function betKinds(entry, p, { on, off }) {
   return [[...new Set(own)].sort().join(""), side(on, "on"), side(off, "off")].join("|");
 }
 
+/**
+ * The same question by question, for the flops that are graded: how often which should come, and what each flop has of them (data/flop-choice.json, written by trainer/flop-choice.mjs).
+ * Not for the lowest level, the beginner's steps, a missed habit, hands or boards of the player's own choice, nor for a flop that a caller has picked: those are looked for as before, and so is a hand where the list cannot be had.
+ */
+const CHOICE = { data: null, asked: null, past: {} };
+const choiceIn = () => (CHOICE.asked ??= Promise.race([json(new URL("../data/flop-choice.json", import.meta.url)).then((j) => void (CHOICE.data = j.drills)), sleep(4000)]).catch(() => void (CHOICE.asked = null)));
+async function chosenFlop(what, opt) {
+  const lv = opt.hard ? 3 : Math.round(opt.strong ? 3 : opt.level || 2) - 1;
+  if (lv < 1 || what !== DRILLS.find((d) => d.id === what.id) || opt.clear || isBeginner() || opt.tells || (opt.street || 1) > 1 || (!opt.street && lateGraded() && pick(what.plan.street) > 1)) return null;
+  await opened;
+  await choiceIn();
+  const book = CHOICE.data?.[what.id];
+  if (!book) return null;
+  const letter = new Map(book.types.map(([t], i) => [t, String.fromCharCode(i + (i < 57 ? 35 : 36))]));
+  const has = (x, t) => book.flops[flopName(x.entry) + x.p]?.includes(letter.get(t));
+  let sides = sidesNow(what, opt).filter((x) => book.flops[flopName(x.entry) + x.p] && !shutFlop(x.entry));
+  const fresh = unseen(sides.map((s) => s.entry), opt.flops, byVotes(what.id) ? 3 / 4 : undefined);
+  const past = (CHOICE.past[what.id] ??= []);
+  let list = book.types.map((x) => ({ t: x[0], w: x[Math.min(lv, 3)] })).filter((x) => x.w > 0);
+  for (let go = 0; go < 24 && list.length; go++) {
+    if (opt.signal?.aborted) throw new Error("cancelled");
+    const t = nextType(list, { past, tend: opt.tend });
+    const on = sides.filter((x) => has(x, t));
+    const some = on.filter((x) => fresh(x.entry));
+    if (!on.length) {
+      list = list.filter((x) => x.t !== t);
+      continue;
+    }
+    // Few flops have the rare ones: after some tries that kind of hand is used up for now.
+    const it = byShare(some.length ? some : on, { of: (s) => s.entry, fresh: (s) => fresh(s.entry) });
+    const entry = recolour(it.entry);
+    let places;
+    try {
+      places = await asksOn(what, entry, it.p);
+    } catch (e) {
+      if (!e.lost) throw e;
+      sides = sides.filter((x) => x.entry !== it.entry);
+      continue;
+    }
+    const all = places.flatMap((x) => x.list.flatMap(([c], i) => (typeOf(x.looks[i][0], COMBOS[c], x.n.board) === t && !opt.avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])) ? [{ x, c, d: x.looks[i][1] }] : [])));
+    for (let k = 0; k < 3 && all.length; k++) {
+      const [{ x, c, d: y }] = all.splice(draw(all.map((a) => Math.sqrt(a.x.w * a.x.n.reach[it.p][a.c]))), 1);
+      const d = await postDecision(entry, x.steps, [...COMBOS[c]].reverse(), await walk(entry, x.steps, it.p, c, { signal: opt.signal, now: opt.now }), { drill: what.id, hard: hardnessOf(y) });
+      if (d.proxy || d.rough || (d.view.agree ? doubtful(d) : d.acts.some((_, i) => doubtful(d, i, true)))) continue;
+      past.push(t);
+      if (past.length > 20) past.shift();
+      return withLook(d, opt);
+    }
+    if (go % 3 === 2) list = list.filter((z) => z.t !== t);
+  }
+  return null;
+}
+
 /** Deal a postflop decision for `d`: {id, plan, extra?, board?, hands?}, or with fixed `sides`: [{entry, p}]. `steps(entry)`: the very decision there; `ok(d)`: has the last word. */
 async function postflopDeal(what, opt) {
+  const chosen = flopChoice() && (await chosenFlop(what, opt));
+  if (chosen) return chosen;
   const { id, plan, hands } = what;
   let why = "";
   const how = { signal: opt.signal, now: opt.now, onProgress: opt.onProgress, turns: { size: 1, has: (k) => streetsNow().has(k) || !!opt.turns?.has(k) } };
@@ -2019,7 +2085,7 @@ async function sharpDeal(d, opt) {
 {
   const d = ALL.find((x) => x.id === "cbet-ip");
   const usual = d.make;
-  d.make = async (opt = {}) => (!opt.clear && !opt.tells && !opt.hard && Math.random() < SHARP && (await sharpDeal(d, opt))) || usual(opt);
+  d.make = async (opt = {}) => (!opt.clear && !opt.tells && !opt.hard && !flopChoice() && Math.random() < SHARP && (await sharpDeal(d, opt))) || usual(opt);
 }
 function describe(s) {
   const who = `${s.hero ? s.hero.join(", ") : "Any seat"}${s.villain ? " against " + s.villain.join(", ") : ""}`;

@@ -121,6 +121,10 @@ const sameLine = (x, l) => x.length === l.length && x.every((y, i) => l[i] === y
 const BY_TSOLVER = { open: 0.65, "vs-open": 0.1 };
 export const weightOf = (d) => (tsolverPre() && BY_TSOLVER[d.id]) || d.weight || 0.5;
 
+/** Are the questions on flops chosen by what habits get wrong (choose-flop.js)? Tests set `pokeyFlopChoice` to "on". */
+export const FLOP_CHOICE = "off";
+export const flopChoice = () => (globalThis.pokeyFlopChoice ?? FLOP_CHOICE) === "on";
+
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
 export const SURE = new Set(["open", "bb-defend", ...(tsolverPre() ? ["vs-open"] : []), ...(threesOn() || tsolverPre() ? ["vs-3bet"] : []), "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"].filter((id) => !drillShut(id)));
 /**
