@@ -15,6 +15,7 @@ const { openOf } = await load("close-opens.js"); // only for how often the chart
 
 const { against } = await import("./parts-truth.mjs");
 const { lookOf } = await load("habits.js");
+const { LEAD } = await load("menu.js");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 const W = (l) => sum(l.map((x) => x[1]));
 const kind = (a) => (model.isAggro(a) ? "r" : a.t);
@@ -1013,7 +1014,7 @@ export const POST = [
   ["plain: another size, too close to call", /^The solver (bets|raises) here as well\.$|^Another size comes out a little ahead, but by too little to call yours wrong\.$/, (m, t, d, b, i) => (!m[1] || t.does === "r") && kind(d.acts[d.ev.indexOf(Math.max(...d.ev))]) === "r" && kind(d.acts[i]) === "r" && !model.counts(model.grade(d, i)) && Math.max(...d.ev) > d.ev[i] && (!m[1] || (m[1] === "bets") === (d.acts[i].t === "b"))],
   ["plain: a little ahead, too close to call", /^(\S+)( at another size)? comes out a little ahead, but by too little to call (\S+) wrong\.$/, (m, t, d, b, i) => {
     const top = d.acts[d.ev.indexOf(Math.max(...d.ev))];
-    return !model.counts(model.grade(d, i)) && G[m[1].toLowerCase()] === kind(top) && !!m[2] === model.isAggro(top) && G[m[3]] === kind(d.acts[i]) && kind(top) !== kind(d.acts[i]) && Math.max(...d.ev) - Math.max(...d.ev.filter((_, j) => kind(d.acts[j]) === kind(d.acts[i]))) < OFF(d) * t.pot + 1e-6 // of betting as such, not of one size;
+    return !model.counts(model.grade(d, i)) && G[m[1].toLowerCase()] === kind(top) && !!m[2] === model.isAggro(top) && G[m[3]] === kind(d.acts[i]) && kind(top) !== kind(d.acts[i]) && Math.max(...d.ev) - Math.max(...d.ev.filter((_, j) => kind(d.acts[j]) === kind(d.acts[i]))) < Math.max(OFF(d), model.grade(d, i).ranges === "lead" ? LEAD : 0) * t.pot + 1e-6 // of betting as such, not of one size; a first bet into the raiser has a line of its own;
   }],
   ["plain: what makes it close", /^What makes it close: more bets can follow\.$/, (m, t, d) => leans(t, d) && t.does === "c" && later(t) && t.call.kept < t.equity - 0.04],
   ["plain: uncertain, two answers", /^Take this answer as uncertain: the solver most often goes for (\S+), yet (\S+) does better in its own sums\.$/, (m, t) => t.gap < -t.noise && G[m[1]] === t.does],
