@@ -15,7 +15,7 @@ test("a chart marks a tie as one, and nothing else", async () => {
     const pf = await E.preflop(f(folds), conf(n));
     const by = file.marks[n - 1 - folds];
     const grey = pf.measured.filter(N.eitherWay);
-    assert.ok(grey.length > 5, `${n} seats, ${folds} folds: ${grey.length}`);
+    assert.ok(grey.length > 3, `${n} seats, ${folds} folds: ${grey.length}`); // 5 from the first seat since the disputed hands are out (apart.js)
     for (const o of pf.measured) {
       const name = C.className(o.k);
       const [mark, value, error] = by[name];
