@@ -60,10 +60,20 @@ test("a stored hand from a rougher pot has look-alikes, though its drill deals n
   const f = (await D.replay({ k: "btn-bb4-Kd8c5h|", c: [51, 47], p: "BB", d: "full-hand", s: 1 }));
   const a = { ...M.attempt(f, 0), t: 1 };
   assert.ok(!D.isSure(a));
-  const hands = new Set();
-  // King-queen is over four fifths of them: a dozen are all the same hand one time in eleven.
-  for (let i = 0; i < 80; i++) hands.add(String((await D.similar(a, { now: true })).hero.cards.map((c) => c >> 2)));
-  assert.ok(hands.size > 1, `the same hand every time: ${[...hands]}`);
+  // As the page ships, no flop of this pot has a grade: the answer counts for nothing, Practice and its missed hands pass it over (noLonger), and there is nothing to choose look-alikes from.
+  const { noLonger } = await load("guessed-answers.js");
+  const was = globalThis.pokeyOpeners;
+  try {
+    globalThis.pokeyOpeners = {};
+    assert.ok(noLonger(a));
+    // With the grades back, which only a test can say:
+    globalThis.pokeyOpeners = "on";
+    assert.ok(!noLonger(a));
+    const hands = new Set();
+    // One hand is over four fifths of them: a dozen are all the same one time in eleven.
+    for (let i = 0; i < 80; i++) hands.add(String((await D.similar(a, { now: true })).hero.cards.map((c) => c >> 2)));
+    assert.ok(hands.size > 1, `the same hand every time: ${[...hands]}`);
+  } finally { globalThis.pokeyOpeners = was; }
 });
 test("no re-test is offered for a habit that cannot come up", () => {
   for (const id of ["pre-open-call", "area-limped"]) {
