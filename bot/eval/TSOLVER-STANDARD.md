@@ -177,7 +177,7 @@ Off, the grades, stored answers and deals of every hand on every line of the lis
 2. The days from January 3 on are remade (`TSOLVER=on node daily-ten.mjs replace 2027-01-03`): 552 of 1,790 hands, none left out afterwards. January 1 and 2 stay as they were, so about three of the ten of January 2 are left out.
 3. `node first-spots.mjs`, and again whenever a sentence before the flop changes.
 4. `node test/core/tsolver-words.mjs` reads every answer of all 18 spots: 6,320 answers to all 3,042 hands, none that does not fit.
-5. Run with the switch on and passed: tsolver, tsolver-deals, graded-kinds, recount, both daily tests, choosing, harder, hard, mix, ships; in the browser practice drills, hard and few-hands, study opening, tsolver and nine. unplayed is about our own chart and runs with the switch off. What the tutor tests hold before the flop is now checked against the file of this chart (`test/tutor/standard-claims.mjs`). No full run, as decided by the coordinator.
+5. Run with the switch on and passed: tsolver, tsolver-deals, graded-kinds, recount, both daily tests, choosing, harder, hard, mix, ships, home/landing; in the browser practice drills, hard and few-hands, study opening, tsolver and nine. unplayed is about our own chart and runs with the switch off. What the tutor tests hold before the flop is now checked against the file of this chart (`test/tutor/standard-claims.mjs`). No full run, as decided by the coordinator.
 
 Faults found on the way and mended: the reasons counted how often the others fold by our own chart instead of this one; hands this chart mixes were said to be mixed by "our chart"; on Hard, when hands come round again, only those had before were marked, which gave them away.
 
