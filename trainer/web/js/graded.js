@@ -38,7 +38,7 @@ export function gradedLists() {
   const { spots, few, big } = preShut();
   return {
     yes: [
-      ["Before the flop, with about 100 big blinds", `Everybody folds to you, from the first seat to the button. Or you are in the big blind against one raise of ${list(CHECKED_RAISES)} big blinds.${spots.includes("a 3-bet") ? "" : " Or you raised on the button and a blind raises again."} How sure: each hand was worked out by itself with our own ranges, and another program mostly agrees. It is not tested yet against players with other ranges.`],
+      ["Before the flop, with about 100 big blinds", `Everybody folds to you, from the first seat to the button. Or you are in the big blind against one raise of ${list(CHECKED_RAISES)} big blinds.${spots.includes("a 3-bet") ? "" : " Or you raised on the button and a blind raises again."} How sure: each hand was worked out by itself with our own ranges, and another program mostly agrees. Hands on which our own checks disagree get no grade. None of it is tested yet against players with other ranges.`],
       good.length > 0 && ["The flop, with two players", `After a raise from ${list(good)} and a call from the big blind: bet or check, facing a bet, facing a check-raise, and draws. How sure: solved again with other good starting ranges, and nearly all grades stayed.`],
       (SURE.has("3bet-pots") || SURE.has("4bet-pots")) && ["The flop in 3-bet and 4-bet pots", "When a blind made the 3-bet, or when it is the cutoff against the button after a 4-bet. Only on some flops, where solves with several sets of starting ranges agree."],
       on && [`${cap(on)}, with two players`, lateOwn("turn") ? "The play itself." : "Only where solves with several sets of starting ranges agree."],
