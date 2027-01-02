@@ -93,7 +93,7 @@ const claude = (opt) => {
   /* ---------- practice ---------- */
 
   await test("coaching: reasons at once, Claude after two seconds, a talk in place", {}, async (p) => {
-    await play(p, { drill: "vs-open" });
+    await play(p, { drill: "bb-defend" });
     await answer(p);
     await p.waitForSelector(".co-tip,.co-lead"); // the words take a moment to work out
     assert.match(await p.text(".co-why"), /Remember:/);
@@ -120,7 +120,7 @@ const claude = (opt) => {
   });
 
   for (const [size, dark] of [[[390, 844], false], [[1280, 800], true]]) await test(`check that I understood: a question, then a matching spot (${size[0]})`, { size, dark }, async (p) => {
-    await play(p, { drill: "vs-open" });
+    await play(p, { drill: "bb-defend" });
     // Not every hand has a clear one beside it.
     for (let i = 0; i < 12; i++) {
       await answer(p, "last");
@@ -151,7 +151,7 @@ const claude = (opt) => {
   for (const [size, dark] of [[[390, 844], false], [[1280, 800], false], [[390, 844], true], [[1280, 800], true]]) await test(`a reply against the grade, with money from nowhere (${size[0]}${dark ? " dark" : ""})`, { size, dark }, async (p) => {
     await p.set("stakes", "live $1/$2");
     await p.set("money", true);
-    await play(p, { drill: "vs-open" });
+    await play(p, { drill: "bb-defend" });
     let missed = false;
     for (let i = 0; i < 80 && !missed; i++) {
       await answer(p); // folds, until one is a mistake
@@ -172,7 +172,7 @@ const claude = (opt) => {
   });
 
   await test("fast players cost nothing, Next cancels, the same spot is not asked twice", { claude: { pace: 60 } }, async (p) => {
-    await play(p, { drill: "vs-open" });
+    await play(p, { drill: "bb-defend" });
     for (let i = 0; i < 3; i++) await answer(p), await next(p);
     await p.waitForSelector(".act");
     await p.waitForTimeout(2300);
@@ -208,7 +208,7 @@ const claude = (opt) => {
 
   await test("limits: the coach goes quiet and comes back when asked", {}, async (p) => {
     await p.evaluate(() => (window.failWith = "rate_limited"));
-    await play(p, { drill: "vs-open" });
+    await play(p, { drill: "bb-defend" });
     await answer(p);
     await p.waitForSelector(".co-line .btn");
     assert.match(await p.text(".co-line"), /usage limit/);
@@ -226,7 +226,7 @@ const claude = (opt) => {
 
   await test("settings: only mistakes, only when asked", {}, async (p) => {
     await p.set("coach", "ask");
-    await play(p, { drill: "vs-open" });
+    await play(p, { drill: "bb-defend" });
     await answer(p);
     await p.waitForTimeout(2400);
     assert.equal((await p.log()).length, 0);
@@ -254,7 +254,7 @@ const claude = (opt) => {
   });
 
   for (const [name, how] of [["no connection to Claude", { claude: null }], ["Claude not in this view", { claude: { none: true } }]]) await test(`coaching with ${name}`, how, async (p) => {
-    await play(p, { drill: "vs-open" });
+    await play(p, { drill: "bb-defend" });
     await answer(p);
     await p.waitForSelector(".co-tip,.co-lead"); // the words take a moment to work out
     assert.match(await p.text(".co-why"), /Remember/);
@@ -267,7 +267,7 @@ const claude = (opt) => {
 
   await test("consent refused: said once, then quiet", {}, async (p) => {
     await p.evaluate(() => (window.failWith = "not_granted"));
-    await play(p, { drill: "vs-open" });
+    await play(p, { drill: "bb-defend" });
     await answer(p);
     await p.waitForFunction(() => /permission/.test(document.querySelector(".co-line")?.textContent || ""));
     await next(p);
@@ -278,7 +278,7 @@ const claude = (opt) => {
 
   await test("a hint before, a question first, then the reaction", {}, async (p) => {
     await p.set("socratic", true);
-    await play(p, { drill: "vs-open" });
+    await play(p, { drill: "bb-defend" });
     await p.waitForSelector(".pr-clue button");
     await p.click(".pr-clue button");
     assert.match(await p.text(".pr-clue"), /\w+/);
@@ -293,7 +293,7 @@ const claude = (opt) => {
   });
 
   await test("after a run: pattern, drill, note, and later chats know it", {}, async (p) => {
-    await play(p, { drill: "vs-open" });
+    await play(p, { drill: "open" });
     for (let i = 0; i < 12; i++) await answer(p, "last"), await next(p);
     await p.waitForSelector(".act");
     await p.click(".pr-end");
