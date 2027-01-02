@@ -32,7 +32,7 @@ import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
-import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, checkedThree, onlySure, sureLine, threesOn, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
+import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, PRE_SHUT, FLOPS_SHUT, closedSay, lateGraded, openerShut, openersBy, checkedThree, onlySure, sureLine, threesOn, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
 import { recordOf, loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
@@ -1252,6 +1252,8 @@ async function postflopDeal(what, opt) {
     }
   }
   if (opt.hard) throw spent();
+  // Too many hands are kept apart for what this player gets: then only the latest are.
+  if (why !== "hands" && !what.walk && !what.sides && opt.avoid?.size > 20) return postflopDeal(what, { ...opt, avoid: new Set([...opt.avoid].slice(-20)) });
   throw new Error(why === "hands" ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
 }
 
@@ -1261,10 +1263,7 @@ async function postflopDeal(what, opt) {
 // order worth learning them in.
 // Nothing is graded before the flop once somebody limped or called (severalIn in trust.js), so a drill of such hands alone would teach nothing. It stays for its name and its old answers.
 // The same where grades rested on our chart alone (aloneIn).
-/** Why a drill on flops is closed. */
-const FLOPS_SHUT = "Closed for now. On these flops our answers have not passed our checks, so we cannot grade yours.";
-const SHUT = { limpers: SEVERAL_SHUT, squeeze: SEVERAL_SHUT, "live-pots": SEVERAL_SHUT, blinds: aloneShut("blinds"), "vs-4bet": aloneShut("four"), "vs-open": aloneShut("one"), ...(!threesOn() && { "vs-3bet": aloneShut("three") }), "big-opens": aloneShut("big"), short: aloneShut("depth") };
-const pre = (id, nm, weight, blurb, fits, extra = {}) => { const keep = SHUT[id] ? fits : (l) => canGrade(l.line, l.n) && fits(l); return { id, name: nm, group: "Preflop", street: 0, blurb, weight, keep, lines: LINES.filter(keep), ...extra }; };
+const pre = (id, nm, weight, blurb, fits, extra = {}) => { const keep = PRE_SHUT[id] ? fits : (l) => canGrade(l.line, l.n) && fits(l); return { id, name: nm, group: "Preflop", street: 0, blurb, weight, keep, lines: LINES.filter(keep), ...extra }; };
 const post = (id, nm, weight, group, street, blurb, plan) => ({ id, name: nm, group, street, blurb, weight, plan });
 
 /** See below, where the drill on 4-bet pots gets it. */
@@ -1280,7 +1279,7 @@ const ALL = [
   post("turn-barrel", "Betting again on the turn", 1.1, "Turn and river", 2, "Your flop bet got called. Bet again (a second barrel) or slow down.", { street: [2], facing: "check", barrel: true }),
   post("turn-defence", "Facing a turn bet", 1, "Turn and river", 2, "They bet the turn. Call, raise or fold. Many of these hands are picked because habits fail: at the table, top pair is a call more often than here.", { street: [2], facing: "bet" }),
   post("river-call", "Calling a river bet", 1.1, "Turn and river", 3, "They bet the river. Do they bluff often enough to call (bluff-catching)? Many of these hands are picked because habits fail: at the table, top pair is a call more often than here.", { street: [3], facing: "bet" }),
-  post("3bet-pots", "3-bet pots", 1, "Big pots", 1, "Bigger pot, shorter stacks, in and out of position.", { street: [1, 1, 2], facing: "any", pots: ["3-bet pot"] }),
+  post("3bet-pots", "3-bet pots", 1, "Big pots", 1, `The pot is bigger and the stacks are short against it${lateGraded() ? "" : ". The flop only"}.`, { street: [1, 1, 2], facing: "any", pots: ["3-bet pot"] }),
   pre("limpers", "Playing against limpers", 0.8, "Players in front just called the big blind. Raise, call behind or fold.", (l) => l.spot === "vs_limp"),
   post("river-bet", "River value and bluffs", 1, "Turn and river", 3, "No bet yet on the river. Bet for value, bluff or give up.", { street: [3], facing: "check" }),
   post("turn-probe", "Turn after a checked flop", 0.7, "Turn and river", 2, "Nobody bet the flop. Choose between betting now and checking again.", { street: [2], facing: "check", quiet: true }),
@@ -1291,11 +1290,11 @@ const ALL = [
     { least: 7, live: true, stacks: [100], share: (l) => (l.spot === "vs_limp" ? [0, 0, 1, 1.2, 1.4, 1.6][l.limpers] : l.spot === "squeeze" ? [0, 0.5, 0.8, 1, 1][l.callers] : 0.6) }),
   // The larger opens the charts were trained on, a little over 4 bb: what live tables open to.
   pre("big-opens", "Facing a big open", 0.5, "An open of about four big blinds, as at live tables. Call, 3-bet or fold.", (l) => l.spot === "vs_open", { live: true, stacks: [100], half: true }),
-  { ...post("draws", "Playing draws", 0.5, "Flop", 1, "You have a flush or straight draw on the flop or turn. Bet, call, raise or fold.", { street: [1, 1, 2], facing: "any", pots: ["raised pot"] }), hands: (c, b) => read(c, b).group < 2 && read(c, b).draws.some((x) => x.k !== "backdoor") },
+  { ...post("draws", "Playing draws", 0.5, "Flop", 1, `You have a flush or straight draw on the flop${lateGraded() ? " or turn" : ""}. Bet, call, raise or fold.`, { street: [1, 1, 2], facing: "any", pots: ["raised pot"] }), hands: (c, b) => read(c, b).group < 2 && read(c, b).draws.some((x) => x.k !== "backdoor") },
   pre("blinds", "Blind against blind", 0.9, "Both sides once it folds to the small blind: limps, raises and reraises.", (l) => l.spot === "bvb"),
   post("vs-raise", "Facing a check-raise", 0.7, "Flop", 1, "You bet and got raised.", { street: [1, 1, 2], facing: "raise", pots: ["raised pot", "3-bet pot", "limped pot"] }),
   pre("vs-4bet", "Facing a 4-bet", 0.5, "Your 3-bet got raised. Continue or let it go.", (l) => l.spot === "vs_4bet"),
-  post("4bet-pots", "4-bet pots", 0.35, "Big pots", 1, "Close to all-in already, in and out of position.", { street: [1, 1, 2, 3], facing: "any", pots: ["4-bet pot"] }),
+  post("4bet-pots", "4-bet pots", 0.35, "Big pots", 1, `Close to all-in already${lateGraded() ? "" : ". The flop only"}.`, { street: [1, 1, 2, 3], facing: "any", pots: ["4-bet pot"] }),
   pre("short", "Short stacks", 0.4, "40 and 20 bb deep: opens, defences and shoves.", (l) => !["squeeze", "vs_4bet", "vs_limp", "vs_iso"].includes(l.spot), { stacks: [40, 20] }),
   ...MULTI_DRILLS,
 ];
@@ -1618,7 +1617,7 @@ for (const d of [...ALL, ...LATE]) {
   d.make = d.lines ? (opt = {}) => preflopDeal(d, opt) : (opt = {}) => deal(d, opt);
   if (d.street > 1) Object.defineProperty(d, "ready", { get: () => readyIds().has(d.id) && !usedUp.has(d.id), enumerable: true });
   Object.defineProperty(d, "quick", { get: () => !!d.lines || atOnce(d), enumerable: true });
-  if (SHUT[d.id]) Object.assign(d, { available: false, error: SHUT[d.id] });
+  if (PRE_SHUT[d.id]) Object.assign(d, { available: false, error: PRE_SHUT[d.id] });
   else if (d.least) Object.defineProperty(d, "available", { get: () => bigNow() !== false, enumerable: true }); // unknown until the charts have loaded; make() waits for them
   else if (d.lines) d.available = d.lines.length > 0;
   else if (drillPart(d.id)) {
@@ -1684,6 +1683,8 @@ export const byName = () => ALL.filter((d) => d.available && !d.marked && (!d.le
 export const closed = () => new Set(ALL.filter((d) => !d.available && d.error).map((d) => d.id));
 /** After the player has chosen all spots or only sure ones: the list everybody holds is filled again. */
 export const offer = () => void DRILLS.splice(0, DRILLS.length, ...offered());
+/** Drills that are closed for everybody: their `error` says why (trust.js). */
+export const closedDrills = () => [...ALL, ...LATE].filter((d) => closedSay(d.id));
 /** Resolves to whether seven and eight seats can be practised, once DRILLS is complete. */
 export const bigReady = () => bigTables().then(async (ok) => {
   await looseThreeBets();
@@ -1708,7 +1709,7 @@ export function drill(id) {
 
 /* ---------- custom drills ---------- */
 
-export const SPEC_HELP = `A drill spec is JSON. Only name is required; omit what does not matter.
+export const SPEC_HELP = `${lateGraded() ? "" : "Turns and rivers have no grades for now: make no drill with street turn or river, and say so if the player asks for one.\n"}${openersBy()[1].length ? `Flops of raised pots that ${openersBy()[1].join(", ")} opened and the big blind called have no grades for now: make no drill of them, and say so if the player asks for one.\n` : ""}A drill spec is JSON. Only name is required; omit what does not matter.
 name, blurb: short text.
 street: preflop, flop, turn or river.
 hero, villain: lists of seats UTG HJ CO BTN SB BB. hero is the player.
@@ -1790,7 +1791,14 @@ export function sureOf(s) {
 /** What a player is told about that before the drill begins, "" when there is nothing to say. */
 /** Does a description ask for nothing but a street without grades (LATE_PARTS in trust.js)? */
 const specShut = (s) => ({ turn: ["turn"], river: { check: ["open"], bet: ["facing"], raise: ["facing"] }[s?.facing] || ["open", "facing"] })[s?.street]?.every((p) => !lateOwn(p)) || false;
-export const sureSays = (sure, spec) => (specShut(spec) ? `${lateBack() || "We grade a turn or river only where we have solved it with several sets of starting ranges, and these are not."} Until then you see the solver's play after your answer, without a grade.` : !onlySure() || sure === "all" ? "" : sure === "none" ? "These spots are not among the most reliable ones. Our answers there are rougher." : "Only the most reliable spots of this drill are dealt.");
+/** Is a drill only about flops without a grade, after the big blind called one of the seats in FLOP_OPENERS (trust.js)? */
+const openShut = (s) => {
+  if (s?.street !== "flop" || (s.pot?.length && s.pot.join() !== "raised")) return false;
+  const [me, they] = [s.hero || [], s.villain || []].map((l) => l.map((x) => x.toLowerCase()));
+  const from = me.join() === "bb" ? they : they.join() === "bb" ? me : [];
+  return from.length > 0 && from.every(openerShut);
+};
+export const sureSays = (sure, spec) => (openShut(spec) ? "Flops after this raise have no grade for now: with other good starting ranges slightly too many grades change. You see the solver's play after your answer." : specShut(spec) ? `${lateBack() || "We grade a turn or river only where we have solved it with several sets of starting ranges, and these are not."} Until then you see the solver's play after your answer, without a grade.` : !onlySure() || sure === "all" ? "" : sure === "none" ? "These spots are not among those we checked most. Our answers there are rougher." : "Only the spots of this drill that we checked most are dealt.");
 
 /** Check a drill description and fill in what follows from it. `error` says in words what is wrong. */
 export function validateSpec(input) {
@@ -1868,6 +1876,7 @@ function checkSpec(input) {
       const shut = { vs_4bet: "four", bvb: "blinds", vs_3bet: "three", vs_open: "one", rfi: s.hero?.includes("SB") ? "small" : "early" };
       const of = (s.spots || []).filter((x) => shut[x] && linesOf(seats).some((l) => l.spot === x && (!s.hero || s.hero.includes(acting(seats)[l.hero])) && (!s.villain || (l.villain !== null && s.villain.includes(acting(seats)[l.villain])))));
       if (of.length) no(aloneShut(shut[of[0]]));
+      if (s.hero?.every((x) => acting(seats).indexOf(x) < seats - 6)) no(aloneShut("early")); // a seat that only big tables have
       const what = (s.spots || Object.keys(SPOT_WORDS)).map((x) => SPOT_WORDS[x]).join(" or ");
       no(`No hand has ${s.hero ? s.hero.join(" or ") : "anyone"} ${what}${s.villain ? ` against ${s.villain.join(" or ")}` : ""}. Before the flop the seats act in the order ${acting(seats).join(", ")}.`);
     }
@@ -1881,6 +1890,11 @@ function checkSpec(input) {
   if (texture.length) s.texture = texture;
   if (facing) s.facing = facing;
   if (!specHas(s)) no(`${matchupsFor(specPlan(s)).length ? "No flop like that is solved yet" : "The solver has no pot like that with two players"}. Available: ${[...new Set(sidesFor({}, seats).map((x) => x.entry).map((m) => `${(m.players ? m.seats : m.seats.map((x) => (x < 2 ? x : x + seats - 6))).map((x) => SEATS[seats][x]).join(" and ")} (${m.pot_type})`))].join(", ") || "nothing after the flop so far"}.`);
+  // Flops that are all closed are never dealt, so such a drill says so and does not begin.
+  if (s.street === "flop") {
+    const pots = known ? sidesNow(specPlan(s)) : [];
+    if (pots.length && pots.every((x) => shutFlop(x.entry))) no(FLOPS_SHUT);
+  }
   if (onlyFolded(s) && sureOf(s) === "none") no(UNTRAINED);
   return s;
 }
@@ -2193,6 +2207,21 @@ export const cardId = (a) => `${a.k}-${a.s ? cardsText(a.c) : className(classOf(
  * or the same matchup and kind of hand on another board. Falls back to the very same hand.
  */
 export async function similar(a, opt = {}) {
+  if (!opt.week) return likeIt(a, opt);
+  const had = flopsOfWeek();
+  for (let go = 0; go < 3; go++) {
+    const d = await likeIt(a, opt);
+    if (d?.street !== 1 || !(had.get(canon(d.board.slice(0, 3).map(name).join(""))) >= WEEKLY)) return d;
+  }
+  return null;
+}
+const WEEKLY = 3;
+/** How often each flop was answered in the last seven days, all suits as one. With `opt.week` a missed hand does not bring back one that came WEEKLY times: null then, and the miss waits for another day. */
+const flopsOfWeek = () => store.all("sessions").flatMap((s) => s.hands || []).reduce((m, a) => {
+  if (a.s === 1 && a.b?.length > 2 && a.t > Date.now() - 7 * 864e5) ((b) => m.set(b, (m.get(b) || 0) + 1))(canon(a.b.slice(0, 3).map(name).join("")));
+  return m;
+}, new Map());
+async function likeIt(a, opt) {
   const step = narrow();
   if (!step || String(a.k).startsWith("mw|")) return alike(a, opt);
   // In beginner mode a look-alike has to be as clear as the step asks. Where none turns up, the same hand is asked again.
@@ -2726,6 +2755,8 @@ export function profile(sessions, found) {
   const strong = tough.length >= 20 && of(tough) >= 65 && !(score < 88);
   return { hands: all.length, score, ...(guess && { hunch: guess.id }), ...(strong && { strong }), wanted, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? Math.min(began?.level || 1.6, lost ? 2 : 3) : score < 72 ? 1 : score < 88 || lost || leans ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
 }
+/** Is a turn or river of two players dealt at all? */
+export const lateOn = () => DRILLS.some((d) => d.street > 1 && !d.multi);
 /**
  * Shares that new spots after the flop should have at the least, most pressing first: [{ok(drill), share}]. What the
  * results point to, proven or not, since more such spots are how a sign gets proven or cleared; then rivers, where the
@@ -2735,6 +2766,8 @@ export function profile(sessions, found) {
  */
 export function needs(pr) {
   return [
+    // With flops alone nearly every spot is the big blind facing a bet. To bet or not is the other side of the same pot, and goes before what the results ask for: that comes back as missed hands too.
+    ...(lateOn() ? [] : [{ ok: (d) => d.id === "cbet-ip", share: 0.45, floor: true }]),
     ...(pr.wanted || []).map((ids, i) => ({ ok: (d) => ids.includes(d.id), share: i ? 0.15 : ids.includes("river-call") ? 0.4 : 0.3 })),
     { ok: (d) => d.id === "river-call", share: 0.22, floor: true },
     { ok: (d) => d.street === 3, share: 0.35, floor: true },

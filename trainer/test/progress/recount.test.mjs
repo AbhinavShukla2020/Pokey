@@ -46,7 +46,7 @@ for (const n of WHO) {
     const next = P.nextPlan(plan, x, why, false);
     assert.ok(!next.steps.some((s) => shut.has(s.drill)), next.steps.map((s) => s.drill).join());
     assert.doesNotMatch(next.why, /river you folded/);
-    if (/set the spots in Practice to All/.test(next.why)) assert.match(next.why, /three or more players in/, "only those can be had that way");
+    if (/turn on Every kind of spot/.test(next.why)) assert.match(next.why, /three or more players in/, "only those can be had that way");
     assert.equal(P.outdated(next, x), null, "and not again at the next look");
     const p = P.progress(next, x);
     if (next.topic === plan.topic) assert.equal(p.done, P.progress(plan, x).done, "work done stays done");
