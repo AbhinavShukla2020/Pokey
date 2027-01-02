@@ -86,7 +86,7 @@ const seed = (text) => (Math.random = rng([...text].reduce((x, c) => (Math.imul(
  */
 const ROOM = 1.5;
 const isClear = (d) => C.worthOf(d).every((x) => x.cost === 0 || x.cost >= ROOM * lateLine(d.street));
-// SKIP=<file>: hands before the flop that are to stay out, ["open UTG Q9s", "bb-defend BTN A5s"], for marks that are about to go. The seat is the one that raises.
+// SKIP=<file>: hands before the flop that are to stay out, ["open UTG Q9s", "bb-defend BTN A5s"], for marks that are about to go; replace takes them out of the days too. The seat is the one that raises.
 const SKIP = new Set(process.env.SKIP ? JSON.parse(fs.readFileSync(process.env.SKIP, "utf8")) : []);
 const skipped = (h) => h.k.startsWith("pf") && SKIP.size > 0 && SKIP.has(`${h.d} ${h.d === "open" ? h.p : ["UTG", "HJ", "CO", "BTN", "SB"][h.k.split("|")[1].trim().split(/\s+/).findIndex((x) => x[0] === "r")]} ${className(CLASS[combo(...h.c)])}`);
 /** One new hand of a street: {h, d, streets?}. `had`: {hands, flops} of all days. The finer solve is graded by the app's rules of today, and has to give every play the same verdict (markOf). */
@@ -139,7 +139,7 @@ async function mend(d, had, end, keep) {
   const out = [];
   const much = keep ? Object.keys(streets).map(Number).filter((q) => !keep.includes(q)) : [];
   for (const [q, h] of hands.entries()) {
-    const x = !much.includes(q) && (await again(h, streets[q]));
+    const x = !much.includes(q) && !skipped(h) && (await again(h, streets[q]));
     if (!x) out.push(q);
     else so.avoid.add(x.sig), (so.hards += lookOf(x).hard);
   }

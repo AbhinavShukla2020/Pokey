@@ -9,6 +9,7 @@ import { h, fill, sum, uid } from "./util.js";
 import { counts } from "./model.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
+import { closedSay } from "./trust.js";
 import { TOPICS, topic, topicOf, topicOfSpot } from "./tutor-topics.js";
 import { noteMastered, noteStruggle } from "./tutor-memory.js";
 import { answered, exactWords, gradeOf, lostMark, marksToday, pack, reasonBlock, reasonOf, restWords, roughLine, saying, sound, spotCard, spotSay } from "./tutor-spotcard.js";
@@ -274,4 +275,5 @@ export async function startQuiz(id = "mix") {
   c.send(`Quiz me on ${id === "mix" || !t ? "a mix" : t.name}`);
   return c;
 }
-export const quizTopics = () => TOPICS.filter((t) => t.drills.length);
+/** Ideas that can be asked about. One whose drills are all closed is left out: a quiz on it would ask about something else. */
+export const quizTopics = () => TOPICS.filter((t) => t.drills.some((id) => !closedSay(id)));

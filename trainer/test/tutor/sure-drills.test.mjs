@@ -69,7 +69,7 @@ test("a weakness in spots that practice holds back is named, not denied", () => 
   const at = (leaks) => makePlan({ analysis: { ...none, leaks }, sessions: [], drills: list(), byName: byName() });
   const p = at([l]);
   assert.match(p.why, /point to putting too much money in with one pair/);
-  assert.match(p.why, /set the spots in Practice to All/);
+  assert.match(p.why, /turn on Every kind of spot in Settings/);
   assert.equal(p.leak, null, "it is not the week's work");
   assert.doesNotMatch(at([]).why, /point to/);
 });

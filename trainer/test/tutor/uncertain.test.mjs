@@ -1,6 +1,6 @@
 // Where the app is in doubt about its own answer, the words say so and the grade says nothing else. This holds the two against
 // each other for every action of many decisions, and follows an uncertain answer through everything that counts answers.
-import "../core/late-on.mjs"; // its subject is graded turns and rivers, also while none are graded
+import "../core/late-on.mjs"; // the closed parts too: words and grade have to agree there as well
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -119,16 +119,15 @@ test("an uncertain answer counts for nothing", async () => {
   assert.match(card.spotSay(q, 0), /Uncertain/);
 });
 
-test("an old answer keeps the grade it was given, where its kind still has grades", async () => {
-  const d = await decision("pf|f f f r2.5 f", "Td6d"); // uncertain today, in a spot that is graded
-  const call = d.acts.findIndex((a) => a.t === "c");
-  assert.equal(M.grade(d, call).grade, "unsure");
-  const old = { ...M.attempt(d, call), g: "mistake", l: null };
-  assert.equal(card.gradeOf(card.unpack(old), call).grade, "mistake");
+test("an old answer keeps its grade only where the spot has grades", async () => {
+  // A raise outside the big blind has none (trust.js), so what was called a mistake there counts for nothing.
+  const gone = { ...M.attempt(await oddHand(), 0), g: "mistake", l: null };
+  assert.equal(card.gradeOf(card.unpack(gone), 0).grade, "unsure");
+  assert.equal(leaks.flatten([{ start: 1, hands: [gone] }]).length, 0);
+  const d = await decision("pf|f f f r2.5 f", "As Ac");
+  const old = { ...M.attempt(d, 0), g: "mistake", l: null };
+  assert.equal(card.gradeOf(card.unpack(old), 0).grade, "mistake");
   assert.equal(leaks.flatten([{ start: 1, hands: [old] }]).length, 1);
-  const closed = await oddHand();
-  assert.ok(M.kindOff(closed));
-  assert.equal(card.gradeOf(card.unpack({ ...M.attempt(closed, 0), g: "mistake", l: null }), 0).grade, "unsure", "and none where the kind lost them");
 });
 
 test("practice does not deal what it would not grade", async () => {
