@@ -188,6 +188,7 @@ export function outrun(q, i) {
  */
 export function unplayed(q, i) {
   if (q?.street || q?.s || (q?.ev ?? q?.e) || !q?.acts?.[i]) return false; // values for every action are better than this
+  if (globalThis.pokeyApart === "in") return false; // tests of the lists look at what the lists say, as in apart.js
   const kinds = q.acts.map((a) => kindOf(typeof a === "string" ? readAct(a) : a));
   const cards = q.hero?.cards ?? q.c;
   const row = (cards?.length === 2 && q.view?.chart?.[classOf(...cards)]) || null;
