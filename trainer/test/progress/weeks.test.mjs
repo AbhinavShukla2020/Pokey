@@ -1,5 +1,6 @@
 // Three weeks of made-up play (weeks.mjs): what Home, Progress and the plan may say about getting better, and what not. The full count: node weeks.mjs 16.
 //   node --test trainer/test/progress/weeks.test.mjs
+import "../core/late-on.mjs"; // made-up players with habits on turns and rivers, looked at here with their grades
 import test from "node:test";
 import assert from "node:assert/strict";
 import { stopWorkers } from "../core/shim.mjs";

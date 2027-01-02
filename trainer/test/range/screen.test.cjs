@@ -22,6 +22,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     /** list(index) -> index, bin(buffer) -> buffer: what the page is given. */
     const page = async ({ list = (l) => l, bin = (x) => x, sure = false } = {}) => {
       const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone, deviceScaleFactor: phone ? 2 : 1, serviceWorkers: "block" });
+      await ctx.addInitScript(() => (globalThis.pokeyLate = globalThis.pokeyOpeners = "on")); // the closed turns, rivers and flops are looked at with their grades (trust.js)
       if (dir) await ctx.addInitScript(() => (window.pokeyOneRiver = true)); // flops with one river size are not graded yet (js/menu.js); what is looked at here is the page
       if (sure) await ctx.addInitScript(() => (window.pokeyAllSpots = false));
       await ctx.route("**/data/flops/*", (r) => {

@@ -1,6 +1,6 @@
 // "By hand" in Study and the pattern over the solved flops, in WebKit, on a phone and a desk, black and light.
 // NODE_PATH=<playwright>/node_modules URL=http://localhost:8178/ SHOTS=<folder> node trainer/test/study/hands.test.cjs   The server needs TEST_FLOP=1.
-const { webkit } = require("playwright");
+const webkit = require("playwright")[process.env.ENGINE || "webkit"];
 const path = require("node:path");
 const url = process.env.URL || "http://localhost:8123/";
 let [passed, failed] = [0, 0];

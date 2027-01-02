@@ -41,7 +41,8 @@ test("side by side: before the flop without values it claims no cost", async () 
   assert.notEqual(j, call);
   const s = await X.sideBySide({ ...d, ev: null }, call, j);
   assert.ok(!say(s).ev);
-  assert.match(s.verdict, /not known here|in doubt/);
+  assert.match(s.verdict, /Neither of the two is called right or wrong/);
+  assert.doesNotMatch(s.verdict, /cost|bb\b/);
   assert.ok(say(s).price && say(s).have);
 });
 test("side by side: a first raise that was measured has the cost its grade names", async () => {
