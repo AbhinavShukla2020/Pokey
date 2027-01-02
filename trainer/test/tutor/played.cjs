@@ -100,6 +100,7 @@ const THREE = story(102, 1, "Ts 9s", [BLINDS, ["d: folds", "e: folds", "me: call
         const [d, c, t] = await Promise.all([import("/js/drills.js"), import("/js/cards.js"), import("/js/tutor.js")]);
         t.openTutor({ kind: "decision", decision: await d.replay({ k, c: c.parse(cards) }), chosen: 0 });
       }, [k, cards]);
+      await p.waitForSelector(".tfront"); // the Tutor's own first page comes a moment after the menu, and would take the place of the hand
       await show("mw|co-btn-bb-Kd8c5h|0.0", "AsKh");
       const draw = async (m) => {
         await p.fill(".tform textarea", "draw: " + m);
@@ -171,7 +172,8 @@ const THREE = story(102, 1, "Ts 9s", [BLINDS, ["d: folds", "e: folds", "me: call
   });
 
   for (const [tag, size, dark] of LOOKS) await test(`3-bet step ${tag}`, { size, dark }, async (p) => {
-    // The step of the picture that started this: A6s in the small blind, 3-bet by the big blind.
+    // The step of the picture that started this: A6s in the small blind, 3-bet by the big blind. TSolver's chart has the spot and it is not graded.
+    await p.waitForSelector(".tfront");
     await p.evaluate(async () => {
       const [m, c, s, w, r, u, t] = await Promise.all(["drills", "cards", "tutor-spotcard", "why", "realise", "util", "tutor"].map((x) => import(`/js/${x}.js`)));
       const d = await m.replay({ k: "pf|f f f f r3 r9", c: c.parse("Ah6h") });
@@ -185,9 +187,11 @@ const THREE = story(102, 1, "Ts 9s", [BLINDS, ["d: folds", "e: folds", "me: call
     });
     const card = p.locator(".tm-card.is-walk");
     await card.locator(".tm-why").waitFor();
-    assert.match(await card.locator(".tm-why").innerText(), /nothing is graded here[^]*51% equity[^]*a call needs 33%[^]*quity is not all won/);
+    assert.match(await card.locator(".tm-why").innerText(), /We do not grade this spot before the flop\. Take the chart as a guide\.[^]*51% equity[^]*a call needs 33%/);
     const [rough, told] = await Promise.all([".tm-rough", ".acts.told"].map((x) => card.locator(x).evaluate((e) => e.getBoundingClientRect().top)));
-    assert.match(await card.locator(".tm-rough").innerText(), /our charts are only a rough guide\. [^]*nothing is graded here/);
+    assert.match(await card.locator(".tm-rough").innerText(), /We do not grade this spot before the flop\. Take the chart as a guide\./);
+    assert.doesNotMatch(await card.innerText(), /another chart/, "a fold made just now was never graded by an earlier chart");
+    assert.match(await card.innerText(), /Chart: TSolver/);
     assert.ok(rough < told, "how rough it is stands above the answer");
     await p.waitForTimeout(300), await p.shot(`threebet-${tag}`);
     if (shots) await card.screenshot({ path: `${shots}/threebet-card-${tag}.png` });

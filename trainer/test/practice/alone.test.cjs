@@ -1,4 +1,4 @@
-// NODE_PATH=<playwright>/node_modules URL=http://localhost:PORT/ node alone.test.cjs   On the page: the drills whose grades rested on our chart alone say why they are closed, Study shows the chart without a quiz, the table of two says what is not judged. SHOTS=<folder> keeps pictures.
+// NODE_PATH=<playwright>/node_modules URL=http://localhost:PORT/ node alone.test.cjs   On the page: the drills that no chart can grade say why they are closed, those that TSolver's chart grades deal, Study shows the chart without a quiz, the table of two says what is not judged. SHOTS=<folder> keeps pictures.
 const engine = require("playwright")[process.env.ENGINE || "chromium"];
 const url = process.env.URL || "http://localhost:8123/";
 let failed = 0;
@@ -16,19 +16,29 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const shot = (n) => process.env.SHOTS && p.screenshot({ path: `${process.env.SHOTS}/${n}-${width}.png` });
     await p.goto(url + "#practice");
     await p.waitForSelector(".pr-day");
-    for (const drill of ["blinds", "vs-4bet", "short", "vs-open", "vs-3bet"]) {
+    for (const drill of ["blinds", "vs-4bet", "short"]) {
+      // The words of the drill before are still there for a moment, so they are taken away first.
+      await p.evaluate(() => document.getElementById("toast")?.replaceChildren());
       await go("practice", { drill });
       await p.waitForFunction(() => /we do not know the right play well enough/.test(document.body.innerText));
       await shot("closed-" + drill);
       ok(!(await p.$(".pr-dock .act")), `${width}: ${drill} deals nothing and says why`);
       await p.waitForTimeout(400);
     }
+    // These two TSolver's chart grades: they deal.
+    for (const drill of ["vs-open", "vs-3bet"]) {
+      await go("practice", { drill });
+      await p.waitForSelector(".pr-dock .act");
+      await p.waitForTimeout(300);
+      await shot("open-" + drill);
+      ok((await p.innerText(".pr-bar")).includes(drill === "vs-open" ? "Facing an open" : "Facing a 3-bet"), `${width}: ${drill} deals`);
+    }
     for (const [name, o, shut] of [["small blind", { line: ["f", "f", "f", "f"] }, true], ["4-bet", { line: ["f", "f", "f", "r2.5", "f", "r10", "r24"] }, true], ["40 bb", { line: ["f", "f", "f"], stack: 40 }, true], ["button", { line: ["f", "f", "f"] }, false], ["big blind", { line: ["f", "f", "f", "r2.5", "f"] }, false], ["3-bet", { line: ["f", "f", "f", "r2.5", "f", "r10"] }, true]]) {
       await go("study", { mode: "preflop", players: 6, ...o });
       await p.waitForSelector(".board13");
       await p.waitForTimeout(700);
-      const says = await p.locator(".notice.rougher, .notice.rough").allInnerTexts().then((l) => l.join(" "));
-      ok(shut === /nothing is graded here/.test(says) && shut === !(await p.$(".quiz-start")), `${width}: Study, ${name}: ${shut ? "says that nothing is graded, and has no quiz" : "has its quiz"} (${says})`);
+      const says = await p.locator(".notice.rougher, .notice.rough, .notice.whose").allInnerTexts().then((l) => l.join(" "));
+      ok(shut === /nothing is graded here/i.test(says) && shut === !(await p.$(".quiz-start")), `${width}: Study, ${name}: ${shut ? "says that nothing is graded, and has no quiz" : "has its quiz"} (${says})`);
       await shot("study-" + name.replace(" ", "-"));
     }
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}: nothing is cut`);
