@@ -1,5 +1,5 @@
 // Reads every answer before the flop by TSolver's chart and says which words do not fit: a solver, a check, a cost that nobody knows, "either is fine" where it is not. Long: to be run before the switch goes on.
-//   node trainer/test/core/tsolver-words.mjs [FROM] [SECONDS]     goes on from hand number FROM and prints where it stopped
+//   node trainer/test/core/tsolver-words.mjs [FROM] [SECONDS] [TO]     goes on from hand number FROM and prints where it stopped
 import { install, stopWorkers } from "./shim.mjs";
 globalThis.pokeyTsolver = "on";
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
@@ -14,7 +14,8 @@ const from = +process.argv[2] || 0;
 const end = Date.now() + 1000 * (+process.argv[3] || 1e6);
 let i = from;
 let [read, bad] = [0, 0];
-for (; i < order.length && Date.now() < end; i++) {
+const to = Math.min(order.length, +process.argv[4] || Infinity);
+for (; i < to && Date.now() < end; i++) {
   const { line, k } = order[i];
   const pf = await S.openingChart(line, S.preOpt(100, 6));
   const d = pf.grid[k] && (await D.preflopSpot(pf, line, 100, C.COMBOS[C.classCombos(k)[0]], "test"));
