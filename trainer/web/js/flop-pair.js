@@ -3,12 +3,12 @@
 // The two charts stand next to each other, on a phone one under the other, with the hands marked that are clearly played differently; the switch shows only the difference.
 import { fill, h, pct } from "./util.js";
 import { className, flopLabel, parse, prettyAll } from "./cards.js";
-import { actColor, isAggro, seatsOf } from "./model.js";
+import { SHUT_SAY, actColor, isAggro, seatsOf } from "./model.js";
 import { cardRow } from "./table.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { classes, mixLine, seg, shade, stack, tutorLink } from "./study-kit.js";
 import { sheet } from "./study-saved.js";
-import { unjudged } from "./menu.js";
+import { shutPot, unjudged } from "./menu.js";
 import { styles } from "./range-style.js";
 import { asked } from "./hands-report.js";
 import { about, alike, bettor, carefulOf, changes, contrast, handOn, others, pairOf, pairSays, kindsWhy, playsOf, some } from "./flop-notes.js";
@@ -29,6 +29,9 @@ export async function show(el, opt, ctx, ix) {
   const x = find(opt.pair[0]);
   const back = () => ctx.open("flops", x ? { id: x.id } : {});
   ctx.head({ title: "Side by side", back: x ? prettyAll(parse(x.board)) : "Solved flops", onBack: back, tools: null });
+  // A flop without grades is not compared: the lessons of this page would rest on it. Nor does another one take its place without a word.
+  const shut = opt.pair.map((id) => ix.find((z) => z.id === id)).find((z) => z && !find(z.id) && shutPot(z.match));
+  if (shut) return fill(el, h("div.load", h("h2", "These two are not compared for now"), h("p", `${shut.who}, ${shut.pot_type}: ${SHUT_SAY}`), h("button.btn", { type: "button", onclick: () => ctx.open("flops", { id: shut.id }) }, `Open ${prettyAll(parse(shut.board))}`))), null;
   if (!x) return fill(el, h("div.load", h("h2", "That flop is not in the library"), h("button.btn", { type: "button", onclick: back }, "All solved flops"))), null;
   const b = bettor(x);
   const y = find(opt.pair[1]) || contrast(x, usable) || alike(x, usable)[0];

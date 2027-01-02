@@ -9,6 +9,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
   for (const seats of [6, 8]) {
     const ctx = await b.newContext({ viewport: { width: 360, height: 740 } });
     await ctx.addInitScript(() => (globalThis.pokeyAllSpots = false)); // as players have it
+    await ctx.addInitScript(() => (globalThis.pokeyLate = globalThis.pokeyOpeners = "on")); // the closed turns, rivers and flops are looked at with their grades (trust.js)
     const p = await ctx.newPage();
     p.setDefaultTimeout(60000);
     const errs = [];
