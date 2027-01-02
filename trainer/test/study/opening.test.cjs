@@ -35,12 +35,12 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await pic("lj");
     // The chart and the list say the same.
     const said = await p.evaluate(() => {
-      const s = document.querySelector(".op-seat");
-      return { grey: s.querySelectorAll('.grid13 [aria-label$=": either way"]').length, a5: s.querySelector('[aria-label^="A5s"]').ariaLabel, dots: s.querySelectorAll('.grid13 [aria-label$=", close"]').length, unsure: s.querySelector(".op-unsure p").innerText, raise: s.querySelector(".op-raise p").innerText, even: s.querySelector(".op-even p").innerText };
+      const s = document.querySelector(".op-seat"), btn = [...document.querySelectorAll(".op-seat")].find((e) => e.ariaLabel === "BTN"); // the first seats have no such tie left (apart.js)
+      return { grey: btn.querySelectorAll('.grid13 [aria-label$=": either way"]').length, a5: s.querySelector('[aria-label^="A5s"]').ariaLabel, dots: s.querySelectorAll('.grid13 [aria-label$=", close"]').length, unsure: s.querySelector(".op-unsure p").innerText, raise: s.querySelector(".op-raise p").innerText, even: btn.querySelector(".op-even p").textContent };
     });
     ok(said.grey > 4 && said.dots > 10 && /not sure/.test(said.a5) && /A5s/.test(said.unsure) && said.raise.length > 10 && said.even.length > 10, at(`lists and chart: ${said.raise}`));
     if (phone) {
-      const first = await p.evaluate(() => { const r = document.querySelector(".op-seat.now .op-even").getBoundingClientRect(), n = document.querySelector("#rail").getBoundingClientRect(); return [r.bottom, n.top]; });
+      const first = await p.evaluate(() => { const r = [...document.querySelectorAll(".op-seat.now .op-raise, .op-seat.now .op-even")].at(-1).getBoundingClientRect(), n = document.querySelector("#rail").getBoundingClientRect(); return [r.bottom, n.top]; });
       if (h > 700) ok(first[0] <= first[1], at(`both lists are on the first screen (${first.map(Math.round)})`));
       await p.click(".op-pick button:has-text('BTN')");
       ok((await p.locator(".op-seat:visible").getAttribute("aria-label")) === "BTN", at("another seat by a tap"));
