@@ -7,4 +7,5 @@ globalThis.window ??= globalThis;
 window.pokeyApp = { tutor: true };
 Object.defineProperty(globalThis, "navigator", { value: { onLine: true, hardwareConcurrency: 5 }, configurable: true });
 export const app = await import("../app.mjs");
+Object.getPrototypeOf(document.body).matches ??= function (tag) { return this.localName === tag; }; // asked of a picture, by its tag alone
 document.createElementNS ??= (_, t) => document.createElement(t);
