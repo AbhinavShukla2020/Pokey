@@ -47,7 +47,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   // Every screen has one main heading, also in the middle of a run.
   const go = (...x) => p.evaluate(([s, o]) => import("/js/app.js").then((m) => m.go(s, o)), x);
   const heads = () => p.evaluate(() => [...document.querySelectorAll("h1, [role=heading][aria-level='1'], h2[aria-level='1']")].filter((e) => e.offsetParent).length);
-  for (const [name, opt, wait] of [["tutor", null, ".thead"], ["study", { mode: "preflop" }, ".grid13"], ["play", { n: 6 }, ".playtable"], ["practice", { drill: "vs-3bet" }, ".act"]]) {
+  for (const [name, opt, wait] of [["tutor", null, ".thead"], ["study", { mode: "preflop" }, ".grid13"], ["play", { n: 6 }, ".playtable"], ["practice", { drill: "bb-defend" }, ".act"]]) {
     await go(name, opt);
     await p.waitForSelector(".screen " + wait + ", .tutor-host " + wait);
     ok((await heads()) === 1, "one main heading: " + name + " " + (await heads()));
@@ -55,7 +55,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   // A phone on its side: the player's own cards are clear of the buttons, which stand below them or, in Practice, beside the table.
   await p.setViewportSize({ width: 844, height: 390 });
   for (const s of ["practice", "home"]) {
-    await go(s, s === "practice" ? { drill: "vs-3bet" } : null);
+    await go(s, s === "practice" ? { drill: "bb-defend" } : null);
     await p.waitForSelector(".act");
     await p.waitForTimeout(900);
     // On Home the hand comes after the day's main action, so scroll to it as a player would.

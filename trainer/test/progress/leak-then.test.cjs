@@ -21,6 +21,7 @@ const sessions = () => {
   for (const [width, height] of [[390, 844], [1280, 800]]) {
     const at = (t) => `${t} at ${width}`;
     const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: 1.5, reducedMotion: "reduce" });
+    await ctx.addInitScript(() => (globalThis.pokeyLate = globalThis.pokeyOpeners = "on")); // the closed turns, rivers and flops are looked at with their grades (trust.js)
     await ctx.addInitScript((s) => { for (const [k, v] of Object.entries(s)) localStorage.setItem("pokey:sessions:" + k, JSON.stringify(v)); }, sessions());
     const p = await ctx.newPage();
     p.setDefaultTimeout(60000);

@@ -34,6 +34,19 @@ export function told(d, code, list, rest = 0) {
   return best;
 }
 
+const BY = "pokey-told-by";
+/** For a hand that is read again after a reload: the rules its decision `id` was given come first, so that its words stay the same. Call what this returns once the words are there. */
+export function sameRules(d, id) {
+  let by = {};
+  try { by = JSON.parse(localStorage.getItem(BY) || "{}") || {}; } catch { /* none are kept */ }
+  if (by[id]) d.told = { ...by[id], ...d.told };
+  return () => {
+    if (!d.told || JSON.stringify(by[id]) === JSON.stringify(d.told)) return;
+    const l = Object.entries({ ...by, [id]: d.told }).slice(-200);
+    try { localStorage.setItem(BY, JSON.stringify(Object.fromEntries(l))); } catch { /* the words may change after a reload */ }
+  };
+}
+
 /* ---------- rules that were on the screen in the last days ---------- */
 
 const SHOWN = "pokey-rules";

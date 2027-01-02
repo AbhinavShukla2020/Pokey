@@ -48,10 +48,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await d.click();
       ok((await d.getAttribute("aria-expanded")) === "true" && (await p.locator(".pr-door-in:visible").count()) === 1 && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), `one door open at a time, and it fits: ${(await d.innerText()).split("\n")[0]} ${at}`);
     }
-    for (const [word, name] of [["bluff", "Calling a river bet"], ["odds", "Quickfire"], ["bots", "Play against bots"], ["hard", "Hard hands"], ["level", "Skill test"]]) {
+    for (const [word, name] of [["bluff", "Calling a river bet"], ["odds", "Quickfire"], ["bots", "Play against bots"], ["hard", "Hard hands"]]) {
       await p.fill(".pr-find input", word);
       ok((await p.locator(".pr-hits .pr-line", { hasText: name }).count()) >= 1, `searching ${word} finds ${name} ${at}`);
     }
+    await p.fill(".pr-find input", "level"); // the Skill test is closed while turns and rivers have no grades (skill-card.js)
+    const [hit, shut] = [await p.locator(".pr-hits .pr-line", { hasText: "Skill test" }).count(), await p.evaluate(() => import("/js/skill-card.js").then((m) => m.skillShut()))];
+    ok(shut ? !hit : hit === 1, `the Skill test is found only while it is open: ${shut ? "closed" : "open"} ${at}`);
     await p.fill(".pr-find input", "zzz");
     ok(/Nothing by that name/.test(await p.innerText(".pr-hits")), `a search without a find says so ${at}`);
     await p.fill(".pr-find input", "");

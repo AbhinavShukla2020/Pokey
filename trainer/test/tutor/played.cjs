@@ -73,7 +73,8 @@ const THREE = story(102, 1, "Ts 9s", [BLINDS, ["d: folds", "e: folds", "me: call
         assert.match(await card.locator(".tv-title").innerText(), new RegExp(`Your decision ${n} of 4`));
         assert.equal(await card.locator(".tm-beside > div").first().locator("b").innerText(), own[n - 1]);
         assert.equal(await fits(p), 0, "something sticks out");
-        if (n === 2 || n === 4) assert.match(await card.innerText(), /Rougher than usual/, "a 3-bet pot says so");
+        if (n === 2) assert.match(await card.innerText(), /only a rough guide[\s\S]*nothing is graded here/, "an answer to a 3-bet has no grade, and says why");
+        if (n === 4) assert.match(await card.innerText(), /Rougher than usual/, "a 3-bet pot says so");
         if (n === 3) assert.match(await card.innerText(), /No answer[\s\S]*not judged/, "a flop that is not among the solved ones gets no answer");
         await p.waitForTimeout(300), await p.shot(`played-${n}-${tag}`);
         await card.locator(".btn.main").click();
@@ -184,7 +185,7 @@ const THREE = story(102, 1, "Ts 9s", [BLINDS, ["d: folds", "e: folds", "me: call
     });
     const card = p.locator(".tm-card.is-walk");
     await card.locator(".tm-why").waitFor();
-    assert.match(await card.locator(".tm-why").innerText(), /51% equity[^]*asks for 33%[^]*quity is not all won/);
+    assert.match(await card.locator(".tm-why").innerText(), /nothing is graded here[^]*51% equity[^]*a call needs 33%[^]*quity is not all won/);
     const [rough, told] = await Promise.all([".tm-rough", ".acts.told"].map((x) => card.locator(x).evaluate((e) => e.getBoundingClientRect().top)));
     assert.match(await card.locator(".tm-rough").innerText(), /it is not settled whether the charts go on with too many hands after a 3-bet/);
     assert.ok(rough < told, "how rough it is stands above the answer");

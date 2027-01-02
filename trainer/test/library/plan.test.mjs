@@ -1,5 +1,6 @@
 // The plan of the flop library against today's charts: every line leads to a flop with two players, and the app has a name for it.
 //   node --test trainer/test/library/plan.test.mjs
+import "../core/late-on.mjs"; // the plan covers pots whose flops are held back for now
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

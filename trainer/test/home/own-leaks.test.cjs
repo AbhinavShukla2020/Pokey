@@ -30,6 +30,7 @@ const seed = (p, n, every) => p.evaluate(async ([n, every]) => {
   const errs = [];
   for (const [width, height, theme] of [[360, 740, "dark"], [390, 844, "dark"], [1440, 900, "dark"], [390, 844, "light"], [1440, 900, "light"]]) {
     const ctx = await b.newContext({ viewport: { width, height }, hasTouch: width < 760, deviceScaleFactor: 2 });
+    await ctx.addInitScript(() => (globalThis.pokeyLate = globalThis.pokeyOpeners = "on")); // the closed turns, rivers and flops are looked at with their grades (trust.js)
     await ctx.addInitScript((t) => {
       localStorage.setItem("pokey-theme", t);
       if (!localStorage["pokey:meta:settings"]) localStorage["pokey:meta:settings"] = JSON.stringify({ theme: t, game: "live12", stakes: "live $1/$2", seats: 8, money: true, opens: 4 });
@@ -79,6 +80,7 @@ const seed = (p, n, every) => p.evaluate(async ([n, every]) => {
   }
   // A hand nobody opened yet is worked out from the list, and the list hears of it.
   const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+  await p.addInitScript(() => (globalThis.pokeyLate = globalThis.pokeyOpeners = "on"));
   p.on("pageerror", (e) => errs.push(e.stack));
   await p.goto(url + "#more");
   await p.waitForSelector(".mo-hands");

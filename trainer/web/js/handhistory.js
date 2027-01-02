@@ -20,6 +20,7 @@ import { catchUp, catching, follow, forget, reason, refresh, stopCatching } from
 import { flopLine, flopPanel } from "./own-flop-view.js";
 import { HandSolve, doubtSay, howSureAll, unsure, verdict } from "./hand-solve.js";
 import { ownLesson } from "./hand-story.js";
+import { sameRules } from "./told.js";
 import { THUMB, factLines, knownOf, thumb } from "./no-verdict.js";
 import { JUDGEMENT } from "./low-stakes.js";
 import { thenLine } from "./leak-then.js";
@@ -342,7 +343,11 @@ export function show(root, { key, open, close, exit = close }) {
     const waits = held(hand);
     !waits && judge(hand).then(async (v) => {
       // Why, in words, as under an answer in Practice.
-      for (const x of v) if (x.grade && (counts(x.grade) || x.grade.tied) && x.said === undefined) x.said = await reason(x.decision, x.chosen).catch(() => null);
+      for (const x of v) if (x.grade && (counts(x.grade) || x.grade.tied) && x.said === undefined) {
+        const keep = sameRules(x.decision, `${keyOf(hand)}|${x.i}`);
+        x.said = await reason(x.decision, x.chosen).catch(() => null);
+        keep();
+      }
       return v;
     }).then((v) => ((early = v), tale(), v)).then((v) => alive && fill(pre, v.length ? v.map((x) => preBlock(hand, x, () => move(x.i))) : h("p", "You had no decision before the flop."))).catch(() => fill(pre, h("p", "The solver could not be asked.")));
     // The solver works on the flop by itself while the rest is read. A hand it cannot follow, with a straddle for one, is only compared by its ranges.

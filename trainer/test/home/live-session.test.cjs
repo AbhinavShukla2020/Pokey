@@ -9,6 +9,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const errs = [];
   for (const [w, h] of [[360, 640], [1280, 800]]) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: w < 900, reducedMotion: "reduce" });
+    await ctx.addInitScript(() => (globalThis.pokeyLate = globalThis.pokeyOpeners = "on")); // the closed turns, rivers and flops are looked at with their grades (trust.js)
     await ctx.addInitScript(() => (localStorage["pokey:meta:settings"] ||= JSON.stringify({ theme: "dark", game: "live12", stakes: "live $1/$2", seats: 8, money: true, opens: 0 })));
     const p = await ctx.newPage();
     p.setDefaultTimeout(60000);
@@ -61,7 +62,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForSelector(".nt-now");
     const key = await p.evaluate(async () => {
       const [{ keepOwn }, { blank }] = await Promise.all([import("/js/handhistory.js"), import("/js/hand.js")]);
-      const x = blank({ n: 6, hero: 3, cards: [50, 7], live: true, sb: 1, bb: 2 });
+      const x = blank({ n: 6, hero: 3, cards: [23, 1], live: true, sb: 1, bb: 2 }); // a seven and a two: a fold nobody doubts
       x.acts = ["f", "f", "f", "f"];
       // Aces folded on the button, and four players on a flop: the first is for Study, the second has no verdict.
       keepOwn({ ...blank({ n: 6, hero: 5, cards: [50, 51], live: true, sb: 1, bb: 2 }), acts: ["f", "f", "f", "f"] });
@@ -80,7 +81,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.click(".nt-card .btn.main");
     await p.waitForFunction(() => /graded|judged/i.test(document.querySelector(".nt-play")?.innerText || "") && !/Looking/.test(document.querySelector(".nt-play").innerText));
     ok(/luck alone/.test(await p.innerText(".nt-money")) && !/\$/.test(await p.innerText(".nt-play")), `afterwards the play and the money stand apart ${at}`);
-    ok(/A mistake/.test(await p.innerText(".nt-todo:not(.nt-study)")) && /No mistake found/.test(await p.innerText(".nt-todo:not(.nt-study)")), `each hand says how it was played ${at}`);
+    ok(/A mistake/.test(await p.innerText(".nt-todo:not(.nt-study)")) && /No mistake found/.test(await p.innerText(".nt-todo:not(.nt-study)")), `each hand says how it was played ${at}: ${(await p.innerText(".nt-todo:not(.nt-study)")).replace(/\s+/g, " ").slice(0, 300)}`);
     await shot("after");
     await wide("the page after a session");
     /* what is worth a look, one tap from Study */
