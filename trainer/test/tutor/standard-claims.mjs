@@ -66,6 +66,7 @@ export function saidByStandard(text, d, i) {
   // Under "The numbers": each of the three sentences held by itself, the last for any play it is true of, since that text comes without the play.
   const all = /^Take this answer as uncertain\. (The chart .*?\.) ((?:Too seldom|It goes all-in too seldom|It raises to a smaller size|Another good|By our own|For this play) .*)$/.exec(text);
   if (all) return saidByStandard(all[1], d, i) === true && (d.acts.some((_, j) => saidByStandard(all[2], d, j) === true) || /^For this play/.test(all[2]));
+  if (text === "The chart always folds this hand here.") return s.x.fold > 0.999;
   const named = text.includes(` ${C.className(C.classOf(...d.hero.cards))} `);
   if (/^The chart (?:always \w+s \S+ here|\w+s \S+ here \d+% of the time and .*|(?:nearly always|mostly|often|now and then|hardly ever) \w+s \S+ here and .*)\.$/.test(text)) return named && shares(s, text);
   const jammed = d.acts[i]?.allin && k === "raise" && !s.out.includes("r") && s.x.raise >= 0.15;
@@ -80,7 +81,7 @@ export function saidByStandard(text, d, i) {
   if (sure) return ING[sure[1]] === k && right(s, k, d.acts[i]);
   const rest = /^Whether (folding|calling|raising)(?: or (calling|raising))? is as good is not sure: another good chart answers this hand differently\.$/.exec(text);
   if (rest) { const l = Object.keys(s.x).filter((y) => y !== k && s.x[y] >= 0.15); return l.length > 0 && l.every((y) => s.out.includes(y[0])) && String(l.sort()) === String(rest.slice(1).filter(Boolean).map((y) => ING[y[0].toUpperCase() + y.slice(1)]).sort()); }
-  if (/is only a small slip here: by our own count it costs about 0\.0\d bb\.$/.test(text)) return wrongBy(s, text.split(" ")[0], d.acts[i]);
+  if (/is only a small slip here: by our own count it costs about 0\.0\d bb each time\.$/.test(text)) return wrongBy(s, text.split(" ")[0], d.acts[i]);
   if (/^This hand is on the edge, and the chart plays it more than one way\.$|^The chart plays this hand in more than one way/.test(text)) return Object.values(s.x).every((y) => y <= 0.5);
   return null;
 }

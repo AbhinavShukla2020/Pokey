@@ -11,7 +11,7 @@ Of the hands as they are dealt, whoever plays by looks is right 92% of the time 
 1. Kind. A trap: playing by looks is wrong. An edge: some simple player is wrong, or a neighbour on the chart is played the other way. Plain: the rest. Shares by level: 20/50/30, 48/48/4, 56/44/0; Hard 52/48/0.
 2. Spot, by how many traps it has, none more than six times as often as another. Hard leaves out a spot without any.
 3. Answer, so that no play is right most of the time.
-4. Hand. A trap first in comes again after 100 other questions, in the big blind after 60; edges after 110 and 80; plain ones after 200. A hand whose wrong play is only a small slip gets 0.3 of the weight, on Hard none.
+4. Hand. A trap first in comes again after 100 other questions, in the big blind after 60; edges after 110 and 80; plain ones after 200. A hand whose wrong play is only a small slip gets 0.3 of the weight, on Hard none (one exception: see "Hard folds").
 
 A hand without both a right and a wrong play is never asked. Endless asks one first-in question to two in the big blind.
 
@@ -63,7 +63,16 @@ Best habit on Hard, until the drill ends, seeds 7, 8 and 9:
 
 A4o in the big blind is a fold against three of the four raisers. So that nobody can go by what was right the last time, a hand that came with the same answer before comes a quarter as often for each time.
 
-**First in is not mended, and cannot be with these hands.** `choosing/hard-bound.mjs` searches for the best set that has all 27 hard opens: 65% with 54 questions, 63% with 60, 70% with 80. The folds that people do get wrong there, such as A2o to A7o UTG, K9o UTG and HJ, or A3o CO, are never opened by the chart, but opening them costs under 0.05 bb by our own values. That is a close hand, and Hard leaves those out. With them 55 to 56% would be possible. They would be called small slips, not mistakes.
+**First in was not mended by these, and could not be.** `choosing/hard-bound.mjs` searches for the best set that has all 27 hard opens: 65% with 54 questions, 63% with 60, 70% with 80. The folds that people do get wrong there, such as A2o to A7o UTG, K9o UTG and HJ, or A3o CO, are never opened by the chart, but opening them costs under 0.05 bb by our own values. That is a close hand, and Hard leaves those out. With them 55 to 56% would be possible.
+
+**The one exception to "no small slips on Hard"** (decided by the coordinator, 1 January 2027). First in, a fold may cost under 0.05 bb if the chart never opens the hand, not even once in 2000, and a way to choose hands that people have would play it. The answer calls it a small slip and never a mistake. It says that the chart always folds the hand, what opening costs each time, and why it loses. Opens that are only a small slip to miss stay out, and so do all small slips against a raise. First in on Hard, seeds 7, 8 and 9:
+
+| | before | with the exception |
+|---|---|---|
+| best habit | 68, 66, 67% | 59, 58, 60% |
+| questions until it ends | 68, 70, 73 | 64, 65, 65 |
+| small slips among them | 0 | 23, 22, 23% |
+| a raise is right | 51, 54, 52% | 48, 54, 51% |
 
 ## What was left before that
 

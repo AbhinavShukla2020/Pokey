@@ -151,7 +151,7 @@ test("a small slip has half the score, names its cost, and is no mistake to come
     const e = await at([], "A2o");
     const g = M.grade(e, act(e, "raise"));
     assert.deepEqual([g.grade, g.score, M.labelOf(g), M.toneOf(g.grade)], ["slip", 50, "Small slip", "bad"].with(3, M.toneOf("slip")));
-    assert.match(L.verdict(e, act(e, "raise")), /only a small slip here: by our own count it costs about 0\.\d\d bb\./);
+    assert.match(L.verdict(e, act(e, "raise")), /only a small slip here: by our own count it costs about 0\.\d\d bb each time\./);
     const a = M.attempt(e, act(e, "raise"), { sm: 1 });
     assert.equal(a.g, "slip");
     assert.equal(K.nextCard(undefined, a, 50).say, null);
