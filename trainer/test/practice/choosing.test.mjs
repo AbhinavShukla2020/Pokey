@@ -1,0 +1,111 @@
+// Which hands before the flop are asked once TSolver's charts are the standard (web/js/choose.js): hands worth asking, both answers from every seat, none learned by heart, none without a grade.
+//   node --test test/practice/choosing.test.mjs
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { install, stopWorkers } from "../core/shim.mjs";
+
+install();
+globalThis.pokeyAllSpots = false;
+const D = await import("../../web/js/drills.js");
+const { nextPre, sorted } = await import("../../web/js/choose.js");
+const { sayings } = await import("../../web/js/habits.js");
+const { COMBOS, classCombos, className, rank } = await import("../../web/js/cards.js");
+const { lately } = await import("../../web/js/pre-sheet.js");
+after(stopWorkers);
+
+const seeded = (seed = 7) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+/** A made-up chart: a hand is played when its points reach what the seat asks. Close to that it has no single answer. */
+const points = (k) => { const [a, b] = COMBOS[classCombos(k)[0]].map(rank).sort((x, y) => y - x); const suited = className(k).endsWith("s"); return a === b ? 16 + 2 * a : a * 1.4 + b + (suited ? 4 : 0) - Math.min(4, a - b) * 0.7; };
+const page = (seat, order, need, to = 0) => {
+  const kinds = to ? ["fold", "call", "raise"] : ["fold", "raise"];
+  const hands = Array.from({ length: 169 }, (_, k) => {
+    const far = points(k) - need;
+    if (Math.abs(far) < 0.5) return { clear: false, marks: Object.fromEntries(kinds.map((x) => [x, true])) };
+    const best = far < 0 ? "fold" : to && far < 9 ? "call" : "raise";
+    const say = sayings({ street: 0, board: [], hero: { cards: COMBOS[classCombos(k)[0]], seat: 0 }, acts: kinds.map((x) => ({ t: x === "fold" ? "f" : x === "call" ? "c" : "r", to: 9 })), toCall: 1, line: [], seats: Array(6).fill({}), view: { raises: to ? 1 : 0 } });
+    const marks = Object.fromEntries(kinds.map((x) => [x, x === best]));
+    return { clear: true, best, marks, say, plain: marks[say[0].kind], trivial: say.every((x) => marks[x.kind]) };
+  });
+  return { key: `${seat}${to}`, seat, to, order, hands };
+};
+const OPENS = [page("UTG", 0, 15.5), page("HJ", 1, 14.5), page("CO", 2, 13), page("BTN", 3, 9)];
+const run = (pages, n, opt = {}) => { const [rnd, past, out] = [seeded(), [], []]; for (let i = 0; i < n; i++) { const q = nextPre(pages, { rnd, past: opt.once ? past : past.slice(-300), ...opt }); if (!q) break; past.push(`${q.page.key}:${q.k}`); out.push({ ...q, l: q.page.hands[q.k] }); } return out; };
+const share = (l, f) => l.filter(f).length / l.length;
+
+test("only hands with a right and a wrong play are asked", () => {
+  assert.ok(OPENS.some((p) => p.hands.some((l) => !l.clear)), "the chart has hands without one answer");
+  for (const level of [1, 2, 3]) assert.ok(run(OPENS, 400, { level }).every((q) => q.l.clear));
+});
+
+test("from level to level fewer hands that go by looks, and both answers stay worth giving", () => {
+  const by = [1, 2, 3].map((level) => share(run(OPENS, 400, { level }), (q) => q.l.plain));
+  assert.ok(by[0] > by[1] && by[1] > by[2], by.join());
+  assert.ok(by[1] < 0.65, `right by looks on level 2: ${by[1]}`);
+  const l = run(OPENS, 600);
+  for (const p of OPENS) {
+    const mine = l.filter((q) => q.page === p);
+    assert.ok(mine.length >= 20, `${p.seat} comes up`);
+    const up = share(mine, (q) => q.l.best === "raise");
+    assert.ok(up > 0.25 && up < 0.8, `${p.seat}: raise is right in ${up}`);
+  }
+});
+
+test("no hard hand first in comes more than three times in 300", () => {
+  const l = run(OPENS, 700);
+  for (let i = 0; i + 300 <= l.length; i += 20) {
+    const m = new Map();
+    for (const q of l.slice(i, i + 300)) if (q.kind === "trap") m.set(q.page.key + q.k, (m.get(q.page.key + q.k) || 0) + 1);
+    assert.ok(Math.max(...m.values()) <= 3);
+  }
+});
+
+test("Hard: no small slips, no hand twice, and it ends when the hard hands do", () => {
+  const slips = OPENS.map((p) => ({ ...p, hands: p.hands.map((l, k) => (l.clear && k % 3 === 0 ? { ...l, slip: true } : l)) }));
+  const l = run(slips, 5000, { hard: true, once: true });
+  assert.ok(l.length > 10 && l.length < 676);
+  assert.ok(l.every((q) => !q.l.slip && (!q.l.trivial || q.l.best === "fold")));
+  assert.equal(new Set(l.map((q) => q.page.key + q.k)).size, l.length);
+  const hard = sorted(slips).filter((q) => q.kind === "trap" && !q.l.slip).length;
+  assert.equal(l.filter((q) => q.kind === "trap").length, hard, "every hard hand came");
+});
+
+test("a small slip comes less often than a hand that costs something", () => {
+  const all = OPENS.map((p) => ({ ...p, hands: p.hands.map((l, k) => (l.clear && k % 2 ? { ...l, slip: true } : l)) }));
+  const has = sorted(all).filter((q) => q.kind !== "plain");
+  assert.ok(share(run(all, 400), (q) => q.l.slip) < 0.85 * share(has, (q) => q.l.slip));
+});
+
+test("the big blind: calling everything is no way through, nor is folding", () => {
+  const l = run([page("CO", 2, 14, 2.5), page("BTN", 3, 11, 2.5)], 400);
+  for (const k of ["fold", "call", "raise"]) assert.ok(share(l, (q) => q.l.marks[k]) < 0.65, k);
+});
+
+test("nothing to ask: null", () => {
+  assert.equal(nextPre([]), null);
+  assert.equal(nextPre([{ ...OPENS[0], hands: OPENS[0].hands.map(() => null) }]), null);
+});
+
+test("in the app, with the switch on: hands with a grade from the book, and none twice within 40", async () => {
+  globalThis.pokeyTsolver = "on";
+  try {
+    for (const id of ["open", "bb-defend"]) {
+      const seen = [];
+      for (let i = 0; i < 40; i++) {
+        const d = await D.drill(id).make({ stored: true, wide: false, level: 2, avoid: lately(seen), before: [] });
+        assert.ok(d.look.clear, d.sig);
+        assert.equal(d.drill, id);
+        assert.ok(!seen.includes(d.sig), `${d.sig} again`);
+        assert.ok(!d.round);
+        seen.push(d.sig);
+      }
+    }
+    const pr = { drills: {}, street: {}, boost: {} };
+    const two = D.DRILLS.filter((d) => ["open", "bb-defend"].includes(d.id));
+    const T = await import("../../web/js/trust.js");
+    assert.deepEqual(two.map(T.weightOf), [0.65, 1.3]);
+    const first = share(Array.from({ length: 1500 }, () => D.choose(pr, [], two)), (d) => d.id === "open");
+    assert.ok(Math.abs(first - 1 / 3) < 0.05, `first in: ${first}`);
+  } finally {
+    delete globalThis.pokeyTsolver;
+  }
+});

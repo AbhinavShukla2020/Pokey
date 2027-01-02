@@ -32,6 +32,7 @@ import { className, classOf } from "./cards.js";
 import { readPreKey } from "./model.js";
 import { doubted, isApart } from "./apart.js";
 import { asSix, otherSize, threesOn, tsolverPre, usualRaise } from "./trust.js";
+import { ownOpen } from "./close-opens.js";
 import { standing } from "./tsolver.js";
 import { ask } from "./files.js";
 
@@ -167,10 +168,8 @@ export function ownRecord(q) {
   const { seat, size, k, out } = placeOf(q) ?? {};
   return seat ? (out ? doubted(size.by[seat][k]) : size.by[seat][k]) : null;
 }
-/** What our own solved pots say: {kind, value} of the play held against a fold. First in from close-opens.js, which sets `ofOpen`. */
-export const ownValue = (q) => { const o = ownRecord(q) ?? ofOpen(q); return o && { kind: o.bb ? "call" : "raise", value: o.value }; };
-let ofOpen = () => null;
-export const setOpen = (f) => void (ofOpen = f);
+/** What our own solved pots say: {kind, value} of the play held against a fold. */
+export const ownValue = (q) => { const o = ownRecord(q) ?? ownOpen(q); return o && { kind: o.bb ? "call" : "raise", value: o.value }; };
 /** Only for the size that was counted, and where nothing better is known (values for every action); `opened`: the player made another one. */
 export function threeBetOf(q, i) {
   if (tsolverPre()) return null;
