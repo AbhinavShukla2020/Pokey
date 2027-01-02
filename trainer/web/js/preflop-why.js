@@ -7,10 +7,11 @@
 //
 // An answer that is out of order with its neighbours on the chart is never explained: it is called uncertain.
 // test/tutor/pre-claims.mjs works everything out again and checks each sentence.
+import { standing } from "./tsolver.js";
 import { bb, pct, sum } from "./util.js";
 import { CLASS, COMBOS, className, classOf, combo } from "./cards.js";
 import { ROUGH, TELL, aloneOf, disorder, isAggro, isSeveral, kindOf, mainOf, order, outOfOrder, preflopMix, price, readPreKey } from "./model.js";
-import { SEVERAL_SAY, aloneSay } from "./trust.js";
+import { SEVERAL_SAY, aloneSay, tsolverPre } from "./trust.js";
 import { chartPreflop, equity, preflop } from "./engine.js";
 import { attachWorth, doubtSmallBlind } from "./defend.js";
 import { modelLimper } from "./tutor-facts.js";
@@ -100,6 +101,7 @@ async function weighUp(d) {
   if (d.street || d.unsure !== undefined || !d.view?.grid || !d.view.known || !Array.isArray(d.line) || !d.freq) return d;
   if ((await tooBig(d.line, { players: d.seats.length, ...optOf(d) }))?.asks) d.unsure = "open too big";
   if (d.unsure) return d;
+  if (tsolverPre()) { d.unsure = standing(d)?.at.graded ? null : doubtSmallBlind(d).unsure ?? null; return d; } // what the checks below suspect of our chart is no doubt about the one we grade by
   await closeOpens();
   if (doubtSmallBlind(d).unsure) return d;
   if (d.line.every((t) => t === "f")) {
@@ -313,6 +315,20 @@ const and = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " an
 const PATTERN = [["pattern", "When a chart breaks its own pattern, trust the pattern. Compare the price with your equity, and give one odd hand no weight."], ["pattern2", "One odd entry is no reason to change your play. Do with it what the hands around it do."]];
 
 export function becausePre(d) {
+  const x = reasonPre(d);
+  // Doubts that these checks raise about our own chart say nothing about the one that grades here: then what it does, and no reason made up for it.
+  return x && DOUBTS.includes(x.code) && tsolverPre() && standing(d)?.at.graded ? { ...x, code: "standard", lead: `${standardMix(d)}.`, tips: [], extra: "", said: false } : x;
+}
+const DOUBTS = ["odd", "rough", "other size", "odd raiser", "3-bet in doubt", "sizes disagree", "folds pay", "against the price", "short all-in", "noise"];
+/** What the chart does with this hand, in words: "The chart calls 76s here 60% of the time and folds it 40%". */
+export function standardMix(d) {
+  const { at, k } = standing(d);
+  const l = at.kinds.map((kind) => [kind, at.mix(k, kind)]).filter((x) => x[1] >= 0.005).sort((a, b) => b[1] - a[1]);
+  const does = { fold: "folds", call: "calls", raise: "raises" };
+  if (!l.length) return `The chart has no answer for ${className(k)} here`;
+  return l.length === 1 || l[0][1] >= 0.995 ? `The chart always ${does[l[0][0]]} ${className(k)} here` : `The chart ${does[l[0][0]]} ${className(k)} here ${pct(l[0][1])} of the time and ${l.slice(1).map(([kind, x]) => `${does[kind]} it ${l.length === 2 ? `${100 - Math.round(100 * l[0][1])}%` : pct(x)}`).join(", ")}`;
+}
+function reasonPre(d) {
   const m = d.meet;
   if (!m?.pre) return null;
   const top = mainOf(d);

@@ -13,6 +13,7 @@ const next = (box, now) => now + STEPS[box] * DAY - DAY / 6; // a little early, 
  * back once if it was new; one missed while feeling sure starts over whatever it scored.
  */
 export function nextCard(was, a, score, now = Date.now()) {
+  if (a.g === "slip") return { card: putOff(was, now), say: null }; // next to nothing lost: no mistake to come back to
   if (score < 60 || (score < 100 && (was || a.conf === "sure"))) return { card: { attempt: was?.attempt || a, box: 0, due: next(0, now), seen: (was?.seen || 0) + 1 }, say: "missed" };
   if (!was && a.conf === "unsure") return { card: { attempt: a, box: 1, due: next(1, now), seen: 1 }, say: "unsure" };
   if (!was || was.due > now) return { card: was || undefined, say: null };

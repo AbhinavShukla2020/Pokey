@@ -32,7 +32,7 @@ import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
-import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, PRE_SHUT, FLOPS_SHUT, closedSay, lateGraded, openerShut, openersBy, checkedThree, onlySure, sureLine, threesOn, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
+import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, PRE_SHUT, FLOPS_SHUT, closedSay, lateGraded, openerShut, openersBy, checkedThree, onlySure, sureLine, threesOn, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored, tsolverPre } from "./trust.js";
 import { recordOf, loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
@@ -273,7 +273,7 @@ async function sizeLine(plan, stack, n = 6, live = false) {
       const one = plan.filter((x) => x !== "f").length === 1 && plan.length === n - 1 && plan.at(-1) === "f"; // the big blind's answer to one raise has grades for the sizes that were checked, and for no others
       const big = !one && stack >= 100 && (live || (opens && !onlySure())) && (bigNow() || !plan.includes("c"));
       const most = plan.filter((x) => x === R).length > 1 ? await openLimit() : Infinity; // no size there that the answers to a 3-bet do not hold for
-      to = one || (!big && sureLine(plan, { n, stack })) ? pick([...CHECKED_RAISES, 2.5]) : big ? pick(most < 5 ? [4] : opens === 5 ? [5] : live ? [4] : [4, 4, 5]) : stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === n - 2 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
+      to = one || (!big && sureLine(plan, { n, stack })) ? pick(tsolverPre() ? [2.5] : [...CHECKED_RAISES, 2.5]) : big ? pick(most < 5 ? [4] : opens === 5 ? [5] : live ? [4] : [4, 4, 5]) : stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === n - 2 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
     } else to = Math.round(a.to * pick([0.9, 1, 1, 1, 1.12]) * 2) / 2;
     line.push(to < pf.minTo || to > pf.maxTo * 0.6 ? "r" + a.to : "r" + to);
   }

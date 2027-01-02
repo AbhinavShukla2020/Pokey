@@ -146,3 +146,32 @@ In brackets: for opens GTOpen takes nothing by the rule; that is what it would t
 2. Whether `apart.js` stops counting where this chart is the standard (I would say yes, for these spots).
 3. That opens of 2 and 3 bb are no longer dealt or graded.
 4. Whether answers that now turn round are judged anew or just drop out. I would let them drop out: the player was told something else at the time.
+
+# Decided and built (January 1, 2027, evening)
+
+The coordinator took all four as recommended, and the spots as judged above:
+1. Wrong by the chart and under 0.05 bb by our value: **small slip**, half the score, no mistake. Our value prefers the play: no verdict.
+2. `apart.js` does not count under this standard.
+3. Opens to 2 and 3 bb are not dealt and not graded. Study shows our own chart there, without grades.
+4. An old answer whose mark turns round drops out of the count and stays in the history.
+
+**Step 1 is built, switch `TSOLVER_PRE` in `trust.js`, off.** Tests set `globalThis.pokeyTsolver = "on"`. Graded: first in from UTG, HJ, CO, BTN; BTN and BB against one raise to 2.5 bb; the same at seven and eight seats once the first ones have folded.
+
+| Where | What |
+|---|---|
+| `trainer/tsolver-chart.mjs`, `web/data/tsolver/` | 55 decisions up to a 3-bet, 69 kB, 12 packed; `check` compares the file |
+| `web/js/tsolver.js` | the rule, and the chart in the place of ours in what the engine says (`standardised`); the raiser's hands are this chart's too |
+| `standardLine` in `trust.js` | which lines are graded; `sureLine`, `aloneIn` and `canGrade` follow it |
+| `byStandard` in `model.js` | the grade; `doubtful`, `mayDeal`, old answers ask the same |
+| `recordOf`, `openOf`, `threeBetOf` | silent while it is on, so that no sentence speaks of our own checks. Only `ownValue` still gives our values, for the slip |
+| words | reasons are made for the chart's play, and say "the chart". Doubts of ours about our chart are not said. No size of a 3-bet is named, since ours and its differ |
+| test | `test/core/tsolver.test.mjs`, a quarter of a minute. It repeats the count above from the grades |
+
+Off, the grades, stored answers and deals of every hand on every line of the list at six seats came out the same as before, byte for byte, and so did the words for a sample of eight hands.
+
+**Not built yet, and needed before it is switched on**
+- **Study**: the squares show the chart, but the sentence about it is missing, and for opens to 2 and 3 bb that the chart shown is ours. Waits for the nine-seat chart, which changes the same file.
+- **Daily days** are made again with the switch on; **first spots** of a new visitor and **opening sheets** read through once with it on.
+- The words were read for some thirty hands and are tested for seven. All hands have to be read by a test before it goes on.
+- The note to the player that the standard has changed (`recount.js` has the words for the last change, not for this one).
+- Step 2: the opener against 3-bets to 11 and 8.5. The file has these decisions already.

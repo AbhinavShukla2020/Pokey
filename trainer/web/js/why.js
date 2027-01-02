@@ -10,6 +10,8 @@ import { grade, kindOf, kindOff, isAggro, preflopMix } from "./model.js";
 import { TIP, because, mainOf as mainPlay, ruleFor } from "./because.js";
 import { explain, holding, odds, villainOf } from "./drills.js";
 import { chartFamily, modelLimper, outOfOrder, rangeMakeup } from "./tutor-facts.js";
+import { tsolverPre } from "./trust.js";
+import { standing } from "./tsolver.js";
 import { becausePre, ideas } from "./preflop-why.js";
 import { TIMES, plain, betIs, priced } from "./plain.js";
 import { plainMulti } from "./plain-multi.js";
@@ -105,7 +107,14 @@ export function tip(d) {
   return q ? `Start with the price: here a call has to win ${pct(q.need)} of the time.` : "Bet when worse hands call or better hands fold. When neither happens often enough, check.";
 }
 
+/** Before the flop by the chart of tsolver.js nobody solved anything: the words speak of the chart. Its 3-bets have another size than ours, so none is named. */
+const ofChart = (t, d) => (d.toCall > 0 && d.line.some((x) => x !== "f") ? t.replace(/\b(raises?) to [\d.]+(?= with| \()/g, "$1") : t).replace(/\b([Tt])he solver('s)?\b/g, "$1he chart$2").replace(/\bSolver play\b/g, "The chart's play");
 export function why(d, i, opt) {
+  const x = whyOf(d, i, opt);
+  if (d.street || d.multi || !tsolverPre() || !standing(d)?.at.graded) return x;
+  return { ...x, lines: x.lines.map((t) => ofChart(t, d)), tip: ofChart(x.tip || "", d), plain: x.plain && { ...x.plain, text: ofChart(x.plain.text || "", d), tip: ofChart(x.plain.tip || "", d) } };
+}
+function whyOf(d, i, opt) {
   if (d.multi) return { ...d.multi.why(i), plain: plainMulti(d, i, opt) };
   // The chart makes this play and our own count has another one ahead: no reasons, as if it were settled.
   const ahead = !d.street && !d.proxy && d.acts?.[i] && grade(d, i, opt).behind;

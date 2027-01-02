@@ -98,6 +98,21 @@ export const sizeOn = (who, mark) => who in FLOP_SIZES && (globalThis.pokeyFlopS
 export const BLIND_THREES = "off";
 export const threesOn = () => (globalThis.pokeyThrees ?? BLIND_THREES) === "on";
 
+/**
+ * TSolver's chart as the standard before the flop (tsolver.js, bot/eval/TSOLVER-STANDARD.md), decided by the player this app is made for, and not by a test. Off: nothing differs from before.
+ * On: first in before the small blind, and the button and the big blind against one raise to 2.5 bb, are graded by that chart; everything else before the flop has no grade. Tests set `pokeyTsolver`.
+ */
+export const TSOLVER_PRE = "off";
+export const tsolverPre = () => (globalThis.pokeyTsolver ?? TSOLVER_PRE) === "on";
+/** Is it a decision that this chart grades? `line` as in sureLine(). */
+export function standardLine(line, n = 6, stack = 100) {
+  const l = tsolverPre() && (Array.isArray(stack) ? stack : [stack]).every((x) => Math.abs((x ?? 100) - 100) <= 0.5) ? asSix(line.map(String), n) : null;
+  if (!l || n < 6) return false;
+  const up = l.findIndex((t) => t !== "f");
+  if (up < 0) return l.length < 4;
+  return up < 4 && (l[up] === "R" || (/^r[\d.]+$/.test(l[up]) && Math.abs(l[up].slice(1) - 2.5) < 0.01)) && l.slice(up + 1).every((t) => t === "f") && (l.length === 3 || l.length === 5);
+}
+
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
 export const SURE = new Set(["open", "bb-defend", ...(threesOn() ? ["vs-3bet"] : []), "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"].filter((id) => !drillShut(id)));
 /**
@@ -152,7 +167,7 @@ export const SEVERAL_SHUT = "Closed for now. With a limper or a caller in the po
  * `stack`: one for all, or a list by seat. Limpers and callers are for severalIn(), which is asked first.
  */
 export function aloneIn(line, n = 6, stack = 100) {
-  if (!Array.isArray(line)) return null;
+  if (!Array.isArray(line) || standardLine(line, n, stack)) return null;
   const at = (i) => (n === 2 ? 1 - i : (i + 2) % n); // the seat that acts as number i
   const [out, done, acted] = [new Set(), new Set(), new Set()]; // folded, all-in, had a turn
   let queue = Array.from({ length: n }, (_, i) => i);
@@ -178,17 +193,17 @@ export function aloneIn(line, n = 6, stack = 100) {
   const early = (i) => i < n - 6; // a seat that a table of six does not have
   if (first < 0) return me === n - 2 ? "small" : n < 6 ? "few" : early(me) ? "early" : null;
   if (first === n - 2) return "blinds";
-  if (ups === 1) return me !== n - 1 ? "one" : n < 6 ? "few" : early(first) ? "early" : line[first] !== "R" && !(/^r/.test(line[first]) && +String(line[first]).slice(1) <= 3.5) ? "big" : null;
+  if (ups === 1) return me !== n - 1 ? "one" : n < 6 ? "few" : early(first) ? "early" : line[first] !== "R" && !(/^r/.test(line[first]) && +String(line[first]).slice(1) <= 3.5) ? "big" : tsolverPre() ? "size" : null;
   return ups < 1 ? null : ups > 2 ? "four" : !acted.has(me) ? "cold" : threesOn() && checkedThree(line, n, Math.abs(deep - 100) <= 0.5 ? 100 : deep) ? null : "three";
 }
 const WHERE = {
   depth: "With stacks much shorter or deeper than 100 big blinds", two: "At a table of two before the flop", small: "For the small blind when everybody folds to it", blinds: "Blind against blind before the flop",
   three: "Against this 3-bet before the flop", cold: "With a raise and a 3-bet in front of you", four: "After a 4-bet before the flop",
-  one: "Against a raise when you are not in the big blind", big: "Against a raise to more than 3.5 big blinds", few: "At a table of three to five before the flop", early: "With one of the first seats of a big table in the hand", apart: "With this hand in this spot",
+  one: "Against a raise when you are not in the big blind", big: "Against a raise to more than 3.5 big blinds", few: "At a table of three to five before the flop", early: "With one of the first seats of a big table in the hand", apart: "With this hand in this spot", size: "Against a raise to another size than 2.5 big blinds", chart: "In this spot before the flop", nocall: "With this seat against a raise",
 };
 /** Said where such a decision is shown, before "so this does not count", and on a drill that is closed. */
-export const aloneSay = (kind) => `${WHERE[kind]}, our charts are only a rough guide. ${kind === "few" || kind === "early" ? "They have not been checked there yet" : kind === "apart" ? "Our own checks of it do not agree" : "Trained again, our solver often answers differently"}. So nothing is graded here.`;
-export const aloneShort = (kind) => `${WHERE[kind]} our charts are only a rough guide, so this`;
+export const aloneSay = (kind) => kind === "nocall" ? "The chart we grade by has no call for this seat. So it does not say that calling is wrong, and some of its 3-bets may only be there because it cannot call. So nothing is graded here." : kind === "chart" ? "We do not grade this spot before the flop. Take the chart as a guide." : `${WHERE[kind]}, our charts are only a rough guide. ${kind === "few" || kind === "early" ? "They have not been checked there yet" : kind === "apart" ? "Our own checks of it do not agree" : kind === "size" ? "The chart we grade by has no answer for it" : "Trained again, our solver often answers differently"}. So nothing is graded here.`;
+export const aloneShort = (kind) => kind === "nocall" ? "The chart has no call for this seat, so this" : kind === "chart" ? "We do not grade this spot, so this" : `${WHERE[kind]} our charts are only a rough guide, so this`;
 export const aloneShut = (kind) => `Closed for now. ${WHERE[kind]}, we do not know the right play well enough to grade yours.`;
 /** Drills before the flop of nothing but such hands. They stay for their names and their old answers; for each, why it is closed. */
 export const PRE_SHUT = { limpers: SEVERAL_SHUT, squeeze: SEVERAL_SHUT, "live-pots": SEVERAL_SHUT, blinds: aloneShut("blinds"), "vs-4bet": aloneShut("four"), "vs-open": aloneShut("one"), ...(!threesOn() && { "vs-3bet": aloneShut("three") }), "big-opens": aloneShut("big"), short: aloneShut("depth") };
@@ -223,6 +238,7 @@ export function checkedThree(line, n = 6, stack = 100) {
 export function sureLine(line, { n = 6, stack = 100, flop = false } = {}) {
   const l = asSix(line.map(String), n);
   if (!l || stack !== 100) return false;
+  if (!flop && tsolverPre()) return standardLine(line, n, stack);
   if (!flop && threesOn() && checkedThree(line, n, stack)) return true; // of these only some hands: mayDeal() in bb-exact.js
   const up = l.findIndex((t) => t !== "f");
   if (up < 0) return !flop && l.length < 4; // folded to a seat before the small blind

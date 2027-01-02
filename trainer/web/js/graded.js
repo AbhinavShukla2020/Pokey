@@ -1,7 +1,8 @@
 // The one place that says what gets a grade today, what does not, and why. Other pages link here and do not explain it again.
 // The lists follow the switches in trust.js, so a part that is opened or closed there changes its line here by itself.
 import { h } from "./util.js";
-import { CHECKED_RAISES, FLOP_OPENERS, SURE, canGrade, lateOwn, lateState, openerShut, openersBy, sizeOn } from "./trust.js";
+import { CHART_SAY } from "./tsolver.js";
+import { CHECKED_RAISES, FLOP_OPENERS, tsolverPre, SURE, canGrade, lateOwn, lateState, openerShut, openersBy, sizeOn } from "./trust.js";
 
 const PARTS = { turn: "turns", open: "rivers with no bet yet", facing: "rivers facing a bet" };
 const list = (l, word = "or") => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} ${word} ${l.at(-1)}`);
@@ -13,7 +14,7 @@ const whole = (l) => (l.length === 3 ? "turns and rivers" : list(l, "and"));
 /** What the switches close before the flop, asked with one line of each kind. The page and the note on earlier answers both take their words from here. */
 function preShut() {
   const none = (line, n) => !canGrade(line.split(" ").filter(Boolean), n);
-  const KINDS = [["c", "a limper"], ["r2.5 c", "a caller"], ["f f f r2.5 f r10", "a 3-bet"], ["f f f r2.5 f r10 r22", "a 4-bet"], ["f f f r2.5", "a raise when you are not in the big blind"], ["f f f f", "only the blinds left"]];
+  const KINDS = [["c", "a limper"], ["r2.5 c", "a caller"], ["f f f r2.5 f r10", "a 3-bet"], ["f f f r2.5 f r10 r22", "a 4-bet"], ["f f f r2.5", tsolverPre() ? "a raise when you are not on the button or in the big blind" : "a raise when you are not in the big blind"], ["f f f f", "only the blinds left"]];
   const spots = KINDS.filter(([l]) => none(l)).map(([, name]) => name);
   // Nearly all of it gone is said shorter by what is left.
   return { spots, few: none("f", 4), big: none("f f f r4.2 f"), left: spots.length >= 5 && !none("f f f") && !none("f f f r2.5 f") };
@@ -38,7 +39,8 @@ export function gradedLists() {
   const { spots, few, big } = preShut();
   return {
     yes: [
-      ["Before the flop, with about 100 big blinds", `Everybody folds to you, from the first seat to the button. Or you are in the big blind against one raise of ${list(CHECKED_RAISES)} big blinds.${spots.includes("a 3-bet") ? "" : " Or you raised on the button and a blind raises again."} How sure: each hand was worked out by itself with our own ranges, and another program mostly agrees. Hands on which our own checks disagree get no grade. None of it is tested yet against players with other ranges.`],
+      tsolverPre() ? ["Before the flop, with 100 big blinds and raises to 2.5", `Everybody folds to you, from the first seat to the button. Or you are on the button or in the big blind against one raise. ${CHART_SAY} We chose to trust this chart. We did not test it ourselves, and in the big blind and on the button we leave out hands that another good chart plays differently.`]
+      : ["Before the flop, with about 100 big blinds", `Everybody folds to you, from the first seat to the button. Or you are in the big blind against one raise of ${list(CHECKED_RAISES)} big blinds.${spots.includes("a 3-bet") ? "" : " Or you raised on the button and a blind raises again."} How sure: each hand was worked out by itself with our own ranges, and another program mostly agrees. Hands on which our own checks disagree get no grade. None of it is tested yet against players with other ranges.`],
       good.length > 0 && ["The flop, with two players", `After a raise from ${list(good)} and a call from the big blind: bet or check, facing a bet, facing a check-raise, and draws. How sure: solved again with other good starting ranges, and nearly all grades stayed.`],
       (SURE.has("3bet-pots") || SURE.has("4bet-pots")) && ["The flop in 3-bet and 4-bet pots", "When a blind made the 3-bet, or when it is the cutoff against the button after a 4-bet. Only on some flops, where solves with several sets of starting ranges agree."],
       on && [`${cap(on)}, with two players`, lateOwn("turn") ? "The play itself." : "Only where solves with several sets of starting ranges agree."],
@@ -50,7 +52,8 @@ export function gradedLists() {
       spots.length > 0 && [`Before the flop: ${list(spots)}`, "We trained our solver again or asked others, and 4 to 9 in 100 grades changed."],
       big && ["Before the flop: the big blind against a raise of more than 3.5 big blinds", "The same test, and more than 6 in 100 changed."],
       [`Before the flop: a table of two${few ? " to five" : ""}, the first seats of a table of seven or eight, and stacks far from 100 big blinds`, "Not checked well enough. Under about 65 or over 140 big blinds our charts are only a rough guide."],
-      ["Before the flop: the big blind against a small raise of another size, such as 2.2 or 3.5 big blinds", `We checked the answers to ${list(CHECKED_RAISES).replace(" or ", " and ")} only.`],
+      tsolverPre() ? ["Before the flop: a raise to another size than 2.5 big blinds", "The chart has no answers for it. Study shows our own there."]
+      : ["Before the flop: the big blind against a small raise of another size, such as 2.2 or 3.5 big blinds", `We checked the answers to ${list(CHECKED_RAISES).replace(" or ", " and ")} only.`],
       bad.length > 0 && [`The flop after a raise from ${list(bad)}`, "With other good starting ranges slightly too many grades changed. They come back when they pass."],
       openerShut("other") && ["The flop in other pots of two players, also when you act first after your raise", "Not checked, or the check failed."],
       ["Most flops and all turns with three or more players", "These solutions are too rough to call one play right or wrong."],

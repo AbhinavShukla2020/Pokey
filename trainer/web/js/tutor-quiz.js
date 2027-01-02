@@ -156,7 +156,7 @@ export async function keep(chat, a, topicId) {
   if (was?.hands?.length >= 100) (chat.quizRun = uid()), (was = null); // a full document stays as it is and the next one begins
   store.put("sessions", chat.quizRun, { start: was?.start || Date.now(), drill: a.d, mode: "quiz", topic: topicId, hands: [...(was?.hands || []), a] });
   const { GRADES } = await import("./model.js");
-  if (GRADES[a.g].score >= 60) return;
+  if (GRADES[a.g].score >= 60 || a.g === "slip") return;
   const { cardId } = await import("./drills.js");
   const old = store.get("cards", cardId(a));
   store.put("cards", cardId(a), { attempt: old?.attempt || a, box: 0, due: Date.now() + 20 * 3600e3, seen: (old?.seen || 0) + 1 });
@@ -203,7 +203,7 @@ export async function quizCard(a, ctx, env) {
     const d0 = live.get(q.t);
     if (!d0?.rough) keep(chat, answered(q, i), id).catch((e) => console.warn("quiz", e));
     if (topic(id) && counts(g)) {
-      if (g.score < 60) noteStruggle(id);
+      if (g.score < 60 && !g.slip) noteStruggle(id);
       else if (rounds(chat).slice(-3).filter((x) => x.right).length === 3) noteMastered(id);
     }
     chat.upTo = box; // the verdict stays in view while the tutor writes below

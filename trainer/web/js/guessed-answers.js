@@ -3,7 +3,7 @@
 // right; and turns and rivers after it were graded on ranges built from it. They stay stored, but count for nothing.
 // The same goes for answers from Practice on streets that were graded once and are not any more (DOUBT in multiway-lib.js).
 // And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for turns and rivers graded before LATE_LINE.
-import { lateShut, lateVotes, otherSize, severalIn, usualRaise } from "./trust.js";
+import { lateShut, lateVotes, otherSize, severalIn, usualRaise, tsolverPre } from "./trust.js";
 import { recordOf, threeBetOf } from "./bb-exact.js";
 import { outrun, unplayed } from "./close-opens.js";
 import { isSeveral, GRADES, aloneOf, LEVEL, RIVERS, RIVER_RIGHT, SEATS, counts, grade, kindOf, lateLine, readAct, readPreKey, tooFine } from "./model.js";
@@ -108,7 +108,17 @@ export const riversKept = (store) => riversToday([...store.all("sessions").flatM
  * wrong for less than its solution can have been off. How many saw a turn or river that was solved on the device is not kept with every
  * answer. Where it could have been a number that is not graded, the answer is left out.
  */
-export const noLonger = (a) => alone(a) || lateGone(a) || shut(a) || sixth(a) || !!behind(a) || never(a);
+export const noLonger = (a) => (a && !a.s && tsolverPre() ? turned(a) : a?.g === "slip" || ourRules(a));
+const ourRules = (a) => alone(a) || lateGone(a) || shut(a) || sixth(a) || !!behind(a) || never(a);
+/**
+ * While another chart is the standard before the flop (tsolver.js): an answer there counts on where that chart says the same of it. One whose mark turns round is not judged anew, the player was told something else at the time:
+ * it drops out of the count and stays in the history, as does one in a spot without grades.
+ */
+function turned(a) {
+  if (!GRADES[a.g] || !counts(a.g) || !Number.isInteger(a.a) || !a.acts?.[a.a]) return false;
+  const g = grade({ ...a, street: 0, hero: { cards: a.c }, acts: a.acts.map(readAct) }, a.a);
+  return !counts(g) || (g.score === 100) !== (GRADES[a.g].score === 100) || (!!g.slip !== (a.g === "slip") && GRADES[a.g].score < 100);
+}
 /** Before the flop: an answer that was called right, and our own measured value has another play ahead of it. Gives that play. Known once closeOpens() has loaded the values. */
 const behind = (a) => (a && !a.s && GRADES[a.g]?.score === 100 && Number.isInteger(a.a) ? outrun(a, a.a) : "");
 /** Before the flop: an answer that was called right although our own chart does not make that play. */
@@ -138,7 +148,7 @@ function before(a) {
 }
 /** The grade such an answer has now, in the form grade() gives. */
 /** The grade of an answer that noLonger() takes out, with the reason where a whole kind has none, for unsureSay() in model.js. */
-export const goneGrade = (a) => ({ ...UNGRADED, ...(lateGone(a) ? { late: true } : isSeveral(a) ? { several: true } : aloneOf(a) ? { alone: aloneOf(a) } : behind(a) ? { behind: behind(a) } : never(a) && { unplayed: true }) });
+export const goneGrade = (a) => (a && !a.s && tsolverPre() ? { ...UNGRADED, turned: true } : { ...UNGRADED, ...(lateGone(a) ? { late: true } : isSeveral(a) ? { several: true } : aloneOf(a) ? { alone: aloneOf(a) } : behind(a) ? { behind: behind(a) } : never(a) && { unplayed: true }) });
 export const UNGRADED = Object.freeze({ grade: "unsure", loss: null, share: null, score: GRADES.unsure.score });
 
 const list = (s) => (s?.hands || []).filter((a) => a?.d === "play");

@@ -540,7 +540,7 @@ export const fromDecision = (d) => {
 /** An earlier hand of the player's with the same kind of mistake as `now` (an attempt), newest and closest first. */
 export async function pastMistake(now, want) {
   const ix = await libraryIndex().catch(() => []);
-  const all = flatten(store.all("sessions")).filter((a) => a.score < 60 && !(now && a.k === now.k && a.t === now.t) && !(now && a.k === now.k && String(a.c) === String(now.c)));
+  const all = flatten(store.all("sessions")).filter((a) => a.score < 60 && a.g !== "slip" && !(now && a.k === now.k && a.t === now.t) && !(now && a.k === now.k && String(a.c) === String(now.c)));
   const best = (a) => KIND({ t: a.acts[top(a.f)][0] });
   const did = (a) => KIND({ t: a.acts[a.a][0] });
   const wrong = now && top(now.f || [1]) !== now.a && now.g !== "best" && now.g !== "good";

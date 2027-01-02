@@ -137,7 +137,7 @@ export function makePlan({ analysis: a, sessions, whole = false, closers = null,
 
   // 1. See what goes wrong: the player's own misses, and a chart or a flop where there are too few of them.
   const seen = new Set();
-  const misses = [...mine].reverse().filter((h) => h.score < 60).sort((x, y) => (y.l || 0) - (x.l || 0) || y.t - x.t)
+  const misses = [...mine].reverse().filter((h) => h.score < 60 && h.g !== "slip").sort((x, y) => (y.l || 0) - (x.l || 0) || y.t - x.t)
     .filter((h) => studyOf(h, flops) && !seen.has(h.k) && seen.add(h.k)).slice(0, LOOKS)
     .map((h) => ({ sub: `${h.c?.length === 2 ? className(classOf(...h.c)) : "A hand"} in ${h.p}${h.b?.length ? ` on ${prettyAll(h.b)}` : ""}, ${STREETS[h.s].toLowerCase()}`, go: ["study", studyOf(h, flops)] }));
   const p = LOOK[t.id];
