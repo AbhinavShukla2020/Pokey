@@ -60,12 +60,13 @@ const TURNS = 1.5;
 /**
  * supply: {type: how many different hands}. Types that are common come more often than rare ones (by the square root), until some habit is right more often than `most`: then what it gets right comes less.
  * `lure`: how much more a type counts for each habit that gets it wrong. Decisions with and without a bet to call are weighed apart; `own` is the share of those without. `easy`: what a type counts that everybody gets right who looks at the cards at all; some have to come, or the opposite of the looks would win.
+ * `asked`: over how many questions. `least`: a side with fewer hands than this is left out.
  */
-export function weigh(supply, { most = 0.56, own = 0.16, lure = 1, easy = 0.35, asked = 600 } = {}) {
+export function weigh(supply, { most = 0.56, own = 0.16, lure = 1, easy = 0.35, asked = 600, least = 60 } = {}) {
   const all = Object.keys(supply).map((t) => ({ t, n: supply[t], right: rightBy(t), facing: readType(t).facing, lesson: lessonOf(t) }));
   const out = {};
   const sides = [false, true].map((f) => all.filter((x) => x.facing === f));
-  const enough = sides.map((l) => l.reduce((a, x) => a + x.n, 0) >= 60);
+  const enough = sides.map((l) => l.reduce((a, x) => a + x.n, 0) >= least);
   for (const [i, l] of sides.entries()) {
     if (!enough[i]) continue;
     const part = enough[1 - i] ? (i ? 1 - own : own) : 1;

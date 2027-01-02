@@ -2,14 +2,18 @@
 // The lists follow the switches in trust.js, so a part that is opened or closed there changes its line here by itself.
 import { h } from "./util.js";
 import { CHART_SAY } from "./tsolver.js";
-import { CHECKED_RAISES, FLOP_OPENERS, tsolverPre, SURE, canGrade, lateOwn, lateState, openerShut, openersBy, sizeOn } from "./trust.js";
+import { CHECKED_RAISES, FLOP_OPENERS, LATE_OPENERS, lateCharts, tsolverPre, SURE, canGrade, lateOwn, lateState, openerShut, openersBy, sizeOn } from "./trust.js";
 
-const PARTS = { turn: "turns", open: "rivers with no bet yet", facing: "rivers facing a bet" };
+const PARTS = { turn: "turns", turnFacing: "turns facing a bet", open: "rivers with no bet yet", facing: "rivers facing a bet" };
 const list = (l, word = "or") => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} ${word} ${l.at(-1)}`);
 const cap = (t) => t && t[0].toUpperCase() + t.slice(1);
 /** The names of turns and rivers of two players that are in this state: "on", "agreed" (most have no grade) or "off". */
-const late = (state) => Object.keys(PARTS).filter((p) => lateState(p) === state).map((p) => PARTS[p]);
-const whole = (l) => (l.length === 3 ? "turns and rivers" : list(l, "and"));
+const parts = () => Object.keys(PARTS).filter((p) => p !== "turnFacing" || lateState(p) !== lateState("turn")); // turns facing a bet are named where they differ from the others
+const nameOf = (p) => (p === "turn" && parts().includes("turnFacing") ? "turns with no bet yet" : PARTS[p]);
+const late = (state) => parts().filter((p) => lateState(p) === state).map(nameOf);
+/** After whose raise any of them has grades, where these come only with streets solved from TSolver's charts. */
+const lateOf = () => Object.keys(LATE_OPENERS).filter((who) => Object.keys(PARTS).some((p) => lateCharts(p, who))).map((who) => who.toUpperCase());
+const whole = (l) => (l.length === parts().length ? "turns and rivers" : list(l, "and"));
 
 /** What the switches close before the flop, asked with one line of each kind. The page and the note on earlier answers both take their words from here. */
 function preShut() {
@@ -22,7 +26,7 @@ function preShut() {
 /** In a sentence, for the note on earlier answers (recount.js): which kinds of spots have lost their grades. */
 export function takenBack() {
   const [off, most] = [late("off"), late("agreed")];
-  const streets = most.length === 3 ? ["most turns and rivers"] : off.length === 3 ? ["turns and rivers"] : Object.keys(PARTS).filter((p) => lateState(p) !== "on").map((p) => (lateState(p) === "agreed" ? `most ${PARTS[p]}` : PARTS[p]));
+  const streets = most.length === parts().length ? ["most turns and rivers"] : off.length === parts().length ? ["turns and rivers"] : parts().filter((p) => lateState(p) !== "on").map((p) => (lateState(p) === "agreed" ? `most ${nameOf(p)}` : nameOf(p)));
   const [shut, on] = [true, false].map((x) => Object.keys(FLOP_OPENERS).filter((who) => who !== "other" && openerShut(who) === x).map((who) => who.toUpperCase()));
   const other = openerShut("other");
   const flops = other && shut.length ? `most flops${on.length ? ` except after a raise from ${list(on)}` : ""}` : shut.length ? `flops after a raise from ${list(shut)}` : other && "flops of less common pots";
@@ -43,7 +47,7 @@ export function gradedLists() {
       : ["Before the flop, with about 100 big blinds", `Everybody folds to you, from the first seat to the button. Or you are in the big blind against one raise of ${list(CHECKED_RAISES)} big blinds.${spots.includes("a 3-bet") ? "" : " Or you raised on the button and a blind raises again."} How sure: each hand was worked out by itself with our own ranges, and another program mostly agrees. Hands on which our own checks disagree get no grade. None of it is tested yet against players with other ranges.`],
       good.length > 0 && ["The flop, with two players", `After a raise from ${list(good)} and a call from the big blind: bet or check, facing a bet, facing a check-raise, and draws. How sure: solved again with other good starting ranges, and nearly all grades stayed.`],
       (SURE.has("3bet-pots") || SURE.has("4bet-pots")) && ["The flop in 3-bet and 4-bet pots", "When a blind made the 3-bet, or when it is the cutoff against the button after a 4-bet. Only on some flops, where solves with several sets of starting ranges agree."],
-      on && [`${cap(on)}, with two players`, lateOwn("turn") ? "The play itself." : "Only where solves with several sets of starting ranges agree."],
+      on && [`${cap(on)}, with two players`, lateOwn("turn") ? "The play itself." : lateOf().length ? `After a raise from ${list(lateOf())} and a call from the big blind, and only in hands we solved ahead of time. The starting hands there come from TSolver's charts. The size of a bet has no grade.` : "Only where solves with several sets of starting ranges agree."],
       sizeOn("btn", "fine") && ["How much you bet", "On some flops you hear that your size is a good one. We do not call a size wrong: we cannot tell that well enough. What counts is the choice to bet or raise."],
     ].filter(Boolean),
     more: ["Rivers with three or more players", "A few flops with three or more players, and there only big mistakes"],

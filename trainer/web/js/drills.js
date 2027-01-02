@@ -1543,7 +1543,7 @@ function byHabits(here, l, by, d, opt) {
   const count = (list) => list.reduce((m, x) => ((m[type(x)] = (m[type(x)] || 0) + 1), m), {});
   const [all, some] = [count(here), count(l)];
   const asked = Math.max(1, here.length / 4); // few hands: a kind that fools a habit may come well above its share, or nothing is balanced
-  const share = balanced(all, { asked, ...(opt.hard ? { most: 0.46, lure: 1.25, easy: 0.15 } : opt.strong || opt.level > 2.5 ? { most: 0.49, lure: 1.1, easy: 0.25 } : { most: 0.52, ...(opt.level < 1.5 && { easy: 1 }) }) });
+  const share = balanced(all, { asked, least: 1, ...(opt.hard ? { most: 0.46, lure: 1.25, easy: 0.15 } : opt.strong || opt.level > 2.5 ? { most: 0.49, lure: 1.1, easy: 0.25 } : { most: 0.52, ...(opt.level < 1.5 && { easy: 1 }) }) });
   return (x) => (share[type(x)] || 1e-6) / some[type(x)];
 }
 /** Is the play the solver makes most graded right, and some other one wrong? Without that a hand asks nothing. */

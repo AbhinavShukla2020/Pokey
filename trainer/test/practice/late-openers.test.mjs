@@ -135,3 +135,26 @@ test("the reasons after a turn or river use the ranges that street was solved wi
     assert.ok(m && m.bets.filter(Boolean).every((b) => [...b.stay, ...b.folds].every(([c]) => has[c] > 0)));
   }
 });
+
+test("with a hundred hands to choose from no way of playing by the cards alone is right much more than half the time", async () => {
+  const W = await import("../../web/js/choose-flop.js");
+  // Kinds of hands as the stored turns have them: many that are what they look like.
+  const supply = { "pair:r0x1": 29, "pair+gut:r0x1": 14, "top:r1x0": 12, "air+draw:r1x0": 10, "top:r0x1": 5, "pair:r1x0": 4, "air:r1x0": 3, "two:r1x0": 3, "pair+draw:r0x1": 8, "air+draw:r0x1": 2, "air:r0x1": 2 };
+  for (const few of [1, 0.3]) {
+    const l = Object.fromEntries(Object.entries(supply).map(([t, n]) => [t, Math.ceil(n * few)]));
+    const w = W.weigh(l, { most: 0.5, least: 1, asked: Object.values(l).reduce((a, b) => a + b) / 4 });
+    const all = Object.values(w).reduce((a, b) => a + b, 0);
+    assert.ok(all > 0.9);
+    W.HABITS.own.forEach((h, i) => assert.ok(Object.entries(w).reduce((a, [t, x]) => a + (W.rightBy(t)[i] ? x : 0), 0) / all < 0.56, h.id));
+  }
+});
+
+test("the page of what is graded says whose raise, and that turns facing a bet are apart", async () => {
+  const P = await import("../../web/js/graded.js");
+  set({ btn: { turn: "stored" } });
+  const { yes, no } = P.gradedLists();
+  assert.match(yes.map((x) => x.join(" ")).join("\n"), /Turns with no bet yet, with two players After a raise from BTN .*TSolver/);
+  assert.match(no[0][0], /Turns facing a bet, rivers with no bet yet and rivers facing a bet/);
+  set({});
+  assert.match(P.gradedLists().no[0][0], /^Turns and rivers/);
+});
