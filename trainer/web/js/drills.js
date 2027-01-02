@@ -695,7 +695,7 @@ async function walk(entry, steps, p, hc, how) {
     const own = tree.given?.get([...local, i, c].join("."))?.reach?.[p]; // a street solved ahead with ranges of its own says itself who is there
     if (hc === null || (own ? own[hc] > Math.max(...own) * 0.0105 : top > 1e-4 && r[p][hc] > top * 0.0105)) local = [...local, i, c];
     else {
-      const id = [entry.id, steps.slice(0, k + 1).join("."), hc, p].join("|");
+      const id = [entry.id, entry.lateCharts || "", steps.slice(0, k + 1).join("."), hc, p].join("|");
       if (!subTrees.has(id)) {
         const m = n.after(i);
         const back = m.bets.map((b, q) => Math.max(0, b - m.bets[1 - q]));
@@ -704,7 +704,7 @@ async function walk(entry, steps, p, hc, how) {
         const theirs = Float32Array.from(sum(Array.from(r[1 - p])) > 0.01 ? r[1 - p] : n.reach[1 - p]);
         const gone = (x) => x.map((w, q) => (COMBOS[q].includes(card) ? 0 : w));
         const ranges = p === 0 ? [gone(mine), gone(theirs)] : [gone(theirs), gone(mine)];
-        subTrees.set(id, new Tree({ ranges, board: [...n.board, card], pot: m.pot - sum(back), stacks: m.stacks.map((x, q) => x + back[q]), rake: tree.rake, agreed: tree.agreed }));
+        subTrees.set(id, new Tree({ ranges, board: [...n.board, card], pot: m.pot - sum(back), stacks: m.stacks.map((x, q) => x + back[q]), rake: tree.rake, agreed: tree.agreed, ...(tree.lateCharts && { lateCharts: tree.lateCharts }) }));
         if (subTrees.size > 6) subTrees.delete(subTrees.keys().next().value);
       }
       tree = subTrees.get(id);
