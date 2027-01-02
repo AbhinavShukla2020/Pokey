@@ -11,7 +11,7 @@ import { levelOf } from "./bb-exact.js";
 import { openOf } from "./close-opens.js";
 import { kindOff, unagreed, deepOnes, isHint, SEATS, STREETS, actLabel, isAggro, preflopMix, price, readPreKey, byRanges, margin, slight, wrongLine, rangesSay } from "./model.js";
 import { strength } from "./dealer.js";
-import { WORTH, aimOf } from "./because.js";
+import { WORTH, aimOf, seen } from "./because.js";
 import { chartFamily, outOfOrder, opponent, optionNames, rangeText } from "./tutor-facts.js";
 
 const ask = async (q) => (await import("./engine.js")).equity(q);
@@ -131,7 +131,7 @@ async function postflop(d, chosen) {
   }
 
   // What a bet does: the solver's favourite size, or the best one it passed up, and the player's own.
-  const from = d.tree && Array.isArray(d.steps) ? async (i) => (d.tree.has([...d.steps, i]) ? d.tree.node([...d.steps, i]) : null) : async () => null;
+  const from = d.tree && Array.isArray(d.steps) ? async (i) => (d.tree.has([...d.steps, i]) ? seen(d.tree, [...d.steps, i]) : null) : async () => null;
   const bets = d.acts.map((_, i) => i).filter((i) => isAggro(d.acts[i]));
   const show = [];
   const lead = [...bets].sort((x, y) => (Math.abs(d.freq[y] - d.freq[x]) > 0.02 ? d.freq[y] - d.freq[x] : (d.ev?.[y] || 0) - (d.ev?.[x] || 0)))[0];

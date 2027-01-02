@@ -170,6 +170,47 @@ export function plainStreets(list, { plainStreet, packedStreet }, flops = []) {
     return text;
   });
 }
+/** Is a street as askedStreet() wrote it, read with the code of the app, the street of web/ wherever it says something? How often to the last digit, what it is worth at every decision that is asked; the rest says that it does not know. */
+function sameAsked(text, x, R, asked) {
+  const [a, b] = [R.openStreet(x), R.openStreet(JSON.parse(text))];
+  const fail = (what) => { throw new Error(`a street does not come out the same (${x.k}, ${what}): nothing was written`); };
+  if (!isDeepStrictEqual([a.exploit, a.value, a.sum], [b.exploit, b.value, b.sum])) fail("head");
+  const was = new Map(a.nodes.map((n) => [n.s.join("."), n]));
+  const now = new Map(b.nodes.map((n) => [n.s.join("."), n]));
+  for (const s of asked) if (!now.has(s) || now.get(s).bare) fail(`${s} is missing`);
+  for (const [s, n] of now) {
+    const o = was.get(s);
+    const clean = ({ bare, ...y }) => ({ ...y, hands: new Map([...y.hands].map(([c, h]) => [c, n.bare ? { ...h, ev: 0 } : h])) });
+    if (!o || !isDeepStrictEqual(clean(n), clean(o))) fail(s || "start");
+    if (n.bare && [...n.hands.values()].some((h) => h.ev.some((v) => !Number.isNaN(v)))) fail("a worth nobody knows");
+  }
+  // Everything that can follow on the street is there: a hand is played on past its decision.
+  for (const s of asked) for (const k of was.keys()) if (k.startsWith(s ? `${s}.` : "") && !now.has(k)) fail(`${k} after ${s}`);
+}
+/** What of each street of each file is asked and what is only passed: Map("file.place" -> {flop, asked, past}). `list`: openList() of late-ready.js. */
+export function usesOf(list, streetsOf) {
+  const out = new Map();
+  for (const x of list) {
+    const text = x.steps.map(String);
+    const roots = x.at.map((i) => streetsOf(x.n)[i].k.split("."));
+    x.at.forEach((i, q) => {
+      const id = `${x.n}.${i}`;
+      if (!out.has(id)) out.set(id, { flop: x.f.split("-").at(-1), asked: new Set(), past: new Set() });
+      const next = roots[q + 1];
+      if (next) out.get(id).past.add(text.slice(roots[q].length, next.length - 2).join(".")); // without the play that ends the street and the card
+      else out.get(id).asked.add(text.slice(roots[q].length).join("."));
+    });
+  }
+  return out;
+}
+/** A file of turns and rivers for practice alone. `uses`: {flop, asked, past} of each street; one that no hand of the list needs has none and is left out, its place kept. */
+export const askedText = (list, R, uses) => `{"about":${JSON.stringify(R.ABOUT)},\n"streets":[\n${list.map((x, i) => {
+  const u = uses[i];
+  if (!u) return "null";
+  const text = JSON.stringify(R.askedStreet(x, boardOf(u.flop, x), { asked: [...u.asked], past: [...u.past] }));
+  sameAsked(text, x, R, [...u.asked]);
+  return text;
+}).join(",\n")}\n]}\n`;
 export const lateText = (list, R, flops) => `{"about":${JSON.stringify(R.ABOUT)},\n"streets":[\n${plainStreets(list, R, flops).join(",\n")}\n]}\n`;
 const DAY = "The ten hands of the daily challenge for some days. hands: k the way to the decision, d its drill, p the seat, c the two cards (0 = 2c, 1 = 2d, 2 = 2h, 3 = 2s, 4 = 3c up to 51 = As), m a check of the possible answers, r the first raise offered or 0. "
   + "streets: for the hands on a turn or river, by number, the streets as the solver left them. ";
@@ -277,12 +318,19 @@ export async function prepare(dir, switched = SWITCHED) {
   // Turns and rivers solved ahead for Practice (late-pack.mjs). The list says which file is which.
   if (fs.existsSync(at("data/late/index.json"))) {
     const list = JSON.parse(fs.readFileSync(at("data/late/index.json"), "utf8"));
-    const on = new Map(R.openList(list).flatMap((x) => x.at.map((i) => [`${x.n}.${i}`, x.f.split("-").at(-1)])));
+    const hands = R.openList(list);
+    const read = new Map();
+    const web = (n) => { if (!read.has(n)) read.set(n, JSON.parse(fs.readFileSync(at(`data/late/${n}.json`), "utf8"))); return read.get(n); };
+    const uses = usesOf(hands, web);
     const files = fs.readdirSync(at("data/late")).filter((x) => /^\d+\.json$/.test(x)).sort((a, b) => parseInt(a) - parseInt(b)).map((f) => {
+      const n = parseInt(f);
       gone.push(`data/late/${f}`);
-      return put(`late/${parseInt(f)}`, ".json", ((l) => lateText(l, R, l.map((_, i) => on.get(`${parseInt(f)}.${i}`))))(JSON.parse(fs.readFileSync(at(`data/late/${f}`), "utf8"))));
+      return put(`late/${n}`, ".json", askedText(web(n), R, web(n).map((_, i) => uses.get(`${n}.${i}`))));
     });
-    names.late = put("late/index", ".json", `${JSON.stringify({ ...list, files })}\n`);
+    const short = R.shortList(hands);
+    const plain = (l) => JSON.stringify(l.map(({ ids, f, p, steps, c, hard, plain, best, easy, rare, n, at: a, name, slot }) => JSON.stringify([ids, f, p, steps, c, hard, plain, best, !!easy, !!rare, n, a, name, slot])).sort());
+    if (plain(R.openList(JSON.parse(short))) !== plain(hands)) throw new Error("the list of turns and rivers does not come out the same: nothing was written");
+    names.late = put("late/index", ".json", `${short.trimEnd().slice(0, -1)},"files":${JSON.stringify(files)}}\n`);
     gone.push("data/late/index.json");
   }
   // The hands of the daily challenge (daily-ten.mjs), a month in one file {day: its hands}, so that nobody loads half a year for one day; the last days of 2026 go with January. The page itself says which days are where.

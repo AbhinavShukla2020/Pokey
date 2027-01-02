@@ -1,4 +1,5 @@
 // Postflop explorer: walk a tree (library or live) with both ranges in view at every decision.
+import { seen } from "./because.js";
 import { fold } from "./study-fold.js";
 import { h, fill, bb, pct, pick, sum, toast } from "./util.js";
 import { CLASS, COMBOS, className, name, parse, pretty, prettyAll, texture } from "./cards.js";
@@ -226,15 +227,15 @@ export function walk(el, o) {
   }
 
   /** What stands at a point in the line: a decision, a card to come, or the end of the hand. */
-  async function place(steps, onProgress) {
+  async function place(steps, onProgress, look) {
     const last = steps[steps.length - 1];
     if (typeof last === "number") {
-      const prev = await place(steps.slice(0, -1), onProgress);
+      const prev = await place(steps.slice(0, -1), onProgress, true);
       if (!prev.node?.acts[last]) throw new Error("That line does not exist in this tree.");
       const kind = prev.node.next(last);
       if (kind !== "node") return { kind, prev: prev.node, i: last };
     }
-    return { kind: "node", node: await o.tree.node(steps, onProgress) };
+    return { kind: "node", node: await (look ? seen(o.tree, steps) : o.tree.node(steps, onProgress)) };
   }
 
   async function drawStrip(id) {
@@ -252,10 +253,10 @@ export function walk(el, o) {
         // Only what is known already: the strip never starts a solve of its own.
         if (typeof st[j - 1] !== "number" && !o.tree.has(st)) throw 0;
         if (typeof st[j - 1] === "number" && !o.tree.has(st)) {
-          const prev = o.tree.has(st.slice(0, -1)) && (await o.tree.node(st.slice(0, -1)));
+          const prev = o.tree.has(st.slice(0, -1)) && (await seen(o.tree, st.slice(0, -1)));
           if (!prev || prev.next(st[j - 1]) === "node") throw 0;
         }
-        p = await place(st);
+        p = await place(st, undefined, true);
       } catch {
         missing = true;
         items.push({ end: "Next", sub: busy ? "solving" : "not solved", now, onView: view });
@@ -353,7 +354,7 @@ export function walk(el, o) {
     const card = typeof st[st.length - 1] === "string";
     const from = card ? st.slice(0, -1) : st;
     if (typeof from[from.length - 1] === "number") {
-      const prev = o.tree.has(from.slice(0, -1)) && (await o.tree.node(from.slice(0, -1)));
+      const prev = o.tree.has(from.slice(0, -1)) && (await seen(o.tree, from.slice(0, -1)));
       if (!prev || id !== run) return;
       const m = prev.after(from[from.length - 1]);
       Object.assign(at, { stacks: m.stacks, bets: card ? [0, 0] : m.bets, pot: m.pot, board: card ? [...prev.board, ...parse(st[st.length - 1])] : prev.board });

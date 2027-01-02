@@ -74,6 +74,8 @@ export async function aimAt(tree, v, steps, cards, i) {
   const d = { view: v, tree, steps, hero: { cards, seat: -1 }, seats: [], board: v.board, street: v.board.length - 3, pot: v.pot, toCall: 0, acts: v.acts, freq: x.freq, ev: x.ev };
   return (await look(d, v).catch(() => null))?.bets[i]?.aim ?? null;
 }
+/** A decision only for how often its plays are made: a street that is only practised has no more (tree.js). */
+export const seen = (tree, steps) => (tree.peek ? tree.peek(steps) : tree.node(steps));
 async function look(d, v) {
   const me = v.player;
   const mine = d.hero.cards;
@@ -89,12 +91,12 @@ async function look(d, v) {
   const per = (l, f) => (W(l) > 1e-9 ? sum(l.map(([c, w]) => w * f(c))) / W(l) : null);
   const beats = (l) => per(l, (c) => lose.get(c));
   const eqOf = (l) => per(l, (c) => 1 - (their.get(c) ?? 0.5));
-  const child = async (i) => (v.next(i) === "node" && d.tree?.has([...d.steps, i]) ? d.tree.node([...d.steps, i]) : null);
+  const child = async (i) => (v.next(i) === "node" && d.tree?.has([...d.steps, i]) ? seen(d.tree, [...d.steps, i]) : null);
   // What this very hand does when its bet or raise is raised: {fold: how often it lets go, vote: 1 a fold is right with all sets of ranges, -1 wrong with all, 0 not known}, or null.
   const answer = async (n, i) => {
     const up = n.acts.map((x, j) => j).filter((j) => isAggro(n.acts[j])).reduce((a, j) => (a < 0 || n.mix[j] > n.mix[a] ? j : a), -1);
     if (up < 0 || n.next(up) !== "node" || !d.tree.has([...d.steps, i, up])) return null;
-    const again = await d.tree.node([...d.steps, i, up]);
+    const again = await seen(d.tree, [...d.steps, i, up]);
     const x = again.at(combo(...mine));
     const f = foldAt(again);
     return x && f >= 0 ? { fold: x.freq[f], vote: x.agree?.fold || 0 } : null;

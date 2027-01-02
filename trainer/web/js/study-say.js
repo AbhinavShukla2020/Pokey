@@ -8,6 +8,7 @@
 //
 // One hand is explained by what Practice says under an answer (plain.js, plain-multi.js, low-stakes.js), so its claims are checked there.
 // The sentences about a whole range are written here, each from a figure of the solution; test/study/says.test.mjs works every one out anew.
+import { seen } from "./because.js";
 import { bb, sum } from "./util.js";
 import { COMBOS, classCombos, className, prettyAll, read } from "./cards.js";
 import { kindOff, TURN_SAYS, turnDoubt, HINT_SAY, ROUGH, disorder, isAggro, kindOf, mainOf, offLine, preKey, preflopDecision, preflopMix, price, agreeSay, isLate, laterOff } from "./model.js";
@@ -59,7 +60,7 @@ async function trailOf(tree, steps) {
     if (typeof steps[k] !== "number") continue;
     const up = steps.slice(0, k);
     if (!tree?.has?.(up)) return [];
-    const n = await tree.node(up);
+    const n = await seen(tree, up);
     out.push({ street: n.street, p: n.player, a: n.acts[steps[k]], pot: n.pot, i: steps[k], mix: n.mix[steps[k]] });
     if (steps[k + 1] !== undefined && typeof steps[k + 1] !== "number") out.push({ street: n.street + 1, card: steps[k + 1] });
   }
@@ -237,7 +238,7 @@ export async function rangeFacts({ v, tree, steps, names }) {
     f.big = !v.close && part((x) => x >= WORD.big) >= 0.7;
     const top = ups.reduce((a, b) => (b[1] > a[1] ? b : a));
     if (top[1] / all >= 0.5 && tree?.has?.([...steps, top[0]])) {
-      const n = await tree.node([...steps, top[0]]).catch(() => null);
+      const n = await seen(tree, [...steps, top[0]]).catch(() => null);
       const i = n?.acts?.findIndex((a) => a.t === "f") ?? -1;
       const risk = v.acts[top[0]].to - v.bets[me];
       if (i >= 0) Object.assign(f, { folds: n.mix[i], needs: risk / (risk + v.pot) });
@@ -245,7 +246,7 @@ export async function rangeFacts({ v, tree, steps, names }) {
   }
   const x = v.acts.findIndex((a) => a.t === "x");
   if (me === 0 && x >= 0 && tree?.has?.([...steps, x])) {
-    const n = await tree.node([...steps, x]).catch(() => null);
+    const n = await seen(tree, [...steps, x]).catch(() => null);
     if (n && n.street === v.street && n.player !== me) f.after = sum(n.acts.map((a, i) => (isAggro(a) ? n.mix[i] : 0)));
   }
   return f;
