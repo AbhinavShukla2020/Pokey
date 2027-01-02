@@ -27,6 +27,12 @@ export async function dealt(ids, n, seed) {
   }
   return all;
 }
+/** The same hands, but not chosen by what habits get wrong (choose-flop.js): those come as often as the solver has them, which is what the counts of how often something is said were taken on. */
+export async function asTheyCome(ids, n, seed) {
+  const was = globalThis.pokeyFlopChoice;
+  globalThis.pokeyFlopChoice = "off";
+  try { return await dealt(ids, n, seed); } finally { globalThis.pokeyFlopChoice = was; }
+}
 /** The words after every answer: [{id, d, t, i, w}] */
 export const texts = (all) => all.flatMap((x) => x.d.acts.map((_, i) => ({ ...x, i, w: why(x.d, i, {}) })));
 /** {n, bad}: how many sentences there are, and the false or unknown ones. */

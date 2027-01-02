@@ -5,7 +5,7 @@ import "../core/late-on.mjs"; // looks at kinds of spots that are closed for pla
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { decision } from "./app.mjs";
-import { C, TIPS, dealt, drills, faults, judge, load, seldom, settledPrice, show, stop, texts } from "./dealt-words.mjs";
+import { C, TIPS, asTheyCome, dealt, drills, faults, judge, load, seldom, settledPrice, show, stop, texts } from "./dealt-words.mjs";
 const { plainPost, plainPre, sentences } = await import("./plain-claims.mjs");
 const { preTruth, preVerdicts } = await import("./pre-claims.mjs");
 const { loadBB } = await load("bb-exact.js");
@@ -14,7 +14,9 @@ const { mainOf } = await load("model.js");
 after(stop);
 
 const N = +process.env.HANDS || 20;
-const flops = await dealt(["vs-cbet", "4bet-pots", "3bet-pots"], N, +process.env.SEED || 21);
+const ids = ["vs-cbet", "4bet-pots", "3bet-pots"];
+// As they come, for how often something is said, and as Practice chooses them: nothing may be false in either.
+const flops = [...(await asTheyCome(ids, N, +process.env.SEED || 21)), ...(await dealt(ids, N, +process.env.SEED || 21))];
 await loadBB();
 const before = [];
 const avoid = new Set();

@@ -1370,6 +1370,12 @@ function level(d, i, x, best, g) {
   if (agreed(d) && counts(g) && kindOf(d.acts[i]) === kindOf(best) && kindOf(alt) !== kindOf(best) && !voted(d, x.alt)) return `${cap(ing(best))} is the safe answer here. ${cap(ing(alt))} ${x.gap < 0.01 * x.stake ? "may be just as good" : x.gap < 0.02 * x.stake ? "may be nearly as good" : "looks worse"}, but that depends on exactly which hands you both have.`;
   if (x.code === "same") {
     const [p, q] = [ing(best), ing(alt)];
+    // The play without a grade: that it has none stands in the same sentence, or it would go first where room is short.
+    if (!counts(g) && kindOf(d.acts[i]) !== kindOf(best) && !g.thin && !g.under && !g.anySize && !lateOpen(g)) {
+      const share = sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === kindOf(d.acts[i])));
+      if (share < 0.15) return `${cap(p)} and ${q} are too close to tell apart. The solver ${share < 0.01 ? "hardly ever" : "seldom"} ${does(d.acts[i])} here, so ${ing(d.acts[i])} gets no grade.`;
+      if (isAggro(d.acts[i])) return `${cap(p)} and ${q} are too close to tell apart. The solver seldom picks your size, so it gets no grade.`;
+    }
     return told(d, "plain same words", [["equal", `${cap(p)} and ${q} are so close that it does not matter which you pick.`], ["either", `Either is fine here: ${p} and ${q} earn about the same.`], ["no mistake", `No mistake to make here, because ${p} and ${q} come to about the same.`]])[1];
   }
   const often = sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === kindOf(best)));
@@ -1455,7 +1461,7 @@ function forRest(d, m, b, k) {
   if (!m.river && b.raise >= 0.1 && b.eqRaise !== null && b.eqRaise < SAY.better && it === "bet") return `a bet can be raised, and then you are usually behind`;
   if (b.worseFold >= CLEAR && m.beats >= SAY.half && (m.river || b.foldEq < 0.2)) return `a ${it} makes most of the hands you beat fold${eg(like(m.worse(b.folds), m.worse(m.theirs), d))}`;
   if (b.beats > 1 - CLEAR && b.beats < CLEAR) return `about half of the hands that ${on} a ${it} beat you`;
-  if (!m.river && b.eq < 0.52) return `by the end, the hands that ${on} a ${it} win about as often as you do`;
+  if (!m.river && b.eq < 0.52) return `by the end, the hands that ${on} a ${it} win ${b.eq < 0.45 ? "more often than" : "about as often as"} you do`;
   const [few, up] = [like(m.worse(b.folds), m.worse(m.theirs), d), like(m.over(b.stay), m.over(m.theirs), d, true)];
   if (!m.river && m.beats >= SAY.most && b.fold >= SAY.chance && few) return `worse hands${few} that fold to a ${it} stay in, and can still pay you later`;
   if (b.beats <= 0.85 && up) return `some better hands${up} ${on} a ${it} too`;

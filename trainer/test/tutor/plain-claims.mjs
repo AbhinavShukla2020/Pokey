@@ -185,7 +185,8 @@ function speaksAgainst(say, t, d, b, k) {
   m = /^a (?:bet|raise) makes most of the hands you beat fold(?:, such as (.*))?$/.exec(say);
   if (m) return b.worseFold > 0.54 && t.beats > 0.49 && (t.river || b.foldsEq < 0.21) && unders(m[1] ? ` like ${m[1]}` : "", b.folds, t, d);
   if (/^about half of the hands that (?:call|stay in after) a (?:bet|raise) beat you$/.test(say)) return Math.abs(b.beatsStay - 0.5) < 0.062;
-  if (/^by the end, the hands that (?:call|stay in after) a (?:bet|raise) win about as often as you do$/.test(say)) return !t.river && b.eqStay < 0.53 && b.eqStay > 0.4;
+  if (/^by the end, the hands that (?:call|stay in after) a (?:bet|raise) win about as often as you do$/.test(say)) return !t.river && b.eqStay < 0.53 && b.eqStay > 0.44;
+  if (/^by the end, the hands that (?:call|stay in after) a (?:bet|raise) win more often than you do$/.test(say)) return !t.river && b.eqStay < 0.46;
   m = /^worse hands(.*?) that fold to a (?:bet|raise) stay in, and can still pay you later$/.exec(say);
   if (m) return !t.river && t.beats > 0.59 && b.fold > 0.19 && unders(m[1], b.folds, t, d);
   m = /^some better hands(.*?) (?:call|stay in after) a (?:bet|raise) too$/.exec(say);
@@ -890,7 +891,7 @@ export const POST = [
   ["plain: as many worse calls, and better folds", /^About as many worse hands call as better ones, and some better hands.* fold on top of that\.$/, (m, t, d, b) => (t.does === "r" || same(t)) && t.river && b.beatsStay > 0.47 && b.beatsStay < 0.51 && b.foldsBetter > 0.015 && named(m.input.replace(/^.*?, and /, ""), b.folds, t.theirs, d, (c) => t.ahead(c) < 0)],
   ["plain: as many worse calls as better ones", /^About as many worse hands call a bet as better ones, so it gains little\.$/, (m, t, d, b) => t.river && b.beatsStay > 0.43 && b.beatsStay < 0.57 && b.foldsBetter < 0.26 && (t.does === "x" || Math.abs(t.gap) < Math.max(OFF(d), 0.011))],
   ["plain: no clear reason for the bet", /^We see no clear reason to prefer the bet\.$/, (m, t, d, b) => t.does === "r" && b.beatsStay < 0.57 && b.foldsBetter < 0.41],
-  ["plain: a call can still be won", /^And if you get called, (you can still hit your draw|you still win some of the time)\.$/, (m, t, d, b) => !t.river && (/draw/.test(m[1]) ? !!drawOf(d) && b.eqStay > 0.09 : b.eqStay > 0.19)],
+  ["plain: a call can still be won", /^(?:And if|If) you get called, (you can still hit your draw|you still win some of the time)\.$/, (m, t, d, b) => !t.river && (/draw/.test(m[1]) ? !!drawOf(d) && b.eqStay > 0.09 : b.eqStay > 0.19)],
   ["plain: folds that would have won", /^Hands.* fold to a (?:bet|raise), and (many|some) of them would have beaten you by the end\.$/, (m, t, d, b) => !t.river && b.foldsEq > (m[1] === "many" ? 0.34 : 0.19) && named(m.input, b.folds, t.theirs, d, () => true)],
   ["plain: so win it now", /^So win it now instead of giving them more cards\.$/, (m, t) => t.does === "r" && !t.river && real(t)],
   ["plain: more to win later", /^If \S+ folds, fine\.$|^If \S+ calls, even better: there is more to win later than there is in the middle now\.$/, (m, t, d, b) => t.does === "r" && b.called > d.pot && !t.river],
@@ -975,6 +976,9 @@ export const POST = [
   ["plain: a raise keeps the wrong hands", /^Raise, and worse hands(.*?) fold while better ones(.*?) stay\.$/, (m, t, d, b) => t.river && t.does === "c" && b.beatsStay < 0.505 && b.foldsBetter < 0.505 && named(`hands${m[1]}`, b.folds, t.theirs, d, (c) => t.ahead(c) > 0) && named(`hands${m[2]}`, b.stay, t.theirs, d, (c) => t.ahead(c) < 0)],
   ["plain: a raise folds the worse hands", /^A raise would make (most|at least half) of the hands you beat fold(?:, .*)?\.$/, (m, t, d, b) => t.does === "c" && b.worseFold > (m[1] === "most" ? 0.54 : 0.49) && named(m.input, b.folds, t.theirs, d, (c) => t.ahead(c) > 0)],
   ["plain: no need to bluff", /^A call is good enough by itself, so do not turn this hand into a bluff: after a raise, mostly better hands.* stay\.$/, (m, t, d, b) => t.does === "c" && t.call.ev > 0 && b.beatsStay < 0.505 && named(m.input, b.stay, t.theirs, d, (c) => t.ahead(c) < 0)],
+  ["plain: too close, and the seldom play has no grade", /^(\S+) and (\S+) are too close to tell apart\.$/, (m, t, d, b, i) => same(t) && pair(m, t, d, i) && !model.counts(model.grade(d, i))],
+  ["plain: a seldom size without a grade", /^The solver seldom picks your size, so it gets no grade\.$/, (m, t, d, b, i) => kind(d.acts[i]) === "r" && d.freq[i] < 0.16 && !model.counts(model.grade(d, i))],
+  ["plain: a seldom play without a grade", /^The solver (seldom|hardly ever) (calls|checks|folds|bets|raises) here, so (calling|checking|folding|betting|raising) gets no grade\.$/, (m, t, d, b, i) => { const f = d.freq.reduce((n, x, j) => n + (kind(d.acts[j]) === G[m[3]] ? x : 0), 0); return DOES[m[2]] === G[m[3]] && kind(d.acts[i]) === G[m[3]] && !model.counts(model.grade(d, i)) && (m[1] === "seldom" ? f > 0.008 && f < 0.16 : f < 0.012); }],
   ["plain: equally good", /^(\S+) and (\S+) are so close that it does not matter which you pick\.$|^Either is fine here: (\S+) and (\S+) earn about the same\.$|^No mistake to make here, because (\S+) and (\S+) come to about the same\.$/, (m, t, d, b, i) => same(t) && pair([0, ...m.slice(1).filter(Boolean)], t, d, i)],
   // Ahead by less than the solution can be off. How much the other choice costs is said of an answer with a grade, that it cannot be called wrong of one without.
   ["plain: the solver's play, and what the other costs", /^(?:(\S+) is the solver's play|The solver (\w+) more often), but (\S+) (costs almost nothing|costs little(?: next to a pot this big)?|is not far behind)\.$/, (m, t, d, b, i) => {

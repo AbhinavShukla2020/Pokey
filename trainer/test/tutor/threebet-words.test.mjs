@@ -3,16 +3,20 @@
 //   HANDS=60 SEED=7 node test/tutor/threebet-words.test.mjs   more hands, others
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { TIPS, dealt, faults, judge, seldom, settledPrice, show, stop, texts } from "./dealt-words.mjs";
+import { TIPS, asTheyCome, dealt, faults, judge, seldom, settledPrice, show, stop, texts } from "./dealt-words.mjs";
 const { plainPost, sentences } = await import("./plain-claims.mjs");
 after(stop);
 
-const all = await dealt(["3bet-pots"], +(process.env.HANDS || 60), +(process.env.SEED || 7));
+// How often something is said is counted on hands as they come. Those that Practice chooses are more often a bet or raise answered for most of the stack, where what a reraised pot changes is
+// no reason: 13 of 60 hear of it there and 37 of 60 here. That nothing is false is held on both.
+const [N, SEED] = [+(process.env.HANDS || 60), +(process.env.SEED || 7)];
+const all = await asTheyCome(["3bet-pots"], N, SEED);
+const chosen = await dealt(["3bet-pots"], N, SEED);
 const said = texts(all).filter((x) => x.w.plain);
 const OWN = / reraised before the flop, so |^But this is not the last bet|^You do not have to raise to get|^If you get there, |^Then there is still a lot to win|^A call leaves less than|^On the turn only|, and only two cards improve your hand: |^Even an? .* on the turn| on the turn puts you ahead|^Most of your hands bet|^A reraise before the flop does not|^You have more of the big pairs|called your reraise| stay in: with stacks|let it go: short stacks/;
 const own = said.flatMap((x) => sentences(x.w.plain.text).filter((s) => OWN.test(s)).map((s) => ({ ...x, s })));
 
-test("no sentence is false or unknown", async () => assert.deepEqual((await faults(all)).bad, []));
+test("no sentence is false or unknown", async () => { for (const l of [all, chosen]) assert.deepEqual((await faults(l)).bad, []); });
 
 test("most hands hear something about the reraised pot, in many different ways", () => {
   const with_ = new Set([...own.map((x) => x.d), ...said.filter((x) => /3-bet pot|reraised/.test(x.w.plain.tip)).map((x) => x.d)]);
@@ -27,8 +31,17 @@ test("most hands hear something about the reraised pot, in many different ways",
   assert.ok(new Set(own.map((x) => OWN.exec(x.s)[0])).size >= 6);
 });
 
+test("the hands that Practice chooses hear of it too, where it matters, and no reason comes more than a few times", () => {
+  const main = texts(chosen).filter((x) => x.w.plain && x.i === x.d.freq.indexOf(Math.max(...x.d.freq)));
+  const with_ = main.filter((x) => sentences(x.w.plain.text).some((s) => OWN.test(s)) || /3-bet pot|reraised/.test(x.w.plain.tip)).length;
+  console.log(`${with_} of ${main.length} chosen hands, ${new Set(main.map((x) => x.w.plain.tip)).size} rules`);
+  assert.ok(with_ >= 0.1 * main.length, `${with_} of ${main.length}`);
+  assert.ok(new Set(main.map((x) => x.w.plain.text)).size >= 0.95 * main.length);
+  assert.ok(new Set(main.map((x) => x.w.plain.tip)).size >= 0.3 * main.length);
+});
+
 test("an answer stays short", () => {
-  for (const { d, w } of said) assert.ok(w.plain.text.length <= 420, `${w.plain.text}\n${show(d)}`);
+  for (const { d, w } of [...said, ...texts(chosen).filter((x) => x.w.plain)]) assert.ok(w.plain.text.length <= 420, `${w.plain.text}\n${show(d)}`);
 });
 
 test("turned into something false, the rules find it", () => {
