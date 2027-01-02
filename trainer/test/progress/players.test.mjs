@@ -25,7 +25,9 @@ test("every habit that is played here can show in the spots that are dealt", () 
   // "Folds to small bets" could not: the spots were kept without the price of a call, so its players had no habit, and "0 of 40 are told that it has gone" said nothing about the app.
   for (const [name, x] of Object.entries(HABITS)) {
     const n = pool.all.filter((p) => x.at(p) && x.play(p.x.map(() => 1 / p.x.length), p, 0.5).some((q) => Math.abs(q - 1 / p.x.length) > 0.01)).length;
-    assert.ok(n >= 25, `${name}: ${n} of ${pool.all.length}`);
+    // Calling a raise from outside the blinds and the small blind's limp have no grade since 1 January 2027 and are not dealt (poolOf in run.mjs): these two players have nothing to show until they are back.
+    if (["cold-calls", "limps"].includes(name)) assert.equal(n, 0, `${name} is dealt again: ask for it like the others`);
+    else assert.ok(n >= 25, `${name}: ${n} of ${pool.all.length}`);
   }
 });
 
@@ -49,6 +51,8 @@ test("a real habit is found, named exactly, and becomes the plan", () => {
   // five players miss that by chance alone. So twelve play, and the lines are where such a rate falls under them about once in fifty.
   // "Calls from the blinds" is named for 38 of 40 (39 with the hands before 31 December 2026) and shows some sign for all. All of three was asked, which one in seven sets of hands misses by chance; ten of twelve is missed by one in fifty,
   // and a real fall to 70% passes less often than with three.
+  // On 1 January 2027 it looked as if fewer habits were found (calls from the blinds: 13 of 24 fresh players). That was this test: its players still answered 2,724 hands before the flop that
+  // have no grade and are not dealt any more. Without them 24 of 24 are named, progress is noticed for 16 of 24 (it was 13) and haste for 22 of 24 (it was 7). No line was lowered.
   for (const [name, clear, seen, n, days] of [["calls from the blinds", 0.8, 1, 12, 18], ["never bluffs", 0.5, 0.8, 12, 28], ["one pair with many in", 0.4, 0.6, 5, 28]]) {
     const l = some(name, n, { days });
     const got = `${name}: ${JSON.stringify(l.map((r) => [last(r).leaks.map((x) => x.title), last(r).signTitles]))}`;

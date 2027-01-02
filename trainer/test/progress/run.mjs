@@ -2,6 +2,7 @@
 //
 //   [POOL=<file from deal-pool.mjs>] [WEB=<other copy>/web/js/] nice -n 15 node trainer/test/progress/run.mjs [players each] [days] [answers a day] ["name;name"] [--json FILE]
 import { lostRiver, noLonger, riversToday } from "../../web/js/guessed-answers.js";
+import { flatten } from "../../web/js/leaks.js";
 import { THREE, wrongFromKey } from "../../web/js/menu.js";
 import { GRADES, RIVERS, grade, margin, readAct } from "../../web/js/model.js";
 import fs from "node:fs";
@@ -65,9 +66,12 @@ export async function poolOf(file = new URL("pool.jsonl.gz", import.meta.url)) {
     p.G = p.G.map((g, i) => (lostRiver(p.a, i) ? ["unsure", null, 0] : g));
     p.a.rv = RIVERS;
   }
-  const dealt = (p) => p.a.s !== 3 || !String(p.a.k).startsWith("mw|") || p.G[p.best][0] !== "unsure";
+  // Before the flop too: of the 3,000 such hands 276 still count (1 January 2027). The rest are of kinds without a grade, which Practice does not deal any more, and a player who answered them here would seem to practise for nothing.
+  const counts = (p) => p.a.s || flatten([{ start: 1, hands: [{ ...p.a, t: 2, a: p.best, g: p.G[p.best][0], l: p.G[p.best][1] }] }]).length > 0;
+  const dealt = (p) => counts(p) && (p.a.s !== 3 || !String(p.a.k).startsWith("mw|") || p.G[p.best][0] !== "unsure");
   pool.all = pool.all.filter(dealt);
   for (const [k, l] of pool.by) pool.by.set(k, l.filter(dealt));
+  pool.drills = pool.drills.filter((id) => [1, 2, 3].some((lv) => pool.by.get(id + lv)?.length)); // closed drills are not practised
   return pool;
 }
 /** One player's weeks, watched every day. */
