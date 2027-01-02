@@ -3,7 +3,7 @@ import { seen } from "./because.js";
 import { fold } from "./study-fold.js";
 import { h, fill, bb, pct, pick, sum, toast } from "./util.js";
 import { CLASS, COMBOS, className, name, parse, pretty, prettyAll, texture } from "./cards.js";
-import { HINT_SAY, shutFlop, shutSay, RARE_SAYS, STREETS, actLabel as bareLabel, actSay as bareSay, isAggro, kindOf, offLine, roughSizes, toDo, laterOff } from "./model.js";
+import { HINT_SAY, shutFlop, shutSay, RARE_SAYS, STREETS, actLabel as bareLabel, actSay as bareSay, isAggro, kindOf, offLine, roughSizes, sizeless, toDo, laterOff } from "./model.js";
 import { stopSolve } from "./engine.js";
 import { rangeGrid } from "./grid.js";
 import { card, cardRow } from "./table.js";
@@ -456,7 +456,7 @@ export function walk(el, o) {
         pos.k === null || shut ? h("p", all.text) : !l.length ? h("p", `${className(pos.k)} is not in ${names[p]}'s range here.`)
           : l.map((x) => h("p", { "data-step": x.cost.step ?? "none" }, l.length > 1 && h("b", `${x.cards.length > 4 ? `${x.cards.slice(0, 4).join(", ")} and ${x.cards.length - 4} more` : x.cards.join(", ")}: `), x.cost.step === null ? [h("b", `${NOT_SURE}. `), x.cost.why]
             : !x.cost.step ? [h("b", "Costs nothing. "), kindOf(v.acts[x.best]) === kindOf(v.acts[i]) ? `${doing(v, i, label)} is what the solver does most.` : "As good as the best play, as far as we can tell."]
-              : [h("b", `${STEPS[x.cost.step][0]} mistake. `), `${doing(v, i, label)} gives up about ${evs(Math.max(0.1, Math.round(x.loss * 10) / 10)).replace(/(\.\d)0(?= bb$)/, "$1")}, ${pct(x.share)} of ${v.toCall > 0 ? "what is at stake" : "the pot"}. Better: ${toDo(v.street === 3 && isAggro(v.acts[x.best]) ? (v.acts[x.best].t === "b" ? "Bet" : "Raise") : bare(v.acts[x.best]))}.`])),
+              : [h("b", `${STEPS[x.cost.step][0]} mistake. `), `${doing(v, i, label)} gives up about ${evs(Math.max(0.1, Math.round(x.loss * 10) / 10)).replace(/(\.\d)0(?= bb$)/, "$1")}, ${pct(x.share)} of ${v.toCall > 0 ? "what is at stake" : "the pot"}. Better: ${toDo((v.street === 3 || sizeless(v)) && isAggro(v.acts[x.best]) ? (v.acts[x.best].t === "b" ? "Bet" : "Raise") : bare(v.acts[x.best]))}.`])),
         !shut && pos.k === null && h("p.soft.small", "Tap a hand for the figure. The steps are the marks Practice gives. Striped hands are not good, and not bad: we cannot tell."));
     };
 

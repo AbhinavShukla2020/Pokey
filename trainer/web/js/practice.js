@@ -1,12 +1,12 @@
 // Practice: pick a drill, then answer spot after spot with the solver's view of each choice.
-import { CHART_SAY, byChart } from "./tsolver.js";
+import { CHART_SAY, lateFrom, byChart } from "./tsolver.js";
 import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, troubleSay, uid } from "./util.js";
 import { without } from "./join.js";
 import { CLASS, classOf, className, combo, name, pretty } from "./cards.js";
 import { headingOf, never } from "./honest.js";
 import { loadBB, openRaise, threeBetOf, unmeasured } from "./bb-exact.js";
 import { certainty, checked, tiedBy } from "./close-opens.js";
-import { AGAIN, RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, betterThan, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, margin, wrongLine, markOf as gradeMark, preflopMix, price, readPreKey, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
+import { AGAIN, RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, betterThan, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, margin, wrongLine, markOf as gradeMark, preflopMix, price, readPreKey, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes, sizeless as noSizes } from "./model.js";
 import { card, gather, glide, pokerTable as tableOf, stepTable, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { readyList } from "./late-ready.js";
@@ -731,7 +731,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   const { d, i, g } = e;
   const opt = settings();
   const simple = e.a.sm;
-  const kinds = simple || roughSizes(d); // where the size is not reliable, the better play is named without one
+  const kinds = simple || roughSizes(d) || noSizes(d); // where the size is not reliable, the better play is named without one
   const groups = kinds ? byKind(d) : d.acts.map((_, j) => ({ all: [j], i: j }));
   const share = (x) => sum(x.all.map((j) => d.freq[j]));
   const mine = groups.find((x) => x.all.includes(i));
@@ -820,7 +820,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     d.before && h("p.soft.pr-before", "You had this very hand a while ago."),
     d.twice && h("p.soft.pr-twice", "You had just seen this hand, so it does not count towards your progress."),
     d.note && h("p.soft", textOf(d)(d.note)),
-    coach.el, ahead, rest, tools,
+    coach.el, ahead, rest, d.view?.charts === "tsolver" && h("p.soft.pr-whose", lateFrom(d.street)), tools,
     fresh ? h("details.pr-deep", { ontoggle: (ev) => ev.target.open && !body.firstChild && ranges.firstChild.click() }, h("summary", "Look deeper"), ranges, body) : fold("range", "Ranges and hand", h("div.pr-ranges", ranges, body), { start: !!first }),
     !fresh && !planned && d.street > 0 && !d.proxy && h("div.pr-mk", planLink(() => spotOf(d), ".quiet")),
     // Once a visit for each reason: the player asked for a bigger table than this pot can be dealt at. Said after the answer, for before it the table needs the room.

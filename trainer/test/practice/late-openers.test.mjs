@@ -158,3 +158,26 @@ test("the page of what is graded says whose raise, and that turns facing a bet a
   set({});
   assert.match(P.gradedLists().no[0][0], /^Turns and rivers/);
 });
+
+test("the better play is named without a size, and the tutor's card of such an answer keeps its grade", async () => {
+  set(ON);
+  const S = await import("../../web/js/tutor-spotcard.js");
+  for (const id of LATE) {
+    const d = await D.drill(id).make({ level: 2, avoid: new Set(), flops: [] });
+    assert.ok(M.sizeless(d));
+    d.acts.forEach((a) => assert.equal(M.betterName(d, a, "with 75%"), M.isAggro(a) ? (a.t === "b" ? "bet" : "raise") : "with 75%"));
+    const q = S.pack(d);
+    d.acts.forEach((_, i) => {
+      const g = M.grade(d, i);
+      assert.equal(S.gradeOf(q, i).grade === "unsure", g.grade === "unsure", id);
+      const a = S.answered(q, i);
+      assert.equal(a.sa, "tsolver");
+      assert.ok(!G.noLonger(a) && !G.noLonger(M.attempt(d, i)), "a wrong bet stays in the count");
+      const back = S.unpack(JSON.parse(JSON.stringify(a)));
+      assert.equal(S.gradeOf(back, i).grade === "unsure", g.grade === "unsure", "kept and read again");
+      assert.ok(M.sizeless(S.thin(back)));
+    });
+  }
+  const flop = await D.drill("cbet-ip").make({ level: 2, avoid: new Set(), flops: [] });
+  assert.ok(!M.sizeless(flop), "a flop is told as before");
+});

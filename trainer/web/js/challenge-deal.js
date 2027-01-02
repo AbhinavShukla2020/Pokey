@@ -27,7 +27,7 @@ export const MAKE = {
 };
 
 /** Whose charts the turns and rivers of a drill are solved from in this pot, where only those have grades (LATE_OPENERS in trust.js). Both players find the same street by it, so the code of a hand need not say it. */
-const chartsOf = (id, key) => (lateCharts(drillPart(id), openerOf(key)) ? "tsolver" : undefined);
+export const chartsOf = (id, key) => (lateCharts(drillPart(id), openerOf(key)) ? "tsolver" : undefined);
 /** May a decision be one of the ten? Only what Practice may grade for sure (trust.js), whatever the player has turned on; no hand of an estimate, a rare line or more than two players after the flop. */
 export function fits(d) {
   if (!d || d.kind === "question" || d.proxy || d.rough || !SURE.has(d.drill) || (d.entry?.lateCharts && d.entry.lateCharts !== chartsOf(d.drill, d.key)) || (d.street && !(d.entry && inLibrary(d.entry)))) return false;
