@@ -69,7 +69,7 @@ test("the big blind against a raise that was never checked: not dealt, not grade
     assert.equal(d.unsure === "other size", !ok, k);
     if (ok) assert.ok(d.acts.some((_, i) => M.counts(M.grade(d, i))), `${k}: nothing is graded`); // not each play: one that our own value has behind is no longer called right (test/core/behind.test.mjs)
     // An answer from before the lists for 2 and 3 bb counts only if they bear its grade out (all of it: test/core/bb-sizes.test.mjs). Folding ATo is wrong at none of them.
-    for (const g of ["best", "mistake"]) assert.equal(G.noLonger({ k, s: 0, g, a: 0, c: d.hero.cards, b: [], acts: d.acts.map((a) => a.t + (a.to ?? "")), f: [84, 0, 16] }), r === "r2.5" ? false : !ok || (M.grade(d, 0).score < 100) !== (g === "mistake"), `${k} ${g}`);
+    for (const g of ["best", "mistake"]) assert.equal(G.noLonger({ k, s: 0, g, a: 0, c: d.hero.cards, b: [], acts: d.acts.map((a) => a.t + (a.to ?? "")), f: [84, 0, 16] }), r === "r2.5" ? g === "best" /* our own count has the call ahead of this fold: an old "right" counts for nothing, an old mistake stays */ : !ok || (M.grade(d, 0).score < 100) !== (g === "mistake"), `${k} ${g}`);
   }
 });
 test("missed spots of other kinds wait", () => {
