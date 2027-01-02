@@ -28,7 +28,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.goto(url + "#practice");
     await p.waitForSelector(".pr-big");
     ok(await see("#rail"), at + "the tabs are there while choosing");
-    for (const drill of ["vs-open", "vs-cbet"]) {
+    for (const drill of ["bb-defend", "vs-cbet"]) {
       await play({ drill });
       await p.waitForSelector(".act");
       await p.waitForTimeout(350);

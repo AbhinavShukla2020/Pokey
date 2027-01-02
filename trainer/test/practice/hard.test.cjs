@@ -170,7 +170,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await z.go({ drill: "open" });
   await z.waitForSelector(".load[role=alert]");
   const none = await z.textContent(".load[role=alert]");
-  ok(n > 30 && /all \d+ hard hands/.test(none), `after ${n} opens: ${none}`); // how many look-alikes come between the 25 hard ones is chance: 40 to 68 in 20 tries, 37 once
+  const of = +/all (\d+) hard hands/.exec(none)?.[1];
+  ok(of >= 5 && n > of, `after ${n} opens: ${none}`); // the hard ones and their look-alikes; how many of those come between is chance
   await pictures(z, "spent", async (w, c) => ok((await z.wide()) && (await z.evaluate(() => [...document.querySelectorAll(".pr-dock button, .dock button")].every((x) => { const b = x.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth + 1; }))), `${w} px, ${c}: the buttons fit`));
   ok(await z.$("button >> text=Hard hands in the big blind"), "the big blind is offered");
   await z.click("button >> text=Play them again");
@@ -179,6 +180,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   if (out) await z.screenshot({ path: `${out}/hard-round.png` });
   await z.answer(3);
   ok((await z.hands()).slice(-3).every((a) => a.hc === 1 && a.d === "open"), "and they are dealt");
+  // Endless on Hard does not stop for that: it goes on with other hands.
+  await z.go({ mode: "endless" });
+  await z.answer(12);
+  ok((await z.hands()).slice(-12).some((a) => a.d !== "open"), "with all hard opens had, Endless on Hard goes on: " + (await z.hands()).slice(-12).map((a) => a.d).join(", "));
   ok(!z.errs.length, "no errors " + z.errs.slice(0, 2));
   await z.context().close();
 

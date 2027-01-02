@@ -1,4 +1,4 @@
-// NODE_PATH=<playwright>/node_modules node run-out.test.cjs   "Facing a big open" on Hard when the hands to go on with are used up: what the player reads and can do, what the summary counts,
+// NODE_PATH=<playwright>/node_modules node run-out.test.cjs   A drill on Hard when its hard hands are used up (big blind defence; "Facing a big open", with a message of its own, is closed): what the player reads and can do, what the summary counts,
 // and that Endless goes on with another drill. SHOTS=<folder> keeps pictures.
 const { chromium } = require("playwright");
 const url = process.env.URL || "http://localhost:8123/";
@@ -30,17 +30,17 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const n = await p.evaluate(async () => {
     const [D, M, S] = await Promise.all(["drills", "model", "store"].map((x) => import(`/js/${x}.js`)));
     const [list, seen] = [[], new Set()];
-    for (let i = 0; i < 300; i++) {
-      const d = await D.drill("big-opens").make({ hard: true, avoid: seen }).catch(() => null);
+    for (let i = 0; i < 700; i++) {
+      const d = await D.drill("bb-defend").make({ hard: true, avoid: seen }).catch(() => null);
       if (!d) break;
       seen.add(d.sig);
-      list.push({ ...M.attempt(d, 0), d: "big-opens", t: Date.now() - 864e5 + i, hc: 1, g: "best", l: 0 });
+      list.push({ ...M.attempt(d, 0), d: "bb-defend", t: Date.now() - 864e5 + i, hc: 1, g: "best", l: 0 });
     }
     S.put("sessions", "before", { start: Date.now() - 864e5, mode: "drill", hands: list.slice(0, -6) });
     return list.length - 6;
   });
   ok(n > 54, `${n} hands had before`);
-  await go({ drill: "big-opens" });
+  await go({ drill: "bb-defend" });
   let played = 0;
   for (; played < 80; played++) {
     await p.waitForSelector(".act, .load[role=alert]");
@@ -53,7 +53,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const say = await p.textContent(".load[role=alert]");
   const buttons = () => p.$$eval(".pr-dock button, .dock button", (l) => l.filter((x) => x.offsetParent).map((x) => x.textContent.trim()));
   console.log(`after ${played} more: ${say}\n     buttons: ${(await buttons()).join(" | ")}`);
-  ok(/folding is a mistake/.test(say), "it says what is used up");
+  ok(/all \d+ hard hands/.test(say), "it says what is used up");
   await shot("end");
   const kept = (await hands()).length - n;
   ok(kept === played, `${kept} of ${played} answers are kept`);
@@ -76,9 +76,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   // Endless with this drill and one other: after it has run out only the other one comes, and nobody is told that anything is over.
   await p.evaluate(async () => {
     const D = await import("/js/drills.js");
-    D.DRILLS.splice(0, D.DRILLS.length, D.drill("big-opens"), D.drill("bb-defend"));
+    D.DRILLS.splice(0, D.DRILLS.length, D.drill("bb-defend"), D.drill("cbet-ip"));
     D.DRILLS.splice = () => []; // the app fills the list again when a page opens: not here
-    const d = D.drill("big-opens");
+    const d = D.drill("bb-defend");
     const make = d.make;
     window.ranOut = 0;
     d.make = (o) => make(o).catch((e) => { if (e.spent) window.ranOut++; throw e; });
@@ -103,7 +103,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   }
   const l = (await hands()).slice(was).map((a) => a.d);
   console.log("     Endless dealt: " + l.join(" "));
-  ok(!over && l.length > 20 && (await p.evaluate(() => window.ranOut)) > 0 && l.slice(-5).every((x) => x === "bb-defend"), `Endless goes on (${await p.evaluate(() => window.ranOut)} time(s) run out)`);
+  ok(!over && l.length > 20 && (await p.evaluate(() => window.ranOut)) > 0 && l.slice(-5).every((x) => x === "cbet-ip"), `Endless goes on (${await p.evaluate(() => window.ranOut)} time(s) run out)`);
   ok(!errs.length, "no errors " + errs.slice(0, 2));
   await b.close();
   console.log(failed ? `${failed} failed` : "all passed");

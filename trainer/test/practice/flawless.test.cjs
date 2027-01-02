@@ -20,7 +20,7 @@ const NONE = /None of these answers could be graded, so they say nothing about y
     await p.waitForSelector(".pr-day");
     await p.evaluate(async ([mode, plan]) => {
       const [D, store, U, M, C] = await Promise.all(["drills", "store", "util", "model", "cards"].map((f) => import(`/js/${f}.js`)));
-      const d = D.drill("open");
+      const d = D.drill("bb-defend");
       const make = d.make;
       window.want = {};
       let n = 0;
@@ -29,15 +29,15 @@ const NONE = /None of these answers could be graded, so they say nothing about y
         for (;;) {
           const s = await make.apply(d, x);
           const best = s.freq.indexOf(Math.max(...s.freq));
-          const i = kind === "close" ? s.acts.findIndex((_, i) => M.grade(s, i).tied) : best;
+          const i = kind === "close" ? s.acts.findIndex((_, i) => M.grade(s, i).tied === true) /* first in there are none today */ : best;
           if (i < 0 || (kind !== "close" && (M.grade(s, best).tied || !M.counts(M.grade(s, best))))) continue;
           if (kind === "unsure") s.unsure = "against the price";
           window.want[s.hero.cards.map(C.pretty).join()] = i;
           return s;
         }
       };
-      if (mode === "daily") store.put("meta", "daily", { kind: "daily", day: U.day(), size: 2, todo: [1, 2].map(() => ({ t: "drill", id: "open" })), done: 0, right: 0, ticks: {}, why: [], repeats: 0, past: [] });
-      (await import("/js/app.js")).go("practice", mode === "daily" ? { mode } : { drill: "open" });
+      if (mode === "daily") store.put("meta", "daily", { kind: "daily", day: U.day(), size: 2, todo: [1, 2].map(() => ({ t: "drill", id: "bb-defend" })), done: 0, right: 0, ticks: {}, why: [], repeats: 0, past: [] });
+      (await import("/js/app.js")).go("practice", mode === "daily" ? { mode } : { drill: "bb-defend" });
     }, [mode, plan]);
     const grades = [];
     for (let i = 0; i < 2; i++) {

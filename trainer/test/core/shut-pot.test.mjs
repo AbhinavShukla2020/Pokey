@@ -47,7 +47,7 @@ test("no play on its flop has a grade, right or wrong; Study keeps the solution 
 });
 test("Practice asks nothing about that flop, and says so where only it is left; its turn is still asked", async () => {
   const own = (street) => D.customDrill({ name: "x", street, pot: ["3-bet pot"], hero: ["HJ"], villain: ["BB"] }, null, { everything: true });
-  await assert.rejects(own("flop").make({}), (e) => e.message === M.SHUT_SAY);
+  await assert.rejects(async () => own("flop").make({}), /^Error: Closed for now\. On these flops our answers have not passed our checks/); // said as soon as the drill is made
   for (let k = 0; k < 40; k++) {
     const d = await D.drill("3bet-pots").make({ street: 1, level: 2 });
     assert.ok(!N.shutKey(d.key), d.key);
