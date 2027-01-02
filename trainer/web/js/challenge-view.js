@@ -10,6 +10,7 @@ import { h, fill, toast, troubleSay } from "./util.js";
 import { icon } from "./app.js";
 import { CLASS, className, combo, prettyAll } from "./cards.js";
 import { GRADES, STREETS, actColor, attempt, byKind, counts, isAggro, readAct } from "./model.js";
+import { byChart } from "./tsolver.js";
 import { gradeAnswer, keptSize, sizeKept } from "./size-mark.js";
 import { unit } from "./setup.js";
 import * as store from "./store.js";
@@ -108,7 +109,7 @@ export function runHands({ el, title, doc, save, words, open, isHard, sizes = fa
   }
   function put(q, d) {
     const kinds = byKind(d);
-    const sized = sizes && kinds.length < d.acts.length;
+    const sized = sizes && kinds.length < d.acts.length && !byChart(d); // the chart before the flop judges the kind of play and no size: one button for a raise
     const list = sized ? d.acts.map((a, i) => ({ i, kind: kinds.find((k) => k.all.includes(i)).kind, text: unit().full(a, { pot: d.street ? d.pot : undefined }) })) : kinds;
     fill(stage, h("div.pr-spot", h("b", d.title), h("span.soft", words.story(d))), pokerTable(d, { deal: true, num: unit().num }));
     fill(side, h("div.pr-wait", h("dl.bignums.pr-figs", figures(d).map(([t, v]) => h("div", h("dt", t), h("dd", v)))), h("section.pr-how", h("h3", "How you got here"), words.way(d)),

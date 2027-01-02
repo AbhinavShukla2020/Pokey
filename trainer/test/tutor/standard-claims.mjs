@@ -18,10 +18,11 @@ export function ofStandard(d) {
   const x = { fold: 0 };
   s.acts.forEach((t, j) => (x[DOES[t[0]]] = (x[DOES[t[0]]] || 0) + s.mix[j][k] / 1000));
   const out = (chart.out[key] || "").split(" ").map((y) => y.split(":")).find((y) => y[0] === C.className(k));
-  return { x, out: out ? out[1] ?? "fcr" : "" };
+  const jam = s.acts.reduce((n, t, j) => n + (t === "a" ? s.mix[j][k] / 1000 : 0), 0);
+  return { x, jam, out: out ? out[1] ?? "fcr" : "" };
 }
 const kind = (a) => DOES[a.t] ?? "raise";
-const right = (s, k) => s.x[k] >= 0.15 && !s.out.includes(k[0]);
+const right = (s, k, a) => s.x[k] >= 0.15 && !(a?.allin && s.jam < 0.15) && !s.out.includes(k[0]);
 const ING = { Folding: "fold", Calling: "call", Raising: "raise" };
 /** "Calling is a mistake here." */
 export const wrongBy = (s, word, a) => ING[word] === kind(a) && s.x[ING[word]] <= 0.03 && !s.out.includes(ING[word][0]);
@@ -63,17 +64,20 @@ export function saidByStandard(text, d, i) {
   if (!s) return unsaid(text, d);
   const k = d.acts[i] ? kind(d.acts[i]) : "";
   // Under "The numbers": each of the three sentences held by itself, the last for any play it is true of, since that text comes without the play.
-  const all = /^Take this answer as uncertain\. (The chart .*?\.) ((?:Too seldom|Another good|By our own|For this play) .*)$/.exec(text);
+  const all = /^Take this answer as uncertain\. (The chart .*?\.) ((?:Too seldom|It goes all-in too seldom|It raises to a smaller size|Another good|By our own|For this play) .*)$/.exec(text);
   if (all) return saidByStandard(all[1], d, i) === true && (d.acts.some((_, j) => saidByStandard(all[2], d, j) === true) || /^For this play/.test(all[2]));
   const named = text.includes(` ${C.className(C.classOf(...d.hero.cards))} `);
   if (/^The chart (?:always \w+s \S+ here|\w+s \S+ here \d+% of the time and .*|(?:nearly always|mostly|often|now and then|hardly ever) \w+s \S+ here and .*)\.$/.test(text)) return named && shares(s, text);
-  if (text === "Not sure.") return s.out.includes(k[0]) || (s.x[k] > 0.03 && s.x[k] < 0.15) || (s.x[k] ?? 0) <= 0.03;
+  const jammed = d.acts[i]?.allin && k === "raise" && !s.out.includes("r") && s.x.raise >= 0.15;
+  if (text === "It raises to a smaller size and does not say what an all-in gives up, so going all-in is neither right nor wrong.") return !!jammed && s.jam < 0.03;
+  if (text === "It goes all-in too seldom to call that right, and too often to call it wrong.") return !!jammed && s.jam >= 0.03 && s.jam < 0.15;
+  if (text === "Not sure.") return (!!jammed && s.jam < 0.15) || s.out.includes(k[0]) || (s.x[k] > 0.03 && s.x[k] < 0.15) || (s.x[k] ?? 0) <= 0.03;
   if (text.startsWith("Too seldom to call this right, and too often")) return !s.out.includes(k[0]) && s.x[k] > 0.03 && s.x[k] < 0.15;
   if (text.startsWith("Another good chart answers this hand differently")) return s.out.includes(k[0]);
   if (text.startsWith("By our own count this play is no worse")) return !s.out.includes(k[0]) && s.x[k] <= 0.03;
-  if (text === "More than one play is right here, so either is fine.") return right(s, k) && Object.keys(s.x).some((y) => y !== k && right(s, y));
+  if (text === "More than one play is right here, so either is fine.") return right(s, k, d.acts[i]) && Object.keys(s.x).some((y) => y !== k && right(s, y));
   const sure = /^(Folding|Calling|Raising) is right here\.$/.exec(text);
-  if (sure) return ING[sure[1]] === k && right(s, k);
+  if (sure) return ING[sure[1]] === k && right(s, k, d.acts[i]);
   const rest = /^Whether (folding|calling|raising)(?: or (calling|raising))? is as good is not sure: another good chart answers this hand differently\.$/.exec(text);
   if (rest) { const l = Object.keys(s.x).filter((y) => y !== k && s.x[y] >= 0.15); return l.length > 0 && l.every((y) => s.out.includes(y[0])) && String(l.sort()) === String(rest.slice(1).filter(Boolean).map((y) => ING[y[0].toUpperCase() + y.slice(1)]).sort()); }
   if (/is only a small slip here: by our own count it costs about 0\.0\d bb\.$/.test(text)) return wrongBy(s, text.split(" ")[0], d.acts[i]);

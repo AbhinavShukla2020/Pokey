@@ -43,6 +43,38 @@ test("the file: every share is there, a hand's shares add up to one, and GTOpen 
   for (const t of Object.values(file.out)) for (const w of t.split(" ").filter(Boolean)) assert.match(w, /^(?:[2-9TJQKA]{2}[so]?)(?::[fcr]{1,3})?$/);
 });
 
+test("an all-in is right only where the chart goes all-in itself: under 3% of the time and up to 15% it has no verdict, and is never as good as the small raise", async () => {
+  on();
+  try {
+    const n = { jam: 0, jams: 0, wrong: 0 };
+    for (const line of THREES.filter((l) => l.includes("r11"))) {
+      const spot = file.spots[line.join(" ")];
+      const jam = spot.acts.indexOf("a");
+      for (let x = 0; x < 169; x++) {
+        const d = await at(line, C.className(x));
+        if (!d) continue;
+        const [i, small] = [d.acts.findIndex((a) => a.allin), d.acts.findIndex((a) => a.t === "r" && !a.allin)];
+        const [g, r, own] = [M.grade(d, i), M.grade(d, small), spot.mix[jam][x] / 1000];
+        const name = `${line.join(" ")} ${C.className(x)}`;
+        assert.ok(Math.abs(d.freq[i] - own) < 0.002, `${name}: its own share`);
+        assert.ok(own < 0.15 && !(M.counts(g) && g.score === 100), `${name}: ${g.grade}`);
+        assert.deepEqual(M.grade(d, i, { simple: true }), g, name);
+        if (!(M.counts(r) && r.score === 100)) { assert.deepEqual(g, r, `${name}: where raising is wrong or open, so is this`); n.wrong += g.grade === "mistake"; continue; }
+        assert.equal(g.gap, own < 0.03 ? "jam" : "jams", name);
+        n[g.gap]++;
+        assert.ok(M.doubtful(d, i) && M.labelOf(g) === "Not sure", name);
+        await D.rangeEquity(d);
+        assert.match(Y.why(d, i).plain.text, own < 0.03 ? /^Not sure\. The chart .* It raises to a smaller size and does not say what an all-in gives up, so going all-in is neither right nor wrong\.$/ : /^Not sure\. The chart .* It goes all-in too seldom to call that right, and too often to call it wrong\.$/, name);
+        assert.ok(G.noLonger({ g: "best", s: 0, k: d.key, c: d.hero.cards, a: i, acts: d.acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")), f: d.freq.map((v) => 100 * v) }), `${name}: an old "Best" counts no more`);
+      }
+    }
+    assert.ok(n.jam > 20 && n.jams > 3 && n.wrong > 100, JSON.stringify(n));
+    // Where it does go all-in, 32% with jacks and 42% with AK: right as before.
+    const often = R.tsolverAt(["f", "f", "r2.5", "r8.5", "f", "f"]);
+    for (const h of ["JJ", "AKo"]) assert.equal(often.mark(k(h), "raise", null, true).v, 1, h);
+  } finally { off(); }
+});
+
 test("graded are four spots first in, three on the button, four in the big blind and seven for the opener against a 3-bet, each play by the written rule", async () => {
   on();
   try {
