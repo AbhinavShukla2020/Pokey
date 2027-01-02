@@ -6,8 +6,8 @@
 //   hint(d)     a question to think about before answering (hints.js)
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, classSize, listed, rank, read, texture } from "./cards.js";
-import { isAggro, preflopMix } from "./model.js";
-import { because, mainOf as mainPlay, ruleFor } from "./because.js";
+import { kindOff, isAggro, preflopMix } from "./model.js";
+import { TIP, because, mainOf as mainPlay, ruleFor } from "./because.js";
 import { explain, holding, odds, villainOf } from "./drills.js";
 import { chartFamily, modelLimper, outOfOrder, rangeMakeup } from "./tutor-facts.js";
 import { becausePre, ideas } from "./preflop-why.js";
@@ -80,6 +80,7 @@ export function tip(d) {
   const main = d.street ? mainPlay(d) : mainOf(d.freq);
   const best = d.acts[main];
   const seat = d.seats[d.hero.seat].name;
+  if (kindOff(d)) return TIP.unsure;
   if (!d.street) {
     const b = becausePre(d);
     if (b && ["odd", "rough", "noise", "short all-in", "against the price", "folds pay", "sizes disagree", "same"].includes(b.code)) return told(d, b.code, b.tips)[1];

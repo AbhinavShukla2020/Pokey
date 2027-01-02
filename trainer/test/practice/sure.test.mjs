@@ -30,8 +30,8 @@ test("opens and the big blind's answer to one raise are in, everything rarer is 
   no("", { n: 7 });
   no("r2.5 f f f f f f", { n: 8 });
 });
-test("after the flop: a raise from any seat but a blind, and only the big blind called", () => {
-  ["f f f r2.5 f c", "r2.5 f f f f c", "f f R f f c"].forEach((l) => yes(l, { flop: true }));
+test("after the flop: a raise from a seat whose flops have grades (FLOP_OPENERS), and only the big blind called", () => {
+  [["btn", "f f f r2.5 f c"], ["utg", "r2.5 f f f f c"], ["hj", "f r2.5 f f f c"], ["co", "f f R f f c"]].forEach(([who, l]) => (T.openerShut(who) ? no : yes)(l, { flop: true }));
   ["r2.5 f f c f f", "f f R c f f", "f f f f r3 c", "f f f f c x", "f f f r2.5 c f", "f f f r2.5 f r11 c", "r2.5 f f c f c", "f f f r2.5 f"].forEach((l) => no(l, { flop: true }));
   no("f f f r2.5 f c", { flop: true, stack: 60 });
 });
@@ -40,12 +40,12 @@ test("an answer on any flop of the library counts just where the line before the
   const six = Object.entries(matches).filter(([, l]) => typeof l === "string");
   const sure = six.filter(([, l]) => T.sureLine(l.split(" "), { flop: true })).map(([m]) => m);
   for (const [m] of six) assert.equal(D.isSure({ k: `${m}-Kd8c5h|0`, s: 1 }), sure.includes(m), m);
-  assert.deepEqual(sure.sort(), ["btn-bb", "co-bb", "hj-bb", "utg-bb"]);
+  assert.deepEqual(sure.sort(), ["btn", "co", "hj", "utg"].filter((w) => !T.openerShut(w)).map((w) => `${w}-bb`));
   // Somebody else called, or there was a 3-bet: stored, and dealt only where every kind of spot is asked for.
   for (const m of ["co-btn", "hj-btn", "utg-btn", "hj-co", "utg-co", "utg-hj", "btn-sb", "co-sb", "hj-sb", "utg-sb", "hj-btn3", "utg-btn3", "utg-co3", "utg-hj3", "utg-sb3", "hj-bb3", "utg-bb3"]) assert.ok(matches[m] && !sure.includes(m), m);
 });
 test("the list has only such drills, and all of them deal nothing else", async () => {
-  const late = L.LATE_DRILLS.map((d) => d.id); // sure too, in a list of their own: the day and Endless do not deal them by themselves
+  const late = L.LATE_DRILLS.map((d) => d.id).filter((id) => T.SURE.has(id)); // sure too, in a list of their own: the day and Endless do not deal them by themselves
   assert.deepEqual([...D.DRILLS.map((d) => d.id), ...late].sort(), [...T.SURE].sort());
   for (const d of D.DRILLS.filter((x) => !x.street)) for (let i = 0; i < 40; i++) {
     const x = await d.make({ wide: false });
@@ -66,7 +66,7 @@ test("the big blind against a raise that was never checked: not dealt, not grade
     const d = await D.replay({ k, c: parse("AsTh"), d: "bb-defend" });
     d.acts.forEach((_, i) => ok || assert.ok(!M.counts(M.grade(d, i)), `${k} ${i}`));
     assert.equal(d.unsure === "other size", !ok, k);
-    if (ok) assert.ok(M.counts(M.grade(d, d.acts.findIndex((a) => a.t === "f"))));
+    if (ok) assert.ok(d.acts.some((_, i) => M.counts(M.grade(d, i))), `${k}: nothing is graded`); // not each play: one that our own value has behind is no longer called right (test/core/behind.test.mjs)
     // An answer from before the lists for 2 and 3 bb counts only if they bear its grade out (all of it: test/core/bb-sizes.test.mjs). Folding ATo is wrong at none of them.
     for (const g of ["best", "mistake"]) assert.equal(G.noLonger({ k, s: 0, g, a: 0, c: d.hero.cards, b: [], acts: d.acts.map((a) => a.t + (a.to ?? "")), f: [84, 0, 16] }), r === "r2.5" ? false : !ok || (M.grade(d, 0).score < 100) !== (g === "mistake"), `${k} ${g}`);
   }
@@ -84,5 +84,5 @@ test("with all spots chosen everything is back", () => {
   assert.ok(D.DRILLS.length > T.SURE.size && D.DRILLS.some((d) => d.multi));
   S.put("meta", "settings", { allSpots: false });
   D.offer();
-  assert.equal(D.DRILLS.length, T.SURE.size - L.LATE_DRILLS.length);
+  assert.equal(D.DRILLS.length, T.SURE.size - L.LATE_DRILLS.filter((d) => T.SURE.has(d.id)).length);
 });

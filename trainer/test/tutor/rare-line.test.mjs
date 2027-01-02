@@ -1,4 +1,5 @@
 // A line the solver seldom takes: hardly worked out, so nothing after it is graded, whoever asks (Practice, Play, own hands, Study, the tutor).
+import "../core/late-on.mjs"; // its subject is graded turns and rivers, also while none are graded
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { cards, decision, drills, load, model, stop } from "./app.mjs";

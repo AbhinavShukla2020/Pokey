@@ -25,6 +25,12 @@ const shot = async (p, name) => {
 const press = (p, text) => p.getByRole("button", { name: text }).first().click();
 async function join(name, size) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, reducedMotion: "reduce", serviceWorkers: "block" });
+  // January 1, 2027 has five hands left (short-day.test.cjs); on it the pages are a day ahead, which the server takes from ten in the morning UTC on.
+  await ctx.addInitScript(() => {
+    const Real = Date;
+    const late = new Real() < new Real(2027, 0, 2) ? 864e5 : 0;
+    if (late) globalThis.Date = class extends Real { constructor(...a) { a.length ? super(...a) : super(Real.now() + late); } static now() { return Real.now() + late; } };
+  });
   const p = await ctx.newPage();
   p.setDefaultTimeout(60000);
   p.on("pageerror", (e) => !/^The (solver|charts) could not be fetched/.test(e.message) && errs.push(e.stack));

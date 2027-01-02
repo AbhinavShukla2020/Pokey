@@ -70,14 +70,16 @@ test("the plan follows a goal, and a missed kind of spot in the check", () => {
   assert.notEqual(P.makePlan(world({ check: { level: 1, missed: ["turn-barrel"], at: 1 } })).topic, "turn-barrel");
 });
 test("today's session always holds the week's focus, and says so", () => {
-  const pr = { ...D.profile([]), focus: "vs-open" };
-  if (!D.drill("vs-open")) pr.focus = D.DRILLS.at(-1).id;
+  const pr = { ...D.profile([]), focus: "bb-defend" };
   for (let i = 0; i < 20; i++) {
     const p = planDay(pr, [], D.DRILLS.filter((d) => !d.off), []);
     assert.ok(p.todo.filter((x) => x.id === pr.focus).length >= 2, "in the session");
     assert.equal(p.why[0].id, pr.focus);
     assert.match(p.why[0].text, /^This week's focus\./);
   }
+  // A week that was given to a drill before it was closed: nothing of it, and no word that it is in there.
+  const p = planDay({ ...pr, focus: "vs-open" }, [], D.DRILLS.filter((d) => !d.off), []);
+  assert.ok(!p.todo.some((x) => x.id === "vs-open") && !p.why.some((w) => /week's focus/.test(w.text)) && p.todo.length > 10);
 });
 test("starting check: levels, missed drills, and spots that exist", () => {
   assert.deepEqual([0, 4, 5, 6, 7, 8].map(K.levelOf), [1, 1, 2, 2, 3, 3]);

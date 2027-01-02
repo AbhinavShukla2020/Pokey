@@ -106,7 +106,7 @@ test("Postflop with no solved flop: says so in a sentence, and Both deals at onc
   DRILLS.splice(0, DRILLS.length, ...was.filter((d) => !d.street));
   try {
     want("post");
-    await assert.rejects(player(endlessMix()).next(), /no solved flop to practise on.*All streets/);
+    await assert.rejects(player(endlessMix()).next(), /no solved flop to practise on.*With Mixed/);
     want("both");
     const p = player(endlessMix());
     assert.equal((await p.next()).street, 0);
@@ -129,4 +129,21 @@ test("turns and rivers are worked out beforehand on the flops there are", { time
   assert.ok(l.every((d) => d.street > 0 && !d.wide));
   assert.ok(new Set(l.map((d) => d.sig)).size === l.length, "never the same hand twice");
   p.stop();
+});
+
+test("Both, without a connection: hands before the flop go on when no flop can be fetched", async () => {
+  const p = player(endlessMix());
+  await p.many(3);
+  const [fetched, nav] = [globalThis.fetch, Object.getOwnPropertyDescriptor(globalThis, "navigator")];
+  globalThis.fetch = async () => { throw new TypeError("Failed to fetch"); };
+  Object.defineProperty(globalThis, "navigator", { value: { onLine: false }, configurable: true });
+  try {
+    const l = await p.many(12);
+    assert.equal(l.length, 12);
+    assert.ok(l.some((d) => !d.street));
+  } finally {
+    globalThis.fetch = fetched;
+    if (nav) Object.defineProperty(globalThis, "navigator", { ...nav, configurable: true });
+    p.stop();
+  }
 });

@@ -1,5 +1,6 @@
 // The heading over an answer and the reason under it speak with one voice: "Best" is never followed by "we are not sure", what has no
 // grade says which way it leans and why, and a strong hand or a draw is not left without a reason.
+import "../core/late-on.mjs"; // its subject is every kind of reason, also where no grade is given now
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";

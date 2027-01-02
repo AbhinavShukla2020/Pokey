@@ -1,5 +1,6 @@
 // Pots that are graded only where several solutions agree (agree.js): the grade, the words of Practice, its rule, the paint of costs and the words of Study all go by the same verdict. Held against each other
 // for hands of a 3-bet pot and of the 4-bet pot: with the verdicts, without them, on turns and rivers after such a flop, where the verdicts belong to another solve, and in the pots that failed the test.
+import "../core/late-on.mjs"; // its subject is graded turns and rivers, also while none are graded
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 const { cards: C, drills: D, load, model: M, stop } = await import("./app.mjs");

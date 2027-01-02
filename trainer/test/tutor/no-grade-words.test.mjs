@@ -16,8 +16,8 @@ test("a flop after a raise by the cutoff: a lean, no price of a mistake and no c
     n++;
     const said = (await F.gather(d, 0)).join("\n");
     assert.doesNotMatch(said, /clear difference|real edge|either is fine/, `${d.key} ${c}`);
-    assert.match(said, /Margin in this solution alone.*neither of the two right or wrong/);
-    assert.match(F.decisionFacts(d, 0).join("\n"), /NO GRADES IN THIS POT/);
+    assert.match(said, /So name no gap, and call neither of the two right or wrong/);
+    assert.match(F.decisionFacts(d, 0).join("\n"), /NO GRADE FOR THIS KIND OF DECISION/);
     assert.match((await L.sideBySide(d, 0, 1)).verdict, /neither|Neither/);
   }
   assert.ok(n > 10, String(n));

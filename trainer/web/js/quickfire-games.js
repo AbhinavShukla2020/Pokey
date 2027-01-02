@@ -842,8 +842,10 @@ export async function make(id, level, env, recent = []) {
   const l = Math.min(5, Math.max(1, Math.round(level)));
   let q;
   for (let i = 0; i < 6; i++) {
-    q = await MAKE[id](l, e);
-    if (!q) throw new Error("There is no question for this game yet.");
+    const x = await MAKE[id](l, e);
+    if (!x) throw new Error("There is no question for this game yet.");
+    // A game with few questions, as the five seats to paint, has none left that is new: then the one that is longest ago, not the last one again.
+    if (!q || recent.lastIndexOf(x.key) < recent.lastIndexOf(q.key)) q = x;
     if (!recent.includes(q.key)) break;
   }
   recent.push(q.key);

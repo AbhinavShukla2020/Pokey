@@ -2,7 +2,7 @@
 // to the end. With bets to come that is not so, and a learner who only compares two figures will call too much.
 // No page elements. Used by why.js, tutor-choices.js and tutor-why.js.
 import { pct } from "./util.js";
-import { price } from "./model.js";
+import { kindOff, price } from "./model.js";
 
 /** How much more equity than the price asks for has to be explained, and from which share on folding is a normal answer. */
 export const SPARE = 0.05;
@@ -56,7 +56,7 @@ export const fairTip = (tip) => (/Compare the price with your equity, and give/.
 export function explained(d, lines, most = 4) {
   const at = lines.findIndex((t) => FIGURES.test(t));
   if (at < 0 || lines.some((t) => TOLD.test(t))) return lines;
-  const say = notAllWon(d, lines.some((t) => /^Take this answer as uncertain/.test(t)));
+  const say = notAllWon(d, !!kindOff(d) || lines.some((t) => /^Take this answer as uncertain/.test(t)));
   if (!say) return lines;
   const out = [...lines.slice(0, at + 1), say, ...lines.slice(at + 1)];
   // Room is made by the last line that is neither the reason, nor the figures, nor what explains them.
