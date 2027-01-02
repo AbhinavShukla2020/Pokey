@@ -82,9 +82,10 @@ So every doubt about a mark ends as a "right" for the chart's play. "We cannot c
 
 96s against CO is among the 58 disputed marks as well.
 
-**The rule that is missing**: a play is not called right where the measured value has the other one ahead by more than its error and more than 0.05 bb; it then has no grade. Both limits are those the app uses for "wrong", and the rule only takes grades away. It belongs beside `tied` in `gradeAll`, for both lists.
+**The rule, built January 1** (`outrun` in `trainer/web/js/close-opens.js`, asked beside `tied` in `gradeAll`): a play is not called right where the measured value has the other one of the two ahead by more than 0.05 bb; it then has no grade. It reaches these 42 and **142 more**, where the other one is ahead by more than 0.05 bb but *within* the error (137 against one raise, 5 first in). Nobody can say that those are wrong, nor is it shown that they are right: they were right only because the chart plays them. Test: `trainer/test/core/behind.test.mjs`.
+A hand whose main play on the chart is one of these is not dealt. None of the 184 was in a hand that Practice asks in its usual choice, so **no question is lost**: of the big blind 514 hands at twelve spots stay, first in 97 at four, the same as with the 58 marks out and without this rule.
 
-**Not covered by it**: 142 more plays are called right while the other one is ahead by more than 0.05 bb, but *within* the error (137 against one raise, 3 to 10% of what is called right there; 5 first in). Nobody can say that they are wrong. Nor is it shown that they are right: they are right only because the chart plays them.
+**Not covered by it: the 3-bet.** Its solved value has it ahead of a call that is right in 272 cases and of a right fold in 315, 32 offsuit among them. That value lives on how often the raiser folds and is not good enough to take grades away by. The other way round, a 3-bet is called right in 24 cases although a call or a fold comes out ahead of it on both footings (5 at 2.5 bb: JJ and AJs against UTG, 42s, A6o and ATs against BTN).
 
 ## Two readings, both from the same solves, judged once
 
