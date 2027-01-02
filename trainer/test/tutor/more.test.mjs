@@ -1,4 +1,5 @@
 // Quiz, plan, look back, memory and comparison: the parts that decide things, without a page.
+import "../core/late-on.mjs"; // its made-up answers are turns and rivers, looked at here with their grades
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { cards as C, decision, drills, engine, facts, load, model, stop, tutor } from "./app.mjs";

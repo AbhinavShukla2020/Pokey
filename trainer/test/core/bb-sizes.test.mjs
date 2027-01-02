@@ -22,6 +22,8 @@ const at = async (l, hand, n = 6) => {
 };
 const i = (d, t) => d.acts.findIndex((a) => a.t === t && !a.allin);
 const right = (g) => M.counts(g) && g.score === 100;
+// The chart makes it, and our own value has the other one more than 0.05 bb ahead: no grade (behind.test.mjs).
+const behind = (g, side, value) => g.behind === (side === "call" ? "fold" : "call") && (side === "call" ? -value : value) > 0.05;
 const wrong = (g) => M.counts(g) && g.score < 100;
 /** What the solved pots say of the 3-bet, from the file alone (CONTRACT.md). */
 const solved = (z, s, h) => {
@@ -97,7 +99,7 @@ test("every hand is graded by the list of its own size, no close one is ever wro
     const side = mark === "close" ? main : mark;
     assert.equal(M.kindOf(d.acts[M.mainOf(d)]), side, `${name}: the play to learn`);
     const [mine, other] = side === "call" ? [c, f] : [f, c];
-    assert.ok(right(mine) && mine.grade === "best", name);
+    assert.ok((right(mine) && mine.grade === "best") || (mark === "close" && behind(mine, side, value)), name);
     if (mark === "close" || note) assert.ok(!wrong(other), `${name}: never wrong`);
     else assert.ok(wrong(other) && Math.abs(other.loss - Math.abs(value)) < 1e-9 && Math.abs(value) > Math.max(error, 0.05), `${name}: ${other.grade}`);
     count[mark] = (count[mark] || 0) + 1;
@@ -149,7 +151,7 @@ test("an old answer to 2 or 3 bb counts only where the list bears its grade out,
         const left = G.otherRaise({ ...old, g });
         left ? gone++ : kept++;
         if (!left && x.grade !== "unsure") assert.equal(right(x), g === "best", `${z.to} ${h} ${j} ${g}: ${x.grade}`);
-        if (!left) assert.ok(M.counts(x) || x.tied, `${z.to} ${h} ${j}`);
+        if (!left) assert.ok(M.counts(x) || x.tied || x.behind, `${z.to} ${h} ${j}`);
       }
     }
   }

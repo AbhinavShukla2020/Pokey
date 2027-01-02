@@ -17,6 +17,7 @@ import { agreed, SEATS, actLabel, counts, grade, isAggro, roughSizes } from "./m
 import { parse, rank, suit } from "./cards.js";
 import { handKind } from "./leaks.js";
 import { uid } from "./util.js";
+import { FLOP_OPENERS, LATE_PARTS, lateState, openerShut } from "./trust.js";
 
 /* ---------- the words ---------- */
 
@@ -221,8 +222,10 @@ export function followed(p, d, i, { simple } = {}) {
 
 /* ---------- kept on the account ---------- */
 
+/** Which flops, turns and rivers have grades (trust.js): a check made while others had them says nothing any more. */
+const gradedNow = () => [...Object.keys(LATE_PARTS).map(lateState), ...Object.keys(FLOP_OPENERS).map((x) => +openerShut(x))].join();
 /** Everything the check rests on. */
-export const signOf = (p) => JSON.stringify([p.seats, p.hero, p.foe, p.role, p.side, p.pot, p.players, p.street, p.facing, p.before, p.flop?.high, p.flop?.suits, p.flop?.shape, p.turn, ...HANDS.map(([k]) => p.does?.[k])].map((x) => x ?? 0));
+export const signOf = (p) => JSON.stringify([p.seats, p.hero, p.foe, p.role, p.side, p.pot, p.players, p.street, p.facing, p.before, p.flop?.high, p.flop?.suits, p.flop?.shape, p.turn, ...HANDS.map(([k]) => p.does?.[k]), gradedNow()].map((x) => x ?? 0));
 /** The last check, if the plan is still the one that was checked. */
 export const checkOf = (p) => (p.check && p.check.sign === signOf(p) ? p.check : null);
 

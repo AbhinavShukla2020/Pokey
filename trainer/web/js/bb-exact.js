@@ -228,9 +228,16 @@ export const turnedWords = (side, chart, { lean = false, rough = false, at = "" 
 export const TURNED_SAY = /^A (?:fold|call|raise|3-bet) (?:is|does) (?:probably a little )?better here\b.*, even if a chart shows an? \S+\.$/;
 /** The chart answers every raise up to 3 bb alike, so away from 2.5 bb the size is named. */
 export const turnedBB = (o) => !o.turned ? "" : turnedWords(o.side, o.from ? "3-bet" : other(o), { lean: o.how === "lean", rough: !!o.from, at: o.three ? " against this 3-bet" : o.to !== 2.5 ? ` against a raise to ${o.to} bb` : "" });
+/** The play our own value has ahead of the chart's `o.side` by more than it takes for a mistake, where that is not sure enough to go against the chart. Else "". */
+export const aheadOf = (o) => {
+  const ahead = o.apart || o.how === "clear" || Math.abs(o.value) <= LEAST ? "" : o.value < 0 ? "fold" : o.bb ? "call" : "raise";
+  return ahead === o.side ? "" : ahead;
+};
+export const splitSay = (o) => (aheadOf(o) ? `Not sure: a ${o.side} is the usual play, but our own count puts a ${aheadOf(o)} ahead.` : "");
 export function sayBB(o) {
+  if (splitSay(o)) return splitSay(o);
   if (o.how === "lean" && o.turned) return `${cap(ING[other(o)])} is too close to call wrong here.`; // turnedBB() names the better side
-  if (o.how === "lean") return `${cap(ING[o.side])} is probably a little better here, but ${ING[other(o)]} is too close to call wrong.`;
+  if (o.how === "lean" || (o.how === "even" && !o.apart && Math.abs(o.value) > LEAST && bothWays(o, 0.005))) return `${cap(ING[o.side])} is probably a little better here, but ${ING[other(o)]} is too close to call wrong.`;
   if (o.how === "even") return bothWays(o, 0.005) ? "Either way is fine here: calling and folding come out about the same." : `This one is close: a ${o.side} is the usual play, but ${ING[other(o)]} comes out about the same.`;
   if (o.how === "rough") return `Not sure: a ${o.side} is the ${bothWays(o, 0.005) ? "more " : ""}usual play, but that is no proof that a ${other(o)} is wrong here.`;
   return "";

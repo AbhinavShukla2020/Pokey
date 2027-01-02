@@ -19,7 +19,7 @@ async function main() {
     p.on("pageerror", (e) => errs.push(e.stack));
     await p.goto(url + "#practice");
     await p.waitForSelector(".pr-day");
-    await p.evaluate(() => import("/js/settings.js").then((m) => (m.setSetting("coach", "ask"), m.setSetting("playOut", false))));
+    await p.evaluate(() => import("/js/settings.js").then((m) => (m.setSetting("coach", "ask"), m.setSetting("playOut", false), m.setSetting("playOn", true)))); // off by itself while turns have no grade
     const seen = { marked: 0, plain: 0 };
     const wrong = [];
     let opened = false;

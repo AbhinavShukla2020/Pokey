@@ -23,12 +23,12 @@ const write = (list, dropped = store.get("meta", DOC)?.dropped || {}) => store.p
 const drop = (ids) => write(notes().filter((x) => !ids.includes(x.id)), { ...store.get("meta", DOC)?.dropped, ...Object.fromEntries(ids.map((id) => [id, Date.now()])) });
 export const dropNote = (id) => drop([id]);
 export const dropNotes = () => drop(notes().map((x) => x.id));
-/** Does a note rest on exceptions among the hands solved ahead (odd-hands.js)? The run it was made after is counted again without them, by the rule of remember(). The note itself stays as it is. */
+/** Does a note rest on exceptions among the hands solved ahead (odd-hands.js), or on answers whose kind has lost its grade? The run it was made after is counted again without them, by the rule of remember(). The note itself stays as it is. */
 export function restsOnOdd(note, sessions = store.all("sessions")) {
   const run = sessions.map((s) => [s, Math.max(0, ...(s.hands || []).map((a) => a.t || 0).filter((t) => t <= note.t))]).reduce((x, y) => (y[1] > x[1] ? y : x), [null, 0])[0];
   const [, id, street] = /^(.*?)(\d?)$/.exec(note.id);
-  const wrong = flatten(run ? [run] : []).filter((h) => h.t <= note.t && h.score < 100 && (!street || h.s === +street) && `${!h.s ? "pre" : h.x.some((a) => a.t === "f") ? "facing" : "first"}-${kind(h.x[h.a])}` === id && kind(h.x[h.f.indexOf(Math.max(...h.f))]) !== kind(h.x[h.a]));
-  const left = wrong.filter((h) => !h.od).length;
+  const wrong = flatten(run ? [run] : [], { all: true }).filter((h) => h.t <= note.t && h.score < 100 && (!street || h.s === +street) && `${!h.s ? "pre" : h.x.some((a) => a.t === "f") ? "facing" : "first"}-${kind(h.x[h.a])}` === id && kind(h.x[h.f.indexOf(Math.max(...h.f))]) !== kind(h.x[h.a]));
+  const left = wrong.filter((h) => !h.od && !h.guess).length; // `guess`: its kind of decision has no grade any more (noLonger in guessed-answers.js)
   return left < wrong.length && left < 2;
 }
 /** For the first message of a chat: what the tutor may know about this player. */

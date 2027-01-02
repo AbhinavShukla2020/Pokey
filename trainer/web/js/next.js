@@ -19,6 +19,7 @@ import { flatten } from "./leaks.js";
 import { STEPS, narrow, standing } from "./beginner.js";
 import { CHECK, dueCheck } from "./lesson-checks.js";
 import { SPOTS as TEST } from "./retest.js";
+import { lateGraded } from "./trust.js";
 
 /* ---------- today's session ---------- */
 
@@ -126,7 +127,7 @@ export async function nextUp({ make = true } = {}) {
   else if (first) list.push({ id: "check", title: "Find your starting point", text: `${SPOTS} spots, about two minutes. They set how hard your first hands are.`, label: "Start the check", open: () => go("home", { check: true }) });
   if (s.state !== "done") {
     list.push({ id: "session", session: s, title: s.state === "begun" ? "Carry on with today's session" : "Today's session", label: s.state === "begun" ? "Carry on" : "Start", open: () => go("practice", { mode: "daily" }),
-      text: s.state === "begun" ? `${s.done} of ${s.size} spots done, ${s.left} to go.` : (s.why.length ? !common(s) : answers() >= RESULTS) ? `${s.left} spots from your results, about ten minutes.` : `${s.left} mixed spots from every street, about ten minutes.` });
+      text: s.state === "begun" ? `${s.done} of ${s.size} spots done, ${s.left} to go.` : (s.why.length ? !common(s) : answers() >= RESULTS) ? `${s.left} spots from your results, about ten minutes.` : `${s.left} mixed spots, about ten minutes.` });
   }
   const test = works.find((w) => w.state === "ready");
   if (test) list.push({ id: "retest", focus: test.id, title: "Re-test: has it got better?", text: `${test.title}. You have worked on this since ${new Date(test.at).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}. ${TEST} spots, about six minutes.`, label: "Take the re-test", open: () => go("practice", { mode: "retest", focus: test.id }) });
@@ -137,7 +138,7 @@ export async function nextUp({ make = true } = {}) {
   if (c) list.push({ id: "recall", lesson: c.lesson, title: `Still know it? ${c.lesson.name}`, text: `${c.missed ? "It did not hold last time" : `You proved it ${Math.max(1, Math.round(c.waited / 7))} weeks ago`}. ${CHECK.of} questions, two minutes.`, label: "Check", open: () => go("learn", { lesson: c.lesson.id, check: true }) });
   const l = nextLesson();
   if (l.lesson && !p) list.push({ id: "lesson", lesson: l.lesson, title: l.lesson.name, text: l.prove ? "You have read it. Eight questions show whether it stuck." : "The next lesson of the course.", label: l.prove ? "Prove it" : "Read", open: () => go("learn", { lesson: l.lesson.id, prove: l.prove }) });
-  if (!(first && fresh)) list.push(endless(fresh ? `${stepName()}.` : `${{ pre: "Spots before the flop", post: "Flop, turn and river spots" }[store.get("meta", "settings")?.endless] || "Mixed spots"} that lean on what you miss most.`));
+  if (!(first && fresh)) list.push(endless(fresh ? `${stepName()}.` : `${{ pre: "Spots before the flop", post: lateGraded() ? "Flop, turn and river spots" : "Flop spots" }[store.get("meta", "settings")?.endless] || "Mixed spots"} that lean on what you miss most.`));
   return { list, plan, p, better, works, step, focus: f, session: s };
 }
 

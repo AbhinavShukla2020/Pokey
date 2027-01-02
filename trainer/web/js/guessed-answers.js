@@ -5,7 +5,8 @@
 // And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for turns and rivers graded before LATE_LINE.
 import { lateShut, lateVotes, otherSize, severalIn, usualRaise } from "./trust.js";
 import { recordOf, threeBetOf } from "./bb-exact.js";
-import { GRADES, aloneOf, LEVEL, RIVERS, RIVER_RIGHT, SEATS, counts, grade, kindOf, lateLine, readAct, readPreKey, tooFine } from "./model.js";
+import { outrun } from "./close-opens.js";
+import { isSeveral, GRADES, aloneOf, LEVEL, RIVERS, RIVER_RIGHT, SEATS, counts, grade, kindOf, lateLine, readAct, readPreKey, tooFine } from "./model.js";
 import { leadFromKey, openerKey, shutKey, wrongFromKey } from "./menu.js";
 import { gradeStored, sizeOpen } from "./size-mark.js";
 import { doubtOf, faced, openPot, potOf } from "./multiway-lib.js";
@@ -107,7 +108,9 @@ export const riversKept = (store) => riversToday([...store.all("sessions").flatM
  * wrong for less than its solution can have been off. How many saw a turn or river that was solved on the device is not kept with every
  * answer. Where it could have been a number that is not graded, the answer is left out.
  */
-export const noLonger = (a) => alone(a) || lateGone(a) || shut(a) || sixth(a);
+export const noLonger = (a) => alone(a) || lateGone(a) || shut(a) || sixth(a) || !!behind(a);
+/** Before the flop: an answer that was called right, and our own measured value has another play ahead of it. Gives that play. Known once closeOpens() has loaded the values. */
+const behind = (a) => (a && !a.s && GRADES[a.g]?.score === 100 && Number.isInteger(a.a) ? outrun(a, a.a) : "");
 /** An answer on a turn or river with two players, in a part without grades (LATE_PARTS in trust.js), or given before the verdicts that grade it now (`av`, attempt() in model.js). */
 export const lateGone = (a) => a?.s > 1 && !(a.np > 2) && !/^mw/.test(a.k || "") && ((facing) => lateShut(a.s, facing) || (lateVotes(a.s, facing) && !a.av))(faced(a.acts || []));
 /** An answer before the flop of a kind that rests on our chart alone, from before those had no grade (bot/eval/PREFLOP-ALONE.md). */
@@ -132,6 +135,8 @@ function before(a) {
   return many.some((n) => doubtOf(a.s, n, here, kind, faced(a.acts)) === null);
 }
 /** The grade such an answer has now, in the form grade() gives. */
+/** The grade of an answer that noLonger() takes out, with the reason where a whole kind has none, for unsureSay() in model.js. */
+export const goneGrade = (a) => ({ ...UNGRADED, ...(lateGone(a) ? { late: true } : isSeveral(a) ? { several: true } : aloneOf(a) ? { alone: aloneOf(a) } : behind(a) && { behind: behind(a) }) });
 export const UNGRADED = Object.freeze({ grade: "unsure", loss: null, share: null, score: GRADES.unsure.score });
 
 const list = (s) => (s?.hands || []).filter((a) => a?.d === "play");

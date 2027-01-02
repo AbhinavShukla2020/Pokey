@@ -5,7 +5,7 @@ import { gradeAnswer, gradeStored } from "./size-mark.js";
 import * as store from "./store.js";
 import { inWords, tiedBy } from "./close-opens.js";
 import { GRADES, attempt, counts, readAct } from "./model.js";
-import { UNGRADED, noLonger } from "./guessed-answers.js";
+import { goneGrade, UNGRADED, noLonger } from "./guessed-answers.js";
 import { replay, withAnswer } from "./drills.js";
 
 const LASTS = 24 * 3600000; // after a day it is no longer "where you were"
@@ -27,7 +27,8 @@ export function openRun(mode) {
 /** The same question again. Null where the solver has no answer for it any more. */
 export async function openQuestion(o, how) {
   const { a, ask, more } = o.q || {};
-  if (!a || noLonger(a)) return null; // a spot that is not graded any more is not asked
+  // A spot that is not graded any more is not asked. Two hands compared before the flop have a measure of their own (which-hand.js), and no answer here to be graded.
+  if (!a || (noLonger(a) && !(ask?.type === "which" && !a.s))) return null;
   const d = await replay(a, how).catch(() => null);
   if (!d || String(d.acts.map((x) => x.t)) !== String(a.acts.map((x) => x[0]))) return null; // other choices than the ones on screen then
   if (a.n) d.title = a.n;
@@ -38,7 +39,7 @@ export async function openQuestion(o, how) {
 export function earlier(o) {
   const docs = o.ids.map((id) => [id, store.get("sessions", id)]).filter(([, s]) => s);
   const all = docs.flatMap(([run, s]) => (s.hands || []).filter((a) => GRADES[a?.g] && Array.isArray(a.acts) && a.acts[a.a] && Array.isArray(a.f)).map((a) => ({
-    a, i: a.a, run, old: true, bare: true, g: noLonger(a) ? { ...UNGRADED } : gradeStored(a) || (!counts(a.g) ? { ...UNGRADED, ...(tiedBy(a, a.a) && { tied: tiedBy(a, a.a) }) } : { grade: a.g, loss: a.l ?? null, share: null, score: GRADES[a.g].score, ...(a.cl && { close: true }) }),
+    a, i: a.a, run, old: true, bare: true, g: noLonger(a) ? goneGrade(a) : gradeStored(a) || (!counts(a.g) ? { ...UNGRADED, ...(tiedBy(a, a.a) && { tied: tiedBy(a, a.a) }) } : { grade: a.g, loss: a.l ?? null, share: null, score: GRADES[a.g].score, ...(a.cl && { close: true }) }),
     d: { key: a.k, drill: a.d, title: a.n, street: a.s || 0, board: a.b || [], pot: a.pot, acts: a.acts.map(readAct), freq: a.f.map((x) => x / 100), ev: a.e || null, hero: { seat: 0, cards: a.c }, seats: [{ name: a.p }], history: [] },
   })));
   for (const { d } of all) d.freq = inWords(d);

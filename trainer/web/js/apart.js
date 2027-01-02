@@ -28,4 +28,4 @@ export function isApart(line, n, k) {
 }
 /** The other of the two plays that a record holds against each other. */
 const OTHER = { call: "fold", raise: "fold" };
-export const doubted = (o) => (!o || o.from ? null : { ...o, how: "rough", turned: false, side: !o.turned ? o.side : o.side === "fold" ? (o.bb ? "call" : "raise") : OTHER[o.side] });
+export const doubted = (o) => (!o || o.from ? null : { ...o, apart: true, how: "rough", turned: false, side: !o.turned ? o.side : o.side === "fold" ? (o.bb ? "call" : "raise") : OTHER[o.side] });

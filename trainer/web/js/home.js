@@ -112,13 +112,14 @@ async function biggest(L, drills, w) {
   if (!L || !drills || w?.wish) return null;
   const T = await import("./top-leaks.js");
   const all = flatten(store.all("sessions"));
-  const x = T.topLeaks(L.analyse(store.all("sessions")), all, flatten(store.all("sessions"), { all: true }), (m) => !onlySure() || !drills.isSure || drills.isSure(m))[0];
-  return x && { x, says: x.hands[0] && T.handSays(x.hands[0]), drill: await T.leakDrill(x, drills) };
+  const list = T.topLeaks(L.analyse(store.all("sessions")), all, flatten(store.all("sessions"), { all: true }), (m) => !onlySure() || !drills.isSure || drills.isSure(m));
+  const x = T.leadOf(list);
+  return x && { x, name: list.some((y) => y.idle) ? "A leak you can train now" : "Your biggest leak", says: x.hands[0] && T.handSays(x.hands[0]), drill: await T.leakDrill(x, drills) };
 }
-function leakCard({ x, says, drill }) {
+function leakCard({ x, name, says, drill }) {
   const m = x.hands[0];
-  return h("section.hm-leak", { "aria-label": "Your biggest leak" },
-    h("button.hm-week", { type: "button", onclick: () => go("progress") }, h("span", h("small.soft", "Your biggest leak"), h("b", x.title), m && h("span.soft", `${prettyAll(m.c)}: ${says.map((t) => t[0].toLowerCase() + t.slice(1)).join(", ")}`)), m && h("span.hm-lkc", { "aria-hidden": "true" }, cardRow(m.c, { small: true })), icon("next")),
+  return h("section.hm-leak", { "aria-label": name },
+    h("button.hm-week", { type: "button", onclick: () => go("progress") }, h("span", h("small.soft", name), h("b", x.title), m && h("span.soft", `${prettyAll(m.c)}: ${says.map((t) => t[0].toLowerCase() + t.slice(1)).join(", ")}`)), m && h("span.hm-lkc", { "aria-hidden": "true" }, cardRow(m.c, { small: true })), icon("next")),
     drill && h("button.btn", { type: "button", "aria-label": `Work on it: ${x.title}`, onclick: () => go("practice", drill) }, "Work on it"));
 }
 

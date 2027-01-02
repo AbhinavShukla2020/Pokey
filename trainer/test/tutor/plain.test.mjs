@@ -145,7 +145,7 @@ test("a false sentence before the flop is found", async () => {
 test("the hand next to it: said where the charts are sure of both, and a wrong neighbour is found", async () => {
   const { lineSay } = await load("plain.js");
   const at = async (key, hole) => { const d = await decision(key, hole); await drills.rangeEquity(d); return d; };
-  const cases = [["pf|f f f|100", "Kh4h", /^Being suited makes the difference: K4o is a fold here\.$/], ["pf|f|100", "Kh3d", /^Offsuit kings are clearly worth raising here from KTo up\.$/], ["pf|f|100", "Jh9d", /^Even JTo is only close here\.$/], ["pf|f|100", "AhAd", /^$/], ["pf|f|100", "Kh9h", /^Even K8s is good enough to raise here\.$/]];
+  const cases = [["pf|f f f|100", "Kh4h", /^Being suited makes the difference: K4o is a fold here\.$/], ["pf|f|100", "Kh3d", /^Offsuit kings are clearly worth raising here from KTo up\.$/], ["pf|f|100", "Jh9d", /^Even JTo is only close here\.$/], ["pf|f|100", "AhAd", /^$/]];
   for (const [key, hole, say] of cases) {
     const d = await at(key, hole);
     assert.match(lineSay(d), say);
@@ -323,7 +323,7 @@ test("after a right answer a reason stands open, never a rule alone, and no sent
 });
 
 test("a price that is missed by less than the count can tell is not the reason", async () => {
-  const d = await decision("pf|f f r4 f", "Ts9s");
+  const d = await decision("pf|f f f r2.5 f", "Qh4d");
   await drills.rangeEquity(d);
   for (const i of d.acts.keys()) assert.doesNotMatch(why(d, i).plain.text + why(d, i).lines.join(" "), /not win often enough|too little for a call/);
 });

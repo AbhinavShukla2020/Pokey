@@ -1,5 +1,6 @@
 // What Claude is asked for and given, in the places where it used to mislead: the note under an answer against the grade on
 // screen, what stays certain in a pot that cannot be graded, odd chart entries, amounts in money, and the checks on a reply.
+import "../core/late-on.mjs"; // its examples are graded hands, also on streets where none are graded now
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";

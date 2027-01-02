@@ -9,7 +9,7 @@ import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
 import { sizeMark } from "./size-mark.js";
 import { SEVERAL_SAY, aloneSay, severalIn } from "./trust.js";
-import { aloneOf, deepOnes, isHint, isSeveral, isShut, ROUGH, byPrice, kindOf, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin, wrongLine, rangesSay, lateOpen, roughSizes, SIZES_SAY, turnDoubt, unagreed, isLate } from "./model.js";
+import { aloneOf, kindOff, deepOnes, isHint, isSeveral, ROUGH, byPrice, kindOf, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin, wrongLine, rangesSay, lateOpen, roughSizes, SIZES_SAY, turnDoubt, unagreed, isLate } from "./model.js";
 import { crowdFacts, crowdView, markLine, openLine, replies, roughOf } from "./tutor-crowd.js";
 import { unit } from "./setup.js";
 import { moneyLine, seatLine } from "./tutor-units.js";
@@ -207,12 +207,12 @@ export function roughness(d) {
 export function exactness(d) {
   const v = d.view;
   const rough = d.multi ? "" : roughness(d);
-  const tell = rough ? ` ${rough} Say that the answer is rougher when it matters.` : "";
+  const tell = rough && !kindOff(d) ? ` ${rough} Say that the answer is rougher when it matters.` : "";
   const many = d.seats.filter((s) => !s.folded).length > 2;
   if (d.multi) return `How exact: ${d.multi.node.solvedHere ? "solved on this device" : "a stored solution"} for all the players in the pot and a few bet sizes. ${d.multi.exact()} With three or more players no solution is proven best. The preflop ranges come from the app's own charts.`;
   if (isNode(v)) {
     const x = typeof v.exploit === "number" && !d.behind ? v.exploit : null;
-    return `How exact: ${v.source === "library" ? "a stored solution" : v.source === "live" ? "solved on this device" : "a solution"} for these two players and a few bet sizes${d.behind ? ". It lies behind a flop that this device solved, which is rougher than a stored one, and nobody has measured by how much on this flop: give no figure for how exact it is, and treat only clear differences as real" : ""}${x === null ? "" : `, within ${pct(x, 1)} of the pot (${(x * d.pot).toFixed(2)} bb) of perfect play on average. One action can be off by more: treat EV gaps under ${pct(margin(d), 1)} of the pot (${(margin(d) * d.pot).toFixed(2)} bb) as open${wrongLine(d) > margin(d) ? `, and do not call a play that the solver seldom makes wrong while it loses under ${pct(wrongLine(d), 0)} of the pot, because ${rangesSay(d)} that` : ""}`}. ${isHint(d) ? "That is only how well it was solved from its ranges, and the ranges themselves are an estimate, which can be far off." : "Both ranges come from the preflop charts, so real opponents differ."} Equities count only this board and no later betting.${tell}`;
+    return `How exact: ${v.source === "library" ? "a stored solution" : v.source === "live" ? "solved on this device" : "a solution"} for these two players and a few bet sizes${d.behind ? ". It lies behind a flop that this device solved, which is rougher than a stored one, and nobody has measured by how much on this flop: give no figure for how exact it is, and treat only clear differences as real" : ""}${x === null ? "" : `, within ${pct(x, 1)} of the pot (${(x * d.pot).toFixed(2)} bb) of perfect play on average. One action can be off by more: treat EV gaps under ${pct(margin(d), 1)} of the pot (${(margin(d) * d.pot).toFixed(2)} bb) as open${wrongLine(d) > margin(d) ? `, and do not call a play that the solver seldom makes wrong while it loses under ${pct(wrongLine(d), 0)} of the pot, because ${rangesSay(d)} that` : ""}`}. ${isHint(d) ? "That is only how well it was solved from its ranges, and the ranges themselves are an estimate, which can be far off." : "Both ranges come from the preflop charts, so real opponents differ."}${kindOff(d) ? " That is how well it was solved from these starting hands, and says nothing about other ones: no gap here is a verdict." : ""} Equities count only this board and no later betting.${tell}`;
   }
   if (isPre(v)) return `How exact: preflop frequencies come from self-play. They are noisy for single hands, so read 60% as "mostly".${d.ev ? " The preflop EVs are estimates from played-out hands." : ""}${many ? " More than two players are still in, and with three or more there is no proven best play after the flop: treat what happens later as judgement." : ""}${tell}`;
   return many ? "How exact: three or more players are in and nothing here is solved. Any advice is an estimate: say so once." : "How exact: nothing here is solved. Any advice is an estimate: say so once.";
@@ -221,8 +221,11 @@ export function exactness(d) {
 /** What the tutor has to know about a turn or river after a flop that is not stored (`hint`, HINT_SAY in model.js). */
 export const HINT_FACT = "ONLY AN ESTIMATE: this flop is not in the app's library, so who holds what on this street is worked out roughly from the betting. The app gives no grade here. Say once that it is an estimate. Do not call the player's choice right or wrong, good or bad, and do not say what it costs. Say which way the figures lean and what there is to think about.";
 
-/** A flop of a pot without grades (SHUT_SAY). */
-export const SHUT_FACT = "NO GRADES IN THIS POT: our checks of this flop, with another solver or with other starting ranges, did not agree well enough. The app gives no grade here. Say so once. Do not call the player's choice right or wrong, and do not say what it costs. What the solver does most often is still a fair guide: explain that and what there is to think about.";
+/** A kind of decision without grades (kindOff in model.js): what may be said there and what not. `why`: the app's own words for it. */
+export const OFF_RULE = "Do not call any play here right, wrong, correct, good, bad, clear or a mistake, name no cost and no gap between plays, and make no rule out of it. Say what our solution does, and that this can change with the starting hands one assumes. Then give the reasons that hold either way: the price, who can have the strongest hands, what the player's own cards block, who acts last. They have not been checked against other starting hands, so say that too, once.";
+export const offFact = (why) => `NO GRADE FOR THIS KIND OF DECISION${/this hand/.test(why) ? "" : ", whatever the hand"}: ${why} Say so once, early. ${OFF_RULE} If the player asks whether they were right, the answer is that the app cannot tell, not that it was close or that both are fine.`;
+/** The same beside a lookup. */
+export const offNote = (why) => `Not graded: ${why} ${OFF_RULE}`;
 
 /** The same where an all-in for more than DEEP pots is among the choices (model.js). */
 export const DEEP_FACT = "The all-in here is for more than two and a half pots. Whether so big an all-in is right is not settled, even where the solver likes it: never call it the right play, and do not call another play wrong because of it. Compare the other plays with each other.";
@@ -262,12 +265,13 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   const odd = cs && isPre(d.view) ? outOfOrder(d.view, classOf(...cs)) : null;
   if (odd !== null) out.push(`The chart contradicts itself here: ${className(classOf(...cs))} mostly ${d.freq[d.acts.findIndex((a) => a.t === "f")] > 0.5 ? "folds" : "plays"} and ${className(odd)}, ${betterThan(odd, classOf(...cs)) ? "a better" : "a worse"} hand, does the opposite. That is noise from training. Say that the answer for this hand is uncertain and do not call the player's choice a mistake.${around(d)}`);
   if (d.proxy) out.push(`The solver never gets here with the player's hand, so it has no answer for it. The play and EVs above belong to the nearest hand that does get here, ${prettyAll(d.proxy)}. Say so. Advice for the player's own hand is judgement.`);
+  const off = kindOff(d);
   if (isHint(d)) out.push(HINT_FACT);
-  else if (isShut(d)) out.push(SHUT_FACT);
+  else if (off) out.push(offFact(off));
   else if (deepOnes(d).length) out.push(DEEP_FACT);
   if (d.marks) out.push(markLine(d, chosen));
-  else if (!isHint(d) && !isShut(d) && odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(d.multi ? openLine(d) : `${isLate(d) ? "Our grades for this kind of turn or river did not pass our own check, because with other good starting ranges too many of them change, so nothing is graded" : offLine(d) ? "The solver seldom takes the line that led here, so it has hardly worked out what follows" : d.street > 1 && unagreed(d, chosen ?? mainOf(d)) ? "With other good starting ranges the solver's answer for this hand comes out differently" : unagreed(d, chosen ?? mainOf(d)) ? `This pot was ${/4-bet pot/.test(d.title || "") ? "4-bet" : "3-bet"}, and with other good starting ranges the solver's answer for this hand comes out differently` : turnDoubt(d) ? "After this turn (the first player bet, or somebody raised) it is not sure enough who holds what on the river" : isSeveral(d) ? "Somebody limped or called before this decision. There our chart is only a rough guide: trained again, our solver often answers differently, so nothing is graded" : d.unsure === "3-bet in doubt" ? "Our chart mostly 3-bets this hand, but by our own check that falls behind, and what is best instead is not known" : d.unsure === "other size" ? "The big blind's answers were checked for raises to 2, 2.5 and 3 bb only, and the chart answers this other size in the same way, so it is only a rough guide here" : d.unsure === "odd raiser" ? "Our small blind raises an odd mix of hands, so the chart is only a rough guide here" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, say which way the facts below lean, and do not call the player's choice a mistake.`);
-  const sure = !d.multi && byPrice(d);
+  else if (!isHint(d) && !off && odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(d.multi ? openLine(d) : `${offLine(d) ? "The solver seldom takes the line that led here, so it has hardly worked out what follows" : d.street > 1 && unagreed(d, chosen ?? mainOf(d)) ? "With other good starting ranges the solver's answer for this hand comes out differently" : unagreed(d, chosen ?? mainOf(d)) ? `This pot was ${/4-bet pot/.test(d.title || "") ? "4-bet" : "3-bet"}, and with other good starting ranges the solver's answer for this hand comes out differently` : turnDoubt(d) ? "After this turn (the first player bet, or somebody raised) it is not sure enough who holds what on the river" : isSeveral(d) ? "Somebody limped or called before this decision. There our chart is only a rough guide: trained again, our solver often answers differently, so nothing is graded" : d.unsure === "3-bet in doubt" ? "Our chart mostly 3-bets this hand, but by our own check that falls behind, and what is best instead is not known" : d.unsure === "other size" ? "The big blind's answers were checked for raises to 2, 2.5 and 3 bb only, and the chart answers this other size in the same way, so it is only a rough guide here" : d.unsure === "odd raiser" ? "Our small blind raises an odd mix of hands, so the chart is only a rough guide here" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, say which way the facts below lean, and do not call the player's choice a mistake.`);
+  const sure = !d.multi && !off && byPrice(d);
   if (sure) out.push(`The solver seldom takes the line that led here, so what the opponent holds is only roughly known, and so are the EVs. One thing is as good as certain all the same: ${kindOf(d.acts[sure.right])} is better than ${kindOf(d.acts[sure.wrong])}. The hand wins ${pct(sure.equity)} and the price asks for ${pct(sure.need)}; were two out of three of the ${d.acts[sure.wrong].t === "f" ? "worse" : "better"} hands missing, it would still win ${pct(sure.edge)}. Say that outright.${d.acts.some(isAggro) ? " Whether a raise is better still is not known." : ""}`);
   if (d.doubt) out.push(d.doubt);
   const o = openOf(d);
@@ -403,6 +407,8 @@ Being exact:
 - Judge a decision by what the player could know when they made it. Cards shown later, or who won the pot, do not make it right or wrong. Say so when they argue from the result, also when they won.
 - If tools are available, look things up before answering "what if" questions, questions about other hands or what an opponent holds, and anything about the player's own habits, unless the facts already answer it. Two or three lookups are usually enough. If one fails, say what you could not check.
 - "How exact" in the facts says what is solved and what is an estimate. Mention it only when it changes the answer, but never present an estimate as solved.
+- Bet sizes: call no size a mistake, wrong, too big, too small or the best one, and promise no verdict on a size, unless a line in the facts gives one for this very size. That the solver picks a size most often, or that it comes out a little ahead, is no such verdict. What a size does (who calls, who folds, what it costs to be raised) may always be said.
+- A fact or a lookup that says "no grade" or "not graded" comes before every rule here that asks for a verdict, a cost or an idea for the table. There you say what our solution does, that other starting hands can change it, and what holds either way, and you leave the verdict open also when the player insists. Where a play has a grade, nothing gets softer.
 - Solvers contradict these rules, so never teach them: always defend at MDF, bet big for protection, c-bet because you raised, never lead into the raiser, always bluff missed flush draws.
 
 Three or more players:
@@ -541,6 +547,8 @@ export function tableOf({ decision: d, place: p, table } = {}) {
 /** What the engine wants to know of a table. */
 export const askTable = ({ players, stack, stacks }) => (stacks ? { stacks } : { players, ...(stack && stack !== 100 && { stack }) });
 
+/** Two cards of a class of hands: whether a single hand has a grade is asked by cards. */
+const cardsOf = (k) => COMBOS.find((x) => classOf(...x) === k);
 async function askPreflop(line, { hand, players = 6, stack, stacks } = {}) {
   const { preflop, sizeNote } = await import("./engine.js");
   const how = stacks ? { stacks } : { players, ...(stack && { stack }) };
@@ -551,6 +559,7 @@ async function askPreflop(line, { hand, players = 6, stack, stacks } = {}) {
   // A line nobody trained has empty cells: silence, not "never plays".
   if (!v.grid.some((q) => q)) return { action: said, to_act: names[v.seat], pot: v.pot, to_call: v.toCall, result: `The charts hold no answer for this line${players > 6 ? ` with ${players} players. With players: 6 there may be one: the same seat then has fewer players in front of it` : ""}. Call any advice a judgement.` };
   const opts = v.acts.map((a) => actLabel(a));
+  const off = kindOff({ street: 0, line, ...(hand && { hero: { cards: cardsOf(readClass(hand)) } }), seats: { length: players }, key: `pf|${line.join(" ")}|${[stacks || stack || 100].flat().join("/")}`, stackSize: stack });
   const reach = v.seats[v.seat].reach;
   const { mix, combos } = preflopMix(v);
   const out = { action: said, to_act: names[v.seat], pot: v.pot, to_call: v.toCall, whole_range_plays: byAction(opts, mix) };
@@ -568,6 +577,7 @@ async function askPreflop(line, { hand, players = 6, stack, stacks } = {}) {
     const k = readClass(hand);
     out.hand = { hand: className(k), plays: v.grid[k] ? byAction(opts, v.grid[k]) : "no data", still_in_range: share(reach[k]), ...oddOne(v, k) };
   } else out.hands_by_main_action = mainly(v, opts);
+  if (off && !out.hand?.checked) out.not_graded = offNote(off);
   return out;
 }
 
@@ -685,6 +695,15 @@ export function toolsFor(ctx, { seats = 6 } = {}) {
 
   if (post) list.push(otherLine(d, many), ...aheadTools(d));
   // Whatever is looked up in a pot with three or more players comes with how rough it is.
+  // And whatever is looked up at a decision of a kind without grades comes with what may be made of it.
+  const offFor = (x) => {
+    if (d.street || !x?.hand) return kindOff(d);
+    try { return kindOff({ ...d, hero: { ...d.hero, cards: cardsOf(readClass(x.hand)) } }); } catch { return kindOff(d); }
+  };
+  if (d && !d.multi) list.forEach((t) => {
+    const { execute } = t;
+    t.execute = async (x) => { const [r, off] = [await execute(x), offFor(x)]; return off ? { ...r, not_graded: offNote(off) } : r; };
+  });
   if (many) list.forEach((t) => {
     const { execute } = t;
     t.execute = async (x) => ({ ...(await execute(x)), how_rough: roughOf(d) });

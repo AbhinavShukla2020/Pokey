@@ -16,6 +16,8 @@ import { overcome } from "./retest.js";
 import { guessedIn } from "./guessed-answers.js";
 import { gradeStored, wrongSize } from "./size-mark.js";
 import { isOdd } from "./odd-hands.js";
+import { SURE, drillShut, onlySure } from "./trust.js";
+import { deals } from "./multiway-lib.js";
 
 /** Only the latest answers in each group count, so a leak that has been fixed goes away. */
 const RECENT = 150;
@@ -195,10 +197,13 @@ function withCrowd(found, finds, costs) {
   return list.map((x) => x.l).sort((a, b) => (b.sure === "sure") - (a.sure === "sure") || costFirst(a, b));
 }
 
+/** Has practice a drill for this that it may deal now? Without one it is named, but nothing leads with it (`idle`). */
+const trains = (l) => [l.drill, ...(l.drills || [])].some((d) => d && !drillShut(d) && deals(d) && (!onlySure() || SURE.has(d)));
+
 /** {leaks: clear weaknesses, signs: what may become one, fixed: what used to be one}, each most costly first. */
 function findLeaks(all, many, gone, costs) {
   const { found, fixed } = patterns(all, drillWeights, gone);
-  const list = withCrowd(found, many.finds, costs);
+  const list = withCrowd(found, many.finds, costs).map((l) => (trains(l) ? l : { ...l, idle: true })).sort((a, b) => !!a.idle - !!b.idle);
   return { leaks: list.filter((l) => l.sure === "sure").slice(0, 4), signs: list.filter((l) => l.sure === "early").slice(0, 3), fixed: fixed.slice(0, 2).map((f) => ({ id: f.id, title: f.title, topic: f.topic, detail: `It used to go wrong ${f.before.o} times in ${f.before.n} chances. Lately it is ${f.now.o} in ${f.now.n}.` })) };
 }
 
@@ -287,6 +292,7 @@ function worst(all) {
  *   tendencies: [{id, label, n, rows: [{kind, you, solver}], over}]
  *   leaks: [{id, title, detail, figure, fix, sure, topic, drill, drills, weight, gave: {per100, n, hard, open} (tableCost), n, wrong, usual, focus}], clear ones only, most costly first (costFirst)
  *   before: {n, of}: of the answers before the flop, how many have a measured price
+ *     `idle`: practice may deal no drill for it now. Those come last, and no page leads with one
  *   signs: the same for what may turn out to be one: used to deal more such spots, never stated as a fact
  *   fixed: [{id, title, topic, detail}] what used to be one and seems gone. Not shown: simulated players who changed nothing get it nearly as often as those who improved
  *   moods: [{id: "quick" | "late" | "sure", title, detail, fix}] when the player does clearly worse on spots just as hard, or feels sure and is wrong
@@ -313,7 +319,7 @@ export function analyse(sessions) {
     recent: before.length >= 30 ? { n: last.length, score: stat(last).score, before: stat(before).score } : null,
     byDrill: table((h) => h.d, (id, l) => drillNames.get(id) || common(l.map((h) => h.n)) || id),
     byPosition: table((h) => h.p || null),
-    byStreet: table((h) => h.s, (s) => STREETS[s]).sort((a, b) => a.id - b.id),
+    byStreet: table((h) => h.s, (s, l) => STREETS[s] + (s > 0 && l.every(isCrowd) ? " with three or more players" : "")).sort((a, b) => a.id - b.id),
     tendencies: tendencies(all, leaks),
     before: costs.before,
     leaks, signs, fixed, moods: [...moods(all), trusting(all)].filter(Boolean), crowd: many,
@@ -364,7 +370,7 @@ export function analysisFacts(a) {
   if (a.tough?.inAll) out.push("Nearly all of these were hard hands, which simple rules get wrong. A low average is usual there and says little about how the player does otherwise.");
   else if (a.tough) out.push(`Hard hands, which simple rules get wrong, are left out of every average here and have their own: ${a.tough.score} out of 100 over ${plural(a.tough.n, "spot")}. A lower score there is usual and no sign of getting worse.`);
   if (a.recent) out.push(`The last ${a.recent.n} spots score ${a.recent.score}, everything before them ${a.recent.before}. That compares unlike spots, so it is no sign of progress or decline by itself.`);
-  a.leaks.forEach((l, i) => out.push(`Leak ${i + 1}, by points lost: ${l.title}. ${l.detail}`));
+  a.leaks.forEach((l, i) => out.push(`Leak ${i + 1}, by points lost: ${l.title}. ${l.detail}${l.idle ? " Practice has no drill for it that it may deal now, so do not send the player to one." : ""}`));
   if (a.lean) out.push(leanFact(a.lean));
   else if (!a.leaks.length) out.push(a.hands < 250 ? "Too few spots to name a weakness. Do not name one." : "No weakness stands out: the mistakes are spread evenly. Do not name one.");
   out.push(...crowdFacts(a.crowd));
@@ -435,7 +441,7 @@ export function suggestDrills(a, wanted = () => true) {
     });
   }
   // Fill up with the weakest streets and seats, once there is something to go on.
-  for (const s of a.byStreet.filter((x) => x.n >= MIN_GROUP).sort((x, y) => x.score - y.score)) add({ name: `More ${s.name.toLowerCase()} practice`, blurb: `You score ${s.score} out of 100 on this street.`, street: STREETS[s.id].toLowerCase() });
+  for (const s of a.byStreet.filter((x) => x.n >= MIN_GROUP).sort((x, y) => x.score - y.score)) add({ name: `More ${STREETS[s.id].toLowerCase()} practice`, blurb: `You score ${s.score} out of 100 on this street.`, street: STREETS[s.id].toLowerCase() });
   for (const p of a.byPosition.filter((x) => x.n >= MIN_GROUP)) add({ name: `Playing from ${p.name}`, blurb: `You score ${p.score} out of 100 from this seat.`, street: "preflop", seats: seatsOf(null, p.name), hero: [p.name] });
   return out.slice(0, 4);
 }

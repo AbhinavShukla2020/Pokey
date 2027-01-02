@@ -43,6 +43,8 @@ const COUNTED = { // 148, 7 and 363 in all, 95 without a solved pot
 };
 const OFF = ["BTN 82s"];
 const right = (g) => M.counts(g) && g.score === 100;
+// The chart makes it, and our own value has the other one more than 0.05 bb ahead: no grade (behind.test.mjs).
+const behind = (g, side, value) => g.behind === (side === "call" ? "fold" : "call") && (side === "call" ? -value : value) > 0.05;
 const wrong = (g) => M.counts(g) && g.score < 100;
 
 test("the list was made for the charts the app has", async () => {
@@ -108,7 +110,7 @@ test("every hand is graded by what a call was measured to earn over a fold, and 
     const side = mark === "close" || note === "either" ? main : mark;
     assert.equal(M.kindOf(d.acts[M.mainOf(d)]), side, `${name}: the play to learn`);
     const [mine, other] = side === "call" ? [call, fold] : [fold, call];
-    assert.ok(right(mine) && mine.grade === "best", `${name}: ${side} is best`);
+    assert.ok((right(mine) && mine.grade === "best") || (tie && behind(mine, side, value)), `${name}: ${side} is best`);
     if (tie) assert.ok(!wrong(other), `${name}: the other one is never wrong`);
     else {
       clear++;
@@ -335,11 +337,13 @@ test("the play against the chart is never given a share, and never put on the so
   assert.equal(turned, 15); // the 20 named by the check less 96s and 85s against UTG, which stay with the chart as "either", and less J3s against CO, T2s and 95s against BTN, which are close for the few bet sizes (LEAN)
 });
 
-test("96s and 85s against UTG: either", async () => {
+test("96s and 85s against UTG: the chart folds, our own count has the call ahead, and neither is right or wrong", async () => {
   for (const h of ["96s", "85s"]) {
     const { d } = await at(against("UTG"), h);
-    assert.equal(M.kindOf(d.acts[M.mainOf(d)]), "fold");
-    assert.equal(M.labelOf(M.grade(d, i(d, "c"))), "Close");
+    for (const t of ["f", "c"]) assert.equal(M.labelOf(M.grade(d, i(d, t))), "Not sure", `${h} ${t}`);
+    assert.equal(M.grade(d, i(d, "f")).behind, "call");
+    assert.match(Y.why(d, i(d, "f")).plain.text, /^Not sure: our chart folds this hand here, but our own count puts a call ahead, so it is neither right nor wrong\.$/);
+    assert.match(Y.why(d, i(d, "c")).plain.text, /^Not sure: a fold is the usual play, but our own count puts a call ahead\./);
   }
 });
 

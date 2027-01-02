@@ -123,7 +123,7 @@ export function makePlan({ analysis: a, sessions, whole = false, closers = null,
     // What practice holds back for now cannot be the week's work, but it is there, and saying that nothing is would be wrong.
     const held = a.leaks.find((l) => about(l) && !about(l).drills.some(can));
     why = held && about(held).drills.every((id) => shut?.has(id)) ? `Your results point to ${held.title[0].toLowerCase()}${held.title.slice(1)}. Practice deals none of those spots for now, because our grades there did not pass our check, so ${on}`
-      : held ? `Your results point to ${held.title[0].toLowerCase()}${held.title.slice(1)}. Practice leaves those spots out for now, because the answers there are rougher, so ${on} To work on it anyway, set the spots in Practice to All.`
+      : held ? `Your results point to ${held.title[0].toLowerCase()}${held.title.slice(1)}. Practice leaves those spots out for now, because the answers there are rougher, so ${on} To work on it anyway, turn on Every kind of spot in Settings.`
       : a.lean ? `${leanSay(a.lean).count} Single answers hardly show that, so watch it all week. Apart from that, ${on}`
       : few ? `You have ${many(all.length, "answer")} so far, too few to show a habit. Until your hands say more, ${on}`
       : `No habit stands out in ${many(all.length, "answer")}${all.length < 250 ? " so far" : ": your mistakes are spread out"}. Until one does, ${on}`;

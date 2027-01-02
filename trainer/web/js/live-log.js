@@ -50,7 +50,7 @@ export function show(root, { id, open, close }) {
     const left = warmLeft();
     const done = !left && warmed() && day(warmed()) === day();
     return h("section.nt-card.nt-warm", h("h2", done ? "You are warmed up" : "Before you play"),
-      h("p", left ? `Your warm-up is not finished: ${count(left.todo.length, "hand")} left.` : done ? "Good luck tonight. Another ten are there if you want them." : `${HANDS} hands, made of what live tables bring most and what went wrong for you lately. Mistakes from your own hands come up more often.`),
+      h("p", left ? `Your warm-up is not finished: ${count(left.todo.length, "hand")} left.` : done ? "Good luck tonight. Another ten are there if you want them." : `${HANDS} hands, leaning on the big blind against a raise, a bet on the flop, and what went wrong for you lately. Limped pots are not among them: we cannot grade those yet.`),
       !live && h("p.soft", ["They are dealt for the game in your settings, which is not a live one. ", h("button.link", { type: "button", onclick: () => goTo("more", { page: "settings" }) }, "Change my game")]),
       btn("", left ? "Carry on" : done ? "Ten more" : "Warm up", () => goTo("practice", { mode: "warmup" })));
   }
