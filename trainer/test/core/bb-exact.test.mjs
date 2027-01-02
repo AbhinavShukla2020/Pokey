@@ -344,6 +344,8 @@ test("96s and 85s against UTG: the chart folds, our own count has the call ahead
     await W.meetPre(d);
     for (const t of ["f", "c"]) assert.equal(M.labelOf(M.grade(d, i(d, t))), "Not sure", `${h} ${t}`);
     assert.equal(M.grade(d, i(d, "f")).behind, "call");
+    await D.rangeEquity(d);
+    await W.meetPre(d);
     assert.match(Y.why(d, i(d, "f")).plain.text, /^Not sure: our chart folds this hand here, but our own count puts a call ahead, so it is neither right nor wrong\.$/);
     assert.match(Y.why(d, i(d, "c")).plain.text, /^Not sure: a fold is the usual play, but our own count puts a call ahead\./);
   }
@@ -371,11 +373,11 @@ test("other sizes, depths and seats are left to the chart", async () => {
 test("against the small blind's raise nothing is graded, and one sentence says why", async () => {
   for (const n of [6, 7, 8]) for (const h of n === 6 ? Object.keys(K) : ["99", "42s", "T8s"]) {
     const { d } = await at([...Array(n - 6).fill("f"), ...SB], h, n);
-    d.acts.forEach((_, j) => { const g = M.grade(d, j); assert.ok(!M.counts(g) && M.labelOf(g) === "Uncertain", `${h} ${j}`); });
+    d.acts.forEach((_, j) => { const g = M.grade(d, j); assert.ok(!M.counts(g) && M.labelOf(g) === "Not graded", `${h} ${j}`); });
     if (h === "99" || h === "T8s" || h === "42s") {
       await D.rangeEquity(d);
       await W.meetPre(d);
-      assert.match(Y.why(d, 0).plain.text, /Our small blind raises an odd mix of hands, so take the chart as a rough guide\./);
+      assert.match(Y.why(d, 0).plain.text, /Blind against blind before the flop, our charts are only a rough guide\..*So nothing is graded here\./);
       assert.equal(F.worthWords(d, 0), "");
     }
   }

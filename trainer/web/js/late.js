@@ -155,14 +155,16 @@ export async function decision({ from, at }, rnd) {
 }
 
 /** A question about one hand on a fresh turn or river: src {from, at: "bet" | "face" | "first" | "probe", hands: a name in HANDS}, or about two bluffs with at: "two", or about the size of a bet with at: "size". */
-export async function askLate(src, { used, rnd, want, kinds = {} }) {
+export async function askLate(src, { used, rnd, want, kinds = {}, even = false }) {
   const got = await decision(src, rnd);
   if (!got) return null;
   if (src.at === "two") return askTwo(got, used, rnd);
   if (src.at === "size") return askSize(got, HANDS[src.hands || "all"], used, rnd, (kinds[0] || 0) > (kinds[1] || 0) ? 1 : 0);
   const { n } = got;
   const ok = clearHands(n).filter((h) => HANDS[src.hands || "all"](read(COMBOS[h.c], n.board)));
-  for (const k of want) for (const h of ok.filter((h) => h.kind === k).sort(() => rnd() - 0.5)) {
+  // `even`: nothing whose answer is two questions ahead of another answer of this decision (a raise does not hold up calls and folds). A river may have no clear hand of the other kind: then another river is looked at.
+  const least = Math.min(...n.acts.map((a) => kinds[KIND(a)] || 0).filter((_, i) => KIND(n.acts[i]) !== "up" || src.at !== "face"));
+  for (const k of want) for (const h of ok.filter((h) => h.kind === k && !(even && (kinds[k] || 0) >= least + 2)).sort(() => rnd() - 0.5)) {
     const q = askPost(n, h);
     if (q && !used.has(q.id) && plain(q) && q.acts.some((a, i) => KIND(a) === q.kind && grade(q.d, i, { raw: true }).score === 100)) return q; // nor is it the only right one
   }

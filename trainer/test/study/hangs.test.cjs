@@ -25,7 +25,7 @@ const ok = (x, t) => { if (!x) bad++; console.log(x ? "ok  " : "FAIL", t); };
       ["the next card", "**/data/next/btn-bb-*.json", "study", { mode: "flops", next: flop }, ".nc-card"],
       ["river cards", "**/data/rivers.json", "study", { mode: "flops", rivers: true, match: "btn-bb" }, ".hr-row"],
       ["a flop", "**/data/flops/btn-bb-*.bin", "study", { mode: "flops", id: "btn-bb-3s2s2h" }, "#main >> text=/^Check/"],
-      ["the daily challenge", "**/data/day/2*.json", "practice", { mode: "daily10" }, "text=Play the ten hands"],
+      ["the daily challenge", "**/data/day/2*.json", "practice", { mode: "daily10" }, "text=/^Play (the ten|\\d+) hands?$/"],
     ]) try {
       await p.route(file, () => {}); // nobody ever answers
       const at = Date.now();

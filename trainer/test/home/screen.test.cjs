@@ -146,7 +146,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(/today's session/i.test(await lead(p)), "then today's session leads");
   await p.context().close();
 
-  // The solved flops do not load: their spots are left out, the two before the flop are still asked.
+  // The solved flops do not load: their spots are left out, those before the flop are still asked.
   p = await open("home");
   await p.route(/lesson-spots\.json/, (r) => r.abort());
   await p.evaluate(() => import("/js/setup.js").then((m) => m.choose("live12")));
@@ -163,7 +163,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForTimeout(350);
     await p.evaluate(() => (document.querySelectorAll("#alone .act").forEach((x) => (x.dataset.seen = 1)), document.querySelector("#alone .act").click()));
   }
-  ok(asked === 2 && (await kept(p, "check")).of === 2, `spots that do not load are left out alone, the others are asked (${asked})`);
+  const before = await p.evaluate(() => import("/js/check.js").then((m) => m.SPOTS.filter((s) => s.from.every((f) => f.line !== undefined)).length)); // three while turns and rivers have no grades
+  ok(before > 1 && asked === before && (await kept(p, "check")).of === before, `spots that do not load are left out alone, the others are asked (${asked})`);
   await p.context().close();
 
   // Skipped.
@@ -216,6 +217,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     p = await open("home", { w, h, hands });
     await p.click(".su-game");
     await p.getByRole("button", { name: /^(continue|got it)$/i }).click();
+    if (hands) await p.click(".rc-note > button"); // then the note on earlier answers, alone
     await p.waitForSelector(".hm-dock .act");
     await p.waitForSelector(".hm-lead .btn.main");
     await p.waitForTimeout(600); // the setup card has closed

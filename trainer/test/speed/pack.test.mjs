@@ -2,6 +2,7 @@
 //   node --test trainer/test/speed/pack.test.mjs      CHARTS=<other preflop.bin> ENGINE=<its engine.wasm> checks charts that lie elsewhere
 import test from "node:test";
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -289,7 +290,7 @@ test("a copy made ready names files that are there, and other names for other co
       k.of = {};
       for (const [kind, was] of Object.entries(plain)) {
         const { files, ...list } = JSON.parse(fs.readFileSync(path.join(dir, k[kind]), "utf8"));
-        assert.deepEqual(list, JSON.parse(was["index.json"]), `${kind}: the list says the same`);
+        assert.ok(isDeepStrictEqual(list, JSON.parse(was["index.json"])), `${kind}: the list says the same`);
         for (const [f, p] of Object.entries(files)) {
           if (kind === "next") assert.equal(p.length, 1), assert.equal(p[0][0], 0); // cut anew: here each pot is one file, from its first flop on
           assert.equal(fs.readFileSync(path.join(dir, kind === "next" ? p[0][1] : p), "utf8"), was[kind === "next" ? `${f}-1.json` : `${f}.json`], `${kind}: every line stays as it is`);

@@ -50,6 +50,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('dialog .fp-pick .flops:last-of-type .flop-btn:not([aria-pressed="true"])');
     ok(await p.waitForFunction(() => !document.querySelector("dialog[open]") && document.querySelector(".fp-says li"), null, { timeout: 20000 }).then(() => true, () => false), at("and takes its place"));
     ok(/stays in/.test(await text(".fp-says li h4")), at("the decision that was open stays"));
+    // As players have it, UTG's flops have no grades and are not compared.
+    await go({ mode: "flops", pair: ["btn-bb-Jh7s4s", "utg-bb-Jh7s4s"], job: "bet" });
+    ok(await p.waitForFunction(() => /not compared for now[^]*UTG[^]*no grades/.test(document.querySelector("#main").textContent), null, { timeout: 20000 }).then(() => true, () => false) && (await wide()), at("a flop without grades is not compared, and it says why"));
+    await p.evaluate(() => (globalThis.pokeyOpeners = "on")); // from here on with their grades
     await go({ mode: "flops", pair: ["btn-bb-Jh7s4s", "utg-bb-Jh7s4s"], job: "bet" });
     ok(await p.waitForFunction(() => /after UTG's raise/.test(document.querySelector(".fp-says")?.textContent || ""), null, { timeout: 20000 }).then(() => true, () => false), at("two seats on one flop"));
     await go({ mode: "flops", pair: ["co-btn-6s3c2c"], job: "answer" });

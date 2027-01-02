@@ -2,7 +2,7 @@
 // and the graded questions that show a lesson has been mastered. No page here, so it can be tested on its own.
 import { bb, pct, sum } from "./util.js";
 import { CLASS, COMBOS, className, deckWithout, parse, prettyAll, read } from "./cards.js";
-import { ROUGH, SEATS, disorder, doubtful, grade, outOfOrder, preflopMix, readAct } from "./model.js";
+import { ROUGH, SEATS, counts, disorder, doubtful, grade, isAggro, outOfOrder, preflopMix, readAct } from "./model.js";
 import { preflop } from "./engine.js";
 import { weigh } from "./preflop-why.js";
 import { ask } from "./files.js";
@@ -203,15 +203,21 @@ async function askPre(src, used, rnd, want) {
   const freq = pf.grid[k];
   const d = { kind: "lesson", key: "pf|" + line.join(" "), title: names[pf.seat], street: 0, board: [], pot: pf.pot, toCall: pf.toCall, seats: pf.seats.map((s, i) => ({ name: names[i], stack: s.stack, bet: s.bet, folded: s.folded, button: i === names.length - 1, hero: i === pf.seat })), hero: { seat: pf.seat, cards }, history: [], acts: pf.acts, freq, ev: null, view: pf };
   await weigh(Object.assign(d, { line }), opt);
-  if (doubtful(d) || d.acts.some((_, i) => grade(d, i).tied)) return null; // nor where nobody can say which is better
+  if (doubtful(d)) return null; // nor where nobody can say which is better
+  // A 3-bet by the big blind often has no grade. Then it is not among the answers, and the question is whether to call or fold.
+  const open = d.acts.map((_, i) => i).filter((i) => i !== main[k] && !counts(grade(d, i)));
+  if (open.some((i) => !isAggro(d.acts[i]))) return null;
+  const on = d.acts.map((_, i) => i).filter((i) => !open.includes(i));
+  if (on.length < 2 || on.some((i) => grade(d, i).tied)) return null;
   // Played out by itself another answer may be worth as much (defend.js): no question then.
-  if (d.worth && d.acts.some((x, i) => KIND(x) !== kind && grade(d, i).score === 100)) return null;
+  if (d.worth && on.some((i) => KIND(d.acts[i]) !== kind && grade(d, i).score === 100)) return null;
   const done = pf.log.filter((l) => l.a.t !== "f").map((l) => `${names[l.seat]} ${l.a.t === "c" ? "calls" : `raises to ${bb(l.a.to)} bb`}`);
+  const shown = { acts: on.map((i) => pf.acts[i]), freq: on.map((i) => freq[i]) };
   return {
-    d, id: `${src.line}|${k}`, kind, acts: pf.acts, freq,
-    say: `Before the flop, ${src.stack || 100} bb stacks. ${done.length ? done.join(", ") : (line.length ? "Everyone before you has folded" : "You are first to act")}. ${names[pf.seat]} to act.`,
+    d: open.length ? { ...d, ...shown } : d, id: `${src.line}|${k}`, kind, ...shown,
+    say: `Before the flop, ${src.stack || 100} bb stacks. ${done.length ? done.join(", ") : (line.length ? "Everyone before you has folded" : "You are first to act")}. ${open.length ? "A 3-bet has no grade here, so choose between the others. " : ""}${names[pf.seat]} to act.`,
     answer(i) {
-      const right = grade(d, i).score === 100;
+      const right = grade(d, on[i]).score === 100;
       const mix = preflopMix(pf).mix;
       return { right, why: `With ${className(k)} the solver ${third(doSay(pf.acts[main[k]], pf.pot))} ${pct(freq[main[k]])} of the time. Its whole range here: ${mixSay(pf.acts, mix, pf.pot)}.` };
     },
@@ -310,7 +316,7 @@ export async function nextQuestion(prove, { used = new Set(), kinds = {}, rnd = 
     else if (src.ways) q = askCombos(rnd);
     else if (src.by) q = await askPair(src, rnd);
     else if (src.multi) q = await (await import("./multiway.js")).askMulti(src.multi, { used, rnd, want: ["f", "up", "c", "x"].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5) });
-    else if (src.late) q = await (await import("./late.js")).askLate(src.late, { used, rnd, kinds, want: ["f", "up", "c", "x"].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5) });
+    else if (src.late) q = await (await import("./late.js")).askLate(src.late, { used, rnd, kinds, even: go < 8, want: ["f", "up", "c", "x"].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5) });
     else if (src.line !== undefined) {
       // The answer asked least so far, unless its hands keep being doubtful (many calls from the big blind are): then any.
       const want = ["f", "up", "c", "x"].sort((a, b) => (go < 10 ? (kinds[a] || 0) - (kinds[b] || 0) : 0) || rnd() - 0.5)[0];

@@ -23,7 +23,7 @@ const share = (l, f) => l.filter(f).length / l.length;
 
 test("flop spots: few are close, and there are some", async () => {
   const l = await deal("vs-cbet", 600, { level: 2 }); // 4.4% of 1,000 are close: among 120 it was 2 or 3
-  assert.ok(share(l, close) < 0.35 && share(l, close) > 0.02, String(share(l, close)));
+  assert.ok(share(l, close) < 0.35 && share(l, close) > 0.005, String(share(l, close))); // 1.7% since only the button's flops are dealt
 });
 
 test("no play becomes the answer every time", async () => {

@@ -58,7 +58,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await to(["f", "f", "r2.5", "c", "r11"]);
   ok(/3-bet|rough guide/.test(await rough()), `a squeeze is called rougher: ${await rough()}`);
   await to(["f", "f", "f", "f", "c"]);
-  ok(/small blind limps far more/.test(await rough()), `a limp is called rougher: ${await rough()}`);
+  ok(/small blind limps far more|Blind against blind .*rough guide/.test(await rough()), `a limp is called rougher: ${await rough()}`);
   await to(["c", "c", "c", "c", "c", "x"]);
   ok((await text(".wk-main .wk-say h2")) === "SB, BB, UTG, HJ, CO and BTN see a flop", "many players are a list");
   ok(!errs.length, `no errors ${errs.slice(0, 2)}`);

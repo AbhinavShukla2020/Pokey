@@ -31,6 +31,7 @@ const fake = (o) => {
       const p = await ctx.newPage();
       p.errs = [];
       p.on("pageerror", (e) => p.errs.push(e.stack));
+      if (!o.shipped) await p.addInitScript(() => (globalThis.pokeyLate = globalThis.pokeyOpeners = "on")); // the closed turns, rivers and flops are looked at with their grades (trust.js)
       await p.addInitScript(fake, { text: LONGER, ...o });
       await p.goto(url + "#study");
       await p.waitForSelector(".sf-find");
@@ -118,6 +119,16 @@ const fake = (o) => {
     ok(await has(p, "What to make of|Why [AKQJT2-9]{2}"), at("a hand there"));
     await pic(p, "multi-hand");
     ok(!/error|not available|off\b/i.test(await p.locator(".sx").innerText()) && !(await text(p)).includes("whole story"), at("without Claude the app's words stay, and no complaint"));
+    ok(p.errs.length === 0, at(`no errors ${p.errs[0] || ""}`));
+    await p.context().close();
+
+    // As players have it: where nothing is graded the app says so itself, and no Claude is asked to explain it.
+    p = await start({ shipped: true });
+    await go(p, FLOP);
+    ok(await has(p, "Not exact enough to grade"), at("a flop without grades says so"));
+    const then = await asked(p);
+    await p.waitForTimeout(2300);
+    ok((await asked(p)) === then && !/Explained by Claude/.test(await p.locator(".sx").innerText()), at("and Claude is not asked there"));
     ok(p.errs.length === 0, at(`no errors ${p.errs[0] || ""}`));
     await p.context().close();
 
