@@ -105,6 +105,8 @@ const held = (l, turns) => { // those of `l` that `turns` says are there (turnsO
 const listsOf = (x) => ((all) => (x.u ? all.flatMap((w) => w.map((c) => [c])) : all))(leftBy(x.b));
 const handsOf = (x) => x.b ? ((all) => x.h.map((t) => held(all, t).flat().sort((a, b) => a - b)))(listsOf(x)) : x.h.map((l) => ((t) => l.map((d) => (t += d)))(0));
 const rowsFor = (h) => h.map((l) => [new Rows(l.length, 8), new Rows(l.length, 8)]);
+/** A street of packStreet() with starting ranges of its own, {hand: how much of it is there} of each player, in place of those its flop leads to (streets of another solver, trainer/foreign.mjs). */
+export const withRanges = (x, there) => ({ ...x, o: handsOf(x).map((l, p) => l.map((c) => ((w) => (w > 0 ? Math.max(1, Math.round(w * START)) : 0))(there[p].get(c)))) });
 const places = (l) => l.map((_, i) => i);
 const count = (acts) => acts.split(" ").length;
 /** `board`: the flop and what has come since; without it, or where twins are not played alike, every hand has its place in the rows. */
@@ -270,7 +272,7 @@ const under = (a, b) => a === "" || a === b || b.startsWith(`${a}.`);
  * A street of packStreet() for practice alone. `board`: the flop and what has come since. `asked`: the decisions of the street that hands are asked at, `past`: those it is left from for the next street.
  * `o`, `q`: what the street began with, where that is not what our own flop leads to (foreignStreet).
  */
-export function askedStreet(x, board, { asked = [], past = [], o, q } = {}) {
+export function askedStreet(x, board, { asked = [], past = [], o = x.o && handsOf(x).map((l, p) => l.map((c, i) => [c, x.o[p][i] / START])), q = x.q } = {}) {
   const h = handsOf(x);
   const b = bytes64(x.d);
   const who = new Map(x.n.map(([s, p]) => [s, p]));
@@ -379,7 +381,9 @@ export function openStreet(x) {
     });
     return { s: stepsIn(s), player, acts: as, hands, ...whyIn(x, s, h[1 - player]) };
   });
-  return { exploit: x.e, value: x.v, sum: x.w, nodes };
+  if (x.o?.some((l, p) => l.length !== h[p].length)) throw new Error("a stored solution is not whole");
+  const reach = x.o?.map((l, p) => ((to) => (l.forEach((w, i) => (to[h[p][i]] = w / START)), to))(new Float32Array(COMBOS.length)));
+  return { exploit: x.e, value: x.v, sum: x.w, nodes, ...(reach && { reach }), ...(x.q && { seldom: x.q }) };
 }
 
 /** A street of a file as give() takes it. */

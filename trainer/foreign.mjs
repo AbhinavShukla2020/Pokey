@@ -1,5 +1,5 @@
-// Turns and rivers that another solver worked out from ranges of its own (bot/eval/late-ranges/tsolver.mjs), made ready for askedStreet() in js/late-ready.js.
-//   foreignStreets(record, R, flop) -> {steps, streets: [{x, o, q}]}   the turn and, where there is one, the river; askedStreet(x, board, {asked, past, o, q}) writes each
+// Turns and rivers that another solver worked out from ranges of its own (bot/eval/late-ranges/tsolver.mjs), as streets of web/data/late/. late-add.mjs puts them there.
+//   foreignStreets(record, R, flop) -> {steps, streets: [x]}   the turn and, where there is one, the river, in the form of packStreet() with `k` and ranges of their own (`o`, `q`)
 // `record`: {flop: "Ac2d2c", streets: [the flop, the turn, the river]}, each as packStreet() writes it, every decision of the street, with `way` (["x", "b1.81", "c", "2h"], from the flop on, plays by name) and
 // `ranges` ([[combo, how much of it is there]] for each player). `R`: js/late-ready.js. `flop`: the decisions of OUR stored flop, {steps: acts}: the way has to be there with the very same sizes.
 // The flop street only tells how the turn is reached (how usual each play is, by those ranges). It is never written: our flops stay our own.
@@ -23,7 +23,7 @@ export function foreignStreets({ flop: board, streets }, R, flop) {
       const x = { k: steps.join("."), ...R.packStreet({ exploit: open.exploit, value: open.value, sum, nodes: only }) };
       const held = [0, 1].map((p) => new Set(only.filter((n) => n.player === p).flatMap((n) => [...n.hands.keys()])));
       if (there.some((m, p) => [...m].some(([c, w]) => w > 0.01 && !held[p].has(c)))) throw new Error("a hand of the ranges has no answer");
-      out.push({ x, o: there.map((m) => [...m]), q: [...q] });
+      out.push({ ...R.withRanges(x, there), q: [...q] });
     }
     const next = streets[k + 1];
     if (!next) return;

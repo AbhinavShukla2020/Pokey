@@ -96,12 +96,14 @@ test("a street of another solver comes with ranges of its own, whole, and a hand
     ...R.packStreet({ exploit: 0, value: [0, 0], sum: [1, 1], nodes: flop.map((s) => ({ s: s.s, player: s.p, acts: s.acts, hands: tree.unpack(s).hands })) }) };
   const acts = Object.fromEntries(flop.map((s) => [s.s.join("."), s.acts]));
   const rec = { flop: x.f.split("-").at(-1), streets: [first, street] };
-  const { steps, streets: [s] } = foreignStreets(rec, R, acts);
+  const { steps, streets: [x1] } = foreignStreets(rec, R, acts);
   assert.deepEqual(steps, x.steps.slice(0, cut + 1));
   const rel = x.steps.slice(cut + 1).join(".");
-  const text = json(R.askedStreet(s.x, street.board, { asked: [rel], o: s.o, q: s.q }));
+  const text = json(R.askedStreet(x1, street.board, { asked: [rel] }));
   const back = R.readStreet(text);
-  for (const q of [0, 1]) for (const [c, w] of own[q]) assert.ok(Math.abs(back.reach[q][c] - w) < 1e-5);
+  const full = R.readStreet(json(x1));
+  assert.ok(back.reach && full.reach && JSON.stringify(back.seldom) === JSON.stringify(full.seldom));
+  for (const q of [0, 1]) for (const [c, w] of own[q]) assert.ok(Math.abs(back.reach[q][c] - w) < 1e-5 && full.reach[q][c] === back.reach[q][c]);
   clear(tree);
   R.give(tree, [back], [0, 1, 2, 3]);
   const only = own[p].map(([c]) => c).find((c) => ours[p][c] < 1e-4 && open.nodes.find((n) => n.s.join(".") === rel).hands.has(c));

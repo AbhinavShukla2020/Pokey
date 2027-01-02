@@ -174,7 +174,7 @@ export function plainStreets(list, { plainStreet, packedStreet }, flops = []) {
 function sameAsked(text, x, R, asked) {
   const [a, b] = [R.openStreet(x), R.openStreet(JSON.parse(text))];
   const fail = (what) => { throw new Error(`a street does not come out the same (${x.k}, ${what}): nothing was written`); };
-  if (!isDeepStrictEqual([a.exploit, a.value, a.sum], [b.exploit, b.value, b.sum])) fail("head");
+  if (!isDeepStrictEqual([a.exploit, a.value, a.sum, a.reach, a.seldom], [b.exploit, b.value, b.sum, b.reach, b.seldom])) fail("head");
   const was = new Map(a.nodes.map((n) => [n.s.join("."), n]));
   const now = new Map(b.nodes.map((n) => [n.s.join("."), n]));
   for (const s of asked) if (!now.has(s) || now.get(s).bare) fail(`${s} is missing`);
