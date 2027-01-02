@@ -18,6 +18,8 @@ import { ask } from "./files.js";
 /** How often the chart makes a play: from `only` on it is the one answer, from `right` on right, up to `wrong` wrong, between no verdict. `slip`: bb; what costs less by our own values is no mistake. `far`: so far apart and the other chart takes the whole hand (trainer/tsolver-chart.mjs). */
 export const RULE = Object.freeze({ only: 0.85, right: 0.15, wrong: 0.03, slip: 0.05, far: 0.5 });
 export const CHART_SAY = "Chart: TSolver, six players, 100 bb, opens to 2.5 bb. Rake 5%, at most 0.6 bb. Only one player may call a raise.";
+/** For the tutor: a spot that the chart has and that is not graded. */
+export const CHART_ONLY = `${CHART_SAY} This kind of spot is not graded. Call it "the chart", never "our solver" or "the solver", and never say that it was checked, tested or proven. It says how often a play is made and not what a play earns.`;
 /** For the tutor. */
 export const CHART_FACT = `${CHART_SAY} The grade goes by this chart. Call it "the chart", never "our solver" or "the solver", and never say that it was checked, tested or proven. It says how often a play is made and not what a play earns: name no cost or gain in bb, but for the one that the lines here give. Our own stored flops were solved with other starting hands than this chart's.`;
 export const NO_CALL_SAY = "This chart has no call here. So it does not say that calling is wrong, and some of its 3-bets may only be there because it cannot call.";
@@ -92,6 +94,8 @@ export function standing(q) {
 }
 /** Is `q` before the flop and graded by this chart? Then nothing may speak of a solver, of ours, or of a check. */
 export const byChart = (q) => !!standing(q)?.at.graded;
+/** Are the shares of `q` this chart's, graded or not? Then they come from no training of ours. */
+export const onChart = (q) => !!standing(q);
 /** A decision of the engine with this chart's shares in place of ours, where it has the spot: `standard` is the spot. Each kind of play has its share on our own action of that kind, and a raise the size it has there. */
 export function standardised(pf, line) {
   const spot = pf.grid && !pf.over && pf.seats.every((s) => Math.abs(s.stack + s.bet - 100) <= 0.5) ? tsolverAt(line, pf.seats.length, 100) : null;
@@ -101,7 +105,7 @@ export function standardised(pf, line) {
   const at = Object.fromEntries(spot.kinds.map((x) => [x, size(x)]));
   // Who raised did it with this chart's hands too, or the reasons would rest on other ones than the answer.
   const ups = spot.graded ? line.flatMap((t, i) => (t[0] === "r" ? [{ at: tsolverAt(line.slice(0, i), pf.seats.length, 100), seat: pf.log[i]?.seat }] : [])) : [];
-  const seats = ups.some((u) => !u.at || u.seat === undefined) ? pf.seats : pf.seats.map((s, i) => { const u = ups.find((x) => x.seat === i); return u ? { ...s, reach: Float32Array.from(s.reach, (_, k) => u.at.mix(k, "raise") ?? 0) } : s; });
+  const seats = ups.some((u) => !u.at || u.seat === undefined) ? pf.seats : pf.seats.map((s, i) => { const u = ups.find((x) => x.seat === i); return u ? { ...s, reach: Array.from(s.reach, (_, k) => u.at.mix(k, "raise") ?? 0) } : s; });
   const to = +(spot.acts.find((t) => t[0] === "r") || "r0").slice(1);
   const acts = pf.acts.map((a, i) => (to && i === at.raise && !a.allin ? { ...a, to } : a));
   // Nothing measured on our own chart, and no value of ours, goes with it.

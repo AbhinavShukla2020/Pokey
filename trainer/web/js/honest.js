@@ -67,7 +67,7 @@ export function verdict(d, i, { simple } = {}) {
 }
 
 /** The heading over an answer. Close is only said where that was measured: else the words below it would say "Not sure". Never "close call": that is an action here. */
-export const headingOf = (d, i, g) => (g.tied === "rough" && openRaise(d, i) ? `${labelOf(g)} about a ${openRaise(d, i)}` : closeSize(d, i, g) ? "Good, the size is close" : !g.close ? labelOf(g) : closeness(d, i)?.rough ? "Good, the chart does both" : "Good, it is close");
+export const headingOf = (d, i, g) => (g.tied === "rough" && openRaise(d, i) ? `${labelOf(g)} about a ${openRaise(d, i)}` : closeSize(d, i, g) ? "Good, the size is close" : !g.close ? labelOf(g) : g.also ? "Good, the chart does both" : closeness(d, i)?.rough ? "Good, the chart does both" : "Good, it is close");
 
 /**
  * Is the price of this play only roughly known? One the solution never takes moves by 1 to 2% of the pot between equally exact solutions:

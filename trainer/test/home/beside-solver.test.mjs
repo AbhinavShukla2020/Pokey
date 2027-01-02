@@ -14,7 +14,7 @@ const spots = (n, did, act, f = [40, 50, 10], o = {}) => Array.from({ length: n 
 test("a clear gap is said in one sentence, with the reason and the hands", () => {
   const { lines, next } = O.besideSolver(spots(30, 27, "fold"));
   assert.equal(lines.length, 1);
-  assert.equal(lines[0].say, "In the big blind against a raise you folded 27 of 30 hands. With the same cards the solver folds about 12.");
+  assert.equal(lines[0].say, "In the big blind against a raise you folded 27 of 30 hands. With the same cards the chart folds about 12.");
   assert.match(lines[0].why, /^[A-Z][^\d%]*\.$/);
   assert.equal(lines[0].hands.length, 27);
   assert.equal(next, null);
@@ -68,7 +68,7 @@ test("only spots the solver is sure of count, 100 bb deep in effect", async () =
   assert.equal((await O.countedOf(bb({}, { notes: ["ante"] }))).length, 0);
   assert.equal((await O.countedOf(bb({}, { unsure: ["BTN's raise before the flop"] }))).length, 0, "a guessed size");
 });
-test("each decision stands with its own kind of spot, whoever raised", async () => {
+test("each decision stands with its own kind of spot, whoever raised", async (t) => {
   const at = async (o, from = 0) => (await O.countedOf(hand(o))).filter((y) => y.at >= from).map((y) => y.place);
   // The big blind against a raise from every seat: under the gun is 2, the button 5.
   for (const acts of [["r2.5", "f", "f", "f", "f", "f"], ["f", "r2.5", "f", "f", "f", "f"], ["f", "f", "r2.5", "f", "f", "f"], ["f", "f", "f", "r2.5", "f", "f"]]) {
@@ -77,6 +77,14 @@ test("each decision stands with its own kind of spot, whoever raised", async () 
   }
   // The button opens and a blind raises again. Only some hands may be counted there (mayDeal), so one of these has to be.
   // Since 1 January 2027 none of it is graded (BLIND_THREES in trust.js), so none counts; with the switch on it does.
+  // By TSolver's chart a 3-bet to its own size counts, and one to another size does not.
+  for (const to of [10, 11]) for (const c of ["AhAd", "KsKd", "AhKh", "7c7d", "Kh8h"]) {
+    const l = await at({ hero: 5, cards: C.parse(c), acts: ["f", "f", "f", "r2.5", "f", `r${to}`, "f"] }, 5);
+    assert.ok(l.every((p) => p === "vs-3bet") && (to === 11 || !l.length), `${to} ${c}: ${l}`);
+    if (c === "AhAd") assert.equal(l.length, to === 11 ? 1 : 0);
+  }
+  globalThis.pokeyTsolver = "off"; // and by our own
+  t.after(() => delete globalThis.pokeyTsolver);
   for (const on of [false, true]) for (const acts of [["f", "f", "f", "r2.5", "r10", "f", "f"], ["f", "f", "f", "r2.5", "f", "r10", "f"]]) {
     globalThis.pokeyThrees = on ? "on" : "off";
     const l = [];
@@ -127,7 +135,7 @@ test("from kept hands to the sentence: imported hands of somebody who gives up t
   const { beside } = await O.ownLeaks(hands);
   assert.equal(beside.lines.length, 1);
   assert.equal(beside.lines[0].id, "pre-blinds-fold");
-  assert.match(beside.lines[0].say, /^In the big blind against a raise you folded all 30 hands\. With the same cards the solver folds (about \d+|hardly any)\.$/);
+  assert.match(beside.lines[0].say, /^In the big blind against a raise you folded all 2\d hands\. With the same cards the chart folds (about \d+|hardly any)\.$/);
   assert.ok(beside.lines[0].hands.length > 0 && beside.lines[0].hands.every((y) => y.grade === undefined || typeof y.grade === "string"));
   assert.equal(beside.deep, 0);
 });

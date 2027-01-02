@@ -38,8 +38,8 @@ const OPENS = ["r2", "r2.2", "r2.5", "r3"];
 
 test("the reliable lines of a bigger table are those of six with the extra seats folded, and no others", () => {
   const sure = (n) => S.linesOf(n).filter((l) => T.sureLine(l.line, { n })).map((l) => l.line.join(" ")).sort();
-  // Four opens and four answers of the big blind. The button's answers to a blind's 3-bet are closed (BLIND_THREES in trust.js).
-  assert.deepEqual(sure(6), ["", "f", "f f", "f f f", "R f f f f", "f R f f f", "f f R f f", "f f f R f"].sort());
+  // Four opens, the answers of the big blind and of the button to them, and the opener's answers to a 3-bet from either: what TSolver's chart grades.
+  assert.deepEqual(sure(6), ["", "f", "f f", "f f f", "R f f f f", "f R f f f", "f f R f f", "f f f R f", "R f f", "f R f", "f f R", "R f f f f R", "f R f f f R", "f f R f f R", "f f f R f R", "R f f R f f", "f R f R f f", "f f R R f f"].sort());
   for (const n of [7, 8]) assert.deepEqual(sure(n), sure(6).map((l) => [...f(n - 6), l].join(" ").trim()).sort());
   // Nothing from a seat that six do not have, also while it is still to act.
   for (const [n, l] of [[8, ""], [8, "f"], [7, ""], [8, "r2.5 f f f f f f"], [8, "f r2.5 f f f f f"], [7, "r2.5 f f f f f"], [8, "c f"], [8, "f c f"], [8, "f f f f f f"], [9, "f f f"], [5, ""]]) {
@@ -77,10 +77,12 @@ test("the comparison can fail: one fold too few and the charts are others", asyn
   if (await S.bigTables()) for (const [l, n] of [[[], 7], [[], 8], [["f"], 8]]) assert.notEqual(grid(l, n), grid([], 6), `${n}: ${l}`);
 });
 
-test("grades, doubts and what an answer is worth are the same, for every hand and every choice", { timeout: 300000 }, async () => {
+for (const by of ["on", "off"]) test(`grades, doubts and what an answer is worth are the same, for every hand and every choice (TSolver's chart ${by})`, { timeout: 300000 }, async (t) => {
+  globalThis.pokeyTsolver = by; // off: our own charts
+  t.after(() => delete globalThis.pokeyTsolver);
   await N.closeOpens();
   let [worth, close, n0] = [0, 0, 0];
-  const lines = [f(0), f(1), f(2), f(3), ...[0, 1, 2, 3].flatMap((i) => ["r2.5", "r3"].map((o) => [...f(i), o, ...f(4 - i)])), [...f(3), "r2.5", "f", "r10"], [...f(3), "r2.5", "r10", "f"]];
+  const lines = [f(0), f(1), f(2), f(3), ...[0, 1, 2, 3].flatMap((i) => ["r2.5", "r3"].map((o) => [...f(i), o, ...f(4 - i)])), [...f(3), "r2.5", "f", "r10"], [...f(3), "r2.5", "r10", "f"], [...f(3), "r2.5", "f", "r11"], ["f", "f", "r2.5"], ["r2.5", "f", "f"], ["f", "f", "r2.5", "r8.5", "f", "f"]];
   for (const line of lines) {
     const all = [];
     for (const n of [6, 7, 8]) {
@@ -101,7 +103,7 @@ test("grades, doubts and what an answer is worth are the same, for every hand an
     assert.deepEqual(all[2], all[0], `8 seats: ${line.join(" ")}`);
   }
   // How many values and close opens there are depends on the charts they were measured on; close-opens.test.mjs and defend.test.mjs watch that.
-  assert.ok(worth > 0 && n0 > 5000);
+  assert.ok(worth > 0 === (by === "off") && n0 > 5000);
   console.log(`     ${n0 / 3} hands, ${worth / 3} of them with values, ${close / 3} with a close open`);
 });
 
@@ -167,7 +169,7 @@ test("Practice deals them at the player's table, and nothing else", { timeout: 2
       // The flop solved above serves every table, so no other is needed.
       const d = await D.drill(id).make({ wide: false, stored: true });
       assert.equal(d.seats.length, n, `${id} at ${n}`);
-      assert.ok(D.isSure({ k: d.key }), d.key);
+      assert.ok(D.isSure({ k: d.key, c: d.hero.cards }), d.key);
       assert.ok(d.seats.slice(2, n - 4).every((s) => s.folded && !s.hero), d.key);
       names.add(d.seats[d.hero.seat].name);
     }

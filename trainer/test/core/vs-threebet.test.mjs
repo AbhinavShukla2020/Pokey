@@ -1,5 +1,6 @@
 // The button against a blind's 3-bet, and the cutoff against the button's: marks, grades and what Practice may deal (bot/eval/VS-THREEBET.md).
 //   node --test trainer/test/core/vs-threebet.test.mjs
+import "./own-chart.mjs";
 import "./late-on.mjs"; // its subject is the lists, every hand of them
 import test, { after } from "node:test";
 import assert from "node:assert/strict";

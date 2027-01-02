@@ -1,5 +1,6 @@
 // The measured opens belong to the charts they name, and recommendation, grade and words all follow them. Other charts: make the marks again, then node trainer/close-opens.mjs.
 //   node --test trainer/test/core/close-opens.test.mjs
+import "./own-chart.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

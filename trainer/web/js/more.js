@@ -7,7 +7,8 @@ import { memoryPart } from "./tutor-memory-view.js";
 import * as store from "./store.js";
 import { settings, setSetting } from "./settings.js";
 import { GAMES, OPENS, choose, differList, isBorrowed } from "./setup.js";
-import { lateGraded, onlySure } from "./trust.js";
+import { lateGraded, onlySure, tsolverPre } from "./trust.js";
+import { CHART_SAY } from "./tsolver.js";
 import { gradedLink, gradedPage } from "./graded.js";
 import { blinds } from "./table-money.js";
 import { pages } from "./pages.js";
@@ -234,7 +235,8 @@ function solverPage() {
     h("header", h("h1", "What the solver is"), h("p.soft", "And what it cannot tell you")),
     h("p", "A solver plays a hand against itself many times and shifts each decision towards what would have earned more. The result approaches an equilibrium: a pair of strategies where neither side can gain by changing alone. That is what players call GTO."),
     h("h2", "Before the flop"),
-    h("p", "The charts come from one long training run by self-play, for 2 to 8 players and stacks from 20 to 200 bb. It is an approximation with a few raise sizes."), open,
+    h("p", "The charts come from one long training run by self-play, for 2 to 8 players and stacks from 20 to 200 bb. It is an approximation with a few raise sizes."),
+    tsolverPre() && h("p", `We grade by another chart where it has the spot: six players, or the last six seats at a bigger table, with 100 big blinds and raises to 2.5. ${CHART_SAY} We chose to trust it and did not check it.`), open,
     h("p", "Common spots are well trained. Rare lines, such as cold 4-bets or unusual stacks, were seen less often, so their percentages are noisy. Read 60% as \"mostly\", not as exactly six in ten. With more than two players no strategy is guaranteed to be unbeatable, even an exact equilibrium."),
     h("p", "Except from the small blind, the solver itself never limps first. When somebody else does, it assumes a loose, passive player. That range is our model, not a measurement."),
     h("h2", "After the flop"), flops,

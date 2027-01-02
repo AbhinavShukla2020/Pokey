@@ -181,7 +181,23 @@ Off, the grades, stored answers and deals of every hand on every line of the lis
 
 Faults found on the way and mended: the reasons counted how often the others fold by our own chart instead of this one; hands this chart mixes were said to be mixed by "our chart"; on Hard, when hands come round again, only those had before were marked, which gave them away.
 
+**The tests that had not been run, 1 January 2027, late evening**
+Seven test files failed after the switch, and a search for every other test that reads grades before the flop found more. Most held the answers of our old charts: those now have this chart's, or run with the switch off where their subject is our own chart (`test/core/own-chart.mjs`). These were faults of the page, and are mended:
+- A play without a verdict came with reasons for one side. Now only what the chart does and why there is no verdict.
+- Two right plays were headed "close", which the chart does not show. Now "Good, the chart does both". Beside each other, a wrong play and a right one were called "neither is a mistake".
+- A small slip was missing from the lists and counts after a hand, from the filter of own hands and from the order of mistakes.
+- The comparison of seats in Study got a list of hands the engine could not read, and stayed empty.
+- Players with other than 100 bb were told that the raise had the wrong size. The reason is the stacks ("uneven" in `aloneIn`).
+- A raise to this chart's own size was said to be read as another one.
+- An old answer whose grade is gone kept it on packed cards of the tutor, and a question whose plays have no grade was asked again.
+- Where the chart is shown without grades (small blind, blind against blind), the tutor spoke of "the solver", self-play and our training.
+- When the tutor looked up a hand at a table of seven or eight, the first seat counted as the first of six, so "not graded" was missing.
+
+"Which of two hands" asks nothing while this chart is on: its pairs need what a play earns, and the chart does not say that (`which-hand.js`).
+
 **Known and left**
+- An all-in counts as a raise. So going all-in with 100 bb where the chart raises small and never goes all-in is graded right (AKs against a 3-bet to 11). To be decided: no verdict on an all-in that the chart itself makes less than 3% of the time.
+- Mistakes before the flop have no price in the list of leaks: the chart gives none.
 - HJ, CO and SB against a raise show "Call 0%", as the page has the button; the note over the chart says that the chart has no call.
 - The flops, and the pots in "Play the hand out", are still solved with our own ranges.
 - BTN against a raise and the 3-bets are chosen the old way, not by `choose.js`: always folding is right 83% of the time in the first, 49% in the second.

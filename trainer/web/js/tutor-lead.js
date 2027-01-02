@@ -8,6 +8,7 @@ import { agreed, AGAIN, kindOff, deepSay, isHint, actLabel, counts, grade, kindO
 import { settled } from "./tutor-crowd.js";
 import { textOf, unit } from "./setup.js";
 import { taught } from "./beginner-words.js";
+import { gapWhy } from "./plain.js";
 
 const ING = { fold: "folding", check: "checking", call: "calling", raise: "raising" };
 const ing = (d, i) => (kindOf(d.acts[i]) === "raise" && !(d.toCall > 0) ? "betting" : ING[kindOf(d.acts[i])]);
@@ -39,6 +40,8 @@ function aim(d, chosen, simple) {
   if (d.multi?.node.doubt === null) return "Spots like this one are not graded, because the solution is too rough. Say that first. Do not call the player's choice right or wrong and do not say which choice is better. Then say what there is to think about here: the hand, the price if there is one, and who can still act.";
   if (g?.under) return `The app gives no grade: a ${g.under} is right here, but this very size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and which size is right cannot be told well enough. Say exactly that first, then why a ${g.under} is right. Do not call the player's play right or wrong, and name no better size.`;
   if (g?.anySize) return `${d.acts[chosen].t === "b" ? "Betting" : "Raising"} is right here: say that first, then why. Which size is best cannot be told, so call the player's size neither right nor wrong and name no better one.`;
+  if (g?.gap) return `The app gives no grade. Say first what the chart does with this hand, then why there is no verdict: "${gapWhy(g.gap)}." Do not call the player's choice right or wrong and argue for no side. Then say what there is to think about: the price if there is one, and who can still act.`;
+  if (g?.also) return "The chart makes more than one play with this hand, each of them often: say first that either of them is fine. Then say what each has going for it. Nothing in the facts makes one of them better, so do not look for a reason that does.";
   if (!g || !counts(g)) return "The solver's answer is in doubt here, so do not call the player's choice right or wrong. Say which way the facts lean, if they do, and make up no story for the answer.";
   const top = mainOf(d);
   const same = kindOf(d.acts[top]) === kindOf(d.acts[chosen]);

@@ -1,4 +1,5 @@
 // Run: node --test trainer/test/progress/table-cost.test.mjs   What a mistake costs at a table: measured prices, how often a spot comes up, hard hands apart.
+import "../core/own-chart.mjs";
 import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";

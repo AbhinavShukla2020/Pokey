@@ -35,17 +35,40 @@ test("side by side: the solver's own numbers, for a bet and for a price", async 
 });
 test("side by side: before the flop without values it claims no cost", async () => {
   // The button: only the big blind's call has a measured value (bb-exact.js).
-  const d = await decision("pf|r2.5 f f", "9d9c");
+  const d = await decision("pf|f f r2.5", "9d9c"); // the chart calls and raises
   const call = d.acts.findIndex((a) => a.t === "c");
   const j = X.other(d, call);
   assert.notEqual(j, call);
   const s = await X.sideBySide({ ...d, ev: null }, call, j);
   assert.ok(!say(s).ev);
-  assert.match(s.verdict, /Neither of the two is called right or wrong/);
+  assert.match(s.verdict, /^The chart .*\. (?:Both are right|\S+(?: to \S+)? is right, .* is a mistake)\. What the difference is worth the chart does not say\.$|About .* there is no verdict: .*\.$|Neither of the two is called right or wrong/);
+  assert.doesNotMatch(s.verdict, /solver|neither is a mistake/);
   assert.doesNotMatch(s.verdict, /cost|bb\b/);
   assert.ok(say(s).price && say(s).have);
 });
-test("side by side: a first raise that was measured has the cost its grade names", async () => {
+test("side by side by TSolver's chart: the verdict is that of the two grades, for every pair", async () => {
+  const seen = new Set();
+  for (const [k, h] of [["pf|f f f", "AhAd"], ["pf|f f f", "9c8d"], ["pf|f f", "Ac5h"], ["pf|f r2.5 f", "7s6s"], ["pf|f f f r2.5 f r11", "AhKh"], ["pf|f f f r2.5 f", "Qh4d"]]) {
+    const d = await decision(k, h);
+    for (const i of d.acts.keys()) for (const j of d.acts.keys()) {
+      if (model.kindOf(d.acts[i]) === model.kindOf(d.acts[j])) continue;
+      const g = [i, j].map((x) => model.grade(d, x));
+      const { verdict } = await X.sideBySide(d, i, j);
+      const open = g.filter((x) => x.gap).length;
+      const bad = g.filter((x) => !x.gap && x.score < 100).length;
+      const say = open === 2 ? /Neither of the two is called right or wrong/ : open ? (bad ? /is a mistake\. About .* there is no verdict/ : /is right\. About .* there is no verdict/) : bad === 2 ? /Both are wrong/ : bad ? /is right, .* is a (?:mistake|small slip)/ : /Both are right/;
+      assert.match(verdict, say, `${k} ${h}: ${verdict}`);
+      assert.doesNotMatch(verdict, /solver|undefined|null/i);
+      seen.add(String(say));
+    }
+    assert.match(X.trustWords(d), /^Chart: TSolver/);
+    assert.doesNotMatch(X.trustWords(d), /self-play|Rougher/);
+  }
+  assert.ok(seen.size >= 4, [...seen].join("\n"));
+});
+test("side by side: a first raise that was measured has the cost its grade names", async (t) => {
+  globalThis.pokeyTsolver = "off"; // by our own charts, whose measurements this is about
+  t.after(() => delete globalThis.pokeyTsolver);
   const d = await decision("pf|f f f", "Ad9c");
   const fold = d.acts.findIndex((a) => a.t === "f");
   const { loss } = model.grade(d, fold);

@@ -9,6 +9,9 @@ const { decision, drills, load, model, stop } = app;
 const [H, F, lead, notes, R, { why }] = await Promise.all(["honest.js", "tutor-facts.js", "tutor-lead.js", "coach-notes.js", "tutor-review.js", "why.js"].map(load));
 const [Near, card, think, check] = await Promise.all(["close-opens.js", "tutor-spotcard.js", "think.js", "tutor-check.js"].map(load));
 after(stop);
+/** Of our own charts, which have the say again should TSolver's be taken back. */
+const own = (t) => ((globalThis.pokeyTsolver = "off"), t.after(() => delete globalThis.pokeyTsolver));
+const C = await load("cards.js");
 const at = async (k, c) => { const d = await decision(k, c); await drills.rangeEquity(d); return d; };
 
 test("every talk begins with the rules of honesty", () => {
@@ -33,15 +36,39 @@ test("no instruction to Claude asks for something nice first, and each request o
 
 test("the request under an answer names the verdict, and leaves an uncertain one open", async () => {
   const note = (d, i) => lead.opening({ decision: d, chosen: i }).note;
-  const d = await at("pf|f f f r2.5 f r10", "AhQh");
-  assert.match(note(d, 0), /got this wrong\. The first sentence says it outright, as the app does: "Folding is a big mistake here\."/);
+  const d = await at("pf|f f f r2.5 f r11", "AhQh");
+  assert.match(note(d, 0), /got this wrong\. The first sentence says it outright, as the app does: "Folding is a mistake here\."/);
+  const open = await at("pf|f r2.5 f", "7s6s"); // no verdict by the chart: no side is argued for
+  assert.match(note(open, 1), /The app gives no grade\. .*Another good chart answers this hand differently.*argue for no side/);
   assert.match(note(await at("pf|f f f", "AhAd"), 1), /got this right: say so in half a sentence, without praise on top/);
   const u = await at("mw|btn-sb-bb-Kd8c5h|0.0.0.1", "Ts8s");
   assert.match(note(u, 1), /are not graded, because the solution is too rough\. .*Do not call the player's choice right or wrong and do not say which choice is better/);
   assert.equal(H.verdict(u, 1), "");
 });
 
-test("the heading says close only where the words do not say that nobody could measure it", async () => {
+test("by TSolver's chart the heading says that it does both, and not that a hand is close: nobody measured that", async () => {
+  let [both, one] = [0, 0];
+  for (const line of ["f f f", "f f", "f f f r2.5 f", "r2.5 f f f f", "f f r2.5", "f f f r2.5 f r11"]) for (let k = 0; k < 169; k++) {
+    const d = await decision(`pf|${line}`, C.names(C.COMBOS[C.classCombos(k)[0]])).catch(() => null);
+    for (const i of d?.acts.keys() || []) {
+      const g = model.grade(d, i);
+      const head = H.headingOf(d, i, g);
+      assert.doesNotMatch(head, /close/i, `${line} ${d.hero.cards}`);
+      if (head !== "Good, the chart does both") { one++; continue; }
+      both++;
+      const of = (kind) => d.freq.reduce((s, x, j) => s + (model.kindOf(d.acts[j]) === kind ? x : 0), 0); // an all-in is a raise; in thousandths a hand can add up to 1.001
+      const mine = model.kindOf(d.acts[i]);
+      assert.ok(g.also && of(mine) >= 0.149 && d.acts.some((a) => model.kindOf(a) !== mine && of(model.kindOf(a)) >= 0.149), `${line} ${d.hero.cards}: ${d.freq}`);
+      if (both % 8) continue; // the words of every eighth: they need the other ranges first
+      await drills.rangeEquity(d);
+      assert.match(why(d, i).plain.text, /^More than one play is right here, so either is fine\./);
+    }
+  }
+  assert.ok(both > 60 && one > 500, `${both} both, ${one} other`);
+});
+
+test("the heading says close only where the words do not say that nobody could measure it", async (t) => {
+  own(t);
   let [rough, close] = [0, 0];
   for (const line of ["f f f f", "f f f", "f f", "f", "f f f r2.5 f", "f f r2.5 f f", "f r2.5 f f f", "r2.5 f f f f"]) for (let x = 0; x < 13; x++) for (let y = 0; y < 13; y++) {
     const R = "23456789TJQKA";
@@ -151,7 +178,8 @@ const HARD = /\b(?:mistakes?|wrong)\b/i;
 /** What is said about a close one may hold "too close to call wrong" and the name of the label, and nothing else of the kind. */
 const left = (t) => t.replace(/too close to call wrong|not sure enough to call the \w+ wrong|no proof that a \w+ is wrong here|(?:not measured )?well enough to call (?:it |that )?wrong|not proven wrong|from before that was known|Do not call it wrong|The label (?:on the screen )?(?:is )?(?:Mistake|Inaccuracy)/g, "");
 
-test("a close open is never called a mistake, in no place", async () => {
+test("a close open is never called a mistake, in no place", async (t) => {
+  own(t);
   const { runFacts, review } = notes;
   let n = 0;
   for (const [k, c, i] of [["pf|f f f", "Qc6d", 1], ["pf|f f f", "Jc9d", 0], ["pf|f f", "Qc4d", 1], ["pf|f f", "5c5d", 0], ["pf|f f", "Ah2h", 0], ["pf|", "As2d", 1], ["pf|f f|100|7", "Tc7c", 1], ["pf|f f|100|8", "8c8d", 0]]) {
@@ -189,7 +217,17 @@ test("a close open is never called a mistake, in no place", async () => {
   assert.equal(n, 8);
 });
 
-test("a hand that is clear is graded by what the other play gives up", async () => {
+test("by TSolver's chart: what it never plays is a mistake without a price, or a small slip where our own count puts little on it, and what it does both ways is none", async () => {
+  const d = await at("pf|f f f", "7c2d");
+  assert.equal(H.verdict(d, 1), "Raising is a mistake here.");
+  assert.equal(H.verdict(await at("pf|f f f", "AhAd"), 0), "Folding is a mistake here.");
+  assert.match(H.verdict(await at("pf|", "Kh7h"), 0), /^Folding is only a small slip here: by our own count it costs about 0\.0\d bb\.$/);
+  const both = await at("pf|f f f", "9c8d");
+  for (const i of [0, 1]) assert.equal(H.verdict(both, i), ""), assert.doesNotMatch([why(both, i).plain.text, lead.opening({ decision: both, chosen: i }).note].join(" ").replace(/Do not call it a mistake/g, ""), /is (?:a |only a )?(?:small |big )?(?:mistake|slip) here/);
+});
+
+test("a hand that is clear is graded by what the other play gives up", async (t) => {
+  own(t);
   const small = await at("pf|f f", "Kh3h");
   assert.equal(H.verdict(small, 0), "Folding is a small mistake here.");
   assert.match(F.decisionFacts(small, 0).join(" "), /even if a chart shows a fold.* argue for the raise.* giving up about 0\.\d+ bb.*was measured/);
@@ -203,7 +241,8 @@ test("a hand that is clear is graded by what the other play gives up", async () 
   assert.match(R.reviewText(R.lookBack([{ ...model.attempt(aces, 0), t: 1 }])), /^1 of 1 decisions in this run was wrong/);
 });
 
-test("in the player's own hands an open is close only at the measured size", async () => {
+test("in the player's own hands an open is close only at the measured size", async (t) => {
+  own(t);
   const [{ judgePreflop }, { preflop }, { cards }] = await Promise.all([load("hhparse.js"), load("engine.js"), import("./app.mjs")]);
   const hand = (to) => ({ n: 6, hero: 4, cards: cards.parse("Qc4d"), stacks: Array(6).fill(100), notes: [], board: [], acts: [{ p: 2, t: "f", s: 0 }, { p: 3, t: "f", s: 0 }, { p: 4, t: "r", to, s: 0 }] });
   const said = async (to) => { const x = await judgePreflop(hand(to), 2, preflop); await drills.rangeEquity(x.decision); return why(x.decision, x.chosen).plain.text; };

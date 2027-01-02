@@ -1252,7 +1252,7 @@ export const PRE = [
       && (!/^\S+ always sees/.test(m[2]) || (m[2].startsWith(`${t.foe} `) && d.hero.seat < o)) && (!/^there is/.test(m[2]) || t.inn.length > 1)
       && (!/^even a pair/.test(m[2]) || outkicked(t.theirs, d, d.hero.cards.map((c) => RANK[C.rank(c)]).sort((x, y) => RANK.indexOf(y) - RANK.indexOf(x))));
   }],
-  ["plain: holds its own", /^(\S+) wins at least as often as it loses against (\S+)'s raise(?:, so a fold would give up too much)?\.$/, (m, t, d) => isHand(m[1], d) && m[2] === t.foe && t.raises === 1 && t.does === "c" && eqOf(t) > 0.494 && eqOf(t) > t.need],
+  ["plain: holds its own", /^(\S+) wins at least as often as it loses against (\S+)'s (re)?raise(?:, so a fold would give up too much)?\.$/, (m, t, d) => isHand(m[1], d) && m[2] === t.foe && (t.raises > 1) === !!m[3] && t.raises > 0 && t.does === "c" && eqOf(t) > 0.494 && eqOf(t) > t.need],
   ["plain: holds its own", /^(\S+) holds its own against that(?:, so a fold would give up too much)?\.$/, (m, t, d) => isHand(m[1], d) && t.does === "c" && eqOf(t) > 0.494 && eqOf(t) > t.need],
   ["plain: price of a call, in short", /^Your blind is already in, so the call is cheap, and (\S+) wins often enough for it\.$/, (m, t, d) => isHand(m[1], d) && t.does === "c" && eqOf(t) > t.need - 0.002 && d.seats[d.hero.seat].name === "BB" && t.raises === 1],
   ["plain: price of a call", /^(Your blind is already in, so the call is cheap: y|Y)ou put in .*, and (\S+) does\.$/, (m, t, d) => isHand(m[2], d) && t.does === "c" && priceSaid(m.input, d) && eqOf(t) > t.need - 0.002 && (m[1] === "Y" || (d.seats[d.hero.seat].name === "BB" && t.raises === 1))],
@@ -1642,7 +1642,7 @@ export function voiceFault(p, d, i) {
   // An open too close to call has its own words (NEAR, held against the measurement), and the heading over those calls it close as well.
   if (g.tied || (g.close && !d.street && nearFirst(p))) return "";
   const [first] = sentences(p.text);
-  const doubts = DOUBTS.test(p.text.replace(/^This size is a mistake here\. [^.]*would be close, but not this one\./, "").split(/(?<=\.) /).filter((x) => !LEVEL.test(x)).join(" ")); // that one is held against the measurement by itself
+  const doubts = DOUBTS.test(p.text.replace(/ Whether \w+ing(?: or \w+ing)? is as good is not sure: [^.]*\.$/, "").replace(/^This size is a mistake here\. [^.]*would be close, but not this one\./, "").split(/(?<=\.) /).filter((x) => !LEVEL.test(x)).join(" ")); // that one is held against the measurement by itself
   if (model.counts(g) && g.score < 100 && /costs almost nothing|costs little|is not far behind|Either is fine|Both are fine|No mistake to make|does not matter which/.test(p.text)) return "plain: graded as wrong, and the words call it fine";
   if (d.street && !d.multi && model.counts(g) && g.score < 100 && !/mistake|wrong|^The right idea, but/.test(p.text)) return "plain: graded as wrong, and the words do not say so";
   return model.counts(g) && doubts ? "plain: graded, and the words doubt it" : !model.counts(g) && !doubts ? `plain: no grade, and the words do not say so (${first.slice(0, 40)})` : "";
@@ -1790,7 +1790,7 @@ export function plainPre(p, t0, d, i) {
   if (i !== undefined && fineFault(p, d, i)) out.push({ kind: fineFault(p, d, i), ok: false, text: p.text });
   if (i !== undefined && voiceFault(p, d, i)) out.push({ kind: voiceFault(p, d, i), ok: false, text: p.text });
   // Where nothing is graded there is no rule to take along, and only there.
-  if (!p.tip && /So nothing is graded here\./.test(p.text) && !d.acts.some((_, j) => model.counts(model.grade(d, j)))) return out.map((x) => (p.text.length > 420 ? { ...x, ok: false, kind: "plain: too long" } : x));
+  if (!p.tip && /So nothing is graded here\.|We do not grade this spot before the flop\./.test(p.text) && !d.acts.some((_, j) => model.counts(model.grade(d, j)))) return out.map((x) => (p.text.length > 420 ? { ...x, ok: false, kind: "plain: too long" } : x));
   if (noRule(p, d)) return out;
   const own = PRE_TIPS.find(([, re]) => re.test(p.tip));
   out.push(own && !BANNED.test(p.tip) ? { kind: own[0], ok: (() => { try { return !!own[2](t, d, p.tip); } catch { return false; } })(), text: p.tip } : { kind: "unknown", ok: false, text: p.tip });

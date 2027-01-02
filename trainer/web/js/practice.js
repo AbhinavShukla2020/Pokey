@@ -1,5 +1,5 @@
 // Practice: pick a drill, then answer spot after spot with the solver's view of each choice.
-import { CHART_SAY, byChart } from "./tsolver.js";
+import { CHART_SAY, byChart, onChart } from "./tsolver.js";
 import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, troubleSay, uid } from "./util.js";
 import { without } from "./join.js";
 import { CLASS, classOf, className, combo, name, pretty } from "./cards.js";
@@ -629,7 +629,7 @@ function told(e) {
     });
     else if (counts(e.g) && !e.g.close && e.g.score < 100 && !top.matches(".mine")) {
       top.classList.add("best");
-      top.setAttribute("aria-label", `The solver's main choice: ${top.getAttribute("aria-label")}`);
+      top.setAttribute("aria-label", `${byChart(d) ? "The chart" : "The solver"}'s main choice: ${top.getAttribute("aria-label")}`);
       top.append(h("em", "Best"));
     }
     return el;
@@ -749,7 +749,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   const open = played !== false && `The solver ${d.acts[i].t === "b" ? "bets" : "raises"} ${pct(played)} of the time${d.freq[i] < 0.5 * played ? ", mostly in another size" : ""}`;
   // Where sizes are not reliable the loss is that of the best size: the player's own can stand further back on its tile.
   const least = kinds && !simple && d.ev && g.loss > 0 && Math.max(...d.ev) - d.ev[i] >= g.loss + 0.02;
-  const cost = d.marks ? (counts(g) ? MARK_SAY : NO_MARK) : open && counts(g) && !g.tied && !g.close ? open : checked(d.freq, i) && !g.tied && counts(g) ? certainty(d) : g.tied && (openRaise(d, i) || unmeasured(d, i) || threeBetOf(d, i)) ? "" /* the reason below says what was not measured */ : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? (g.near !== undefined ? `${g.near < 0.005 ? "A hair" : value2(g.near)} behind: does not count` : `${g.led || (g.again && reasonsOf(d, i, { simple }).plain?.text.includes(AGAIN)) ? "This" : unsureSay(g, value2)} does not count for or against you` /* the reason below begins with why */) : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
+  const cost = d.marks ? (counts(g) ? MARK_SAY : NO_MARK) : open && counts(g) && !g.tied && !g.close ? open : checked(d.freq, i) && !g.tied && counts(g) ? certainty(d) : g.tied && (openRaise(d, i) || unmeasured(d, i) || threeBetOf(d, i)) ? "" /* the reason below says what was not measured */ : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? (g.near !== undefined ? `${g.near < 0.005 ? "A hair" : value2(g.near)} behind: does not count` : `${g.led || (g.again && reasonsOf(d, i, { simple }).plain?.text.includes(AGAIN)) ? "This" : unsureSay(g, value2)} does not count for or against you` /* the reason below begins with why */) : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `${byChart(d) ? "The chart" : "The solver"} does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
     : g.loss === null ? g.score === 100 ? does
       : share(mine) < 0.005 ? `${cap(word(mine))} is almost never ${byChart(d) ? "the chart's" : "the solver's"} play` : `${cap(word(mine))} is ${byChart(d) ? "the chart's" : "the solver's"} play ${pct(share(mine))} of the time`
     : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : does
@@ -783,7 +783,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   const looks = !fresh && !e.since && !d.howMuch && !d.marks && !d.proxy && !d.rough && !!(d.view || d.multi) && counts(g) && !((p) => p?.lure || /looks natural/.test(p?.text))((d.meet || d.multi) && reasonsOf(d, i).plain) ? hardSay(d, holding, d.look || undefined) : ""; // not where the reason says already what looks natural
   // Looks and is stands with the verdict. On a phone it takes the place of how often the solver does it (.pr-ontile): the tile above has that share.
   const looksEl = looks && (([, say, why]) => h("span.pr-looks", { class: g.score < 100 && (d.look || lookOf(d)).seems === kindOf(d.acts[i]) ? "twice" : "" }, say, why && h("span", why), "."))(/^([^:]*)(: .*)?\.$/.exec(looks));
-  const onTile = looks && Math.abs((simple ? 0 : share(mine) - d.freq[i])) < 0.01 && [`The solver does this ${pct(share(mine))} of the time`, `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`, `${cap(word(mine))} is almost never the solver's play`].includes(cost1);
+  const onTile = looks && Math.abs((simple ? 0 : share(mine) - d.freq[i])) < 0.01 && ["The solver", "The chart"].some((who) => [`${who} does this ${pct(share(mine))} of the time`, `${cap(word(mine))} is ${who.toLowerCase()}'s play ${pct(share(mine))} of the time`, `${cap(word(mine))} is almost never ${who.toLowerCase()}'s play`].includes(cost1));
   const onTiles = onTile || (looks && g.size?.mark === "unsure"); // a right bet whose size has no verdict: two lines at most
   const turned = !fresh && !e.since && counts(g) && turnSay(d.turn); // where the same hand is the other way round
   // One idea that comes back and a word on how rough the answer is: one paragraph.
@@ -826,8 +826,8 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     // Once a visit for each reason: the player asked for a bigger table than this pot can be dealt at. Said after the answer, for before it the table needs the room.
     d.seats?.length === 6 && wantedSeats() > 6 && (sixSaid[!!d.multi] ??= d) === d && h("p.soft.pr-exact.pr-six", `${d.multi ? "Pots with three or more players" : "Spots like this one"} are dealt six-handed for now, not at a table of ${wantedSeats()} like yours.`),
     !fresh && fold("about", "About these numbers", h("div.pr-about",
-      byChart(d) ? h("p.soft.pr-exact", CHART_SAY) : !d.street && !fresh && bigOpen(d),
-      !d.street && !fresh && h("p.soft.pr-exact", "The preflop charts come from self-play. They are rough for borderline hands and rare lines, so read 60% as mostly."),
+      onChart(d) ? h("p.soft.pr-exact", CHART_SAY) : !d.street && !fresh && bigOpen(d),
+      !d.street && !fresh && !onChart(d) && h("p.soft.pr-exact", "The preflop charts come from self-play. They are rough for borderline hands and rare lines, so read 60% as mostly."),
       !fresh && d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(Math.max(d.exploit, 0.001), 1)} of the pot for these bet sizes, on average. ${d.street > 1 && wrongLine(d) > margin(d) ? `One hand can be off by more, and other ranges or more bet sizes can change an answer. So a play the solver seldom makes is called wrong only from ${pct(wrongLine(d), 0)} of the pot` : `One hand can be off by more, so a gap under ${pct(wrongLine(d), 1)} of the pot is not held against you`}.`))));
   lay();
   return out;
@@ -1835,7 +1835,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const list = (es, lead, bar, cards = (e) => e.d.hero.cards) => h("div.pr-list", es.map((e) => h("button", { type: "button", onclick: () => reopen(e) },
     h("span.cards", cards(e).map((c) => card(c, { small: true }))),
     h("span", h("b", lead ? lead(e) : e.d.title), h("small", e.a.sm && isAggro(e.d.acts[e.i]) ? (e.d.acts[e.i].t === "b" ? "bet" : "raise") : lower(actLabel(e.d.acts[e.i], { pot: potOf(e.d) }))), bar?.(e)),
-    h("span.num", { class: judged(e) ? tone(e.g) : "soft" }, !counts(e.g) ? labelOf(e.g) : !judged(e) && !e.d.rough ? "Not graded" : e.g.close && !closeSize(e.d, e.i, e.g) ? "Close" : labelOf(e.g), h("small", e.g.loss > 0.004 && !e.d.rough && !e.d.proxy ? gain(-e.g.loss) : "")))));
+    h("span.num", { class: judged(e) ? tone(e.g) : "soft" }, !counts(e.g) ? labelOf(e.g) : !judged(e) && !e.d.rough ? "Not graded" : e.g.close && !e.g.also && !closeSize(e.d, e.i, e.g) ? "Close" : labelOf(e.g), h("small", e.g.loss > 0.004 && !e.d.rough && !e.d.proxy ? gain(-e.g.loss) : "")))));
   /** One answer once more. `on`: what comes after it, in place of the way back. */
   function reopen(e, on) {
     if (e.light) {

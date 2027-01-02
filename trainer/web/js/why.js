@@ -12,8 +12,8 @@ import { explain, holding, odds, villainOf } from "./drills.js";
 import { chartFamily, modelLimper, outOfOrder, rangeMakeup } from "./tutor-facts.js";
 import { tsolverPre } from "./trust.js";
 import { standing } from "./tsolver.js";
-import { becausePre, ideas } from "./preflop-why.js";
-import { TIMES, plain, betIs, priced } from "./plain.js";
+import { becausePre, ideas, standardMix } from "./preflop-why.js";
+import { TIMES, plain, betIs, gapWhy, priced } from "./plain.js";
 import { plainMulti } from "./plain-multi.js";
 import { told } from "./told.js";
 import { shares } from "./hints.js";
@@ -111,11 +111,14 @@ export function tip(d) {
 const ofChart = (t) => t.replace(/\b([Tt])he solver('s)?\b/g, "$1he chart$2").replace(/\bSolver play\b/g, "The chart's play");
 export function why(d, i, opt) {
   const x = whyOf(d, i, opt);
-  if (d.street || d.multi || !tsolverPre() || !standing(d)?.at.graded) return x;
+  if (d.street || d.multi || !tsolverPre() || !standing(d)) return x;
   return { ...x, lines: x.lines.map(ofChart), tip: ofChart(x.tip || ""), plain: x.plain && { ...x.plain, text: ofChart(x.plain.text || ""), tip: ofChart(x.plain.tip || "") } };
 }
 function whyOf(d, i, opt) {
   if (d.multi) return { ...d.multi.why(i), plain: plainMulti(d, i, opt) };
+  // This play has no verdict by the chart of tsolver.js: what the chart does and why there is none, and no figures that argue for one side.
+  const gap = !d.street && !d.proxy && d.acts?.[i] && grade(d, i, opt).gap;
+  if (gap && standing(d)?.at.graded) return { lines: [`Take this answer as uncertain. ${standardMix(d)}. ${gapWhy(gap)}.`], lead: 0, tip: "", plain: plain(d, i, opt) };
   // The chart makes this play and our own count has another one ahead: no reasons, as if it were settled.
   const ahead = !d.street && !d.proxy && d.acts?.[i] && grade(d, i, opt).behind;
   if (ahead) return { lines: [`Take this answer as uncertain. The chart often ${{ fold: "folds", call: "calls", raise: "raises" }[kindOf(d.acts[i])]} this hand here, but our own count puts a ${ahead} ahead.`], lead: 0, tip: reasoned(d, i).tip, plain: plain(d, i, opt) };

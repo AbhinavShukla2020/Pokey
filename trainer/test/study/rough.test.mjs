@@ -10,7 +10,9 @@ const file = JSON.parse(fs.readFileSync(new URL("../../web/data/close-opens.json
 const f = (n) => Array(n).fill("f");
 const conf = (players, stack = 100) => ({ players, stack });
 
-test("a chart marks a tie as one, and nothing else", async () => {
+test("a chart marks a tie as one, and nothing else", async (t) => {
+  globalThis.pokeyTsolver = "off"; // the ties were measured on our own chart
+  t.after(() => delete globalThis.pokeyTsolver);
   for (const [n, folds] of [[6, 0], [6, 3], [8, 2], [7, 4]]) {
     const pf = await E.preflop(f(folds), conf(n));
     const by = file.marks[n - 1 - folds];

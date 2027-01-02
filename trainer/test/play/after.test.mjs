@@ -52,9 +52,9 @@ test("a bot takes the way to a stored pot only with a hand that plays it anyway"
 });
 
 test("mistakes without a price: two of one kind are not shown while there is another kind", async () => {
-  const d = (seat, cards) => ({ street: 0, key: "pf|zz", title: `${seat} before the flop`, board: [], pot: 1.5, toCall: 1, acts: [{ t: "f" }, { t: "r", to: 2.5 }], freq: [1, 0], ev: null, hero: { seat: 0, cards: C.parse(cards) }, seats: [{ name: seat }] });
+  const d = (seat, cards) => ({ street: 0, key: seat === "BB" ? "pf|f f f r2.5 f" : "pf|", title: `${seat} before the flop`, board: [], pot: 1.5, toCall: 1, acts: [{ t: "f" }, { t: "r", to: seat === "BB" ? 11 : 2.5 }], freq: [1, 0], ev: null, hero: { seat: 0, cards: C.parse(cards) }, seats: [{ name: seat }] });
   const x = (seat, cards, i = 1) => ({ at: 0, street: 0, state: "graded", grade: "mistake", loss: null, i, did: i ? "r2.5" : "f", d: d(seat, cards) });
-  const hands = [x("UTG", "Kc7d"), x("UTG", "Qc7d"), x("UTG", "Jc7d"), x("BB", "Ac7d", 0)].map((n, no) => ({ no, net: 0, g: { id: "g" + no, notes: [n] } }));
+  const hands = [x("UTG", "Kc7d"), x("UTG", "Qc7d"), x("UTG", "Jc7d"), x("BB", "AcAd", 0)].map((n, no) => ({ no, net: 0, g: { id: "g" + no, notes: [n] } }));
   const { top } = await A.taught(hands, async (n) => ({ id: n.d.title, name: "N" }));
   assert.deepEqual(top.map((q) => q.r.no), [0, 3, 1]);
   assert.ok(top.every((q) => q.cost === null));

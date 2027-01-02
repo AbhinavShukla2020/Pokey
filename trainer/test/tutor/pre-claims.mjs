@@ -9,7 +9,7 @@ import { cards as C, drills, engine, load, model, stop } from "./app.mjs";
 import { OLD, OLD_TIPS, plays, token } from "./pre-claims-old.mjs";
 import * as now from "./pre-rules.mjs";
 import { reasonFaults } from "./reason-faults.mjs";
-import { ofStandard, saidByStandard } from "./standard-claims.mjs";
+import { inStandard, saidByStandard } from "./standard-claims.mjs";
 
 const { linesOf, preKey, preOpt } = await load("seats.js");
 const { why } = await load("why.js");
@@ -179,7 +179,7 @@ async function seatPlays(d, t, opt) {
 /** Hands of the same kind whose answer contradicts this one: worse kickers that play, better ones that fold. */
 export function oddOnes(pf, k, gap = 0.25) {
   const f = pf.acts.findIndex((a) => a.t === "f");
-  if (f < 0 || !pf.grid[k] || pf.measured) return []; // each hand measured by itself: neighbours prove nothing
+  if (f < 0 || !pf.grid[k] || pf.measured || pf.standard) return []; // each hand measured by itself: neighbours prove nothing
   const [r, c] = [Math.floor(k / 13), k % 13];
   const [hi, lo] = [Math.max(r, c), Math.min(r, c)];
   const at = (x) => (r === c ? x * 14 : r > c ? hi * 13 + x : x * 13 + hi);
@@ -211,7 +211,7 @@ const [LINES, TIPS] = process.env.OLD ? [OLD, OLD_TIPS] : [now.LINES, now.TIPS];
 
 export async function judgePre(text0, t, d, rules) {
   // There the page calls the chart what is the solver elsewhere (ofChart in why.js).
-  const text = ofStandard(d) && !/^The chart \w+s \S+ here|^The chart always/.test(text0) ? text0.replace(/^The chart/, "The solver") : text0;
+  const text = inStandard(d) && !/^The chart \w+s \S+ here|^The chart always/.test(text0) ? text0.replace(/^The chart/, "The solver") : text0;
   const std = saidByStandard(text0, d, 0);
   if (std !== null) return { kind: "what the chart by which it is graded says", ok: std, text };
   for (const [k, re, f] of rules) {
@@ -234,7 +234,7 @@ export async function preVerdicts(d, t) {
   for (const i of new Set([main, ...d.acts.keys()])) {
     const x = why(d, i);
     for (const [l, rules] of [...x.lines.map((y) => [y, LINES]), [x.tip, TIPS]]) {
-      if (heard.has(l)) continue;
+      if (!l || heard.has(l)) continue; // where nothing is settled there is no tip
       heard.add(l);
       const j = await judgePre(l, t, d, rules);
       if (rules === TIPS && /pocket pair|(suited|offsuit) \S+-high hand/.test(l)) {

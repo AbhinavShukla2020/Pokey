@@ -20,10 +20,11 @@ test("a custom drill says how much of it is among the reliable spots", () => {
   const is = (o, x) => assert.equal(D.sureOf(spec(o)), x, JSON.stringify(o));
   is({ street: "preflop", hero: ["BB"], villain: ["BTN"], spots: ["vs_open"] }, "all");
   // Closed kinds are left out of a drill (graded-kinds.test.mjs), and one of nothing else is refused with the reason.
-  for (const [o, why] of [[{ hero: ["BTN"], spots: ["vs_open"] }, /^Closed for now\. Against a raise when you are not/], [{ spots: ["vs_3bet"] }, /^Closed for now\. Against this 3-bet/], [{ seats: 8, hero: ["UTG"] }, /^Closed for now\. With one of the first seats/]]) assert.match(D.validateSpec({ name: "Mine", street: "preflop", ...o }).error, why);
+  for (const [o, why] of [[{ hero: ["CO"], spots: ["vs_open"] }, /^Closed for now\. Against a raise when you are not/], [{ spots: ["vs_4bet"] }, /^Closed for now\. After a 4-bet/], [{ seats: 8, hero: ["UTG"] }, /^Closed for now\. With one of the first seats/]]) assert.match(D.validateSpec({ name: "Mine", street: "preflop", ...o }).error, why);
   is({ street: "preflop", hero: ["BTN"] }, "all");
   is({ street: "preflop", hero: ["CO"], spots: ["rfi"], stacks: [100, 40] }, "all"); // other depths have no grades, so they are left out (alone.test.mjs)
-  assert.match(D.validateSpec({ name: "Mine", street: "preflop", hero: ["CO"], spots: ["vs_3bet"] }).error, /^Closed for now\. Against this 3-bet/);
+  is({ street: "preflop", hero: ["CO"], spots: ["vs_3bet"] }, "all"); // graded by TSolver's chart
+  is({ street: "preflop", hero: ["BTN"], spots: ["vs_open"] }, "all");
   is({ street: "flop", hero: ["BTN"], villain: ["BB"], pot: ["raised"] }, "all");
   assert.match(D.validateSpec({ name: "Mine", street: "flop", hero: ["CO"], villain: ["BB"], pot: ["raised"] }).error, /^Closed for now\. On these flops/);
   is({ street: "flop", facing: "bet" }, "some");
@@ -52,7 +53,7 @@ test("at a table of eight a drill of one's own deals its reliable part, and one 
   assert.equal(D.sureOf(s), "all");
   for (const everything of trained ? [false] : [false, true]) for (let i = 0; i < 25; i++) {
     const d = await D.customDrill(s, "c", { everything }).make({});
-    assert.ok(d.seats.length === 8 && D.isSure({ k: d.key }), d.key);
+    assert.ok(d.seats.length === 8 && D.isSure({ k: d.key, c: d.hero.cards }), d.key);
   }
   assert.ok(D.validateSpec({ name: "x", street: "flop", seats: 8, hero: ["BB"], villain: ["BTN"], pot: ["raised"] }).ok);
   if (!trained) for (const o of [{ street: "preflop", hero: ["UTG1"] }, { street: "preflop", hero: ["LJ"], spots: ["vs_open"] }, { street: "flop", pot: ["3bet"] }]) assert.match(D.validateSpec({ name: "x", seats: 8, ...o }).error, /no answers of their own|^Closed for now/);
@@ -89,7 +90,9 @@ test("no re-test is offered for a habit that cannot come up", () => {
   }
   assert.ok(R.layout("pre-open-fold") && R.layout("pre-blinds-raise"));
 });
-test("where an answer is as good as the chart's own, it is no chance to go wrong", async () => {
+test("where an answer is as good as the chart's own, it is no chance to go wrong", async (t) => {
+  globalThis.pokeyTsolver = "off"; // by our own charts, where a raise can be worth as much though the chart never makes it
+  t.after(() => delete globalThis.pokeyTsolver);
   // Nine-five suited from the big blind: the chart hardly ever raises it, and nobody can show that a raise is worse.
   const line = "pf|f f f r2.5 f";
   let found = 0;

@@ -4,6 +4,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { readHands, states, uncalled, judgePreflop, lineTo, headsUp, spotName, unsuited, shape, spread, flopDistance, nearest } from "../web/js/hhparse.js";
 import { parse, names } from "../web/js/cards.js";
+import { install } from "./core/shim.mjs";
+
+install(); // the chart is read as a page reads it
+const { loadTsolver, standardised } = await import("../web/js/tsolver.js");
+await loadTsolver();
 
 const dir = new URL("../web/data/", import.meta.url);
 const x = (await WebAssembly.instantiate(fs.readFileSync(new URL("engine.wasm", dir)), { env: { now_ms: () => performance.now() } })).instance.exports;
@@ -218,7 +223,10 @@ test("PokerStars single raised pot, odd screen names", async () => {
   assert.equal(j.decision.pot, 4);
   assert.equal(j.decision.toCall, 1.5);
   assert.equal(j.decision.acts[j.chosen].t, "c");
-  assert.ok(["best", "good"].includes(j.grade.grade));
+  // TSolver's chart has 100 bb in front of everybody, and here they have 40 to 231: no grade, and the reason is the stacks and not the raise.
+  assert.deepEqual([j.grade.grade, j.grade.alone], ["unsure", "uneven"]);
+  const even = await judgePreflop({ ...h, stacks: h.stacks.map(() => 100) }, i, async (line, opt) => standardised(await preflop(line, opt), line));
+  assert.ok(["best", "good"].includes(even.grade.grade));
   const hu = headsUp(h);
   assert.deepEqual([hu.oop, hu.ip, hu.me], [1, 5, 0]);
   assert.deepEqual(hu.start(2), { pot: 9.1, stacks: [95.7, 226.7] });
@@ -287,14 +295,16 @@ test("limper, isolation raise, multiway all-in run twice", async () => {
   assert.match(headsUp(h).why, /3 players/);
 });
 
-test("open-limping is named and marked wrong, not lost", async () => {
+test("open-limping is named, not lost, and has no verdict by a chart that has no limp", async () => {
   const h = one(MULTI.replace("Dealt to Hero [Ad Qc]", "Dealt to p6 [Ad Qc]").replace(/Hero: shows.*\n/, ""));
   assert.equal(h.hero, 2);
   const j = await judgePreflop(h, 0, preflop);
   assert.ok(j.decision.openLimp);
   assert.equal(j.decision.acts[j.chosen].t, "c");
   assert.equal(j.decision.freq.length, j.decision.acts.length);
-  assert.ok(["mistake", "blunder"].includes(j.grade.grade));
+  assert.equal(j.grade.grade, "unsure");
+  globalThis.pokeyTsolver = "off"; // by our own charts it is wrong
+  try { assert.ok(["mistake", "blunder"].includes((await judgePreflop(h, 0, preflop)).grade.grade)); } finally { delete globalThis.pokeyTsolver; }
 });
 
 test("an open to 5 bb is judged by the chart for big opens", async () => {

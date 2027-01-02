@@ -323,12 +323,14 @@ export function becausePre(d) {
   return x && DOUBTS.includes(x.code) && tsolverPre() && standing(d)?.at.graded ? { ...x, code: "standard", lead: `${standardMix(d)}.`, tips: [], extra: "", said: false } : x;
 }
 const DOUBTS = ["odd", "rough", "other size", "odd raiser", "3-bet in doubt", "sizes disagree", "folds pay", "against the price", "short all-in", "noise"];
-/** What the chart does with this hand, in words: "The chart calls 76s here 60% of the time and folds it 40%". */
-export function standardMix(d) {
+/** What the chart does with this hand, in words: "The chart calls 76s here 60% of the time and folds it 40%". For a new player (`simple`) without percentages: "The chart mostly calls 76s here and often folds it". */
+export function standardMix(d, simple) {
   const { at, k } = standing(d);
   const l = at.kinds.map((kind) => [kind, at.mix(k, kind)]).filter((x) => x[1] >= 0.005).sort((a, b) => b[1] - a[1]);
   const does = { fold: "folds", call: "calls", raise: "raises" };
   if (!l.length) return `The chart has no answer for ${className(k)} here`;
+  const often = (x) => (x >= 0.85 ? "nearly always" : x >= 0.5 ? "mostly" : x >= 0.15 ? "often" : x >= 0.03 ? "now and then" : "hardly ever");
+  if (simple && l.length > 1 && l[0][1] < 0.995) return `The chart ${often(l[0][1])} ${does[l[0][0]]} ${className(k)} here and ${l.slice(1).map(([kind, x]) => `${often(x)} ${does[kind]} it`).join(" and ")}`;
   return l.length === 1 || l[0][1] >= 0.995 ? `The chart always ${does[l[0][0]]} ${className(k)} here` : `The chart ${does[l[0][0]]} ${className(k)} here ${pct(l[0][1])} of the time and ${l.slice(1).map(([kind, x]) => `${does[kind]} it ${l.length === 2 ? `${100 - Math.round(100 * l[0][1])}%` : pct(x)}`).join(" and ")}`;
 }
 function reasonPre(d) {

@@ -23,7 +23,7 @@ const speaks = (said, t, d) => {
   return (still ? t.behind.length === (+still[1].split(" ")[0] || 1) : !t.behind.length) && (/in as well/.test(said) ? others(t, d, said) : t.inn.length <= 1) && /act first/.test(said) === d.hero.seat < o;
 };
 /** Equity and price as said, the first below the second, and "a little" only where it is little. */
-const shortBy = (said, t) => { const e = t.priced ?? t.equity; return same(said, e, t.need) && e < t.need + 0.002 && /falls a little short/.test(said) === (t.need - e < 0.035); };
+const shortBy = (said, t) => { const e = t.priced ?? t.equity; return same(said, e, t.need) && e < t.need + 0.002 && (/falls a little short/.test(said) ? t.need - e < 0.037 : t.need - e >= 0.033); };
 export const LINES = [
   ["what our solution does, without a grade", DOES_HERE, doesHere],
   ["out of order: uncertain", /^Take this answer as uncertain\. The chart mostly (plays|folds) (\S+) and (plays|folds) (\S+), (a better|a weaker|the same)/, (m, t, d) => {

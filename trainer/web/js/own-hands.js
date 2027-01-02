@@ -22,7 +22,7 @@ import { examples, plainly } from "./finding-words.js";
 import { held } from "./notes.js";
 import { LEAN } from "./lean.js";
 import { openingChart, preOpt } from "./seats.js";
-import { sureLine } from "./trust.js";
+import { sureLine, tsolverPre } from "./trust.js";
 import { openOf } from "./close-opens.js";
 import { mayDeal, recordOf } from "./bb-exact.js";
 import { weigh } from "./preflop-why.js";
@@ -59,7 +59,7 @@ export const later = (x) => {
   const { hand } = fromHistory(x);
   return hand ? known(hand, keyOf(x)) : null;
 };
-export const rankOf = { unsure: -1, best: 0, good: 0, inaccuracy: 1, mistake: 2, blunder: 3 };
+export const rankOf = { unsure: -1, best: 0, good: 0, slip: 0.5, inaccuracy: 1, mistake: 2, blunder: 3 };
 const rank = (g) => (g.anySize ? 0 : rankOf[g.grade]); // a right bet whose size nobody can judge is a right play, as in Practice
 /** Every graded decision: [{at, street, grade, loss, wrongSize where only the size of a bet was wrong}]. An estimate is not one, and a hand of the session still being played has none yet. */
 export async function grades(x) {
@@ -248,7 +248,7 @@ export function besideSolver(list) {
     const by = new Map();
     for (const h of t.l.filter((y) => y.kind === t.act && share(y) < 50).sort((a, b) => share(a) - share(b))) if (!by.has(h.own)) by.set(h.own, { key: h.own, at: h.at, street: h.s });
     lines.push({ id, place: p.place, street: p.street ?? null, act: t.act, n, you, solver, z: t.r.z, told: t.act === "fold" || t.act === "check" ? 0 : t.left,
-      say: `${p.where} you ${did} ${you === n ? `all ${n}` : `${you} of ${n}`} ${p.street === 0 ? "times" : "hands"}. With the same cards the solver ${does} ${often(solver)}.`, why: plainly(id, t.l.filter((y) => y.kind === t.act && share(y) < 50))?.why || "",
+      say: `${p.where} you ${did} ${you === n ? `all ${n}` : `${you} of ${n}`} ${p.street === 0 ? "times" : "hands"}. With the same cards the ${!t.l.some((y) => y.s) && tsolverPre() ? "chart" : "solver"} ${does} ${often(solver)}.`, why: plainly(id, t.l.filter((y) => y.kind === t.act && share(y) < 50))?.why || "",
       rows: t.rows.filter((r) => r.you > 0 || r.solver > 0.002).map((r) => ({ ...r, name: verb(p, r.kind)[1] })), hands: [...by.values()] });
   }
   return { lines: lines.sort((a, b) => b.z - a.z), next: !most || most.n < LEAN.n ? { where: most?.where || null, n: most?.n || 0, need: LEAN.n - (most?.n || 0) } : null, enough: !!most && most.n >= LEAN.n, half };

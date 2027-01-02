@@ -56,6 +56,13 @@ const compare = (d, bad, say) => {
       if (!text || ![why(d, i).lines[0], why(d, i).plain.text].every((x) => x.startsWith(M.AGREE_SAY))) bad.push(`other ranges could change it, and not said: ${why(d, i).lines[0]}\n${say(d)}`);
       continue;
     }
+    // TSolver's chart gives this play no verdict: both texts say so, and neither has a figure that argues for a side.
+    if (g.gap) {
+      const w = why(d, i);
+      if (!text || !/^Not sure\. The chart /.test(w.plain.text) || w.lines.length > 1 || w.tip || /equity|the price/.test(w.lines[0] + w.plain.text)) bad.push(`no verdict by the chart, and not said: ${w.lines.join(" / ")} / ${w.plain.text}\n${say(d)}`);
+      n++;
+      continue;
+    }
     if (text !== (g.grade === "unsure" && g.near === undefined)) bad.push(`${text ? "text" : "grade"} alone is unsure (${g.grade}, ${d.unsure}): ${why(d, i).lines[0]}\n${say(d)}`);
     n += text;
   }
@@ -93,7 +100,8 @@ test("after the flop too", async () => {
 
 /** A hand out of order on its chart, as Play or an old answer can bring it up. */
 async function oddHand() {
-  for (const line of ["r2.5", "f r2.5", "f f r2.5", "f f f r2.5", "r2.5 f", "r2.5 f f", "f r2.5 f", "f f r2.5 f", "r2.5 f f f", "f r2.5 f f"]) {
+  // Of our own charts, which answer where TSolver's has nothing: a raise to 3 bb, say.
+  for (const line of ["r2.5", "f r2.5", "f f r2.5", "f f f r2.5", "f r3", "f f r3", "r2.5 f", "r2.5 f f", "f r2.5 f", "f f r2.5 f", "r2.5 f f f", "f r2.5 f f"]) {
     const pf = await engine.preflop(line.split(" ")).catch(() => null);
     if (!pf?.grid || !pf.known) continue;
     const k = pf.grid.findIndex((q, x) => q && pf.seats[pf.seat].reach[x] > 0.1 && M.outOfOrder(pf, x) !== null);
@@ -139,6 +147,7 @@ test("practice does not deal what it would not grade", async () => {
   const x = drills.drill("vs-3bet");
   for (let n = 0; n < 25; n++) {
     const d = await x.make({});
-    assert.notEqual(M.grade(d, 0).grade, "unsure", showPre(d));
+    // One play may be left open, where another good chart disagrees about that one. The chart's own has a verdict.
+    assert.ok(M.counts(M.grade(d, M.mainOf(d))) && !M.doubtful(d), showPre(d));
   }
 });

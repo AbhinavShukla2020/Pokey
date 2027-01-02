@@ -201,7 +201,9 @@ test("spots the solver is not sure of are never asked", async () => {
   for (const more of [{ rough: true }, { proxy: [1, 2] }, { hint: true }, { marks: [1] }, { multi: {} }, { doubt: "x" }]) assert.equal(A.sureStep({ ...d, ...more }, yes), false, Object.keys(more)[0]);
 });
 
-test("beside a raise that cannot be judged only fold or call is asked", async () => {
+test("beside a raise that cannot be judged only fold or call is asked", async (t) => {
+  globalThis.pokeyTsolver = "off"; // by our own charts, whose measurements this is about
+  t.after(() => delete globalThis.pokeyTsolver);
   let some = 0;
   for (const hole of ["Kh9c", "Qh8h", "Ks4s", "Jh7h", "Tc6c", "Ad3c", "9s7d", "Qd5c", "Kh2c", "Jc4c"]) {
     const d = await decision("pf|f f f r2.5 f", hole, "BB");

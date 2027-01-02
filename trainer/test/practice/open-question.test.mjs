@@ -10,19 +10,12 @@ const again = async (mode, q) => {
   O.keepOpen({ mode, ids: [], count: 1 }, q);
   return O.openQuestion(JSON.parse(JSON.stringify(O.openRun(mode))));
 };
-for (const part of [undefined, "big3", "open"]) test(`two hands to compare (${part || "any"}): the same two`, async () => {
-  for (let i = 0; i < 5; i++) {
-    const q = await W.whichQuestion({ avoid: new Set(), flops: [], part });
-    if (!q) return assert.fail("no question");
-    const back = await again("which-hand", q);
-    assert.ok(back, `${q.title} did not come back`);
-    assert.deepEqual([back.title, back.options, back.right], [q.title, q.options, q.right]);
-  }
+test("by TSolver's chart no two hands are compared before the flop: which is worth more only our own values can say", async () => {
+  for (const part of [undefined, "big3", "open", "three"]) assert.ok(!(await W.whichQuestion({ avoid: new Set(), flops: [], part })), part);
+  for (const id of ["open", "vs-3bet", "bb-defend"]) assert.equal(W.partFor(id), null);
+  for (const c of ["pre", "both", "post"]) assert.equal(W.whichNow(c, () => 0), false);
 });
-test("no two hands are compared against a blind's 3-bet while that has no grade", async () => {
-  assert.ok(D.drill("vs-3bet").shut || !(await load("trust.js")).SURE.has("vs-3bet"), "it has a grade again: put three back in the list above");
-  assert.ok(!(await W.whichQuestion({ avoid: new Set(), flops: [], part: "three" })));
-});
+
 test("two hands to compare on a flop: the same two", async () => {
   for (const id of ["vs-cbet", "cbet-ip"]) {
     const q = await (await load("two-flop.js")).flopQuestion(D.drill(id), { avoid: new Set(), flops: [], wide: false, stored: true });
@@ -43,14 +36,15 @@ test("a hand of each drill that practice deals", async () => {
 test("a close hand comes back though folding it has no grade, a hand whose every play has lost its grade does not", async () => {
   const [M, C, G] = [await load("model.js"), await load("cards.js"), await load("guessed-answers.js")];
   const of = (line, cards) => D.replay({ k: M.preKey(line, 100, 6), c: cards.match(/../g).map(C.parseCard ?? ((x) => C.parse(x)[0])), d: "open" });
-  const close = await of(["f", "f", "f"], "Ac6h");
-  assert.ok(G.noLonger(M.attempt(close, 0)) && !G.noLonger(M.attempt(close, 1)), "on the button: folding has no grade, raising has one. If not, take another close hand");
+  const close = await of(["f", "f"], "Ac5h");
+  const graded = close.acts.map((_, i) => M.counts(M.grade(close, i)));
+  assert.deepEqual(graded.slice(0, 2), [true, false], "A5o in the cutoff: folding has a grade, raising has none. If not, take another hand");
   const back = await again("hand", close);
   assert.deepEqual([back?.key, back && [...back.hero.cards].sort()], [close.key, [...close.hero.cards].sort()]);
-  const d = await of(["r2.5", "f", "f", "f", "f"], "AsTh");
-  assert.ok(d.acts.every((_, i) => G.noLonger(M.attempt(d, i))), "the big blind's ATo against the first seat has no grade: " + d.acts.map((_, i) => G.noLonger(M.attempt(d, i))));
+  const d = await of(["r3", "f", "f", "f", "f"], "AsTh");
+  assert.ok(d.acts.every((_, i) => !M.counts(M.grade(d, i))), "a raise to 3 bb has no grades");
   assert.ok(await again("hand", d), "asked without a grade it comes back without one");
-  assert.equal(await O.openQuestion({ q: { a: M.attempt(d, 0), more: {} } }), null, "asked while it had one, it does not");
+  assert.equal(await O.openQuestion({ q: { a: { ...M.attempt(d, 0), g: "best" }, more: {} } }), null, "asked while it had one, it does not");
 });
 test("a hand played on to a turn that has no grade comes back on that turn", async () => {
   const [M, G] = [await load("model.js"), await load("guessed-answers.js")];

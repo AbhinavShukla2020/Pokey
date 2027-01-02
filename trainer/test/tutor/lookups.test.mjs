@@ -81,7 +81,10 @@ test("charts: the player's table, what is borrowed, and silence where nothing wa
   assert.match(utg.seats_in_order, /^UTG UTG1 LJ/);
   const { borrowed } = await load("seats.js");
   assert.match(utg.note, /^TSolver's chart, not ours/); // nine.js: the first seats have another program's chart, named as such
-  assert.equal(/borrows its 6-max/.test((await chat.ask("preflop_lookup", { line: "f f" })).note || ""), await borrowed(8));
+  const note = async () => (await chat.ask("preflop_lookup", { line: "f f" })).note || "";
+  assert.match(await note(), /^Chart: TSolver, six players/, "two folds on, this is the chart of six, named as such");
+  globalThis.pokeyTsolver = "off"; // our own: borrowed where the bigger table was not trained
+  try { assert.equal(/borrows its 6-max/.test(await note()), await borrowed(8)); } finally { delete globalThis.pokeyTsolver; }
   const six = await chat.ask("preflop_lookup", { line: "f f f r2.5 f", players: 6, hand: "87s" });
   const v = await preflop(["f", "f", "f", "r2.5", "f"], { players: 6 });
   const k = C.classOf(...C.parse("8s7s"));

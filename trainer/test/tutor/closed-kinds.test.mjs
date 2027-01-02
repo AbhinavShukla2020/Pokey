@@ -23,18 +23,19 @@ const LATE = T.lateSay;
 const CLOSED = [
   ["limper", () => pre("c f", "AhTd"), T.SEVERAL_SAY],
   ["caller", () => pre("f r2.5 c f f", "KhQd"), T.SEVERAL_SAY],
-  ["small blind first in", () => pre("f f f f", "Jh7d"), T.aloneSay("small")],
-  ["blind against blind", () => pre("f f f f r3 r9", "KhTd"), T.aloneSay("blinds")],
+  ["small blind first in", () => pre("f f f f", "Jh7d"), T.aloneSay("chart")],
+  ["blind against blind", () => pre("f f f f r3 r9", "KhTd"), T.aloneSay("chart")],
   ["another 3-bet", () => pre("f r2.5 f r7.5 f f", "AhJd"), T.aloneSay("three")],
   ["a raise and a 3-bet", () => pre("r2.5 f r7.5", "AhQd"), T.aloneSay("cold")],
   ["a 4-bet", () => pre("f f f r2.5 f r10 r22", "AhQs"), T.aloneSay("four")],
   ["a table of two", () => pre("", "Qh5d", 2), T.aloneSay("two")],
   ["40 bb", () => pre("f f", "KhTd", 6, 40), T.aloneSay("depth")],
-  ["one raise, outside the big blind", () => pre("f f r2.5", "AcJd"), T.aloneSay("one")],
+  ["one raise, a seat without a call", () => pre("f r2.5", "AcJd"), T.aloneSay("nocall")],
+  ["one raise to another size, outside the big blind", () => pre("f f r2", "AcJd"), T.aloneSay("one")],
+  ["one raise to another size, in the big blind", () => pre("f f f r3 f", "KhJd"), T.aloneSay("size")],
   ["a raise over 3.5 bb", () => pre("f f f r5 f", "KhJd"), T.aloneSay("big")],
   ["a table of four", () => pre("f", "KhTd", 4), T.aloneSay("few")],
   ["an extra seat at a table of eight", () => pre("", "AhJd", 8), T.aloneSay("early")],
-  ["a single hand whose checks disagree", () => pre("f f", "3h3d"), T.aloneSay("apart")],
   ["the button against a 3-bet of the big blind", () => pre("f f f r2.5 f r10", "AhQc"), T.aloneSay("three")],
   ["flop after a raise by CO", () => flop("co-bb", "0"), M.SHUT_SAY],
   ["flop after a raise by UTG", () => flop("utg-bb", "0"), M.SHUT_SAY],
@@ -81,7 +82,24 @@ for (const [name, make, say] of CLOSED) test(`no grade: ${name}`, async () => {
   for (const t of reasons(d)?.lines || []) assert.doesNotMatch(t, VERDICT);
 });
 
-test("every lookup at such a decision says what may be made of it, and one at a graded decision does not", async () => {
+test("by our own charts a single hand whose checks disagree has no grade, and says so", async (t) => {
+  globalThis.pokeyTsolver = "off"; // by our own charts, whose checks this is about
+  t.after(() => delete globalThis.pokeyTsolver);
+  const d = await pre("f f", "3h3d");
+  await D.rangeEquity(d);
+  assert.equal(M.kindOff(d), T.aloneSay("apart"));
+  assert.ok(d.acts.every((_, i) => !M.counts(M.grade(d, i))));
+  assert.match(why(d, 0).plain.text, /nothing is graded here/);
+});
+test("by TSolver's chart no lookup of a hand that it grades says that there is none", async () => {
+  const look = F.toolsFor({ kind: "topic" }).find((x) => x.name === "preflop_lookup");
+  const ask = (line, more = {}) => look.execute({ line, hand: "AQs", players: 6, ...more });
+  for (const line of ["", "f f", "f f f r2.5 f", "f f r2.5", "f f f r2.5 f r11"]) assert.equal((await ask(line)).not_graded, undefined, line || "first in");
+  for (const line of ["c c c", "f f f f", "f r2.5", "f f r2", "r2.5 f r8.5", "f f f r2.5 f r11 r24"]) assert.match((await ask(line)).not_graded, /^Not graded: /, line);
+});
+test("every lookup at such a decision says what may be made of it, and one at a graded decision does not", async (t) => {
+  globalThis.pokeyTsolver = "off"; // by our own charts, whose checks this is about
+  t.after(() => delete globalThis.pokeyTsolver);
   const at = async (d) => {
     const t = F.toolsFor({ kind: "decision", decision: d, chosen: 0 }).find((x) => x.name === "hand_at_this_spot");
     return t.execute({ hand: d.street ? "KhQh" : "AKo" });
@@ -140,7 +158,9 @@ test("a note made of answers that have lost their grade is not told to the tutor
   assert.ok(!N.restsOnOdd(note, [{ start: 1, hands: hands("pf|f f f r2.5 f") }]), "against one raise it stands");
 });
 
-test("a play that our chart does not make and nothing shows to be wrong: the words say that first, then what speaks for the chart's play", async () => {
+test("a play that our chart does not make and nothing shows to be wrong: the words say that first, then what speaks for the chart's play", async (t) => {
+  globalThis.pokeyTsolver = "off"; // by our own charts, whose checks this is about
+  t.after(() => delete globalThis.pokeyTsolver);
   const d = await pre("f f f r2.5 f", "9s7c");
   await D.rangeEquity(d);
   const [fold, call] = ["f", "c"].map((t) => d.acts.findIndex((a) => a.t === t));

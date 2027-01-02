@@ -406,16 +406,19 @@ test("a raise size the strategy does not know is owned up to", async () => {
   assert.equal(await say("f f f r2.5 f r10", { players: 6, stack: 100 }), "");
 });
 
-test("folding a bit more against a bigger raise than the trained one is no mistake", async () => {
+test("folding a bit more against a bigger raise than the trained one is no mistake", async (t) => {
+  globalThis.pokeyTsolver = "off"; // a rule for our own charts
+  t.after(() => delete globalThis.pokeyTsolver);
   const M = await import("../../web/js/model.js");
   const at = "f f f r2.5 f".split(" ");
   const own = (await E.preflop(at, {})).acts.find((a) => a.t === "r").to; // 10, or 12.5 in newer charts
   const line = [...at, "r" + own * 1.35];
   const pf = await E.preflop(line, {});
-  const k = pf.grid.findIndex((q) => q && q[0] < 0.02 && q[1] > 0.9); // a hand that always calls against the trained size
-  assert.ok(k >= 0);
   // The rule is asked as if the line were one that has grades: against a 3-bet of this size nothing is graded (trust.js).
-  const d = { ...M.preflopDecision(pf, line, C.COMBOS[C.classCombos(k)[0]]), line: ["f", "f"], key: "pf|f f" };
+  const as = (k) => ({ ...M.preflopDecision(pf, line, C.COMBOS[C.classCombos(k)[0]]), line: ["f", "f"], key: "pf|f f" });
+  const k = pf.grid.findIndex((q, k) => q && q[0] < 0.02 && q[1] > 0.9 && M.counts(M.grade(as(k), 0))); // a hand that always calls against the trained size, and none of those left out first in (apart.js)
+  assert.ok(k >= 0);
+  const d = as(k);
   assert.equal(M.grade(d, 0).score, 25);
   const doubt = await E.sizeDoubt(line);
   assert.equal(doubt.lean, "tight");

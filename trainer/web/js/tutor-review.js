@@ -73,7 +73,7 @@ export function reviewFacts(r, what = "run") {
     ...r.worst.map((a, i) => `Decision ${i + 1}: ${spotSay(unpack(a), a.a)}.${typeof a.l === "number" ? "" : " Its cost in bb is not known, only how often the solver does it."}`),
     r.pattern ? `The habit the app counted: ${r.pattern.text}, ${r.pattern.n} of ${r.pattern.of} spots.${nearWords(r.pattern)}${r.pattern.once ? " That is one hand, so it may be chance." : ""} General advice for it: ${r.pattern.fix}` : "The app found no repeated habit.",
     ...(r.why || []),
-    "Solver answers after the flop hold for two players and a few bet sizes. Preflop frequencies come from self-play and are noisy for single hands.",
+    "Solver answers after the flop hold for two players and a few bet sizes. Preflop frequencies come from a chart and not from values: they say how often a play is made, not what it earns.",
   ];
 }
 
