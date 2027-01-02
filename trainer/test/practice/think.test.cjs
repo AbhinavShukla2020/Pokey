@@ -45,7 +45,7 @@ const claude = () => {
     p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && bad.push(m.text()));
     if (opt.claude !== false) await p.addInitScript(claude);
     p.shot = (n) => shots && p.screenshot({ path: `${shots}/${n}.png` });
-    p.start = async (drill = "vs-open") => {
+    p.start = async (drill = "bb-defend") => {
       await p.evaluate((x) => import("/js/app.js").then((m) => m.go("practice", { drill: x })), drill);
       await p.waitForSelector(".pr-dock .act");
     };
