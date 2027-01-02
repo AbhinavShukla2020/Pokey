@@ -153,3 +153,17 @@ Only partly to be had. The value of an open is the sum over what comes after it:
 - **CO, HJ, UTG**: callers and 3-bettors in position are missing too, and nothing of theirs was solved with all sources. Here only the first part, how often, can be changed. That can find a fault and cannot give a pass. A pass would need the five pots with a caller in position, 1.0 to 1.2 GB each at about 50 s: 840 solves, 12 processor hours, 3 to 4 hours on a quiet Mac, but for cold calls 24 flops left an error of 0.25 bb on single values. It may be less for differences; that has to be seen on one pot first.
 
 Judged with the same limits and both readings: *turned* as above, open against fold, with the stored error of `close-opens.json`. The script is written and committed before its count, and after this plan nothing in it may change.
+
+**Made exact on January 1, before its count** (scripts: `ways.mjs`, `caller3.mjs`, `opens.py`; tried only with stand-ins for the sources: all like ours, which moves nothing, and a big blind that 3-bets 30% of what it would fold, which is caught at every seat). Seen by then: our own side only, and one of the 168 solves, our own.
+- December's deals are 1,000 a hand. That is too few for a single hand's value of one way (off by up to 1 bb), so they count **by family** (the eight of `PREFLOP-EXACT.md`), for ways without a solve. Where everybody folds it is 1.5 bb; where the button is called by the big blind it is our own solve of these 24 flops.
+- After a 3-bet a hand does what our chart does with it: folding costs 2.5 bb, going on has the average of its family.
+- With ours on both sides the ways add up to the stored values to 0.005 to 0.02 bb on average, and 0.19 to 0.22 for a single hand. The sum is used for *differences* only.
+- **The plan said "12 flops or more of both pots" after a 3-bet. True for the four voters (18 and 13), not for the judges: they have two flops of each.** So the move of that pot goes by family, and its doubt is printed beside each source. It is not added to the error, which would make passing easier.
+- For CO, HJ and UTG a way keeps our value although another source's caller holds other hands. A source that calls more often calls with weaker hands, which this does not see. So a fault found there is a reason to solve, and by itself no reason to take a grade away.
+- *Large*: over 2.5% of the pot of 5.5 bb. BTN has no verdict before all 24 flops.
+
+    node bot/eval/call-sources/ways.mjs bot/data > ways.json
+    node bot/eval/call-sources/caller3.mjs bot/data/deep-runs/threebet-agree-2026-12-31/solves trainer/web/data/flops > caller3.json
+    python3 bot/eval/call-sources/opens.py OUT ways.json caller3.json DEALS --list
+
+DEALS: `bot/data/deep-runs/call-sources-2027-01-01/opens`.
