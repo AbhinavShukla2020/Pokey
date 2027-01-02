@@ -2,6 +2,7 @@
 //   node --test trainer/test/practice/bet-kinds.test.mjs
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 import fs from "node:fs";
 globalThis.pokeyAllSpots = false;
 const { drills: D, stop } = await import("../tutor/app.mjs");
@@ -42,5 +43,5 @@ test("a hand takes one or two flops", async () => {
 });
 test("the list is what the stored flops give", async () => {
   const file = JSON.parse(fs.readFileSync(new URL("../../web/data/bet-kinds.json", import.meta.url))).flops;
-  assert.deepEqual(file, await kinds(), "run node trainer/bet-kinds.mjs");
+  assert.ok(isDeepStrictEqual(file, await kinds()), "run node trainer/bet-kinds.mjs"); // no list of the differences: for big files node needs gigabytes for it
 });
