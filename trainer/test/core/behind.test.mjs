@@ -48,6 +48,18 @@ test("it says which play is ahead, and never that either way is fine", () => {
     for (const y of M.byKind(x.d)) assert.doesNotMatch(O.closeness(x.d, y.i)?.say || "", /Either way is fine|about the same/, x.name);
   }
 });
+test("an old answer that called such a play right counts for nothing, and says why; one that called it wrong is as before", async () => {
+  const G = await import("../../web/js/guessed-answers.js");
+  assert.ok(found.length > 180);
+  for (const x of found) {
+    const a = M.attempt(x.d, x.i, { sm: 1 });
+    for (const g of ["best", "good"]) assert.ok(G.noLonger({ ...a, g }), x.name);
+    assert.equal(G.goneGrade({ ...a, g: "best" }).behind, M.grade(x.d, x.i, { simple: true }).behind);
+    assert.ok(!G.noLonger({ ...a, g: "mistake" }), x.name);
+    const other = M.byKind(x.d).find((y) => y.kind === M.grade(x.d, x.i, { simple: true }).behind);
+    if (other) assert.ok(!G.noLonger({ ...M.attempt(x.d, other.i, { sm: 1 }), g: "best" }), `${x.name}: the play that is ahead`);
+  }
+});
 test("no hand is dealt whose own chart play is behind", async () => {
   delete globalThis.pokeyApart;
   for (const s of await D.bookOfPre(6)) s.hands.forEach((l, k) => { if (l) assert.notEqual(l.marks[l.best], null, `${s.line.join(" ")} ${C.className(k)}`); });

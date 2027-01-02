@@ -12,6 +12,7 @@ import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { sum } from "./util.js";
 import { lateOwn } from "./trust.js";
+import { noLonger } from "./guessed-answers.js";
 import { byKind, counts, grade, kindOf, mainOf, margin, wrongLine, price } from "./model.js";
 
 export const isBeginner = () => settings().beginner === true;
@@ -45,7 +46,7 @@ export const STEPS = [
     : { n: 3, name: "Your own bets", drills: ["open", "bb-defend", "vs-cbet", "turn-defence", "river-call", "turn-barrel", "river-bet"], lead: 0.025, words: "Now also when to bet yourself, and hands that are less clear." },
   { n: 4, name: "Every spot", drills: null, lead: 0, words: "All common spots, close ones too." },
 ];
-const graded = (a) => !!a?.st && counts(a.g);
+const graded = (a) => !!a?.st && counts(a.g) && !noLonger(a); // not one of a spot that has no grades any more
 const right = (a) => a.g === "best" || a.g === "good";
 /** Where the player stands: {step, n, right, of}: `right` of the last `of` answers of this step were right. `sessions` as stored. */
 export function standing(sessions = store.all("sessions")) {

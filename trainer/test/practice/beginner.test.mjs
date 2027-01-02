@@ -21,7 +21,7 @@ store.status.state = "local";
 
 let t = 1;
 /** Answers as Practice stores them. */
-const play = (l) => store.put("sessions", `s${t}`, { start: t, drill: "endless", mode: "endless", hands: l.map(([st, g]) => ({ t: t++, d: "open", s: 0, c: [1, 2], b: [], a: 0, acts: ["f", "r2.5"], f: [100, 0], k: "pf|", p: "UTG", g, ...(st && { st }) })) });
+const play = (l, more) => store.put("sessions", `s${t}`, { start: t, drill: "endless", mode: "endless", hands: l.map(([st, g]) => ({ t: t++, d: "open", s: 0, c: [1, 2], b: [], a: 0, acts: ["f", "r2.5"], f: [100, 0], k: "pf|", p: "UTG", g, ...(st && { st }), ...more })) });
 const wipe = () => { for (const k of ["sessions", "cards", "meta"]) for (const x of store.all(k)) store.remove(k, x.id); };
 beforeEach(wipe);
 const right = (n, st = 1) => Array(n).fill([st, "best"]);
@@ -80,6 +80,13 @@ test("the next step: 10 right of the last 12, counted from the answers alone", (
   assert.equal(at(right(40, 0)), 1, "nor does what was not dealt for a step");
   assert.equal(at([...right(9), [1, "unsure"], [1, "unsure"]]), 1, "nor an answer without a grade");
   assert.equal(at([...right(9), [1, "inaccuracy"]]), 1, "nor a small mistake");
+  // Ten right answers on a river, which had grades once, and ten outside the big blind against a raise.
+  globalThis.pokeyLate = {}; // as shipped
+  for (const x of [{ s: 3, b: [0, 5, 10, 15, 20], k: "btn-bb-Kd8c5h|0.1", acts: ["f", "c"] }, { k: "pf|r2.5", acts: ["f", "c", "r8"], f: [100, 0, 0] }]) {
+    at([]);
+    play(right(10), x);
+    assert.deepEqual([B.standing().n, B.standing().of], [1, 0], `nor an old answer of a spot that has no grades any more: ${x.k}`);
+  }
   at([...right(10), ...right(10, 2), ...right(10, 3)]);
   assert.equal(B.narrow(), null, "after the last step nothing is left out");
   assert.equal(B.eased({ id: "open" }, { level: 3 }).level, 2, "but it does not jump to the hardest mix");

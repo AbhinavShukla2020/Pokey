@@ -1,5 +1,6 @@
 // What the tutor teaches with: a whole hand walked through, two actions side by side, a lesson from the player's own
 // mistakes, checks on figures, and chats that stay cheap and survive trouble. No page, and Claude is a stand-in.
+import "../core/late-on.mjs"; // its subject is graded turns and rivers, also while none are graded
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { cards as C, decision, drills, engine, facts, load, model, stop, tutor } from "./app.mjs";

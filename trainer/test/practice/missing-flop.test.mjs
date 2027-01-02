@@ -1,5 +1,6 @@
 // Flops whose file cannot be loaded: Practice deals another stored one and never solves here instead.
 //   node --test trainer/test/practice/missing-flop.test.mjs
+import "../core/late-on.mjs"; // its flops are of 4-bet pots on boards that have no grades
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

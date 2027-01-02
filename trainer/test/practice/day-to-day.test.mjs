@@ -1,5 +1,6 @@
 // What came on the days before rests: the same hand before the flop is not asked every day, and with few hands they go round. And a flop after one raise mostly asks something.
 //   node --test trainer/test/practice/day-to-day.test.mjs        (a whole week: week.mjs)
+globalThis.pokeyThrees = "on"; // facing a 3-bet is closed now (BLIND_THREES in trust.js); how few hands go round stays tested
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 globalThis.pokeyAllSpots = false;
