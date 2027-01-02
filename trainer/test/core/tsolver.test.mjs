@@ -16,6 +16,7 @@ const on = () => (globalThis.pokeyTsolver = "on");
 const off = () => delete globalThis.pokeyTsolver;
 const f = (n) => Array(n).fill("f");
 const SPOTS = [...[0, 1, 2, 3].map(f), ...[0, 1, 2].map((i) => [...f(i), "r2.5", ...f(2 - i)]), ...[0, 1, 2, 3].map((i) => [...f(i), "r2.5", ...f(4 - i)])];
+const THREES = [...[0, 1, 2].map((i) => [...f(i), "r2.5", ...f(2 - i), "r8.5", "f", "f"]), ...[0, 1, 2, 3].map((i) => [...f(i), "r2.5", ...f(4 - i), "r11"])];
 const k = (h) => [...Array(169).keys()].find((x) => C.className(x) === h);
 const at = async (line, h, n = 6, stack = 100) => { const pf = await S.openingChart(line, S.preOpt(stack, n)); return pf.grid[k(h)] && D.preflopSpot(pf, line, stack, C.COMBOS[C.classCombos(k(h))[0]], "test"); };
 const act = (d, kind) => d.acts.findIndex((a) => M.kindOf(a) === kind);
@@ -41,11 +42,11 @@ test("the file: every share is there, a hand's shares add up to one, and GTOpen 
   for (const t of Object.values(file.out)) for (const w of t.split(" ").filter(Boolean)) assert.match(w, /^(?:[2-9TJQKA]{2}[so]?)(?::[fcr]{1,3})?$/);
 });
 
-test("graded are four spots first in, three on the button and four in the big blind, each play by the written rule", async () => {
+test("graded are four spots first in, three on the button, four in the big blind and seven for the opener against a 3-bet, each play by the written rule", async () => {
   on();
   try {
     const n = {};
-    for (const line of SPOTS) {
+    for (const line of [...SPOTS, ...THREES]) {
       const pf = await S.openingChart(line, S.preOpt(100, 6));
       const key = line.join(" ");
       const spot = file.spots[key];
@@ -55,6 +56,7 @@ test("graded are four spots first in, three on the button and four in the big bl
       for (let x = 0; x < 169; x++) {
         const h = C.className(x);
         const d = await at(line, h);
+        if (!d && THREES.includes(line)) continue; // never opened
         assert.ok(d, `${key} ${h}`);
         const share = { fold: 0, call: 0, raise: 0 };
         spot.acts.forEach((t, j) => (share[{ f: "fold", c: "call" }[t[0]] || "raise"] += parseInt(spot.mix[j].slice(2 * x, 2 * x + 2), 36) / 1000));
@@ -73,8 +75,8 @@ test("graded are four spots first in, three on the button and four in the big bl
         c.asks += B.mayDeal(d);
       }
     }
-    assert.deepEqual(Object.values(n).map((c) => c.asks), [145, 138, 143, 146, 143, 141, 145, 151, 149, 148, 141]);
-    assert.deepEqual(Object.values(n).map((c) => c.slip), [35, 23, 32, 24, 0, 0, 0, 3, 2, 3, 7]);
+    assert.deepEqual(Object.values(n).map((c) => c.asks), [145, 138, 143, 146, 143, 141, 145, 151, 149, 148, 141, 40, 48, 58, 45, 51, 61, 78]);
+    assert.deepEqual(Object.values(n).map((c) => c.slip), [35, 23, 32, 24, 0, 0, 0, 3, 2, 3, 7, ...Array(7).fill(0)]);
   } finally { off(); }
 });
 
@@ -93,7 +95,7 @@ test("nothing else before the flop has a grade or is dealt: other sizes, seats w
   try {
     let n = 0;
     const lines = [["r2"], ["r3"]].flatMap(([t]) => [0, 1, 2, 3].map((i) => [...f(i), t, ...f(4 - i)]));
-    for (const [line, seats, stack] of [...[...lines, ["r2.5"], ["f", "r2.5"], ["f", "f", "r2.5", "f"], f(4), ["f", "f", "f", "f", "r3"], ["f", "f", "f", "r2.5", "f", "r10"], ["f", "f", "f", "r2.5", "f", "r11"], ["r2.5", "c"], ["c"]].map((l) => [l, 6, 100]), [f(3), 6, 40], [f(1), 4, 100], [[], 8, 100], [[], 2, 100]]) for (const h of ["AA", "A5s", "K9o", "72o"]) {
+    for (const [line, seats, stack] of [...[...lines, ["r2.5"], ["f", "r2.5"], ["f", "f", "r2.5", "f"], f(4), ["f", "f", "f", "f", "r3"], ["f", "f", "f", "r2.5", "f", "r10"], ["f", "f", "f", "r2.5", "r11", "f"], ["f", "r2.5", "r8.5", "f", "f", "f"], ["f", "f", "f", "r2.5", "f", "r11", "r24"], ["r2.5", "c"], ["c"]].map((l) => [l, 6, 100]), [f(3), 6, 40], [f(1), 4, 100], [[], 8, 100], [[], 2, 100]]) for (const h of ["AA", "A5s", "K9o", "72o"]) {
       const d = await at(line, h, seats, stack);
       if (!d) continue;
       n++;
@@ -102,7 +104,7 @@ test("nothing else before the flop has a grade or is dealt: other sizes, seats w
       assert.ok(M.doubtful(d) && !B.mayDeal(d) && !T.sureLine(line, { n: seats, stack }), name);
     }
     assert.ok(n > 60);
-    for (const s of await D.bookOfPre(6)) { assert.ok(s.line.every((t) => t === "f" || t === "r2.5"), s.line.join(" ")); s.hands.forEach((l, x) => l && assert.ok(l.clear || Object.values(l.marks).includes(false), C.className(x))); }
+    for (const s of await D.bookOfPre(6)) { assert.ok([...SPOTS, ...THREES].some((l) => l.join(" ") === s.line.join(" ")), s.line.join(" ")); s.hands.forEach((l, x) => l && assert.ok(l.clear || Object.values(l.marks).includes(false), C.className(x))); }
     assert.match(M.unsureSay(M.grade(await at(["f", "r2.5"], "AJs"), 0)), /no call for this seat/);
     assert.ok(!X.whichNow("pre", () => 0) && X.partFor("open") === null && X.endlessPart(() => 0) === undefined);
   } finally { off(); }
@@ -139,10 +141,78 @@ test("an old answer counts on where the chart says the same, and drops out where
   } finally { off(); }
 });
 
+test("what Practice deals: the chart's sizes only, in the spots it grades; its own 3-bet has the chart's size", async () => {
+  on();
+  try {
+    for (const id of ["open", "vs-open", "bb-defend", "vs-3bet"]) for (let i = 0; i < 12; i++) {
+      const d = await D.drill(id).make({ stored: true, wide: false, level: 2 });
+      assert.ok([...SPOTS, ...THREES].some((l) => l.join(" ") === d.line.join(" ")), `${id} ${d.line.join(" ")}`);
+      assert.ok(B.mayDeal(d) && !M.doubtful(d) && !d.wide && !d.ev, id);
+    }
+    const to = async (line) => (await S.openingChart(line, S.preOpt(100, 6))).acts.find((a) => a.t === "r" && !a.allin).to;
+    assert.deepEqual([await to([...f(3), "r2.5", "f"]), await to([...f(2), "r2.5"])], [11, 8.5]);
+  } finally { off(); }
+});
+
+test("a hand is dealt again by its own grades, not by those of the play that was made; where nothing has a grade it is not", async () => {
+  const again = async (line, h, kind) => { const d = await at(line, h); const a = M.attempt(d, act(d, kind), { sm: 1 }); return [G.dealsAgain(a), M.counts(a.g)]; };
+  let close = 0;
+  for (const line of SPOTS.filter((l) => T.sureLine(l))) for (let x = 0; x < 169; x++) {
+    const d = await at(line, C.className(x));
+    if (!d) continue;
+    for (const y of M.byKind(d)) {
+      const a = M.attempt(d, y.i, { sm: 1 });
+      const ok = G.dealsAgain(a);
+      const some = M.byKind(d).some((z) => M.counts(M.grade(d, z.i, { simple: true })));
+      if (ok) assert.ok(some && B.mayDeal(d), `${line.join(" ")} ${C.className(x)}`);
+      if (ok && !M.counts(a.g)) close++;
+    }
+  }
+  assert.ok(close > 20, `${close} close plays whose hand comes again`);
+  assert.deepEqual(await again([...f(3), "r2.5", "f", "r10"], "AA", "fold").then((l) => l[0]), false);
+  on();
+  try {
+    assert.deepEqual(await again([...f(3), "r2.5", "f"], "72o", "fold"), [true, true]);
+    assert.equal((await again([...f(3), "r2", "f"], "72o", "fold"))[0], false);
+    const d = await at(f(3), "53s");
+    assert.equal(G.dealsAgain(M.attempt(d, act(d, "fold"), { sm: 1 })), B.mayDeal(d));
+  } finally { off(); }
+});
+
+test("Study names the chart, says where nothing is graded, and where the chart shown is ours", async () => {
+  const pfOf = (line, n = 6, stack = 100) => S.openingChart(line, S.preOpt(stack, n));
+  assert.equal(R.chartSay(await pfOf(f(3))), "", "nothing with the switch off");
+  const { sayHand, say } = await import("../../web/js/study-say.js");
+  const { openingSheet } = await import("../../web/js/opening.js");
+  on();
+  try {
+    assert.equal(R.chartSay(await pfOf(f(3))), R.CHART_SAY);
+    for (const [line, w] of [[["f", "r2.5"], /no call here.*Nothing is graded here\.$/], [[...f(3), "r2.5", "f", "r11"], /^Chart: TSolver.*a raise\.$/], [[...f(3), "r2.5", "r11", "f"], /^Chart: TSolver.*a raise\. Nothing is graded here\.$/], [[...f(3), "r3", "f"], /^This is our own chart/], [["c"], /^This is our own chart/]]) assert.match(R.chartSay(await pfOf(line)), w, line.join(" "));
+    for (const line of [SPOTS[0], SPOTS[3], SPOTS[6], SPOTS[10], THREES[2]]) {
+      const pf = await pfOf(line);
+      assert.ok(!pf.worth && !pf.measured && !pf.ups, "no value and no check of ours beside it");
+      const where = { pf, line, stack: 100, players: 6, title: "t", doubt: "" };
+      assert.doesNotMatch((await say(where)).text, /solver|our chart|undefined|NaN/i);
+      for (const h of ["88", "A5s", "K8o", "72o"]) {
+        const x = await sayHand(where, k(h));
+        if (!x) continue;
+        assert.doesNotMatch([x.text, x.change, x.note, x.mark].join(" "), /solver|our chart|checked|undefined|NaN/i, `${line.join(" ")} ${h}`);
+        assert.ok(!/either is fine/.test(x.text) || /is a mix$/.test(x.title), `${h} ${x.title}`);
+        assert.equal(/^Not sure/.test(x.text), x.uncertain, h);
+      }
+    }
+    for (const s of await openingSheet(6, M.SEATS[6])) {
+      assert.ok(s.standard && !s.unsure.size && !s.close.size);
+      const spot = R.tsolverAt(s.line);
+      for (let x = 0; x < 169; x++) assert.equal(s.either.has(x), spot.mix(x, "fold") >= 0.15 && spot.mix(x, "raise") >= 0.15 - 1e-9, C.className(x));
+    }
+  } finally { off(); }
+});
+
 test("the words speak of the chart, never of a solver, a check or a cost; either is fine only where two plays are right", async () => {
   on();
   try {
-    for (const [line, h] of [[[], "A2o"], [f(3), "K8o"], [f(3), "53s"], [[...f(3), "r2.5", "f"], "88"], [[...f(3), "r2.5", "f"], "76s"], [[...f(3), "r2.5", "f"], "A5s"], [[...f(2), "r2.5"], "JTo"]]) {
+    for (const [line, h] of [[[], "A2o"], [f(3), "K8o"], [f(3), "53s"], [[...f(3), "r2.5", "f"], "88"], [[...f(3), "r2.5", "f"], "76s"], [[...f(3), "r2.5", "f"], "A5s"], [[...f(2), "r2.5"], "JTo"], [THREES[6], "AQo"], [THREES[6], "QQ"], [THREES[6], "A5s"], [THREES[0], "AQo"], [THREES[1], "55"]]) {
       const d = await at(line, h);
       await D.rangeEquity(d);
       await W.meetPre(d);

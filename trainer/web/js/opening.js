@@ -13,6 +13,7 @@
 import { isAggro } from "./model.js";
 import { preflop } from "./engine.js";
 import { eitherWay, unsure as notSure } from "./close-opens.js";
+import { eitherAt } from "./tsolver.js";
 import { rangeText } from "./rangepicker.js";
 
 /** The lojack, the hijack, the cutoff and the button. */
@@ -48,11 +49,12 @@ export async function openingSheet(n, names, ask = preflop) {
     const [raise, either, unsure, fold, close] = Array.from({ length: 5 }, () => new Set());
     pf.grid.forEach((q, k) => {
       const o = pf.measured?.[k];
+      if (eitherAt(pf, k)) return either.add(k);
       const own = !o || !(eitherWay(o) || notSure(o));
       (own ? (q[up] > 0.5 ? raise : fold) : eitherWay(o) ? either : unsure).add(k);
       if (o && own && o.how !== "clear") close.add(k);
     });
     const learn = runsOf(raise, either);
-    return { seat: pf.seat, name: names[pf.seat], behind: n - 1 - line.length, to: pf.acts[up].to, line, raise, either, unsure, fold, close, learn, text: { raise: spell(learn), either: spell(either), unsure: spell(unsure) }, measured: !!pf.measured };
+    return { seat: pf.seat, name: names[pf.seat], behind: n - 1 - line.length, to: pf.acts[up].to, line, raise, either, unsure, fold, close, learn, text: { raise: spell(learn), either: spell(either), unsure: spell(unsure) }, measured: !!pf.measured, standard: !!pf.standard };
   }));
 }

@@ -4,7 +4,7 @@
 // The same goes for answers from Practice on streets that were graded once and are not any more (DOUBT in multiway-lib.js).
 // And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for turns and rivers graded before LATE_LINE.
 import { lateShut, lateVotes, otherSize, severalIn, usualRaise, tsolverPre } from "./trust.js";
-import { recordOf, threeBetOf } from "./bb-exact.js";
+import { mayDeal, recordOf, threeBetOf } from "./bb-exact.js";
 import { outrun, unplayed } from "./close-opens.js";
 import { isSeveral, GRADES, aloneOf, LEVEL, RIVERS, RIVER_RIGHT, SEATS, counts, grade, kindOf, lateLine, readAct, readPreKey, tooFine } from "./model.js";
 import { leadFromKey, openerKey, shutKey, wrongFromKey } from "./menu.js";
@@ -109,6 +109,17 @@ export const riversKept = (store) => riversToday([...store.all("sessions").flatM
  * answer. Where it could have been a number that is not graded, the answer is left out.
  */
 export const noLonger = (a) => (a && !a.s && tsolverPre() ? turned(a) : a?.g === "slip" || ourRules(a));
+/**
+ * May Practice deal the spot of a stored answer, or of an example, once more? This goes by the hand and not by the play that was made: a play too close to grade is no reason to hide a hand in which another one is graded.
+ * Before the flop only; on the flop and later an answer and its spot lose their grades together.
+ */
+export function dealsAgain(a) {
+  if (!a) return false;
+  if (a.s || !/^pf\|/.test(String(a.k)) || a.c?.length !== 2) return !noLonger(a);
+  if (tsolverPre()) return mayDeal(a);
+  const top = a.f?.length ? a.f.indexOf(Math.max(...a.f)) : -1; // where our own count has another play ahead of the chart's there is none to learn
+  return !(alone(a) || lateGone(a) || shut(a) || sixth(a)) && mayDeal(a) && !(top >= 0 && outrun(a, top));
+}
 const ourRules = (a) => alone(a) || lateGone(a) || shut(a) || sixth(a) || !!behind(a) || never(a);
 /**
  * While another chart is the standard before the flop (tsolver.js): an answer there counts on where that chart says the same of it. One whose mark turns round is not judged anew, the player was told something else at the time:

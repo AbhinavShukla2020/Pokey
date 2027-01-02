@@ -100,7 +100,7 @@ export const threesOn = () => (globalThis.pokeyThrees ?? BLIND_THREES) === "on";
 
 /**
  * TSolver's chart as the standard before the flop (tsolver.js, bot/eval/TSOLVER-STANDARD.md), decided by the player this app is made for, and not by a test. Off: nothing differs from before.
- * On: first in before the small blind, and the button and the big blind against one raise to 2.5 bb, are graded by that chart; everything else before the flop has no grade. Tests set `pokeyTsolver`.
+ * On: first in before the small blind, the button and the big blind against one raise to 2.5 bb, and the opener against a 3-bet of these two, are graded by that chart; everything else before the flop has no grade. Tests set `pokeyTsolver`.
  */
 export const TSOLVER_PRE = "off";
 export const tsolverPre = () => (globalThis.pokeyTsolver ?? TSOLVER_PRE) === "on";
@@ -110,14 +110,19 @@ export function standardLine(line, n = 6, stack = 100) {
   if (!l || n < 6) return false;
   const up = l.findIndex((t) => t !== "f");
   if (up < 0) return l.length < 4;
+  if (l.length === 6) return !!standardThree(l); // the opener against a 3-bet
   return up < 4 && (l[up] === "R" || (/^r[\d.]+$/.test(l[up]) && Math.abs(l[up].slice(1) - 2.5) < 0.01)) && l.slice(up + 1).every((t) => t === "f") && (l.length === 3 || l.length === 5);
 }
+/** The 3-bets its opener is asked about, at its own sizes: from the big blind after any open, and from the button. Those of the other seats come from a game without calls. */
+const STANDARD_THREES = [0, 1, 2, 3].flatMap((i) => [[...Array(i).fill("f"), "r2.5", ...Array(4 - i).fill("f"), "r11"], i < 3 && [...Array(i).fill("f"), "r2.5", ...Array(2 - i).fill("f"), "r8.5", "f", "f"]]).filter(Boolean);
+const standardThree = (l) => STANDARD_THREES.find((x) => sameLine(x, l));
+const sameLine = (x, l) => x.length === l.length && x.every((y, i) => l[i] === y || (y[0] === "r" && (l[i] === "R" || (/^r[\d.]+$/.test(l[i]) && Math.abs(l[i].slice(1) - y.slice(1)) < 0.01))));
 /** How often a drill comes. By those charts most of the hard hands are the big blind's, and the button against a raise has next to none (bot/eval/CHOOSING.md). */
 const BY_TSOLVER = { open: 0.65, "vs-open": 0.1 };
 export const weightOf = (d) => (tsolverPre() && BY_TSOLVER[d.id]) || d.weight || 0.5;
 
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
-export const SURE = new Set(["open", "bb-defend", ...(tsolverPre() ? ["vs-open"] : []), ...(threesOn() ? ["vs-3bet"] : []), "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"].filter((id) => !drillShut(id)));
+export const SURE = new Set(["open", "bb-defend", ...(tsolverPre() ? ["vs-open"] : []), ...(threesOn() || tsolverPre() ? ["vs-3bet"] : []), "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"].filter((id) => !drillShut(id)));
 /**
  * 3-bet and 4-bet pots: the one drill on each counts as sure only on flops that were solved with several sets of starting ranges, graded where all of those agree (agree.js, bot/eval/THREEBET-AGREE.md and
  * FOURBET-AGREE.md: of the 4-bet pots only the cutoff against the button passed), and only once there are AGREED such flops of that kind. Until then it is not on the list. drills.js counts them and says so here. Everything else about these pots stays out, custom drills too. "Play the hand out" goes on to the flops of 3-bet pots, and ends there.
@@ -209,7 +214,7 @@ export const aloneSay = (kind) => kind === "nocall" ? "The chart we grade by has
 export const aloneShort = (kind) => kind === "nocall" ? "The chart has no call for this seat, so this" : kind === "chart" ? "We do not grade this spot, so this" : `${WHERE[kind]} our charts are only a rough guide, so this`;
 export const aloneShut = (kind) => `Closed for now. ${WHERE[kind]}, we do not know the right play well enough to grade yours.`;
 /** Drills before the flop of nothing but such hands. They stay for their names and their old answers; for each, why it is closed. */
-export const PRE_SHUT = { limpers: SEVERAL_SHUT, squeeze: SEVERAL_SHUT, "live-pots": SEVERAL_SHUT, blinds: aloneShut("blinds"), "vs-4bet": aloneShut("four"), ...(!tsolverPre() && { "vs-open": aloneShut("one") }), ...(!threesOn() && { "vs-3bet": aloneShut("three") }), "big-opens": aloneShut("big"), short: aloneShut("depth") };
+export const PRE_SHUT = { limpers: SEVERAL_SHUT, squeeze: SEVERAL_SHUT, "live-pots": SEVERAL_SHUT, blinds: aloneShut("blinds"), "vs-4bet": aloneShut("four"), ...(!tsolverPre() && { "vs-open": aloneShut("one") }), ...(!threesOn() && !tsolverPre() && { "vs-3bet": aloneShut("three") }), "big-opens": aloneShut("big"), short: aloneShut("depth") };
 /** Why a drill on flops is closed. */
 export const FLOPS_SHUT = "Closed for now. On these flops our answers have not passed our checks, so we cannot grade yours.";
 /** Why a drill is closed, whoever asks for it, or "". */
@@ -227,9 +232,10 @@ export function asSix(line, n) {
 }
 /** The 3-bets the opener's answers were checked for, at these sizes only. */
 const THREES = ["f f f r2.5 f r10", "f f f r2.5 r10 f"].map((l) => l.split(" "));
-/** The one of them that a line is, with its sizes, or null. The line may leave the sizes open ("R"). */
+/** The one of them that a line is, with its sizes, or null. The line may leave the sizes open ("R"). With TSolver's chart as the standard: the 3-bets that chart is asked about. */
 export function checkedThree(line, n = 6, stack = 100) {
   const l = Math.abs(stack - 100) <= 0.5 ? asSix(line.map(String), n) : null;
+  if (tsolverPre()) { const at = l && standardThree(l); return at ? [...Array(n - 6).fill("f"), ...at] : null; }
   const same = (t, x) => t === x || (x[0] === "r" && (t === "R" || (/^r[\d.]+$/.test(t) && Math.abs(t.slice(1) - x.slice(1)) <= 0.1)));
   const at = l && THREES.find((x) => x.length === l.length && x.every((y, i) => same(l[i], y)));
   return at ? [...Array(n - 6).fill("f"), ...at] : null;

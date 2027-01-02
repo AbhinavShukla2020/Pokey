@@ -21,7 +21,7 @@ import { worded } from "./beginner-words.js";
 import { explainWords, stepPanel, stepWatch } from "./beginner-view.js";
 import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, averaged, evOf, evOfRun, flatten } from "./leaks.js";
-import { noLonger } from "./guessed-answers.js";
+import { dealsAgain, noLonger } from "./guessed-answers.js";
 import { recountNote } from "./recount.js";
 import { turnParts } from "./why-parts.js";
 import { quickOnes, stillSolving } from "./study-line.js";
@@ -2427,7 +2427,7 @@ export async function show(el, opts = {}) {
   else if (opts.mode === "daily10") daily10(el, exit);
   else if (opts.mode === "challenge") challenge(el, exit, opts.code);
   else if (opts.resume && leftOpen()) start(el, { ...leftOpen(), exit });
-  else if (opts.spot && noLonger(opts.spot)) {
+  else if (opts.spot && !dealsAgain(opts.spot)) {
     picker(el);
     toast("Spots like this one are not graded any more, so Practice does not deal them. You can look at it in Study.");
   } else if (opts.spot) {

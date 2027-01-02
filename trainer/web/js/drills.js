@@ -320,7 +320,7 @@ export async function preflopSpot(pf, line, stack, cards, drill, stacks) {
   const doubt = await sizeDoubt(line, opt).catch(() => null);
   const own = pf.measured?.[classOf(...cards)];
   const settled = own?.three && own.how === "clear"; // measured by itself: no rough guide
-  return weigh(preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, wide: (loosely(line, n) && !settled) || undefined, sig: sigOf(key, cards), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) }), opt);
+  return weigh(preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, wide: (loosely(line, n) && !settled && !pf.standard?.graded) || undefined, sig: sigOf(key, cards), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) }), opt);
 }
 
 /** The lines of a drill at a table of n: its own list for six, or all that fit its rule. */

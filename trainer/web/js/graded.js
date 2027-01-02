@@ -14,7 +14,7 @@ const whole = (l) => (l.length === 3 ? "turns and rivers" : list(l, "and"));
 /** What the switches close before the flop, asked with one line of each kind. The page and the note on earlier answers both take their words from here. */
 function preShut() {
   const none = (line, n) => !canGrade(line.split(" ").filter(Boolean), n);
-  const KINDS = [["c", "a limper"], ["r2.5 c", "a caller"], ["f f f r2.5 f r10", "a 3-bet"], ["f f f r2.5 f r10 r22", "a 4-bet"], ["f f f r2.5", tsolverPre() ? "a raise when you are not on the button or in the big blind" : "a raise when you are not in the big blind"], ["f f f f", "only the blinds left"]];
+  const KINDS = [["c", "a limper"], ["r2.5 c", "a caller"], ["f f f r2.5 f r10", tsolverPre() ? "a 3-bet from another seat or to another size" : "a 3-bet"], ["f f f r2.5 f r10 r22", "a 4-bet"], ["f f f r2.5", tsolverPre() ? "a raise when you are not on the button or in the big blind" : "a raise when you are not in the big blind"], ["f f f f", "only the blinds left"]];
   const spots = KINDS.filter(([l]) => none(l)).map(([, name]) => name);
   // Nearly all of it gone is said shorter by what is left.
   return { spots, few: none("f", 4), big: none("f f f r4.2 f"), left: spots.length >= 5 && !none("f f f") && !none("f f f r2.5 f") };
@@ -39,7 +39,7 @@ export function gradedLists() {
   const { spots, few, big } = preShut();
   return {
     yes: [
-      tsolverPre() ? ["Before the flop, with 100 big blinds and raises to 2.5", `Everybody folds to you, from the first seat to the button. Or you are on the button or in the big blind against one raise. ${CHART_SAY} We chose to trust this chart. We did not test it ourselves, and in the big blind and on the button we leave out hands that another good chart plays differently.`]
+      tsolverPre() ? ["Before the flop, with 100 big blinds and raises to 2.5", `Everybody folds to you, from the first seat to the button. Or you are on the button or in the big blind against one raise. Or you raised first, and the button raises to 8.5 or the big blind to 11. ${CHART_SAY} We chose to trust this chart. We did not test it ourselves, and in the big blind and on the button we leave out hands that another good chart plays differently.`]
       : ["Before the flop, with about 100 big blinds", `Everybody folds to you, from the first seat to the button. Or you are in the big blind against one raise of ${list(CHECKED_RAISES)} big blinds.${spots.includes("a 3-bet") ? "" : " Or you raised on the button and a blind raises again."} How sure: each hand was worked out by itself with our own ranges, and another program mostly agrees. Hands on which our own checks disagree get no grade. None of it is tested yet against players with other ranges.`],
       good.length > 0 && ["The flop, with two players", `After a raise from ${list(good)} and a call from the big blind: bet or check, facing a bet, facing a check-raise, and draws. How sure: solved again with other good starting ranges, and nearly all grades stayed.`],
       (SURE.has("3bet-pots") || SURE.has("4bet-pots")) && ["The flop in 3-bet and 4-bet pots", "When a blind made the 3-bet, or when it is the cutoff against the button after a 4-bet. Only on some flops, where solves with several sets of starting ranges agree."],

@@ -9,7 +9,7 @@
 //     own  {kind, value}: what our own solved pots say this play (call or raise) earns over a fold, in bb
 //   standing(q)                -> the same for a decision or a stored answer `q` before the flop, with its hand: {at, k} or null
 //   standardised(pf, line)     -> what the engine says of a decision, with this chart's shares in it
-//   CHART_SAY, NO_CALL_SAY     what the page says of it, always
+//   CHART_SAY, NO_CALL_SAY     what the page says of it, always; chartSay(pf): the same for Study, also where the chart shown is ours
 import { className, classOf } from "./cards.js";
 import { asSix, standardLine, tsolverPre } from "./trust.js";
 import { readPreKey } from "./model.js";
@@ -21,6 +21,16 @@ export const CHART_SAY = "Chart: TSolver, six players, 100 bb, opens to 2.5 bb. 
 /** For the tutor. */
 export const CHART_FACT = `${CHART_SAY} The grade goes by this chart. Call it "the chart", never "our solver" or "the solver", and never say that it was checked, tested or proven. It says how often a play is made and not what a play earns: name no cost or gain in bb, but for the one that the lines here give. Our own stored flops were solved with other starting hands than this chart's.`;
 export const NO_CALL_SAY = "This chart has no call here. So it does not say that calling is wrong, and some of its 3-bets may only be there because it cannot call.";
+const OWN_SAY = "This is our own chart. TSolver's has no answer for this line, so take ours as a rough guide. Nothing is graded here.";
+export const FLOP_SAY = "These two ranges are from our own chart and not from TSolver's: the stored flops were solved with them.";
+/** What Study says over a chart of the engine while this one is the standard, else "": whose it is, and where it has no grades. */
+export const chartSay = (pf) => {
+  if (!tsolverPre() || !pf?.grid || pf.over || pf.nine || pf.noChart) return "";
+  const s = pf.standard;
+  return !s ? OWN_SAY : s.graded ? CHART_SAY : `${CHART_SAY} ${s.line.includes("r") && !s.kinds.includes("call") ? `${NO_CALL_SAY} ` : ""}Nothing is graded here.`;
+};
+/** Does this chart both fold a hand and play it, each often enough to be right? */
+export const eitherAt = (pf, k) => !!pf.standard?.graded && pf.standard.known(k) && Math.min(pf.standard.mix(k, "fold"), 1 - pf.standard.mix(k, "fold")) >= RULE.right;
 const SEATS = ["UTG", "HJ", "CO", "BTN", "SB", "BB"];
 const KINDS = { f: "fold", c: "call", r: "raise", a: "raise" };
 
@@ -42,7 +52,7 @@ export function tsolverAt(line, n = 6, stack = 100) {
 function spotOf(key, l) {
   const s = chart.spots[key];
   const kinds = s.acts.map((t) => KINDS[t[0]]);
-  const graded = standardLine(l); // the opener against a 3-bet is for later: Practice deals other sizes of it
+  const graded = standardLine(l);
   const out = new Map((chart.out[key] || "").split(" ").filter(Boolean).map((x) => x.split(":")));
   const share = (k, j) => parseInt(s.mix[j].slice(2 * k, 2 * k + 2), 36) / 1000;
   const known = (k) => s.mix[0].slice(2 * k, 2 * k + 2) !== "--";
@@ -79,7 +89,7 @@ export function standing(q) {
 }
 /** Is `q` before the flop and graded by this chart? Then nothing may speak of a solver, of ours, or of a check. */
 export const byChart = (q) => !!standing(q)?.at.graded;
-/** A decision of the engine with this chart's shares in place of ours, where it has the spot: `standard` is the spot. Each kind of play has its share on our own action of that kind, whatever its size. */
+/** A decision of the engine with this chart's shares in place of ours, where it has the spot: `standard` is the spot. Each kind of play has its share on our own action of that kind, and a raise the size it has there. */
 export function standardised(pf, line) {
   const spot = pf.grid && !pf.over && pf.seats.every((s) => Math.abs(s.stack + s.bet - 100) <= 0.5) ? tsolverAt(line, pf.seats.length, 100) : null;
   if (!spot) return pf;
@@ -87,9 +97,10 @@ export function standardised(pf, line) {
   const size = (kind) => kinds.reduce((best, x, i) => (x === kind && (best < 0 || (pf.acts[best].allin && !pf.acts[i].allin)) ? i : best), -1);
   const at = Object.fromEntries(spot.kinds.map((x) => [x, size(x)]));
   // Who raised did it with this chart's hands too, or the reasons would rest on other ones than the answer.
-  const up = line.findIndex((t) => t[0] === "r");
-  const open = up >= 0 && spot.graded ? tsolverAt(line.slice(0, up), pf.seats.length, 100) : null;
-  const who = pf.log.find((l) => l.a.t === "r")?.seat;
-  const seats = !open || who === undefined ? pf.seats : pf.seats.map((s, i) => (i === who ? { ...s, reach: Float32Array.from(s.reach, (_, k) => open.mix(k, "raise") ?? 0) } : s));
-  return { ...pf, standard: spot, seats, grid: pf.grid.map((_, k) => (spot.known(k) ? kinds.map((x, i) => (at[x] === i ? spot.mix(k, x) : 0)) : null)) };
+  const ups = spot.graded ? line.flatMap((t, i) => (t[0] === "r" ? [{ at: tsolverAt(line.slice(0, i), pf.seats.length, 100), seat: pf.log[i]?.seat }] : [])) : [];
+  const seats = ups.some((u) => !u.at || u.seat === undefined) ? pf.seats : pf.seats.map((s, i) => { const u = ups.find((x) => x.seat === i); return u ? { ...s, reach: Float32Array.from(s.reach, (_, k) => u.at.mix(k, "raise") ?? 0) } : s; });
+  const to = +(spot.acts.find((t) => t[0] === "r") || "r0").slice(1);
+  const acts = pf.acts.map((a, i) => (to && i === at.raise && !a.allin ? { ...a, to } : a));
+  // Nothing measured on our own chart, and no value of ours, goes with it.
+  return { ...pf, acts, standard: spot, worth: null, measured: undefined, chart: undefined, ups: undefined, seats, grid: pf.grid.map((_, k) => (spot.known(k) ? kinds.map((x, i) => (at[x] === i ? spot.mix(k, x) : 0)) : null)) };
 }

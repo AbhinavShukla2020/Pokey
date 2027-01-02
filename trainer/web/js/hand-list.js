@@ -1,6 +1,6 @@
 // The list on My hands: finding hands again, in an order of choice, with the player's own tags. What fits is decided in hand-filter.js.
 // Until somebody asks for it, answers from practice are left out: this page is about the hands the player brought.
-import { noLonger } from "./guessed-answers.js";
+import { dealsAgain } from "./guessed-answers.js";
 import { h, fill, add, ago, day, signed, toast } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
@@ -258,7 +258,7 @@ export function handList(all, { kit, changed = () => {}, work, back = null }) {
     return [
       m && shutTurn(m) ? h("div.hf-was", h("p", `You chose to ${toDo(unit().act(m.x[m.a], { pot }))}. ${noTurn()}`)) : m && h("div.hf-was", h("p", `You chose to ${toDo(unit().act(m.x[m.a], { pot }))}${best === m.a ? ", as the solver does most" : `. The solver would ${toDo(unit().act(m.x[best], { pot }))}`}.`), mixBars(m.x, inWords(m, m.f.map((x) => x / 100)), { ev: settings().showEv ? m.e : undefined, pot, chosen: m.a, own: unit() })),
       h("div.wrap", e.x && h("button.btn.main", { type: "button", onclick: () => kit.open(e.key) }, "Open the hand"),
-        m && !/^play/.test(m.k) && !noLonger(m) && h("button.btn.main", { type: "button", onclick: () => go("practice", { spot: m }) }, "Play it again"),
+        m && !/^play/.test(m.k) && dealsAgain(m) && h("button.btn.main", { type: "button", onclick: () => go("practice", { spot: m }) }, "Play it again"),
         told && h("button.btn", { type: "button", onclick: () => openPlayed(told) }, "Talk it through"),
         m && h("button.btn", { type: "button", onclick: (ev) => { const b = ev.currentTarget; b.disabled = true; import("./progress.js").then((p) => p.askAbout(m)).catch(() => toast("The tutor could not be opened.")).finally(() => (b.disabled = false)); } }, "Ask the tutor"), slot),
       h("div.hf-tagging", h("h4", "Tags"), tagEditor(e.key, changedTags)),

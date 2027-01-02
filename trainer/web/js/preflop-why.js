@@ -326,7 +326,7 @@ export function standardMix(d) {
   const l = at.kinds.map((kind) => [kind, at.mix(k, kind)]).filter((x) => x[1] >= 0.005).sort((a, b) => b[1] - a[1]);
   const does = { fold: "folds", call: "calls", raise: "raises" };
   if (!l.length) return `The chart has no answer for ${className(k)} here`;
-  return l.length === 1 || l[0][1] >= 0.995 ? `The chart always ${does[l[0][0]]} ${className(k)} here` : `The chart ${does[l[0][0]]} ${className(k)} here ${pct(l[0][1])} of the time and ${l.slice(1).map(([kind, x]) => `${does[kind]} it ${l.length === 2 ? `${100 - Math.round(100 * l[0][1])}%` : pct(x)}`).join(", ")}`;
+  return l.length === 1 || l[0][1] >= 0.995 ? `The chart always ${does[l[0][0]]} ${className(k)} here` : `The chart ${does[l[0][0]]} ${className(k)} here ${pct(l[0][1])} of the time and ${l.slice(1).map(([kind, x]) => `${does[kind]} it ${l.length === 2 ? `${100 - Math.round(100 * l[0][1])}%` : pct(x)}`).join(" and ")}`;
 }
 function reasonPre(d) {
   const m = d.meet;

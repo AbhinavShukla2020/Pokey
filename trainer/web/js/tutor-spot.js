@@ -13,6 +13,7 @@ import * as store from "./store.js";
 import { turnSay } from "./multiway-lib.js";
 import { roughAt } from "./tutor-crowd.js";
 import { NO_CHART, inPlace, nineSay } from "./nine.js";
+import { chartSay } from "./tsolver.js";
 import { askTable, handTest, holeCards, isNode, isPre, lineAct, opponent, pairs, readLine, readRange, rangeText, tableOf } from "./tutor-facts.js";
 
 /** Words for the player. Anything else that goes wrong is a fault and is logged. */
@@ -50,7 +51,7 @@ const crowdSpot = (node, o) => ({
   view: { acts: node.acts, hands: node.hands, reach: node.reach, player: node.p, board: node.board, pot: node.pot, mix: node.mix, toCall: node.toCall, bets: node.bets, stacks: node.stacks },
 });
 /** How rough a picture of such a spot is, or whose chart it shows where that is not ours; else "". */
-export const crowdSay = (s) => (s?.crowd ? roughAt(s.node) : s?.pf?.nine ? nineSay(s.pf.nine) : "");
+export const crowdSay = (s) => (s?.crowd ? roughAt(s.node) : s?.pf?.nine ? nineSay(s.pf.nine) : chartSay(s?.pf));
 /** The chart at a line, as Study shows it (nine.js). */
 async function chartAt(line, table) {
   const pf = await inPlace(await preflop(line, askTable(table)), line, table);

@@ -2025,7 +2025,7 @@ function preWords(d, i, opt) {
   const doubt = (why, rules = PRE_RULES.odd) => say(`Take this answer as uncertain. ${why}`, rules);
   const open = (why) => ({ text: `Take this answer as uncertain. ${why}`, tip: "", code: x.code }); // no rule to take along
   // Without a grade: what our chart does, and the one thing that is so with any starting hands.
-  const holds = (why) => join([why, `Our chart most often ${{ fold: "folds", check: "checks", call: "calls", raise: "raises" }[kind]} ${hand} here.`, d.toCall > 0 && !m.first ? `${priced(d)}, whatever they hold.` : ""]);
+  const holds = (why) => join([why, `${standing(d) ? "The" : "Our"} chart most often ${{ fold: "folds", check: "checks", call: "calls", raise: "raises" }[kind]} ${hand} here.`, d.toCall > 0 && !m.first ? `${priced(d)}, whatever they hold.` : ""]);
   const all = m.first || m.behind.length || m.inn.length ? "the others" : m.foe;
   switch (x.code) {
     case "odd": {

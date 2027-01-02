@@ -1,6 +1,6 @@
 // What the tutor knows: exact facts about a decision, and tools that ask the real solver.
 // No page elements here, so it can be tested on its own.
-import { CHART_FACT, byChart } from "./tsolver.js";
+import { CHART_FACT, byChart, chartSay } from "./tsolver.js";
 import { mixSaid, nearly, openOf, openSay, turnedSay } from "./close-opens.js";
 import { PLAYERS } from "./low-players.js";
 import { HONEST, never } from "./honest.js";
@@ -569,14 +569,14 @@ async function askPreflop(line, { hand, players = 6, stack, stacks } = {}) {
   const out = { action: said, to_act: names[v.seat], pot: v.pot, to_call: v.toCall, whole_range_plays: byAction(opts, mix) };
   if (!v.known) out.note = "Part of this line is something the strategy never does, so ranges are rough.";
   else if (combos < 25) out.note = "This line is rare, so these frequencies are noisy.";
-  const notes = [v.nine && `${nineSay(v.nine)} ${NINE_TALK}`, out.note, await sizeNote(line, how).catch(() => "")];
-  if (players > 6 && !v.nine) {
+  const notes = [v.nine && `${nineSay(v.nine)} ${NINE_TALK}`, v.standard?.graded ? CHART_FACT : chartSay(v), !v.standard && out.note, !v.standard && (await sizeNote(line, how).catch(() => ""))];
+  if (players > 6 && !v.nine && !v.standard) {
     const { BORROWED, borrowed } = await import("./seats.js");
     if (await borrowed(players, stack || 100).catch(() => true)) notes.push(BORROWED);
   }
   if (v.log.some((l) => l.a.t === "c" && l.seat > 1 && !v.log.slice(0, v.log.indexOf(l)).some((x) => isAggro(x.a)))) notes.push("The solver never limps from that seat, so the limper's range is the app's guess at a loose, passive player.");
   if (notes.some(Boolean)) out.note = notes.filter(Boolean).join(" ");
-  if (disorder(v) > ROUGH) out.note = [out.note, "This chart contradicts itself in many places, so call what it says about single hands uncertain."].filter(Boolean).join(" ");
+  if (!v.standard && disorder(v) > ROUGH) out.note = [out.note, "This chart contradicts itself in many places, so call what it says about single hands uncertain."].filter(Boolean).join(" ");
   if (hand) {
     const k = readClass(hand);
     out.hand = { hand: className(k), plays: v.grid[k] ? byAction(opts, v.grid[k]) : "no data", still_in_range: share(reach[k]), ...oddOne(v, k) };
