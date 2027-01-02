@@ -21,7 +21,15 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.evaluate(() => import("/js/settings.js").then((m) => (m.setSetting("coach", "ask"), m.setSetting("playOut", false), m.setSetting("playOn", false), m.setSetting("setLength", 0))));
     const go = (o) => p.evaluate((x) => import("/js/app.js").then((m) => (m.go("practice", x), 0)), o);
     const stored = () => p.evaluate(() => import("/js/store.js").then((S) => S.all("sessions").flatMap((s) => s.hands || []).sort((q, r) => q.t - r.t).map((a) => ({ g: a.g, c: String(a.c), b: String(a.b || ""), k: a.k, hc: a.hc }))));
-    const asked = () => p.waitForSelector(".pr:not(.done,.playing) .pr-dock .act").then(() => p.waitForTimeout(400));
+    /** A hand to play. On Hard a question about two hands or two bet sizes may come first: it is answered and left. */
+    const asked = async () => {
+      while (await p.waitForSelector(".pr:not(.done,.playing) :is(.pr-dock .act, .pr-opts .btn:enabled)").then(() => p.$(".pr-opts"))) {
+        await p.waitForTimeout(700); // a tap in the first moment of a question is taken for a slip
+        await p.locator(".pr-opts .btn").first().click();
+        await p.locator(".pr.done .pr-next").click();
+      }
+      await p.waitForTimeout(400);
+    };
     /** The choice the solver takes least: mostly a miss, which is what this test needs. */
     const answer = async (n) => {
       await asked();
@@ -103,7 +111,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok((await stored()).length === before, `they are not stored ${at}`);
     // On Hard, too, and what comes back is scored with the hard hands.
     await p.evaluate(() => import("/js/settings.js").then((m) => m.setSetting("hardness", "hard")));
-    await go({ drill: "vs-open" });
+    await go({ drill: "bb-defend" });
     let [again, n] = [0, before];
     for (; n < before + 24 && !again; n++) {
       await answer(-1);

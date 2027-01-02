@@ -25,7 +25,7 @@
 //                   `own`: what the charts' own, weaker play after the flop makes of the call
 //   The opener against a 3-bet (data/vs-threebet.json, made by trainer/vs-threebet.mjs; how: bot/eval/VS-THREEBET.md) is answered here in the same way: a call against a fold, by solved
 //   3-bet pots. Those records have `three`: {foe, to, up: how often the chart 4-bets in %}. A 4-bet was not measured, so it is neither right nor wrong (unmeasured()).
-//   mayDeal(q)      may Practice ask this? None of the single hands in apart.js. Of the hands facing a 3-bet only those with a clear mark that the chart seldom 4-bets, in the pots that have clear ones of both kinds
+//   mayDeal(q)      may Practice ask this? None of the single hands left out (isOut()). Of the hands facing a 3-bet only those with a clear mark that the chart seldom 4-bets, in the pots that have clear ones of both kinds
 //   unmeasured(q, i) the sentence for a play facing a 3-bet that nobody can call right or wrong, or ""
 //   recordsFor(line, stacks)  the same for all 169 classes (null where there is none), or null
 import { className, classOf } from "./cards.js";
@@ -40,6 +40,16 @@ const MORE = 0.05; // so many more or fewer folds of the opener must leave a ver
 const LEAST = 0.05; // bb: less than this is never a mistake
 const KNOWN = 0.2; // bb: with a larger error nothing is said about which side is better
 const SEATS = ["UTG", "HJ", "CO", "BTN"];
+export const NEVER = 0.03; // a play our chart makes less often than this it does not make: nothing else calls it right (unplayed() in close-opens.js)
+/**
+ * Does our own count put a play ahead, by more than its error, that our chart does not make? Then one of the two is wrong, and the hand has no grade and is not dealt (isOut()).
+ * `row`: how often the chart folds, calls and 3-bets in %. A call that only beats the fold, where the chart 3-bets, is no such play. `up`: the count of the 3-bet.
+ */
+export function against(o, [f, c, r], up) {
+  const less = (x) => x < 100 * NEVER;
+  const call = o && (o.side !== "raise" || o.from) && Math.abs(o.value) > o.error ? (o.value > 0 ? less(c) : less(f)) : false;
+  return !!call || (!!up?.good && less(r ?? up.share));
+}
 
 /** What the app makes of one measured hand. */
 export function sortBB([mark, value, error, own, f, c, r, note]) {
@@ -109,18 +119,25 @@ const loadBlind = () => (asked ??= ask(new URL("../data/bb-exact.json", import.m
       const known = each((s, h) => { const x = rough?.[s]?.[h]; return x ? sortUp(x, pots?.[s]?.[h], to) : null; });
       const by = each((s, h, k) => { const x = marks[s][h]; return x ? { k, seat: s, to, ...settle(sortBB(x), known[s][k]) } : null; });
       const ups = each((s, h, k) => { const t = known[s][k]; return t && judges(t, by[s][k]?.side === "raise") ? t : null; });
-      return { to, up: 4 * to, by, ups, known };
+      const out = each((s, h, k) => { const [, , , , f = 100, c = 0, r] = marks[s][h] || []; return against(by[s][k], [f, c, r], known[s][k]); });
+      return { to, up: 4 * to, by, ups, known, out };
     };
     return (list = { ...m, sizes: [m, ...(m.sizes || []).map(whole)].map(sorted) });
   })
   .catch(() => ((asked = undefined), (list = null))));
 
+/** Is the hand of class `k` left out at this decision: on the list of apart.js, or by our own count against our chart? */
+export const isOut = (line, players, k, stacks = [100]) => isApart(line, players, k) || countedOut(line, players, k, stacks);
+function countedOut(line, players, k, stacks) {
+  const x = globalThis.pokeyApart === "in" ? null : raiserOf(line, players, stacks);
+  return !!x?.size.out[x.seat][k];
+}
 /** Whose raise the big blind faces, if that was measured: at seven and eight seats once the extra ones have folded, which is the same hand. */
-export const recordsFor = (line, players, stacks) => { const x = raiserOf(line, players, stacks); return x ? x.size.by[x.seat].map((o, k) => (isApart(line, players, k) ? doubted(o) : o)) : threeAt(line, players, stacks)?.by ?? null; };
+export const recordsFor = (line, players, stacks) => { const x = raiserOf(line, players, stacks); return x ? x.size.by[x.seat].map((o, k) => (isOut(line, players, k, stacks) ? doubted(o) : o)) : threeAt(line, players, stacks)?.by ?? null; };
 /** What was counted for the 3-bet of hand `k` against a raise of that seat to `to` bb, or null. */
 export const upFor = (seat, k, to) => list?.sizes.find((z) => z.to === to)?.ups[seat]?.[k] ?? null;
 /** The 3-bets of all 169 classes that the chart makes often and the count speaks against (else null), or null. */
-export const oftenOff = (line, players, stacks) => { const x = raiserOf(line, players, stacks); return x && x.size.ups[x.seat].map((t, k) => (t?.often && !isApart(line, players, k) ? t : null)); };
+export const oftenOff = (line, players, stacks) => { const x = raiserOf(line, players, stacks); return x && x.size.ups[x.seat].map((t, k) => (t?.often && !isOut(line, players, k, stacks) ? t : null)); };
 /** Is the recommended play, at `main`, a 3-bet that the count speaks against? Then nobody knows the best one. */
 export const noPlay = (q, main) => !!threeBetOf(q, main)?.often;
 function raiserOf(line, players, stacks) {
@@ -174,7 +191,7 @@ export function mayDeal(q) {
   const at = readPreKey(q?.key ?? q?.k);
   const line = Array.isArray(q?.line) ? q.line : at?.line;
   const cards = q?.hero?.cards ?? q?.c;
-  if (line && cards?.length === 2 && isApart(line, at?.players ?? q.seats?.length ?? 6, classOf(...cards))) return false;
+  if (line && cards?.length === 2 && isOut(line, at?.players ?? q.seats?.length ?? 6, classOf(...cards), at?.stacks || [at?.stack ?? 100])) return false;
   if (!line || line.filter((t) => /^[rRa]/.test(t)).length < 2) return true;
   if (!threesOn()) return false;
   const { pot, k } = placeOf(q) ?? {};
@@ -209,7 +226,7 @@ function placeOf(q) {
   const x = p ? { seat: p.id, pot: p, size: { to: 2.5, by: { [p.id]: p.by }, ups: { [p.id]: NOBODY }, known: { [p.id]: NOBODY } } } : raiserOf(...at);
   const cards = q.hero?.cards ?? q.c;
   const acts = q.acts?.map((a) => (typeof a === "string" ? a[0] : a.t));
-  return x && cards?.length === 2 && acts?.includes("f") && acts.includes("c") ? { ...x, k: classOf(...cards), out: isApart(at[0], at[1], classOf(...cards)) } : null;
+  return x && cards?.length === 2 && acts?.includes("f") && acts.includes("c") ? { ...x, k: classOf(...cards), out: isOut(at[0], at[1], classOf(...cards), at[2]) } : null;
 }
 
 /* ---------- words ---------- */

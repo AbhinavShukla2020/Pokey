@@ -34,11 +34,12 @@
 //   tooClose(q, i)      is there one?
 //   tiedBy(q, i)        what a grade keeps of that as `tied`: false, true, or "rough"
 //   outrun(q, i)        the play our value has ahead of this one: then this one is not called right
+//   unplayed(q, i)      a play that our own chart does not make: not called right either
 //   nearWord(q, i)      the same in a few words for a list, or ""
 //   againstChart(n)     the sentence for `n` of them in a look back
 import { className, classOf } from "./cards.js";
 import { isAggro, kindOf, readAct, readPreKey } from "./model.js";
-import { TIED, aheadOf, bothWays, unmeasured, loadBB, recordOf, recordsFor, sayBB, sayOpen, splitSay, threeBetOf, turnedBB, turnedWords, upFor, oftenOff } from "./bb-exact.js";
+import { NEVER, TIED, aheadOf, bothWays, unmeasured, loadBB, recordOf, recordsFor, sayBB, sayOpen, splitSay, threeBetOf, turnedBB, turnedWords, upFor, oftenOff } from "./bb-exact.js";
 import { doubted, isApart } from "./apart.js";
 import { aloneIn } from "./trust.js";
 import { pct } from "./util.js";
@@ -180,6 +181,23 @@ export function outrun(q, i) {
   const k = o && q.acts?.[i] && kindOf(typeof q.acts[i] === "string" ? readAct(q.acts[i]) : q.acts[i]);
   const on = o?.bb ? "call" : "raise"; // the value is that of this play over a fold
   return k === on && o.value < -AHEAD ? "fold" : k === "fold" && o.value > AHEAD ? on : "";
+}
+/**
+ * Is the play at `i` one that our own chart does not make (NEVER)? Then it is not called right, whatever else speaks for it: most often that was the rough count of defend.js, which cannot tell it from the
+ * chart's own play, and that is no proof that it is as good. It only ever takes a grade away. Before the flop, from a decision or a stored answer.
+ */
+export function unplayed(q, i) {
+  if (q?.street || q?.s || (q?.ev ?? q?.e) || !q?.acts?.[i]) return false; // values for every action are better than this
+  const kinds = q.acts.map((a) => kindOf(typeof a === "string" ? readAct(a) : a));
+  const cards = q.hero?.cards ?? q.c;
+  const row = (cards?.length === 2 && q.view?.chart?.[classOf(...cards)]) || null;
+  const all = row || q.freq || q.fr || q.f?.map((x) => x / 100);
+  if (!all) return false;
+  let share = all.reduce((n, x, j) => n + (kinds[j] === kinds[i] ? x || 0 : 0), 0);
+  const o = row ? null : openOf(q);
+  // The row of a turned hand has the recommended play in the chart's place: what the chart does is in the record.
+  if (o?.turned && kinds[i] === o.side) share = o.from ? (1 - o.share) * (o.side === "call" ? o.was : 1 - o.was) : o.bb ? share * (o.side === "call" ? o.was : 1 - o.was) : o.side === "raise" ? o.was : 1 - o.was;
+  return share < NEVER;
 }
 export const tooClose = (q, i) => closeness(q, i)?.v === "close";
 export const tiedBy = (q, i) => { const c = closeness(q, i); return !!c && !c.right && (c.rough ? "rough" : true); };

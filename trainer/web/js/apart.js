@@ -5,7 +5,8 @@
 // Of the hands first in from UTG, HJ and CO more went the same day, the second line of each: every one with a mark that any of six other sources turns once the players behind fold, call and 3-bet as they do
 // there, however little (bot/eval/CALL-SOURCES.md, "The cut", made by call-sources/cut-opens.py). That these sources agree on what is left is no proof of it either: it stays "kept, not passed". BTN waits for its solves.
 // Eight single hands more that evening, named one by one and not by a rule: two other programs, or one of them, play clearly against our mark there (bot/eval/TSOLVER-PRE.md): A6o, J9o and Q4s first in from CO,
-// 53s from BTN; in the big blind ATo against UTG, 43s against HJ, A6o and 63s against BTN.
+// 53s from BTN; in the big blind ATo against UTG, 43s against HJ, A6o and 63s against BTN. Q9o against BTN a little later: our chart folds it, two other programs call nearly always.
+// Hands where our own count puts a play ahead that our chart never makes are left out in the same way, found in the lists themselves: isOut() in bb-exact.js, which is what the app asks.
 //
 //   isApart(line, n, k)  -> is the hand of class `k` (cards.js) one of them, for the player who acts after `line` at a table of `n`?
 //   doubted(o)           -> what is left of its record (bb-exact.js, close-opens.js): not sure, and no word against the chart
@@ -26,7 +27,7 @@ export const APART = Object.freeze({
     BTN: "64s T8s J4s J5s Q3s 53s",
   },
   bb: {
-    UTG: "75s 87s 97s 98s T8s J9s QQ K9s A5s ATo", HJ: "75s 76s 86s J8s Q9s K4s K5s K7s 43s", CO: "53s 75s 85s 86s 96s Q8s A6s", BTN: "74s 98o 96s J5s J7s J8s Q2s Q4s Q6s KJs A5s A6o 63s",
+    UTG: "75s 87s 97s 98s T8s J9s QQ K9s A5s ATo", HJ: "75s 76s 86s J8s Q9s K4s K5s K7s 43s", CO: "53s 75s 85s 86s 96s Q8s A6s", BTN: "74s 98o 96s J5s J7s J8s Q2s Q4s Q6s KJs A5s A6o 63s Q9o",
   },
 });
 const sets = Object.fromEntries(Object.entries(APART).map(([what, by]) => [what, Object.fromEntries(Object.entries(by).map(([s, l]) => [s, new Set(l.split(" "))]))]));

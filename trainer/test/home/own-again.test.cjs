@@ -25,6 +25,7 @@ const seed = (p) => p.evaluate(async () => {
   const errs = [];
   for (const [width, height] of [[390, 844], [1280, 800]]) {
     const ctx = await b.newContext({ viewport: { width, height }, hasTouch: width < 760, deviceScaleFactor: 2 });
+    await ctx.addInitScript(() => (globalThis.pokeyLate = globalThis.pokeyOpeners = "on")); // the closed turns, rivers and flops are looked at with their grades (trust.js)
     await ctx.addInitScript(() => { localStorage["pokey:meta:settings"] ||= JSON.stringify({ stakes: "live1-2" }); });
     const p = await ctx.newPage();
     p.setDefaultTimeout(60000);

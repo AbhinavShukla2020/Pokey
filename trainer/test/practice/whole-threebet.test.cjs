@@ -22,6 +22,7 @@ const URL_ = process.env.URL || "http://localhost:8123/";
     });
     await c.addInitScript((say) => {
       localStorage.setItem("pokeyAllSpots", "false");
+      globalThis.pokeyThrees = "on"; // the answer to a 3-bet has no grade today and is not dealt (BLIND_THREES in trust.js); both sides stay tested
       if (!localStorage.getItem("pokey:meta:settings")) localStorage.setItem("pokey:meta:settings", JSON.stringify({ playOut: false, theme: "dark", handSay: say }));
     }, handSay);
     await p.goto(`${URL_}#practice`);

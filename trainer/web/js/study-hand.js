@@ -1,7 +1,7 @@
 // A hand that was played, opened in Study at the decision that mattered most.
 import { h, fill, day } from "./util.js";
 import { classOf, prettyAll } from "./cards.js";
-import { SEATS, STREETS } from "./model.js";
+import { SEATS, STREETS, counts } from "./model.js";
 import { cardRow } from "./table.js";
 import * as store from "./store.js";
 import { actions, fromHistory, inChipsOf, money, says, titleOf } from "./hand.js";
@@ -106,6 +106,7 @@ export function openHandAt(hand, open) {
 function decisions(hand, body, go, tell, back) {
   const draw = () => {
     const key = solve.over ? keySpot(solve.spots) : null;
+    const judged = solve.spots.filter((x) => x.state === "done" && !unsure(x) && counts(x.g)).length; // the others are not called right
     const row = (x) => {
       const to = studyOpts(x, hand);
       const v = verdict(x);
@@ -117,7 +118,7 @@ function decisions(hand, body, go, tell, back) {
     };
     fill(body, h("div.dec-top", cardRow(hand.cards, { small: true }), h("div", h("b", titleOf({ ...hand, board: [] })), h("span.soft", hand.board.length ? prettyAll(hand.board) : "Before the flop"))),
       !solve.over && h("p.soft.num", { role: "status" }, solve.busy || "Starting"),
-      solve.over && h("p", !key ? "None of these decisions has an exact answer." : key.g && key.g.score < 100 ? `The ${STREETS[key.street].toLowerCase()} decision mattered most${key.g.loss > 0.005 ? `: it cost ${money(hand, key.g.loss)}` : ""}.` : "Nothing here was a mistake. The biggest pot is marked."),
+      solve.over && h("p", !key ? "None of these decisions has an exact answer." : key.g && key.g.score < 100 ? `The ${STREETS[key.street].toLowerCase()} decision mattered most${key.g.loss > 0.005 ? `: it cost ${money(hand, key.g.loss)}` : ""}.` : `${!judged ? "None of these decisions has a grade." : judged < solve.spots.length ? `No mistake in the ${judged === 1 ? "one decision" : `${judged} decisions`} with a grade. The others have none.` : "Nothing here was a mistake."} The biggest pot is marked.`),
       h("div.decs", solve.spots.map(row)),
       back && h("div.wrap", h("button.btn", { type: "button", onclick: back }, "Another hand")));
   };

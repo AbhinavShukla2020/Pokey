@@ -83,6 +83,13 @@ So every doubt about a mark ends as a "right" for the chart's play. "We cannot c
 96s against CO is among the 58 disputed marks as well.
 
 **The rule, built January 1** (`outrun` in `trainer/web/js/close-opens.js`, asked beside `tied` in `gradeAll`): a play is not called right where the measured value has the other one of the two ahead by more than 0.05 bb; it then has no grade. It reaches these 42 and **142 more**, where the other one is ahead by more than 0.05 bb but *within* the error (137 against one raise, 5 first in). Nobody can say that those are wrong, nor is it shown that they are right: they were right only because the chart plays them. Test: `trainer/test/core/behind.test.mjs`.
+
+**The other way round, mended the same evening** (`unplayed` in `close-opens.js`, `isOut` in `bb-exact.js`; test `unplayed.test.mjs`). In the big blind 40 plays were called right that our *own chart* makes less than 3% of the time, such as A2o, 75o and Q8o calling BTN at 2.5 bb. First in there were none. Counting again found 8 more at 2 bb, hidden because the recommended call stands in the chart's row. Three causes:
+- **29 of the 40: a rough count read as a pass.** Hands without a solved value of their own are held against the count of `defend.json`, known to 0.3 bb (0.5 for a 3-bet). A play less than that behind counted as "fine", and "fine" was made "good". That a count cannot tell two plays apart is no proof that both are right. Now: no verdict; the chart's own play keeps its grade.
+- **The other 11, 3-bets of 88, 99, JTs, A5s and K9o,** that solved pots put ahead, and the chart never makes. Here one of the two is wrong, so the hand has no grade at all.
+- **The 8 calls at 2 bb** (95s, 96s, Q5s, K4s against UTG, 52s, T6s, Q5s against HJ, 74s against CO): the solved call is ahead and the chart, trained for 2.5 bb, folds. The same.
+
+The second and third, with hands where only the fold had lost its grade before, make 23 hands out: 12 at 2 bb, 7 at 2.5, 4 at 3. Q9o against BTN is out by name besides (`apart.js`).
 A hand whose main play on the chart is one of these is not dealt. None of the 184 was in a hand that Practice asks in its usual choice, so **no question is lost**: of the big blind 514 hands at twelve spots stay, first in 97 at four, the same as with the 58 marks out and without this rule.
 
 **Not covered by it: the 3-bet.** Its solved value has it ahead of a call that is right in 272 cases and of a right fold in 315, 32 offsuit among them. That value lives on how often the raiser folds and is not good enough to take grades away by. The other way round, a 3-bet is called right in 24 cases although a call or a fold comes out ahead of it on both footings (5 at 2.5 bb: JJ and AJs against UTG, 42s, A6o and ATs against BTN).

@@ -25,7 +25,7 @@ const shots = process.argv[2];
       await p.waitForFunction(() => document.querySelector("main")?.children.length);
       const drill = (x) => p.evaluate((y) => import("/js/app.js").then((m) => m.go("practice", { drill: y })), x);
       /** Answers hands of a drill until the part shows; says what stood there. */
-      const until = async (x, most = 14) => {
+      const until = async (x, most = 40) => {
         await drill(x);
         for (let n = 0; n < most; n++) {
           await p.waitForSelector(".pr-dock .act");

@@ -19,7 +19,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
   const about = await p.innerText("article.lesson");
   ok(!/Other flops, and turns/.test(about) && /Turns and rivers are solved on your device/.test(about) && /Other flops are not/.test(about), "no promise to solve a flop on the device");
   ok(/\d+ in raised pots, \d+ in 3-bet pots, \d+ in 4-bet pots/.test(about) && !/UTG vs HJ, 3-bet pot;/.test(about), "the solved flops are counted by kind of pot");
-  ok(/three-way flops only big mistakes are marked/.test(about), "the marked three-way flops are owned up to");
+  ok(/Much is not graded at all, because our answers there did not pass our own test/.test(about), "that much has no grade is owned up to");
   await go("more", { page: "settings" });
   const stakes = await p.locator('[aria-label="Your stakes"] option').allInnerTexts();
   ok(stakes.includes("NL5 ($0.02/$0.05)") && stakes.includes("NL25 ($0.10/$0.25)"), "blinds as the sites post them");
@@ -58,6 +58,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
   });
   ok(bar.h < 1.6 * bar.line && !bar.streak, `the name of the session stands on one line (${JSON.stringify(bar)})`);
   // A river after a bet the solver never makes: that there is no sure answer is said once, not three times over.
+  await p.evaluate(() => (globalThis.pokeyLate = "on")); // turns and rivers are closed (trust.js), and then that is what is said
   await go("practice", { spot: { k: "f:f-f-f-f-f-r2.5-f-c:100x8:9d6h2s|0.2.1.Ks.3.1.Kc", c: [27, 25], p: "BB", d: "river-bet" } });
   await p.waitForFunction(() => /River/.test(document.querySelector(".pr")?.innerText || "") && document.querySelector(".pr-dock .acts:not(.told) .act")?.innerText.trim(), null, { timeout: 90000 });
   await p.waitForTimeout(500);

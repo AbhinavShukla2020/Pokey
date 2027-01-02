@@ -5,6 +5,7 @@
 //   judged(d, i)   -> null | {fine, loss, slack}      worthWords(d, i) -> a sentence or two, or ""
 import { className, classOf } from "./cards.js";
 import { asSix, severalIn } from "./trust.js";
+import { unplayed } from "./close-opens.js";
 import { aloneOf } from "./model.js";
 import { againstSmallBlind, needsPlay, isCounted, loadBB, noPlay, recordOf, roughWorth, sizeless, solvedOf, threeBetOf, upWords } from "./bb-exact.js";
 import { ask } from "./files.js";
@@ -106,7 +107,9 @@ export function worthWords(d, i) {
   const parts = [1, 2].filter((k) => v[k] !== null).map((k) => `${NAMES[k]} is worth ${say(v[k])}`);
   const mine = NAMES[kind(d.acts[i])];
   const others = [0, 1, 2].filter((k) => v[k] !== null && k !== kind(d.acts[i]) && Math.abs(v[k] - v[kind(d.acts[i])]) <= (k === 2 || kind(d.acts[i]) === 2 ? 0.5 : 0.3));
-  return `We also played this hand out by itself: ${parts.join(", ")}. ${!j.fine ? `So ${mine} gives up too much here.` : others.length ? `${others.length > 1 ? "All three are" : `That is too close to tell ${mine} from ${NAMES[others[0]]}, so both are`} fine.` : `So ${mine} is clearly ${up ? "the better of the two" : "right"}.`}${up ? ` ${upWords(up)}` : ""}`;
+  // That a rough count cannot tell a play from the right one does not make it fine where our own chart never makes it.
+  const never = [kind(d.acts[i]), ...others].some((k) => { const at = d.acts.findIndex((a, x) => kind(a) === k && d.worth[x] !== null); return at >= 0 && unplayed(d, at); });
+  return `We also played this hand out by itself: ${parts.join(", ")}. ${!j.fine ? `So ${mine} gives up too much here.` : others.length ? `${never ? `That is too close to tell ${mine} from ${others.map((k) => NAMES[k]).join(" or ")} by this count alone.` : `${others.length > 1 ? "All three are" : `That is too close to tell ${mine} from ${NAMES[others[0]]}, so both are`} fine.`}` : `So ${mine} is clearly ${up ? "the better of the two" : "right"}.`}${up ? ` ${upWords(up)}` : ""}`;
 }
 /** The same where the call was measured against the fold: that value with its error, what it takes for granted, and the 3-bet as roughly as it is known. */
 function exactWords(d, i, o, seldom) {
