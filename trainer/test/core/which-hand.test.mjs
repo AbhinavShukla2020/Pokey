@@ -1,5 +1,6 @@
 // "Which is the better call?": the pairs against the measured tables, the mix, and what a question says (bot/eval/WHICH-HAND.md).
 //   node --test trainer/test/core/which-hand.test.mjs
+import "./own-chart.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

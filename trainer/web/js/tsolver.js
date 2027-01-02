@@ -18,6 +18,8 @@ import { ask } from "./files.js";
 /** How often the chart makes a play: from `only` on it is the one answer, from `right` on right, up to `wrong` wrong, between no verdict. `slip`: bb; what costs less by our own values is no mistake. `far`: so far apart and the other chart takes the whole hand (trainer/tsolver-chart.mjs). */
 export const RULE = Object.freeze({ only: 0.85, right: 0.15, wrong: 0.03, slip: 0.05, far: 0.5 });
 export const CHART_SAY = "Chart: TSolver, six players, 100 bb, opens to 2.5 bb. Rake 5%, at most 0.6 bb. Only one player may call a raise.";
+/** For the tutor: a spot that the chart has and that is not graded. */
+export const CHART_ONLY = `${CHART_SAY} This kind of spot is not graded. Call it "the chart", never "our solver" or "the solver", and never say that it was checked, tested or proven. It says how often a play is made and not what a play earns.`;
 /** For the tutor. */
 export const CHART_FACT = `${CHART_SAY} The grade goes by this chart. Call it "the chart", never "our solver" or "the solver", and never say that it was checked, tested or proven. It says how often a play is made and not what a play earns: name no cost or gain in bb, but for the one that the lines here give. Our own stored flops were solved with other starting hands than this chart's.`;
 export const NO_CALL_SAY = "This chart has no call here. So it does not say that calling is wrong, and some of its 3-bets may only be there because it cannot call.";
@@ -63,13 +65,16 @@ function spotOf(key, l) {
   const known = (k) => s.mix[0][k] >= 0;
   const mix = (k, kind) => (!known(k) || !kinds.includes(kind) ? null : Math.min(1, kinds.reduce((n, x, j) => n + (x === kind ? share(k, j) : 0), 0)));
   const favourite = (k) => [...new Set(kinds)].reduce((a, b) => (mix(k, b) > mix(k, a) ? b : a));
-  function mark(k, kind, own = null) {
+  // An all-in is a raise only where the chart goes all-in itself: what one gives up where the chart raises small, it does not say.
+  const jams = (k) => (known(k) ? s.acts.reduce((n, t, j) => n + (t === "a" ? share(k, j) : 0), 0) : 0);
+  function mark(k, kind, own = null, allin = false) {
     const p = mix(k, kind);
     const none = (why) => ({ v: 0, only: false, why });
     if (!graded) return none("spot");
     if (p === null) return none("none");
     const gone = out.get(className(k));
     if (out.has(className(k)) && (gone === undefined || gone.includes(kind[0]))) return none("apart");
+    if (p >= RULE.right && allin && kind === "raise" && jams(k) < RULE.right) return none(jams(k) < RULE.wrong ? "jam" : "jams");
     if (p >= RULE.right) return { v: 1, only: p >= RULE.only };
     if (p > RULE.wrong) return none("between");
     // Our value holds this play against a fold. It says something only where these two are the play and the chart's own.
@@ -81,7 +86,7 @@ function spotOf(key, l) {
     }
     return { v: -1, only: false };
   }
-  return { line: key, seat: SEATS[l.length > 5 ? l.findIndex((t) => t !== "f") : l.length], acts: s.acts, kinds: [...new Set(kinds)], graded, known, mix, mark, favourite };
+  return { line: key, seat: SEATS[l.length > 5 ? l.findIndex((t) => t !== "f") : l.length], acts: s.acts, kinds: [...new Set(kinds)], graded, known, mix, jams, mark, favourite };
 }
 /** The decision of `q` (one before the flop, or a stored answer) and the class of its hand. */
 export function standing(q) {
@@ -94,6 +99,9 @@ export function standing(q) {
 }
 /** Is `q` before the flop and graded by this chart? Then nothing may speak of a solver, of ours, or of a check. */
 export const byChart = (q) => !!standing(q)?.at.graded;
+/** Are the shares of `q` this chart's, graded or not? Then they come from no training of ours. */
+export const onChart = (q) => !!standing(q);
+const isUp = (a) => a.t === "r";
 /** A decision of the engine with this chart's shares in place of ours, where it has the spot: `standard` is the spot. Each kind of play has its share on our own action of that kind, and a raise the size it has there. */
 export function standardised(pf, line) {
   const spot = pf.grid && !pf.over && pf.seats.every((s) => Math.abs(s.stack + s.bet - 100) <= 0.5) ? tsolverAt(line, pf.seats.length, 100) : null;
@@ -103,9 +111,14 @@ export function standardised(pf, line) {
   const at = Object.fromEntries(spot.kinds.map((x) => [x, size(x)]));
   // Who raised did it with this chart's hands too, or the reasons would rest on other ones than the answer.
   const ups = spot.graded ? line.flatMap((t, i) => (t[0] === "r" ? [{ at: tsolverAt(line.slice(0, i), pf.seats.length, 100), seat: pf.log[i]?.seat }] : [])) : [];
-  const seats = ups.some((u) => !u.at || u.seat === undefined) ? pf.seats : pf.seats.map((s, i) => { const u = ups.find((x) => x.seat === i); return u ? { ...s, reach: Float32Array.from(s.reach, (_, k) => u.at.mix(k, "raise") ?? 0) } : s; });
+  const seats = ups.some((u) => !u.at || u.seat === undefined) ? pf.seats : pf.seats.map((s, i) => { const u = ups.find((x) => x.seat === i); return u ? { ...s, reach: Array.from(s.reach, (_, k) => u.at.mix(k, "raise") ?? 0) } : s; });
   const to = +(spot.acts.find((t) => t[0] === "r") || "r0").slice(1);
   const acts = pf.acts.map((a, i) => (to && i === at.raise && !a.allin ? { ...a, to } : a));
   // Nothing measured on our own chart, and no value of ours, goes with it.
-  return { ...pf, acts, standard: spot, worth: null, measured: undefined, chart: undefined, ups: undefined, seats, grid: pf.grid.map((_, k) => (spot.known(k) ? kinds.map((x, i) => (at[x] === i ? spot.mix(k, x) : 0)) : null)) };
+  return { ...pf, acts, standard: spot, worth: null, measured: undefined, chart: undefined, ups: undefined, seats, grid: pf.grid.map((_, k) => {
+    if (!spot.known(k)) return null;
+    const jam = spot.jams(k);
+    const apart = jam > 0 && pf.acts.some((a) => a.allin && isUp(a)) && !pf.acts[at.raise].allin; // the page has both sizes: each its own share
+    return kinds.map((x, i) => (at[x] === i ? spot.mix(k, x) - (apart && x === "raise" ? jam : 0) : apart && pf.acts[i].allin && isUp(pf.acts[i]) ? jam : 0));
+  }) };
 }

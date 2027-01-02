@@ -17,6 +17,7 @@
 import { COMBOS, CLASS, RANKS, className, classOf, classSize, pretty, prettyAll, rank, read, suit } from "./cards.js";
 import { RARE, SEATS, isAggro, order, outOfOrder, seatsOf } from "./model.js";
 import { bb } from "./util.js";
+import { tsolverPre } from "./trust.js";
 
 export const GAMES = [
   { id: "equity", name: "Equity", blurb: "Guess how often a hand wins against a hand or a range." },
@@ -690,6 +691,7 @@ async function rangesGame(level, env) {
     k = from[weight.findIndex((w) => (t -= w) < 0)] ?? from[0];
   }
   const either = f[k] > CLEAR && f[k] < 1 - CLEAR;
+  const who = tsolverPre() ? "The chart" : "The solver";
   const turned = (i) => !!all[i].grid[k]?.words; // a seat where the play to learn is not the chart's own: its share is left out
   const name = SEATS[6][seat];
   const [r, c] = [Math.floor(k / 13), k % 13];
@@ -699,7 +701,7 @@ async function rangesGame(level, env) {
     kind: "choice", key: `${seat} ${k}`, seat, cls: k, freq: f[k], either, ask: `${name}: ${upWord(all[at]).toLowerCase()} ${className(k)}, or fold?`,
     note: seat === 2 ? "6-max, 100 bb. You are first to act." : "6-max, 100 bb. Everyone before you folded.", hands: [{ who: name, cards }],
     options: [{ text: "Fold", key: "f" }, { text: upWord(all[at]), key: "r" }], answer: f[k] >= 0.5 ? 1 : 0,
-    why: `${either ? "A mixed hand, so either is fine. " : ""}${freq.every((x) => x[k] >= 0.995) ? "The solver plays it from every one of these seats." : freq.every((x) => x[k] < 0.005) && !RFI.some((_, i) => turned(i)) ? "The solver folds it from every one of these seats." : `The solver plays it: ${RFI.map((s, i) => [s, i]).filter(([, i]) => !turned(i)).map(([s, i]) => `${SEATS[6][s]} ${p0(freq[i][k])}`).join(", ")}.`}`,
+    why: `${either ? "A mixed hand, so either is fine. " : ""}${freq.every((x) => x[k] >= 0.995) ? `${who} plays it from every one of these seats.` : freq.every((x) => x[k] < 0.005) && !RFI.some((_, i) => turned(i)) ? `${who} folds it from every one of these seats.` : `${who} plays it: ${RFI.map((s, i) => [s, i]).filter(([, i]) => !turned(i)).map(([s, i]) => `${SEATS[6][s]} ${p0(freq[i][k])}`).join(", ")}.`}`,
     tip: `${name} plays ${p1(shareOf(f) * 100)} of all hands here.`,
   };
 }

@@ -65,7 +65,7 @@ test("close, uncertain and ungraded decisions are never mistakes", () => {
   assert.deepEqual(keys(F.find(own, { grade: ["close"] }, "new", NOW)), ["close", "doubt"]);
   assert.deepEqual(keys(F.find(own, { grade: ["none"] }, "new", NOW)), ["none"], "a hand still being compared is not called ungraded");
   assert.deepEqual(keys(F.find(own, { grade: ["right"] }, "new", NOW)), ["fine"]);
-  assert.deepEqual(F.WRONG.map((g) => GRADES[g].score < 100), [true, true, true]);
+  assert.ok(F.WRONG.every((g) => GRADES[g].score < 100));
   assert.deepEqual(Object.keys(GRADES).filter((g) => GRADES[g].score < 100).sort(), [...F.WRONG].sort(), "a new grade has to be sorted in here");
   const order = F.find(own, {}, "cost", NOW);
   assert.equal(order.length, 5);

@@ -189,6 +189,7 @@ export const SEVERAL_SHUT = "Closed for now. With a limper or a caller in the po
  *   one     one raise, and the player is not in the big blind (4.6% turned, bot/eval/PREFLOP-AGREE.md)
  *   big     the big blind against a raise to more than 3.5 bb (6.6% turned, the same)
  *   few     first in, or the big blind against one raise, at three to five seats: never measured there
+ *   uneven  by TSolver's chart: a line that has grades, and somebody has more or less than 100 bb
  *   early   the same with one of the seats that only tables of seven and eight have: never measured
  * A single hand in a spot with grades can be left out as well: "apart" (apart.js, by aloneOf in model.js).
  * What is left, and has grades: first in from the last six seats but the small blind, and the big blind against one usual raise from them. Both are kept and not passed: solved hand by hand with our own ranges, not yet tested with other ranges (bot/eval/ONE-RAISE-SOURCES.md).
@@ -217,6 +218,7 @@ export function aloneIn(line, n = 6, stack = 100) {
   const deep = Math.min(has(me), Math.max(...Array.from({ length: n }, (_, i) => i).filter((i) => i !== me && !out.has(i)).map(has)));
   if (deep <= 65 || deep > 140) return "depth";
   if (n === 2) return "two";
+  if (tsolverPre() && standardLine(line, n, 100)) return "uneven"; // the line has grades, with 100 big blinds in front of everybody
   const first = line.findIndex((t) => t !== "f");
   const early = (i) => i < n - 6; // a seat that a table of six does not have
   if (first < 0) return me === n - 2 ? "small" : n < 6 ? "few" : early(me) ? "early" : null;
@@ -227,10 +229,10 @@ export function aloneIn(line, n = 6, stack = 100) {
 const WHERE = {
   depth: "With stacks much shorter or deeper than 100 big blinds", two: "At a table of two before the flop", small: "For the small blind when everybody folds to it", blinds: "Blind against blind before the flop",
   three: "Against this 3-bet before the flop", cold: "With a raise and a 3-bet in front of you", four: "After a 4-bet before the flop",
-  one: "Against a raise when you are not in the big blind", big: "Against a raise to more than 3.5 big blinds", few: "At a table of three to five before the flop", early: "With one of the first seats of a big table in the hand", apart: "With this hand in this spot", size: "Against a raise to another size than 2.5 big blinds", chart: "In this spot before the flop", nocall: "With this seat against a raise",
+  one: "Against a raise when you are not in the big blind", big: "Against a raise to more than 3.5 big blinds", few: "At a table of three to five before the flop", early: "With one of the first seats of a big table in the hand", apart: "With this hand in this spot", uneven: "With stacks other than 100 big blinds each", size: "Against a raise to another size than 2.5 big blinds", chart: "In this spot before the flop", nocall: "With this seat against a raise",
 };
 /** Said where such a decision is shown, before "so this does not count", and on a drill that is closed. */
-export const aloneSay = (kind) => kind === "nocall" ? "The chart we grade by has no call for this seat. So it does not say that calling is wrong, and some of its 3-bets may only be there because it cannot call. So nothing is graded here." : kind === "chart" ? "We do not grade this spot before the flop. Take the chart as a guide." : `${WHERE[kind]}, our charts are only a rough guide. ${kind === "few" || kind === "early" ? "They have not been checked there yet" : kind === "apart" ? "Our own checks of it do not agree" : kind === "size" ? "The chart we grade by has no answer for it" : "Trained again, our solver often answers differently"}. So nothing is graded here.`;
+export const aloneSay = (kind) => kind === "nocall" ? "The chart we grade by has no call for this seat. So it does not say that calling is wrong, and some of its 3-bets may only be there because it cannot call. So nothing is graded here." : kind === "chart" ? "We do not grade this spot before the flop. Take the chart as a guide." : `${WHERE[kind]}, our charts are only a rough guide. ${kind === "few" || kind === "early" ? "They have not been checked there yet" : kind === "apart" ? "Our own checks of it do not agree" : kind === "size" ? "The chart we grade by has no answer for it" : kind === "uneven" ? "The chart we grade by has no answer for them" : "Trained again, our solver often answers differently"}. So nothing is graded here.`;
 export const aloneShort = (kind) => kind === "nocall" ? "The chart has no call for this seat, so this" : kind === "chart" ? "We do not grade this spot, so this" : `${WHERE[kind]} our charts are only a rough guide, so this`;
 export const aloneShut = (kind) => `Closed for now. ${WHERE[kind]}, we do not know the right play well enough to grade yours.`;
 /** Drills before the flop of nothing but such hands. They stay for their names and their old answers; for each, why it is closed. */

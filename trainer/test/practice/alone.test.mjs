@@ -1,5 +1,6 @@
 // Before the flop, the kinds whose grades rested on our chart alone have none: small blind first in, blind against blind, other 3-bets, 4-bets, a cold answer to a 3-bet, a table of two, stacks far from 100 bb (bot/eval/PREFLOP-ALONE.md).
 // And what is measured or agreed on keeps its grade.   node --test trainer/test/practice/alone.test.mjs
+import "../core/own-chart.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 globalThis.pokeyAllSpots = true; // also for who asks for every kind of spot
@@ -118,7 +119,7 @@ test("the drills of such hands are closed and say why; the others deal none of t
   assert.equal(shut({ stacks: [20, 40] }), T.aloneShut("depth"));
   assert.deepEqual(D.validateSpec({ name: "x", street: "preflop", stacks: [100, 40] }).spec.stacks, [100]);
 });
-test("at seven and eight seats the six seats that have grades are still dealt, and no other", async () => {
+test("at seven and eight seats only seats that have grades are dealt (by our own charts most are CO and BTN; TSolver's: standard.test.mjs)", async () => {
   const was = globalThis.pokeyAllSpots;
   try {
     for (const all of [true, false]) for (const seats of [7, 8]) {
@@ -131,7 +132,7 @@ test("at seven and eight seats the six seats that have grades are still dealt, a
         assert.ok(x.acts.some((_, i) => M.counts(M.grade(x, i))), x.key);
         seen.add(x.seats[x.hero.seat].name);
       }
-      assert.ok(seen.size >= 3 && ![...seen].some((s) => ["SB", ...M.SEATS[seats].slice(2, seats - 4)].includes(s)), [...seen].join());
+      assert.ok(seen.size >= 2 && ![...seen].some((s) => ["SB", ...M.SEATS[seats].slice(2, seats - 4)].includes(s)), [...seen].join());
     }
   } finally { globalThis.pokeyAllSpots = was; }
 });

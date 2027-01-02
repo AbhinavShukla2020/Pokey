@@ -26,6 +26,7 @@ import { actions, follow, inChipsOf, money, says, stakesOf } from "./hand.js";
 import { rakeWords } from "./table-money.js";
 import { flopSteps, loadMore, planOf, ruled, sameAct, settled, treeOf } from "./own-flop.js";
 import { recordFor } from "./flop-job.js";
+import { tsolverPre } from "./trust.js";
 
 const CHART = 6; // the largest table the charts were made for, until a bigger one shows up in them
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -420,7 +421,7 @@ export const OWN_SAY = "From the flop this device solved for your hand. It is ro
 function exactness(x) {
   if (x.state === "wait") return "Not solved yet.";
   if (x.state === "none") return x.why;
-  if (x.from === "chart") return "From the preflop charts. They come from self-play, so read 60% as mostly.";
+  if (x.from === "chart") return tsolverPre() ? "From the preflop charts. Read 60% as mostly." : "From the preflop charts. They come from self-play, so read 60% as mostly.";
   if (x.from === "own") return `${OWN_SAY}${x.hint ? " This decision has no grade." : ""}`;
   if (x.hint) return HINT_SAY;
   if (x.from === "library") return `From a stored flop, ${within(x.exploit)} for its bet sizes.`;

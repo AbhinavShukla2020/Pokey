@@ -142,7 +142,23 @@ test("a false sentence before the flop is found", async () => {
   assert.equal(ok("Suited cards are lucky."), false);
 });
 
-test("the hand next to it: said where the charts are sure of both, and a wrong neighbour is found", async () => {
+test("the hand next to it by TSolver's chart: what is said of it holds in the file", async () => {
+  const { lineSay } = await load("plain.js");
+  let n = 0;
+  for (const line of ["f", "f f", "f f f"]) for (const hole of ["Kh4h", "Kh3d", "Jh9d", "AhAd", "Ah9d", "Qh8h", "Kh9d", "Th7h"]) {
+    const d = await decision(`pf|${line}`, hole);
+    await drills.rangeEquity(d);
+    if (!lineSay(d)) continue;
+    n++;
+    const t = await preTruth(d);
+    assert.equal(plainPre({ text: lineSay(d), tip: "" }, t, d, model.mainOf(d))[0].ok, true, `${line} ${hole}: ${lineSay(d)}`);
+  }
+  assert.ok(n >= 8, `${n}`);
+});
+
+test("the hand next to it: said where the charts are sure of both, and a wrong neighbour is found", async (t) => {
+  globalThis.pokeyTsolver = "off"; // by our own charts, whose measurements this is about
+  t.after(() => delete globalThis.pokeyTsolver);
   const { lineSay } = await load("plain.js");
   const at = async (key, hole) => { const d = await decision(key, hole); await drills.rangeEquity(d); return d; };
   const cases = [["pf|f f f|100", "Kh4h", /^Being suited makes the difference: K4o is a fold here\.$/], ["pf|f|100", "Kh3d", /^Offsuit kings are clearly worth raising here from KTo up\.$/], ["pf|f|100", "Jh9d", /^Even JTo is only close here\.$/], ["pf|f|100", "AhAd", /^$/]];
@@ -180,7 +196,7 @@ test("a wrong choice is answered, a right one is not told off", async () => {
   const d = await decision("pf|f f f|100", "AhAd");
   await drills.rangeEquity(d);
   const [f, r] = ["f", "r"].map((k) => d.acts.findIndex((a) => a.t === k));
-  assert.match(why(d, f).plain.text, /^Folding is a big mistake here\. If you folded for fear of a better hand: /);
+  assert.match(why(d, f).plain.text, /^Folding is a mistake here\. If you folded for fear of a better hand: /);
   assert.doesNotMatch(why(d, r).plain.text, /Folding|feels safe/);
   let wrong = 0;
   for (const { d, t } of all.filter((x) => !seldom(x.d))) for (const i of d.acts.keys()) {

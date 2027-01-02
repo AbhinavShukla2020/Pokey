@@ -89,5 +89,5 @@ test("the tutor is told whose chart it is, and that nothing answers the open", a
   const ctx = { place: { line: [], players: 8, stack: 100 } };
   assert.match(P.crowdSay(await P.findSpot(ctx, {})), /^TSolver's chart, not ours/);
   await assert.rejects(P.findSpot(ctx, { then: "raise" }), (e) => e instanceof P.Gone && e.message === X.NO_CHART);
-  assert.equal(P.crowdSay(await P.findSpot({ place: { line: ["f", "f"], players: 8, stack: 100 } }, {})), "");
+  assert.match(P.crowdSay(await P.findSpot({ place: { line: ["f", "f"], players: 8, stack: 100 } }, {})), /^Chart: TSolver, six players/); // two folds on it is the chart of six
 });

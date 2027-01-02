@@ -12,7 +12,7 @@ import { bb, sum } from "./util.js";
 import { GRADES, counts, order } from "./model.js";
 import { bigNow } from "./seats.js";
 import { sizedFor } from "./size-mark.js";
-import { lateBack } from "./trust.js";
+import { lateBack, tsolverPre } from "./trust.js";
 import { alive, inBB, token } from "./dealer.js";
 
 const judged = (x) => x.state === "graded" && !x.hint && counts(x.grade);
@@ -98,7 +98,7 @@ export const EARLY = "Not judged: one of the first two seats is in this hand, an
 /** How a session went, the money apart from the play. `t` are the totals of the table (play.js), k the luck of so many hands (playbot.luck). */
 export function sessionOf(t, k, { gain = (x) => `${bb(x)} bb`, cost = gain } = {}) {
   const by = t.by || {};
-  const off = (by.inaccuracy || 0) + (by.mistake || 0) + (by.blunder || 0);
+  const off = (by.slip || 0) + (by.inaccuracy || 0) + (by.mistake || 0) + (by.blunder || 0);
   const right = t.graded - off;
   const money = [t.won > 0 ? "You won" : t.won < 0 ? "You lost" : "You broke even", t.won ? ` ${gain(Math.abs(t.won))}` : "", ` over ${s(t.hands, "hand")}. `,
     t.hands < 100 ? "Over so few hands that is nearly all luck, good or bad." : k && Math.abs(k.rate) <= k.swing ? "Luck alone moves a sample this size by more than that, so it proves nothing yet." : "That is more than luck alone usually explains."].join("");
@@ -114,7 +114,7 @@ export function sessionOf(t, k, { gain = (x) => `${bb(x)} bb`, cost = gain } = {
 }
 
 /** Once for the whole session, and not on every hand: why some decisions have no grade. */
-export const leftSay = (t) => `${s(t.ungraded, "decision")} got no grade. ${[t.rough && `Before the flop we grade opening raises from any seat but the small blind, and the big blind against one usual raise, with six or more players and about 100 big blinds each. Elsewhere our charts are only a rough guide.`, !(t.rough >= t.ungraded) && (lateBack() ? `${t.rough ? "After it, turns" : "Turns"}, rivers and many flops get no grade while we check those again.` : t.rough ? "For the rest we have no exact answer." : "We have no exact answer there.")].filter(Boolean).join(" ")}`;
+export const leftSay = (t) => `${s(t.ungraded, "decision")} got no grade. ${[t.rough && (tsolverPre() ? "Before the flop we grade opening raises from any seat but the small blind, the button and the big blind against one raise to 2.5 big blinds, and the raiser against a usual 3-bet from these two, with six or more players and 100 big blinds each. Elsewhere our charts are only a rough guide." : `Before the flop we grade opening raises from any seat but the small blind, and the big blind against one usual raise, with six or more players and about 100 big blinds each. Elsewhere our charts are only a rough guide.`), !(t.rough >= t.ungraded) && (lateBack() ? `${t.rough ? "After it, turns" : "Turns"}, rivers and many flops get no grade while we check those again.` : t.rough ? "For the rest we have no exact answer." : "We have no exact answer there.")].filter(Boolean).join(" ")}`;
 
 /* ---------- My hands ---------- */
 

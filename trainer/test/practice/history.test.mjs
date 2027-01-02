@@ -6,14 +6,15 @@ import { install, stopWorkers } from "../core/shim.mjs";
 install();
 after(stopWorkers);
 const { replay, withAnswer } = await import("../../web/js/drills.js");
-const { grade } = await import("../../web/js/model.js");
+const { grade, unsureSay } = await import("../../web/js/model.js");
 const a = { t: 1, k: "pf|", d: "play", s: 0, c: [51, 47], b: [], p: "UTG", a: 2, acts: ["f", "r2.5", "c1"], f: [0, 100, 0], e: null, g: "mistake", l: null, pot: 1.5, n: "UTG before the flop" };
 
-test("a limp at the table stays a limp, and the grade stays what it was", async () => {
+test("a limp at the table stays a limp, and TSolver's chart, which has none, gives it no verdict", async () => {
   const d = withAnswer(await replay(a), a);
   assert.equal(d.acts[d.did].t, "c");
   assert.equal(d.freq[d.did], 0);
-  assert.equal(grade(d, d.did).grade, a.g);
+  assert.equal(grade(d, d.did).grade, "unsure");
+  assert.equal(grade(d, d.did).gap, "none");
 });
 test("the action is found by what it was, not by its place", async () => {
   const b = { ...a, a: 0, acts: ["r2.5", "f"], f: [100, 0], g: "best" };
@@ -27,7 +28,7 @@ test("a 3-bet whose size the solver has changed is still that raise, and a grade
   const { decisionFacts } = await import("../../web/js/tutor-facts.js");
   const line = "pf|f f f r2.5 f";
   const now = (await replay({ ...a, k: line, c: [51, 47], p: "BB" })).acts.find((x) => x.t === "r").to;
-  for (const to of [10, 12.5]) {
+  for (const to of [11, 9.5, 12.5]) {
     const b = { ...a, k: line, c: [51, 46], p: "BB", a: 2, acts: ["f", "c2.5", "r" + to], f: [0, 0, 100], g: "best" };
     const d = withAnswer(await replay(b), b);
     assert.equal(d.acts.length, 3);
@@ -35,9 +36,16 @@ test("a 3-bet whose size the solver has changed is still that raise, and a grade
     assert.equal(!!d.note, to !== now);
   }
   const wrong = { ...a, k: line, c: [20, 1], p: "BB", a: 2, acts: ["f", "c2.5", "r10"], f: [0, 0, 100], g: "best" }; // 7 2 offsuit
-  const d = withAnswer(await replay(wrong), wrong);
-  assert.equal(d.then, "best");
-  assert.match(decisionFacts(d, d.did).join(" "), /was graded Best/);
+  // By another chart than the one of that day it is not judged anew: it is left out, and why is said.
+  const { goneGrade, noLonger } = await import("../../web/js/guessed-answers.js");
+  assert.equal(withAnswer(await replay(wrong), wrong).then, undefined);
+  assert.ok(noLonger(wrong));
+  assert.match(unsureSay(goneGrade(wrong)), /^We now grade by another chart before the flop, and it says something else here/);
+  // Where both say that it was wrong, or right, the answer keeps its grade, and a finer step that no longer fits is named.
+  const finer = { ...wrong, g: "blunder" };
+  const d = withAnswer(await replay(finer), finer);
+  assert.equal(d.then, "blunder");
+  assert.match(decisionFacts(d, d.did).join(" "), /was graded Blunder/);
   // An all-in is never taken for a raise.
   const jam = { ...a, k: "pf|r2 f f f|20", c: [51, 47], p: "SB", a: 2, acts: ["f", "c2", "r16.5"], f: [0, 0, 100], g: "best" };
   const j = withAnswer(await replay(jam), jam);

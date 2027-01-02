@@ -16,9 +16,9 @@ import { playersOf } from "./crowd.js";
 
 const DAY = 864e5;
 /** Grades that say something went wrong, mildest first. Uncertain, close and ungraded decisions are none of them. */
-export const WRONG = ["inaccuracy", "mistake", "blunder"];
+export const WRONG = ["slip", "inaccuracy", "mistake", "blunder"];
 const isWrong = (d) => WRONG.includes(d.grade);
-const RANK = { best: 0, good: 0, inaccuracy: 1, mistake: 2, blunder: 3 };
+const RANK = { best: 0, good: 0, slip: 0.5, inaccuracy: 1, mistake: 2, blunder: 3 };
 const rankOf = (d) => (d.anySize ? 0 : RANK[d.grade] ?? -1); // `anySize`: the bet was right, only its size cannot be judged
 
 /** Everything that can be asked for: {k, name, options: [[value, words, words in the summary]]}. */
@@ -29,7 +29,7 @@ export const PARTS = [
   { k: "saw", name: "Players on the flop", options: [[2, "Two"], [3, "Three"], [4, "Four or more"], [0, "No flop"]].map(([k, t]) => [k, t, k ? `${t} on the flop` : t]) },
   { k: "table", name: "Players at the table", options: [["2", "Two"], ["3-5", "3 to 5"], ["6", "Six"], ["7-8", "7 or 8"]].map(([k, t]) => [k, t, `${t} at the table`]) },
   { k: "reached", name: "How far you went", options: STREETS.map((t, s) => [s, t, s ? `To the ${t.toLowerCase()}` : "Over before the flop"]) },
-  { k: "grade", name: "How you played it", options: [["right", "Like the solver"], ["inaccuracy", "Inaccuracy"], ["mistake", "Mistake"], ["blunder", "Blunder"], ["close", "Close or uncertain"], ["none", "Not graded"]].map((x) => [...x, x[1]]) },
+  { k: "grade", name: "How you played it", options: [["right", "Like the solver"], ["slip", "Small slip"], ["inaccuracy", "Inaccuracy"], ["mistake", "Mistake"], ["blunder", "Blunder"], ["close", "Close or uncertain"], ["none", "Not graded"]].map((x) => [...x, x[1]]) },
   { k: "wrong", name: "Where it went wrong", options: STREETS.map((t, s) => [s, t, `Wrong ${s ? `on the ${t.toLowerCase()}` : "before the flop"}`]) },
   { k: "flop", name: "Flop", options: [["rainbow", "Three suits"], ["two", "Two suits"], ["one", "One suit"], ["paired", "Paired"], ["unpaired", "Not paired"], ["linked", "Connected"], ["A", "Ace high"], ["K", "King high"], ["QJ", "Queen or jack high"], ["low", "Ten high or lower"]].map(([k, t]) => [k, t, k === "linked" || k === "paired" ? t + " flop" : k === "unpaired" ? "Unpaired flop" : k.length > 2 && k !== "low" ? `${t} on the flop` : t]) },
   { k: "kind", name: "Kind of starting hand", options: [["pair", "Pairs"], ["ace", "Suited aces"], ["acex", "Offsuit aces"], ["broad", "Broadways"], ["conn", "Suited connectors"], ["other", "Others"]].map(([k, t]) => [k, t, k === "other" ? "Other starting hands" : t]) },

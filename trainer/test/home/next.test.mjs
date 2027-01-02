@@ -78,8 +78,8 @@ test("today's session always holds the week's focus, and says so", () => {
     assert.match(p.why[0].text, /^This week's focus\./);
   }
   // A week that was given to a drill before it was closed: nothing of it, and no word that it is in there.
-  const p = planDay({ ...pr, focus: "vs-open" }, [], D.DRILLS.filter((d) => !d.off), []);
-  assert.ok(!p.todo.some((x) => x.id === "vs-open") && !p.why.some((w) => /week's focus/.test(w.text)) && p.todo.length > 10);
+  const p = planDay({ ...pr, focus: "big-opens" }, [], D.DRILLS.filter((d) => !d.off), []);
+  assert.ok(!p.todo.some((x) => x.id === "big-opens") && !p.why.some((w) => /week's focus/.test(w.text)) && p.todo.length > 10);
 });
 test("starting check: levels, missed drills, and spots that exist", () => {
   assert.deepEqual([0, 4, 5, 6, 7, 8].map(K.levelOf), [1, 1, 2, 2, 3, 3]);

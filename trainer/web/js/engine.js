@@ -175,7 +175,8 @@ export async function sizeDoubt(line, opt = {}, ask = preflop) {
     const to = /^r\d/.test(line[i]) ? parseFloat(line[i].slice(1)) : 0;
     if (!to) continue;
     const at = line.slice(0, i);
-    const known = (await Promise.all([ask(at, opt), ask(at, { ...opt, big: true })])).flatMap((pf) => (pf.acts || []).filter((a) => a.t === "r").map((a) => a.to));
+    const own = async (o) => { const pf = await ask(at, o); return pf.standard ? chartPreflop(at, o) : pf; }; // what our charts know: the chart of tsolver.js puts its own sizes in their place
+    const known = (await Promise.all([own(opt), own({ ...opt, big: true })])).flatMap((pf) => (pf.acts || []).filter((a) => a.t === "r").map((a) => a.to));
     const near = known.sort((a, b) => Math.abs(Math.log(a / to)) - Math.abs(Math.log(b / to)))[0];
     if (near && Math.abs(Math.log(near / to)) > 0.25) out.push([to, near]);
   }

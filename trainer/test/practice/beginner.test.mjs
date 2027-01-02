@@ -21,7 +21,7 @@ store.status.state = "local";
 
 let t = 1;
 /** Answers as Practice stores them. */
-const play = (l, more) => store.put("sessions", `s${t}`, { start: t, drill: "endless", mode: "endless", hands: l.map(([st, g]) => ({ t: t++, d: "open", s: 0, c: [1, 2], b: [], a: 0, acts: ["f", "r2.5"], f: [100, 0], k: "pf|", p: "UTG", g, ...(st && { st }), ...more })) });
+const play = (l, more) => store.put("sessions", `s${t}`, { start: t, drill: "endless", mode: "endless", hands: l.map(([st, g]) => ({ t: t++, d: "open", s: 0, c: [0, 21], b: [], a: g === "best" || g === "unsure" ? 0 : 1, acts: ["f", "r2.5"], f: [100, 0], k: "pf|", p: "UTG", g, ...(st && { st }), ...more })) });
 const wipe = () => { for (const k of ["sessions", "cards", "meta"]) for (const x of store.all(k)) store.remove(k, x.id); };
 beforeEach(wipe);
 const right = (n, st = 1) => Array(n).fill([st, "best"]);

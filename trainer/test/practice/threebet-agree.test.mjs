@@ -147,7 +147,7 @@ test("the file is plain: nothing in it looks encoded", async () => {
 });
 test("without verdicts nothing changes: no file, an empty one, the one that ships while it is empty", () => {
   fs.writeFileSync(path.join(dir, "empty.json"), "{}");
-  const usual = ["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"];
+  const usual = ["open", "bb-defend", "vs-open", "vs-3bet", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"];
   for (const mode of ["sure", "all"]) {
     const l = ["missing.json", "empty.json"].map((f) => page(0, mode, path.join(dir, f)));
     assert.deepEqual(l[0], l[1]);

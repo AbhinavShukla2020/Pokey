@@ -4,7 +4,7 @@
 import { gradeAnswer, gradeStored } from "./size-mark.js";
 import * as store from "./store.js";
 import { inWords, tiedBy } from "./close-opens.js";
-import { GRADES, attempt, counts, readAct } from "./model.js";
+import { grade, GRADES, attempt, counts, readAct } from "./model.js";
 import { UNGRADED, alone, goneGrade, lateGone, noLonger, several } from "./guessed-answers.js";
 import { replay, withAnswer } from "./drills.js";
 
@@ -13,7 +13,7 @@ const at = (mode) => (mode === "daily" ? "practice-open-day" : "practice-open");
 const KEPT = ["item", "card", "again", "hard", "proxy", "rough", "wide", "step", "picked", "turn", "before", "moved"]; // what replay() cannot know
 
 /** Whether none of its plays has a grade: in a close hand one can be without while another has one. */
-const noneGraded = (d) => d.acts.every((_, i) => noLonger(attempt(d, i)));
+const noneGraded = (d) => d.acts.every((_, i) => noLonger(attempt(d, i)) || (!d.street && !counts(grade(d, i))));
 /** Remember the run `o` ({mode, drill, everything, focus, since, date, title, count, streak, ids}) with the decision or range question on screen, or null between two. */
 export function keepOpen(o, d) {
   const x = d?.kind === "question" ? d.d : d;

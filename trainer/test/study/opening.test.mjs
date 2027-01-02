@@ -1,5 +1,6 @@
 // "Opening hands on one page": every hand of every seat against the chart and the measurements it is sorted by, at six, seven and eight players.
 //   node --test trainer/test/study/opening.test.mjs
+import "../core/own-chart.mjs";
 import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";

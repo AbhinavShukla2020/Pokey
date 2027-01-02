@@ -1,4 +1,5 @@
 // "Play the hand out" in pots with a 3-bet: before the flop, then the flop, and there it ends. Nothing is solved.   node --test test/practice/whole-threebet.test.mjs
+import "../core/own-chart.mjs"; // pots after a 3-bet to 10 by our chart: TSolver's goes to 11 and 8.5, and those pots have no stored flops
 import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";

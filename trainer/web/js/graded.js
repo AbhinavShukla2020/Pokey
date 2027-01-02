@@ -55,7 +55,7 @@ export function gradedLists() {
       off && [`${cap(off)}, with two players`, "We solved them again with other good starting ranges, and about 4 in 100 grades changed. We allow 1.5. They come back when they pass."],
       spots.length > 0 && [`Before the flop: ${list(spots)}`, "We trained our solver again or asked others, and 4 to 9 in 100 grades changed."],
       big && ["Before the flop: the big blind against a raise of more than 3.5 big blinds", "The same test, and more than 6 in 100 changed."],
-      [`Before the flop: a table of two${few ? " to five" : ""}, the first seats of a table of seven or eight, and stacks far from 100 big blinds`, "Not checked well enough. Under about 65 or over 140 big blinds our charts are only a rough guide."],
+      [`Before the flop: a table of two${few ? " to five" : ""}, the first seats of a table of seven or eight, and ${tsolverPre() ? "stacks other than 100 big blinds each" : "stacks far from 100 big blinds"}`, `${tsolverPre() ? "The chart we grade by has no answer for them" : "Not checked well enough"}. Under about 65 or over 140 big blinds our charts are only a rough guide.`],
       tsolverPre() ? ["Before the flop: a raise to another size than 2.5 big blinds", "The chart has no answers for it. Study shows our own there."]
       : ["Before the flop: the big blind against a small raise of another size, such as 2.2 or 3.5 big blinds", `We checked the answers to ${list(CHECKED_RAISES).replace(" or ", " and ")} only.`],
       bad.length > 0 && [`The flop after a raise from ${list(bad)}`, "With other good starting ranges slightly too many grades changed. They come back when they pass."],
@@ -71,7 +71,7 @@ export function gradedPage() {
   const items = (l) => h("ul", l.map(([a, b]) => h("li", h("b", `${a}. `), b)));
   return h("article.lesson",
     h("header", h("h1", "What gets a grade"), h("p.soft", "And what does not, and why")),
-    h("p", "A wrong grade teaches you a wrong habit. So we grade only what we checked, and say here how well. Everything else you see without a verdict."),
+    h("p", `A wrong grade teaches you a wrong habit. So ${tsolverPre() ? "after the flop we grade only what we checked, and before it we go by one chart that we trust but did not check" : "we grade only what we checked, and say here how well"}. Everything else you see without a verdict.`),
     h("h2", "Graded today"), items(yes),
     h("h2", "Graded only if you ask for it"), h("p", "These are rougher, so Practice leaves them out until you turn on Every kind of spot in Settings."), h("ul", more.map((t) => h("li", t))),
     h("h2", "Not graded"), items(no),

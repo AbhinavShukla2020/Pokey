@@ -16,7 +16,7 @@ import { aloneOf, deepSay, fair, gradedOthers, isHint, HINT_SAY, isShut, shutSay
 import { lookOf } from "./habits.js";
 import { STAY, WORTH, because, helps, rulesFor } from "./because.js";
 import { becausePre, beside, standardMix } from "./preflop-why.js";
-import { standing } from "./tsolver.js";
+import { RULE, standing } from "./tsolver.js";
 import { modelLimper } from "./tutor-facts.js";
 import { told } from "./told.js";
 import { sizeMark, sizeWhy } from "./size-mark.js";
@@ -1985,13 +1985,18 @@ function pre(d, i, opt) {
 }
 const FAIR = /(?:On the price alone you could call, but|You get a fair price, but|The price is not the problem:) ([^.]*\.)/;
 const THOUGHT = /(?:^|\. )(If you (?:called|folded|raised|checked) [^:]*: .*\.)$/;
+/** Why the chart of tsolver.js gives this play no verdict (`gap` of grade()). */
+export const gapWhy = (gap) => ({ between: "Too seldom to call this right, and too often to call it wrong", apart: "Another good chart answers this hand differently, so this is neither right nor wrong", ours: "By our own count this play is no worse, so it is neither right nor wrong", jam: "It raises to a smaller size and does not say what an all-in gives up, so going all-in is neither right nor wrong", jams: "It goes all-in too seldom to call that right, and too often to call it wrong" })[gap] ?? "For this play it has no answer, so it is neither right nor wrong";
 /** By the chart of tsolver.js: what it does, where there is no more to say than that: no verdict on this play, or more than one is right. Else null. */
 function standardSay(d, i, opt) {
   if (!tsolverPre() || !standing(d)?.at.graded) return null;
   const g = grade(d, i, opt);
-  const so = { between: "Too seldom to call this right, and too often to call it wrong", apart: "Another good chart answers this hand differently, so this is neither right nor wrong", ours: "By our own count this play is no worse, so it is neither right nor wrong" }[g.gap];
-  if (g.gap) return { text: `Not sure. ${standardMix(d)}. ${so ?? "For this play it has no answer, so it is neither right nor wrong"}.`, tip: "", code: "noise" };
-  return g.also ? { text: `More than one play is right here, so either is fine. ${standardMix(d)}.`, tip: "", code: "standard" } : null;
+  if (g.gap) return { text: `Not sure. ${standardMix(d, opt?.simple)}. ${gapWhy(g.gap)}.`, tip: "", code: "noise" };
+  // The play is right, and another that the chart makes often has no verdict: then nothing may argue against that one.
+  const { at, k } = standing(d);
+  const often = at.kinds.filter((y) => y !== kindOf(d.acts[i]) && at.mix(k, y) >= RULE.right);
+  if (counts(g) && g.score === 100 && !g.also && often.length) return { text: `${cap(ing(d.acts[i]))} is right here. ${standardMix(d, opt?.simple)}. Whether ${often.map((y) => ING[y]).join(" or ")} is as good is not sure: another good chart answers this hand differently.`, tip: "", code: "standard" };
+  return g.also ? { text: `More than one play is right here, so either is fine. ${standardMix(d, opt?.simple)}.`, tip: "", code: "standard" } : null;
 }
 function preWords(d, i, opt) {
   const std = standardSay(d, i, opt);
@@ -2105,7 +2110,7 @@ function preWords(d, i, opt) {
   const raised2 = kindOf(d.acts[i]) !== "fold" && / A raise would leave/.test(x.lead) ? against(d, m, goOn, "If you raise and get called") : "";
   const blind = d.seats[d.hero.seat].name === "BB" && m.raises === 1;
   return out(join([who,
-    good ? `${hand} ${who || !m.foe ? "holds its own against that" : `wins at least as often as it loses against ${m.foe}'s raise`}, so a fold would give up too much.` : blind && o?.bb && (o.turned || needsPlay(o) || openEnd(d, i)) ? `Your blind is already in, so the call is cheap, and ${hand} wins often enough for it.` /* more is to be said below */ : blind ? `Your blind is already in, so the call is cheap: ${lower(priced(d))}, and ${hand} does.` : `${priced(d)}, and ${hand} does.`,
+    good ? `${hand} ${who || !m.foe ? "holds its own against that" : `wins at least as often as it loses against ${m.foe}'s ${m.raises > 1 ? "reraise" : "raise"}`}, so a fold would give up too much.` : blind && o?.bb && (o.turned || needsPlay(o) || openEnd(d, i)) ? `Your blind is already in, so the call is cheap, and ${hand} wins often enough for it.` /* more is to be said below */ : blind ? `Your blind is already in, so the call is cheap: ${lower(priced(d))}, and ${hand} does.` : `${priced(d)}, and ${hand} does.`,
     needsPlay(o) ? `${makes ? `It ${makes}, but the` : "The"} call only pays if you play well after the flop.` : (o?.bb && (makes || line) && kindOf(d.acts[i]) === "fold") || !raised2 ? line || (makes && `And ${hand} ${makes}.`) : raised2]), o?.bb && o.how !== "clear" ? PRE_RULES.call.slice(0, 1) : PRE_RULES.call);
 }
 /** What the raiser throws away against a raise: all it holds, without what goes on. `on` is weighted by its own total, so it is brought back to the same scale first. */
@@ -2125,7 +2130,8 @@ export function plain(d, i, opt = {}) {
   const p = answer(d, i, opt);
   // A rule that says only that there is none teaches nothing: then none is given, and the words above have said how it stands.
   if (p && d.street && EMPTY.test(p.tip)) p.tip = "";
-  const last = p && afterRight(d, i, { ...p, text: fits(shown(d, p.text)) }, opt, (j) => ideaOf(d, j), (said, main) => (d.street ? rest(d, d.meet, main, said) : restPre(main, said)), d.street ? stand(d, d.meet) : "");
+  // By the chart of tsolver.js, where another play may be as good: nothing is said against one of them.
+  const last = p && !d.street && p.code === "standard" ? p : p && afterRight(d, i, { ...p, text: fits(shown(d, p.text)) }, opt, (j) => ideaOf(d, j), (said, main) => (d.street ? rest(d, d.meet, main, said) : restPre(main, said)), d.street ? stand(d, d.meet) : "");
   return last && { ...last, text: shown(d, last.text) };
 }
 /** What goes from an answer too long for a phone, one sentence at a time and in this order: the other side of the sum, what holds for every hand, then remarks. Never the play, nor what an answer rests on. */

@@ -24,7 +24,7 @@ Set: `6max-100bb-a0-nl500`. Six seats, 100 bb, opens to 2.5 bb (SB 3), 3-bets to
 
 ## 2. The grade
 
-For every kind of play (fold, call, raise; an all-in is a raise; sizes are not judged), f = how often the chart makes it with this hand.
+For every kind of play (fold, call, raise; an all-in is a raise, but see below; sizes are not judged), f = how often the chart makes it with this hand.
 
 | f | |
 |---|---|
@@ -35,6 +35,7 @@ For every kind of play (fold, call, raise; an all-in is a raise; sizes are not j
 
 - **Our own values take a "wrong" away, and do nothing else**: where we have measured the play against the chart's favourite and it loses less than 0.05 bb, it is no mistake. They never make a play right or wrong by themselves.
 - **GTOpen takes grades away, only in spots where somebody may call** (big blind, button): a "right" that GTOpen makes under 15% of the time, a "wrong" that it makes 15% or more, and the whole hand if the two are 50 points or more apart in any play. Only names of hands go into the app, none of its numbers.
+- **An all-in is right only where the chart goes all-in itself** 15% of the time or more. Under that it has no verdict where raising is right: the chart raises to a smaller size and does not say what an all-in gives up. Where raising at all is wrong or open, an all-in is too. (Since 1 January 2027, late evening; before, it was graded as the raise.)
 - **A hand is a question** if it has a right play and a wrong one left.
 - **No cost in bb is told**: the page gives how often the chart does it. Score: right 100, wrong one fixed score ("mistake"), without "inaccuracy" or "blunder", since nobody knows the size of the loss.
 
@@ -181,7 +182,22 @@ Off, the grades, stored answers and deals of every hand on every line of the lis
 
 Faults found on the way and mended: the reasons counted how often the others fold by our own chart instead of this one; hands this chart mixes were said to be mixed by "our chart"; on Hard, when hands come round again, only those had before were marked, which gave them away.
 
+**The tests that had not been run, 1 January 2027, late evening**
+Seven test files failed after the switch, and a search for every other test that reads grades before the flop found more. Most held the answers of our old charts: those now have this chart's, or run with the switch off where their subject is our own chart (`test/core/own-chart.mjs`). These were faults of the page, and are mended:
+- A play without a verdict came with reasons for one side. Now only what the chart does and why there is no verdict.
+- Two right plays were headed "close", which the chart does not show. Now "Good, the chart does both". Beside each other, a wrong play and a right one were called "neither is a mistake".
+- A small slip was missing from the lists and counts after a hand, from the filter of own hands and from the order of mistakes.
+- The comparison of seats in Study got a list of hands the engine could not read, and stayed empty.
+- Players with other than 100 bb were told that the raise had the wrong size. The reason is the stacks ("uneven" in `aloneIn`).
+- A raise to this chart's own size was said to be read as another one.
+- An old answer whose grade is gone kept it on packed cards of the tutor, and a question whose plays have no grade was asked again.
+- Where the chart is shown without grades (small blind, blind against blind), the tutor spoke of "the solver", self-play and our training.
+- When the tutor looked up a hand at a table of seven or eight, the first seat counted as the first of six, so "not graded" was missing.
+
+"Which of two hands" asks nothing while this chart is on: its pairs need what a play earns, and the chart does not say that (`which-hand.js`).
+
 **Known and left**
+- Mistakes before the flop have no price in the list of leaks: the chart gives none.
 - HJ, CO and SB against a raise show "Call 0%", as the page has the button; the note over the chart says that the chart has no call.
 - The flops, and the pots in "Play the hand out", are still solved with our own ranges.
 - BTN against a raise and the 3-bets are chosen the old way, not by `choose.js`: always folding is right 83% of the time in the first, 49% in the second.

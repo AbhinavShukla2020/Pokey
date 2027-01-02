@@ -7,6 +7,9 @@
 import { h, pct } from "./util.js";
 import { agreed, deepOnes, kindOff, isHint, HINT_SAY, TELL, actLabel, counts, doubtful, grade, isAggro, kindOf, mainOf, margin, price, rangesSay, byRanges, slight, wrongLine } from "./model.js";
 import { prettyAll } from "./cards.js";
+import { CHART_SAY, byChart, onChart } from "./tsolver.js";
+import { standardMix } from "./preflop-why.js";
+import { gapWhy } from "./plain.js";
 import { reasons } from "./tutor-why.js";
 import { replies, roughOf } from "./tutor-crowd.js";
 import { roughness } from "./tutor-facts.js";
@@ -54,7 +57,7 @@ export async function sideBySide(d, i, j) {
   const names = two.map((k) => label(d, k));
   const rows = [];
   const put = (id, text, cells) => cells.some((x) => x !== null) && rows.push({ id, label: text, cells: cells.map((x) => x ?? "") });
-  put("freq", d.freq.words ? certainty(d) : d.marks ? "One of the two solutions does it" : "The solver does it", two.map((k) => saidShare(d.freq, k, share) || "worse"));
+  put("freq", d.freq.words ? certainty(d) : d.marks ? "One of the two solutions does it" : onChart(d) ? "The chart does it" : "The solver does it", two.map((k) => saidShare(d.freq, k, share) || "worse"));
   if (d.ev) put("ev", "Worth", two.map((k) => `${d.ev[k].toFixed(2).replace("-", "\u2212")} bb`));
   const facts = [];
   let what = "";
@@ -107,7 +110,7 @@ export async function sideBySide(d, i, j) {
     verdict = "The all-in comes out ahead, but it is for more than two and a half pots, and whether so big an all-in is right is not settled. So neither of the two is called right or wrong.";
   } else if (two.some((k) => doubtful(d, k))) {
     close = true;
-    verdict = isHint(d) ? `${HINT_SAY} Neither of the two is called right or wrong.` : kindOff(d) ? `${kindOff(d)} Neither of the two is called right or wrong.` : "The solver's own answer is in doubt here, so neither of the two is called right or wrong.";
+    verdict = isHint(d) ? `${HINT_SAY} Neither of the two is called right or wrong.` : kindOff(d) ? `${kindOff(d)} Neither of the two is called right or wrong.` : byChart(d) ? ((open) => `${standardMix(d)}. ${open.length < 2 ? `${cap(doing(d, two.find((k) => !open.includes(k))))} is ${grade(d, two.find((k) => !open.includes(k))).score === 100 ? "right" : "a mistake"}. About ${doing(d, open[0])} there is no verdict: ${low(gapWhy(grade(d, open[0]).gap))}.` : "Neither of the two is called right or wrong."}`)(two.filter((k) => doubtful(d, k))) : "The solver's own answer is in doubt here, so neither of the two is called right or wrong.";
   } else if (two.some((k) => unmeasured(d, k))) {
     close = true;
     verdict = two.map((k) => unmeasured(d, k)).find(Boolean);
@@ -129,6 +132,12 @@ export async function sideBySide(d, i, j) {
     const o = openOf(d);
     close = o?.how === "lean";
     verdict = o ? [openSay(o), turnedSay(o)].filter(Boolean).join(" ") : `${cap(doing(d, two[hi]))} is the better play here.`;
+  } else if (!d.ev && byChart(d)) {
+    const [a, b] = two.map((k) => grade(d, k));
+    close = a.score === 100 && b.score === 100;
+    const slip = [a, b].find((g) => g.slip);
+    const bad = two.filter((_, n) => [a, b][n].score < 100);
+    verdict = `${standardMix(d)}. ${close ? "Both are right" : bad.length === 2 ? "Both are wrong" : `${cap(doing(d, two.find((k) => !bad.includes(k))))} is right, ${doing(d, bad[0])} is ${slip ? `a small slip: by our own count it costs about ${slip.loss.toFixed(2)} bb` : "a mistake"}`}.${slip ? "" : " What the difference is worth the chart does not say."}`;
   } else if (!d.ev) {
     close = Math.min(d.freq[i], d.freq[j]) >= 0.15;
     const g = grade(d, two[lo]); // the grade under the answer names this cost, so it is known here too
@@ -153,7 +162,7 @@ export async function sideBySide(d, i, j) {
 /** How far the numbers can be trusted, for the player. */
 export const trustWords = (d) => [
   d.proxy ? `The numbers belong to ${prettyAll(d.proxy)}, the nearest hand the solver gets here with.` : "",
-  d.multi ? roughOf(d) : d.street ? `Two players, a few bet sizes, equity without later betting.` : `From the preflop charts, which come from self-play${d.ev ? "; the values are estimates" : ""}.`,
+  d.multi ? roughOf(d) : d.street ? `Two players, a few bet sizes, equity without later betting.` : onChart(d) ? CHART_SAY : `From the preflop charts, which come from self-play${d.ev ? "; the values are estimates" : ""}.`,
   d.multi ? "" : roughness(d),
 ].filter(Boolean).join(" ");
 
@@ -170,7 +179,7 @@ export async function choicesCard(a, ctx) {
   const best = mainOf(d);
   // A bet can be the main play though each single size is rarer than a check: then the sizes are counted together.
   const all = d.acts.reduce((n, x, k) => n + (isAggro(x) ? d.freq[k] : 0), 0);
-  const tag = (k) => (k === mine ? "Your choice" : k !== best ? "The other choice" : d.freq[k] < Math.max(...d.freq) ? `All sizes together ${share(all)}` : "The solver's main play");
+  const tag = (k) => (k === mine ? "Your choice" : k !== best ? "The other choice" : d.freq[k] < Math.max(...d.freq) ? `All sizes together ${share(all)}` : byChart(d) ? "The chart's main play" : "The solver's main play");
   const trust = trustWords(d);
   return {
     say: `${s.names[0]} beside ${s.names[1]}. ${s.rows.map((r) => `${r.label}: ${r.cells[0] || "-"} and ${r.cells[1] || "-"}`).join("; ")}. ${s.verdict}${s.what ? " " + s.what : ""}${s.reason ? " " + s.reason : ""} ${trust}`,

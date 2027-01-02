@@ -5,6 +5,8 @@ import { h, bb, pct } from "./util.js";
 import { checked, inWords, mixSaid, nearly, openOf, tiedBy, turnedSay } from "./close-opens.js";
 import { never } from "./honest.js";
 import { agreed, voted, deepOnes, isHint, openKept, STREETS, actColor, actLabel, attempt, betterName, betterThan, counts, doubtful, GRADES, grade, kindOf, labelOf, isAggro, markOf, readAct, readPreKey, toneOf, unsureSay } from "./model.js";
+import { CHART_SAY, byChart, onChart } from "./tsolver.js";
+import { tsolverPre } from "./trust.js";
 import { combo, prettyAll, read } from "./cards.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
@@ -68,7 +70,9 @@ export const told = (q) => inWords(thin(q), q.fr);
 /** Enough of a decision for grade() and labels. */
 export const thin = (q) => ({ ...(q.av && { av: 1 }), ...(q.sa && { sa: q.sa }), ...(q.s > 1 && q.acts.includes("f") && { faced: true }), un: lostRivers(q).length ? [...(q.un || []), ...lostRivers(q)] : q.un, ...(q.mk && { marks: marksOf(q) }), ...(hinted(q) && { hint: true }), freq: q.fr, ev: q.ev || null, ...(q.dp && { deep: q.dp }), ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, view: { source: q.src, ...(q.cu && { close: q.cu, wrong: q.wr, lead: q.ld }) }, key: q.k, hero: { cards: q.c }, ...(q.opened && { opened: q.opened }), acts: q.acts.map(readAct) });
 /** A stored answer keeps the grade it was given; its rounded shares could tip a close one over. One from a street that is not graded any more loses it. */
-export const gradeOf = (q, i) => (q.mk ? grade(thin(q), i) : noLonger(q) ? { ...goneGrade(q), ...(hinted(q) && { hint: true }), ...(shut(q) && { shut: true }) } : q.was && q.was.a === i && GRADES[q.was.g] && !lostRiver(q, i) ? was(q, i) : grade(thin(q), i));
+/** What was played and how it was graded stands apart on a card. By another chart before the flop (tsolver.js) that answer is judged, not the spot: the other plays have that chart's grades. A hand dealt on the card has no such answer: nothing there was graded by an earlier chart. */
+const gone = (q, i) => (!q.s && tsolverPre() ? q.was?.a === i && noLonger({ ...q, a: q.was.a, g: q.was.g }) : noLonger(q));
+export const gradeOf = (q, i) => (q.mk ? grade(thin(q), i) : gone(q, i) ? { ...goneGrade(q), ...(hinted(q) && { hint: true }), ...(shut(q) && { shut: true }) } : q.was && q.was.a === i && GRADES[q.was.g] && !lostRiver(q, i) ? was(q, i) : grade(thin(q), i));
 /** One kept without a grade tells again why. */
 const was = (q, i) => (!counts(q.was.g) && tiedBy(q, i) ? { ...UNGRADED, tied: tiedBy(q, i) } : { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score });
 /** A stored answer (model.js attempt) as a card's record. What it never kept, such as the betting, stays unknown. */
@@ -112,6 +116,7 @@ export function exactWords(q) {
 }
 function plainExact(q) {
   if (crowded(q)) return crowdWords(q);
+  if (onChart(q)) return CHART_SAY;
   if (!q.s) return "From the preflop charts, which come from self-play: read 60% as mostly.";
   if (!q.src) return "Two players, solved for a few bet sizes.";
   if (q.bh) return "Solved behind a flop that this device solved. It is rougher than a stored flop, so only clear answers count.";
@@ -125,7 +130,7 @@ export function costWords(q, i) {
   if (near) return `${near.say}${g.tied && !/does not count\.$/.test(near.say) ? " It does not count" : ""}`;
   if (!counts(g)) return `${unsureSay(g)} does not count`;
   if (g.loss === null && checked(told(q), i)) return turnedSay(openOf(thin(q))).replace(/\.$/, "");
-  if (g.loss === null) return `The solver does this ${q.fr[i] < 0.005 ? "almost never" : pct(q.fr[i]) + " of the time"}`;
+  if (g.loss === null) return `${byChart(q) ? "The chart" : "The solver"} does this ${q.fr[i] < 0.005 ? "almost never" : pct(q.fr[i]) + " of the time"}`;
   if (g.loss < 0.005) return "Nothing lost";
   if (g.score === 100) return g.close || g.share < 0.005 || q.fr[i] < 0.005 ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `The solver plays this too, ${pct(q.fr[i])} of the time. It is worth ${g.loss.toFixed(2)} bb less`;
   return `Costs ${never(q.fr[i]) ? "about " : ""}${g.loss.toFixed(2)} bb, ${pct(g.loss / q.pot, g.loss / q.pot < 0.1 ? 1 : 0)} of the pot`;

@@ -1,5 +1,6 @@
 // Before the flop the chart alone makes no play right that our own measured value has behind another one (outrun() in close-opens.js, bot/eval/CALL-SOURCES.md): the big blind against one raise, and first in.
 //   node --test trainer/test/core/behind.test.mjs
+import "./own-chart.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { install, stopWorkers } from "./shim.mjs";

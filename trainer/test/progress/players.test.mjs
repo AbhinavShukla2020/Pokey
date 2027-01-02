@@ -25,8 +25,8 @@ test("every habit that is played here can show in the spots that are dealt", () 
   // "Folds to small bets" could not: the spots were kept without the price of a call, so its players had no habit, and "0 of 40 are told that it has gone" said nothing about the app.
   for (const [name, x] of Object.entries(HABITS)) {
     const n = pool.all.filter((p) => x.at(p) && x.play(p.x.map(() => 1 / p.x.length), p, 0.5).some((q) => Math.abs(q - 1 / p.x.length) > 0.01)).length;
-    // Calling a raise from outside the blinds and the small blind's limp have no grade since 1 January 2027 and are not dealt (poolOf in run.mjs): these two players have nothing to show until they are back.
-    if (["cold-calls", "limps"].includes(name)) assert.equal(n, 0, `${name} is dealt again: ask for it like the others`);
+    // The small blind's limp has no grade since 1 January 2027 and is not dealt (poolOf in run.mjs): this player has nothing to show until it is back.
+    if (name === "limps") assert.equal(n, 0, `${name} is dealt again: ask for it like the others`);
     else assert.ok(n >= 25, `${name}: ${n} of ${pool.all.length}`);
   }
 });

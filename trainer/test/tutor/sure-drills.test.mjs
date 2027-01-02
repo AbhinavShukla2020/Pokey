@@ -20,9 +20,9 @@ const none = { leaks: [], signs: [], hands: 0, byStreet: [], byPosition: [] };
 
 test("what Claude may suggest is sure; the rest is listed for requests only", async () => {
   const [a, b] = (await helpFor({ kind: "topic" })).split("never suggest one yourself");
-  for (const id of ["bb-defend", "cbet-ip", "river-bet", "3bet-pots", "4bet-pots"]) assert.ok(a.includes(`${id} (`), id);
+  for (const id of ["bb-defend", "cbet-ip", "river-bet", "3bet-pots", "4bet-pots", "vs-open", "vs-3bet"]) assert.ok(a.includes(`${id} (`), id);
   for (const id of ["mw-bet"]) assert.ok(!a.includes(`${id} (`) && b.includes(`${id} (`), id);
-  for (const id of ["vs-open", "vs-3bet", "big-opens"]) assert.ok(!a.includes(`${id} (`) && !b.includes(`${id} (`), `${id} is closed`);
+  for (const id of ["blinds", "vs-4bet", "big-opens"]) assert.ok(!a.includes(`${id} (`) && !b.includes(`${id} (`), `${id} is closed`);
 });
 
 test("a drill asked for by name opens", async () => {
@@ -33,7 +33,7 @@ test("a drill asked for by name opens", async () => {
     const d = drills.drill(id);
     assert.ok(d.available && !SURE.has(id));
   }
-  for (const id of ["vs-open", "vs-3bet", "big-opens"]) await assert.rejects(async () => CARDS.drill({ id }, {}, { go() {} }), /Closed for now|not available/, id);
+  for (const id of ["blinds", "vs-4bet", "big-opens"]) await assert.rejects(async () => CARDS.drill({ id }, {}, { go() {} }), /Closed for now|not available/, id);
 });
 
 test("plans and looks back name sure drills, a goal of the player's own is kept", () => {
@@ -44,7 +44,7 @@ test("plans and looks back name sure drills, a goal of the player's own is kept"
   const own = at({ wish: { topic: "four-bet", at: 1, name: "4-bet pots" } });
   assert.equal(own.topic, "four-bet");
   assert.equal(drill(own), "4bet-pots"); // the one of its two drills that practice deals
-  const old = { ...at({}), steps: [{ id: "drill", kind: "drill", drill: "vs-open", goal: 10, min: 10 }] };
+  const old = { ...at({}), steps: [{ id: "drill", kind: "drill", drill: "big-opens", goal: 10, min: 10 }] };
   assert.match(outdated(old, { analysis: none, sessions: [], drills: list(), byName: byName(), shut: drills.closed() }) || "", /practice deals none of these spots for now/); // closed since 1 January 2027
   assert.match(outdated({ ...old, steps: [{ ...old.steps[0], drill: "mw-bet" }] }, { analysis: none, sessions: [], drills: list(), byName: byName(), shut: drills.closed() }) || "", /sure of/);
   for (const t of TOPICS) {
@@ -59,8 +59,9 @@ test("a quiz on an idea takes its sure drills, and one asked for by name is deal
     const { d } = await quiz.make("bb-defence", Array.from({ length: i }, () => ({ right: null, q: {} })));
     assert.equal(d.drill, "bb-defend");
   }
-  assert.ok(!topic("threebet").drills.some((x) => SURE.has(x)));
-  assert.ok(SURE.has((await quiz.make("threebet", [])).d.drill), "both of its drills are closed, so another one is asked");
+  const own = topic("threebet").drills.filter((x) => SURE.has(x));
+  const { drill } = (await quiz.make("threebet", [])).d;
+  assert.ok(own.length > 0 && own.includes(drill), `its own sure drills are ${own}, asked was ${drill}`);
   const { d } = await quiz.make("four-bet", []);
   assert.equal(d.drill, "4bet-pots");
 });

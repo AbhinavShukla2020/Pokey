@@ -32,14 +32,17 @@ test("no sentence is false, unknown or without proof, and what is out of order i
     n++, spots.add(spot), tables.add(d.seats.length);
     for (const x of r) if (x.ok === false || x.ok === "unproven") bad.push(`${x.kind}: ${x.text}\n${showPre(d)}`);
     if (!d.ev) assert.doesNotMatch(w.lines.join(" "), NEED_VALUES, showPre(d));
-    assert.ok(w.lines.length <= 4 && w.lines.every((l) => l && !/undefined|NaN/.test(l)) && w.tip, showPre(d));
+    assert.ok(w.lines.length <= 4 && w.lines.every((l) => l && !/undefined|NaN/.test(l)) && (w.tip || ["noise", "standard"].includes(w.plain.code)), showPre(d)); // where TSolver's chart settles nothing there is no rule
   }
   assert.deepEqual(bad, []);
   assert.ok(n > 40 && tables.size === 4, `${n} decisions`);
   for (const k of ["rfi", "vs_open", "vs_3bet", "vs_4bet", "vs_limp", "squeeze", "bvb"]) assert.ok(spots.has(k), k);
 });
 
-test("values are used as soon as the data has them", async () => {
+/** By our own charts: TSolver's brings no values, and none of ours is shown beside it. */
+const own = (t) => { globalThis.pokeyTsolver = "off"; t.after(() => delete globalThis.pokeyTsolver); };
+test("values are used as soon as the data has them", async (t) => {
+  own(t);
   const d = await decision("pf|" + LINE, "KhTh");
   assert.ok(d.ev, "values arrive with the chart");
   await drills.rangeEquity(d);
@@ -62,7 +65,8 @@ async function made(hole, freq, ev, worth) {
   assert.deepEqual(r.filter((x) => x.ok === false && !/line on the chart|how many go on/.test(x.kind)).map((x) => x.text), []);
   return { w, d, t };
 }
-test("each sentence that needs values says what they say", async () => {
+test("each sentence that needs values says what they say", async (t) => {
+  own(t);
   assert.match((await made("Kh7c", [1, 0, 0], [0, -0.4, -1])).w.lines[0], /call loses 0\.40 bb/);
   assert.match((await made("7h2c", [0, 1, 0], [0, 0.03, -1])).w.lines[0], /worth about the same here, 0\.03 bb/);
   assert.match((await made("Kh7c", [1, 0, 0], [0, 0.5, -1])).w.lines[0], /uncertain.*calling comes out 0\.50 bb ahead/);
@@ -71,7 +75,8 @@ test("each sentence that needs values says what they say", async () => {
   assert.doesNotMatch((await made("Kh7c", [1, 0, 0], null, [0, -0.6, -1.5])).w.lines[0], /charts do not say/);
 });
 
-test("with values for every line, nothing false is said either", async () => {
+test("with values for every line, nothing false is said either", async (t) => {
+  own(t);
   const rnd = dice(3);
   const kinds = new Set();
   const bad = [];

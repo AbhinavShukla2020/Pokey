@@ -78,7 +78,9 @@ test("nothing of the kind where a call really is only a matter of the price", as
   assert.equal(foldsAnyway(all), null);
 });
 
-test("the step from the picture: A6s in the small blind against a 3-bet", async () => {
+test("the step from the picture: A6s in the small blind against a 3-bet", async (t) => {
+  globalThis.pokeyTsolver = "off"; // by our own charts, whose measurements this is about
+  t.after(() => delete globalThis.pokeyTsolver);
   const d = await decision("pf|f f f f r3 r9", "Ah6h");
   await drills.rangeEquity(d);
   const { need } = model.price(d);

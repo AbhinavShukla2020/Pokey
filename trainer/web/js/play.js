@@ -1084,7 +1084,7 @@ function openRoom(root, leave) {
   function sidePanel() {
     const s = T.stats;
     const k = bot.luck(s);
-    const off = (s.by?.inaccuracy || 0) + (s.by?.mistake || 0) + (s.by?.blunder || 0);
+    const off = (s.by?.slip || 0) + (s.by?.inaccuracy || 0) + (s.by?.mistake || 0) + (s.by?.blunder || 0);
     const none = off > 0 && s.evLost < 0.05; // wrong plays, and no cost known for any: "0.0" would say they were free
     const cell = (v, t, cls = "") => h("div", h("b", { class: cls }, v), h("span", t));
     return h("div.playlog",
@@ -1114,13 +1114,13 @@ function openRoom(root, leave) {
     const g = r.g.h;
     const worst = r.g.notes.filter((x) => x.state === "graded").sort((a, b) => GRADES[a.grade].score - GRADES[b.grade].score)[0];
     return h("button", { type: "button", onclick: () => openHand(r) }, h("span.mini", g.holes[r.g.hero].map((c) => small(c))), h("span.playwho", h("b", SEATS[g.n][r.g.hero]), g.board.length > 0 && h("span.mini.flat", g.board.map((c) => small(c)))),
-      worst && GRADES[worst.grade].score < 100 ? h("span.tag", { class: worst.grade === "inaccuracy" || worst.wrongSize ? "warn" : "bad" }, labelOf(worst)) : h("span"),
+      worst && GRADES[worst.grade].score < 100 ? h("span.tag", { class: ["inaccuracy", "slip"].includes(worst.grade) || worst.wrongSize ? "warn" : "bad" }, labelOf(worst)) : h("span"),
       h("b", { class: r.net > 0 ? "ok" : "" }, gain(r.net)));
   }));
   /** How the graded decisions split, as one strip with its counts underneath. */
   function gradeBar(s) {
     const by = s.by || {};
-    const parts = [["ok", "right", (by.best || 0) + (by.good || 0)], ["warn", "inaccurate", by.inaccuracy || 0], ["bad", "wrong", (by.mistake || 0) + (by.blunder || 0)]].filter((x) => x[2]);
+    const parts = [["ok", "right", (by.best || 0) + (by.good || 0)], ["warn", "inaccurate", (by.slip || 0) + (by.inaccuracy || 0)], ["bad", "wrong", (by.mistake || 0) + (by.blunder || 0)]].filter((x) => x[2]);
     if (!parts.length) return h("p.soft", h("small", `${plural(s.graded, "decision")} graded, ${plural(s.mistakes, "mistake")}.`));
     return h("div.playgrades", h("h3", "Decisions"), h("div.gradestrip", { "aria-hidden": "true" }, parts.map(([c, , n]) => h("i", { class: c, style: { "flex-grow": n } }))), h("p", parts.map(([c, t, n]) => h("span", h("b", { class: c }, String(n)), " " + t))));
   }

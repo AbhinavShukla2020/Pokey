@@ -18,7 +18,7 @@ for (let n = 0; n < (+process.argv[4] || 1); n++) {
       const x = await deck.next();
       if (!x) break;
       const { q, d } = x;
-      fs.appendFileSync(process.argv[2], JSON.stringify({ n, q, slot: order[q], got: d?.slot, ms: Date.now() - t, ...(d && { sure: D.isSure({ k: d.key }), kinds: G.kindsOf(d), best: G.bestOf(d), cost: G.costsOf(d), a: M.byKind(d).map((g) => M.attempt(d, g.i, { sm: 1, slot: d.slot, q })) }) }) + "\n");
+      fs.appendFileSync(process.argv[2], JSON.stringify({ n, q, slot: order[q], got: d?.slot, ms: Date.now() - t, ...(d && { sure: D.isSure({ k: d.key, c: d.hero.cards }), kinds: G.kindsOf(d), best: G.bestOf(d), cost: G.costsOf(d), a: M.byKind(d).map((g) => M.attempt(d, g.i, { sm: 1, slot: d.slot, q })) }) }) + "\n");
     }
     deck.stop();
   }

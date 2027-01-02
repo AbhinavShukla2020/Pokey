@@ -55,7 +55,9 @@ test("several players: on a street that is not graded no play is called right or
   assert.match(await note("mw|co-btn-bb-Kd8c5h|2.0.0.1", "5c5s", "Fold"), /The player got this wrong/);
 });
 
-test("an odd chart entry comes with the hands on both sides of it, or with none", async () => {
+test("an odd chart entry comes with the hands on both sides of it, or with none", async (t) => {
+  globalThis.pokeyTsolver = "off"; // the odd entries are those of our own chart
+  t.after(() => delete globalThis.pokeyTsolver);
   const odd = (await lines("pf|f f r2.5 f", "4d4c", "Call")).join("\n");
   assert.match(odd, /Go by the hands around it: 66 goes on \d+%, 55 goes on \d+%, 33 goes on \d+%/);
   assert.doesNotMatch(odd, /still folds this hand|judge by the equity and the price/);
@@ -72,7 +74,9 @@ test("with two players in, the hand is held against both", async () => {
   assert.ok(+both < +one, `${both} against both, ${one} against one`);
 });
 
-test("chart lookups name no odd hands and no list of folds", async () => {
+test("chart lookups name no odd hands and no list of folds", async (t) => {
+  globalThis.pokeyTsolver = "off"; // the odd entries are those of our own chart
+  t.after(() => delete globalThis.pokeyTsolver);
   const { decision: d, chosen } = await at("pf|f f r2.5 f", "4d4c", "Call");
   const tool = F.toolsFor({ kind: "decision", decision: d, chosen }).find((x) => x.name === "preflop_lookup");
   const ask = (hand) => tool.execute({ line: "f f r2.5 f", players: 6, ...(hand && { hand }) });

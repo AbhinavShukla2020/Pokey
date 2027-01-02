@@ -4,6 +4,7 @@
 import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
+import { decision } from "./app.mjs";
 import { C, TIPS, dealt, drills, faults, judge, load, seldom, settledPrice, show, stop, texts } from "./dealt-words.mjs";
 const { plainPost, plainPre, sentences } = await import("./plain-claims.mjs");
 const { preTruth, preVerdicts } = await import("./pre-claims.mjs");
@@ -68,7 +69,17 @@ test("who bets again and which cards help: the wrong number, rank or hands are f
   assert.ok(caught >= 3, `${caught}`);
 });
 
-test("against a 3-bet the next hand is one that was measured, and the other play is found", () => {
+test("against a 3-bet the next hand is one that was measured, and the other play is found", async (t) => {
+  // By our own chart, where hands were measured one by one: what TSolver's says of the next hand is held to its file (standard-claims.mjs).
+  globalThis.pokeyTsolver = "off";
+  t.after(() => delete globalThis.pokeyTsolver);
+  const main = [];
+  for (const line of ["f f f r2.5 f r10", "f f f r2.5 r10 f"]) for (const h of ["AhJh", "KhQc", "9h8h", "7h7c", "AhTc", "QhTh", "6h6c", "Ah5h", "KhTh", "JhTh", "5h4h", "AhJc"]) {
+    const d = await decision(`pf|${line}`, h).catch(() => null);
+    if (!d) continue;
+    await drills.rangeEquity(d);
+    main.push(...texts([{ id: "vs-3bet", d, t: await preTruth(d) }]).filter((x) => x.w.plain && x.i === mainOf(d)));
+  }
   const LINE = /^(?:Even \S+ is (?:a fold|good enough to call)|\S+ is good enough to call|Do not go much lower: \S+ is a fold) here\.$/;
   const l = main.filter((x) => !x.d.street && /^three/.test(x.w.plain.code)).flatMap((x) => sentences(x.w.plain.text).filter((s) => LINE.test(s)).map((s) => ({ ...x, s })));
   assert.ok(l.length >= 3, `${l.length}`);

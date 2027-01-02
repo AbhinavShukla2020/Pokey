@@ -133,13 +133,15 @@ export const isSeveral = (d) => {
   return !!at && severalIn(at.line, at.players);
 };
 /** The kind of decision before the flop whose grade would rest on our chart alone (aloneIn in trust.js), or null: also for a hand that was measured by itself. From a decision or from a stored answer. */
+/** A spot of the chart in tsolver.js without grades: whether that is for want of a call. null where it is graded. */
+export const standardAlone = (at) => (at.graded ? null : at.kinds.includes("call") || !at.line.includes("r") ? "chart" : "nocall");
 export const aloneOf = (d) => {
   if (!d || d.street || d.s) return null;
   const at = readPreKey(d.key || d.k);
   const line = Array.isArray(d.line) ? d.line : at?.line;
   const players = d.seats?.length || at?.players;
   const x = standing(d);
-  if (x) return x.at.graded ? null : x.at.kinds.includes("call") || !x.at.line.includes("r") ? "chart" : "nocall";
+  if (x) return standardAlone(x.at);
   const kind = line ? aloneIn(line, players, at?.stacks || at?.stack || (Array.isArray(d.seats) && d.seats.every((s) => s.stack >= 0) ? d.seats.map((s) => s.stack + (s.bet || 0)) : d.stackSize)) : null;
   // Against a 3-bet only hands measured by themselves are graded, on the lines of checkedThree() too.
   if (kind === "three" || (line && !kind && checkedThree(line, players))) return threesOn() && recordOf(d)?.three ? null : "three";
@@ -166,7 +168,7 @@ export const counts = (g) => !!g && (g.grade || g) !== "unsure";
 export const toneOf = (g) => {
   if (g?.size?.mark === "wrong" || g?.wrongSize) return "warn"; // the play was right (size-mark.js)
   const k = g?.grade || g;
-  return !GRADES[k] ? "" : k === "unsure" ? "soft" : GRADES[k].score === 100 ? "ok" : GRADES[k].score >= 60 ? "warn" : "bad";
+  return !GRADES[k] ? "" : k === "unsure" ? "soft" : GRADES[k].score === 100 ? "ok" : GRADES[k].score >= 50 ? "warn" : "bad"; // a small slip is no mistake
 };
 export const markOf = (g) => ({ ok: "check", bad: "cross" })[toneOf(g)] || "near";
 export const worse = (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b);
@@ -499,7 +501,7 @@ const settles = (d, i) => { const s = byPrice(d); return !!s && (i === s.wrong |
  * weigh() in preflop-why.js finds out before the player answers (it needs other seats' charts or equity).
  */
 export function doubtful(d, i, raw = false) {
-  if (!d.street && tsolverPre()) { const x = standing(d); return !x?.at.graded || !x.at.mark(x.k, kindOf(d.acts[i ?? mainOf(d)]), ownValue(d)).v; }
+  if (!d.street && tsolverPre()) { const x = standing(d); return !x?.at.graded || !x.at.mark(x.k, kindOf(d.acts[i ?? mainOf(d)]), ownValue(d), !!d.acts[i ?? mainOf(d)].allin).v; }
   if (d.marks) return !d.marks.includes(i);
   if (!raw && (isLate(d) || openVote(d, i ?? mainOf(d)))) return true;
   if (isHint(d) || isShut(d) || isSeveral(d) || aloneOf(d)) return true;
@@ -606,7 +608,7 @@ function byStandard(d, i) {
   if (!x?.at.graded) return { ...none, ...(isSeveral(d) ? { several: true } : { alone: aloneOf(d) || "chart" }) };
   const kind = kindOf(d.acts[i]);
   const own = ownValue(d);
-  const m = x.at.mark(x.k, kind, own);
+  const m = x.at.mark(x.k, kind, own, !!d.acts[i].allin);
   if (!m.v) return { ...none, gap: m.why };
   if (m.v < 0) return m.slip === undefined ? { grade: "mistake", loss: null, share: null, score: GRADES.mistake.score } : { grade: "slip", slip: true, loss: m.slip, share: m.slip / 5, score: GRADES.slip.score };
   const also = x.at.kinds.some((y) => y !== kind && x.at.mark(x.k, y, own).v > 0);

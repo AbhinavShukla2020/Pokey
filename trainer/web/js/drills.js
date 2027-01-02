@@ -33,6 +33,7 @@ import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, ha
 import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
 import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, tsolverPre, flopChoice, weightOf, PRE_SHUT, FLOPS_SHUT, closedSay, lateGraded, openerShut, openersBy, checkedThree, onlySure, sureLine, threesOn, lateCharts, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
+import { byChart } from "./tsolver.js";
 import { recordOf, loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
@@ -1412,6 +1413,8 @@ async function postflopDeal(what, opt) {
   if (opt.hard) throw spent();
   // Too many hands are kept apart for what this player gets: then only the latest are.
   if (why !== "hands" && !what.walk && !what.sides && opt.avoid?.size > 20) return postflopDeal(what, { ...opt, avoid: new Set([...opt.avoid].slice(-20)) });
+  // About one search in 800 on stored flops ends without a hand, by bad luck alone. It costs next to nothing there, so it is made once more before the player is told.
+  if (!why && !what.walk && !what.sides && !opt.second && Math.max(...plan.street) === 1) return postflopDeal(what, { ...opt, second: true });
   throw new Error(why === "hands" ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
 }
 
@@ -2339,7 +2342,7 @@ export function withAnswer(d, a) {
   });
   if (did < 0 && !d.street && x.t === "r" && !x.allin) {
     did = d.acts.findIndex((y) => y.t === "r" && !y.allin && off(y) < 0.25);
-    if (did >= 0) d.note = `You raised to ${bb(x.to)} bb. The solver's size here is ${bb(d.acts[did].to)} bb now.`;
+    if (did >= 0) d.note = `You raised to ${bb(x.to)} bb. ${byChart(d) ? "The chart's" : "The solver's"} size here is ${bb(d.acts[did].to)} bb now.`;
   }
   if (did >= 0) d.did = did;
   else Object.assign(d, { acts: [...d.acts, x], freq: withNever(d.freq), ev: null, did: d.acts.length });

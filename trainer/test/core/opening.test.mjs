@@ -1,5 +1,6 @@
 // First in, a hand has one answer: Practice, Play and the player's own hands take the same one of the two opening charts, and the
 // one for big opens counts for folds only where opens are big and the chart has passed its check.
+import "./own-chart.mjs";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { openFaults } from "./charts.mjs";
