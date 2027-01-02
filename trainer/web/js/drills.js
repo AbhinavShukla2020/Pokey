@@ -1125,7 +1125,8 @@ async function chosenFlop(what, opt) {
     const t = nextType(list, { past, tend: opt.tend, most });
     const on = sides.filter((x) => has(x, t));
     const some = on.filter((x) => fresh(x.entry));
-    if (!on.length) {
+    // In pots with few graded flops those that came lately rest (unseen), and a rare kind of hand waits with them. Hard is about the rare ones and takes them.
+    if (!on.length || (!some.length && !opt.hard && byVotes(what.id))) {
       list = list.filter((x) => x.t !== t);
       continue;
     }

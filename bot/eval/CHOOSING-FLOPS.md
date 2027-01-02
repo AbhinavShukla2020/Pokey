@@ -22,14 +22,14 @@ A lesson is the kind of hand, its draws and the answer. The 4-bet drill was not 
 | facing a flop bet | 49% | 46% | 43% |
 | facing a check-raise | 48% | not run | 46% |
 | draws, facing a bet | 51% | not run | 43% |
-| 4-bet pots | 53% | not run | 49%, ends after 160 questions |
-| 3-bet pots, button against a blind | 48 to 52% | not run | 48 to 51% |
+| 4-bet pots | 56% | not run | 49%, ends after 160 questions |
+| 3-bet pots, button against a blind | 47% | not run | 48 to 51% |
 
 Acting last "always bets" and "always checks" add up to 100%, so 50% is the least there can be.
 
 **Where it is not enough**
 - Hard never asks a hand twice, so the rare hands run out. Easy ones do not take their place: when a habit has been right in more than 55% of the last 40 questions and at least three in ten of the kinds looked for were not to be had, the drill ends and says so. "Play them again" brings the hands back, most of them in other suits (600 questions of 4-bet pots: 121 of 136 that came again never had the same cards and board twice).
-- 3-bet pots, the cutoff against the big blind: 56% on level 2, 55% on Hard. Pots with fewer than five graded flops (the cutoff against the small blind, UTG against both blinds) are not dealt on Hard. On Adapts they are, 60 of 600 questions, and there one habit gets 65 to 100% of them.
+- 3-bet pots, the cutoff against the big blind: 63% on level 2, 55% on Hard. On levels 2 and 3 a flop of a 3-bet or 4-bet pot rests until three in four of the others have come, and a rare kind of hand waits with it: without that rest it was 56% here, but the same few flops came back after 11 others. Pots with fewer than five graded flops (the cutoff against the small blind, UTG against both blinds) are not dealt on Hard. On Adapts they are, 60 of 600 questions, and there one habit gets 65 to 100% of them.
 - First to act in 3-bet pots: 25 hands in all flops have something to get wrong. Adapts asks them about 4 times in 100, Hard never. In 4-bet pots there are two such hands, and they are not asked.
 - 4-bet pots, level 2: 44 to 46% of the questions fool none of the app's five simple players (Hard: 9%). Facing a flop bet it is 19%, facing a check-raise 19% (level 2).
 - Habits are simulated. Nobody has measured what real players get wrong.
