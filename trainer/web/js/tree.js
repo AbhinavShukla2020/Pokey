@@ -7,7 +7,7 @@ import { leanAgainst, live, solveSpot, solvedNode } from "./engine.js";
 import { entries, listOf, stored } from "./stored.js";
 import { agreeIn, votesOf, withAgreed } from "./agree.js";
 import { RARE, isAggro } from "./model.js";
-import { closeUnder, MENU, NOT_STORED, OLD_FLOP, deviceFlops, noFlop, recorded, simplified, shutPot, ungraded, leadFrom, wrongFrom } from "./menu.js";
+import { closeUnder, MENU, NOT_STORED, OLD_FLOP, deviceFlops, noFlop, openerOf, recorded, simplified, shutPot, ungraded, leadFrom, wrongFrom } from "./menu.js";
 
 const NC = 1326;
 /** Bet sizes for a turn, unless a tree brings its own: small, big and an overbet. `turn_sizes` in the engine has the same turn bets for stored turns, but still one river bet behind them. */
@@ -74,6 +74,7 @@ const blocked = (c, card) => COMBOS[c][0] === card || COMBOS[c][1] === card;
  *   model.RARE, or undefined where there was none. model.byPrice() rests on these two
  *   hint: the ranges it began with are only an estimate, so nothing in it is graded (HINT_SAY in model.js)
  *   agree: a flop that is graded only where several solutions agree (agree.js); its hands then have {freq, ev, agree: {kind of play: 1 right, -1 wrong, 0 no grade}}
+ *   bare: how often is known, what the plays are worth is not (a street that is only practised, late-ready.js). node() never gives one out, only peek()
  *   source: "library" or "live", exploit: distance from equilibrium as a share of the pot
  */
 export class NodeView {
@@ -191,8 +192,31 @@ export class Tree {
     return this.cache.has(steps.join(".")) || this.stored.has(steps.join("."));
   }
 
-  /** The decision after `steps`. Solves live when it must; `onProgress({exploit, target, ms})`. */
+  /** The decision after `steps`. Solves live when it must; `onProgress({exploit, target, ms})`. One that came without what its plays are worth (`bare`, late-ready.js) is solved here first. */
   async node(steps, onProgress) {
+    const v = await this.peek(steps, onProgress);
+    return v.bare ? this.priced(steps, v, onProgress) : v;
+  }
+  /** The street of a bare decision solved here, beside the stored one: what was asked and graded stays as it is, and so do the ranges the next street begins with. */
+  async priced(steps, v, onProgress) {
+    const [key, root] = [steps.join("."), v.frameSteps];
+    const at = root.join(".");
+    this.beside ??= new Map();
+    let t = this.beside.get(at);
+    if (!t) {
+      const way = [...this.cache].filter(([k]) => k !== at && !k.startsWith(`${at}.`) && at.startsWith(k));
+      t = Object.assign(Object.create(Tree.prototype), this, { cache: new Map(way), busy: new Map(), newest: [], given: undefined, beside: undefined });
+      this.beside.set(at, t);
+      if (this.beside.size > 2) this.beside.delete(this.beside.keys().next().value);
+    }
+    if (!t.cache.has(key)) await t.solve(at, root, v.frame, onProgress);
+    const n = t.cache.get(key);
+    const said = (x) => x.acts.map((a) => a.t + (a.to ?? "")).join(" ");
+    if (!n || said(n) !== said(v)) throw new Error("What the plays are worth was not kept for this decision.");
+    return n;
+  }
+  /** The same as it is stored, for whoever reads only how often the plays are made: nothing is solved for a bare one. */
+  async peek(steps, onProgress) {
     const key = steps.join(".");
     if (this.cache.has(key)) return this.cache.get(key);
     let from;
@@ -200,7 +224,7 @@ export class Tree {
     if (!steps.length) from = { ...this.start, bets: [0, 0], board: this.board };
     else {
       const last = steps[steps.length - 1];
-      const prev = await this.node(steps.slice(0, -1).length && typeof last === "string" ? steps.slice(0, -2) : steps.slice(0, -1), onProgress);
+      const prev = await this.peek(steps.slice(0, -1).length && typeof last === "string" ? steps.slice(0, -2) : steps.slice(0, -1), onProgress);
       if (typeof last === "string") {
         const i = steps[steps.length - 2];
         const card = parse(last)[0];
@@ -257,10 +281,11 @@ export class Tree {
     const led = v.led || (v.street === 2 && isAggro(v.acts[i]) && (v.player === 0 || v.toCall > 0)) || undefined;
     return { rare: Math.min(v.rare ?? 1, share), seldom, then: v.then || (share < RARE ? v.reach : undefined), led };
   }
-  keep(key, from, n, extra) {
+  /** `seldom`: of a street with ranges of its own, how usual the way there was by those (late-ready.js). */
+  keep(key, from, n, extra, seldom) {
     const p = n.player;
     const acts = n.acts.map((a) => ({ ...a, allin: a.to !== undefined && a.to >= from.bets[p] + from.stacks[p] - 0.011 || undefined }));
-    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, simple: this.simple || undefined, hint: this.hint || undefined, close: (from.board.length === 3 && closeUnder(this.menu)) || undefined, wrong: (from.board.length === 3 && this.buf && wrongFrom(this.match)) || undefined, lead: (!key && from.board.length === 3 && this.buf && leadFrom(this.match)) || undefined, ungraded: (from.board.length === 3 && (ungraded(this.menu) || (this.buf && shutPot(this.match, this.agreed) && "pot"))) || (from.board.length > 3 && this.agreed && "later") || undefined, agree: (from.board.length === 3 && this.agreed) || undefined, then: undefined, ...this.way(key) });
+    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, ...(from.board.length > 3 && { opener: (this.opener ??= openerOf(this.id)) }), ...(this.lateCharts && from.board.length > 3 && { charts: this.lateCharts }), simple: this.simple || undefined, hint: this.hint || undefined, close: (from.board.length === 3 && closeUnder(this.menu)) || undefined, wrong: (from.board.length === 3 && this.buf && wrongFrom(this.match)) || undefined, lead: (!key && from.board.length === 3 && this.buf && leadFrom(this.match)) || undefined, ungraded: (from.board.length === 3 && (ungraded(this.menu) || (this.buf && shutPot(this.match, this.agreed) && "pot"))) || (from.board.length > 3 && this.agreed && "later") || undefined, agree: (from.board.length === 3 && this.agreed) || undefined, then: undefined, ...(seldom ? { rare: Math.min(...seldom), seldom, then: Math.min(...seldom) < RARE ? from.reach : undefined } : this.way(key)) });
     this.cache.set(key, v);
     return v;
   }
@@ -281,11 +306,11 @@ export class Tree {
   /** A street solved ahead (late-ready.js), read as if it had just been solved here. `g`: {exploit, value, nodes: [{s: actions from its start, player, acts, hands}]}, parents first. */
   fill(g, steps, from) {
     const seen = new Map();
-    for (const { s, player, acts, hands, why } of g.nodes) {
+    for (const { s, player, acts, hands, why, bare } of g.nodes) {
       const up = seen.get(s.slice(0, -1).join("."));
       const i = s.at(-1);
       const f = s.length ? { ...up.after(i), reach: up.reachAfter(i), board: up.board } : from;
-      seen.set(s.join("."), this.keep([...steps, ...s].join("."), f, { player, acts, hands: new Map([...hands].map(([c, h]) => [c, { freq: [...h.freq], ev: [...h.ev], ...(h.agree && { agree: h.agree }) }])) }, { source: "live", exploit: g.exploit, value: g.value, frame: from, frameSteps: steps, ...(why && { why }) }));
+      seen.set(s.join("."), this.keep([...steps, ...s].join("."), f, { player, acts, hands: new Map([...hands].map(([c, h]) => [c, { freq: [...h.freq], ev: [...h.ev], ...(h.agree && { agree: h.agree }) }])) }, { source: "live", exploit: g.exploit, value: g.value, frame: from, frameSteps: steps, ...(why && { why }), ...(bare && { bare }) }, s.length ? undefined : g.seldom));
     }
     return seen.get("");
   }
@@ -311,6 +336,7 @@ export class Tree {
     // `given`: such streets by their steps. Asked `again` for a decision that they leave out, the street is solved here after all.
     const g = !again && !this.lean && this.given?.get(key);
     // Only for the very ranges it was solved with: the flop may be a newer solution than the street.
+    if (g?.reach) return this.fill(g, steps, { ...from, reach: g.reach }); // it brings the ranges it was solved with
     if (g && from.reach.every((r, p) => Math.abs(sum(Array.from(r)) - g.sum[p]) <= 0.002 * g.sum[p] + 0.01)) return this.fill(g, steps, from);
     const flop = from.board.length === 3;
     const turn = from.board.length === 4;

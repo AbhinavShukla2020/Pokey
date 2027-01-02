@@ -12,8 +12,8 @@ const DIR = new URL("../../web/data/day/", import.meta.url);
 const { days } = JSON.parse(fs.readFileSync(new URL("index.json", DIR), "utf8"));
 const read = (d) => JSON.parse(fs.readFileSync(new URL(`${d}.json`, DIR), "utf8"));
 
-/** The last day that had begun when turns, rivers and the flops of three openers lost their grades. What began stays as it was; the app leaves those hands out. */
-const BEGAN = "2027-01-01";
+/** The last day that had begun when turns, rivers and the flops of three openers lost their grades, and on the next day TSolver's chart became the standard before the flop. What began stays as it was; the app leaves those hands out. */
+const BEGAN = "2027-01-02";
 
 test("every day has ten hands that no other day has, and each turn and river comes with its answer", () => {
   assert.ok(days.length);

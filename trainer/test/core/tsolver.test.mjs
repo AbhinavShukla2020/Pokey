@@ -1,4 +1,4 @@
-// TSolver's chart as the standard before the flop, switch TSOLVER_PRE in trust.js (bot/eval/TSOLVER-STANDARD.md). Off in the app; most of this looks at it on. That the chart is right is tested nowhere: trusting it is the player's decision.
+// TSolver's chart as the standard before the flop, switch TSOLVER_PRE in trust.js (bot/eval/TSOLVER-STANDARD.md). On in the app; the first test and a few sentences look at it off. That the chart is right is tested nowhere: trusting it is the player's decision.
 //   node --test trainer/test/core/tsolver.test.mjs
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
@@ -13,7 +13,8 @@ await R.loadTsolver();
 after(stopWorkers);
 const file = JSON.parse(fs.readFileSync(new URL("../../web/data/tsolver/6max-100bb-a0-nl500.json", import.meta.url), "utf8"));
 const on = () => (globalThis.pokeyTsolver = "on");
-const off = () => delete globalThis.pokeyTsolver;
+const off = () => (globalThis.pokeyTsolver = "off");
+off();
 const f = (n) => Array(n).fill("f");
 const SPOTS = [...[0, 1, 2, 3].map(f), ...[0, 1, 2].map((i) => [...f(i), "r2.5", ...f(2 - i)]), ...[0, 1, 2, 3].map((i) => [...f(i), "r2.5", ...f(4 - i)])];
 const THREES = [...[0, 1, 2].map((i) => [...f(i), "r2.5", ...f(2 - i), "r8.5", "f", "f"]), ...[0, 1, 2, 3].map((i) => [...f(i), "r2.5", ...f(4 - i), "r11"])];
@@ -21,8 +22,8 @@ const k = (h) => [...Array(169).keys()].find((x) => C.className(x) === h);
 const at = async (line, h, n = 6, stack = 100) => { const pf = await S.openingChart(line, S.preOpt(stack, n)); return pf.grid[k(h)] && D.preflopSpot(pf, line, stack, C.COMBOS[C.classCombos(k(h))[0]], "test"); };
 const act = (d, kind) => d.acts.findIndex((a) => M.kindOf(a) === kind);
 
-test("the switch is off, and then nothing of the chart is read", async () => {
-  assert.equal(T.TSOLVER_PRE, "off");
+test("the switch is on; off, nothing of the chart is read", async () => {
+  assert.equal(T.TSOLVER_PRE, "on");
   assert.equal(R.tsolverAt([]), null);
   const pf = await S.openingChart(["f", "f", "f"], S.preOpt(100, 6));
   assert.ok(!pf.standard && pf.measured);
@@ -33,10 +34,10 @@ test("the switch is off, and then nothing of the chart is read", async () => {
 
 test("the file: every share is there, a hand's shares add up to one, and GTOpen is in it with names of hands alone", () => {
   for (const [line, s] of Object.entries(file.spots)) {
-    for (const m of s.mix) assert.equal(m.length, 338, line);
+    for (const m of s.mix) assert.equal(m.length, 169, line);
     for (let x = 0; x < 169; x++) {
-      const l = s.mix.map((m) => m.slice(2 * x, 2 * x + 2));
-      assert.ok(l.every((v) => v === "--") || Math.abs(l.reduce((t, v) => t + parseInt(v, 36), 0) - 1000) <= 2, `${line} ${C.className(x)}`);
+      const l = s.mix.map((m) => m[x]);
+      assert.ok(l.every((v) => v === -1) || Math.abs(l.reduce((t, v) => t + v, 0) - 1000) <= 2, `${line} ${C.className(x)}`);
     }
   }
   for (const t of Object.values(file.out)) for (const w of t.split(" ").filter(Boolean)) assert.match(w, /^(?:[2-9TJQKA]{2}[so]?)(?::[fcr]{1,3})?$/);
@@ -59,7 +60,7 @@ test("graded are four spots first in, three on the button, four in the big blind
         if (!d && THREES.includes(line)) continue; // never opened
         assert.ok(d, `${key} ${h}`);
         const share = { fold: 0, call: 0, raise: 0 };
-        spot.acts.forEach((t, j) => (share[{ f: "fold", c: "call" }[t[0]] || "raise"] += parseInt(spot.mix[j].slice(2 * x, 2 * x + 2), 36) / 1000));
+        spot.acts.forEach((t, j) => (share[{ f: "fold", c: "call" }[t[0]] || "raise"] += spot.mix[j][x] / 1000));
         for (const y of M.byKind(d)) {
           const g = M.grade(d, y.i, { simple: true });
           const name = `${key} ${h} ${y.kind} ${share[y.kind]}`;

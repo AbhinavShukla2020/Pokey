@@ -21,6 +21,8 @@ export const CHART_SAY = "Chart: TSolver, six players, 100 bb, opens to 2.5 bb. 
 /** For the tutor. */
 export const CHART_FACT = `${CHART_SAY} The grade goes by this chart. Call it "the chart", never "our solver" or "the solver", and never say that it was checked, tested or proven. It says how often a play is made and not what a play earns: name no cost or gain in bb, but for the one that the lines here give. Our own stored flops were solved with other starting hands than this chart's.`;
 export const NO_CALL_SAY = "This chart has no call here. So it does not say that calling is wrong, and some of its 3-bets may only be there because it cannot call.";
+/** After an answer on a turn or river solved from its charts: whose the starting hands are. */
+export const lateFrom = (street) => `From TSolver's charts: the hands both players start with. This ${street === 2 ? "turn" : "river"} was solved ahead from those.`;
 const OWN_SAY = "This is our own chart. TSolver's has no answer for this line, so take ours as a rough guide. Nothing is graded here.";
 export const FLOP_SAY = "These two ranges are from our own chart and not from TSolver's: the stored flops were solved with them.";
 /** What Study says over a chart of the engine while this one is the standard, else "": whose it is, and where it has no grades. */
@@ -57,8 +59,8 @@ function spotOf(key, l) {
   const kinds = s.acts.map((t) => KINDS[t[0]]);
   const graded = standardLine(l);
   const out = new Map((chart.out[key] || "").split(" ").filter(Boolean).map((x) => x.split(":")));
-  const share = (k, j) => parseInt(s.mix[j].slice(2 * k, 2 * k + 2), 36) / 1000;
-  const known = (k) => s.mix[0].slice(2 * k, 2 * k + 2) !== "--";
+  const share = (k, j) => s.mix[j][k] / 1000;
+  const known = (k) => s.mix[0][k] >= 0;
   const mix = (k, kind) => (!known(k) || !kinds.includes(kind) ? null : Math.min(1, kinds.reduce((n, x, j) => n + (x === kind ? share(k, j) : 0), 0)));
   const favourite = (k) => [...new Set(kinds)].reduce((a, b) => (mix(k, b) > mix(k, a) ? b : a));
   function mark(k, kind, own = null) {

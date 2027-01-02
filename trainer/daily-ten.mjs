@@ -11,7 +11,7 @@
 // TSOLVER=on: by TSolver's chart before the flop (trust.js), for the days from its switch on. DAYS=<folder>: another folder than web/data/day, to get them ready beforehand.
 //
 // A day that is on the site is not changed: somebody may have played it. Days more than a week old are removed. What a hand may be is asked of the app's own code (challenge-deal.js).
-// Turns and rivers are solved to half the distance the app goes to, then again to a fifth, and a hand is taken only when both give it the same grades. The first of the two goes into the file, in
+// While only the turns and rivers of TSolver's charts have grades they are taken from the stored list, as Practice does. Of our own they are solved to half the distance the app goes to, then again to a fifth, and a hand is taken only when both give it the same grades. The first of the two goes into the file, in
 // the form of late-ready.js, so that nothing is solved on the player's device.
 import fs from "node:fs";
 import path from "node:path";
@@ -28,6 +28,7 @@ const P = await import("./web/js/flop-pool.js");
 const R = await import("./web/js/late-ready.js");
 const C = await import("./web/js/challenge.js");
 const D = await import("./web/js/challenge-deal.js");
+const { ownTree } = await import("./web/js/late-tree.js");
 const { lateLine } = await import("./web/js/model.js");
 const { lookOf } = await import("./web/js/habits.js");
 const { flopsIn } = await import("./web/js/drills.js");
@@ -43,6 +44,8 @@ const written = () => (fs.existsSync(DIR) ? fs.readdirSync(DIR).filter((f) => /^
 const LIVE = structuredClone(T.LATE);
 const finer = (by) => { for (const k of ["turn", "river"]) Object.assign(T.LATE[k], { target: LIVE[k].target / by, maxMs: 120000 }); };
 const stepsOf = (k) => k.split("|")[1].split(".").filter(Boolean).map((x) => (/^\d+$/.test(x) ? +x : x));
+/** A turn or river solved from other charts than our flops (LATE_OPENERS in trust.js)? It is in the stored list for good, and the app finds it there: nothing of it goes into the day, and it cannot be solved again here. */
+const fromList = (h) => isLate(h) && !!D.chartsOf(h.d, h.k);
 const isLate = (h) => h.k.startsWith("f:") && /\.?[2-9TJQKA][shdc]/.test(h.k.split("|")[1]);
 
 /** The parts of a street that a decision needs: the way to it, and with `all` everything after it. As in late-pack.mjs. */
@@ -74,11 +77,14 @@ const solves = () => workers.reduce((n, w) => n + w.sent.filter((m) => m.req?.op
 /** Opens a hand from nothing but what is stored, or with `streets` null by solving it. Null also where something had to be solved although streets were given. */
 async function again(h, streets) {
   if (isLate(h)) {
-    const tree = await bookOf(h);
-    tree.cache.clear();
-    tree.given = undefined;
+    const book = await bookOf(h);
+    for (const tree of [book, ownTree(book, D.chartsOf(h.d, h.k))]) {
+      tree.cache.clear();
+      tree.given = undefined;
+    }
   }
   const n = solves();
+  if (fromList(h)) streets ??= [];
   const d = await D.openHand(h, streets ? { streets: streets.map(R.readStreet) } : {});
   if (streets && solves() > n) return console.log(`${h.k}: what is stored was not enough, it was solved again`), null;
   return d;
@@ -103,6 +109,7 @@ async function deal(d, street, so, had) {
     if (!C.isHand(h) || had.hands.has(h.k + h.c) || skipped(h)) return false;
     if (isLate(h)) {
       if (!isClear(y)) return false;
+      if (fromList(h)) return !!(await again(h));
       kept = streetsOf(await bookOf(h), h);
       finer(5);
       const sure = await again(h, null);

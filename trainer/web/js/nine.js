@@ -27,7 +27,7 @@ export async function inPlace(pf, line, { players: n = 6, stack = 100, stacks } 
 }
 
 const NUM = { 6: "six", 7: "seven", 8: "eight", 9: "nine" };
-export const nineSay = (x) => `TSolver's chart, not ours: its seat with ${NUM[x.behind]} players behind. It assumes nine seats, a rake of at most 0.6 big blinds and only one caller. We have not tested it, so nothing is graded here.`;
+export const nineSay = (x) => `TSolver's chart, not ours: its seat with ${NUM[x.behind]} players behind. It assumes nine seats, a rake of at most 0.6 big blinds and only one caller. We have no chart of our own for this seat to hold it against, so nothing is graded here.`;
 export function nineWhy(x, hand = null, opens = 0) {
   const what = hand ? `TSolver's chart ${opens > 0.995 ? `always opens ${hand}` : opens < 0.005 ? `never opens ${hand}` : `opens ${hand} ${Math.round(opens * 100)}% of the time`} from here.` : `TSolver's chart opens about one hand in ${NUM[Math.round(1 / x.share)]} from here.`;
   return `${what} ${NUM[x.behind][0].toUpperCase() + NUM[x.behind].slice(1)} players are still to act, and each of them can have a strong hand. At a table of six the first seat has only five behind it, so our chart for that seat opens more than fits here.`;

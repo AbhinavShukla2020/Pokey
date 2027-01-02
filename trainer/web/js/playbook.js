@@ -223,7 +223,7 @@ export function followed(p, d, i, { simple } = {}) {
 /* ---------- kept on the account ---------- */
 
 /** Which flops, turns and rivers have grades (trust.js): a check made while others had them says nothing any more. */
-const gradedNow = () => [...Object.keys(LATE_PARTS).map(lateState), ...Object.keys(FLOP_OPENERS).map((x) => +openerShut(x))].join();
+const gradedNow = () => [...Object.keys(LATE_PARTS).flatMap((p) => Object.keys(FLOP_OPENERS).map((who) => lateState(p, who))), ...Object.keys(FLOP_OPENERS).map((x) => +openerShut(x))].join();
 /** Everything the check rests on. */
 export const signOf = (p) => JSON.stringify([p.seats, p.hero, p.foe, p.role, p.side, p.pot, p.players, p.street, p.facing, p.before, p.flop?.high, p.flop?.suits, p.flop?.shape, p.turn, ...HANDS.map(([k]) => p.does?.[k]), gradedNow()].map((x) => x ?? 0));
 /** The last check, if the plan is still the one that was checked. */

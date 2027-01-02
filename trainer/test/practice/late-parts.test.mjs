@@ -14,15 +14,15 @@ const all = async (job) => { globalThis.pokeyAllSpots = true; D.offer(); try { r
 
 test("every part is off until its grades have passed", () => {
   assert.deepEqual({ ...T.LATE_PARTS }, OFF);
-  assert.deepEqual([T.partOf(1, true), T.partOf(2, true), T.partOf(2, false), T.partOf(3, false), T.partOf(3, true)], [null, "turn", "turn", "open", "facing"]);
+  assert.deepEqual([T.partOf(1, true), T.partOf(2, true), T.partOf(2, false), T.partOf(3, false), T.partOf(3, true)], [null, "turnFacing", "turn", "open", "facing"]);
   assert.ok(!T.lateShut(0, true) && !T.lateShut(1, false));
 });
 
 test("each part is closed by itself", () => {
   for (const part of Object.keys(OFF)) {
     globalThis.pokeyLate = { turn: "on", open: "on", facing: "on", [part]: "off" };
-    assert.deepEqual([[2, true], [2, false], [3, false], [3, true]].filter(([s, f]) => T.lateShut(s, f)).map(([s, f]) => T.partOf(s, f)).every((p) => p === part), true);
-    assert.deepEqual(LATE.filter(T.drillShut), LATE.filter((id) => T.drillPart(id) === part));
+    assert.deepEqual([[2, true], [2, false], [3, false], [3, true]].filter(([s, f]) => T.lateShut(s, f)).map(([s, f]) => T.partOf(s, f)), { turn: ["turnFacing", "turn"], open: ["open"], facing: ["facing"] }[part]);
+    assert.deepEqual(LATE.filter(T.drillShut), LATE.filter((id) => T.drillPart(id).replace("turnFacing", "turn") === part)); // turns facing a bet go with turns here
     assert.match(T.lateBack(), { turn: /checking turns again/, open: /rivers with no bet/, facing: /rivers facing a bet/ }[part]);
   }
   globalThis.pokeyLate = "on";

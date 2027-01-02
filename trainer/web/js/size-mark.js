@@ -19,6 +19,9 @@ import { strength } from "./dealer.js";
 import { sizeMark as flopMark, sizeHas } from "./menu.js";
 import { GRADES, counts, deepOnes, grade, isAggro, lateSize, margin, readAct } from "./model.js";
 
+/** What tells by which verdict a turn or river was graded: that it had one, in which pot, and by whose charts (`av` and `sa`, attempt() in model.js). */
+const judgedBy = (a) => a.av && { av: 1, key: a.k, ...(a.sa && { sa: a.sa }) };
+
 const NONE = Object.freeze({ mark: "unsure", best: null, loss: null });
 export const sizesOf = (d, i) => (d.acts?.[i] && isAggro(d.acts[i]) ? d.acts.map((_, j) => j).filter((j) => d.acts[j].t === d.acts[i].t).sort((a, b) => d.acts[a].to - d.acts[b].to) : []);
 const right = (g) => counts(g) && g.score === 100;
@@ -53,7 +56,7 @@ export function gradeAnswer(d, i, { simple = false } = {}) {
   const g = grade(d, i, { simple });
   if (simple || !d.street || sizesOf(d, i).length < 2 || g.under) return g; // `under`: the size earns less than no bet, so nothing here reads "right"
   const play = grade(d, i, { simple: true });
-  if (!right(play)) return g;
+  if (!right(play)) return play.mixed ? play : g;
   const size = sizeMark(d, i);
   if (size.mark === "fine") return { ...(right(g) ? g : play), size };
   // Which size is best cannot be told: then the answer is as good as the play.
@@ -89,7 +92,7 @@ export const sizeKept = (d, i, g) => {
 const spot = (a) => {
   if (!(a.s > 1) || a.sm || a.hint || a.d === "play" || a.np > 2 || /^(mw|play)\|/.test(a.k || "") || a.off === undefined || !Array.isArray(a.e) || a.e.length !== a.acts?.length || !Array.isArray(a.f)) return null;
   const all = a.f.reduce((x, y) => x + y, 0) || 1;
-  return { street: a.s, board: a.b || [], pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), freq: a.f.map((x) => x / all), ev: a.e, hero: { cards: a.c || [], seat: 0 }, ...(a.av && { av: 1 }), view: { exploit: a.off } };
+  return { street: a.s, board: a.b || [], pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), freq: a.f.map((x) => x / all), ev: a.e, hero: { cards: a.c || [], seat: 0 }, ...judgedBy(a), view: { exploit: a.off } };
 };
 /** Of a stored turn or river bet: could a size have been too big or too small there, and was it? {big, small, was: "big" | "small" | ""}, or null where that cannot be told. */
 export function roomOf(a) {
@@ -133,7 +136,7 @@ function stored(a) {
 export function sizeOpen(a) {
   if (!(a?.s > 1) || a.sm || (a.sz && a.sz !== "u") || a.np > 2 || /^mw/.test(a.k || "") || !counts(a.g) || !Array.isArray(a.e) || !Array.isArray(a.f) || !Array.isArray(a.acts) || a.e.length !== a.acts.length || !/^[br]/.test(a.acts[a.a] || "")) return false;
   const all = a.f.reduce((x, y) => x + y, 0) || 1;
-  const g = grade({ street: a.s, board: a.b || [], pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), freq: a.f.map((x) => x / all), ev: a.e, hero: { cards: a.c || [], seat: 0 }, ...(a.av && { av: 1 }), view: { exploit: a.off || 0 } }, a.a);
+  const g = grade({ street: a.s, board: a.b || [], pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), freq: a.f.map((x) => x / all), ev: a.e, hero: { cards: a.c || [], seat: 0 }, ...judgedBy(a), view: { exploit: a.off || 0 } }, a.a);
   return !!(g.anySize || g.under) || (!a.sz && GRADES[a.g].score < 100 && (!counts(g) || g.score === 100));
 }
 /** What a stored answer is called and in which colour, as in Practice: labelOf() and toneOf() of model.js take it. */

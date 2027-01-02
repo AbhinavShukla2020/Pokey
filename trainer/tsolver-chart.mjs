@@ -7,11 +7,12 @@ const { RULE } = await import("./web/js/tsolver.js");
 const src = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
 const N = [...Array(169).keys()].map((k) => C.className(k));
 const f = (n) => Array(n).fill("f");
-const share = (x) => Math.round(x * 1000).toString(36).padStart(2, "0");
+// In thousandths, -1: the chart never holds the hand here. Plain numbers: letters that stand for numbers are not let out (encoded.mjs).
+const share = (x) => Math.round(x * 1000);
 const KIND = { f: "fold", c: "call", r: "raise", a: "raise" }, AT = { fold: 0, call: 1, raise: 2 };
 // Up to the answer to a 3-bet, and nobody called on the way.
 const spots = Object.fromEntries(Object.entries(src.spots).filter(([line]) => { const l = line.split(" ").filter(Boolean); return !l.includes("c") && !l.includes("a") && l.filter((t) => t[0] === "r").length <= 2; })
-  .map(([line, s]) => [line, { acts: s.acts, mix: s.acts.map((_, j) => N.map((h) => (s.mix[h] ? share(s.mix[h][j]) : "--")).join("")) }]));
+  .map(([line, s]) => [line, { acts: s.acts, mix: s.acts.map((_, j) => N.map((h) => (s.mix[h] ? share(s.mix[h][j]) : -1))) }]));
 // Where somebody may call: the button and the big blind against one raise, and the opener against a 3-bet of either (GTOpen has those at 7.5 and 10).
 const asked = [
   ...[0, 1, 2].map((i) => [[...f(i), "r2.5", ...f(2 - i)]]),

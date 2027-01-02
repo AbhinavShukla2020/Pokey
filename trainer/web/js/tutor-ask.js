@@ -16,9 +16,10 @@
 //        steps: [{d, kind, trunk}]   `trunk`: the hand itself goes on; the others change one thing and leave the hand where it was
 //   sentence(steps), drillFor(step)       what to take along, and the drill for exactly this
 //   readPlay(text, d)                     -> {i} | {kind, sizes} | null   the play in the player's own words
+import { seen } from "./because.js";
 import { h, fill, toast, uid, bb } from "./util.js";
 import { cardRow, toldActs } from "./table.js";
-import { actColor, actLabel, betterThan, counts, grade, isAggro, kindOf, labelOf, toDo, markOf, readAct, toneOf, STREETS, attempt, isHint, mainOf, preKey, readPreKey, seatsOf } from "./model.js";
+import { actColor, actLabel, betterName, betterThan, counts, grade, isAggro, kindOf, labelOf, toDo, markOf, readAct, toneOf, STREETS, aheadOf, attempt, isHint, mainOf, preKey, readPreKey, seatsOf } from "./model.js";
 import { why, hint } from "./why.js";
 import { textOf } from "./reasons.js";
 import { answered, costWords, exactWords, gradeOf, labels, pack, reasonBlock, reasonOf, restWords, roughLine, sound, spotSay, story, thin, told } from "./tutor-spotcard.js";
@@ -342,7 +343,7 @@ async function verdict(a, env) {
     fill(box, frame(`Question ${a.n}`, "",
       size ? h("div.tm-verdict", { role: "status", class: "warn" }, icon("near"), h("b", "Right play, wrong size"), h("span", `The bet is too ${size.is === "small" ? "small" : "big"}. Better: ${low(l[size.better] || l[best])}.`))
       : h("div.tm-verdict", { role: "status", class: toneOf(g) }, icon(markOf(g)), h("b", labelOf(g)), h("span", g.anySize ? "Which size is best cannot be told here." : costWords(q, i))),
-      !size && !isRight(g) && i !== best && h("p.tm-line", "Better: ", h("b", [...new Set([best, ...betterThan(thin(q), i)])].filter((j) => j === best || kindOf(acts[j]) !== kindOf(acts[best])).map((j) => low(l[j])).join(" or ")), "."),
+      !size && !isRight(g) && i !== best && h("p.tm-line", "Better: ", h("b", [...new Set([best, ...betterThan(thin(q), i)])].filter((j) => j === best || kindOf(acts[j]) !== kindOf(acts[best])).map((j) => betterName(thin(q), acts[j], low(l[j]))).join(" or ")), "."),
       said?.el || (kept ? h("div.th-said", { class: kept.t }, h("div.th-words", h("h3", kept.h), kept.l.map((t) => h("p", String(t))))) : at().gave || at().why ? h("p.tm-line.soft", "There is no verdict on your reason yet. If you left while it was being checked, it stays without one.") : h("p.tm-line.soft", "You gave no reason, so only the play is judged. A right play for no reason does not help you in the next hand.")),
       reasonBlock({ lines, tip, nums }), toldActs(acts, told(q), { ev: settings().showEv && q.ev, pot: q.s ? q.pot : undefined, chosen: i }), restWords(q),
       isLast() && w.steps.length < MOST && h("div.tm-foot", h("button.btn.small.main", { type: "button", onclick: () => chat.live || !isLast() || chat.send(DEEPER) }, DEEPER)),
@@ -589,7 +590,7 @@ const TWISTS = ["size", "suit", "kicker"];
 const seatOf = (d) => d.seats[d.hero.seat].name;
 const foeOf = (d) => d.seats.find((s, i) => !s.folded && i !== d.hero.seat)?.name || "the other player";
 const does = (who, a, pot) => (a.t === "x" ? `${who} checks` : a.t === "c" ? `${who} calls` : a.t === "f" ? `${who} folds` : a.allin ? `${who} goes all-in` : a.t === "b" ? `${who} bets ${bb(a.to)} bb` : `${who} raises to ${bb(a.to)} bb`);
-const again = (d, over) => ({ k: d.key, c: d.hero.cards, p: seatOf(d), d: d.street ? "full-hand" : d.drill, ...over });
+const again = (d, over) => ({ k: d.key, c: d.hero.cards, p: seatOf(d), d: d.street ? "full-hand" : d.drill, ...(aheadOf(d) && { sa: aheadOf(d) }), ...over });
 const top = (mix, ok) => mix.reduce((m, x, i) => (ok(i) && (m < 0 || x > mix[m]) ? i : m), -1);
 const shuffled = (l, random) => l.map((x) => [random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
 
@@ -597,7 +598,7 @@ const shuffled = (l, random) => l.map((x) => [random(), x]).sort((a, b) => a[0] 
 async function* back(d) {
   const i = mainOf(d);
   if (d.view.next(i) !== "node" || !d.tree.has([...d.steps, i])) return;
-  const n = await d.tree.node([...d.steps, i]);
+  const n = await seen(d.tree, [...d.steps, i]);
   const j = top(n.mix, (k) => isAggro(n.acts[k]) && n.next(k) === "node");
   if (j < 0 || n.mix[j] < 0.05) return;
   yield { path: [...d.path, i, j], ask: `And if ${does(foeOf(d), n.acts[j])}?` };
@@ -610,7 +611,7 @@ async function* card(d, random, many = 3) {
   let said = "";
   if (d.view.next(i) === "node") {
     if (!d.tree.has([...d.steps, i])) return;
-    const n = await d.tree.node([...d.steps, i]);
+    const n = await seen(d.tree, [...d.steps, i]);
     const j = top(n.mix, (k) => n.next(k) === "card");
     if (j < 0 || n.mix[j] < 0.05) return;
     path = [...path, j];
