@@ -101,6 +101,8 @@ test("in the app, with the switch on: hands with a grade from the book, and none
     }
     const pr = { drills: {}, street: {}, boost: {} };
     const two = D.DRILLS.filter((d) => ["open", "bb-defend"].includes(d.id));
+    const T = await import("../../web/js/trust.js");
+    assert.deepEqual(two.map(T.weightOf), [0.65, 1.3]);
     const first = share(Array.from({ length: 1500 }, () => D.choose(pr, [], two)), (d) => d.id === "open");
     assert.ok(Math.abs(first - 1 / 3) < 0.05, `first in: ${first}`);
   } finally {

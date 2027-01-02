@@ -34,6 +34,6 @@ A hand without both a right and a wrong play is never asked. Endless asks one fi
 - First in alone stays thin: about 200 different questions in 600 on level 2, a third of them small slips. Without slips there are 27 hard opens: none UTG, 3 HJ, 4 CO, 20 BTN.
 - Hard never repeats a hand within 30 days, so it uses these up and then says so, as it does today. The Hard column above lets hands come again after their rest; it shows the mix, not how long it lasts.
 - In the app all this was run on our own grades with the switch on, because TSolver's marks are not in `grade()` yet. To be measured again once they are: `node bot/eval/choosing/today.mjs open 2 on`.
-- The plan of today's session (`daily.js`) still weighs the two drills as before.
+- The plan of today's session (`daily.js`) gives first in half the weight of the big blind, and both it and Endless give the button against a raise little (`weightOf` in `trust.js`). Not measured.
 
 Scripts: `choosing/deal.mjs` (TSolver's marks), `choosing/today.mjs` (the app itself), `choosing/marks.mjs`. Test: `trainer/test/practice/choosing.test.mjs`.

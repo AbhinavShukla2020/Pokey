@@ -2,6 +2,7 @@
 import { tooClose } from "./close-opens.js";
 import { bb, day, sum } from "./util.js";
 import { STREETS, mainOf, readAct } from "./model.js";
+import { weightOf } from "./trust.js";
 
 export const SIZE = 16;
 /**
@@ -15,7 +16,7 @@ const REPEATS = 5;
 const ASKS = 2;
 
 /** An answer's drill weighs how often the spot comes up times the size of its pot; `need` is what the player loses in it. */
-const worth = (pr, d) => (d.weight || 0.5) * (pr.drills[d.id]?.need ?? 0.18) * (1 + 0.6 * (pr.boost?.[d.id] || 0)) * ((pr.drills[d.id]?.n || 0) < 3 ? 1.25 : 1);
+const worth = (pr, d) => weightOf(d) * (pr.drills[d.id]?.need ?? 0.18) * (1 + 0.6 * (pr.boost?.[d.id] || 0)) * ((pr.drills[d.id]?.n || 0) < 3 ? 1.25 : 1);
 
 /** Put look-alikes next to each other, but never the same thing twice in a row if it can be helped. */
 export function arrange(items, alike, random = Math.random) {

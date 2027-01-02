@@ -32,7 +32,7 @@ import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
-import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, tsolverPre, PRE_SHUT, FLOPS_SHUT, closedSay, lateGraded, openerShut, openersBy, checkedThree, onlySure, sureLine, threesOn, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
+import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, tsolverPre, weightOf, PRE_SHUT, FLOPS_SHUT, closedSay, lateGraded, openerShut, openersBy, checkedThree, onlySure, sureLine, threesOn, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
 import { recordOf, loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
@@ -2826,7 +2826,7 @@ export function choose(pr, recent = [], from = DRILLS) {
     const again = last === d.id ? 0.15 : recent.slice(-3).includes(d.id) ? 0.5 : alike.includes(d.id) ? 1.8 : 1;
     const unseen = (pr.drills[d.id]?.n || 0) > 8 ? 1 : 1.35;
     // Even a drill with no mistakes keeps a small share, for variety.
-    return (d.weight || 0.5) * (0.06 + need(pr.drills, d.id)) * (0.6 + 2.2 * need(pr.street, d.street)) * (1 + 1.5 * (pr.boost[d.id] || 0)) * unseen * again;
+    return weightOf(d) * (0.06 + need(pr.drills, d.id)) * (0.6 + 2.2 * need(pr.street, d.street)) * (1 + 1.5 * (pr.boost[d.id] || 0)) * unseen * again;
   }))];
   const two = tsolverPre() && CHOSEN.includes(got?.id) ? CHOSEN.map((id) => from.find((d) => d.id === id)) : [];
   return two[0] && two[1] ? two[Math.random() < FIRST_IN ? 0 : 1] : got;
