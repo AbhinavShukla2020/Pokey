@@ -155,7 +155,7 @@ The coordinator took all four as recommended, and the spots as judged above:
 3. Opens to 2 and 3 bb are not dealt and not graded. Study shows our own chart there, without grades.
 4. An old answer whose mark turns round drops out of the count and stays in the history.
 
-**Step 1 is built, switch `TSOLVER_PRE` in `trust.js`, off.** Tests set `globalThis.pokeyTsolver = "on"`. Graded: first in from UTG, HJ, CO, BTN; BTN and BB against one raise to 2.5 bb; the same at seven and eight seats once the first ones have folded.
+**Steps 1 and 2 are built, switch `TSOLVER_PRE` in `trust.js`, off.** Tests set `globalThis.pokeyTsolver = "on"`. Graded: first in from UTG, HJ, CO, BTN; BTN and BB against one raise to 2.5 bb; the opener against a 3-bet by BTN to 8.5 or by BB to 11; the same at seven and eight seats once the first ones have folded.
 
 | Where | What |
 |---|---|
@@ -164,14 +164,22 @@ The coordinator took all four as recommended, and the spots as judged above:
 | `standardLine` in `trust.js` | which lines are graded; `sureLine`, `aloneIn` and `canGrade` follow it |
 | `byStandard` in `model.js` | the grade; `doubtful`, `mayDeal`, old answers ask the same |
 | `recordOf`, `openOf`, `threeBetOf` | silent while it is on, so that no sentence speaks of our own checks. Only `ownValue` still gives our values, for the slip |
-| words | reasons are made for the chart's play, and say "the chart". Doubts of ours about our chart are not said. No size of a 3-bet is named, since ours and its differ |
-| test | `test/core/tsolver.test.mjs`, a quarter of a minute. It repeats the count above from the grades |
+| words | reasons are made for the chart's play, and say "the chart". Doubts of ours about our chart are not said. A raise on offer has that chart's size (11, 8.5, 20 to 25) |
+| Study, opening hands, every seat on one chart | whose chart it is stands over it; HJ, CO and SB against a raise: no call in it; where that chart has no answer: that the one shown is ours; nothing of our values or checks beside it. A finished line says that its ranges are ours, since the stored flops were solved with them |
+| `switched` in `recount.js` | the note to the player, once, for those with earlier answers there |
+| `chart()` in `app.js` | a page waits up to 2.5 seconds for the chart, since old answers count by it. Until it is here none drops out |
+| tests | `test/core/tsolver.test.mjs` repeats the count above from the grades (all 18 spots come out the same); `tsolver-deals.test.mjs` what is dealt at six and eight seats; `test/study/tsolver.test.cjs` the pages |
 
 Off, the grades, stored answers and deals of every hand on every line of the list at six seats came out the same as before, byte for byte, and so did the words for a sample of eight hands.
 
-**Not built yet, and needed before it is switched on**
-- **Study**: the squares show the chart, but the sentence about it is missing, and for opens to 2 and 3 bb that the chart shown is ours. Waits for the nine-seat chart, which changes the same file.
-- **Daily days** are made again with the switch on; **first spots** of a new visitor and **opening sheets** read through once with it on.
-- The words were read for some thirty hands and are tested for seven. All hands have to be read by a test before it goes on.
-- The note to the player that the standard has changed (`recount.js` has the words for the last change, not for this one).
-- Step 2: the opener against 3-bets to 11 and 8.5. The file has these decisions already.
+**On the day it is switched on**
+1. `TSOLVER_PRE = "on"` in `trust.js`.
+2. `cd trainer && TSOLVER=on node daily-ten.mjs replace DAY`, DAY the second day after the release. Tried on a copy: 552 of the 1,790 hands from January 3 on are replaced, in under a minute, and `check` then leaves none out. Hands in the big blind cannot be made to suit both charts, since the size of the 3-bet is part of a hand's mark. So on the day of the release and the next one about three of the ten are left out.
+3. `node first-spots.mjs`, which takes the new chart by itself.
+4. `node test/core/tsolver-words.mjs` to its end: it reads every answer of all 18 spots. So far about 250 of 3,042 hands, spread over all spots, none wrong. A quarter of an hour of computing.
+5. The whole test run with the switch on has never been done. Tests that hold today's numbers and words before the flop will fail there and have to be told apart from real faults.
+
+**Known and left**
+- HJ, CO and SB against a raise show "Call 0%", as the page has the button; the note over the chart says that the chart has no call.
+- The flops, and the pots in "Play the hand out", are still solved with our own ranges.
+- BTN against a raise and the 3-bets are chosen the old way, not by `choose.js`: always folding is right 83% of the time in the first, 49% in the second.

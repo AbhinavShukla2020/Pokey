@@ -28,7 +28,8 @@ export async function text() {
       const cards = [...COMBOS[classCombos(k)[0]]].sort((a, b) => b - a);
       sure += !pf.grid[k] || doubtful(await weigh(preflopDecision(pf, at, cards), opt)) ? 0 : (pf.measured?.[k]?.how ?? "clear") !== "clear" ? 2 : 1;
     }
-    const { grid: played, chart: grid = played, seats, measured, ...rest } = pf;
+    const { grid: played, chart: grid = played, seats, measured, standard, ...rest } = pf;
+    if (standard) delete rest.worth; // that chart gives none
     // Where the play to learn is not the chart's own: what was measured there, by hand class.
     const turned = Object.fromEntries((measured || []).filter((o) => o.turned).map((o) => [o.k, o]));
     if (pf.acts.length !== 2) throw new Error(`${line || "first in"} has ${pf.acts.length} actions, not two`);
