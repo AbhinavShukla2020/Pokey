@@ -35,6 +35,7 @@ import { noteRows } from "./note-rows.js";
 import { quickNote } from "./quick-note.js";
 import { handList, resetList, tagEditor } from "./hand-list.js";
 import { dropTags } from "./hand-tags.js";
+import { lateGraded } from "./trust.js";
 import { drillsOf, entryOf } from "./hand-filter.js";
 import { MOST as SEATS_MOST, bigNow, bigTables } from "./seats.js";
 import { openOf, turnedSay } from "./close-opens.js";
@@ -500,7 +501,7 @@ function solved(x, hand, jump, hear = () => {}) {
     draw();
   });
   going = follow(hand, keyOf(x), draw);
-  fill(el, many > 2 && x.acts.some((a) => a.s === 1 && a.p === x.hero) && h("p", `${many} players saw the flop. No exact solution exists for that, so the flop is not graded. What is certain stands under each decision.${[2, 3].some((s) => saw(s) === 2 && x.acts.some((a) => a.s === s && a.p === x.hero)) ? " Once only two are left, the hand is solved and graded again." : ""}`), panel?.el, live, list, sure);
+  fill(el, many > 2 && x.acts.some((a) => a.s === 1 && a.p === x.hero) && h("p", `${many} players saw the flop. No exact solution exists for that, so the flop is not graded. What is certain stands under each decision.${[2, 3].some((s) => saw(s) === 2 && x.acts.some((a) => a.s === s && a.p === x.hero)) ? lateGraded() ? " Once only two are left, the hand is solved and graded again." : " Once only two are left, you see what the solver does, without a grade." : ""}`), panel?.el, live, list, sure);
   draw();
   return { el, spots: () => going?.solve.spots, leave: () => (panel?.leave?.(), going.leave()) };
 }

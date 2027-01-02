@@ -29,7 +29,7 @@ import { keepRule, rules, turnKinds } from "./playbook.js";
 import { classOf, parse, pretty, prettyAll, suit } from "./cards.js";
 import { unjudged } from "./menu.js";
 import { gradeAnswer, sizeKept, tooWhat, wrongSize } from "./size-mark.js";
-import { SURE } from "./trust.js";
+import { FOUR, SURE, THREE } from "./trust.js";
 import { analyse, flatten, handKind } from "./leaks.js";
 import { reasoning, reminder } from "./reasoning.js";
 import { soundPlan } from "./tutor-plan.js";
@@ -544,7 +544,8 @@ export async function firstHand({ nth = 0, avoid = new Set(), signal } = {}) {
   // Without a weak spot any quick drill will do, but one that twice gave nothing to ask is left alone: some hardly ever have a sure answer for each play.
   const missed = {};
   const some = () => {
-    const l = within(m.DRILLS.filter((x) => x.quick && SURE.has(x.id)));
+    // Called a common spot on the page, so none of the pots that come once in many hands.
+    const l = within(m.DRILLS.filter((x) => x.quick && SURE.has(x.id) && x.id !== THREE && x.id !== FOUR));
     const good = l.filter((x) => !(missed[x.id] > 1));
     return good.length ? good : l;
   };

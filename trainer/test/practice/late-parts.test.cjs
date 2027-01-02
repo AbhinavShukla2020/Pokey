@@ -19,13 +19,9 @@ const BACK = /We are checking turns and rivers again\. They come back when their
     await p.goto(url + "#practice");
     await p.waitForSelector(".pr-day");
     ok(!BACK.test(await p.evaluate(() => document.body.innerText)), `${width}: nothing about it on the front of Practice`);
-    await go("practice", { goal: "late" });
-    await p.waitForFunction((t) => new RegExp(t).test(document.querySelector(".pr-ways")?.innerText), BACK.source);
-    await p.waitForTimeout(600);
-    await p.locator(".pr-goals [aria-pressed=true]").scrollIntoViewIfNeeded();
-    await shot("group");
-    ok((await p.locator(".pr-goals [aria-pressed=true]").innerText()) === "Turn and river" && (await text()).match(new RegExp(BACK, "g")).length === 1, `${width}: said once, under Turn and river`);
-    ok(!(await p.$(".pr-more-body .pr-lines button")), `${width}: and no drill there`);
+    await go("practice", { goal: "late" }); // an old link: the page opens on a kind that has drills
+    await p.waitForSelector(".pr-more-body .pr-lines button");
+    ok(!/Turn and river/.test(await p.locator(".pr-goals").innerText()) && !BACK.test(await text()), `${width}: no kind of decision without a drill, and no notice there`);
     await p.fill(".pr-find input", "river");
     ok(BACK.test(await p.locator(".pr-hits").innerText()), `${width}: the search for "river" says it too`);
     await shot("search");

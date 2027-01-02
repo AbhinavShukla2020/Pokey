@@ -13,7 +13,8 @@ import * as D from "./drills.js";
 import { narrow } from "./beginner.js";
 import { hasRanges } from "./range-spots.js";
 import { skillShut } from "./skill-card.js";
-import { SURE, onlySure, lateBack, lateOwn } from "./trust.js";
+import { SURE, onlySure, closedSay, lateBack, lateGraded, lateOwn } from "./trust.js";
+import { gradedLink } from "./graded.js";
 
 const ONLY = (...ids) => (d) => ids.includes(d.id);
 /** One kind of decision: which drills belong together. `more()`: drills that are not in DRILLS. `find`: words a player may search by. */
@@ -21,11 +22,14 @@ export const GOALS = [
   { id: "pre", name: "Before the flop", find: "choose hands preflop open raise 3-bet blinds starting hands", has: (d) => d.group === "Preflop" && d.id !== "short" },
   { id: "bet", name: "Bet or check", find: "bluff value c-bet barrel continuation", has: ONLY("cbet-ip", "cbet-oop", "turn-barrel", "turn-probe", "river-bet") },
   { id: "face", name: "Facing a bet", find: "raise call fold defend bluff-catch", has: ONLY("vs-cbet", "vs-raise", "draws", "turn-defence", "river-call") },
-  // Turn and river drills by decision (late-drills.js).
-  { id: "late", name: "Turn and river", find: "bluff catch call fold barrel give up thin value medium hand how much size sizes sizing bet too small too big", has: () => false, more: () => (!D.noFlops() && !narrow() && D.lateDrills()) || [], foot: () => lateBack() && !narrow() && h("p.soft", lateBack()) },
+  // Turn and river drills by decision (late-drills.js). While all of them are closed (trust.js) the kind is not shown, as any other without a drill; the line under the list leads to why.
+  { id: "late", name: "Turn and river", find: "bluff catch call fold barrel give up thin value medium hand how much size sizes sizing bet too small too big", has: () => false, more: () => (!D.noFlops() && !narrow() && D.lateDrills()) || [] },
   { id: "multi", name: "Three or more players", find: "pots multiway callers live", has: (d) => d.multi },
   { id: "deep", name: "Big pots", find: "all-in 3-bet 4-bet", has: ONLY("3bet-pots", "4bet-pots", "short") },
 ];
+
+/** Other words by which somebody may look for a drill that is closed. */
+const OTHER = { limpers: "limp limped limping", squeeze: "squeeze", "live-pots": "limp limped callers", blinds: "bvb small blind sb", "vs-4bet": "4-bet", short: "short stack shove push 20 40 bb deep" };
 
 /** Kept while this visit lasts. */
 const at = { door: null, goal: null, q: "" };
@@ -90,8 +94,8 @@ export function chooser(o) {
   const DOORS = [
     { id: "weak", art: "leak", name: "Work on a weakness", text: () => (weak.length ? `First: ${weak[0].title[0].toLowerCase()}${weak[0].title.slice(1)}` : skillShut() ? "What you get wrong most" : "What you get wrong, and a skill test"),
       body: () => [weak.length ? lines(weak.map((l) => line(l.title, l.detail, null, () => play(D.drill(l.drill))))) : h("p.soft", "No weakness is proven yet. Your answers in today's session and in Endless will show one."), o.tests] },
-    { id: "one", art: "goal", name: "One kind of decision", text: () => "Pick one situation, play only that", cls: ".morerow", body: () => (drawGoals(), h("div.pr-more-body", nav, list)) },
-    { id: "whole", art: "play", name: "Whole hands", text: () => "To the river, bots, or a friend", body: () => [lines(whole().map(extra)), o.friends] },
+    { id: "one", art: "goal", name: "One kind of decision", text: () => "Pick one situation, play only that", cls: ".morerow", body: () => (drawGoals(), h("div.pr-more-body", nav, list, !narrow() && h("p.pr-graded", gradedLink()))) },
+    { id: "whole", art: "play", name: "Whole hands", text: () => "Play a hand out, bots, or a friend", body: () => [lines(whole().map(extra)), o.friends] },
     { id: "skills", art: "bolt", name: "Ranges and quick games", text: () => "Whole ranges, pot odds, the clock", body: () => lines(skills().map(extra)) },
     o.hard && { id: "hard", art: "progress", name: "Hard hands", text: hardText, body: () => [o.hard, h("div", h("button.btn.pr-hardgo", { type: "button", onclick: o.startHard }, "Start hard hands")), h("p.soft", "Hard stays on until you set it back to Adapts.")] },
     { id: "options", art: "more", name: "Options", text: () => "Your reason first, spots per run",
@@ -130,9 +134,10 @@ export function chooser(o) {
       ...(o.hard && fits("Hard hands difficult", hardText()) ? [line("Hard hands", hardText(), null, o.startHard)] : []),
     ];
     note.textContent = hits.length ? `${hits.length} found` : "Nothing found";
-    // Somebody who looks for turns or rivers by name learns why there are none.
+    // Somebody who looks for what is closed learns why it is not here: once, also where several such drills fit.
     const late = lateBack() && words.some((w) => /^(turns?|rivers?|barrels?|probe)$/.test(w)) && lateBack();
-    fill(hitsBox, h("h3", hits.length ? `Found for "${at.q.trim()}"` : "Nothing by that name"), late && h("p.soft", late), lines(hits) || (!late && h("p.soft", `Try another word, such as bluff, blind or ${lateBack() ? "flop" : "river"}.`)));
+    const shut = [...new Set([late, ...D.closedDrills().filter((d) => fits(d.name, OTHER[d.id] || "")).map((d) => closedSay(d.id))])].filter(Boolean);
+    fill(hitsBox, h("h3", hits.length ? `Found for "${at.q.trim()}"` : "Nothing by that name"), shut.length > 0 && [shut.map((t) => h("p.soft", t)), h("p", gradedLink())], lines(hits) || (!shut.length && h("p.soft", `Try another word, such as bluff, blind or ${lateGraded() ? "river" : "flop"}.`)));
   }
   const last = lately(o);
   show();
