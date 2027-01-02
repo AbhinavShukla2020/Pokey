@@ -339,7 +339,9 @@ test("the play against the chart is never given a share, and never put on the so
 
 test("96s and 85s against UTG: the chart folds, our own count has the call ahead, and neither is right or wrong", async () => {
   for (const h of ["96s", "85s"]) {
-    const { d } = await at(against("UTG"), h);
+    const d = (await at(against("UTG"), h)).d;
+    await D.rangeEquity(d);
+    await W.meetPre(d);
     for (const t of ["f", "c"]) assert.equal(M.labelOf(M.grade(d, i(d, t))), "Not sure", `${h} ${t}`);
     assert.equal(M.grade(d, i(d, "f")).behind, "call");
     assert.match(Y.why(d, i(d, "f")).plain.text, /^Not sure: our chart folds this hand here, but our own count puts a call ahead, so it is neither right nor wrong\.$/);
