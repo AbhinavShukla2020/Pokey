@@ -27,8 +27,8 @@ export function takenBack() {
   const other = openerShut("other");
   const flops = other && shut.length ? `most flops${on.length ? ` except after a raise from ${list(on)}` : ""}` : shut.length ? `flops after a raise from ${list(shut)}` : other && "flops of less common pots";
   const { spots, few, left } = preShut();
-  const pre = left ? `before the flop everything but opening the pot and defending the big blind against one raise${few ? ", at tables of six or more" : ""}` : spots.length > 0 && `before the flop most spots with ${list(spots)}`;
-  const all = [streets.length > 0 && `${list(streets, "and")} against one player`, flops, pre, !left && few && "tables of fewer than six"].filter(Boolean);
+  const pre = !tsolverPre() && left ? `before the flop everything but opening the pot and defending the big blind against one raise${few ? ", at tables of six or more" : ""}` : !tsolverPre() && spots.length > 0 && `before the flop most spots with ${list(spots)}`;
+  const all = [streets.length > 0 && `${list(streets, "and")} against one player`, flops, pre, !left && !tsolverPre() && few && "tables of fewer than six"].filter(Boolean);
   return `${cap(all.length > 2 ? `${all.slice(0, -1).join(", ")}, and ${all.at(-1)}` : list(all, "and"))}.`;
 }
 

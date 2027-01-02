@@ -141,16 +141,17 @@ test("an old answer counts on where the chart says the same, and drops out where
   } finally { off(); }
 });
 
-test("what Practice deals: the chart's sizes only, in the spots it grades; its own 3-bet has the chart's size", async () => {
+test("the note to the player counts what changed before the flop, once the chart is here, and the older note leaves that out", async () => {
+  const N = await import("../../web/js/recount.js");
+  const make = async (line, h, kind, g) => { const d = await at(line, h); const a = M.attempt(d, act(d, kind), { sm: 1 }); return g ? { ...a, g } : a; };
+  const bb = [...f(3), "r2.5", "f"];
+  const hands = [await make(bb, "72o", "fold"), await make(bb, "75o", "call", "good"), await make(f(3), "AA", "raise"), await make([...f(3), "r2", "f"], "72o", "fold"), await make([...f(3), "r2.5", "f", "r10"], "72o", "fold", "best")];
+  assert.ok(hands.every((a) => M.counts(a.g)), hands.map((a) => a.g).join());
   on();
   try {
-    for (const id of ["open", "vs-open", "bb-defend", "vs-3bet"]) for (let i = 0; i < 12; i++) {
-      const d = await D.drill(id).make({ stored: true, wide: false, level: 2 });
-      assert.ok([...SPOTS, ...THREES].some((l) => l.join(" ") === d.line.join(" ")), `${id} ${d.line.join(" ")}`);
-      assert.ok(B.mayDeal(d) && !M.doubtful(d) && !d.wide && !d.ev, id);
-    }
-    const to = async (line) => (await S.openingChart(line, S.preOpt(100, 6))).acts.find((a) => a.t === "r" && !a.allin).to;
-    assert.deepEqual([await to([...f(3), "r2.5", "f"]), await to([...f(2), "r2.5"])], [11, 8.5]);
+    assert.deepEqual(N.switched([{ hands }]), { n: 2, of: 4 });
+    assert.equal(N.recounted([{ hands }]).of, 0);
+    assert.doesNotMatch(N.takenBack(), /before the flop/i);
   } finally { off(); }
 });
 

@@ -5,6 +5,7 @@
 // And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for turns and rivers graded before LATE_LINE.
 import { lateShut, lateVotes, otherSize, severalIn, usualRaise, tsolverPre } from "./trust.js";
 import { mayDeal, recordOf, threeBetOf } from "./bb-exact.js";
+import { chartHere } from "./tsolver.js";
 import { outrun, unplayed } from "./close-opens.js";
 import { isSeveral, GRADES, aloneOf, LEVEL, RIVERS, RIVER_RIGHT, SEATS, counts, grade, kindOf, lateLine, readAct, readPreKey, tooFine } from "./model.js";
 import { leadFromKey, openerKey, shutKey, wrongFromKey } from "./menu.js";
@@ -126,7 +127,7 @@ const ourRules = (a) => alone(a) || lateGone(a) || shut(a) || sixth(a) || !!behi
  * it drops out of the count and stays in the history, as does one in a spot without grades.
  */
 function turned(a) {
-  if (!GRADES[a.g] || !counts(a.g) || !Number.isInteger(a.a) || !a.acts?.[a.a]) return false;
+  if (!chartHere() || !GRADES[a.g] || !counts(a.g) || !Number.isInteger(a.a) || !a.acts?.[a.a]) return false;
   const g = grade({ ...a, street: 0, hero: { cards: a.c }, acts: a.acts.map(readAct) }, a.a);
   return !counts(g) || (g.score === 100) !== (GRADES[a.g].score === 100) || (!!g.slip !== (a.g === "slip") && GRADES[a.g].score < 100);
 }

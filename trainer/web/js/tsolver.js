@@ -41,6 +41,9 @@ export const loadTsolver = () => (asked ??= ask(new URL("../data/tsolver/6max-10
   .then((m) => (chart = m?.spots ? { ...m, at: new Map() } : null))
   .catch(() => ((asked = undefined), (chart = null))));
 
+/** Has the chart arrived? Until then nobody can say which old answers it contradicts. */
+export const chartHere = () => !!chart;
+
 /** At seven and eight seats the same hand, once the extra ones have folded (asSix). */
 export function tsolverAt(line, n = 6, stack = 100) {
   const l = tsolverPre() && chart && Array.isArray(line) && Math.abs(stack - 100) <= 0.5 ? asSix(line.map(String), n) : null;
