@@ -1,5 +1,6 @@
 // Does the app find the real weakness of simulated players, and keep quiet about the ones that are not there?
 // The small version of run.mjs: fixed players, spots from pool.jsonl.gz. About a minute.
+import "../core/late-on.mjs"; // made-up players with habits on turns and rivers, looked at here with their grades
 import test from "node:test";
 import assert from "node:assert/strict";
 import { stopWorkers } from "../core/shim.mjs";
