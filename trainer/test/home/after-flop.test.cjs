@@ -8,6 +8,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const b = await chromium.launch();
   const errs = [];
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2 });
+  await ctx.addInitScript(() => (globalThis.pokeyLate = globalThis.pokeyOpeners = "on")); // the closed turns, rivers and flops are looked at with their grades (trust.js)
   await ctx.addInitScript(() => {
     localStorage.setItem("pokey-theme", "dark");
     if (!localStorage["pokey:meta:settings"]) localStorage["pokey:meta:settings"] = JSON.stringify({ theme: "dark", game: "live12", stakes: "live $1/$2", seats: 8, money: true, opens: 4 });

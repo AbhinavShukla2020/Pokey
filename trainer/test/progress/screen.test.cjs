@@ -227,7 +227,7 @@ const shots = process.argv[2];
   });
   // A first visit by its answers, but with a week's plan from before: next.js makes no plan then, and still knows the focus.
   await test("a stored plan and hardly any answers: every screen that shows the focus opens", async () => {
-    const plan = { topic: "opening", title: "Opening the pot", why: "Kept from before.", made: Date.now() - 864e5, base: null, answers: 40, ticked: {}, past: [], note: "", steps: [{ id: "drill", kind: "drill", drill: "open", text: "Play", goal: 20, min: 10, go: ["practice", { drill: "open" }] }] };
+    const plan = { topic: "opening", title: "Opening the pot", why: "Kept from before.", made: Date.now() - 864e5, base: null, answers: 0, ticked: {}, past: [], note: "", steps: [{ id: "drill", kind: "drill", drill: "open", text: "Play", goal: 20, min: 10, go: ["practice", { drill: "open" }] }] };
     const p = await open("progress", { hands: 3, sessions: { few: { start: Date.now() - 1e6, drill: "open", mode: "drill", hands: Object.values(made(12))[0].hands.slice(0, 3) } }, meta: { plan: { kind: "plan", plan } } });
     await p.waitForSelector(".pg-leak h2");
     assert.match(await p.locator(".pg-focus").textContent(), /Kept from before/);
@@ -446,7 +446,8 @@ const shots = process.argv[2];
     await p.locator("#paint .btn.main").click();
     await p.waitForSelector("#paint .lt-key");
     assert.match(await p.locator("#paint").innerText(), /Every clear hand is right[^]*Close, either counts/);
-    assert.match(await p.locator('#paint [aria-label^="A2s"]').getAttribute("aria-label"), /^A2s: close, either counts$/);
+    assert.ok(await p.locator('#paint [aria-label*="close, either counts"]').count(), "hands the solver raises and we call close are named so");
+    assert.equal(await p.locator('#paint [aria-label*="only the solver"], #paint [aria-label*="only you"]').count(), 0, "and no square is a mistake");
     if (shots) await p.locator("#paint").screenshot({ path: `${shots}/learn-paint.png` });
     await p.end();
   });
