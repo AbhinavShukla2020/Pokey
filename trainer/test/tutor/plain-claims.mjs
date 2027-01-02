@@ -685,9 +685,12 @@ function nextTo(name, d) {
   const sides = [...new Set(d.acts.map(up))];
   const [often, best] = [{}, {}];
   let w = 0;
+  let widest = 0; // of one hand of that name: "close" is said of all of them
   for (const [c] of kin) {
     const q = v.at(c);
     w += all[c];
+    const l = sides.map((s) => Math.max(...q.ev.filter((_, j) => up(d.acts[j]) === s)));
+    widest = Math.max(widest, Math.abs(l[0] - l[1]));
     for (const s of sides) {
       const l = d.acts.map((_, j) => j).filter((j) => up(d.acts[j]) === s);
       often[s] = (often[s] || 0) + all[c] * sum(l.map((j) => q.freq[j]));
@@ -695,10 +698,12 @@ function nextTo(name, d) {
     }
   }
   if (!w || sides.length < 2) return null;
-  const apart = Math.abs(best[sides[0]] - best[sides[1]]) / w / Math.max(1, d.toCall > 0 ? model.price(d).win : d.pot);
+  const stake = Math.max(1, d.toCall > 0 ? model.price(d).win : d.pot);
+  const apart = Math.abs(best[sides[0]] - best[sides[1]]) / w / stake;
+  const each = widest < 0.0151 * stake;
   const s = sides.find((x) => often[x] > 0.84 * w);
   const score = strength([...C.COMBOS[kin[0][0]], ...d.board]) - strength([...d.hero.cards, ...d.board]);
-  return { edge: apart > 0.0099 && apart < 0.0101, does: apart < 0.0101 && !(s && apart > 0.0099) ? "close" : s && best[s] > best[sides.find((x) => x !== s)] ? s : "", up: score, strong: strength([...C.COMBOS[kin[0][0]], ...d.board]) };
+  return { edge: each && apart > 0.0099 && apart < 0.0101, does: apart < 0.0101 && !(s && apart > 0.0099) ? (each ? "close" : "") : s && best[s] > best[sides.find((x) => x !== s)] ? s : "", up: score, strong: strength([...C.COMBOS[kin[0][0]], ...d.board]) };
 }
 const MINE = (t, d) => (d.toCall > 0 ? (t.does === "f" ? "fold" : "stay") : t.does === "x" ? "check" : "bet");
 const TO = { "stay in": "stay", bet: "bet", fold: "fold", check: "check" };
@@ -706,7 +711,7 @@ const NEXT_TO = [
   ["next hand: a better one too", /^Even (\S+) is a (fold|check) here\.$/, (m, t, d) => { const n = nextTo(m[1], d); return !!n && n.up >= 0 && n.does === TO[m[2]] && MINE(t, d) === TO[m[2]]; }],
   ["next hand: a better one is close", /^Even (?:(\S+) is only close|with (\S+) a bet is only close) here\.$/, (m, t, d) => { const n = nextTo(m[1] || m[2], d); return !!n && n.up >= 0 && (n.does === "close" || n.edge) && MINE(t, d) === (m[1] ? "fold" : "check"); }],
   ["next hand: a worse one too", /^Even (\S+) is good enough to (stay in|bet) here\.$/, (m, t, d) => { const n = nextTo(m[1], d); return !!n && n.up <= 0 && n.does === TO[m[2]] && MINE(t, d) === TO[m[2]]; }],
-  ["next hand: a worse one not", /^Do not go much lower: (\S+) is (?:a (fold|check)|only close) here\.$/, (m, t, d) => { const n = nextTo(m[1], d); return !!n && n.up <= 0 && n.does === (m[2] || "close") && MINE(t, d) === (m[2] ? { fold: "stay", check: "bet" }[m[2]] : d.toCall > 0 ? "stay" : "bet"); }],
+  ["next hand: a worse one not", /^Do not go much lower: (\S+) is (?:a (fold|check)|only close) here\.$/, (m, t, d) => { const n = nextTo(m[1], d); return !!n && n.up <= 0 && (n.does === (m[2] || "close") || (!m[2] && n.edge)) && MINE(t, d) === (m[2] ? { fold: "stay", check: "bet" }[m[2]] : d.toCall > 0 ? "stay" : "bet"); }],
   ["next hand: a better one is good enough", /^(\S+) is good enough to (stay in|bet) here(?:: it also beats (hands like .*), and yours does not)?\.$/, (m, t, d) => {
     const n = nextTo(m[1], d);
     const mine = strength([...d.hero.cards, ...d.board]);
@@ -1634,7 +1639,9 @@ export function verdictFault(p, d, i) {
   const said = sentences(p.text).findIndex((s) => WRONG.test(s) || (g.slip && / is only a small slip here: /.test(s)) || NEAR.test(s) || BB_NEAR.test(s) || UP_UNSURE.test(s) || UP_OFF.test(s));
   if (/uncertain|no sure answer|equally good|worth (about )?the same|No mistake to make|too little to call \S+ wrong|gets no grade|costs almost nothing|costs little|is not far behind|Both are fine/.test(p.text)) return said >= 0 ? "plain: unsure, and still called a mistake" : "";
   if (SIZE.test(sentences(p.text)[0]) || /^This size is a mistake here: /.test(p.text)) return "";
-  return bad !== (said === 0) ? "plain: a mistake is called one in the first words, and nothing else is" : "";
+  // A slip with a hand that the chart never plays: that it always folds it stands before the price.
+  const first = said === 1 && g.slip && sentences(p.text)[0] === "The chart always folds this hand here." ? 0 : said;
+  return bad !== (first === 0) ? "plain: a mistake is called one in the first words, and nothing else is" : "";
 }
 
 /**

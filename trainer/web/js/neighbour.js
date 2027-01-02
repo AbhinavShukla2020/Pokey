@@ -27,6 +27,8 @@ function clear(d) {
 }
 /** From which share on a hand "mostly" does something, and by how much of the pot that has to be the better play. */
 const MOSTLY = 0.85, AHEAD = 0.01;
+/** A name is called close only where that holds for each of its hands: below this share of the pot, about where a play stops being graded. KT offsuit can be close where KT suited is a clear call. */
+const EACH = 0.015;
 /** So many ranks below the player's own card the line may run and still be worth a word. */
 const NEAR = 3;
 /** What all hands of a name do together, each as often as it gets here: their side, "close" where it makes next to no difference, or "" where the suits decide. */
@@ -35,10 +37,13 @@ function most(d, l) {
   const [often, best] = [{}, {}];
   let all = 0;
   const say = {}; // where several solutions have to agree (3-bet and 4-bet pots): how many of these hands they do so for, by side
+  let widest = 0;
   for (const [, x, w] of l) {
     const q = d.view.at(combo(...x));
     if (!q?.ev || !q.freq) return "";
     all += w;
+    const own = sides.map((s) => Math.max(...d.acts.map((_, j) => (sideOf(d, d.acts[j]) === s ? q.ev[j] : -Infinity))));
+    widest = Math.max(widest, Math.max(...own) - Math.min(...own));
     for (const s of sides) {
       const of = d.acts.map((_, j) => j).filter((j) => sideOf(d, d.acts[j]) === s);
       often[s] = (often[s] || 0) + w * of.reduce((t, j) => t + q.freq[j], 0);
@@ -52,7 +57,7 @@ function most(d, l) {
   const stake = Math.max(1, d.toCall > 0 ? price(d).win : d.pot);
   if (s && sides.every((y) => y === s || best[s] - best[y] >= AHEAD * stake * all)) return !agreed(d) || (say[s] >= MOSTLY * all && !say[`no ${s}`]) ? s : "";
   if (agreed(d)) return ""; // close by ours alone says little there
-  return Math.max(...sides.map((y) => best[y])) - Math.min(...sides.map((y) => best[y])) < AHEAD * stake * all ? "close" : "";
+  return Math.max(...sides.map((y) => best[y])) - Math.min(...sides.map((y) => best[y])) < AHEAD * stake * all && widest < EACH * stake ? "close" : "";
 }
 
 export function next(d) {

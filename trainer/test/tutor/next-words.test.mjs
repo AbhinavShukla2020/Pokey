@@ -48,7 +48,7 @@ test("a hand next to the player's own is always named where there is one", () =>
 test("a hand with the price that is beaten by more bets hears where the play ends or who bets again, whatever was chosen", () => {
   const l = said.filter((x) => x.w.plain.code === "later" && x.d.toCall > 0 && x.d.acts[x.i].t !== "r");
   assert.ok(l.length >= 3, `${l.length}`);
-  for (const x of l) assert.match(x.w.plain.text.replace(/^\S+ is a (?:big )?mistake here\. /, ""), / here\.| here: it also beats| can bet again on the | can still pass you| cannot stand many| turn (?:puts|leaves) you | give you a set/, `${x.w.plain.text}\n${show(x.d)}`);
+  for (const x of l) assert.match(x.w.plain.text.replace(/^\S+ is a (?:big )?mistake here\. /, ""), / here\.| here: it also beats| can bet again on the | can still pass you| cannot stand many| put all the money in, and you act | turn (?:puts|leaves) you | give you a set/, `${x.w.plain.text}\n${show(x.d)}`);
 });
 
 test("no rule is given that only says there is none", () => {
