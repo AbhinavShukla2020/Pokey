@@ -4,6 +4,7 @@ import { h } from "./util.js";
 import * as store from "./store.js";
 import { GRADES, counts } from "./model.js";
 import { guessedIn } from "./guessed-answers.js";
+import { isListed } from "./close-opens.js";
 import { FLOP_OPENERS, FLOP_SIZES, canGrade, lateShut, lateVotes, openerShut, sizeOn } from "./trust.js";
 
 const DOC = "recounted";
@@ -45,7 +46,7 @@ const count = (x) => x.toLocaleString("en");
 export function recountNote(after) {
   if (store.get("meta", DOC)) return false;
   const sessions = store.all("sessions");
-  const at = `${sessions.length}|${sessions.reduce((t, s) => t + (s.hands?.length || 0), 0)}`;
+  const at = `${isListed()}|${sessions.length}|${sessions.reduce((t, s) => t + (s.hands?.length || 0), 0)}`;
   if (last.at !== at) last = { at, x: recounted(sessions) };
   const { n, of } = last.x;
   if (!n) return false;
@@ -53,7 +54,7 @@ export function recountNote(after) {
     h("h2", n === 1 ? "One earlier answer no longer counts" : `${count(n)} of your ${count(of)} graded answers no longer count`),
     h("p", "They had grades that did not pass our check. That was our mistake, not yours. Your score, level, weaknesses and plan now rest on the others, so they can change today although you play the same."),
     h("details", h("summary", "Which ones, and what now?"),
-      h("p", `${takenBack()} Right or wrong, answers there count for nothing, and your missed hands from there do not come back.${sizesGone() ? " Where we called only the size of your bet wrong, that no longer counts either." : ""}`),
+      h("p", `${takenBack()} Right or wrong, answers there count for nothing, and your missed hands from there do not come back. So do answers with a few single hands where our chart and our own count disagree.${sizesGone() ? " Where we called only the size of your bet wrong, that no longer counts either." : ""}`),
       h("p", "We deal no such hands for now. Your earlier answers stay stored, and they may count again if their grades come back.")),
     h("button.btn", { type: "button", onclick: () => { store.put("meta", DOC, { kind: DOC, n, of, start: Date.now() }); el.remove(); after?.(); } }, "Got it"));
   return el;

@@ -134,7 +134,7 @@ export const SEVERAL_SHUT = "Closed for now. With a limper or a caller in the po
  *   depth   the chart for 20, 40 or 200 bb is read, which the engine does below 66 and above 140 bb. What counts is what the player to act can win or lose
  *   two     a table of two
  *   small   folded to the small blind
- *   blinds  the small blind limped or went all-in, or raised and there is more than that raise. The answer to the raise alone had no grade before at six seats and more (againstSmallBlind in bb-exact.js)
+ *   blinds  folded to the small blind, who limped, raised or went all-in
  *   three   the raiser against a 3-bet, but for the two lines of checkedThree(). Hands measured by themselves keep their grade (aloneOf in model.js)
  *   cold    a raise and a 3-bet, and the player is not in the pot yet
  *   four    raised three times or more
@@ -172,7 +172,7 @@ export function aloneIn(line, n = 6, stack = 100) {
   const first = line.findIndex((t) => t !== "f");
   const early = (i) => i < n - 6; // a seat that a table of six does not have
   if (first < 0) return me === n - 2 ? "small" : n < 6 ? "few" : early(me) ? "early" : null;
-  if (first === n - 2) return n >= 6 && line.length === n - 1 && /^[rR]/.test(line[first]) ? null : "blinds";
+  if (first === n - 2) return "blinds";
   if (ups === 1) return me !== n - 1 ? "one" : n < 6 ? "few" : early(first) ? "early" : line[first] !== "R" && !(/^r/.test(line[first]) && +String(line[first]).slice(1) <= 3.5) ? "big" : null;
   return ups < 1 ? null : ups > 2 ? "four" : !acted.has(me) ? "cold" : threesOn() && checkedThree(line, n, Math.abs(deep - 100) <= 0.5 ? 100 : deep) ? null : "three";
 }

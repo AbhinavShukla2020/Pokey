@@ -59,6 +59,7 @@ export function sortOut([mark, value, error, weak], was) {
 let list = null; // {stack, to, seats, by: {behind: [record per class]}}
 let asked;
 /** Loads both lists. Resolves to that of the opens. */
+export const isListed = () => !!list; // are the values here?
 export const closeOpens = () => Promise.all([opens(), loadBB()]).then(([l]) => l);
 const opens = () => (asked ??= ask(new URL("../data/close-opens.json", import.meta.url))
   .then((r) => (r.ok ? r.json() : null))
