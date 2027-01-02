@@ -84,18 +84,25 @@ for (const [name, make, say] of CLOSED) test(`no grade: ${name}`, async () => {
 test("every lookup at such a decision says what may be made of it, and one at a graded decision does not", async () => {
   const at = async (d) => {
     const t = F.toolsFor({ kind: "decision", decision: d, chosen: 0 }).find((x) => x.name === "hand_at_this_spot");
-    return t.execute({ hand: d.street ? "KhQh" : "A9o" });
-  };
+    return t.execute({ hand: d.street ? "KhQh" : "AKo" });
+  }; // AKo and, below, AQs are in no list of apart.js, so they keep their grade
   assert.match((await at(await pre("c f", "AhTd"))).not_graded, /^Not graded: With a limper/);
   assert.match((await at(await decision(`${F4}|0.1.1.Qs.0`, "AcKc"))).not_graded, /^Not graded: Our grades for turns/);
   assert.equal((await at(await pre("f f", "Kh8d"))).not_graded, undefined);
   const other = F.toolsFor({ kind: "decision", decision: await pre("f f", "Kh8d"), chosen: 0 }).find((x) => x.name === "hand_at_this_spot");
   assert.match((await other.execute({ hand: "33" })).not_graded, /With this hand in this spot/, "a single hand without a grade in a spot that has them");
   const look = F.toolsFor({ kind: "topic" }).find((x) => x.name === "preflop_lookup");
-  const ask = (line, more = {}) => look.execute({ line, hand: "KJs", players: 6, ...more });
+  const ask = (line, more = {}) => look.execute({ line, hand: "AQs", players: 6, ...more });
   for (const line of ["c c c", "f f f f", "f r2.5 f r7.5 f f", "r2.5 f r7.5", "f f f r2.5 f r10 r22"]) assert.match((await ask(line)).not_graded, /^Not graded: /, line);
   assert.match((await ask("f f", { stack: 40 })).not_graded, /stacks much shorter or deeper/);
   for (const line of ["", "f f", "f f f r2.5 f"]) assert.equal((await ask(line)).not_graded, undefined, line || "first in");
+  // A hand that was measured by itself and is left out (apart.js): no grade in a question without a hand on the table either, and no word of a play to learn.
+  for (const [line, hand] of [["f f", "A9o"], ["", "KJs"], ["f f", "33"], ["f f f r2.5 f", "J7s"]]) {
+    const r = await ask(line, { hand });
+    assert.match(r.not_graded, /^Not graded: With this hand in this spot/, `${line} ${hand}`);
+    assert.match(r.hand.checked, /which of the two is better is not known\.$/, `${line} ${hand}`);
+    assert.doesNotMatch(r.hand.checked, /play to learn|clearly|probably/, `${line} ${hand}`);
+  }
 });
 
 test("the standing rules put the missing grade before verdict, cost and the idea for the table", () => {

@@ -511,7 +511,7 @@ const mainly = (v, names, ok = () => true) => {
 /** The word on one hand that contradicts its neighbours. */
 const CLEARLY = { raise: "Raising is clearly the better play.", fold: "Folding is clearly the better play.", call: "Calling is clearly the better play." };
 /** What our own measurement of this hand says, first in or in the big blind against one raise. Exact figures stay out: they are too rough to be quoted. */
-export const openFact = (o) => `${o.bb ? `Measured by itself, a call against a fold (this says nothing about a ${o.three ? "4" : "3"}-bet)` : "Measured by itself, first in"}: ${openSay(o) || (o.bb ? CLEARLY[o.side].replace("play", "of the two") : CLEARLY[o.side])}${needsPlay(o) ? " The call pays only with good play after the flop. Say so once." : ""}${o.turned ? ` ${turnedSay(o)} No share is known for the better play, so give none, and argue for the ${o.side}. If the player asks, say that the chart alone would ${o.from ? "3-bet" : "do the other thing"}.` : ""}`;
+export const openFact = (o) => `${o.bb ? `Measured by itself, a call against a fold (this says nothing about a ${o.three ? "4" : "3"}-bet)` : "Measured by itself, first in"}: ${o.apart ? `The usual play on our chart is a ${o.side}, but our own checks of this hand do not agree, so which of the two is better is not known.` : openSay(o) || (o.bb ? CLEARLY[o.side].replace("play", "of the two") : CLEARLY[o.side])}${needsPlay(o) ? " The call pays only with good play after the flop. Say so once." : ""}${o.turned ? ` ${turnedSay(o)} No share is known for the better play, so give none, and argue for the ${o.side}. If the player asks, say that the chart alone would ${o.from ? "3-bet" : "do the other thing"}.` : ""}`;
 const oddOne = (v, k) => {
   const o = v.measured?.[k];
   if (o) return { checked: openFact(o) };
@@ -577,7 +577,7 @@ async function askPreflop(line, { hand, players = 6, stack, stacks } = {}) {
     const k = readClass(hand);
     out.hand = { hand: className(k), plays: v.grid[k] ? byAction(opts, v.grid[k]) : "no data", still_in_range: share(reach[k]), ...oddOne(v, k) };
   } else out.hands_by_main_action = mainly(v, opts);
-  if (off && !out.hand?.checked) out.not_graded = offNote(off);
+  if (off) out.not_graded = offNote(off); // also for a hand that was measured by itself: kindOff() knows which of those have a grade
   return out;
 }
 
