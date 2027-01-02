@@ -14,6 +14,7 @@ const shots = process.argv[2];
   for (const [name, size, dark] of [["phone", [390, 844], true], ["desk", [1280, 800], true], ["phone-light", [390, 844], false], ["desk-light", [1280, 800], false]]) {
     const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: size[0] < 700, reducedMotion: "reduce" });
     await theme.choose(ctx, dark);
+    await ctx.addInitScript(() => (globalThis.pokeyLate = "on")); // the second drill is on the river
     await fake(ctx, url);
     const p = await ctx.newPage();
     p.setDefaultTimeout(60000);
@@ -41,7 +42,7 @@ const shots = process.argv[2];
         }
         return "";
       };
-      const first = await until("vs-3bet");
+      const first = await until("bb-defend");
       assert.match(first, /^At low stakes: /);
       assert.match(first, /judgement, not a solver result/);
       const at = await p.evaluate(() => {
