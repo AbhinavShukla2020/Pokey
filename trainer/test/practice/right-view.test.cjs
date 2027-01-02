@@ -8,7 +8,7 @@ const ok = (x, t) => (console.log(`${x ? "ok  " : "FAIL"} ${t}`), x || bad++);
   const b = await chromium.launch();
   for (const [w, height] of [[390, 844], [1280, 800]]) {
     const c = await b.newContext({ viewport: { width: w, height }, hasTouch: w < 900, reducedMotion: "reduce" });
-    await c.addInitScript(() => (globalThis.pokeyAllSpots = false));
+    await c.addInitScript(() => ((globalThis.pokeyAllSpots = false), (globalThis.pokeyLate = "on"))); // the last of the three drills is on the river, closed for players (trust.js)
     const p = await c.newPage();
     p.on("pageerror", (e) => ok(false, e.message));
     await p.goto(url + "#practice");

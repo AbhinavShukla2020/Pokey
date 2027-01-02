@@ -219,6 +219,27 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await now("BTN");
     await tap('.wk-more .tabs button:has-text("Practise")');
     await tap('.subs button:has-text("Quiz")');
+    await tap(".quiz .act >> nth=0");
+    ok(await see(".quiz", "Not graded[^]*no grades for now[^]*%") && !(await covered()) && (await p.evaluate(() => import("/js/store.js").then((s) => !s.all("sessions").some((x) => x.mode === "quiz")))), at("as shipped a quiz on this flop shows the answer without a grade, and keeps nothing"));
+    // As shipped three of the four have no grade: nothing says that they were right.
+    const played = () => p.evaluate(async () => {
+      const [{ openHandAt }, { blank }, { parse }, { go }] = await Promise.all(["study-hand", "hand", "cards", "app"].map((f) => import(`/js/${f}.js`)));
+      openHandAt(blank({ n: 6, hero: 5, cards: parse("AhKd"), sb: 1, bb: 2, board: parse("Ks8c5h2s"), acts: ["f", "f", "f", "r2.5", "f", "r11", "r24", "c", "x", "x", "b12", "f"] }), (x) => go("study", x));
+    });
+    await played();
+    ok(await see("dialog", "No mistake in the one decision with a grade. The others have none."), at("decisions without a grade are not called right"));
+    await tap('dialog .btn[aria-label="Close"], dialog button:has-text("Close")');
+    // The flops of this pot and the turns are closed (trust.js); what a grade does is looked at with both open, from a fresh page on, since what is open keeps its grades.
+    await p.addInitScript(() => { globalThis.pokeyLate = globalThis.pokeyOpeners = globalThis.pokeyThrees = "on"; });
+    await p.reload();
+    await p.waitForSelector("nav");
+    await open({ mode: "preflop", line: ["f", "f", "f"] });
+    await p.waitForSelector(".quiz-start");
+    await open({ mode: "flops", id: "btn-bb4-Kd8c5h", steps: [0] });
+    await p.waitForSelector(".vsbar");
+    await now("BTN");
+    await tap('.wk-more .tabs button:has-text("Practise")');
+    await tap('.subs button:has-text("Quiz")');
     ok((await p.locator(".quiz .act").count()) === 4 && await covered(), at("a quiz hides the answer"));
     await tap(".quiz .act >> nth=0");
     ok(await see(".quiz", "of 1 right") && !(await covered()), at("and shows it afterwards"));
@@ -245,10 +266,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await see(".study .wk-main, .study .wk-acts", "72o|BB"), at("and opens in Study"));
 
     // One with a stored flop and a turn solved here. The solver hardly ever takes the line on this turn, so the answer at its end is not graded. (Sizes of the flop in test/flops, which a server started with TEST_FLOP=1 hands out.)
-    await p.evaluate(async () => {
-      const [{ openHandAt }, { blank }, { parse }, { go }] = await Promise.all(["study-hand", "hand", "cards", "app"].map((f) => import(`/js/${f}.js`)));
-      openHandAt(blank({ n: 6, hero: 5, cards: parse("AhKd"), sb: 1, bb: 2, board: parse("Ks8c5h2s"), acts: ["f", "f", "f", "r2.5", "f", "r11", "r24", "c", "x", "x", "b12", "f"] }), (x) => go("study", x));
-    });
+    await played();
     ok(await see("dialog", "The flop decision mattered most"), at("a fold after a bet the solver hardly ever makes is not named"));
     ok(/Uncertain/.test(await p.locator("dialog .dec").last().innerText()), at("it is uncertain"));
     ok((await p.locator("dialog .dec .btn").count()) === 4, at("all four can be opened"));
