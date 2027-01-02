@@ -1851,7 +1851,7 @@ const firstAfter = (d, m) => m.seat !== undefined && d.hero.seat < m.seat;
 const ONE_LEFT = [["one player", "With one player left, think about that player: how often do they fold, and what do they go on with?"]];
 const LIMPER = [["who limped", "Before you look at your own cards, ask what a player who only limps is likely to hold."]];
 /** The rules for a reason that fit this very spot: one player left is no crowd, and a limper is no raiser. */
-const fitting = (m, l, d) => [...l, ...(d && l === PRE_RULES.call ? moreCalls(d, m) : d && l === PRE_RULES.fold ? moreFolds(d, m) : [])].flatMap((x) => (x[0] === "count" && m.behind.length < 2 ? ONE_LEFT : x[0] === "who raised" && !m.raised ? (m.foe ? LIMPER : ONE_LEFT) : [x]));
+const fitting = (m, l, d) => [...l, ...(d && l === PRE_RULES.call ? moreCalls(d, m) : d && l === PRE_RULES.fold ? moreFolds(d, m) : [])].flatMap((x) => (x[0] === "count" && m.behind.length < 2 ? ONE_LEFT : x[0] === "who raised" && !m.raised ? (m.foe ? LIMPER : m.behind.length > 1 ? PRE_RULES.open.slice(0, 1) : ONE_LEFT) : [x]));
 const laterFirst = (d, m) => !m.first && !m.behind.length && !m.inn.length && firstAfter(d, m);
 /** Rules for a call before the flop by the kind of hand: what it hopes for, how often that comes, and what acting first or last changes. */
 function moreCalls(d, m) {

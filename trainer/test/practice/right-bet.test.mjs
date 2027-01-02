@@ -1,6 +1,7 @@
 // Under "Bet: right" no word may be against betting: a few hundred right bets on solved flops, each with the text Practice shows, and every reason in it counted again
 // from the solution.   node --test trainer/test/practice/right-bet.test.mjs     KEYS=<file of stored answers> takes those spots, turns and rivers too (they are solved: minutes)
 import "../tutor/library.mjs";
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

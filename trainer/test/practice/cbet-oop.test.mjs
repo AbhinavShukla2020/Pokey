@@ -1,6 +1,7 @@
 // Flop bet, acting first: the flops named in drills.js are those where a hand has to bet, its answers are open on Hard, and a missed hand comes back with the other one (bot/eval/CBET-OOP.md).
 //   node --test trainer/test/practice/cbet-oop.test.mjs
 //   DEALS=200 BACK=12 SEED=9 for a count instead of a short check
+import "../core/late-on.mjs"; // the drill is closed now
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 globalThis.pokeyAllSpots = true; // the drill is not among the sure ones: only who asked for all spots has it

@@ -6,7 +6,7 @@ import { recordOf, threeBetOf, unmeasured } from "./bb-exact.js";
 import { COMBOS, classOf, classSize, combo } from "./cards.js";
 import { strength } from "./dealer.js";
 import { isApart } from "./apart.js";
-import { aloneIn, aloneSay, aloneShort, checkedThree, severalIn, threesOn, SEVERAL_SAY, lateSay, lateShut, lateVotes } from "./trust.js";
+import { aloneIn, aloneSay, aloneShort, checkedThree, otherSize, severalIn, threesOn, SEVERAL_SAY, lateSay, lateShut, lateVotes } from "./trust.js";
 
 /** Seats are numbered in postflop order, as in the engine. */
 export const SEATS = { 2: ["BB", "BTN"], 3: ["SB", "BB", "BTN"], 4: ["SB", "BB", "CO", "BTN"], 5: ["SB", "BB", "HJ", "CO", "BTN"], 6: ["SB", "BB", "UTG", "HJ", "CO", "BTN"],
@@ -481,6 +481,7 @@ export function doubtful(d, i, raw = false) {
   if (d.marks) return !d.marks.includes(i);
   if (!raw && (isLate(d) || openVote(d, i ?? mainOf(d)))) return true;
   if (isHint(d) || isShut(d) || isSeveral(d) || aloneOf(d)) return true;
+  if (!d.street && Array.isArray(d.line) && otherSize(d.line, d.seats?.length, d.stackSize ?? 100) !== null) return true; // a raise of a size nobody checked, also before weigh() has said so
   if (d.unsure || d.view?.simple || d.view?.ungraded) return true; // from a flop solved with too few sizes (menu.js)
   if (offLine(d)) return !settles(d, i);
   if (turnDoubt(d)) return true;

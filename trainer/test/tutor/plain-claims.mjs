@@ -1684,6 +1684,7 @@ function run(rules, text, ...how) {
   const does = /^Our chart most often (folds|checks|calls|raises) (\S+) here\.$/.exec(text);
   if (does) return { kind: "plain: what our chart does without a grade", ok: !how[1].street && isHand(does[2], how[1]) && does[1].startsWith(model.kindOf(how[1].acts[model.mainOf(how[1])])) && !how[1].acts.some((_, i) => model.counts(model.grade(how[1], i))), text };
   if (ALONE.test(text)) return { kind: "plain: a grade that rests on our chart alone", ok: aloneIs(text, how[1]), text };
+  if (SINCE.test(text) || text === "So nothing is graded here.") return { kind: "plain: nothing is graded before the flop", ok: !how[1].street && (!SINCE.test(text) || sinceIs(text, how[1])) && !how[1].acts.some((_, i) => model.counts(model.grade(how[1], i))), text };
   if (/^Not sure: our chart /.test(text)) {
     // [the play, the one ahead], held against the lists themselves: the value is that of a call, first in of a raise, over a fold.
     const [d, i] = [how[1], how.at(-1)];
@@ -1691,7 +1692,6 @@ function run(rules, text, ...how) {
     const v = (measured(d) || measuredBB(d))?.[1];
     return { kind: "plain: another play ahead by our own count", ok: !!m && m[1] === model.kindOf(d.acts[i]) && m[1] !== m[2] && (m[1] === "fold" ? m[2] === (measured(d) ? "raise" : "call") && v > 0.05 : m[2] === "fold" && v < -0.05), text };
   }
-  if (SINCE.test(text) || text === "So nothing is graded here.") return { kind: "plain: nothing is graded before the flop", ok: !how[1].street && (!SINCE.test(text) || sinceIs(text, how[1])) && !how[1].acts.some((_, i) => model.counts(model.grade(how[1], i))), text };
   if (/^Our small blind raises an odd mix of hands/.test(text)) return { kind: "plain: an odd raiser", ok: how[1].line?.length >= 5 && how[1].line.slice(0, -1).every((t) => t === "f") && /^r/.test(how[1].line.at(-1)) && how[1].line.length === how[1].seats.length - 1, text };
   const wrong = WRONG.exec(text);
   if (wrong) return { kind: "plain: the verdict", ok: calledWrong(wrong, how[1], how.at(-1)), text };

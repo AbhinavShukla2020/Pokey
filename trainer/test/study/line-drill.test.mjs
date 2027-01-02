@@ -1,5 +1,6 @@
 // "Practise this" from Turn cards, River cards and Every turn card: the description is kept as it is, and what is dealt is that line and that kind of card.
 // node --test trainer/test/study/line-drill.test.mjs   (DEALS=6 deals more of each; SHOW=1 prints them). Turns are solved here, so it takes a few minutes.
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 globalThis.pokeyAllSpots = false;

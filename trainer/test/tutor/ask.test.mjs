@@ -1,5 +1,6 @@
 // "Ask me": where the hands come from, how the player's words are read, that only sure questions are asked, and what is left at the end.
 //   node --test trainer/test/tutor/ask.test.mjs
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";

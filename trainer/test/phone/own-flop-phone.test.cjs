@@ -9,6 +9,7 @@ const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebK
   const b = await pw[process.env.KIND || "webkit"].launch();
   const open = async (opt) => {
     const ctx = await b.newContext(opt);
+    await ctx.addInitScript(() => (globalThis.pokeyLate = globalThis.pokeyOpeners = "on")); // the closed turns, rivers and flops are looked at with their grades (trust.js)
     const p = await ctx.newPage();
     p.setDefaultTimeout(60000);
     p.on("pageerror", (e) => ok(false, "no errors: " + e.stack));

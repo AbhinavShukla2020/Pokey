@@ -1,4 +1,5 @@
 // Practice kept to the spots the solver is sure of (web/js/trust.js): what is let in, and that nothing else is ever dealt.
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -67,8 +68,8 @@ test("the big blind against a raise that was never checked: not dealt, not grade
     d.acts.forEach((_, i) => ok || assert.ok(!M.counts(M.grade(d, i)), `${k} ${i}`));
     assert.equal(d.unsure === "other size", !ok, k);
     if (ok) assert.ok(d.acts.some((_, i) => M.counts(M.grade(d, i))), `${k}: nothing is graded`); // not each play: one that our own value has behind is no longer called right (test/core/behind.test.mjs)
-    // An answer from before the lists for 2 and 3 bb counts only if they bear its grade out (all of it: test/core/bb-sizes.test.mjs). Folding ATo is wrong at none of them.
-    for (const g of ["best", "mistake"]) assert.equal(G.noLonger({ k, s: 0, g, a: 0, c: d.hero.cards, b: [], acts: d.acts.map((a) => a.t + (a.to ?? "")), f: [84, 0, 16] }), r === "r2.5" ? false : !ok || (M.grade(d, 0).score < 100) !== (g === "mistake"), `${k} ${g}`);
+    // An answer from before the lists for 2 and 3 bb counts only if they bear its grade out (all of it: test/core/bb-sizes.test.mjs). Folding ATo is wrong at none of them. At 2.5 bb an old "right" goes only where our own value has another play ahead (behind() in guessed-answers.js).
+    for (const g of ["best", "mistake"]) assert.equal(G.noLonger({ k, s: 0, g, a: 0, c: d.hero.cards, b: [], acts: d.acts.map((a) => a.t + (a.to ?? "")), f: [84, 0, 16] }), r === "r2.5" ? g === "best" && !!M.grade(d, 0, { simple: true }).behind : !ok || (M.grade(d, 0).score < 100) !== (g === "mistake"), `${k} ${g}`);
   }
 });
 test("missed spots of other kinds wait", () => {

@@ -1,5 +1,6 @@
 // The lists of solved flops and multiway pots come late or never: Practice loads and deals before the flop without them, takes them when they
 // come, and which spots count as reliable is the same before and after.   node --test trainer/test/practice/stall.test.mjs
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

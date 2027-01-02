@@ -1,5 +1,6 @@
 // What Claude is asked for and given, in the places where it used to mislead: the note under an answer against the grade on
 // screen, what stays certain in a pot that cannot be graded, odd chart entries, amounts in money, and the checks on a reply.
+import "../core/late-on.mjs"; // its examples are graded hands, also on streets where none are graded now
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -30,7 +31,7 @@ test("the note asks for what the grade says", async () => {
   as(LIVE);
   assert.match(await note("btn-bb4-Kd8c5h|", "8s6s", "Bet 25%"), /mostly prefers checking, and the player's choice of bet.* costs too little to be called a mistake.*Do not praise/);
   assert.match(await note(RIVER + ".1", "7h7d", "Call"), /in doubt here, so do not call the player's choice right or wrong/); // calling is worth 0.02 bb, folding 0
-  assert.match(await note("pf|f f f r2.5 f r11", "AhQc", "Fold"), /Nobody has worked out what it costs, so give no figure/);
+  assert.match(await note("pf|f f f r2.5 f", "KcKd", "Fold"), /Nobody has worked out what it costs, so give no figure/);
   assert.match(await note("btn-bb4-Kd8c5h|0", "AcAh", "Bet 50%"), /close between bet 50% and bet 25%/);
   assert.match(await note(RIVER, "9hQc", "All-in"), /The player got this wrong\. The first sentence says /);
   assert.match(await note("btn-bb4-Kd8c5h|0.1.1.Qs.0", "AcKc", "Check"), /only roughly known, because the solver never does it: say "about"/);
@@ -87,7 +88,7 @@ test("amounts and seats in the terms of the player's own table", async () => {
   as(LIVE);
   assert.equal(moneyLine(d, chosen), "In the player's money: pot $36, Bet 33% = $12, Bet 75% = $27, Bet 130% = $47, All-in 91.1 = $182, given up by the player's choice $10.36.");
   const utg = (await at("pf|", "KhJd", "Fold")).decision;
-  const kings = await at("pf|f r2.5", "KcKd", "Fold");
+  const kings = await at("pf|f f f r2.5 f", "KcKd", "Fold");
   assert.match(F.suggestions({ kind: "decision", ...kings })[0], /raising to \$\d+ better than folding/);
   assert.match(seatLine(utg), /table of 8 that is the LJ seat/);
   assert.equal(seatLine(d), "");

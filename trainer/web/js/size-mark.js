@@ -104,8 +104,8 @@ export function roomOf(a) {
  * with it. Only where the record itself says that nothing but the size was open (`sz`, openKept in model.js) does the play count.
  */
 const again = (a) => { const d = counts(a.g) || a.sz ? spot(a) : null; return d && sizesOf(d, a.a).length > 1 ? gradeAnswer(d, a.a) : null; };
-/** The mark of the size kept with an answer, as it counts today: one on a flop whose sizes have no verdict any more (FLOP_SIZES in trust.js) is open. */
-export const keptSize = (a) => (a.sz && a.s === 1 && !sizeHas(a.k, a.sz === "w" ? "wrong" : "fine") ? "u" : a.sz);
+/** The mark of the size kept with an answer, as it counts today: one on a flop whose sizes have no verdict any more (FLOP_SIZES in trust.js) is open. `sk`: the pot as a key has it, for a hand of the player's own, whose key says nothing of it (own-hands.js). */
+export const keptSize = (a) => (a.sz && a.s === 1 && !sizeHas(a.sk || a.k, a.sz === "w" ? "wrong" : "fine") ? "u" : a.sz);
 const known = new WeakMap();
 /** A stored answer's grade as gradeAnswer() gave it, {grade, loss, score, size}, or null where there was no question of size. */
 export function gradeStored(a) {

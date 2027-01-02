@@ -1,5 +1,6 @@
 // When Study asks Claude for a fuller explanation, and when it does not. A pretend clock and a pretend Claude: nothing is ever sent.
 //   node --test trainer/test/study/asks.test.mjs
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";

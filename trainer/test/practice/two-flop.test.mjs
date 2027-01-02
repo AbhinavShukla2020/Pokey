@@ -1,5 +1,6 @@
 // Two hands on one flop: both sides of the order are grades of today, the reason is true, and the questions stay apart from hands played (bot/eval/HARD-FLOP.md).
 //   node --test trainer/test/practice/two-flop.test.mjs
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

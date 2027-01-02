@@ -7,7 +7,7 @@ import { install, stopWorkers } from "./shim.mjs";
 globalThis.pokeyAllSpots = true; // also what only those see who ask for every kind of spot
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 install({ library: "bare" });
-const [M, S, E, T, C, D, B, L, N, W, Z, A] = await Promise.all(["model", "seats", "engine", "trust", "cards", "drills", "flop-pool", "multiway-lib", "bb-exact", "preflop-why", "size-mark", "apart"].map((f) => import(`../../web/js/${f}.js`)));
+const [M, S, E, T, C, D, B, L, N, Z, A] = await Promise.all(["model", "seats", "engine", "trust", "cards", "drills", "flop-pool", "multiway-lib", "bb-exact", "size-mark", "apart"].map((f) => import(`../../web/js/${f}.js`)));
 await Promise.all([D.flopsIn, D.listsIn, N.loadBB()]);
 after(stopWorkers);
 
@@ -66,8 +66,7 @@ async function ask(line, n, stack, open) {
     if (!pf.grid?.[C.classOf(...h)]) continue;
     const d = M.preflopDecision(pf, l, h);
     const kind = ((k) => (k in KEPT && A.isApart(l, n, C.classOf(...h)) ? "a single hand that is left out" : k))(kindOf(l, n, stack));
-    // Some reasons are found only when a decision is made ready to be shown (weigh), which every page does. It takes grades away, never gives any.
-    const graded = isGraded(d) && (kind in PASSED || kind in KEPT || kind in OPEN || isGraded(await W.weigh(d, opt)));
+    const graded = isGraded(d);
     note(kind, graded, `${l.join(" ")}, ${n} seats, ${stack} bb, ${C.className(C.classOf(...h))}`);
   }
 }
