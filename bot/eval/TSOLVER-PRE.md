@@ -48,7 +48,7 @@ A plan with hours, no runs.
 
 # Result (January 1, 2027; plan and scripts 4ecd76e9, run once)
 
-The full output is kept in `bot/data/deep-runs/call-sources-2027-01-01/tsolver/ts-out.txt`. What was looked at only afterwards (`tsolver/after.py`) is marked so. **No grade and no app file was changed.** TSolver's charts are an approximation too: where it disagrees that is a question, not an answer.
+The full output is kept in `bot/data/deep-runs/call-sources-2027-01-01/tsolver/ts-out.txt`. What was looked at only afterwards (`tsolver/after.py`) is marked so. No grade was changed by the count itself; what was decided on it stands under "What I would take away". TSolver's charts are an approximation too: where it disagrees that is a question, not an answer.
 
 **Permission.** The user reports that TSolver's maker allows any use, publishing its numbers included. The message itself was not seen for this document. GTOpen's numbers stay for comparison only.
 
@@ -99,6 +99,10 @@ With rake TSolver turns 15 more hands, all towards folding: UTG KTs; HJ QTo, KJo
 
 ## 3. Do our trainings 3-bet too little?
 
+**Correction, the same evening. Read this before the rest of the part.** Another helper found (on TSolver's chart with three players, `6max-100bb-a0-3w`, and by asking which actions each seat has) that **HJ, CO and the small blind have only fold and raise in TSolver.** Their 0% of calls is a rule and no result, and a hand that would call there has to raise or fold. So for those seats TSolver is **no second witness** that ours 3-bet too little; GTOpen stands alone there. Only the button and the big blind choose freely.
+What is left for the button, mean 3-bets against UTG, HJ and CO: ours 7.1%, GTOpen 10.7, TSolver 9.0 with rake, 7.9 without rake and with a third player allowed. So by TSolver the gap is 12 to 28%, not 40 to 60.
+The rule of one caller itself costs the button 0.9 points of 3-bets (7.0 to 7.9, no rake): it hides 3-bets and does not make them. My figures below for "in position" and "small blind", and the lists of hands, mix in the seats without a choice.
+
 **By the line laid down it is not shown: 8 of 14 pairs, 10 were asked.** The line lumped together three cases that come out differently:
 
 | Mean % of 3-bets (calls) | our five | `dec23` | GTOpen | TSolver, rake | no rake |
@@ -107,12 +111,12 @@ With rake TSolver turns 15 more hands, all towards folding: UTG KTs; HJ QTo, KJo
 | small blind, 4 pairs | 7.5 (5.4) | 8.9 (3.2) | 10.5 (0.9) | 10.6 (0) | 10.8 (0) |
 | big blind, 4 pairs | 8.1 (19.8) | 9.0 (17.8) | 9.2 (19.5) | 8.9 (26.8) | 7.9 (37.6) |
 
-- **In position and from the small blind probably yes**: both outside programs 3-bet 40 to 60% more than ours. Split up like this only afterwards, so a finding and not a passed test. From the big blind the gap is about a tenth.
+- **In position and from the small blind probably yes** (weaker than it reads, see the correction): both outside programs 3-bet 40 to 60% more than ours. Split up like this only afterwards, so a finding and not a passed test. From the big blind the gap is about a tenth.
 - **Ours do not play fewer hands, they call with more of them.** 3-bets and calls together: in position 10.0% ours, 10.4 GTOpen, 11.5 TSolver; small blind 12.9, 11.4, 10.6. Of what both outside programs 3-bet in position, ours 3-bet 50%, call 26 and fold 24; from the small blind 57, 31, 12 (looked at afterwards).
 - **Which hands.** In position: KTs, KJs, KQs, AJs, AQs, AQo, JJ, A5s, QTs (3 to 5 of 6 pairs each). Small blind: TT, 99, 88, AJs, ATs, AQs, KJs, KTs, QJs, JTs (3 or 4 of 4). Big blind only A5s and T9s in two pairs, others in one.
 
 **What the rule of one caller explains: next to nothing of the gap that GTOpen shares.** By the reckoning of the plan TSolver's surplus over GTOpen is none in position (8.8 against 9.7) and 0.1 of 3.1 points in the small blind. GTOpen lets others call and has our rake and sizes. But that is indirect: TSolver was not solved without its rule, and both programs could share an error.
-- HJ, CO and the small blind never call in TSolver. GTOpen gets close to that without the rule.
+- HJ, CO and the small blind never call in TSolver because it does not let them (correction above). That GTOpen hardly calls there either is its own finding.
 - **Rake matters on the button.** Against CO it 3-bets 11.5% with rake and 8.5 without, and calls 4 and 13. With our 4 bb cap it would likely be over 11.5; GTOpen has 13.5.
 - Its 3-bets are larger (8.5 and 11 bb, ours 7.5 and 10). What that does to the share was not measured.
 
@@ -133,7 +137,7 @@ What is different in that training: 1,980 million deals, where ours have 26 to 1
 
 ## What I would take away, and bring back
 
-Nothing of this is done.
+As proposed. **Decided the same evening**: everything under "take away" and "perhaps" went, eight hands in all, the whole hand each time (`trainer/web/js/apart.js`). The twelve of the third row stay, as an exception to the rule of the cut (`CALL-SOURCES.md`). Nothing came back.
 
 | | | Why |
 |---|---|---|
@@ -155,7 +159,7 @@ A plan; nothing of it was run. Hours are for a quiet Mac with 5 threads. "Measur
 | | What | Solves | Hours | What it can show |
 |---|---|---|---|---|
 | **1** | **3-bets by a blind, graded today** (BTN-BB, BTN-SB, CO-BB): TSolver as one more judge, with the `next` and GTOpen solves already planned (`WHAT-IS-PROVEN.md`, "a cheap fourth") | 36 for TSolver, 60 for the others | 0.9 and 1.4, measured 118, 78 and 62 s a solve | a verdict for each pot by itself, with two outside programs as judges |
-| **2** | **Can TSolver's own flop solver judge?** It takes any ranges and our rake. First *our* ranges on 12 stored BTN-BB flops, against our exact solves | 12 | minutes, by its help (5 s a flop on an M5); time and memory not measured here | proposed bar, to be fixed before the run: turns under 0.3% of our grades, under 0.1% large. It values the end of the flop by nets, and with rake it runs its rougher way, so it may fail |
+| **2** | (taken over by another helper, with a rule of its own: `TSOLVER-SOLVER.md`) **Can TSolver's own flop solver judge?** It takes any ranges and our rake. First *our* ranges on 12 stored BTN-BB flops, against our exact solves | 12 | minutes, by its help (5 s a flop on an M5); time and memory not measured here | proposed bar, to be fixed before the run: turns under 0.3% of our grades, under 0.1% large. It values the end of the flop by nets, and with rake it runs its rougher way, so it may fail |
 | **3** | Only if 2 passes: **BTN-BB flops with other ranges**, the biggest gap, which this Mac cannot solve exactly (12 to 22 GB each) | 84: 12 flops, seven sources | under 1, if it is as fast as it says | the readings of `BLIND-CALLS-PLAN.md`, with its solver's own error said beside them |
 | **4** | **Turns, and rivers without a bet**: TSolver beside `next` and GTOpen on the 140 fresh spots of `LATE-RANGES.md` | 140 turns with rivers | about half, at 4.5 to 5.5 s a street | one more judge for the repair that passed step 1. Step 2 (flops solved again) is still owed; for TSolver's ranges alone it is 6 hours or more |
 | **5** | **First in from BTN** (`CALL-SOURCES.md`): TSolver's ranges in the flop solves after a big blind's call | 24 a seat, beside 168 | 0.4 a seat | whether the turned opens of part 1 stay turned once the caller is its own. Lowest priority |
@@ -176,14 +180,14 @@ Instead of fitting ranges ourselves (`THREEBET-FIT.md`), or a mix of its ranges 
 
 **3-bets by a blind: no need.** They pass with our ranges. Solving their 387 flops again is 10 hours for one set.
 
-**3-bets in position: worth one try.** Here ours are most likely off (part 3). Against it: its 3-bet is to 8.5 and ours to 7.5, the button's share still depends on the rake, and in its game nobody else could have called.
+**3-bets by the button: worth one try**, planned in `TSOLVER-START.md`. Here ours are likely off (part 3), though GTOpen's CO calls the 3-bet with so few hands (18% in common with TSolver's) that a fail is likelier than a pass. Against it: its 3-bet is to 8.5 and ours to 7.5, the button's share still depends on the rake, and in its game nobody else could have called.
 
 | Step | Solves | Hours |
 |---|---|---|
 | **The try**, CO against BTN's 3-bet: 12 new flops; graded solve with TSolver's ranges; voters `app`, `long`, `dec23`, `s102`; judges `next` and GTOpen | 84 | 1.4, measured 59 s a solve |
-| The same for HJ-BTN, UTG-BTN, UTG-CO, UTG-HJ, only if it passes; each pot has its own verdict | 336 | 5.6 |
+| The same for HJ-BTN and UTG-BTN, only if it passes; each pot has its own verdict. Not UTG-CO and UTG-HJ: no call to choose there (correction in part 3) | 168 | 3.3 |
 | The stored flops again with four voters, before any is dealt: CO-BTN 157 | 785 | 13 |
-| the other four pots, 33 each | 660 | 11 |
+| the other two pots, 33 each | 330 | 6.5 |
 | Turns and rivers of these pots | | not counted; a test of their own after that |
 
 - **The test before any grade comes back**: rule and limits of `THREEBET-AGREE.md` unchanged. Turned 1.5%, large 0.3%, false "wrong" 10%, at least 40% graded; each judge by itself, and the mean with one standard error. New flops, one try, written down first.
