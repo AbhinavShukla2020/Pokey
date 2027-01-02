@@ -65,7 +65,7 @@ async function ask(line, n, stack, open) {
   for (const h of HANDS) {
     if (!pf.grid?.[C.classOf(...h)]) continue;
     const d = M.preflopDecision(pf, l, h);
-    const kind = ((k) => (k in KEPT && A.isApart(l, n, C.classOf(...h)) ? "a single hand that is left out" : k))(kindOf(l, n, stack));
+    const kind = ((k) => (k in KEPT && N.isOut(l, n, C.classOf(...h), [stack]) ? "a single hand that is left out" : k))(kindOf(l, n, stack));
     const graded = isGraded(d);
     note(kind, graded, `${l.join(" ")}, ${n} seats, ${stack} bb, ${C.className(C.classOf(...h))}`);
   }
@@ -96,11 +96,13 @@ test("the single hands that are left out: none is graded or dealt, at any table 
       if (!pf.grid?.[k]) continue;
       const d = M.preflopDecision(pf, l, C.COMBOS.find((c) => C.classOf(...c) === k));
       const h = C.className(k);
-      if (list.has(h)) { assert.ok(!isGraded(d) && M.doubtful(d) && !N.mayDeal(d), `${what} ${seat} ${to} ${h}`); assert.equal(M.aloneOf(d), "apart"); out++; }
+      // Besides the list: hands that our own count turns against a chart that never plays so (isOut() in bb-exact.js), 23 of them at six seats and at eight.
+      assert.ok(!list.has(h) || N.isOut(l, n, k));
+      if (N.isOut(l, n, k)) { assert.ok(!isGraded(d) && M.doubtful(d) && !N.mayDeal(d), `${what} ${seat} ${to} ${h}`); assert.equal(M.aloneOf(d), "apart"); out++; }
       else { assert.equal(M.aloneOf(d), null, `${what} ${seat} ${h}`); left += isGraded(d); }
     }
   }
-  assert.ok(out === 584 && left > 3500, `${out}, ${left}`);
+  assert.ok(out === 636 && left > 3500, `${out}, ${left}`);
 });
 
 /* ---------- after it, two players ---------- */
