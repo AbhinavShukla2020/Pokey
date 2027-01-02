@@ -1,7 +1,7 @@
 // "Same hand, other flop": the same two cards in the same pot against the same bet, on two stored flops. Mostly the right play turns around from one
 // to the other, and there is one reason for it. No page.
 //
-//   pairOf(opt)          -> [first, second]: two decisions as Practice deals them. second.pair = {first, same, code, text, rule}
+//   pairOf(opt)          -> [first, second]: two decisions as Practice deals them. first.begins: the second follows at once. second.pair = {first, same, code, text, rule}
 //   partsOf(d)           -> what a call keeps of the pot, taken apart: how often the hand is ahead, holds, catches up, and what later bets change
 //   reasonFor(on, off)   -> the one reason why a hand goes on here and is folded there, or null: then the pair is not dealt
 //   sameFor(a, b)        -> why it plays alike on two flops, or null
@@ -225,6 +225,7 @@ async function search(turn, first, { avoid, flops: past = [], signal, looks, ran
         if (!why || (!turn && lookOf(pa.d).trivial && lookOf(pb.d).trivial)) continue;
         const pair = await dealt(A, ca, B, cb, n, random);
         if (!pair || pair.some((d) => avoid?.has(d.sig))) continue;
+        pair[0].begins = true;
         pair[1].pair = { first: pair[0], same: !turn, ...why };
         return pair;
       }

@@ -1651,7 +1651,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   }
   /** The missed idea whose turn it is, or null. */
   function soonDue() {
-    if ((length && count >= length) || count < rested) return null;
+    if ((length && count >= length) || count < rested || now?.e?.d.begins) return null; // between the two hands of a pair nothing comes: the second one speaks of the last
     const i = back2.findIndex((x) => x.d && x.due <= count && (!choosable() || suits(x.d)) && (mode !== "endless" || fits(x.d.street)));
     if (i < 0) return null;
     const x = back2[i];
