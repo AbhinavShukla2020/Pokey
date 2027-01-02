@@ -4,6 +4,8 @@
 // "A cut that only takes away"). The whole hand goes, not only that mark, and for every size of the raise: a question with one answer that nobody can judge is a poor question. This only takes away; it proves nothing of the rest.
 // Of the hands first in from UTG, HJ and CO more went the same day, the second line of each: every one with a mark that any of six other sources turns once the players behind fold, call and 3-bet as they do
 // there, however little (bot/eval/CALL-SOURCES.md, "The cut", made by call-sources/cut-opens.py). That these sources agree on what is left is no proof of it either: it stays "kept, not passed". BTN waits for its solves.
+// Eight single hands more that evening, named one by one and not by a rule: two other programs, or one of them, play clearly against our mark there (bot/eval/TSOLVER-PRE.md): A6o, J9o and Q4s first in from CO,
+// 53s from BTN; in the big blind ATo against UTG, 43s against HJ, A6o and 63s against BTN.
 //
 //   isApart(line, n, k)  -> is the hand of class `k` (cards.js) one of them, for the player who acts after `line` at a table of `n`?
 //   doubted(o)           -> what is left of its record (bb-exact.js, close-opens.js): not sure, and no word against the chart
@@ -19,11 +21,12 @@ export const APART = Object.freeze({
     HJ: "A4o 55 K8s K9s"
       + " 22 33 44 66 75s 77 87s 88 97s 99 A2s A3o A3s A4s A5o A5s A6s A7s A8o A8s A9o A9s ATo J8s J9s JTo K3s K5s K6s K7s KTo Q3s Q8s Q9s QJo QJs T7s T8s T9s",
     CO: "22 33 98s J8s K3s K5s"
-      + " 54s 77 86s 87s 88 96s 97s 99 A2s A3o A3s A4s A5o A6s A7o A9o A9s ATo J3s J5s J9s JTo K6s K7s K8o K8s K9s KJo KTo Q5s Q6s Q7s Q9o QJo QTo QTs T8s",
-    BTN: "64s T8s J4s J5s Q3s",
+      + " 54s 77 86s 87s 88 96s 97s 99 A2s A3o A3s A4s A5o A6s A7o A9o A9s ATo J3s J5s J9s JTo K6s K7s K8o K8s K9s KJo KTo Q5s Q6s Q7s Q9o QJo QTo QTs T8s"
+      + " A6o J9o Q4s",
+    BTN: "64s T8s J4s J5s Q3s 53s",
   },
   bb: {
-    UTG: "75s 87s 97s 98s T8s J9s QQ K9s A5s", HJ: "75s 76s 86s J8s Q9s K4s K5s K7s", CO: "53s 75s 85s 86s 96s Q8s A6s", BTN: "74s 98o 96s J5s J7s J8s Q2s Q4s Q6s KJs A5s",
+    UTG: "75s 87s 97s 98s T8s J9s QQ K9s A5s ATo", HJ: "75s 76s 86s J8s Q9s K4s K5s K7s 43s", CO: "53s 75s 85s 86s 96s Q8s A6s", BTN: "74s 98o 96s J5s J7s J8s Q2s Q4s Q6s KJs A5s A6o 63s",
   },
 });
 const sets = Object.fromEntries(Object.entries(APART).map(([what, by]) => [what, Object.fromEntries(Object.entries(by).map(([s, l]) => [s, new Set(l.split(" "))]))]));
