@@ -38,7 +38,7 @@
 //   againstChart(n)     the sentence for `n` of them in a look back
 import { className, classOf } from "./cards.js";
 import { isAggro, kindOf, readAct, readPreKey } from "./model.js";
-import { TIED, bothWays, unmeasured, loadBB, recordOf, recordsFor, sayBB, sayOpen, splitSay, threeBetOf, turnedBB, turnedWords, upFor, oftenOff } from "./bb-exact.js";
+import { TIED, aheadOf, bothWays, unmeasured, loadBB, recordOf, recordsFor, sayBB, sayOpen, splitSay, threeBetOf, turnedBB, turnedWords, upFor, oftenOff } from "./bb-exact.js";
 import { doubted, isApart } from "./apart.js";
 import { aloneIn } from "./trust.js";
 import { pct } from "./util.js";
@@ -167,7 +167,7 @@ export function closeness(q, i) {
   const play = q.freq ?? q.fr ?? q.f?.map((x) => x / 100);
   const right = roleOf(o, act) === "best";
   if (right) return o.turned && play && play[i] < 0.5 ? { v: "close", rough: false, right, say: o.how === "clear" ? `${cap(ING[o.side])} is right here.` : openSay(o) } : null;
-  return o.how === "clear" ? null : { v: "close", rough: o.how === "rough", right, say: openSay(o) };
+  return o.how === "clear" ? null : { v: "close", rough: o.how === "rough" || !!aheadOf(o), right, say: openSay(o) };
 }
 const AHEAD = 0.05; // bb: so much behind by our own count and a play is not called right, however often the chart makes it
 /**
