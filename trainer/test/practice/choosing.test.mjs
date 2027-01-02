@@ -7,6 +7,8 @@ import { install, stopWorkers } from "../core/shim.mjs";
 install();
 globalThis.pokeyAllSpots = false;
 const D = await import("../../web/js/drills.js");
+const { grade } = await import("../../web/js/model.js");
+const { verdict } = await import("../../web/js/honest.js");
 const { PRE_HABITS, nextPre, sorted } = await import("../../web/js/choose.js");
 const { sayings } = await import("../../web/js/habits.js");
 const { COMBOS, classCombos, className, rank } = await import("../../web/js/cards.js");
@@ -99,6 +101,58 @@ test("in the app: no way to play by the cards or the seat alone gets more than 6
       const [x, who] = through(l);
       assert.ok(x < 0.62, `${id}, level ${level}: ${who} ${x}`);
     }
+  } finally {
+    Math.random = was;
+  }
+});
+
+test("Hard in the big blind: folds that tempt stand beside the hands to play, only clear ones that cost something, and no habit gets more than 62% right", { timeout: 200000 }, async () => {
+  const was = Math.random;
+  Math.random = seeded(7);
+  try {
+    const [l, seen] = [[], []];
+    for (let i = 0; i < 80; i++) {
+      const d = await D.drill("bb-defend").make({ stored: true, wide: false, level: 2, hard: true, avoid: lately(seen), before: [] }).catch((e) => { if (!e.spent) throw e; });
+      if (!d) break;
+      seen.push(d.sig);
+      const seat = ["UTG", "HJ", "CO", "BTN", "SB"][d.key.split("|")[1].split(" ").findIndex((x) => x[0] === "r")];
+      const by = PRE_HABITS(d.look.marks).map((h) => d.look.marks[h.play(d.hero.cards, seat)] ?? null);
+      l.push({ d, marks: d.look.marks, by, tempts: d.look.best === "fold" && PRE_HABITS(d.look.marks).slice(1, 9).filter((h, i) => h.id !== "calls any two" && by[i + 1] === false).length });
+    }
+    assert.ok(l.length > 60, `${l.length}`);
+    assert.ok(l.every(({ d }) => d.look.clear && !d.look.slip), "none that is close");
+    const [x, who] = through(l);
+    assert.ok(x < 0.62, `${who} ${x}`);
+    const folds = l.filter(({ d }) => d.look.best === "fold");
+    assert.ok(share(folds, (q) => q.tempts >= 2) > 0.5, `${share(folds, (q) => q.tempts >= 2)} of the folds tempt`);
+  } finally {
+    Math.random = was;
+  }
+});
+
+test("Hard first in: the one exception for small slips is a fold that the chart never opens; raises stay half of it, and no habit gets more than 64% right", { timeout: 200000 }, async () => {
+  const was = Math.random;
+  Math.random = seeded(7);
+  try {
+    const [l, seen] = [[], []];
+    for (let i = 0; i < 60; i++) {
+      const d = await D.drill("open").make({ stored: true, wide: false, level: 2, hard: true, avoid: lately(seen), before: [] }).catch((e) => { if (!e.spent) throw e; });
+      if (!d) break;
+      seen.push(d.sig);
+      l.push({ d, marks: d.look.marks, by: PRE_HABITS(d.look.marks).map((h) => d.look.marks[h.play(d.hero.cards, d.seats[d.hero.seat].name)] ?? null) });
+    }
+    assert.ok(l.length > 45, `${l.length}`);
+    const slips = l.filter(({ d }) => d.look.slip);
+    assert.ok(slips.length > 5 && slips.length <= l.length / 2, `${slips.length} of ${l.length}`);
+    for (const { d } of slips) {
+      const up = d.acts.findIndex((a) => a.t === "r");
+      assert.ok(d.look.best === "fold" && d.look.never && d.freq[up] < 0.0005, d.sig);
+      assert.equal(grade(d, up).grade, "slip", "never a mistake");
+      assert.match(verdict(d, up), /^The chart always folds this hand here\. Raising is only a small slip here: by our own count it costs about 0\.0\d bb each time\.$/);
+    }
+    assert.ok(share(l, ({ d }) => d.look.marks.raise === true) > 0.4, "raises stay");
+    const [x, who] = through(l);
+    assert.ok(x < 0.64, `${who} ${x}`);
   } finally {
     Math.random = was;
   }

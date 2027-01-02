@@ -221,7 +221,7 @@ test("by TSolver's chart: what it never plays is a mistake without a price, or a
   const d = await at("pf|f f f", "7c2d");
   assert.equal(H.verdict(d, 1), "Raising is a mistake here.");
   assert.equal(H.verdict(await at("pf|f f f", "AhAd"), 0), "Folding is a mistake here.");
-  assert.match(H.verdict(await at("pf|", "Kh7h"), 0), /^Folding is only a small slip here: by our own count it costs about 0\.0\d bb\.$/);
+  assert.match(H.verdict(await at("pf|", "Kh7h"), 0), /^Folding is only a small slip here: by our own count it costs about 0\.0\d bb each time\.$/);
   const both = await at("pf|f f f", "9c8d");
   for (const i of [0, 1]) assert.equal(H.verdict(both, i), ""), assert.doesNotMatch([why(both, i).plain.text, lead.opening({ decision: both, chosen: i }).note].join(" ").replace(/Do not call it a mistake/g, ""), /is (?:a |only a )?(?:small |big )?(?:mistake|slip) here/);
 });

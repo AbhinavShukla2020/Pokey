@@ -120,11 +120,19 @@ test("Hard: only hard hands and ones the plain play gets right, no small pot, an
 });
 
 test("a pot with so few graded flops that one habit gets most of it right is not dealt on Adapts either, and comes back with more flops", { timeout: 200000 }, async () => {
-  const types = [["top:r1x0", 1, 1, 1], ["air:r0x1", 1, 1, 1], ["pair:r0x1", 1, 1, 1], ["air:r1x0", 1, 1, 1]];
-  const some = { "co-sb3-AhKd2c0": "#", "co-sb3-AhKd3c0": "#" };
-  assert.equal(F.throughIn({ types, flops: some })["co-sb3"], 1);
-  const more = { ...some, "co-sb3-AhKd4c0": "$%&", "co-sb3-AhKd5c0": "$%&" };
-  assert.ok(F.throughIn({ types, flops: more })["co-sb3"] < 1);
+  const book = JSON.parse((await import("node:fs")).readFileSync(new URL("../../web/data/flop-choice.json", import.meta.url))).drills["3bet-pots"];
+  const large = Object.entries(book.flops).filter(([k]) => k.startsWith("btn-sb3-"));
+  const boards = [...new Set(large.map(([k]) => k.slice(0, -1)))];
+  const some = (n, more = {}) => F.fairIn({ types: book.types, flops: { ...Object.fromEntries(large.filter(([k]) => boards.indexOf(k.slice(0, -1)) < n)), ...more } })["btn-sb3"];
+  assert.ok(some(F.ENOUGH - 1).out, "too few flops");
+  assert.deepEqual([some(boards.length).out, some(boards.length).without], [false, null], "a large pot is dealt whole");
+  const letter = (i) => String.fromCharCode(i + (i < 57 ? 35 : 36));
+  const one = book.types.findIndex(([t]) => F.readType(t).facing);
+  const lone = F.fairIn({ types: book.types, flops: Object.fromEntries(large.map(([k]) => [k, letter(one)])) })["btn-sb3"];
+  assert.ok(lone.out, "one habit gets all of it");
+  const own = some(boards.length, { [`${boards[0]}9`]: letter(book.types.findIndex(([t]) => !F.readType(t).facing)) });
+  assert.equal(own.own, 1);
+  assert.deepEqual([own.out, own.without], [false, "own"], "the few questions without a bet to answer are left out, and not the pot");
 
   await D.listsIn;
   globalThis.pokeyFlopChoice = "on";
@@ -158,4 +166,11 @@ test("every pot with graded flops is dealt, and a drill that has only some of th
     assert.equal(graded.length, yes.length, id);
     assert.ok(!no.length || yes.every((w) => D.drill(id).blurb.includes(w)) && /no grade yet/.test(D.drill(id).blurb), D.drill(id).blurb);
   }
+});
+
+test("what is graded names the pots that Practice deals and those that it leaves out", async () => {
+  const J = JSON.parse((await import("node:fs")).readFileSync(new URL("../../web/data/flop-choice.json", import.meta.url))).drills;
+  const pots = { ...F.fairIn(J["3bet-pots"]), ...F.fairIn(J["4bet-pots"]) };
+  const of = (out) => Object.keys(pots).filter((p) => pots[p].out === out).sort();
+  assert.deepEqual([of(false), of(true)], [["btn-bb3", "btn-sb3", "co-bb3", "co-btn4"], ["co-sb3", "utg-bb3", "utg-sb3"]], "changed: mend the words about them in graded.js too");
 });

@@ -123,32 +123,50 @@ export function nextType(list, { past = [], tend, most, rnd = Math.random } = {}
   return list[w.findIndex((y) => (x -= y) < 0)]?.t ?? null;
 }
 
-/** In how many of its questions the best habit may be right in a pot that is dealt. */
+/** In how many of its questions the best habit may be right in a pot that is dealt; how many graded flops it needs; and up to what share of a pot's questions a kind of them is a small one. */
 export const FAIR = 0.65;
+export const ENOUGH = 4;
+export const SMALL = 0.25;
 /**
- * {pot: the most that one habit gets right there}, over the graded flops of each pot ("co-sb3") and on the level where that is worst; with and without a bet to answer apart. `book`: {types: [[type, a weight per level]], flops: {flop + seat: letters}},
- * as in data/flop-choice.json. A kind of question comes as often in a pot as the pot has flops for it. A pot with one or two flops has so few kinds that one habit may get them all, and may come back once more of its flops are graded. First to act there are only one or two kinds in these pots, so that side can also shut a pot with many flops (bot/eval/CHOOSING-FLOPS.md).
+ * {pot: {flops, own, facing, share, out, without}} for each pot with graded flops ("co-sb3"). `own`, `facing`: the most that one habit gets right there without and with a bet to answer, on the level where that is worst; `share`: how many of the pot's
+ * questions have none, at the most. `book`: {types: [[type, a weight per level]], flops: {flop + seat: letters}}, as in data/flop-choice.json. A kind of question comes as often in a pot as the pot has flops for it.
+ *   without   "own" or "facing": this small kind of question is not asked there, because one habit gets nearly all of it. The rest of the pot is judged by itself: first to act in 3-bet pots there are only one or two kinds of hand.
+ *   out       the pot is not dealt: too few flops, or a habit gets through in the rest
  */
-export function throughIn(book) {
+export function fairIn(book) {
   const letter = book.types.map((_, i) => String.fromCharCode(i + (i < 57 ? 35 : 36)));
   const pots = new Map(); // pot -> how many flops have each type
+  const boards = new Map();
   const all = book.types.map(() => 0);
   for (const [flop, has] of Object.entries(book.flops)) {
     const pot = flop.replace(/-[^-]*$/, "");
-    if (!pots.has(pot)) pots.set(pot, book.types.map(() => 0));
+    if (!pots.has(pot)) pots.set(pot, book.types.map(() => 0)), boards.set(pot, new Set());
+    boards.get(pot).add(flop.slice(0, -1)); // without the seat
     letter.forEach((l, i) => has.includes(l) && (pots.get(pot)[i]++, all[i]++));
   }
   const out = {};
   for (const [pot, n] of pots) {
-    out[pot] = 0;
-    for (let lv = 1; lv < book.types[0].length; lv++) for (const facing of [false, true]) {
-      const l = book.types.map(([t, ...w], i) => ({ t, w: n[i] ? (w[lv - 1] * n[i]) / all[i] : 0 })).filter((x) => x.w > 0 && readType(x.t).facing === facing).map((x) => ({ w: x.w, right: rightBy(x.t) }));
-      HABITS[facing ? "facing" : "own"].forEach((_, h) => {
-        const of = l.filter((x) => x.right[h] !== null);
-        const sum = of.reduce((a, x) => a + x.w, 0);
-        if (sum) out[pot] = Math.max(out[pot], of.reduce((a, x) => a + (x.right[h] ? x.w : 0), 0) / sum);
-      });
+    const x = (out[pot] = { flops: boards.get(pot).size, own: 0, facing: 0, share: 0 });
+    const most = { own: 0, facing: 0 };
+    for (let lv = 1; lv < book.types[0].length; lv++) {
+      const l = book.types.map(([t, ...w], i) => ({ facing: readType(t).facing, w: n[i] ? (w[lv - 1] * n[i]) / all[i] : 0, right: rightBy(t) })).filter((y) => y.w > 0);
+      const every = l.reduce((a, y) => a + y.w, 0) || 1;
+      for (const side of ["own", "facing"]) {
+        const mine = l.filter((y) => y.facing === (side === "facing"));
+        const share = mine.reduce((a, y) => a + y.w, 0) / every;
+        most[side] = Math.max(most[side], share);
+        HABITS[side].forEach((_, h) => {
+          const of = mine.filter((y) => y.right[h] !== null);
+          const sum = of.reduce((a, y) => a + y.w, 0);
+          if (sum) x[side] = Math.max(x[side], of.reduce((a, y) => a + (y.right[h] ? y.w : 0), 0) / sum);
+        });
+      }
     }
+    x.share = most.own;
+    const bad = ["own", "facing"].filter((side) => x[side] > FAIR);
+    const small = bad.find((side) => most[side] <= SMALL);
+    x.without = small || null;
+    x.out = x.flops < ENOUGH || bad.some((side) => side !== small);
   }
   return out;
 }

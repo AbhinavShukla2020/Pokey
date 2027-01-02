@@ -44,7 +44,7 @@ import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "
 import { isException, isRare, lookOf, lureOf, raiserOf, sayings, usualHere } from "./habits.js";
 import { sheetOf } from "./pre-sheet.js";
 import { nextPre } from "./choose.js";
-import { AIMS as BY_HABIT, FAIR, getsThrough, throughIn, nextType, typeOf, weigh as balanced } from "./choose-flop.js";
+import { AIMS as BY_HABIT, getsThrough, fairIn, nextType, readType, typeOf, weigh as balanced } from "./choose-flop.js";
 import { leanIn } from "./lean.js";
 import { bothSides, lineFits, lineOf as studyLine, walkLine } from "./study-line.js";
 import { hinted, noLonger, lateGone } from "./guessed-answers.js";
@@ -1094,12 +1094,14 @@ export async function betKinds(entry, p, { on, off }) {
  * Not for the lowest level, the beginner's steps, a missed habit, hands or boards of the player's own choice, nor for a flop that a caller has picked: those are looked for as before, and so is a hand where the list cannot be had.
  */
 const CHOICE = { data: null, asked: null, had: {}, hard: {} };
-/** Of `sides` those in pots where no habit gets nearly everything right (throughIn in choose-flop.js). All of them where that is not known, or where none would be left. */
+/** What is known of the pot of a flop: may it be dealt, and is one kind of question left out there (fairIn in choose-flop.js)? */
+const potAt = (book, entry) => (book.pots ??= fairIn(book))[potOf(flopName(entry))];
+const leavesOut = (book, entry, facing) => potAt(book, entry)?.without === (facing ? "facing" : "own");
+/** Of `sides` those in pots where no habit gets nearly everything right. All of them where that is not known, or where none would be left. */
 const fairPots = (id, sides) => {
   const book = CHOICE.data?.[id];
   if (!book) return sides;
-  const by = (book.through ??= throughIn(book));
-  const l = sides.filter((s) => !(by[potOf(flopName(s.entry))] > FAIR));
+  const l = sides.filter((s) => !potAt(book, s.entry)?.out);
   return l.length ? l : sides;
 };
 /** Is this a graded flop of a pot that Practice leaves out for that (fairPots)? Study says so beside it. */
@@ -1108,7 +1110,7 @@ export async function potRests(entry) {
   if (!id || !flopChoice() || !SURE.has(id)) return false;
   await choiceIn();
   const book = CHOICE.data?.[id];
-  return !!book && (book.through ??= throughIn(book))[potOf(flopName(entry))] > FAIR;
+  return !!book && !!potAt(book, entry)?.out;
 }
 /** What Hard has asked on graded flops is kept on this device, or a drill that has run dry would start again with easy ones after a reload: for a week after its last question, and until other flops are graded. */
 const HARD_KEY = "pokey-hard-flops";
@@ -1151,7 +1153,7 @@ async function chosenFlop(what, opt) {
   for (let go = 0; go < (opt.hard ? 60 : 24) && list.length; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
     const t = nextType(list, { past, tend: opt.tend, most });
-    const on = sides.filter((x) => has(x, t));
+    const on = sides.filter((x) => has(x, t) && !leavesOut(book, x.entry, readType(t).facing));
     const some = on.filter((x) => fresh(x.entry));
     // In pots with few graded flops those that came lately rest (unseen), and a rare kind of hand waits with them. Hard is about the rare ones and takes them.
     if (!on.length || (!some.length && !opt.hard && byVotes(what.id))) {
@@ -1205,9 +1207,11 @@ async function postflopDeal(what, opt) {
   await looseThreeBets();
   await tableKnown();
   let sides = sidesNow(what, opt);
+  let fair = null; // the list of what its flops can ask
   if (flopChoice() && !what.sides && what === DRILLS.find((d) => d.id === id) && !isBeginner()) {
     await choiceIn();
     sides = fairPots(id, sides);
+    fair = CHOICE.data?.[id] || null;
   }
   const to = what.sides ? 0 : await liveTo(what);
   const last = what.last || (what.walk ? 60 : hands ? 30 : 18); // most flops that a line does not go to are left before anything is solved
@@ -1417,6 +1421,7 @@ async function postflopDeal(what, opt) {
       }
       if (d.proxy || d.rough) continue;
       if (what.ok && !what.ok(d)) continue;
+      if (fair && d.street === 1 && leavesOut(fair, d.entry, d.acts.some((a) => a.t === "f"))) continue;
       if (keeps(what) && (d.view.agree ? doubtful(d) : d.acts.some((_, i) => doubtful(d, i, true)))) continue; // the solution contradicts itself for this hand
       if (easy && !clearHand(d, clear) && sought++ < (v.street === 1 ? 12 : 2)) {
         go--;
