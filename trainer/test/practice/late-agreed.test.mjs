@@ -2,9 +2,9 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { install, nested, rng, stopWorkers } from "../core/shim.mjs";
 globalThis.pokeyAllSpots = false;
 globalThis.pokeyLate = "agreed";
+const { install, nested, rng, stopWorkers } = await import("../core/shim.mjs"); // after the switch: trust.js reads it while it loads
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 install({ library: "bare" });
 nested.cores = 2;

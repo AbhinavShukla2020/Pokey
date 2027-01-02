@@ -114,7 +114,7 @@ export async function answersOf(x) {
     const foe = y.step.seats.find((s, p) => !s.folded && p !== x.hero);
     add(y.street, () => {
       const a = attempt(y.d, y.chosen, { src: y.from === "library" ? "library" : "live", off: y.exploit ?? 0, ...(y.m && { ac: y.m }) });
-      return { ...a, ...(y.street === 1 && wrongSize(y.g) && sizeKept(y.d, y.chosen, y.g)), g: y.g.grade, l: y.g.loss, t: t + y.at, at: y.at, n: `${SEATS[x.n][x.hero]} vs ${foe?.name || SEATS[x.n].find((_, p) => p !== x.hero)}, ${potOf(x)}` };
+      return { ...a, ...(y.street === 1 && wrongSize(y.g) && { ...sizeKept(y.d, y.chosen, y.g), sk: y.d.stored || ((h) => `f:${h.acts.slice(0, h.n).join("-")}:100:`)(fromHistory(x).hand) }), g: y.g.grade, l: y.g.loss, t: t + y.at, at: y.at, n: `${SEATS[x.n][x.hero]} vs ${foe?.name || SEATS[x.n].find((_, p) => p !== x.hero)}, ${potOf(x)}` };
     });
   }
   return { list, guessed };

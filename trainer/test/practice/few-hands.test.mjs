@@ -1,4 +1,5 @@
 // A drill with few hands has its share of a day and no more, in Endless and today's session together; the room goes to others.   node --test trainer/test/practice/few-hands.test.mjs
+globalThis.pokeyThrees = "on"; // the drill with few hands is closed now (BLIND_THREES in trust.js); the rules for its share stay tested
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 globalThis.pokeyAllSpots = false;
