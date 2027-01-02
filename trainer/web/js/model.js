@@ -487,7 +487,7 @@ const settles = (d, i) => { const s = byPrice(d); return !!s && (i === s.wrong |
  * weigh() in preflop-why.js finds out before the player answers (it needs other seats' charts or equity).
  */
 export function doubtful(d, i, raw = false) {
-  if (!d.street && tsolverPre()) { const x = standing(d); return !x?.at.graded || !x.at.mark(x.k, kindOf(d.acts[i ?? mainOf(d)]), ownValue(d)).v; }
+  if (!d.street && tsolverPre()) { const x = standing(d); return !x?.at.graded || !x.at.mark(x.k, kindOf(d.acts[i ?? mainOf(d)]), ownValue(d), !!d.acts[i ?? mainOf(d)].allin).v; }
   if (d.marks) return !d.marks.includes(i);
   if (!raw && (isLate(d) || openVote(d, i ?? mainOf(d)))) return true;
   if (isHint(d) || isShut(d) || isSeveral(d) || aloneOf(d)) return true;
@@ -594,7 +594,7 @@ function byStandard(d, i) {
   if (!x?.at.graded) return { ...none, ...(isSeveral(d) ? { several: true } : { alone: aloneOf(d) || "chart" }) };
   const kind = kindOf(d.acts[i]);
   const own = ownValue(d);
-  const m = x.at.mark(x.k, kind, own);
+  const m = x.at.mark(x.k, kind, own, !!d.acts[i].allin);
   if (!m.v) return { ...none, gap: m.why };
   if (m.v < 0) return m.slip === undefined ? { grade: "mistake", loss: null, share: null, score: GRADES.mistake.score } : { grade: "slip", slip: true, loss: m.slip, share: m.slip / 5, score: GRADES.slip.score };
   const also = x.at.kinds.some((y) => y !== kind && x.at.mark(x.k, y, own).v > 0);

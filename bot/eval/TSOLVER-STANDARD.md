@@ -24,7 +24,7 @@ Set: `6max-100bb-a0-nl500`. Six seats, 100 bb, opens to 2.5 bb (SB 3), 3-bets to
 
 ## 2. The grade
 
-For every kind of play (fold, call, raise; an all-in is a raise; sizes are not judged), f = how often the chart makes it with this hand.
+For every kind of play (fold, call, raise; an all-in is a raise, but see below; sizes are not judged), f = how often the chart makes it with this hand.
 
 | f | |
 |---|---|
@@ -35,6 +35,7 @@ For every kind of play (fold, call, raise; an all-in is a raise; sizes are not j
 
 - **Our own values take a "wrong" away, and do nothing else**: where we have measured the play against the chart's favourite and it loses less than 0.05 bb, it is no mistake. They never make a play right or wrong by themselves.
 - **GTOpen takes grades away, only in spots where somebody may call** (big blind, button): a "right" that GTOpen makes under 15% of the time, a "wrong" that it makes 15% or more, and the whole hand if the two are 50 points or more apart in any play. Only names of hands go into the app, none of its numbers.
+- **An all-in is right only where the chart goes all-in itself** 15% of the time or more. Under that it has no verdict where raising is right: the chart raises to a smaller size and does not say what an all-in gives up. Where raising at all is wrong or open, an all-in is too. (Since 1 January 2027, late evening; before, it was graded as the raise.)
 - **A hand is a question** if it has a right play and a wrong one left.
 - **No cost in bb is told**: the page gives how often the chart does it. Score: right 100, wrong one fixed score ("mistake"), without "inaccuracy" or "blunder", since nobody knows the size of the loss.
 
@@ -196,7 +197,6 @@ Seven test files failed after the switch, and a search for every other test that
 "Which of two hands" asks nothing while this chart is on: its pairs need what a play earns, and the chart does not say that (`which-hand.js`).
 
 **Known and left**
-- An all-in counts as a raise. So going all-in with 100 bb where the chart raises small and never goes all-in is graded right (AKs against a 3-bet to 11). To be decided: no verdict on an all-in that the chart itself makes less than 3% of the time.
 - Mistakes before the flop have no price in the list of leaks: the chart gives none.
 - HJ, CO and SB against a raise show "Call 0%", as the page has the button; the note over the chart says that the chart has no call.
 - The flops, and the pots in "Play the hand out", are still solved with our own ranges.

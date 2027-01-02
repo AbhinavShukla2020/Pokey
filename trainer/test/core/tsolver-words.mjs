@@ -22,7 +22,7 @@ for (; i < to && Date.now() < end; i++) {
   if (!d || !(pf.seats[pf.seat].reach[k] >= 0.03)) continue;
   await D.rangeEquity(d);
   await W.meetPre(d);
-  for (const simple of [false, true]) for (const y of M.byKind(d)) {
+  for (const simple of [false, true]) for (const y of d.acts.map((a, i) => ({ i, kind: a.allin ? "all-in" : M.kindOf(a) }))) {
     const g = M.grade(d, y.i, { simple });
     const w = Y.why(d, y.i, { simple });
     const t = [w.plain?.text, w.plain?.tip, ...w.lines, w.tip].join(" ");
@@ -30,7 +30,7 @@ for (; i < to && Date.now() < end; i++) {
       !w.plain?.text && "nothing said", /solver|our chart|\bour own chart|checked|proven|undefined|NaN/i.test(t) && "a word",
       /either is fine/i.test(t) !== !!g.also && "either", !M.counts(g) && !/^Not sure\. /.test(w.plain?.text) && "sure of itself",
       M.counts(g) && /^Not sure/.test(w.plain?.text) && "unsure", !g.slip && /\bcosts? about [\d.]+ bb/.test(t) && "a cost",
-      M.counts(g) && g.score === 100 && /is a mistake here/.test(w.plain.text) && "called wrong", g.grade === "mistake" && !/mistake/.test(w.plain?.text) && "not called wrong",
+      M.counts(g) && g.score === 100 && /is a mistake here/.test(w.plain.text) && "called wrong", y.kind === "all-in" && M.counts(g) && g.score === 100 && "an all-in called right", g.grade === "mistake" && !/mistake/.test(w.plain?.text) && "not called wrong",
       /\b(?:raises?|reraises?) it (\d+)%.*\b100%/.test(w.plain?.text) && "shares",
       simple && /^(?:Not sure|More than one|\w+ is right here)\. The chart .*%/.test(w.plain?.text) && "a percentage for a new player",
     ].filter(Boolean);

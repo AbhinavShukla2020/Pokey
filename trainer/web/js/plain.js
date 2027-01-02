@@ -1986,7 +1986,7 @@ function pre(d, i, opt) {
 const FAIR = /(?:On the price alone you could call, but|You get a fair price, but|The price is not the problem:) ([^.]*\.)/;
 const THOUGHT = /(?:^|\. )(If you (?:called|folded|raised|checked) [^:]*: .*\.)$/;
 /** Why the chart of tsolver.js gives this play no verdict (`gap` of grade()). */
-export const gapWhy = (gap) => ({ between: "Too seldom to call this right, and too often to call it wrong", apart: "Another good chart answers this hand differently, so this is neither right nor wrong", ours: "By our own count this play is no worse, so it is neither right nor wrong" })[gap] ?? "For this play it has no answer, so it is neither right nor wrong";
+export const gapWhy = (gap) => ({ between: "Too seldom to call this right, and too often to call it wrong", apart: "Another good chart answers this hand differently, so this is neither right nor wrong", ours: "By our own count this play is no worse, so it is neither right nor wrong", jam: "It raises to a smaller size and does not say what an all-in gives up, so going all-in is neither right nor wrong", jams: "It goes all-in too seldom to call that right, and too often to call it wrong" })[gap] ?? "For this play it has no answer, so it is neither right nor wrong";
 /** By the chart of tsolver.js: what it does, where there is no more to say than that: no verdict on this play, or more than one is right. Else null. */
 function standardSay(d, i, opt) {
   if (!tsolverPre() || !standing(d)?.at.graded) return null;
