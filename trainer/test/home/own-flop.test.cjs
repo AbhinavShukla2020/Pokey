@@ -17,6 +17,7 @@ const held = (pid) => {
   const server = await pw[kind].launchServer();
   const b = await pw[kind].connect(server.wsEndpoint());
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2 });
+  await ctx.addInitScript(() => (globalThis.pokeyLate = globalThis.pokeyOpeners = "on")); // the closed turns, rivers and flops are looked at with their grades (trust.js)
   await ctx.addInitScript(() => { localStorage["pokey:meta:settings"] ||= JSON.stringify({ stakes: "live1-2" }); });
   const p = await ctx.newPage();
   p.setDefaultTimeout(60000);

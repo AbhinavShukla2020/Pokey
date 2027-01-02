@@ -1,6 +1,6 @@
 // "Practise this" from By hand and By seat, in WebKit: the button, the reason where there is none, the spots, the answers kept for Progress.
 // NODE_PATH=<playwright>/node_modules URL=http://localhost:8178/ SHOTS=<folder> node trainer/test/study/drill.test.cjs   The server needs TEST_FLOP=1.
-const { webkit } = require("playwright");
+const webkit = require("playwright")[process.env.ENGINE || "webkit"];
 const path = require("node:path");
 const url = process.env.URL || "http://localhost:8123/";
 let [passed, failed] = [0, 0];
@@ -12,6 +12,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     const at = (n) => `${n} at ${w}${light ? ", light" : ""}`;
     const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone });
     await ctx.addInitScript(() => (globalThis.pokeyAllSpots = false)); // as players have it
+    await ctx.addInitScript(() => (globalThis.pokeyOpeners = "on")); // By seat needs all four seats with their grades, also while trust.js holds three back (shut.test.cjs looks at that)
     const p = await ctx.newPage();
     p.setDefaultTimeout(60000);
     const errs = [];
