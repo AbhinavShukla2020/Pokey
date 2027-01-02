@@ -108,7 +108,7 @@ test("with a checked chart, a hand that only the small raise plays is folded wit
       if (Math.abs(gap) < 0.5) continue;
       const d = await weigh(preflopDecision(pf, l, COMBOS[CLASS.indexOf(k)], {}), {});
       if (gap < 0) tighter++, assert.notEqual(d.unsure, "sizes disagree");
-      else looser++, assert.equal(d.unsure, "sizes disagree");
+      else looser++, assert.ok(["sizes disagree", "alone", "apart"].includes(d.unsure), `${d.key}: ${d.unsure}`); // the small blind has no grades for another reason (trust.js)
     }
   }
   assert.ok(tighter > 0, `${tighter} ${looser}`);

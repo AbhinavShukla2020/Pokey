@@ -1,5 +1,6 @@
 // Turns and rivers of two players: the hint, the question, what would change the answer, the reasons and every fact the
 // tutor is given are held against the solution (post-claims.mjs) on the small stored sample.
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";

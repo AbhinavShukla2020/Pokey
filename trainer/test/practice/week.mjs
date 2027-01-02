@@ -107,7 +107,7 @@ function back(run, length) {
       let at = Math.max(least, n + 4 + Math.floor(Math.random() * 3));
       if (length && at > length - 1) at = length - 1;
       if (at < Math.max(least, n + 2)) return;
-      const x = await D.similar(a, { ...opt(), other: true }).catch(() => null);
+      const x = await D.similar(a, { ...opt(), other: true, week: true }).catch(() => null);
       if (!x || F.sameQuestion(x, a) || String([...x.hero.cards].sort()) === String([...a.c].sort()) || x.proxy || x.rough || M.doubtful(x, M.mainOf(x)) || !(x.multi || x.ready || H.lookOf(x).clear)) return;
       wait.push({ id, d: Object.assign(x, { card: id, soon: times + 1 }), due: at, from: a.d });
     },
@@ -151,7 +151,7 @@ for (let day = 0; day < +DAYS; day++) {
         }
         if (it.t === "card") {
           const c = store.get("cards", it.card);
-          d = c && (await D.similar(c.attempt, opt()).catch(() => null));
+          d = c && (await D.similar(c.attempt, { ...opt(), week: true }).catch(() => null));
           if (d) Object.assign(d, { card: it.card }), (why = "card");
         }
         d ||= await D.drill(it.id)?.make({ ...opt(), ...D.tuned(pr, D.drill(it.id)), wide: false }).catch(() => null);
@@ -177,7 +177,7 @@ for (let day = 0; day < +DAYS; day++) {
     if (!d) continue;
     if (d.kind === "question") { question(d, run); run.count++; continue; }
     const why = again ? "soon" : d.card ? "card" : last?.pair && last.pair === d.pair ? "pair" : last && d.street === 1 && String(last.hero.cards) === String(d.hero.cards) ? "pair" : "";
-    last = d;
+    if (!again) last = d;
     saw(d);
     const a = await answer(d, run, { why });
     run.count++;

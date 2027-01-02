@@ -1,4 +1,5 @@
 // "Your own spots again": what is dealt, that nothing is judged anew, and what is said.
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test from "node:test";
 import assert from "node:assert/strict";
 import "../core/shim.mjs";

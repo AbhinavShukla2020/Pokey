@@ -56,7 +56,7 @@ import { sizeReason, sizeRows, sizesOffer } from "./size-view.js";
 import { focusOn, testView } from "./retest-view.js";
 import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, whole } from "./practice-open.js";
 import { inFull, pace, playout, withAmount } from "./playout.js";
-import { SURE, lateShut, onlySure, lateBack } from "./trust.js";
+import { SURE, lateShut, onlySure, lateBack, lateGraded } from "./trust.js";
 import { MARK_SAY, NO_MARK } from "./how-exact.js";
 import { hasRanges } from "./range-spots.js";
 import { rangeTimes } from "./range-progress.js";
@@ -337,7 +337,7 @@ function dailyFeed(todo) {
     if (it.t === "card" && !full(it.id)) {
       await measuring();
       const c = store.get("cards", it.card);
-      const d = c && !noLonger(c.attempt) && (!onlySure() || isSure(c.attempt)) && (await counted(it.id, () => similar(c.attempt, opt).catch(() => null)));
+      const d = c && !noLonger(c.attempt) && (!onlySure() || isSure(c.attempt)) && (await counted(it.id, () => similar(c.attempt, { ...opt, week: true }).catch(() => null)));
       if (opt.signal.aborted) return null;
       if (d) return Object.assign(d, { card: it.card, again: true, item: it });
     }
@@ -1085,7 +1085,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     next();
   });
   const toBlind = () => btn(".main", "Hard hands in the big blind", () => go("practice", { drill: "bb-defend" }));
-  const toBoth = () => btn("", "Switch to all streets", () => {
+  const toBoth = () => btn("", lateGraded() ? "Switch to all streets" : "Also deal spots before the flop", () => {
     setSetting("endless", "both");
     changeStreets();
     paintMenu();
@@ -1627,7 +1627,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const x = { a: e.a, id, times, asked: count, due };
     back2.push(x);
     const drop = () => (back2.splice(back2.indexOf(x), 1), false);
-    const like = () => similar(e.a, { avoid: new Set([...feed.avoid, e.d.sig]), flops: boards(), other: true, hard: !!e.d.picked, signal: feed.abort.signal });
+    const like = () => similar(e.a, { avoid: new Set([...feed.avoid, e.d.sig]), flops: boards(), other: true, week: mode !== "drill", hard: !!e.d.picked, signal: feed.abort.signal });
     const same = (d) => sameQuestion(d, e.a);
     const fit = (d) => d && !same(d) && String([...d.hero.cards].sort()) !== String([...e.a.c].sort()) && !d.proxy && !d.rough && !doubtful(d, mainOf(d));
     // Some play has to be graded wrong, or the hand asks nothing. A question of size (late-drills.js) and a pot of several players have their own marks.
@@ -2167,7 +2167,7 @@ function picker(el) {
   const pairs = () => (!noFlops() && !narrow() ? [pairDrill(), betPairDrill()] : []);
 
   const endlessWords = h("span");
-  const sayEndless = () => fill(endlessWords, hardness() === "hard" ? `Hard hands${{ pre: " before the flop", post: " after the flop" }[choice()] || ""}, with a score of their own.` : narrow() ? `Hands of your step, one after another.${{ pre: " Only before the flop.", post: " Only after the flop." }[choice()] || ""}` : { pre: "Only decisions before the flop.", post: "Only flops, turns and rivers." }[choice()] || (all.length < 20 ? "Mixed spots, one after another. They adapt as you play." : "Mixed spots that lean on what you miss most."));
+  const sayEndless = () => fill(endlessWords, hardness() === "hard" ? `Hard hands${{ pre: " before the flop", post: " after the flop" }[choice()] || ""}, with a score of their own.` : narrow() ? `Hands of your step, one after another.${{ pre: " Only before the flop.", post: " Only after the flop." }[choice()] || ""}` : { pre: "Only decisions before the flop.", post: lateGraded() ? "Only flops, turns and rivers." : settings().playOn ? "Hands from the flop on. Turns and rivers have no grade." : "Only flops." }[choice()] || (all.length < 20 ? "Mixed spots, one after another. They adapt as you play." : "Mixed spots that lean on what you miss most."));
   sayEndless();
   const testWaits = !narrow() && !skillShut() && !!skillTests().open; // begun and not finished: it does not hide behind a door
   const ways = chooser({ begin, play, row, line, weak, pairs, remover,

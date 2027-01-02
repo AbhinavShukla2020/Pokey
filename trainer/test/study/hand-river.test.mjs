@@ -1,5 +1,6 @@
 // "Street by street" in Study (js/hand-river.js): every sentence is counted again from the solution, on stored flops with a turn and a river solved after them.
 //   node --test trainer/test/study/hand-river.test.mjs   (SHOW=1 prints the sentences)
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";

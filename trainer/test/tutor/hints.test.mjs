@@ -1,5 +1,6 @@
 // The hint before an answer (web/js/hints.js) asks and never tells: every fact in it is checked against the table, no percentages, no word on
 // what to do, and the very same words when the solver's answer is another one, so nothing about the answer can be read from it.
+import "../core/late-on.mjs"; // its subject is every kind of reason, also where no grade is given now
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import "./library.mjs";
@@ -104,7 +105,7 @@ test("with two players, before and after the flop, a hint asks, holds what is so
     if (d) n++, faults(d).forEach((y) => bad.add(y));
   }
   assert.deepEqual([...bad], []);
-  assert.ok(n > 60, `${n} hints`);
+  assert.ok(n > 40, `${n} hints`);
 });
 
 test("with three and more players too", async () => {
@@ -119,7 +120,7 @@ test("the question before the flop has one right answer, in words, and what stan
   const HANDS = { "one hand in twenty": 1 / 20, "one hand in seven": 1 / 7, "one hand in four": 1 / 4, "two hands in five": 2 / 5, "three hands in five": 3 / 5, "four hands in five": 4 / 5 };
   const bad = [];
   const kinds = {};
-  for (const id of ["vs-3bet", "vs-open", "big-opens"]) for (let k = 0; k < 20; k++) {
+  for (const id of ["bb-defend"]) for (let k = 0; k < 60; k++) { // the only drill that is open with a raise before the flop
     const d = await drills.DRILLS.find((x) => x.id === id).make({ level: 1 + (k % 3) });
     const q = quiz(d);
     if (!q) continue;

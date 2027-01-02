@@ -28,7 +28,7 @@ async function decisions(line, { stack = 100, players = 6 } = {}) {
 
 test("which decisions are meant", () => {
   const is = (l, kind, n = 6, stack = 100) => assert.equal(T.aloneIn(words(l), n, stack), kind, `${l} at ${n}, ${stack}`);
-  for (const l of ["", "f", "f f f", "f f f r2.5 f", "r2.5 f f f f", "f f f f r3", "f f f r3.5 f"]) is(l, null);
+  for (const l of ["", "f", "f f f", "f f f r2.5 f", "r2.5 f f f f", "f f f r3.5 f"]) is(l, null);
   for (const l of ["r2.5", "f f f r2.5", "f f r2", "r5 f", "f f f a"]) is(l, "one");
   for (const l of ["f f f r4 f", "r5 f f f f", "f f f a f"]) is(l, "big");
   for (const [l, n] of [["", 3], ["f", 4], ["", 5], ["r2.5 f", 3], ["f r2.5 f", 4], ["r2.5 f f f", 5]]) is(l, "few", n);
@@ -36,7 +36,7 @@ test("which decisions are meant", () => {
   for (const [l, n] of [["", 7], ["", 8], ["f", 8], ["r2.5 f f f f f", 7], ["f r2.5 f f f f f", 8]]) is(l, "early", n);
   for (const [l, n] of [["f", 7], ["f f", 8], ["f r2.5 f f f f", 7], ["f f f f f r2.5 f", 8]]) is(l, null, n);
   is("f f f f", "small"); is("f", "small", 3); is("f f f f f f", "small", 8);
-  for (const l of ["f f f f c", "f f f f r3 r9", "f f f f c r4", "f f f f r3 r9 r22", "f f f f a"]) is(l, "blinds");
+  for (const l of ["f f f f c", "f f f f r3", "f f f f r3 r9", "f f f f c r4", "f f f f r3 r9 r22", "f f f f a"]) is(l, "blinds");
   for (const l of ["r2.5 r8 f f f f", "f f f r2.5 f r13", "f f r2.5 r7.5 f f", "f f f r2.5 f r10", "f f f r2.5 r10 f", "f f f R R f"]) is(l, "three");
   globalThis.pokeyThrees = "on";
   try { for (const l of ["f f f r2.5 f r10", "f f f r2.5 r10 f", "f f f R R f"]) is(l, null); } finally { delete globalThis.pokeyThrees; }

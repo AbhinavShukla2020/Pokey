@@ -164,18 +164,31 @@ export function restedOf(list, past) {
   return (e) => rested(e) && !lately.has(ranksOf(e.board));
 }
 
+const LOOKS = 20; // flops looked into for one wish before another takes its place
 /**
- * opt: {avoid: signatures not to deal, flops: flops of this sitting, signal, flip: true or false to ask for one, random}. Throws when none is found.
+ * opt: {avoid: signatures not to deal, flops: flops of this sitting, signal, flip: true or false to ask for one, looks, random}. Throws when none is found.
  * Every look costs a stored flop to be opened, a few hundredths of a second; nothing is solved.
+ * Which answer comes first and whether the pair turns around is drawn once, and some draws have few flops, more so after a long sitting. Then the other answer comes first, then a pair of the other
+ * sort. A flop that rests is not taken for that either. With `looks` (Endless, which has other hands to deal) there is one wish and no other.
  */
-export async function pairOf({ avoid, flops: past = [], signal, flip, looks = Infinity, random = Math.random } = {}) {
+export async function pairOf({ flip, looks, random = Math.random, ...opt } = {}) {
+  const turn = flip ?? random() < FLIPS;
+  const first = random() < 0.5 ? "on" : "off"; // drawn once: a new draw for every try would favour the side that is easier to find
+  const other = first === "on" ? "off" : "on";
+  const wishes = looks ? [[turn, first]] : [[turn, first], [turn, other], ...(flip === undefined ? [[!turn, first], [!turn, other]] : [[turn, first], [turn, other]])];
+  for (const [t, f] of wishes) {
+    const two = await search(t, f, { ...opt, random, looks: looks || LOOKS });
+    if (two) return two;
+  }
+  throw new Error("We found no new pair of flops for the same hand just now. Try again, or choose another drill.");
+}
+/** One such pair, or null after `looks` flops. */
+async function search(turn, first, { avoid, flops: past = [], signal, looks, random }) {
   const list = kept(flops());
   const figures = await load();
   const n = tableNow();
   const isNew = restedOf(list, past);
-  const turn = flip ?? random() < FLIPS;
-  const first = random() < 0.5 ? "on" : "off"; // drawn once: a new draw for every try would favour the side that is easier to find
-  let opened = 0; // flops looked into; `looks`: no more than so many, for who waits and has other hands to play
+  let opened = 0; // flops looked into
   for (let go = 0; go < 30 && opened < looks; go++) {
     if (signal?.aborted) throw new Error("cancelled");
     const match = one(Object.keys(POT).filter((m) => list.some((e) => e.match === m)), (m) => POT[m], random);
@@ -217,7 +230,7 @@ export async function pairOf({ avoid, flops: past = [], signal, flip, looks = In
       }
     }
   }
-  throw new Error("No two flops came up for the same hand. Try again.");
+  return null;
 }
 /** Both as Practice deals them: at the player's table, in new suits, with the very same two cards. */
 async function dealt(A, ca, B, cb, n, random) {

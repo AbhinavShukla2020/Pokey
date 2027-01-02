@@ -1,5 +1,6 @@
 // The big blind against an open: what was played out, in the words of "The numbers" (web/js/defend.js). Folding against calling has a more
 // exact list of its own, see test/core/bb-exact.test.mjs.
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { load, stop } from "../tutor/app.mjs";

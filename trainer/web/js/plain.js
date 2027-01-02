@@ -1240,8 +1240,8 @@ function say(d, m, x, o, best, b, did = "", i = -1) {
   switch (x.code) {
     case "noise": {
       if (isHint(d)) return join([HINT_SAY, ...(m.need ? [leaning(d, m)] : [`The estimate most often goes for ${ing(best)}.`])]);
-      if (isLate(d)) return `${agreeSay(d)} The solver most often goes for ${ing(best)} here.`;
-      if (isShut(d)) return `${SHUT_SAY} It most often goes for ${ing(best)}.`;
+      if (isLate(d)) return join([agreeSay(d), `The solver most often goes for ${ing(best)} here.`, d.toCall > 0 ? `${priced(d)}, whatever they hold.` : stand(d, m)]);
+      if (isShut(d)) return join([SHUT_SAY, `It most often goes for ${ing(best)}.`, d.toCall > 0 ? `${priced(d)}, whatever they hold.` : stand(d, m)]);
       if (/seldom takes this line/.test(x.lead)) return join(["There is no sure answer here.", ...(m.need ? [`The solver hardly ever plays the hand this way, so what ${o} holds is partly a guess.`, leaning(d, m)] : ["The solver hardly ever plays the hand this way, so it has not worked out well what comes next.", "Take this one as uncertain."])]);
       if (x.lead.startsWith(AGREE_SAY)) return `${AGREE_SAY} The solver most often goes for ${ing(best)} here.`;
       if (turnDoubt(d)) return `${TURN_SAYS} The solver most often goes for ${ing(best)} here.`;
@@ -1851,7 +1851,7 @@ const firstAfter = (d, m) => m.seat !== undefined && d.hero.seat < m.seat;
 const ONE_LEFT = [["one player", "With one player left, think about that player: how often do they fold, and what do they go on with?"]];
 const LIMPER = [["who limped", "Before you look at your own cards, ask what a player who only limps is likely to hold."]];
 /** The rules for a reason that fit this very spot: one player left is no crowd, and a limper is no raiser. */
-const fitting = (m, l, d) => [...l, ...(d && l === PRE_RULES.call ? moreCalls(d, m) : d && l === PRE_RULES.fold ? moreFolds(d, m) : [])].flatMap((x) => (x[0] === "count" && m.behind.length < 2 ? ONE_LEFT : x[0] === "who raised" && !m.raised ? (m.foe ? LIMPER : ONE_LEFT) : [x]));
+const fitting = (m, l, d) => [...l, ...(d && l === PRE_RULES.call ? moreCalls(d, m) : d && l === PRE_RULES.fold ? moreFolds(d, m) : [])].flatMap((x) => (x[0] === "count" && m.behind.length < 2 ? ONE_LEFT : x[0] === "who raised" && !m.raised ? (m.foe ? LIMPER : m.behind.length > 1 ? PRE_RULES.open.slice(0, 1) : ONE_LEFT) : [x]));
 const laterFirst = (d, m) => !m.first && !m.behind.length && !m.inn.length && firstAfter(d, m);
 /** Rules for a call before the flop by the kind of hand: what it hopes for, how often that comes, and what acting first or last changes. */
 function moreCalls(d, m) {
@@ -1985,6 +1985,9 @@ function preWords(d, i, opt) {
   const m = d.meet;
   const o3 = openOf(d);
   if (o3?.three && m && !d.ev) return threeWords(d, i, m, o3, opt);
+  // The chart makes this play and our own count has another one ahead: no reasons for it, as if it were settled.
+  const ahead = m?.pre && !opt?.settled && grade(d, i, opt).behind;
+  if (ahead) return { text: `Not sure: our chart ${{ fold: "folds", call: "calls", raise: "raises" }[kindOf(d.acts[i])]} this hand here, but our own count puts a ${ahead} ahead, so it is neither right nor wrong.`, tip: preWords(d, i, { ...opt, settled: true })?.tip || "", code: "noise" };
   if (!x) return m?.pre ? unknown(d, i, m, opt) : null;
   const hand = className(classOf(...d.hero.cards));
   const r = m.raise;
@@ -2009,14 +2012,17 @@ function preWords(d, i, opt) {
   const foldsToo = fold >= 0 && grade(d, fold).score >= 100;
   const out = (text0, rules, text = foldsToo ? text0.replace(", so a fold would give up too much", "") : text0) => say(join([wrong && !THOUGHT.test(slip) && slip.length + text.length > (d.wide ? 250 : 340) ? wrong || slip.replace(/^This hand is on the edge.*/, "") : slip, text]), rules);
   const doubt = (why, rules = PRE_RULES.odd) => say(`Take this answer as uncertain. ${why}`, rules);
+  const open = (why) => ({ text: `Take this answer as uncertain. ${why}`, tip: "", code: x.code }); // no rule to take along
+  // Without a grade: what our chart does, and the one thing that is so with any starting hands.
+  const holds = (why) => join([why, `Our chart most often ${{ fold: "folds", check: "checks", call: "calls", raise: "raises" }[kind]} ${hand} here.`, d.toCall > 0 && !m.first ? `${priced(d)}, whatever they hold.` : ""]);
   const all = m.first || m.behind.length || m.inn.length ? "the others" : m.foe;
   switch (x.code) {
     case "odd": {
       const mine = /mostly plays/.test(x.lead);
       return doubt(`Our chart ${mine ? "plays" : "folds"} ${hand} but ${mine ? "folds" : "plays"} ${className(m.odd)}, and that makes no sense side by side. It is a gap in the training, not a lesson.`);
     }
-    case "several in": return doubt(SEVERAL_SAY, PRE_RULES.fold.slice(0, 1));
-    case "alone": return doubt(aloneSay(aloneOf(d)), PRE_RULES.fold.slice(0, 1));
+    case "several in": return open(holds(SEVERAL_SAY));
+    case "alone": return open(holds(aloneSay(aloneOf(d))));
     case "3-bet in doubt": return doubt(`A chart mostly 3-bets ${hand} here, but that probably earns less, and what is best instead is not known.`, PRE_RULES.fold.slice(0, 1));
     case "other size": return doubt("We checked the big blind's answers for raises to 2, 2.5 and 3 bb, not for this size, so take the chart as a rough guide.", PRE_RULES.fold.slice(0, 1));
     case "odd raiser": return doubt("Our small blind raises an odd mix of hands, so take the chart as a rough guide.", PRE_RULES.fold.slice(0, 1));

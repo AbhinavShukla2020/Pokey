@@ -1,6 +1,7 @@
 // The sentences web/js/preflop-why.js can write, each with the check that it is so. See pre-claims.mjs.
 import { cards as C, load, model } from "./app.mjs";
-import { aloneIs } from "./alone-claims.mjs";
+import { aloneIs, SINCE, sinceIs } from "./alone-claims.mjs";
+import { DOES_HERE, doesHere, ungraded } from "./off-claims.mjs";
 import { UNPROVEN, OLD, OLD_TIPS } from "./pre-claims-old.mjs";
 
 const { disorder } = await load("tutor-facts.js");
@@ -24,6 +25,7 @@ const speaks = (said, t, d) => {
 /** Equity and price as said, the first below the second, and "a little" only where it is little. */
 const shortBy = (said, t) => { const e = t.priced ?? t.equity; return same(said, e, t.need) && e < t.need + 0.002 && /falls a little short/.test(said) === (t.need - e < 0.035); };
 export const LINES = [
+  ["what our solution does, without a grade", DOES_HERE, doesHere],
   ["out of order: uncertain", /^Take this answer as uncertain\. The chart mostly (plays|folds) (\S+) and (plays|folds) (\S+), (a better|a weaker|the same)/, (m, t, d) => {
     const pf = d.view;
     const f = pf.acts.findIndex((a) => a.t === "f");
@@ -33,7 +35,7 @@ export const LINES = [
   }],
   ["another raise than those checked: uncertain", /^Take this answer as uncertain\. We checked the big blind's answers for raises to 2, 2\.5 and 3 bb, not for this size, so take the chart as a rough guide here\.$/, (m, t, d) => !d.street && d.line.length === d.seats.length - 1 && d.line.filter((x) => x !== "f").length === 1 && !["r2", "r2.5", "r3"].some((x) => d.line.includes(x))],
   ["a limper or a caller: uncertain", /^Take this answer as uncertain\. With a limper or a caller in the pot before the flop, our charts are only a rough guide\. Trained again, our solver often answers differently\. So nothing is graded here\.$/, (m, t, d) => !d.street && d.line.includes("c") && d.line.findIndex((x) => x !== "f") !== d.seats.length - 2],
-  ["a grade that rests on our chart alone: uncertain", /^Take this answer as uncertain\. ((?:With stacks|At a table of two|For the small blind|Blind against blind|Against this 3-bet|With a raise and a 3-bet|After a 4-bet)[^.]*\.) Trained again, our solver often answers differently\. So nothing is graded here\.$/, (m, t, d) => aloneIs(m[1], d)],
+  ["a grade that rests on our chart alone: uncertain", /^Take this answer as uncertain\. ([^.]*(?:3\.5[^.]*)?, our charts are only a rough guide\.) ([^.]*\.) So nothing is graded here\.$/, (m, t, d) => aloneIs(m[1], d) && SINCE.test(m[2]) && sinceIs(m[2], d)],
   ["an odd raiser: uncertain", /^Take this answer as uncertain\. Our small blind raises an odd mix of hands, so take the chart as a rough guide here\.$/, (m, t, d) => !d.street && d.line.length === d.seats.length - 1 && d.line.slice(0, -1).every((x) => x === "f") && /^r/.test(d.line.at(-1))],
   ["rough chart: uncertain", /^Take this answer as uncertain\. Training seldom/, (m, t, d) => disorder(d.view) > 0.1],
   ["folds would pay, yet it folds: uncertain", /^Take this answer as uncertain\. On these charts/, (m, t) => t.does === "f" && same(m.input, t.raise.fold, t.raise.need) && t.raise.fold > t.raise.need],
@@ -84,6 +86,7 @@ export const LINES = [
 ];
 const LIST = (n) => OLD_TIPS.find((x) => x[0] === n);
 export const TIPS = [
+  ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => ungraded(d)],
   ["rule: does a raise pay by folds", /^To see whether a raise pays by folds.* Here that is ([\d.]+) bb out of ([\d.]+) bb/, (m, t) => Math.abs(m[1] / m[2] - t.raise.need) < 0.02],
   ["rule: pays by folds alone", /^A raise pays by folds alone/, (m, t) => t.raise.fold > t.raise.need],
   ["rule: raise what is glad of a call", /^Raise with hands that are glad to be called: |^Before you raise, ask which hands go on/, (m, t) => t.does === "r" && t.raise.eq >= 0.495],

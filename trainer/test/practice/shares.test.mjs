@@ -1,5 +1,6 @@
 // Stored flops are dealt as often as real cards bring them: the list says how much each stands for (`w`, flop-set.mjs), whichever kinds were solved more often.
 // The list here is made up, with far too many paired and one-suit flops, so that nothing hangs on what ships. No flop is opened: which one is asked for first is all.
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

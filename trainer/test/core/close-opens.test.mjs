@@ -4,6 +4,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { install, stopWorkers } from "./shim.mjs";
+globalThis.pokeyApart = "in"; // every hand of the list, also those that are neither graded nor dealt (apart.js)
 install();
 await import("./dom.mjs");
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
@@ -55,7 +56,9 @@ test("all 676 hands: recommendation, grade and text agree with the file", async 
       if (o.turned) seen.turned.push(name);
       assert.equal(d.freq[1] > 0.5 ? "raise" : "fold", o.side, `${name}: the numbers shown are for the recommended play`);
       if (!o.turned) assert.deepEqual([...d.freq], [...chart.grid[k]], `${name}: no other number is touched`);
-      assert.ok(M.counts(o.side === "raise" ? up : down) && (o.side === "raise" ? up : down).score === 100, `${name}: the recommended play is right`);
+      const mine = o.side === "raise" ? up : down;
+      if (mine.behind) assert.ok(mark === "close" && error > 0.05 && (o.side === "raise" ? -value : value) > 0.05, name); // behind.test.mjs
+      else assert.ok(M.counts(mine) && mine.score === 100, `${name}: the recommended play is right`);
       const [other, i] = o.side === "raise" ? [down, 0] : [up, 1];
       const said = C.openSay(o);
       seen[o.how]++;
@@ -69,7 +72,7 @@ test("all 676 hands: recommendation, grade and text agree with the file", async 
         continue;
       }
       // Close: never wrong, whatever the chart does.
-      assert.ok(other.score === 100 && (other.tied || other.grade === "good" || other.grade === "best"), `${name}: ${other.grade}`);
+      assert.ok(other.score === 100 && (other.tied || (other.behind && Math.abs(o.value) > 0.05) || other.grade === "good" || other.grade === "best"), `${name}: ${other.grade}`);
       if (error > 0.05) {
         assert.equal(o.how, "rough", name);
         assert.ok(!o.turned, `${name}: the chart's play is the one to learn`);

@@ -10,7 +10,7 @@
 // The sentences about a whole range are written here, each from a figure of the solution; test/study/says.test.mjs works every one out anew.
 import { bb, sum } from "./util.js";
 import { COMBOS, classCombos, className, prettyAll, read } from "./cards.js";
-import { TURN_SAYS, turnDoubt, HINT_SAY, ROUGH, disorder, isAggro, kindOf, mainOf, offLine, preKey, preflopDecision, preflopMix, price, agreeSay, isLate, laterOff } from "./model.js";
+import { kindOff, TURN_SAYS, turnDoubt, HINT_SAY, ROUGH, disorder, isAggro, kindOf, mainOf, offLine, preKey, preflopDecision, preflopMix, price, agreeSay, isLate, laterOff } from "./model.js";
 import { SAY, nuts, own, plain, times, verb } from "./plain.js";
 import { MARKED_PLAYS, NO_MARK } from "./how-exact.js";
 
@@ -167,7 +167,8 @@ export async function sayHand(at, k, only = null) {
   }
   if (!text) return null;
   const shut = !!d.multi && at.multi.doubt === null;
-  const uncertain = shut || /uncertain|no sure answer/.test(text);
+  const off = kindOff(d);
+  const uncertain = shut || !!off || /uncertain|no sure answer/.test(text);
   const out = { ...base, ...(d.marks && { mark: NO_MARK, marked: true }), title: uncertain ? `What to make of ${className(k)}` : d.freq.words || !mostly ? `Why ${className(k)} is a mix` : `Why ${className(k)} ${verbOf(d.acts[i])}`, text, uncertain, ...(shut && { rough: true }) };
   if (!uncertain) out.change = (await Promise.resolve(flips(d)).catch(() => null)) || "";
   const strays = at.tree?.lean || at.tree?.lock;
@@ -343,7 +344,7 @@ function sayPre({ pf, line }) {
       said.push(low !== undefined ? `Not only big hands like ${and(top.map(className))} reraise, some weaker ones like ${className(low)} do too.` : `The reraises are hands like ${and(top.map(className))}.`);
     }
   }
-  return { title: `Why ${names[me]} plays it this way`, text: join(said), kind: "range" };
+  return { title: `Why ${names[me]} plays it this way`, text: join(said), kind: "range", ...((off) => off && { mark: off, uncertain: true })(kindOff(d)) };
 }
 
 /* ---------- a whole range with several opponents ---------- */

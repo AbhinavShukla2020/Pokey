@@ -1,4 +1,5 @@
 // node --test trainer/test/play/same-verdict.test.mjs   A flop bet that is right but too big gets one verdict: in Practice, at the bot table and in My hands.
+globalThis.pokeyFlopSizes = { fine: "on", wrong: "on" }; // its subject is "wrong size", which the app does not say now (FLOP_SIZES in trust.js)
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { stop } from "../tutor/app.mjs";

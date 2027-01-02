@@ -106,7 +106,7 @@ test("Postflop with no solved flop: says so in a sentence, and Both deals at onc
   DRILLS.splice(0, DRILLS.length, ...was.filter((d) => !d.street));
   try {
     want("post");
-    await assert.rejects(player(endlessMix()).next(), /no solved flop to practise on.*All streets/);
+    await assert.rejects(player(endlessMix()).next(), /no solved flop to practise on.*With Mixed/);
     want("both");
     const p = player(endlessMix());
     assert.equal((await p.next()).street, 0);

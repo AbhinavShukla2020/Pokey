@@ -1,5 +1,6 @@
 // Where the app is in doubt about its own answer, the words say so and the grade says nothing else. This holds the two against
 // each other for every action of many decisions, and follows an uncertain answer through everything that counts answers.
+import "../core/late-on.mjs"; // the closed parts too: words and grade have to agree there as well
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -25,9 +26,14 @@ const compare = (d, bad, say) => {
     // Behind by less than the solution can be off: the words name the lean and how far it goes, and an answer is never wrong for it.
     // Between two sizes of a bet only the grade says so (unsureSay): the reasons are about betting as such.
     if (g.near !== undefined && M.kindOf(d.acts[i]) !== M.kindOf(d.acts[M.mainOf(d)]) && !(g.ranges === "late" && (d.ev[M.mainOf(d)] - d.ev[i]) / Math.max(1, d.toCall > 0 ? M.price(d).win : d.pot) >= M.margin(d) ? /Other ranges or more bet sizes could change that/ : g.ranges === "lead" ? /A different answer by the other player could change that/ : g.ranges === true ? /Other good preflop ranges could change that/ : /less than this solution can be off/).test(why(d, i).lines[0])) bad.push(`no lean named (${g.near}): ${why(d, i).lines[0]}\n${say(d)}`);
+    // Our own count has the other play ahead: the line under the grade says which (unsureSay).
+    if (g.behind) {
+      if (text || !M.unsureSay(g).includes(`a ${g.behind} ahead`)) bad.push(`behind by our own count, and not said: ${M.unsureSay(g)}\n${say(d)}`);
+      continue;
+    }
     // Too close to call is no doubt about the chart: the first words say it, and only where the hand is on the measured list.
     if (g.tied) {
-      if (!/^We have not checked a 4-bet here|^(Calling|Folding) is right here\. (?:Nothing shows that a 3-bet is worse|How a 3-bet compares is not known well enough|How a 4-bet compares is not known), so it does not count\.|^(Calling|Folding) is too close to call wrong here|^Our chart mostly 4-bets this hand, but we have not checked that|^Calling is probably a little better here, but folding is too close|^(Raising|Folding) is probably a little better here|^Either way is fine here|^This one is close|^Not sure: a (?:call|fold|raise) is the|^How good a 3-bet is here is not known|^A 3-bet may be fine here too|^A 3-bet probably earns less here|^The (raise|fold) is the play to learn here/.test(why(d, i).plain?.text || "") || text) bad.push(`close, and not said: ${say(d)}`);
+      if (!/^We have not checked a 4-bet here|^(Calling|Folding) is right here\. (?:Nothing shows that a 3-bet is worse|How a 3-bet compares is not known well enough|How a 4-bet compares is not known), so it does not count\.|^(Calling|Folding) is too close to call wrong here|^Our chart mostly 4-bets this hand, but we have not checked that|^Calling is probably a little better here, but folding is too close|^(Raising|Folding) is probably a little better here|^Either way is fine here|^This one is close|^Not sure: a (?:call|fold|raise) is the|^How good a 3-bet is here is not known|^A 3-bet may be fine here too|^A 3-bet probably earns less here|^The (raise|fold) is the play to learn here|^A (?:call|fold|raise) is the usual play on our chart, but our own count puts a|^Our own count puts a (?:call|fold|raise) ahead here/.test(why(d, i).plain?.text || "") || text) bad.push(`close, and not said: ${say(d)}`);
       continue;
     }
     // The price can settle call against fold on a line the solver seldom takes, and leave only the raise open: that is what is said then.
@@ -118,8 +124,12 @@ test("an uncertain answer counts for nothing", async () => {
   assert.match(card.spotSay(q, 0), /Uncertain/);
 });
 
-test("an old answer keeps the grade it was given", async () => {
-  const d = await oddHand();
+test("an old answer keeps its grade only where the spot has grades", async () => {
+  // A raise outside the big blind has none (trust.js), so what was called a mistake there counts for nothing.
+  const gone = { ...M.attempt(await oddHand(), 0), g: "mistake", l: null };
+  assert.equal(card.gradeOf(card.unpack(gone), 0).grade, "unsure");
+  assert.equal(leaks.flatten([{ start: 1, hands: [gone] }]).length, 0);
+  const d = await decision("pf|f f f r2.5 f", "As Ac");
   const old = { ...M.attempt(d, 0), g: "mistake", l: null };
   assert.equal(card.gradeOf(card.unpack(old), 0).grade, "mistake");
   assert.equal(leaks.flatten([{ start: 1, hands: [old] }]).length, 1);

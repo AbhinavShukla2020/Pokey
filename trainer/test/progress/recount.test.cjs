@@ -61,7 +61,7 @@ const NOTE = { 200: /^\d+ of your 176 graded answers no longer count/, 1000: /^\
     say(/Carry on/.test(day) && /9 spots/.test(day) && !/river bet|turn bet/i.test(day), "today's session goes on, and names no closed drill: " + day.replace(/\s+/g, " ").slice(0, 160));
     await p.locator(".rc-note summary").click();
     await shot("note");
-    await p.locator(".rc-note button").click();
+    await p.locator(".rc-note > button").click();
     say(!(await p.$(".rc-note")), "the note goes with one tap");
 
     /* The session to its end: a player who takes the first answer each time */

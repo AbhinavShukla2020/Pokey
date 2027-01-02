@@ -43,9 +43,10 @@ test("a 3-bet whose size the solver has changed is still that raise, and a grade
   const j = withAnswer(await replay(jam), jam);
   assert.ok(!j.acts[j.did].allin);
 });
-test("the big opens can be dealt at every table the charts are trained for", async () => {
-  const { DRILLS } = await import("../../web/js/drills.js");
-  for (const seats of [6, 7, 8]) assert.equal((await DRILLS.find((d) => d.id === "big-opens").make({ seats, now: true })).street, 0);
+test("the drill on big opens is closed and says why, at every table", async () => {
+  const { DRILLS, drill } = await import("../../web/js/drills.js");
+  assert.ok(!DRILLS.some((d) => d.id === "big-opens"));
+  assert.match(drill("big-opens").error, /^Closed for now\. Against a raise to more than 3\.5 big blinds/);
 });
 // Answers as the version of December 26, 2026 stored them, when flops had two bet sizes and rivers all-in only with little behind.
 const OLD = {
