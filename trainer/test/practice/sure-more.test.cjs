@@ -33,7 +33,7 @@ async function main() {
     const put = (kind, id, doc) => p.evaluate(([a, c, d]) => import("/js/store.js").then((m) => m.put(a, c, d)), [kind, id, doc]);
     const hands = (mode) => p.evaluate(async (x) => {
       const [S, D] = await Promise.all([import("/js/store.js"), import("/js/drills.js")]);
-      return S.all("sessions").filter((s) => !x || s.mode === x).map((s) => ({ id: s.id, n: s.hands.length, sure: s.hands.every((a) => D.isSure(a)) }));
+      return S.all("sessions").filter((s) => !x || s.mode === x).map((s) => ({ id: s.id, n: s.hands.length, sure: s.hands.every((a) => D.isSure(a)), graded: s.hands.some((a) => a.g !== "unsure") }));
     }, mode);
     const shot = (name) => out && p.screenshot({ path: `${out}/${w}-${name}.png` });
     const fits = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -66,7 +66,7 @@ async function main() {
       await p.click(".pr-rougher .btn.main");
     }
     await answer(1);
-    ok(!(await hands("drill"))[0].sure, `and deals them when asked ${at}`);
+    ok((await hands("drill"))[0].n === 1 && !(await hands("drill"))[0].graded, `and deals them when asked, without a grade ${at}`);
 
     // One that is partly reliable deals that part, with a way to the rest.
     await play({ spec: { name: "Flop bets", street: "flop", facing: "bet" } });
@@ -78,13 +78,13 @@ async function main() {
     ok((await hands("drill")).filter((s) => s.n === 8).every((s) => s.sure) && (await hands("drill")).some((s) => s.n === 8), `and deals only that ${at}`);
     await p.keyboard.press("Space");
     await p.waitForSelector(".pr-part .btn", { timeout: 5000 }).then(() => p.click(".pr-part .btn"), () => {});
-    await p.waitForSelector(".pr-dock .act");
-    ok(!/Only the spots of this drill/.test(await p.innerText(".pr")), `the rest is one tap away ${at}`);
+    const all = await p.waitForFunction(() => document.querySelector(".pr-dock .act") && !/Only the spots of this drill/.test(document.querySelector(".pr").innerText), null, { timeout: 30000 }).then(() => true, () => false);
+    ok(all, `the rest is one tap away ${at}`);
 
     // Missed hands of the rougher kind wait, and the page does not pretend there are none.
     const attempt = await p.evaluate(async () => {
       const [D, M] = await Promise.all([import("/js/drills.js"), import("/js/model.js")]);
-      const d = await D.customDrill(D.validateSpec({ name: "x", street: "turn", hero: ["CO"], villain: ["BB"], pot: ["raised"] }).spec).make({});
+      const d = await D.drill("mw-bet").make({}); // a river with three players: what is left that has grades and waits
       return { ...M.attempt(d, 0), g: "mistake" };
     });
     for (let i = 0; i < 4; i++) await put("cards", "miss-" + i, { attempt, box: 0, due: 1, seen: 1 });
