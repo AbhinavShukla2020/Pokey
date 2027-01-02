@@ -14,7 +14,7 @@ import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
 import { kindOff, agreed, aloneOf, SHUT_SAY, deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine, byKind, byRanges, rangesSay, isLate } from "./model.js";
-import { because, mainOf as mainPlay, meet } from "./because.js";
+import { because, mainOf as mainPlay, meet, seen } from "./because.js";
 import { turnParts } from "./why-parts.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { fitsFacets } from "./flop-kinds.js";
@@ -557,7 +557,8 @@ async function preflopDeal(what, opt) {
 // Only one spot fits in the solver. Background work steps aside whenever the player is waiting for something.
 let urgent = 0;
 let lane = Promise.resolve();
-async function solved(tree, steps, { now, onProgress, signal } = {}) {
+/** `look`: only how often the plays are made is asked for (Tree.peek). */
+async function solved(tree, steps, { now, onProgress, signal, look } = {}) {
   for (let go = 0; ; go++) {
     if (signal?.aborted) throw new Error("cancelled");
     while (!now && urgent > 0) await sleep(60);
@@ -565,7 +566,7 @@ async function solved(tree, steps, { now, onProgress, signal } = {}) {
     const drop = () => stopSolve();
     signal?.addEventListener("abort", drop, { once: true });
     try {
-      return await tree.node(steps, onProgress);
+      return await (look ? tree.peek(steps, onProgress) : tree.node(steps, onProgress));
     } catch (e) {
       if (!/stopped/.test(e.message) || go > 8 || signal?.aborted) throw e;
       await sleep(now ? 30 : 250);
@@ -668,9 +669,10 @@ const subTrees = new Map();
  * in the solver's strategy, the next street is solved again with the hand put into the range, so play can go on.
  */
 async function walk(entry, steps, p, hc, how) {
+  const look = { ...how, look: true };
   let tree = await bookOf(entry);
   let local = [];
-  let n = await solved(tree, local, how);
+  let n = await solved(tree, local, look);
   const trail = [];
   const lost = () => new Error("This hand no longer matches the solved flop.");
   for (let k = 0; k < steps.length; k++) {
@@ -679,7 +681,7 @@ async function walk(entry, steps, p, hc, how) {
     trail.push({ street: n.street, p: n.player, a: n.acts[i], pot: n.pot, i, mix: n.mix[i] });
     if (typeof steps[k + 1] !== "string") {
       local = [...local, i];
-      n = await solved(tree, local, how);
+      n = await solved(tree, local, look);
       continue;
     }
     const c = steps[++k];
@@ -687,7 +689,8 @@ async function walk(entry, steps, p, hc, how) {
     if (card === undefined || n.board.includes(card)) throw lost();
     const r = n.reachAfter(i);
     const top = Math.max(...r[p]);
-    if (hc === null || (top > 1e-4 && r[p][hc] > top * 0.0105)) local = [...local, i, c];
+    const own = tree.given?.get([...local, i, c].join("."))?.reach?.[p]; // a street solved ahead with ranges of its own says itself who is there
+    if (hc === null || (own ? own[hc] > Math.max(...own) * 0.0105 : top > 1e-4 && r[p][hc] > top * 0.0105)) local = [...local, i, c];
     else {
       const id = [entry.id, steps.slice(0, k + 1).join("."), hc, p].join("|");
       if (!subTrees.has(id)) {
@@ -705,8 +708,10 @@ async function walk(entry, steps, p, hc, how) {
       local = [];
     }
     trail.push({ street: n.street + 1, card });
-    n = await solved(tree, local, how);
+    n = await solved(tree, local, look);
   }
+  // What the plays are worth is asked only where the player `p` acts: the way there, and the other player's turn, need no more than how often.
+  if (n.bare && n.player === p) n = await solved(tree, local, how);
   return { tree, local, node: n, trail };
 }
 
@@ -881,9 +886,9 @@ async function around(plan, tree, found, p) {
   const out = [];
   const look = async (steps, trail, w) => {
     if (!tree.has(steps)) return;
-    const n = await tree.node(steps);
+    const n = await tree.peek(steps);
     if (n.street > 1 && n.frameSteps?.join() !== from.join()) return;
-    if (fits(plan, n, trail, p)) out.push({ steps, n, w });
+    if (!n.bare && fits(plan, n, trail, p)) out.push({ steps, n, w });
     for (let i = 0; i < n.acts.length; i++) if (n.mix[i] >= RARE && n.next(i) === "node") await look([...steps, i], [...trail, { street: n.street, p: n.player, a: n.acts[i] }], w * n.mix[i]);
   };
   await look(from, found.trail.filter((x) => x.street < found.n.street), 1);
@@ -991,7 +996,7 @@ export async function latePlaces(drills, entry, p, list, { easy = false } = {}) 
 async function walkTrail(tree, steps) {
   const trail = [];
   for (let k = 0; k < steps.length; k++) if (typeof steps[k] === "number") {
-    const n = await tree.node(steps.slice(0, k));
+    const n = await tree.peek(steps.slice(0, k));
     trail.push({ street: n.street, p: n.player, a: n.acts[steps[k]] });
   }
   return trail;
@@ -1572,7 +1577,7 @@ export async function relive(d, a) {
   if (d.pack) {
     const tree = await bookOf(d.entry);
     give(tree, await readyStreets(d.pack), suitsOf(parse(flops().find((e) => e.id === d.pack.f).board), parse(d.entry.board)));
-    for (let i = 0; i <= d.steps.length; i++) if (typeof d.steps[i] !== "string") await tree.node(d.steps.slice(0, i));
+    for (let i = 0; i <= d.steps.length; i++) if (typeof d.steps[i] !== "string") await tree.peek(d.steps.slice(0, i));
     return Object.assign(d, { tree });
   }
   const x = await replay(a);
@@ -2548,12 +2553,12 @@ function playFrom(entry, p, hc, at, fair = false, via = null, late = false, ends
   let hurry = () => {};
   /** Is there a decision here that not every habit gets right? */
   const live = (n) => {
-    const h = n.player === p && n.at(hc);
+    const h = n.player === p && !n.bare && n.at(hc);
     return !!h && !looksAt(entry, n, [[hc, h]])[0].trivial;
   };
   /** The same for `late`: how well does it suit? */
   const fitting = (n) => {
-    const h = n.player === p && n.at(hc);
+    const h = n.player === p && !n.bare && n.at(hc);
     return h ? worth(looksAt(entry, n, [[hc, h]], true)[0][1]) : 0;
   };
 
@@ -2598,7 +2603,7 @@ function playFrom(entry, p, hc, at, fair = false, via = null, late = false, ends
         if (n.street > 1 && roll < LATE_PLAY.mixed) {
           // What is looked for first, then any other sure trap. Most of them come when the other player bets.
           const all = [];
-          for (const k of often) all.push([k, leads(k) ? fitting(await w.tree.node([...w.local, k])) : 0]);
+          for (const k of often) all.push([k, leads(k) ? fitting(await w.tree.peek([...w.local, k])) : 0]);
           const most = Math.max(...all.map((x) => x[1]));
           const good = most > 1 ? all.filter((x) => x[1] === most).map((x) => x[0]) : [];
           if (good.length && !good.includes(i)) to = good[draw(good.map((k) => n.mix[k]))];
@@ -2613,7 +2618,7 @@ function playFrom(entry, p, hc, at, fair = false, via = null, late = false, ends
         // Plays the solver mixes with this very hand are worth the same to the opponent, so either is its way. One it seldom makes is never chosen here.
         const leads = (k) => w.node.next(k) === "node" && w.tree.has([...w.local, k]);
         const good = [];
-        for (let k = 0; k < q.length; k++) if (q[k] >= 0.2 * sum(q) && leads(k) && live(await w.tree.node([...w.local, k]))) good.push(k);
+        for (let k = 0; k < q.length; k++) if (q[k] >= 0.2 * sum(q) && leads(k) && live(await w.tree.peek([...w.local, k]))) good.push(k);
         if (good.length && !good.includes(i) && q[i] < 0.8 * sum(q) && rolls[(steps.length + 20) % 40] < 0.6) i = good[draw(good.map((k) => q[k]))];
       }
     }
@@ -3058,12 +3063,12 @@ export async function flips(d) {
   if (last?.a && isAggro(last.a) && d.steps?.length && !d.proxy) {
     const up = d.steps.slice(0, -1);
     try {
-      const before = d.tree.has(up) && (await d.tree.node(up));
+      const before = d.tree.has(up) && (await seen(d.tree, up));
       for (let i = 0; before && i < before.acts.length; i++) {
         if (i === last.i || !isAggro(before.acts[i]) || !d.tree.has([...up, i])) continue;
-        const n = await d.tree.node([...up, i]);
+        const n = await seen(d.tree, [...up, i]);
         const h = n.at(combo(...d.hero.cards));
-        if (!h || before.mix[i] < 0.01) continue;
+        if (!h || n.bare || before.mix[i] < 0.01) continue;
         const m = mainOf(h.freq);
         if (KIND(n.acts[m]) !== mine && h.freq[m] > 0.6 && apart({ ...d, acts: n.acts }, m, h.ev, mine)) return `Against ${o.name} ${last.a.t === "b" ? "betting " + actLabel(before.acts[i], { pot: before.pot }).replace(/^Bet /, "").toLowerCase() : "raising to " + bb(before.acts[i].to)} instead, this hand mostly ${VERB[n.acts[m].t]}.`;
       }

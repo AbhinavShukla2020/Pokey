@@ -16,6 +16,7 @@
 //        steps: [{d, kind, trunk}]   `trunk`: the hand itself goes on; the others change one thing and leave the hand where it was
 //   sentence(steps), drillFor(step)       what to take along, and the drill for exactly this
 //   readPlay(text, d)                     -> {i} | {kind, sizes} | null   the play in the player's own words
+import { seen } from "./because.js";
 import { h, fill, toast, uid, bb } from "./util.js";
 import { cardRow, toldActs } from "./table.js";
 import { actColor, actLabel, betterThan, counts, grade, isAggro, kindOf, labelOf, toDo, markOf, readAct, toneOf, STREETS, attempt, isHint, mainOf, preKey, readPreKey, seatsOf } from "./model.js";
@@ -597,7 +598,7 @@ const shuffled = (l, random) => l.map((x) => [random(), x]).sort((a, b) => a[0] 
 async function* back(d) {
   const i = mainOf(d);
   if (d.view.next(i) !== "node" || !d.tree.has([...d.steps, i])) return;
-  const n = await d.tree.node([...d.steps, i]);
+  const n = await seen(d.tree, [...d.steps, i]);
   const j = top(n.mix, (k) => isAggro(n.acts[k]) && n.next(k) === "node");
   if (j < 0 || n.mix[j] < 0.05) return;
   yield { path: [...d.path, i, j], ask: `And if ${does(foeOf(d), n.acts[j])}?` };
@@ -610,7 +611,7 @@ async function* card(d, random, many = 3) {
   let said = "";
   if (d.view.next(i) === "node") {
     if (!d.tree.has([...d.steps, i])) return;
-    const n = await d.tree.node([...d.steps, i]);
+    const n = await seen(d.tree, [...d.steps, i]);
     const j = top(n.mix, (k) => n.next(k) === "card");
     if (j < 0 || n.mix[j] < 0.05) return;
     path = [...path, j];

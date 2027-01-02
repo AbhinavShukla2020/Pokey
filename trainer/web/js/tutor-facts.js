@@ -1,6 +1,7 @@
 // What the tutor knows: exact facts about a decision, and tools that ask the real solver.
 // No page elements here, so it can be tested on its own.
 import { CHART_FACT, byChart, chartSay } from "./tsolver.js";
+import { seen } from "./because.js";
 import { mixSaid, nearly, openOf, openSay, turnedSay } from "./close-opens.js";
 import { PLAYERS } from "./low-players.js";
 import { HONEST, never } from "./honest.js";
@@ -689,7 +690,7 @@ export function toolsFor(ctx, { seats = 6 } = {}) {
         if (next === "card") return { result: `The betting round ends and the ${STREETS[d.street + 1].toLowerCase()} is dealt.` };
         const { tree, steps } = await treeOf(d);
         if (!tree.has([...steps, i])) return { result: "The solver did not keep this branch, usually because it is very rare." };
-        const n = await tree.node([...steps, i]);
+        const n = await seen(tree, [...steps, i]);
         const r = play(n, () => true);
         const nn = n.acts.map((a) => actLabel(a, { pot: n.pot }));
         return { if_player_does: names[i], to_act: opp?.name, plays: byAction(nn, r.mix), order_of_options: nn.join(" / "), by_hand_type: typeTable(r) };
@@ -866,7 +867,7 @@ function otherLine(d, many) {
       } else {
         const { tree, steps } = await treeOf(d);
         const base = steps.slice(0, steps.findLastIndex((x) => typeof x === "string") + 1);
-        get = async (path) => (tree.has([...base, ...path]) ? tree.node([...base, ...path]) : null);
+        get = async (path, worth) => (!tree.has([...base, ...path]) ? null : worth ? tree.node([...base, ...path]) : seen(tree, [...base, ...path]));
       }
       const who = (n) => (many ? n.name : n.player === d.view.player ? heroName(d) : opponent(d).name);
       const path = [];
@@ -885,6 +886,7 @@ function otherLine(d, many) {
         if (!next) return { line: did.join(", "), result: "The betting ends here, or this is too rare to be stored." };
         n = next;
       }
+      if (n.bare && (hand || who(n) === heroName(d))) n = await get(path, true); // what it is worth is asked as well
       const view = many ? { acts: n.acts, hands: n.hands, reach: n.reach, player: n.p, board: n.board } : n;
       const all = play(view, () => true);
       const words = actWords(n);

@@ -19,23 +19,23 @@ export const canSet = (tree, v) => !tree.lean && (v.street > 1 || deviceFlops())
 export class SetTree extends Tree {
   constructor(base, steps, hands) {
     super({ board: base.board, pot: base.start.pot, stacks: base.start.stacks, ranges: base.start.reach });
-    const own = { cache: new Map(), busy: new Map(), newest: [], start: base.start, id: "set" + Math.random(), origin: base, lock: steps };
+    const own = { cache: new Map(), busy: new Map(), newest: [], beside: undefined, start: base.start, id: "set" + Math.random(), origin: base, lock: steps };
     Object.assign(this, base, own);
     const key = steps.join(".");
     const under = key ? key + "." : "";
     this.stored = new Map([...base.stored].filter(([k]) => k !== key && !k.startsWith(under)));
     base.cache.forEach((v, k) => k !== key && !k.startsWith(under) && this.cache.set(k, v));
     const v = base.cache.get(key);
-    this.set = this.keep(key, v, { player: v.player, acts: v.acts, hands: new Map([...v.hands].map(([c, q]) => [c, { freq: hands.get(c) || q.freq, ev: q.ev.map(() => 0) }])) }, { source: "set", exploit: 0, unpriced: true, frame: undefined, frameSteps: undefined });
+    this.set = this.keep(key, v, { player: v.player, acts: v.acts, hands: new Map([...v.hands].map(([c, q]) => [c, { freq: hands.get(c) || q.freq, ev: q.ev.map(() => 0) }])) }, { source: "set", exploit: 0, unpriced: true, bare: undefined, frame: undefined, frameSteps: undefined });
     let raises = 0;
     for (let i = steps.length - 1; i >= 0 && typeof steps[i] === "number"; i--) if ("br".includes(base.cache.get(steps.slice(0, i).join("."))?.acts[steps[i]].t)) raises++;
     this.raised = raises;
   }
 
-  async node(steps, onProgress) {
+  async peek(steps, onProgress) {
     const key = steps.join(".");
     const last = steps[steps.length - 1];
-    if (typeof last !== "number" || this.cache.has(key) || steps.length !== this.lock.length + 1 || steps.slice(0, -1).join(".") !== this.lock.join(".")) return super.node(steps, onProgress);
+    if (typeof last !== "number" || this.cache.has(key) || steps.length !== this.lock.length + 1 || steps.slice(0, -1).join(".") !== this.lock.join(".")) return super.peek(steps, onProgress);
     const v = this.set;
     if (v.next(last) !== "node") throw new Error("That line ends the hand.");
     const mid = { toAct: 1 - v.player, raises: this.raised + ("br".includes(v.acts[last].t) ? 1 : 0) };
