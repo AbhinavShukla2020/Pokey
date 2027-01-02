@@ -6,7 +6,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 (async () => {
   const b = await engine.launch();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce", hasTouch: true });
-  await ctx.addInitScript(() => (globalThis.pokeyAllSpots = false));
+  await ctx.addInitScript(() => (globalThis.pokeyAllSpots = false, globalThis.pokeyThrees = "on")); // the smallest drill there is: closed today (BLIND_THREES in trust.js), and the order of its hands is that of every drill
   const p = await ctx.newPage();
   p.setDefaultTimeout(90000);
   const errs = [];
