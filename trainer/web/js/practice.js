@@ -1397,7 +1397,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
       d.lead && h("p.soft", d.lead === true ? "The next spot after the flop is still being solved. Meanwhile, a decision that leads to one." : ""),
       d.again && h("p.soft", "You missed this idea before. Same thinking, new cards."),
-      d.round && !roundSaid && (roundSaid = true) && h("p.soft.pr-round", `You have had all the ${d.round === "all" ? "" : "hard "}hands of this kind. Some of them come round again from here on.`),
+      d.round && !roundSaid && (roundSaid = true) && h("p.soft.pr-round", d.round === "some" ? "Some hands you have had come round again from here on." : `You have had all the ${d.round === "all" ? "" : "hard "}hands of this kind. Some of them come round again from here on.`),
       (d.went || d.checked) && h("p.soft.pr-went", { role: "status" }, d.went || "You checked first: here the solver checks nearly every hand."),
       d.pair && h("p.soft.pr-same", d.pair.sizes ? textOf(d)(`The same hand on the same flop. Last time the bet was ${bb(d.pair.first.toCall)} bb, now it is ${bb(d.toCall)} bb. Does the size change your play?`) : `You held these very cards before, on ${ranksOf(d.pair.first.board)}, against the same ${d.seats[d.hero.seat].bet > 0.01 ? "raise" : "bet"}. Does the new flop change your play?`),
       chosen?.spec?.study && !run.all.length && h("p.soft.pr-mixed", chosen.blurb),

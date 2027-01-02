@@ -333,11 +333,12 @@ async function flop(el, opt, ctx, x) {
   const otherLine = (v, st) => !x.live && !ungraded(recorded(x.betting)) && v.street > 1 && h("section.fn.nc-link.lp-link", h("h3", "The same card after another line"), h("p", "What changes here if an earlier street had been checked, or bet, and why."), h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { id: x.id, lines: [st], k: opt.k ?? undefined }) }, "Compare two lines"));
   const D = await drills;
   const sure = !x.live && !unjudged(x) && !!(D?.sureEntry(x) || D?.agreedFlop(x)); // the second kind has a grade where several solutions agree (agree.js)
+  const rests = sure && (await D.potRests(x).catch(() => false)) && "Practice does not deal this pot for now. Too few of its flops are checked, and one habit would get nearly all of them right. You can still look at it here.";
   const book = notebook();
   const note = (s, st) => book.at({ key: `${x.base || x.id}|${st.join(".")}`, group: x.base || x.id, name: s.name, sub: s.sub, opts: { ...s.opts, k: null }, open: (y) => ctx.open(y.mode, structuredClone(y)) });
   const paint = !x.live && !unjudged(x) && ownFirst(x, (steps) => screen("range", { id: x.id, steps, from: "study" }));
   // No "Practise this" on a flop without grades: Practice asks nothing there.
-  const w = walk(el, { note, before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id, ...(opt.charts && { charts: opt.charts }) }), quizId: x.id, sure, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => (v.street === 1 && unjudged(x) ? null : postSpec(v, seats(x), x.pot_type, x.players)), plan: (v, st) => spotAt(tree, x, v, st), facts: [doubt].filter(Boolean), extra: (v, st, toLine) => ({
+  const w = walk(el, { note, before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id, ...(opt.charts && { charts: opt.charts }) }), quizId: x.id, sure, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => (v.street === 1 && unjudged(x) ? null : postSpec(v, seats(x), x.pot_type, x.players)), plan: (v, st) => spotAt(tree, x, v, st), facts: [doubt, rests].filter(Boolean), extra: (v, st, toLine) => ({
     top: doubt && h("p.notice.odd-size", doubt),
     range: v.street === 1 && remember && fold("remember", "Remember from this flop", remember.at(st, toLine)),
     practise: paint && paint(st),

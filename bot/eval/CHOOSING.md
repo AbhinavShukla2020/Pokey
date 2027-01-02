@@ -28,7 +28,28 @@ A hand without both a right and a wrong play is never asked. Endless asks one fi
 | different questions | 395 | 302 | 284 | 252 |
 | one hard hand first in, at most in 300 | 2 | 3 | 3 | 3 |
 
-## What is left
+## Simple habits (later on 1 January 2027)
+
+Looks are one way to get through, and there are others. `PRE_HABITS` in `choose.js` lists ways to play by the cards or the seat alone: 10 or so groups of hands that somebody likes, each folded otherwise and called, raised, or called with the best raised; and going on by the seat. The best of them, in the app itself (`choosing/pre-today.mjs DRILL LEVEL 600`, one run each):
+
+| best habit | level 2 before | level 1 | level 2 | level 3 | Hard before | Hard now |
+|---|---|---|---|---|---|---|
+| first in | 67% | 66% | 56% | 56% | 72%, 47 questions | 67%, 69 questions |
+| big blind | 88% | 65% | 58% | 59% | 89%, 189 questions | 65%, 108 questions |
+| against a 3-bet | 71% | 65% | 56% | 55% | 76%, 61 questions | 59%, 111 questions |
+| button against a raise | 90% | not run | 82% | 82% | 100%, 21 questions | 78%, 60 questions |
+
+How: each hand has a mark for every habit, and hands that a habit gets right come less often, by what there is to ask now (`evened`) and by what came in the last 60 questions. Hands that nobody gets wrong have a limit too, or plain folds would make up for everything. All four drills are now chosen this way. Against a raise, Hard ends where a habit was right in more than 66% of the last 60 and what is left cannot mend it. First in it goes on until all 27 hard hands have come.
+
+What it cost, and what is not mended:
+- The button against a raise stays above 60%. The chart raises or folds there and hardly ever calls (2% of the questions), so "raises strong hands" is nearly the whole answer.
+- Hard first in stays at 67%: nearly all its hard hands are raises.
+- First in, 47% of the questions on level 2 are small slips (37% before).
+- Fewer different questions: 179 first in (189 before), 187 in the big blind (239), 117 on the button (221). One hand comes at most 10 times in 600. When hands come round again the page says so.
+- One seat by itself can still be one-sided: first in, UTG is mostly folds.
+- Over any 60 questions the best habit is right 55 to 66% of the time on levels 2 and 3, as some habit is always lucky.
+
+## What was left before that
 
 - "Almost any nice hand" is under 70% on level 2, and only just (69%); 70% on level 3 and 72% on Hard. First in alone it is 80%: nearly every hard open is a raise.
 - First in alone stays thin: about 200 different questions in 600 on level 2, a third of them small slips. Without slips there are 27 hard opens: none UTG, 3 HJ, 4 CO, 20 BTN.
@@ -36,4 +57,4 @@ A hand without both a right and a wrong play is never asked. Endless asks one fi
 - Measured again in the app with TSolver's marks in `grade()` (`today.mjs`, 300 questions, level 2): first in 56% right by looks, 146 different questions; big blind 59%, 175 different; the button against a raise 73%, 135 different. Of the first-in questions 36% have a wrong play that is only a small slip. The button against a raise is chosen the old way: always folding is right 83% of the time there, one more reason to deal it seldom. Hard ends after 47 first-in questions and 189 in the big blind.
 - The plan of today's session (`daily.js`) gives first in half the weight of the big blind, and both it and Endless give the button against a raise little (`weightOf` in `trust.js`). Not measured.
 
-Scripts: `choosing/deal.mjs` (TSolver's marks), `choosing/today.mjs` (the app itself), `choosing/marks.mjs`. Test: `trainer/test/practice/choosing.test.mjs`.
+Scripts: `choosing/deal.mjs` (TSolver's marks), `choosing/today.mjs` (the app itself), `choosing/marks.mjs`, `choosing/pre-today.mjs`. Test: `trainer/test/practice/choosing.test.mjs`.

@@ -44,7 +44,7 @@ import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "
 import { isException, isRare, lookOf, lureOf, raiserOf, sayings, usualHere } from "./habits.js";
 import { sheetOf } from "./pre-sheet.js";
 import { nextPre } from "./choose.js";
-import { AIMS as BY_HABIT, getsThrough, nextType, typeOf, weigh as balanced } from "./choose-flop.js";
+import { AIMS as BY_HABIT, FAIR, getsThrough, throughIn, nextType, typeOf, weigh as balanced } from "./choose-flop.js";
 import { leanIn } from "./lean.js";
 import { bothSides, lineFits, lineOf as studyLine, walkLine } from "./study-line.js";
 import { hinted, noLonger, lateGone } from "./guessed-answers.js";
@@ -170,7 +170,7 @@ const FEWER = { "vs-cbet": { hard: 0.05, twin: 0.2, dull: 0.5 } };
  */
 const OPENS = { 2: { hard: 0.44, twin: 0.42 }, 3: { hard: 0.5, twin: 0.42 }, hard: { hard: 0.5, twin: 0.5 } };
 /** A hand of before may come again on Adapts once so many others have come since, where the hard ones are used up. On Hard only if the player asks for it (`opt.back`). Every hand dealt then says that they come round
- * (`d.round`, "all" where not only the hard ones are used up), and only after the answer which one it was (`d.before`): told sooner, it would give away that the hand is not what it looks like. */
+ * (`d.round`: "all" where not only the hard ones are used up, "some" where others are left as well), and only after the answer which one it was (`d.before`): told sooner, it would give away that the hand is not what it looks like. */
 const AGAIN = 60;
 /** What the next deal looks for: "hard", "twin", "live" (not one that every habit gets right) or null, as it comes. */
 function aimOf(opt, street = 0, id = "", first = false) {
@@ -224,10 +224,7 @@ const spent = (n, first) => Object.assign(new Error(n ? `You have had ${n === 1 
 /** The same for the drills in which a fold is wrong half the time (`half`): the hands to go on with run out first. */
 const onlyFolds = () => Object.assign(new Error("You have had the hard hands we have here in which folding is a mistake. Nearly all that are left are folds, and you would soon know the answer without looking. Play them again, switch to Adapts for ordinary hands, or choose another drill."), { spent: true, again: true });
 /** The same on graded flops (choose-flop.js): the kinds of hands that fool a habit run out before the others do. */
-const onlyHabits = () => Object.assign(new Error("You have had the rarer hard hands we have here. With what is left, one simple habit would get most of them right. Play them again, most of them in other suits, switch to Adapts, or choose another drill."), { spent: true, again: true });
-/** Pots with fewer graded flops than this are not dealt on Hard: they have so few kinds of hands that one habit gets up to all of them right (bot/eval/CHOOSING-FLOPS.md). */
-const FEWEST = 5;
-const hardPots = (sides) => ((by) => sides.filter((s) => by.get(s.entry.match).size >= FEWEST))(sides.reduce((m, s) => m.set(s.entry.match, (m.get(s.entry.match) || new Set()).add(flopName(s.entry))), new Map()));
+const onlyHabits = (pre) => Object.assign(new Error(`You have had the rarer hard hands we have here. With what is left, one simple habit would get most of them right. Play them again${pre ? "" : ", most of them in other suits"}, switch to Adapts, or choose another drill.`), { spent: true, again: true });
 /** What practice keeps with a decision of how hard it is. */
 export const withLook = (d, opt, aim) => Object.assign(d, { look: d.multi ? null : Object.assign(lookOf(d), aim === "twin" && { twin: true }), ...(opt?.hard && { picked: true }) });
 
@@ -396,7 +393,9 @@ export function rested(before, all) {
 }
 
 /** The drills whose next hand choose.js looks for once TSolver's charts are the standard: first in, and the big blind. The beginner's steps, a missed habit and hands of the player's own choice are looked for as before. */
-const CHOSEN = ["open", "bb-defend"];
+const CHOSEN = ["open", "bb-defend", "vs-open", "vs-3bet"];
+/** These two share their room in Endless. */
+const BOTH = ["open", "bb-defend"];
 /** How many of these questions are first in, where both drills are dealt: most of the hard hands are the big blind's (bot/eval/CHOOSING.md). */
 const FIRST_IN = 1 / 3;
 async function chosenPre({ id }, n, lines, opt) {
@@ -412,11 +411,12 @@ async function chosenPre({ id }, n, lines, opt) {
     if (opt.hard) throw spent(opt.avoid?.size ? pages.flatMap((s) => s.hands.filter((l) => l?.hard && !l.slip)).length : 0, first);
     return null;
   }
+  if (q.through) throw onlyHabits(true);
   const line = [...q.page.line];
   const d = await preflopSpot(await openingChart(line, preOpt(100, n)), line, 100, [...COMBOS[pick(classCombos(q.k))]].reverse(), id);
   if (!d) return null;
   withLook(d, opt);
-  return Object.assign(d, { turn: q.page.turns[q.k], hard: { trap: 2, edge: 1, plain: 0 }[q.kind] }, opt.hard && opt.back && { round: true, before: !!opt.avoid?.has(d.sig) });
+  return Object.assign(d, { turn: q.page.turns[q.k], hard: { trap: 2, edge: 1, plain: 0 }[q.kind] }, (opt.hard ? opt.back : q.ago.some((s) => opt.avoid?.has(s))) && { round: opt.hard || "some", before: !!opt.avoid?.has(d.sig) });
 }
 
 /** Deal a preflop decision from some lines. `hands(cards, board)` can restrict the hand. `opt.clear`: only hands clear enough for that step (beginner.js). */
@@ -1093,7 +1093,35 @@ export async function betKinds(entry, p, { on, off }) {
  * The same question by question, for the flops that are graded: how often which should come, and what each flop has of them (data/flop-choice.json, written by trainer/flop-choice.mjs).
  * Not for the lowest level, the beginner's steps, a missed habit, hands or boards of the player's own choice, nor for a flop that a caller has picked: those are looked for as before, and so is a hand where the list cannot be had.
  */
-const CHOICE = { data: null, asked: null, past: {}, tries: {} };
+const CHOICE = { data: null, asked: null, had: {}, hard: {} };
+/** Of `sides` those in pots where no habit gets nearly everything right (throughIn in choose-flop.js). All of them where that is not known, or where none would be left. */
+const fairPots = (id, sides) => {
+  const book = CHOICE.data?.[id];
+  if (!book) return sides;
+  const by = (book.through ??= throughIn(book));
+  const l = sides.filter((s) => !(by[potOf(flopName(s.entry))] > FAIR));
+  return l.length ? l : sides;
+};
+/** Is this a graded flop of a pot that Practice leaves out for that (fairPots)? Study says so beside it. */
+export async function potRests(entry) {
+  const id = { "3-bet pot": THREE, "4-bet pot": FOUR }[entry.pot_type];
+  if (!id || !flopChoice() || !SURE.has(id)) return false;
+  await choiceIn();
+  const book = CHOICE.data?.[id];
+  return !!book && (book.through ??= throughIn(book))[potOf(flopName(entry))] > FAIR;
+}
+/** What Hard has asked on graded flops is kept on this device, or a drill that has run dry would start again with easy ones after a reload: for a week after its last question, and until other flops are graded. */
+const HARD_KEY = "pokey-hard-flops";
+const WEEK = 7 * 864e5;
+const hardKept = () => { try { return JSON.parse(localStorage.getItem(HARD_KEY)) || {}; } catch { return {}; } };
+const bookSize = (book) => `${book.types.length}/${Object.keys(book.flops).length}`;
+function hardMemory(id, book) {
+  const x = hardKept()[id];
+  const ok = x && x.of === bookSize(book) && x.t > Date.now() - WEEK && Array.isArray(x.past) && Array.isArray(x.tries);
+  return ok ? { past: x.past, tries: x.tries } : { past: [], tries: [] };
+}
+const keepHard = (id, book, { past, tries }) => { try { localStorage.setItem(HARD_KEY, JSON.stringify({ ...hardKept(), [id]: { of: bookSize(book), t: Date.now(), past, tries } })); } catch { /* after a reload it starts again */ } };
+const potOf = (flop) => flop.replace(/-[^-]*$/, "");
 const choiceIn = () => (CHOICE.asked ??= Promise.race([json(new URL("../data/flop-choice.json", import.meta.url)).then((j) => void (CHOICE.data = j.drills)), sleep(4000)]).catch(() => void (CHOICE.asked = null)));
 /** On Hard a flop with nothing but easy hands of the wanted kind is taken this often. */
 const EASY = 0.2;
@@ -1109,10 +1137,10 @@ async function chosenFlop(what, opt) {
   const letter = new Map(book.types.map(([t], i) => [t, String.fromCharCode(i + (i < 57 ? 35 : 36))]));
   const has = (x, t) => book.flops[flopName(x.entry) + x.p]?.includes(letter.get(t));
   let sides = sidesNow(what, opt).filter((x) => book.flops[flopName(x.entry) + x.p] && !shutFlop(x.entry));
-  if (opt.hard) sides = hardPots(sides);
+  sides = fairPots(what.id, sides);
   const fresh = unseen(sides.map((s) => s.entry), opt.flops, byVotes(what.id) ? 3 / 4 : undefined);
-  const past = (CHOICE.past[what.id] ??= []);
-  const tries = (CHOICE.tries[what.id] ??= []);
+  const had = opt.hard ? (CHOICE.hard[what.id] ??= hardMemory(what.id, book)) : (CHOICE.had[what.id] ??= { past: [], tries: [] }); // each has a memory of its own
+  const { past, tries } = had;
   const { most } = BY_HABIT[Math.min(lv, 3) - 1];
   const tried = (t, x) => void (looked.has(t) || (looked.add(t), tries.push(x), tries.length > 40 && tries.shift()));
   const looked = new Set(); // each kind counts once a question
@@ -1151,6 +1179,7 @@ async function chosenFlop(what, opt) {
       past.push(t);
       if (past.length > 60) past.shift();
       tried(t, 1);
+      if (opt.hard) keepHard(what.id, book, had);
       const looks = withLook(d, opt);
       if (opt.hard && d.look.plain && !d.look.hard) d.look.twin = true;
       return Object.assign(looks, opt.hard && opt.back && { round: true, before: !!opt.avoid?.has(d.sig) });
@@ -1160,6 +1189,7 @@ async function chosenFlop(what, opt) {
     tried(t, 0);
     list = list.filter((z) => z.t !== t);
   }
+  if (opt.hard) keepHard(what.id, book, had);
   if (opt.hard && !opt.back) throw onlyHabits(); // the search as before would fill up with easy ones
   return null;
 }
@@ -1175,7 +1205,10 @@ async function postflopDeal(what, opt) {
   await looseThreeBets();
   await tableKnown();
   let sides = sidesNow(what, opt);
-  if (opt.hard && flopChoice() && byVotes(id) && !what.sides) sides = hardPots(sides);
+  if (flopChoice() && !what.sides && what === DRILLS.find((d) => d.id === id) && !isBeginner()) {
+    await choiceIn();
+    sides = fairPots(id, sides);
+  }
   const to = what.sides ? 0 : await liveTo(what);
   const last = what.last || (what.walk ? 60 : hands ? 30 : 18); // most flops that a line does not go to are left before anything is solved
   // A few close spots on purpose, the rest clear ones. Who asks for certain answers (`opt.tells`) or for spots like one (`sides`) chooses by that, unless it wants them `clear` all the same.
@@ -1441,7 +1474,7 @@ const ALL = [
   post("turn-barrel", "Betting again on the turn", 1.1, "Turn and river", 2, "Your flop bet got called. Bet again (a second barrel) or slow down.", { street: [2], facing: "check", barrel: true }),
   post("turn-defence", "Facing a turn bet", 1, "Turn and river", 2, "They bet the turn. Call, raise or fold. Many of these hands are picked because habits fail: at the table, top pair is a call more often than here.", { street: [2], facing: "bet" }),
   post("river-call", "Calling a river bet", 1.1, "Turn and river", 3, "They bet the river. Do they bluff often enough to call (bluff-catching)? Many of these hands are picked because habits fail: at the table, top pair is a call more often than here.", { street: [3], facing: "bet" }),
-  post("3bet-pots", "3-bet pots", 1, "Big pots", 1, `The pot is bigger and the stacks are short against it${lateGraded() ? "" : ". The flop only"}.`, { street: [1, 1, 2], facing: "any", pots: ["3-bet pot"] }),
+  post("3bet-pots", "3-bet pots", 1, "Big pots", 1, `The pot is bigger and the stacks are short against it${lateGraded() ? "" : ". The flop only"}.${flopChoice() ? " A pot comes up once enough of its flops are checked. The others are in Study, under Solved flops." : ""}`, { street: [1, 1, 2], facing: "any", pots: ["3-bet pot"] }),
   pre("limpers", "Playing against limpers", 0.8, "Players in front just called the big blind. Raise, call behind or fold.", (l) => l.spot === "vs_limp"),
   post("river-bet", "River value and bluffs", 1, "Turn and river", 3, "No bet yet on the river. Bet for value, bluff or give up.", { street: [3], facing: "check" }),
   post("turn-probe", "Turn after a checked flop", 0.7, "Turn and river", 2, "Nobody bet the flop. Choose between betting now and checking again.", { street: [2], facing: "check", quiet: true }),
@@ -2991,7 +3024,7 @@ export function choose(pr, recent = [], from = DRILLS) {
     // Even a drill with no mistakes keeps a small share, for variety.
     return weightOf(d) * (0.06 + need(pr.drills, d.id)) * (0.6 + 2.2 * need(pr.street, d.street)) * (1 + 1.5 * (pr.boost[d.id] || 0)) * unseen * again;
   }))];
-  const two = tsolverPre() && CHOSEN.includes(got?.id) ? CHOSEN.map((id) => from.find((d) => d.id === id)) : [];
+  const two = tsolverPre() && BOTH.includes(got?.id) ? BOTH.map((id) => from.find((d) => d.id === id)) : [];
   return two[0] && two[1] ? two[Math.random() < FIRST_IN ? 0 : 1] : got;
 }
 /** The options for make() that fit this player. */

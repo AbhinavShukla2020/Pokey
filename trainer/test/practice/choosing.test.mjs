@@ -7,7 +7,7 @@ import { install, stopWorkers } from "../core/shim.mjs";
 install();
 globalThis.pokeyAllSpots = false;
 const D = await import("../../web/js/drills.js");
-const { nextPre, sorted } = await import("../../web/js/choose.js");
+const { PRE_HABITS, nextPre, sorted } = await import("../../web/js/choose.js");
 const { sayings } = await import("../../web/js/habits.js");
 const { COMBOS, classCombos, className, rank } = await import("../../web/js/cards.js");
 const { lately } = await import("../../web/js/pre-sheet.js");
@@ -29,7 +29,7 @@ const page = (seat, order, need, to = 0) => {
   return { key: `${seat}${to}`, seat, to, order, hands };
 };
 const OPENS = [page("UTG", 0, 15.5), page("HJ", 1, 14.5), page("CO", 2, 13), page("BTN", 3, 9)];
-const run = (pages, n, opt = {}) => { const [rnd, past, out] = [seeded(), [], []]; for (let i = 0; i < n; i++) { const q = nextPre(pages, { rnd, past: opt.once ? past : past.slice(-300), ...opt }); if (!q) break; past.push(`${q.page.key}:${q.k}`); out.push({ ...q, l: q.page.hands[q.k] }); } return out; };
+const run = (pages, n, opt = {}) => { const [rnd, past, out] = [seeded(), [], []]; for (let i = 0; i < n; i++) { const q = nextPre(pages, { rnd, past: opt.once ? past : past.slice(-300), ...opt }); if (!q || q.through) break; past.push(`${q.page.key}:${q.k}`); out.push({ ...q, l: q.page.hands[q.k] }); } return out; };
 const share = (l, f) => l.filter(f).length / l.length;
 
 test("only hands with a right and a wrong play are asked", () => {
@@ -37,10 +37,9 @@ test("only hands with a right and a wrong play are asked", () => {
   for (const level of [1, 2, 3]) assert.ok(run(OPENS, 400, { level }).every((q) => q.l.clear));
 });
 
-test("from level to level fewer hands that go by looks, and both answers stay worth giving", () => {
+test("on level 1 more hands that go by looks, above it about half, and both answers stay worth giving", () => {
   const by = [1, 2, 3].map((level) => share(run(OPENS, 400, { level }), (q) => q.l.plain));
-  assert.ok(by[0] > by[1] && by[1] > by[2], by.join());
-  assert.ok(by[1] < 0.65, `right by looks on level 2: ${by[1]}`);
+  assert.ok(by[0] > by[1] + 0.05 && by[1] < 0.56 && by[2] < 0.56, by.join()); // from level 2 on near half, which is the least there can be for two answers
   const l = run(OPENS, 600);
   for (const p of OPENS) {
     const mine = l.filter((q) => q.page === p);
@@ -59,14 +58,16 @@ test("no hard hand first in comes more than three times in 300", () => {
   }
 });
 
-test("Hard: no small slips, no hand twice, and it ends when the hard hands do", () => {
+test("Hard: no small slips, no hand twice, and it ends when the hard hands do, or sooner against a raise, where one habit would get the rest right", () => {
   const slips = OPENS.map((p) => ({ ...p, hands: p.hands.map((l, k) => (l.clear && k % 3 === 0 ? { ...l, slip: true } : l)) }));
   const l = run(slips, 5000, { hard: true, once: true });
   assert.ok(l.length > 10 && l.length < 676);
   assert.ok(l.every((q) => !q.l.slip && (!q.l.trivial || q.l.best === "fold")));
   assert.equal(new Set(l.map((q) => q.page.key + q.k)).size, l.length);
   const hard = sorted(slips).filter((q) => q.kind === "trap" && !q.l.slip).length;
-  assert.equal(l.filter((q) => q.kind === "trap").length, hard, "every hard hand came");
+  const last = l.slice(-60);
+  const through = Math.max(...PRE_HABITS(l[0].l.marks).map((h) => share(last, (q) => q.l.marks[h.play(COMBOS[classCombos(q.k)[0]], q.page.seat)])));
+  assert.ok(l.filter((q) => q.kind === "trap").length === hard || through > 0.62, `${hard} hard hands, the best habit ${through}`);
 });
 
 test("a small slip comes less often than a hand that costs something", () => {
@@ -78,6 +79,29 @@ test("a small slip comes less often than a hand that costs something", () => {
 test("the big blind: calling everything is no way through, nor is folding", () => {
   const l = run([page("CO", 2, 14, 2.5), page("BTN", 3, 11, 2.5)], 400);
   for (const k of ["fold", "call", "raise"]) assert.ok(share(l, (q) => q.l.marks[k]) < 0.65, k);
+});
+
+/** The best that one way to play gets, over these questions: by the two cards alone, or by the seat alone. */
+const through = (l) => PRE_HABITS(l[0].marks).map((h, i) => [l.filter((x) => typeof x.by[i] === "boolean"), i, h.id]).filter(([m]) => m.length > l.length / 2).map(([m, i, id]) => [share(m, (x) => x.by[i]), id]).sort((a, b) => b[0] - a[0])[0];
+test("in the app: no way to play by the cards or the seat alone gets more than 62% right, first in, in the big blind and against a 3-bet, on levels 2 and 3", { timeout: 200000 }, async () => {
+  const was = Math.random;
+  Math.random = seeded(11);
+  try {
+    for (const id of ["open", "bb-defend", "vs-3bet"]) for (const level of [2, 3]) {
+      const [l, seen] = [[], []];
+      for (let i = 0; i < 300; i++) {
+        const d = await D.drill(id).make({ stored: true, wide: false, level, avoid: lately(seen), before: [] });
+        seen.push(d.sig);
+        const t = d.key.split("|")[1].split(" ");
+        const seat = id === "bb-defend" ? ["UTG", "HJ", "CO", "BTN", "SB"][t.findIndex((x) => x[0] === "r")] : d.seats[d.hero.seat].name;
+        l.push({ marks: d.look.marks, by: PRE_HABITS(d.look.marks).map((h) => d.look.marks[h.play(d.hero.cards, seat)] ?? null) });
+      }
+      const [x, who] = through(l);
+      assert.ok(x < 0.62, `${id}, level ${level}: ${who} ${x}`);
+    }
+  } finally {
+    Math.random = was;
+  }
 });
 
 test("nothing to ask: null", () => {

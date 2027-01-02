@@ -122,3 +122,33 @@ export function nextType(list, { past = [], tend, most, rnd = Math.random } = {}
   let x = rnd() * w.reduce((a, b) => a + b, 0);
   return list[w.findIndex((y) => (x -= y) < 0)]?.t ?? null;
 }
+
+/** In how many of its questions the best habit may be right in a pot that is dealt. */
+export const FAIR = 0.65;
+/**
+ * {pot: the most that one habit gets right there}, over the graded flops of each pot ("co-sb3") and on the level where that is worst; with and without a bet to answer apart. `book`: {types: [[type, a weight per level]], flops: {flop + seat: letters}},
+ * as in data/flop-choice.json. A kind of question comes as often in a pot as the pot has flops for it. A pot with one or two flops has so few kinds that one habit may get them all, and comes back by itself once more of its flops are graded.
+ */
+export function throughIn(book) {
+  const letter = book.types.map((_, i) => String.fromCharCode(i + (i < 57 ? 35 : 36)));
+  const pots = new Map(); // pot -> how many flops have each type
+  const all = book.types.map(() => 0);
+  for (const [flop, has] of Object.entries(book.flops)) {
+    const pot = flop.replace(/-[^-]*$/, "");
+    if (!pots.has(pot)) pots.set(pot, book.types.map(() => 0));
+    letter.forEach((l, i) => has.includes(l) && (pots.get(pot)[i]++, all[i]++));
+  }
+  const out = {};
+  for (const [pot, n] of pots) {
+    out[pot] = 0;
+    for (let lv = 1; lv < book.types[0].length; lv++) for (const facing of [false, true]) {
+      const l = book.types.map(([t, ...w], i) => ({ t, w: n[i] ? (w[lv - 1] * n[i]) / all[i] : 0 })).filter((x) => x.w > 0 && readType(x.t).facing === facing).map((x) => ({ w: x.w, right: rightBy(x.t) }));
+      HABITS[facing ? "facing" : "own"].forEach((_, h) => {
+        const of = l.filter((x) => x.right[h] !== null);
+        const sum = of.reduce((a, x) => a + x.w, 0);
+        if (sum) out[pot] = Math.max(out[pot], of.reduce((a, x) => a + (x.right[h] ? x.w : 0), 0) / sum);
+      });
+    }
+  }
+  return out;
+}

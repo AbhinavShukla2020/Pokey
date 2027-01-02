@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { install, stopWorkers } from "../core/shim.mjs";
 
 install();
+const disk = new Map();
+globalThis.localStorage = { getItem: (k) => disk.get(k) ?? null, setItem: (k, v) => void disk.set(k, String(v)), removeItem: (k) => void disk.delete(k), key: (i) => [...disk.keys()][i] ?? null, get length() { return disk.size; } };
 globalThis.pokeyAllSpots = false;
 const F = await import("../../web/js/choose-flop.js");
 const D = await import("../../web/js/drills.js");
@@ -83,6 +85,21 @@ test("Hard: only hard hands and ones the plain play gets right, no small pot, an
       avoid.push(d.sig);
     }
     assert.ok(avoid.length > 60 && end?.spent && end.again && /one simple habit/.test(end.message), `${avoid.length} ${end?.message}`);
+    // The page is loaded again: it still says so at once, in this drill and no other; a week later it starts anew.
+    const ask = (D2, id) => D2.drill(id).make({ stored: true, wide: false, level: 2, hard: true, avoid: new Set(avoid), flops: [] }).then((d) => d.sig, (e) => e.again);
+    const again = await import("../../web/js/drills.js?reload");
+    await again.listsIn;
+    assert.equal(await ask(again, "4bet-pots"), true, "still run dry after a reload");
+    assert.equal(typeof (await ask(again, "cbet-ip")), "string");
+    const now = Date.now;
+    Date.now = () => now() + 8 * 864e5;
+    try {
+      const later = await import("../../web/js/drills.js?later");
+      await later.listsIn;
+      assert.equal(typeof (await ask(later, "4bet-pots")), "string", "a week later it is asked again");
+    } finally {
+      Date.now = now;
+    }
     let old = 0;
     for (let i = 0; i < 60; i++) {
       const d = await D.drill("4bet-pots").make({ stored: true, wide: false, level: 2, hard: true, back: true, avoid: new Set(avoid), flops: [] });
@@ -98,6 +115,27 @@ test("Hard: only hard hands and ones the plain play gets right, no small pot, an
     assert.deepEqual([...pots].sort(), ["btn-bb3", "btn-sb3", "co-bb3"]);
   } finally {
     Math.random = was;
+    delete globalThis.pokeyFlopChoice;
+  }
+});
+
+test("a pot with so few graded flops that one habit gets most of it right is not dealt on Adapts either, and comes back with more flops", { timeout: 200000 }, async () => {
+  const types = [["top:r1x0", 1, 1, 1], ["air:r0x1", 1, 1, 1], ["pair:r0x1", 1, 1, 1], ["air:r1x0", 1, 1, 1]];
+  const some = { "co-sb3-AhKd2c0": "#", "co-sb3-AhKd3c0": "#" };
+  assert.equal(F.throughIn({ types, flops: some })["co-sb3"], 1);
+  const more = { ...some, "co-sb3-AhKd4c0": "$%&", "co-sb3-AhKd5c0": "$%&" };
+  assert.ok(F.throughIn({ types, flops: more })["co-sb3"] < 1);
+
+  await D.listsIn;
+  globalThis.pokeyFlopChoice = "on";
+  try {
+    for (const level of [1, 2, 3]) {
+      const pots = new Set();
+      for (let i = 0; i < 60; i++) pots.add((await D.drill("3bet-pots").make({ stored: true, wide: false, level, avoid: new Set(), flops: [] })).entry.match);
+      assert.ok(![...pots].some((p) => ["utg-sb3", "utg-bb3", "co-sb3"].includes(p)), `level ${level}: ${[...pots]}`);
+      assert.ok(pots.size > 1);
+    }
+  } finally {
     delete globalThis.pokeyFlopChoice;
   }
 });
