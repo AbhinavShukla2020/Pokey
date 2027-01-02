@@ -337,11 +337,13 @@ test("the play against the chart is never given a share, and never put on the so
   assert.equal(turned, 15); // the 20 named by the check less 96s and 85s against UTG, which stay with the chart as "either", and less J3s against CO, T2s and 95s against BTN, which are close for the few bet sizes (LEAN)
 });
 
-test("96s and 85s against UTG: either", async () => {
+test("96s and 85s against UTG: the chart folds, our own count has the call ahead, and neither is right or wrong", async () => {
   for (const h of ["96s", "85s"]) {
     const { d } = await at(against("UTG"), h);
-    assert.equal(M.kindOf(d.acts[M.mainOf(d)]), "fold");
-    assert.equal(M.labelOf(M.grade(d, i(d, "c"))), "Close");
+    for (const t of ["f", "c"]) assert.equal(M.labelOf(M.grade(d, i(d, t))), "Not sure", `${h} ${t}`);
+    assert.equal(M.grade(d, i(d, "f")).behind, "call");
+    assert.match(Y.why(d, i(d, "f")).plain.text, /^Not sure: our chart folds this hand here, but our own count puts a call ahead, so it is neither right nor wrong\.$/);
+    assert.match(Y.why(d, i(d, "c")).plain.text, /^Not sure: a fold is the usual play, but our own count puts a call ahead\./);
   }
 });
 

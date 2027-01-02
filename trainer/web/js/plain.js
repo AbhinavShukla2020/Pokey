@@ -1985,6 +1985,9 @@ function preWords(d, i, opt) {
   const m = d.meet;
   const o3 = openOf(d);
   if (o3?.three && m && !d.ev) return threeWords(d, i, m, o3, opt);
+  // The chart makes this play and our own count has another one ahead: no reasons for it, as if it were settled.
+  const ahead = m?.pre && !opt?.settled && grade(d, i, opt).behind;
+  if (ahead) return { text: `Not sure: our chart ${{ fold: "folds", call: "calls", raise: "raises" }[kindOf(d.acts[i])]} this hand here, but our own count puts a ${ahead} ahead, so it is neither right nor wrong.`, tip: preWords(d, i, { ...opt, settled: true })?.tip || "", code: "noise" };
   if (!x) return m?.pre ? unknown(d, i, m, opt) : null;
   const hand = className(classOf(...d.hero.cards));
   const r = m.raise;
