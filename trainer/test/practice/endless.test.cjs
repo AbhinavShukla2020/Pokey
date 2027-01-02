@@ -68,7 +68,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.set("coach", "ask");
   ok((await pressed(p, ".pr-endless")) === "Mixed", "Endless begins with every street");
   await p.click(".pr-endless >> text='Flop'");
-  ok((await p.$(".pr-endless")) && /from the flop on. Turns and rivers have no grade/.test(await p.textContent(".pr-big")), "choosing does not start a run, and the card says what comes");
+  ok((await p.$(".pr-endless")) && /Only flops/.test(await p.textContent(".pr-big")), "choosing does not start a run, and the card says what comes");
   await pictures(p, "card", async (w) => {
     const m = await p.evaluate(() => {
       const box = (e) => e.getBoundingClientRect();
@@ -93,7 +93,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok((await p.textContent(".pr-name")) === "Flop", "the run is named after it");
   const after = await p.answer(24);
   ok(after.every((n) => n >= 3), "24 decisions, all after the flop: " + after.join(" "));
-  ok(after.some((n) => n > 3), "with turns and rivers among them");
+  ok(after.every((n) => n === 3), "and no turn or river, as the card says");
 
   // To preflop in the middle of a run, with the keyboard only.
   await p.waitForFunction(() => document.querySelector(".act, .pr-opts .btn, .pr-review"));

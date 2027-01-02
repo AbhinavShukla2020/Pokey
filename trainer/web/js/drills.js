@@ -1872,6 +1872,7 @@ function checkSpec(input) {
       const shut = { vs_4bet: "four", bvb: "blinds", vs_3bet: "three", vs_open: "one", rfi: s.hero?.includes("SB") ? "small" : "early" };
       const of = (s.spots || []).filter((x) => shut[x] && linesOf(seats).some((l) => l.spot === x && (!s.hero || s.hero.includes(acting(seats)[l.hero])) && (!s.villain || (l.villain !== null && s.villain.includes(acting(seats)[l.villain])))));
       if (of.length) no(aloneShut(shut[of[0]]));
+      if (s.hero?.every((x) => acting(seats).indexOf(x) < seats - 6)) no(aloneShut("early")); // a seat that only big tables have
       const what = (s.spots || Object.keys(SPOT_WORDS)).map((x) => SPOT_WORDS[x]).join(" or ");
       no(`No hand has ${s.hero ? s.hero.join(" or ") : "anyone"} ${what}${s.villain ? ` against ${s.villain.join(" or ")}` : ""}. Before the flop the seats act in the order ${acting(seats).join(", ")}.`);
     }

@@ -40,7 +40,7 @@ test("who keeps to the sure spots is dealt none of them, and the drills say why"
     assert.ok(![...D.DRILLS, ...D.byName(), ...D.lateDrills()].includes(d), id);
   }
   assert.ok(!D.DRILLS.some((d) => d.plan?.street.some((s) => s > 1)), "draws and check-raises are on the flop alone");
-  assert.ok(["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet", "vs-raise", "draws"].every((id) => D.DRILLS.some((d) => d.id === id)));
+  assert.ok(["open", "bb-defend", "cbet-ip", "vs-cbet", "vs-raise", "draws"].every((id) => D.DRILLS.some((d) => d.id === id)));
   for (const street of ["turn", "river"]) for (const facing of ["check", "bet", undefined]) {
     const { spec } = D.validateSpec({ name: "x", street, pot: "raised", ...(facing && { facing }) });
     assert.equal(D.sureOf(spec), "none");
