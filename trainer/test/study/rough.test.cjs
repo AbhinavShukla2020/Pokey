@@ -17,19 +17,19 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.goto(url + "#home");
     await p.evaluate(async () => (await import("/js/store.js")).put("meta", "settings", { game: "live12", stakes: "live $1/$2", seats: 8, money: true, opens: 4 }));
 
-    await study({ line: [], players: 6 });
+    await study({ line: ["f", "f", "f"], players: 6 }); // the first seats have no tie left (apart.js)
     ok(await see(".pf-key", "Either way is fine"), at("the chart says what a grey hand is"));
     const grey = await p.locator('.grid13 button[aria-label$="either way is fine"]').count();
     ok(grey > 4, at(`and has some (${grey})`));
-    await p.locator('.grid13 button[aria-label="Q5s: either way is fine"]').click();
+    await p.locator('.grid13 button[aria-label="96s: either way is fine"]').click();
     ok(await see(".wk-play", "Either way is fine here") && (await p.locator(".tile").allInnerTexts()).join(" ").includes("%"), at("a hand is told so, beside its own numbers"));
-    // The chart alone would fold it 93 times in 100.
+    // The chart alone would mostly fold it.
     await study({ line: ["f", "f"], players: 6 });
-    await p.locator('.grid13 button[aria-label^="A2s"]').click();
+    await p.locator('.grid13 button[aria-label^="Q9s"]').click();
     const a2 = (await see(".wk-play", "Raising is probably a little better here[^]*A raise is probably a little better here, even if a chart shows a fold")) && (await p.locator(".tile").allInnerTexts()).join(" ").replace(/\s+/g, " ");
-    ok(/Fold close.*Raise.* a little better/.test(a2) && !/%/.test(a2), at(`A2s in the cutoff is a raise, and it says that the chart is not (${a2})`));
-    const cell = p.locator('.grid13 button[aria-label^="A2s"]');
-    ok(/^A2s: Fold \(close\), Raise.* \(a little better\)$/.test(await cell.getAttribute("aria-label")) && (await cell.getAttribute("class")).includes("near") && (await see(".pf-key", "A dot: close")), at("its square has the dot of a close hand and no share"));
+    ok(/Fold close.*Raise.* a little better/.test(a2) && !/%/.test(a2), at(`Q9s in the cutoff is a raise, and it says that the chart is not (${a2})`));
+    const cell = p.locator('.grid13 button[aria-label^="Q9s"]');
+    ok(/^Q9s: Fold \(close\), Raise.* \(a little better\)$/.test(await cell.getAttribute("aria-label")) && (await cell.getAttribute("class")).includes("near") && (await see(".pf-key", "A dot: close")), at("its square has the dot of a close hand and no share"));
     await study({ line: ["f", "f", "r2.5"], players: 6 });
     ok(await see(".wk-main .notice", "^Rough: this chart calls too often") && (await p.locator(".rough-calls").count()) === 1, at("calls are called rough, once"));
     const chart = await p.evaluate(() => { const r = document.querySelector(".grid13").getBoundingClientRect(), n = document.querySelector("#rail").getBoundingClientRect(); return r.bottom <= (n.top > 10 ? n.top : innerHeight) + 1; });
