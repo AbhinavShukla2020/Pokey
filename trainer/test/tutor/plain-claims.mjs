@@ -1423,7 +1423,7 @@ export function calledWrong(m, d, i, { simple } = {}) {
   return short > 0 && (g.grade === "inaccuracy" && mine.reduce((n, j) => n + d.freq[j], 0) < 0.001 ? "mistake" : g.grade) === (/small/.test(m[0]) ? "inaccuracy" : /big/.test(m[0]) ? "blunder" : "mistake") && /very likely/.test(m[0]) === (!!d.multi && d.street === 1);
 }
 /** "Raising is probably a little better here ...": the hand is marked close for this seat, table, size and depth, and the player did the other thing. */
-export const NEAR = /^(?:(Raising|Folding) is probably a little better here, and (raising|folding) costs next to nothing|(Either way) is fine here: raising and folding come out about the same|This one is close: a (raise|fold) is the usual play, but (raising|folding) costs next to nothing|(Not sure): a (raise|fold) is the more usual play, but which of the two is better is not known|The (raise|fold) is the play to learn here, but that is not sure enough to call the (raise|fold) wrong)\.$/;
+export const NEAR = /^(?:(Raising|Folding) is probably a little better here, and (raising|folding) costs next to nothing|(Either way) is fine here: raising and folding come out about the same|This one is close: a (raise|fold) is the usual play, but (raising|folding) costs next to nothing|(Not sure): a (raise|fold) is the more usual play, but which of the two is better is not known|The (raise|fold) is the play to learn here, but that is not sure enough to call the (raise|fold) wrong|Not sure: a (raise|fold) is the usual play, but our own count puts a (raise|fold) ahead)\.$/;
 /** "Our chart folds this 93% of the time, but a more exact check found the raise slightly better." */
 /** The play to learn is not the chart's own: what to do, how sure that is, and which play charts show. */
 export const TURNED = /^A (fold|call|raise) (is better|is probably a little better|does better) here(?: against (this 3-bet)| against a raise to (\d(?:\.\d)?) bb)?( as far as we can tell|, and that is well checked|), even if a chart shows a (fold|call|raise|3-bet)\.$/;
@@ -1458,13 +1458,14 @@ export function measured(d) {
   return MEASURED.marks[n - 1 - d.line.length][C.className(C.classOf(...d.hero.cards))];
 }
 export function calledNear(text, d, i) {
-  const [, better, cheap, either, always, free, unsure, more, learn, not] = NEAR.exec(text);
+  const [, better, cheap, either, always, free, unsure, more, learn, not, chart, ahead] = NEAR.exec(text);
   const r = measured(d);
   if (r?.[0] !== "close" || !(model.grade(d, i).tied || model.grade(d, i).score === 100) || (d.freq[1] > 0.5) === (d.acts[i].t === "r")) return false;
   const [, v, e] = r;
   const best = d.freq[1] > 0.5 ? "r" : "f";
   const is = (w) => w.toLowerCase()[0] === best;
   const both = d.freq.every((x) => x > 0.005);
+  if (chart) return is(chart) && !is(ahead) && (best === "r" ? v : -v) < -0.05;
   if (e > 0.05) return unsure ? is(more) && d.freq.every((x) => x > 0.2) : !!learn && is(learn) && !is(not);
   if (better) return is(better) && !is(cheap) && (best === "r" ? v : -v) >= 0.02;
   return Math.abs(v) <= Math.max(0.02, e) && (either ? both : !!always && is(always) && !is(free) && !both);
@@ -1543,9 +1544,9 @@ function calledUp(side, to, d) {
   const [r, t] = [measuredBB(d), upCount(d)];
   return sizeNamed(to, d) && !!r && !!t && t.behind && t.firm && t.share >= 10 && sideBB(r) === "raise" && sideFor(d, r) === side;
 }
-const BB_NEAR = /^(?:(Calling|Folding) is probably a little better here, but (calling|folding) is too close to call wrong|(Calling|Folding) (is too close) to call wrong here|(Either way is fine) here: calling and folding come out about the same|This one is close: a (call|fold) is the usual play, but (calling|folding) comes out about the same|Not sure: a (call|fold) is the (more |)usual play, but that is no proof that a (call|fold) is wrong here)\.$/;
+const BB_NEAR = /^(?:(Calling|Folding) is probably a little better here, but (calling|folding) is too close to call wrong|(Calling|Folding) (is too close) to call wrong here|(Either way is fine) here: calling and folding come out about the same|This one is close: a (call|fold) is the usual play, but (calling|folding) comes out about the same|Not sure: a (call|fold) is the (more |)usual play, but that is no proof that a (call|fold) is wrong here|Not sure: a (call|fold) is the usual play, but our own count puts a (call|fold) ahead)\.$/;
 export function calledNearBB(text, d, i) {
-  const [, better, other, less, , either, usual, free, does, more, not] = BB_NEAR.exec(text);
+  const [, better, other, less, , either, usual, free, does, more, not, chart, ahead] = BB_NEAR.exec(text);
   const r = measuredBB(d);
   const g = model.grade(d, i);
   if (!r || !(g.tied || g.score === 100) || model.isAggro(d.acts[i])) return false;
@@ -1554,7 +1555,8 @@ export function calledNearBB(text, d, i) {
   if (side === "raise" || (mark !== "close" && !note) || model.kindOf(d.acts[i]) === side) return false;
   const is = (w) => w.toLowerCase().slice(0, 4) === side;
   const both = Math.min(f, c) / (f + c) > 0.005;
-  if (better) return is(better) && !is(other) && (side === "call") === (v > 0) && (note === "borderline" || Math.abs(v) >= Math.max(0.02, e / 2));
+  if (chart) return is(chart) && !is(ahead) && (side === "call" ? v : -v) < -0.05;
+  if (better) return is(better) && !is(other) && (side === "call") === (v > 0) && (both && Math.abs(v) > 0.05 ||  note === "borderline" || Math.abs(v) >= Math.max(0.02, e / 2));
   if (less) return !is(less) && note === "borderline" && mark === side && (c > f) !== (side === "call");
   if (does) return is(does) && !is(not) && e > 0.2 && !!more === both;
   return (e <= 0.2 || note === "either") && (either ? both : is(usual) && !is(free) && !both);
@@ -1675,6 +1677,13 @@ function run(rules, text, ...how) {
   if (/^With a limper or a caller in the pot before the flop, our charts are only a rough guide\./.test(text)) return { kind: "plain: a limper or a caller before the flop", ok: !how[1].street && how[1].line?.includes("c") && how[1].line.findIndex((t) => t !== "f") !== how[1].seats.length - 2 };
   if (ALONE.test(text)) return { kind: "plain: a grade that rests on our chart alone", ok: aloneIs(text, how[1]), text };
   if (/^Trained again, our solver often answers differently\.$|^So nothing is graded here\.$/.test(text)) return { kind: "plain: nothing is graded before the flop", ok: !how[1].street && !how[1].acts.some((_, i) => model.counts(model.grade(how[1], i))), text };
+  if (/^Not sure: our chart /.test(text)) {
+    // [the play, the one ahead], held against the lists themselves: the value is that of a call, first in of a raise, over a fold.
+    const [d, i] = [how[1], how.at(-1)];
+    const m = /^Not sure: our chart (fold|call|raise)s this hand here, but our own count puts a (fold|call|raise) ahead, so it is neither right nor wrong\.$/.exec(text);
+    const v = (measured(d) || measuredBB(d))?.[1];
+    return { kind: "plain: another play ahead by our own count", ok: !!m && m[1] === model.kindOf(d.acts[i]) && m[1] !== m[2] && (m[1] === "fold" ? m[2] === (measured(d) ? "raise" : "call") && v > 0.05 : m[2] === "fold" && v < -0.05), text };
+  }
   if (/^Our small blind raises an odd mix of hands/.test(text)) return { kind: "plain: an odd raiser", ok: how[1].line?.length >= 5 && how[1].line.slice(0, -1).every((t) => t === "f") && /^r/.test(how[1].line.at(-1)) && how[1].line.length === how[1].seats.length - 1, text };
   const wrong = WRONG.exec(text);
   if (wrong) return { kind: "plain: the verdict", ok: calledWrong(wrong, how[1], how.at(-1)), text };
