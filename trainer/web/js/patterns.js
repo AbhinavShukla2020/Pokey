@@ -379,10 +379,11 @@ export function patterns(all, weights = new Map(), gone = new Map()) {
     const cut = narrowed(t.x, t.l);
     if (cut) {
       const l = t.l.filter((y) => cut.x.has(y.p, y.h));
-      Object.assign(t, { bar: t.x, x: cut.x, l }, // what it takes to be proven stays that of the wider one
-        against(l, t.rate));
+      const { z } = t;
+      Object.assign(t, { bar: t.x, x: cut.x, l }, against(l, t.rate)); // what it takes to be proven stays that of the wider one
       // Too few answers, or no longer clear where it does come from: then it is not named at all.
       if (new Set(l.map((y) => y.h)).size < cut.least || !early(t) || t.more < MATTERS || t.o <= 1.3 * t.e || found.some((f) => f.id === t.x.id)) continue;
+      t.z = Math.max(z, t.z); // proven already by the same mistakes: the name gets narrower, not the proof weaker
     }
     const falls = t.l.filter((y) => y.fell).map((y) => y.h);
     const more = 1 - t.e / t.o;
