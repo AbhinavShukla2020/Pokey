@@ -119,11 +119,16 @@ test("an uncertain answer counts for nothing", async () => {
   assert.match(card.spotSay(q, 0), /Uncertain/);
 });
 
-test("an old answer keeps the grade it was given", async () => {
-  const d = await oddHand();
-  const old = { ...M.attempt(d, 0), g: "mistake", l: null };
-  assert.equal(card.gradeOf(card.unpack(old), 0).grade, "mistake");
+test("an old answer keeps the grade it was given, where its kind still has grades", async () => {
+  const d = await decision("pf|f f f r2.5 f", "Td6d"); // uncertain today, in a spot that is graded
+  const call = d.acts.findIndex((a) => a.t === "c");
+  assert.equal(M.grade(d, call).grade, "unsure");
+  const old = { ...M.attempt(d, call), g: "mistake", l: null };
+  assert.equal(card.gradeOf(card.unpack(old), call).grade, "mistake");
   assert.equal(leaks.flatten([{ start: 1, hands: [old] }]).length, 1);
+  const closed = await oddHand();
+  assert.ok(M.kindOff(closed));
+  assert.equal(card.gradeOf(card.unpack({ ...M.attempt(closed, 0), g: "mistake", l: null }), 0).grade, "unsure", "and none where the kind lost them");
 });
 
 test("practice does not deal what it would not grade", async () => {

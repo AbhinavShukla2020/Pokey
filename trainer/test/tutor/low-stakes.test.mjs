@@ -1,6 +1,7 @@
 // "At low stakes" (web/js/low-stakes.js): every rule on facts made for it, and over dealt spots that it never touches the grade, never
 // excuses a mistake it does not point to, and never says the opposite of the solver's reason. How often the rules point the right way is
 // measured by low-measure.mjs and stands in LOW-STAKES.md.
+import "../core/late-on.mjs"; // its subject is graded streets, also while none are graded
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

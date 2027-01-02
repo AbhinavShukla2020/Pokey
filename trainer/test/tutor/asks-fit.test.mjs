@@ -1,6 +1,7 @@
 // What the tutor offers to be asked has to fit the spot: nothing about mixing where the solver does not mix or where nothing is graded, and
 // nothing about sizes where they are not reliable.
 //   node --test trainer/test/tutor/asks-fit.test.mjs
+import "../core/late-on.mjs"; // its subject is graded streets, also while none are graded
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import "./library.mjs";

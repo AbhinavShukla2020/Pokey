@@ -1,4 +1,5 @@
 // What the tutor's lookups say, held against the stored solutions and the engine, counted a second way.
+import "../core/late-on.mjs"; // its subject is graded streets, also while none are graded
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { app } from "./eval/wire.mjs";

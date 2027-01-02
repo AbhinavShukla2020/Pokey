@@ -1,6 +1,7 @@
 // What Study says by itself about a whole range has to be true: every sentence is worked out anew from the solution. A sentence that
 // no rule here knows fails too. What it says about one hand is Practice's own text, checked in test/tutor; here only that it is that text.
 //   node --test trainer/test/study/says.test.mjs
+import "../core/late-on.mjs"; // its subject is graded streets, also while none are graded
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
