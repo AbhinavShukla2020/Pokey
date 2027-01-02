@@ -104,6 +104,30 @@ test("in the app: no way to play by the cards or the seat alone gets more than 6
   }
 });
 
+test("Hard in the big blind: folds that tempt stand beside the hands to play, only clear ones that cost something, and no habit gets more than 62% right", { timeout: 200000 }, async () => {
+  const was = Math.random;
+  Math.random = seeded(7);
+  try {
+    const [l, seen] = [[], []];
+    for (let i = 0; i < 80; i++) {
+      const d = await D.drill("bb-defend").make({ stored: true, wide: false, level: 2, hard: true, avoid: lately(seen), before: [] }).catch((e) => { if (!e.spent) throw e; });
+      if (!d) break;
+      seen.push(d.sig);
+      const seat = ["UTG", "HJ", "CO", "BTN", "SB"][d.key.split("|")[1].split(" ").findIndex((x) => x[0] === "r")];
+      const by = PRE_HABITS(d.look.marks).map((h) => d.look.marks[h.play(d.hero.cards, seat)] ?? null);
+      l.push({ d, marks: d.look.marks, by, tempts: d.look.best === "fold" && PRE_HABITS(d.look.marks).slice(1, 9).filter((h, i) => h.id !== "calls any two" && by[i + 1] === false).length });
+    }
+    assert.ok(l.length > 60, `${l.length}`);
+    assert.ok(l.every(({ d }) => d.look.clear && !d.look.slip), "none that is close");
+    const [x, who] = through(l);
+    assert.ok(x < 0.62, `${who} ${x}`);
+    const folds = l.filter(({ d }) => d.look.best === "fold");
+    assert.ok(share(folds, (q) => q.tempts >= 2) > 0.5, `${share(folds, (q) => q.tempts >= 2)} of the folds tempt`);
+  } finally {
+    Math.random = was;
+  }
+});
+
 test("nothing to ask: null", () => {
   assert.equal(nextPre([]), null);
   assert.equal(nextPre([{ ...OPENS[0], hands: OPENS[0].hands.map(() => null) }]), null);

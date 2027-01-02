@@ -49,6 +49,22 @@ What it cost, and what is not mended:
 - One seat by itself can still be one-sided: first in, UTG is mostly folds.
 - Over any 60 questions the best habit is right 55 to 66% of the time on levels 2 and 3, as some habit is always lucky.
 
+## Hard folds (1 January 2027, night)
+
+On Hard nearly all hard hands are ones to play. So folds that tempt now stand beside them, about as many: folding is the only right answer, playing costs something, and ways to choose hands that people have (`temptOf` in `choose.js`) would play it. In the big blind A2o to A8o, K7o to K9o and low cards of one suit; first in K2o to K4o and low cards of one suit. Hands without a clear answer stay out, as before.
+
+Best habit on Hard, until the drill ends, seeds 7, 8 and 9:
+
+| | before | now | questions before | now |
+|---|---|---|---|---|
+| first in | 67, 66, 65% | 68, 66, 67% | 69, 71, 66 | 68, 70, 73 |
+| big blind | 65, 63, 63% | 57, 57, 58% | 108, 100, 73 | 87, 88, 83 |
+| against a 3-bet | 59, 58, 61% | 61, 57, 61% | 111, 101, 96 | 122, 112, 124 |
+
+A4o in the big blind is a fold against three of the four raisers. So that nobody can go by what was right the last time, a hand that came with the same answer before comes a quarter as often for each time.
+
+**First in is not mended, and cannot be with these hands.** `choosing/hard-bound.mjs` searches for the best set that has all 27 hard opens: 65% with 54 questions, 63% with 60, 70% with 80. The folds that people do get wrong there, such as A2o to A7o UTG, K9o UTG and HJ, or A3o CO, are never opened by the chart, but opening them costs under 0.05 bb by our own values. That is a close hand, and Hard leaves those out. With them 55 to 56% would be possible. They would be called small slips, not mistakes.
+
 ## What was left before that
 
 - "Almost any nice hand" is under 70% on level 2, and only just (69%); 70% on level 3 and 72% on Hard. First in alone it is 80%: nearly every hard open is a raise.
@@ -57,4 +73,4 @@ What it cost, and what is not mended:
 - Measured again in the app with TSolver's marks in `grade()` (`today.mjs`, 300 questions, level 2): first in 56% right by looks, 146 different questions; big blind 59%, 175 different; the button against a raise 73%, 135 different. Of the first-in questions 36% have a wrong play that is only a small slip. The button against a raise is chosen the old way: always folding is right 83% of the time there, one more reason to deal it seldom. Hard ends after 47 first-in questions and 189 in the big blind.
 - The plan of today's session (`daily.js`) gives first in half the weight of the big blind, and both it and Endless give the button against a raise little (`weightOf` in `trust.js`). Not measured.
 
-Scripts: `choosing/deal.mjs` (TSolver's marks), `choosing/today.mjs` (the app itself), `choosing/marks.mjs`, `choosing/pre-today.mjs`. Test: `trainer/test/practice/choosing.test.mjs`.
+Scripts: `choosing/deal.mjs` (TSolver's marks), `choosing/today.mjs` (the app itself), `choosing/marks.mjs`, `choosing/pre-today.mjs`, `choosing/hard-bound.mjs`. Test: `trainer/test/practice/choosing.test.mjs`.
