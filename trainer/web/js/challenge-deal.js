@@ -27,7 +27,7 @@ export const MAKE = {
 
 /** May a decision be one of the ten? Only what Practice may grade for sure (trust.js), whatever the player has turned on; no hand of an estimate, a rare line or more than two players after the flop. */
 export function fits(d) {
-  if (!d || d.kind === "question" || d.proxy || d.rough || !SURE.has(d.drill) || (d.street && !(d.entry && inLibrary(d.entry)))) return false;
+  if (!d || d.kind === "question" || d.proxy || d.rough || !SURE.has(d.drill) || d.entry?.lateCharts || (d.street && !(d.entry && inLibrary(d.entry)))) return false;
   const a = attempt(d, 0, { sm: 1 });
   return isSure(a) && !noLonger(a) && !a.hint && isFair(d);
 }

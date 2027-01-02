@@ -285,7 +285,7 @@ export class Tree {
   keep(key, from, n, extra, seldom) {
     const p = n.player;
     const acts = n.acts.map((a) => ({ ...a, allin: a.to !== undefined && a.to >= from.bets[p] + from.stacks[p] - 0.011 || undefined }));
-    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, simple: this.simple || undefined, hint: this.hint || undefined, close: (from.board.length === 3 && closeUnder(this.menu)) || undefined, wrong: (from.board.length === 3 && this.buf && wrongFrom(this.match)) || undefined, lead: (!key && from.board.length === 3 && this.buf && leadFrom(this.match)) || undefined, ungraded: (from.board.length === 3 && (ungraded(this.menu) || (this.buf && shutPot(this.match, this.agreed) && "pot"))) || (from.board.length > 3 && this.agreed && "later") || undefined, agree: (from.board.length === 3 && this.agreed) || undefined, then: undefined, ...(seldom ? { rare: Math.min(...seldom), seldom, then: Math.min(...seldom) < RARE ? from.reach : undefined } : this.way(key)) });
+    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, ...(this.lateCharts && from.board.length > 3 && { charts: this.lateCharts }), simple: this.simple || undefined, hint: this.hint || undefined, close: (from.board.length === 3 && closeUnder(this.menu)) || undefined, wrong: (from.board.length === 3 && this.buf && wrongFrom(this.match)) || undefined, lead: (!key && from.board.length === 3 && this.buf && leadFrom(this.match)) || undefined, ungraded: (from.board.length === 3 && (ungraded(this.menu) || (this.buf && shutPot(this.match, this.agreed) && "pot"))) || (from.board.length > 3 && this.agreed && "later") || undefined, agree: (from.board.length === 3 && this.agreed) || undefined, then: undefined, ...(seldom ? { rare: Math.min(...seldom), seldom, then: Math.min(...seldom) < RARE ? from.reach : undefined } : this.way(key)) });
     this.cache.set(key, v);
     return v;
   }
@@ -310,7 +310,7 @@ export class Tree {
       const up = seen.get(s.slice(0, -1).join("."));
       const i = s.at(-1);
       const f = s.length ? { ...up.after(i), reach: up.reachAfter(i), board: up.board } : from;
-      seen.set(s.join("."), this.keep([...steps, ...s].join("."), f, { player, acts, hands: new Map([...hands].map(([c, h]) => [c, { freq: [...h.freq], ev: [...h.ev], ...(h.agree && { agree: h.agree }) }])) }, { source: "live", exploit: g.exploit, value: g.value, ...(g.charts && { charts: g.charts }), frame: from, frameSteps: steps, ...(why && { why }), ...(bare && { bare }) }, s.length ? undefined : g.seldom));
+      seen.set(s.join("."), this.keep([...steps, ...s].join("."), f, { player, acts, hands: new Map([...hands].map(([c, h]) => [c, { freq: [...h.freq], ev: [...h.ev], ...(h.agree && { agree: h.agree }) }])) }, { source: "live", exploit: g.exploit, value: g.value, frame: from, frameSteps: steps, ...(why && { why }), ...(bare && { bare }) }, s.length ? undefined : g.seldom));
     }
     return seen.get("");
   }

@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { install, nested, stopWorkers } from "./test/core/shim.mjs";
-import { batchStreets, foreignStreets } from "./foreign.mjs";
+import { CHARTS, batchStreets, foreignStreets } from "./foreign.mjs";
 
 const replace = process.argv[6] === "replace" || process.argv[5] === "replace";
 const [, , job, a, b, c3] = process.argv.filter((x) => x !== "replace");
@@ -19,7 +19,7 @@ globalThis.pokeyLate ??= "on"; // what may be graded is asked of PASSED, and of 
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 install({ library: "bare" });
 nested.cores = 2;
-const [D, T, R, P, C, H] = await Promise.all(["drills", "tree", "late-ready", "flop-pool", "cards", "habits"].map((f) => import(`./web/js/${f}.js`)));
+const [D, T, R, P, C, A] = await Promise.all(["drills", "tree", "late-ready", "flop-pool", "cards", "late-tree"].map((f) => import(`./web/js/${f}.js`)));
 await D.flopsIn;
 /** As in late-pack.mjs: each play on the way there has to be this usual. */
 const WAY = 0.07;
@@ -43,9 +43,10 @@ async function pick(dir, work, most) {
     if (!rec.streets) continue;
     const batch = !!rec.hands;
     globalThis.pokeyLate = batch ? "agreed" : "on"; // a batch says itself which plays may have a grade
-    const entry = D.flops().find((e) => e.id === (batch ? rec.flop : `${rec.pot}-${rec.flop}`));
+    const ours = D.flops().find((e) => e.id === (batch ? rec.flop : `${rec.pot}-${rec.flop}`));
+    const entry = ours && { ...ours, lateCharts: CHARTS };
     if (!entry) { console.log(`${file}: we have no such flop, left out`); continue; }
-    const tree = await T.openFlop(entry.id);
+    const tree = A.ownTree(await T.openFlop(entry.id), CHARTS);
     tree.cache.clear();
     tree.given = tree.beside = undefined;
     const acts = Object.fromEntries([...tree.stored.values()].map((s) => [s.s.join("."), s.acts]));
@@ -124,7 +125,7 @@ function write(work, passed, web, replace) {
     const at = Object.fromEntries(need.map((i, k) => [i, now.length + k]));
     now.push(...rows);
     size += more;
-    for (const h of good) own.push({ ...h, f: x.f, n, at: h.at.map((i) => at[i]) });
+    for (const h of good) own.push({ ...h, f: x.f, charts: CHARTS, n, at: h.at.map((i) => at[i]) });
   }
   if (now.length) texts.set(n, now);
   for (const [i, l] of texts) fs.writeFileSync(path.join(dir, `${i}.json`), `[\n${l.join(",\n")}\n]\n`, { flag: "wx" });

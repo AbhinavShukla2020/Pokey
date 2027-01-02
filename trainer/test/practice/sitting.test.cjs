@@ -26,7 +26,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       while (await p.waitForSelector(".pr:not(.done,.playing) :is(.pr-dock .act, .pr-opts .btn:enabled)").then(() => p.$(".pr-opts"))) {
         await p.waitForTimeout(700); // a tap in the first moment of a question is taken for a slip
         await p.locator(".pr-opts .btn").first().click();
-        await p.locator(".pr.done .pr-next").click();
+        await p.waitForSelector(".pr.done .pr-next");
+        await p.waitForTimeout(700);
+        await p.locator(".pr-next").click();
       }
       await p.waitForTimeout(400);
     };

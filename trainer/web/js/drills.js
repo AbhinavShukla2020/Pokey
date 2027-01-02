@@ -32,15 +32,17 @@ import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
-import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, PRE_SHUT, FLOPS_SHUT, closedSay, lateGraded, openerShut, openersBy, checkedThree, onlySure, sureLine, threesOn, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
+import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, tsolverPre, weightOf, PRE_SHUT, FLOPS_SHUT, closedSay, lateGraded, openerShut, openersBy, checkedThree, onlySure, sureLine, threesOn, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
 import { recordOf, loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
 import { sizeLine as sizeSay } from "./plain.js";
+import { bring, ownTree } from "./late-tree.js";
 import { give, nameOf, readyFor, readyIds, readyList, readyStreets, readyTold, turned } from "./late-ready.js";
 import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
 import { isException, isRare, lookOf, lureOf, raiserOf, sayings, usualHere } from "./habits.js";
 import { sheetOf } from "./pre-sheet.js";
+import { nextPre } from "./choose.js";
 import { leanIn } from "./lean.js";
 import { bothSides, lineFits, lineOf as studyLine, walkLine } from "./study-line.js";
 import { hinted, noLonger, lateGone } from "./guessed-answers.js";
@@ -273,7 +275,7 @@ async function sizeLine(plan, stack, n = 6, live = false) {
       const one = plan.filter((x) => x !== "f").length === 1 && plan.length === n - 1 && plan.at(-1) === "f"; // the big blind's answer to one raise has grades for the sizes that were checked, and for no others
       const big = !one && stack >= 100 && (live || (opens && !onlySure())) && (bigNow() || !plan.includes("c"));
       const most = plan.filter((x) => x === R).length > 1 ? await openLimit() : Infinity; // no size there that the answers to a 3-bet do not hold for
-      to = one || (!big && sureLine(plan, { n, stack })) ? pick([...CHECKED_RAISES, 2.5]) : big ? pick(most < 5 ? [4] : opens === 5 ? [5] : live ? [4] : [4, 4, 5]) : stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === n - 2 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
+      to = one || (!big && sureLine(plan, { n, stack })) ? pick(tsolverPre() ? [2.5] : [...CHECKED_RAISES, 2.5]) : big ? pick(most < 5 ? [4] : opens === 5 ? [5] : live ? [4] : [4, 4, 5]) : stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === n - 2 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
     } else to = Math.round(a.to * pick([0.9, 1, 1, 1, 1.12]) * 2) / 2;
     line.push(to < pf.minTo || to > pf.maxTo * 0.6 ? "r" + a.to : "r" + to);
   }
@@ -319,7 +321,7 @@ export async function preflopSpot(pf, line, stack, cards, drill, stacks) {
   const doubt = await sizeDoubt(line, opt).catch(() => null);
   const own = pf.measured?.[classOf(...cards)];
   const settled = own?.three && own.how === "clear"; // measured by itself: no rough guide
-  return weigh(preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, wide: (loosely(line, n) && !settled) || undefined, sig: sigOf(key, cards), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) }), opt);
+  return weigh(preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, wide: (loosely(line, n) && !settled && !pf.standard?.graded) || undefined, sig: sigOf(key, cards), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) }), opt);
 }
 
 /** The lines of a drill at a table of n: its own list for six, or all that fit its rule. */
@@ -386,6 +388,30 @@ export function rested(before, all) {
   return rest;
 }
 
+/** The drills whose next hand choose.js looks for once TSolver's charts are the standard: first in, and the big blind. The beginner's steps, a missed habit and hands of the player's own choice are looked for as before. */
+const CHOSEN = ["open", "bb-defend"];
+/** How many of these questions are first in, where both drills are dealt: most of the hard hands are the big blind's (bot/eval/CHOOSING.md). */
+const FIRST_IN = 1 / 3;
+async function chosenPre({ id }, n, lines, opt) {
+  const pages = (await bookOfPre(n)).filter((s) => lines.some((l) => l.hero === s.hero && fitsLine(l.line, s.line)));
+  const first = pages.every((s) => !s.to);
+  const met = metLately(pages, opt.avoid);
+  const q = nextPre(pages, {
+    level: opt.strong ? 3 : opt.level, hard: !!opt.hard, once: !!opt.hard && !opt.back, tend: opt.tend, like: met, ...(first && { pos: opt.pos }),
+    past: [...(opt.hard ? [] : opt.before || []), ...(opt.avoid || [])], // the days before count like this one; Hard has a memory of its own
+    name: (s, k) => `${s.key}:${className(k)}`,
+  });
+  if (!q) {
+    if (opt.hard) throw spent(opt.avoid?.size ? pages.flatMap((s) => s.hands.filter((l) => l?.hard && !l.slip)).length : 0, first);
+    return null;
+  }
+  const line = [...q.page.line];
+  const d = await preflopSpot(await openingChart(line, preOpt(100, n)), line, 100, [...COMBOS[pick(classCombos(q.k))]].reverse(), id);
+  if (!d) return null;
+  withLook(d, opt);
+  return Object.assign(d, { turn: q.page.turns[q.k], hard: { trap: 2, edge: 1, plain: 0 }[q.kind] }, opt.hard && opt.avoid?.has(d.sig) && { round: true, before: true });
+}
+
 /** Deal a preflop decision from some lines. `hands(cards, board)` can restrict the hand. `opt.clear`: only hands clear enough for that step (beginner.js). */
 async function preflopDeal(what, opt) {
   const { id, stacks, hands } = what;
@@ -397,6 +423,10 @@ async function preflopDeal(what, opt) {
   const lines = linesAt(what, n);
   let reached = false;
   const { clear } = opt;
+  if (tsolverPre() && only && CHOSEN.includes(id) && !clear && !opt.tells && !hands) {
+    const d = await chosenPre(what, n, lines, opt);
+    if (d) return d;
+  }
   // Before the flop the hard hands are nearly all ones to play: the good-looking folds are too close to grade. So more of their look-alikes go with them.
   const first = lines.every((l) => l.spot === "rfi");
   let aim = opt.tells ? null : aimOf(opt, 0, "", first);
@@ -569,10 +599,12 @@ function trim(tree) {
 /** Said where flops are stored but none of them can be had just now. */
 const OFFLINE = "The solved flops could not be loaded. Check your connection. Spots before the flop still work.";
 /** The tree of a flop on hand. One that is not, or whose file cannot be had (`lost`), is never solved here instead. */
+/** A flop on whose turns and rivers other charts are played (late-tree.js): `c` as an answer or a hand of the list says it. */
+const withCharts = (entry, c) => (typeof c === "string" ? { ...entry, lateCharts: c } : entry);
 async function bookOf(entry) {
   await opened;
   if (!onHand(entry)) throw noFlop(GONE);
-  return openBook(entry).catch((e) => {
+  return openBook(entry).then((t) => ownTree(t, entry.lateCharts), (e) => {
     throw e.lost ? Object.assign(noFlop(e.newer ? NEWER : OFFLINE), { lost: true, newer: e.newer, away: e.away }) : e.message === "unsolved" ? noFlop(GONE) : e;
   });
 }
@@ -1364,7 +1396,7 @@ function newBoards(l, boardOf, opt) {
 }
 /** A hand solved ahead, with its streets put into the tree of its flop, dealt in new suits. `wait`: see readyDeal. */
 async function fromReady(lib, x, id, opt, why, wait = (p) => p) {
-  const entry = recolour(dealtAt(lib, tableNow()));
+  const entry = withCharts(recolour(dealtAt(lib, tableNow())), x.charts);
   // Both files are asked for at once: on a slow line each trip counts.
   const book = wait(bookOf(entry));
   book.catch(() => {});
@@ -2123,9 +2155,12 @@ async function replayed(a, how = {}) {
     return d;
   }
   await opened;
-  const entry = await flopOf(id);
+  const entry = withCharts(await flopOf(id), a.sa);
   const steps = (path || "").split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s));
   const p = entry.seats.findIndex((s) => seatsOf(entry)[s] === a.p);
+  // A turn or river that was graded with a street solved ahead gets that street again, before anything is read: solved here it would come out a little otherwise, and some grades with it. `a.sa` tells it (attempt in model.js).
+  // Answers of before had no such mark: theirs is the stored street where the list has the very decision. A hand played to its end was solved on the way.
+  if (a.sa || a.d !== "full-hand") await bring(entry, await bookOf(entry), steps, { sure: !!a.sa });
   const run = async (now) => {
     const w = { ...how, now };
     // Who acts is known from the stored seat, or failing that from the walk itself.
@@ -2798,12 +2833,14 @@ export function choose(pr, recent = [], from = DRILLS) {
   const need = (g, k) => g[k]?.need ?? 0.18;
   const last = recent[recent.length - 1];
   const alike = ALIKE.filter((g) => g.includes(last)).flat();
-  return from[draw(from.map((d) => {
+  const got = from[draw(from.map((d) => {
     const again = last === d.id ? 0.15 : recent.slice(-3).includes(d.id) ? 0.5 : alike.includes(d.id) ? 1.8 : 1;
     const unseen = (pr.drills[d.id]?.n || 0) > 8 ? 1 : 1.35;
     // Even a drill with no mistakes keeps a small share, for variety.
-    return (d.weight || 0.5) * (0.06 + need(pr.drills, d.id)) * (0.6 + 2.2 * need(pr.street, d.street)) * (1 + 1.5 * (pr.boost[d.id] || 0)) * unseen * again;
+    return weightOf(d) * (0.06 + need(pr.drills, d.id)) * (0.6 + 2.2 * need(pr.street, d.street)) * (1 + 1.5 * (pr.boost[d.id] || 0)) * unseen * again;
   }))];
+  const two = tsolverPre() && CHOSEN.includes(got?.id) ? CHOSEN.map((id) => from.find((d) => d.id === id)) : [];
+  return two[0] && two[1] ? two[Math.random() < FIRST_IN ? 0 : 1] : got;
 }
 /** The options for make() that fit this player. */
 export function tuned(pr, d) {

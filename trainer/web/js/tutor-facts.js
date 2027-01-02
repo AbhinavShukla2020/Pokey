@@ -1,6 +1,7 @@
 // What the tutor knows: exact facts about a decision, and tools that ask the real solver.
 // No page elements here, so it can be tested on its own.
 import { seen } from "./because.js";
+import { CHART_FACT, byChart, chartSay } from "./tsolver.js";
 import { mixSaid, nearly, openOf, openSay, turnedSay } from "./close-opens.js";
 import { PLAYERS } from "./low-players.js";
 import { HONEST, never } from "./honest.js";
@@ -15,6 +16,7 @@ import { crowdFacts, crowdView, markLine, openLine, replies, roughOf } from "./t
 import { unit } from "./setup.js";
 import { moneyLine, seatLine } from "./tutor-units.js";
 import { neighbour } from "./tutor-contrast.js";
+import { NINE_TALK, NO_CHART, inPlace, nineSay } from "./nine.js";
 
 const r1 = (x) => Math.round(x * 10) / 10;
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -215,6 +217,7 @@ export function exactness(d) {
     const x = typeof v.exploit === "number" && !d.behind ? v.exploit : null;
     return `How exact: ${v.source === "library" ? "a stored solution" : v.source === "live" ? "solved on this device" : "a solution"} for these two players and a few bet sizes${d.behind ? ". It lies behind a flop that this device solved, which is rougher than a stored one, and nobody has measured by how much on this flop: give no figure for how exact it is, and treat only clear differences as real" : ""}${x === null ? "" : `, within ${pct(x, 1)} of the pot (${(x * d.pot).toFixed(2)} bb) of perfect play on average. One action can be off by more: treat EV gaps under ${pct(margin(d), 1)} of the pot (${(margin(d) * d.pot).toFixed(2)} bb) as open${wrongLine(d) > margin(d) ? `, and do not call a play that the solver seldom makes wrong while it loses under ${pct(wrongLine(d), 0)} of the pot, because ${rangesSay(d)} that` : ""}`}. ${isHint(d) ? "That is only how well it was solved from its ranges, and the ranges themselves are an estimate, which can be far off." : "Both ranges come from the preflop charts, so real opponents differ."}${kindOff(d) ? " That is how well it was solved from these starting hands, and says nothing about other ones: no gap here is a verdict." : ""} Equities count only this board and no later betting.${tell}`;
   }
+  if (byChart(d)) return `How exact: ${CHART_FACT}`;
   if (isPre(v)) return `How exact: preflop frequencies come from self-play. They are noisy for single hands, so read 60% as "mostly".${d.ev ? " The preflop EVs are estimates from played-out hands." : ""}${many ? " More than two players are still in, and with three or more there is no proven best play after the flop: treat what happens later as judgement." : ""}${tell}`;
   return many ? "How exact: three or more players are in and nothing here is solved. Any advice is an estimate: say so once." : "How exact: nothing here is solved. Any advice is an estimate: say so once.";
 }
@@ -261,7 +264,7 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
     const back = r.draws.filter((x) => x.k === "backdoor").map((x) => x.text);
     out.push(`The hand is ${r.label}${back.length ? ", with a " + back.join(" and ") : ""}.`);
   }
-  if (cs && d.freq?.length) out.push(`${isHint(d) ? "Estimated" : "Solver"} play for ${d.proxy ? `${prettyAll(d.proxy)}, not the player's hand` : "this exact hand"}: ${d.freq.words ? mixSaid(opts, d.freq) : opts.map((n, i) => `${n} ${share(d.freq[i])}${d.ev ? ` (EV ${signed(d.ev[i])} bb)` : ""}`).join(", ")}.${d.freq.words ? "" : d.ev ? " EV is counted from this point on, with folding as 0." : d.marks ? " What each play is worth is not known on this flop." : " The preflop solver gives frequencies only, no EV."}`);
+  if (cs && d.freq?.length) out.push(`${isHint(d) ? "Estimated" : byChart(d) ? "The chart's" : "Solver"} play for ${d.proxy ? `${prettyAll(d.proxy)}, not the player's hand` : "this exact hand"}: ${d.freq.words ? mixSaid(opts, d.freq) : opts.map((n, i) => `${n} ${share(d.freq[i])}${d.ev ? ` (EV ${signed(d.ev[i])} bb)` : ""}`).join(", ")}.${d.freq.words ? "" : d.ev ? " EV is counted from this point on, with folding as 0." : d.marks ? " What each play is worth is not known on this flop." : " The preflop solver gives frequencies only, no EV."}`);
   if (cs && isPre(d.view) && d.view.seats[d.view.seat]?.reach?.[classOf(...cs)] < 0.02) out.push("The solver almost never gets here with this hand, so its frequencies here are a guess. Do not explain them as strategy.");
   const odd = cs && isPre(d.view) ? outOfOrder(d.view, classOf(...cs)) : null;
   if (odd !== null) out.push(`The chart contradicts itself here: ${className(classOf(...cs))} mostly ${d.freq[d.acts.findIndex((a) => a.t === "f")] > 0.5 ? "folds" : "plays"} and ${className(odd)}, ${betterThan(odd, classOf(...cs)) ? "a better" : "a worse"} hand, does the opposite. That is noise from training. Say that the answer for this hand is uncertain and do not call the player's choice a mistake.${around(d)}`);
@@ -512,7 +515,7 @@ const mainly = (v, names, ok = () => true) => {
 /** The word on one hand that contradicts its neighbours. */
 const CLEARLY = { raise: "Raising is clearly the better play.", fold: "Folding is clearly the better play.", call: "Calling is clearly the better play." };
 /** What our own measurement of this hand says, first in or in the big blind against one raise. Exact figures stay out: they are too rough to be quoted. */
-export const openFact = (o) => `${o.bb ? `Measured by itself, a call against a fold (this says nothing about a ${o.three ? "4" : "3"}-bet)` : "Measured by itself, first in"}: ${openSay(o) || (o.bb ? CLEARLY[o.side].replace("play", "of the two") : CLEARLY[o.side])}${needsPlay(o) ? " The call pays only with good play after the flop. Say so once." : ""}${o.turned ? ` ${turnedSay(o)} No share is known for the better play, so give none, and argue for the ${o.side}. If the player asks, say that the chart alone would ${o.from ? "3-bet" : "do the other thing"}.` : ""}`;
+export const openFact = (o) => `${o.bb ? `Measured by itself, a call against a fold (this says nothing about a ${o.three ? "4" : "3"}-bet)` : "Measured by itself, first in"}: ${o.apart ? `The usual play on our chart is a ${o.side}, but our own checks of this hand do not agree, so which of the two is better is not known.` : openSay(o) || (o.bb ? CLEARLY[o.side].replace("play", "of the two") : CLEARLY[o.side])}${needsPlay(o) ? " The call pays only with good play after the flop. Say so once." : ""}${o.turned ? ` ${turnedSay(o)} No share is known for the better play, so give none, and argue for the ${o.side}. If the player asks, say that the chart alone would ${o.from ? "3-bet" : "do the other thing"}.` : ""}`;
 const oddOne = (v, k) => {
   const o = v.measured?.[k];
   if (o) return { checked: openFact(o) };
@@ -553,9 +556,10 @@ const cardsOf = (k) => COMBOS.find((x) => classOf(...x) === k);
 async function askPreflop(line, { hand, players = 6, stack, stacks } = {}) {
   const { preflop, sizeNote } = await import("./engine.js");
   const how = stacks ? { stacks } : { players, ...(stack && { stack }) };
-  const v = await preflop(line, how);
+  const v = await inPlace(await preflop(line, how), line, { players, stack, stacks }); // first seats of a big table: TSolver's chart, and none after their open
   const names = SEATS[players] || v.seats.map((_, i) => "seat " + i);
   const said = v.log.map((l) => actSay(names[l.seat], l.a)).join(", ") || "nobody has acted yet";
+  if (v.noChart) return { action: said, pot: v.pot, ...(!v.over && { to_act: names[v.seat], to_call: v.toCall }), result: `${NO_CHART} Call any advice a judgement and give no range as if a chart said it.` };
   if (v.over || !v.grid) return { action: said, result: "Preflop is over after this line.", pot: v.pot, ranges: Object.fromEntries(v.seats.map((s, i) => [names[i], s]).filter(([, s]) => !s.folded).map(([n, s]) => [n, classRange(s.reach)])) };
   // A line nobody trained has empty cells: silence, not "never plays".
   if (!v.grid.some((q) => q)) return { action: said, to_act: names[v.seat], pot: v.pot, to_call: v.toCall, result: `The charts hold no answer for this line${players > 6 ? ` with ${players} players. With players: 6 there may be one: the same seat then has fewer players in front of it` : ""}. Call any advice a judgement.` };
@@ -566,19 +570,19 @@ async function askPreflop(line, { hand, players = 6, stack, stacks } = {}) {
   const out = { action: said, to_act: names[v.seat], pot: v.pot, to_call: v.toCall, whole_range_plays: byAction(opts, mix) };
   if (!v.known) out.note = "Part of this line is something the strategy never does, so ranges are rough.";
   else if (combos < 25) out.note = "This line is rare, so these frequencies are noisy.";
-  const notes = [out.note, await sizeNote(line, how).catch(() => "")];
-  if (players > 6) {
+  const notes = [v.nine && `${nineSay(v.nine)} ${NINE_TALK}`, v.standard?.graded ? CHART_FACT : chartSay(v), !v.standard && out.note, !v.standard && (await sizeNote(line, how).catch(() => ""))];
+  if (players > 6 && !v.nine && !v.standard) {
     const { BORROWED, borrowed } = await import("./seats.js");
     if (await borrowed(players, stack || 100).catch(() => true)) notes.push(BORROWED);
   }
   if (v.log.some((l) => l.a.t === "c" && l.seat > 1 && !v.log.slice(0, v.log.indexOf(l)).some((x) => isAggro(x.a)))) notes.push("The solver never limps from that seat, so the limper's range is the app's guess at a loose, passive player.");
   if (notes.some(Boolean)) out.note = notes.filter(Boolean).join(" ");
-  if (disorder(v) > ROUGH) out.note = [out.note, "This chart contradicts itself in many places, so call what it says about single hands uncertain."].filter(Boolean).join(" ");
+  if (!v.standard && disorder(v) > ROUGH) out.note = [out.note, "This chart contradicts itself in many places, so call what it says about single hands uncertain."].filter(Boolean).join(" ");
   if (hand) {
     const k = readClass(hand);
     out.hand = { hand: className(k), plays: v.grid[k] ? byAction(opts, v.grid[k]) : "no data", still_in_range: share(reach[k]), ...oddOne(v, k) };
   } else out.hands_by_main_action = mainly(v, opts);
-  if (off && !out.hand?.checked) out.not_graded = offNote(off);
+  if (off) out.not_graded = offNote(off); // also for a hand that was measured by itself: kindOff() knows which of those have a grade
   return out;
 }
 
@@ -588,6 +592,7 @@ export async function treeOf(d) {
   const [id, steps] = String(d.key || "").split("|");
   const { libraryIndex, openFlop } = await import("./tree.js");
   if (!(await libraryIndex()).some((x) => x.id === id)) throw new Error("This spot is not in the stored library, so what follows cannot be looked up.");
+  if (d.view?.charts) throw new Error("What follows here is from other charts than the stored flops, and is no longer open.");
   return { tree: await openFlop(id), steps: (steps || "").split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s)) };
 }
 

@@ -1,4 +1,5 @@
 // The skill test's rules, and its calibration on players of known strength: node --test trainer/test/skill/apart.test.mjs
+import "../core/late-on.mjs"; // the skill test is not offered before turns and rivers are graded again (skillShut in skill-card.js): looked at as it will be then
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readPool } from "./pool.mjs";

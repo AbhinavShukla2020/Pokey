@@ -4,10 +4,11 @@
 //   attachWorth(d) -> d with d.worth = [bb over folding per action] where it is known
 //   judged(d, i)   -> null | {fine, loss, slack}      worthWords(d, i) -> a sentence or two, or ""
 import { className, classOf } from "./cards.js";
-import { asSix, severalIn } from "./trust.js";
+import { asSix, severalIn, tsolverPre } from "./trust.js";
 import { unplayed } from "./close-opens.js";
 import { aloneOf } from "./model.js";
 import { againstSmallBlind, needsPlay, isCounted, loadBB, noPlay, recordOf, roughWorth, sizeless, solvedOf, threeBetOf, upWords } from "./bb-exact.js";
+import { standing } from "./tsolver.js";
 import { ask } from "./files.js";
 
 const kind = (a) => (a.t === "f" ? 0 : a.t === "c" ? 1 : 2);
@@ -17,7 +18,7 @@ const load = () => (data ??= ask(new URL("../data/defend.json", import.meta.url)
 const FROM = { UTG: 0, HJ: 1, CO: 2, BTN: 3 }; // not the small blind: its range is partly chance, and no value against it means anything
 
 export async function attachWorth(d) {
-  if (d.street || d.worth || !Array.isArray(d.line) || d.hero?.cards?.length !== 2) return d;
+  if (d.street || d.worth || tsolverPre() || !Array.isArray(d.line) || d.hero?.cards?.length !== 2) return d;
   // At seven and eight seats the same hand, once the first ones have folded (trust.js).
   const line = asSix(d.line, d.seats?.length);
   if (line?.length !== 5) return d;
@@ -47,6 +48,7 @@ function dear(d) {
 }
 /** The big blind where no grade can rest on the chart: sets d.unsure. Against the small blind's own raise: the chart is a rough guide there. */
 export function doubtSmallBlind(d) {
+  if (tsolverPre() && standing(d)?.at.graded) return d; // the chart it is graded by has no doubts of this kind
   if (!d.street && d.unsure === undefined && severalIn(d.line, d.seats?.length)) d.unsure = "several in";
   if (!d.street && d.unsure === undefined && aloneOf(d)) d.unsure = "alone";
   if (!d.street && d.unsure === undefined && againstSmallBlind(d.line, d.seats?.length, d.stackSize ?? Math.max(...d.seats.map((s) => s.stack + (s.bet || 0))))) d.unsure = "odd raiser";

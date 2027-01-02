@@ -20,8 +20,12 @@ const NO_MARK = /No mark does not mean right: about half of the big mistakes her
       p.on("pageerror", (e) => ok(false, at(e.stack || e.message)));
       const shot = async (n) => dir && p.screenshot({ path: `${dir}/marked-${n}-${engine}-${w}.png`, fullPage: true });
       const fits = async (n) => ok(await p.evaluate(() => {
+        // A word that explains itself has an unseen area of 44 px around it for the finger (learn.css). At the end of a line that reaches past the paragraph, so the words are measured without it, the page with it.
+        const page = document.documentElement.scrollWidth <= innerWidth;
+        const bare = document.head.appendChild(Object.assign(document.createElement("style"), { textContent: ".term::after{display:none}" }));
         const out = [...document.querySelectorAll(".tell,.tile,.combo,.pr-fb p,.pr-grade,.mw-nomark")].filter((e) => e.getClientRects().length && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1));
-        return document.documentElement.scrollWidth <= innerWidth && !out.length;
+        bare.remove();
+        return page && !out.length;
       }), at(`${n}: nothing sticks out`));
       await p.goto(url + "#practice");
       await p.waitForSelector(".pr-day");

@@ -65,8 +65,10 @@ async function main() {
       await shot("rougher");
       await p.click(".pr-rougher .btn.main");
     }
-    await answer(1);
-    ok((await hands("drill"))[0].n === 1 && !(await hands("drill"))[0].graded, `and deals them when asked, without a grade ${at}`);
+    // While the first turn is being solved on a slow machine a decision before the flop fills the wait, and has its grade.
+    const turns = () => p.evaluate(async () => (await import("/js/store.js")).all("sessions").filter((s) => s.mode === "drill").flatMap((s) => s.hands).filter((a) => a.s === 2).map((a) => a.g));
+    for (let i = 0; i < 12 && !(await turns()).length; i++) i && (await p.keyboard.press("Space")), await answer(1);
+    ok((await turns()).length === 1 && (await turns())[0] === "unsure", `and deals them when asked, without a grade ${at}`);
 
     // One that is partly reliable deals that part, with a way to the rest.
     await play({ spec: { name: "Flop bets", street: "flop", facing: "bet" } });

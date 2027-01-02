@@ -1,4 +1,5 @@
 // Practice: pick a drill, then answer spot after spot with the solver's view of each choice.
+import { CHART_SAY, byChart } from "./tsolver.js";
 import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, troubleSay, uid } from "./util.js";
 import { without } from "./join.js";
 import { CLASS, classOf, className, combo, name, pretty } from "./cards.js";
@@ -20,7 +21,7 @@ import { worded } from "./beginner-words.js";
 import { explainWords, stepPanel, stepWatch } from "./beginner-view.js";
 import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, averaged, evOf, evOfRun, flatten } from "./leaks.js";
-import { noLonger } from "./guessed-answers.js";
+import { dealsAgain, noLonger } from "./guessed-answers.js";
 import { recountNote } from "./recount.js";
 import { turnParts } from "./why-parts.js";
 import { quickOnes, stillSolving } from "./study-line.js";
@@ -742,7 +743,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   const value = (x) => Math.max(...x.all.map((j) => d.ev[j]));
   const rival = !g.close ? null : groups.filter((x) => x !== mine).sort((x, y) => (d.ev ? value(y) - value(x) : share(y) - share(x)))[0];
   // The share is that of betting or raising, whatever the size. Where a size was picked and the tiles show how that one does, the words say so.
-  const does = kinds && !simple && isAggro(d.acts[i]) && share(mine) - d.freq[i] >= 0.01 ? `The solver ${d.acts[i].t === "b" ? "bets" : "raises"} ${pct(share(mine))} of the time, in several sizes` : `The solver does this ${pct(share(mine))} of the time`;
+  const does = kinds && !simple && isAggro(d.acts[i]) && share(mine) - d.freq[i] >= 0.01 ? `The solver ${d.acts[i].t === "b" ? "bets" : "raises"} ${pct(share(mine))} of the time, in several sizes` : `${byChart(d) ? "The chart" : "The solver"} does this ${pct(share(mine))} of the time`;
   // The play is right and its size has no verdict: then it is the play that is told of, and never that this size earns as much as another.
   const played = !kinds && g.size?.mark === "unsure" && sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === kindOf(d.acts[i])));
   const open = played !== false && `The solver ${d.acts[i].t === "b" ? "bets" : "raises"} ${pct(played)} of the time${d.freq[i] < 0.5 * played ? ", mostly in another size" : ""}`;
@@ -750,7 +751,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   const least = kinds && !simple && d.ev && g.loss > 0 && Math.max(...d.ev) - d.ev[i] >= g.loss + 0.02;
   const cost = d.marks ? (counts(g) ? MARK_SAY : NO_MARK) : open && counts(g) && !g.tied && !g.close ? open : checked(d.freq, i) && !g.tied && counts(g) ? certainty(d) : g.tied && (openRaise(d, i) || unmeasured(d, i) || threeBetOf(d, i)) ? "" /* the reason below says what was not measured */ : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? (g.near !== undefined ? `${g.near < 0.005 ? "A hair" : value2(g.near)} behind: does not count` : `${g.led || (g.again && reasonsOf(d, i, { simple }).plain?.text.includes(AGAIN)) ? "This" : unsureSay(g, value2)} does not count for or against you` /* the reason below begins with why */) : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
     : g.loss === null ? g.score === 100 ? does
-      : share(mine) < 0.005 ? `${cap(word(mine))} is almost never the solver's play` : `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`
+      : share(mine) < 0.005 ? `${cap(word(mine))} is almost never ${byChart(d) ? "the chart's" : "the solver's"} play` : `${cap(word(mine))} is ${byChart(d) ? "the chart's" : "the solver's"} play ${pct(share(mine))} of the time`
     : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : does
     : g.score === 100 ? (g.share < slight(d) ? `Too close to matter: ${value2(g.loss)}` : (d.freq[i] >= 0.5 ? does : `${does}, worth ${value2(g.loss)} less`))
     : `Costs ${least ? "at least " : never(d.freq[i]) ? "about " : ""}${value2(g.loss)}${g.loss > d.pot ? "" : `, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`}`;
@@ -825,7 +826,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     // Once a visit for each reason: the player asked for a bigger table than this pot can be dealt at. Said after the answer, for before it the table needs the room.
     d.seats?.length === 6 && wantedSeats() > 6 && (sixSaid[!!d.multi] ??= d) === d && h("p.soft.pr-exact.pr-six", `${d.multi ? "Pots with three or more players" : "Spots like this one"} are dealt six-handed for now, not at a table of ${wantedSeats()} like yours.`),
     !fresh && fold("about", "About these numbers", h("div.pr-about",
-      !d.street && !fresh && bigOpen(d),
+      byChart(d) ? h("p.soft.pr-exact", CHART_SAY) : !d.street && !fresh && bigOpen(d),
       !d.street && !fresh && h("p.soft.pr-exact", "The preflop charts come from self-play. They are rough for borderline hands and rare lines, so read 60% as mostly."),
       !fresh && d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(Math.max(d.exploit, 0.001), 1)} of the pot for these bet sizes, on average. ${d.street > 1 && wrongLine(d) > margin(d) ? `One hand can be off by more, and other ranges or more bet sizes can change an answer. So a play the solver seldom makes is called wrong only from ${pct(wrongLine(d), 0)} of the pot` : `One hand can be off by more, so a gap under ${pct(wrongLine(d), 1)} of the pot is not held against you`}.`))));
   lay();
@@ -1650,7 +1651,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   }
   /** The missed idea whose turn it is, or null. */
   function soonDue() {
-    if ((length && count >= length) || count < rested) return null;
+    if ((length && count >= length) || count < rested || now?.e?.d.begins) return null; // between the two hands of a pair nothing comes: the second one speaks of the last
     const i = back2.findIndex((x) => x.d && x.due <= count && (!choosable() || suits(x.d)) && (mode !== "endless" || fits(x.d.street)));
     if (i < 0) return null;
     const x = back2[i];
@@ -2426,7 +2427,7 @@ export async function show(el, opts = {}) {
   else if (opts.mode === "daily10") daily10(el, exit);
   else if (opts.mode === "challenge") challenge(el, exit, opts.code);
   else if (opts.resume && leftOpen()) start(el, { ...leftOpen(), exit });
-  else if (opts.spot && noLonger(opts.spot)) {
+  else if (opts.spot && !dealsAgain(opts.spot)) {
     picker(el);
     toast("Spots like this one are not graded any more, so Practice does not deal them. You can look at it in Study.");
   } else if (opts.spot) {

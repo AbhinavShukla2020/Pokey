@@ -77,8 +77,7 @@ test("nothing that chooses for the player deals such a flop, and every kind of f
 });
 test("asked for by name such a flop is not dealt and says why; the page says it once for a session at the table", async () => {
   for (const hero of ["UTG", "HJ", "CO"]) {
-    const d = D.customDrill({ name: "x", street: "flop", pot: ["raised"], hero: [hero], villain: ["BB"] }, null, { everything: true });
-    await assert.rejects(d.make({}), (e) => e.message === M.SHUT_SAY);
+    assert.throws(() => D.customDrill({ name: "x", street: "flop", pot: ["raised"], hero: [hero], villain: ["BB"] }, null, { everything: true }), /^Error: Closed for now\. On these flops our answers have not passed our checks/); // said as soon as the drill is made
   }
   assert.match(R.leftSay({ ungraded: 5, rough: 2 }), /only a rough guide\. After it, turns, rivers and many flops get no grade while we check those again\.$/);
 });

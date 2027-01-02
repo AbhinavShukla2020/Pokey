@@ -4,7 +4,7 @@ import { h, fill, ago, pct, pick } from "./util.js";
 import { prettyAll, name } from "./cards.js";
 import { STREETS, actLabel, readAct } from "./model.js";
 import { cardRow } from "./table.js";
-import { noLonger } from "./guessed-answers.js";
+import { dealsAgain } from "./guessed-answers.js";
 import { libraryIndex } from "./tree.js";
 import { stopSolve } from "./engine.js";
 import { plain } from "./study-kit.js";
@@ -76,7 +76,7 @@ async function example(a, ctx, env) {
   const row = (r) => {
     const act = h("span.tv-act.num", x.hidden ? h("button.tv-peek", { type: "button", onclick: () => fill(act, r.act) }, "Show the answer") : r.act);
     return h("li", small(r.cards), h("div.tv-names", r.mine ? h("b", "Your hand") : r.made ? h("b", r.made[0].toUpperCase() + r.made.slice(1)) : null, act),
-      !r.mine && there(r.at) && !noLonger(r.at) && h("button.btn.small.tv-go", { type: "button", "aria-label": `Try ${prettyAll(r.cards)}`, onclick: () => env.go("practice", { spot: r.at }) }, "Try it"));
+      !r.mine && there(r.at) && dealsAgain(r.at) && h("button.btn.small.tv-go", { type: "button", "aria-label": `Try ${prettyAll(r.cards)}`, onclick: () => env.go("practice", { spot: r.at }) }, "Try it"));
   };
   return {
     say: `Example, "${x.title}" (${x.sub}${x.board.length ? ", board " + prettyAll(x.board) : ""}): ${x.rows.map((r) => `${r.mine ? "the player's own " : ""}${prettyAll(r.cards)}${r.made ? ` (${r.made})` : ""}: ${r.act}`).join("; ")}.${x.hidden ? " The answer is hidden until the player asks for it, so do not give it away." : ""}`,

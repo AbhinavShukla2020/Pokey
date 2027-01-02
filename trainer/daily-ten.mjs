@@ -8,13 +8,18 @@
 //                                            and rivers of these days give way to flops. Only for days nobody can have played yet. Do not simply keep the smallest: those are mostly calls and
 //                                            folds facing a bet, so choose such that kinds, pots, right plays and hard hands stay in their shares
 //
+// TSOLVER=on: by TSolver's chart before the flop (trust.js), for the days from its switch on. DAYS=<folder>: another folder than web/data/day, to get them ready beforehand.
+//
 // A day that is on the site is not changed: somebody may have played it. Days more than a week old are removed. What a hand may be is asked of the app's own code (challenge-deal.js).
 // Turns and rivers are solved to half the distance the app goes to, then again to a fifth, and a hand is taken only when both give it the same grades. The first of the two goes into the file, in
 // the form of late-ready.js, so that nothing is solved on the player's device.
 import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { install, nested, rng, stopWorkers, workers } from "./test/core/shim.mjs";
 
 globalThis.pokeyAllSpots = false;
+if (process.env.TSOLVER === "on") globalThis.pokeyTsolver = "on";
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 install({ library: "bare" });
 nested.cores = 2;
@@ -30,7 +35,7 @@ const { day, sum } = await import("./web/js/util.js");
 const { preflop } = await import("./web/js/engine.js");
 const { CLASS, className, combo } = await import("./web/js/cards.js");
 
-const DIR = new URL("./web/data/day/", import.meta.url);
+const DIR = process.env.DAYS ? pathToFileURL(`${path.resolve(process.env.DAYS)}/`) : new URL("./web/data/day/", import.meta.url);
 const at = (d) => new URL(`${d}.json`, DIR);
 const after = (d, n) => { const [y, m, x] = d.split("-").map(Number); return day(new Date(y, m - 1, x + n, 12).getTime()); };
 const read = (d) => JSON.parse(fs.readFileSync(at(d), "utf8"));

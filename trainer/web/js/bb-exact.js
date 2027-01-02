@@ -31,7 +31,9 @@
 import { className, classOf } from "./cards.js";
 import { readPreKey } from "./model.js";
 import { doubted, isApart } from "./apart.js";
-import { asSix, otherSize, threesOn, usualRaise } from "./trust.js";
+import { asSix, otherSize, threesOn, tsolverPre, usualRaise } from "./trust.js";
+import { ownOpen } from "./close-opens.js";
+import { standing } from "./tsolver.js";
 import { ask } from "./files.js";
 
 export const TIED = 0.02; // bb: below this no side is called better
@@ -127,7 +129,7 @@ const loadBlind = () => (asked ??= ask(new URL("../data/bb-exact.json", import.m
   .catch(() => ((asked = undefined), (list = null))));
 
 /** Is the hand of class `k` left out at this decision: on the list of apart.js, or by our own count against our chart? */
-export const isOut = (line, players, k, stacks = [100]) => isApart(line, players, k) || countedOut(line, players, k, stacks);
+export const isOut = (line, players, k, stacks = [100]) => !tsolverPre() && (isApart(line, players, k) || countedOut(line, players, k, stacks));
 function countedOut(line, players, k, stacks) {
   const x = globalThis.pokeyApart === "in" ? null : raiserOf(line, players, stacks);
   return !!x?.size.out[x.seat][k];
@@ -159,11 +161,18 @@ export function againstSmallBlind(line, players, stack) {
   return l?.length === 5 && stack === 100 && l.slice(0, 4).every((t) => t === "f") && /^r/.test(l[4]);
 }
 export function recordOf(q) {
+  return tsolverPre() ? null : ownRecord(q); // another chart is the standard: what ours are worth against a fold is asked by model.js alone (ownRecord)
+}
+/** The same whatever the standard. */
+export function ownRecord(q) {
   const { seat, size, k, out } = placeOf(q) ?? {};
   return seat ? (out ? doubted(size.by[seat][k]) : size.by[seat][k]) : null;
 }
+/** What our own solved pots say: {kind, value} of the play held against a fold. */
+export const ownValue = (q) => { const o = ownRecord(q) ?? ownOpen(q); return o && { kind: o.bb ? "call" : "raise", value: o.value }; };
 /** Only for the size that was counted, and where nothing better is known (values for every action); `opened`: the player made another one. */
 export function threeBetOf(q, i) {
+  if (tsolverPre()) return null;
   const { seat, size, k } = upPlace(q, i) ?? {};
   return seat ? size.ups[seat][k] : null;
 }
@@ -188,6 +197,11 @@ export function levelOf(q) {
   return t.behind.any ? hangs("A call", "a 3-bet") : t.leads ? hangs("A 3-bet", "a call") : t.pays ? "A 3-bet is better than a call here only if you also play well against a 4-bet, so neither is wrong." : "A 3-bet and a call are too close to tell apart here, so neither is wrong.";
 }
 export function mayDeal(q) {
+  if (tsolverPre()) { // a question has a right play and a wrong one
+    const x = standing(q);
+    const l = x ? x.at.kinds.map((kind) => x.at.mark(x.k, kind, ownValue(q)).v) : [];
+    return l.includes(1) && l.includes(-1);
+  }
   const at = readPreKey(q?.key ?? q?.k);
   const line = Array.isArray(q?.line) ? q.line : at?.line;
   const cards = q?.hero?.cards ?? q?.c;

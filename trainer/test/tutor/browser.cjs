@@ -26,6 +26,7 @@ const shots = process.argv[2];
     p.on("pageerror", (e) => p.bad.push(String(e)));
     if (stub !== "real") await p.route("**/js/drills.js", (r) => r.fulfill({ contentType: "text/javascript", body: standIn(stub || "") }));
     await p.route("**/js/practice.js", (r) => r.fulfill({ contentType: "text/javascript", body: "export const show = (el, o) => { window.started = o; el.textContent = 'practice'; };" }));
+    await p.addInitScript(() => (globalThis.pokeyLate = globalThis.pokeyOpeners = globalThis.pokeyThrees = "on")); // the made-up results are on a flop of a 4-bet pot, which is closed (trust.js)
     if (claude) await p.addInitScript(fakeClaude, claude);
     await p.addInitScript((d) => {
       if (sessionStorage.done) return;
@@ -52,7 +53,7 @@ const shots = process.argv[2];
     } else {
       const line = ["f", "f", "f", "r2.5", "f"];
       const { preflop } = await import("/js/engine.js");
-      decision = preflopDecision(await preflop(line, { players: 6 }), line, parse("Ah5h"), { title: "BB facing a BTN raise", drill: "btn-rfi" });
+      decision = preflopDecision(await preflop(line, { players: 6 }), line, parse("Ah8h"), { title: "BB facing a BTN raise", drill: "btn-rfi" });
     }
     window.ctx = { kind: "decision", decision, chosen: 0 };
     (await import("/js/tutor.js")).openTutor(window.ctx);
@@ -105,7 +106,7 @@ const shots = process.argv[2];
     const saved = await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("pokey:chats")).map((k) => JSON.parse(localStorage[k])));
     assert.equal(saved.length, 1);
     assert.equal(saved[0].turns.length, 4);
-    assert.equal(saved[0].attempt.g, "blunder"); // A5s against the button: a fold gives up 0.56 bb (data/bb-exact.json)
+    assert.equal(saved[0].attempt.g, "blunder"); // A8s against the button: a fold gives up 0.59 bb (data/bb-exact.json)
     // Reload, find it again, go on.
     await p.reload();
     await p.evaluate(async () => (await import("/js/tutor.js")).openChats());
@@ -298,9 +299,9 @@ const shots = process.argv[2];
     await p.click("text=Ask about this hand");
     await p.waitForSelector(".tutor:not([hidden]) .tchips button");
     await p.shot("progress-tutor");
-    // 40 hands later there is a new report to write, and it knows about the last one.
+    // 40 hands that count later (not every one does: some hands first in have no grade) there is a new report to write, and it knows about the last one.
     await p.keyboard.press("Escape");
-    await p.evaluate(async (more) => (await import("/js/store.js")).put("sessions", "more", { start: Date.now(), hands: more }), Object.values(sessions()).flatMap((s) => s.hands).slice(0, 45));
+    await p.evaluate(async (more) => (await import("/js/store.js")).put("sessions", "more", { start: Date.now(), hands: more }), Object.values(sessions()).flatMap((s) => s.hands).slice(0, 90));
     await p.click("text=Write a new report");
     await p.waitForFunction(() => window.fakeLog.length === 2);
     assert.match(await p.evaluate(() => window.fakeLog[1].turns[0].content), /Previous report, from/);

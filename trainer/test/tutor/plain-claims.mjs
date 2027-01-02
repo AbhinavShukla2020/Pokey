@@ -1140,7 +1140,8 @@ const tally = (t, l) => { const [a, b] = [W(l.filter(([c]) => t.wins.get(c) > 0.
 /** "Mostly" is more than half of the time, and nothing less. */
 const mostlySaid = (text, t) => !/mostly/.test(text) || t.share(t.does) > 0.5;
 /** The player did `was`, and the chart hardly ever does. */
-const off = (t, d, i, was) => kind(d.acts[i]) === was && t.does !== was && t.share(was) < 0.105;
+const off = (t, d, i, was) => kind(d.acts[i]) === was && t.does !== was && t.share(was) < 0.105 && !rightPre(d, i); // never against a play that is graded right
+const rightPre = (d, i) => ((g) => model.counts(g) && g.score === 100)(model.grade(d, i));
 const DID = { limps: (t) => !t.raised, raises: (t) => t.raises === 1, reraises: (t) => t.raises > 1 };
 /** The player did `was`, the solver's play is one of `best`, and the choice is graded a mistake. */
 const wrongPre = (t, d, i, was, best) => kind(d.acts[i]) === was && best.includes(kind(d.acts[model.mainOf(d)])) && ((g) => model.counts(g) && g.score < 100)(model.grade(d, i));
@@ -1197,7 +1198,7 @@ export const PRE = [
   ["plain slip: part of the mix", /^(Folding|Calling|Raising|Checking) is fine now and then, but mostly this hand (fold|call|raise|check)s\.$/, (m, t, d, i) => { const k = G[m[1].toLowerCase()]; return kind(d.acts[i]) === k && t.share(k) > 0.095 && t.share(k) < 0.305 && t.share(t.does) > 0.59 && t.does === { fold: "f", call: "c", raise: "r", check: "x" }[m[2]] && k !== t.does; }],
   ["plain: on the edge", /^This hand is on the edge, and our chart plays it more than one way\.$/, (m, t, d) => t.share(t.does) < 0.505 && !foldWrong(d)],
   ["plain: more than one way, and no fold", /^Our chart plays this hand in more than one way, but a fold is a mistake\.$/, (m, t, d) => t.share(t.does) < 0.505 && foldWrong(d)],
-  ["plain slip: more than one way", /^(Folding|Calling|Raising|Checking) is no mistake, though the chart (folds|calls|raises|checks) this hand more often\.$/, (m, t, d, i) => { const k = G[m[1].toLowerCase()]; const often = (x) => sum(d.freq.filter((_, j) => kind(d.acts[j]) === x)); return kind(d.acts[i]) === k && k !== t.does && G[{ folds: "folding", calls: "calling", raises: "raising", checks: "checking" }[m[2]]] === t.does && often(k) >= 0.095 && (often(k) > 0.295 || often(t.does) < 0.61) && often(t.does) > often(k); }],
+  ["plain slip: more than one way", /^(Folding|Calling|Raising|Checking) is no mistake, though the chart (?:(nearly always) (folds|calls|raises|checks) this hand|(folds|calls|raises|checks) this hand more often)\.$/, (m, t, d, i) => { const k = G[m[1].toLowerCase()]; const often = (x) => sum(d.freq.filter((_, j) => kind(d.acts[j]) === x)); return kind(d.acts[i]) === k && k !== t.does && G[{ folds: "folding", calls: "calling", raises: "raising", checks: "checking" }[m[3] || m[4]]] === t.does && (rightPre(d, i) || (often(k) >= 0.095 && (often(k) > 0.295 || often(t.does) < 0.61))) && (!m[2] || often(t.does) > 0.895) && often(t.does) > often(k); }],
   // What may have been behind the player's choice, as an "if" (thoughtPre() in plain.js).
   ["plain thought, pre: a card that is outkicked", /^If you called because (\S+) looks (?:strong|good enough): when (\S+) has an? (\S+) or an? (\S+) too, the other card is usually better than yours\.$/, (m, t, d, i) => wrongPre(t, d, i, "c", "f") && isHand(m[1], d) && m[2] === t.foe && outkicked(t.theirs, d, [m[3], m[4]])],
   ["plain thought, pre: a price that is not there", /^If you called because the price is good: you win (.*), and this price needs (.*)\.$/, (m, t, d, i) => wrongPre(t, d, i, "c", "f") && t.equity < t.need && oftenSaid(m[1], t.equity) && oftenSaid(m[2], t.need)],
@@ -1685,6 +1686,13 @@ function run(rules, text, ...how) {
   if (does) return { kind: "plain: what our chart does without a grade", ok: !how[1].street && isHand(does[2], how[1]) && does[1].startsWith(model.kindOf(how[1].acts[model.mainOf(how[1])])) && !how[1].acts.some((_, i) => model.counts(model.grade(how[1], i))), text };
   if (ALONE.test(text)) return { kind: "plain: a grade that rests on our chart alone", ok: aloneIs(text, how[1]), text };
   if (SINCE.test(text) || text === "So nothing is graded here.") return { kind: "plain: nothing is graded before the flop", ok: !how[1].street && (!SINCE.test(text) || sinceIs(text, how[1])) && !how[1].acts.some((_, i) => model.counts(model.grade(how[1], i))), text };
+  const rare = /^Not sure: our chart hardly ever (fold|call|raise)s this hand here, but nothing shows that it is wrong, so it does not count\.$/.exec(text);
+  if (rare) {
+    const [d, i] = [how[1], how.at(-1)];
+    const row = d.view?.chart?.[C.classOf(...d.hero.cards)] || d.freq;
+    const share = row.reduce((n, x, j) => n + (model.kindOf(d.acts[j]) === rare[1] ? x || 0 : 0), 0);
+    return { kind: "plain: a play that our chart does not make", ok: !d.street && rare[1] === model.kindOf(d.acts[i]) && share < 0.03 && !model.counts(model.grade(d, i)), text };
+  }
   if (/^Not sure: our chart /.test(text)) {
     // [the play, the one ahead], held against the lists themselves: the value is that of a call, first in of a raise, over a fold.
     const [d, i] = [how[1], how.at(-1)];

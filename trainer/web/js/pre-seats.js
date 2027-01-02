@@ -12,9 +12,10 @@ import { CLASS, COMBOS, className, classSize } from "./cards.js";
 import { SEATS, isAggro } from "./model.js";
 import { equity, preflop } from "./engine.js";
 import { eitherWay, unsure as notSure } from "./close-opens.js";
+import { CHART_SAY, eitherAt } from "./tsolver.js";
 import { rangeText } from "./rangepicker.js";
 import { ROWS, runsOf } from "./opening.js";
-import { CHECKED_RAISES } from "./trust.js";
+import { CHECKED_RAISES, tsolverPre } from "./trust.js";
 import { wantedSeats } from "./seats.js";
 import { rangeGrid } from "./grid.js";
 import { amount, bringUp, drillLink, seg, tutorLink } from "./study-kit.js";
@@ -39,6 +40,7 @@ export function fourSeats(what, n, names, to = 2.5, ask = preflop) {
     const does = pf.grid.map((q, k) => {
       const o = pf.measured?.[k];
       const ups = pf.acts.reduce((t, a, j) => t + (isAggro(a) ? q[j] : 0), 0);
+      if (eitherAt(pf, k)) return "either";
       if (what === "open") {
         if (o && eitherWay(o)) return "either";
         if (o && notSure(o)) return "unsure";
@@ -112,7 +114,7 @@ export function seatSays(l, what) {
   const verb = what === "open" ? "raise" : "play";
   if (grow[2] <= LINE.fewer && grow[2] < grow[0] && grow[2] < grow[1]) out.push({ id: "offsuit", head: "Offsuit hands change the most", text: `${what === "open" ? `From ${seatSay(a)}` : `Against ${seatSay(a)}`} you ${verb} ${grow[2] < 0.29 ? "about a quarter or less" : grow[2] < 0.42 ? "about a third" : "about half"} of the offsuit hands that you ${verb} ${what === "open" ? "from" : "against"} the button. They seldom make a straight or a flush. Mostly they make one pair, and against stronger hands that pair is second best more often.` });
   const odd = all.filter((k) => bandOf(l, k).odd);
-  if (odd.length) out.push({ id: "odd", head: `Nothing to learn from ${odd.length === 1 ? "one hand" : `${NUM[odd.length] || odd.length} hands`}`, text: `${odd.map(className).join(", ")}: our answers go back and forth from seat to seat. A real rule would not, so take ${odd.length === 1 ? "it" : "them"} as not settled.` });
+  if (odd.length) out.push({ id: "odd", head: `Nothing to learn from ${odd.length === 1 ? "one hand" : `${NUM[odd.length] || odd.length} hands`}`, text: `${odd.map(className).join(", ")}: ${tsolverPre() ? "the chart's" : "our"} answers go back and forth from seat to seat. A real rule would not, so take ${odd.length === 1 ? "it" : "them"} as not settled.` });
   return out;
 }
 /** 0.27 -> "a little more than one time in four". */
@@ -133,7 +135,7 @@ export function handSays(l, k, what, wins) {
   const d = l.map((s) => s.does[k]);
   const at = (i) => (what === "open" ? `from ${seatSay(l[i])}` : `against ${seatSay(l[i])}`);
   const it = what === "open" ? "a raise" : "played on";
-  if (b.odd) return [{ id: "odd", text: `Our answers for ${name} go back and forth from seat to seat. A real rule would not, so there is nothing to learn from it here.` }];
+  if (b.odd) return [{ id: "odd", text: `${tsolverPre() ? "The chart's" : "Our"} answers for ${name} go back and forth from seat to seat. A real rule would not, so there is nothing to learn from it here.` }];
   if (b.from < 0) return [{ id: "never", text: b.soft ? `${name} is never clearly ${it}. Where it is not a fold, ${b.soft === "either" ? "folding is as good" : "which is better is not known"}.` : `${name} is a fold ${what === "open" ? "from all four seats" : "against all four"}.` }];
   const gap = gaps(l, k);
   const but = gap.length ? `, though not clearly ${what === "open" ? "from" : "against"} ${gap.map((i) => seatSay(l[i])).join(" and ")}` : "";
@@ -158,7 +160,7 @@ const doing = (s, k, what) => (what === "bb" && s.does[k] === "raise" ? "3-bet" 
 
 export async function show(el, opt, ctx) {
   const what = (opt.seats = opt.seats === "bb" ? "bb" : "open");
-  opt.to = CHECKED_RAISES.includes(opt.to) ? opt.to : 2.5;
+  opt.to = CHECKED_RAISES.includes(opt.to) && !tsolverPre() ? opt.to : 2.5;
   const n = wantedSeats();
   const names = SEATS[n];
   let gone = false;
@@ -207,7 +209,8 @@ export async function show(el, opt, ctx) {
   drawKey();
   tell();
   fill(el, h("div.ps",
-    h("div.ps-top", seg([["open", "First in"], ["bb", "In the big blind"]], what, (v) => again({ seats: v }), "Which decision"), what === "bb" && h("label.ps-size", h("span.soft", "They raise to"), seg(CHECKED_RAISES.map((x) => [x, amount(x)]), opt.to, (v) => again({ to: v }), "Size of the raise"))),
+    h("div.ps-top", seg([["open", "First in"], ["bb", "In the big blind"]], what, (v) => again({ seats: v }), "Which decision"), what === "bb" && !tsolverPre() && h("label.ps-size", h("span.soft", "They raise to"), seg(CHECKED_RAISES.map((x) => [x, amount(x)]), opt.to, (v) => again({ to: v }), "Size of the raise"))),
+    tsolverPre() && h("p.notice.whose", CHART_SAY),
     h("p.ps-lead", what === "open" ? "Everybody before you has folded. From which seat on is each hand a raise?" : "One player raised and everybody else folded. Against whom do you play each hand, by a call or a 3-bet?"),
     h("div.ps-main", h("section.ps-chart", key, grid, h("p.soft.small.ps-grey", h("span", h("i"), "Not clear from any seat"), says.some((s) => s.id === "odd") && h("span", h("i.odd"), "Not settled"), h("span", "Dark: fold"))),
       h("div.ps-side", read, h("ul.ps-says", says.map((s) => h("li", { "data-id": s.id }, h("h4", s.head), h("p", s.text)))), h("div.wrap", tutorLink(facts), drillLink(spec, "Practise this"), h("button.btn.small", { type: "button", onclick: () => ctx.open("preflop", { mine: true, what, to: opt.to }) }, "Paint your own")))),

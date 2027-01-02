@@ -51,7 +51,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(true, "and the list is what comes back then");
 
   await go(p, "learn", { lesson: "odds" }).catch(() => {});
-  await p.waitForFunction(() => location.hash === "#learn");
+  await p.waitForFunction(() => location.hash === "#learn" && history.state?.page); // the lesson is there, later on a busy machine
   await p.waitForTimeout(300);
   const page = await p.evaluate(() => history.state?.page);
   p = await again(c, p);

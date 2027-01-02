@@ -119,7 +119,7 @@ test("a flop solved here deals decisions, is replayed and played on", { timeout:
 test("specs after the flop: any two seats, boards and stacks, and what is not there", () => {
   const ok = (s) => D.validateSpec({ name: "x", street: "flop", ...s });
   assert.match(ok({ hero: ["HJ"], villain: ["BB"], texture: ["monotone"], stacks: [60] }).error, /No flop like that is solved yet/);
-  assert.deepEqual(ok({ pot: ["4bet"], hero: ["BTN"], villain: ["BB"] }).spec.hero, ["BTN"]);
+  assert.deepEqual(ok({ pot: ["4bet"], hero: ["CO"], villain: ["BTN"] }).spec.hero, ["CO"]);
   assert.equal(ok({ stacks: [100] }).spec.stacks, undefined);
   assert.match(ok({ stacks: [10] }).error, /between 20 and 200/);
   assert.match(ok({ hero: ["SB"], villain: ["UTG"], pot: ["limped"] }).error, /no pot like that/);
