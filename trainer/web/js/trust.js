@@ -138,7 +138,7 @@ const BY_TSOLVER = { open: 0.65, "vs-open": 0.1 };
 export const weightOf = (d) => (tsolverPre() && BY_TSOLVER[d.id]) || d.weight || 0.5;
 
 /** Are the questions on flops chosen by what habits get wrong (choose-flop.js)? Tests set `pokeyFlopChoice` to "on". */
-export const FLOP_CHOICE = "off";
+export const FLOP_CHOICE = "on";
 export const flopChoice = () => (globalThis.pokeyFlopChoice ?? FLOP_CHOICE) === "on";
 
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */

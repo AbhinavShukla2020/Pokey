@@ -64,3 +64,46 @@ test("a habit that got through too often lately meets the hands it gets wrong", 
   const easy = Array.from({ length: 20 }, (_, i) => (i % 2 ? "top:r1x0" : "pair:r0x1")); // whoever bets top pair and checks the rest had all of these right
   assert.ok(share(easy) > 3 * share([]), `${share(easy)} ${share([])}`);
 });
+
+test("Hard: only hard hands and ones the plain play gets right, no small pot, and it ends with a word instead of easy hands; asked for, they come again", { timeout: 200000 }, async () => {
+  await D.listsIn;
+  globalThis.pokeyFlopChoice = "on";
+  let seed = 9;
+  const was = Math.random;
+  Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  try {
+    const avoid = [];
+    const pots = new Set();
+    let end = null;
+    for (let i = 0; i < 700 && !end; i++) {
+      const d = await D.drill("4bet-pots").make({ stored: true, wide: false, level: 2, hard: true, avoid: new Set(avoid), flops: [] }).catch((e) => void (end = e));
+      if (!d) break;
+      assert.ok(d.look.hard || (d.look.twin && d.look.plain), d.sig);
+      assert.ok(!avoid.includes(d.sig) && !d.before);
+      avoid.push(d.sig);
+    }
+    assert.ok(avoid.length > 60 && end?.spent && end.again && /one simple habit/.test(end.message), `${avoid.length} ${end?.message}`);
+    let old = 0;
+    for (let i = 0; i < 60; i++) {
+      const d = await D.drill("4bet-pots").make({ stored: true, wide: false, level: 2, hard: true, back: true, avoid: new Set(avoid), flops: [] });
+      assert.ok(d.round, "said that they come round");
+      assert.equal(!!d.before, avoid.includes(d.sig), "and which one, after the answer");
+      assert.ok(!avoid.slice(-60).includes(d.sig));
+      old += !!d.before;
+      if (avoid.includes(d.sig)) avoid.splice(avoid.indexOf(d.sig), 1);
+      avoid.push(d.sig);
+    }
+    assert.ok(old > 20, `${old} came again`);
+    for (let i = 0; i < 150; i++) pots.add((await D.drill("3bet-pots").make({ stored: true, wide: false, level: 2, hard: true, avoid: new Set(), flops: [] })).entry.match);
+    assert.deepEqual([...pots].sort(), ["btn-bb3", "btn-sb3", "co-bb3"]);
+  } finally {
+    Math.random = was;
+    delete globalThis.pokeyFlopChoice;
+  }
+});
+
+test("a lucky run of a habit is no end: only where hands that fool it were looked for and not found", () => {
+  const easy = Array.from({ length: 40 }, (_, i) => (i % 2 ? "top:r1x0" : "pair:r0x1"));
+  const tries = (gone) => Array.from({ length: 30 }, (_, i) => +(i >= gone));
+  assert.ok(F.getsThrough(easy, tries(15), 0.45) && !F.getsThrough(easy, tries(2), 0.45) && !F.getsThrough(easy.slice(0, 20), tries(15), 0.45));
+});

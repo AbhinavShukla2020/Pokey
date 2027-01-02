@@ -50,7 +50,7 @@ export function rightBy(t) {
   return HABITS[x.facing ? "facing" : "own"].map((h) => x.marks[h.play(x)] ?? null);
 }
 /** How often a habit may be right at the most, by level, and how the questions are weighed for it (weigh). Level 2, 3 and Hard. */
-export const AIMS = [{ most: 0.52, easy: 0.2 }, { most: 0.49, lure: 1.1, easy: 0.2 }, { most: 0.45, lure: 1.25, easy: 0.12 }];
+export const AIMS = [{ most: 0.52, easy: 0.2, few: 10 }, { most: 0.49, lure: 1.1, easy: 0.2, few: 10 }, { most: 0.45, lure: 1.25, easy: 0.12 }];
 /** What one learns from it: this kind of hand, and what is right with it. */
 export const lessonOf = (t) => `${t.split(":")[0]} ${readType(t).best[0]}`;
 
@@ -62,16 +62,18 @@ const TURNS = 1.5;
 /**
  * supply: {type: how many different hands}. Types that are common come more often than rare ones (by the square root), until some habit is right more often than `most`: then what it gets right comes less.
  * `lure`: how much more a type counts for each habit that gets it wrong. Decisions with and without a bet to call are weighed apart; `own` is the share of those without. `easy`: what a type counts that everybody gets right who looks at the cards at all; some have to come, or the opposite of the looks would win.
- * `asked`: over how many questions. `least`: a side with fewer hands than this is left out.
+ * `asked`: over how many questions. `least`: a side with fewer hands than this is left out, or, from `few` hands on, comes as often as each of them once in so many questions.
  */
-export function weigh(supply, { most = 0.56, own = 0.16, lure = 1, easy = 0.35, asked = 600, least = 60 } = {}) {
+export function weigh(supply, { most = 0.56, own = 0.16, lure = 1, easy = 0.35, asked = 600, least = 60, few = Infinity } = {}) {
   const all = Object.keys(supply).map((t) => ({ t, n: supply[t], right: rightBy(t), facing: readType(t).facing, lesson: lessonOf(t) }));
   const out = {};
   const sides = [false, true].map((f) => all.filter((x) => x.facing === f));
-  const enough = sides.map((l) => l.reduce((a, x) => a + x.n, 0) >= least);
+  const count = sides.map((l) => l.reduce((a, x) => a + x.n, 0));
+  const enough = count.map((n) => n >= Math.min(least, few));
+  const mine = count[0] < least ? Math.min(own, count[0] / asked) : own;
   for (const [i, l] of sides.entries()) {
     if (!enough[i]) continue;
-    const part = enough[1 - i] ? (i ? 1 - own : own) : 1;
+    const part = enough[1 - i] ? (i ? 1 - mine : mine) : 1;
     const base = l.map((x) => Math.sqrt(Math.min(x.n, 900)) * lure ** x.right.filter((r) => r === false).length * (x.right.some((r, h) => r === false && !HABITS[i ? "facing" : "own"][h].id.startsWith("always")) ? 1 : easy) * OPEN ** (x.t.split("?").length - 1));
     const push = HABITS[i ? "facing" : "own"].map(() => 0);
     let q = [];
@@ -101,17 +103,20 @@ const norm = (w) => ((s) => w.map((x) => x / s))(w.reduce((a, b) => a + b, 0) ||
 /** How many of the last questions count for what a habit got right lately, and how hard a habit that is right too often is pushed back. */
 const LATELY = 40;
 const PUSH = 9;
+/** What each habit got right of the last questions with (`facing`) or without a bet to answer, or null where there were fewer than `least`. Four more at `most` count with them, so that the first few do not say too much. */
+function gotRight(past, facing, least, most) {
+  const l = past.slice(-LATELY).filter((t) => readType(t).facing === facing).map(rightBy);
+  return l.length < least ? null : HABITS[facing ? "facing" : "own"].map((_, h) => ((m) => (m.filter((r) => r[h]).length + 4 * most) / (m.length + 4))(l.filter((r) => r[h] !== null))); // a play without a grade is neither
+}
+/** Does a habit get through on Hard by now? `tries`: of the last kinds of hands that were looked for, was there one left (1) or not (0)? Only where many were not: a habit has a lucky run now and then. */
+export const getsThrough = (past, tries, most) => tries.length >= 20 && tries.filter((x) => !x).length >= 0.3 * tries.length && [false, true].some((f) => gotRight(past, f, 30, most)?.some((x) => x > most + 0.1));
 /**
  * `past`: types that came, the latest last. `tend`: the play this player makes too often. `most`: how often a habit may be right at the most; the weights are set for that, but what cannot be dealt just now bends them, so what really came is
  * held against it: a habit that got through more often than that lately meets the hands it gets wrong.
  */
 export function nextType(list, { past = [], tend, most, rnd = Math.random } = {}) {
   const now = past.slice(-8).map(lessonOf);
-  const over = [false, true].map((facing) => {
-    const l = most ? past.slice(-LATELY).filter((t) => readType(t).facing === facing).map(rightBy) : [];
-    if (l.length < 6) return null;
-    return HABITS[facing ? "facing" : "own"].map((_, h) => ((m) => Math.max(0, (m.filter((r) => r[h]).length + 4 * most) / (m.length + 4) - most + 0.03))(l.filter((r) => r[h] !== null))); // a play without a grade is neither
-  });
+  const over = [false, true].map((facing) => (most ? gotRight(past, facing, 6, most)?.map((x) => Math.max(0, x - most + 0.03)) : null));
   const back = (t) => ((o) => (o ? Math.exp(-PUSH * rightBy(t).reduce((a, r, h) => a + (r ? o[h] : 0), 0)) : 1))(over[+readType(t).facing]);
   const w = list.map(({ t, w: x }) => x * back(t) * (now.slice(-2).includes(lessonOf(t)) ? 0.15 : now.includes(lessonOf(t)) ? 0.75 : 1) * (tend && readType(t).marks[tend] === false ? 1.5 : 1));
   let x = rnd() * w.reduce((a, b) => a + b, 0);

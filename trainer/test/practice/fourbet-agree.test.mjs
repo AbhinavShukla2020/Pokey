@@ -19,6 +19,7 @@ const { CASE } = process.env;
 if (CASE) {
   const [what, file] = CASE.split("|");
   globalThis.pokeyAllSpots = what === "all";
+  if (process.env.CHOICE) globalThis.pokeyFlopChoice = process.env.CHOICE;
   Math.random = rng(11);
   install({ library: "bare", data: { "agree.json": file } });
   const load = (f) => import(`../../web/js/${f}.js`);
@@ -65,7 +66,7 @@ const ships = JSON.parse(fs.readFileSync(SHIPS, "utf8"));
 const ids = Object.keys(ships.flops);
 const fours = ids.filter((x) => x.startsWith("co-btn4-"));
 const fileOf = (l) => { const f = path.join(dir, `${l.length}-${l[0]}.json`); fs.writeFileSync(f, JSON.stringify({ ...ships, flops: Object.fromEntries(l.map((x) => [x, ships.flops[x]])) })); return f; };
-const page = (what, file = SHIPS) => JSON.parse(execFileSync(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, NODE_TEST_CONTEXT: "", CASE: `${what}|${file}` }, encoding: "utf8", maxBuffer: 1e8 }).split("FOUND")[1]);
+const page = (what, file = SHIPS, CHOICE = "") => JSON.parse(execFileSync(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, NODE_TEST_CONTEXT: "", CHOICE, CASE: `${what}|${file}` }, encoding: "utf8", maxBuffer: 1e8 }).split("FOUND")[1]);
 
 // The first 27 graded flops of 3-bet pots, which the work on 4-bet pots must not change. More are added beside them (agree.mjs).
 const FIRST = "btn-bb3-AcQd3d btn-bb3-Ad8c5c btn-bb3-Ah4d3c btn-bb3-As2s2h btn-bb3-Jc7d6d btn-bb3-Jh8s3s btn-bb3-Kc3s2h btn-bb3-Kc4d2d btn-bb3-Kd7h6s btn-bb3-Qh7s3s btn-bb3-QsTh4h btn-sb3-7s7c3h btn-sb3-AdAc6c btn-sb3-Jh9d4c btn-sb3-QsQc8h btn-sb3-Th9d3c btn-sb3-TsTc6h co-bb3-6s3c2c co-bb3-AhJs5s co-bb3-KhJs9s co-bb3-Qd9d8d co-bb3-Qs7s2s co-bb3-Th8h2h co-sb3-8c5s3h co-sb3-KsJh4c utg-bb3-9d8h6h utg-sb3-7h6h3h".split(" ");
@@ -96,10 +97,14 @@ test("with every kind of spot asked for, the drill is as it was: all streets, it
   assert.deepEqual([x.listed, x.street, x.weight[1]], [true, [1, 1, 2, 3], 0.35]);
 });
 test("it deals only flops of the cutoff against the button, both seats, with and without a bet, and only what has a right answer", () => {
-  const { hands } = page("deal");
-  for (const h of hands) assert.ok(fours.includes(h.flop) && h.street === 1 && h.agree && h.right && h.ends && h.sure && !h.sized, JSON.stringify(h));
-  for (const k of ["seat", "side"]) assert.equal(new Set(hands.map((h) => h[k])).size, 2, k);
-  assert.ok(new Set(hands.map((h) => h.flop)).size >= 10);
+  // Flops by what habits get wrong (choose-flop.js) leave out the decisions without a bet: in all the 48 flops two hands have something to get wrong there, and the two would come again and again.
+  for (const [way, sides] of [["off", 2], ["on", 1]]) {
+    const { hands } = page("deal", SHIPS, way);
+    for (const h of hands) assert.ok(fours.includes(h.flop) && h.street === 1 && h.agree && h.right && h.ends && h.sure && !h.sized, JSON.stringify(h));
+    assert.equal(new Set(hands.map((h) => h.seat)).size, 2, `${way}: seats`);
+    assert.equal(new Set(hands.map((h) => h.side)).size, sides, `${way}: with and without a bet`);
+    assert.ok(new Set(hands.map((h) => h.flop)).size >= 10);
+  }
 });
 test("such a pot comes as seldom as it should: no spots are set aside for it, and it stays far behind the 3-bet pots", () => {
   const x = page("share");

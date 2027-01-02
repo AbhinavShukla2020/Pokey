@@ -43,7 +43,7 @@ import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "
 import { isException, isRare, lookOf, lureOf, raiserOf, sayings, usualHere } from "./habits.js";
 import { sheetOf } from "./pre-sheet.js";
 import { nextPre } from "./choose.js";
-import { AIMS as BY_HABIT, nextType, typeOf, weigh as balanced } from "./choose-flop.js";
+import { AIMS as BY_HABIT, getsThrough, nextType, typeOf, weigh as balanced } from "./choose-flop.js";
 import { leanIn } from "./lean.js";
 import { bothSides, lineFits, lineOf as studyLine, walkLine } from "./study-line.js";
 import { hinted, noLonger, lateGone } from "./guessed-answers.js";
@@ -222,6 +222,11 @@ const NOTHING_HARD = "You have seen the different hard hands we have here. More 
 const spent = (n, first) => Object.assign(new Error(n ? `You have had ${n === 1 ? "the one hard hand" : `all ${n} hard hands`} we have here, and hands that look like ${n === 1 ? "it" : "them"}.${first ? " There are so few because most opens are either plain or too close to grade." : ""}` : NOTHING_HARD), { spent: true, ...(n && { again: true }) });
 /** The same for the drills in which a fold is wrong half the time (`half`): the hands to go on with run out first. */
 const onlyFolds = () => Object.assign(new Error("You have had the hard hands we have here in which folding is a mistake. Nearly all that are left are folds, and you would soon know the answer without looking. Play them again, switch to Adapts for ordinary hands, or choose another drill."), { spent: true, again: true });
+/** The same on graded flops (choose-flop.js): the kinds of hands that fool a habit run out before the others do. */
+const onlyHabits = () => Object.assign(new Error("You have had the rarer hard hands we have here. With what is left, one simple habit would get most of them right. Play them again, most of them in other suits, switch to Adapts, or choose another drill."), { spent: true, again: true });
+/** Pots with fewer graded flops than this are not dealt on Hard: they have so few kinds of hands that one habit gets up to all of them right (bot/eval/CHOOSING-FLOPS.md). */
+const FEWEST = 5;
+const hardPots = (sides) => ((by) => sides.filter((s) => by.get(s.entry.match).size >= FEWEST))(sides.reduce((m, s) => m.set(s.entry.match, (m.get(s.entry.match) || new Set()).add(flopName(s.entry))), new Map()));
 /** What practice keeps with a decision of how hard it is. */
 export const withLook = (d, opt, aim) => Object.assign(d, { look: d.multi ? null : Object.assign(lookOf(d), aim === "twin" && { twin: true }), ...(opt?.hard && { picked: true }) });
 
@@ -1087,8 +1092,12 @@ export async function betKinds(entry, p, { on, off }) {
  * The same question by question, for the flops that are graded: how often which should come, and what each flop has of them (data/flop-choice.json, written by trainer/flop-choice.mjs).
  * Not for the lowest level, the beginner's steps, a missed habit, hands or boards of the player's own choice, nor for a flop that a caller has picked: those are looked for as before, and so is a hand where the list cannot be had.
  */
-const CHOICE = { data: null, asked: null, past: {} };
+const CHOICE = { data: null, asked: null, past: {}, tries: {} };
 const choiceIn = () => (CHOICE.asked ??= Promise.race([json(new URL("../data/flop-choice.json", import.meta.url)).then((j) => void (CHOICE.data = j.drills)), sleep(4000)]).catch(() => void (CHOICE.asked = null)));
+/** On Hard a flop with nothing but easy hands of the wanted kind is taken this often. */
+const EASY = 0.2;
+/** There a hand that the plain play gets right counts this much beside one that fools most players: with too few of them the opposite of what a hand looks like would be right too often. */
+const PLAIN = 2;
 async function chosenFlop(what, opt) {
   const lv = opt.hard ? 3 : Math.round(opt.strong ? 3 : opt.level || 2) - 1;
   if (lv < 1 || what !== DRILLS.find((d) => d.id === what.id) || opt.clear || isBeginner() || opt.tells || (opt.street || 1) > 1 || (!opt.street && lateGraded() && pick(what.plan.street) > 1)) return null;
@@ -1099,12 +1108,20 @@ async function chosenFlop(what, opt) {
   const letter = new Map(book.types.map(([t], i) => [t, String.fromCharCode(i + (i < 57 ? 35 : 36))]));
   const has = (x, t) => book.flops[flopName(x.entry) + x.p]?.includes(letter.get(t));
   let sides = sidesNow(what, opt).filter((x) => book.flops[flopName(x.entry) + x.p] && !shutFlop(x.entry));
+  if (opt.hard) sides = hardPots(sides);
   const fresh = unseen(sides.map((s) => s.entry), opt.flops, byVotes(what.id) ? 3 / 4 : undefined);
   const past = (CHOICE.past[what.id] ??= []);
+  const tries = (CHOICE.tries[what.id] ??= []);
+  const { most } = BY_HABIT[Math.min(lv, 3) - 1];
+  const tried = (t, x) => void (looked.has(t) || (looked.add(t), tries.push(x), tries.length > 40 && tries.shift()));
+  const looked = new Set(); // each kind counts once a question
+  if (opt.hard && !opt.back && getsThrough(past, tries, most)) throw onlyHabits();
+  const avoid = opt.hard && opt.back ? new Set([...(opt.avoid || [])].slice(-AGAIN)) : opt.avoid; // the player goes through them once more, most of them in other suits
   let list = book.types.map((x) => ({ t: x[0], w: x[Math.min(lv, 3)] })).filter((x) => x.w > 0);
-  for (let go = 0; go < 24 && list.length; go++) {
+  const missed = new Map();
+  for (let go = 0; go < (opt.hard ? 60 : 24) && list.length; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
-    const t = nextType(list, { past, tend: opt.tend, most: BY_HABIT[Math.min(lv, 3) - 1].most });
+    const t = nextType(list, { past, tend: opt.tend, most });
     const on = sides.filter((x) => has(x, t));
     const some = on.filter((x) => fresh(x.entry));
     if (!on.length) {
@@ -1122,17 +1139,26 @@ async function chosenFlop(what, opt) {
       sides = sides.filter((x) => x.entry !== it.entry);
       continue;
     }
-    const all = places.flatMap((x) => x.list.flatMap(([c], i) => (typeOf(x.looks[i][0], COMBOS[c], x.n.board) === t && !opt.avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])) ? [{ x, c, d: x.looks[i][1] }] : [])));
+    const all = places.flatMap((x) => x.list.flatMap(([c], i) => (typeOf(x.looks[i][0], COMBOS[c], x.n.board) === t && (!opt.hard || x.looks[i][0].hard || x.looks[i][0].plain) && !avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])) ? [{ x, c, d: x.looks[i][1], easy: x.looks[i][0].trivial, plain: !x.looks[i][0].hard }] : [])));
+    // Hard has room for few hands that nobody gets wrong: some, or whoever always goes against the looks would win.
+    if (opt.hard && all.length && all.every((a) => a.easy) && Math.random() > EASY) continue;
     for (let k = 0; k < 3 && all.length; k++) {
-      const [{ x, c, d: y }] = all.splice(draw(all.map((a) => Math.sqrt(a.x.w * a.x.n.reach[it.p][a.c]))), 1);
+      const [{ x, c, d: y }] = all.splice(draw(all.map((a) => Math.sqrt(a.x.w * a.x.n.reach[it.p][a.c]) * (!opt.hard ? 1 : (a.easy ? EASY / 2 : 1) * (a.plain ? PLAIN : 1)))), 1);
       const d = await postDecision(entry, x.steps, [...COMBOS[c]].reverse(), await walk(entry, x.steps, it.p, c, { signal: opt.signal, now: opt.now }), { drill: what.id, hard: hardnessOf(y) });
       if (d.proxy || d.rough || (d.view.agree ? doubtful(d) : d.acts.some((_, i) => doubtful(d, i, true)))) continue;
       past.push(t);
       if (past.length > 60) past.shift();
-      return withLook(d, opt);
+      tried(t, 1);
+      const looks = withLook(d, opt);
+      if (opt.hard && d.look.plain && !d.look.hard) d.look.twin = true;
+      return Object.assign(looks, opt.hard && opt.back && { round: true, before: !!opt.avoid?.has(d.sig) });
     }
-    if (go % 3 === 2) list = list.filter((z) => z.t !== t);
+    missed.set(t, (missed.get(t) || 0) + 1);
+    if (missed.get(t) < 3) continue;
+    tried(t, 0);
+    list = list.filter((z) => z.t !== t);
   }
+  if (opt.hard && !opt.back) throw onlyHabits(); // the search as before would fill up with easy ones
   return null;
 }
 
@@ -1147,6 +1173,7 @@ async function postflopDeal(what, opt) {
   await looseThreeBets();
   await tableKnown();
   let sides = sidesNow(what, opt);
+  if (opt.hard && flopChoice() && byVotes(id) && !what.sides) sides = hardPots(sides);
   const to = what.sides ? 0 : await liveTo(what);
   const last = what.last || (what.walk ? 60 : hands ? 30 : 18); // most flops that a line does not go to are left before anything is solved
   // A few close spots on purpose, the rest clear ones. Who asks for certain answers (`opt.tells`) or for spots like one (`sides`) chooses by that, unless it wants them `clear` all the same.
