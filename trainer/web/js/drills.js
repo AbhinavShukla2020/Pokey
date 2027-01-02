@@ -37,7 +37,7 @@ import { recordOf, loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
 import { sizeLine as sizeSay } from "./plain.js";
-import { give, nameOf, readyFor, readyIds, readyList, readyStreets, readyTold, turned } from "./late-ready.js";
+import { give, leadTo, nameOf, readyFor, readyIds, readyList, readyLost, readyStreets, readyTold, turned } from "./late-ready.js";
 import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
 import { isException, isRare, lookOf, lureOf, raiserOf, sayings, usualHere } from "./habits.js";
 import { sheetOf } from "./pre-sheet.js";
@@ -2130,6 +2130,27 @@ export async function replay(a, how) {
   const s = d && a.d === "how-much" ? oneSize(d) : null; // the drill "How much?": with its question
   return s ? Object.assign(d, { howMuch: s.of }) : d;
 }
+const NO_STREET = "The stored turns and rivers could not be loaded, and this hand was graded with one of them. Check your connection.";
+const STREET_GONE = "This hand was graded with a stored turn or river that the app no longer has, so it cannot be opened again.";
+/**
+ * A turn or river that was graded with a street solved ahead gets that street again, before anything is read: solved here it would come out a little otherwise, and some grades with it. Where the street cannot be had that is said.
+ * `a.sa` tells it (model.js attempt). Answers of before had no such mark: theirs is the stored street where the list has the very decision. A hand played to its end was solved on the way.
+ */
+async function fromAhead(entry, steps, a) {
+  const at = steps.flatMap((s, i) => (typeof s === "string" ? [steps.slice(0, i + 1).join(".")] : []));
+  if (!at.length || (!a.sa && a.d === "full-hand")) return;
+  const tree = await bookOf(entry);
+  if (tree.given && at.every((k) => tree.given.has(k))) return;
+  const lost = () => Object.assign(new Error(NO_STREET), { lost: true });
+  const l = await readyList();
+  if (readyLost()) throw lost();
+  const line = lineKey(entry);
+  const lines = new Map();
+  const ofLine = (f) => { if (!lines.has(f)) lines.set(f, ((e) => !!e && lineKey(e) === line)(flops().find((e) => e.id === f))); return lines.get(f); };
+  const [best] = leadTo(l.filter((x) => ofLine(x.f)), parse(entry.board), steps);
+  if (!best || (!a.sa && !best.own)) { if (a.sa) throw new Error(STREET_GONE); return; }
+  give(tree, await readyStreets(best.x).catch((e) => Promise.reject(e.missing ? lost() : e)), best.p);
+}
 async function replayed(a, how = {}) {
   const [id, path] = String(a?.k || "").split("|");
   const cards = a?.c;
@@ -2150,6 +2171,7 @@ async function replayed(a, how = {}) {
   const entry = await flopOf(id);
   const steps = (path || "").split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s));
   const p = entry.seats.findIndex((s) => seatsOf(entry)[s] === a.p);
+  await fromAhead(entry, steps, a);
   const run = async (now) => {
     const w = { ...how, now };
     // Who acts is known from the stored seat, or failing that from the walk itself.
