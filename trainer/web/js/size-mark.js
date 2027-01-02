@@ -53,7 +53,7 @@ export function gradeAnswer(d, i, { simple = false } = {}) {
   const g = grade(d, i, { simple });
   if (simple || !d.street || sizesOf(d, i).length < 2 || g.under) return g; // `under`: the size earns less than no bet, so nothing here reads "right"
   const play = grade(d, i, { simple: true });
-  if (!right(play)) return g;
+  if (!right(play)) return play.mixed ? play : g;
   const size = sizeMark(d, i);
   if (size.mark === "fine") return { ...(right(g) ? g : play), size };
   // Which size is best cannot be told: then the answer is as good as the play.

@@ -1822,7 +1822,7 @@ function slipPre(d, i, x, m, wrong) {
   const out = d.acts.findIndex((a) => a.t === "f");
   // Between two ways to play, and not between playing and folding: "on the edge" would take back that the fold is graded wrong.
   const never = k !== "fold" && out >= 0 && ((g) => counts(g) && g.score < 100)(grade(d, out));
-  if (share(top) <= 0.5 && !wrong) return never ? "Our chart plays this hand in more than one way, but a fold is a mistake." : "This hand is on the edge, and our chart plays it more than one way.";
+  if (share(top) <= 0.5 && !wrong) return never ? `${standing(d) ? "The" : "Our"} chart plays this hand in more than one way, but a fold is a mistake.` : `This hand is on the edge, and ${standing(d) ? "the" : "our"} chart plays it more than one way.`;
   if (k === top) return "";
   const o = openOf(d); // the chart plays the hand the other way: no word on how often, and the sentence on the check says the rest
   if (o?.bb && o.turned) return k === "raise" && !wrong ? "We checked a call against a fold here, not a 3-bet." : "";

@@ -1,6 +1,6 @@
 # Which hands are asked before the flop
 
-1 January 2027. Built in `trainer/web/js/choose.js`, behind the switch `TSOLVER_PRE` in `trust.js` (off). The marks are those of `TSOLVER-STANDARD.md`. All numbers are from simulated runs, not from a player.
+1 January 2027. Built in `trainer/web/js/choose.js`, behind the switch `TSOLVER_PRE` in `trust.js` (on). The marks are those of `TSOLVER-STANDARD.md`. All numbers are from simulated runs, not from a player.
 
 ## Why
 

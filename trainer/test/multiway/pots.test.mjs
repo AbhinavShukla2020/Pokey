@@ -319,5 +319,6 @@ test("a bet whose every size loses more than its own limit is not called right",
   const at = (check, small, big) => ({ street: 3, pot: 6, toCall: 0, multi: {}, acts: [{ t: "x" }, { t: "b", to: 2 }, { t: "b", to: 4.5 }], freq: [0.6, 0.1, 0.3], ev: [check, small, big], limits: [0.3, 0.41, 0.44] });
   assert.equal(grade(at(1.14, 0.72, 0.48), 2, { simple: true }).grade, "unsure"); // behind by 0.42 and 0.66: under the widest limit, over both of their own
   assert.equal(grade(at(1.14, 0.72, 0.48), 0, { simple: true }).grade, "best");
-  assert.equal(grade(at(1.14, 0.8, 0.48), 2, { simple: true }).grade, "good"); // one size is within its limit
+  assert.equal(grade(at(1.14, 0.8, 0.48), 2, { simple: true }).grade, "unsure"); // one size is within its limit: no size and not the check has a grade then, so the big bet has none either
+  assert.equal(grade(at(0.2, 0.8, 0.48), 2, { simple: true }).grade, "good"); // the check is behind by more than it can be off
 });

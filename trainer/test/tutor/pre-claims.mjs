@@ -9,6 +9,7 @@ import { cards as C, drills, engine, load, model, stop } from "./app.mjs";
 import { OLD, OLD_TIPS, plays, token } from "./pre-claims-old.mjs";
 import * as now from "./pre-rules.mjs";
 import { reasonFaults } from "./reason-faults.mjs";
+import { ofStandard, saidByStandard } from "./standard-claims.mjs";
 
 const { linesOf, preKey, preOpt } = await load("seats.js");
 const { why } = await load("why.js");
@@ -208,7 +209,11 @@ export const LINE = ["the line on the chart", (d, w) => { const f = reasonFaults
 
 const [LINES, TIPS] = process.env.OLD ? [OLD, OLD_TIPS] : [now.LINES, now.TIPS];
 
-export async function judgePre(text, t, d, rules) {
+export async function judgePre(text0, t, d, rules) {
+  // There the page calls the chart what is the solver elsewhere (ofChart in why.js).
+  const text = ofStandard(d) && !/^The chart \w+s \S+ here|^The chart always/.test(text0) ? text0.replace(/^The chart/, "The solver") : text0;
+  const std = saidByStandard(text0, d, 0);
+  if (std !== null) return { kind: "what the chart by which it is graded says", ok: std, text };
   for (const [k, re, f] of rules) {
     const m = re.exec(text);
     if (!m) continue;

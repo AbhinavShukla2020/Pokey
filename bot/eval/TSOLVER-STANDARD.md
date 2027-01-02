@@ -155,7 +155,7 @@ The coordinator took all four as recommended, and the spots as judged above:
 3. Opens to 2 and 3 bb are not dealt and not graded. Study shows our own chart there, without grades.
 4. An old answer whose mark turns round drops out of the count and stays in the history.
 
-**Steps 1 and 2 are built, switch `TSOLVER_PRE` in `trust.js`, off.** Tests set `globalThis.pokeyTsolver = "on"`. Graded: first in from UTG, HJ, CO, BTN; BTN and BB against one raise to 2.5 bb; the opener against a 3-bet by BTN to 8.5 or by BB to 11; the same at seven and eight seats once the first ones have folded.
+**Steps 1 and 2 are built, switch `TSOLVER_PRE` in `trust.js`, on since the evening of January 1.** Tests set `globalThis.pokeyTsolver = "on"`. Graded: first in from UTG, HJ, CO, BTN; BTN and BB against one raise to 2.5 bb; the opener against a 3-bet by BTN to 8.5 or by BB to 11; the same at seven and eight seats once the first ones have folded.
 
 | Where | What |
 |---|---|
@@ -172,14 +172,18 @@ The coordinator took all four as recommended, and the spots as judged above:
 
 Off, the grades, stored answers and deals of every hand on every line of the list at six seats came out the same as before, byte for byte, and so did the words for a sample of eight hands.
 
-**On the day it is switched on**
-1. `TSOLVER_PRE = "on"` in `trust.js`.
-2. `cd trainer && TSOLVER=on node daily-ten.mjs replace DAY`, DAY the second day after the release. Tried on a copy: 552 of the 1,790 hands from January 3 on are replaced, in under a minute, and `check` then leaves none out. Hands in the big blind cannot be made to suit both charts, since the size of the 3-bet is part of a hand's mark. So on the day of the release and the next one about three of the ten are left out.
-3. `node first-spots.mjs`, which takes the new chart by itself.
-4. `node test/core/tsolver-words.mjs` to its end: it reads every answer of all 18 spots. So far about 230 of 3,042 hands, spread over all spots, none wrong. A quarter of an hour of computing.
-5. The whole test run with the switch on has never been done. Tests that hold today's numbers and words before the flop will fail there and have to be told apart from real faults.
+**Switched on, 1 January 2027, evening**
+1. `TSOLVER_PRE = "on"` in `trust.js`. Back: "off" there, then steps 2 and 3 again. `globalThis.pokeyTsolver = "off"` shows our own chart in a test.
+2. The days from January 3 on are remade (`TSOLVER=on node daily-ten.mjs replace 2027-01-03`): 552 of 1,790 hands, none left out afterwards. January 1 and 2 stay as they were, so about three of the ten of January 2 are left out.
+3. `node first-spots.mjs`, and again whenever a sentence before the flop changes.
+4. `node test/core/tsolver-words.mjs` reads every answer of all 18 spots: 6,320 answers to all 3,042 hands, none that does not fit.
+5. Run with the switch on and passed: tsolver, tsolver-deals, graded-kinds, recount, both daily tests, choosing, harder, hard, mix, ships, home/landing; in the browser practice drills, hard and few-hands, study opening, tsolver and nine. unplayed is about our own chart and runs with the switch off. What the tutor tests hold before the flop is now checked against the file of this chart (`test/tutor/standard-claims.mjs`). No full run, as decided by the coordinator.
+
+Faults found on the way and mended: the reasons counted how often the others fold by our own chart instead of this one; hands this chart mixes were said to be mixed by "our chart"; on Hard, when hands come round again, only those had before were marked, which gave them away.
 
 **Known and left**
 - HJ, CO and SB against a raise show "Call 0%", as the page has the button; the note over the chart says that the chart has no call.
 - The flops, and the pots in "Play the hand out", are still solved with our own ranges.
 - BTN against a raise and the 3-bets are chosen the old way, not by `choose.js`: always folding is right 83% of the time in the first, 49% in the second.
+- Opens on Hard: 42% of 45 questions are folds that no simple player gets wrong (level 2: 39%, level 3: 30%). The chart's hard opens are nearly all raises, and without those folds always raising would be right.
+- In the big blind on Hard the same hand, met again from another seat, has the same answer 88% of the time (41 cases; the limit was 80%): with one size of the raise only 10 of 120 questions are hands that turn.

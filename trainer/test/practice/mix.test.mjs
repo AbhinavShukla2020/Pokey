@@ -47,7 +47,7 @@ test("the choice is one of three, and Both when nothing or nonsense is stored", 
 test("Both: about 60 of 100 spots come after the flop, with nothing solved ahead", async () => {
   const p = player(endlessMix());
   const l = await p.many(200);
-  const share = l.filter((d) => d.street).length / l.length;
+  const share = l.filter((d) => d.street && !d.instead).length / l.length; // without the places of a drill that had its share of the day (MOST in daily.js)
   assert.ok(share > 0.54 && share < 0.66, String(share));
   assert.ok(l.slice(0, 10).some((d) => d.street) && l.slice(0, 10).some((d) => !d.street));
   p.stop();

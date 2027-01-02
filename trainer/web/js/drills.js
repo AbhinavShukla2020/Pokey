@@ -409,7 +409,7 @@ async function chosenPre({ id }, n, lines, opt) {
   const d = await preflopSpot(await openingChart(line, preOpt(100, n)), line, 100, [...COMBOS[pick(classCombos(q.k))]].reverse(), id);
   if (!d) return null;
   withLook(d, opt);
-  return Object.assign(d, { turn: q.page.turns[q.k], hard: { trap: 2, edge: 1, plain: 0 }[q.kind] }, opt.hard && opt.avoid?.has(d.sig) && { round: true, before: true });
+  return Object.assign(d, { turn: q.page.turns[q.k], hard: { trap: 2, edge: 1, plain: 0 }[q.kind] }, opt.hard && opt.back && { round: true, before: !!opt.avoid?.has(d.sig) });
 }
 
 /** Deal a preflop decision from some lines. `hands(cards, board)` can restrict the hand. `opt.clear`: only hands clear enough for that step (beginner.js). */
