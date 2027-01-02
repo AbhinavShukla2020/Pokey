@@ -19,6 +19,15 @@ test("pairs are found, turned around and not", async () => {
   assert.equal(pairs.length, N);
 });
 
+test("who asks for pairs gets one whatever is drawn first; where no flop is left it ends in a plain sentence", async () => {
+  for (let s = 1; s <= 16; s++) assert.equal((await P.pairOf({ random: rng(s) })).length, 2, `seed ${s}`);
+  // Every flop has just been seen: a third of them rests, and so does any with the same three ranks.
+  const all = D.flops().filter((e) => e.match === "btn-bb").map((e) => e.board);
+  const ranks = (b) => [b[0], b[2], b[4]].sort().join("");
+  const one = [...new Map(all.map((b) => [ranks(b), b])).values()];
+  await P.pairOf({ random: rng(5), flops: one }).then(([x, y]) => { for (const d of [x, y]) assert.ok(d.board.length === 3); }, (e) => assert.match(e.message, /^We found no new pair .*choose another drill\.$/));
+});
+
 test("both flops ask about the same two cards, in the same seat, against the same kind of bet", () => {
   for (const [a, b] of pairs) {
     assert.equal(String(a.hero.cards), String(b.hero.cards));
