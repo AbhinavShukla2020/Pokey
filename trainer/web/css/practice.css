@@ -117,7 +117,9 @@
 /* who still acts after the player, in a pot with several */
 .plate:has(.pr-after){position:relative}.pr-after{position:absolute;left:50%;bottom:calc(100% - 4px);translate:-50% 0;font-size:max(12px,calc(var(--pl)*.74));font-weight:600;line-height:1;color:var(--brand);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.25em .5em;z-index:3;white-space:nowrap}.pr.done .pr-after{display:none}
 /* on a low table the seat across touches the upper edge: a word over its plate would be cut off */
-@container (max-height:340px){.seat.top .plate :is(.pr-did,.pr-after){bottom:auto;top:calc(100% - 4px)}}
+@container (max-height:340px){.seat.top .plate .pr-after{bottom:auto;top:calc(100% - 4px)}
+/* what it did lies on its face-down cards: under the plate it would push the bets aside each time it comes */
+.seat.top .plate .pr-did{bottom:auto;left:auto;top:50%;right:calc(100% + 2px);translate:0 -50%}}
 .pr-who,.pr-bigonly{margin:0;font-size:15px;line-height:1.4}.pr-who>b{font-weight:600}.pr.playing .pr-bigonly{visibility:visible}
 .pr-did{position:absolute;left:50%;bottom:calc(100% - 4px);translate:-50% 0;font-size:max(13px,calc(var(--pl)*.82));font-weight:700;line-height:1;background:var(--ink);border-radius:6px;padding:.3em .6em;z-index:3;white-space:nowrap}
 @media(prefers-reduced-motion:no-preference){.pr-did{animation:land .18s var(--ease) both}}
