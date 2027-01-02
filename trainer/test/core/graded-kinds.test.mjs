@@ -13,9 +13,12 @@ after(stopWorkers);
 
 // Kept, not passed: solved hand by hand with our own ranges, not yet tested with other ranges. Held against the charts of other trainings none of them met the limits (bot/eval/ONE-RAISE-SOURCES.md); the hands that those
 // contradict are out (apart.js). Nothing may be added here.
+// Since TSolver's chart is the standard before the flop, its decisions. No test stands behind them: the player this app is made for decided to trust that chart (bot/eval/TSOLVER-STANDARD.md).
 const KEPT = {
-  "first in before the small blind": "close-opens.json",
-  "big blind against one raise to 2, 2.5 or 3 bb": "bb-exact.json",
+  "first in before the small blind": "TSolver's chart",
+  "big blind against one raise to 2.5 bb": "TSolver's chart",
+  "button against one raise to 2.5 bb": "TSolver's chart",
+  "opener against a 3-bet by the button to 8.5 or the big blind to 11": "TSolver's chart",
 };
 const PASSED = {
   "flop: btn-bb": "bot/eval/pot-trust.md, 582 flops",
@@ -46,10 +49,12 @@ function kindOf(line, n, stack) {
   if (line.includes("c")) return "a limper or a caller";
   if (extra && ups < 2) return "one raise, with a seat that six do not have";
   if (ups === 1) {
+    if (line.length === n - 3 && n >= 6 && line[first] === "r2.5") return "button against one raise to 2.5 bb";
     if (line.length < n - 1) return "one raise, not in the big blind";
     if (n < 6) return "big blind against one raise at a table of three to five";
-    return [2, 2.5, 3].includes(+line[first].slice(1)) ? "big blind against one raise to 2, 2.5 or 3 bb" : +line[first].slice(1) <= 3.5 ? "big blind against a size in between" : "big blind against a bigger raise";
+    return line[first] === "r2.5" ? "big blind against one raise to 2.5 bb" : +line[first].slice(1) <= 3.5 ? "big blind against a size in between" : "big blind against a bigger raise";
   }
+  if (ups === 2 && n >= 6 && !extra && line.length === n && line[first] === "r2.5" && (line[n - 1] === "r11" || (line[n - 3] === "r8.5" && first < n - 3))) return "opener against a 3-bet by the button to 8.5 or the big blind to 11";
   return ups > 2 ? "after a 4-bet" : line.length < n ? "a raise and a 3-bet, not in yet" : "raise against a 3-bet";
 }
 async function sized(line, opt, open) {
@@ -65,7 +70,7 @@ async function ask(line, n, stack, open) {
   for (const h of HANDS) {
     if (!pf.grid?.[C.classOf(...h)]) continue;
     const d = M.preflopDecision(pf, l, h);
-    const kind = ((k) => (k in KEPT && N.isOut(l, n, C.classOf(...h), [stack]) ? "a single hand that is left out" : k))(kindOf(l, n, stack));
+    const kind = ((k) => (!T.tsolverPre() && k in KEPT && N.isOut(l, n, C.classOf(...h), [stack]) ? "a single hand that is left out" : k))(kindOf(l, n, stack));
     const graded = isGraded(d);
     note(kind, graded, `${l.join(" ")}, ${n} seats, ${stack} bb, ${C.className(C.classOf(...h))}`);
   }
@@ -77,11 +82,14 @@ test("before the flop: two to eight seats, 20 to 200 bb, every kind of line", as
   for (const n of [2, 3, 4, 5, 6, 7, 8]) for (const { line } of some(S.linesOf(n), n === 6 ? 40 : 10)) await ask(line, n, 100);
   for (const stack of [20, 40, 200]) for (const { line } of some(S.linesOf(6), 6)) await ask(line, 6, stack);
   for (const open of [2, 2.2, 2.5, 3, 3.5, 4, 5]) for (const { line } of S.linesOf(6).filter((x) => x.spot === "vs_open")) await ask(line, 6, 100, open);
-  for (const line of ["f f f r2.5 f r10", "f f f r2.5 r10 f", "f f r2.5 r7.5 f f", "r2.5 r7.5", "f f f r2.5 f r10 r24", "r2.5 c", "c", "f f f f c", "f f f f r3"]) await ask(line.split(" "), 6, 100);
+  for (const line of ["f f f r2.5 f r10", "f f f r2.5 r10 f", "f f r2.5 r7.5 f f", "r2.5 r7.5", "f f f r2.5 f r10 r24", "f f f r2.5 f r11", "f f r2.5 r8.5 f f", "f r2.5 f r8.5 f f", "f f f r2.5 r11 f", "f r2.5 r8.5 f f f", "r2.5 c", "c", "f f f f c", "f f f f r3"]) await ask(line.split(" "), 6, 100);
   for (const k of ["one raise, not in the big blind", "big blind against a bigger raise", "first in at a table of three to five", "big blind against one raise at a table of three to five", "first in from a seat that six do not have", "one raise, with a seat that six do not have", "raise against a 3-bet", "stacks far from 100 bb", "table of two", "small blind first in", "blind against blind", "a limper or a caller", "after a 4-bet", "a raise and a 3-bet, not in yet", "raise against a 3-bet"]) assert.ok(seen.get(k)?.[0] > 5 && !seen.get(k)[1], `${k}: ${seen.get(k)}`);
 });
 
-test("the single hands that are left out: none is graded or dealt, at any table and for any size, and every other hand in those spots can be", async () => {
+test("the single hands that are left out: none is graded or dealt, at any table and for any size, and every other hand in those spots can be", async (t) => {
+  // Of our own chart, which has the say again should TSolver's be taken back. TSolver's own hands without a grade: tsolver.test.mjs.
+  globalThis.pokeyTsolver = "off";
+  t.after(() => delete globalThis.pokeyTsolver);
   const lines = { UTG: "", HJ: "f", CO: "f f", BTN: "f f f" };
   const words = (l) => l.split(" ").filter(Boolean);
   let [out, left] = [0, 0];
@@ -160,12 +168,12 @@ test("three and more players: the streets that have a line of their own, and no 
 });
 test("no kind is graded without a passed test, and every one that passed was met and has grades: else this test looks past it", () => {
   assert.deepEqual(Object.keys(OPEN), []);
-  assert.deepEqual(Object.keys(KEPT), ["first in before the small blind", "big blind against one raise to 2, 2.5 or 3 bb"]);
+  assert.deepEqual(Object.keys(KEPT), ["first in before the small blind", "big blind against one raise to 2.5 bb", "button against one raise to 2.5 bb", "opener against a 3-bet by the button to 8.5 or the big blind to 11"]);
   for (const k of [...Object.keys(PASSED), ...Object.keys(KEPT)]) assert.ok(seen.get(k)?.[1] > 0, `${k}: ${seen.get(k)}`);
   if (process.env.SAY) for (const [k, [a, g]] of seen) console.log(`${k}: ${g} of ${a} graded`);
 });
 test("what chooses for the player deals only what passed", () => {
-  for (const id of T.SURE) assert.ok(["open", "bb-defend", "cbet-ip", "vs-cbet", "draws", "vs-raise", T.THREE, T.FOUR].includes(id), id);
+  for (const id of T.SURE) assert.ok(["open", "bb-defend", "vs-open", "vs-3bet", "cbet-ip", "vs-cbet", "draws", "vs-raise", T.THREE, T.FOUR].includes(id), id);
   const flop = (l) => T.sureLine(l.split(" "), { flop: true });
   assert.deepEqual(["f f f r2.5 f c", "r2.5 f f f f c", "f r2.5 f f f c", "f f r2.5 f f c", "f f f f r3 c", "f f r2.5 c f f"].map(flop), [true, false, false, false, false, false]);
 });

@@ -4,6 +4,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { install, stopWorkers } from "./shim.mjs";
+globalThis.pokeyTsolver = "off"; // about our own chart, which has the say again should TSolver's be taken back (trust.js)
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 install({ library: "bare" });
 const [S, M, C, D, B, O, F, G, A, T] = await Promise.all(["seats", "model", "cards", "drills", "bb-exact", "close-opens", "defend", "guessed-answers", "apart", "trust"].map((f) => import(`../../web/js/${f}.js`)));

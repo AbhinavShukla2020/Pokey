@@ -9,6 +9,7 @@ import { OFF_LATE, offHere, ungraded } from "./off-claims.mjs";
 import * as pre from "./pre-rules.mjs";
 import { afterLead } from "./after-lead.mjs";
 import { asCall } from "./as-call.mjs";
+import { noRule, ofStandard, saidByStandard, wrongBy } from "./standard-claims.mjs";
 
 const { openOf } = await load("close-opens.js"); // only for how often the chart itself opens a hand
 
@@ -1395,6 +1396,8 @@ const everySize = (d, i) => !!d.multi && model.isAggro(d.acts[i]) && d.acts.ever
 export function calledWrong(m, d, i, { simple } = {}) {
   const KINDS = { Folding: "f", Checking: "x", Calling: "c", Raising: "r", Betting: "b" };
   const a = d.acts[i];
+  const std = ofStandard(d);
+  if (std) return wrongBy(std, m[1], a) && / is a mistake here\.$/.test(m[0]);
   const g = model.grade(d, i, { simple });
   if (a.t !== KINDS[m[1]] || !model.counts(g) || g.score === 100) return false;
   const kinds = d.acts.map((x) => (model.isAggro(x) ? "r" : x.t));
@@ -1447,6 +1450,7 @@ export function calledTurned(text, d) {
 /** The opener against one 3-bet, from data/vs-threebet.json: [side, value of the call, error, .., the chart folds, calls, 4-bets in %], or undefined. */
 const THREES = JSON.parse(fs.readFileSync(new URL("../../web/data/vs-threebet.json", import.meta.url)));
 export function measuredThree(d) {
+  if (ofStandard(d)) return undefined; // nothing measured on our own chart speaks there
   const line = d.line?.map(String).slice(d.seats.length - 6);
   if (d.street || d.ev || line?.length !== 6 || d.line.slice(0, d.seats.length - 6).some((t) => String(t) !== "f")) return undefined;
   const p = THREES.pots.find((q) => q.line.every((t, k) => (t[0] === "r" ? line[k][0] === "r" && Math.abs(line[k].slice(1) - t.slice(1)) <= 0.1 : t === line[k])));
@@ -1457,6 +1461,7 @@ const MEASURED = JSON.parse(fs.readFileSync(new URL("../../web/data/close-opens.
 const FIRST_OUT = { 7: 1, 8: 2 }; // seats whose marks failed their check
 /** [mark, value of opening over folding, error, weak] by that list, or undefined where it says nothing. */
 export function measured(d) {
+  if (ofStandard(d)) return undefined; // nothing measured on our own chart speaks there
   const n = d.seats.length;
   if (d.street || d.ev || d.opened || !d.line?.every((t) => t === "f") || d.line.length > n - 3 || d.line.length < (FIRST_OUT[n] || 0) || ![6, 7, 8].includes(n)) return undefined;
   if (d.seats.some((s) => Math.abs(s.stack + s.bet - 100) > 0.5) || d.acts.map((a) => a.t + (a.to ?? "")).join() !== "f,r2.5") return undefined;
@@ -1485,7 +1490,7 @@ function calledOpener(side, does, slightly, d) {
  */
 const BB = JSON.parse(fs.readFileSync(new URL("../../web/data/bb-exact.json", import.meta.url)));
 const LISTS = { r2: BB.sizes.find((z) => z.to === 2), "r2.5": BB, r3: BB.sizes.find((z) => z.to === 3) };
-export const measuredBB = (d, hand = C.className(C.classOf(...d.hero.cards))) => { const s = measuredLine(d); return s ? s.list.marks[s.seat][hand] : undefined; };
+export const measuredBB = (d, hand = C.className(C.classOf(...d.hero.cards))) => { const s = !ofStandard(d) && measuredLine(d); return s ? s.list.marks[s.seat][hand] : undefined; };
 function measuredLine(d) {
   const n = d.seats.length;
   const out = d.line?.slice(0, n - 6);
@@ -1602,6 +1607,7 @@ export function sizeWrong(text, d, i) {
 const FINE = /\b(?:is|are) (?:also |just as |equally )?(?:fine|good)\b(?! enough| ones)|\bno mistake\b|itself is not\b/;
 const VERB = { f: /\bfold/i, x: /\bcheck/i, c: /\bcall/i, r: /\b(?:rais|bet|open|all-in)/i };
 export function fineFault(p, d, i) {
+  if (noRule(p, d)) return ""; // held against the chart by itself, and the shares name the other play
   const best = kind(d.acts[d.multi ? d.ev.indexOf(Math.max(...d.ev)) : model.mainOf(d)]);
   const k = kind(d.acts[i]);
   if (k === best) return "";
@@ -1620,7 +1626,7 @@ export function verdictFault(p, d, i) {
   const best = d.multi ? d.ev.indexOf(Math.max(...d.ev)) : model.mainOf(d);
   const bad = ([g, all].every((x) => model.counts(x) && x.score < 100) || everySize(d, i)) && model.kindOf(d.acts[i]) !== model.kindOf(d.acts[best]);
   if (g.tied || (g.score === 100 && nearFirst(p))) return nearFirst(p) ? "" : "plain: an open too close to call is called that in the first words";
-  const said = sentences(p.text).findIndex((s) => WRONG.test(s) || NEAR.test(s) || BB_NEAR.test(s) || UP_UNSURE.test(s) || UP_OFF.test(s));
+  const said = sentences(p.text).findIndex((s) => WRONG.test(s) || (g.slip && / is only a small slip here: /.test(s)) || NEAR.test(s) || BB_NEAR.test(s) || UP_UNSURE.test(s) || UP_OFF.test(s));
   if (/uncertain|no sure answer|equally good|worth (about )?the same|No mistake to make|too little to call \S+ wrong|gets no grade|costs almost nothing|costs little|is not far behind|Both are fine/.test(p.text)) return said >= 0 ? "plain: unsure, and still called a mistake" : "";
   if (SIZE.test(sentences(p.text)[0]) || /^This size is a mistake here: /.test(p.text)) return "";
   return bad !== (said === 0) ? "plain: a mistake is called one in the first words, and nothing else is" : "";
@@ -1659,6 +1665,8 @@ export function cardsSaid(text, d) {
   return text.replace(m[0], m[1] + (m[1] === ", and " ? (said.length > 1 ? "other cards make a straight" : "another card makes a straight") : said.length > 1 ? "the next card can make a straight" : "the right card makes a straight"));
 }
 function run(rules, text, ...how) {
+  const std = how[1] && !how[1].street ? saidByStandard(text, how[1], how.at(-1)) : null;
+  if (std !== null) return { kind: "plain: what the chart by which it is graded says", ok: std, text };
   if (how[1]?.street) {
     const plain = cardsSaid(text, how[1]);
     if (plain === null) return { kind: "plain: the cards that make a straight", ok: false, text };
@@ -1783,6 +1791,7 @@ export function plainPre(p, t0, d, i) {
   if (i !== undefined && voiceFault(p, d, i)) out.push({ kind: voiceFault(p, d, i), ok: false, text: p.text });
   // Where nothing is graded there is no rule to take along, and only there.
   if (!p.tip && /So nothing is graded here\./.test(p.text) && !d.acts.some((_, j) => model.counts(model.grade(d, j)))) return out.map((x) => (p.text.length > 420 ? { ...x, ok: false, kind: "plain: too long" } : x));
+  if (noRule(p, d)) return out;
   const own = PRE_TIPS.find(([, re]) => re.test(p.tip));
   out.push(own && !BANNED.test(p.tip) ? { kind: own[0], ok: (() => { try { return !!own[2](t, d, p.tip); } catch { return false; } })(), text: p.tip } : { kind: "unknown", ok: false, text: p.tip });
   return out.map((x) => (p.text.length > 420 ? { ...x, ok: false, kind: "plain: too long" } : x));

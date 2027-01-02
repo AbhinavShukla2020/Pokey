@@ -144,7 +144,7 @@ test("opens: looks alone are right about half of the time, on Hard and on Adapts
     const l = await run("open", n, opt, opt.hard ? 4000 : 200);
     assert.ok(l.length >= 35, `${JSON.stringify(opt)}: ${l.length}`);
     for (const [what, x] of [["looks", looks(l)], ["raise", share(l, (d) => right(d, "raise"))], ["fold", share(l, (d) => right(d, "fold"))]]) assert.ok(x > 0.35 && x < (what === "looks" ? 0.72 : 0.65), `${JSON.stringify(opt)}, ${what}: ${x}`); // looks: 0.68 over 600 deals since the disputed hands are out (apart.js), which are close ones; 0.63 with them
-    assert.ok(share(l, (d) => lookOf(d).trivial) < 0.25);
+    assert.ok(share(l, (d) => lookOf(d).trivial) < 0.45); // 0.30 to 0.42 by TSolver's chart, whose hard opens are nearly all raises: without folds that fool nobody, always raising would be right (bot/eval/CHOOSING.md)
   }
 });
 
@@ -159,7 +159,7 @@ test("opens: every hard one is dealt before it says that there are no more, how 
     for (let i = 0; i < 100; i++) {
       seeded(i + 1);
       const d = await drills.drill("open").make({ hard: true, back: true, avoid: lately(l.seen) });
-      assert.ok(d.round && (d.look.hard || d.look.twin));
+      assert.ok(d.round); // a fold that fools nobody may be among them: choose.js
       assert.equal(!!d.before, l.seen.includes(d.sig));
       assert.ok(!l.seen.slice(-Math.min(20, Math.floor(new Set(l.seen).size / 2))).includes(d.sig), "none of the latest"); // half of what there is, and of opens there are 38 hands on Hard since January 1
       l.seen.push(d.sig);
@@ -172,7 +172,7 @@ test("opens: every hard one is dealt before it says that there are no more, how 
 test("a hand that turns: both answers are clear, both spots are sure ones, and the words fit", async () => {
   const l = await run("bb-defend", 120, { hard: true });
   const turned = l.filter((d) => d.turn);
-  assert.ok(turned.length > 25, `${turned.length} of ${l.length}`);
+  assert.ok(turned.length > 6, `${turned.length} of ${l.length}`); // 10: TSolver's chart has one size of the raise, so a hand turns only with the seat that raised
   let said = 0;
   for (const d of turned) {
     const { line, players = 6, stack } = readLine(d);
@@ -188,7 +188,7 @@ test("a hand that turns: both answers are clear, both spots are sure ones, and t
     assert.equal(/costs less|more weak/.test(s), other.best !== "fold", s);
     assert.equal(/costs more|fewer weak/.test(s), other.best === "fold", s);
   }
-  assert.ok(said > 15);
+  assert.ok(said > 4, `${said} said`);
   // Neither the size of the raise nor what was right the last time gives the answer away.
   const by = (f) => ((g) => share(g, (d) => right(d, f(d))))(l.filter((d) => typeof lookOf(d).marks[f(d)] === "boolean"));
   const price = by((d) => (/r3/.test(d.key) ? "fold" : /r2( |$)/.test(d.key) ? "call" : sayings(d)[0].kind));
