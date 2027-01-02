@@ -51,6 +51,23 @@ test("solved examples are sound: shares add up, exactness is stated, values fit 
   }
 });
 
+test("a big blind's hand is asked about with its graded plays, and calls and folds come as well as 3-bets", async () => {
+  const seen = {};
+  const used = new Set();
+  const kinds = {};
+  for (let i = 0; i < 24; i++) {
+    const q = await S.nextQuestion(lesson("blinds").prove, { used, kinds, at: i });
+    used.add(q.id);
+    kinds[q.kind] = (kinds[q.kind] || 0) + 1;
+    seen[q.kind] = (seen[q.kind] || 0) + 1;
+    assert.deepEqual([q.acts, q.freq], [q.d.acts, q.d.freq], "what is shown is what is answered");
+    assert.equal(q.acts.length < 3, /A 3-bet has no grade here/.test(q.say));
+    assert.match(q.say, / to act\.$/);
+    assert.ok(q.acts.some((_, k) => q.answer(k).right) && q.acts.some((_, k) => !q.answer(k).right), q.id);
+  }
+  assert.ok(Object.keys(seen).length === 3 && Math.max(...Object.values(seen)) <= 14, JSON.stringify(seen)); // it was nearly always a 3-bet
+});
+
 test("each lesson deals a full round of different questions, clear ones, that no single answer passes", async () => {
   let seed = 5;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
