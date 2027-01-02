@@ -1829,6 +1829,10 @@ function slipPre(d, i, x, m, wrong) {
   if (!wrong && (share(k) >= 0.3 || (share(k) >= 0.1 && share(top) < 0.6))) return `${ING_} is no mistake, though the chart ${top === "check" ? "checks" : `${top}s`} this hand more often.`;
   if (wrong && share(k) >= 0.1) return ""; // it is wrong mostly, not always, and the verdict has said so
   if (share(k) >= 0.1) return `${ING_} is fine now and then, but mostly this hand ${top}s.`;
+  // The chart hardly ever does it and it is right all the same, where playing the hand out put it level (judged() in model.js), or it has no grade: no word against it, for none of it was wrong.
+  const g = !wrong && grade(d, i);
+  if (g && !counts(g)) return "";
+  if (g && g.score === 100) return `${ING_} is no mistake, though the chart ${share(top) >= 0.9 ? "nearly always " : ""}${top === "check" ? "checks" : `${top}s`} this hand${share(top) >= 0.9 ? "" : " more often"}.`;
   const r = m.raise;
   const range = m.foe && m.seat !== undefined ? duel(m, free(d, d.view.seats[m.seat].reach)) : null;
   if (k === "fold") {
