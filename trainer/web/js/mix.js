@@ -4,7 +4,7 @@
 // spots worked out beforehand. Solving happens beside it (`ahead`), so a player who answers fast never gets spots before
 // the flop only because a flop is not done yet.
 import * as store from "./store.js";
-import { DRILLS, atOnce, choose, flops, flopsIn, onHandFor, owed, profile, similar, tuned } from "./drills.js";
+import { DRILLS, atOnce, choose, flops, flopsIn, lateOn, onHandFor, owed, profile, similar, tuned } from "./drills.js";
 import { flopOf, onHand } from "./flop-pool.js";
 import { analyse } from "./leaks.js";
 import { isBeginner, narrow, opening, within } from "./beginner.js";
@@ -34,6 +34,8 @@ export const suits = (d) => d.kind === "question" || !!d.picked === (hardness() 
 const ALL_SEEN = "You have had all the hard hands we have ready for this choice.";
 
 const AIM = 0.6; // share of new spots after the flop with Both; the later streets of a hand played on come on top
+/** The same while no turn or river is dealt (LATE_PARTS in trust.js): the flops are nearly all button against big blind then, and with 0.6 more than half of a week was a bet faced there (test/practice/week.mjs). */
+const FLOPS_ONLY = 0.5;
 /** Who gets the places of a drill that had its share today: after the flop with `after`, there by street, else another hand before the flop. By what is at stake in pots with one raise: how often a decision
  * comes up (table-rates.js) times what hangs on it, 52 before the flop to 5, 8 and 17 on the three streets (test/practice/week-sum.mjs). */
 const STAKE = { after: 0.37, street: [0.17, 0.25, 0.58] };
@@ -56,6 +58,7 @@ export function dealer(random = Math.random) {
   /** A player who gets more wrong after the flop than before it sees more of it. Never less than the aim. */
   const aim = (pr) => {
     const need = (l) => l.reduce((t, s) => t + (pr.street[s]?.need ?? 0.18), 0) / l.length;
+    if (!lateOn()) return FLOPS_ONLY;
     return Math.min(0.75, Math.max(AIM, AIM + 0.4 * (need([1, 2, 3]) - need([0]))));
   };
   const take = (pr, list) => {
@@ -145,7 +148,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
   /** Can a spot like this missed one be dealt without solving? */
   const free = async (a) => !a.s || String(a.k).startsWith("mw|") || (a.s === 1 && flopOf(a.k.split("|")[0]).then(onHand, () => false));
   const again = async (c, opt) => {
-    const d = await similar(c.attempt, opt).catch(() => null);
+    const d = await similar(c.attempt, { ...opt, week: true }).catch(() => null);
     return d && Object.assign(d, { card: c.id, again: true });
   };
 
@@ -214,6 +217,16 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     return i >= 0 ? later.splice(i, 1)[0] : (await pair(d, opt)) || make(d, opt);
   }
 
+  /** One drill had nothing this time: a hand of any other that is on hand and fits the choice, without a word. Only where none has any the failure is told. */
+  const otherwise = async (opt, e) => {
+    const from = [...early(), ...after().filter((x) => (x.multi ? x.quick : readyNow(x) || atOnce(x, { wide: false })))].filter((x) => fits(x.street));
+    for (const few of [false, true]) for (const d of some(from).sort(() => random() - 0.5)) {
+      const x = await make(d, few ? { ...opt, avoid: new Set([...(opt.avoid || [])].slice(-5)) } : opt).catch((y) => { if (y.newer || opt.signal.aborted) throw y; return null; });
+      if (x) return x;
+    }
+    throw e;
+  };
+
   mix.source = async (opt) => {
     if (n++ % 12 === 0) look();
     if (n === 1) opt.signal.addEventListener("abort", () => (work.abort(), turned.now()), { once: true });
@@ -223,7 +236,8 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
       if (choice() === "post") await Promise.race([flopsIn, turned]); // nothing else will do, and they are fetched, never solved here
       const d = await deal(choice(), opt).catch((e) => {
         if (e.spent && e.message !== ALL_SEEN) return "other";
-        throw e;
+        if (e.spent || e.newer || opt.signal.aborted) throw e;
+        return otherwise(opt, e);
       });
       if (d === "other") continue;
       // The choice may have changed while this one was made.

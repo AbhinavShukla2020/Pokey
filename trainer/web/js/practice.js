@@ -337,7 +337,7 @@ function dailyFeed(todo) {
     if (it.t === "card" && !full(it.id)) {
       await measuring();
       const c = store.get("cards", it.card);
-      const d = c && !noLonger(c.attempt) && (!onlySure() || isSure(c.attempt)) && (await counted(it.id, () => similar(c.attempt, opt).catch(() => null)));
+      const d = c && !noLonger(c.attempt) && (!onlySure() || isSure(c.attempt)) && (await counted(it.id, () => similar(c.attempt, { ...opt, week: true }).catch(() => null)));
       if (opt.signal.aborted) return null;
       if (d) return Object.assign(d, { card: it.card, again: true, item: it });
     }
@@ -1627,7 +1627,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const x = { a: e.a, id, times, asked: count, due };
     back2.push(x);
     const drop = () => (back2.splice(back2.indexOf(x), 1), false);
-    const like = () => similar(e.a, { avoid: new Set([...feed.avoid, e.d.sig]), flops: boards(), other: true, hard: !!e.d.picked, signal: feed.abort.signal });
+    const like = () => similar(e.a, { avoid: new Set([...feed.avoid, e.d.sig]), flops: boards(), other: true, week: mode !== "drill", hard: !!e.d.picked, signal: feed.abort.signal });
     const same = (d) => sameQuestion(d, e.a);
     const fit = (d) => d && !same(d) && String([...d.hero.cards].sort()) !== String([...e.a.c].sort()) && !d.proxy && !d.rough && !doubtful(d, mainOf(d));
     // Some play has to be graded wrong, or the hand asks nothing. A question of size (late-drills.js) and a pot of several players have their own marks.
