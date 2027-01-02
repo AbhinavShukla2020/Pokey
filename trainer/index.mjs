@@ -99,7 +99,7 @@ const tmp = dir + "index.json.tmp";
 fs.writeFileSync(tmp, text);
 fs.renameSync(tmp, dir + "index.json");
 // The report "By hand" in Study rests on the same flops (hands.mjs), and so does where Practice looks for a flop bet (bet-kinds.mjs).
-if (!process.env.FLOPS) for (const f of ["./hands.mjs", "./bet-kinds.mjs"]) execFileSync(process.execPath, [fileURLToPath(new URL(f, import.meta.url))], { stdio: "inherit" });
+if (!process.env.FLOPS) for (const f of ["./hands.mjs", "./bet-kinds.mjs", "./flop-choice.mjs"]) execFileSync(process.execPath, [fileURLToPath(new URL(f, import.meta.url))], { stdio: "inherit" });
 if (aside && old.length) {
   fs.mkdirSync(aside, { recursive: true });
   for (const f of old) {

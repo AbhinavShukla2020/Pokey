@@ -43,7 +43,7 @@ import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "
 import { isException, isRare, lookOf, lureOf, raiserOf, sayings, usualHere } from "./habits.js";
 import { sheetOf } from "./pre-sheet.js";
 import { nextPre } from "./choose.js";
-import { nextType, typeOf, weigh as balanced } from "./choose-flop.js";
+import { AIMS as BY_HABIT, nextType, typeOf, weigh as balanced } from "./choose-flop.js";
 import { leanIn } from "./lean.js";
 import { bothSides, lineFits, lineOf as studyLine, walkLine } from "./study-line.js";
 import { hinted, noLonger, lateGone } from "./guessed-answers.js";
@@ -1104,7 +1104,7 @@ async function chosenFlop(what, opt) {
   let list = book.types.map((x) => ({ t: x[0], w: x[Math.min(lv, 3)] })).filter((x) => x.w > 0);
   for (let go = 0; go < 24 && list.length; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
-    const t = nextType(list, { past, tend: opt.tend });
+    const t = nextType(list, { past, tend: opt.tend, most: BY_HABIT[Math.min(lv, 3) - 1].most });
     const on = sides.filter((x) => has(x, t));
     const some = on.filter((x) => fresh(x.entry));
     if (!on.length) {
@@ -1128,7 +1128,7 @@ async function chosenFlop(what, opt) {
       const d = await postDecision(entry, x.steps, [...COMBOS[c]].reverse(), await walk(entry, x.steps, it.p, c, { signal: opt.signal, now: opt.now }), { drill: what.id, hard: hardnessOf(y) });
       if (d.proxy || d.rough || (d.view.agree ? doubtful(d) : d.acts.some((_, i) => doubtful(d, i, true)))) continue;
       past.push(t);
-      if (past.length > 20) past.shift();
+      if (past.length > 60) past.shift();
       return withLook(d, opt);
     }
     if (go % 3 === 2) list = list.filter((z) => z.t !== t);

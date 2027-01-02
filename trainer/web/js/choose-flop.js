@@ -49,6 +49,8 @@ export function rightBy(t) {
   const x = readType(t);
   return HABITS[x.facing ? "facing" : "own"].map((h) => x.marks[h.play(x)] ?? null);
 }
+/** How often a habit may be right at the most, by level, and how the questions are weighed for it (weigh). Level 2, 3 and Hard. */
+export const AIMS = [{ most: 0.52, easy: 0.2 }, { most: 0.49, lure: 1.1, easy: 0.2 }, { most: 0.45, lure: 1.25, easy: 0.12 }];
 /** What one learns from it: this kind of hand, and what is right with it. */
 export const lessonOf = (t) => `${t.split(":")[0]} ${readType(t).best[0]}`;
 
@@ -96,10 +98,22 @@ export function weigh(supply, { most = 0.56, own = 0.16, lure = 1, easy = 0.35, 
 }
 const norm = (w) => ((s) => w.map((x) => x / s))(w.reduce((a, b) => a + b, 0) || 1);
 
-/** `past`: types that came, the latest last. `tend`: the play this player makes too often. */
-export function nextType(list, { past = [], tend, rnd = Math.random } = {}) {
+/** How many of the last questions count for what a habit got right lately, and how hard a habit that is right too often is pushed back. */
+const LATELY = 40;
+const PUSH = 9;
+/**
+ * `past`: types that came, the latest last. `tend`: the play this player makes too often. `most`: how often a habit may be right at the most; the weights are set for that, but what cannot be dealt just now bends them, so what really came is
+ * held against it: a habit that got through more often than that lately meets the hands it gets wrong.
+ */
+export function nextType(list, { past = [], tend, most, rnd = Math.random } = {}) {
   const now = past.slice(-8).map(lessonOf);
-  const w = list.map(({ t, w: x }) => x * (now.slice(-2).includes(lessonOf(t)) ? 0.15 : now.includes(lessonOf(t)) ? 0.75 : 1) * (tend && readType(t).marks[tend] === false ? 1.5 : 1));
+  const over = [false, true].map((facing) => {
+    const l = most ? past.slice(-LATELY).filter((t) => readType(t).facing === facing).map(rightBy) : [];
+    if (l.length < 6) return null;
+    return HABITS[facing ? "facing" : "own"].map((_, h) => ((m) => Math.max(0, (m.filter((r) => r[h]).length + 4 * most) / (m.length + 4) - most + 0.03))(l.filter((r) => r[h] !== null))); // a play without a grade is neither
+  });
+  const back = (t) => ((o) => (o ? Math.exp(-PUSH * rightBy(t).reduce((a, r, h) => a + (r ? o[h] : 0), 0)) : 1))(over[+readType(t).facing]);
+  const w = list.map(({ t, w: x }) => x * back(t) * (now.slice(-2).includes(lessonOf(t)) ? 0.15 : now.includes(lessonOf(t)) ? 0.75 : 1) * (tend && readType(t).marks[tend] === false ? 1.5 : 1));
   let x = rnd() * w.reduce((a, b) => a + b, 0);
   return list[w.findIndex((y) => (x -= y) < 0)]?.t ?? null;
 }

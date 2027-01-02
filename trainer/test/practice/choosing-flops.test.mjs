@@ -49,3 +49,18 @@ test("in the app: hands with a grade, no lesson twice in a row all the time, and
     delete globalThis.pokeyFlopChoice;
   }
 });
+
+test("the list of what each flop can ask is that of today's grades (else: node trainer/flop-choice.mjs)", async () => {
+  const { choice } = await import("../../flop-choice.mjs");
+  const { default: fs } = await import("node:fs");
+  const kept = JSON.parse(fs.readFileSync(new URL("../../web/data/flop-choice.json", import.meta.url), "utf8")).drills;
+  const now = await choice(["cbet-ip", "3bet-pots"]); // the others come from the same code
+  for (const [id, x] of Object.entries(now)) assert.deepEqual(JSON.parse(JSON.stringify(x)), kept[id], id);
+});
+
+test("a habit that got through too often lately meets the hands it gets wrong", () => {
+  const list = [{ t: "top:r1x0", w: 10 }, { t: "top:r0x1", w: 1 }, { t: "air:r1x0", w: 1 }, { t: "pair:r0x1", w: 10 }];
+  const share = (past) => { let n = 0; for (let i = 0; i < 2000; i++) n += ["top:r0x1", "air:r1x0"].includes(F.nextType(list, { past, most: 0.5, rnd: () => (i + 0.5) / 2000 })); return n / 2000; };
+  const easy = Array.from({ length: 20 }, (_, i) => (i % 2 ? "top:r1x0" : "pair:r0x1")); // whoever bets top pair and checks the rest had all of these right
+  assert.ok(share(easy) > 3 * share([]), `${share(easy)} ${share([])}`);
+});

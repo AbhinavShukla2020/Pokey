@@ -6,8 +6,6 @@ import { install, stopWorkers } from "./test/core/shim.mjs";
 
 const OUT = new URL("./web/data/flop-choice.json", import.meta.url);
 export const DRILLS = ["cbet-ip", "vs-cbet", "vs-raise", "draws", "3bet-pots", "4bet-pots"];
-/** By level: how often a habit may be right at the most, and how much more it counts that a habit is wrong. */
-const LEVELS = { 2: { most: 0.53 }, 3: { most: 0.49, lure: 1.1, easy: 0.25 }, hard: { most: 0.45, lure: 1.25, easy: 0.15 } };
 export async function choice(ids = DRILLS) {
   install();
   const D = await import("./web/js/drills.js");
@@ -29,7 +27,7 @@ export async function choice(ids = DRILLS) {
       const mine = (flops[`${entry.base || entry.id}${p}`] ??= new Set());
       for (const [t, s] of seen) mine.add(t), (supply[t] = (supply[t] || 0) + s.size);
     }
-    const w = Object.entries(LEVELS).map(([, o]) => F.weigh(supply, o));
+    const w = F.AIMS.map((o) => F.weigh(supply, o));
     const types = Object.keys(supply).filter((t) => w.some((x) => x[t] > 0.0008)).sort((a, b) => w[0][b] - w[0][a]);
     const letter = (i) => String.fromCharCode(i + (i < 57 ? 35 : 36)); // no quote and no backslash
     if (types.length > 85) types.length = 85;
