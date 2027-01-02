@@ -74,7 +74,7 @@ export const drillPart = (id) => Object.keys(PART_DRILLS).find((p) => PART_DRILL
 export const drillShut = (id) => lateState(drillPart(id)) === "off" || (id === "how-much" && !lateOwn("turn"));
 /** Are its hands only those solved ahead, since any other has no verdict? */
 export const drillStored = (id) => lateState(drillPart(id)) === "agreed";
-const offNames = () => { const l = Object.keys(LATE_NAMES).filter((p) => lateState(p) === "off" && !(p === "turnFacing" && lateState("turn") === "off")); return !l.length ? "" : l.length === 3 ? "turns and rivers" : l.length === 2 && !l.includes("turn") ? "rivers" : l.map((p) => LATE_NAMES[p]).join(" and "); };
+const offNames = () => { const l = Object.keys(LATE_NAMES).filter((p) => lateState(p) === "off" && !(p === "turnFacing" && lateState("turn") === "off")); return !l.length ? "" : l.includes("turn") && l.length === 3 ? "turns and rivers" : l.join() === "open,facing" ? "rivers" : l.map((p) => LATE_NAMES[p]).join(" and "); };
 /** Why such a decision has no grade. */
 export const lateSay = (street, facing, who) => lateVotes(street, facing, who) ? lateCharts(partOf(street, facing), who) ? "We grade turns and rivers only in some hands that were solved ahead of time. This is not one of them, so nothing is graded here." : "We grade a turn or river only where solves with several sets of starting ranges agree. This one has only been solved with ours, so nothing is graded here." : `Our grades for ${LATE_NAMES[partOf(street, facing)]} are being checked again, so nothing is graded here.`;
 /** Said once where a player looks for such drills, "" when none is closed. */

@@ -26,7 +26,8 @@ const pretend = (x) => {
       return of(k) >= Math.max(...kinds.map(of)) - 1e-9 ? "1" : of(k) < 0.05 ? "2" : "0";
     }).join("")]))];
   }));
-  return { ...x, a, ...(theirs && { t: "tsolver" }) };
+  // Ranges of its own, unlike ours, so that a mix-up of the two shows.
+  return { ...x, a, ...(theirs && { t: "tsolver", o: lists.map((l) => l.map((c) => 1000 * (1 + ((c * 37) % 100)))) }) };
 };
 globalThis.fetch = async (u, how) => {
   const r = await files(u, how);
@@ -101,4 +102,36 @@ test("Endless deals them, on Hard too, each with a grade, and no river facing a 
     assert.ok(n[2] + n[3] > 3, `${hardness}: ${n}`);
   }
   store.put("meta", "settings", { ...store.get("meta", "settings"), hardness: "adapts" });
+});
+
+test("a challenge deals them and the friend's copy opens the very same decision; with the switch off it is not asked", { timeout: 200000 }, async () => {
+  set(ON);
+  assert.ok(C.hasLate());
+  for (const street of ["turn", "river"]) {
+    const d = await C.dealOne("late", street, C.dealing());
+    assert.ok(d && d.street === (street === "turn" ? 2 : 3) && C.fits(d), `${street}: ${d?.key}`);
+    const x = C.handOf(d);
+    const back = await C.openHand(x);
+    assert.ok(back && C.handOf(back).m === x.m && back.view.charts === "tsolver", x.k);
+    set({});
+    assert.equal(await C.openHand(x), null);
+    set(ON);
+  }
+});
+
+test("the reasons after a turn or river use the ranges that street was solved with, not those of our flop", async () => {
+  set(ON);
+  const { meet } = await import("../../web/js/because.js");
+  for (const id of LATE) {
+    const d = await D.drill(id).make({ level: 2, avoid: new Set(), flops: [] });
+    const at = d.steps.slice(0, d.steps.findLastIndex((s) => typeof s === "string") + 1).join(".");
+    const street = d.tree.given.get(at);
+    assert.ok(street.reach, "the street brings its ranges");
+    const start = d.tree.cache.get(at);
+    for (const p of [0, 1]) assert.deepEqual([...start.reach[p]], [...street.reach[p]], `${id}: player ${p}`);
+    d.meet = undefined;
+    const m = await meet(d);
+    const has = d.view.reach[1 - d.view.player];
+    assert.ok(m && m.bets.filter(Boolean).every((b) => [...b.stay, ...b.folds].every(([c]) => has[c] > 0)));
+  }
 });

@@ -79,8 +79,8 @@ export async function dealTen(what, { signal, on } = {}) {
   return out;
 }
 
-/** A hand of a list is a name without its street, and what may be graded goes by the street. */
-const sureHand = (x) => isSure({ ...x, s: x.k.startsWith("pf") ? 0 : 1 + (x.k.split("|")[1]?.match(/[2-9TJQKA][shdc]/g) || []).length });
+/** A hand of a list is a name without its street, and what may be graded goes by the street. Whether a stored turn or river has its verdict is seen once it is open (fits). */
+const sureHand = (x) => isSure({ ...x, ...((sa) => sa && { av: 1, sa })(chartsOf(x.d, x.k)), s: x.k.startsWith("pf") ? 0 : 1 + (x.k.split("|")[1]?.match(/[2-9TJQKA][shdc]/g) || []).length });
 /** What replay() says when the hand itself is no longer to be had, unlike a connection that broke. */
 const LOST = /no longer matches|other bet sizes|any more|cannot judge/;
 /** A hand of a challenge as a decision, or null where this version would not ask or grade it the same way. Fails where it could not be loaded. `streets`: the turn and river it needs, if they were solved ahead (late-ready.js). */
