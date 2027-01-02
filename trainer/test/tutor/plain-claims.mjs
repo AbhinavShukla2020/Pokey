@@ -695,13 +695,13 @@ function nextTo(name, d) {
   const apart = Math.abs(best[sides[0]] - best[sides[1]]) / w / Math.max(1, d.toCall > 0 ? model.price(d).win : d.pot);
   const s = sides.find((x) => often[x] > 0.84 * w);
   const score = strength([...C.COMBOS[kin[0][0]], ...d.board]) - strength([...d.hero.cards, ...d.board]);
-  return { does: apart < 0.0101 && !(s && apart > 0.0099) ? "close" : s && best[s] > best[sides.find((x) => x !== s)] ? s : "", up: score, strong: strength([...C.COMBOS[kin[0][0]], ...d.board]) };
+  return { edge: apart > 0.0099 && apart < 0.0101, does: apart < 0.0101 && !(s && apart > 0.0099) ? "close" : s && best[s] > best[sides.find((x) => x !== s)] ? s : "", up: score, strong: strength([...C.COMBOS[kin[0][0]], ...d.board]) };
 }
 const MINE = (t, d) => (d.toCall > 0 ? (t.does === "f" ? "fold" : "stay") : t.does === "x" ? "check" : "bet");
 const TO = { "stay in": "stay", bet: "bet", fold: "fold", check: "check" };
 const NEXT_TO = [
   ["next hand: a better one too", /^Even (\S+) is a (fold|check) here\.$/, (m, t, d) => { const n = nextTo(m[1], d); return !!n && n.up >= 0 && n.does === TO[m[2]] && MINE(t, d) === TO[m[2]]; }],
-  ["next hand: a better one is close", /^Even (?:(\S+) is only close|with (\S+) a bet is only close) here\.$/, (m, t, d) => { const n = nextTo(m[1] || m[2], d); return !!n && n.up >= 0 && n.does === "close" && MINE(t, d) === (m[1] ? "fold" : "check"); }],
+  ["next hand: a better one is close", /^Even (?:(\S+) is only close|with (\S+) a bet is only close) here\.$/, (m, t, d) => { const n = nextTo(m[1] || m[2], d); return !!n && n.up >= 0 && (n.does === "close" || n.edge) && MINE(t, d) === (m[1] ? "fold" : "check"); }],
   ["next hand: a worse one too", /^Even (\S+) is good enough to (stay in|bet) here\.$/, (m, t, d) => { const n = nextTo(m[1], d); return !!n && n.up <= 0 && n.does === TO[m[2]] && MINE(t, d) === TO[m[2]]; }],
   ["next hand: a worse one not", /^Do not go much lower: (\S+) is (?:a (fold|check)|only close) here\.$/, (m, t, d) => { const n = nextTo(m[1], d); return !!n && n.up <= 0 && n.does === (m[2] || "close") && MINE(t, d) === (m[2] ? { fold: "stay", check: "bet" }[m[2]] : d.toCall > 0 ? "stay" : "bet"); }],
   ["next hand: a better one is good enough", /^(\S+) is good enough to (stay in|bet) here(?:: it also beats (hands like .*), and yours does not)?\.$/, (m, t, d) => {

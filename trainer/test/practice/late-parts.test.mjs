@@ -69,7 +69,7 @@ test("who asks for every kind of spot gets them, clear hands as before, and no p
       const w = W.why(d, 0, {}).plain?.text || "";
       assert.match(w, /are being checked again, so nothing is graded here/);
       assert.doesNotMatch(w, /\b(mistake|wrong|is right|too loose|too tight)\b/i);
-      assert.match(TF.decisionFacts(d, 0).join(" "), /did not pass our own check/);
+      assert.match(TF.decisionFacts(d, 0).join(" "), /NO GRADE FOR THIS KIND OF DECISION.*are being checked again/);
       n++;
     }
   }

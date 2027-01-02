@@ -323,10 +323,9 @@ test("a raise far from the charts' size grades the choice to raise; after a huge
   assert.ok(["mistake", "blunder", "inaccuracy"].includes((await spot(["f"], 3, "7s2h", "r7.5")).grade));
   // The same money from somebody else.
   const fold = await spot(["f", { to: 750 }, "f"], 5, "7s2h", "f");
-  assert.equal(fold.grade, "best", fold.why);
-  assert.ok(["mistake", "blunder"].includes((await spot(["f", { to: 750 }, "f"], 5, "7s2h", "c")).grade));
-  const call99 = await spot(["f", { to: 1200 }, "f"], 5, "QsJs", "c");
-  assert.ok(call99.state === "none" ? /much bigger/.test(call99.why) : call99.d.freq[0] >= 0.85);
+  assert.equal(fold.grade, "unsure", "not in the big blind, so nothing is graded (trust.js)");
+  assert.match(fold.why, /^Against a raise when you are not in the big blind, our charts are only a rough guide\./);
+  assert.equal((await spot(["f", { to: 750 }, "f"], 5, "7s2h", "c")).grade, "unsure");
   const aces = await spot(["f", { to: 1200 }, "f"], 5, "AsAh", "f");
   assert.equal(aces.state, "none");
   assert.match(aces.why, /much bigger/);

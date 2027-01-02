@@ -12,6 +12,7 @@ import { install, rawEngine, stopWorkers } from "../core/shim.mjs";
 import { solved } from "../flops/solved.mjs";
 import { entries } from "../../web/js/stored.js";
 globalThis.pokeyAllSpots = false;
+globalThis.pokeyOpeners = "on"; // the pots after a raise from UTG, HJ and CO have no flop grades today (FLOP_OPENERS in trust.js); that they are the same at every table is asked all the same
 // PREFLOP, ENGINE and FLOPS: other charts and stored flops, to see whether the spots stay reliable with them.
 install({ data: { ...(process.env.PREFLOP && { "preflop.bin": process.env.PREFLOP }), ...(process.env.ENGINE && { "engine.wasm": process.env.ENGINE }) } });
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
@@ -37,8 +38,8 @@ const OPENS = ["r2", "r2.2", "r2.5", "r3"];
 
 test("the reliable lines of a bigger table are those of six with the extra seats folded, and no others", () => {
   const sure = (n) => S.linesOf(n).filter((l) => T.sureLine(l.line, { n })).map((l) => l.line.join(" ")).sort();
-  // Four opens, four answers of the big blind, and the button's two answers to a blind's 3-bet.
-  assert.deepEqual(sure(6), ["", "f", "f f", "f f f", "R f f f f", "f R f f f", "f f R f f", "f f f R f", "f f f R f R", "f f f R R f"].sort());
+  // Four opens and four answers of the big blind. The button's answers to a blind's 3-bet are closed (BLIND_THREES in trust.js).
+  assert.deepEqual(sure(6), ["", "f", "f f", "f f f", "R f f f f", "f R f f f", "f f R f f", "f f f R f"].sort());
   for (const n of [7, 8]) assert.deepEqual(sure(n), sure(6).map((l) => [...f(n - 6), l].join(" ").trim()).sort());
   // Nothing from a seat that six do not have, also while it is still to act.
   for (const [n, l] of [[8, ""], [8, "f"], [7, ""], [8, "r2.5 f f f f f f"], [8, "f r2.5 f f f f f"], [7, "r2.5 f f f f f"], [8, "c f"], [8, "f c f"], [8, "f f f f f f"], [9, "f f f"], [5, ""]]) {

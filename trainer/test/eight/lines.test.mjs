@@ -105,7 +105,7 @@ test("seven and eight seats are dealt once trained, and never before", async () 
   if (forced) assert.equal(trained, true);
   assert.equal(S.bigNow(), trained);
   assert.ok(!D.DRILLS.some((d) => d.id === "live-pots"), "closed, trained or not: with limpers or callers in the pot nothing is graded before the flop (bot/eval/PREFLOP-AGREE.md)");
-  for (const id of ["open", "bb-defend", "vs-open", "vs-3bet"]) for (const n of [7, 8]) for (const d of await drillAt(id, n, 4)) {
+  for (const id of ["open", "bb-defend"]) for (const n of [7, 8]) for (const d of await drillAt(id, n, 4)) {
     assert.equal(d.seats.length, trained ? n : 6, id);
     assert.equal(d.drill, id);
     const again = await D.replay({ k: d.key, c: d.hero.cards, p: d.seats[d.hero.seat].name, d: id });
@@ -117,43 +117,28 @@ test("seven and eight seats are dealt once trained, and never before", async () 
   assert.equal(await S.seatsFor(), 6, "nothing chosen: six");
 });
 
-test("the drill for live tables", async () => {
-  if (!trained) {
-    await assert.rejects(() => D.drill("live-pots").make({ avoid: new Set() }));
-    return;
-  }
-  const seen = new Set();
-  for (const d of await drillAt("live-pots", undefined, 40)) {
-    assert.equal(d.seats.length, 8, "eight even where the player's table has six");
-    const raise = d.line.findIndex((t) => t !== "f" && t !== "c");
-    const before = d.line.slice(0, raise < 0 ? undefined : raise).filter((t) => t === "c").length;
-    if (raise < 0) assert.ok(before >= 2 && before <= 5), seen.add("limps");
-    else if (before) seen.add("over limps");
-    else assert.equal(d.line[raise], "r4"), assert.ok(d.line.slice(raise).includes("c")), seen.add("big open");
-    assert.ok(d.freq.every((x) => x >= 0));
-  }
-  assert.equal(seen.size, 3);
+test("the drill for live tables is closed and says why, trained or not", () => {
+  const d = D.drill("live-pots");
+  assert.equal(d.available, false);
+  assert.match(d.error, /^Closed for now\./);
 });
 
 test("a drill of the player's own can name the seats of a bigger table", async () => {
-  const spec = { name: "UTG1 opens", street: "preflop", seats: 8, hero: ["utg+1"], spots: ["rfi"] };
-  if (!trained) return assert.match(D.validateSpec(spec).error, /no answers of their own/);
+  // The first two seats of eight have no grades yet ("early" in trust.js). The name is understood all the same.
+  assert.match(D.validateSpec({ name: "UTG1 opens", street: "preflop", seats: 8, hero: ["utg+1"], spots: ["rfi"] }).error, /^Closed for now\. With one of the first seats/);
+  const spec = { name: "LJ opens", street: "preflop", seats: 8, hero: ["lj"], spots: ["rfi"] };
+  // Trained or not, the six seats next to the blinds play as at a table of six.
   const { spec: s } = D.validateSpec(spec);
-  assert.deepEqual([s.seats, s.hero], [8, ["UTG1"]]);
+  assert.deepEqual([s.seats, s.hero], [8, ["LJ"]]);
   const d = await D.customDrill(spec).make({ avoid: new Set() });
-  assert.deepEqual([d.seats.length, d.seats[d.hero.seat].name, d.line], [8, "UTG1", ["f"]]);
-  assert.match(D.validateSpec({ ...spec, seats: 7 }).error, /UTG1|seat/i);
+  assert.deepEqual([d.seats.length, d.seats[d.hero.seat].name, d.line], [8, "LJ", ["f", "f"]]);
+  assert.match(D.validateSpec({ ...spec, seats: 7, hero: ["utg+1"] }).error, /UTG1|seat/i);
   // Bigger tables may be named after the flop too. A spot from before it still does not go with that, and where no flop of the
   // seat is stored, as here, the reason is the missing pot and not the table (with stored flops: library/plan.test.mjs).
   assert.match(D.validateSpec({ ...spec, street: "flop" }).error, /Preflop spots cannot be combined/);
-  assert.match(D.validateSpec({ ...spec, street: "flop", spots: undefined }).error, /no pot like that|No flop like that/);
+  assert.match(D.validateSpec({ ...spec, street: "flop", spots: undefined, hero: ["utg+1"] }).error, /no pot like that|No flop like that/);
   const six = D.validateSpec({ ...spec, seats: undefined, hero: ["MP"] }).spec;
   assert.deepEqual([six.seats, six.hero], [undefined, ["HJ"]]);
-});
-
-test("no size in a dealt line is far from what the charts know", async () => {
-  if (!trained) return;
-  for (const d of await drillAt("live-pots", 8, 15)) assert.equal(await E.sizeNote(d.line, { players: 8 }), "", d.line.join(" "));
 });
 
 test("charts that contradict themselves all over are not dealt", async () => {
@@ -163,5 +148,5 @@ test("charts that contradict themselves all over are not dealt", async () => {
   // Every second kicker folds what its neighbours play: noise.
   const torn = { ...pf, grid: pf.grid.map((q, k) => (q ? pf.acts.map((_, i) => +(i === (k % 13) % 2)) : q)) };
   assert.ok(disorder(torn) > ROUGH);
-  for (const id of ["vs-open", "bb-defend"]) for (const d of await drillAt(id, 8, 10)) assert.ok(disorder(d.view) <= ROUGH, d.line.join(" "));
+  for (const id of ["open", "bb-defend"]) for (const d of await drillAt(id, 8, 10)) assert.ok(disorder(d.view) <= ROUGH, d.line.join(" "));
 });

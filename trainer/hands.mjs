@@ -6,7 +6,13 @@ import { install, stopWorkers } from "./test/core/shim.mjs";
 import { weigh } from "./flop-set.mjs";
 
 const OUT = new URL("./web/data/flop-hands.json", import.meta.url);
+/** The marks of pots without grades for now go in as well: js/hands.js leaves them out when it reads the file, so nothing has to be counted again when a pot comes back. */
 export async function figures(ids) {
+  const was = globalThis.pokeyOpeners;
+  globalThis.pokeyOpeners = "on";
+  try { return await count(ids); } finally { globalThis.pokeyOpeners = was; }
+}
+async function count(ids) {
   install();
   const { libraryIndex, openFlop } = await import("./web/js/tree.js");
   const { spotAt } = await import("./web/js/range-spots.js");
