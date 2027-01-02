@@ -1886,6 +1886,11 @@ function checkSpec(input) {
   if (texture.length) s.texture = texture;
   if (facing) s.facing = facing;
   if (!specHas(s)) no(`${matchupsFor(specPlan(s)).length ? "No flop like that is solved yet" : "The solver has no pot like that with two players"}. Available: ${[...new Set(sidesFor({}, seats).map((x) => x.entry).map((m) => `${(m.players ? m.seats : m.seats.map((x) => (x < 2 ? x : x + seats - 6))).map((x) => SEATS[seats][x]).join(" and ")} (${m.pot_type})`))].join(", ") || "nothing after the flop so far"}.`);
+  // Flops that are all closed are never dealt, so such a drill says so and does not begin.
+  if (s.street === "flop") {
+    const pots = known ? sidesNow(specPlan(s)) : [];
+    if (pots.length && pots.every((x) => shutFlop(x.entry))) no(FLOPS_SHUT);
+  }
   if (onlyFolded(s) && sureOf(s) === "none") no(UNTRAINED);
   return s;
 }

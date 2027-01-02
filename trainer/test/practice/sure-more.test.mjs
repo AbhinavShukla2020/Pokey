@@ -25,7 +25,7 @@ test("a custom drill says how much of it is among the reliable spots", () => {
   is({ street: "preflop", hero: ["CO"], spots: ["rfi"], stacks: [100, 40] }, "all"); // other depths have no grades, so they are left out (alone.test.mjs)
   assert.match(D.validateSpec({ name: "Mine", street: "preflop", hero: ["CO"], spots: ["vs_3bet"] }).error, /^Closed for now\. Against this 3-bet/);
   is({ street: "flop", hero: ["BTN"], villain: ["BB"], pot: ["raised"] }, "all");
-  is({ street: "flop", hero: ["CO"], villain: ["BB"], pot: ["raised"] }, "none");
+  assert.match(D.validateSpec({ name: "Mine", street: "flop", hero: ["CO"], villain: ["BB"], pot: ["raised"] }).error, /^Closed for now\. On these flops/);
   is({ street: "flop", facing: "bet" }, "some");
   is({ street: "river", pot: ["3bet"] }, "none");
   assert.match(D.validateSpec({ name: "Mine", street: "turn", pot: ["raised"], stacks: [60] }).error, /No flop like that is solved yet/); // none is stored for those stacks
@@ -41,7 +41,7 @@ test("it deals only those, all of it when asked, and all of it with all spots ch
   all(false);
   assert.match(D.sureSays("some"), /Only the spots of this drill that we checked most/);
   // One with nothing reliable in it is dealt as it is: the screen asks first.
-  assert.ok((await dealt(D.customDrill(spec({ street: "flop", hero: ["CO"], villain: ["BB"], pot: ["raised"] }), "b"), 5)).every((x) => !x));
+  assert.ok((await dealt(D.customDrill(spec({ street: "turn", hero: ["CO"], villain: ["BB"], pot: ["raised"] }), "b"), 5)).every((x) => !x));
 });
 test("at a table of eight a drill of one's own deals its reliable part, and one without any is refused while the charts are not trained for it", async () => {
   const { bigTables } = await load("seats.js");
@@ -52,7 +52,7 @@ test("at a table of eight a drill of one's own deals its reliable part, and one 
     const d = await D.customDrill(s, "c", { everything }).make({});
     assert.ok(d.seats.length === 8 && D.isSure({ k: d.key }), d.key);
   }
-  assert.ok(D.validateSpec({ name: "x", street: "flop", seats: 8, hero: ["BB"], villain: ["LJ"], pot: ["raised"] }).ok);
+  assert.ok(D.validateSpec({ name: "x", street: "flop", seats: 8, hero: ["BB"], villain: ["BTN"], pot: ["raised"] }).ok);
   if (!trained) for (const o of [{ street: "preflop", hero: ["UTG1"] }, { street: "preflop", hero: ["LJ"], spots: ["vs_open"] }, { street: "flop", pot: ["3bet"] }]) assert.match(D.validateSpec({ name: "x", seats: 8, ...o }).error, /no answers of their own|^Closed for now/);
   assert.match(D.validateSpec({ name: "x", seats: 8, street: "preflop", spots: ["vs_iso"] }).error, /^Closed for now\. With a limper/, "trained or not");
 });

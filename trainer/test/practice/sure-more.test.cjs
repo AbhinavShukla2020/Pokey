@@ -53,12 +53,15 @@ async function main() {
     const why = await p.waitForFunction(() => [...document.querySelectorAll(".toast, [role=status], [role=alert]")].map((x) => x.textContent).find((t) => /4-bet|grade|closed|check/i.test(t)), null, { timeout: 15000 }).then((x) => x.jsonValue(), () => "");
     ok(why && !(await p.$(".pr-dock .act")) && (await p.$(".pr-day")), `a closed drill says why and deals nothing ${at}: "${why}"`);
 
+    const flops = await p.evaluate(async () => (await import("/js/drills.js")).flopsIn.then(async () => (await import("/js/drills.js")).customDrill({ name: "x", street: "flop", hero: ["CO"], villain: ["BB"], pot: ["raised"] }, "x")).then((d) => [d.available, d.error]));
+    ok(flops[0] === false && /^Closed for now/.test(flops[1]), `flops after a raise by the cutoff too ${at}: "${flops[1]}"`);
+
     // One of nothing but rougher spots says so before it begins, and is dealt when the player still wants it.
-    await play({ spec: { name: "After a raise by the cutoff", street: "flop", hero: ["CO"], villain: ["BB"], pot: ["raised"] } });
+    await play({ spec: { name: "Turns after a raise by the cutoff", street: "turn", hero: ["CO"], villain: ["BB"], pot: ["raised"] } });
     await p.waitForSelector(".pr-rougher, .pr-dock .act");
     ok(await p.$(".pr-rougher"), `a drill outside the checked spots says so first ${at}`);
     if (await p.$(".pr-rougher")) {
-      ok(/Flops after this raise have no grade/.test(await p.innerText(".pr-rougher")) && (await fits()), `in plain words ${at}`);
+      ok(/without a grade/.test(await p.innerText(".pr-rougher")) && (await fits()), `in plain words ${at}`);
       await shot("rougher");
       await p.click(".pr-rougher .btn.main");
     }
@@ -81,7 +84,7 @@ async function main() {
     // Missed hands of the rougher kind wait, and the page does not pretend there are none.
     const attempt = await p.evaluate(async () => {
       const [D, M] = await Promise.all([import("/js/drills.js"), import("/js/model.js")]);
-      const d = await D.customDrill(D.validateSpec({ name: "x", street: "flop", hero: ["CO"], villain: ["BB"], pot: ["raised"] }).spec).make({});
+      const d = await D.customDrill(D.validateSpec({ name: "x", street: "turn", hero: ["CO"], villain: ["BB"], pot: ["raised"] }).spec).make({});
       return { ...M.attempt(d, 0), g: "mistake" };
     });
     for (let i = 0; i < 4; i++) await put("cards", "miss-" + i, { attempt, box: 0, due: 1, seen: 1 });
