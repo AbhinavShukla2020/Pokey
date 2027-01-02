@@ -29,7 +29,7 @@ Acting last "always bets" and "always checks" add up to 100%, so 50% is the leas
 
 **Where it is not enough**
 - Hard never asks a hand twice, so the rare hands run out. Easy ones do not take their place: when a habit has been right in more than 55% of the last 40 questions and at least three in ten of the kinds looked for were not to be had, the drill ends and says so. "Play them again" brings the hands back, most of them in other suits (600 questions of 4-bet pots: 121 of 136 that came again never had the same cards and board twice).
-- 3-bet pots, the cutoff against the big blind: 63% on level 2, 55% on Hard. On levels 2 and 3 a flop of a 3-bet or 4-bet pot rests until three in four of the others have come, and a rare kind of hand waits with it: without that rest it was 56% here, but the same few flops came back after 11 others. A pot is dealt only if no habit gets more than 65% of its questions, with or without a bet to answer, on any level (`throughIn`, worked out from the graded flops when the app runs). Today that leaves out three pots, on Adapts and on Hard: UTG against either blind (100%) and the cutoff against the small blind (66%). They come back by themselves once more of their flops are graded, and can be looked at in Study. What Hard has asked is kept on the device for a week, so a drill that has run dry still says so after a reload.
+- 3-bet pots, the cutoff against the big blind: 63% on level 2, 55% on Hard. On levels 2 and 3 a flop of a 3-bet or 4-bet pot rests until three in four of the others have come, and a rare kind of hand waits with it: without that rest it was 56% here, but the same few flops came back after 11 others. A pot is dealt only if no habit gets more than 65% of its questions, with or without a bet to answer, on any level (`throughIn`, worked out from the graded flops when the app runs). Today that leaves out three pots, on Adapts and on Hard: UTG against either blind (100%) and the cutoff against the small blind (66%). They can come back once more of their flops are graded (see the end), and can be looked at in Study. What Hard has asked is kept on the device for a week, so a drill that has run dry still says so after a reload.
 - First to act in 3-bet pots: 25 hands in all flops have something to get wrong. Adapts asks them about 4 times in 100, Hard never. In 4-bet pots there are two such hands, and they are not asked.
 - 4-bet pots, level 2: 44 to 46% of the questions fool none of the app's five simple players (Hard: 9%). Facing a flop bet it is 19%, facing a check-raise 19% (level 2).
 - Habits are simulated. Nobody has measured what real players get wrong.
@@ -37,4 +37,24 @@ Acting last "always bets" and "always checks" add up to 100%, so 50% is the leas
 
 On screen with the switch on (390 and 1280 wide): three drills played, and a question takes as long as before.
 
-Scripts: `choosing/flops-today.mjs`, `choosing/flops-pool.mjs`, `trainer/flop-choice.mjs`. Test: `trainer/test/practice/choosing-flops.test.mjs`.
+**Which flops to grade next in the three small 3-bet pots.** An estimate by `choosing/next-flops.mjs`, which takes an ungraded flop to ask what the same flop asks in the larger 3-bet pots. That guess could not be checked: none of the graded flops of these pots is graded in the larger ones too. In this order:
+
+1. Cutoff against the small blind: Th9d3c
+2. UTG against the small blind: QsTh4h
+3. UTG against the small blind: Th9d3c
+4. UTG against the big blind: Ks8h7h
+5. Cutoff against the small blind: AdKh8s, 7s3h3d, AsQsQh
+6. UTG against the small blind: 6s3c2c, AdKh8s, 7s3h3d
+7. UTG against the big blind: 6s3c2c, QsTh4h, 3c2d2c
+
+| best habit, facing a bet | now | after the first flop | after three | any 4 more, not chosen: share of draws at 65% or under | any 8 more |
+|---|---|---|---|---|---|
+| cutoff against the small blind | 66% | 52% | 47% | 75% | 91% |
+| UTG against the small blind | 100% | 58% | 46% | 63% | 86% |
+| UTG against the big blind | 59% | 51% | 48% | 93% | 99% |
+
+By the estimate one well chosen flop is enough; four for each pot would be a safer plan.
+
+But more flops alone do not open the pots reliably. The rule counts the questions with no bet to answer by themselves, and in these pots there are only one or two kinds of those (none to 17% of a pot's questions). One flop that brings such a kind takes that side to 100%, so the pot stays shut: UTG against the big blind is out for that reason alone, and AdKh8s would shut the other two again. Before the solves that part of the rule should change, for example by not asking those few questions in a pot where one habit gets them all, while the rest of the pot is dealt.
+
+Scripts: `choosing/next-flops.mjs`, `choosing/flops-today.mjs`, `choosing/flops-pool.mjs`, `trainer/flop-choice.mjs`. Test: `trainer/test/practice/choosing-flops.test.mjs`.

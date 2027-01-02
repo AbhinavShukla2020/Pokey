@@ -116,11 +116,13 @@ for (const match of Object.keys(POTS)) test(`${match}: the flops of a drill come
 });
 test("a drill of Practice itself does the same", async () => {
   Math.random = seeded(2);
+  globalThis.pokeyFlopChoice = "off"; // that list knows the flops that ship, not the made-up ones here, and for players all those after one raise are from one pot: "every pot with graded flops is dealt" in choosing-flops.test.mjs
   try {
     const l = await draws((o) => D.drill("vs-cbet").make(o), N, LATEST);
     assert.ok(new Set(l.map((x) => x.slice(0, x.lastIndexOf("-")))).size > 1, "several pots");
     matches(l, "facing a flop bet");
   } finally {
+    delete globalThis.pokeyFlopChoice;
     Math.random = random;
   }
 });

@@ -40,7 +40,7 @@ import { current as playingLive } from "./notes.js";
 import { questionOf, record } from "./range-questions.js";
 import { sameQuestion } from "./flop-pool.js";
 import { inOrder, nextCard, putOff } from "./review-cards.js";
-import { CHOICES, HARDNESS, canHard, choice, endlessMix, fits, hardness, suits } from "./mix.js";
+import { CHOICES, HARDNESS, canHard, choice, endlessMix, fits, hardness, notHard, suits } from "./mix.js";
 import { hardSay, lookOf } from "./habits.js";
 import { threeSum } from "./three-sum.js";
 import { SHARE as TWO, flopQuestion } from "./two-flop.js";
@@ -291,7 +291,9 @@ function drillFeed(d) {
   let pr = profile(store.all("sessions"));
   let n = 0;
   const hard = () => canHard(d) && hardness() === "hard";
+  const none = () => hardness() === "hard" && notHard(d);
   const feed = new Feed(async (opt) => {
+    if (none()) throw Object.assign(new Error(none()), { spent: true, none: true });
     if (++n % 12 === 0) pr = profile(store.all("sessions"));
     const deal = () => d.make({ ...opt, ...tuned(pr, d), pos: undefined, ...(hard() && { hard: true }) });
     // Drills with few hard hands compare two hands now and then, and go on with that when the hands have run out (which-hand.js).
@@ -312,7 +314,7 @@ function drillFeed(d) {
     if (d.quick || d.picks || d.ready) await new Promise((r) => setTimeout(r, d.picks ? 18800 : 4800));
     return waiting() ? leadUp(d).make(opt) : null;
   } : null, (signal) => stock(d, { signal }));
-  return Object.assign(feed, { keep: d.own || isBeginner() ? 60 : 200, fits: (x) => !canHard(d) || !!x.picked === hard() });
+  return Object.assign(feed, { keep: d.own || isBeginner() ? 60 : 200, fits: (x) => !none() && (!canHard(d) || !!x.picked === hard()) });
 }
 /** Today's plan, one spot after another. Whatever is ready goes first, the rest is prepared behind it. */
 function dailyFeed(todo) {
@@ -1064,7 +1066,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     if (d && !hand && !fits(d.street)) next();
   }
   /** May the player choose how hard the hands are here? */
-  const choosable = () => !test && !isBeginner() && (mode === "endless" || mode === "hand" || (mode === "drill" && canHard(chosen)));
+  const choosable = () => !test && !isBeginner() && (mode === "endless" || mode === "hand" || (mode === "drill" && (canHard(chosen) || !!notHard(chosen))));
   function changeHard() {
     if (mode === "hand") return paintBar(), void (menu.querySelector(".pr-hardsay").hidden = hardness() !== "hard"); // from the next hand on
     if (hardness() === "hard") feed.avoid = [...hardSeen(), ...feed.avoid];
@@ -1136,7 +1138,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const trouble = (e) => {
     if (gone) return;
     const text = troubleSay(e);
-    fill(stage, h("div.load", { role: "alert" }, h("h2", e?.offLine ? "This hand ends here" : e?.spent ? "No more hard hands for now" : "No spot this time"), h("p", text)));
+    fill(stage, h("div.load", { role: "alert" }, h("h2", e?.offLine ? "This hand ends here" : e?.none ? "Nothing hard here" : e?.spent ? "No more hard hands for now" : "No spot this time"), h("p", text)));
     fill(fb);
     fill(dock, e?.spent ? (mode === "drill" && chosen.id === "open" ? [toBlind(), toAdapts("")] : toAdapts()) : e?.newer ? btn(".main", "Load the page again", () => (window.pokeyLoad || (() => location.reload()))((x) => toast(x))) : btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), e?.again && onceMore(), mode === "endless" && (choice() === "post" || (e?.spent && choice() === "pre")) && toBoth(), partly() && chosen.whole && btn("", "Deal all of it", dealAll), btn("", e?.spent && count ? "Summary, then another drill" : "Choose another drill", finish));
   };

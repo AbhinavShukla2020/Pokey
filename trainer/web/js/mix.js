@@ -12,7 +12,7 @@ import { pairOf } from "./flop-pairs.js";
 import { betPair } from "./bet-pairs.js";
 import { MOST, roomFor } from "./daily.js";
 import { day, sum } from "./util.js";
-import { lateGraded } from "./trust.js";
+import { lateGraded, tsolverPre } from "./trust.js";
 import { flopNow, flopQuestion } from "./two-flop.js";
 import { endlessPart, whichNow, whichQuestion } from "./which-hand.js";
 
@@ -29,8 +29,10 @@ export const fits = (street, c = choice()) => c === "both" || (c === "pre") === 
 export const HARDNESS = [["adapts", "Adapts"], ["hard", "Hard"]];
 /** "adapts": as hard as the player does well. "hard": only hands that simple rules get wrong, and some that look the same and are not (AIMS in drills.js). Beginner mode has steps of its own. */
 export const hardness = () => (!isBeginner() && store.get("meta", "settings")?.hardness === "hard" ? "hard" : "adapts");
+/** Why a drill has no Hard although Adapts has it, "" for all others. On the button against a raise "raise the strong hands, fold the rest" is right in about four of five hands by TSolver's chart, whatever is asked (bot/eval/CHOOSING.md). */
+export const notHard = (d) => (d?.id === "vs-open" && tsolverPre() ? "On the button against a raise, the chart nearly always raises again or folds. One rule gets most of it right: raise the strong hands, fold the rest. So there is nothing hard to ask here. Switch to Adapts to practise it." : "");
 /** Can a drill be asked for hard hands only? Not one that chooses its hands by itself, as the pairs of flops do. Those with three or more players have a way of their own (dealHard in multiway.js), but for `thin` ones: too few hands there fool anybody. */
-export const canHard = (d) => !!d && !d.own && !d.pairs && !d.sizes && !d.thin && (!d.spec?.study || !!d.spec.study.flops);
+export const canHard = (d) => !!d && !notHard(d) && !d.own && !d.pairs && !d.sizes && !d.thin && (!d.spec?.study || !!d.spec.study.flops);
 /** Was a spot dealt for the choice as it stands? */
 export const suits = (d) => d.kind === "question" || !!d.picked === (hardness() === "hard");
 const ALL_SEEN = "You have had all the hard hands we have ready for this choice.";

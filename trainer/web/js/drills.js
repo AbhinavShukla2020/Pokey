@@ -1454,6 +1454,9 @@ async function postflopDeal(what, opt) {
 
 /* ---------- the drills ---------- */
 
+/** After whose raise the flops have a grade, where that is not every seat: a player would else wonder why it is always the same pot. */
+const openersSay = () => (([yes, no]) => (onlySure() && yes.length && no.length ? ` For now only after a raise from ${yes.join(" or ")} and a call from the big blind. The other flops have no grade yet.` : ""))(openersBy());
+
 // `weight` is a rough guide to how often a spot comes up times the size of the pot. The order of the list is the
 // order worth learning them in.
 // Nothing is graded before the flop once somebody limped or called (severalIn in trust.js), so a drill of such hands alone would teach nothing. It stays for its name and its old answers.
@@ -1467,9 +1470,9 @@ const ALL = [
   pre("open", "Opening the pot", 1.4, "Everyone folds to you, from the first seat to the button. Raise or fold.", (l) => l.spot === "rfi"),
   pre("bb-defend", "Big blind defence", 1.3, "Someone opens and it folds to you in the big blind.", (l) => l.hero === l.n - 1 && (l.spot === "vs_open" || (l.spot === "bvb" && l.line.length === l.n - 1 && l.line.at(-1) === R))),
   pre("vs-3bet", "Facing a 3-bet", 1.1, "You opened and got reraised.", (l) => l.spot === "vs_3bet"),
-  pre("vs-open", "Facing an open", 0.9, "Somebody raised in front of you, and you are not the big blind. Re-raise (a 3-bet), call or fold.", (l) => l.spot === "vs_open" && l.hero < l.n - 1, { half: true }),
-  post("cbet-ip", "Flop bet, acting last", 1.3, "Flop", 1, "You raised, they called and checked. Bet (a c-bet) or check back.", { street: [1], side: "ip", role: "agg", facing: "check", pots: ["raised pot"] }),
-  post("vs-cbet", "Facing a flop bet", 1.3, "Flop", 1, "You called before the flop and the raiser bets (a c-bet).", { street: [1], role: "def", facing: "bet", pots: ["raised pot"] }),
+  pre("vs-open", "Facing an open", 0.9, "Somebody raised in front of you, and you are not the big blind. Re-raise (a 3-bet), call or fold." + (tsolverPre() ? " On the button the chart nearly always raises again or folds, so one rule gets most of it right, and there is no Hard." : ""), (l) => l.spot === "vs_open" && l.hero < l.n - 1, { half: true }),
+  post("cbet-ip", "Flop bet, acting last", 1.3, "Flop", 1, "You raised, they called and checked. Bet (a c-bet) or check back." + openersSay(), { street: [1], side: "ip", role: "agg", facing: "check", pots: ["raised pot"] }),
+  post("vs-cbet", "Facing a flop bet", 1.3, "Flop", 1, "You called before the flop and the raiser bets (a c-bet)." + openersSay(), { street: [1], role: "def", facing: "bet", pots: ["raised pot"] }),
   post("cbet-oop", "Flop bet, acting first", 0.9, "Flop", 1, "You raised, got called, and act first on the flop. Bet (a c-bet) or check.", { street: [1], side: "oop", role: "agg", facing: "check", pots: ["raised pot"] }),
   post("turn-barrel", "Betting again on the turn", 1.1, "Turn and river", 2, "Your flop bet got called. Bet again (a second barrel) or slow down.", { street: [2], facing: "check", barrel: true }),
   post("turn-defence", "Facing a turn bet", 1, "Turn and river", 2, "They bet the turn. Call, raise or fold. Many of these hands are picked because habits fail: at the table, top pair is a call more often than here.", { street: [2], facing: "bet" }),
@@ -1485,9 +1488,9 @@ const ALL = [
     { least: 7, live: true, stacks: [100], share: (l) => (l.spot === "vs_limp" ? [0, 0, 1, 1.2, 1.4, 1.6][l.limpers] : l.spot === "squeeze" ? [0, 0.5, 0.8, 1, 1][l.callers] : 0.6) }),
   // The larger opens the charts were trained on, a little over 4 bb: what live tables open to.
   pre("big-opens", "Facing a big open", 0.5, "An open of about four big blinds, as at live tables. Call, 3-bet or fold.", (l) => l.spot === "vs_open", { live: true, stacks: [100], half: true }),
-  { ...post("draws", "Playing draws", 0.5, "Flop", 1, `You have a flush or straight draw on the flop${lateGraded() ? " or turn" : ""}. Bet, call, raise or fold.`, { street: [1, 1, 2], facing: "any", pots: ["raised pot"] }), hands: (c, b) => read(c, b).group < 2 && read(c, b).draws.some((x) => x.k !== "backdoor") },
+  { ...post("draws", "Playing draws", 0.5, "Flop", 1, `You have a flush or straight draw on the flop${lateGraded() ? " or turn" : ""}. Bet, call, raise or fold.${openersSay()}`, { street: [1, 1, 2], facing: "any", pots: ["raised pot"] }), hands: (c, b) => read(c, b).group < 2 && read(c, b).draws.some((x) => x.k !== "backdoor") },
   pre("blinds", "Blind against blind", 0.9, "Both sides once it folds to the small blind: limps, raises and reraises.", (l) => l.spot === "bvb"),
-  post("vs-raise", "Facing a check-raise", 0.7, "Flop", 1, "You bet and got raised.", { street: [1, 1, 2], facing: "raise", pots: ["raised pot", "3-bet pot", "limped pot"] }),
+  post("vs-raise", "Facing a check-raise", 0.7, "Flop", 1, "You bet and got raised." + openersSay(), { street: [1, 1, 2], facing: "raise", pots: ["raised pot", "3-bet pot", "limped pot"] }),
   pre("vs-4bet", "Facing a 4-bet", 0.5, "Your 3-bet got raised. Continue or let it go.", (l) => l.spot === "vs_4bet"),
   post("4bet-pots", "4-bet pots", 0.35, "Big pots", 1, `Close to all-in already${lateGraded() ? "" : ". The flop only"}.`, { street: [1, 1, 2, 3], facing: "any", pots: ["4-bet pot"] }),
   pre("short", "Short stacks", 0.4, "40 and 20 bb deep: opens, defences and shoves.", (l) => !["squeeze", "vs_4bet", "vs_limp", "vs_iso"].includes(l.spot), { stacks: [40, 20] }),

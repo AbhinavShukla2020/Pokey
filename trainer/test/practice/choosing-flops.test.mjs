@@ -145,3 +145,17 @@ test("a lucky run of a habit is no end: only where hands that fool it were looke
   const tries = (gone) => Array.from({ length: 30 }, (_, i) => +(i >= gone));
   assert.ok(F.getsThrough(easy, tries(15), 0.45) && !F.getsThrough(easy, tries(2), 0.45) && !F.getsThrough(easy.slice(0, 20), tries(15), 0.45));
 });
+
+test("every pot with graded flops is dealt, and a drill that has only some of the openers says so", async () => {
+  await D.listsIn;
+  const { openersBy } = await import("../../web/js/trust.js");
+  const J = JSON.parse((await import("node:fs")).readFileSync(new URL("../../web/data/flop-choice.json", import.meta.url))).drills;
+  const [yes, no] = openersBy();
+  for (const id of ["cbet-ip", "vs-cbet", "vs-raise", "draws"]) {
+    const graded = [...new Set(D.sidesOf(D.drill(id)).map((x) => x.entry.match))].sort();
+    const listed = [...new Set(Object.keys(J[id].flops).map((k) => k.replace(/-[^-]*$/, "")))].sort();
+    assert.deepEqual(listed, graded, id);
+    assert.equal(graded.length, yes.length, id);
+    assert.ok(!no.length || yes.every((w) => D.drill(id).blurb.includes(w)) && /no grade yet/.test(D.drill(id).blurb), D.drill(id).blurb);
+  }
+});

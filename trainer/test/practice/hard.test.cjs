@@ -190,6 +190,22 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(!z.errs.length, "no errors " + z.errs.slice(0, 2));
   await z.context().close();
 
+  // The button against a raise is nearly all raise or fold: on Hard it says so and offers Adapts, and Endless on Hard leaves it out.
+  const v = await open();
+  ok(await v.evaluate(() => Promise.all([import("/js/mix.js"), import("/js/drills.js")]).then(([m, d]) => !m.canHard(d.drill("vs-open")) && m.canHard(d.drill("vs-3bet")) && /one rule gets most of it right/.test(d.drill("vs-open").blurb))), "the button against a raise has no Hard, and its card says why");
+  await v.set("hardness", "hard");
+  await v.go({ drill: "vs-open" });
+  await v.waitForSelector(".load h2");
+  const why = await v.innerText(".load");
+  ok(/Nothing hard here/.test(why) && /raise the strong hands, fold the rest/.test(why) && !(await v.$("button >> text=Play them again")), "opened on Hard it says why: " + why.replace(/\n+/g, " "));
+  for (const [w, h] of [[390, 844], [1280, 800]]) { await v.setViewportSize({ width: w, height: h }); ok(await v.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `it fits at ${w}`); if (out) await v.screenshot({ path: `${out}/hard-none-${w}.png` }); }
+  await v.click("button >> text=Switch to Adapts");
+  await v.waitForSelector(".act");
+  await v.answer(2);
+  ok((await v.hands()).slice(-2).every((a) => a.d === "vs-open" && !a.hc), "and Adapts deals it");
+  ok(!v.errs.length, "no errors " + v.errs.slice(0, 2));
+  await v.context().close();
+
   // Beginner mode has steps of its own.
   const q = await open();
   await q.set("hardness", "hard");

@@ -127,7 +127,7 @@ export function nextType(list, { past = [], tend, most, rnd = Math.random } = {}
 export const FAIR = 0.65;
 /**
  * {pot: the most that one habit gets right there}, over the graded flops of each pot ("co-sb3") and on the level where that is worst; with and without a bet to answer apart. `book`: {types: [[type, a weight per level]], flops: {flop + seat: letters}},
- * as in data/flop-choice.json. A kind of question comes as often in a pot as the pot has flops for it. A pot with one or two flops has so few kinds that one habit may get them all, and comes back by itself once more of its flops are graded.
+ * as in data/flop-choice.json. A kind of question comes as often in a pot as the pot has flops for it. A pot with one or two flops has so few kinds that one habit may get them all, and may come back once more of its flops are graded. First to act there are only one or two kinds in these pots, so that side can also shut a pot with many flops (bot/eval/CHOOSING-FLOPS.md).
  */
 export function throughIn(book) {
   const letter = book.types.map((_, i) => String.fromCharCode(i + (i < 57 ? 35 : 36)));

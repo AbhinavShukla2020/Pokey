@@ -42,7 +42,7 @@ Looks are one way to get through, and there are others. `PRE_HABITS` in `choose.
 How: each hand has a mark for every habit, and hands that a habit gets right come less often, by what there is to ask now (`evened`) and by what came in the last 60 questions. Hands that nobody gets wrong have a limit too, or plain folds would make up for everything. All four drills are now chosen this way. Against a raise, Hard ends where a habit was right in more than 66% of the last 60 and what is left cannot mend it. First in it goes on until all 27 hard hands have come.
 
 What it cost, and what is not mended:
-- The button against a raise stays above 60%. The chart raises or folds there and hardly ever calls (2% of the questions), so "raises strong hands" is nearly the whole answer.
+- The button against a raise stays above 60%. The chart raises or folds there and hardly ever calls (2% of the questions), so "raises strong hands" is nearly the whole answer. So the drill has no Hard: there it says why and offers Adapts, and Endless on Hard leaves it out (`notHard` in `mix.js`). The Hard column is from before that.
 - Hard first in stays at 67%: nearly all its hard hands are raises.
 - First in, 47% of the questions on level 2 are small slips (37% before).
 - Fewer different questions: 179 first in (189 before), 187 in the big blind (239), 117 on the button (221). One hand comes at most 10 times in 600. When hands come round again the page says so.
