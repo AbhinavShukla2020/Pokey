@@ -1992,6 +1992,12 @@ function preWords(d, i, opt) {
   // The chart makes this play and our own count has another one ahead: no reasons for it, as if it were settled.
   const ahead = m?.pre && !opt?.settled && grade(d, i, opt).behind;
   if (ahead) return { text: `Not sure: our chart ${{ fold: "folds", call: "calls", raise: "raises" }[kindOf(d.acts[i])]} this hand here, but our own count puts a ${ahead} ahead, so it is neither right nor wrong.`, tip: preWords(d, i, { ...opt, settled: true })?.tip || "", code: "noise" };
+  // A play that our chart does not make and that nothing shows to be wrong: first that it has no grade, then what speaks for the chart's play, where there is room.
+  if (m?.pre && !opt?.settled && grade(d, i, opt).unplayed) {
+    const why = preWords(d, i, { ...opt, settled: true });
+    const first = `Not sure: our chart hardly ever ${{ fold: "folds", call: "calls", raise: "raises" }[kindOf(d.acts[i])]} this hand here, but nothing shows that it is wrong, so it does not count.`;
+    return { text: first.length + (why?.text.length ?? 999) < 400 ? join([first, why.text]) : first, tip: why?.tip || "", code: why?.code || "noise" };
+  }
   if (!x) return m?.pre ? unknown(d, i, m, opt) : null;
   const hand = className(classOf(...d.hero.cards));
   const r = m.raise;

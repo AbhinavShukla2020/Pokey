@@ -1,13 +1,15 @@
 // The computed reasons, against answers worked out another way.   node --test "trainer/test/tutor/*.test.mjs"
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { cards as C, decision, engine, facts, load, stop } from "./app.mjs";
+import { cards as C, decision, engine, facts, load, model, stop } from "./app.mjs";
 import { best, compare, rng } from "../core/shim.mjs";
 
 const { reasons, manyway, openFacts } = await load("tutor-why.js");
 after(stop);
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) < tol, `${what}: ${a} against ${b}`);
 const pairs = (r, dead) => [...r].map((w, c) => [c, Math.min(1, w)]).filter(([c, w]) => w > 0.002 && !C.COMBOS[c].some((x) => dead.includes(x)));
+/** What is said of the two best plays: the gap, or that there is none to name where the kind of decision has no grade (4-bet pots since 1 January 2027). */
+const gap = (d) => (model.kindOff(d) ? /^With the starting hands we assume, .* So name no gap/ : /^Margin:/);
 const total = (l) => l.reduce((s, x) => s + x[1], 0);
 
 test("a bet on a stored flop: folds, equity when called and who is ahead", async () => {
@@ -25,7 +27,7 @@ test("a bet on a stored flop: folds, equity when called and who is ahead", async
     const e = await engine.equity({ a: [[C.combo(...d.hero.cards), 1]], b: stay, board: C.names(d.board) });
     near(o.equity, e.equity, 0.01, "equity against what continues");
   }
-  assert.ok(lines.some((l) => /^Margin:/.test(l)));
+  assert.ok(lines.some((l) => gap(d).test(l)), lines.join("\n"));
   assert.ok(lines.every((l) => !/NaN|undefined|null|Infinity/.test(l)), lines.join("\n"));
 });
 
@@ -104,5 +106,5 @@ test("the tutor is told the reasons once, without the plainer lines they replace
   const l = await facts.gather(d, 1);
   assert.equal(l.filter((x) => /whole range here/.test(x)).length, 1);
   assert.ok(!l.some((x) => /stops a bet with nothing/.test(x)));
-  assert.ok(l.some((x) => /^Margin/.test(x)));
+  assert.ok(l.some((x) => gap(d).test(x)));
 });
