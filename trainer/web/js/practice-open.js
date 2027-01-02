@@ -5,7 +5,7 @@ import { gradeAnswer, gradeStored } from "./size-mark.js";
 import * as store from "./store.js";
 import { inWords, tiedBy } from "./close-opens.js";
 import { GRADES, attempt, counts, readAct } from "./model.js";
-import { goneGrade, UNGRADED, noLonger } from "./guessed-answers.js";
+import { UNGRADED, alone, goneGrade, lateGone, noLonger, several } from "./guessed-answers.js";
 import { replay, withAnswer } from "./drills.js";
 
 const LASTS = 24 * 3600000; // after a day it is no longer "where you were"
@@ -28,8 +28,11 @@ export function openRun(mode) {
 export async function openQuestion(o, how) {
   const { a, ask, more } = o.q || {};
   // A spot that is not graded any more is not asked. Two hands compared before the flop have a measure of their own (which-hand.js), and no answer here to be graded.
-  if (!a || (noLonger(a) && !(ask?.type === "which" && !a.s))) return null;
+  const own = ask?.type === "which" && !a?.s;
+  if (!a || (!own && (alone(a) || several(a) || lateGone(a)))) return null; // a whole kind: known without solving it again
   const d = await replay(a, how).catch(() => null);
+  // It was kept as if its first choice had been taken. In a close hand that one play can be without a grade while another has one: only a hand in which none has one is gone.
+  if (d && !own && d.acts.every((_, i) => noLonger(attempt(d, i)))) return null;
   if (!d || String(d.acts.map((x) => x.t)) !== String(a.acts.map((x) => x[0]))) return null; // other choices than the ones on screen then
   if (a.n) d.title = a.n;
   return ask ? { kind: "question", d, sig: d.sig, flop: d.flop, ...ask, ...more } : Object.assign(d, more);

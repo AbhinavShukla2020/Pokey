@@ -40,3 +40,14 @@ test("a hand of each drill that practice deals", async () => {
     assert.deepEqual([back.key, [...back.hero.cards].sort()], [d.key, [...d.hero.cards].sort()]);
   }
 });
+test("a close hand comes back though folding it has no grade, a hand whose every play has lost its grade does not", async () => {
+  const [M, C, G] = [await load("model.js"), await load("cards.js"), await load("guessed-answers.js")];
+  const of = (line, cards) => D.replay({ k: M.preKey(line, 100, 6), c: cards.match(/../g).map(C.parseCard ?? ((x) => C.parse(x)[0])), d: "open" });
+  const close = await of(["f", "f", "f"], "Ac6h");
+  assert.ok(G.noLonger(M.attempt(close, 0)) && !G.noLonger(M.attempt(close, 1)), "on the button: folding has no grade, raising has one. If not, take another close hand");
+  const back = await again("hand", close);
+  assert.deepEqual([back?.key, back && [...back.hero.cards].sort()], [close.key, [...close.hero.cards].sort()]);
+  const d = await of(["r2.5", "f", "f", "f", "f"], "AsTh");
+  assert.ok(d.acts.every((_, i) => G.noLonger(M.attempt(d, i))), "the big blind's ATo against the first seat has no grade: " + d.acts.map((_, i) => G.noLonger(M.attempt(d, i))));
+  assert.equal(await again("hand", d), null);
+});
