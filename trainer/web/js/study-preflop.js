@@ -17,6 +17,7 @@ import { go, icon } from "./app.js";
 import { CHECKED_RAISES, aloneIn, severalIn, usualRaise } from "./trust.js";
 import { unit } from "./setup.js";
 import { BORROWED, beforeLojack, borrowed, tighter } from "./seats.js";
+import { NINE_TALK, NO_CHART, inPlace, nineSay, nineWhy } from "./nine.js";
 import { eitherWay, mixSaid, openSay, saidShare, turnedSay } from "./close-opens.js";
 import { againstSmallBlind, recordsFor, sayUp } from "./bb-exact.js";
 import { settings } from "./settings.js";
@@ -148,7 +149,9 @@ export async function show(el, opt, ctx) {
     const id = ++run;
     let pfs;
     try {
-      pfs = await states(state.line, conf());
+      const at = conf();
+      const l = state.line;
+      pfs = await Promise.all((await states(l, at)).map((pf, i) => inPlace(pf, l.slice(0, i), at))); // the first seats of a big table: TSolver's chart, and none after their open
     } catch (e) {
       if (id !== run) return;
       // A line that cannot be played is shortened. Charts that did not arrive are another matter.
@@ -214,17 +217,17 @@ export async function show(el, opt, ctx) {
   function over(pf) {
     const line = state.line.slice(0, state.at);
     const ok = pf && !pf.over && trained(pf);
-    return { lent: ok && lent && beforeLojack(line, state.players) ? tighter(line, SEATS[state.players], pf.seat, readLine(line, state.players).last) : "", rough: ok && disorder(pf) <= ROUGH && roughCalls(pf, line) ? ROUGH_CALLS : "" };
+    return { lent: pf?.nine ? nineSay(pf.nine) : ok && lent && beforeLojack(line, state.players) ? tighter(line, SEATS[state.players], pf.seat, readLine(line, state.players).last) : "", rough: ok && disorder(pf) <= ROUGH && roughCalls(pf, line) ? ROUGH_CALLS : "" };
   }
   /** What these answers do not cover, said next to them. */
-  const owned = () => [now && !now.over && trained(now) && !over(now).rough && (disorder(now) > ROUGH ? h("p.notice.rough", "Training seldom got here, so parts of this chart contradict each other. Read it as a rough guide.") : loose(state.line.slice(0, state.at)) && h("p.notice.rougher", loose(state.line.slice(0, state.at)))), odd && (now.over || trained(now)) && h("p.notice.odd-size", odd)];
+  const owned = () => !now?.nine && !now?.noChart && [now && !now.over && trained(now) && !over(now).rough && (disorder(now) > ROUGH ? h("p.notice.rough", "Training seldom got here, so parts of this chart contradict each other. Read it as a rough guide.") : loose(state.line.slice(0, state.at)) && h("p.notice.rougher", loose(state.line.slice(0, state.at)))), odd && (now.over || trained(now)) && h("p.notice.odd-size", odd)];
 
   function decision(pf, line, follow, done, onQuiz) {
     const names = SEATS[state.players];
     const me = pf.seat;
     const ok = trained(pf);
     const total = ok ? preflopMix(pf) : null;
-    const acted = [...new Set(pf.log.map((l) => l.seat))].filter((s) => s !== me && !pf.seats[s].folded);
+    const acted = pf.noChart ? [] : [...new Set(pf.log.map((l) => l.seat))].filter((s) => s !== me && !pf.seats[s].folded);
     const seat = state.seat !== null && acted.includes(state.seat) ? state.seat : me;
     const reach = pf.seats[seat].reach;
     const top = Math.max(...reach);
@@ -301,12 +304,16 @@ export async function show(el, opt, ctx) {
       if (innerWidth <= 760) scrollTo({ top: 0 });
     };
     /** The reasons, without asking. Not for a chart of another seat's hands so far. */
-    const explain = () => (seat === me && ok ? says.show({ pf, line, stack: state.stack, players: state.players, title: `${spotName(line, state.players)}, ${tableName(state.players).toLowerCase()}, ${state.stack} bb`, doubt: lent ? BORROWED : odd || "" }, state.k, null, () => topic(pf, line, state.k ?? undefined)) : says.hide());
+    const explain = () => (seat === me && ok && !pf.nine ? says.show({ pf, line, stack: state.stack, players: state.players, title: `${spotName(line, state.players)}, ${tableName(state.players).toLowerCase()}, ${state.stack} bb`, doubt: lent ? BORROWED : odd || "" }, state.k, null, () => topic(pf, line, state.k ?? undefined)) : says.hide());
+    const why = pf.nine && h("section.sx.nine-why", h("h4.sx-title", "Why so few hands"), h("p.sx-text"));
+    const drawWhy = () => why && (why.lastChild.textContent = nineWhy(pf.nine, state.k === null ? null : className(state.k), state.k === null ? 0 : pf.grid[state.k][1]));
+    drawWhy();
     const choose = (k) => {
       state.k = k;
       tip.hide();
       grid.mark(k);
       drawPlay(k);
+      drawWhy();
       explain();
       drawAsk();
       if (k !== null) bringUp(play);
@@ -325,7 +332,7 @@ export async function show(el, opt, ctx) {
       fill(meaning, x ? `The figure is equity in percent against ${rival.words}: ${names[seat]} has ${pct(x.avg, 1)} on average. The fuller a square, the more of that hand ${names[seat]} still has.` : `The fuller a square, the more of that hand ${names[seat]} still has.`);
     });
     const blank = !ok && seat === me; // nothing to draw: an empty chart would look like a range without hands
-    const box = blank ? h("div.load.pf-none", h("h2", "No answer for this line"), h("p", "It is too rare: the solver was not trained here, so there is no strategy to show. You can still go on from here, or pick a more common size."), line.length > 0 && h("button.btn", { type: "button", onclick: () => toLine(line.slice(0, -1)) }, "One step back")) : h("div.board13", grid);
+    const box = blank ? h("div.load.pf-none", h("h2", pf.noChart ? "No chart here" : "No answer for this line"), h("p", pf.noChart ? NO_CHART : "It is too rare: the solver was not trained here, so there is no strategy to show. You can still go on from here, or pick a more common size."), line.length > 0 && h("button.btn", { type: "button", onclick: () => toLine(line.slice(0, -1)) }, "One step back")) : h("div.board13", grid);
     const tip = hoverCard(box, (k) => {
       const q = seat === me ? pf.grid[k] : null;
       if (reach[k] < 0.0005 && !q) return null;
@@ -345,14 +352,14 @@ export async function show(el, opt, ctx) {
     const first = over(pf);
     const notes = [
       first.lent && h("p.notice.lent", first.lent), first.rough && h("p.notice.rough-calls", first.rough),
-      !pf.known && !first.lent ? h("p.notice", "An earlier step in this line was not trained, so the ranges from here on are rough.") : null];
+      !pf.known && !first.lent && !pf.noChart ? h("p.notice", "An earlier step in this line was not trained, so the ranges from here on are rough.") : null];
     lay([
       h("div.wk-say", h("h2", spotName(line, state.players)), h("span.soft.num", pf.toCall > 0 ? (pf.acts?.some((a) => a.t === "c") ? `${amount(pf.toCall)} to call` : "Raise or fold") : "Nothing to call")),
       notes, box, key, only,
       h("div.lens", acted.length ? seg([me, ...acted].map((s) => [s, names[s]]), seat, (v) => set({ seat: v, focus: null }), "Whose range") : null, seat === me && ok && view),
       ranged && meaning,
       scale > 1 ? h("p.soft.small", `${names[seat]} almost never gets here, so the bars are drawn ${Math.round(scale)} times taller.`) : null],
-    [owned(), play, says.el, lent && !first.lent && h("p.notice.lent", BORROWED), ask],
+    [owned(), play, why, says.el, lent && !first.lent && !pf.noChart && h("p.notice.lent", BORROWED), ask],
     [seat !== me && h("div.stackv", h("h3", `${names[seat]}'s range so far`),
       h("p.soft.num", `${handsIn(reach).toFixed(0)} combos, ${pct(handsIn(reach) / 1326, 1)} of all hands.`),
       h("p.range-text", rangeText(reach) || "Nothing left.")), book.at(((s) => ({ key: `pre|${state.players}|${state.stack}|${line.join(" ")}`, name: s.name, sub: s.sub, opts: { ...s.opts, line: [...line], at: line.length, k: null }, open: (x) => ctx.open(x.mode, x) }))(bar.spot())), other(pf, line)]);
@@ -388,6 +395,7 @@ export async function show(el, opt, ctx) {
 
   /** Limping where the solver never does, and raise sizes of one's own. */
   function other(pf, line) {
+    if (pf.nine || pf.noChart) return null; // nobody answers another size or a limp from there
     const limp = !pf.acts.some((a) => a.t === "c" || a.t === "x");
     const raise = pf.acts.some((a) => a.t === "r");
     if (!limp && !raise) return null;
@@ -411,20 +419,23 @@ export async function show(el, opt, ctx) {
     const facts = [`No-limit hold'em cash, ${tableName(state.players).toLowerCase()}, ${state.stack} bb stacks, preflop.`,
       pf.log.length ? "Action so far: " + pf.log.map((l) => bareSay(names[l.seat], l.a)).join(", ") + "." : "No action yet.",
       `${names[pf.seat]} to act. Pot ${bb(pf.pot)} bb, ${bb(pf.toCall)} bb to call.`];
-    if (trained(pf)) {
+    if (pf.nine) facts.push(nineSay(pf.nine), NINE_TALK);
+    if (pf.noChart) facts.push(`${NO_CHART} Give no play and no range for this spot as if a chart said it.`);
+    else if (trained(pf)) {
       const m = preflopMix(pf);
-      facts.push(`Solver, whole range (${m.combos.toFixed(0)} combos): ` + pf.acts.map((a, i) => `${bareLabel(a)} ${pct(m.mix[i], 1)}`).join(", ") + ".");
+      facts.push(`${pf.nine ? "TSolver's chart" : "Solver"}, whole range (${m.combos.toFixed(0)} combos): ` + pf.acts.map((a, i) => `${bareLabel(a)} ${pct(m.mix[i], 1)}`).join(", ") + ".");
       pf.acts.forEach((a, i) => {
         const r = rangeText(pf.grid.map((q, c) => (q && q[i] >= 0.6 && pf.seats[pf.seat].reach[c] > 0.05 ? 1 : 0)));
         if (r && a.t !== "f") facts.push(pf.measured ? `Hands whose play is ${bareLabel(a).toLowerCase()}, by the chart or by our more exact check of single hands: ${r}.` : `Hands that ${bareLabel(a).toLowerCase()} at least 60% of the time: ${r}.`);
       });
     } else facts.push("This rare line was not trained; the solver has no strategy for it.");
-    pf.seats.forEach((s, i) => i !== pf.seat && !s.folded && pf.log.some((l) => l.seat === i) && facts.push(`${names[i]}'s range so far: ${pct(handsIn(s.reach) / 1326, 1)} of hands: ${rangeText(s.reach.map((x) => (x > 0.3 ? 1 : 0)))}.`));
-    if (k !== undefined && pf.grid[k]) facts.push(`The hand in question is ${className(k)}: ` + mixSaid(pf.acts.map((a) => bareLabel(a)), pf.grid[k]) + ".");
+    if (!pf.noChart) pf.seats.forEach((s, i) => i !== pf.seat && !s.folded && pf.log.some((l) => l.seat === i) && facts.push(`${names[i]}'s range so far: ${pct(handsIn(s.reach) / 1326, 1)} of hands: ${rangeText(s.reach.map((x) => (x > 0.3 ? 1 : 0)))}.`));
+    if (k !== undefined && pf.grid?.[k]) facts.push(`The hand in question is ${className(k)}: ` + mixSaid(pf.acts.map((a) => bareLabel(a)), pf.grid[k]) + ".");
     if (k !== undefined && trained(pf)) {
       const o = pf.measured?.[k];
       if (o) facts.push(openFact(o));
     }
+    if (pf.nine || pf.noChart) return { kind: "topic", place: { line, stack: state.stack, players: state.players, ...(k !== undefined && { k }) }, title: k === undefined ? title : `${className(k)}: ${title}`, facts, opener: pf.noChart ? "How do I play against a raise from one of the first seats?" : k === undefined ? "Why does TSolver's chart open so few hands here?" : `Why does TSolver's chart play ${className(k)} this way?` };
     if (lent) facts.push(over(pf).lent || BORROWED);
     if (over(pf).rough) facts.push(ROUGH_CALLS);
     if (trained(pf) && disorder(pf) > ROUGH) facts.push("Training seldom got here, so parts of this chart contradict each other. It is a rough guide only.");
@@ -440,6 +451,7 @@ export async function show(el, opt, ctx) {
     const seatNow = live.includes(state.seat) ? state.seat : live[0];
     fill(felt, seen(pf, state.line, seatNow));
     if (live.length < 2) return lay(h("div.stackv.wk-end", h("h2", `Everyone folds, ${names[live[0]]} wins the pot`), h("p.soft", "Tap any step above to change it, or start over."), h("div.wrap", h("button.btn", { type: "button", onclick: () => toLine(state.line.slice(0, -1)) }, "Back one step"))));
+    if (pf.noChart) return lay(h("div.stackv.wk-end", h("h2", `${live.map((i) => names[i]).join(", ").replace(/, ([^,]+)$/, " and $1")} are in`), h("p", NO_CHART), h("p.soft", "So there are no ranges here to take to a flop."), h("div.wrap", h("button.btn", { type: "button", onclick: () => toLine(state.line.slice(0, -1)) }, "Back one step"))));
     const deep = live.filter((i) => pf.seats[i].stack > 0.01);
     const seat = seatNow;
     const reach = pf.seats[seat].reach;

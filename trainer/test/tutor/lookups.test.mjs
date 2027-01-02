@@ -80,7 +80,8 @@ test("charts: the player's table, what is borrowed, and silence where nothing wa
   const utg = await chat.ask("preflop_lookup", { line: "" });
   assert.match(utg.seats_in_order, /^UTG UTG1 LJ/);
   const { borrowed } = await load("seats.js");
-  assert.equal(/borrows its 6-max/.test(utg.note || ""), await borrowed(8));
+  assert.match(utg.note, /^TSolver's chart, not ours/); // nine.js: the first seats have another program's chart, named as such
+  assert.equal(/borrows its 6-max/.test((await chat.ask("preflop_lookup", { line: "f f" })).note || ""), await borrowed(8));
   const six = await chat.ask("preflop_lookup", { line: "f f f r2.5 f", players: 6, hand: "87s" });
   const v = await preflop(["f", "f", "f", "r2.5", "f"], { players: 6 });
   const k = C.classOf(...C.parse("8s7s"));
