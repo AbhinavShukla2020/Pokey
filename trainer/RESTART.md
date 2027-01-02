@@ -58,7 +58,6 @@ None of them was seen to break the app, lose practice history or give a wrong gr
 * **Replay under an answer on a low phone table** (360 wide, or 390x664; also eight seats at 390x844): in 0.1% to 3.5% of the steps a bet moves to another free place when the pot gets longer, or lies nearer to a neighbour.
 * **Dollars inside an explanation** are still rounded to 0.1 bb first and can be $1 beside the button. Everywhere else the amounts are exact (`test/practice/amounts.test.*`).
 * **Outside the reliable spots,** facing a 3-bet: hands that the chart always folds (KTo, JTo, A5o) keep the chart's own grade, which no solved flop backs.
-* **Old cards of three-way rivers:** a bet of the wrong size can still read "Bet: right" in one narrow case (`grade(d, i, {simple: true})`). Such hands are not dealt any more.
 * **Tests that fail now and then:** `practice/practice-phone`, `study/screen` at 1280. `tutor/eval`, `lookups` and `material` need `npm ci` in `trainer/server`. A full run skips the browser tests in `test/phone` except `webkit`: run `packs` and `own-flop-phone` by hand.
 
 Never checked: a real iPhone (everything ran in its browser engine on a Mac), and how the real Claude answers in the tutor over many hands.

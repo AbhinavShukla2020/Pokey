@@ -679,6 +679,9 @@ function gradeAll(d, i, opt = {}) {
   if (!d.street && counts(g) && g.score === 100 && unplayed(d, i)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, unplayed: true };
   // A pot with a wider line of its own (OWN_DOUBT in multiway-lib.js): more doubt never makes a wrong play a good one, it only takes the mark away.
   if (d.usual && g.score === 100 && graded({ ...d, limits: d.usual }, i, opt).score < 100) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: g.loss };
+  // Several players, a play without its size: as long as one size of it cannot be told from another play, the whole play cannot. Else a small bet that is clearly behind was "right"
+  // because only the big one is near. `mixed`: gradeAnswer() in size-mark.js gives the size no grade either.
+  if (opt.simple && d.limits && d.street && g.score === 100 && counts(g) && d.acts.some((a, j) => kindOf(a) === kindOf(d.acts[i]) && !d.open?.includes(j) && rival(d, j) >= 0)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, mixed: true };
   const fold = d.acts?.[i]?.t === "f";
   if (g.score < 60 && ((d.lean === "tight" && fold) || (d.lean === "loose" && !fold))) return { ...g, grade: "inaccuracy", score: 60 };
   return g;
