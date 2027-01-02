@@ -18,7 +18,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForSelector("#rail");
     const seen = { words: 0, covered: 0, beside: 0 };
     const wrong = [];
-    for (const drill of ["bb-defend", "vs-cbet", "vs-3bet", "bb-defend", "cbet-ip", "vs-open"]) {
+    for (const drill of ["bb-defend", "vs-cbet", "open", "bb-defend", "cbet-ip", "3bet-pots"]) {
       await p.evaluate(async (d) => { const m = await import("/js/app.js"); m.go("home"); await new Promise((f) => setTimeout(f, 200)); m.go("practice", { drill: d }); }, drill);
       await p.waitForSelector(".pr:not(.done) .pr-dock .act");
       await p.waitForTimeout(450);

@@ -117,7 +117,7 @@ const HANDS = 90; // checking was named after 40 hands when it was counted
   ok("nothing is told before the hand is over", () => assert.deepEqual(leaks, []));
   ok(`always checking is said at the end of a hand (${lean?.hands})`, () => assert.match(lean?.text || "", /check/i));
   ok("and its first line is in sight on a phone", () => assert.ok(lean && lean.at.y >= 0 && lean.at.y + 40 < lean.dock.y, JSON.stringify(lean)));
-  if (stopped) ok("a hand that stops says why in words", () => assert.match(stopped, /has no answer|nobody can say|the hand stops/));
+  if (stopped) ok("a hand that stops says why in words", () => assert.match(stopped, /has no answer|nobody can say|the hand (?:stops|ends here)/));
   else console.log("note no hand stopped in", hands);
   ok("no errors", () => assert.deepEqual(errors, []));
   await b.close();
