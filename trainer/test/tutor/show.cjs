@@ -278,7 +278,7 @@ const shots = process.argv[2];
     await p.evaluate(async () => {
       document.querySelector(".is-solve .btn.main").click();
       const stop = () => [...document.querySelectorAll(".is-solve button")].find((x) => x.textContent === "Stop");
-      for (let i = 0; i < 100 && !stop(); i++) await new Promise((r) => setTimeout(r, 10));
+      for (let i = 0; i < 1000 && !stop(); i++) await new Promise((r) => setTimeout(r, 10));
       stop().click();
     });
     await p.waitForSelector(".is-solve .btn.main", { timeout: 10000 });

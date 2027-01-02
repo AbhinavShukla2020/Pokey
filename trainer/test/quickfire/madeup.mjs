@@ -39,4 +39,4 @@ export function madeUp(boardText = "Qh7h2c") {
   len.writeUInt32LE(head.length);
   return Buffer.concat([len, head, ...parts]);
 }
-export const entry = { id: ID, match: "test", who: "BTN vs BB", pot_type: "raised pot", seats: [1, 5], board: "Qh7h2c", pot: 5.5, stack: 97.5, betting };
+export const entry = { id: ID, match: "btn-bb", who: "BTN vs BB", pot_type: "raised pot", seats: [1, 5], board: "Qh7h2c", pot: 5.5, stack: 97.5, betting };
