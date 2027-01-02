@@ -81,10 +81,10 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     ok(!errs.length, at("no errors") + (errs.length ? "\n" + errs.join("\n") : ""));
     await ctx.close();
   }
-  // The seat drill: the folds by seat after enough hands, here by somebody who always folds.
+  // The seat drill (closed while only the button's flops have grades, FLOP_OPENERS in trust.js): the folds by seat after enough hands, here by somebody who always folds.
   for (const w of [360, 1280]) {
     const ctx = await b.newContext({ viewport: { width: w, height: 800 } });
-    await ctx.addInitScript(() => (globalThis.pokeyAllSpots = false));
+    await ctx.addInitScript(() => (globalThis.pokeyAllSpots = false, globalThis.pokeyOpeners = "on"));
     const p = await ctx.newPage();
     p.setDefaultTimeout(60000);
     const errs = [];

@@ -22,7 +22,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.waitForSelector(".pr-big");
 
   // A long run rolls over to a second document without stopping.
-  await play({ drill: "vs-3bet" });
+  await play({ drill: "bb-defend" });
   const waits = [];
   for (let i = 0; i < 104; i++) {
     const t = Date.now();
@@ -123,7 +123,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.waitForTimeout(500);
   for (const [w, h] of [[360, 640], [390, 844], [1280, 800]]) {
     await p.setViewportSize({ width: w, height: h });
-    for (const o of [{}, { drill: "3bet-pots" }, { drill: "vs-3bet" }]) {
+    for (const o of [{}, { drill: "3bet-pots" }, { drill: "bb-defend" }]) {
       await play(o);
       await p.waitForSelector(o.drill ? ".act" : ".pr-big", { timeout: 30000 });
       await p.waitForTimeout(250);

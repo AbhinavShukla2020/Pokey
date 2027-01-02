@@ -5,17 +5,20 @@ import { gradeAnswer, gradeStored } from "./size-mark.js";
 import * as store from "./store.js";
 import { inWords, tiedBy } from "./close-opens.js";
 import { GRADES, attempt, counts, readAct } from "./model.js";
-import { goneGrade, UNGRADED, noLonger } from "./guessed-answers.js";
+import { UNGRADED, alone, goneGrade, lateGone, noLonger, several } from "./guessed-answers.js";
 import { replay, withAnswer } from "./drills.js";
 
 const LASTS = 24 * 3600000; // after a day it is no longer "where you were"
 const at = (mode) => (mode === "daily" ? "practice-open-day" : "practice-open");
 const KEPT = ["item", "card", "again", "hard", "proxy", "rough", "wide", "step", "picked", "turn", "before", "moved"]; // what replay() cannot know
 
+/** Whether none of its plays has a grade: in a close hand one can be without while another has one. */
+const noneGraded = (d) => d.acts.every((_, i) => noLonger(attempt(d, i)));
 /** Remember the run `o` ({mode, drill, everything, focus, since, date, title, count, streak, ids}) with the decision or range question on screen, or null between two. */
 export function keepOpen(o, d) {
   const x = d?.kind === "question" ? d.d : d;
-  const q = x && { a: attempt(x, 0), more: Object.fromEntries([...KEPT.filter((k) => d[k]).map((k) => [k, d[k]])]), ...(x !== d && { ask: { type: d.type, title: d.title, ask: d.ask, options: d.options, right: d.right, ok: d.ok, after: d.after, picks: d.picks, ...(d.hands && { hands: d.hands }) } }) };
+  // `off`: it had no grade when it was asked either, as a turn or river on which a hand is played to its end. That is no reason to take it away.
+  const q = x && { a: attempt(x, 0), ...(noneGraded(x) && { off: true }), more: Object.fromEntries([...KEPT.filter((k) => d[k]).map((k) => [k, d[k]])]), ...(x !== d && { ask: { type: d.type, title: d.title, ask: d.ask, options: d.options, right: d.right, ok: d.ok, after: d.after, picks: d.picks, ...(d.hands && { hands: d.hands }) } }) };
   store.put("meta", at(o.mode), { kind: "open", v: 1, ...o, q: q || null, t: Date.now() });
 }
 export const dropOpen = (mode) => store.get("meta", at(mode)) && store.remove("meta", at(mode));
@@ -26,10 +29,12 @@ export function openRun(mode) {
 }
 /** The same question again. Null where the solver has no answer for it any more. */
 export async function openQuestion(o, how) {
-  const { a, ask, more } = o.q || {};
-  // A spot that is not graded any more is not asked. Two hands compared before the flop have a measure of their own (which-hand.js), and no answer here to be graded.
-  if (!a || (noLonger(a) && !(ask?.type === "which" && !a.s))) return null;
+  const { a, ask, more, off } = o.q || {};
+  // A spot that has lost its grade since is not asked. Two hands compared before the flop have a measure of their own (which-hand.js), and no answer here to be graded.
+  const own = off || (ask?.type === "which" && !a?.s);
+  if (!a || (!own && (alone(a) || several(a) || lateGone(a)))) return null; // a whole kind: known without solving it again
   const d = await replay(a, how).catch(() => null);
+  if (d && !own && noneGraded(d)) return null; // not by `a` alone, which stands for its first choice
   if (!d || String(d.acts.map((x) => x.t)) !== String(a.acts.map((x) => x[0]))) return null; // other choices than the ones on screen then
   if (a.n) d.title = a.n;
   return ask ? { kind: "question", d, sig: d.sig, flop: d.flop, ...ask, ...more } : Object.assign(d, more);
