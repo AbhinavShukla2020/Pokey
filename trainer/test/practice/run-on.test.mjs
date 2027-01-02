@@ -1,4 +1,5 @@
 // A run goes on after every hand of a small drill has been dealt: the oldest come again, never one of the last few, and it is said that it was there.   node --test trainer/test/practice/run-on.test.mjs
+globalThis.pokeyThrees = "on"; // the small drill among them is closed now (BLIND_THREES in trust.js); running on stays tested
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 globalThis.pokeyAllSpots = false;

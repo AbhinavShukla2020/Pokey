@@ -1,5 +1,6 @@
 // The paint of "Cost of a mistake" in Study is Practice's own grade and nothing else: a colour only where grade() has one, no price for a bet nobody makes, nothing in pots Practice is not sure of.
 // node --test trainer/test/study/cost.test.mjs   (SHOW=1 prints what the page would say)
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 globalThis.pokeyAllSpots = false;

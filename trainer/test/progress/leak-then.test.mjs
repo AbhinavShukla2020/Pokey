@@ -1,5 +1,6 @@
 // Leaks then and now (js/leak-then.js): what is called smaller or larger, what is not, and that old answers count by the rules of today.
 //   node --test trainer/test/progress/leak-then.test.mjs   (PLAYERS=n for more simulated players)
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test from "node:test";
 import assert from "node:assert/strict";
 import { stopWorkers } from "../core/shim.mjs";

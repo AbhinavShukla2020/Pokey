@@ -1863,8 +1863,8 @@ function checkSpec(input) {
     if (fair.length) s.stacks = fair;
     if (!specLines(s).length) {
       if (s.spots?.every((x) => ["squeeze", "vs_limp", "vs_iso"].includes(x))) no(SEVERAL_SHUT);
-      const shut = { vs_4bet: "four", bvb: "blinds", vs_3bet: "three", vs_open: "one", rfi: s.hero?.includes("SB") ? "small" : "early" };
-      const of = (s.spots || []).filter((x) => shut[x] && linesOf(seats).some((l) => l.spot === x && (!s.hero || s.hero.includes(acting(seats)[l.hero])) && (!s.villain || (l.villain !== null && s.villain.includes(acting(seats)[l.villain])))));
+      const shut = { rfi: s.hero?.includes("SB") ? "small" : "early", vs_open: "one", vs_3bet: "three", vs_4bet: "four", bvb: "blinds" };
+      const of = (s.spots || Object.keys(shut)).filter((x) => shut[x] && linesOf(seats).some((l) => l.spot === x && (!s.hero || s.hero.includes(acting(seats)[l.hero])) && (!s.villain || (l.villain !== null && s.villain.includes(acting(seats)[l.villain])))));
       if (of.length) no(aloneShut(shut[of[0]]));
       const what = (s.spots || Object.keys(SPOT_WORDS)).map((x) => SPOT_WORDS[x]).join(" or ");
       no(`No hand has ${s.hero ? s.hero.join(" or ") : "anyone"} ${what}${s.villain ? ` against ${s.villain.join(" or ")}` : ""}. Before the flop the seats act in the order ${acting(seats).join(", ")}.`);
@@ -1879,6 +1879,7 @@ function checkSpec(input) {
   if (texture.length) s.texture = texture;
   if (facing) s.facing = facing;
   if (!specHas(s)) no(`${matchupsFor(specPlan(s)).length ? "No flop like that is solved yet" : "The solver has no pot like that with two players"}. Available: ${[...new Set(sidesFor({}, seats).map((x) => x.entry).map((m) => `${(m.players ? m.seats : m.seats.map((x) => (x < 2 ? x : x + seats - 6))).map((x) => SEATS[seats][x]).join(" and ")} (${m.pot_type})`))].join(", ") || "nothing after the flop so far"}.`);
+  if (known && street === "flop" && !s.study && sidesNow(specPlan(s)).every((x) => shutFlop(x.entry))) no(FLOPS_SHUT);
   if (onlyFolded(s) && sureOf(s) === "none") no(UNTRAINED);
   return s;
 }
@@ -1899,7 +1900,9 @@ export function customDrill(input, uid, { everything = false } = {}) {
   const lv = (opt) => ({ ...opt, level: s.difficulty || opt.level });
   const sure = sureOf(s);
   // May the player ask for the rest of it? Not with a pattern: it was found to hold in the pots that gradable() counts.
-  const whole = !onlyFolded(s) && !s.study?.flops && !s.study?.line; // a drill of one line keeps to what Practice is sure of
+  // Nor where the rest are flops without any grade: those are dealt to nobody.
+  const more = s.street !== "flop" || !known || sidesNow(specPlan(s)).some((x) => !shutFlop(x.entry) && !sureFlop(x.entry));
+  const whole = more && !onlyFolded(s) && !s.study?.flops && !s.study?.line; // a drill of one line keeps to what Practice is sure of
   const only = () => !whole || (onlySure() && !everything && sure !== "none");
   const all = { ...base, name: s.name, spec: s, street, blurb: s.blurb || describe(s), available: true, sure, everything, whole, only };
   if (!street) {

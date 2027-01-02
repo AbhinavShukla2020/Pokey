@@ -1,5 +1,6 @@
 // The tutor is blunt about the play, never about the person, and never surer than the solver: the instructions Claude gets say so everywhere,
 // and what the app says without Claude opens with the verdict. What a real model makes of the instructions is not tested here (eval/run.mjs --live).
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

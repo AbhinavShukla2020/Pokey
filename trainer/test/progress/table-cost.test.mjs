@@ -1,4 +1,5 @@
 // Run: node --test trainer/test/progress/table-cost.test.mjs   What a mistake costs at a table: measured prices, how often a spot comes up, hard hands apart.
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { cards as C, load, stop } from "../tutor/app.mjs";
@@ -27,8 +28,9 @@ test("before the flop a mistake costs the measured value of a call against a fol
   assert.equal(X.priceOf(flat([pre(call[0], 1, "best")])[0], "pre").loss, 0);
 });
 test("what was not measured has no price", () => {
-  for (const [what, h] of [["a 3-bet", pre(fold[0], 2, "mistake")], ["a 3-bet instead of a call", pre(call[0], 2, "mistake")], ["an open of another size", pre(call[0], 0, "mistake", { opened: 5 })],
-    ["a raise to 4 bb", pre(call[0], 0, "mistake", { k: "pf|f f f r4 f" })], ["a spot without a list", pre(call[0], 0, "mistake", { k: "pf|f f r2.5", p: "BTN" })]]) assert.equal(X.priceOf(flat([h])[0], "pre"), null, what);
+  for (const [what, h] of [["a 3-bet", pre(fold[0], 2, "mistake")], ["a 3-bet instead of a call", pre(call[0], 2, "mistake")], ["an open of another size", pre(call[0], 0, "mistake", { opened: 5 })],]) assert.equal(X.priceOf(flat([h])[0], "pre"), null, what);
+  // Against 4 bb, and outside the big blind, nothing has a grade (trust.js), so no such answer is counted at all.
+  for (const h of [pre(call[0], 0, "mistake", { k: "pf|f f f r4 f" }), pre(call[0], 0, "mistake", { k: "pf|f f r2.5", p: "BTN" })]) assert.equal(flat([h]).length, 0);
 });
 // 15% of the pot: over the line from which a seldom river play is wrong (lateLine in model.js).
 const late = (o) => ({ t: 1, k: "btn-bb-Kd8c5h|0.1.1.Ts.0", d: "river-call", s: 3, c: C.parse("Ac4c"), b: C.parse("Kd8c5hTs2d"), p: "BB", a: 0, acts: ["f", "c"], f: [2, 98], e: [0, 3], g: "blunder", l: 3, off: 1e-4, pot: 20, n: "BTN vs BB, raised pot", ...o });

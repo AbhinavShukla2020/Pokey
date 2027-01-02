@@ -1,5 +1,6 @@
 // "Your three biggest leaks": what is named, with which hands, and that nothing is named on too little.
 //   node --test trainer/test/progress/top-leaks.test.mjs
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";

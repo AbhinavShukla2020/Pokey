@@ -1,4 +1,5 @@
 // Pots with three or more players as a subject: counting, comparing with heads-up, and a planted weakness found. Lesson checks at the end.
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test from "node:test";
 import assert from "node:assert/strict";
 import { stopWorkers } from "../core/shim.mjs";
