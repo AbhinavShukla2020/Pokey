@@ -1,0 +1,138 @@
+{
+ "seed": 20270107,
+ "used": 107,
+ "pots": {
+  "utg-bb": {
+   "stored": 137,
+   "free": 77,
+   "rainbowShare": 0.323,
+   "fits": [
+    "7s5h3h",
+    "JsTh6h",
+    "4c3d3c",
+    "Jd6d5d",
+    "KdTc5c",
+    "Qs8h4h",
+    "8s7h5h",
+    "AdJc2c",
+    "Ks8h4h",
+    "7s3h3d",
+    "Ks2s2h",
+    "AsQs7s"
+   ],
+   "rainbow": [
+    "Qc8s5h",
+    "AsKc2d",
+    "5s4c3d",
+    "8c3s2h",
+    "Td7h3s",
+    "Qh8d4c",
+    "QdJh9s",
+    "Ks8c3d",
+    "Kh8d4c",
+    "7d6h2s",
+    "Ah9d8c",
+    "Ah3d2c"
+   ]
+  },
+  "hj-bb": {
+   "stored": 136,
+   "free": 78,
+   "rainbowShare": 0.321,
+   "fits": [
+    "Ts7s4h",
+    "Ks8h4h",
+    "Js6h4h",
+    "AdKcTc",
+    "7s5s5h",
+    "7s6h4h",
+    "ThTd6c",
+    "3s3h2s",
+    "8d6s6h",
+    "Qc7s3s",
+    "Kc9d4d",
+    "Jh9s9h"
+   ],
+   "rainbow": [
+    "Ac8s3h",
+    "QhTd5c",
+    "QhJdTc",
+    "7c5s3h",
+    "Ah3d2c",
+    "Tc7s4h",
+    "QdJh9s",
+    "8s4c3d",
+    "6d5h3s",
+    "Qc9s3h",
+    "Kc8s3h",
+    "AsKcQd"
+   ]
+  },
+  "co-bb": {
+   "stored": 133,
+   "free": 85,
+   "rainbowShare": 0.323,
+   "fits": [
+    "Jd8c4d",
+    "Td7c3d",
+    "AdJc2c",
+    "Th4h3h",
+    "Js8h4h",
+    "QhTs5s",
+    "Jc7d7c",
+    "7s5h3h",
+    "KsTh4h",
+    "Jd4c3c",
+    "Ts5h3h",
+    "8h5s5h"
+   ],
+   "rainbow": [
+    "JsTc9d",
+    "Qd6h4s",
+    "Ts8c3d",
+    "Jh3d2c",
+    "AsQc9d",
+    "Ah5d4c",
+    "Js7c3d",
+    "7s6c2d",
+    "Qd7h5s",
+    "Ks9c4d",
+    "Jd8h3s",
+    "Kd6h2s"
+   ]
+  },
+  "btn-bb": {
+   "stored": 582,
+   "free": 490,
+   "rainbowShare": 0.32,
+   "fits": [
+    "Jh5s4s",
+    "KhTh2s",
+    "8d6d4c",
+    "Kc8d4c",
+    "QhTh5h",
+    "8h8d6s",
+    "QdTc8c",
+    "7h5s5h",
+    "KdQc7c",
+    "QcJd8d",
+    "JhJd8s",
+    "7c6d2d"
+   ],
+   "rainbow": [
+    "Ac9s8h",
+    "7d6h2s",
+    "8c6s3h",
+    "Kh4d2c",
+    "Qd6h3s",
+    "9d8h4s",
+    "KcQs7h",
+    "Kc5s3h",
+    "KdQh2s",
+    "KcJs3h",
+    "Ad6h3s",
+    "8h4d2c"
+   ]
+  }
+ }
+}

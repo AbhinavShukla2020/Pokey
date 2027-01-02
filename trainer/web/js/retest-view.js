@@ -28,7 +28,7 @@ const way = (w) => !w.due.held && w.due.need > 0 && h("div.gt-bars", h("div.gt-b
 /** When the next re-test comes, or what stands in for it. */
 const wait = (w) => {
   if (w.due.shut) return "These spots are not graded any more: our solutions are too rough there. So there is no re-test.";
-  if (w.due.held) return "Practice leaves these spots out for now, because the answers there are rougher. With the spots in Practice set to All, a re-test can come.";
+  if (w.due.held) return "Practice leaves these spots out for now, because the answers there are rougher. With Every kind of spot on in Settings, a re-test can come.";
   const more = w.due.need - w.due.met;
   const need = [more > 0 && many(more, "more spot") + " of this kind", w.due.days > 0 && many(w.due.days, "day")].filter(Boolean).join(" and ");
   return [`${w.last ? "The next re-test" : "A re-test"} comes after ${need}.`, slowSay(w.id)].filter(Boolean).join(" ");

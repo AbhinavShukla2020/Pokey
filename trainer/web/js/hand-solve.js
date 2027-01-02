@@ -11,12 +11,12 @@
 import { mixSaid, nearly, openOf, turnedSay } from "./close-opens.js";
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
-import { GRADES, HINT_SAY, isShut, SHUT_SAY, unagreed, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, labelOf, offLine, price, toneOf, ledTurn, turnDoubt, TURN_SAYS, agreeSay } from "./model.js";
+import { kindOff, GRADES, HINT_SAY, isShut, SHUT_SAY, unagreed, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, labelOf, offLine, price, toneOf, ledTurn, turnDoubt, TURN_SAYS, agreeSay } from "./model.js";
 import { inBB, publicLog, token } from "./dealer.js";
 import { withFlopSize } from "./size-mark.js";
 import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkFlop } from "./playbot.js";
 import { flopSizesOf, nearest, sizesOf } from "./hhparse.js";
-import { rangeMakeup } from "./tutor-facts.js";
+import { OFF_RULE, rangeMakeup } from "./tutor-facts.js";
 import { manyway } from "./tutor-why.js";
 import { guessed, preflop as askChart, sizeDoubt, solving, start } from "./engine.js";
 import { deviceFlops } from "./menu.js";
@@ -518,6 +518,7 @@ export function handFacts(hand, solve, { focus = null, short = false } = {}) {
       if (x.d.ev && x.d.freq.some((f, i) => f >= 0.15 && Math.max(...x.d.ev) - x.d.ev[i] > Math.max(3 * (x.exploit || 0), 0.03) * x.d.pot)) line += " The shares and the EVs do not fit together here, so this decision is not settled: say which way it leans, by the EVs, and give no shares.";
       if (x.hint) line += " This is not graded. Do not call the player's choice right or wrong and do not say what it costs.";
       if (x.why) line += ` ${x.why}`;
+      if (kindOff(x.d) && !x.hint) line += ` ${OFF_RULE}`;
       line += ` How exact: ${howSure(x, hand)}`;
       if (x.equity !== undefined && x.equity !== null) line += ` Against everyone still in at once the hand has about ${pct(x.equity)} equity; an equal share would be ${pct(1 / x.players)}. Ranges estimated from the betting: ${x.holds.join("; ")}.`;
       if (x.forced) line += " The solver would rarely hold this hand here, so it was added to the range.";

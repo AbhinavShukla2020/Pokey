@@ -1,4 +1,5 @@
 // Patterns in the player's own hands: what counts, that each hand counts once, and what is said before there is one.
+import "../core/late-on.mjs"; // its made-up answers are turns and rivers, looked at here with their grades
 import test from "node:test";
 import assert from "node:assert/strict";
 import "../core/shim.mjs";

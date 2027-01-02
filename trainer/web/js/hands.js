@@ -7,6 +7,8 @@
 //   handDrill(jobs, o), seatDrill(rows, o)   what "Practise this" deals: a drill description for Practice, or why there is none; dealFrom() gives the cards out
 //   sentences(table, o)          what the lines clearly show, in words; every one has its rule in lessons()
 //
+// Where the flop has no grades for now (shutPot() in menu.js) only what the solution plays is told: no mark, no lesson about a mistake, no drill.
+//
 // Only the four pots of one raise and the big blind's call are in it: there the solver is sure enough of single hands (trust.js). How a hand is
 // marked is grade()'s business, so bets of all sizes are one play, a seldom play in the pots of menu.js needs its larger loss, and what the
 // solution cannot tell stays open. A bet the raiser hardly ever makes has no answers (RARE), so such a flop is left out for that size, and so is one where the big blind hardly ever raises it.
@@ -15,7 +17,8 @@ import { FACETS, fitsFacets } from "./study-kit.js";
 import { canon } from "./flop-pool.js";
 import { sharedBy } from "./openers.js";
 import { KINDS } from "./range-score.js";
-import { RARE, isAggro } from "./model.js";
+import { RARE, SHUT_SAY, isAggro } from "./model.js";
+import { shutPot } from "./menu.js";
 import { FEW, sizeOf } from "./facing.js";
 import { sum } from "./util.js";
 import { json } from "./files.js";
@@ -49,8 +52,9 @@ export function countOf(line) {
   }
   return out.flatMap(([w, ...l]) => [Math.round(w * 1000), ...l.map((y) => (w ? Math.round((y / w) * 100) : 0))]);
 }
-const read = (l) => Object.fromEntries(KINDS.map(([k], i) => [k, l.slice(i * FIELDS, (i + 1) * FIELDS)]).filter(([, l]) => l[0] >= THIN * 1000)
-  .map(([k, [w, p, a, pw, aw, both]]) => [k, { w: w / 1000, p: p / 100, a: a / 100, pw: pw / 100, aw: aw / 100, both: both / 100 }]));
+/** `shut`: a pot without grades, so the marks in the file are not told. */
+const read = (l, shut) => Object.fromEntries(KINDS.map(([k], i) => [k, l.slice(i * FIELDS, (i + 1) * FIELDS)]).filter(([, l]) => l[0] >= THIN * 1000)
+  .map(([k, [w, p, a, pw, aw, both]]) => [k, { w: w / 1000, p: p / 100, a: a / 100, pw: shut ? 0 : pw / 100, aw: shut ? 0 : aw / 100, both: shut ? 0 : both / 100 }]));
 
 /** The decisions of one stored flop that belong in here: [steps]. The first is the raiser's after a check, then the big blind's against each size, each
  *  with the raiser's against a raise behind it. There is one raise at most, the third action of the big blind (test/study/hands.test.mjs). */
@@ -67,7 +71,7 @@ export function jobsOf(flops, data, least = FEW.all) {
       const s = steps.length > 1 ? sizeOf(x.reply.acts[steps[1]], x) : { key: "bet", name: "", share: 0 };
       const key = steps.length > 2 ? `r${s.key}` : s.key;
       if (!by.has(key)) by.set(key, { key, name: s.name, size: s.share, raised: steps.length > 2, flops: [] });
-      by.get(key).flops.push({ x, cards: parse(x.board), steps, w: x.w, by: read(l) });
+      by.get(key).flops.push({ x, cards: parse(x.board), steps, w: x.w, by: read(l, shutPot(x.match)) });
     }
   }
   return [...by.values()].filter((j) => j.flops.length >= least).sort((a, b) => a.raised - b.raised || a.size - b.size);
@@ -149,15 +153,15 @@ const named = (ids) => {
 };
 export const listSay = (ids) => ((l) => (l.length < 3 ? l.join(" and ") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`))(named(ids));
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
-/** [{head, text}]: the lessons in words. `who` acts, `foe` is the other player. */
-export function sentences(l, { who, foe, raised }) {
+/** [{head, text}]: the lessons in words. `who` acts, `foe` is the other player. `shut`: a pot without grades. */
+export function sentences(l, { who, foe, raised, shut }) {
   const w = (x) => listSay(x.ids);
   const of = {
     value: (x) => ["Do not check your strong hands by habit", `${cap(w(x))} bet most of the time.${x.marked.length ? ` Checking ${listSay(x.marked)} is often marked as a mistake.` : ""} ${foe} can still pay with worse hands now, and a check gives a street away.`],
     middle: () => ["Middling pairs often check", `Taken together, middle and low pairs bet less than overpairs and good top pairs, and less than draws and hands with nothing. A bet makes worse hands fold and better ones stay, so ${who} often just wants to see the next card cheaply.`],
     draws: () => ["Prefer a draw when you bluff", `Without a pair, hands with a draw bet more than hands without one. When ${foe} calls they can still get there.`],
     free: (x) => ["Do not worry about the rest", `${x.ids.length > 4 && x.whole ? `With most other hands, from ${listSay(x.ids.slice(0, 1))} down to ${listSay(x.ids.slice(-1))},` : `With ${w(x)}`} a bet and a check are mostly both right. Pick one, and save your thinking for the turn.`],
-    keep: (x) => ["Hardly ever fold these", `${cap(w(x))} hardly ever fold here. For most of these hands a fold is marked as a mistake.`],
+    keep: (x) => ["Hardly ever fold these", `${cap(w(x))} hardly ever fold here.${shut ? "" : " For most of these hands a fold is marked as a mistake."}`],
     drop: (x) => ["Let these go", `${cap(w(x))} mostly fold. That is not weak: there is too little to win with them at this price.`],
     edge: (x) => ["Here you have to think", `${cap(w(x))} are folded on some flops and kept on others. Open two flops from the list below and compare what changes.`],
     ends: () => [raised ? "Raise again with the top and with draws" : "Raise with the top and with draws", `Very strong hands and draws raise more often than the pairs in between. A raise with such a pair mostly folds out what it beats.`],
@@ -247,8 +251,10 @@ export function seatParts(rows, data, { tex = [] } = {}) {
 const SEAT = (match) => match.split("-")[0].toUpperCase();
 const flopsSay = (tex) => (tex.length ? `, on flops that are ${FACETS.flatMap(([, l]) => l).filter(([k]) => tex.includes(k)).map(([, name]) => name.toLowerCase()).join(", ")}` : "");
 const MIX_SAY = "Other hands are mixed in, often with another answer.";
+const NO_DRILL = `No drill for this. ${SHUT_SAY}`;
 /** {spec, n} for the button, or {say}: why there is none. */
 export function handDrill(job, { match, kind, tex = [] }) {
+  if (shutPot(match)) return { say: NO_DRILL };
   if (job.key === "bet") return { say: "There is no hand-by-hand drill for this one. A bet is hardly ever marked as a mistake here, so it would only teach you to bet. Practise the whole range instead: there it counts how often you bet." };
   const p = handParts(job, { kind, tex });
   if (p.oneway) return { say: "There is no drill for this: hardly any hand here has a different answer, so it would only teach you one reply." };
@@ -261,6 +267,7 @@ export function handDrill(job, { match, kind, tex = [] }) {
     street: "flop", pot: ["raised"], hero: [hero], villain: [foe], facing: job.raised ? "raise" : "bet", study: { match, job: job.key, kind, ...(keys.length && { tex: keys }) } } };
 }
 export function seatDrill(rows, data, { tex = [] } = {}) {
+  if (rows[0]?.seats.some((s) => shutPot(s.x.match))) return { say: NO_DRILL };
   const p = seatParts(rows, data, { tex });
   if (!p.own) return { say: `Too few flops to practise: ${p.few ? `on only ${p.few} of them the seat matters for the big blind` : "on none of them the seat matters for the big blind"}.${tex.length ? " Take a filter away." : ""}` };
   const pots = rows[0].seats.map((s) => s.x.match);
@@ -286,6 +293,7 @@ const one = (l, w, random) => { let t = random() * sum(l.map(w)); return l.find(
  * or a player who always gives the same answer would do well. `flops`: the stored ones that may be dealt.
  */
 export async function dealFrom(study, flops, random = Math.random) {
+  if ((study.seats || [study.match]).some(shutPot)) throw new Error(NO_DRILL);
   const figures = await load();
   const none = () => { throw new Error("There are too few different flops for this drill now."); };
   /** One kind of hand out of these, the common ones more often, and all its places. */

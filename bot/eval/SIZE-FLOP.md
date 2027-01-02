@@ -102,3 +102,21 @@ No verdict, but not to be hidden: "fine" in hj-bb alone turned 1.89 (4 flops), a
 
 **Checks and cost.** The menu "four" was added to the library program (`package.py`); btn-bb4 Jh7s4s solved on the Mac and on Modal is the same in every number. $4.07 by Modal's report of the $6 allowed, nothing billed. One machine was taken away and its flop solved again.
 Solves: bot/data/deep-runs/size-flop-2026-12-30 on the Mac.
+
+## Without the source that is mostly ours (January 1, 2027)
+
+`x` (pot-trust) has our own opener and 87 to 93% of our big blind's hands. It turned 0.07% of "fine" and nothing of "wrong", so the test on ranges above leaned on it. The solves are no longer on disk. What follows is from the figures `count.mjs` printed on December 30, by pot and by source; pot by source was not printed, so it is bounds, not a new count. Turned / large, in %:
+
+| | Flops with it | As printed, with `x` | Without `x` (at most 1.5 times that, for `x` cannot be under 0) | |
+|---|---|---|---|---|
+| fine, all pots | 17 | 1.16 +- 0.20 / 0.07 | 1.71 / 0.10; `dec23` 2.14 +- 0.38 / 0.20, `long` 1.27 +- 0.32 / 0.00 | **fails** |
+| fine, BTN | 5 of 5 | 0.56 +- 0.15 / 0.00 | at most 0.84 +- 0.23 / 0.00 | **passes** as a mean |
+| fine, CO | 4 | 1.07 +- 0.27 / 0.06 | at most 1.61 / 0.09 | not shown to pass |
+| fine, HJ | 4 | 1.89 +- 0.40 / 0.18 | 1.89 or more | fails |
+| fine, UTG | 4 | 1.26 +- 0.51 / 0.04 | at most 1.89 / 0.06 | not shown to pass |
+| wrong, all pots | 14 | 0.13 +- 0.09 / the same | 0.19 / 0.19; each of the two 0.19 +- 0.19 | large misses with its error |
+| wrong, BTN | **2 of 5** | 0.00 / 0.00 | 0.00 / 0.00 in both | nothing false, but two flops |
+
+For BTN "fine" one source alone cannot be told: it is at most 1.68 (if the other had none). The pots one by one had no verdict in the plan, so this is a look back and not a test laid down beforehand.
+
+**Decided by the coordinator, January 1, 2027:** BTN keeps "fine", "wrong" goes off everywhere. "Fine" therefore stands on a bound worked out afterwards, from five flops and two sources, and **a proper test is owed**: new flops, all six sources of `BLIND-CALLS-PLAN.md`, "fine" alone, 1.5% turned and 0.3% large with one standard error. `blind-calls/judge.py --sizes` counts it. The button's flops need 12 to 14 GB a solve, so not on this Mac.

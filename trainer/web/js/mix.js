@@ -12,10 +12,12 @@ import { pairOf } from "./flop-pairs.js";
 import { betPair } from "./bet-pairs.js";
 import { MOST, roomFor } from "./daily.js";
 import { day, sum } from "./util.js";
+import { lateGraded } from "./trust.js";
 import { flopNow, flopQuestion } from "./two-flop.js";
 import { endlessPart, whichNow, whichQuestion } from "./which-hand.js";
 
-export const CHOICES = [["both", "All streets"], ["pre", "Preflop"], ["post", "Postflop"]];
+/** While no turn or river is dealt (LATE_PARTS in trust.js) the words are about what comes. */
+export const CHOICES = lateGraded() ? [["both", "All streets"], ["pre", "Preflop"], ["post", "Postflop"]] : [["both", "Mixed"], ["pre", "Preflop"], ["post", "Flop"]];
 /** What the player wants Endless to deal: "both", "pre" or "post". */
 export function choice() {
   const c = store.get("meta", "settings")?.endless;
@@ -236,6 +238,8 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
       if (choice() === "post") await Promise.race([flopsIn, turned]); // nothing else will do, and they are fetched, never solved here
       const d = await deal(choice(), opt).catch((e) => {
         if (e.spent && e.message !== ALL_SEEN) return "other";
+        // Without a connection the flops that are not here yet stay away. The hands before the flop need none.
+        if (globalThis.navigator?.onLine === false && choice() === "both" && hardness() !== "hard" && !opt.signal.aborted) return before(opt);
         if (e.spent || e.newer || opt.signal.aborted) throw e;
         return otherwise(opt, e);
       });
@@ -253,7 +257,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
           for (const x of after()) if (!atOnce(x, { wide: false })) done.add(x.id); // nothing more to solve for them
           continue;
         }
-        if (more === false) throw new Error("There is no solved flop to practise on yet, or it could not be loaded. More are being solved. With All streets you also get spots before the flop.");
+        if (more === false) throw new Error(`There is no solved flop to practise on yet, or it could not be loaded. More are being solved. With ${CHOICES[0][1]} you also get spots before the flop.`);
       } finally {
         mix.solving = false;
       }

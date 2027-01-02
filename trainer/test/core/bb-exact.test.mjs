@@ -1,6 +1,7 @@
 // The big blind against one raise from UTG, the hijack, the cutoff and the button: every hand against the chart and against what was measured
 // (trainer/bb-exact.mjs, web/js/bb-exact.js), at six, seven and eight seats, and the spot against the small blind, where nothing is graded.
 //   node --test trainer/test/core/bb-exact.test.mjs
+import "./late-on.mjs"; // its subject is the lists, every hand of them
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -42,6 +43,8 @@ const COUNTED = { // 148, 7 and 363 in all, 95 without a solved pot
 };
 const OFF = ["BTN 82s"];
 const right = (g) => M.counts(g) && g.score === 100;
+// The chart makes it, and our own value has the other one more than 0.05 bb ahead: no grade (behind.test.mjs).
+const behind = (g, side, value) => g.behind === (side === "call" ? "fold" : "call") && (side === "call" ? -value : value) > 0.05;
 const wrong = (g) => M.counts(g) && g.score < 100;
 
 test("the list was made for the charts the app has", async () => {
@@ -107,7 +110,7 @@ test("every hand is graded by what a call was measured to earn over a fold, and 
     const side = mark === "close" || note === "either" ? main : mark;
     assert.equal(M.kindOf(d.acts[M.mainOf(d)]), side, `${name}: the play to learn`);
     const [mine, other] = side === "call" ? [call, fold] : [fold, call];
-    assert.ok(right(mine) && mine.grade === "best", `${name}: ${side} is best`);
+    assert.ok((right(mine) && mine.grade === "best") || (tie && behind(mine, side, value)), `${name}: ${side} is best`);
     if (tie) assert.ok(!wrong(other), `${name}: the other one is never wrong`);
     else {
       clear++;

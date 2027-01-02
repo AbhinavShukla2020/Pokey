@@ -1,6 +1,7 @@
 // The app's explanations after the flop have to be true. A small stored sample of real decisions (test/tutor/claims/, cut out
 // of a large one by claims-sample.mjs) is explained again, and every sentence is held against the solution by claims.mjs.
 // A sentence that no rule there knows fails too: a new kind of reason needs a check of its own.
+import "../core/late-on.mjs"; // its subject is every kind of reason, also where no grade is given now
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";

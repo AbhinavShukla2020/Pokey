@@ -5,6 +5,7 @@
 //   rangeSay(list)  {head, text, kinds} for Progress, or null where nothing was played
 import * as store from "./store.js";
 import { manyOf } from "./range-score.js";
+import { shutKey } from "./menu.js";
 
 const KEPT = 200;
 export const kept = () => store.get("meta", "range-paint")?.list || [];
@@ -18,7 +19,7 @@ const OFTEN = 3;
 const APART = 0.8;
 export function rangeSay(list = kept()) {
   if (!list.length) return null;
-  const rated = list.filter((x) => Number.isInteger(x.v));
+  const rated = list.filter((x) => Number.isInteger(x.v) && !shutKey(x.k)); // not one of a pot that has no grades any more (menu.js)
   const mean = (l) => l.reduce((t, x) => t + x.v, 0) / l.length;
   const n = `${list.length} whole ${list.length === 1 ? "range" : "ranges"} played.`;
   const count = {};

@@ -2,6 +2,13 @@
 import { isApart } from "../../web/js/apart.js";
 import { classOf } from "../../web/js/cards.js";
 export const ALONE = /^(With stacks much shorter or deeper than 100 big blinds|At a table of two before the flop|For the small blind when everybody folds to it|Blind against blind before the flop|Against this 3-bet before the flop|With a raise and a 3-bet in front of you|Against a raise when you are not in the big blind|Against a raise to more than 3\.5 big blinds|At a table of three to five before the flop|With one of the first seats of a big table in the hand|With this hand in this spot|After a 4-bet before the flop), our charts are only a rough guide\.$/;
+/** The reason that follows it, and whether it is the right one for this table and hand. */
+export const SINCE = /^(?:Trained again, our solver often answers differently|They have not been checked there yet|Our own checks of it do not agree)\.$/;
+export function sinceIs(text, d) {
+  if (d.street) return false;
+  if (/^They/.test(text)) return d.seats.length > 2 && d.seats.length !== 6;
+  return /^Our own/.test(text) ? isApart(d.line, d.seats.length, classOf(...d.hero.cards)) : true;
+}
 export function aloneIs(text, d) {
   const m = ALONE.exec(text);
   if (!m || d.street) return false;

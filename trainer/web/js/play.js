@@ -313,7 +313,7 @@ function lobbyView(cfg, sit) {
     drawSizes();
   }, () => {});
   return h("div.playlobby.split", art, h("div.playform.split-side",
-    h("div", h("h1", "Play"), h("p.soft", "A cash table against bots, for as long as you like. Your decisions are checked against the solver where an exact answer exists.")),
+    h("div", h("h1", "Play"), h("p.soft", "A cash table against bots, for as long as you like. Your decisions are checked against the solver where we are sure of its answer.")),
     h("section", h("h3", "Table"), size),
     deals,
     h("section", h("h3", "Opponents"), kinds, model),

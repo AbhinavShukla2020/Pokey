@@ -10,7 +10,10 @@ const DEFAULTS = { theme: "dark", marks: false, showEv: true, autoNext: false, t
 // words: poker words in the text explain themselves on a tap (js/word-notes.js).
 // studyExplain: reasons in Study without asking (js/study-explain.js). "full": the app's, then Claude's; "short": the app's alone; "off".
 // coach: when the tutor speaks up under an answer. "all", "mistakes" or "ask". socratic: it asks a question first.
-export const settings = () => ({ ...DEFAULTS, ...store.get("meta", "settings") });
+export const settings = () => {
+  const s = { ...DEFAULTS, ...store.get("meta", "settings") };
+  return [2, 3, 4, 5, 6, 7, 8].includes(s.seats) ? s : { ...s, seats: DEFAULTS.seats }; // for a table that does not exist Practice would look for a hand for ever
+};
 export function setSetting(k, v) {
   store.put("meta", "settings", { ...store.get("meta", "settings"), [k]: v });
   if (k === "theme" || k === "marks") applyTheme(); // at once, not when the store gets round to telling everybody

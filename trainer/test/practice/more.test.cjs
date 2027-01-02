@@ -94,7 +94,8 @@ async function main() {
   await ready(".pr-day");
   ok(/is done/.test(await p.textContent(".pr-day")), "the list says the session is done");
 
-  // A flop decision goes on to the river.
+  // A flop decision goes on to the river, for who asks for that: by itself it is off while turns have no grade.
+  await set("playOn", true);
   await play({ spec: { name: "Raised flops", street: "flop", pot: ["raised"], facing: "bet" } });
   for (let tries = 0; ; tries++) {
     await ready(".pr-dock .act");
@@ -210,7 +211,7 @@ async function main() {
   await chip("Raised");
   await p.evaluate(() => (globalThis.pokeyAllSpots = false));
   await chip("3-bet");
-  ok(/not among the most reliable/.test(await loose()), `spots the solver is not sure of come with a warning: "${await loose()}"`);
+  ok(/not among those we checked most/.test(await loose()), `spots the solver is not sure of come with a warning: "${await loose()}"`);
   await shot("builder");
   await chip("3-bet");
   await chip("4-bet"); // the pot of the stored flop
