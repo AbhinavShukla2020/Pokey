@@ -199,3 +199,5 @@ No verdict, but a doubt, and the rule of this project is no grade rather than a 
 - What is left is mostly plain: big pairs, big cards, clear folds. All 16 hard opens that Practice still has are the button's.
 - BTN is as before until its solves are there.
 - `cut-opens.py` needs the `ways.json` with the marks from before the cut (`bot/data/deep-runs/call-sources-2027-01-01/opens`); after it these hands have none left to turn.
+
+**A seventh source, January 1, 2027**: TSolver's charts in the count with others behind (UTG, HJ, CO), what they say of the big blind and of our 3-bets, and what to test next: `TSOLVER-PRE.md`. No mark was changed by it.
