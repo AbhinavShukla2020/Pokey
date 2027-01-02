@@ -31,7 +31,7 @@ export function recountNote(after) {
     h("h2", n === 1 ? "One earlier answer no longer counts" : `${count(n)} of your ${count(of)} graded answers no longer count`),
     h("p", "They had grades that did not pass our check. That was our mistake, not yours. Your score, level, weaknesses and plan now rest on the others, so they can change today although you play the same."),
     h("details", h("summary", "Which ones, and what now?"),
-      h("p", "Turns and rivers against one player, flops after a raise from UTG, HJ or CO, and before the flop most spots with a limper, a caller, a 4-bet or only the blinds left. Right or wrong, answers there count for nothing, and your missed hands from there do not come back."),
+      h("p", "Turns and rivers against one player. Most flops, but not those where the button raises and the big blind calls. Before the flop nearly everything but two spots: being the first to raise, and the big blind against one raise of the usual size. Right or wrong, answers there count for nothing, and your missed hands from there do not come back."),
       h("p", "We deal no such hands until their grades pass. Nothing was deleted: an answer counts again when its grade does.")),
     h("button.btn", { type: "button", onclick: () => { store.put("meta", DOC, { kind: DOC, n, of, start: Date.now() }); el.remove(); after?.(); } }, "Got it"));
   return el;
