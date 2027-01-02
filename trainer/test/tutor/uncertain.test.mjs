@@ -26,9 +26,9 @@ const compare = (d, bad, say) => {
     // Behind by less than the solution can be off: the words name the lean and how far it goes, and an answer is never wrong for it.
     // Between two sizes of a bet only the grade says so (unsureSay): the reasons are about betting as such.
     if (g.near !== undefined && M.kindOf(d.acts[i]) !== M.kindOf(d.acts[M.mainOf(d)]) && !(g.ranges === "late" && (d.ev[M.mainOf(d)] - d.ev[i]) / Math.max(1, d.toCall > 0 ? M.price(d).win : d.pot) >= M.margin(d) ? /Other ranges or more bet sizes could change that/ : g.ranges === "lead" ? /A different answer by the other player could change that/ : g.ranges === true ? /Other good preflop ranges could change that/ : /less than this solution can be off/).test(why(d, i).lines[0])) bad.push(`no lean named (${g.near}): ${why(d, i).lines[0]}\n${say(d)}`);
-    // Our own count has the other play ahead: the line under the grade says which (unsureSay).
+    // Our own count has the other play ahead: the line under the grade says which (unsureSay), and the long answer that it is uncertain (why.js).
     if (g.behind) {
-      if (text || !M.unsureSay(g).includes(`a ${g.behind} ahead`)) bad.push(`behind by our own count, and not said: ${M.unsureSay(g)}\n${say(d)}`);
+      if (!text || !M.unsureSay(g).includes(`a ${g.behind} ahead`)) bad.push(`behind by our own count, and not said: ${M.unsureSay(g)}\n${say(d)}`);
       continue;
     }
     // Too close to call is no doubt about the chart: the first words say it, and only where the hand is on the measured list.
