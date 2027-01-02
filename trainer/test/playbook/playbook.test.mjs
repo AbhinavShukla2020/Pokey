@@ -77,6 +77,13 @@ test("what is kept, and old or odd documents", () => {
   B.savePlan({ ...B.planOf(u), does: every("big") });
   assert.equal(B.checkOf(B.planOf(u)), null, "a changed plan is untested again");
   assert.equal(B.keepCheck(u, { sign: B.signOf(p) }), false, "a check that comes late for a changed plan is dropped");
+  const q = B.savePlan(plan({ hero: "CO" }));
+  B.keepCheck(q, { sign: B.signOf(B.planOf(q)), how: "holds", flops: [], by: [], show: [] });
+  for (const k of ["pokeyOpeners", "pokeyLate"]) {
+    globalThis[k] = "on";
+    try { assert.equal(B.checkOf(B.planOf(q)), null, "checked while other flops, turns and rivers had grades"); } finally { delete globalThis[k]; }
+  }
+  B.dropPlan(q);
   store.put("meta", "playbook-odd", { kind: "playbook", street: "moon", hero: "XX", does: { strong: "shove", top: "small", constructor: "small" }, flop: { high: 7 } });
   const odd = B.planOf("odd");
   assert.deepEqual([odd.street, odd.hero, odd.does, odd.flop], ["flop", undefined, { top: "small" }, undefined]);

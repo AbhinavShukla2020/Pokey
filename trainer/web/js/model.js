@@ -6,7 +6,7 @@ import { recordOf, threeBetOf, unmeasured } from "./bb-exact.js";
 import { COMBOS, classOf, classSize, combo } from "./cards.js";
 import { strength } from "./dealer.js";
 import { isApart } from "./apart.js";
-import { aloneIn, aloneShort, checkedThree, severalIn, threesOn, SEVERAL_SAY, lateSay, lateShut, lateVotes } from "./trust.js";
+import { aloneIn, aloneSay, aloneShort, checkedThree, severalIn, threesOn, SEVERAL_SAY, lateSay, lateShut, lateVotes } from "./trust.js";
 
 /** Seats are numbered in postflop order, as in the engine. */
 export const SEATS = { 2: ["BB", "BTN"], 3: ["SB", "BB", "BTN"], 4: ["SB", "BB", "CO", "BTN"], 5: ["SB", "BB", "HJ", "CO", "BTN"], 6: ["SB", "BB", "UTG", "HJ", "CO", "BTN"],
@@ -235,6 +235,11 @@ export const voted = (d, i) => (d.hero?.cards?.length === 2 && d.acts[i] && d.vi
 export const unagreed = (d, i) => isLate(d) || openVote(d, i ?? mainOf(d)) || (d.street > 1 && d.view?.ungraded === "later" && !turnDoubt(d)) || (agreed(d) && voted(d, i) !== 1 && right(graded(d, i)));
 export const AGREE_SAY = "Other good preflop ranges could change this answer. So take it as uncertain.";
 /** The reason for unagreed(), for a decision or a NodeView. */
+/**
+ * Why a whole kind of decision has no grade, whatever the hand, or "": limpers and callers, kinds before the flop that only our chart speaks for, flops of pots without grades, turns and rivers. The one place that words, lookups and
+ * the tutor ask before they say that a play is right, wrong or dear. For a decision, a stored answer or a NodeView.
+ */
+export const kindOff = (d) => (!d || d.multi || d.marks ? "" : d.street > 1 || d.s > 1 ? (isLate(d) ? lateSay(d.street, d.toCall > 0) : "") : d.street || d.s ? (isShut(d) ? SHUT_SAY : "") : isSeveral(d) ? SEVERAL_SAY : ((k) => (k ? aloneSay(k) : ""))(aloneOf(d)));
 export const agreeSay = (d) => (isLate(d) ? lateSay(d.street, d.toCall > 0) : AGREE_SAY);
 const open3 = (d, i) => agreed(d) && i !== undefined && voted(d, i) !== -1;
 /** From here on play `i` is called wrong: margin(), but for a seldom play in three pots on the flop (`wrong` in menu.js) and on turns and rivers (lateLine), which has to lose more. Without `i`: for any seldom play. */
@@ -432,7 +437,7 @@ const MISSING = 3;
 const priced = new WeakMap();
 export function byPrice(d) {
   const v = d.view;
-  if (isHint(d) || !offLine(d) || d.street !== 3 || d.proxy || !d.ev || !(d.toCall > 0) || !d.seats || !v?.then || !v.seldom || d.hero?.cards?.length !== 2) return null;
+  if (isHint(d) || isLate(d) || !offLine(d) || d.street !== 3 || d.proxy || !d.ev || !(d.toCall > 0) || !d.seats || !v?.then || !v.seldom || d.hero?.cards?.length !== 2) return null;
   const me = combo(...d.hero.cards);
   if (!priced.has(v)) priced.set(v, new Map());
   const known = priced.get(v);

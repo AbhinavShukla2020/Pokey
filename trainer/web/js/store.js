@@ -289,15 +289,18 @@ export async function syncNow() {
   return flush();
 }
 
-/** A session as the pages read it: without answers that are empty, which no page can show. The document itself stays as it is, here and in the account. */
+/** A document as the pages read it: without answers that are empty or no list at all, which no page can show. One damaged session closed every page that counts answers. What is stored stays as it is, here and in the account. */
 const sound = new WeakMap();
-function read(doc) {
-  if (!Array.isArray(doc?.hands) || doc.hands.every((x) => x && typeof x === "object")) return doc;
-  if (!sound.has(doc)) sound.set(doc, { ...doc, hands: doc.hands.filter((x) => x && typeof x === "object") });
+const full = (x) => !!x && typeof x === "object";
+function read(kind, doc) {
+  if (!full(doc) || Array.isArray(doc)) return undefined;
+  const bad = kind !== "sessions" ? [] : ["hands", "asks"].filter((k) => doc[k] !== undefined && !(Array.isArray(doc[k]) && doc[k].every(full)));
+  if (!bad.length) return doc;
+  if (!sound.has(doc)) sound.set(doc, { ...doc, ...Object.fromEntries(bad.map((k) => [k, Array.isArray(doc[k]) ? doc[k].filter(full) : []])) });
   return sound.get(doc);
 }
-export const all = (kind) => [...data[kind].entries()].map(([id, d]) => ({ id, ...read(d) }));
-export const get = (kind, id) => read(data[kind].get(id));
+export const all = (kind) => [...data[kind].entries()].flatMap(([id, d]) => ((x) => (x ? [{ id, ...x }] : []))(read(kind, d)));
+export const get = (kind, id) => read(kind, data[kind].get(id));
 export function put(kind, id, doc) {
   // Another tab may have written since this page last heard of it: what was added there counts too.
   const there = elsewhere(kind, id);
@@ -305,6 +308,7 @@ export function put(kind, id, doc) {
   delete d.id;
   // A run of practice writes the answers it knows of itself, so those of a second tab in the same session are added every time.
   keep(kind, id, join(kind + "/" + id, there || (kind === "sessions" ? data[kind].get(id) : undefined), d) || d);
+  if (loose.size && !loose.has(kind + "/" + id)) retry(); // this one found room: perhaps the others do by now
 }
 export function remove(kind, id) {
   const at = nextTime(kind, id);

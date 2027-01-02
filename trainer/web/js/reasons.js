@@ -16,7 +16,7 @@
 // near miss. The limits are those of because.js and plain.js. test/tutor/reason-verdicts.mjs works each verdict out again.
 import { sum } from "./util.js";
 import { read } from "./cards.js";
-import { counts, grade, isAggro, kindOf, mainOf, price } from "./model.js";
+import { kindOff, counts, grade, isAggro, kindOf, mainOf, price } from "./model.js";
 import { draw } from "./plain.js";
 import { betsBehind, meets, table } from "./plain-multi.js";
 import { scene, side } from "./multiway-read.js";
@@ -332,7 +332,7 @@ export function noVerdict(d, i, how) {
   if (d.proxy) return "The solver has no answer for this exact hand.";
   if (d.marks) return "Only plays are marked on this flop, not reasons.";
   if (grade(d, i, how).under) return "This size is not graded, so neither is the reason for it.";
-  if (d.rough || [grade(d, i, how)].some((g) => !counts(g) && !g.tied && !g.anySize)) return "The solver's own answer is uncertain here.";
+  if (d.rough || [grade(d, i, how)].some((g) => !counts(g) && !g.tied && !g.anySize)) return kindOff(d) ? "This kind of decision has no grade, so neither has the reason." : "The solver's own answer is uncertain here.";
   if (!d.multi && !d.meet) return "The solver's data for this hand is not detailed enough.";
   return "";
 }

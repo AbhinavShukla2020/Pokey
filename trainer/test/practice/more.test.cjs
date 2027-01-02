@@ -94,7 +94,8 @@ async function main() {
   await ready(".pr-day");
   ok(/is done/.test(await p.textContent(".pr-day")), "the list says the session is done");
 
-  // A flop decision goes on to the river.
+  // A flop decision goes on to the river, for who asks for that: by itself it is off while turns have no grade.
+  await set("playOn", true);
   await play({ spec: { name: "Raised flops", street: "flop", pot: ["raised"], facing: "bet" } });
   for (let tries = 0; ; tries++) {
     await ready(".pr-dock .act");

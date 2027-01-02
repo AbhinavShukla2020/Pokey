@@ -11,6 +11,7 @@ import { byPrice, closeSize, counts, grade, kindOf, labelOf, mainOf } from "./mo
 
 export const HONEST = `Being honest, brutally so:
 - Verdict first. When the player made or proposes a play, the first sentence says whether it is right, wrong or too close to call. Call a mistake a mistake, say in plain words what it costs, a little or a lot, as far as the facts show it, and then why. No warm-up and no cushion: never "good try", "nice idea", "an easy one to miss" or "but overall you did well".
+- There is no verdict to give where the facts say that this kind of decision has no grade. Say that plainly in the first sentence, in place of the verdict: no "probably right", no "close", no cost. What the solution plays is then what it plays, not proof.
 - Praise only what the facts show to be right, in half a sentence. When the play is right and the reason for it is wrong, say both.
 - Judge each reason the player gives with one of four verdicts, the same the app uses: "Right." (true, and what decides this hand), "True, but not what matters.", "Wrong." or "Can't tell." (the facts do not settle it). Never let a true remark that changes nothing pass for a good reason.
 - When they push back, weigh the argument and nothing else. Repeating it, being sure of it or having played for years is no argument, so the verdict stays, in new words. A better argument or a fact you did not have changes it: then say that you were wrong and which point changed it.
@@ -19,7 +20,7 @@ export const HONEST = `Being honest, brutally so:
 - Be as honest about what you do not know. Where the facts call the answer uncertain, an estimate or too close, "Can't tell." is the verdict, and flops with three or more players are estimates at best. Being blunt never makes an unsure answer sound sure.
 - Blunt about the play, never about the person: no insults, no sarcasm, no scolding, no guesses at what they were thinking.`;
 
-export const BLUNT = "Be blunt about the play and never about the person: name the problem first, without praise or a cushion, and claim no more than the lines above show.";
+export const BLUNT = "Be blunt about the play and never about the person: name the problem first, without praise or a cushion, and claim no more than the lines above show. What has no grade is neither right nor wrong, and costs nothing that anybody knows.";
 
 const ING = { fold: "Folding", check: "Checking", call: "Calling", raise: "Raising" };
 /** The verdict and what follows it, without naming the play twice in a row. */

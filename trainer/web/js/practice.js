@@ -56,7 +56,7 @@ import { sizeReason, sizeRows, sizesOffer } from "./size-view.js";
 import { focusOn, testView } from "./retest-view.js";
 import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, whole } from "./practice-open.js";
 import { inFull, pace, playout, withAmount } from "./playout.js";
-import { SURE, onlySure, lateBack, lateGraded } from "./trust.js";
+import { SURE, lateShut, onlySure, lateBack, lateGraded } from "./trust.js";
 import { MARK_SAY, NO_MARK } from "./how-exact.js";
 import { hasRanges } from "./range-spots.js";
 import { rangeTimes } from "./range-progress.js";
@@ -1539,7 +1539,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const size = isAggro(a) && isAggro(d.acts[on]);
     return `${d.freq[i] >= 0.05 ? "Over all its hands the solver" : "The solver"} almost never makes ${size ? `a ${what === "all-in" ? "bet" : what} of your size` : `your ${what}`} on the ${STREETS[d.street].toLowerCase()}, so the hand went on with ${insteadSay(d, on).long}.`;
   };
-  const playsOn = () => settings().playOn ?? !narrow(); // a new player gets one decision at a time
+  const playsOn = () => settings().playOn ?? (!narrow() && !lateShut(2)); // a new player gets one decision at a time, and while turns have no grade nobody is led to one: it is a button beside Next
   const canGoOn = (d, i) => !test && !d.twice && d.street === 1 && !!d.entry && !d.proxy && !d.rough && !!d.view?.next && !["fold", "show"].includes(d.view.next(i)) && !!goesOn(d, i);
   /** Where the hand will be played on, begin with the next street now: for the solver's own play, which is the likeliest answer. Another answer is worked out when it is given. */
   function lookAhead(d) {
@@ -1751,7 +1751,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       w.stop();
       if (gone || me !== ticket) return;
       if (mode === "hand") return show({ over: "off", say: "This hand could not be played on just now. Perhaps the connection is gone." });
-      trouble(new Error("The solver could not follow this line any further, so the hand stops here."));
+      trouble(new Error(navigator.onLine === false ? "The rest of this hand needs a connection, so it stops here." : "The solver could not follow this line any further, so the hand stops here."));
     }
   }
   const show = (s) => {
@@ -2167,7 +2167,7 @@ function picker(el) {
   const pairs = () => (!noFlops() && !narrow() ? [pairDrill(), betPairDrill()] : []);
 
   const endlessWords = h("span");
-  const sayEndless = () => fill(endlessWords, hardness() === "hard" ? `Hard hands${{ pre: " before the flop", post: " after the flop" }[choice()] || ""}, with a score of their own.` : narrow() ? `Hands of your step, one after another.${{ pre: " Only before the flop.", post: " Only after the flop." }[choice()] || ""}` : { pre: "Only decisions before the flop.", post: lateGraded() ? "Only flops, turns and rivers." : "Hands from the flop on. Turns and rivers have no grade." }[choice()] || (all.length < 20 ? "Mixed spots, one after another. They adapt as you play." : "Mixed spots that lean on what you miss most."));
+  const sayEndless = () => fill(endlessWords, hardness() === "hard" ? `Hard hands${{ pre: " before the flop", post: " after the flop" }[choice()] || ""}, with a score of their own.` : narrow() ? `Hands of your step, one after another.${{ pre: " Only before the flop.", post: " Only after the flop." }[choice()] || ""}` : { pre: "Only decisions before the flop.", post: lateGraded() ? "Only flops, turns and rivers." : settings().playOn ? "Hands from the flop on. Turns and rivers have no grade." : "Only flops." }[choice()] || (all.length < 20 ? "Mixed spots, one after another. They adapt as you play." : "Mixed spots that lean on what you miss most."));
   sayEndless();
   const testWaits = !narrow() && !skillShut() && !!skillTests().open; // begun and not finished: it does not hide behind a door
   const ways = chooser({ begin, play, row, line, weak, pairs, remover,

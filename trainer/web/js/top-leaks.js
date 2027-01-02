@@ -48,7 +48,7 @@ const says = (leak, lean) => leak.focus?.act === (lean.act === "bet" ? "raise" :
 export function topLeaks(a, all, every = all, sure) {
   const out = a.leaks.slice(0, MOST).map((l) => {
     const p = plainly(l.id, examples(l.id, all, 900));
-    return { id: l.id, title: l.title, what: p?.what || l.detail, why: p?.why || "", fix: l.fix, figure: p ? l.figure : null, detail: l.detail, hands: twoOf(examples(l.id, all), sure), leak: l };
+    return { id: l.id, title: l.title, what: p?.what || l.detail, why: p?.why || "", fix: l.fix, figure: p ? l.figure : null, detail: l.detail, hands: twoOf(examples(l.id, all), sure), leak: l, ...(l.idle && { idle: true }) };
   });
   if (a.lean && out.length < MOST && !a.leaks.some((l) => says(l, a.lean))) {
     const s = leanSay(a.lean);
@@ -91,8 +91,10 @@ export async function leakDrill(x, m) {
   return (byHands(x) && (await made())) || (id ? { drill: id } : made());
 }
 
-/** What stands above the one that is shown. `first`: it is the dearest of n. Only proven ones get here. */
-export const headOf = (n, first = true) => (n < 2 ? "Your one proven leak" : first ? "Your biggest proven leak" : "Another proven leak");
+/** The one a page leads with: none that practice has no drill for. */
+export const leadOf = (list) => list.find((x) => !x.idle) || null;
+/** What stands above the one that is shown. `first`: it is the first of n. `x`: itself, and `list` all of them: without a drill it is no first thing to work on, and where such a one is left out, the other is not called the biggest. Only proven ones get here. */
+export const headOf = (n, first = true, x = null, list = []) => (x?.idle ? "Proven, but with no drill for now" : first && list.some((y) => y.idle) ? "A proven leak you can train now" : n < 2 ? "Your one proven leak" : first ? "Your biggest proven leak" : "Another proven leak");
 
 /* ---------- how it looks ---------- */
 

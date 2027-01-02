@@ -4,7 +4,7 @@ import { threeBetOf } from "./bb-exact.js";
 import { nearly } from "./close-opens.js";
 import { never, verdict } from "./honest.js";
 import { why } from "./why.js";
-import { agreed, AGAIN, deepSay, isHint, actLabel, counts, grade, kindOf, lateOpen, mainOf, rangesSay } from "./model.js";
+import { agreed, AGAIN, kindOff, deepSay, isHint, actLabel, counts, grade, kindOf, lateOpen, mainOf, rangesSay } from "./model.js";
 import { settled } from "./tutor-crowd.js";
 import { textOf, unit } from "./setup.js";
 import { taught } from "./beginner-words.js";
@@ -22,6 +22,8 @@ function pairOf(d, chosen, top) {
 }
 function aim(d, chosen, simple) {
   if (isHint(d)) return "This is only an estimate, because the flop is not in the app's library: say that first. Do not call the player's choice right or wrong and do not say what it costs. Then say which way the estimate leans, and what there is to think about here.";
+  const off = kindOff(d);
+  if (off) return `The app gives no grade here, whatever the hand: "${off}" They have read that, so say in half a sentence that there is no verdict, and nothing that sounds like one: not right, not wrong, not close, no cost. Then say what our solution does with this hand, and that other starting hands could change it. Then what there is to think about that holds either way: the price if there is one, which strong hands each player can have, what the player's own cards block, who acts last. Say once that this was not checked against other starting hands. End with no rule.`;
   const g = d.acts?.[chosen] && !d.proxy ? grade(d, chosen, { simple }) : null;
   if (d.marks) return d.acts?.[chosen] && counts(g) ? "The app marks the player's choice as a big mistake: say that first, then the reason the facts give, if they give one. Give no exact cost and do not say which play is best, for neither was measured." : "The app does not mark the player's choice. Say first that it is not marked and that this does not make it right, then what there is to think about: the hand, the price, who can still act, and which plays are marked. Never call the choice good, fine or correct.";
   const sure = d.acts?.[chosen] && (!g || !counts(g)) && settled(d); // with several players one thing can be plain although the best play is not

@@ -1,4 +1,5 @@
 // What "Solve this flop properly" may be offered for, without solving anything.
+import "../core/late-on.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { install, stopWorkers } from "../core/shim.mjs";

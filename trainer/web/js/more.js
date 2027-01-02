@@ -98,7 +98,7 @@ function gamePart() {
     fill(parts, h("summary", h("b", "Change one part")), h("div",
       h("div.mo-row.mo-wide", name("Seats at your table", seatWords), seg([[6, "6"], [7, "7"], [8, "8 or 9"]], s.seats, set("seats"), "Seats at your table")),
       u && (known || live || s.money) && h("div.mo-row.mo-wide", name("Amounts", `At every table and chart. Progress and win rates count in bb.${live ? " Bets are shown in whole dollars; the solver counts exactly." : ""}`), seg([[false, "Big blinds"], [true, "Dollars"]], !!s.money, set("money"), "Amounts")),
-      h("div.mo-row.mo-wide", name("Usual opens at your table", onlySure() ? "For the tutor and the charts. Practice stays at 2 to 3 bb unless Every kind of spot is on" : "What others open to in Practice"), seg(OPENS, s.opens || 0, set("opens"), "Usual opens at your table"))));
+      h("div.mo-row.mo-wide", name("Usual opens at your table", "For the raises on offer in Play. Practice asks about raises to 2, 2.5 and 3 bb, where we can grade your answer"), seg(OPENS, s.opens || 0, set("opens"), "Usual opens at your table"))));
     fill(el,
       h("div.mo-row.mo-wide", name("How you play", "Sets your stakes, players at the table and raise sizes"), seg(GAMES.map((g) => [g.id, g.name]), s.game, (id) => (choose(id), draw()), "How you play")),
       !live && known && h("label.mo-row", name("Your stakes", "For the tutor's advice and for amounts in dollars"), pick),
