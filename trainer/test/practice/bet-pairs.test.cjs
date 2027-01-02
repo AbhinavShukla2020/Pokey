@@ -22,21 +22,24 @@ const URL = process.env.URL || process.env.APP;
     const act = async (n) => { await p.waitForSelector(".act"); await p.waitForTimeout(450); await p.locator(".act").nth(n).click(); await p.waitForSelector(".pr-next"); };
     const next = async () => { await p.keyboard.press("Space"); await p.waitForFunction(() => !document.querySelector(".pr-next") || document.querySelector(".pr-review")); };
     let told = "";
-    for (let k = 0; k < 6 && (k < 2 || !told); k++) {
+    const torn = [];
+    let begun = false; // a pair whose second hand is still to come
+    let pairs = 0;
+    // A missed hand that comes again may stand between two pairs, never inside one. Not every hand goes on to a turn: a right fold, or a call that was wrong, says nothing of it.
+    for (let k = 0; k < 24 && (pairs < 4 || !told); k++) {
+      await p.waitForSelector(".act");
+      const again = await p.evaluate(() => !!JSON.parse(localStorage.getItem("pokey:meta:practice-open"))?.q?.more?.card);
+      const second = (await p.locator(".pr-same").count()) > 0;
+      if (begun !== second) torn.push(`question ${k + 1}: ${again ? "a hand that comes again" : second ? "a second hand without its first" : "no second hand"}`);
+      if (second && !pairs) {
+        await ok("the second says that only the size is new", async () => assert.match(await p.innerText(".pr-same"), /same flop\. Last time the bet was .* now it is /));
+        await shot("asked");
+      }
       await act(1);
       await p.waitForTimeout(900);
       if (!told && (await p.locator(".pr-turn:visible").count())) (told = await p.innerText(".pr-turn")), await shot("turn");
-      if (!(k % 2)) {
-        if (!k) await ok("the first bet says nothing of a second", async () => assert.equal(await p.locator(".pr-pair, .pr-same").count(), 0));
-        await next();
-        await p.waitForSelector(".pr-same");
-        if (!k) {
-          await ok("the second says that only the size is new", async () => assert.match(await p.innerText(".pr-same"), /same flop\. Last time the bet was .* now it is /));
-          await shot("asked");
-        }
-        continue;
-      }
-      if (k === 1) {
+      if (!k) await ok("the first bet says nothing of a second", async () => assert.equal(await p.locator(".pr-pair, .pr-same").count(), 0));
+      if (second && pairs++ === 0) {
         await ok("both bets stand side by side, the small one first, with the reason and one rule", async () => {
           const l = await p.locator(".pr-pair .pr-against").allInnerTexts();
           assert.equal(l.length, 2);
@@ -46,8 +49,10 @@ const URL = process.env.URL || process.env.APP;
         });
         await shot("answer");
       }
-      if (k < 5) await next();
+      begun = !second && !again;
+      await next();
     }
+    await ok("the second hand of a pair follows at once, each time", () => assert.deepEqual(torn, []));
     await ok("a hand that goes on hears about the turn", () => assert.match(told, /^On the turn: .{8,}\.$/));
 
     await ok("nothing is wider than the screen", async () => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)));

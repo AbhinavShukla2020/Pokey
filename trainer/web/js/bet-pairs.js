@@ -1,6 +1,6 @@
 // "Same hand, bigger bet": the same two cards on the same stored flop against two sizes of the same player's bet. Does the size change the play, and why? No page.
 //
-//   betPair(opt)            -> [first, second]: two decisions as Practice deals them. second.pair = {first, same, sizes: true, code, text, rule}
+//   betPair(opt)            -> [first, second]: two decisions as Practice deals them. first.begins: the second follows at once. second.pair = {first, same, sizes: true, code, text, rule}
 //   sizeReason(small, big)  -> why a hand goes on against the small bet and is folded to the big one, from partsOf() of both (flop-pairs.js), or null: then the pair is not dealt
 //   sizeSame(small, big, side)
 //   betPairDrill()          -> the drill of its own. Its answers count with "Facing a flop bet", which they are
@@ -128,6 +128,7 @@ export async function betPair({ avoid, flops: past = [], signal, looks = Infinit
       // Where the hand goes on, it goes on by calling: a raise here and a call there would be no "same play", and the price of a call would not be what matters.
       if (!two || two.some((d) => avoid?.has(d.sig) || kindOf(d.acts[mainOf(d)]) === "raise")) continue;
       if (bigFirst) two.reverse();
+      two[0].begins = true;
       two[1].pair = { first: two[0], same: !turn, sizes: true, ...why };
       return two;
     }
