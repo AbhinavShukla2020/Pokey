@@ -1,5 +1,6 @@
 // "This week" as it is shown: the pieces with their minutes and what is done of each (pieces), how it is going (weekEnd), and the whole of it on
 // the Tutor screen (planPart). Progress uses the same parts, so there is one plan and one way to read it.
+import { shutPlace } from "./skills.js";
 import { BLUNT } from "./honest.js";
 import { h, fill } from "./util.js";
 import { go, icon } from "./app.js";
@@ -35,7 +36,8 @@ async function known() {
   await Promise.all([closeOpens(), riversKept(store)]); // the measured values before the flop, which put the findings in order
   const g = goal();
   const about = topicOfSituation(g?.place);
-  const wish = about ? { topic: about.id, at: g.start || 0, name: g.name } : null;
+  const gone = dr?.closed?.();
+  const wish = about && !(gone && shutPlace(g.place, gone)) ? { topic: about.id, at: g.start || 0, name: g.name } : null; // a goal that practice cannot deal waits in Progress
   return { wish, seats: settings().seats || 6, check: store.get("meta", "check") || null, sessions, analysis: analyse(sessions), flops, ranges: ranges(), closers: new Map(CLOSERS.filter((id) => dr?.drill?.(id)?.available && (!onlySure() || SURE.has(id))).map((id) => [id, dr.drill(id).name])), whole: !narrow() && !!spots?.hasRanges(flops), now, due: store.all("cards").filter((c) => c.due <= now && c.attempt && !noLonger(c.attempt) && (!onlySure() || dr?.isSure(c.attempt))).length, drills: dr?.DRILLS ? new Set(dr.DRILLS.filter((d) => d.available !== false).map((d) => d.id)) : null, shut: dr?.closed?.() || null, byName: dr?.byName ? new Set(dr.byName().map((d) => d.id)) : null };
 }
 /** The plan as it stands, made or changed when the results call for it. */

@@ -76,10 +76,13 @@ test("each decision stands with its own kind of spot, whoever raised", async () 
     assert.ok(l.every((p) => p === "blinds"), acts.join(" ") + ": " + l);
   }
   // The button opens and a blind raises again. Only some hands may be counted there (mayDeal), so one of these has to be.
-  for (const acts of [["f", "f", "f", "r2.5", "r10", "f", "f"], ["f", "f", "f", "r2.5", "f", "r10", "f"]]) {
+  // Since 1 January 2027 none of it is graded (BLIND_THREES in trust.js), so none counts; with the switch on it does.
+  for (const on of [false, true]) for (const acts of [["f", "f", "f", "r2.5", "r10", "f", "f"], ["f", "f", "f", "r2.5", "f", "r10", "f"]]) {
+    globalThis.pokeyThrees = on ? "on" : "off";
     const l = [];
     for (const c of ["AhAd", "KsKd", "QhQc", "AhKh", "AsJd", "Ts9s", "7c7d", "5h4h", "Kh8h", "Ad5c"]) l.push(...(await at({ hero: 5, cards: C.parse(c), acts }, 5)));
-    assert.ok(l.length > 0 && l.every((p) => p === "vs-3bet"), acts.join(" ") + ": " + l);
+    delete globalThis.pokeyThrees;
+    assert.ok(l.length > 0 === on && l.every((p) => p === "vs-3bet"), acts.join(" ") + ": " + l);
   }
 });
 test("calls and raises from memory alone are not looked at, and that is known", () => {
@@ -119,7 +122,7 @@ test("after the flop a decision too close for a grade counts, an estimate or a d
   assert.equal((await flop()).length, 0);
 });
 test("from kept hands to the sentence: imported hands of somebody who gives up the big blind", async () => {
-  const cards = ["9h7h", "KdTc", "Ac5c", "JsTs", "8d8c", "QhJd", "Kh9h", "Ad9c", "7s6s", "QcTc"];
+  const cards = ["9h7h", "KdTc", "Ac6c", "JsTs", "8d8c", "QhJd", "Kh9h", "Ad9c", "7s6s", "QcTc"];
   const hands = Array.from({ length: 30 }, (_, i) => hand({ hero: 1, cards: C.parse(cards[i % 10]) }, { site: "PokerStars", when: 1000 + i, net: -1 - i / 100, stacks: [100, 100, 100, 100, 100, 100 + i] }));
   const { beside } = await O.ownLeaks(hands);
   assert.equal(beside.lines.length, 1);

@@ -299,3 +299,10 @@ test("range recall: the red button says what it does, in plain words", async () 
   const { upWord } = await import("../../web/js/quickfire-games.js");
   for (const line of [["f", "f", "f", "r2.5", "f"], ["r2.5"], ["f", "f", "r2.5", "f", "f"]]) assert.match(upWord(call({ op: "preflop", line, players: 6, stack: 100 })), /^(Call or raise|Raise)$/);
 });
+
+test("a long run does not ask the same question twice in a row, in the game with five ranges to paint either", async () => {
+  for (const g of GAMES.filter((x) => !x.flops)) {
+    let last = "";
+    await each(g.id, 100, (q) => (assert.notEqual(q.key, last, `${g.id}: ${q.ask}`), (last = q.key)));
+  }
+});

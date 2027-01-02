@@ -4,6 +4,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { install, stopWorkers } from "./shim.mjs";
+globalThis.pokeyApart = "in"; // every hand of the list, also those that are neither graded nor dealt (apart.js)
 install();
 await import("./dom.mjs");
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };

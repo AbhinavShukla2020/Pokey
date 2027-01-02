@@ -287,7 +287,7 @@ const shots = process.argv[2];
       await p.fits(`leak ${i + 2}`);
     }
     assert.equal(seen.size, 3, [...seen].join());
-    if (!/before the flop/.test(await title())) await p.locator(".tl-head", { hasText: "before the flop" }).click(); // these hands are real ones, so they can be opened again
+    if (!/nobody has opened/.test(await title())) await p.locator(".tl-head", { hasText: "nobody has opened" }).click(); // these hands are real ones, so they can be opened again
     const was = await title();
     await p.locator(".tl-hand:visible").click();
     await p.locator(".pr-bar", { hasText: "Hand from your history" }).waitFor();

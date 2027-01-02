@@ -1,5 +1,6 @@
 // A stored answer looked at by the rules of today: a grade may go, none comes that was not there. The same in Progress, in the server's tally, in a run that is
 // opened again (whole hands and the daily hands are kept that way) and in My hands.   node --test trainer/test/core/second-look.test.mjs
+import "./late-on.mjs"; // its subject is rivers and turns with their grades
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import "./shim.mjs";

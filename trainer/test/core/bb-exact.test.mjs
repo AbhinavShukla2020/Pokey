@@ -1,6 +1,7 @@
 // The big blind against one raise from UTG, the hijack, the cutoff and the button: every hand against the chart and against what was measured
 // (trainer/bb-exact.mjs, web/js/bb-exact.js), at six, seven and eight seats, and the spot against the small blind, where nothing is graded.
 //   node --test trainer/test/core/bb-exact.test.mjs
+import "./late-on.mjs"; // its subject is the lists, every hand of them
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

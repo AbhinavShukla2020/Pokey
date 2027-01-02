@@ -254,6 +254,49 @@ const LIST = [
 /** Every id a finding can have; crowd.js has more. */
 export const FINDINGS = LIST.map((x) => x.id);
 
+/* ---------- what a finding rests on ---------- */
+
+/** So large a part of the mistakes in one kind of place, and the finding is about that place and named after it. */
+const NEARLY = 0.9;
+/** Answers with three or more players that a habit named after such pots needs. */
+const SEVERAL = 20;
+const POTS = { "3bet": ["in 3-bet pots", ["3bet-pots"], "threebet-pots"], "4bet": ["in 4-bet pots", ["4bet-pots"], "four-bet"], limped: ["in limped pots", null, null] };
+/**
+ * A finding of LIST cut down to the kind of spot its mistakes come from: {x: a thing like those of LIST, least: answers it needs}, or null when its name already says it. No habit may be named
+ * broader than what it rests on: since January 2027 turns and rivers against one player have no grade, and "Folding too much to bets on the river" rested on pots with three or more players alone.
+ */
+function narrowed(x, list) {
+  const own = list.filter((t) => t.fell || (t.free && t.chose));
+  const most = (ok) => own.length > 0 && own.filter((t) => ok(t.p, t.h)).length >= NEARLY * own.length;
+  const both = (ok) => (p, h) => x.has(p, h) && ok(p, h);
+  if (x.place === "pre" || own[0]?.p.pre) {
+    const k = x.spot === "pre" && LIST.find((y) => y.spot && y.spot !== "pre" && !y.area && y.act === x.act && most(y.has));
+    const y = k || x;
+    const big = y.spot === "blinds" && most((p, h) => h.p === "BB");
+    if (!k && !big) return null;
+    return { x: big ? { ...y, title: y.title.replace("the blinds", "the big blind"), where: y.where.replace("the blinds", "the big blind"), has: (p, h) => y.has(p) && h.p === "BB" } : y, least: 0 };
+  }
+  const street = x.street === "any" ? [1, 2, 3].find((s) => most((p) => p.street === s)) : x.street;
+  const on = street && x.street === "any" ? ` ${ON[street]}` : "";
+  const multi = most((p) => p.pot === "multi");
+  const pot = !multi && !x.pot && Object.keys(POTS).find((k) => most((p) => p.pot === k));
+  if (!on && !pot && (!multi || x.pot === "multi")) return null;
+  const has = both((p) => (!on || p.street === street) && (!multi || p.pot === "multi") && (!pot || p.pot === pot));
+  const plain = /^(facing|first)-(fold|check|call|raise)(-(flop|turn|river))?$/.test(x.id);
+  const st = street || "any";
+  const put = (text, more) => text && text.replace(/,?$/, (c) => more + c);
+  if (multi) {
+    // The ids of crowd.js, which finds the same by holding such pots against those with one other player.
+    const id = plain ? `crowd-${x.place}-${x.act}${street ? "-" + NOUN[street] : ""}` : x.id.startsWith("area-") ? "area-multi" : x.id;
+    const said = x.pot === "multi" ? "" : x.area && x.place === "first" ? " and three or more players in" : " with three or more players in";
+    return { x: { ...x, id, has, street: st, pot: "multi", title: x.title + (on && / are in$/.test(x.title) ? "," : "") + on + said, where: put(x.where, on + said), what: put(x.what, on + said), topic: "multiway", drill: null, drills: finding(id)?.pot === "multi" ? finding(id).drills : ["mw-bet", "mw-face", "mw-late"].filter((d) => deals(d)) }, least: SEVERAL };
+  }
+  const y = on && plain ? LIST.find((z) => z.id === `${x.id}-${NOUN[street]}`) : null; // the same habit on one street has an entry of its own
+  const base = y || { ...x, street: st, title: x.title + on, where: put(x.where, on), what: put(x.what, on) };
+  const [say, drills, topic] = POTS[pot] || [];
+  return { x: !pot ? { ...base, has } : { ...base, has, pot, title: `${base.title} ${say}`, where: put(base.where, ` ${say}`), what: put(base.what, ` ${say}`), ...(drills && { drill: null, drills, topic }) }, least: 0 };
+}
+
 /* ---------- the test ---------- */
 
 /** How much spots of one price class still differ in how hard they are, as a variance. Before the flop there are no prices and the classes are rough, so it
@@ -321,10 +364,10 @@ export function patterns(all, weights = new Map(), gone = new Map()) {
     return { x, i, l: then ? l.slice(-then.k) : l, rate, then, ...at };
   };
   // Mistakes of every kind are the weaker explanation, and spots differ in more ways than the price: they need more proof.
-  const strong = (t) => t.z * (t.x.area && t.x.pot !== "3bet" ? 0.9 : 1);
+  const strong = (t, x = t.bar || t.x) => t.z * (x.area && x.pot !== "3bet" ? 0.9 : 1);
   // After the flop only: before it there are no values that tell which choices are free.
   const enough = (t, falls) => t.o >= falls || (!t.x.area && t.x.place !== "pre" && t.o >= falls / 2 && t.o + t.over >= falls * LEANS);
-  const early = (t) => strong(t) >= (isRare(t.x) ? EARLY.rare : EARLY.z) && enough(t, t.x.id === RIVER ? EARLY.few : EARLY.falls);
+  const early = (t) => strong(t) >= (isRare(t.bar || t.x) ? EARLY.rare : EARLY.z) && enough(t, (t.bar || t.x).id === RIVER ? EARLY.few : EARLY.falls);
   for (let round = 0; round < 5; round++) {
     const all = tally(left);
     const tests = LIST.map((x, i) => test(x, i, all)).filter(Boolean);
@@ -332,19 +375,27 @@ export function patterns(all, weights = new Map(), gone = new Map()) {
     const good = tests.filter((t) => early(t) && t.more >= MATTERS && t.o > 1.3 * t.e).sort((a, b) => strong(b) - strong(a));
     const t = good[0];
     if (!t) break;
+    left = left.filter((y) => !y.of[t.i]);
+    const cut = narrowed(t.x, t.l);
+    if (cut) {
+      const l = t.l.filter((y) => cut.x.has(y.p, y.h));
+      Object.assign(t, { bar: t.x, x: cut.x, l }, // what it takes to be proven stays that of the wider one
+        against(l, t.rate));
+      // Too few answers, or no longer clear where it does come from: then it is not named at all.
+      if (new Set(l.map((y) => y.h)).size < cut.least || !early(t) || t.more < MATTERS || t.o <= 1.3 * t.e || found.some((f) => f.id === t.x.id)) continue;
+    }
     const falls = t.l.filter((y) => y.fell).map((y) => y.h);
     const more = 1 - t.e / t.o;
     // The plain count: of all answers where this could be done, how often was it, and how often does the solver.
     const from = t.l[0].h.t;
-    const spots = t.x.area || t.x.id.startsWith("sizing") ? null : places.filter(([h, p]) => h.t >= from && t.x.has(p) && h.x.some((a) => t.x.kinds.includes(kindOf(a.t)))).map(([h]) => h);
+    const spots = t.x.area || t.x.id.startsWith("sizing") ? null : places.filter(([h, p]) => h.t >= from && t.x.has(p, h) && h.x.some((a) => t.x.kinds.includes(kindOf(a.t)))).map(([h]) => h);
     const seen = spots && { of: spots.length, you: spots.filter((h) => t.x.kinds.includes(h.kind)).length, solver: sum(spots.map((h) => sum(h.x.map((a, i) => (t.x.kinds.includes(kindOf(a.t)) ? h.f[i] || 0 : 0))))) / 100 };
     const each = sum(falls.map(costOf)) / falls.length;
     found.push({
-      ...t.x, has: undefined, sure: strong(t) >= clearZ(t.x) + YOUNG.more * Math.max(0, 1 - recent.length / YOUNG.of) && enough(t, CLEAR.falls) && t.l.length >= CLEAR.met ? "sure" : "early", n: t.n, o: t.o, e: t.e, z: t.z, falls, seen,
+      ...t.x, has: undefined, sure: strong(t) >= clearZ(t.bar || t.x) + YOUNG.more * Math.max(0, 1 - recent.length / YOUNG.of) && enough(t, CLEAR.falls) && t.l.length >= CLEAR.met ? "sure" : "early", n: t.n, o: t.o, e: t.e, z: t.z, falls, seen,
       priced: falls.filter((h) => h.s && typeof h.l === "number").length, each,
       weight: (100 * more * sum(falls.map((h) => h.lost * share(h)))) / whole,
     });
-    left = left.filter((y) => !y.of[t.i]);
   }
   fixed.sort((a, b) => b.z - a.z);
   // One idea is named once, by its widest or strongest form.
@@ -427,12 +478,12 @@ export function finding(id) {
   const [, place, kind, street] = /^crowd-(facing|first)-(fold|check|call|raise)(?:-(flop|turn|river))?$/.exec(id) || [];
   if (place) {
     const s = street && NOUN.indexOf(street);
-    return { id, kinds: [kind], area: false, has: (h) => ((p) => p.pot === "multi" && p.place === place && (!s || p.street === s))(placeOf(h)), drills: (s > 1 ? ["mw-late"] : s ? [place === "facing" ? "mw-face" : "mw-bet"] : [place === "facing" ? "mw-face" : "mw-bet", "mw-late"]).filter((d) => deals(d, s)) };
+    return { id, kinds: [kind], area: false, pot: "multi", has: (h) => ((p) => p.pot === "multi" && p.place === place && (!s || p.street === s))(placeOf(h)), drills: (s > 1 ? ["mw-late"] : s ? [place === "facing" ? "mw-face" : "mw-bet"] : [place === "facing" ? "mw-face" : "mw-bet", "mw-late"]).filter((d) => deals(d, s)) };
   }
   const x = LIST.find((y) => y.id === id);
   if (!x) return null;
   const wide = x.place === "pre" ? ["open", "vs-open", "bb-defend", "blinds", "vs-3bet"] : x.place === "facing" ? ["vs-cbet", "turn-defence", "river-call"] : ["cbet-ip", "turn-barrel", "river-bet"];
-  return { id, kinds: x.kinds, area: !!x.area, ...(RARE.has(id) && { rare: true }), has: (h) => x.has(placeOf(h)), drills: (x.drills || (x.drill ? [x.drill] : wide)).filter((d) => deals(d) && !drillShut(d)) };
+  return { id, kinds: x.kinds, area: !!x.area, pot: x.pot || null, ...(RARE.has(id) && { rare: true }), has: (h) => x.has(placeOf(h)), drills: (x.drills || (x.drill ? [x.drill] : wide)).filter((d) => deals(d) && !drillShut(d)) };
 }
 /** Does a trap belong to a weakness that has been overcome since? gone: Map of id to when. */
 export function outgrown(gone) {
