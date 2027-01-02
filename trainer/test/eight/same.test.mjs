@@ -37,8 +37,8 @@ const OPENS = ["r2", "r2.2", "r2.5", "r3"];
 
 test("the reliable lines of a bigger table are those of six with the extra seats folded, and no others", () => {
   const sure = (n) => S.linesOf(n).filter((l) => T.sureLine(l.line, { n })).map((l) => l.line.join(" ")).sort();
-  // Four opens, four answers of the big blind, and the button's two answers to a blind's 3-bet.
-  assert.deepEqual(sure(6), ["", "f", "f f", "f f f", "R f f f f", "f R f f f", "f f R f f", "f f f R f", "f f f R f R", "f f f R R f"].sort());
+  // Four opens and four answers of the big blind. The button's answers to a blind's 3-bet are closed (BLIND_THREES in trust.js).
+  assert.deepEqual(sure(6), ["", "f", "f f", "f f f", "R f f f f", "f R f f f", "f f R f f", "f f f R f"].sort());
   for (const n of [7, 8]) assert.deepEqual(sure(n), sure(6).map((l) => [...f(n - 6), l].join(" ").trim()).sort());
   // Nothing from a seat that six do not have, also while it is still to act.
   for (const [n, l] of [[8, ""], [8, "f"], [7, ""], [8, "r2.5 f f f f f f"], [8, "f r2.5 f f f f f"], [7, "r2.5 f f f f f"], [8, "c f"], [8, "f c f"], [8, "f f f f f f"], [9, "f f f"], [5, ""]]) {

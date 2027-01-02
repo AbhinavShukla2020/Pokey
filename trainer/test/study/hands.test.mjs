@@ -3,6 +3,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import "../core/late-on.mjs"; // its subject is the figures of all four pots; what a pot without grades shows is in hands-shut.test.mjs
 import { library } from "../range/flops.mjs";
 
 const { list } = await library();
@@ -18,7 +19,9 @@ const sum = (l) => l.reduce((a, b) => a + b, 0);
 test("the file holds the stored flops of today, all of them and nothing else", async () => {
   assert.ok(mine.length >= 300);
   assert.deepEqual(Object.keys(file).sort(), mine.map((x) => x.id).sort());
-  assert.deepEqual(await figures(), file, "run node trainer/hands.mjs");
+  // Flop by flop: what node writes about a difference between two objects of this size takes tens of gigabytes.
+  const now = await figures();
+  assert.deepEqual(Object.keys(now).filter((id) => JSON.stringify(now[id]) !== JSON.stringify(file[id])).slice(0, 5), [], "run node trainer/hands.mjs");
 });
 test("the figures are what the solution says, counted another way", async () => {
   for (const x of mine.filter((_, i) => i % 23 === 0)) for (const steps of H.stepsOf(x)) {
