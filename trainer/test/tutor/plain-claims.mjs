@@ -1685,6 +1685,13 @@ function run(rules, text, ...how) {
   if (does) return { kind: "plain: what our chart does without a grade", ok: !how[1].street && isHand(does[2], how[1]) && does[1].startsWith(model.kindOf(how[1].acts[model.mainOf(how[1])])) && !how[1].acts.some((_, i) => model.counts(model.grade(how[1], i))), text };
   if (ALONE.test(text)) return { kind: "plain: a grade that rests on our chart alone", ok: aloneIs(text, how[1]), text };
   if (SINCE.test(text) || text === "So nothing is graded here.") return { kind: "plain: nothing is graded before the flop", ok: !how[1].street && (!SINCE.test(text) || sinceIs(text, how[1])) && !how[1].acts.some((_, i) => model.counts(model.grade(how[1], i))), text };
+  const rare = /^Not sure: our chart hardly ever (fold|call|raise)s this hand here, but nothing shows that it is wrong, so it does not count\.$/.exec(text);
+  if (rare) {
+    const [d, i] = [how[1], how.at(-1)];
+    const row = d.view?.chart?.[C.classOf(...d.hero.cards)] || d.freq;
+    const share = row.reduce((n, x, j) => n + (model.kindOf(d.acts[j]) === rare[1] ? x || 0 : 0), 0);
+    return { kind: "plain: a play that our chart does not make", ok: !d.street && rare[1] === model.kindOf(d.acts[i]) && share < 0.03 && !model.counts(model.grade(d, i)), text };
+  }
   if (/^Not sure: our chart /.test(text)) {
     // [the play, the one ahead], held against the lists themselves: the value is that of a call, first in of a raise, over a fold.
     const [d, i] = [how[1], how.at(-1)];

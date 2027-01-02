@@ -139,3 +139,13 @@ test("a note made of answers that have lost their grade is not told to the tutor
   assert.ok(N.restsOnOdd(note, [{ start: 1, hands: hands("pf|f r2.5 c f f") }]), "with a caller nothing is graded");
   assert.ok(!N.restsOnOdd(note, [{ start: 1, hands: hands("pf|f f f r2.5 f") }]), "against one raise it stands");
 });
+
+test("a play that our chart does not make and nothing shows to be wrong: the words say that first, then what speaks for the chart's play", async () => {
+  const d = await pre("f f f r2.5 f", "9s7c");
+  await D.rangeEquity(d);
+  const [fold, call] = ["f", "c"].map((t) => d.acts.findIndex((a) => a.t === t));
+  assert.ok(M.grade(d, call).unplayed && M.counts(M.grade(d, fold)));
+  assert.match(why(d, call).plain.text, /^Not sure: our chart hardly ever calls this hand here, but nothing shows that it is wrong, so it does not count\./);
+  assert.ok(why(d, call).plain.text.length <= 400);
+  assert.doesNotMatch(why(d, fold).plain.text, /^Not sure/);
+});
