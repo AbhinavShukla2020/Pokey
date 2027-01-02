@@ -41,6 +41,14 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForTimeout(800);
     await p.goto(url + "#play");
     await p.reload();
+    // The other player has the button and sometimes just folds: then there is nothing to decide, and the next hand comes.
+    for (let i = 0; i < 20; i++) {
+      await p.waitForSelector(".playacts .act, .nexthand");
+      if (await p.locator(".playacts .act").count()) break;
+      await p.waitForTimeout(400);
+      await p.locator(".nexthand").first().click({ timeout: 3000 }).catch(() => {});
+      await p.waitForTimeout(400);
+    }
     await p.waitForSelector(".playacts .act");
     for (let i = 0; i < 300 && !(await p.locator(".nexthand").count()); i++) {
       await p.locator(".playacts .act", { hasText: /^(Fold|Check|Call)/ }).first().click({ timeout: 300 }).catch(() => {});
