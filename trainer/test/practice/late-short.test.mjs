@@ -6,7 +6,7 @@ import fs from "node:fs";
 import { compare, stop } from "./late-short.mjs";
 import { load } from "../tutor/app.mjs";
 import { askedText, usesOf } from "../../pack.mjs";
-import { foreignStreets } from "../../foreign.mjs";
+import { batchStreets, foreignStreets } from "../../foreign.mjs";
 const [D, C, R, F, M, B] = await Promise.all(["drills", "cards", "late-ready", "flop-pool", "model", "because"].map((f) => load(`${f}.js`)));
 after(stop);
 const data = (f) => JSON.parse(fs.readFileSync(new URL(`../../web/data/late/${f}.json`, import.meta.url), "utf8"));
@@ -115,4 +115,39 @@ test("a street of another solver comes with ranges of its own, whole, and a hand
   }
   assert.throws(() => foreignStreets({ ...rec, streets: [first, { ...street, way: ["b1.99", ...street.way.slice(1)] }] }, R, acts), /no play there|our flop has no/);
   clear(tree);
+});
+test("a file with turns and rivers of one flop, each with its way in places and its verdicts, comes the same; a wrong place or a missing turn is refused", async () => {
+  const x = list.find((y) => /^btn-bb-/.test(y.f) && y.at.length === 2);
+  const tree = await fresh(x.f);
+  const acts = Object.fromEntries([...tree.stored.values()].map((s) => [s.s.join("."), s.acts]));
+  const named = (a) => a.t + (a.to ?? "");
+  const board = x.f.split("-").at(-1);
+  const [turn, river] = x.at.map((i) => data(x.n)[i]);
+  const hands = (s) => s.h.map((l) => { let t = 0; return l.map((d) => (t += d)); });
+  const nodes = new Map(R.openStreet(turn).nodes.map((n) => [n.s.join("."), n.acts]));
+  const cut = x.steps.findIndex((s) => typeof s === "string");
+  const made = [turn, river].map((s, i) => {
+    const k = s.k.split(".");
+    const way = k.map((y, j) => (/[cdhs]$/.test(y) ? y : named((j < cut ? acts[k.slice(0, j).join(".")] : nodes.get(k.slice(cut + 1, j).join(".")))[+y])));
+    const first = R.openStreet(s).nodes[0];
+    const kind = { f: "fold", x: "check", c: "call", b: "raise", r: "raise" };
+    const a = { "": Object.fromEntries([...new Set(first.acts.map((y) => kind[y.t]))].map((q, m) => [q, hands(s)[first.player].map((_, c) => (c + m) % 3).join("")])) };
+    return { ...s, street: 2 + i, way, q: [0.9, 0.8], board: board + k.filter((y) => /[cdhs]$/.test(y)).join(""), ranges: hands(s).map((l, p) => l.map((c) => [c, 0.1 + ((c * 7 + p) % 90) / 100])), a };
+  });
+  const rec = { flop: x.f, streets: [made[1], made[0]], hands: [] };
+  const out = batchStreets(rec, R, acts);
+  assert.deepEqual(out.map((s) => s.k), [turn.k, river.k]);
+  assert.deepEqual(out[0].q, [0.9, 0.8]);
+  assert.ok(out[1].q.every((v, i) => v > 0 && v <= out[0].q[i]), "the plays of the turn count too");
+  assert.ok(batchStreets({ ...rec, streets: made.map(({ q, ...s }) => s) }, R, acts).every((s) => !s.q));
+  out.forEach((s, i) => {
+    const [was, now] = [R.openStreet({ ...[turn, river][i], y: undefined, a: made[i].a }), R.openStreet(json(s))];
+    assert.deepEqual(now.nodes.map((n) => [...n.hands]), was.nodes.map((n) => [...n.hands]), "verdicts and all");
+    assert.ok([...now.nodes[0].hands.values()].some((h) => h.agree));
+    const small = R.openStreet(json(R.askedStreet(json(s), made[i].board, { asked: [""] })));
+    assert.deepEqual([...small.nodes[0].hands], [...now.nodes[0].hands]);
+    for (const p of [0, 1]) for (const [c, w] of made[i].ranges[p]) assert.ok(Math.abs(small.reach[p][c] - w) < 1e-5);
+  });
+  assert.throws(() => batchStreets({ ...rec, streets: [made[1]] }, R, acts), /is missing/);
+  assert.throws(() => batchStreets({ ...rec, streets: [{ ...made[0], way: ["b1.99", ...made[0].way.slice(1)] }] }, R, acts), /not at place/);
 });

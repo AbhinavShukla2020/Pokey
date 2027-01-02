@@ -310,7 +310,7 @@ export class Tree {
       const up = seen.get(s.slice(0, -1).join("."));
       const i = s.at(-1);
       const f = s.length ? { ...up.after(i), reach: up.reachAfter(i), board: up.board } : from;
-      seen.set(s.join("."), this.keep([...steps, ...s].join("."), f, { player, acts, hands: new Map([...hands].map(([c, h]) => [c, { freq: [...h.freq], ev: [...h.ev], ...(h.agree && { agree: h.agree }) }])) }, { source: "live", exploit: g.exploit, value: g.value, frame: from, frameSteps: steps, ...(why && { why }), ...(bare && { bare }) }, s.length ? undefined : g.seldom));
+      seen.set(s.join("."), this.keep([...steps, ...s].join("."), f, { player, acts, hands: new Map([...hands].map(([c, h]) => [c, { freq: [...h.freq], ev: [...h.ev], ...(h.agree && { agree: h.agree }) }])) }, { source: "live", exploit: g.exploit, value: g.value, ...(g.charts && { charts: g.charts }), frame: from, frameSteps: steps, ...(why && { why }), ...(bare && { bare }) }, s.length ? undefined : g.seldom));
     }
     return seen.get("");
   }

@@ -315,7 +315,7 @@ export function askedStreet(x, board, { asked = [], past = [], o = x.o && handsO
   const list = (single ? all.flatMap((w) => w.map((c) => [c])) : all);
   return {
     b: board, k: x.k, e: x.e, v: x.v, w: x.w, ...(single && { u: 1 }), h: h.map((l) => ((on) => turnsOf(list.map(([c]) => on.has(c))))(new Set(l))), n: keep.map((n) => [n.s, n.p, n.acts]),
-    z: keep.flatMap((n, i) => (n.worth ? [i] : [])), g, r, ...(a && { a }), ...(starts && { o: starts.map((l, p) => runs(sets[p].map(([c]) => (l[c] > 0 ? Math.max(1, Math.round(l[c] * START)) : 0)))) }), ...(q && { q }),
+    z: keep.flatMap((n, i) => (n.worth ? [i] : [])), g, r, ...(a && { a }), ...(starts && { o: starts.map((l, p) => runs(sets[p].map(([c]) => (l[c] > 0 ? Math.max(1, Math.round(l[c] * START)) : 0)))) }), ...(q && { q }), ...(x.t && { t: x.t }),
     ...(y && { y: Object.fromEntries(Object.entries(y).map(([k, v]) => [k, plainWhy(bytes64(v), rivals(x, h, k))])) }),
   };
 }
@@ -348,7 +348,7 @@ function openAsked(x) {
     return { s: stepsIn(s), player, acts: as, hands: new Map([...hands].sort((p, q) => p[0] - q[0])), ...whyIn(x, s, h[1 - player]), ...(!ev && { bare: true }) };
   });
   const reach = x.o?.map((t, p) => ((w) => Float32Array.from({ length: COMBOS.length }, (_, c) => w.get(c) || 0))(new Map(((l) => sets[p].flatMap((w, i) => w.map((c) => [c, l[i] / START])))(flat(t, sets[p].length)))));
-  return { exploit: x.e, value: x.v, sum: x.w, nodes, ...(reach && { reach }), ...(x.q && { seldom: x.q }) };
+  return { exploit: x.e, value: x.v, sum: x.w, nodes, ...(reach && { reach }), ...(x.q && { seldom: x.q }), ...(x.t && { charts: x.t }) };
 }
 /** How often from 250ths, the last play being what is left. */
 function sharesOf(l) {
@@ -383,7 +383,7 @@ export function openStreet(x) {
   });
   if (x.o?.some((l, p) => l.length !== h[p].length)) throw new Error("a stored solution is not whole");
   const reach = x.o?.map((l, p) => ((to) => (l.forEach((w, i) => (to[h[p][i]] = w / START)), to))(new Float32Array(COMBOS.length)));
-  return { exploit: x.e, value: x.v, sum: x.w, nodes, ...(reach && { reach }), ...(x.q && { seldom: x.q }) };
+  return { exploit: x.e, value: x.v, sum: x.w, nodes, ...(reach && { reach }), ...(x.q && { seldom: x.q }), ...(x.t && { charts: x.t }) };
 }
 
 /** A street of a file as give() takes it. */
@@ -488,7 +488,12 @@ export function give(tree, streets, p) {
   for (const { steps, ...g } of streets) {
     const key = steps.map((s) => card(p, s)).join(".");
     // One that is there already stays: two hands of one street may each bring other parts of it.
-    const old = tree.given.get(key);
+    let old = tree.given.get(key);
+    // Solved from the charts of somebody else (`charts`): nothing of the two is mixed. The one that comes now takes the place of the other, with all that followed from it.
+    if (old && old.charts !== g.charts) {
+      for (const m of [tree.given, tree.cache]) for (const k of [...m.keys()]) if (k === key || k.startsWith(`${key}.`)) m.delete(k);
+      old = undefined;
+    }
     const mine = g.nodes.map((n) => ({ ...n, hands: new Map([...n.hands].map(([c, h]) => [hold(p, c), h])), ...(n.why && { why: new Map([...n.why].map(([c, l]) => [hold(p, c), l.map((a) => ({ ...a, by: Object.fromEntries(Object.entries(a.by).map(([r, m]) => [r, new Map([...m].map(([x, v]) => [hold(p, x), v]))])) }))])) }) }));
     // What another hand of the same street brings along is kept, also where the street itself is there already and has been read.
     for (const n of mine) if (n.why) for (const o of [old?.nodes.find((q) => q.s.join() === n.s.join()), tree.cache.get([key, ...n.s].join("."))]) if (o) o.why = new Map([...(o.why || []), ...n.why]);
