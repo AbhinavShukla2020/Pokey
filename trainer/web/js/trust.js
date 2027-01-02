@@ -51,7 +51,7 @@ export const LATE_OPENERS = Object.freeze(Object.fromEntries(["btn", "co", "hj",
 const ONLY_OFF = "facing";
 const openers = () => globalThis.pokeyLateOpeners ?? LATE_OPENERS;
 const byOpener = (part, who) => part !== ONLY_OFF && (who === undefined ? Object.values(openers()).some((x) => x[part] === "stored") : openers()[who]?.[part] === "stored");
-const wholePart = (x) => { const [t, part] = [globalThis.pokeyLate, x === "turnFacing" ? "turn" : x]; return (typeof t === "string" ? t : t?.[part]) ?? LATE_PARTS[part]; };
+const wholePart = (x) => { const [t, part] = [globalThis.pokeyLate, x === "turnFacing" ? "turn" : x]; return (typeof t === "string" ? t : t?.[x] ?? t?.[part]) ?? LATE_PARTS[part]; };
 /**
  * The state of a part: of turns, of rivers with no bet to answer (`open`), of rivers facing a bet. `who`: after whose raise ("btn", or any other word for a pot that is none of these); without it the best that any pot has, for what speaks of the
  * part as a whole. Tests set `pokeyLate` to look at the others: one word for all, or the parts as above.
