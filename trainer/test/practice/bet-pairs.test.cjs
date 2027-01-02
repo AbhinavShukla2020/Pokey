@@ -17,7 +17,7 @@ const URL = process.env.URL || process.env.APP;
     await p.goto(URL + "#practice");
     await p.waitForSelector(".pr-endless");
     await p.evaluate(async () => { const m = await import("/js/settings.js"); for (const [k, v] of [["playOut", false], ["playOn", false]]) m.setSetting(k, v); (await import("/js/chooser.js")).lookAt("face"); (await import("/js/app.js")).go("practice"); });
-    await ok("the drill stands with Facing a bet", async () => assert.ok(await p.getByText("Same hand, bigger bet").first().isVisible()));
+    await ok("the drill stands with Facing a bet", async () => p.getByText("Same hand, bigger bet").first().waitFor({ timeout: 15000 }));
     await p.evaluate(async () => (await import("/js/app.js")).go("practice", { drill: "bet-pairs" }));
     const act = async (n) => { await p.waitForSelector(".act"); await p.waitForTimeout(450); await p.locator(".act").nth(n).click(); await p.waitForSelector(".pr-next"); };
     const next = async () => { await p.keyboard.press("Space"); await p.waitForFunction(() => !document.querySelector(".pr-next") || document.querySelector(".pr-review")); };
