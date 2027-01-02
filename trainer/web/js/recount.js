@@ -37,7 +37,7 @@ export function recountNote(after) {
     h("h2", n === 1 ? "One earlier answer no longer counts" : `${count(n)} of your ${count(of)} graded answers no longer count`),
     h("p", "They had grades that did not pass our check. That was our mistake, not yours. Your score, level, weaknesses and plan now rest on the others, so they can change today although you play the same."),
     h("details", h("summary", "Which ones, and what now?"),
-      h("p", `${takenBack()} Right or wrong, answers there count for nothing, and your missed hands from there do not come back. The same goes for a few single hands before the flop where our chart and our own count disagree.${sizesGone() ? " Where we called only the size of your bet wrong, that no longer counts either." : ""}`),
+      h("p", `${takenBack()} Right or wrong, answers there count for nothing, and your missed hands from there do not come back. The same goes for some hands before the flop, many of them first in from UTG, HJ and CO, where our chart is in doubt: with other ranges the answer changes, or our own count disagrees.${sizesGone() ? " Where we called only the size of your bet wrong, that no longer counts either." : ""}`),
       h("p", "We deal no such hands for now. Your earlier answers stay stored, and they may count again if their grades come back."), h("p", gradedLink())),
     h("button.btn", { type: "button", onclick: () => { store.put("meta", DOC, { kind: DOC, n, of, start: Date.now() }); el.remove(); after?.(); } }, "Got it"));
   return el;

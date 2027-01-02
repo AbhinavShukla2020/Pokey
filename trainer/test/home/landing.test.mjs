@@ -58,7 +58,7 @@ test("the reasons under the first answer stay word for word when the tutor takes
       }
     }
   }
-  assert.ok(n > 250, `${n} hands have words`);
+  assert.ok(n > 220, `${n} hands have words`); // 239 since 151 hands first in lost their grade (apart.js)
   assert.ok(WHY["f f f"].JTo.every(([, tip]) => tip), "the hand of the first screen has them for both answers");
 });
 

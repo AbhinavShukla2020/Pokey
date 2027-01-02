@@ -100,7 +100,7 @@ test("the single hands that are left out: none is graded or dealt, at any table 
       else { assert.equal(M.aloneOf(d), null, `${what} ${seat} ${h}`); left += isGraded(d); }
     }
   }
-  assert.ok(out === 250 && left > 4000, `${out}, ${left}`);
+  assert.ok(out === 552 && left > 3500, `${out}, ${left}`);
 });
 
 /* ---------- after it, two players ---------- */

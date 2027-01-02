@@ -161,7 +161,7 @@ test("opens: every hard one is dealt before it says that there are no more, how 
       const d = await drills.drill("open").make({ hard: true, back: true, avoid: lately(l.seen) });
       assert.ok(d.round && (d.look.hard || d.look.twin));
       assert.equal(!!d.before, l.seen.includes(d.sig));
-      assert.ok(!l.seen.slice(-20).includes(d.sig), "none of the latest");
+      assert.ok(!l.seen.slice(-Math.min(20, Math.floor(new Set(l.seen).size / 2))).includes(d.sig), "none of the latest"); // half of what there is, and of opens there are 38 hands on Hard since January 1
       l.seen.push(d.sig);
     }
   } finally {
