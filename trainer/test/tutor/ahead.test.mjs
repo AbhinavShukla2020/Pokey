@@ -1,6 +1,7 @@
 // The rest of a hand, one thing changed, and one opponent against more: every figure the tutor gives is worked out here a second
 // time. Cards are solved again by the app's ordinary solver (tree.js), which shares nothing with runout-solver.js but the engine.
 // ahead-ledger.json lists every kind of sentence these cards can say; one that is not in it fails, so nothing new goes unchecked.
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

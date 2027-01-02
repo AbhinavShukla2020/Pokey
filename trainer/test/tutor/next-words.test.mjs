@@ -1,6 +1,7 @@
 // Where the play ends: the hand next to the player's own is never cut for want of room, "more bets are coming" says who bets again and which cards help, and against a 3-bet the
 // answer names a measured hand next to it. Each of these is found when it is turned into something false.
 //   HANDS=40 SEED=9 node test/tutor/next-words.test.mjs   more hands, others
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { C, TIPS, dealt, drills, faults, judge, load, seldom, settledPrice, show, stop, texts } from "./dealt-words.mjs";
