@@ -176,7 +176,7 @@ Off, the grades, stored answers and deals of every hand on every line of the lis
 1. `TSOLVER_PRE = "on"` in `trust.js`.
 2. `cd trainer && TSOLVER=on node daily-ten.mjs replace DAY`, DAY the second day after the release. Tried on a copy: 552 of the 1,790 hands from January 3 on are replaced, in under a minute, and `check` then leaves none out. Hands in the big blind cannot be made to suit both charts, since the size of the 3-bet is part of a hand's mark. So on the day of the release and the next one about three of the ten are left out.
 3. `node first-spots.mjs`, which takes the new chart by itself.
-4. `node test/core/tsolver-words.mjs` to its end: it reads every answer of all 18 spots. So far about 250 of 3,042 hands, spread over all spots, none wrong. A quarter of an hour of computing.
+4. `node test/core/tsolver-words.mjs` to its end: it reads every answer of all 18 spots. So far about 230 of 3,042 hands, spread over all spots, none wrong. A quarter of an hour of computing.
 5. The whole test run with the switch on has never been done. Tests that hold today's numbers and words before the flop will fail there and have to be told apart from real faults.
 
 **Known and left**
