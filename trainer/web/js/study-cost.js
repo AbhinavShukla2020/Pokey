@@ -10,7 +10,7 @@
 // makes under RARELY of the time has no price either. How others answer a bet that nobody makes is hardly fixed by a solution (three-flops.mjs has the same line).
 import { sum } from "./util.js";
 import { CLASS, COMBOS, prettyAll } from "./cards.js";
-import { AGREE_SAY, RARE_SAYS, TURN_SAYS, HINT_SAY, SHUT_SAY, counts, deepOnes, grade, isAggro, kindOf, mainOf, offLine, roughSizes, turnDoubt, agreeSay, isLate, laterOff } from "./model.js";
+import { AGREE_SAY, RARE_SAYS, TURN_SAYS, HINT_SAY, shutFlop, shutSay, counts, deepOnes, grade, isAggro, kindOf, mainOf, offLine, roughSizes, turnDoubt, agreeSay, isLate, laterOff } from "./model.js";
 import { limitOf, postDecision } from "./study-say.js";
 
 export const RARELY = 0.03;
@@ -23,7 +23,7 @@ export const NOT_SURE = "Not sure";
 
 export function costGate(v, { sure, tree } = {}) {
   if (tree?.lock || tree?.lean || v.unpriced) return "One side's play was set by hand here, so what a mistake costs cannot be told.";
-  if (v.ungraded === "pot") return SHUT_SAY;
+  if (shutFlop(v)) return shutSay(v);
   if (laterOff(v)) return !isLate(v) && turnDoubt({ street: v.street, view: v }) ? TURN_SAYS : agreeSay(v);
   if (!sure || limitOf(v, tree)) return "We are not sure enough of this pot to say what a mistake costs in it.";
   if (v.hint) return HINT_SAY;

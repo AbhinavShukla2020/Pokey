@@ -117,7 +117,12 @@ export const tieSay = (g) => (g.tied === "rough" ? "this hand is not known well 
 export const HINT_SAY = "This flop is not in our library, so who holds what is only an estimate. Read this as a hint, not a verdict.";
 /** A flop of a pot without grades (SHUT in menu.js). `shut`: said by the decision where the solution is no longer there. */
 export const SHUT_SAY = "The flop in this pot gets no grades for now: our answers for it have not passed our checks. So take the solution as a guide, not a verdict.";
-export const isShut = (d) => d.street === 1 && (!!d.shut || d.view?.ungraded === "pot");
+/** The flop on the way to a turn and river from other charts (late-tree.js): shown, never graded. */
+export const WAY_SAY = "No grades on this flop: it only shows the way here. The turn and river come from TSolver's charts, the flop from ours.";
+/** `ungraded` of a flop that has no grade at all: "pot" the pot is closed, "way" see WAY_SAY. */
+export const shutFlop = (v) => v?.ungraded === "pot" || v?.ungraded === "way";
+export const shutSay = (v) => (v?.ungraded === "way" ? WAY_SAY : SHUT_SAY);
+export const isShut = (d) => d.street === 1 && (!!d.shut || shutFlop(d.view));
 /** Said by the decision itself or by the solution it was read out of (Tree and NodeView in tree.js). */
 export const isHint = (d) => !!(d.hint || d.view?.hint);
 /** A decision before the flop with a limper or a caller in the pot (severalIn in trust.js), from a decision or from a stored answer. */
@@ -243,7 +248,7 @@ export const AGREE_SAY = "Other good preflop ranges could change this answer. So
  * Why a whole kind of decision has no grade, whatever the hand, or "": limpers and callers, kinds before the flop that only our chart speaks for, flops of pots without grades, turns and rivers. The one place that words, lookups and
  * the tutor ask before they say that a play is right, wrong or dear. For a decision, a stored answer or a NodeView.
  */
-export const kindOff = (d) => (!d || d.multi || d.marks ? "" : d.street > 1 || d.s > 1 ? (isLate(d) ? lateSay(d.street, d.toCall > 0) : "") : d.street || d.s ? (isShut(d) ? SHUT_SAY : "") : isSeveral(d) ? SEVERAL_SAY : ((k) => (k ? aloneSay(k) : ""))(aloneOf(d)));
+export const kindOff = (d) => (!d || d.multi || d.marks ? "" : d.street > 1 || d.s > 1 ? (isLate(d) ? lateSay(d.street, d.toCall > 0) : "") : d.street || d.s ? (isShut(d) ? shutSay(d.view) : "") : isSeveral(d) ? SEVERAL_SAY : ((k) => (k ? aloneSay(k) : ""))(aloneOf(d)));
 export const agreeSay = (d) => (isLate(d) ? lateSay(d.street, d.toCall > 0) : AGREE_SAY);
 const open3 = (d, i) => agreed(d) && i !== undefined && voted(d, i) !== -1;
 /** From here on play `i` is called wrong: margin(), but for a seldom play in three pots on the flop (`wrong` in menu.js) and on turns and rivers (lateLine), which has to lose more. Without `i`: for any seldom play. */

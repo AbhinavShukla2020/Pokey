@@ -23,12 +23,14 @@ export async function bring(entry, tree, steps, { charts = tree.lateCharts, sure
   if (!at.length || at.every((k) => tree.given?.has(k))) return;
   const lost = () => Object.assign(new Error(NO_STREET), { lost: true });
   const l = await readyList();
-  if (readyLost()) throw lost();
+  const here = at.some((k) => tree.given?.has(k)); // the turn is here already: a river behind it follows from it
+  if (readyLost()) { if (here) return; throw lost(); }
   const line = lineKey(entry);
   const lines = new Map((await libraryIndex()).map((e) => [e.id, lineKey(e)]));
   const found = leadTo(l.filter((x) => lines.get(x.f) === line), parse(entry.board), steps);
   const best = found.find((y) => y.x.charts === charts);
   if (!best || (!sure && !best.own)) {
+    if (here) return;
     if (sure || found.some((y) => y.own)) throw new Error(STREET_GONE); // also where other charts have taken its place since
     return;
   }
