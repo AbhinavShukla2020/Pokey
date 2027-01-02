@@ -102,13 +102,15 @@ export function raiserOf(e) {
 
 /**
  * {n, wrong, right, trivial, hard, clear, seems, best, look, plain}. `seems`: the wrong play that most of them make. `look`: hands that look the same to
- * all of them have the same one. `plain`: clear, and the basic rules find it.
+ * all of them have the same one. `plain`: clear, and the basic rules find it. `slip`: a wrong play here costs next to nothing (only with TSolver's charts).
  */
 export function lookOf(d) {
   const marks = {}; // by kind: true right, false wrong, null without a grade
+  const slips = []; // the wrong ones by which next to nothing is lost
   for (const g of byKind(d)) {
     const x = grade(d, g.i, { simple: true, raw: true });
     marks[g.kind] = counts(x) ? x.score === 100 : null;
+    if (x?.slip) slips.push(g.kind);
   }
   const best = kindOf(d.acts[mainOf(d)]);
   const clear = marks[best] === true && Object.values(marks).includes(false);
@@ -118,7 +120,7 @@ export function lookOf(d) {
   const wrong = Object.values(votes).reduce((a, b) => a + b, 0);
   const right = say.filter((x) => marks[x.kind] === true).length;
   const seems = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0] || null;
-  return { n: say.length, wrong, right, trivial: !wrong, hard: clear && 2 * wrong >= say.length, clear, seems, best, look: say.map((x) => x.kind).join(), plain: clear && marks[say[0].kind] === true, marks, say };
+  return { n: say.length, wrong, right, trivial: !wrong, hard: clear && 2 * wrong >= say.length, clear, seems, best, look: say.map((x) => x.kind).join(), plain: clear && marks[say[0].kind] === true, marks, say, ...(slips.length && { slip: true }) };
 }
 
 /**

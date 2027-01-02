@@ -32,7 +32,7 @@ import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
-import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, PRE_SHUT, FLOPS_SHUT, closedSay, lateGraded, openerShut, openersBy, checkedThree, onlySure, sureLine, threesOn, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
+import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, tsolverPre, PRE_SHUT, FLOPS_SHUT, closedSay, lateGraded, openerShut, openersBy, checkedThree, onlySure, sureLine, threesOn, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
 import { recordOf, loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
@@ -41,6 +41,7 @@ import { give, nameOf, readyFor, readyIds, readyList, readyStreets, readyTold, t
 import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
 import { isException, isRare, lookOf, lureOf, raiserOf, sayings, usualHere } from "./habits.js";
 import { sheetOf } from "./pre-sheet.js";
+import { nextPre } from "./choose.js";
 import { leanIn } from "./lean.js";
 import { bothSides, lineFits, lineOf as studyLine, walkLine } from "./study-line.js";
 import { hinted, noLonger, lateGone } from "./guessed-answers.js";
@@ -386,6 +387,30 @@ export function rested(before, all) {
   return rest;
 }
 
+/** The drills whose next hand choose.js looks for once TSolver's charts are the standard: first in, and the big blind. The beginner's steps, a missed habit and hands of the player's own choice are looked for as before. */
+const CHOSEN = ["open", "bb-defend"];
+/** How many of these questions are first in, where both drills are dealt: most of the hard hands are the big blind's (bot/eval/CHOOSING.md). */
+const FIRST_IN = 1 / 3;
+async function chosenPre({ id }, n, lines, opt) {
+  const pages = (await bookOfPre(n)).filter((s) => lines.some((l) => l.hero === s.hero && fitsLine(l.line, s.line)));
+  const first = pages.every((s) => !s.to);
+  const met = metLately(pages, opt.avoid);
+  const q = nextPre(pages, {
+    level: opt.strong ? 3 : opt.level, hard: !!opt.hard, once: !!opt.hard && !opt.back, tend: opt.tend, like: met, ...(first && { pos: opt.pos }),
+    past: [...(opt.hard ? [] : opt.before || []), ...(opt.avoid || [])], // the days before count like this one; Hard has a memory of its own
+    name: (s, k) => `${s.key}:${className(k)}`,
+  });
+  if (!q) {
+    if (opt.hard) throw spent(opt.avoid?.size ? pages.flatMap((s) => s.hands.filter((l) => l?.hard && !l.slip)).length : 0, first);
+    return null;
+  }
+  const line = [...q.page.line];
+  const d = await preflopSpot(await openingChart(line, preOpt(100, n)), line, 100, [...COMBOS[pick(classCombos(q.k))]].reverse(), id);
+  if (!d) return null;
+  withLook(d, opt);
+  return Object.assign(d, { turn: q.page.turns[q.k], hard: { trap: 2, edge: 1, plain: 0 }[q.kind] }, opt.hard && opt.avoid?.has(d.sig) && { round: true, before: true });
+}
+
 /** Deal a preflop decision from some lines. `hands(cards, board)` can restrict the hand. `opt.clear`: only hands clear enough for that step (beginner.js). */
 async function preflopDeal(what, opt) {
   const { id, stacks, hands } = what;
@@ -397,6 +422,10 @@ async function preflopDeal(what, opt) {
   const lines = linesAt(what, n);
   let reached = false;
   const { clear } = opt;
+  if (tsolverPre() && only && CHOSEN.includes(id) && !clear && !opt.tells && !hands) {
+    const d = await chosenPre(what, n, lines, opt);
+    if (d) return d;
+  }
   // Before the flop the hard hands are nearly all ones to play: the good-looking folds are too close to grade. So more of their look-alikes go with them.
   const first = lines.every((l) => l.spot === "rfi");
   let aim = opt.tells ? null : aimOf(opt, 0, "", first);
@@ -2793,12 +2822,14 @@ export function choose(pr, recent = [], from = DRILLS) {
   const need = (g, k) => g[k]?.need ?? 0.18;
   const last = recent[recent.length - 1];
   const alike = ALIKE.filter((g) => g.includes(last)).flat();
-  return from[draw(from.map((d) => {
+  const got = from[draw(from.map((d) => {
     const again = last === d.id ? 0.15 : recent.slice(-3).includes(d.id) ? 0.5 : alike.includes(d.id) ? 1.8 : 1;
     const unseen = (pr.drills[d.id]?.n || 0) > 8 ? 1 : 1.35;
     // Even a drill with no mistakes keeps a small share, for variety.
     return (d.weight || 0.5) * (0.06 + need(pr.drills, d.id)) * (0.6 + 2.2 * need(pr.street, d.street)) * (1 + 1.5 * (pr.boost[d.id] || 0)) * unseen * again;
   }))];
+  const two = tsolverPre() && CHOSEN.includes(got?.id) ? CHOSEN.map((id) => from.find((d) => d.id === id)) : [];
+  return two[0] && two[1] ? two[Math.random() < FIRST_IN ? 0 : 1] : got;
 }
 /** The options for make() that fit this player. */
 export function tuned(pr, d) {

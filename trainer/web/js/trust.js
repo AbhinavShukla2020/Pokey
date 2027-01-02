@@ -98,6 +98,10 @@ export const sizeOn = (who, mark) => who in FLOP_SIZES && (globalThis.pokeyFlopS
 export const BLIND_THREES = "off";
 export const threesOn = () => (globalThis.pokeyThrees ?? BLIND_THREES) === "on";
 
+/** Are TSolver's charts the standard before the flop? Tests set `pokeyTsolver` to "on". */
+export const TSOLVER_PRE = "off";
+export const tsolverPre = () => (globalThis.pokeyTsolver ?? TSOLVER_PRE) === "on";
+
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
 export const SURE = new Set(["open", "bb-defend", ...(threesOn() ? ["vs-3bet"] : []), "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"].filter((id) => !drillShut(id)));
 /**
