@@ -7,7 +7,7 @@ import { leanAgainst, live, solveSpot, solvedNode } from "./engine.js";
 import { entries, listOf, stored } from "./stored.js";
 import { agreeIn, votesOf, withAgreed } from "./agree.js";
 import { RARE, isAggro } from "./model.js";
-import { closeUnder, MENU, NOT_STORED, OLD_FLOP, deviceFlops, noFlop, recorded, simplified, shutPot, ungraded, leadFrom, wrongFrom } from "./menu.js";
+import { closeUnder, MENU, NOT_STORED, OLD_FLOP, deviceFlops, noFlop, openerOf, recorded, simplified, shutPot, ungraded, leadFrom, wrongFrom } from "./menu.js";
 
 const NC = 1326;
 /** Bet sizes for a turn, unless a tree brings its own: small, big and an overbet. `turn_sizes` in the engine has the same turn bets for stored turns, but still one river bet behind them. */
@@ -285,7 +285,7 @@ export class Tree {
   keep(key, from, n, extra, seldom) {
     const p = n.player;
     const acts = n.acts.map((a) => ({ ...a, allin: a.to !== undefined && a.to >= from.bets[p] + from.stacks[p] - 0.011 || undefined }));
-    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, simple: this.simple || undefined, hint: this.hint || undefined, close: (from.board.length === 3 && closeUnder(this.menu)) || undefined, wrong: (from.board.length === 3 && this.buf && wrongFrom(this.match)) || undefined, lead: (!key && from.board.length === 3 && this.buf && leadFrom(this.match)) || undefined, ungraded: (from.board.length === 3 && (ungraded(this.menu) || (this.buf && shutPot(this.match, this.agreed) && "pot"))) || (from.board.length > 3 && this.agreed && "later") || undefined, agree: (from.board.length === 3 && this.agreed) || undefined, then: undefined, ...(seldom ? { rare: Math.min(...seldom), seldom, then: Math.min(...seldom) < RARE ? from.reach : undefined } : this.way(key)) });
+    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, ...(from.board.length > 3 && { opener: (this.opener ??= openerOf(this.id)) }), simple: this.simple || undefined, hint: this.hint || undefined, close: (from.board.length === 3 && closeUnder(this.menu)) || undefined, wrong: (from.board.length === 3 && this.buf && wrongFrom(this.match)) || undefined, lead: (!key && from.board.length === 3 && this.buf && leadFrom(this.match)) || undefined, ungraded: (from.board.length === 3 && (ungraded(this.menu) || (this.buf && shutPot(this.match, this.agreed) && "pot"))) || (from.board.length > 3 && this.agreed && "later") || undefined, agree: (from.board.length === 3 && this.agreed) || undefined, then: undefined, ...(seldom ? { rare: Math.min(...seldom), seldom, then: Math.min(...seldom) < RARE ? from.reach : undefined } : this.way(key)) });
     this.cache.set(key, v);
     return v;
   }

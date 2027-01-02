@@ -4,9 +4,10 @@ import { UNCHECKED, inWords, openOf, outrun, roleOf, tiedBy, unplayed } from "./
 import { judged } from "./defend.js";
 import { isOut, ownValue, recordOf, threeBetOf, unmeasured } from "./bb-exact.js";
 import { standing } from "./tsolver.js";
+import { openerOf } from "./menu.js";
 import { COMBOS, classOf, classSize, combo } from "./cards.js";
 import { strength } from "./dealer.js";
-import { aloneIn, aloneSay, aloneShort, checkedThree, otherSize, severalIn, threesOn, tsolverPre, SEVERAL_SAY, lateSay, lateShut, lateVotes } from "./trust.js";
+import { aloneIn, aloneSay, aloneShort, checkedThree, otherSize, severalIn, threesOn, tsolverPre, SEVERAL_SAY, lateCharts, lateSay, lateShut, lateVotes, partOf } from "./trust.js";
 
 /** Seats are numbered in postflop order, as in the engine. */
 export const SEATS = { 2: ["BB", "BTN"], 3: ["SB", "BB", "BTN"], 4: ["SB", "BB", "CO", "BTN"], 5: ["SB", "BB", "HJ", "CO", "BTN"], 6: ["SB", "BB", "UTG", "HJ", "CO", "BTN"],
@@ -140,12 +141,14 @@ export const aloneOf = (d) => {
   const cards = d.hero?.cards ?? d.c;
   return kind || (line && cards?.length === 2 && isOut(line, players ?? 6, classOf(...cards), at?.stacks || [at?.stack ?? d.stackSize ?? 100]) ? "apart" : null);
 };
+/** Who raised in the pot (openerOf in menu.js): said by the decision of a tree, else read from the key. */
+const openerHere = (d) => d.view?.opener ?? d.opener ?? openerOf(d.stored || d.key || d.k);
 /** A turn or river of two players in a part without grades (LATE_PARTS in trust.js). Pots with more players have marks of their own. */
-export const isLate = (d) => d.street > 1 && !d.limits && !d.marks && !d.multi && (lateShut(d.street, d.toCall > 0) || (byVerdict(d) && !verdictHere(d)));
+export const isLate = (d) => d.street > 1 && !d.limits && !d.marks && !d.multi && (lateShut(d.street, d.toCall > 0, openerHere(d)) || (byVerdict(d) && !verdictHere(d)));
 /** One in a part that is graded only by the verdicts of several sources of ranges, stored with the street (`a` in late-ready.js). By kind of play, as on a flop of a 3-bet pot; the size has no grade. */
-export const byVerdict = (d) => d.street > 1 && !d.limits && !d.marks && !d.multi && lateVotes(d.street, d.toCall > 0);
+export const byVerdict = (d) => d.street > 1 && !d.limits && !d.marks && !d.multi && lateVotes(d.street, d.toCall > 0, openerHere(d));
 /** `av`: a stored answer or a card of such a decision. Its `un` names the plays without a grade. */
-const verdictHere = (d) => !!d.av || (d.hero ? d.hero.cards?.length === 2 && !!d.view?.at?.(combo(...d.hero.cards))?.agree : [...(d.hands?.values?.() || [])].some((h) => h.agree));
+const verdictHere = (d) => !!d.av || ((!lateCharts(partOf(d.street, d.toCall > 0), openerHere(d)) || (d.view ?? d).charts === "tsolver") && (d.hero ? d.hero.cards?.length === 2 && !!d.view?.at?.(combo(...d.hero.cards))?.agree : [...(d.hands?.values?.() || [])].some((h) => h.agree)));
 /** Does no verdict stand for play `i` there? */
 const openVote = (d, i) => byVerdict(d) && !d.av && !voted(d, i);
 /** Has nothing on this street a grade, for that reason or because of the flop it follows (agree.js)? For a NodeView. */
@@ -243,8 +246,8 @@ export const AGREE_SAY = "Other good preflop ranges could change this answer. So
  * Why a whole kind of decision has no grade, whatever the hand, or "": limpers and callers, kinds before the flop that only our chart speaks for, flops of pots without grades, turns and rivers. The one place that words, lookups and
  * the tutor ask before they say that a play is right, wrong or dear. For a decision, a stored answer or a NodeView.
  */
-export const kindOff = (d) => (!d || d.multi || d.marks ? "" : d.street > 1 || d.s > 1 ? (isLate(d) ? lateSay(d.street, d.toCall > 0) : "") : d.street || d.s ? (isShut(d) ? SHUT_SAY : "") : isSeveral(d) ? SEVERAL_SAY : ((k) => (k ? aloneSay(k) : ""))(aloneOf(d)));
-export const agreeSay = (d) => (isLate(d) ? lateSay(d.street, d.toCall > 0) : AGREE_SAY);
+export const kindOff = (d) => (!d || d.multi || d.marks ? "" : d.street > 1 || d.s > 1 ? (isLate(d) ? lateSay(d.street, d.toCall > 0, openerHere(d)) : "") : d.street || d.s ? (isShut(d) ? SHUT_SAY : "") : isSeveral(d) ? SEVERAL_SAY : ((k) => (k ? aloneSay(k) : ""))(aloneOf(d)));
+export const agreeSay = (d) => (isLate(d) ? lateSay(d.street, d.toCall > 0, openerHere(d)) : AGREE_SAY);
 const open3 = (d, i) => agreed(d) && i !== undefined && voted(d, i) !== -1;
 /** From here on play `i` is called wrong: margin(), but for a seldom play in three pots on the flop (`wrong` in menu.js) and on turns and rivers (lateLine), which has to lose more. Without `i`: for any seldom play. */
 export const wrongLine = (d, i) => (open3(d, i) ? Infinity : d.street > 1 && !d.limits && (i === undefined || seldomPlay(d.freq, i)) ? Math.max(margin(d), lateLine(d.street)) : roughSizes(d) && (d.view.wrong > 0 || leads(d, i)) && (i === undefined || oftenKind(d, i) < 0.15) ? Math.max(margin(d), d.view.wrong || 0, leads(d, i) ? d.view.lead : 0) : margin(d));

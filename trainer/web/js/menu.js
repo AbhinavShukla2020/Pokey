@@ -105,6 +105,8 @@ export function potName(line) {
 }
 /** The same for the betting before the flop, and the cards of the flop. A pot that has no name here was never tested. */
 export const shutLine = (line, board = "") => ((m) => (m ? shutPot(m, /\d$/.test(m) && agreedOn(m, board)) : openerShut("other")))(potName(line));
+/** After whose raise a pot is that only the big blind called, 100 bb deep and raised to at most 3.5 bb: "utg", "hj", "co" or "btn", else "other". From the key of an answer after the flop, or of a stored flop. */
+export const openerOf = (key) => (onePot(key) ? ((k) => /^([a-z]+)-bb-/.exec(k)?.[1] ?? potName(k.split(":")[1].split("-"))?.split("-")[0])(String(key).replace(/^play-/, "").split("|")[0]) : null) ?? "other";
 /** The same for the key of an answer on a flop. */
 export const shutKey = (key) => {
   const k = String(key || "").replace(/^play-/, "").split("|")[0];
