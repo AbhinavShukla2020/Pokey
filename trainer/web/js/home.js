@@ -138,7 +138,7 @@ async function plan(el, alive, quick, setup, after) {
   // One next step, then the doors. What the week is about stands between the two; while there is no plan a line at the end says how it goes. Both lead to Progress.
   fill(el, head(up.session, act?.today ?? 0, up.focus && how),
     challengeNews(), // while a friend waits, the news under it is not shown (home.css)
-    recountNote() || newsLine(),
+    !asking() && (recountNote() || newsLine()), // one thing at a time: how they play is asked first
     tonight(),
     asking() && setup(),
     lead(first),

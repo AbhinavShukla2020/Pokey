@@ -129,6 +129,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       stats: { hands: 40, won: -12, sq: 900, seen: 40, vp: 20, pf: 5, evLost: 6.5, graded: 3, mistakes: 2, ungraded: 0, by: { best: 1, blunder: 1, mistake: 1 } } });
   });
   await p.waitForTimeout(800);
+  await p.addInitScript(() => (globalThis.pokeyLate = "on")); // both are turns: seen with their grades, or nothing would be left to tell them apart
   await p.reload();
   await p.waitForSelector(".playstage .felt");
   await p.waitForTimeout(500);

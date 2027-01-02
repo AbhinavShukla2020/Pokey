@@ -191,10 +191,13 @@ const shots = process.argv[2];
     assert.match(await p.locator(".tutor .is-range").innerText(), /BTN against a CO open/);
   });
 
-  for (const size of [[390, 844], [1280, 800]]) await test(`links at ${size[0]}: there and back to the same place`, { size, data: sessions(), at: "#study" }, async (p) => {
-    await open(p, "Flop");
+  // A mistake that has its grade today: aces folded on the button. Those on the sample flop have none any more.
+  const at = Date.now() - 36e5;
+  const miss = { start: at, drill: "open", mode: "endless", at, hands: [{ t: at, k: "pf|f f f", d: "open", s: 0, c: [51, 50], b: [], p: "BTN", a: 0, acts: ["f", "r2.5"], f: [0, 100], e: null, g: "blunder", l: null, pot: 1.5, n: "BTN first in" }] };
+  for (const size of [[390, 844], [1280, 800]]) await test(`links at ${size[0]}: there and back to the same place`, { size, data: { ...sessions(), miss }, at: "#study" }, async (p) => {
+    await open(p, "Preflop");
     const phone = size[0] < 700;
-    await ask(p, "draw: [[lesson id=odds]]\n\nThen this:\n\n[[range]]\n\n[[example kind=opposite]]\n\n[[study]]");
+    await ask(p, "draw: [[lesson id=odds]]\n\nThen this:\n\n[[range]]\n\n[[example drill=open]]\n\n[[study]]");
     await ask(p, "draw: More.\n\n[[drill id=bb-defend]]\n\n[[past]]");
     const log = p.locator(".tlog");
     const visit = async (sel, screen, seen, back) => {
@@ -227,17 +230,25 @@ const shots = process.argv[2];
     await visit(".is-past .tv-go", "practice", ".practice .pr.done", pill);
   });
 
-  await test("Study opens at the exact node and hand is dealt as shown", {}, async (p) => {
+  await test("Study opens at the exact node, and a hand without grades has no button to play it", {}, async (p) => {
     await open(p, "Flop");
     await ask(p, 'draw: [[study then="call; Th"]]\n\n[[example kind=call]]');
-    const cards = await p.locator(".is-example li").first().locator(".card").evaluateAll((l) => l.map((c) => c.getAttribute("aria-label")));
-    await p.click(".is-example li:first-child .tv-go");
-    await p.waitForSelector(".practice .act");
-    assert.deepEqual(await p.locator(".practice .mine .card").evaluateAll((l) => l.map((c) => c.getAttribute("aria-label"))), cards);
-    assert.match(await p.locator(".practice .pr-spot").innerText(), /BTN bets/);
+    await p.waitForSelector(".is-example li");
+    assert.equal(await p.locator(".is-example .tv-go").count(), 0, "no grades in this pot, so Practice does not deal it and no button says so");
     await p.click(".is-study .tv-go");
     await p.waitForSelector(".study .spot-head h2");
     assert.match(await p.locator(".study").innerText(), /BB to act on the turn/);
+  });
+
+  await test("an example hand is dealt as shown", {}, async (p) => {
+    await open(p, "Preflop");
+    await ask(p, "draw: [[example kind=opposite]]");
+    const row = p.locator(".is-example li", { has: p.locator(".tv-go") }).first();
+    const cards = await row.locator(".card").evaluateAll((l) => l.map((c) => c.getAttribute("aria-label")));
+    await row.locator(".tv-go").click();
+    await p.waitForSelector(".practice .act");
+    assert.deepEqual(await p.locator(".practice .mine .card").evaluateAll((l) => l.map((c) => c.getAttribute("aria-label"))), cards);
+    assert.match(await p.locator(".practice .pr-spot").innerText(), /BTN/);
   });
 
   await test("solve: a river in the chat, with progress and the result, kept when reopened", {}, async (p) => {
