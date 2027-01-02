@@ -12,6 +12,7 @@ import { install, rawEngine, stopWorkers } from "../core/shim.mjs";
 import { solved } from "../flops/solved.mjs";
 import { entries } from "../../web/js/stored.js";
 globalThis.pokeyAllSpots = false;
+globalThis.pokeyOpeners = "on"; // the pots after a raise from UTG, HJ and CO have no flop grades today (FLOP_OPENERS in trust.js); that they are the same at every table is asked all the same
 // PREFLOP, ENGINE and FLOPS: other charts and stored flops, to see whether the spots stay reliable with them.
 install({ data: { ...(process.env.PREFLOP && { "preflop.bin": process.env.PREFLOP }), ...(process.env.ENGINE && { "engine.wasm": process.env.ENGINE }) } });
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };

@@ -8,7 +8,7 @@ const { stop } = await import("./app.mjs");
 const { R, survey } = await import("./reason-verdicts.mjs");
 after(stop);
 
-const s = await survey(+process.env.PER || 2, +process.env.SEED || 21);
+const s = await survey(+process.env.PER || 4, +process.env.SEED || 21);
 
 test("every verdict holds against facts worked out apart from it", () => {
   assert.ok(s.answers > 100, `${s.answers} answers`);
