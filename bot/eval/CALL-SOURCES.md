@@ -1,0 +1,154 @@
+# The big blind against one raise: calls solved again with other sources' ranges
+
+Plan, January 1, 2027. Written and committed before any of its solves. Scripts and the judge: `call-sources/`. It settles what `ONE-RAISE-SOURCES.md` could not: there only charts were compared.
+
+## What
+
+- **2.5 bb first**, all four openers, each judged by itself. In the order BTN, CO, HJ, UTG. Then 3 bb, then 2 bb, by the same rules (below).
+- **Seven sets of ranges on both sides**: ours (`app`, the control), `long`, `dec23`, `s102`, `s103` (they vote), `next`, `gtopen` (they judge; GTOpen's for comparison only, never shipped). The raiser opens what the source opens, the big blind calls what the source calls. Distances from ours: `BLIND-CALLS-PLAN.md`.
+- **All 169 hands of the big blind**, those a source does not call at a weight of 0.15% (the engine drops what is under 0.1%). So the grades that stand on a chart or a rough value are tested too, not only the 437 solved ones.
+- **The 24 flops the marks were made on**, no new ones. The question is what *ranges* do to these values. On the same flops the luck of the flops falls out of the difference; on new ones it would come in again.
+- The solver, its bets and its goal are those of the marks: 33 and 75% on the flop, 50% on the turn, 75% on the river, one raise on the flop, all-in, to 0.5% of the pot.
+
+**The value with a source** = the app's stored value + (this source's solve less our own solve), hand by hand, averaged over the flops with the weights of our own. For a hand without a stored value: our own solve here, less the 1.5 bb a call costs.
+
+**Error.** December's raw solves are still there (`bbs/work/out` in this session's scratch folder, packed 33 MB; **they should be kept in `bot/data`**), among them our raiser an eighth wider and tighter on these 24 flops. So the error of such a difference is known: one standard error is 0.010 to 0.031 bb for the hand in the middle, 0.014 to 0.040 for nine in ten. The moves were 0.04 to 0.08 on average, 0.5 at most. With 12 flops 0.014 to 0.044: enough for a first look. With 24 a move of 0.05 to 0.06 bb is told from nothing, and that is the line of the app.
+
+**The small menu.** Against the full one it leans, on two boards: pairs 22 to 99 by -0.44 to -0.51 bb, TT to AA +0.29, all other families under 0.16 (`RANGES-3BB-EXACT.md`; 42 marks were closed for it). In a *difference* between two ranges it falls out as far as it is the same for both. That is an assumption.
+It is tested without extra work: the flop test for HJ (`BLIND-CALLS-PLAN.md`) solves the same ranges with the full menu on 12 flops, and its values at the flop give the same moves for the hands held there. If they differ from the small menu's by more than 0.05 bb on average, or lean by more than 0.03 for a family of 5% of the hands, no pass here counts until the full menu is used. Until HJ is solved a pass says "with the small menu".
+
+## When a mark is turned
+
+Fold against call only, each play of a hand alike, hands by combos. Two plays that are about equal are not held against each other this time:
+
+- **We call it wrong**: turned if the source's value makes it the *better* one. Large: better by more than 0.05 bb.
+- **We call it right**: turned if the source's value has it *clearly worse*, by the line from which the app itself calls a play wrong: more than the stored error of that hand and more than 0.05 bb. Large: also more than 2.5% of the pot on the flop (0.14 bb; 0.11 at 2 bb, 0.16 at 3 bb).
+- A play that is called wrong because the 3-bet is better (4 to 7 hands an opener) cannot be judged here. **Neither can any grade of a 3-bet.**
+- At 2.5 bb eleven plays are called right today though our own stored value has them clearly worse: 85s, 96s fold, J7s call (UTG); KJo, QTs fold, Q3s call (HJ); 96s, KTo fold, J3s call (CO); 95s, T2s call (BTN). That is a fault of ours and not of the ranges (next section). They are not counted, **and a pass holds only once their grade is withdrawn.**
+
+## Why the app calls plays right that its own value has behind
+
+Added January 1, before any solve. Found while this plan was made; the count is `call-sources/against-own.mjs`.
+
+**The fault is in `gradeAll` (`trainer/web/js/model.js`).** Before the flop a play is right as soon as the *chart* makes it 15% of the time or more. The measured value is asked only when that comes out *wrong* (`g.score < 100 && tiedBy(...)`): then it can take the "wrong" away. A "right" is never held against it. Only a hand with a firm mark has its chart row replaced.
+So every doubt about a mark ends as a "right" for the chart's play. "We cannot call the other play wrong" became "this one is right". Doubts that do so: the lean of the small menu (`leant`), a mark that is not the same with the second raiser or the weaker answer after a 3-bet, two hands named by hand (`EITHER`: 96s and 85s against UTG), and first in a check that did not bear the mark out.
+
+**42 plays** are called right though the other one is ahead by more than the error *and* more than 0.05 bb: 11 at 2.5 bb, 12 at 2 bb, 14 at 3 bb, 5 first in. By combos 0.8 to 3.0% of what is called right against one raise, 0 to 1.8% first in.
+
+| Where | Called right | Behind by, bb | Error | Doubt | What keeps a grade |
+|---|---|---|---|---|---|
+| 2 bb UTG | JTo fold | 0.19 | 0.10 | small menu | nothing |
+| 2 bb UTG | QTo fold | 0.16 | 0.11 | not firm | nothing |
+| 2 bb UTG | KJo fold | 0.23 | 0.14 | small menu | call+ |
+| 2 bb HJ | 74s fold | 0.08 | 0.07 | not firm | call+ |
+| 2 bb HJ | QTo fold | 0.17 | 0.10 | small menu | 3-bet+ |
+| 2 bb HJ | J5s fold | 0.07 | 0.06 | not firm | call+ |
+| 2 bb CO | 84s fold | 0.08 | 0.07 | not firm | call+ |
+| 2 bb CO | T9o fold | 0.15 | 0.12 | small menu | nothing |
+| 2 bb CO | J5s fold | 0.11 | 0.10 | not firm | 3-bet+ |
+| 2 bb BTN | 42s fold | 0.12 | 0.09 | not firm | call+ 3-bet+ |
+| 2 bb BTN | T8o fold | 0.10 | 0.09 | small menu | nothing |
+| 2 bb BTN | Q9o fold | 0.17 | 0.13 | small menu | nothing |
+| 2.5 bb UTG | 85s fold | 0.11 | 0.10 | named by hand | nothing |
+| 2.5 bb UTG | 96s fold | 0.14 | 0.10 | named by hand | nothing |
+| 2.5 bb UTG | J7s call | 0.11 | 0.10 | small menu | fold+ |
+| 2.5 bb HJ | KJo fold | 0.12 | 0.10 | small menu | call+ 3-bet+ |
+| 2.5 bb HJ | Q3s call | 0.10 | 0.09 | small menu | fold+ |
+| 2.5 bb HJ | QTs fold | 0.27 | 0.17 | small menu | call+ 3-bet+ |
+| 2.5 bb CO | 96s fold | 0.12 | 0.09 | not firm | nothing |
+| 2.5 bb CO | KTo fold | 0.18 | 0.10 | small menu | call+ 3-bet+ |
+| 2.5 bb CO | J3s call | 0.10 | 0.09 | small menu | fold+ |
+| 2.5 bb BTN | 95s call | 0.09 | 0.09 | small menu | fold+ |
+| 2.5 bb BTN | T2s call | 0.11 | 0.08 | small menu | fold+ 3-bet- |
+| 3 bb UTG | 43s call | 0.21 | 0.18 | not firm | fold+ |
+| 3 bb UTG | 74s call | 0.17 | 0.14 | small menu | fold+ 3-bet+ |
+| 3 bb UTG | QJs fold | 0.17 | 0.14 | not firm | call+ 3-bet+ |
+| 3 bb HJ | 74s call | 0.17 | 0.14 | small menu | fold+ 3-bet- |
+| 3 bb HJ | 95s call | 0.20 | 0.17 | small menu | fold+ 3-bet- |
+| 3 bb HJ | A9o call | 0.18 | 0.16 | small menu | fold+ |
+| 3 bb HJ | QJo call | 0.25 | 0.17 | not firm | fold+ 3-bet+ |
+| 3 bb CO | 43s call | 0.16 | 0.13 | not firm | fold+ 3-bet+ |
+| 3 bb CO | Q5s call | 0.18 | 0.15 | small menu | fold+ |
+| 3 bb CO | A8s fold | 0.26 | 0.24 | not firm | call+ 3-bet+ |
+| 3 bb BTN | A4o call | 0.23 | 0.19 | small menu | fold+ |
+| 3 bb BTN | 52s call | 0.15 | 0.14 | small menu | fold+ 3-bet- |
+| 3 bb BTN | 63s call | 0.13 | 0.12 | not firm | fold+ 3-bet- |
+| 3 bb BTN | 98s fold | 0.14 | 0.13 | not firm | call+ 3-bet+ |
+| first in HJ | A9o fold | 0.06 | 0.02 | check not borne out | raise+ |
+| first in HJ | A2s fold | 0.08 | 0.03 | check not borne out | raise+ |
+| first in BTN | A4o fold | 0.09 | 0.03 | check not borne out | raise+ |
+| first in BTN | A6o fold | 0.09 | 0.03 | check not borne out | raise+ |
+| first in BTN | Q7s fold | 0.05 | 0.03 | check not borne out | raise+ |
+
+96s against CO is among the 58 disputed marks as well.
+
+**The rule that is missing**: a play is not called right where the measured value has the other one ahead by more than its error and more than 0.05 bb; it then has no grade. Both limits are those the app uses for "wrong", and the rule only takes grades away. It belongs beside `tied` in `gradeAll`, for both lists.
+
+**Not covered by it**: 142 more plays are called right while the other one is ahead by more than 0.05 bb, but *within* the error (137 against one raise, 3 to 10% of what is called right there; 5 first in). Nobody can say that they are wrong. Nor is it shown that they are right: they are right only because the chart plays them.
+
+## Two readings, both from the same solves, judged once
+
+**1, as it is.** Today's marks against every source. *Passes* if the mean of our five trainings and GTOpen alone both keep the limits.
+**2, by agreement.** A mark stays only if none of the four voters turns it. *Passes* if `next` alone, GTOpen alone and the mean of both keep the limits.
+
+Limits: 1.5% turned and 0.3% large, each with one standard error (leaving out one flop at a time); 10% of "wrong" false; 40% of fold and call graded. All 24 flops, else no verdict (a first look at 12 may only end a reading, if it is more than two errors over a limit).
+
+| 1 | 2 | What follows for that opener and size |
+|---|---|---|
+| passes | | fold and call keep their grades, as "held against six sets of ranges" |
+| fails | passes | only the marks all voters bear out keep one |
+| fails | fails | no grade |
+
+No other line is tried. Marks turned by GTOpen beyond its error are listed by name in any case.
+
+**3 bb and 2 bb.** The sources open the same hands at every size. Their calls at 2.5 bb are not their calls at 2 or 3, so there the big blind calls what December's last pass calls, the same for all; only the raiser changes. That tests less, and the words must say so.
+
+**Seen before:** everything in `ONE-RAISE-SOURCES.md`. Equity expects moves of 0.02 to 0.06 bb and no mark turned. At 2 and 3 bb the judge was tried on December's other raiser, to see that it runs: with that raiser 1 to 4% turn there before the known cases are taken out. So a fail is well possible. What also came out of it: the big blind's *own* range matters at least as much as the raiser's. Between December's first and last pass at 2 bb the values moved by more than with the other raiser.
+
+## Can solves of other tests be used?
+
+| | |
+|---|---|
+| December's solves, 2, 2.5 and 3 bb | ours only. They are the stored values. At 2 and 3 bb the last pass is the control, so nothing of ours is solved again; at 2.5 bb they held only 96 to 121 hands, so ours is solved again |
+| `late-ranges`, `rare-check` | no: turns and rivers only, after our own flop solution. No value of a call is in them |
+| the trainings themselves | no: they hold charts, no solved flops |
+| `pot-trust` (`dec23`, `long`) | deleted |
+| `BLIND-CALLS-PLAN.md`, HJ and UTG | yes, once they exist: full menu, 12 other flops. As the check of the small menu, above |
+
+## Memory and hours
+
+Counted by the program for these ranges, nothing solved: BTN 2.8 GB, UTG 2.3 to 2.4, the others between. With all hands of the opener kept as well, for first in, 3.9 GB; that is done for BTN only. **This fits the Mac beside other work**, with 5 GB free as the line for starting.
+
+**One solve was measured** (January 1, 15:05, BTN, our ranges, Jh7s4s, 4 threads, `nice` 15): 398 seconds, to 0.37% of the pot, 2.5 GB at its peak (the program had counted 3.9). Load 28 at the start and 23 at the end, 4.6 GB free, 12 of 13 GB of swap in use. It had 233 seconds of processor time for the work itself and 241 more in the system, most likely for moving memory about: so on average little more than one core. December's times gave 214 seconds for the work; the guess was 9% low.
+
+| | Solves | Processor | Quiet Mac, 4 to 5 threads | Mac as busy as at 15:05 |
+|---|---|---|---|---|
+| BTN, 2.5 bb, with first in | 168 | 11 h | 2.5 to 3.5 h | 19 h |
+| CO, HJ, UTG, 2.5 bb | 504 | 19 h | 4.5 to 6 h | 32 h |
+| **2.5 bb in all** | **672** | **30 h** | **7 to 9 h** | **50 h** |
+| 3 bb, then 2 bb, six sources each | 576 each | 22 h each | 5 to 7 h each | |
+
+Measured is the processor time of one solve for BTN. The other openers are scaled by December's times, and how well four or five threads share the work on a quiet Mac (70 to 90% is assumed; it has four fast cores) is not measured. One flop and one source: others may take longer.
+
+## Running it
+
+    python3 bot/eval/call-sources/run.py OWNFLOPS BLUEPRINT RANGES.json OUT --check
+    python3 bot/eval/call-sources/run.py OWNFLOPS BLUEPRINT RANGES.json OUT --threads 5
+    node bot/eval/call-sources/grades.mjs > OUT/grades.json
+    python3 bot/eval/call-sources/judge.py OUT OUT/grades.json --list
+
+OWNFLOPS: the program of December 29 (md5 75440cf2), BLUEPRINT: `bot/data/blueprint.bin`, RANGES: that of `late-ranges-2027-01-01`. `run.py` goes flop by flop with all seven sources, waits for heat, lid, battery and memory, and does nothing twice. For 2 and 3 bb it still needs the calls of December's last pass.
+**Checked:** the judge gives the flop values and weights of December's own program to six digits.
+
+## First in
+
+Only partly to be had. The value of an open is the sum over what comes after it: how often, times what it is then worth.
+
+    value with a source = sum over the ways of  (how often, with the source's hands behind) x (our value of that way + what the source's ranges move it by)
+
+- *How often* everybody folds, calls or 3-bets: exact, from each source's chart. Our value of each way: December's deals (`open-0.txt` to `open-3.txt`, by way).
+- *What ranges move it by* is known where pots were solved with the sources: the big blind's call (BTN from the solves above), and the blinds' 3-bets to 10 bb against BTN (`threebet-agree`, 12 flops or more of both pots, for the hands that BTN calls with).
+- **BTN**: missing is only the small blind's call and its few pots with three players, 8 to 12% of the deals. They keep our value, and the hand's error gets what they could move: 0.1 bb times their share. **So BTN can be judged**, without further solves.
+- **CO, HJ, UTG**: callers and 3-bettors in position are missing too, and nothing of theirs was solved with all sources. Here only the first part, how often, can be changed. That can find a fault and cannot give a pass. A pass would need the five pots with a caller in position, 1.0 to 1.2 GB each at about 50 s: 840 solves, 12 processor hours, 3 to 4 hours on a quiet Mac, but for cold calls 24 flops left an error of 0.25 bb on single values. It may be less for differences; that has to be seen on one pot first.
+
+Judged with the same limits and both readings: *turned* as above, open against fold, with the stored error of `close-opens.json`. The script is written and committed before its count, and after this plan nothing in it may change.

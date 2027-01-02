@@ -344,12 +344,14 @@ const onlyFolded = (s) => s.seats > 6 && bigNow() === false;
 /** How much more a look-alike counts that is one because the same hand is the other way round from another seat or against another raise, or that some simple player gets wrong. */
 const TURNED = 5;
 const fitsLine = (plan, line) => plan.length === line.length && plan.every((t, i) => (t === R ? line[i][0] === "r" : t === line[i]));
+/** Does our own measured value have another play ahead of the one the chart makes most? Then there is no play to learn, and the hand is not asked. */
+const overtaken = (d) => !!grade(d, mainPlay(d), { simple: true }).behind;
 /** Every question of the sure spots at a table of n (pre-sheet.js). */
 export const bookOfPre = (n) => sheetOf(n, linesOf(n).filter((l) => sureLine(l.line, { n })), async (line, k) => {
   const pf = await openingChart(line, preOpt(100, n));
   if (pf.over || !pf.known || !pf.grid || disorder(pf) > ROUGH || pf.seats[pf.seat].reach[k] < 0.03 || outOfOrder(pf, k) !== null) return null;
   const d = await preflopSpot(pf, line, 100, COMBOS[classCombos(k)[0]]);
-  return d && !doubtful(d) && mayDeal(d) ? d : null;
+  return d && !doubtful(d) && !overtaken(d) && mayDeal(d) ? d : null;
 }, `${store.get("meta", "settings")?.opens || ""}`);
 /** Deals fewer hands that came up lately with the same answer, from another seat or against another raise: there is nothing new in them. More of those where it turns: the pair is
  * what teaches that seat and price decide. (page, k) -> a weight. */
@@ -510,7 +512,7 @@ async function preflopDeal(what, opt) {
     if (seek && d && !fitsAim(aim, lookOf(d))) continue; // what the answers are worth is known only now
     if (d) withLook(d, opt, aim);
     if (d && (page || over)) Object.assign(d, page && { turn: page.turns[k] }, round && { round, before: !!opt.avoid?.has(d.sig) });
-    if (d && ((go > 12 && !only) || !doubtful(d))) return Object.assign(d, { hard: hard[k] }); // nobody learns from an uncertain answer
+    if (d && !overtaken(d) && ((go > 12 && !only) || !doubtful(d))) return Object.assign(d, { hard: hard[k] }); // nobody learns from an uncertain answer
   }
   if (opt.hard && reached) throw spent();
   // A drill may have fewer hands than are kept apart (against a 3-bet there are 34): then those that are longest ago come again, or a run would end there for good.
