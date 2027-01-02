@@ -2,10 +2,11 @@
 import { bb, sum } from "./util.js";
 import { UNCHECKED, inWords, openOf, outrun, roleOf, tiedBy, unplayed } from "./close-opens.js";
 import { judged } from "./defend.js";
-import { isOut, recordOf, threeBetOf, unmeasured } from "./bb-exact.js";
+import { isOut, ownValue, recordOf, threeBetOf, unmeasured } from "./bb-exact.js";
+import { standing } from "./tsolver.js";
 import { COMBOS, classOf, classSize, combo } from "./cards.js";
 import { strength } from "./dealer.js";
-import { aloneIn, aloneSay, aloneShort, checkedThree, otherSize, severalIn, threesOn, SEVERAL_SAY, lateSay, lateShut, lateVotes } from "./trust.js";
+import { aloneIn, aloneSay, aloneShort, checkedThree, otherSize, severalIn, threesOn, tsolverPre, SEVERAL_SAY, lateSay, lateShut, lateVotes } from "./trust.js";
 
 /** Seats are numbered in postflop order, as in the engine. */
 export const SEATS = { 2: ["BB", "BTN"], 3: ["SB", "BB", "BTN"], 4: ["SB", "BB", "CO", "BTN"], 5: ["SB", "BB", "HJ", "CO", "BTN"], 6: ["SB", "BB", "UTG", "HJ", "CO", "BTN"],
@@ -101,9 +102,11 @@ export const GRADES = {
   blunder: { label: "Blunder", score: 0 },
   // The app's own answer is in doubt (see doubtful). It counts neither for nor against the player: leaks.flatten() leaves it out.
   unsure: { label: "Uncertain", score: 100 },
+  // Only before the flop by the standard of tsolver.js: wrong, and by our own solved pots worth next to nothing. Half the score, and no mistake to look at again.
+  slip: { label: "Small slip", score: 50 },
 };
 /** What the screen calls a grade. `tied`: ungraded because the hand is too close to call (true) or not measured well enough ("rough"), not because the answer is in doubt. */
-export const labelOf = (g) => (g.size?.mark === "wrong" || g.wrongSize ? "Wrong size" : g.under ? "Not graded" : g.anySize ? "Right play, size open" : g.open ? "Not marked" : g.hint ? "Estimate" : g.shut || g.several || g.alone || g.late ? "Not graded" : g.tied === "rough" || g.behind || g.unplayed ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
+export const labelOf = (g) => (g.size?.mark === "wrong" || g.wrongSize ? "Wrong size" : g.under ? "Not graded" : g.anySize ? "Right play, size open" : g.open ? "Not marked" : g.hint ? "Estimate" : g.shut || g.several || g.alone || g.late ? "Not graded" : g.tied === "rough" || g.behind || g.unplayed || g.gap ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
 /** Why such a choice has no grade, inside a sentence. */
 export const tieSay = (g) => (g.tied === "rough" ? "this hand is not known well enough to call that wrong" : "it is too close to call wrong");
 /**
@@ -129,6 +132,8 @@ export const aloneOf = (d) => {
   const at = readPreKey(d.key || d.k);
   const line = Array.isArray(d.line) ? d.line : at?.line;
   const players = d.seats?.length || at?.players;
+  const x = standing(d);
+  if (x) return x.at.graded ? null : x.at.kinds.includes("call") || !x.at.line.includes("r") ? "chart" : "nocall";
   const kind = line ? aloneIn(line, players, at?.stacks || at?.stack || (Array.isArray(d.seats) && d.seats.every((s) => s.stack >= 0) ? d.seats.map((s) => s.stack + (s.bet || 0)) : d.stackSize)) : null;
   // Against a 3-bet only hands measured by themselves are graded, on the lines of checkedThree() too.
   if (kind === "three" || (line && !kind && checkedThree(line, players))) return threesOn() && recordOf(d)?.three ? null : "three";
@@ -277,8 +282,10 @@ export const tooFine = (a) => a?.s > 0 && a.off === undefined && GRADES[a.g]?.sc
 export const RIVERS = 1;
 /** Of a hand with plays whose verdict longer solves of a river did not repeat (`d.again`, from `wide` in multiway-lib.js; bot/eval/RIVER-STEADY.md). How far such a play is behind is then not known, so it is neither close nor wrong. */
 export const AGAIN = "Solved again for longer, this hand came out differently";
+/** Why a play has no verdict by the chart we grade by (mark() in tsolver.js). */
+const gapSay = (why) => (why === "between" ? "The chart makes this play only now and then, so this" : why === "apart" ? "Another good chart answers this differently, so this" : why === "ours" ? "The chart does not play this, but by our own count it is no worse, so this" : "The chart has no answer for this play here, so this");
 /** What is said instead of a cost where there is no grade. `say` writes an amount of big blinds. */
-export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.behind ? `Our chart plays this, but our own count puts a ${g.behind} ahead, so this` : g.unplayed ? "Our chart does not play this, and nothing shows that it is as good, so this" : g.split ? "Other good preflop ranges could change this answer, so this" : g.late ? "Our grades for turns and rivers are being checked again, so this" : g.several ? "With a limper or a caller in the pot our charts are only a rough guide before the flop, so this" : g.alone ? aloneShort(g.alone) : g.again ? `${AGAIN}, so this` : g.under ? `A ${g.under} is right here, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and we cannot tell well enough which size is right, so this` : g.anySize ? "Which size is best cannot be told here, so this" : g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.shut ? "The flop in this pot has no grades for now, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.led ? "After this turn it is not sure enough who holds what on the river, so this" : g.thin ? "The solver does this only now and then with this hand: too seldom to call it right, and it loses too little to call it wrong, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${rangesSay(g)}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
+export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.behind ? `Our chart plays this, but our own count puts a ${g.behind} ahead, so this` : g.turned ? "We now grade by another chart before the flop, and it says something else here, so this" : g.gap ? gapSay(g.gap) : g.unplayed ? "Our chart does not play this, and nothing shows that it is as good, so this" : g.split ? "Other good preflop ranges could change this answer, so this" : g.late ? "Our grades for turns and rivers are being checked again, so this" : g.several ? "With a limper or a caller in the pot our charts are only a rough guide before the flop, so this" : g.alone ? aloneShort(g.alone) : g.again ? `${AGAIN}, so this` : g.under ? `A ${g.under} is right here, but this size earns less than ${g.under === "bet" ? "a check" : "not raising"}, and we cannot tell well enough which size is right, so this` : g.anySize ? "Which size is best cannot be told here, so this" : g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.shut ? "The flop in this pot has no grades for now, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.led ? "After this turn it is not sure enough who holds what on the river, so this" : g.thin ? "The solver does this only now and then with this hand: too seldom to call it right, and it loses too little to call it wrong, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${rangesSay(g)}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
 /** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
 export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 /** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
@@ -301,6 +308,7 @@ export function byKind(d) {
  * (`measured`, close-opens.js) neighbours prove nothing.
  */
 export function outOfOrder(pf, k, gap = 0.25) {
+  if (pf.standard) return null; // it is the standard: neighbours are no reason to doubt it
   if (pf.measured && (pf.measured[k] || !pf.acts.some((a) => a.t === "c"))) return null; // the big blind's list has gaps, that of the opens has none
   const f = pf.acts.findIndex((a) => a.t === "f");
   if (f < 0 || !pf.grid[k]) return null;
@@ -477,6 +485,7 @@ const settles = (d, i) => { const s = byPrice(d); return !!s && (i === s.wrong |
  * weigh() in preflop-why.js finds out before the player answers (it needs other seats' charts or equity).
  */
 export function doubtful(d, i, raw = false) {
+  if (!d.street && tsolverPre()) { const x = standing(d); return !x?.at.graded || !x.at.mark(x.k, kindOf(d.acts[i ?? mainOf(d)]), ownValue(d)).v; }
   if (d.marks) return !d.marks.includes(i);
   if (!raw && (isLate(d) || openVote(d, i ?? mainOf(d)))) return true;
   if (isHint(d) || isShut(d) || isSeveral(d) || aloneOf(d)) return true;
@@ -563,6 +572,7 @@ export function fair(d, i) {
  */
 /** `opt.raw`: what our own solution alone says, also in a part without grades: to choose a hand worth asking about there (drills.js), and for the lessons, whose few hands are far from close. Never for an answer in Practice, Play or Study. */
 export function grade(d, i, opt = {}) {
+  if (!d.street && tsolverPre()) return byStandard(d, i);
   if (!opt.raw && byVerdict(d)) {
     // Our own grade of the kind of play, where the verdict says the same: it only ever takes grades away.
     const g = gradeAll(d, i, { ...opt, simple: true });
@@ -571,6 +581,22 @@ export function grade(d, i, opt = {}) {
   const g = gradeAll(d, i, opt);
   if (d.again && !counts(g)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, again: true };
   return opt.simple || g.late || !(d.street > 1) || !d.ev || d.limits || d.marks || d.multi || g.deep || !isAggro(d.acts[i]) || sizesLike(d, i).length < 2 ? g : bySize(d, i, g, opt.raw);
+}
+/**
+ * Before the flop, by TSolver's chart (tsolver.js has the rule). Kinds of play, never a size. No price: the chart has none, and what our own pots say is told for a small slip alone.
+ * `also`: another play is right as well. `gap`: why there is no verdict (mark() in tsolver.js).
+ */
+function byStandard(d, i) {
+  const none = { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score };
+  const x = standing(d);
+  if (!x?.at.graded) return { ...none, ...(isSeveral(d) ? { several: true } : { alone: aloneOf(d) || "chart" }) };
+  const kind = kindOf(d.acts[i]);
+  const own = ownValue(d);
+  const m = x.at.mark(x.k, kind, own);
+  if (!m.v) return { ...none, gap: m.why };
+  if (m.v < 0) return m.slip === undefined ? { grade: "mistake", loss: null, share: null, score: GRADES.mistake.score } : { grade: "slip", slip: true, loss: m.slip, share: m.slip / 5, score: GRADES.slip.score };
+  const also = x.at.kinds.some((y) => y !== kind && x.at.mark(x.k, y, own).v > 0);
+  return { grade: x.at.favourite(x.k) === kind ? "best" : "good", loss: null, share: null, score: 100, ...(also && { also, close: true }) };
 }
 /** Whether to bet, and how much: where the kind of play is right, a size of it is judged only by the rule that was tested for sizes. Elsewhere it is neither right nor wrong (`anySize`), but for the size the solver takes most. `wrongSize`: the grade is about the size alone, the play was right. */
 function bySize(d, i, g, raw) {

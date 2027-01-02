@@ -41,7 +41,7 @@ import { className, classOf } from "./cards.js";
 import { isAggro, kindOf, readAct, readPreKey } from "./model.js";
 import { NEVER, TIED, aheadOf, bothWays, unmeasured, loadBB, recordOf, recordsFor, sayBB, sayOpen, splitSay, threeBetOf, turnedBB, turnedWords, upFor, oftenOff } from "./bb-exact.js";
 import { doubted, isApart } from "./apart.js";
-import { aloneIn } from "./trust.js";
+import { aloneIn, tsolverPre } from "./trust.js";
 import { pct } from "./util.js";
 import { ask } from "./files.js";
 
@@ -84,7 +84,8 @@ const toldAt = (by, line, n) => by && ((closed) => by.map((o, k) => (isApart(lin
 const seatOf = (players, line, stacks) => toldAt(!list || line.some((t) => t !== "f") || stacks.some((x) => Math.abs(x - list.stack) > 0.5) || !list.seats[players]?.includes(players - 1 - line.length) ? null : list.by[players - 1 - line.length], line, players);
 /** Only a raise of the measured size against a fold. */
 const measuredActs = (acts) => acts?.length === 2 && acts.some((a) => a.t === "f") && acts.some((a) => isAggro(a) && Math.abs((a.to ?? 0) - list.to) <= 0.01);
-export function openOf(q) {
+export const openOf = (q) => (tsolverPre() ? null : ownOpen(q)); // another chart is the standard: ours has no say, but for what a play is worth (ownValue in bb-exact.js)
+export function ownOpen(q) {
   const key = list && readPreKey(q?.key ?? q?.k);
   if (!key) return bbOf(q);
   const by = seatOf(key.players, Array.isArray(q.line) ? q.line : key.line, key.stacks || [key.stack]);

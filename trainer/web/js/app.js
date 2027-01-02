@@ -1,4 +1,5 @@
 // The shell: navigation, screens and start-up. Each screen is a module with show(el, ctx).
+import { tsolverPre } from "./trust.js";
 import { h, fill, toast } from "./util.js";
 import * as store from "./store.js";
 import { engine } from "./engine.js";
@@ -96,6 +97,8 @@ export async function unopened(el, e, title, again) {
   fill(el, h("div.load", h("h2", title), p, h("button.btn.main", { type: "button", onclick: again && !mixed && !offline && !e.newer ? again : fresh }, e.newer ? "Load the page again" : "Try again")));
 }
 
+/** While TSolver's chart is the standard before the flop (trust.js), which old answers count depends on it: a page waits for it, but not for long. */
+const chart = () => tsolverPre() && Promise.race([Promise.all([import("./tsolver.js").then((m) => m.loadTsolver()), import("./close-opens.js").then((m) => m.closeOpens())]).catch(() => {}), new Promise((done) => setTimeout(done, 2500))]);
 async function route() {
   if (closed) return;
   // A friend's link with ten hands in it (challenge.js). Behind the #, so that no server ever sees it; taken out of the address at once.
@@ -132,7 +135,7 @@ async function route() {
   const shape = () => !el.firstChild && fill(el, wait = name !== "home" ? waitShape(SCREENS[name][0], `Opening ${SCREENS[name][0]}`) : store.get("meta", "settings")?.game || store.all("sessions").length ? waitShape("Today", "Opening your day") : waitShape("Pokey", "Opening your trainer")); // a first visit has no day yet
   const slow = opened ? setTimeout(shape, 200) : shape();
   try {
-    const m = await part(name, SCREENS[name][1]);
+    const [m] = await Promise.all([part(name, SCREENS[name][1]), chart()]);
     clearTimeout(slow);
     if (!el.isConnected) return;
     const done = await m.show(el, opt || {});

@@ -3,6 +3,8 @@
 import { classSize } from "./cards.js";
 import { tooBig } from "./open-limit.js";
 import { closeOpens, corrected } from "./close-opens.js";
+import { loadTsolver, standardised } from "./tsolver.js";
+import { tsolverPre } from "./trust.js";
 import { ask as askFile } from "./files.js";
 
 /** The files this page belongs with, if it was made ready by trainer/pack.mjs (js/start.js reads their names off the page). */
@@ -106,7 +108,7 @@ const memo = new Map();
  * Preflop decision at the end of a line. Answers are kept, since charts are asked for often. Whoever is first in, and the big blind against one
  * raise, gets the recommended play where a more exact check speaks against the chart (close-opens.js). The ranges further on in a line are still the chart's own.
  */
-export const preflop = (line, opt = {}) => (opt.big || !measurable(line) ? chartPreflop(line, opt) : kept("measured", line, opt, () => Promise.all([chartPreflop(line, opt), closeOpens()]).then(([pf]) => corrected(pf, line))));
+export const preflop = (line, opt = {}) => (tsolverPre() && !opt.big ? kept("standard", line, opt, () => Promise.all([chartPreflop(line, opt), loadTsolver(), closeOpens()]).then(([pf]) => standardised(pf, line))) : opt.big || !measurable(line) ? chartPreflop(line, opt) : kept("measured", line, opt, () => Promise.all([chartPreflop(line, opt), closeOpens()]).then(([pf]) => corrected(pf, line))));
 /** First in, the last to answer one raise, or the opener against one 3-bet: only there single hands were measured. */
 const measurable = (line) => line.every((t) => t === "f") || (line.length >= 5 && line.filter((t) => t !== "f").length <= 2 && line.every((t) => t === "f" || t[0] === "r"));
 /** The same without that: what the chart itself says. Only for naming and measuring charts. */

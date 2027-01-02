@@ -165,7 +165,7 @@ export function liveHand(onPlayed, { wait, ask } = {}) {
     store.put("sessions", kept.id, { start: kept.start, drill: cur.d.drill, mode: "home", hands: kept.hands });
     const mark = grade(cur.d, i);
     if (counts(mark)) felt(mark.score);
-    if (mark.score < 60) review(a);
+    if (mark.score < 60 && !mark.slip) review(a);
     draw();
     cloth?.light();
     onPlayed();

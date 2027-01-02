@@ -13,7 +13,7 @@ const PER = Number(process.env.PER) || 8;
 const open = drills.DRILLS.filter((d) => !d.off && !d.multi && d.available !== false && d.id !== "full-hand");
 
 test("the switches are those that ship", () => {
-  for (const k of ["pokeyLate", "pokeyOpeners", "pokeyThrees", "pokeyFlopSizes", "pokeyApart"]) assert.equal(globalThis[k], undefined, k);
+  for (const k of ["pokeyLate", "pokeyOpeners", "pokeyThrees", "pokeyFlopSizes", "pokeyApart", "pokeyTsolver"]) assert.equal(globalThis[k], undefined, k);
   assert.ok(open.length >= 6, open.map((d) => d.id).join());
 });
 

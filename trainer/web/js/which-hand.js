@@ -16,7 +16,7 @@ import { preKey, preflopDecision } from "./model.js";
 import { isBeginner, narrow } from "./beginner.js";
 import { ask } from "./files.js";
 import { isOut, loadBB } from "./bb-exact.js";
-import { threesOn } from "./trust.js";
+import { threesOn, tsolverPre } from "./trust.js";
 
 /** Before the flop alone more of them than with all streets. */
 export const SHARE = { pre: 0.12, both: 0.05, post: 0 };
@@ -24,10 +24,10 @@ const FOLDS = { utg: 0, hj: 1, co: 2, btn: 3 };
 const THREE = { "btn-bb3": ["f", "f", "f", "r2.5", "f", "r10"], "btn-sb3": ["f", "f", "f", "r2.5", "r10", "f"], "co-btn3": ["f", "f", "r2.5", "r7.5", "f", "f"] };
 const SEAT = { utg: "UTG", hj: "HJ", co: "CO", btn: "BTN", sb: "SB", bb: "BB" };
 export const isThree = (spot) => spot in THREE;
-export const partFor = (id) => (isBeginner() || narrow() ? null : { open: { part: "open", share: 0.4 }, "vs-3bet": { part: "three", share: 0.5 }, "bb-defend": { part: "big3", share: 0.15 } }[id] || null);
+export const partFor = (id) => (isBeginner() || narrow() || tsolverPre() ? null : { open: { part: "open", share: 0.4 }, "vs-3bet": { part: "three", share: 0.5 }, "bb-defend": { part: "big3", share: 0.15 } }[id] || null);
 /** The share of Endless' questions that is about opening. */
 const OPEN = 0.25;
-export const endlessPart = (random = Math.random) => (random() < OPEN ? "open" : undefined);
+export const endlessPart = (random = Math.random) => (!tsolverPre() && random() < OPEN ? "open" : undefined);
 /** A spot of the list as a line of actions, and who is who. */
 export function spotOf(spot) {
   const [a, b] = spot.split("-");
@@ -48,10 +48,10 @@ export const loadWhich = () => (asked ??= ask(new URL("../data/which-hand.json",
     await loadBB(); // isOut() asks its lists
     const ok = m?.pairs && m.charts === (await (await import("./seats.js")).openPrint());
     parts = Object.fromEntries(Object.entries((ok && m.parts) || {}).map(([k, l]) => [k, askable(l)]));
-    return (list = ok ? askable(m.pairs) : null);
+    return (list = ok && !tsolverPre() ? askable(m.pairs) : null);
   })
   .catch(() => ((asked = undefined), (list = null))));
-export const whichNow = (c, random = Math.random) => !isBeginner() && !narrow() && random() < (SHARE[c] || 0);
+export const whichNow = (c, random = Math.random) => !isBeginner() && !narrow() && !tsolverPre() && random() < (SHARE[c] || 0);
 
 const much = (d) => (d < 0.4 ? "by a little, but surely" : d < 0.8 ? "clearly" : "by a lot");
 /** What is said after the answer. A cause only where it was shown to make up at least half of the difference. */

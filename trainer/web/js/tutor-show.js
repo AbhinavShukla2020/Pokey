@@ -72,7 +72,7 @@ const build = async (seg, ctx, env) => {
   const f = PICTURES[seg.kind] || CARDS[seg.kind] || MORE_CARDS[seg.kind];
   try {
     const x = await f(seg.args, ctx, env);
-    return ROUGH.has(seg.kind) && ctx.decision?.multi ? await rough(x, seg.args, ctx) : x;
+    return ROUGH.has(seg.kind) && (ctx.decision?.multi || (!seg.args.flop && (seg.args.line !== undefined || ctx.place?.line))) ? await rough(x, seg.args, ctx) : x;
   } catch (e) {
     // A picture of a card that is not solved yet becomes the offer to solve it.
     if (e instanceof NotSolved && seg.kind !== "solve") return CARDS.solve({ then: seg.args.then, flop: seg.args.flop }, ctx, env);

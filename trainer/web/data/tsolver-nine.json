@@ -1,0 +1,22 @@
+{
+ "source": "TSolver 1.1",
+ "set": "9max-100bb-a0-nl500",
+ "seats": 9,
+ "stack": 100,
+ "to": 2.5,
+ "rake": {
+  "percent": 5,
+  "cap": 0.6
+ },
+ "callers": 1,
+ "behind": {
+  "6": {
+   "seat": "UTG2",
+   "open": "22:0.07,33:0.14,44:0.19,55:0.41,66:0.64,77:0.93,88,99,AA,AKs,AQs,AJs,ATs,A9s,A8s,A7s,A6s,A5s,A4s,A3s:0.34,A2s:0.02,AKo,KK,KQs,KJs,KTs,K9s,K8s:0.69,K7s:0.51,K6s:0.02,AQo,KQo,QQ,QJs,QTs,Q9s:0.3,AJo,KJo:0.41,JJ,JTs,J9s:0.15,ATo:0.28,KTo:0.03,TT,T9s:0.3,T8s:0.02,98s:0.09,97s:0.03,87s:0.19,86s:0.02,76s:0.27,65s:0.31,64s:0.01,54s:0.22,53s:0.01"
+  },
+  "7": {
+   "seat": "UTG1",
+   "open": "22:0.06,33:0.11,44:0.15,55:0.24,66:0.37,77:0.51,88:0.99,99,AA,AKs,AQs,AJs,ATs,A9s,A8s,A7s,A6s:0.8,A5s,A4s:0.71,A3s:0.17,AKo,KK,KQs,KJs,KTs,K9s,K8s:0.2,K7s:0.37,K6s:0.05,AQo,KQo,QQ,QJs,QTs,AJo:0.78,KJo:0.14,JJ,JTs:0.93,ATo:0.03,TT,T9s:0.15,T8s:0.01,98s:0.07,97s:0.03,87s:0.19,86s:0.02,76s:0.24,65s:0.27,64s:0.02,54s:0.18"
+  }
+ }
+}

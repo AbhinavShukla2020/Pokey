@@ -4,6 +4,7 @@ import { h, fill } from "./util.js";
 import { go, icon } from "./app.js";
 import { SEATS } from "./model.js";
 import { rangeGrid } from "./grid.js";
+import { CHART_SAY } from "./tsolver.js";
 import { openingSheet } from "./opening.js";
 import { wantedSeats } from "./seats.js";
 import { seg } from "./study-kit.js";
@@ -59,9 +60,9 @@ export async function show(el, opt = {}) {
     h("div.op-pick", seg(sheet.map((x, i) => [i, x.name]), shown, pick, "Seat")),
     seats,
     h("dl.op-notes",
-      h("div", h("dt", "When it holds"), h("dd", `Stacks of ${u.chips(100)}${u.money ? " (100 bb)" : ""}, at tables where people open to 2 to 3 bb${u.money ? `, ${u.chips(2)} to ${u.chips(3)}` : ""}. Where 4 to 5 bb is usual, these lists are not checked.`)),
-      h("div", h("dt", "Seats without a chart"), h("dd", `${early} ${n === 7 ? "has" : "have"} no chart here. Play tighter than the lojack there. How much tighter is not known. The small blind is not here either: for that seat there is no list good enough to learn from.`)),
-      h("div", h("dt", "How hands were sorted"), h("dd", sheet.every((x) => x.measured)
+      h("div", h("dt", "When it holds"), h("dd", sheet.every((x) => x.standard) ? CHART_SAY : `Stacks of ${u.chips(100)}${u.money ? " (100 bb)" : ""}, at tables where people open to 2 to 3 bb${u.money ? `, ${u.chips(2)} to ${u.chips(3)}` : ""}. Where 4 to 5 bb is usual, these lists are not checked.`)),
+      h("div", h("dt", "Seats without a chart"), h("dd", `${early} ${n === 7 ? "has" : "have"} no chart here. Play tighter than the lojack there. Study shows TSolver's chart, ungraded. The small blind is not here either: for that seat there is no list good enough to learn from.`)),
+      h("div", h("dt", "How hands were sorted"), h("dd", sheet.every((x) => x.standard) ? "Each hand stands on the side the chart plays. Either way is fine where it both raises and folds a hand, each at least 15 times in 100. We did not check the chart ourselves." : sheet.every((x) => x.measured)
         ? "Every hand was checked by itself and stands on the side that came out better. With a dot the gap is tiny, or too uncertain: learn the side, but do not worry about it. Not sure means that both are played and which is better is not known. The raise lists run through a few of the grey hands to stay short: folding those is just as good."
         : "The solver plays some hands both ways. Each stands on the side it takes more often. Which of them are close is not known here."))),
     h("p.op-tap", "Tap a hand in a chart for its exact numbers.")));

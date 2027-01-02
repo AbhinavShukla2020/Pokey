@@ -6,7 +6,7 @@
 //
 // Every sentence is a claim about this very decision, made from the same solution as the figures, and only when it passes the
 // limits in SAY. test/tutor/plain-claims.mjs works each one out again; a sentence it does not know fails.
-import { SEVERAL_SAY, aloneSay } from "./trust.js";
+import { SEVERAL_SAY, aloneSay, tsolverPre } from "./trust.js";
 import { TURNED_SAY, levelOf, needsPlay, sayUp, threeBetOf } from "./bb-exact.js";
 import { closeness, openOf, openSay, tooClose, turnedSay } from "./close-opens.js";
 import { under, verdict } from "./honest.js";
@@ -15,7 +15,8 @@ import { CLASS, COMBOS, RANKS, classOf, className, rank, read, suit } from "./ca
 import { aloneOf, deepSay, fair, gradedOthers, isHint, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, agreed, voted, byPrice, counts, grade, isAggro, kindOf, lateOpen, mainOf, margin, price, rangesSay, slight, turnDoubt, TURN_SAYS, agreeSay, isLate } from "./model.js";
 import { lookOf } from "./habits.js";
 import { STAY, WORTH, because, helps, rulesFor } from "./because.js";
-import { becausePre, beside } from "./preflop-why.js";
+import { becausePre, beside, standardMix } from "./preflop-why.js";
+import { standing } from "./tsolver.js";
 import { modelLimper } from "./tutor-facts.js";
 import { told } from "./told.js";
 import { sizeMark, sizeWhy } from "./size-mark.js";
@@ -1984,7 +1985,17 @@ function pre(d, i, opt) {
 }
 const FAIR = /(?:On the price alone you could call, but|You get a fair price, but|The price is not the problem:) ([^.]*\.)/;
 const THOUGHT = /(?:^|\. )(If you (?:called|folded|raised|checked) [^:]*: .*\.)$/;
+/** By the chart of tsolver.js: what it does, where there is no more to say than that: no verdict on this play, or more than one is right. Else null. */
+function standardSay(d, i, opt) {
+  if (!tsolverPre() || !standing(d)?.at.graded) return null;
+  const g = grade(d, i, opt);
+  const so = { between: "Too seldom to call this right, and too often to call it wrong", apart: "Another good chart answers this hand differently, so this is neither right nor wrong", ours: "By our own count this play is no worse, so it is neither right nor wrong" }[g.gap];
+  if (g.gap) return { text: `Not sure. ${standardMix(d)}. ${so ?? "For this play it has no answer, so it is neither right nor wrong"}.`, tip: "", code: "noise" };
+  return g.also ? { text: `More than one play is right here, so either is fine. ${standardMix(d)}.`, tip: "", code: "standard" } : null;
+}
 function preWords(d, i, opt) {
+  const std = standardSay(d, i, opt);
+  if (std) return std;
   const x = becausePre(d);
   const m = d.meet;
   const o3 = openOf(d);
@@ -2024,13 +2035,14 @@ function preWords(d, i, opt) {
   const doubt = (why, rules = PRE_RULES.odd) => say(`Take this answer as uncertain. ${why}`, rules);
   const open = (why) => ({ text: `Take this answer as uncertain. ${why}`, tip: "", code: x.code }); // no rule to take along
   // Without a grade: what our chart does, and the one thing that is so with any starting hands.
-  const holds = (why) => join([why, `Our chart most often ${{ fold: "folds", check: "checks", call: "calls", raise: "raises" }[kind]} ${hand} here.`, d.toCall > 0 && !m.first ? `${priced(d)}, whatever they hold.` : ""]);
+  const holds = (why) => join([why, `${standing(d) ? "The" : "Our"} chart most often ${{ fold: "folds", check: "checks", call: "calls", raise: "raises" }[kind]} ${hand} here.`, d.toCall > 0 && !m.first ? `${priced(d)}, whatever they hold.` : ""]);
   const all = m.first || m.behind.length || m.inn.length ? "the others" : m.foe;
   switch (x.code) {
     case "odd": {
       const mine = /mostly plays/.test(x.lead);
       return doubt(`Our chart ${mine ? "plays" : "folds"} ${hand} but ${mine ? "folds" : "plays"} ${className(m.odd)}, and that makes no sense side by side. It is a gap in the training, not a lesson.`);
     }
+    case "standard": return say(join([wrong || slip, x.lead]), []);
     case "several in": return open(holds(SEVERAL_SAY));
     case "alone": return open(holds(aloneSay(aloneOf(d))));
     case "3-bet in doubt": return doubt(`A chart mostly 3-bets ${hand} here, but that probably earns less, and what is best instead is not known.`, PRE_RULES.fold.slice(0, 1));

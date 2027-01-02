@@ -4,7 +4,7 @@
 //   costliest(list)            pure: answers (as stored, model.js attempt) ranked by what they cost
 //   openReview(list, {title})  a chat with the hands in it
 //   reviewImported({say, stop}) judges the imported hands first, then opens the same chat
-import { noLonger } from "./guessed-answers.js";
+import { dealsAgain } from "./guessed-answers.js";
 import { h, sum } from "./util.js";
 import * as store from "./store.js";
 import { GRADES, attempt, counts, readAct } from "./model.js";
@@ -118,7 +118,7 @@ export async function momentCard(a, ctx, env) {
   const flops = await libraryIndex().catch(() => []);
   const there = String(q.k).startsWith("pf|") || flops.some((x) => x.id === String(q.k).split("|")[0]);
   const go = there && studyOf(q, flops);
-  const again = there && !noLonger(q) && { k: q.k, d: q.d, s: q.s, c: q.c, b: q.b, p: q.p, a: q.fr.indexOf(Math.max(...q.fr)), acts: q.acts, n: q.n };
+  const again = there && dealsAgain({ ...q, f: q.fr }) && { k: q.k, d: q.d, s: q.s, c: q.c, b: q.b, p: q.p, a: q.fr.indexOf(Math.max(...q.fr)), acts: q.acts, n: q.n };
   return {
     say: m.say || `${spotSay(q, m.a)}.`,
     el: spotCard(q, {
