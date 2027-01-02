@@ -1,5 +1,6 @@
 // Faults a coach found by reading what Practice says under its answers (audit-look.mjs prints it). Each was true to the letter for the
 // checks of that time, or not looked at: here each has a rule of its own, held against the solution of every stored decision and choice.
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";

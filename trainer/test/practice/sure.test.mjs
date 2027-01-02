@@ -1,4 +1,5 @@
 // Practice kept to the spots the solver is sure of (web/js/trust.js): what is let in, and that nothing else is ever dealt.
+import "../core/late-on.mjs"; // looks at kinds of spots that are closed for players now (trust.js), for itself
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

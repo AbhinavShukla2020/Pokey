@@ -113,9 +113,8 @@ test("a quiz deals hands from the range on screen", async () => {
   assert.equal(Q.preDrill(["f", "f", "f", "r2.5", "f", "r11"], 6), "vs-3bet");
 });
 test("drill names of the quiz exist in Practice", async () => {
-  const { DRILLS } = await at("drills");
-  const ids = new Set((Array.isArray(DRILLS) ? DRILLS : Object.values(DRILLS || {})).map((d) => d.id));
-  for (const id of ["open", "bb-defend", "vs-open", "vs-3bet", "cbet-ip", "cbet-oop", "vs-cbet", "vs-raise", "turn-barrel", "turn-defence", "river-bet", "river-call", "3bet-pots", "4bet-pots"]) assert.ok(ids.has(id), id);
+  const { drill } = await at("drills"); // closed ones too: an old answer keeps the name of its drill
+  for (const id of ["open", "bb-defend", "vs-open", "vs-3bet", "cbet-ip", "cbet-oop", "vs-cbet", "vs-raise", "turn-barrel", "turn-defence", "river-bet", "river-call", "3bet-pots", "4bet-pots"]) assert.equal(drill(id)?.id, id);
 });
 test("the key decision is the costliest exact one, else the biggest pot", () => {
   const x = (score, loss, pot, from = "live") => ({ state: "done", from, g: { score, loss }, d: { pot } });
