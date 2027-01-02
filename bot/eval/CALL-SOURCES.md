@@ -167,3 +167,20 @@ Judged with the same limits and both readings: *turned* as above, open against f
     python3 bot/eval/call-sources/opens.py OUT ways.json caller3.json DEALS --list
 
 DEALS: `bot/data/deep-runs/call-sources-2027-01-01/opens`.
+
+### Result for CO, HJ and UTG (January 1, script 09362d98, run once)
+
+In percent of the graded plays. Limits 1.5 turned, 0.3 large.
+
+| | Our five: turned, large | GTOpen: turned, large | Kept by agreement, of all plays | `next` after that | GTOpen after that |
+|---|---|---|---|---|---|
+| CO | 1.2, 0.2 | **11.6, 4.0** | 80 (now 85) | 0, 0 | **7.3, 0.7** |
+| HJ | **2.3, 0.7** | **10.1, 6.1** | 77 (now 86) | 0, 0 | **3.2, 1.3** |
+| UTG | **6.0, 1.7** | **9.8, 7.3** | 63 (now 87) | 0, 0 | 0.2, 0 |
+
+**A fault is found at all three.** As it is none keeps the limits; by agreement only UTG does, and that is no pass.
+
+**Where it comes from.** All sources let an open through about equally often (54 to 58% at UTG). They differ in what those behind do who do not fold. Against A9s at UTG ours 3-bets 20% of the time and calls in position 8%; `dec23` 27 and 6, `next` 23 and 8, GTOpen 30 and 2, and `s103` the other way, 16 and 8. At HJ and CO it is the same picture. Every 3-bet more costs most hands 2.5 bb where a call would have cost little.
+Hit are the hands in the middle: 77 to 99, A2s to A9s, 87s to T9s, K8s, K9s, ATo, KTo. At UTG `s103` turns about thirty weak folds besides, each by 0.01 to 0.08 bb.
+
+**Why no grade goes for this alone.** Who 3-bets more often does it with weaker hands; then our calls are worth more and we would fold less. This count knows neither, so it makes the harm of more 3-bets too large, by how much is not known. To settle it the pots behind a 3-bet and a call in position would have to be solved with these ranges (above: 840 solves for the calls alone).
