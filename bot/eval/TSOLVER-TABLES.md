@@ -114,7 +114,7 @@ Two programs that share nothing agree within one point on how much.
 | 6 | C | 0 / 0 | 0 / 0 | helped | 0 / 0 | helped | 44 | **passes** |
 
 - **C passes and is worth next to nothing.** Of the 53 hands that one of our charts opens 5 to 95% of the time it grades none with seven behind and one (AQo) with six. *Open* is right for JJ, QQ, KK, AA, AQs, AKs, AKo; with six behind also AQo, KQs. All else that it grades are folds. One outside judge, with a smaller rake. TSolver without rake, which has no say, turns AQo.
-- **Where today's chart is wrong for both seats**, by TSolver and `dec23`: A2s, ATo and 66 (they fold them at least a third of the time, A2s nearly always), with seven behind KJo as well. This is the plain reason to keep `early` shut.
+- **Where today's chart is wrong by both TSolver and `dec23`**: A2s at both seats (they fold it 85 to 100%) and 66 (36 to 73%), with seven behind also ATo (97 and 98%). With seven behind KJo is folded 86% by TSolver and 18% by `dec23`. This is the plain reason to keep `early` shut.
 - **Where `dec23` and TSolver part**: 88, K9s, JTs (TSolver opens them nearly always, `dec23` folds), 77 with six behind the same; the other way round 65s, A3s, ATo, KJo with six behind.
 - The amounts rest on UTG's values and on players who 3-bet more; the plan says why they overstate. They are no proof that AJo or TT lose.
 
