@@ -12,6 +12,7 @@ import { flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
 import { turnSay } from "./multiway-lib.js";
 import { roughAt } from "./tutor-crowd.js";
+import { NO_CHART, inPlace, nineSay } from "./nine.js";
 import { askTable, handTest, holeCards, isNode, isPre, lineAct, opponent, pairs, readLine, readRange, rangeText, tableOf } from "./tutor-facts.js";
 
 /** Words for the player. Anything else that goes wrong is a fault and is logged. */
@@ -48,8 +49,13 @@ const crowdSpot = (node, o) => ({
   post: true, crowd: true, path: [], ...o, node, live: node.live, names: node.from.names, board: node.board, pot: node.pot, reach: node.reach, wait: undefined,
   view: { acts: node.acts, hands: node.hands, reach: node.reach, player: node.p, board: node.board, pot: node.pot, mix: node.mix, toCall: node.toCall, bets: node.bets, stacks: node.stacks },
 });
-/** How rough a picture of such a spot is, or "". */
-export const crowdSay = (s) => (s?.crowd ? roughAt(s.node) : "");
+/** How rough a picture of such a spot is, or whose chart it shows where that is not ours; else "". */
+export const crowdSay = (s) => (s?.crowd ? roughAt(s.node) : s?.pf?.nine ? nineSay(s.pf.nine) : "");
+/** The chart at a line, as Study shows it (nine.js). */
+async function chartAt(line, table) {
+  const pf = await inPlace(await preflop(line, askTable(table)), line, table);
+  return pf.noChart ? no(NO_CHART) : pf;
+}
 const postSpot = (o) => ({ post: true, path: [], ...o, board: o.view.board, pot: o.view.pot, reach: o.view.reach });
 
 const POTS = { limped: "limped pot", raised: "raised pot", "3bet": "3-bet pot", "3-bet": "3-bet pot", "4bet": "4-bet pot", "4-bet": "4-bet pot" };
@@ -78,7 +84,7 @@ export async function findFlop(text) {
 
 async function base(ctx, a) {
   const own = tableOf(ctx);
-  const at = async (line, table) => preSpot(await preflop(line, askTable(table)).catch(() => no("That line does not exist before the flop.")), line, table);
+  const at = async (line, table) => preSpot(await chartAt(line, table).catch((e) => { if (e instanceof Gone) throw e; return no("That line does not exist before the flop."); }), line, table);
   /** The chat's own table, except for what the marker says itself. */
   const said = () => {
     const [n, s] = [+a.players, parseFloat(a.stack)];
@@ -205,7 +211,7 @@ export async function findSpot(ctx, a = {}) {
       const i = matchAct(t, s.pf.acts, mixOf(s) || s.pf.acts.map(() => 0), s.pf.pot);
       const line = [...s.line, lineAct(s.pf.acts[i])];
       const table = { players: s.players, stack: s.stack, ...(s.stacks && { stacks: s.stacks }) };
-      s = { ...preSpot(await preflop(line, askTable(table)), line, table), path: s.path };
+      s = { ...preSpot(await chartAt(line, table), line, table), path: s.path };
     }
     return s;
   }

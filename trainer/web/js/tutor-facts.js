@@ -15,6 +15,7 @@ import { crowdFacts, crowdView, markLine, openLine, replies, roughOf } from "./t
 import { unit } from "./setup.js";
 import { moneyLine, seatLine } from "./tutor-units.js";
 import { neighbour } from "./tutor-contrast.js";
+import { NINE_TALK, NO_CHART, inPlace, nineSay } from "./nine.js";
 
 const r1 = (x) => Math.round(x * 10) / 10;
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -554,9 +555,10 @@ const cardsOf = (k) => COMBOS.find((x) => classOf(...x) === k);
 async function askPreflop(line, { hand, players = 6, stack, stacks } = {}) {
   const { preflop, sizeNote } = await import("./engine.js");
   const how = stacks ? { stacks } : { players, ...(stack && { stack }) };
-  const v = await preflop(line, how);
+  const v = await inPlace(await preflop(line, how), line, { players, stack, stacks }); // first seats of a big table: TSolver's chart, and none after their open
   const names = SEATS[players] || v.seats.map((_, i) => "seat " + i);
   const said = v.log.map((l) => actSay(names[l.seat], l.a)).join(", ") || "nobody has acted yet";
+  if (v.noChart) return { action: said, pot: v.pot, ...(!v.over && { to_act: names[v.seat], to_call: v.toCall }), result: `${NO_CHART} Call any advice a judgement and give no range as if a chart said it.` };
   if (v.over || !v.grid) return { action: said, result: "Preflop is over after this line.", pot: v.pot, ranges: Object.fromEntries(v.seats.map((s, i) => [names[i], s]).filter(([, s]) => !s.folded).map(([n, s]) => [n, classRange(s.reach)])) };
   // A line nobody trained has empty cells: silence, not "never plays".
   if (!v.grid.some((q) => q)) return { action: said, to_act: names[v.seat], pot: v.pot, to_call: v.toCall, result: `The charts hold no answer for this line${players > 6 ? ` with ${players} players. With players: 6 there may be one: the same seat then has fewer players in front of it` : ""}. Call any advice a judgement.` };
@@ -567,8 +569,8 @@ async function askPreflop(line, { hand, players = 6, stack, stacks } = {}) {
   const out = { action: said, to_act: names[v.seat], pot: v.pot, to_call: v.toCall, whole_range_plays: byAction(opts, mix) };
   if (!v.known) out.note = "Part of this line is something the strategy never does, so ranges are rough.";
   else if (combos < 25) out.note = "This line is rare, so these frequencies are noisy.";
-  const notes = [out.note, await sizeNote(line, how).catch(() => "")];
-  if (players > 6) {
+  const notes = [v.nine && `${nineSay(v.nine)} ${NINE_TALK}`, out.note, await sizeNote(line, how).catch(() => "")];
+  if (players > 6 && !v.nine) {
     const { BORROWED, borrowed } = await import("./seats.js");
     if (await borrowed(players, stack || 100).catch(() => true)) notes.push(BORROWED);
   }

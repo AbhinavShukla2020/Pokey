@@ -60,7 +60,7 @@ export async function show(el, opt = {}) {
     seats,
     h("dl.op-notes",
       h("div", h("dt", "When it holds"), h("dd", `Stacks of ${u.chips(100)}${u.money ? " (100 bb)" : ""}, at tables where people open to 2 to 3 bb${u.money ? `, ${u.chips(2)} to ${u.chips(3)}` : ""}. Where 4 to 5 bb is usual, these lists are not checked.`)),
-      h("div", h("dt", "Seats without a chart"), h("dd", `${early} ${n === 7 ? "has" : "have"} no chart here. Play tighter than the lojack there. How much tighter is not known. The small blind is not here either: for that seat there is no list good enough to learn from.`)),
+      h("div", h("dt", "Seats without a chart"), h("dd", `${early} ${n === 7 ? "has" : "have"} no chart here. Play tighter than the lojack there. Study shows TSolver's chart, ungraded. The small blind is not here either: for that seat there is no list good enough to learn from.`)),
       h("div", h("dt", "How hands were sorted"), h("dd", sheet.every((x) => x.measured)
         ? "Every hand was checked by itself and stands on the side that came out better. With a dot the gap is tiny, or too uncertain: learn the side, but do not worry about it. Not sure means that both are played and which is better is not known. The raise lists run through a few of the grey hands to stay short: folding those is just as good."
         : "The solver plays some hands both ways. Each stands on the side it takes more often. Which of them are close is not known here."))),
