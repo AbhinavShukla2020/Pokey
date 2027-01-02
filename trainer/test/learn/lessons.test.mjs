@@ -68,6 +68,22 @@ test("a big blind's hand is asked about with its graded plays, and calls and fol
   assert.ok(Object.keys(seen).length === 3 && Math.max(...Object.values(seen)) <= 14, JSON.stringify(seen)); // it was nearly always a 3-bet
 });
 
+test("thin bets on the river are asked with checks among them, not bets alone", async () => {
+  let seed = 9;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const n = { up: 0, x: 0 };
+  for (let round = 0; round < 4; round++) {
+    const [used, kinds] = [new Set(), {}];
+    for (let at = 0; at < S.PROOF.of; at++) {
+      const q = await S.nextQuestion(lesson("thinriver").prove, { used, kinds, rnd, at });
+      used.add(q.id);
+      kinds[q.kind] = (kinds[q.kind] || 0) + 1;
+      n[q.kind]++;
+    }
+  }
+  assert.ok(n.x >= 8, JSON.stringify(n)); // it was one in eight, so "bet" every time proved the lesson
+});
+
 test("each lesson deals a full round of different questions, clear ones, that no single answer passes", async () => {
   let seed = 5;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
