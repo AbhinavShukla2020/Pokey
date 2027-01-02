@@ -87,5 +87,5 @@ test("where the chart's main answer clearly loses, nothing is graded; against th
   const odd = {};
   for (const [s, line] of Object.entries(LINES)) for (let k = 0; k < 169; k++) if ((await at(line, C.className(k))).unsure === "loses when played out") (odd[s] ??= []).push(C.className(k));
   assert.deepEqual(odd, {});
-  for (const h of ["T8s", "TT", "AA", "72o"]) assert.equal((await at(SB, h)).unsure, "alone", "blind against blind rests on our chart alone");
+  for (const h of ["T8s", "TT", "AA", "72o"]) assert.ok(["odd raiser", "alone"].includes((await at(SB, h)).unsure), h); // blind against blind has no grade at all now (trust.js), which is said first
 });

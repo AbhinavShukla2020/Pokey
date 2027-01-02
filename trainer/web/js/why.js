@@ -6,7 +6,7 @@
 //   hint(d)     a question to think about before answering (hints.js)
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, classSize, listed, rank, read, texture } from "./cards.js";
-import { kindOff, isAggro, preflopMix } from "./model.js";
+import { grade, kindOf, kindOff, isAggro, preflopMix } from "./model.js";
 import { TIP, because, mainOf as mainPlay, ruleFor } from "./because.js";
 import { explain, holding, odds, villainOf } from "./drills.js";
 import { chartFamily, modelLimper, outOfOrder, rangeMakeup } from "./tutor-facts.js";
@@ -107,6 +107,9 @@ export function tip(d) {
 
 export function why(d, i, opt) {
   if (d.multi) return { ...d.multi.why(i), plain: plainMulti(d, i, opt) };
+  // The chart makes this play and our own count has another one ahead: no reasons, as if it were settled.
+  const ahead = !d.street && !d.proxy && d.acts?.[i] && grade(d, i, opt).behind;
+  if (ahead) return { lines: [`Take this answer as uncertain. The chart often ${{ fold: "folds", call: "calls", raise: "raises" }[kindOf(d.acts[i])]} this hand here, but our own count puts a ${ahead} ahead.`], lead: 0, tip: reasoned(d, i).tip, plain: plain(d, i, opt) };
   const said = reasoned(d, i);
   // More equity than the price asks for is never left standing as if it settled the matter.
   const lines = explained(d, said.lines);
