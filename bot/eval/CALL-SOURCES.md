@@ -200,4 +200,7 @@ No verdict, but a doubt, and the rule of this project is no grade rather than a 
 - BTN is as before until its solves are there.
 - `cut-opens.py` needs the `ways.json` with the marks from before the cut (`bot/data/deep-runs/call-sources-2027-01-01/opens`); after it these hands have none left to turn.
 
-**A seventh source, January 1, 2027**: TSolver's charts in the count with others behind (UTG, HJ, CO), what they say of the big blind and of our 3-bets, and what to test next: `TSOLVER-PRE.md`. No mark was changed by it.
+**A seventh source, January 1, 2027**: TSolver's charts in the count with others behind (UTG, HJ, CO), what they say of the big blind and of our 3-bets, and what to test next: `TSOLVER-PRE.md`.
+
+**What was decided on it, the same evening, hand by hand and not by a rule.** First in, A6o, J9o and Q4s from CO and 53s from BTN lose their grade and are not dealt; so do four hands of the big blind (`TSOLVER-PRE.md`). That makes 40 hands that went at CO, 123 stay.
+**An exception to the rule of the cut.** "Any source, by any size" would also take the twelve other hands that TSolver turns: UTG KTs; HJ QTo, KJo, KQo; CO A8o, K9o, T9s, Q8s, Q9s, KQo, K4s, A5s. **They stay. The written rule does not give that**; the coordinator of this work made the exception after seeing the result, for two reasons: TSolver itself always opens nine of them and GTOpen opens the other three 83 to 98% of the time, and the count overstates the harm, since TSolver's big blind calls more than the one our values are made for. So the marks of these twelve are not borne out by this source in the count by value.
