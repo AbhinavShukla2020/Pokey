@@ -16,7 +16,7 @@ export function ofStandard(d) {
   const k = C.classOf(...d.hero.cards);
   const s = chart.spots[key];
   const x = { fold: 0 };
-  s.acts.forEach((t, j) => (x[DOES[t[0]]] = (x[DOES[t[0]]] || 0) + parseInt(s.mix[j].slice(2 * k, 2 * k + 2), 36) / 1000));
+  s.acts.forEach((t, j) => (x[DOES[t[0]]] = (x[DOES[t[0]]] || 0) + s.mix[j][k] / 1000));
   const out = (chart.out[key] || "").split(" ").map((y) => y.split(":")).find((y) => y[0] === C.className(k));
   return { x, out: out ? out[1] ?? "fcr" : "" };
 }

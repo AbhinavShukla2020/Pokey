@@ -57,8 +57,8 @@ function spotOf(key, l) {
   const kinds = s.acts.map((t) => KINDS[t[0]]);
   const graded = standardLine(l);
   const out = new Map((chart.out[key] || "").split(" ").filter(Boolean).map((x) => x.split(":")));
-  const share = (k, j) => parseInt(s.mix[j].slice(2 * k, 2 * k + 2), 36) / 1000;
-  const known = (k) => s.mix[0].slice(2 * k, 2 * k + 2) !== "--";
+  const share = (k, j) => s.mix[j][k] / 1000;
+  const known = (k) => s.mix[0][k] >= 0;
   const mix = (k, kind) => (!known(k) || !kinds.includes(kind) ? null : Math.min(1, kinds.reduce((n, x, j) => n + (x === kind ? share(k, j) : 0), 0)));
   const favourite = (k) => [...new Set(kinds)].reduce((a, b) => (mix(k, b) > mix(k, a) ? b : a));
   function mark(k, kind, own = null) {
