@@ -115,13 +115,13 @@ async function base(ctx, a) {
     const stored = d.flop === id || (await libraryIndex().catch(() => [])).some((x) => x.id === id);
     // Practice deals the library's flops in new suits, under a name of their own. Study opens those as well.
     const dealt = stored && d.flop !== id ? null : await import("./flop-pool.js").then((m) => m.asDealt(id)).catch(() => null);
-    const link = stored || dealt ? { id, ...(dealt && { base: dealt.base }), steps: (path || "").split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s)) } : null;
+    const link = stored || dealt ? { id, ...(dealt && { base: dealt.base }), ...(d.view.charts && { charts: d.view.charts }), steps: (path || "").split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s)) } : null;
     const tree = async () => d.tree || (dealt ? (await import("./flop-pool.js")).openBook(dealt) : link ? openFlop(id) : no("What follows here is not known to the solver."));
     return postSpot({ view: d.view, tree, steps: d.steps || link?.steps || [], names, link, title: d.title });
   }
   const p = ctx.place;
   if (p?.line) return at(p.line, own);
-  if (p?.tree) return postSpot({ view: await p.tree.node(p.steps), tree: async () => p.tree, steps: p.steps, names: p.names, link: p.flop ? { id: p.flop, steps: p.steps } : null, title: p.title });
+  if (p?.tree) return postSpot({ view: await p.tree.node(p.steps), tree: async () => p.tree, steps: p.steps, names: p.names, link: p.flop ? { id: p.flop, steps: p.steps, ...(p.tree.lateCharts && { charts: p.tree.lateCharts }) } : null, title: p.title });
   if (p?.flop) return library(p.flop, p.steps || []);
   return no(ctx.lost ? "The hand this was about is no longer stored." : "There is no hand here to draw.");
 }
@@ -537,7 +537,7 @@ export function dealable(s, cards, i, from = "") {
   const common = { d: from, c: cards, a: i, acts: acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")) };
   if (s.pre) return s.players >= 6 ? { ...common, k: preKey(s.line, s.stacks || s.stack, s.players), s: 0, b: [], p: s.names[s.pf.seat], n: spotTitle(s) } : null;
   if (s.crowd) return s.id && s.node.doubt !== null ? { ...common, k: `mw|${s.id}|${s.node.key}`, s: s.board.length - 2, b: s.board, p: s.names[s.node.p], n: s.title } : null;
-  return s.link ? { ...common, k: `${s.link.id}|${s.link.steps.join(".")}`, s: s.board.length - 2, b: s.board, p: s.names[s.view.player], n: s.title } : null;
+  return s.link ? { ...common, ...(s.link.charts && { sa: s.link.charts }), k: `${s.link.id}|${s.link.steps.join(".")}`, s: s.board.length - 2, b: s.board, p: s.names[s.view.player], n: s.title } : null;
 }
 export const fromDecision = (d) => {
   const a = attempt(d, top(d.freq));
@@ -566,7 +566,7 @@ export async function studyLink(s, c) {
   if (s.pre) return { mode: "preflop", line: s.line, players: s.players, stack: s.stack, ...(c !== undefined && c !== null && { k: CLASS[c] }) };
   if (s.crowd) return s.id ? { mode: "multi", id: s.id, at: s.node.key, ...(c !== undefined && c !== null && { hand: CLASS[c] }) } : null;
   const steps = (x) => (s.wait ? [...x, s.wait.i] : x);
-  if (s.link) return { mode: "flops", id: s.link.id, steps: steps(s.link.steps), ...(c !== undefined && c !== null && { combo: c }) };
+  if (s.link) return { mode: "flops", id: s.link.id, steps: steps(s.link.steps), ...(s.link.charts && { charts: s.link.charts }), ...(c !== undefined && c !== null && { combo: c }) };
   const t = await s.tree().catch(() => null);
   if (!t || t.stored.size || t.board.length < 4) return null;
   return { mode: "solver", board: t.board, pot: t.start.pot, stacks: t.start.stacks, ranges: t.start.reach.map((r) => Array.from(r)), names: s.names, title: s.title, rake: t.rake, sizes: t.sizes, hint: t.hint, rare: t.began, solve: true, steps: steps(s.steps), ...(c !== undefined && c !== null && { combo: c }) };

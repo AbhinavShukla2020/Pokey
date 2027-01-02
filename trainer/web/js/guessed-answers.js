@@ -3,7 +3,7 @@
 // right; and turns and rivers after it were graded on ranges built from it. They stay stored, but count for nothing.
 // The same goes for answers from Practice on streets that were graded once and are not any more (DOUBT in multiway-lib.js).
 // And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for turns and rivers graded before LATE_LINE.
-import { lateShut, lateVotes, otherSize, severalIn, usualRaise, tsolverPre } from "./trust.js";
+import { lateCharts, lateShut, lateVotes, partOf, otherSize, severalIn, usualRaise, tsolverPre } from "./trust.js";
 import { mayDeal, recordOf, threeBetOf } from "./bb-exact.js";
 import { chartHere } from "./tsolver.js";
 import { outrun, unplayed } from "./close-opens.js";
@@ -136,7 +136,7 @@ const behind = (a) => (a && !a.s && GRADES[a.g]?.score === 100 && Number.isInteg
 /** Before the flop: an answer that was called right although our own chart does not make that play. */
 const never = (a) => !!a && !a.s && GRADES[a.g]?.score === 100 && counts(a.g) && Number.isInteger(a.a) && unplayed(a, a.a);
 /** An answer on a turn or river with two players, in a part without grades (LATE_PARTS in trust.js), or given before the verdicts that grade it now (`av`, attempt() in model.js). */
-export const lateGone = (a) => a?.s > 1 && !(a.np > 2) && !/^mw/.test(a.k || "") && ((facing, who) => lateShut(a.s, facing, who) || (lateVotes(a.s, facing, who) && !a.av))(faced(a.acts || []), openerOf(a.k));
+export const lateGone = (a) => a?.s > 1 && !(a.np > 2) && !/^mw/.test(a.k || "") && ((facing, who) => lateShut(a.s, facing, who) || (lateVotes(a.s, facing, who) && !(a.av && (!lateCharts(partOf(a.s, facing), who) || a.sa === "tsolver"))))(faced(a.acts || []), openerOf(a.k));
 /** An answer before the flop of a kind that rests on our chart alone, from before those had no grade (bot/eval/PREFLOP-ALONE.md). */
 export const alone = (a) => !!aloneOf(a);
 const sixth = (a) => several(a) || fifth(a);

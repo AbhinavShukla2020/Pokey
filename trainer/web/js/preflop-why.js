@@ -21,6 +21,9 @@ import { tooBig } from "./open-limit.js";
 import { preOpt } from "./seats.js";
 import { doesThere } from "./telling.js";
 
+/** What the other seats do: by the very chart the answer comes from, or the reason would be one of another game. Of our own the chart as it is, without what was measured hand by hand. */
+const others = (line, opt) => (tsolverPre() ? preflop : chartPreflop)(line, opt);
+
 const token = (a) => (isAggro(a) ? (a.allin ? "a" : "r" + a.to) : a.t);
 const foldAt = (pf) => (pf.acts || []).findIndex((a) => a.t === "f");
 export { TELL };
@@ -259,7 +262,7 @@ function better(a, b, suited, at, of) {
 }
 /** By the charts themselves: seats are compared with each other, and only some were measured hand by hand. */
 async function playShare(line, opt) {
-  const pf = await chartPreflop(line, opt);
+  const pf = await others(line, opt);
   const f = foldAt(pf);
   return pf.over || !pf.known || f < 0 ? null : 1 - preflopMix(pf).mix[f];
 }
@@ -272,7 +275,7 @@ async function raiseInto(d, i, opt, check, foldsOnly) {
   let [adds, went] = [0, 0]; // what whoever goes on has to put in
   const on = new Map(); // what goes on first, whoever holds it
   for (let go = 0; go < 12; go++) {
-    const pf = await chartPreflop(line, opt);
+    const pf = await others(line, opt);
     if (pf.over || pf.seat === me) break;
     const f = foldAt(pf);
     if (f < 0 || !pf.known || !pf.grid?.some(Boolean)) return null; // never trained: silence, not "folds 0%"

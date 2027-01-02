@@ -5,6 +5,7 @@
 //   readyTold()                 is it known yet which there are?
 //   readyFor(list, id)          those of one drill
 //   readyStreets(x)             -> the streets a hand needs, the turn first. Fails with `missing: true` when the file cannot be had
+//   leadTo(l, cards, steps)     -> which of these hands stand in the streets of a decision, in whatever suits
 //   give(tree, streets, perm)   puts them into a tree of the flop, in other suits (perm of flop-pool.js between())
 //   turned(perm, x)             {steps, c} in those suits
 //   nameOf(line, cards, path, hand)   one name for the same hand in any suits: cards of the board in order, path: actions
@@ -391,9 +392,11 @@ export const readStreet = (x) => ({ steps: steps_(x.k), ...openStreet(x) });
 const steps_ = (s) => s.split(".").map((x) => (/^\d+$/.test(x) ? +x : x));
 const KIND = ["fold", "check", "call", "raise"];
 /** {flops: [id], drills: [id], hands: [[drills, flop, seat, steps, combo, 1 hard + 2 plain + 4 * kind of play + 16 easy (every simple player is right: there so that its kind of hand has more than one right answer) + 32 rare (most of its kind play otherwise at this decision, and that is wrong with it), file, streets, name, for the drill "How much?" which size is right: 0 smallest, 1, 2 biggest]]} */
+// Files with streets from other charts are named beside the list, {file: charts}: a file has one kind only. A hand then says `charts` before its file is loaded.
+const chartsText = (l) => ((o) => (Object.keys(o).length ? `,"charts":${JSON.stringify(o)}` : ""))(Object.fromEntries(l.filter((x) => x.charts).map((x) => [x.n, x.charts])));
 export function listText(l) {
   const [flops, drills] = [[...new Set(l.map((x) => x.f))], [...new Set(l.flatMap((x) => x.ids))]];
-  return `{"flops":${JSON.stringify(flops)},"drills":${JSON.stringify(drills)},"hands":[\n${l.map((x) => JSON.stringify([x.ids.map((d) => drills.indexOf(d)), flops.indexOf(x.f), x.p, x.steps.join("."), x.c, (x.hard ? 1 : 0) + (x.plain ? 2 : 0) + 4 * KIND.indexOf(x.best) + (x.easy ? 16 : 0) + (x.rare ? 32 : 0), x.n, x.at, x.name, ...(x.slot === undefined ? [] : [x.slot])])).join(",\n")}\n]}\n`;
+  return `{"flops":${JSON.stringify(flops)},"drills":${JSON.stringify(drills)},"hands":[\n${l.map((x) => JSON.stringify([x.ids.map((d) => drills.indexOf(d)), flops.indexOf(x.f), x.p, x.steps.join("."), x.c, (x.hard ? 1 : 0) + (x.plain ? 2 : 0) + 4 * KIND.indexOf(x.best) + (x.easy ? 16 : 0) + (x.rare ? 32 : 0), x.n, x.at, x.name, ...(x.slot === undefined ? [] : [x.slot])])).join(",\n")}\n]${chartsText(l)}}\n`;
 }
 /**
  * The same list said shorter, for the hosted copy: thousands of hands have to be there before the first one is dealt. {flops, lines: [the pot of each flop, as in a name], drills, sets: [drills that go together],
@@ -410,7 +413,7 @@ export function shortList(l) {
     if (!rows.has(key)) rows.set(key, []);
     rows.get(key).push(x.c, no(sets, JSON.stringify(x.ids.map((d) => no(drills, d)))), marksOf(x));
   }
-  return `{"flops":${JSON.stringify(flops)},"lines":${JSON.stringify(lines)},"drills":${JSON.stringify(drills)},"sets":[${sets.join()}],"rows":[\n${[...rows].map(([k, v]) => `${k.slice(0, -1)},${v.join()}]`).join(",\n")}\n]}\n`;
+  return `{"flops":${JSON.stringify(flops)},"lines":${JSON.stringify(lines)},"drills":${JSON.stringify(drills)},"sets":[${sets.join()}],"rows":[\n${[...rows].map(([k, v]) => `${k.slice(0, -1)},${v.join()}]`).join(",\n")}\n]${chartsText(l)}}\n`;
 }
 /** A hand of the short list: its name is made when it is first asked for. What the board can be turned into is the same for all hands of a decision. */
 class Listed {
@@ -434,7 +437,7 @@ class Listed {
 const high = (l) => [...l].sort((a, b) => b - a).map(two).join("");
 const marksOf = (x) => (x.hard ? 1 : 0) + (x.plain ? 2 : 0) + 4 * KIND.indexOf(x.best) + (x.easy ? 16 : 0) + (x.rare ? 32 : 0) + (x.slot === undefined ? 0 : 64 * (x.slot + 1));
 const marks = (k) => ({ hard: !!(k & 1), plain: !!(k & 2), best: KIND[(k >> 2) & 3], ...(k & 16 && { easy: true }), ...(k & 32 && { rare: true }), ...(k >> 6 && { slot: (k >> 6) - 1 }) });
-export const openList = (j) => (j.rows ? openRows(j) : openLong(j));
+export const openList = (j) => { const l = j.rows ? openRows(j) : openLong(j); if (j.charts) for (const x of l) if (j.charts[x.n]) x.charts = j.charts[x.n]; return l; };
 const openRows = (j) => j.rows.flatMap(([f, p, s, n, at, ...l]) => {
   const of = { line: j.lines[f] };
   const steps = steps_(s);
@@ -452,6 +455,9 @@ let files;
 const ids = new Set();
 export const readyIds = () => ids;
 let told = false;
+let lost = false;
+/** Could the list not be had the last time it was asked for? */
+export const readyLost = () => lost;
 /** Has it been said which hands there are? Not before the list has come, or has failed. */
 export const readyTold = () => told;
 export const readyList = () => (list ??= get(kit() || "data/late/index.json").then((j) => {
@@ -459,9 +465,11 @@ export const readyList = () => (list ??= get(kit() || "data/late/index.json").th
   const l = openList(j);
   for (const x of l) x.ids.forEach((d) => ids.add(d));
   told = true;
+  lost = false;
   return l;
 }).catch((e) => {
-  if (e.message !== "missing") list = undefined; // no connection: asked again with the next hand
+  lost = e.message !== "missing";
+  if (lost) list = undefined; // no connection: asked again with the next hand
   told = true;
   return [];
 }));
@@ -483,17 +491,32 @@ export async function readyStreets(x) {
 const card = (p, s) => (typeof s === "string" ? name(swap(p, parse(s)[0])) : s);
 const hold = (p, c) => combo(swap(p, COMBOS[c][0]), swap(p, COMBOS[c][1]));
 export const turned = (p, x) => ({ steps: x.steps.map((s) => card(p, s)), c: hold(p, x.c) });
+const sorted = (l) => [...l].sort((a, b) => a - b).join();
+/**
+ * Hands of the list whose streets lead to the decision `steps` on this flop (three cards), those of the decision itself first, then those asked before it, the nearest first: [{x, p: the suits (see give), own: that very decision?}].
+ * `l`: hands of this pot. The last of their streets is the one the decision is on, or one on the way to it.
+ */
+export function leadTo(l, flop, steps) {
+  const path = steps.map(String);
+  const out = [];
+  for (const x of l) {
+    if (x.steps.length > steps.length || x.steps.some((s, i) => typeof s !== typeof steps[i] || (typeof s === "number" && s !== steps[i]))) continue;
+    const own = parse(x.f.split("-").at(-1));
+    const p = PERMS.find((q) => sorted(own.map((c) => swap(q, c))) === sorted(flop) && x.steps.every((s, i) => card(q, s) === steps[i]));
+    if (p) out.push({ x, p, own: x.steps.length === path.length });
+  }
+  return out.sort((a, b) => b.x.steps.length - a.x.steps.length);
+}
 export function give(tree, streets, p) {
   tree.given ??= new Map();
+  // Solved from other charts than the tree is: never mixed (late-tree.js has the tree for it).
+  if (streets.some((g) => g.charts !== tree.lateCharts)) throw new Error("a street from other charts belongs into a tree of its own");
   for (const { steps, ...g } of streets) {
     const key = steps.map((s) => card(p, s)).join(".");
     // One that is there already stays: two hands of one street may each bring other parts of it.
-    let old = tree.given.get(key);
-    // Solved from the charts of somebody else (`charts`): nothing of the two is mixed. The one that comes now takes the place of the other, with all that followed from it.
-    if (old && old.charts !== g.charts) {
-      for (const m of [tree.given, tree.cache]) for (const k of [...m.keys()]) if (k === key || k.startsWith(`${key}.`)) m.delete(k);
-      old = undefined;
-    }
+    const old = tree.given.get(key);
+    // What was solved here before it came gives way, with all behind it: else the numbers would depend on what was looked at first.
+    if (!old && tree.cache.has(key)) for (const k of [...tree.cache.keys()]) if (k === key || k.startsWith(`${key}.`)) tree.cache.delete(k);
     const mine = g.nodes.map((n) => ({ ...n, hands: new Map([...n.hands].map(([c, h]) => [hold(p, c), h])), ...(n.why && { why: new Map([...n.why].map(([c, l]) => [hold(p, c), l.map((a) => ({ ...a, by: Object.fromEntries(Object.entries(a.by).map(([r, m]) => [r, new Map([...m].map(([x, v]) => [hold(p, x), v]))])) }))])) }) }));
     // What another hand of the same street brings along is kept, also where the street itself is there already and has been read.
     for (const n of mine) if (n.why) for (const o of [old?.nodes.find((q) => q.s.join() === n.s.join()), tree.cache.get([key, ...n.s].join("."))]) if (o) o.why = new Map([...(o.why || []), ...n.why]);

@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { install, nested, stopWorkers } from "./test/core/shim.mjs";
-import { batchStreets, foreignStreets } from "./foreign.mjs";
+import { CHARTS, batchStreets, foreignStreets } from "./foreign.mjs";
 
 const replace = process.argv[6] === "replace" || process.argv[5] === "replace";
 const [, , job, a, b, c3] = process.argv.filter((x) => x !== "replace");
@@ -19,7 +19,7 @@ globalThis.pokeyLate ??= "on"; // what may be graded is asked of PASSED, and of 
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 install({ library: "bare" });
 nested.cores = 2;
-const [D, T, R, P, C, H] = await Promise.all(["drills", "tree", "late-ready", "flop-pool", "cards", "habits"].map((f) => import(`./web/js/${f}.js`)));
+const [D, T, R, P, C, A] = await Promise.all(["drills", "tree", "late-ready", "flop-pool", "cards", "late-tree"].map((f) => import(`./web/js/${f}.js`)));
 await D.flopsIn;
 /** As in late-pack.mjs: each play on the way there has to be this usual. */
 const WAY = 0.07;
@@ -43,9 +43,10 @@ async function pick(dir, work, most) {
     if (!rec.streets) continue;
     const batch = !!rec.hands;
     globalThis.pokeyLate = batch ? "agreed" : "on"; // a batch says itself which plays may have a grade
-    const entry = D.flops().find((e) => e.id === (batch ? rec.flop : `${rec.pot}-${rec.flop}`));
+    const ours = D.flops().find((e) => e.id === (batch ? rec.flop : `${rec.pot}-${rec.flop}`));
+    const entry = ours && { ...ours, lateCharts: CHARTS };
     if (!entry) { console.log(`${file}: we have no such flop, left out`); continue; }
-    const tree = await T.openFlop(entry.id);
+    const tree = A.ownTree(await T.openFlop(entry.id), CHARTS);
     tree.cache.clear();
     tree.given = tree.beside = undefined;
     const acts = Object.fromEntries([...tree.stored.values()].map((s) => [s.s.join("."), s.acts]));
@@ -53,7 +54,6 @@ async function pick(dir, work, most) {
     try { made = batch ? { streets: batchStreets(rec, R, acts) } : foreignStreets(rec, R, acts); } catch (e) { console.log(`${file}: left out, ${e.message}`); continue; }
     R.give(tree, made.streets.map(R.readStreet), [0, 1, 2, 3]);
     const hands = [];
-    const lost = { "not dealt by the app's own rules": 0, "behind a rare play": 0 };
     const asked = batch && Map.groupBy(rec.hands, (h) => h.k);
     for (const x of made.streets) {
       const root = R.readStreet(x).steps;
@@ -68,8 +68,7 @@ async function pick(dir, work, most) {
             if (!asked && n >= most) break;
             if (asked ? !asked.get(q.steps.join(".")).some((y) => y.c === h.c) : kinds.has(C.CLASS[h.c])) continue;
             const d = await D.lateDeal(entry, q.steps, h.c, h.ids[0]);
-            const no = !d || d.view.solvedAs ? "not dealt by the app's own rules" : d.trail.some((y) => y.a && y.mix < WAY) ? "behind a rare play" : null;
-            if (no) { lost[no]++; continue; }
+            if (!d || d.view.solvedAs || (d.view.rare ?? 1) < WAY || d.trail.some((y) => y.a && y.mix < WAY)) continue;
             kinds.add(C.CLASS[h.c]);
             n++;
             hands.push({ p, steps: q.steps, c: h.c, ids: h.ids, hard: h.look.hard, plain: h.look.plain, best: h.look.best, seems: h.look.say[0].kind, at,
@@ -79,8 +78,16 @@ async function pick(dir, work, most) {
       }
     }
     out.push({ id: rec.id ?? entry.id, f: entry.id, streets: made.streets, hands });
-    const rest = batch ? rec.hands.length - hands.length - Object.values(lost).reduce((y, z) => y + z, 0) : 0;
-    console.log(`${file}: ${hands.length} hands${batch ? ` of ${rec.hands.length}` : ""} at ${new Set(hands.map((h) => `${h.p}${h.steps}`)).size} decisions${batch ? `; ${rest} fit no drill, ${Object.entries(lost).map(([k, v]) => `${v} ${k}`).join(", ")}` : ""}`);
+    console.log(`${file}: ${hands.length} hands${batch ? ` of ${rec.hands.length}` : ""} at ${new Set(hands.map((h) => `${h.p}${h.steps}`)).size} decisions`);
+    // Why the others named by the batch are not among them: accuracy before theme.
+    const why = {};
+    const got = new Set(hands.map((h) => `${h.steps.join(".")} ${h.c}`));
+    if (batch) for (const h of rec.hands) if (!got.has(`${h.k} ${h.c}`)) {
+      const r = await D.lateRules(entry, h.k.split(".").map((s) => (/^\d+$/.test(s) ? +s : s)), h.c, drills, WAY);
+      const say = [...r.accuracy.map((y) => `accuracy: ${y}`), ...r.theme.map((y) => `theme: ${y}`)].join("; ") || "unknown";
+      why[say] = (why[say] || 0) + 1;
+    }
+    for (const [k, n] of Object.entries(why)) console.log(`   ${n} left out, ${k}`);
     tree.cache.clear();
     tree.given = undefined;
   }
@@ -124,7 +131,7 @@ function write(work, passed, web, replace) {
     const at = Object.fromEntries(need.map((i, k) => [i, now.length + k]));
     now.push(...rows);
     size += more;
-    for (const h of good) own.push({ ...h, f: x.f, n, at: h.at.map((i) => at[i]) });
+    for (const h of good) own.push({ ...h, f: x.f, charts: CHARTS, n, at: h.at.map((i) => at[i]) });
   }
   if (now.length) texts.set(n, now);
   for (const [i, l] of texts) fs.writeFileSync(path.join(dir, `${i}.json`), `[\n${l.join(",\n")}\n]\n`, { flag: "wx" });

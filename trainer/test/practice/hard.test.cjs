@@ -118,8 +118,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await e.set("hardness", "hard");
   await e.evaluate(() => import("/js/drills.js").then(async (m) => {
     const d = m.drill("open");
+    // Every open there is, as if it had been had: what chooses by TSolver's chart goes through them one by one.
+    const { className } = await import("/js/cards.js");
+    const had = ["", "f", "f f", "f f f"].flatMap((l) => Array.from({ length: 169 }, (_, k) => `pf|${l}:${className(k)}`));
     const make = d.make;
-    d.make = (o) => (o.hard ? make({ ...o, avoid: { has: () => true, add() {}, [Symbol.iterator]: function* () {} } }) : make(o));
+    d.make = (o) => (o.hard ? make({ ...o, avoid: { has: () => true, add() {}, [Symbol.iterator]: () => had[Symbol.iterator]() } }) : make(o));
   }));
   await e.go({ drill: "open" });
   await e.waitForSelector(".pr-stage >> text=No more hard hands for now");
@@ -134,8 +137,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const r = await open(null, true); // the big blind asks about two hands now and then as well
   await r.set("hardness", "hard");
   await r.go({ drill: "bb-defend" });
-  let told = 0;
-  for (let i = 0; i < 16; i++) {
+  let [told, asked] = [0, 0];
+  for (; asked < 70 && !told; asked++) { // about one in twelve by TSolver's chart
     await r.waitForSelector(".act");
     if (await r.$(".pr-turned")) ok(false, "no word on the other spot before the answer");
     await r.keyboard.press("1");
@@ -148,7 +151,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await r.keyboard.press("Space");
     await r.waitForFunction(() => !document.querySelector(".pr-next"));
   }
-  ok(told > 1, `${told} of 16 hands in the big blind had such a sentence`);
+  ok(told > 0, `one of ${asked} hands in the big blind had such a sentence`);
   ok(!r.errs.length, "no errors " + r.errs.slice(0, 2));
   await r.context().close();
 

@@ -8,9 +8,10 @@ import { noLonger } from "./guessed-answers.js";
 import { attempt } from "./model.js";
 import { preflop } from "./engine.js";
 import { lookOf } from "./habits.js";
-import { SURE, drillShut } from "./trust.js";
+import { SURE, drillPart, drillShut, lateCharts } from "./trust.js";
+import { ownTree } from "./late-tree.js";
 import { json } from "./files.js";
-import { NEWER } from "./menu.js";
+import { NEWER, openerOf } from "./menu.js";
 
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 /** A street of the ten: the drills of it that may be dealt; while none of a turn may (LATE_PARTS in trust.js) a flop takes its place, and a hand before the flop that of a river: the graded flops are nearly all button against big blind. */
@@ -25,9 +26,11 @@ export const MAKE = {
   late: dealt(Array.from({ length: LENGTH }, (_, i) => (i % 2 ? "river" : "turn"))), hard: dealt(["pre", "flop", "flop", "turn", "flop", "pre", "flop", "river", "flop", "flop"]),
 };
 
+/** Whose charts the turns and rivers of a drill are solved from in this pot, where only those have grades (LATE_OPENERS in trust.js). Both players find the same street by it, so the code of a hand need not say it. */
+const chartsOf = (id, key) => (lateCharts(drillPart(id), openerOf(key)) ? "tsolver" : undefined);
 /** May a decision be one of the ten? Only what Practice may grade for sure (trust.js), whatever the player has turned on; no hand of an estimate, a rare line or more than two players after the flop. */
 export function fits(d) {
-  if (!d || d.kind === "question" || d.proxy || d.rough || !SURE.has(d.drill) || (d.street && !(d.entry && inLibrary(d.entry)))) return false;
+  if (!d || d.kind === "question" || d.proxy || d.rough || !SURE.has(d.drill) || (d.entry?.lateCharts && d.entry.lateCharts !== chartsOf(d.drill, d.key)) || (d.street && !(d.entry && inLibrary(d.entry)))) return false;
   const a = attempt(d, 0, { sm: 1 });
   return isSure(a) && !noLonger(a) && !a.hint && isFair(d);
 }
@@ -90,8 +93,9 @@ export async function openHand(x, { signal, streets } = {}) {
   try {
     const entry = id !== "pf" && (await flopOf(id));
     if (entry && !inLibrary(entry)) return null; // not among the stored ones here: it would have to be solved anew, and might come out otherwise
-    if (entry && streets) give(await openBook(entry), streets, [0, 1, 2, 3]);
-    d = await replay({ ...x, s: id === "pf" ? 0 : 1, ...(x.r > 0 && { acts: ["f", "r" + x.r] }) }, { signal });
+    const sa = chartsOf(x.d, x.k);
+    if (entry && streets) give(ownTree(await openBook(entry), sa), streets, [0, 1, 2, 3]);
+    d = await replay({ ...x, s: id === "pf" ? 0 : 1, ...(sa && { sa }), ...(x.r > 0 && { acts: ["f", "r" + x.r] }) }, { signal });
   } catch (e) {
     if (!signal?.aborted && !e.newer && (e.offLine || LOST.test(e.message))) return null;
     throw e;

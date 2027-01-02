@@ -7,7 +7,7 @@ import { compare, stop } from "./late-short.mjs";
 import { load } from "../tutor/app.mjs";
 import { askedText, usesOf } from "../../pack.mjs";
 import { batchStreets, foreignStreets } from "../../foreign.mjs";
-const [D, C, R, F, M, B] = await Promise.all(["drills", "cards", "late-ready", "flop-pool", "model", "because"].map((f) => load(`${f}.js`)));
+const [D, C, R, F, M, B, A] = await Promise.all(["drills", "cards", "late-ready", "flop-pool", "model", "because", "late-tree"].map((f) => load(`${f}.js`)));
 after(stop);
 const data = (f) => JSON.parse(fs.readFileSync(new URL(`../../web/data/late/${f}.json`, import.meta.url), "utf8"));
 const list = R.openList(data("index"));
@@ -104,17 +104,20 @@ test("a street of another solver comes with ranges of its own, whole, and a hand
   const full = R.readStreet(json(x1));
   assert.ok(back.reach && full.reach && JSON.stringify(back.seldom) === JSON.stringify(full.seldom));
   for (const q of [0, 1]) for (const [c, w] of own[q]) assert.ok(Math.abs(back.reach[q][c] - w) < 1e-5 && full.reach[q][c] === back.reach[q][c]);
-  clear(tree);
-  R.give(tree, [back], [0, 1, 2, 3]);
+  assert.throws(() => R.give(tree, [back], [0, 1, 2, 3]), /tree of its own/);
+  const theirs = A.ownTree(tree, "tsolver");
+  R.give(theirs, [back], [0, 1, 2, 3]);
   const only = own[p].map(([c]) => c).find((c) => ours[p][c] < 1e-4 && open.nodes.find((n) => n.s.join(".") === rel).hands.has(c));
   for (const c of [x.c, ...(only === undefined ? [] : [only])]) {
     const e = D.flops().find((y) => y.id === x.f);
-    const d = await D.replay({ k: `${x.f}|${x.steps.join(".")}`, c: [...C.COMBOS[c]], p: M.seatsOf(e)[e.seats[x.p]], d: x.ids[0] });
+    const d = await D.replay({ k: `${x.f}|${x.steps.join(".")}`, c: [...C.COMBOS[c]], p: M.seatsOf(e)[e.seats[x.p]], d: x.ids[0], sa: "tsolver" });
+    assert.ok(d.tree === theirs && d.view.charts === "tsolver" && !tree.given?.size && M.attempt(d, 0).sa === "tsolver");
     assert.ok(!d.view.solvedAs && !d.proxy, "read, not solved");
     assert.ok(Math.abs(d.view.reach[1 - p].reduce((y, w) => y + w, 0) - own[1 - p].reduce((y, [q, w]) => y + w * (rel === "0" ? open.nodes[0].hands.get(q)?.freq[0] ?? 0 : 1), 0)) < 0.5);
   }
   assert.throws(() => foreignStreets({ ...rec, streets: [first, { ...street, way: ["b1.99", ...street.way.slice(1)] }] }, R, acts), /no play there|our flop has no/);
   clear(tree);
+  clear(theirs);
 });
 test("a file with turns and rivers of one flop, each with its way in places and its verdicts, comes the same; a wrong place or a missing turn is refused", async () => {
   const x = list.find((y) => /^btn-bb-/.test(y.f) && y.at.length === 2);

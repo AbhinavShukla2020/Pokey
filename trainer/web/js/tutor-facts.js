@@ -1,7 +1,7 @@
 // What the tutor knows: exact facts about a decision, and tools that ask the real solver.
 // No page elements here, so it can be tested on its own.
-import { CHART_FACT, byChart, chartSay } from "./tsolver.js";
 import { seen } from "./because.js";
+import { CHART_FACT, byChart, chartSay } from "./tsolver.js";
 import { mixSaid, nearly, openOf, openSay, turnedSay } from "./close-opens.js";
 import { PLAYERS } from "./low-players.js";
 import { HONEST, never } from "./honest.js";
@@ -592,6 +592,7 @@ export async function treeOf(d) {
   const [id, steps] = String(d.key || "").split("|");
   const { libraryIndex, openFlop } = await import("./tree.js");
   if (!(await libraryIndex()).some((x) => x.id === id)) throw new Error("This spot is not in the stored library, so what follows cannot be looked up.");
+  if (d.view?.charts) throw new Error("What follows here is from other charts than the stored flops, and is no longer open.");
   return { tree: await openFlop(id), steps: (steps || "").split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s)) };
 }
 

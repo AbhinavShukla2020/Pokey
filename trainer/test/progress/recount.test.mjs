@@ -27,7 +27,9 @@ for (const n of WHO) {
     const old = G.guessedIn(sessions, 5);
     const graded = sessions.flatMap((s) => s.hands).filter((a) => M.GRADES[a.g] && M.counts(a.g));
     assert.ok(c.n > 0.3 * c.of && c.n < c.of, `${c.n} of ${c.of}`);
-    assert.equal(c.of, graded.filter((a) => !old(a)).length);
+    assert.equal(c.of, graded.filter((a) => a.s && !old(a)).length, "those before the flop have a note of their own: switched()");
+    const s = R.switched(sessions);
+    assert.ok(s.n <= s.of && s.of > 0);
     assert.equal(L.flatten(sessions).filter((a) => a.s > 1 && !/^mw/.test(a.k)).length, 0, "no turn or river of two players counts");
     assert.ok(x.analysis.hands >= c.of - c.n && x.analysis.gone >= c.n);
     assert.match(L.analysisFacts(x.analysis).join("\n"), /count for nothing: the app took the grades of such spots back/, "the tutor knows it");
@@ -109,13 +111,13 @@ test("a copy saved before the update and read in after it holds everything, and 
 
 test("which ones: the note asks the switches, and says no more than that earlier answers may count again", () => {
   const all = R.takenBack();
-  assert.equal(all, "Turns and rivers against one player, most flops except after a raise from BTN, and before the flop everything but opening the pot and defending the big blind against one raise, at tables of six or more.");
+  assert.equal(all, "Turns and rivers against one player and most flops except after a raise from BTN.");
   globalThis.pokeyLate = { turn: "on", open: "on", facing: "agreed" };
   globalThis.pokeyOpeners = { co: "on", other: "on" };
-  assert.match(R.takenBack(), /^Most rivers facing a bet against one player, flops after a raise from UTG or HJ/);
+  assert.match(R.takenBack(), /^Most rivers facing a bet against one player and flops after a raise from UTG or HJ\.$/);
   globalThis.pokeyLate = "agreed";
   globalThis.pokeyOpeners = "on";
-  assert.match(R.takenBack(), /^Most turns and rivers against one player and before the flop everything but/);
+  assert.match(R.takenBack(), /^Most turns and rivers against one player\.$/);
   delete globalThis.pokeyLate;
   delete globalThis.pokeyOpeners;
 });

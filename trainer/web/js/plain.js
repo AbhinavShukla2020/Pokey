@@ -12,7 +12,7 @@ import { closeness, openOf, openSay, tooClose, turnedSay } from "./close-opens.j
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classOf, className, rank, read, suit } from "./cards.js";
-import { aloneOf, deepSay, fair, gradedOthers, isHint, HINT_SAY, isShut, SHUT_SAY, AGREE_SAY, agreed, voted, byPrice, counts, grade, isAggro, kindOf, lateOpen, mainOf, margin, price, rangesSay, slight, turnDoubt, TURN_SAYS, agreeSay, isLate } from "./model.js";
+import { aloneOf, deepSay, fair, gradedOthers, isHint, HINT_SAY, isShut, shutSay, AGREE_SAY, agreed, voted, byPrice, counts, grade, isAggro, kindOf, lateOpen, mainOf, margin, price, rangesSay, slight, turnDoubt, TURN_SAYS, agreeSay, isLate } from "./model.js";
 import { lookOf } from "./habits.js";
 import { STAY, WORTH, because, helps, rulesFor } from "./because.js";
 import { becausePre, beside, standardMix } from "./preflop-why.js";
@@ -1242,7 +1242,7 @@ function say(d, m, x, o, best, b, did = "", i = -1) {
     case "noise": {
       if (isHint(d)) return join([HINT_SAY, ...(m.need ? [leaning(d, m)] : [`The estimate most often goes for ${ing(best)}.`])]);
       if (isLate(d)) return join([agreeSay(d), `The solver most often goes for ${ing(best)} here.`, d.toCall > 0 ? `${priced(d)}, whatever they hold.` : stand(d, m)]);
-      if (isShut(d)) return join([SHUT_SAY, `It most often goes for ${ing(best)}.`, d.toCall > 0 ? `${priced(d)}, whatever they hold.` : stand(d, m)]);
+      if (isShut(d)) return join([shutSay(d.view), `It most often goes for ${ing(best)}.`, d.toCall > 0 ? `${priced(d)}, whatever they hold.` : stand(d, m)]);
       if (/seldom takes this line/.test(x.lead)) return join(["There is no sure answer here.", ...(m.need ? [`The solver hardly ever plays the hand this way, so what ${o} holds is partly a guess.`, leaning(d, m)] : ["The solver hardly ever plays the hand this way, so it has not worked out well what comes next.", "Take this one as uncertain."])]);
       if (x.lead.startsWith(AGREE_SAY)) return `${AGREE_SAY} The solver most often goes for ${ing(best)} here.`;
       if (turnDoubt(d)) return `${TURN_SAYS} The solver most often goes for ${ing(best)} here.`;
@@ -1822,7 +1822,7 @@ function slipPre(d, i, x, m, wrong) {
   const out = d.acts.findIndex((a) => a.t === "f");
   // Between two ways to play, and not between playing and folding: "on the edge" would take back that the fold is graded wrong.
   const never = k !== "fold" && out >= 0 && ((g) => counts(g) && g.score < 100)(grade(d, out));
-  if (share(top) <= 0.5 && !wrong) return never ? "Our chart plays this hand in more than one way, but a fold is a mistake." : "This hand is on the edge, and our chart plays it more than one way.";
+  if (share(top) <= 0.5 && !wrong) return never ? `${standing(d) ? "The" : "Our"} chart plays this hand in more than one way, but a fold is a mistake.` : `This hand is on the edge, and ${standing(d) ? "the" : "our"} chart plays it more than one way.`;
   if (k === top) return "";
   const o = openOf(d); // the chart plays the hand the other way: no word on how often, and the sentence on the check says the rest
   if (o?.bb && o.turned) return k === "raise" && !wrong ? "We checked a call against a fold here, not a 3-bet." : "";

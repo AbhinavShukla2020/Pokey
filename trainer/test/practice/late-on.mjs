@@ -7,7 +7,7 @@ globalThis.pokeyLate = globalThis.pokeyOpeners = "on";
 globalThis.pokeyAllSpots = true;
 const { load, stop } = await import("../tutor/app.mjs");
 const { rng } = await import("../core/shim.mjs");
-const [D, M, C, R, F] = await Promise.all(["drills", "model", "cards", "late-ready", "flop-pool"].map((f) => load(`${f}.js`)));
+const [D, M, C, R, F, A] = await Promise.all(["drills", "model", "cards", "late-ready", "flop-pool", "late-tree"].map((f) => load(`${f}.js`)));
 const { askedText, usesOf } = await import("../../pack.mjs");
 await D.flopsIn;
 await D.listsIn;
@@ -33,7 +33,8 @@ for (const [k, x] of some.entries()) {
   const ways = [];
   for (const form of [full, hosted]) {
     const entry = by.get(x.f);
-    const tree = await F.openBook(entry);
+    const charts = form(x.n)[x.at[0]].t;
+    const tree = A.ownTree(await F.openBook(entry), charts);
     tree.cache.clear();
     tree.given = tree.beside = undefined;
     R.give(tree, x.at.map((i) => R.readStreet(form(x.n)[i])), [0, 1, 2, 3]);
@@ -41,12 +42,14 @@ for (const [k, x] of some.entries()) {
     const way = [];
     let hand;
     try {
-      const d = await D.replay({ k: `${x.f}|${x.steps.join(".")}`, c: [...C.COMBOS[x.c]].reverse(), p: M.seatsOf(entry)[entry.seats[x.p]], d: x.ids[0] });
+      const d = await D.replay({ k: `${x.f}|${x.steps.join(".")}`, c: [...C.COMBOS[x.c]].reverse(), p: M.seatsOf(entry)[entry.seats[x.p]], d: x.ids[0], ...(charts && { sa: charts }) });
+      if (d.view.charts !== charts) throw new Error("the wrong tree");
       if (d.view.solvedAs) throw new Error("the first decision was solved here");
       hand = D.playOn(d, true);
       for (let go = 0; go < 8 && hand.state.decision; go++) {
         const now = hand.state.decision;
         if (now.view.bare || [...now.view.hands.values()].some((h) => !h.ev.every(Number.isFinite)) || !now.acts.length || !Number.isFinite(M.grade(now, 0).loss ?? 0)) throw new Error(`no values at ${hand.state.steps.join(".")}`);
+        if (now.view.charts !== charts) throw new Error("the wrong tree");
         way.push({ s: now.street, k: hand.state.steps.join("."), f: now.freq.map((v) => +v.toFixed(3)), e: now.ev.map((v) => +v.toFixed(2)), live: !!now.view.solvedAs || now.street > d.street });
         const order = now.freq.map((v, i) => [now.acts[i].t === "f" ? -1 : v, i]).sort((a, b) => b[0] - a[0]);
         const s = await hand.act(order[0][1]);

@@ -115,10 +115,10 @@ export const BLIND_THREES = "off";
 export const threesOn = () => (globalThis.pokeyThrees ?? BLIND_THREES) === "on";
 
 /**
- * TSolver's chart as the standard before the flop (tsolver.js, bot/eval/TSOLVER-STANDARD.md), decided by the player this app is made for, and not by a test. Off: nothing differs from before.
+ * TSolver's chart as the standard before the flop (tsolver.js, bot/eval/TSOLVER-STANDARD.md), decided by the player this app is made for, and not by a test. Off: our own chart has the say again.
  * On: first in before the small blind, the button and the big blind against one raise to 2.5 bb, and the opener against a 3-bet of these two, are graded by that chart; everything else before the flop has no grade. Tests set `pokeyTsolver`.
  */
-export const TSOLVER_PRE = "off";
+export const TSOLVER_PRE = "on";
 export const tsolverPre = () => (globalThis.pokeyTsolver ?? TSOLVER_PRE) === "on";
 /** Is it a decision that this chart grades? `line` as in sureLine(). */
 export function standardLine(line, n = 6, stack = 100) {

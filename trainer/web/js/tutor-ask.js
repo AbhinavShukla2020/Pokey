@@ -19,7 +19,7 @@
 import { seen } from "./because.js";
 import { h, fill, toast, uid, bb } from "./util.js";
 import { cardRow, toldActs } from "./table.js";
-import { actColor, actLabel, betterThan, counts, grade, isAggro, kindOf, labelOf, toDo, markOf, readAct, toneOf, STREETS, attempt, isHint, mainOf, preKey, readPreKey, seatsOf } from "./model.js";
+import { actColor, actLabel, betterThan, counts, grade, isAggro, kindOf, labelOf, toDo, markOf, readAct, toneOf, STREETS, aheadOf, attempt, isHint, mainOf, preKey, readPreKey, seatsOf } from "./model.js";
 import { why, hint } from "./why.js";
 import { textOf } from "./reasons.js";
 import { answered, costWords, exactWords, gradeOf, labels, pack, reasonBlock, reasonOf, restWords, roughLine, sound, spotSay, story, thin, told } from "./tutor-spotcard.js";
@@ -590,7 +590,7 @@ const TWISTS = ["size", "suit", "kicker"];
 const seatOf = (d) => d.seats[d.hero.seat].name;
 const foeOf = (d) => d.seats.find((s, i) => !s.folded && i !== d.hero.seat)?.name || "the other player";
 const does = (who, a, pot) => (a.t === "x" ? `${who} checks` : a.t === "c" ? `${who} calls` : a.t === "f" ? `${who} folds` : a.allin ? `${who} goes all-in` : a.t === "b" ? `${who} bets ${bb(a.to)} bb` : `${who} raises to ${bb(a.to)} bb`);
-const again = (d, over) => ({ k: d.key, c: d.hero.cards, p: seatOf(d), d: d.street ? "full-hand" : d.drill, ...over });
+const again = (d, over) => ({ k: d.key, c: d.hero.cards, p: seatOf(d), d: d.street ? "full-hand" : d.drill, ...(aheadOf(d) && { sa: aheadOf(d) }), ...over });
 const top = (mix, ok) => mix.reduce((m, x, i) => (ok(i) && (m < 0 || x > mix[m]) ? i : m), -1);
 const shuffled = (l, random) => l.map((x) => [random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
 

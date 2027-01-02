@@ -39,13 +39,15 @@ export async function text() {
 // fold, up: how often each of the 169 hands folds and raises, in 1 of 100000. sure: 1 for the hands whose answer is not in doubt, 2 where the two plays were measured to be close.
 // measured: the hands whose play to learn is not the chart's own, by class (close-opens.js).
 import { turnedRow } from "./close-opens.js";
+import { tsolverPre } from "./trust.js";
 
 export const FIRST = [
 ${out.map((x) => `  ${JSON.stringify(x)},\n`).join("")}];
 
 /** The chart as the solver hands it over. Nobody still to act has done anything yet, so they hold every hand; who has folded is out. */
 export function chartOf({ pf, fold, up }) {
-  const chart = up.map((x, k) => [Math.fround(fold[k] / 1e5), Math.fround(x / 1e5)]);
+  const as = tsolverPre() ? (x) => x : Math.fround; // our solver's numbers are rounded to 32 bits, those of TSolver's chart are not
+  const chart = up.map((x, k) => [as(fold[k] / 1e5), as(x / 1e5)]);
   return { ...pf, chart, grid: chart.map((q, k) => (pf.measured?.[k] ? turnedRow(pf.measured[k], pf.acts) : q)), seats: pf.seats.map((s) => ({ ...s, reach: new Float32Array(169).fill(1) })) };
 }
 `;
