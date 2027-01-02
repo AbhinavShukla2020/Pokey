@@ -344,12 +344,14 @@ const onlyFolded = (s) => s.seats > 6 && bigNow() === false;
 /** How much more a look-alike counts that is one because the same hand is the other way round from another seat or against another raise, or that some simple player gets wrong. */
 const TURNED = 5;
 const fitsLine = (plan, line) => plan.length === line.length && plan.every((t, i) => (t === R ? line[i][0] === "r" : t === line[i]));
+/** Does our own measured value have another play ahead of the one the chart makes most? Then there is no play to learn, and the hand is not asked. */
+const overtaken = (d) => !!grade(d, mainPlay(d), { simple: true }).behind;
 /** Every question of the sure spots at a table of n (pre-sheet.js). */
 export const bookOfPre = (n) => sheetOf(n, linesOf(n).filter((l) => sureLine(l.line, { n })), async (line, k) => {
   const pf = await openingChart(line, preOpt(100, n));
   if (pf.over || !pf.known || !pf.grid || disorder(pf) > ROUGH || pf.seats[pf.seat].reach[k] < 0.03 || outOfOrder(pf, k) !== null) return null;
   const d = await preflopSpot(pf, line, 100, COMBOS[classCombos(k)[0]]);
-  return d && !doubtful(d) && mayDeal(d) ? d : null;
+  return d && !doubtful(d) && !overtaken(d) && mayDeal(d) ? d : null;
 }, `${store.get("meta", "settings")?.opens || ""}`);
 /** Deals fewer hands that came up lately with the same answer, from another seat or against another raise: there is nothing new in them. More of those where it turns: the pair is
  * what teaches that seat and price decide. (page, k) -> a weight. */
@@ -510,7 +512,7 @@ async function preflopDeal(what, opt) {
     if (seek && d && !fitsAim(aim, lookOf(d))) continue; // what the answers are worth is known only now
     if (d) withLook(d, opt, aim);
     if (d && (page || over)) Object.assign(d, page && { turn: page.turns[k] }, round && { round, before: !!opt.avoid?.has(d.sig) });
-    if (d && ((go > 12 && !only) || !doubtful(d))) return Object.assign(d, { hard: hard[k] }); // nobody learns from an uncertain answer
+    if (d && !overtaken(d) && ((go > 12 && !only) || !doubtful(d))) return Object.assign(d, { hard: hard[k] }); // nobody learns from an uncertain answer
   }
   if (opt.hard && reached) throw spent();
   // A drill may have fewer hands than are kept apart (against a 3-bet there are 34): then those that are longest ago come again, or a run would end there for good.
@@ -1250,6 +1252,8 @@ async function postflopDeal(what, opt) {
     }
   }
   if (opt.hard) throw spent();
+  // Too many hands are kept apart for what this player gets: then only the latest are.
+  if (why !== "hands" && !what.walk && !what.sides && opt.avoid?.size > 20) return postflopDeal(what, { ...opt, avoid: new Set([...opt.avoid].slice(-20)) });
   throw new Error(why === "hands" ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
 }
 
@@ -2203,6 +2207,21 @@ export const cardId = (a) => `${a.k}-${a.s ? cardsText(a.c) : className(classOf(
  * or the same matchup and kind of hand on another board. Falls back to the very same hand.
  */
 export async function similar(a, opt = {}) {
+  if (!opt.week) return likeIt(a, opt);
+  const had = flopsOfWeek();
+  for (let go = 0; go < 3; go++) {
+    const d = await likeIt(a, opt);
+    if (d?.street !== 1 || !(had.get(canon(d.board.slice(0, 3).map(name).join(""))) >= WEEKLY)) return d;
+  }
+  return null;
+}
+const WEEKLY = 3;
+/** How often each flop was answered in the last seven days, all suits as one. With `opt.week` a missed hand does not bring back one that came WEEKLY times: null then, and the miss waits for another day. */
+const flopsOfWeek = () => store.all("sessions").flatMap((s) => s.hands || []).reduce((m, a) => {
+  if (a.s === 1 && a.b?.length > 2 && a.t > Date.now() - 7 * 864e5) ((b) => m.set(b, (m.get(b) || 0) + 1))(canon(a.b.slice(0, 3).map(name).join("")));
+  return m;
+}, new Map());
+async function likeIt(a, opt) {
   const step = narrow();
   if (!step || String(a.k).startsWith("mw|")) return alike(a, opt);
   // In beginner mode a look-alike has to be as clear as the step asks. Where none turns up, the same hand is asked again.
@@ -2736,6 +2755,8 @@ export function profile(sessions, found) {
   const strong = tough.length >= 20 && of(tough) >= 65 && !(score < 88);
   return { hands: all.length, score, ...(guess && { hunch: guess.id }), ...(strong && { strong }), wanted, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? Math.min(began?.level || 1.6, lost ? 2 : 3) : score < 72 ? 1 : score < 88 || lost || leans ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
 }
+/** Is a turn or river of two players dealt at all? */
+export const lateOn = () => DRILLS.some((d) => d.street > 1 && !d.multi);
 /**
  * Shares that new spots after the flop should have at the least, most pressing first: [{ok(drill), share}]. What the
  * results point to, proven or not, since more such spots are how a sign gets proven or cleared; then rivers, where the
@@ -2745,6 +2766,8 @@ export function profile(sessions, found) {
  */
 export function needs(pr) {
   return [
+    // With flops alone nearly every spot is the big blind facing a bet. To bet or not is the other side of the same pot, and goes before what the results ask for: that comes back as missed hands too.
+    ...(lateOn() ? [] : [{ ok: (d) => d.id === "cbet-ip", share: 0.45, floor: true }]),
     ...(pr.wanted || []).map((ids, i) => ({ ok: (d) => ids.includes(d.id), share: i ? 0.15 : ids.includes("river-call") ? 0.4 : 0.3 })),
     { ok: (d) => d.id === "river-call", share: 0.22, floor: true },
     { ok: (d) => d.street === 3, share: 0.35, floor: true },

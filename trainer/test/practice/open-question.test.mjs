@@ -10,7 +10,7 @@ const again = async (mode, q) => {
   O.keepOpen({ mode, ids: [], count: 1 }, q);
   return O.openQuestion(JSON.parse(JSON.stringify(O.openRun(mode))));
 };
-for (const part of [undefined, "big3", "open", "three"]) test(`two hands to compare (${part || "any"}): the same two`, async () => {
+for (const part of [undefined, "big3", "open"]) test(`two hands to compare (${part || "any"}): the same two`, async () => {
   for (let i = 0; i < 5; i++) {
     const q = await W.whichQuestion({ avoid: new Set(), flops: [], part });
     if (!q) return assert.fail("no question");
@@ -18,6 +18,10 @@ for (const part of [undefined, "big3", "open", "three"]) test(`two hands to comp
     assert.ok(back, `${q.title} did not come back`);
     assert.deepEqual([back.title, back.options, back.right], [q.title, q.options, q.right]);
   }
+});
+test("no two hands are compared against a blind's 3-bet while that has no grade", async () => {
+  assert.ok(D.drill("vs-3bet").shut || !(await load("trust.js")).SURE.has("vs-3bet"), "it has a grade again: put three back in the list above");
+  assert.ok(!(await W.whichQuestion({ avoid: new Set(), flops: [], part: "three" })));
 });
 test("two hands to compare on a flop: the same two", async () => {
   for (const id of ["vs-cbet", "cbet-ip"]) {
@@ -29,7 +33,7 @@ test("two hands to compare on a flop: the same two", async () => {
   }
 });
 test("a hand of each drill that practice deals", async () => {
-  for (const id of ["open", "bb-defend", "vs-3bet", "cbet-ip", "vs-cbet"]) for (let i = 0; i < 4; i++) {
+  for (const id of ["open", "bb-defend", "cbet-ip", "vs-cbet"]) for (let i = 0; i < 4; i++) {
     const d = await D.drill(id).make({});
     const back = await again("endless", d);
     assert.ok(back, `${id}: ${d.title} did not come back`);
