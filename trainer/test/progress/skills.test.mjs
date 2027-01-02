@@ -34,10 +34,7 @@ test("preflop situations come from the line, not the name", () => {
   assert.equal(at("pf|f f f"), "open");
   assert.equal(at("pf|f f f r2.5 f", "BB"), "bb");
   for (const k of ["pf|c f f", "pf|r2.5 c f f f"]) assert.equal(all(pre({ k, p: "BB" })).length, 0, "with a limper or a caller in nothing is graded");
-  globalThis.pokeyThrees = "on"; // closed now (BLIND_THREES in trust.js)
-  assert.equal(at("pf|f f f r2.5 f r10"), "vs3bet");
-  delete globalThis.pokeyThrees;
-  for (const k of ["pf|f f f r2.5 f r11 r24", "pf|f f f f", "pf|f f f|60", "pf|f f r2.5", "pf|f f f r4 f"]) assert.equal(all(pre({ k, p: "BB" })).length, 0, "nor where only our chart speaks (bot/eval/PREFLOP-ALONE.md)");
+  for (const k of ["pf|f f f r2.5 f r10", "pf|f f f r2.5 f r11 r24", "pf|f f f f", "pf|f f f|60", "pf|f f r2.5", "pf|f f f r4 f"]) assert.equal(all(pre({ k, p: "BB" })).length, 0, "nor where only our chart speaks (bot/eval/PREFLOP-ALONE.md)");
 });
 
 test("right answers cost nothing, whatever small value was stored", () => {
