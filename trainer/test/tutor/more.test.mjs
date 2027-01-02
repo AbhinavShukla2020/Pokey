@@ -300,7 +300,7 @@ Board [Kd 8c 5h 2s 9d]
   assert.equal((await R.judgeImported(r.hands, { solve: Bare })).list.length, 1, "ranges that are a guess grade nothing after the flop");
 });
 
-test("imported hands: folding to a raise bigger than the charts know is held against the player no harder than on the hand's own page", async () => {
+test("imported hands: folding to a raise bigger than the charts know has no grade since 1 January 2027, as on the hand's own page", async () => {
   const { readHands } = await load("hhparse.js");
   const text = (to) => [
     `PokerStars Hand #77${to * 100}:  Hold'em No Limit ($0.05/$0.10 USD) - 2026/11/05 20:00:00 ET`, "Table 'T' 6-max Seat #1 is the button",
@@ -309,8 +309,8 @@ test("imported hands: folding to a raise bigger than the charts know is held aga
     `a: raises $${(to - 0.1).toFixed(2)} to $${to.toFixed(2)}`, "b: folds", "c: folds", "*** SUMMARY ***", "Total pot $1 | Rake $0",
   ].join("\n");
   const grade = async (to) => (await R.judgeImported(readHands(text(to)).hands, {})).list[0].g;
-  assert.equal(await grade(0.4), "mistake");
-  assert.equal(await grade(0.6), "inaccuracy");
+  assert.equal(await grade(0.4), "unsure");
+  assert.equal(await grade(0.6), "unsure");
 });
 
 test("a deleted chat stays deleted, whatever was still on its way", async () => {
