@@ -27,7 +27,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok((await p.locator(".op-seat:visible").count()) === (phone ? 1 : 4), at(phone ? "one seat at a time" : "all four seats together"));
     ok(/Raise to \$5 \(2\.5 bb\) or fold/.test(await p.innerText(".op-top")), at("what to do, in the player's money"));
     const notes = await p.innerText(".op-notes");
-    ok(/\$4 to \$6[^]*4 to 5 bb is usual, these lists are not checked/.test(notes) && /UTG and UTG1[^]*tighter than the lojack[^]*Study shows TSolver.s chart, ungraded/.test(notes), at("what it assumes, and what it does not have"));
+    ok(/Chart: TSolver[^]*no answer for tables where 4 to 5 bb \(\$8 to \$10\) is usual/.test(notes) && /UTG and UTG1[^]*tighter than the lojack[^]*Study shows TSolver.s chart, ungraded/.test(notes), at("what it assumes, and what it does not have"));
     const small = await p.evaluate(() => [...document.querySelectorAll(".op *")].filter((e) => e.offsetParent && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13).map((e) => e.className + e.textContent.slice(0, 20)));
     ok(!small.length, at("no text under 13 px ") + small.slice(0, 3));
     const over = await p.evaluate(() => [document.documentElement.scrollWidth > innerWidth, [...document.querySelectorAll(".op-seat .grid13 button")].filter((e) => e.offsetParent && e.querySelector("b").scrollWidth > e.clientWidth).length]);
@@ -35,10 +35,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await pic("lj");
     // The chart and the list say the same.
     const said = await p.evaluate(() => {
-      const s = document.querySelector(".op-seat"), btn = [...document.querySelectorAll(".op-seat")].find((e) => e.ariaLabel === "BTN"); // the first seats have no such tie left (apart.js)
-      return { grey: btn.querySelectorAll('.grid13 [aria-label$=": either way"]').length, a5: s.querySelector('[aria-label^="A5s"]').ariaLabel, dots: s.querySelectorAll('.grid13 [aria-label$=", close"]').length, unsure: s.querySelector(".op-unsure p").innerText, raise: s.querySelector(".op-raise p").innerText, even: btn.querySelector(".op-even p").textContent };
+      const s = document.querySelector(".op-seat"), btn = [...document.querySelectorAll(".op-seat")].find((e) => e.ariaLabel === "BTN"); // by TSolver's chart no hand is close or unsure: it raises, folds, or does both
+      return { grey: btn.querySelectorAll('.grid13 [aria-label$=": either way"]').length, a5: s.querySelector('[aria-label^="A5s"]').ariaLabel, dots: s.querySelectorAll('.grid13 [aria-label$=", close"]').length, unsure: !!s.querySelector(".op-unsure"), raise: s.querySelector(".op-raise p").innerText, even: btn.querySelector(".op-even p").textContent };
     });
-    ok(said.grey > 4 && said.dots > 10 && /not sure/.test(said.a5) && /A5s/.test(said.unsure) && said.raise.length > 10 && said.even.length > 10, at(`lists and chart: ${said.raise}`));
+    ok(said.grey > 4 && !said.dots && !said.unsure && /: raise$/.test(said.a5) && said.raise.length > 10 && said.even.length > 10, at(`lists and chart: ${said.raise}`));
     if (phone) {
       const first = await p.evaluate(() => { const r = [...document.querySelectorAll(".op-seat.now .op-raise, .op-seat.now .op-even")].at(-1).getBoundingClientRect(), n = document.querySelector("#rail").getBoundingClientRect(); return [r.bottom, n.top]; });
       if (h > 700) ok(first[0] <= first[1], at(`both lists are on the first screen (${first.map(Math.round)})`));
