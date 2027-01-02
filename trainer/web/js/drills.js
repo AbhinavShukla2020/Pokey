@@ -996,6 +996,34 @@ export async function latePlaces(drills, entry, p, list, { easy = false } = {}) 
   }
   return places.map((x) => ({ ...x, hands: [...x.hands.values()] })).filter((x) => x.hands.length);
 }
+/** Which of these drills ask about a decision like this one? By the line alone, nothing is solved. `trail`: [{street, p, a: {t}}] before it, `p`: who acts. */
+export const lineAsks = (drills, trail, street, p) => drills.filter((q) => q.plan.street.includes(street) && fits(q.plan, { player: p, street }, trail, p)).map((q) => q.id);
+/**
+ * Every rule that keeps one hand of a decision from being dealt, for whoever chooses what to solve: {ids: drills that would ask it, accuracy: [rule], theme: [rule]}. Dealt where both are empty. The rules are those of latePlaces() and
+ * lateDeal(), and `way`: how usual each play on the way has to be, by our flop and by the ranges the street was solved from. `theme`: only what the drills are about; `accuracy`: never to be widened.
+ */
+export async function lateRules(entry, steps, c, drills, way = 0) {
+  const tree = await bookOf(entry);
+  const n = await tree.node(steps);
+  const p = n.player;
+  const trail = await walkTrail(tree, steps);
+  const reach = n.reach[p];
+  const [accuracy, theme] = [[], []];
+  const line = lineAsks(drills, trail, n.street, p);
+  if (!line.length) theme.push(`no drill for this line (${n.toCall > 0 ? (scan(trail, n.street).ups.length > 1 ? "facing a raise" : "facing a bet") : "no bet yet"})`);
+  if (total(n.reach[1 - p]) < THIN * total(tree.start.reach[1 - p])) accuracy.push("the other player gets here with under 2% of their range");
+  if (reach.reduce((y, w) => y + (w > 0), 0) < 8) accuracy.push("fewer than 8 hands here");
+  const h = n.at(c);
+  if (!h || !(reach[c] > Math.max(...reach) * 0.06)) return { ids: [], accuracy: [...accuracy, "the hand is hardly ever here"], theme };
+  const [look] = looksAt(entry, n, [[c, h]]);
+  if (!look.clear) accuracy.push("no clear right and wrong");
+  const rare = Math.min(n.rare ?? 1, ...(await Promise.all(steps.map(async (s, k) => (typeof s === "number" ? (await tree.peek(steps.slice(0, k))).mix[s] : 1)))));
+  if (rare < way) accuracy.push("behind a rare play");
+  const ids = drills.filter((q) => line.includes(q.id) && (q.picks?.(n, [[c, h]], [look]) || [true])[0]).map((q) => q.id);
+  if (line.length && !ids.length) theme.push("no drill for this hand");
+  if (ids.length && !accuracy.length && !(await lateDeal(entry, steps, c, ids[0]))) accuracy.push("not dealt: the solution contradicts itself or there is no clear reason to give");
+  return { ids, accuracy, theme };
+}
 async function walkTrail(tree, steps) {
   const trail = [];
   for (let k = 0; k < steps.length; k++) if (typeof steps[k] === "number") {
