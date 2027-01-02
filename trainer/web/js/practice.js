@@ -1,12 +1,12 @@
 // Practice: pick a drill, then answer spot after spot with the solver's view of each choice.
-import { CHART_SAY, byChart, onChart } from "./tsolver.js";
+import { CHART_SAY, lateFrom, byChart, onChart } from "./tsolver.js";
 import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, troubleSay, uid } from "./util.js";
 import { without } from "./join.js";
 import { CLASS, classOf, className, combo, name, pretty } from "./cards.js";
 import { headingOf, never } from "./honest.js";
 import { loadBB, openRaise, threeBetOf, unmeasured } from "./bb-exact.js";
 import { certainty, checked, tiedBy } from "./close-opens.js";
-import { AGAIN, RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, betterThan, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, margin, wrongLine, markOf as gradeMark, preflopMix, price, readPreKey, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
+import { AGAIN, RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, betterThan, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, margin, wrongLine, markOf as gradeMark, preflopMix, price, readPreKey, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes, sizeless as noSizes } from "./model.js";
 import { card, gather, glide, pokerTable as tableOf, stepTable, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { readyList } from "./late-ready.js";
@@ -57,7 +57,7 @@ import { sizeReason, sizeRows, sizesOffer } from "./size-view.js";
 import { focusOn, testView } from "./retest-view.js";
 import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, whole } from "./practice-open.js";
 import { inFull, pace, playout, withAmount } from "./playout.js";
-import { SURE, lateShut, onlySure, lateBack, lateGraded } from "./trust.js";
+import { SURE, lateShut, lateCharts, onlySure, lateBack, lateGraded } from "./trust.js";
 import { MARK_SAY, NO_MARK } from "./how-exact.js";
 import { hasRanges } from "./range-spots.js";
 import { rangeTimes } from "./range-progress.js";
@@ -731,7 +731,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
   const { d, i, g } = e;
   const opt = settings();
   const simple = e.a.sm;
-  const kinds = simple || roughSizes(d); // where the size is not reliable, the better play is named without one
+  const kinds = simple || roughSizes(d) || noSizes(d); // where the size is not reliable, the better play is named without one
   const groups = kinds ? byKind(d) : d.acts.map((_, j) => ({ all: [j], i: j }));
   const share = (x) => sum(x.all.map((j) => d.freq[j]));
   const mine = groups.find((x) => x.all.includes(i));
@@ -820,7 +820,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead, answers } = {}) 
     d.before && h("p.soft.pr-before", "You had this very hand a while ago."),
     d.twice && h("p.soft.pr-twice", "You had just seen this hand, so it does not count towards your progress."),
     d.note && h("p.soft", textOf(d)(d.note)),
-    coach.el, ahead, rest, tools,
+    coach.el, ahead, rest, d.view?.charts === "tsolver" && h("p.soft.pr-whose", lateFrom(d.street)), tools,
     fresh ? h("details.pr-deep", { ontoggle: (ev) => ev.target.open && !body.firstChild && ranges.firstChild.click() }, h("summary", "Look deeper"), ranges, body) : fold("range", "Ranges and hand", h("div.pr-ranges", ranges, body), { start: !!first }),
     !fresh && !planned && d.street > 0 && !d.proxy && h("div.pr-mk", planLink(() => spotOf(d), ".quiet")),
     // Once a visit for each reason: the player asked for a bigger table than this pot can be dealt at. Said after the answer, for before it the table needs the room.
@@ -1540,7 +1540,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const size = isAggro(a) && isAggro(d.acts[on]);
     return `${d.freq[i] >= 0.05 ? "Over all its hands the solver" : "The solver"} almost never makes ${size ? `a ${what === "all-in" ? "bet" : what} of your size` : `your ${what}`} on the ${STREETS[d.street].toLowerCase()}, so the hand went on with ${insteadSay(d, on).long}.`;
   };
-  const playsOn = () => settings().playOn ?? (!narrow() && !lateShut(2)); // a new player gets one decision at a time, and while turns have no grade nobody is led to one: it is a button beside Next
+  const playsOn = () => settings().playOn ?? (!narrow() && !lateShut(2) && !lateCharts("turn")); // a new player gets one decision at a time, and while turns have no grade, or only those solved ahead, nobody is led to one: it is a button beside Next
   const canGoOn = (d, i) => !test && !d.twice && d.street === 1 && !!d.entry && !d.proxy && !d.rough && !!d.view?.next && !["fold", "show"].includes(d.view.next(i)) && !!goesOn(d, i);
   /** Where the hand will be played on, begin with the next street now: for the solver's own play, which is the likeliest answer. Another answer is worked out when it is given. */
   function lookAhead(d) {

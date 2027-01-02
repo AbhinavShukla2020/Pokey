@@ -1,0 +1,40 @@
+# Which questions are asked on graded flops
+
+1 January 2027. Built in `trainer/web/js/choose-flop.js` and `chosenFlop()` in `drills.js`, switched by `FLOP_CHOICE` in `trust.js` (on). Simulated runs, 600 questions each.
+
+**Today.** Share of questions a habit gets right (600 questions; always bets / always checks or calls are in the same lists):
+
+| | best habit, level 2 | best habit, Hard | different questions, flops (level 2) | five commonest lessons |
+|---|---|---|---|---|
+| flop bet, acting last | 76%: bets top pair and any draw | 78%, the same | 517, 323 | 45% |
+| facing a flop bet | 57% | 62%: calls with a pair or a draw | 593, 396 | 45% |
+| facing a check-raise | 69%: always raises | ended after 28 questions | 594, 359 | 42% |
+| draws, facing a bet (505 of 600) | 73%: always calls | not run | 583, 376 (whole drill) | 51% |
+| 3-bet pots, facing a bet | 66 to 71% in the three commonest pots: calls with a pair or a draw | not run | 534, 47 | 43 to 50% |
+
+A lesson is the kind of hand, its draws and the answer. The 4-bet drill was not run.
+
+**New choosing.** Every hand of every graded flop gets a type: kind of hand, and which plays are right and wrong. `flop-choice.mjs` counts them and sets how often each should come, so that no habit gets through (116 kB of data; `index.mjs` runs it). While hands are dealt, a habit that was right too often in the last 40 questions meets hands it gets wrong. Best habit, 600 questions without a break:
+
+| | level 2 | level 3 | Hard |
+|---|---|---|---|
+| flop bet, acting last | 53% | 50% | 51%, ends after 382 questions |
+| facing a flop bet | 49% | 46% | 43% |
+| facing a check-raise | 48% | not run | 46% |
+| draws, facing a bet | 51% | not run | 43% |
+| 4-bet pots | 56% | not run | 49%, ends after 160 questions |
+| 3-bet pots, button against a blind | 47% | not run | 48 to 51% |
+
+Acting last "always bets" and "always checks" add up to 100%, so 50% is the least there can be.
+
+**Where it is not enough**
+- Hard never asks a hand twice, so the rare hands run out. Easy ones do not take their place: when a habit has been right in more than 55% of the last 40 questions and at least three in ten of the kinds looked for were not to be had, the drill ends and says so. "Play them again" brings the hands back, most of them in other suits (600 questions of 4-bet pots: 121 of 136 that came again never had the same cards and board twice).
+- 3-bet pots, the cutoff against the big blind: 63% on level 2, 55% on Hard. On levels 2 and 3 a flop of a 3-bet or 4-bet pot rests until three in four of the others have come, and a rare kind of hand waits with it: without that rest it was 56% here, but the same few flops came back after 11 others. Pots with fewer than five graded flops (the cutoff against the small blind, UTG against both blinds) are not dealt on Hard. On Adapts they are, 60 of 600 questions, and there one habit gets 65 to 100% of them.
+- First to act in 3-bet pots: 25 hands in all flops have something to get wrong. Adapts asks them about 4 times in 100, Hard never. In 4-bet pots there are two such hands, and they are not asked.
+- 4-bet pots, level 2: 44 to 46% of the questions fool none of the app's five simple players (Hard: 9%). Facing a flop bet it is 19%, facing a check-raise 19% (level 2).
+- Habits are simulated. Nobody has measured what real players get wrong.
+- Bet sizes cannot be chosen by: the app calls no size wrong on a flop (`FLOP_SIZES`).
+
+On screen with the switch on (390 and 1280 wide): three drills played, and a question takes as long as before.
+
+Scripts: `choosing/flops-today.mjs`, `choosing/flops-pool.mjs`, `trainer/flop-choice.mjs`. Test: `trainer/test/practice/choosing-flops.test.mjs`.

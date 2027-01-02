@@ -23,6 +23,8 @@ export const CHART_ONLY = `${CHART_SAY} This kind of spot is not graded. Call it
 /** For the tutor. */
 export const CHART_FACT = `${CHART_SAY} The grade goes by this chart. Call it "the chart", never "our solver" or "the solver", and never say that it was checked, tested or proven. It says how often a play is made and not what a play earns: name no cost or gain in bb, but for the one that the lines here give. Our own stored flops were solved with other starting hands than this chart's.`;
 export const NO_CALL_SAY = "This chart has no call here. So it does not say that calling is wrong, and some of its 3-bets may only be there because it cannot call.";
+/** After an answer on a turn or river solved from its charts: whose the starting hands are. */
+export const lateFrom = (street) => `From TSolver's charts: the hands both players start with. This ${street === 2 ? "turn" : "river"} was solved ahead from those.`;
 const OWN_SAY = "This is our own chart. TSolver's has no answer for this line, so take ours as a rough guide. Nothing is graded here.";
 export const FLOP_SAY = "These two ranges are from our own chart and not from TSolver's: the stored flops were solved with them.";
 /** What Study says over a chart of the engine while this one is the standard, else "": whose it is, and where it has no grades. */

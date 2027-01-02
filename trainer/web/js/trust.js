@@ -41,31 +41,47 @@ import * as store from "./store.js";
  * "on", for tests only: graded by our own solution alone, as before.
  */
 export const LATE_PARTS = Object.freeze({ turn: "off", open: "off", facing: "off" });
-/** The state of a part: of turns, of rivers with no bet to answer (`open`), of rivers facing a bet. Tests set `pokeyLate` to look at the others: one word for all, or the parts as above. */
-export const lateState = (part) => { const t = globalThis.pokeyLate; return (typeof t === "string" ? t : t?.[part]) ?? LATE_PARTS[part]; };
-export const partOf = (street, facing) => (street === 2 ? "turn" : street === 3 ? (facing ? "facing" : "open") : null);
+/**
+ * The same parts by who raised before the flop and was called by the big blind alone (a raise to 2.5 bb, 100 bb deep), so that one opener can come back without the others. "stored": a play has a grade only by the verdict kept with a street
+ * that was solved ahead from TSolver's charts (`charts` of a decision, `a` and `t` in late-ready.js): only these were tested. A street of ours, or one solved on the device, has none.
+ * Turns are two parts here, without a bet to answer (`turn`) and facing one (`turnFacing`), since each had a test of its own; everywhere else `turnFacing` goes with `turn`.
+ * Rivers facing a bet stay off whatever is written here (ONLY_OFF): they need a further test. Tests set `pokeyLateOpeners`.
+ */
+export const LATE_OPENERS = Object.freeze(Object.fromEntries(["btn", "co", "hj", "utg"].map((who) => [who, Object.freeze({ turn: "off", turnFacing: "off", open: "off", facing: "off" })])));
+const ONLY_OFF = "facing";
+const openers = () => globalThis.pokeyLateOpeners ?? LATE_OPENERS;
+const byOpener = (part, who) => part !== ONLY_OFF && (who === undefined ? Object.values(openers()).some((x) => x[part] === "stored") : openers()[who]?.[part] === "stored");
+const wholePart = (x) => { const [t, part] = [globalThis.pokeyLate, x === "turnFacing" ? "turn" : x]; return (typeof t === "string" ? t : t?.[x] ?? t?.[part]) ?? LATE_PARTS[part]; };
+/**
+ * The state of a part: of turns, of rivers with no bet to answer (`open`), of rivers facing a bet. `who`: after whose raise ("btn", or any other word for a pot that is none of these); without it the best that any pot has, for what speaks of the
+ * part as a whole. Tests set `pokeyLate` to look at the others: one word for all, or the parts as above.
+ */
+export const lateState = (part, who) => ((x) => (x === "off" && byOpener(part, who) ? "agreed" : x))(wholePart(part));
+/** Does only a street solved from TSolver's charts have such grades there? */
+export const lateCharts = (part, who) => wholePart(part) === "off" && byOpener(part, who);
+export const partOf = (street, facing) => (street === 2 ? (facing ? "turnFacing" : "turn") : street === 3 ? (facing ? "facing" : "open") : null);
 /** Is a part graded by our own solution alone, as before? What needs turns or rivers of every kind (the skill test, whole ranges, the starting check) waits for that. */
 export const lateOwn = (part) => lateState(part) === "on";
 /** Has a play on this street a grade only by the verdicts stored with it? */
-export const lateVotes = (street, facing) => street > 1 && lateState(partOf(street, facing)) === "agreed";
+export const lateVotes = (street, facing, who) => street > 1 && lateState(partOf(street, facing), who) === "agreed";
 /** Has nothing a grade on this street, with two players? */
-export const lateShut = (street, facing) => street > 1 && lateState(partOf(street, facing)) === "off";
-const LATE_NAMES = { turn: "turns", open: "rivers with no bet to answer", facing: "rivers facing a bet" };
-const PART_DRILLS = { turn: ["turn-barrel", "turn-defence", "turn-probe", "turn-again", "how-much"], open: ["river-bet", "river-bluff", "river-thin"], facing: ["river-call", "river-catch"] };
+export const lateShut = (street, facing, who) => street > 1 && lateState(partOf(street, facing), who) === "off";
+const LATE_NAMES = { turn: "turns", turnFacing: "turns facing a bet", open: "rivers with no bet to answer", facing: "rivers facing a bet" };
+const PART_DRILLS = { turnFacing: ["turn-defence"], turn: ["turn-barrel", "turn-probe", "turn-again", "how-much"], open: ["river-bet", "river-bluff", "river-thin"], facing: ["river-call", "river-catch"] };
 /** The part a drill is about, or null. */
 export const drillPart = (id) => Object.keys(PART_DRILLS).find((p) => PART_DRILLS[p].includes(id)) || null;
 /** Is a drill closed for that reason? The one about sizes needs grades of its own: a verdict says nothing about the size. */
 export const drillShut = (id) => lateState(drillPart(id)) === "off" || (id === "how-much" && !lateOwn("turn"));
 /** Are its hands only those solved ahead, since any other has no verdict? */
 export const drillStored = (id) => lateState(drillPart(id)) === "agreed";
-const offNames = () => { const l = Object.keys(LATE_NAMES).filter((p) => lateState(p) === "off"); return !l.length ? "" : l.length === 3 ? "turns and rivers" : l.length === 2 && !l.includes("turn") ? "rivers" : l.map((p) => LATE_NAMES[p]).join(" and "); };
+const offNames = () => { const l = Object.keys(LATE_NAMES).filter((p) => lateState(p) === "off" && !(p === "turnFacing" && lateState("turn") === "off")); return !l.length ? "" : l.includes("turn") && l.length === 3 ? "turns and rivers" : l.join() === "open,facing" ? "rivers" : l.map((p) => LATE_NAMES[p]).join(" and "); };
 /** Why such a decision has no grade. */
-export const lateSay = (street, facing) => lateVotes(street, facing) ? "We grade a turn or river only where solves with several sets of starting ranges agree. This one has only been solved with ours, so nothing is graded here." : `Our grades for ${LATE_NAMES[partOf(street, facing)]} are being checked again, so nothing is graded here.`;
+export const lateSay = (street, facing, who) => lateVotes(street, facing, who) ? lateCharts(partOf(street, facing), who) ? "We grade turns and rivers only in some hands that were solved ahead of time. This is not one of them, so nothing is graded here." : "We grade a turn or river only where solves with several sets of starting ranges agree. This one has only been solved with ours, so nothing is graded here." : `Our grades for ${LATE_NAMES[partOf(street, facing)]} are being checked again, so nothing is graded here.`;
 /** Said once where a player looks for such drills, "" when none is closed. */
 export const lateBack = () => ((t) => t && `We are checking ${t} again. They come back when their grades hold.`)(offNames());
 
 /** Is any turn or river of two players graded? Then lists and buttons speak of all streets, else of the flop. */
-export const lateGraded = () => Object.keys(LATE_PARTS).some((p) => lateState(p) !== "off");
+export const lateGraded = () => [...Object.keys(LATE_PARTS), "turnFacing"].some((p) => lateState(p) !== "off");
 /**
  * Flops of pots with one raise, by who raised, that only the big blind called. Each opener has a switch, so that one can come back alone: "on" graded and dealt, "off" shown without a grade, dealt by nothing, older answers count for nothing.
  * UTG, HJ and CO are off since 1 January 2027: their pass (1.21% of the marks turned, limit 1.5) leaned on one source that is mostly our own chart and turned 0.04%. The two others alone give about 1.8% (bot/eval/pot-trust/six.txt).
@@ -120,6 +136,10 @@ const sameLine = (x, l) => x.length === l.length && x.every((y, i) => l[i] === y
 /** How often a drill comes. By those charts most of the hard hands are the big blind's, and the button against a raise has next to none (bot/eval/CHOOSING.md). */
 const BY_TSOLVER = { open: 0.65, "vs-open": 0.1 };
 export const weightOf = (d) => (tsolverPre() && BY_TSOLVER[d.id]) || d.weight || 0.5;
+
+/** Are the questions on flops chosen by what habits get wrong (choose-flop.js)? Tests set `pokeyFlopChoice` to "on". */
+export const FLOP_CHOICE = "on";
+export const flopChoice = () => (globalThis.pokeyFlopChoice ?? FLOP_CHOICE) === "on";
 
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
 export const SURE = new Set(["open", "bb-defend", ...(tsolverPre() ? ["vs-open"] : []), ...(threesOn() || tsolverPre() ? ["vs-3bet"] : []), "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise", "river-catch", "river-bluff", "turn-again", "river-thin", "how-much"].filter((id) => !drillShut(id)));

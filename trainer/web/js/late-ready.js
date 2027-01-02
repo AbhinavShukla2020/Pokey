@@ -10,6 +10,7 @@
 //   turned(perm, x)             {steps, c} in those suits
 //   nameOf(line, cards, path, hand)   one name for the same hand in any suits: cards of the board in order, path: actions
 //   packStreet() / openStreet() a street as text and back. listText() / openList() the same for the list
+//   askedStreet() / shortList()  both shorter, for the hosted copy; openStreet() and openList() read every form
 import { codeOf, votesOf } from "./agree.js";
 import { COMBOS, combo, name, parse } from "./cards.js";
 import { json } from "./files.js";
@@ -89,7 +90,9 @@ export const ABOUT = "Turns and rivers solved ahead by Pokey for two players, on
   + "q = 1 + 2k: to be added to row k of this player and kind, counted from the first decision. q = 2 + 2k: the hands in another order, the lowest first: for a worth by row k of it, for how often by how much more this play is worth than the best of the others. "
   + "A street without b is one where that cannot be told: there h has each hand as its difference from the one before, r first how often and then what it is worth, -32768 where the hand is not there, and the first number of a row is 0 for the numbers as they are, 1 for differences from the one before, 2 + 2k and 3 + 2k for the same from row k. "
   + "y, for some hands of a turn (way:hand): for each play its number, how much was not worked out in 500ths, and for each answer to it: the answer, the lowest worth in hundredths of a big blind, how far the highest is from it, "
-  + "and where between the two each hand of the other player lies that shares no card with this one, 254 being the highest, 255 not known.";
+  + "and where between the two each hand of the other player lies that shares no card with this one, 254 being the highest, 255 not known. "
+  + "z: in such a street only the decisions of n that z names by number (0 is the first) say what the plays are worth; the others have only the rows of how often. u: 1 where hands that differ only by suits are not played alike, so each stands for itself. "
+  + "o: for each player how much of each hand is there when the street begins, in hundred-thousandths, in the order of h. q: how seldom each player's least usual play on the way there is, 1 meaning always.";
 const near = (l) => l.map((c, i) => c - (i ? l[i - 1] : 0));
 /** All hands a board leaves, twins in one list. */
 const leftBy = (b) => ((on) => ((l) => twins(b, l).map((t) => t.map((i) => l[i])))([...COMBOS.keys()].filter((c) => !COMBOS[c].some((k) => on.has(k)))))(new Set(parse(b)));
@@ -99,8 +102,12 @@ const held = (l, turns) => { // those of `l` that `turns` says are there (turnsO
   if (k !== l.length) throw new Error("a stored solution is not whole");
   return out;
 };
-const handsOf = (x) => x.b ? ((all) => x.h.map((t) => held(all, t).flat().sort((a, b) => a - b)))(leftBy(x.b)) : x.h.map((l) => ((t) => l.map((d) => (t += d)))(0));
+/** The lists of hands that `h`, `g` and the rows of a record with a board go by: twins in one, or with `u` each hand alone. */
+const listsOf = (x) => ((all) => (x.u ? all.flatMap((w) => w.map((c) => [c])) : all))(leftBy(x.b));
+const handsOf = (x) => x.b ? ((all) => x.h.map((t) => held(all, t).flat().sort((a, b) => a - b)))(listsOf(x)) : x.h.map((l) => ((t) => l.map((d) => (t += d)))(0));
 const rowsFor = (h) => h.map((l) => [new Rows(l.length, 8), new Rows(l.length, 8)]);
+/** A street of packStreet() with starting ranges of its own, {hand: how much of it is there} of each player, in place of those its flop leads to (streets of another solver, trainer/foreign.mjs). */
+export const withRanges = (x, there) => ({ ...x, o: handsOf(x).map((l, p) => l.map((c) => ((w) => (w > 0 ? Math.max(1, Math.round(w * START)) : 0))(there[p].get(c)))) });
 const places = (l) => l.map((_, i) => i);
 const count = (acts) => acts.split(" ").length;
 /** `board`: the flop and what has come since; without it, or where twins are not played alike, every hand has its place in the rows. */
@@ -254,13 +261,114 @@ function openWhy(text, c, hands) {
   }
   return out;
 }
+
+/* ---------- a street that is only practised ---------- */
+
+// Values are most of a street, and a grade and its reasons read only those of the decision asked. So the hosted copy keeps how often every play is made on the way there and everywhere after it,
+// and what the plays are worth only at the decisions asked and at those the same player comes to later on the street (the hand can be played on). `z` names them. Any other decision is `bare`:
+// its hands have no worth (NaN, never a 0 somebody could believe), and Tree.node() solves the street here before it gives such a decision to anybody; only Tree.peek() shows it as it is.
+
+const under = (a, b) => a === "" || a === b || b.startsWith(`${a}.`);
+/**
+ * A street of packStreet() for practice alone. `board`: the flop and what has come since. `asked`: the decisions of the street that hands are asked at, `past`: those it is left from for the next street.
+ * `o`, `q`: what the street began with, where that is not what our own flop leads to (foreignStreet).
+ */
+export function askedStreet(x, board, { asked = [], past = [], o = x.o && handsOf(x).map((l, p) => l.map((c, i) => [c, x.o[p][i] / START])), q = x.q } = {}) {
+  const h = handsOf(x);
+  const b = bytes64(x.d);
+  const who = new Map(x.n.map(([s, p]) => [s, p]));
+  if (!asked.concat(past).length || asked.concat(past).some((s) => !who.has(s))) throw new Error("a decision that is not in its street");
+  const keep = [];
+  let at = 0;
+  x.n.forEach(([s, p, acts], j) => {
+    const [m, a] = [h[p].length, count(acts)];
+    if (past.some((w) => under(s, w)) || asked.some((w) => under(s, w) || under(w, s))) keep.push({ j, s, p, acts, a, m, at, worth: asked.some((w) => under(w, s) && who.get(w) === p) });
+    at += (3 * a - 1) * m;
+  });
+  const rows = keep.map(({ a, m, at: f, worth }) => {
+    const hi = f + (a - 1) * m;
+    const ev = Array.from({ length: a }, (_, k) => h_(b, hi, k, a, m));
+    return { freq: Array.from({ length: a - 1 }, (_, k) => b.subarray(f + k * m, f + (k + 1) * m)), ev, worth };
+  });
+  const starts = o?.map((l, p) => ((w) => h[p].map((c) => w.get(c) || 0))(new Map(l)));
+  // Twins stand for each other only where every number that is kept is the same for them.
+  let sets = h.map((l) => twins(board, l));
+  const alike = keep.every(({ p }, i) => sets[p].every(([c, ...more]) => more.every((d) => (rows[i].ev[0][c] === NONE) === (rows[i].ev[0][d] === NONE) && [...rows[i].freq, ...(rows[i].worth ? rows[i].ev : [])].every((r) => r[c] === r[d]))))
+    && (!starts || sets.every((l, p) => l.every(([c, ...more]) => more.every((d) => starts[p][c] === starts[p][d]))));
+  const all = leftBy(board);
+  const whole = h.every((l) => ((on) => all.every((w) => ((n) => n === 0 || n === w.length)(w.filter((c) => on.has(c)).length)))(new Set(l)));
+  const single = !alike || !whole;
+  if (single) sets = sets.map((l) => l.flatMap((w) => w.map((c) => [c])));
+  const by = h.map((l) => [new Near(l.length), new Near(l.length)]);
+  const [g, r] = [[], []];
+  keep.forEach(({ p, a }, i) => {
+    const { freq, ev, worth } = rows[i];
+    const here = sets[p].map(([c]) => ev[0][c] !== NONE);
+    const cells = sets[p].filter((_, k) => here[k]).map(([c]) => c);
+    const w = worth ? ev.map((l) => cells.map((c) => l[c])) : [];
+    const lead = worth && leads(w);
+    g.push(here.includes(false) ? turnsOf(here) : 0);
+    r.push([...w.map((l) => by[p][1].write(cells, l)), ...freq.map((l, k) => by[p][0].write(cells, cells.map((c) => l[c]), lead ? [lead[k]] : undefined))]);
+  });
+  const names = new Set(keep.map((n) => n.s));
+  const only = (y) => y && ((l) => (l.length ? Object.fromEntries(l) : undefined))(Object.entries(y).filter(([k]) => names.has(k.split(":")[0])));
+  const [y, a] = [only(x.y), only(x.a)];
+  const list = (single ? all.flatMap((w) => w.map((c) => [c])) : all);
+  return {
+    b: board, k: x.k, e: x.e, v: x.v, w: x.w, ...(single && { u: 1 }), h: h.map((l) => ((on) => turnsOf(list.map(([c]) => on.has(c))))(new Set(l))), n: keep.map((n) => [n.s, n.p, n.acts]),
+    z: keep.flatMap((n, i) => (n.worth ? [i] : [])), g, r, ...(a && { a }), ...(starts && { o: starts.map((l, p) => runs(sets[p].map(([c]) => (l[c] > 0 ? Math.max(1, Math.round(l[c] * START)) : 0)))) }), ...(q && { q }), ...(x.t && { t: x.t }),
+    ...(y && { y: Object.fromEntries(Object.entries(y).map(([k, v]) => [k, plainWhy(bytes64(v), rivals(x, h, k))])) }),
+  };
+}
+const START = 1e5;
+const h_ = (b, hi, k, a, m) => Int16Array.from({ length: m }, (_, i) => (b[hi + k * m + i] << 8) | b[hi + (a + k) * m + i]);
+function openAsked(x) {
+  const all = listsOf(x);
+  const sets = x.h.map((t) => held(all, t)); // in lists of hands, not of places
+  const h = handsOf(x);
+  const at = h.map((l) => new Map(l.map((c, i) => [c, i])));
+  const by = h.map((l) => [new Near(l.length), new Near(l.length)]);
+  const votes = votesIn(x, h);
+  const worth = new Set(x.z);
+  const nodes = x.n.map(([s, player, acts], j) => {
+    const as = actsOf(acts);
+    const a = as.length;
+    const rows = x.r[j];
+    if (rows.length !== (worth.has(j) ? 2 * a : a) - 1) throw new Error("a stored solution is not whole");
+    const here = x.g[j] ? held(sets[player], x.g[j]) : sets[player];
+    const cells = here.map(([c]) => at[player].get(c));
+    const ev = worth.has(j) ? rows.slice(0, a).map((w) => by[player][1].read(cells, w)) : null;
+    const lead = ev && leads(ev.map((w) => [...w]));
+    const freq = rows.slice(ev ? a : 0).map((w, k) => by[player][0].read(cells, w, lead ? [lead[k]] : undefined));
+    const hands = new Map();
+    const bare = as.map(() => NaN);
+    here.forEach((w, i) => {
+      const f = sharesOf(freq.map((l) => l[i]));
+      for (const c of w) hands.set(c, { freq: [...f], ev: ev ? ev.map((l) => l[i] / 100) : bare, ...(votes[s] && { agree: votesOf(votes[s], at[player].get(c)) }) });
+    });
+    return { s: stepsIn(s), player, acts: as, hands: new Map([...hands].sort((p, q) => p[0] - q[0])), ...whyIn(x, s, h[1 - player]), ...(!ev && { bare: true }) };
+  });
+  const reach = x.o?.map((t, p) => ((w) => Float32Array.from({ length: COMBOS.length }, (_, c) => w.get(c) || 0))(new Map(((l) => sets[p].flatMap((w, i) => w.map((c) => [c, l[i] / START])))(flat(t, sets[p].length)))));
+  return { exploit: x.e, value: x.v, sum: x.w, nodes, ...(reach && { reach }), ...(x.q && { seldom: x.q }), ...(x.t && { charts: x.t }) };
+}
+/** How often from 250ths, the last play being what is left. */
+function sharesOf(l) {
+  const f = l.map((v) => v / 250);
+  f.push(Math.max(0, 1 - f.reduce((y, z) => y + z, 0)));
+  const t = f.reduce((y, z) => y + z, 0) || 1;
+  return f.map((y) => y / t);
+}
+const actsOf = (acts) => acts.split(" ").map((t) => (t.length > 1 ? { t: t[0], to: +t.slice(1) } : { t }));
+const stepsIn = (s) => (s ? s.split(".").map(Number) : []);
+const whyIn = (x, s, foe) => ((l) => (l.length ? { why: new Map(l) } : {}))(Object.entries(x.y || {}).filter(([k]) => k.split(":")[0] === s).map(([k, t]) => ((c) => [c, openWhy(t, c, foe)])(+k.split(":")[1])));
 export function openStreet(x) {
+  if (x.z) return openAsked(x);
   const h = handsOf(x);
   const b = bytesOf(x, h);
   const votes = votesIn(x, h);
   let o = 0;
   const nodes = x.n.map(([s, player, acts]) => {
-    const as = acts.split(" ").map((t) => (t.length > 1 ? { t: t[0], to: +t.slice(1) } : { t }));
+    const as = actsOf(acts);
     const l = h[player];
     const [a, m] = [as.length, l.length];
     const [f, hi] = [o, o + (a - 1) * m];
@@ -270,15 +378,13 @@ export function openStreet(x) {
     l.forEach((c, i) => {
       const ev = as.map((_, k) => ((b[hi + k * m + i] << 24) >> 16) | b[lo + k * m + i]);
       if (ev[0] === NONE) return;
-      const freq = as.map((_, k) => (k < a - 1 ? b[f + k * m + i] / 250 : 0));
-      freq[a - 1] = Math.max(0, 1 - freq.reduce((y, z) => y + z, 0));
-      const t = freq.reduce((y, z) => y + z, 0) || 1;
-      hands.set(c, { freq: freq.map((y) => y / t), ev: ev.map((y) => y / 100), ...(votes[s] && { agree: votesOf(votes[s], i) }) });
+      hands.set(c, { freq: sharesOf(Array.from({ length: a - 1 }, (_, k) => b[f + k * m + i])), ev: ev.map((y) => y / 100), ...(votes[s] && { agree: votesOf(votes[s], i) }) });
     });
-    const why = Object.entries(x.y || {}).filter(([k]) => k.split(":")[0] === s).map(([k, t]) => ((c) => [c, openWhy(t, c, h[1 - player])])(+k.split(":")[1]));
-    return { s: s ? s.split(".").map(Number) : [], player, acts: as, hands, ...(why.length && { why: new Map(why) }) };
+    return { s: stepsIn(s), player, acts: as, hands, ...whyIn(x, s, h[1 - player]) };
   });
-  return { exploit: x.e, value: x.v, sum: x.w, nodes };
+  if (x.o?.some((l, p) => l.length !== h[p].length)) throw new Error("a stored solution is not whole");
+  const reach = x.o?.map((l, p) => ((to) => (l.forEach((w, i) => (to[h[p][i]] = w / START)), to))(new Float32Array(COMBOS.length)));
+  return { exploit: x.e, value: x.v, sum: x.w, nodes, ...(reach && { reach }), ...(x.q && { seldom: x.q }), ...(x.t && { charts: x.t }) };
 }
 
 /** A street of a file as give() takes it. */
@@ -286,11 +392,58 @@ export const readStreet = (x) => ({ steps: steps_(x.k), ...openStreet(x) });
 const steps_ = (s) => s.split(".").map((x) => (/^\d+$/.test(x) ? +x : x));
 const KIND = ["fold", "check", "call", "raise"];
 /** {flops: [id], drills: [id], hands: [[drills, flop, seat, steps, combo, 1 hard + 2 plain + 4 * kind of play + 16 easy (every simple player is right: there so that its kind of hand has more than one right answer) + 32 rare (most of its kind play otherwise at this decision, and that is wrong with it), file, streets, name, for the drill "How much?" which size is right: 0 smallest, 1, 2 biggest]]} */
+// Files with streets from other charts are named beside the list, {file: charts}: a file has one kind only. A hand then says `charts` before its file is loaded.
+const chartsText = (l) => ((o) => (Object.keys(o).length ? `,"charts":${JSON.stringify(o)}` : ""))(Object.fromEntries(l.filter((x) => x.charts).map((x) => [x.n, x.charts])));
 export function listText(l) {
   const [flops, drills] = [[...new Set(l.map((x) => x.f))], [...new Set(l.flatMap((x) => x.ids))]];
-  return `{"flops":${JSON.stringify(flops)},"drills":${JSON.stringify(drills)},"hands":[\n${l.map((x) => JSON.stringify([x.ids.map((d) => drills.indexOf(d)), flops.indexOf(x.f), x.p, x.steps.join("."), x.c, (x.hard ? 1 : 0) + (x.plain ? 2 : 0) + 4 * KIND.indexOf(x.best) + (x.easy ? 16 : 0) + (x.rare ? 32 : 0), x.n, x.at, x.name, ...(x.slot === undefined ? [] : [x.slot])])).join(",\n")}\n]}\n`;
+  return `{"flops":${JSON.stringify(flops)},"drills":${JSON.stringify(drills)},"hands":[\n${l.map((x) => JSON.stringify([x.ids.map((d) => drills.indexOf(d)), flops.indexOf(x.f), x.p, x.steps.join("."), x.c, (x.hard ? 1 : 0) + (x.plain ? 2 : 0) + 4 * KIND.indexOf(x.best) + (x.easy ? 16 : 0) + (x.rare ? 32 : 0), x.n, x.at, x.name, ...(x.slot === undefined ? [] : [x.slot])])).join(",\n")}\n]${chartsText(l)}}\n`;
 }
-export const openList = (j) => j.hands.map(([d, f, p, s, c, k, n, at, nm, slot]) => ({ ids: d.map((i) => j.drills[i]), f: j.flops[f], p, steps: steps_(s), c, hard: !!(k & 1), plain: !!(k & 2), best: KIND[(k >> 2) & 3], ...(k & 16 && { easy: true }), ...(k & 32 && { rare: true }), n, at, name: nm, ...(slot !== undefined && { slot }) }));
+/**
+ * The same list said shorter, for the hosted copy: thousands of hands have to be there before the first one is dealt. {flops, lines: [the pot of each flop, as in a name], drills, sets: [drills that go together],
+ * rows: [[flop, seat, steps, file, streets, combo, drills (a place in sets), marks, combo, ...]]}: one row for each decision. Names are not told: they follow from the rest, and are made when somebody asks.
+ */
+export function shortList(l) {
+  const no = (list, key) => ((k) => (k < 0 ? list.push(key) - 1 : k))(list.indexOf(key));
+  const [flops, lines, drills, sets, rows] = [[], [], [], [], new Map()];
+  for (const x of l) {
+    const line = x.name.split("|").slice(0, 2).join("|");
+    const f = no(flops, x.f);
+    if ((lines[f] ??= line) !== line) throw new Error(`two lines for ${x.f}`);
+    const key = JSON.stringify([f, x.p, x.steps.join("."), x.n, x.at]);
+    if (!rows.has(key)) rows.set(key, []);
+    rows.get(key).push(x.c, no(sets, JSON.stringify(x.ids.map((d) => no(drills, d)))), marksOf(x));
+  }
+  return `{"flops":${JSON.stringify(flops)},"lines":${JSON.stringify(lines)},"drills":${JSON.stringify(drills)},"sets":[${sets.join()}],"rows":[\n${[...rows].map(([k, v]) => `${k.slice(0, -1)},${v.join()}]`).join(",\n")}\n]${chartsText(l)}}\n`;
+}
+/** A hand of the short list: its name is made when it is first asked for. What the board can be turned into is the same for all hands of a decision. */
+class Listed {
+  constructor(o, of) {
+    Object.assign(this, o);
+    Object.defineProperty(this, "of", { value: of });
+  }
+  get name() {
+    const o = this.of;
+    if (!o.first) {
+      const cards = [...parse(this.f.split("-").at(-1)), ...this.steps.filter((s) => typeof s === "string").map((s) => parse(s)[0])];
+      const l = PERMS.map((p) => ((x) => [`${high(x.slice(0, 3))}${x.slice(3).map(two).join("")}`, p])(cards.map((c) => swap(p, c))));
+      const first = l.reduce((a, [t]) => (t < a ? t : a), l[0][0]);
+      Object.assign(o, { first: `${o.line}|${this.steps.filter((s) => typeof s === "number").join(".")}|${first}:`, perms: l.filter((x) => x[0] === first).map((x) => x[1]) });
+    }
+    const name = o.first + o.perms.map((p) => high(COMBOS[this.c].map((c) => swap(p, c)))).reduce((a, b) => (b < a ? b : a));
+    Object.defineProperty(this, "name", { value: name, enumerable: true });
+    return name;
+  }
+}
+const high = (l) => [...l].sort((a, b) => b - a).map(two).join("");
+const marksOf = (x) => (x.hard ? 1 : 0) + (x.plain ? 2 : 0) + 4 * KIND.indexOf(x.best) + (x.easy ? 16 : 0) + (x.rare ? 32 : 0) + (x.slot === undefined ? 0 : 64 * (x.slot + 1));
+const marks = (k) => ({ hard: !!(k & 1), plain: !!(k & 2), best: KIND[(k >> 2) & 3], ...(k & 16 && { easy: true }), ...(k & 32 && { rare: true }), ...(k >> 6 && { slot: (k >> 6) - 1 }) });
+export const openList = (j) => { const l = j.rows ? openRows(j) : openLong(j); if (j.charts) for (const x of l) if (j.charts[x.n]) x.charts = j.charts[x.n]; return l; };
+const openRows = (j) => j.rows.flatMap(([f, p, s, n, at, ...l]) => {
+  const of = { line: j.lines[f] };
+  const steps = steps_(s);
+  return Array.from({ length: l.length / 3 }, (_, i) => new Listed({ ids: j.sets[l[3 * i + 1]].map((d) => j.drills[d]), f: j.flops[f], p, steps, c: l[3 * i], ...marks(l[3 * i + 2]), n, at }, of));
+});
+const openLong = (j) => j.hands.map(([d, f, p, s, c, k, n, at, nm, slot]) => ({ ids: d.map((i) => j.drills[i]), f: j.flops[f], p, steps: steps_(s), c, ...marks(k & 63), n, at, name: nm, ...(slot !== undefined && { slot }) }));
 
 /* ---------- fetching ---------- */
 
@@ -356,6 +509,8 @@ export function leadTo(l, flop, steps) {
 }
 export function give(tree, streets, p) {
   tree.given ??= new Map();
+  // Solved from other charts than the tree is: never mixed (late-tree.js has the tree for it).
+  if (streets.some((g) => g.charts !== tree.lateCharts)) throw new Error("a street from other charts belongs into a tree of its own");
   for (const { steps, ...g } of streets) {
     const key = steps.map((s) => card(p, s)).join(".");
     // One that is there already stays: two hands of one street may each bring other parts of it.
@@ -370,9 +525,12 @@ export function give(tree, streets, p) {
       const y = x.agree && o.hands.get(c);
       if (y && !y.agree && y.ev.join() === x.ev.join() && y.freq.join() === x.freq.join()) y.agree = x.agree;
     }
-    const more = old ? mine.filter((n) => !old.nodes.some((o) => o.s.join() === n.s.join())) : mine;
+    // A decision that was bare gives way to one that says what its plays are worth.
+    const more = old ? mine.filter((n) => !old.nodes.some((o) => o.s.join() === n.s.join() && (!o.bare || n.bare))) : mine;
     if (old && !more.length) continue;
-    tree.given.set(key, { ...g, nodes: [...(old?.nodes || []), ...more].sort((a, b) => a.s.length - b.s.length) });
-    if (tree.cache.has(key) && tree.cache.get(key).source === "live") for (const n of more) if (!tree.cache.has([key, ...n.s].join("."))) { tree.cache.delete(key); break; } // read again, with what is new
+    const stay = (old?.nodes || []).filter((o) => !more.some((n) => n.s.join() === o.s.join()));
+    const reach = g.reach?.map((r) => ((to) => (r.forEach((w, c) => w && (to[hold(p, c)] = w)), to))(new Float32Array(r.length)));
+    tree.given.set(key, { ...g, ...(reach && { reach }), nodes: [...stay, ...more].sort((a, b) => a.s.length - b.s.length) });
+    if (tree.cache.has(key) && tree.cache.get(key).source === "live") for (const n of more) if (((c) => !c || (c.bare && !n.bare))(tree.cache.get([key, ...n.s].join(".")))) { tree.cache.delete(key); break; } // read again, with what is new
   }
 }

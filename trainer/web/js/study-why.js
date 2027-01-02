@@ -7,7 +7,7 @@ import { strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { actLabel, ev2, evIn, evs, handKinds, mixLine, share } from "./study-kit.js";
 import { totals } from "./study-view.js";
-import { WORTH, aimOf } from "./because.js";
+import { WORTH, aimOf, seen } from "./because.js";
 
 const clash = (a, b) => COMBOS[a][0] === COMBOS[b][0] || COMBOS[a][0] === COMBOS[b][1] || COMBOS[a][1] === COMBOS[b][0] || COMBOS[a][1] === COMBOS[b][1];
 const LITTLE = 0.002; // of the commonest hand
@@ -70,7 +70,7 @@ export async function reasonsFor(tree, v, st, mine) {
   for (const [i, a] of v.acts.entries()) {
     const to = [...st, i];
     if (v.next(i) !== "node" || !tree.has(to)) continue;
-    const n = await tree.node(to);
+    const n = await seen(tree, to);
     if (n.player === me) continue;
     const does = (ok) => partOf(mine, foe, (c) => {
       const q = n.at(c);

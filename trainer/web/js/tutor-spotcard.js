@@ -4,9 +4,9 @@ import { firstLines } from "./realise.js";
 import { h, bb, pct } from "./util.js";
 import { checked, inWords, mixSaid, nearly, openOf, tiedBy, turnedSay } from "./close-opens.js";
 import { never } from "./honest.js";
+import { agreed, voted, deepOnes, isHint, openKept, STREETS, actColor, actLabel, attempt, betterName, betterThan, counts, doubtful, GRADES, grade, kindOf, labelOf, isAggro, markOf, readAct, readPreKey, toneOf, unsureSay } from "./model.js";
 import { CHART_SAY, byChart, onChart } from "./tsolver.js";
 import { tsolverPre } from "./trust.js";
-import { agreed, voted, deepOnes, isHint, openKept, STREETS, actColor, actLabel, attempt, betterThan, counts, doubtful, GRADES, grade, kindOf, labelOf, isAggro, markOf, readAct, readPreKey, toneOf, unsureSay } from "./model.js";
 import { combo, prettyAll, read } from "./cards.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
@@ -68,7 +68,7 @@ export function pack(d) {
 /** Its shares, or the words that stand for them. */
 export const told = (q) => inWords(thin(q), q.fr);
 /** Enough of a decision for grade() and labels. */
-export const thin = (q) => ({ ...(q.av && { av: 1 }), un: lostRivers(q).length ? [...(q.un || []), ...lostRivers(q)] : q.un, ...(q.mk && { marks: marksOf(q) }), ...(hinted(q) && { hint: true }), freq: q.fr, ev: q.ev || null, ...(q.dp && { deep: q.dp }), ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, view: { source: q.src, ...(q.cu && { close: q.cu, wrong: q.wr, lead: q.ld }) }, key: q.k, hero: { cards: q.c }, ...(q.opened && { opened: q.opened }), acts: q.acts.map(readAct) });
+export const thin = (q) => ({ ...(q.av && { av: 1 }), ...(q.sa && { sa: q.sa }), ...(q.s > 1 && q.acts.includes("f") && { faced: true }), un: lostRivers(q).length ? [...(q.un || []), ...lostRivers(q)] : q.un, ...(q.mk && { marks: marksOf(q) }), ...(hinted(q) && { hint: true }), freq: q.fr, ev: q.ev || null, ...(q.dp && { deep: q.dp }), ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, view: { source: q.src, ...(q.cu && { close: q.cu, wrong: q.wr, lead: q.ld }) }, key: q.k, hero: { cards: q.c }, ...(q.opened && { opened: q.opened }), acts: q.acts.map(readAct) });
 /** A stored answer keeps the grade it was given; its rounded shares could tip a close one over. One from a street that is not graded any more loses it. */
 /** What was played and how it was graded stands apart on a card. By another chart before the flop (tsolver.js) that answer is judged, not the spot: the other plays have that chart's grades. A hand dealt on the card has no such answer: nothing there was graded by an earlier chart. */
 const gone = (q, i) => (!q.s && tsolverPre() ? q.was?.a === i && noLonger({ ...q, a: q.was.a, g: q.was.g }) : noLonger(q));
@@ -76,11 +76,11 @@ export const gradeOf = (q, i) => (q.mk ? grade(thin(q), i) : gone(q, i) ? { ...g
 /** One kept without a grade tells again why. */
 const was = (q, i) => (!counts(q.was.g) && tiedBy(q, i) ? { ...UNGRADED, tied: tiedBy(q, i) } : { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score });
 /** A stored answer (model.js attempt) as a card's record. What it never kept, such as the betting, stays unknown. */
-export const unpack = (a) => ({ t: a.t, k: a.k, d: a.d, s: a.s || 0, c: a.c, b: a.b || [], p: a.p, acts: a.acts, f: a.f, e: a.e, fr: (a.f || []).map((x) => x / 100), ev: a.e || null, pot: a.pot, n: a.n || "A hand", was: { a: a.a, g: a.g, l: num(a.l) ? a.l : null }, ...(a.av && { av: 1 }), ...(a.opened && { opened: a.opened }), ...(a.h && { h: a.h }), ...(a.rv && { rv: a.rv }), ...(a.src && { src: a.src, x: a.x ?? null }), ...(a.bh && { bh: 1 }) });
+export const unpack = (a) => ({ t: a.t, k: a.k, d: a.d, s: a.s || 0, c: a.c, b: a.b || [], p: a.p, acts: a.acts, f: a.f, e: a.e, fr: (a.f || []).map((x) => x / 100), ev: a.e || null, pot: a.pot, n: a.n || "A hand", was: { a: a.a, g: a.g, l: num(a.l) ? a.l : null }, ...(a.av && { av: 1 }), ...(a.sa && { sa: a.sa }), ...(a.opened && { opened: a.opened }), ...(a.h && { h: a.h }), ...(a.rv && { rv: a.rv }), ...(a.src && { src: a.src, x: a.x ?? null }), ...(a.bh && { bh: 1 }) });
 /** The stored form of an answer to it, as every other answer is stored. */
 export function answered(q, i, now = Date.now()) {
   const g = gradeOf(q, i);
-  return { t: now, k: q.k, d: q.d, s: q.s, c: q.c, b: q.b, p: q.p, a: i, acts: q.acts, f: q.f, e: q.e, g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: q.pot, n: q.n, ...(q.ac && { ac: q.ac }), ...(q.off !== undefined && { off: q.off }), ...(q.rv && { rv: q.rv }), ...(q.av && { av: 1 }), ...openKept(thin(q), i, g) };
+  return { t: now, k: q.k, d: q.d, s: q.s, c: q.c, b: q.b, p: q.p, a: i, acts: q.acts, f: q.f, e: q.e, g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: q.pot, n: q.n, ...(q.ac && { ac: q.ac }), ...(q.off !== undefined && { off: q.off }), ...(q.rv && { rv: q.rv }), ...(q.av && { av: 1 }), ...(q.sa && { sa: q.sa }), ...openKept(thin(q), i, g) };
 }
 const num = (x) => typeof x === "number" && Number.isFinite(x);
 const cards = (l, n) => Array.isArray(l) && l.length <= n && l.every((c) => Number.isInteger(c) && c >= 0 && c < 52);
@@ -186,7 +186,7 @@ export function spotCard(q, { title, chosen = null, onPick, rough, more, foot, k
     done && shutTurn(q) ? h("p.tm-line", { role: "status" }, `You chose to ${low(l[chosen])}. ${noTurn()}`) : done
       ? [h("div.tm-verdict", { role: "status", class: tone }, icon(markOf(g)), h("b", labelOf(g)), h("span", costWords(q, chosen))),
         toldActs(acts, told(q), { ev: settings().showEv && q.ev, pot: q.s ? q.pot : undefined, chosen }),
-        g.score < 100 && chosen !== best && !q.mk && h("p.tm-line", "Better: ", h("b", [...new Set([best, ...betterThan(thin(q), chosen)])].filter((j) => j === best || kindOf(acts[j]) !== kindOf(acts[best])).map((j) => low(l[j])).join(" or ")), ".")]
+        g.score < 100 && chosen !== best && !q.mk && h("p.tm-line", "Better: ", h("b", [...new Set([best, ...betterThan(thin(q), chosen)])].filter((j) => j === best || kindOf(acts[j]) !== kindOf(acts[best])).map((j) => betterName(thin(q), acts[j], low(l[j]))).join(" or ")), ".")]
       : h("div.acts", { role: "group", "aria-label": "Your answer" }, acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, acts) }, onclick: () => onPick?.(i) }, l[i], a.t === "c" ? h("small", `${bb(q.call)} bb`) : a.t === "b" && !a.allin ? h("small", `${bb(a.to)} bb`) : null))),
     more, foot);
 }

@@ -14,13 +14,13 @@ import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
 import { kindOff, agreed, aloneOf, SHUT_SAY, deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine, byKind, byRanges, rangesSay, isLate } from "./model.js";
-import { because, mainOf as mainPlay, meet } from "./because.js";
+import { because, mainOf as mainPlay, meet, seen } from "./because.js";
 import { turnParts } from "./why-parts.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { fitsFacets } from "./flop-kinds.js";
 import { engine, equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
-import { recorded, shutPot, ungraded } from "./menu.js";
+import { openerOf, recorded, shutPot, ungraded } from "./menu.js";
 import { MATCHUPS, between as suitsOf, bigOpen, byShare, canon, depthOf, flopOf, inLibrary, kept, lineKey, lineOf, onHand, openBook, openOf, libraryId, opened as ownFlops, optAt, plainLine, recolour, tellAt, useLibrary } from "./flop-pool.js";
 import { GONE, NEWER, noFlop } from "./menu.js";
 import { openLimit } from "./open-limit.js";
@@ -32,17 +32,19 @@ import * as store from "./store.js";
 import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { hunch } from "./patterns.js";
 import { hasAgreed, agreeIn } from "./agree.js";
+import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, tsolverPre, flopChoice, weightOf, PRE_SHUT, FLOPS_SHUT, closedSay, lateGraded, openerShut, openersBy, checkedThree, onlySure, sureLine, threesOn, lateCharts, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
 import { byChart } from "./tsolver.js";
-import { CHECKED_RAISES, FOUR, SURE, THREE, admit, SEVERAL_SHUT, agreeDrill, aloneIn, aloneShut, canGrade, tsolverPre, weightOf, PRE_SHUT, FLOPS_SHUT, closedSay, lateGraded, openerShut, openersBy, checkedThree, onlySure, sureLine, threesOn, lateOwn, lateState, lateBack, drillPart, drillShut, drillStored } from "./trust.js";
 import { recordOf, loadBB, mayDeal } from "./bb-exact.js";
 import { LATE_DRILLS } from "./late-drills.js";
 import { oneSize } from "./size-mark.js";
 import { sizeLine as sizeSay } from "./plain.js";
-import { give, leadTo, nameOf, readyFor, readyIds, readyList, readyLost, readyStreets, readyTold, turned } from "./late-ready.js";
+import { bring, ownTree } from "./late-tree.js";
+import { give, nameOf, readyFor, readyIds, readyList, readyStreets, readyTold, turned } from "./late-ready.js";
 import { balance, clearHand, eased, isBeginner, leadOf, narrow, splitOf } from "./beginner.js";
 import { isException, isRare, lookOf, lureOf, raiserOf, sayings, usualHere } from "./habits.js";
 import { sheetOf } from "./pre-sheet.js";
 import { nextPre } from "./choose.js";
+import { AIMS as BY_HABIT, getsThrough, nextType, typeOf, weigh as balanced } from "./choose-flop.js";
 import { leanIn } from "./lean.js";
 import { bothSides, lineFits, lineOf as studyLine, walkLine } from "./study-line.js";
 import { hinted, noLonger, lateGone } from "./guessed-answers.js";
@@ -75,7 +77,7 @@ export const listsIn = Promise.all([flopsIn, potsIn.then(() => offer())]);
 pots.then(() => offer(), () => {}); // also when it comes later than that
 /** Resolves once all flops on hand are known. */
 const opened = Promise.all([ownFlops, flopsIn]);
-readyList(); // hands of turns and rivers solved ahead: a small list, asked for beside that of the flops
+readyList().then((l) => void (READY = l)); // hands of turns and rivers solved ahead: a small list, asked for beside that of the flops
 /** Is it known that there is no solved flop at all? */
 export const noFlops = () => known && !flops().length;
 /** Every flop there is to deal from: the library, then those solved on this device where menu.js allows them. Nothing else is dealt, and nothing is solved for it. */
@@ -221,6 +223,11 @@ const NOTHING_HARD = "You have seen the different hard hands we have here. More 
 const spent = (n, first) => Object.assign(new Error(n ? `You have had ${n === 1 ? "the one hard hand" : `all ${n} hard hands`} we have here, and hands that look like ${n === 1 ? "it" : "them"}.${first ? " There are so few because most opens are either plain or too close to grade." : ""}` : NOTHING_HARD), { spent: true, ...(n && { again: true }) });
 /** The same for the drills in which a fold is wrong half the time (`half`): the hands to go on with run out first. */
 const onlyFolds = () => Object.assign(new Error("You have had the hard hands we have here in which folding is a mistake. Nearly all that are left are folds, and you would soon know the answer without looking. Play them again, switch to Adapts for ordinary hands, or choose another drill."), { spent: true, again: true });
+/** The same on graded flops (choose-flop.js): the kinds of hands that fool a habit run out before the others do. */
+const onlyHabits = () => Object.assign(new Error("You have had the rarer hard hands we have here. With what is left, one simple habit would get most of them right. Play them again, most of them in other suits, switch to Adapts, or choose another drill."), { spent: true, again: true });
+/** Pots with fewer graded flops than this are not dealt on Hard: they have so few kinds of hands that one habit gets up to all of them right (bot/eval/CHOOSING-FLOPS.md). */
+const FEWEST = 5;
+const hardPots = (sides) => ((by) => sides.filter((s) => by.get(s.entry.match).size >= FEWEST))(sides.reduce((m, s) => m.set(s.entry.match, (m.get(s.entry.match) || new Set()).add(flopName(s.entry))), new Map()));
 /** What practice keeps with a decision of how hard it is. */
 export const withLook = (d, opt, aim) => Object.assign(d, { look: d.multi ? null : Object.assign(lookOf(d), aim === "twin" && { twin: true }), ...(opt?.hard && { picked: true }) });
 
@@ -558,7 +565,8 @@ async function preflopDeal(what, opt) {
 // Only one spot fits in the solver. Background work steps aside whenever the player is waiting for something.
 let urgent = 0;
 let lane = Promise.resolve();
-async function solved(tree, steps, { now, onProgress, signal } = {}) {
+/** `look`: only how often the plays are made is asked for (Tree.peek). */
+async function solved(tree, steps, { now, onProgress, signal, look } = {}) {
   for (let go = 0; ; go++) {
     if (signal?.aborted) throw new Error("cancelled");
     while (!now && urgent > 0) await sleep(60);
@@ -566,7 +574,7 @@ async function solved(tree, steps, { now, onProgress, signal } = {}) {
     const drop = () => stopSolve();
     signal?.addEventListener("abort", drop, { once: true });
     try {
-      return await tree.node(steps, onProgress);
+      return await (look ? tree.peek(steps, onProgress) : tree.node(steps, onProgress));
     } catch (e) {
       if (!/stopped/.test(e.message) || go > 8 || signal?.aborted) throw e;
       await sleep(now ? 30 : 250);
@@ -598,10 +606,12 @@ function trim(tree) {
 /** Said where flops are stored but none of them can be had just now. */
 const OFFLINE = "The solved flops could not be loaded. Check your connection. Spots before the flop still work.";
 /** The tree of a flop on hand. One that is not, or whose file cannot be had (`lost`), is never solved here instead. */
+/** A flop on whose turns and rivers other charts are played (late-tree.js): `c` as an answer or a hand of the list says it. */
+const withCharts = (entry, c) => (typeof c === "string" ? { ...entry, lateCharts: c } : entry);
 async function bookOf(entry) {
   await opened;
   if (!onHand(entry)) throw noFlop(GONE);
-  return openBook(entry).catch((e) => {
+  return openBook(entry).then((t) => ownTree(t, entry.lateCharts), (e) => {
     throw e.lost ? Object.assign(noFlop(e.newer ? NEWER : OFFLINE), { lost: true, newer: e.newer, away: e.away }) : e.message === "unsolved" ? noFlop(GONE) : e;
   });
 }
@@ -669,9 +679,10 @@ const subTrees = new Map();
  * in the solver's strategy, the next street is solved again with the hand put into the range, so play can go on.
  */
 async function walk(entry, steps, p, hc, how) {
+  const look = { ...how, look: true };
   let tree = await bookOf(entry);
   let local = [];
-  let n = await solved(tree, local, how);
+  let n = await solved(tree, local, look);
   const trail = [];
   const lost = () => new Error("This hand no longer matches the solved flop.");
   for (let k = 0; k < steps.length; k++) {
@@ -680,7 +691,7 @@ async function walk(entry, steps, p, hc, how) {
     trail.push({ street: n.street, p: n.player, a: n.acts[i], pot: n.pot, i, mix: n.mix[i] });
     if (typeof steps[k + 1] !== "string") {
       local = [...local, i];
-      n = await solved(tree, local, how);
+      n = await solved(tree, local, look);
       continue;
     }
     const c = steps[++k];
@@ -688,9 +699,10 @@ async function walk(entry, steps, p, hc, how) {
     if (card === undefined || n.board.includes(card)) throw lost();
     const r = n.reachAfter(i);
     const top = Math.max(...r[p]);
-    if (hc === null || (top > 1e-4 && r[p][hc] > top * 0.0105)) local = [...local, i, c];
+    const own = tree.given?.get([...local, i, c].join("."))?.reach?.[p]; // a street solved ahead with ranges of its own says itself who is there
+    if (hc === null || (own ? own[hc] > Math.max(...own) * 0.0105 : top > 1e-4 && r[p][hc] > top * 0.0105)) local = [...local, i, c];
     else {
-      const id = [entry.id, steps.slice(0, k + 1).join("."), hc, p].join("|");
+      const id = [entry.id, entry.lateCharts || "", steps.slice(0, k + 1).join("."), hc, p].join("|");
       if (!subTrees.has(id)) {
         const m = n.after(i);
         const back = m.bets.map((b, q) => Math.max(0, b - m.bets[1 - q]));
@@ -699,15 +711,17 @@ async function walk(entry, steps, p, hc, how) {
         const theirs = Float32Array.from(sum(Array.from(r[1 - p])) > 0.01 ? r[1 - p] : n.reach[1 - p]);
         const gone = (x) => x.map((w, q) => (COMBOS[q].includes(card) ? 0 : w));
         const ranges = p === 0 ? [gone(mine), gone(theirs)] : [gone(theirs), gone(mine)];
-        subTrees.set(id, new Tree({ ranges, board: [...n.board, card], pot: m.pot - sum(back), stacks: m.stacks.map((x, q) => x + back[q]), rake: tree.rake, agreed: tree.agreed }));
+        subTrees.set(id, new Tree({ ranges, board: [...n.board, card], pot: m.pot - sum(back), stacks: m.stacks.map((x, q) => x + back[q]), rake: tree.rake, agreed: tree.agreed, ...(tree.lateCharts && { lateCharts: tree.lateCharts }) }));
         if (subTrees.size > 6) subTrees.delete(subTrees.keys().next().value);
       }
       tree = subTrees.get(id);
       local = [];
     }
     trail.push({ street: n.street + 1, card });
-    n = await solved(tree, local, how);
+    n = await solved(tree, local, look);
   }
+  // What the plays are worth is asked only where the player `p` acts: the way there, and the other player's turn, need no more than how often.
+  if (n.bare && n.player === p) n = await solved(tree, local, how);
   return { tree, local, node: n, trail };
 }
 
@@ -882,9 +896,9 @@ async function around(plan, tree, found, p) {
   const out = [];
   const look = async (steps, trail, w) => {
     if (!tree.has(steps)) return;
-    const n = await tree.node(steps);
+    const n = await tree.peek(steps);
     if (n.street > 1 && n.frameSteps?.join() !== from.join()) return;
-    if (fits(plan, n, trail, p)) out.push({ steps, n, w });
+    if (!n.bare && fits(plan, n, trail, p)) out.push({ steps, n, w });
     for (let i = 0; i < n.acts.length; i++) if (n.mix[i] >= RARE && n.next(i) === "node") await look([...steps, i], [...trail, { street: n.street, p: n.player, a: n.acts[i] }], w * n.mix[i]);
   };
   await look(from, found.trail.filter((x) => x.street < found.n.street), 1);
@@ -950,6 +964,16 @@ const hasReason = async (d) => !!(await meet(d)) && (isLate(d) || !["none", "noi
 /* What late-pack.mjs works with to solve turns and rivers ahead, by the very rules of a deal here. */
 /** The flops and seats a drill deals. */
 export const sidesOf = (d) => sidesNow(d);
+/** Every decision on a stored flop that a drill may ask player `p`, with every hand it may ask about: [{steps, n, list: [[combo, {freq, ev}]], looks: [[lookOf(), the decision as far as grade() needs it]]}]. Nothing is solved. */
+export async function asksOn(d, entry, p) {
+  const tree = await bookOf(entry);
+  const all = (await around(d.plan, tree, { n: await tree.node([]), trail: [] }, p)).filter((x) => x.steps && total(x.n.reach[1 - p]) >= THIN * total(tree.start.reach[1 - p]) && x.n.reach[p].reduce((y, w) => y + (w > 0), 0) >= 8);
+  return all.map(({ steps, n, w }) => {
+    const top = Math.max(...n.reach[p]);
+    const list = [...n.hands].filter(([c, h]) => askable(n, h) && n.reach[p][c] > top * 0.06 && (!d.hands || d.hands(COMBOS[c], n.board)));
+    return { steps, n, w, list, looks: looksAt(entry, n, list, true) };
+  });
+}
 /**
  * One turn or river of a flop, reached as the solver plays it, with every hand there that one of `drills` may ask about: {found, places: [{steps, n, hands: [{c, look, ids}]}]}, or null when the try led elsewhere.
  * `d`: the drill that chooses the way there.
@@ -989,10 +1013,38 @@ export async function latePlaces(drills, entry, p, list, { easy = false } = {}) 
   }
   return places.map((x) => ({ ...x, hands: [...x.hands.values()] })).filter((x) => x.hands.length);
 }
+/** Which of these drills ask about a decision like this one? By the line alone, nothing is solved. `trail`: [{street, p, a: {t}}] before it, `p`: who acts. */
+export const lineAsks = (drills, trail, street, p) => drills.filter((q) => q.plan.street.includes(street) && fits(q.plan, { player: p, street }, trail, p)).map((q) => q.id);
+/**
+ * Every rule that keeps one hand of a decision from being dealt, for whoever chooses what to solve: {ids: drills that would ask it, accuracy: [rule], theme: [rule]}. Dealt where both are empty. The rules are those of latePlaces() and
+ * lateDeal(), and `way`: how usual each play on the way has to be, by our flop and by the ranges the street was solved from. `theme`: only what the drills are about; `accuracy`: never to be widened.
+ */
+export async function lateRules(entry, steps, c, drills, way = 0) {
+  const tree = await bookOf(entry);
+  const n = await tree.node(steps);
+  const p = n.player;
+  const trail = await walkTrail(tree, steps);
+  const reach = n.reach[p];
+  const [accuracy, theme] = [[], []];
+  const line = lineAsks(drills, trail, n.street, p);
+  if (!line.length) theme.push(`no drill for this line (${n.toCall > 0 ? (scan(trail, n.street).ups.length > 1 ? "facing a raise" : "facing a bet") : "no bet yet"})`);
+  if (total(n.reach[1 - p]) < THIN * total(tree.start.reach[1 - p])) accuracy.push("the other player gets here with under 2% of their range");
+  if (reach.reduce((y, w) => y + (w > 0), 0) < 8) accuracy.push("fewer than 8 hands here");
+  const h = n.at(c);
+  if (!h || !(reach[c] > Math.max(...reach) * 0.06)) return { ids: [], accuracy: [...accuracy, "the hand is hardly ever here"], theme };
+  const [look] = looksAt(entry, n, [[c, h]]);
+  if (!look.clear) accuracy.push("no clear right and wrong");
+  const rare = Math.min(n.rare ?? 1, ...(await Promise.all(steps.map(async (s, k) => (typeof s === "number" ? (await tree.peek(steps.slice(0, k))).mix[s] : 1)))));
+  if (rare < way) accuracy.push("behind a rare play");
+  const ids = drills.filter((q) => line.includes(q.id) && (q.picks?.(n, [[c, h]], [look]) || [true])[0]).map((q) => q.id);
+  if (line.length && !ids.length) theme.push("no drill for this hand");
+  if (ids.length && !accuracy.length && !(await lateDeal(entry, steps, c, ids[0]))) accuracy.push("not dealt: the solution contradicts itself or there is no clear reason to give");
+  return { ids, accuracy, theme };
+}
 async function walkTrail(tree, steps) {
   const trail = [];
   for (let k = 0; k < steps.length; k++) if (typeof steps[k] === "number") {
-    const n = await tree.node(steps.slice(0, k));
+    const n = await tree.peek(steps.slice(0, k));
     trail.push({ street: n.street, p: n.player, a: n.acts[steps[k]] });
   }
   return trail;
@@ -1037,8 +1089,85 @@ export async function betKinds(entry, p, { on, off }) {
   return [[...new Set(own)].sort().join(""), side(on, "on"), side(off, "off")].join("|");
 }
 
+/**
+ * The same question by question, for the flops that are graded: how often which should come, and what each flop has of them (data/flop-choice.json, written by trainer/flop-choice.mjs).
+ * Not for the lowest level, the beginner's steps, a missed habit, hands or boards of the player's own choice, nor for a flop that a caller has picked: those are looked for as before, and so is a hand where the list cannot be had.
+ */
+const CHOICE = { data: null, asked: null, past: {}, tries: {} };
+const choiceIn = () => (CHOICE.asked ??= Promise.race([json(new URL("../data/flop-choice.json", import.meta.url)).then((j) => void (CHOICE.data = j.drills)), sleep(4000)]).catch(() => void (CHOICE.asked = null)));
+/** On Hard a flop with nothing but easy hands of the wanted kind is taken this often. */
+const EASY = 0.2;
+/** There a hand that the plain play gets right counts this much beside one that fools most players: with too few of them the opposite of what a hand looks like would be right too often. */
+const PLAIN = 2;
+async function chosenFlop(what, opt) {
+  const lv = opt.hard ? 3 : Math.round(opt.strong ? 3 : opt.level || 2) - 1;
+  if (lv < 1 || what !== DRILLS.find((d) => d.id === what.id) || opt.clear || isBeginner() || opt.tells || (opt.street || 1) > 1 || (!opt.street && lateGraded() && pick(what.plan.street) > 1)) return null;
+  await opened;
+  await choiceIn();
+  const book = CHOICE.data?.[what.id];
+  if (!book) return null;
+  const letter = new Map(book.types.map(([t], i) => [t, String.fromCharCode(i + (i < 57 ? 35 : 36))]));
+  const has = (x, t) => book.flops[flopName(x.entry) + x.p]?.includes(letter.get(t));
+  let sides = sidesNow(what, opt).filter((x) => book.flops[flopName(x.entry) + x.p] && !shutFlop(x.entry));
+  if (opt.hard) sides = hardPots(sides);
+  const fresh = unseen(sides.map((s) => s.entry), opt.flops, byVotes(what.id) ? 3 / 4 : undefined);
+  const past = (CHOICE.past[what.id] ??= []);
+  const tries = (CHOICE.tries[what.id] ??= []);
+  const { most } = BY_HABIT[Math.min(lv, 3) - 1];
+  const tried = (t, x) => void (looked.has(t) || (looked.add(t), tries.push(x), tries.length > 40 && tries.shift()));
+  const looked = new Set(); // each kind counts once a question
+  if (opt.hard && !opt.back && getsThrough(past, tries, most)) throw onlyHabits();
+  const avoid = opt.hard && opt.back ? new Set([...(opt.avoid || [])].slice(-AGAIN)) : opt.avoid; // the player goes through them once more, most of them in other suits
+  let list = book.types.map((x) => ({ t: x[0], w: x[Math.min(lv, 3)] })).filter((x) => x.w > 0);
+  const missed = new Map();
+  for (let go = 0; go < (opt.hard ? 60 : 24) && list.length; go++) {
+    if (opt.signal?.aborted) throw new Error("cancelled");
+    const t = nextType(list, { past, tend: opt.tend, most });
+    const on = sides.filter((x) => has(x, t));
+    const some = on.filter((x) => fresh(x.entry));
+    // In pots with few graded flops those that came lately rest (unseen), and a rare kind of hand waits with them. Hard is about the rare ones and takes them.
+    if (!on.length || (!some.length && !opt.hard && byVotes(what.id))) {
+      list = list.filter((x) => x.t !== t);
+      continue;
+    }
+    // Few flops have the rare ones: after some tries that kind of hand is used up for now.
+    const it = byShare(some.length ? some : on, { of: (s) => s.entry, fresh: (s) => fresh(s.entry) });
+    const entry = recolour(it.entry);
+    let places;
+    try {
+      places = await asksOn(what, entry, it.p);
+    } catch (e) {
+      if (!e.lost) throw e;
+      sides = sides.filter((x) => x.entry !== it.entry);
+      continue;
+    }
+    const all = places.flatMap((x) => x.list.flatMap(([c], i) => (typeOf(x.looks[i][0], COMBOS[c], x.n.board) === t && (!opt.hard || x.looks[i][0].hard || x.looks[i][0].plain) && !avoid?.has(sigOf(placeOf(entry, x.steps), COMBOS[c])) ? [{ x, c, d: x.looks[i][1], easy: x.looks[i][0].trivial, plain: !x.looks[i][0].hard }] : [])));
+    // Hard has room for few hands that nobody gets wrong: some, or whoever always goes against the looks would win.
+    if (opt.hard && all.length && all.every((a) => a.easy) && Math.random() > EASY) continue;
+    for (let k = 0; k < 3 && all.length; k++) {
+      const [{ x, c, d: y }] = all.splice(draw(all.map((a) => Math.sqrt(a.x.w * a.x.n.reach[it.p][a.c]) * (!opt.hard ? 1 : (a.easy ? EASY / 2 : 1) * (a.plain ? PLAIN : 1)))), 1);
+      const d = await postDecision(entry, x.steps, [...COMBOS[c]].reverse(), await walk(entry, x.steps, it.p, c, { signal: opt.signal, now: opt.now }), { drill: what.id, hard: hardnessOf(y) });
+      if (d.proxy || d.rough || (d.view.agree ? doubtful(d) : d.acts.some((_, i) => doubtful(d, i, true)))) continue;
+      past.push(t);
+      if (past.length > 60) past.shift();
+      tried(t, 1);
+      const looks = withLook(d, opt);
+      if (opt.hard && d.look.plain && !d.look.hard) d.look.twin = true;
+      return Object.assign(looks, opt.hard && opt.back && { round: true, before: !!opt.avoid?.has(d.sig) });
+    }
+    missed.set(t, (missed.get(t) || 0) + 1);
+    if (missed.get(t) < 3) continue;
+    tried(t, 0);
+    list = list.filter((z) => z.t !== t);
+  }
+  if (opt.hard && !opt.back) throw onlyHabits(); // the search as before would fill up with easy ones
+  return null;
+}
+
 /** Deal a postflop decision for `d`: {id, plan, extra?, board?, hands?}, or with fixed `sides`: [{entry, p}]. `steps(entry)`: the very decision there; `ok(d)`: has the last word. */
 async function postflopDeal(what, opt) {
+  const chosen = flopChoice() && (await chosenFlop(what, opt));
+  if (chosen) return chosen;
   const { id, plan, hands } = what;
   let why = "";
   const how = { signal: opt.signal, now: opt.now, onProgress: opt.onProgress, turns: { size: 1, has: (k) => streetsNow().has(k) || !!opt.turns?.has(k) } };
@@ -1046,6 +1175,7 @@ async function postflopDeal(what, opt) {
   await looseThreeBets();
   await tableKnown();
   let sides = sidesNow(what, opt);
+  if (opt.hard && flopChoice() && byVotes(id) && !what.sides) sides = hardPots(sides);
   const to = what.sides ? 0 : await liveTo(what);
   const last = what.last || (what.walk ? 60 : hands ? 30 : 18); // most flops that a line does not go to are left before anything is solved
   // A few close spots on purpose, the rest clear ones. Who asks for certain answers (`opt.tells`) or for spots like one (`sides`) chooses by that, unless it wants them `clear` all the same.
@@ -1284,6 +1414,8 @@ async function postflopDeal(what, opt) {
   if (opt.hard) throw spent();
   // Too many hands are kept apart for what this player gets: then only the latest are.
   if (why !== "hands" && !what.walk && !what.sides && opt.avoid?.size > 20) return postflopDeal(what, { ...opt, avoid: new Set([...opt.avoid].slice(-20)) });
+  // About one search in 800 on stored flops ends without a hand, by bad luck alone. It costs next to nothing there, so it is made once more before the player is told.
+  if (!why && !what.walk && !what.sides && !opt.second && Math.max(...plan.street) === 1) return postflopDeal(what, { ...opt, second: true });
   throw new Error(why === "hands" ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
 }
 
@@ -1389,7 +1521,7 @@ function newBoards(l, boardOf, opt) {
 }
 /** A hand solved ahead, with its streets put into the tree of its flop, dealt in new suits. `wait`: see readyDeal. */
 async function fromReady(lib, x, id, opt, why, wait = (p) => p) {
-  const entry = recolour(dealtAt(lib, tableNow()));
+  const entry = withCharts(recolour(dealtAt(lib, tableNow())), x.charts);
   // Both files are asked for at once: on a slow line each trip counts.
   const book = wait(bookOf(entry));
   book.catch(() => {});
@@ -1407,7 +1539,7 @@ async function fromReady(lib, x, id, opt, why, wait = (p) => p) {
 export async function readyPlace(d, opt = {}, ids = [d.id]) {
   await flopsIn;
   const by = new Map(flops().map((e) => [e.id, e]));
-  const l = (await readyList()).filter((x) => x.ids.some((id) => ids.includes(id)) && by.has(x.f) && dealtAt(by.get(x.f), tableNow()));
+  const l = (await readyList()).filter((x) => x.ids.some((id) => ids.includes(id) && mayReady(id)(x)) && by.has(x.f) && dealtAt(by.get(x.f), tableNow()));
   const isNew = unseen(l.map((x) => by.get(x.f)), opt.flops);
   const fresh = l.filter((x) => isNew(by.get(x.f)));
   const places = [...new Map((fresh.length ? fresh : l).map((x) => [`${x.f}|${x.steps.join(".")}`, x])).values()];
@@ -1415,13 +1547,26 @@ export async function readyPlace(d, opt = {}, ids = [d.id]) {
   const x = pick(places);
   return fromReady(by.get(x.f), x, d.id, opt, false).catch((e) => (e.missing ? null : Promise.reject(e))); // no connection: no question
 }
+/**
+ * May a hand solved ahead be dealt by this drill? Where a part is graded after some raisers alone (LATE_OPENERS in trust.js) only hands of their pots, on streets solved from the charts that were tested: any other has no grade. `x`: one of readyList().
+ * Who asks for every kind of spot gets all of them.
+ */
+const mayReady = (id) => {
+  const part = drillPart(id);
+  if (!part || !onlySure() || !lateCharts(part)) return () => true;
+  const on = {};
+  return (x) => x.charts === "tsolver" && (on[x.f] ??= lateCharts(part, openerOf(x.f)));
+};
+const readyOf = (l, id) => readyFor(l, id).filter(mayReady(id));
+let READY = []; // the list, once it is here
+const hasReady = (id) => readyIds().has(id) && (!lateCharts(drillPart(id)) || READY.some((x) => x.ids.includes(id) && mayReady(id)(x)));
 /** The board of a hand solved ahead: the flop `entry` and the cards on the way. */
 const readyBoard = (x, entry) => parse(entry.board + x.steps.filter((s) => typeof s === "string").join(""));
 /** What can be dealt now of the hands solved ahead for this drill, never one the player has had: [{x, entry: its flop, board}]. Those on a flop that was not dealt lately, if there are any.
  * On streets that are new; where there are none, on any, or with `strict` none at all. */
 async function readyLeft(id, opt, ok, wait = (p) => p, strict = false) {
   const by = new Map(flops().map((e) => [e.id, e]));
-  const l = readyFor(await wait(readyList()), id).flatMap((x) => {
+  const l = readyOf(await wait(readyList()), id).flatMap((x) => {
     const entry = by.get(x.f);
     if (x.off || !entry || hadNow().has(x.name) || !dealtAt(entry, tableNow())) return [];
     const y = { x, entry, board: readyBoard(x, entry) };
@@ -1484,6 +1629,19 @@ function bothAnswers(here, l, by, pull) {
   if (pull) for (const x of l) ((k) => (most[k] = (most[k] || 0) + pull(x)))(`${kind(x)} ${x.best}`);
   return (x) => ((k) => (Math.max(1, Math.min(all[`${kind(x)} check`] || 0, all[`${kind(x)} raise`] || 0)) ** 0.5 / some[k]) * (pull ? pull(x) * (some[k] / most[k]) ** (1 - DULLER) : 1))(`${kind(x)} ${x.best}`);
 }
+/**
+ * For the hands whose grades are stored (LATE_OPENERS): a weight for each of `l`, so that no way of playing by the cards alone gets through (HABITS in choose-flop.js). `here`: all that are left. What is right is taken from the list, the best play alone:
+ * the verdicts come with the file.
+ */
+function byHabits(here, l, by, d, opt) {
+  const kinds = d.plan.facing === "check" ? ["check", "raise"] : ["fold", "call", "raise"];
+  const type = (x) => (x.type ??= typeOf({ clear: true, marks: Object.fromEntries(kinds.map((k) => [k, k === x.best])) }, COMBOS[x.c], readyBoard(x, by.get(x.f))));
+  const count = (list) => list.reduce((m, x) => ((m[type(x)] = (m[type(x)] || 0) + 1), m), {});
+  const [all, some] = [count(here), count(l)];
+  const asked = Math.max(1, here.length / 4); // few hands: a kind that fools a habit may come well above its share, or nothing is balanced
+  const share = balanced(all, { asked, least: 1, ...(opt.hard ? { most: 0.46, lure: 1.25, easy: 0.15 } : opt.strong || opt.level > 2.5 ? { most: 0.49, lure: 1.1, easy: 0.25 } : { most: 0.52, ...(opt.level < 1.5 && { easy: 1 }) }) });
+  return (x) => (share[type(x)] || 1e-6) / some[type(x)];
+}
 /** Is the play the solver makes most graded right, and some other one wrong? Without that a hand asks nothing. */
 const asksHere = (q) => ((l) => l.some((g) => g.score < 100) && ((g) => counts(g) && g.score === 100)(grade(q, mainPlay(q))))(q.acts.map((_, i) => grade(q, i)).filter(counts));
 /** The next of the hands solved ahead (late-ready.js) for this drill, or null where there is none for what is asked: then one is looked for and solved here, as ever.
@@ -1492,7 +1650,7 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
   if (opt.tells?.stock && d.street > 1 && !d.sides && !d.packed && !opt.clear && !isBeginner()) return readyTelling(d, opt, wait, mine);
   if (!(d.street > 1) || d.sides || (!d.packed && (opt.tells || opt.clear || isBeginner()))) return null;
   const some = opt.hard && d.onHard;
-  const all = (some || ((l) => l))(readyFor(await wait(readyList()), d.id));
+  const all = (some || ((l) => l))(readyOf(await wait(readyList()), d.id));
   if (!all.length) return null;
   const had = hadNow();
   let again = false;
@@ -1517,7 +1675,8 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
     const news = newBoards(here, (x) => readyBoard(x, by.get(x.f)), opt);
     if (news.length) here = news;
     else if (!d.packed && !opt.stored && !opt.anyBoard) return null; // others can be solved here
-    let aim = aimOf(opt, d.plan.street[0], d.id);
+    const habits = onlySure() && lateCharts(drillPart(d.id)) && !d.picks && !d.sizes && !some;
+    let aim = habits ? "live" : aimOf(opt, d.plan.street[0], d.id);
     let l = here.filter((x) => aim === "hard" ? x.hard : aim === "twin" ? x.plain && !x.hard : true);
     if (!l.length && opt.hard) [aim, l] = [aim === "hard" ? "twin" : "hard", here.filter((x) => aim === "hard" ? x.plain && !x.hard : x.hard)];
     if (!l.length) [aim, l] = ["live", here];
@@ -1532,7 +1691,7 @@ async function readyDeal(d, opt, wait = (p) => p, mine = () => true) {
     if (fresh.length) l = fresh;
     const seat = (x) => seatName(dealtAt(by.get(x.f), tableNow()), x.p);
     const pull = (opt.hard || opt.strong) && !d.picks && !d.sizes && !some && ((x) => (x.lure ??= lureOf({ street: d.street, facing: d.plan.facing !== "check", cards: COMBOS[x.c], board: readyBoard(x, by.get(x.f)), best: x.best, easy: x.easy, rare: x.rare })));
-    const even = d.plan.facing === "check" && !d.picks && !d.sizes ? bothAnswers(here, l, by, pull) : pull || (() => 1);
+    const even = habits ? byHabits(here, l, by, d, opt) : d.plan.facing === "check" && !d.picks && !d.sizes ? bothAnswers(here, l, by, pull) : pull || (() => 1);
     const x = l[draw(l.map((y) => even(y) * (opt.tend ? (y.best === opt.tend ? 0.5 : 2) : 1) * (opt.pos?.[seat(y)] ?? 1)))];
     if (some) aim = x.hard ? "hard" : "twin";
     try {
@@ -1573,7 +1732,7 @@ export async function relive(d, a) {
   if (d.pack) {
     const tree = await bookOf(d.entry);
     give(tree, await readyStreets(d.pack), suitsOf(parse(flops().find((e) => e.id === d.pack.f).board), parse(d.entry.board)));
-    for (let i = 0; i <= d.steps.length; i++) if (typeof d.steps[i] !== "string") await tree.node(d.steps.slice(0, i));
+    for (let i = 0; i <= d.steps.length; i++) if (typeof d.steps[i] !== "string") await tree.peek(d.steps.slice(0, i));
     return Object.assign(d, { tree });
   }
   const x = await replay(a);
@@ -1645,7 +1804,7 @@ const dealing = (d, opt) => flopsIn.then(() => byVotes(d.id) && agreeing).then((
 for (const d of [...ALL, ...LATE]) {
   if (d.multi) continue; // these bring their own make()
   d.make = d.lines ? (opt = {}) => preflopDeal(d, opt) : (opt = {}) => deal(d, opt);
-  if (d.street > 1) Object.defineProperty(d, "ready", { get: () => readyIds().has(d.id) && !usedUp.has(d.id), enumerable: true });
+  if (d.street > 1) Object.defineProperty(d, "ready", { get: () => hasReady(d.id) && !usedUp.has(d.id), enumerable: true });
   Object.defineProperty(d, "quick", { get: () => !!d.lines || atOnce(d), enumerable: true });
   if (PRE_SHUT[d.id]) Object.assign(d, { available: false, error: PRE_SHUT[d.id] });
   else if (d.least) Object.defineProperty(d, "available", { get: () => bigNow() !== false, enumerable: true }); // unknown until the charts have loaded; make() waits for them
@@ -1656,9 +1815,9 @@ for (const d of [...ALL, ...LATE]) {
     Object.defineProperty(d, "packed", { get: () => own || (onlySure() && drillStored(d.id)), enumerable: true });
     // Closed by LATE_PARTS in trust.js, but for who asks for every kind of spot: who does gets these without a grade. But which size is right can only be asked where a size has a grade.
     const shut = () => (onlySure() || d.sizes) && drillShut(d.id);
-    Object.defineProperties(d, { available: { get: () => !shut() && (d.packed ? readyIds().has(d.id) : !known || sidesNow(d).length > 0), enumerable: true }, error: { get: () => (shut() ? lateBack() : undefined), enumerable: true } });
+    Object.defineProperties(d, { available: { get: () => !shut() && (d.packed ? hasReady(d.id) : !known || sidesNow(d).length > 0), enumerable: true }, error: { get: () => (shut() ? lateBack() : undefined), enumerable: true } });
   }
-  else if (d.packed) Object.defineProperty(d, "available", { get: () => readyIds().has(d.id), enumerable: true });
+  else if (d.packed) Object.defineProperty(d, "available", { get: () => hasReady(d.id), enumerable: true });
   else {
     // The same: unknown until the list is here. One about flops alone is closed while none of its pots has grades.
     const shut = () => known && d.plan.street.every((s) => s === 1) && ((l) => l.length > 0 && l.every((s) => shutFlop(s.entry)))(sidesNow(d));
@@ -2020,7 +2179,7 @@ async function sharpDeal(d, opt) {
 {
   const d = ALL.find((x) => x.id === "cbet-ip");
   const usual = d.make;
-  d.make = async (opt = {}) => (!opt.clear && !opt.tells && !opt.hard && Math.random() < SHARP && (await sharpDeal(d, opt))) || usual(opt);
+  d.make = async (opt = {}) => (!opt.clear && !opt.tells && !opt.hard && !flopChoice() && Math.random() < SHARP && (await sharpDeal(d, opt))) || usual(opt);
 }
 function describe(s) {
   const who = `${s.hero ? s.hero.join(", ") : "Any seat"}${s.villain ? " against " + s.villain.join(", ") : ""}`;
@@ -2131,27 +2290,6 @@ export async function replay(a, how) {
   const s = d && a.d === "how-much" ? oneSize(d) : null; // the drill "How much?": with its question
   return s ? Object.assign(d, { howMuch: s.of }) : d;
 }
-const NO_STREET = "The stored turns and rivers could not be loaded, and this hand was graded with one of them. Check your connection.";
-const STREET_GONE = "This hand was graded with a stored turn or river that the app no longer has, so it cannot be opened again.";
-/**
- * A turn or river that was graded with a street solved ahead gets that street again, before anything is read: solved here it would come out a little otherwise, and some grades with it. Where the street cannot be had that is said.
- * `a.sa` tells it (model.js attempt). Answers of before had no such mark: theirs is the stored street where the list has the very decision. A hand played to its end was solved on the way.
- */
-async function fromAhead(entry, steps, a) {
-  const at = steps.flatMap((s, i) => (typeof s === "string" ? [steps.slice(0, i + 1).join(".")] : []));
-  if (!at.length || (!a.sa && a.d === "full-hand")) return;
-  const tree = await bookOf(entry);
-  if (tree.given && at.every((k) => tree.given.has(k))) return;
-  const lost = () => Object.assign(new Error(NO_STREET), { lost: true });
-  const l = await readyList();
-  if (readyLost()) throw lost();
-  const line = lineKey(entry);
-  const lines = new Map();
-  const ofLine = (f) => { if (!lines.has(f)) lines.set(f, ((e) => !!e && lineKey(e) === line)(flops().find((e) => e.id === f))); return lines.get(f); };
-  const [best] = leadTo(l.filter((x) => ofLine(x.f)), parse(entry.board), steps);
-  if (!best || (!a.sa && !best.own)) { if (a.sa) throw new Error(STREET_GONE); return; }
-  give(tree, await readyStreets(best.x).catch((e) => Promise.reject(e.missing ? lost() : e)), best.p);
-}
 async function replayed(a, how = {}) {
   const [id, path] = String(a?.k || "").split("|");
   const cards = a?.c;
@@ -2169,10 +2307,12 @@ async function replayed(a, how = {}) {
     return d;
   }
   await opened;
-  const entry = await flopOf(id);
+  const entry = withCharts(await flopOf(id), a.sa);
   const steps = (path || "").split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s));
   const p = entry.seats.findIndex((s) => seatsOf(entry)[s] === a.p);
-  await fromAhead(entry, steps, a);
+  // A turn or river that was graded with a street solved ahead gets that street again, before anything is read: solved here it would come out a little otherwise, and some grades with it. `a.sa` tells it (attempt in model.js).
+  // Answers of before had no such mark: theirs is the stored street where the list has the very decision. A hand played to its end was solved on the way.
+  if (a.sa || a.d !== "full-hand") await bring(entry, await bookOf(entry), steps, { sure: !!a.sa });
   const run = async (now) => {
     const w = { ...how, now };
     // Who acts is known from the stored seat, or failing that from the walk itself.
@@ -2318,7 +2458,7 @@ const LATE_OF = { check: { 2: "turn-barrel", 3: "river-bet" }, bet: { 2: "turn-d
  */
 async function movedLate(a, facing, opt) {
   await readyList();
-  const id = readyIds().has(a.d) ? a.d : LATE_OF[facing]?.[a.s];
+  const id = hasReady(a.d) ? a.d : LATE_OF[facing]?.[a.s];
   if (!id) return null;
   const quiet = (k) => k === "check" || k === "fold";
   const was = quiet(KIND(readAct(a.acts[mainPlay({ acts: a.acts.map(readAct), freq: a.f })])));
@@ -2571,12 +2711,12 @@ function playFrom(entry, p, hc, at, fair = false, via = null, late = false, ends
   let hurry = () => {};
   /** Is there a decision here that not every habit gets right? */
   const live = (n) => {
-    const h = n.player === p && n.at(hc);
+    const h = n.player === p && !n.bare && n.at(hc);
     return !!h && !looksAt(entry, n, [[hc, h]])[0].trivial;
   };
   /** The same for `late`: how well does it suit? */
   const fitting = (n) => {
-    const h = n.player === p && n.at(hc);
+    const h = n.player === p && !n.bare && n.at(hc);
     return h ? worth(looksAt(entry, n, [[hc, h]], true)[0][1]) : 0;
   };
 
@@ -2621,7 +2761,7 @@ function playFrom(entry, p, hc, at, fair = false, via = null, late = false, ends
         if (n.street > 1 && roll < LATE_PLAY.mixed) {
           // What is looked for first, then any other sure trap. Most of them come when the other player bets.
           const all = [];
-          for (const k of often) all.push([k, leads(k) ? fitting(await w.tree.node([...w.local, k])) : 0]);
+          for (const k of often) all.push([k, leads(k) ? fitting(await w.tree.peek([...w.local, k])) : 0]);
           const most = Math.max(...all.map((x) => x[1]));
           const good = most > 1 ? all.filter((x) => x[1] === most).map((x) => x[0]) : [];
           if (good.length && !good.includes(i)) to = good[draw(good.map((k) => n.mix[k]))];
@@ -2636,7 +2776,7 @@ function playFrom(entry, p, hc, at, fair = false, via = null, late = false, ends
         // Plays the solver mixes with this very hand are worth the same to the opponent, so either is its way. One it seldom makes is never chosen here.
         const leads = (k) => w.node.next(k) === "node" && w.tree.has([...w.local, k]);
         const good = [];
-        for (let k = 0; k < q.length; k++) if (q[k] >= 0.2 * sum(q) && leads(k) && live(await w.tree.node([...w.local, k]))) good.push(k);
+        for (let k = 0; k < q.length; k++) if (q[k] >= 0.2 * sum(q) && leads(k) && live(await w.tree.peek([...w.local, k]))) good.push(k);
         if (good.length && !good.includes(i) && q[i] < 0.8 * sum(q) && rolls[(steps.length + 20) % 40] < 0.6) i = good[draw(good.map((k) => q[k]))];
       }
     }
@@ -3081,12 +3221,12 @@ export async function flips(d) {
   if (last?.a && isAggro(last.a) && d.steps?.length && !d.proxy) {
     const up = d.steps.slice(0, -1);
     try {
-      const before = d.tree.has(up) && (await d.tree.node(up));
+      const before = d.tree.has(up) && (await seen(d.tree, up));
       for (let i = 0; before && i < before.acts.length; i++) {
         if (i === last.i || !isAggro(before.acts[i]) || !d.tree.has([...up, i])) continue;
-        const n = await d.tree.node([...up, i]);
+        const n = await seen(d.tree, [...up, i]);
         const h = n.at(combo(...d.hero.cards));
-        if (!h || before.mix[i] < 0.01) continue;
+        if (!h || n.bare || before.mix[i] < 0.01) continue;
         const m = mainOf(h.freq);
         if (KIND(n.acts[m]) !== mine && h.freq[m] > 0.6 && apart({ ...d, acts: n.acts }, m, h.ev, mine)) return `Against ${o.name} ${last.a.t === "b" ? "betting " + actLabel(before.acts[i], { pot: before.pot }).replace(/^Bet /, "").toLowerCase() : "raising to " + bb(before.acts[i].to)} instead, this hand mostly ${VERB[n.acts[m].t]}.`;
       }

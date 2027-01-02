@@ -11,7 +11,7 @@ import { sum } from "./util.js";
 import { COMBOS, listed, prettyAll, rank, read } from "./cards.js";
 import { RAKE, strength } from "./dealer.js";
 import { isAggro, offLine, turnDoubt } from "./model.js";
-import { WORTH } from "./because.js";
+import { WORTH, seen } from "./because.js";
 import { blocks, cardName } from "./telling.js";
 import { limitOf } from "./study-say.js";
 import { RARELY } from "./study-cost.js";
@@ -34,7 +34,7 @@ export async function groundOf({ v, tree, steps, names }) {
   // The bet that is made most. How a bet that nobody makes would be answered is hardly fixed by a solution.
   const i = v.acts.map((_, j) => j).filter((j) => isAggro(v.acts[j])).reduce((a, b) => (a < 0 || v.mix[b] > v.mix[a] ? b : a), -1);
   if (i < 0 || !(v.mix[i] >= RARELY) || v.next(i) !== "node" || !tree.has([...steps, i])) return { shut: `${names[me]} hardly ever bets here, so nobody knows how ${foe} would answer. Then there is nothing to count.` };
-  const n = await tree.node([...steps, i]), f = n.acts.findIndex((a) => a.t === "f");
+  const n = await seen(tree, [...steps, i]), f = n.acts.findIndex((a) => a.t === "f");
   if (f < 0) return { shut: `${foe} never folds here, so your cards change nothing about that.` };
   const risk = v.acts[i].to - v.bets[me];
   return { ...g, i, need: risk / (risk + v.pot), answers: new Map(open.flatMap(([c]) => { const q = n.at(c)?.freq; return q?.length ? [[c, q[f] || 0]] : []; })) };
